@@ -23,7 +23,6 @@ namespace WoWDatabaseEditorCore.Avalonia.Views
         public DialogWindow()
         {
             InitializeComponent();
-            this.AttachDevTools();
             Activated += OnActivated;
             Deactivated += OnDeactivated;
         }

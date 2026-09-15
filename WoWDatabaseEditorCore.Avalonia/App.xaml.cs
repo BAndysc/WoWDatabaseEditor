@@ -488,6 +488,9 @@ namespace WoWDatabaseEditorCore.Avalonia
             AvaloniaXamlLoader.Load(this); // this call loses the color in Resources :shrug:
             Application.Current!.Resources["AccentHue"] = color;
             Application.Current!.Resources["ClassicBorderBrush"] = ClassicBorderDecorator.ClassicBorderBrush;
+#if DEBUG
+            this.AttachDeveloperTools();
+#endif
         }
 
         private class Conflict

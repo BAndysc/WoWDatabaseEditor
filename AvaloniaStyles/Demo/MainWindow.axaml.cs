@@ -13,7 +13,6 @@ namespace AvaloniaStyles.Demo
         public MainWindow()
         {
             InitializeComponent();
-            this.AttachDevTools();
             DataContext = new DemoDataContext();
         }
 

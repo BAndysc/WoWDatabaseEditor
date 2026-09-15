@@ -1,6 +1,7 @@
 using System;
 using System.Reflection;
 using Avalonia;
+using Avalonia.Input;
 using BaseDesktopLoader;
 using ReactiveUI.Avalonia;
 using WDE.AzerothCore;
@@ -126,6 +127,7 @@ namespace LoaderAvalonia
         {
             var configuration = AppBuilder.Configure<App>()
                 .UsePlatformDetect()
+                .WithDeveloperTools(options => options.Gesture = new KeyGesture(Key.A))
                 .UseReactiveUI(_ => { })
                 .LogToTrace();
 

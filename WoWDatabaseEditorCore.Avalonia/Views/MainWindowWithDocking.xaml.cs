@@ -119,7 +119,6 @@ namespace WoWDatabaseEditorCore.Avalonia.Views
             GlobalApplication.HighDpi = scaling >= 1.5f; // enable hidpi res for everyone? check if it results in higher quality icons
             
             InitializeComponent();
-            this.AttachDevTools();
             mainWindowHolder.RootWindow = this;
             if (SystemTheme.EffectiveTheme is SystemThemeOptions.LightWindows11 or SystemThemeOptions.DarkWindows11)
             {

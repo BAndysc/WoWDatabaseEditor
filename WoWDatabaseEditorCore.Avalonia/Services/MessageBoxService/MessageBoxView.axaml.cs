@@ -20,7 +20,6 @@ namespace WoWDatabaseEditorCore.Avalonia.Services.MessageBoxService
         public MessageBoxView()
         {
             InitializeComponent();
-            this.AttachDevTools();
         }
 
         protected override void OnDataContextChanged(EventArgs e)

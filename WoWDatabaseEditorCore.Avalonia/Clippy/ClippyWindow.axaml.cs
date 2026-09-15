@@ -20,7 +20,6 @@ public partial class ClippyWindow : ClassicWindow
     public ClippyWindow()
     {
         InitializeComponent();
-        this.AttachDevTools();
         Clippy.Source = GifStreamSource.FromUriString("avares://WoWDatabaseEditorCore.Avalonia.GUI/Clippy/clippy.gif");
     }
 

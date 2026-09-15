@@ -14,7 +14,6 @@ public partial class Window1 : Window
     public Window1(IMainWindowHolder mainWindowHolder)
     {
         InitializeComponent();
-        this.AttachDevTools();
         mainWindowHolder.RootWindow = this;
     }
 

@@ -71,6 +71,14 @@
     <!-- dock fix -->
     <SolidColorBrush x:Key="DockThemeBackgroundBrush" Color="#252525" />
     <SolidColorBrush x:Key="DockThemeBorderLowBrush" Color="#3F3F46" />
+    <!-- one border token for every dock frame; the stock theme leaves these as translucent
+         whites of different strength (#99/#66), so documents got a brighter frame than tools -->
+    <SolidColorBrush x:Key="DockDocumentContentBorderBrush" Color="#3F3F46" />
+    <SolidColorBrush x:Key="DockBorderSubtleBrush" Color="#3F3F46" />
+    <SolidColorBrush x:Key="DockSeparatorBrush" Color="#3F3F46" />
+    <!-- selected document tab while another dock has focus; stock is #66FFFFFF, which comes
+         out as a mid grey (#7A7B7C) on the dark strip and shouts louder than the active tab -->
+    <SolidColorBrush x:Key="DockSurfaceHeaderBrush" Color="#3F3F46" />
 
     <!-- dock more -->
     <SolidColorBrush x:Key="DockApplicationAccentBrushLow" Accent.BaseColor="#007ACC" Accent.L="0.4,0.6"
@@ -171,5 +179,47 @@
 
   <Style Selector="GridSplitter">
     <Setter Property="Background" Value="{DynamicResource SystemControlBackgroundAltHighBrush}" />
+  </Style>
+
+  <!-- tool tab strip (the "Sessions | History | Solution explorer" row): the stock theme gives
+       every tab full-white text with a solid accent block on hover, so nothing reads as
+       "current". Dim the inactive tabs and use a quiet hover. Horizontal padding stays at the
+       stock 4px: the strip is a WrapPanel and anything wider pushes the last tab onto a
+       second row in a ~230px panel. -->
+  <Style Selector="ToolTabStripItem">
+    <Setter Property="Foreground" Value="#9DA0A6" />
+    <Setter Property="Padding" Value="4,3,4,2" />
+  </Style>
+  <Style Selector="ToolTabStripItem:pointerover:not(:selected)">
+    <Setter Property="Background" Value="#14FFFFFF" />
+    <Setter Property="Foreground" Value="{DynamicResource DockTabForegroundBrush}" />
+  </Style>
+  <!-- the tool body is otherwise transparent, so its colour depended on the hosted view (a
+       TreeView paints ThemeBackgroundBrush, a plain panel shows the window background); paint
+       it once here and reuse the same brush on the selected tab so the notch is seamless -->
+  <Style Selector="ToolControl /template/ Border#PART_Border">
+    <Setter Property="Background" Value="{DynamicResource ThemeBackgroundBrush}" />
+  </Style>
+  <Style Selector="ToolTabStripItem:selected">
+    <!-- +1 top so the selected tab is one row taller than its neighbours (the notch) -->
+    <Setter Property="Padding" Value="4,4,4,2" />
+    <Setter Property="Background" Value="{DynamicResource ThemeBackgroundBrush}" />
+  </Style>
+  <!-- The stock notch pulls only the selected *tab* up by 1px, but the tab lives inside the
+       strip's ScrollContentPresenter, which clips it, so that row never renders and any view
+       with a bottom border (ListBox in Sessions/History) draws a line across the notch.
+       Lift the whole strip instead (the DockPanel does not clip) and paint it above the
+       content: the fills' hairline lands on the content's last row and the opaque selected
+       tab covers that row under itself. -->
+  <Style Selector="ToolControl /template/ ToolTabStrip#PART_TabStrip">
+    <Setter Property="Margin" Value="0,-1,0,0" />
+    <Setter Property="ZIndex" Value="1" />
+  </Style>
+  <Style Selector="ToolControl /template/ ToolTabStrip#PART_TabStrip ToolTabStripItem:selected">
+    <Setter Property="Margin" Value="0" />
+  </Style>
+  <!-- the stock theme resets the selected tab to transparent on hover, which would reopen the seam -->
+  <Style Selector="ToolTabStripItem:selected:pointerover">
+    <Setter Property="Background" Value="{DynamicResource ThemeBackgroundBrush}" />
   </Style>
 </Styles>

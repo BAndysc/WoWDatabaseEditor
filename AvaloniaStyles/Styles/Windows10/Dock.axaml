@@ -135,7 +135,13 @@
     <Setter Property="VerticalScrollBarVisibility" Value="Disabled" />
   </Style>
 
+  <!-- no bottom edge: the tab strip's left/right fills draw that hairline themselves, leaving a
+       gap under the selected tab so it opens into the content (the tab is pulled up 1px below) -->
   <Style Selector="ToolControl /template/ Border#PART_Border">
+    <Setter Property="BorderThickness" Value="1 0 1 0" />
+  </Style>
+  <!-- the 2px active-indicator separator under the tabs already draws the top edge -->
+  <Style Selector="DocumentControl /template/ Border#PART_Border">
     <Setter Property="BorderThickness" Value="1 0 1 1" />
   </Style>
   <Style Selector="ToolControl /template/ ToolTabStrip#PART_TabStrip ToolTabStripItem:selected">

@@ -13,9 +13,6 @@ public partial class SplashScreenWindow : Window
     public SplashScreenWindow()
     {
         InitializeComponent();
-#if DEBUG
-        this.AttachDevTools();
-#endif
         DataContext = this;
         if (SystemTheme.EffectiveTheme == SystemThemeOptions.Windows9x)
         {

@@ -164,8 +164,7 @@ namespace AvaloniaRenderingTester
             Game = provider.Resolve<Game>();
             
             DataContext = this;
-            AvaloniaXamlLoader.Load(this);;
-            this.AttachDevTools();
+            AvaloniaXamlLoader.Load(this);
         }
     }
 
