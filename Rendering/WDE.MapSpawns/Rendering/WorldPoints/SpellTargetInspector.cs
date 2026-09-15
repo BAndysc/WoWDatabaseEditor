@@ -168,40 +168,28 @@ public sealed class SpellTargetInspector : IInspectorSection
         var dbc = gameContext.DbcManager;
         ImGui.TextDisabled(WorldPointNames.MapName(dbc, (int)row.Map));
 
-        bool changed = false;
-
+        // every edit goes through a service setter, so it lands on the undo stack (typing and
+        // slider scrubs coalesce there per field)
         var pos = new Vector3(row.Position.X, row.Position.Y, row.Position.Z);
         EditorWidgets.FitNextItem("Position"u8);
         if (ImGui.InputFloat3("Position", ref pos))
-        {
-            row.Position = new Vector3(pos.X, pos.Y, pos.Z);
-            changed = true;
-        }
+            service.SetPosition(row.SpellId, new Vector3(pos.X, pos.Y, pos.Z));
 
         float orientation = row.Orientation;
         EditorWidgets.FitNextItem("Facing"u8);
         if (ImGui.SliderFloat("Facing"u8, ref orientation, 0f, MathF.Tau, "%.3f rad"u8))
-        {
-            row.Orientation = orientation;
-            changed = true;
-        }
+            service.SetOrientation(row.SpellId, orientation);
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip($"The teleported unit lands facing this way ({orientation * 180f / MathF.PI:0.#}°)\nCtrl+click to type an exact value");
 
         if (ImGui.SmallButton($"{Lucide.ArrowDownToLine} Snap to ground"))
-        {
-            row.Position = module.SnapToGround(row.Position);
-            changed = true;
-        }
+            service.SetPosition(row.SpellId, module.SnapToGround(row.Position));
         ImGui.SameLine();
         if (EditorWidgets.FlyToButton("destination"))
             module.FlyTo(row.Map, row.Position);
 
         ImGui.Separator();
         DrawDelete(row);
-
-        if (changed)
-            service.NotifyChanged(row.SpellId);
     }
 
     private void DrawDelete(SpellTargetData row)

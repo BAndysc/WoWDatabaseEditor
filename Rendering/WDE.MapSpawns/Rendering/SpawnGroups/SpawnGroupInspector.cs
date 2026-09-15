@@ -196,6 +196,10 @@ public sealed class SpawnGroupInspector : IInspectorSection
 
     private void DrawGroupEditor(uint groupId)
     {
+        // the fields below mutate the details in place and notify afterwards - hold the pre-edit
+        // state now so NotifyDetailsChanged can record the undo step against it
+        service.PrepareDetailsEdit(groupId);
+
         // gone entirely (deleted/reloaded) - fall back to the builder like the pool editor does;
         // a null GetDetails with the group still listed is just a basic core (name-only view below)
         if (!service.GroupNames.ContainsKey(groupId))
@@ -881,6 +885,8 @@ public sealed class SpawnGroupInspector : IInspectorSection
 
     private Action<uint> MakeSquadEntrySetter(uint groupId, uint squadId, uint guid) => picked =>
     {
+        // fires frames later from the entry picker - capture the pre-edit state right before writing
+        service.PrepareDetailsEdit(groupId);
         if (service.GetDetails(groupId) is not { } details)
             return;
         for (int i = 0; i < details.Squads.Count; ++i)

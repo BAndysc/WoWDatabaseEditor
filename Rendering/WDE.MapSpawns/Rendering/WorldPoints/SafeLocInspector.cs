@@ -141,56 +141,42 @@ public sealed class SafeLocInspector : IInspectorSection
 
     private void DrawEditor(SafeLocData loc)
     {
-        bool changed = false;
+        // every edit goes through a service setter, so it lands on the undo stack (typing and
+        // slider scrubs coalesce there per field)
         var dbc = gameContext.DbcManager;
 
         string name = loc.Name;
         EditorWidgets.FitNextItem("Name"u8);
         if (ImGui.InputText("Name"u8, ref name, 50))
-        {
-            loc.Name = name;
-            changed = true;
-        }
+            service.SetName(loc.Id, name);
 
         ImGui.TextDisabled($"Id {loc.Id} · {WorldPointNames.MapName(dbc, (int)loc.Map)}");
 
         var pos = new Vector3(loc.Position.X, loc.Position.Y, loc.Position.Z);
         EditorWidgets.FitNextItem("Position"u8);
         if (ImGui.InputFloat3("Position", ref pos))
-        {
-            loc.Position = new Vector3(pos.X, pos.Y, pos.Z);
-            changed = true;
-        }
+            service.SetPosition(loc.Id, new Vector3(pos.X, pos.Y, pos.Z));
 
         float orientation = loc.Orientation;
         EditorWidgets.FitNextItem("Facing"u8);
         if (ImGui.SliderFloat("Facing"u8, ref orientation, 0f, MathF.Tau, "%.3f rad"u8))
-        {
-            loc.Orientation = orientation;
-            changed = true;
-        }
+            service.SetOrientation(loc.Id, orientation);
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip($"The spirit healer faces this way ({orientation * 180f / MathF.PI:0.#}°)\nCtrl+click to type an exact value");
 
         if (ImGui.SmallButton($"{Lucide.ArrowDownToLine} Snap to ground"))
-        {
-            loc.Position = module.SnapToGround(loc.Position);
-            changed = true;
-        }
+            service.SetPosition(loc.Id, module.SnapToGround(loc.Position));
         ImGui.SameLine();
         if (EditorWidgets.FlyToButton("graveyard"))
             module.FlyTo(loc.Map, loc.Position);
 
-        DrawLinks(loc, ref changed);
+        DrawLinks(loc);
 
         ImGui.Separator();
         DrawDelete(loc);
-
-        if (changed)
-            service.NotifyChanged(loc.Id);
     }
 
-    private void DrawLinks(SafeLocData loc, ref bool changed)
+    private void DrawLinks(SafeLocData loc)
     {
         ImGui.SeparatorText("Death links"u8);
         if (ImGui.IsItemHovered())
@@ -216,11 +202,7 @@ public sealed class SafeLocInspector : IInspectorSection
             if (faction < 0)
                 faction = 0;
             if (ImGui.Combo("##faction", ref faction, FactionNames, FactionNames.Length))
-            {
-                link.Faction = FactionValues[faction];
-                loc.Links[i] = link;
-                changed = true;
-            }
+                service.SetLinkFaction(loc.Id, i, FactionValues[faction]);
 
             if (EditorWidgets.TrailingRemoveButton("Remove the death link - players from this area stop\nresurrecting here (applied on Save)"))
                 removeAt = i;
@@ -229,10 +211,7 @@ public sealed class SafeLocInspector : IInspectorSection
         }
 
         if (removeAt >= 0)
-        {
-            loc.Links.RemoveAt(removeAt);
-            changed = true;
-        }
+            service.RemoveLinkAt(loc.Id, removeAt);
 
         if (loc.Links.Count == 0)
             ImGui.TextColored(EditorTheme.Warning, "Not linked: never chosen on death"u8);
@@ -240,16 +219,16 @@ public sealed class SafeLocInspector : IInspectorSection
         // quick links for the location under the graveyard itself
         var (zone, area) = WorldPointNames.ZoneAndArea(dbc, gameContext.ZoneAreaManager, (int)loc.Map, loc.Position);
         if (area.HasValue && ImGui.SmallButton($"Link {WorldPointNames.AreaName(dbc, (uint)area.Value)}"))
-            AddLink(loc, (uint)area.Value, GraveyardLinkKind.Area, ref changed);
+            AddLink(loc, (uint)area.Value, GraveyardLinkKind.Area);
         if (zone.HasValue && zone != area)
         {
             if (area.HasValue)
                 ImGui.SameLine();
             if (ImGui.SmallButton($"Link {WorldPointNames.AreaName(dbc, (uint)zone.Value)}"))
-                AddLink(loc, (uint)zone.Value, GraveyardLinkKind.Area, ref changed);
+                AddLink(loc, (uint)zone.Value, GraveyardLinkKind.Area);
         }
         if (ImGui.SmallButton($"Link whole {WorldPointNames.MapName(dbc, (int)loc.Map)}"))
-            AddLink(loc, loc.Map, GraveyardLinkKind.Map, ref changed);
+            AddLink(loc, loc.Map, GraveyardLinkKind.Map);
 
         // manual add row
         ImGui.SetNextItemWidth(86);
@@ -265,17 +244,16 @@ public sealed class SafeLocInspector : IInspectorSection
         {
             AddLink(loc, (uint)newLinkLoc,
                 newLinkKind == 1 ? GraveyardLinkKind.Map : GraveyardLinkKind.Area,
-                ref changed, FactionValues[newLinkFaction]);
+                FactionValues[newLinkFaction]);
             newLinkLoc = 0;
         }
     }
 
-    private static void AddLink(SafeLocData loc, uint ghostLoc, GraveyardLinkKind kind, ref bool changed, uint faction = 0)
+    private void AddLink(SafeLocData loc, uint ghostLoc, GraveyardLinkKind kind, uint faction = 0)
     {
         if (loc.Links.Any(l => l.GhostLoc == ghostLoc && l.Kind == kind))
             return;
-        loc.Links.Add(new GraveyardLinkRow { GhostLoc = ghostLoc, Kind = kind, Faction = faction });
-        changed = true;
+        service.AddLink(loc.Id, new GraveyardLinkRow { GhostLoc = ghostLoc, Kind = kind, Faction = faction });
     }
 
     private void DrawDelete(SafeLocData loc)

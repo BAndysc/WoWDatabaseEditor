@@ -188,6 +188,7 @@ public class PoolEditorService : IPoolEditorService
         dirty.Clear();
         newPools.Clear();
         deletedPools.Clear();
+        history.Clear(); // load doubles as Revert - discarded edits must not stay undoable
 
         foreach (var (id, name) in p.Names)
             names[id] = name;
@@ -256,16 +257,24 @@ public class PoolEditorService : IPoolEditorService
     public uint CreatePool(string description, IReadOnlyList<PoolMember> members)
     {
         uint id = NextFreeId();
+        RecordStructural("Create pool", id, members);
         names[id] = NameOf(id, description);
         current[id] = new HashSet<PoolMember>();
         details[id] = new PoolDetails { Id = id, Description = description };
         newPools.Add(id);
-        AddToPool(id, members);
+        AddToPoolCore(id, members);
         dirty.Add(id); // even with no members, the template row itself is new
         return id;
     }
 
     public void AddToPool(uint poolId, IReadOnlyList<PoolMember> members)
+    {
+        RecordStructural("Add pool member", poolId, members);
+        AddToPoolCore(poolId, members);
+    }
+
+    // shared with CreatePool, whose action already covers the new pool + the members' old owners
+    private void AddToPoolCore(uint poolId, IReadOnlyList<PoolMember> members)
     {
         if (!current.TryGetValue(poolId, out var set))
             current[poolId] = set = new HashSet<PoolMember>();
@@ -297,8 +306,10 @@ public class PoolEditorService : IPoolEditorService
 
     public void RemoveMember(uint poolId, PoolMember member)
     {
-        if (current.TryGetValue(poolId, out var set) && set.Remove(member))
+        if (current.TryGetValue(poolId, out var set) && set.Contains(member))
         {
+            RecordStructural("Remove pool member", poolId);
+            set.Remove(member);
             GetDetails(poolId)?.RemoveData(member);
             dirty.Add(poolId);
             if (memberToPool.TryGetValue(member, out var p) && p == poolId)
@@ -314,11 +325,10 @@ public class PoolEditorService : IPoolEditorService
             return;
 
         // an entry belongs to exactly one pool - detach from a previous one
-        if (entryToPool.TryGetValue(entry, out var old) && old != poolId)
-        {
-            if (GetDetails(old) is { } oldDetails && oldDetails.EntryMembers.Remove(entry))
-                dirty.Add(old);
-        }
+        uint? oldOwner = entryToPool.TryGetValue(entry, out var old) && old != poolId ? old : null;
+        RecordStructural("Add entry member", poolId, oldOwner);
+        if (oldOwner is { } o && GetDetails(o) is { } oldDetails && oldDetails.EntryMembers.Remove(entry))
+            dirty.Add(o);
         if (d.EntryMembers.TryAdd(entry, default))
             dirty.Add(poolId);
         entryToPool[entry] = poolId;
@@ -328,8 +338,10 @@ public class PoolEditorService : IPoolEditorService
 
     public void RemoveEntryMember(uint poolId, PoolEntryKey entry)
     {
-        if (GetDetails(poolId) is { } d && d.EntryMembers.Remove(entry))
+        if (GetDetails(poolId) is { } d && d.EntryMembers.ContainsKey(entry))
         {
+            RecordStructural("Remove entry member", poolId);
+            d.EntryMembers.Remove(entry);
             dirty.Add(poolId);
             if (entryToPool.TryGetValue(entry, out var p) && p == poolId)
                 entryToPool.Remove(entry);
@@ -356,6 +368,7 @@ public class PoolEditorService : IPoolEditorService
         }
         if (d.MotherPool == motherPoolId)
             return true;
+        RecordStructural("Change mother pool", poolId);
         d.MotherPool = motherPoolId;
         if (motherPoolId == null)
         {
@@ -370,8 +383,20 @@ public class PoolEditorService : IPoolEditorService
 
     public void DeletePool(uint poolId)
     {
-        if (!names.Remove(poolId))
+        if (!names.ContainsKey(poolId))
             return;
+
+        // the action must cover every pool the delete touches: the pool itself plus every child
+        // whose MotherPool it clears
+        childScratch.Clear();
+        foreach (var (otherId, other) in details)
+        {
+            if (otherId != poolId && other.MotherPool == poolId)
+                childScratch.Add(otherId);
+        }
+        RecordStructural("Delete pool", poolId, childScratch);
+
+        names.Remove(poolId);
 
         if (current.TryGetValue(poolId, out var set))
         {
@@ -550,6 +575,310 @@ public class PoolEditorService : IPoolEditorService
         dirty.Clear();
         newPools.Clear();
         deletedPools.Clear();
+        saveGeneration++; // undo actions recorded before this save restore as dirty again
         Revision++;
+    }
+
+    // --- undo / redo -----------------------------------------------------------------------------
+
+    // action-based, per-pool SLICES: pools are loaded DB-wide (thousands possible), so an action
+    // captures only the pools it touches - the pool itself plus any pool the edit mutates as a side
+    // effect (a member's previous owner, a deleted pool's children). The redo-side slices are
+    // captured lazily at first Undo, so recording an edit costs one slice per touched pool.
+    private readonly EditHistory history = new();
+    private int saveGeneration;
+    private readonly List<uint> childScratch = new();
+
+    public bool CanUndo => history.CanUndo;
+    public bool CanRedo => history.CanRedo;
+    public void Undo() => history.Undo();
+    public void Redo() => history.Redo();
+
+    public void SetDescription(uint poolId, string description)
+    {
+        if (GetDetails(poolId) is not { } d)
+            return;
+        RecordDetailEdit(PoolEditKind.Description, "Edit pool description", poolId, poolId);
+        d.Description = description;
+        NotifyDetailsChanged(poolId); // also syncs the tree-visible name
+    }
+
+    public void SetMaxLimit(uint poolId, uint maxLimit)
+    {
+        if (GetDetails(poolId) is not { } d)
+            return;
+        RecordDetailEdit(PoolEditKind.MaxLimit, "Edit pool max limit", poolId, poolId);
+        d.MaxLimit = maxLimit;
+        NotifyDetailsChanged(poolId);
+    }
+
+    public void SetMotherChance(uint poolId, float chance)
+    {
+        if (GetDetails(poolId) is not { } d)
+            return;
+        RecordDetailEdit(PoolEditKind.MotherChance, "Edit pool chance", poolId, poolId);
+        d.MotherChance = chance;
+        NotifyDetailsChanged(poolId);
+    }
+
+    public void SetMemberChance(uint poolId, PoolMember member, PoolMemberData data)
+    {
+        if (GetDetails(poolId) is not { } d)
+            return;
+        long key = ((long)poolId << 33) | ((long)(member.IsCreature ? 1 : 0) << 32) | member.Guid;
+        RecordDetailEdit(PoolEditKind.MemberChance, "Edit member chance", poolId, key);
+        d.SetData(member, data);
+        NotifyDetailsChanged(poolId);
+    }
+
+    public void SetEntryChance(uint poolId, PoolEntryKey entry, PoolMemberData data)
+    {
+        if (GetDetails(poolId) is not { } d)
+            return;
+        long key = ((long)poolId << 33) | ((long)(entry.IsCreature ? 1 : 0) << 32) | entry.Entry;
+        RecordDetailEdit(PoolEditKind.EntryChance, "Edit entry chance", poolId, key);
+        d.EntryMembers[entry] = data;
+        NotifyDetailsChanged(poolId);
+    }
+
+    /// <summary>What kind of pool detail edit, for undo coalescing (per pool + field/row key).</summary>
+    private enum PoolEditKind
+    {
+        None,
+        Description,
+        MaxLimit,
+        MotherChance,
+        MemberChance,
+        EntryChance,
+    }
+
+    private void RecordDetailEdit(PoolEditKind kind, string description, uint poolId, long gestureKey)
+    {
+        // the open gesture's before-slice already covers this pool - typing/scrubbing just keeps
+        // mutating the live state, and the redo-side is captured lazily at undo time
+        if (history.TryContinueGesture<PoolAction>((int)kind, gestureKey) is not null)
+            return;
+        history.Push(new PoolAction(this, description, new[] { CaptureSlice(poolId) }), (int)kind, gestureKey);
+    }
+
+    private void RecordStructural(string description, uint poolId, uint? otherPool = null)
+    {
+        var slices = otherPool is { } other && other != poolId
+            ? new[] { CaptureSlice(poolId), CaptureSlice(other) }
+            : new[] { CaptureSlice(poolId) };
+        history.Push(new PoolAction(this, description, slices));
+    }
+
+    private void RecordStructural(string description, uint poolId, IReadOnlyList<PoolMember> members)
+    {
+        // the edit also mutates each member's previous owner pool - capture those too
+        var ids = new List<uint> { poolId };
+        foreach (var m in members)
+        {
+            if (memberToPool.TryGetValue(m, out var old) && old != poolId && !ids.Contains(old))
+                ids.Add(old);
+        }
+        PushSlices(description, ids);
+    }
+
+    private void RecordStructural(string description, uint poolId, List<uint> extraIds)
+    {
+        var ids = new List<uint> { poolId };
+        foreach (var id in extraIds)
+        {
+            if (!ids.Contains(id))
+                ids.Add(id);
+        }
+        PushSlices(description, ids);
+    }
+
+    private void PushSlices(string description, List<uint> ids)
+    {
+        var slices = new PoolSlice[ids.Count];
+        for (int i = 0; i < ids.Count; ++i)
+            slices[i] = CaptureSlice(ids[i]);
+        history.Push(new PoolAction(this, description, slices));
+    }
+
+    /// <summary>Captured state of ONE pool: template fields, membership, per-member data and the
+    /// dirty/new/deleted bookkeeping - everything a restore must reinstate.</summary>
+    private sealed class PoolSlice
+    {
+        public required uint Id;
+        public required bool Present;
+        public string? Name;
+        public string Description = "";
+        public uint MaxLimit;
+        public uint? MotherPool;
+        public float MotherChance;
+        public string? MotherDescription;
+        public PoolMember[]? Members;
+        public KeyValuePair<uint, PoolMemberData>[]? CreatureData;
+        public KeyValuePair<uint, PoolMemberData>[]? GameObjectData;
+        public KeyValuePair<PoolEntryKey, PoolMemberData>[]? EntryMembers;
+        public bool WasDirty, WasNew, WasDeleted;
+    }
+
+    private PoolSlice CaptureSlice(uint id)
+    {
+        bool present = names.TryGetValue(id, out var name);
+        var slice = new PoolSlice
+        {
+            Id = id,
+            Present = present,
+            WasDirty = dirty.Contains(id),
+            WasNew = newPools.Contains(id),
+            WasDeleted = deletedPools.Contains(id),
+        };
+        if (!present)
+            return slice;
+
+        slice.Name = name;
+        if (details.TryGetValue(id, out var d))
+        {
+            slice.Description = d.Description;
+            slice.MaxLimit = d.MaxLimit;
+            slice.MotherPool = d.MotherPool;
+            slice.MotherChance = d.MotherChance;
+            slice.MotherDescription = d.MotherDescription;
+            slice.CreatureData = d.CreatureMemberData.ToArray();
+            slice.GameObjectData = d.GameObjectMemberData.ToArray();
+            slice.EntryMembers = d.EntryMembers.ToArray();
+        }
+        slice.Members = current.TryGetValue(id, out var set) ? set.ToArray() : Array.Empty<PoolMember>();
+        return slice;
+    }
+
+    private void RestoreSlice(PoolSlice s, bool crossedSave)
+    {
+        if (!s.Present)
+        {
+            bool existed = names.Remove(s.Id);
+            current.Remove(s.Id);
+            details.Remove(s.Id);
+            if (crossedSave)
+            {
+                // the save materialized the pool - removing it again needs the DELETEs, and the id
+                // must stay reserved so NextFreeId can't recycle it
+                newPools.Remove(s.Id);
+                if (existed)
+                {
+                    deletedPools.Add(s.Id);
+                    dirty.Add(s.Id);
+                }
+            }
+            else
+            {
+                SetMembership(newPools, s.Id, s.WasNew);
+                SetMembership(deletedPools, s.Id, s.WasDeleted);
+                SetMembership(dirty, s.Id, s.WasDirty);
+            }
+            return;
+        }
+
+        names[s.Id] = s.Name!;
+        if (!details.TryGetValue(s.Id, out var d))
+            details[s.Id] = d = new PoolDetails { Id = s.Id };
+        d.Description = s.Description;
+        d.MaxLimit = s.MaxLimit;
+        d.MotherPool = s.MotherPool;
+        d.MotherChance = s.MotherChance;
+        d.MotherDescription = s.MotherDescription;
+        d.CreatureMemberData.Clear();
+        foreach (var kv in s.CreatureData ?? Array.Empty<KeyValuePair<uint, PoolMemberData>>())
+            d.CreatureMemberData[kv.Key] = kv.Value;
+        d.GameObjectMemberData.Clear();
+        foreach (var kv in s.GameObjectData ?? Array.Empty<KeyValuePair<uint, PoolMemberData>>())
+            d.GameObjectMemberData[kv.Key] = kv.Value;
+        d.EntryMembers.Clear();
+        foreach (var kv in s.EntryMembers ?? Array.Empty<KeyValuePair<PoolEntryKey, PoolMemberData>>())
+            d.EntryMembers[kv.Key] = kv.Value;
+
+        if (!current.TryGetValue(s.Id, out var set))
+            current[s.Id] = set = new HashSet<PoolMember>();
+        set.Clear();
+        foreach (var m in s.Members ?? Array.Empty<PoolMember>())
+            set.Add(m);
+
+        if (crossedSave)
+        {
+            // a state captured before the last save always differs from the just-saved rows
+            dirty.Add(s.Id);
+            newPools.Remove(s.Id);
+            deletedPools.Remove(s.Id);
+        }
+        else
+        {
+            SetMembership(dirty, s.Id, s.WasDirty);
+            SetMembership(newPools, s.Id, s.WasNew);
+            SetMembership(deletedPools, s.Id, s.WasDeleted);
+        }
+    }
+
+    private static void SetMembership(HashSet<uint> set, uint id, bool member)
+    {
+        if (member)
+            set.Add(id);
+        else
+            set.Remove(id);
+    }
+
+    /// <summary>The reverse indices are pure derivations - after slices were put back, rebuilding
+    /// them wholesale is simpler than diffing and immune to cross-pool moves.</summary>
+    private void AfterRestore()
+    {
+        memberToPool.Clear();
+        foreach (var (id, set) in current)
+            foreach (var m in set)
+                memberToPool[m] = id;
+        entryToPool.Clear();
+        foreach (var (id, d) in details)
+            foreach (var entry in d.EntryMembers.Keys)
+                entryToPool[entry] = id;
+        Revision++;
+        StructureRevision++; // membership/nesting/names may all have changed - the tree regroups async
+    }
+
+    private sealed class PoolAction : IEditAction
+    {
+        private readonly PoolEditorService service;
+        private readonly string description;
+        private readonly PoolSlice[] before;
+        private PoolSlice[]? after; // captured lazily at first Undo - see the region comment
+        private readonly int beforeGeneration;
+        private int afterGeneration;
+
+        public PoolAction(PoolEditorService service, string description, PoolSlice[] before)
+        {
+            this.service = service;
+            this.description = description;
+            this.before = before;
+            beforeGeneration = service.saveGeneration;
+        }
+
+        public string Description => description;
+
+        public void Undo()
+        {
+            if (after == null)
+            {
+                after = new PoolSlice[before.Length];
+                for (int i = 0; i < before.Length; ++i)
+                    after[i] = service.CaptureSlice(before[i].Id);
+                afterGeneration = service.saveGeneration;
+            }
+            bool crossedSave = beforeGeneration != service.saveGeneration;
+            foreach (var slice in before)
+                service.RestoreSlice(slice, crossedSave);
+            service.AfterRestore();
+        }
+
+        public void Redo()
+        {
+            bool crossedSave = afterGeneration != service.saveGeneration;
+            foreach (var slice in after!)
+                service.RestoreSlice(slice, crossedSave);
+            service.AfterRestore();
+        }
     }
 }

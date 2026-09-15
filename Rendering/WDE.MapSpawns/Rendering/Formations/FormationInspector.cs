@@ -168,7 +168,7 @@ public sealed class FormationInspector : IInspectorSection
         changed |= ImGui.InputInt("point_2"u8, ref point2);
 
         if (changed)
-            f.SetParams(dist, angle, (uint)Math.Max(0, groupAi), (uint)Math.Max(0, point1), (uint)Math.Max(0, point2));
+            service.EditParams(f, dist, angle, (uint)Math.Max(0, groupAi), (uint)Math.Max(0, point1), (uint)Math.Max(0, point2));
 
         // destructive-styled like the other editors' deletes; it's a pending change, not a DB write
         EditorTheme.PushDestructiveButton();

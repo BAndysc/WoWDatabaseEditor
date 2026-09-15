@@ -141,6 +141,9 @@ public class CreatureLinkEditorService : ICreatureLinkEditorService
             originalTemplates.Clear();
             deletedGuids.Clear();
             deletedTemplates.Clear();
+            // a fresh load (map change or Revert) is a new baseline - edits made against the
+            // previous state must not be undoable into it
+            history.Clear();
         }
 
         while (pendingGuid.TryDequeue(out var link))
@@ -276,6 +279,8 @@ public class CreatureLinkEditorService : ICreatureLinkEditorService
         if (TryGetCreature(slaveGuid) == null || TryGetCreature(masterGuid) == null)
             return null;
 
+        history.Push(new GuidLinkAction(this, "Add creature link", CaptureGuid(slaveGuid), CaptureSelection()));
+
         // re-adding a key that was removed this session cancels its pending DELETE - otherwise the
         // save's trailing delete-loop would wipe the row this INSERT just wrote
         deletedGuids.Remove(slaveGuid);
@@ -296,6 +301,9 @@ public class CreatureLinkEditorService : ICreatureLinkEditorService
         if (slaveEntry == masterEntry || slaveEntry == 0 || masterEntry == 0)
             return null;
 
+        history.Push(new TemplateLinkAction(this, "Add entry link",
+            CaptureTemplate(slaveEntry, map), CaptureSelection()));
+
         // re-adding a key removed this session cancels its pending DELETE (see AddGuidLink)
         deletedTemplates.Remove(new TemplateKey(slaveEntry, map));
 
@@ -313,6 +321,10 @@ public class CreatureLinkEditorService : ICreatureLinkEditorService
 
     public void RemoveGuidLink(EditableCreatureLink link)
     {
+        // a stale reference (row already removed/replaced) must not record a no-op undo step
+        if (!GuidLinks.Contains(link))
+            return;
+        history.Push(new GuidLinkAction(this, "Remove creature link", CaptureGuid(link.Guid), CaptureSelection()));
         GuidLinks.Remove(link);
         if (originalGuids.Contains(link.Guid))
             deletedGuids.Add(link.Guid);
@@ -322,12 +334,40 @@ public class CreatureLinkEditorService : ICreatureLinkEditorService
 
     public void RemoveTemplateLink(EditableCreatureLinkTemplate link)
     {
+        if (!TemplateLinks.Contains(link))
+            return;
+        history.Push(new TemplateLinkAction(this, "Remove entry link",
+            CaptureTemplate(link.Entry, link.Map), CaptureSelection()));
         TemplateLinks.Remove(link);
         var key = new TemplateKey(link.Entry, link.Map);
         if (originalTemplates.Contains(key))
             deletedTemplates.Add(key);
         if (ReferenceEquals(Selected, link))
             Selected = null;
+    }
+
+    public void SetLinkFlag(EditableCreatureLink link, uint flag)
+    {
+        if (link.Flag == flag)
+            return;
+        RecordGuidEdit(LinkEditKind.Flag, "Change link flag", link.Guid);
+        link.SetFlag(flag);
+    }
+
+    public void SetLinkFlag(EditableCreatureLinkTemplate link, uint flag)
+    {
+        if (link.Flag == flag)
+            return;
+        RecordTemplateEdit(LinkEditKind.Flag, "Change link flag", link.Entry, link.Map);
+        link.SetFlag(flag);
+    }
+
+    public void SetLinkSearchRange(EditableCreatureLinkTemplate link, uint searchRange)
+    {
+        if (link.SearchRange == searchRange)
+            return;
+        RecordTemplateEdit(LinkEditKind.SearchRange, "Change search range", link.Entry, link.Map);
+        link.SetSearchRange(searchRange);
     }
 
     public IQuery? BuildSaveQuery()
@@ -396,6 +436,7 @@ public class CreatureLinkEditorService : ICreatureLinkEditorService
         save.NotifyExecuted();
 
         // commit in-memory: everything currently loaded is now the DB state
+        saveGeneration++; // undo snapshots captured before this save restore as dirty again
         deletedGuids.Clear();
         deletedTemplates.Clear();
         originalGuids.Clear();
@@ -409,6 +450,241 @@ public class CreatureLinkEditorService : ICreatureLinkEditorService
         {
             link.ClearDirty();
             originalTemplates.Add(new TemplateKey(link.Entry, link.Map));
+        }
+    }
+
+    // --- undo / redo -----------------------------------------------------------------------------
+
+    /// <summary>What kind of edit a mutation is, for undo coalescing: continuous gestures (the
+    /// per-keystroke search-range field) repeat the same kind (+ row key) and collapse into ONE
+    /// undo step; <see cref="None"/> never coalesces (structural one-shot edits).</summary>
+    private enum LinkEditKind
+    {
+        None,
+        Flag,
+        SearchRange,
+    }
+
+    // action-based: every mutation records an action holding ONE row's captured values (plus the
+    // selection, which add/remove also change) before the edit; the redo-side is captured lazily
+    // at first Undo. Rows keep object identity - surviving rows are mutated in place via
+    // RestoreFrom, objects are only created/removed when a key (dis)appears.
+    private readonly record struct GuidSlice(uint Guid, bool Present, uint MasterGuid, uint Flag,
+        bool IsDirty, bool Deleted);
+
+    private readonly record struct TemplateSlice(uint Entry, uint Map, bool Present, uint MasterEntry,
+        uint Flag, uint SearchRange, bool IsDirty, bool Deleted);
+
+    // selection is captured as a row KEY, not a reference: a restore may rebuild the row object
+    private readonly record struct SelectionKey(uint? Guid, TemplateKey? Template);
+
+    private readonly EditHistory history = new();
+    private int saveGeneration;
+
+    public bool CanUndo => history.CanUndo;
+    public bool CanRedo => history.CanRedo;
+    public void Undo() => history.Undo();
+    public void Redo() => history.Redo();
+
+    // entries are never 0 (AddTemplateLink rejects them), so packed template keys can't collide
+    // with plain guid keys
+    private static long PackTemplateKey(uint entry, uint map) => ((long)entry << 32) | map;
+
+    private void RecordGuidEdit(LinkEditKind kind, string description, uint guid)
+    {
+        // typing/clicking the same row's field within the window keeps mutating the live state;
+        // the redo-side is captured lazily at undo time, so nothing needs updating here
+        if (history.TryContinueGesture<GuidLinkAction>((int)kind, guid) is not null)
+            return;
+        history.Push(new GuidLinkAction(this, description, CaptureGuid(guid), CaptureSelection()), (int)kind, guid);
+    }
+
+    private void RecordTemplateEdit(LinkEditKind kind, string description, uint entry, uint map)
+    {
+        long key = PackTemplateKey(entry, map);
+        if (history.TryContinueGesture<TemplateLinkAction>((int)kind, key) is not null)
+            return;
+        history.Push(new TemplateLinkAction(this, description, CaptureTemplate(entry, map), CaptureSelection()), (int)kind, key);
+    }
+
+    private GuidSlice CaptureGuid(uint guid)
+    {
+        var l = GuidLinks.FirstOrDefault(x => x.Guid == guid);
+        return l == null
+            ? new GuidSlice(guid, false, 0, 0, false, deletedGuids.Contains(guid))
+            : new GuidSlice(guid, true, l.MasterGuid, l.Flag, l.IsDirty, deletedGuids.Contains(guid));
+    }
+
+    private TemplateSlice CaptureTemplate(uint entry, uint map)
+    {
+        var l = TemplateLinks.FirstOrDefault(x => x.Entry == entry && x.Map == map);
+        return l == null
+            ? new TemplateSlice(entry, map, false, 0, 0, 0, false, deletedTemplates.Contains(new TemplateKey(entry, map)))
+            : new TemplateSlice(entry, map, true, l.MasterEntry, l.Flag, l.SearchRange, l.IsDirty,
+                deletedTemplates.Contains(new TemplateKey(entry, map)));
+    }
+
+    private SelectionKey CaptureSelection() => new(
+        (Selected as EditableCreatureLink)?.Guid,
+        Selected is EditableCreatureLinkTemplate t ? new TemplateKey(t.Entry, t.Map) : null);
+
+    private void ApplySelection(SelectionKey key)
+    {
+        if (key.Guid is { } guid)
+            Selected = GuidLinks.FirstOrDefault(x => x.Guid == guid);
+        else if (key.Template is { } template)
+            Selected = TemplateLinks.FirstOrDefault(x => x.Entry == template.Entry && x.Map == template.Map);
+        else
+            Selected = null;
+    }
+
+    private void RestoreGuid(GuidSlice s, bool crossedSave)
+    {
+        var existing = GuidLinks.FirstOrDefault(x => x.Guid == s.Guid);
+        if (!s.Present)
+        {
+            if (existing != null)
+                GuidLinks.Remove(existing);
+            // across a save the row lives in the DB (original* was re-seeded), so its absence must
+            // emit a DELETE; within the generation the captured marker is already right
+            if (crossedSave ? originalGuids.Contains(s.Guid) : s.Deleted)
+                deletedGuids.Add(s.Guid);
+            else
+                deletedGuids.Remove(s.Guid);
+            return;
+        }
+
+        if (existing == null)
+        {
+            // a resurrected row is only guaranteed to still be in the DB within the same
+            // generation; across a save it may have been deleted, so it must re-INSERT
+            GuidLinks.Add(new EditableCreatureLink(s.Guid, s.MasterGuid, s.Flag,
+                dirty: s.IsDirty || crossedSave));
+        }
+        else
+        {
+            bool differs = existing.MasterGuid != s.MasterGuid || existing.Flag != s.Flag;
+            existing.RestoreFrom(s.MasterGuid, s.Flag,
+                s.IsDirty || (crossedSave && (differs || existing.IsDirty)));
+        }
+        deletedGuids.Remove(s.Guid); // a present row is never pending-delete
+    }
+
+    private void RestoreTemplate(TemplateSlice s, bool crossedSave)
+    {
+        var key = new TemplateKey(s.Entry, s.Map);
+        var existing = TemplateLinks.FirstOrDefault(x => x.Entry == s.Entry && x.Map == s.Map);
+        if (!s.Present)
+        {
+            if (existing != null)
+                TemplateLinks.Remove(existing);
+            if (crossedSave ? originalTemplates.Contains(key) : s.Deleted)
+                deletedTemplates.Add(key);
+            else
+                deletedTemplates.Remove(key);
+            return;
+        }
+
+        if (existing == null)
+        {
+            TemplateLinks.Add(new EditableCreatureLinkTemplate(s.Entry, s.Map, s.MasterEntry,
+                s.Flag, s.SearchRange, dirty: s.IsDirty || crossedSave));
+        }
+        else
+        {
+            bool differs = existing.MasterEntry != s.MasterEntry || existing.Flag != s.Flag ||
+                           existing.SearchRange != s.SearchRange;
+            existing.RestoreFrom(s.MasterEntry, s.Flag, s.SearchRange,
+                s.IsDirty || (crossedSave && (differs || existing.IsDirty)));
+        }
+        deletedTemplates.Remove(key);
+    }
+
+    private sealed class GuidLinkAction : IEditAction
+    {
+        private readonly CreatureLinkEditorService service;
+        private readonly string description;
+        private readonly GuidSlice before;
+        private readonly SelectionKey selectionBefore;
+        private GuidSlice after;
+        private SelectionKey selectionAfter;
+        private bool afterCaptured;
+        private readonly int beforeGeneration;
+        private int afterGeneration;
+
+        public GuidLinkAction(CreatureLinkEditorService service, string description,
+            in GuidSlice before, in SelectionKey selectionBefore)
+        {
+            this.service = service;
+            this.description = description;
+            this.before = before;
+            this.selectionBefore = selectionBefore;
+            beforeGeneration = service.saveGeneration;
+        }
+
+        public string Description => description;
+
+        public void Undo()
+        {
+            if (!afterCaptured)
+            {
+                after = service.CaptureGuid(before.Guid);
+                selectionAfter = service.CaptureSelection();
+                afterGeneration = service.saveGeneration;
+                afterCaptured = true;
+            }
+            service.RestoreGuid(before, beforeGeneration != service.saveGeneration);
+            service.ApplySelection(selectionBefore);
+        }
+
+        public void Redo()
+        {
+            service.RestoreGuid(after, afterGeneration != service.saveGeneration);
+            service.ApplySelection(selectionAfter);
+        }
+    }
+
+    private sealed class TemplateLinkAction : IEditAction
+    {
+        private readonly CreatureLinkEditorService service;
+        private readonly string description;
+        private readonly TemplateSlice before;
+        private readonly SelectionKey selectionBefore;
+        private TemplateSlice after;
+        private SelectionKey selectionAfter;
+        private bool afterCaptured;
+        private readonly int beforeGeneration;
+        private int afterGeneration;
+
+        public TemplateLinkAction(CreatureLinkEditorService service, string description,
+            in TemplateSlice before, in SelectionKey selectionBefore)
+        {
+            this.service = service;
+            this.description = description;
+            this.before = before;
+            this.selectionBefore = selectionBefore;
+            beforeGeneration = service.saveGeneration;
+        }
+
+        public string Description => description;
+
+        public void Undo()
+        {
+            if (!afterCaptured)
+            {
+                after = service.CaptureTemplate(before.Entry, before.Map);
+                selectionAfter = service.CaptureSelection();
+                afterGeneration = service.saveGeneration;
+                afterCaptured = true;
+            }
+            service.RestoreTemplate(before, beforeGeneration != service.saveGeneration);
+            service.ApplySelection(selectionBefore);
+        }
+
+        public void Redo()
+        {
+            service.RestoreTemplate(after, afterGeneration != service.saveGeneration);
+            service.ApplySelection(selectionAfter);
         }
     }
 }

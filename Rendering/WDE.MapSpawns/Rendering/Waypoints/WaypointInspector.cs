@@ -195,8 +195,7 @@ public sealed class WaypointInspector : IInspectorSection
             return;
         var p = path.Points[index];
         p.ScriptId = id;
-        path.Points[index] = p;
-        path.MarkDirty();
+        path.UpdatePoint(index, p);
         scriptsService.OpenMovementScript(id);
     }
 
@@ -328,10 +327,7 @@ public sealed class WaypointInspector : IInspectorSection
         changed |= DrawSourceFields(path.Source, columns, ref p, full: false, path, idx);
 
         if (changed)
-        {
-            path.Points[idx] = p;
-            path.MarkDirty();
-        }
+            path.UpdatePoint(idx, p);
 
         if (ImGui.SmallButton($"{Lucide.Ellipsis} More..."))
             OpenProperties(path, idx);
@@ -835,10 +831,7 @@ public sealed class WaypointInspector : IInspectorSection
         changed |= DrawSourceFields(path.Source, columns, ref p, full: true, path, propsIndex);
 
         if (changed)
-        {
-            path.Points[propsIndex] = p;
-            path.MarkDirty();
-        }
+            path.UpdatePoint(propsIndex, p);
 
         ImGui.EndPopup();
     }

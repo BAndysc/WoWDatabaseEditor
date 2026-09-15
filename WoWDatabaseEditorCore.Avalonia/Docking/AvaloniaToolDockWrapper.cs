@@ -1,4 +1,5 @@
 ﻿using System;
+using Dock.Controls.DeferredContentControl;
 using Dock.Model.Mvvm.Controls;
 using WDE.Common.Managers;
 using WDE.Common.Windows;
@@ -6,11 +7,13 @@ using ITool = WDE.Common.Windows.ITool;
 
 namespace WoWDatabaseEditorCore.Avalonia.Docking
 {
-    public class AvaloniaToolDockWrapper : Tool, IDockableFocusable
+    public class AvaloniaToolDockWrapper : Tool, IDockableFocusable, IDeferredContentPresentation
     {
         private readonly IDocumentManager documentManager;
         public ITool ViewModel { get; }
         public bool IsClosed { get; private set; }
+
+        bool IDeferredContentPresentation.DeferContentPresentation => false;
         
         public AvaloniaToolDockWrapper(IDocumentManager documentManager, ITool tool)
         {

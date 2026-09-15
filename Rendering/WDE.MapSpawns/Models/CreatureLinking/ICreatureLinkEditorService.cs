@@ -73,6 +73,24 @@ public interface ICreatureLinkEditorService
     void RemoveGuidLink(EditableCreatureLink link);
     void RemoveTemplateLink(EditableCreatureLinkTemplate link);
 
+    /// <summary>Sets a guid link's flag bits as an undoable edit.</summary>
+    void SetLinkFlag(EditableCreatureLink link, uint flag);
+
+    /// <summary>Sets a template link's flag bits as an undoable edit.</summary>
+    void SetLinkFlag(EditableCreatureLinkTemplate link, uint flag);
+
+    /// <summary>Sets a template link's search range as an undoable edit; per-keystroke edits of the
+    /// same link coalesce into one undo step.</summary>
+    void SetLinkSearchRange(EditableCreatureLinkTemplate link, uint searchRange);
+
+    /// <summary>Undo/redo of the tool's link edits (add/re-link/remove, flags, search range) as
+    /// whole-state snapshots. The toolbar and Ctrl+Z route here while the Creature-linking tool is
+    /// active.</summary>
+    bool CanUndo { get; }
+    bool CanRedo { get; }
+    void Undo();
+    void Redo();
+
     bool AnyDirty { get; }
 
     /// <summary>The exact SQL <see cref="Save"/> would execute right now (null = nothing dirty).

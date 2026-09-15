@@ -74,6 +74,9 @@ public class WorldSpawnEditBridge
 
     private readonly HashSet<(bool isCreature, uint guid)> pendingDeletes = new();
     private readonly List<PendingSpawn> newSpawns = new();
+    // pending transform overrides of EXISTING db spawns (session-created ones mirror through
+    // newSpawns instead) - published so the game repositions live instances on undo/redo
+    private readonly Dictionary<(bool isCreature, uint guid), PendingMove> pendingMoves = new();
 
     private readonly List<EditOp> undoStack = new();
     private readonly List<EditOp> redoStack = new();
@@ -358,6 +361,14 @@ public class WorldSpawnEditBridge
             : new Quaternion(GetFloat(entity, "rotation0"), GetFloat(entity, "rotation1"),
                 GetFloat(entity, "rotation2"), GetFloat(entity, "rotation3"));
 
+        // for existing db rows the published PendingMoves entry is what makes the game reposition
+        // the live instance on undo/redo; undoing the FIRST move removes the key entirely - the
+        // game then restores from its own backing data (the synthetic doc row holds no real
+        // transform to restore from)
+        var key = (r.IsCreature, r.Guid);
+        bool isNewSpawn = newSpawns.Any(s => s.IsCreature == r.IsCreature && s.Guid == r.Guid);
+        bool hadPendingMove = pendingMoves.TryGetValue(key, out var previousMove);
+
         ApplyOp(new EditOp
         {
             Description = "Move spawn",
@@ -367,11 +378,20 @@ public class WorldSpawnEditBridge
                     doc.ForceInsertEntity(entity, doc.Entities.Count);
                 ApplyTransform(entity, r.IsCreature, r.Position.X, r.Position.Y, r.Position.Z, r.Orientation, r.Rotation);
                 UpdateNewSpawnTransform(r.IsCreature, r.Guid, r.Position, r.Orientation);
+                if (!isNewSpawn)
+                    pendingMoves[key] = new PendingMove(r.Position, r.Orientation, r.Rotation);
             },
             Undo = () =>
             {
                 ApplyTransform(entity, r.IsCreature, px, py, pz, po, previousRotation);
                 UpdateNewSpawnTransform(r.IsCreature, r.Guid, new Vector3(px, py, pz), po);
+                if (!isNewSpawn)
+                {
+                    if (hadPendingMove)
+                        pendingMoves[key] = previousMove;
+                    else
+                        pendingMoves.Remove(key);
+                }
             }
         });
     }
@@ -736,6 +756,7 @@ public class WorldSpawnEditBridge
         undoStack.Clear();
         redoStack.Clear();
         pendingDeletes.Clear();
+        pendingMoves.Clear();
         syntheticRows.Clear();
         newSpawns.Clear();
         PublishState();
@@ -796,6 +817,7 @@ public class WorldSpawnEditBridge
             Available = true,
             PendingDeletes = pendingDeletes.ToImmutableHashSet(),
             NewSpawns = newSpawns.ToArray(),
+            PendingMoves = pendingMoves.ToImmutableDictionary(),
             HasChanges = undoStack.Count > 0,
             CanUndo = undoStack.Count > 0,
             CanRedo = redoStack.Count > 0,

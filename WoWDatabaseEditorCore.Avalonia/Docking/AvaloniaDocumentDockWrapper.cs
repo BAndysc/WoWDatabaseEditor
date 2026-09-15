@@ -1,5 +1,6 @@
 ﻿using System.Reactive.Linq;
 using Dock.Avalonia.Controls;
+using Dock.Controls.DeferredContentControl;
 using Dock.Model.Mvvm.Controls;
 using WDE.Common.Managers;
 using WDE.MVVM;
@@ -8,11 +9,13 @@ using IDocument = WDE.Common.Managers.IDocument;
 
 namespace WoWDatabaseEditorCore.Avalonia.Docking
 {
-    public class AvaloniaDocumentDockWrapper : Document, IDockableFocusable
+    public class AvaloniaDocumentDockWrapper : Document, IDockableFocusable, IDeferredContentPresentation
     {
         private readonly IDocumentManager documentManager;
         public IDocument? ViewModel { get; private set; }
         public bool CanReallyClose { get; set; }
+
+        bool IDeferredContentPresentation.DeferContentPresentation => false;
 
         private static int uniqueId;
         

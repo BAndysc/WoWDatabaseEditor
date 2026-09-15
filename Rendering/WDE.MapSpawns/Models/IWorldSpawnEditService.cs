@@ -34,6 +34,9 @@ public interface IWorldSpawnEditService
     IReadOnlySet<(bool isCreature, uint guid)> PendingDeletes { get; }
     IReadOnlyList<PendingSpawn> NewSpawns { get; }
 
+    /// <inheritdoc cref="WorldSpawnEditState.PendingMoves"/>
+    IReadOnlyDictionary<(bool isCreature, uint guid), PendingMove> PendingMoves { get; }
+
     /// <inheritdoc cref="WorldSpawnEditState.SaveCounter"/>
     int SaveCounter { get; }
     IReadOnlyList<(bool isCreature, uint guid)> LastSaveDeleted { get; }
@@ -93,6 +96,7 @@ public class WorldSpawnEditClient : IWorldSpawnEditService
     public bool IsPendingDelete(bool isCreature, uint guid) => state.PendingDeletes.Contains((isCreature, guid));
     public IReadOnlySet<(bool isCreature, uint guid)> PendingDeletes => state.PendingDeletes;
     public IReadOnlyList<PendingSpawn> NewSpawns => state.NewSpawns;
+    public IReadOnlyDictionary<(bool isCreature, uint guid), PendingMove> PendingMoves => state.PendingMoves;
     public int SaveCounter => state.SaveCounter;
     public IReadOnlyList<(bool isCreature, uint guid)> LastSaveDeleted => state.LastSaveDeleted;
 

@@ -629,11 +629,8 @@ public class WaypointEditorModule : IGameModule
             return;
         }
 
-        // import REPLACES the path's points (nothing hits the DB until Save)
-        path.Points.Clear();
-        path.Points.AddRange(request.Points);
-        path.Reindex();
-        path.MarkDirty();
+        // import REPLACES the path's points (nothing hits the DB until Save) - one undoable edit
+        path.ReplaceAllPoints(request.Points);
 
         Console.WriteLine($"[Waypoints] imported {request.Points.Count} point(s) into {path.DisplayName}"
                           + (attachTo != null ? $" (attached to creature {attachTo.Guid})" : " (standalone)"));

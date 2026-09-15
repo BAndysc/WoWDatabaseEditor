@@ -14,6 +14,9 @@
       <WrapPanel Orientation="Horizontal" ClipToBounds="False" />
     </ItemsPanelTemplate>
     
+    
+    <Color x:Key="DockDocumentContentBorderBrush">#99FFFFFF</Color>
+    <!-- <StaticResource x:Key="DockDocumentContentBorderBrush" ResourceKey="SystemBaseMediumColor" /> -->
     <StaticResource x:Key="DockDocumentTabSelectedForegroundBrush" ResourceKey="DockTabActiveForegroundBrush" />
     
     <!-- very annoying, but we have to replace DockPanel with a Grid, to do so, I had to do the whole copy paste of

@@ -350,6 +350,7 @@ public class SpawnViewer : IGameModule
             lastEditRevision = editService.Revision;
             ProcessCommittedSave();
             SyncPendingSpawns();
+            SyncPendingMoves();
             RefreshPendingEditVisuals();
         }
 
@@ -719,6 +720,10 @@ public class SpawnViewer : IGameModule
     // spawns created this session (pending until Save): live SpawnInstance + its mutable backing data
     private readonly Dictionary<(bool isCreature, uint guid), (SpawnInstance instance, object data)> pendingSpawnInstances = new();
     private readonly HashSet<(bool isCreature, uint guid)> pendingSpawnLoads = new();
+    // existing spawns whose live instance currently reflects a pending (unsaved) move - when the
+    // bridge drops a key (undo back to the DB transform) we restore from the spawn's backing data
+    private readonly HashSet<(bool isCreature, uint guid)> appliedPendingMoves = new();
+    private readonly List<(bool isCreature, uint guid)> pendingMovesScratch = new();
 
     // after a Save: pending new spawns became real DB rows (keep their instances, stop tracking) and
     // pending deletes were committed (remove those spawns from the world + tree).
@@ -732,6 +737,58 @@ public class SpawnViewer : IGameModule
         {
             if (FindSpawn(isCreature, guid) is { } spawn)
                 RemoveSpawnFromWorld(spawn);
+        }
+        // pending moves were committed: the instances already sit at the saved transforms, but
+        // their backing data still holds the pre-save DB row - reload them so a LATER move's undo
+        // restores to the just-saved transform, not the stale one
+        foreach (var key in appliedPendingMoves)
+        {
+            if (FindSpawn(key.isCreature, key.guid) is { } moved)
+                ReloadSpawn(moved).ListenErrors();
+        }
+        appliedPendingMoves.Clear();
+    }
+
+    // mirror editService.PendingMoves -> live world instances of EXISTING spawns: undo/redo of a
+    // move must visibly reposition the 3D object, not only rewrite the pending SQL. Spawns created
+    // this session follow NewSpawns instead (the bridge keeps them out of PendingMoves).
+    private void SyncPendingMoves()
+    {
+        var moves = editService.PendingMoves;
+        var dragged = spawnDragger.InFlightDragSpawn;
+
+        pendingMovesScratch.Clear();
+        foreach (var key in appliedPendingMoves)
+        {
+            if (!moves.ContainsKey(key))
+                pendingMovesScratch.Add(key);
+        }
+        foreach (var key in pendingMovesScratch)
+        {
+            appliedPendingMoves.Remove(key);
+            // undone back to the DB transform - the spawn's backing data still holds it
+            if (FindSpawn(key.isCreature, key.guid) is not { } spawn || ReferenceEquals(spawn, dragged))
+                continue;
+            if (spawn.WorldObject is { } worldObject)
+                worldObject.Position = spawn.Position;
+            if (spawn is CreatureSpawnInstance { Creature: { } creature } creatureSpawn)
+                creature.Orientation = creatureSpawn.Orientation;
+            else if (spawn is GameObjectSpawnInstance { GameObject: { } gameObject } gameObjectSpawn)
+                gameObject.Rotation = gameObjectSpawn.Rotation;
+        }
+
+        foreach (var pair in moves)
+        {
+            appliedPendingMoves.Add(pair.Key);
+            if (FindSpawn(pair.Key.isCreature, pair.Key.guid) is not { } spawn || ReferenceEquals(spawn, dragged))
+                continue;
+            var move = pair.Value;
+            if (spawn.WorldObject is { } worldObject)
+                worldObject.Position = move.Position;
+            if (spawn is CreatureSpawnInstance { Creature: { } creature })
+                creature.Orientation = move.Orientation;
+            else if (spawn is GameObjectSpawnInstance { GameObject: { } gameObject })
+                gameObject.Rotation = move.Rotation ?? Quaternion.CreateFromAxisAngle(Vectors.Up, move.Orientation);
         }
     }
 

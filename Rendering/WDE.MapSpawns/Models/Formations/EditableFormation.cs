@@ -57,4 +57,16 @@ public sealed class EditableFormation : ICreatureFormation
 
     public void MarkDirty() => IsDirty = true;
     public void ClearDirty() => IsDirty = false;
+
+    /// <summary>Undo/redo restore path: assigns captured values INCLUDING the dirty flag (the
+    /// public mutators force dirty, which would be wrong when restoring a clean state).</summary>
+    internal void Restore(float dist, float angle, uint groupAi, uint point1, uint point2, bool dirty)
+    {
+        Dist = dist;
+        Angle = angle;
+        GroupAi = groupAi;
+        Point1 = point1;
+        Point2 = point2;
+        IsDirty = dirty;
+    }
 }

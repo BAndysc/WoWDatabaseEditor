@@ -34,6 +34,18 @@ public struct GraveyardLinkRow
     public uint Faction;
 }
 
+/// <summary>What kind of world-point edit a mutation is, for undo coalescing: continuous gestures
+/// (the per-frame transform drag, per-keystroke field typing) repeat the same kind (+ id) and
+/// collapse into ONE undo action; <see cref="None"/> never coalesces.</summary>
+public enum WorldPointEditKind
+{
+    None,
+    Transform,
+    PositionFields,
+    Facing,
+    Name,
+}
+
 /// <summary>
 /// World safe locs (graveyards) editor state: all rows are loaded globally (links may cross maps),
 /// the 3D module renders only the current map's. Same lifecycle as the spawn-group service -
@@ -54,9 +66,28 @@ public interface ISafeLocEditorService
     /// <summary>Merges an off-thread load into the live state. Call once per frame on the engine thread.</summary>
     void PumpPendingLoads();
     uint CreateAt(uint map, Vector3 position, float orientation);
-    /// <summary>Marks the loc dirty after direct mutation of its <see cref="SafeLocData"/>.</summary>
+    /// <summary>Marks the loc dirty after direct mutation of its <see cref="SafeLocData"/>.
+    /// Legacy path - edits routed through the setters below are undoable, direct mutations are not.</summary>
     void NotifyChanged(uint id);
     void DeleteLoc(uint id);
+
+    /// <summary>Undoable edit setters - the UI mutates through these, never the raw
+    /// <see cref="SafeLocData"/> fields, so every change lands on the undo stack. Continuous
+    /// gestures (a drag's per-frame SetTransform, per-keystroke typing) coalesce per id.</summary>
+    void SetTransform(uint id, Vector3 position, float orientation);
+    void SetPosition(uint id, Vector3 position);
+    void SetOrientation(uint id, float orientation);
+    void SetName(uint id, string name);
+    void AddLink(uint id, GraveyardLinkRow link);
+    void RemoveLinkAt(uint id, int index);
+    void SetLinkFaction(uint id, int index, uint faction);
+
+    /// <summary>Undo/redo of graveyard edits. The toolbar and Ctrl+Z route here while the
+    /// Graveyard tool is active.</summary>
+    bool CanUndo { get; }
+    bool CanRedo { get; }
+    void Undo();
+    void Redo();
     /// <summary>The exact SQL <see cref="Save"/> would execute right now (null = nothing dirty).
     /// Pure: no execution, no state change.</summary>
     IQuery? BuildSaveQuery();
@@ -154,6 +185,7 @@ public class SafeLocEditorService : ISafeLocEditorService
         dirty.Clear();
         newLocs.Clear();
         deletedLocs.Clear();
+        history.Clear(); // load doubles as Revert - discarded edits must not stay undoable
         foreach (var (id, d) in p.Locs)
             locs[id] = d;
         LoadedMap = p.MapId;
@@ -164,7 +196,7 @@ public class SafeLocEditorService : ISafeLocEditorService
     public uint CreateAt(uint map, Vector3 position, float orientation)
     {
         uint id = NextFreeId();
-        locs[id] = new SafeLocData
+        var loc = new SafeLocData
         {
             Id = id,
             Map = map,
@@ -172,6 +204,8 @@ public class SafeLocEditorService : ISafeLocEditorService
             Orientation = orientation,
             Name = $"Safe loc {id}",
         };
+        history.Push(new CreateAction(this, loc));
+        locs[id] = loc;
         newLocs.Add(id);
         dirty.Add(id);
         Revision++;
@@ -188,8 +222,10 @@ public class SafeLocEditorService : ISafeLocEditorService
 
     public void DeleteLoc(uint id)
     {
-        if (!locs.Remove(id))
+        if (!locs.TryGetValue(id, out var loc))
             return;
+        history.Push(new DeleteAction(this, loc, newLocs.Contains(id)));
+        locs.Remove(id);
 
         if (newLocs.Remove(id))
             dirty.Remove(id); // never saved - nothing to delete in the database
@@ -198,6 +234,79 @@ public class SafeLocEditorService : ISafeLocEditorService
             deletedLocs.Add(id);
             dirty.Add(id);
         }
+        Revision++;
+    }
+
+    public void SetTransform(uint id, Vector3 position, float orientation)
+    {
+        if (!locs.TryGetValue(id, out var d))
+            return;
+        RecordLocEdit(WorldPointEditKind.Transform, "Move graveyard", d, position, orientation, d.Name);
+        d.Position = position;
+        d.Orientation = orientation;
+        dirty.Add(id);
+        Revision++;
+    }
+
+    public void SetPosition(uint id, Vector3 position)
+    {
+        if (!locs.TryGetValue(id, out var d))
+            return;
+        RecordLocEdit(WorldPointEditKind.PositionFields, "Move graveyard", d, position, d.Orientation, d.Name);
+        d.Position = position;
+        dirty.Add(id);
+        Revision++;
+    }
+
+    public void SetOrientation(uint id, float orientation)
+    {
+        if (!locs.TryGetValue(id, out var d))
+            return;
+        RecordLocEdit(WorldPointEditKind.Facing, "Rotate graveyard", d, d.Position, orientation, d.Name);
+        d.Orientation = orientation;
+        dirty.Add(id);
+        Revision++;
+    }
+
+    public void SetName(uint id, string name)
+    {
+        if (!locs.TryGetValue(id, out var d))
+            return;
+        RecordLocEdit(WorldPointEditKind.Name, "Rename graveyard", d, d.Position, d.Orientation, name);
+        d.Name = name;
+        dirty.Add(id);
+        Revision++;
+    }
+
+    public void AddLink(uint id, GraveyardLinkRow link)
+    {
+        if (!locs.TryGetValue(id, out var d))
+            return;
+        history.Push(new LinkAction(this, id, d.Links.Count, link, added: true));
+        d.Links.Add(link);
+        dirty.Add(id);
+        Revision++;
+    }
+
+    public void RemoveLinkAt(uint id, int index)
+    {
+        if (!locs.TryGetValue(id, out var d) || index < 0 || index >= d.Links.Count)
+            return;
+        history.Push(new LinkAction(this, id, index, d.Links[index], added: false));
+        d.Links.RemoveAt(index);
+        dirty.Add(id);
+        Revision++;
+    }
+
+    public void SetLinkFaction(uint id, int index, uint faction)
+    {
+        if (!locs.TryGetValue(id, out var d) || index < 0 || index >= d.Links.Count)
+            return;
+        var link = d.Links[index];
+        history.Push(new LinkFactionAction(this, id, index, link.Faction, faction));
+        link.Faction = faction;
+        d.Links[index] = link;
+        dirty.Add(id);
         Revision++;
     }
 
@@ -291,6 +400,251 @@ public class SafeLocEditorService : ISafeLocEditorService
         dirty.Clear();
         newLocs.Clear();
         deletedLocs.Clear();
+        saveGeneration++; // undo actions recorded before this save restore as dirty again
         Revision++;
+    }
+
+    // --- undo / redo -----------------------------------------------------------------------------
+
+    // action-based: every mutation records an action holding the touched values before (and, for
+    // gesture-updatable edits, after) the change. The stack lives here - create/delete mutate the
+    // dictionary and the dirty/new/deleted bookkeeping, which a row object cannot see.
+    private readonly EditHistory history = new();
+    private int saveGeneration;
+
+    public bool CanUndo => history.CanUndo;
+    public bool CanRedo => history.CanRedo;
+    public void Undo() => history.Undo();
+    public void Redo() => history.Redo();
+
+    private void RecordLocEdit(WorldPointEditKind kind, string description, SafeLocData d,
+        Vector3 position, float orientation, string name)
+    {
+        if (history.TryContinueGesture<LocEditAction>((int)kind, d.Id) is { } gesture)
+            gesture.UpdateAfter(position, orientation, name);
+        else
+            history.Push(new LocEditAction(this, description, d, position, orientation, name), (int)kind, d.Id);
+    }
+
+    /// <summary>Shared bookkeeping of every graveyard action: subclasses only assign their captured
+    /// data; the per-id dirty membership and the Revision bump (which rebuilds the module's point
+    /// list/labels and drops a stale selection) are handled here. The redo-side dirty/generation
+    /// are captured LAZILY when Undo runs - a save in between may have made the after-state the
+    /// clean one; a state captured before the last save always differs from the just-saved rows,
+    /// so it restores as dirty (save is an idempotent per-id rewrite - re-saving is safe).</summary>
+    private abstract class SafeLocAction : IEditAction
+    {
+        protected readonly SafeLocEditorService service;
+        protected readonly uint id;
+        private readonly bool beforeDirty;
+        private readonly int beforeGeneration;
+        private bool afterDirty;
+        private int afterGeneration;
+
+        protected SafeLocAction(SafeLocEditorService service, uint id)
+        {
+            this.service = service;
+            this.id = id;
+            beforeDirty = service.dirty.Contains(id);
+            beforeGeneration = service.saveGeneration;
+        }
+
+        public abstract string Description { get; }
+        protected abstract void ApplyBefore(bool crossedSave);
+        protected abstract void ApplyAfter(bool crossedSave);
+
+        public void Undo()
+        {
+            afterDirty = service.dirty.Contains(id);
+            afterGeneration = service.saveGeneration;
+            bool crossedSave = beforeGeneration != service.saveGeneration;
+            ApplyBefore(crossedSave);
+            SetDirty(beforeDirty || crossedSave);
+            service.Revision++;
+        }
+
+        public void Redo()
+        {
+            bool crossedSave = afterGeneration != service.saveGeneration;
+            ApplyAfter(crossedSave);
+            SetDirty(afterDirty || crossedSave);
+            service.Revision++;
+        }
+
+        private void SetDirty(bool value)
+        {
+            if (value)
+                service.dirty.Add(id); // for an absent row this is the pending DELETE
+            else
+                service.dirty.Remove(id);
+        }
+    }
+
+    private sealed class LocEditAction : SafeLocAction
+    {
+        private readonly string description;
+        private readonly SafeLocData loc;
+        private readonly Vector3 beforePosition;
+        private readonly float beforeOrientation;
+        private readonly string beforeName;
+        private Vector3 afterPosition;
+        private float afterOrientation;
+        private string afterName;
+
+        public LocEditAction(SafeLocEditorService service, string description, SafeLocData loc,
+            Vector3 position, float orientation, string name) : base(service, loc.Id)
+        {
+            this.description = description;
+            this.loc = loc;
+            beforePosition = loc.Position;
+            beforeOrientation = loc.Orientation;
+            beforeName = loc.Name;
+            afterPosition = position;
+            afterOrientation = orientation;
+            afterName = name;
+        }
+
+        public override string Description => description;
+
+        public void UpdateAfter(Vector3 position, float orientation, string name)
+        {
+            afterPosition = position;
+            afterOrientation = orientation;
+            afterName = name;
+        }
+
+        protected override void ApplyBefore(bool crossedSave)
+        {
+            loc.Position = beforePosition;
+            loc.Orientation = beforeOrientation;
+            loc.Name = beforeName;
+        }
+
+        protected override void ApplyAfter(bool crossedSave)
+        {
+            loc.Position = afterPosition;
+            loc.Orientation = afterOrientation;
+            loc.Name = afterName;
+        }
+    }
+
+    private sealed class LinkAction : SafeLocAction
+    {
+        private readonly int index;
+        private readonly GraveyardLinkRow link;
+        private readonly bool added;
+
+        public LinkAction(SafeLocEditorService service, uint id, int index, GraveyardLinkRow link, bool added)
+            : base(service, id)
+        {
+            this.index = index;
+            this.link = link;
+            this.added = added;
+        }
+
+        public override string Description => added ? "Add death link" : "Remove death link";
+
+        protected override void ApplyBefore(bool crossedSave) => Apply(insert: !added);
+        protected override void ApplyAfter(bool crossedSave) => Apply(insert: added);
+
+        private void Apply(bool insert)
+        {
+            if (!service.locs.TryGetValue(id, out var d))
+                return;
+            if (insert)
+                d.Links.Insert(Math.Min(index, d.Links.Count), link);
+            else if (index < d.Links.Count)
+                d.Links.RemoveAt(index);
+        }
+    }
+
+    private sealed class LinkFactionAction : SafeLocAction
+    {
+        private readonly int index;
+        private readonly uint before;
+        private readonly uint after;
+
+        public LinkFactionAction(SafeLocEditorService service, uint id, int index, uint before, uint after)
+            : base(service, id)
+        {
+            this.index = index;
+            this.before = before;
+            this.after = after;
+        }
+
+        public override string Description => "Change link faction";
+
+        protected override void ApplyBefore(bool crossedSave) => Apply(before);
+        protected override void ApplyAfter(bool crossedSave) => Apply(after);
+
+        private void Apply(uint faction)
+        {
+            if (!service.locs.TryGetValue(id, out var d) || index >= d.Links.Count)
+                return;
+            var link = d.Links[index];
+            link.Faction = faction;
+            d.Links[index] = link;
+        }
+    }
+
+    private sealed class CreateAction : SafeLocAction
+    {
+        private readonly SafeLocData loc; // the same instance is reinserted - object identity survives
+
+        public CreateAction(SafeLocEditorService service, SafeLocData loc) : base(service, loc.Id)
+        {
+            this.loc = loc;
+        }
+
+        public override string Description => "Create graveyard";
+
+        protected override void ApplyBefore(bool crossedSave)
+        {
+            service.locs.Remove(id);
+            service.newLocs.Remove(id);
+            // the save materialized the row - removing it again needs a DELETE (the id also stays
+            // reserved through deletedLocs, so NextFreeId can't recycle it)
+            if (crossedSave)
+                service.deletedLocs.Add(id);
+        }
+
+        protected override void ApplyAfter(bool crossedSave)
+        {
+            service.locs[id] = loc;
+            service.deletedLocs.Remove(id);
+            if (!crossedSave)
+                service.newLocs.Add(id);
+        }
+    }
+
+    private sealed class DeleteAction : SafeLocAction
+    {
+        private readonly SafeLocData loc;
+        private readonly bool wasNew;
+
+        public DeleteAction(SafeLocEditorService service, SafeLocData loc, bool wasNew) : base(service, loc.Id)
+        {
+            this.loc = loc;
+            this.wasNew = wasNew;
+        }
+
+        public override string Description => "Delete graveyard";
+
+        protected override void ApplyBefore(bool crossedSave)
+        {
+            service.locs[id] = loc;
+            service.deletedLocs.Remove(id);
+            if (wasNew && !crossedSave)
+                service.newLocs.Add(id);
+        }
+
+        protected override void ApplyAfter(bool crossedSave)
+        {
+            service.locs.Remove(id);
+            if (wasNew && !crossedSave)
+                service.newLocs.Remove(id);
+            else
+                service.deletedLocs.Add(id);
+        }
     }
 }

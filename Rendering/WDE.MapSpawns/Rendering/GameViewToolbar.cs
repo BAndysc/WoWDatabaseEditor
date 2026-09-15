@@ -156,17 +156,31 @@ public class GameViewToolbar : WDE.MapRenderer.Managers.ISavable
         // no Save button here: the document's own save icon (and Ctrl+S) saves the 3D editors -
         // the toolbar's ISavable side feeds it and drives the tab's modified asterisk
 
-        // undo/redo only cover spawn edits (the bridge's op stack) - the tooltip names the exact
-        // operation so it never looks like it would undo e.g. the waypoint edit made a second ago
+        // undo/redo are TOOL-SCOPED and route through the keymap (the single owner of the scope
+        // logic, same path as Ctrl+Z - the two surfaces can never disagree); the tooltip names the
+        // exact scope/operation so it never looks like it would undo e.g. the waypoint edit made a
+        // second ago. Before the keymap attaches (first frames) fall back to the spawn-edit stack.
         {
             VerticalSeparator(dl);
             var (undoTooltip, redoTooltip) = UndoRedoTooltips();
+            bool canUndo = keymap?.CanUndoActive ?? editService.CanUndo;
+            bool canRedo = keymap?.CanRedoActive ?? editService.CanRedo;
             ImGui.SameLine(0, 4);
-            if (ToolIcons.IconButton("##undo", ToolIcon.Undo, ButtonSize, false, undoTooltip, editService.CanUndo))
-                editService.Undo();
+            if (ToolIcons.IconButton("##undo", ToolIcon.Undo, ButtonSize, false, undoTooltip, canUndo))
+            {
+                if (keymap != null)
+                    keymap.UndoActive();
+                else
+                    editService.Undo();
+            }
             ImGui.SameLine(0, 4);
-            if (ToolIcons.IconButton("##redo", ToolIcon.Redo, ButtonSize, false, redoTooltip, editService.CanRedo))
-                editService.Redo();
+            if (ToolIcons.IconButton("##redo", ToolIcon.Redo, ButtonSize, false, redoTooltip, canRedo))
+            {
+                if (keymap != null)
+                    keymap.RedoActive();
+                else
+                    editService.Redo();
+            }
         }
 
         VerticalSeparator(dl);
@@ -202,25 +216,39 @@ public class GameViewToolbar : WDE.MapRenderer.Managers.ISavable
 
     // tooltip strings rebuilt only when the underlying state changes - the toolbar draws per frame
     private string cachedUndoTooltip = "", cachedRedoTooltip = "";
-    private (bool avail, bool canUndo, bool canRedo, string? undoOp, string? redoOp, bool selectTool) undoRedoKey =
-        (false, false, false, "-", "-", false);
+    private (SpawnEditorKeymap.UndoScope scope, bool avail, bool canUndo, bool canRedo, string? undoOp, string? redoOp, bool selectTool) undoRedoKey =
+        ((SpawnEditorKeymap.UndoScope)(-1), false, false, false, "-", "-", false);
 
     private (string undo, string redo) UndoRedoTooltips()
     {
-        var key = (editService.IsAvailable, editService.CanUndo, editService.CanRedo,
-            editService.CanUndo ? editService.NextUndo : null,
-            editService.CanRedo ? editService.NextRedo : null,
-            toolService.ActiveTool == SpawnEditorTool.Select);
+        var scope = keymap?.CurrentUndoScope ?? SpawnEditorKeymap.UndoScope.SpawnEdits;
+        var key = scope == SpawnEditorKeymap.UndoScope.SpawnEdits
+            ? (scope, editService.IsAvailable, editService.CanUndo, editService.CanRedo,
+                editService.CanUndo ? editService.NextUndo : null,
+                editService.CanRedo ? editService.NextRedo : null,
+                toolService.ActiveTool == SpawnEditorTool.Select)
+            : (scope, true, keymap!.CanUndoActive, keymap.CanRedoActive, (string?)null, (string?)null, false);
         if (key != undoRedoKey)
         {
             undoRedoKey = key;
-            // outside the Select tool the scope is easy to mistake - spell it out
-            string scope = key.Item6 ? "" : " spawn edit";
-            const string unavailable = "spawn editing is not connected in this host";
-            cachedUndoTooltip = key.Item2 ? $"Undo{scope}: {key.Item4} (Ctrl+Z)"
-                : key.Item1 ? "Undo - no spawn edits to undo" : $"Undo - {unavailable}";
-            cachedRedoTooltip = key.Item3 ? $"Redo{scope}: {key.Item5} (Ctrl+Shift+Z)"
-                : key.Item1 ? "Redo - no spawn edits to redo" : $"Redo - {unavailable}";
+            if (scope != SpawnEditorKeymap.UndoScope.SpawnEdits)
+            {
+                // the tool's own stack: the scope label comes from the keymap, so the wording can
+                // never drift from the actual routing
+                string label = keymap!.UndoScopeLabel;
+                cachedUndoTooltip = key.Item3 ? $"Undo {label} (Ctrl+Z)" : $"Undo - no {label}s to undo";
+                cachedRedoTooltip = key.Item4 ? $"Redo {label} (Ctrl+Shift+Z)" : $"Redo - no {label}s to redo";
+            }
+            else
+            {
+                // outside the Select tool the scope is easy to mistake - spell it out
+                string scopeText = key.Item7 ? "" : " spawn edit";
+                const string unavailable = "spawn editing is not connected in this host";
+                cachedUndoTooltip = key.Item3 ? $"Undo{scopeText}: {key.Item5} (Ctrl+Z)"
+                    : key.Item2 ? "Undo - no spawn edits to undo" : $"Undo - {unavailable}";
+                cachedRedoTooltip = key.Item4 ? $"Redo{scopeText}: {key.Item6} (Ctrl+Shift+Z)"
+                    : key.Item2 ? "Redo - no spawn edits to redo" : $"Redo - {unavailable}";
+            }
         }
         return (cachedUndoTooltip, cachedRedoTooltip);
     }

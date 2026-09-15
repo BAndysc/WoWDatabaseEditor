@@ -48,6 +48,15 @@ public sealed class EditableCreatureLink : ICreatureLinking
 
     public void MarkDirty() => IsDirty = true;
     public void ClearDirty() => IsDirty = false;
+
+    /// <summary>Undo/redo restore path: unlike the Set* mutators (which always force dirty) this
+    /// sets the dirty flag exactly, so undoing back to the loaded/saved values reads as untouched.</summary>
+    internal void RestoreFrom(uint masterGuid, uint flag, bool dirty)
+    {
+        MasterGuid = masterGuid;
+        Flag = flag;
+        IsDirty = dirty;
+    }
 }
 
 /// <summary>
@@ -96,6 +105,16 @@ public sealed class EditableCreatureLinkTemplate : ICreatureLinkingTemplate
 
     public void MarkDirty() => IsDirty = true;
     public void ClearDirty() => IsDirty = false;
+
+    /// <summary>Undo/redo restore path: unlike the Set* mutators (which always force dirty) this
+    /// sets the dirty flag exactly, so undoing back to the loaded/saved values reads as untouched.</summary>
+    internal void RestoreFrom(uint masterEntry, uint flag, uint searchRange, bool dirty)
+    {
+        MasterEntry = masterEntry;
+        Flag = flag;
+        SearchRange = searchRange;
+        IsDirty = dirty;
+    }
 }
 
 /// <summary>The creature_linking flag bits (shared by both tables), matching the generic

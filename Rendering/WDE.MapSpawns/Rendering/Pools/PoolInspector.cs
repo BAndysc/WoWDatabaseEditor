@@ -232,23 +232,17 @@ public sealed class PoolInspector : IInspectorSection
 
     private void DrawProperties(PoolDetails d)
     {
-        bool changed = false;
-
+        // every edit goes through a service setter, so it lands on the undo stack (typing
+        // coalesces there per pool + field)
         string description = d.Description;
         EditorWidgets.FitNextItem("Description"u8);
         if (ImGui.InputText("Description"u8, ref description, 255))
-        {
-            d.Description = description;
-            changed = true;
-        }
+            service.SetDescription(d.Id, description);
 
         int maxLimit = (int)d.MaxLimit;
         ImGui.SetNextItemWidth(120);
         if (ImGui.InputInt("Max limit"u8, ref maxLimit))
-        {
-            d.MaxLimit = (uint)Math.Max(0, maxLimit);
-            changed = true;
-        }
+            service.SetMaxLimit(d.Id, (uint)Math.Max(0, maxLimit));
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip("Max members spawned at once; 0 = no limit"u8);
 
@@ -258,9 +252,6 @@ public sealed class PoolInspector : IInspectorSection
             ImGui.TextColored(WarningColor, $"Max limit ≥ {spawnableUnits} members:\nevery member always spawns");
         if (service.ExplicitChanceRequiresMaxLimitOne && d.MaxLimit != 1 && HasExplicitChances(d))
             ImGui.TextColored(WarningColor, "Explicit chances are only honored\nat max limit 1 - equal roll is used"u8);
-
-        if (changed)
-            service.NotifyDetailsChanged(d.Id);
     }
 
     /// <summary>How many things the pool can roll between: direct members + entry-wide members +
@@ -353,10 +344,7 @@ public sealed class PoolInspector : IInspectorSection
             float chance = d.MotherChance;
             ImGui.SetNextItemWidth(120);
             if (ImGui.InputFloat("Chance in mother"u8, ref chance, 0, 0, "%.1f"u8))
-            {
-                d.MotherChance = ClampChance(chance, "Chance in mother");
-                service.NotifyDetailsChanged(d.Id);
-            }
+                service.SetMotherChance(d.Id, ClampChance(chance, "Chance in mother"));
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip("Roll chance of this pool within its mother (0 = equal-chance)"u8);
         }
@@ -388,7 +376,6 @@ public sealed class PoolInspector : IInspectorSection
 
         ImGui.SeparatorText($"Members ({members.Count})");
 
-        bool changed = false;
         float chanceSum = 0;
         var tableFlags = ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingStretchProp;
         // table id must be unique across ALL inspector sections - they share the "##inspector"
@@ -439,8 +426,7 @@ public sealed class PoolInspector : IInspectorSection
                 if (ImGui.InputFloat("##chance"u8, ref chance, 0, 0, "%.1f"u8))
                 {
                     data.Chance = ClampChance(chance, "Member chance");
-                    d.SetData(m, data);
-                    changed = true;
+                    service.SetMemberChance(poolId, m, data);
                 }
                 if (ImGui.IsItemHovered())
                     ImGui.SetTooltip("Explicit roll chance in percent (0 = equal-chance member)"u8);
@@ -472,9 +458,6 @@ public sealed class PoolInspector : IInspectorSection
         }
 
         DrawAddByGuid(poolId);
-
-        if (changed)
-            service.NotifyDetailsChanged(poolId);
     }
 
     private int addMemberGuid;
@@ -511,7 +494,6 @@ public sealed class PoolInspector : IInspectorSection
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip("Every spawn of the entry belongs to the pool\n(pool_creature_template / pool_gameobject_template)"u8);
 
-        bool changed = false;
         var tableFlags = ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingStretchProp;
         if (d.EntryMembers.Count > 0 && ImGui.BeginTable("poolentrymembers"u8, 3, tableFlags))
         {
@@ -545,8 +527,7 @@ public sealed class PoolInspector : IInspectorSection
                 {
                     var newData = data;
                     newData.Chance = ClampChance(chance, "Entry chance");
-                    d.EntryMembers[entry] = newData;
-                    changed = true;
+                    service.SetEntryChance(d.Id, entry, newData);
                 }
                 if (ImGui.IsItemHovered())
                     ImGui.SetTooltip("Explicit roll chance in percent (0 = equal-chance member)"u8);
@@ -579,9 +560,6 @@ public sealed class PoolInspector : IInspectorSection
             service.AddEntryMember(d.Id, new PoolEntryKey(newEntryIsCreature, (uint)newEntryId));
             newEntryId = 0;
         }
-
-        if (changed)
-            service.NotifyDetailsChanged(d.Id);
     }
 
     private string EntryName(PoolEntryKey entry) => entry.IsCreature
@@ -629,10 +607,7 @@ public sealed class PoolInspector : IInspectorSection
                 ImGui.SetNextItemWidth(60);
                 float chance = child.MotherChance;
                 if (ImGui.InputFloat("##childchance"u8, ref chance, 0, 0, "%.1f"u8))
-                {
-                    child.MotherChance = ClampChance(chance, "Child pool chance");
-                    service.NotifyDetailsChanged(childId);
-                }
+                    service.SetMotherChance(childId, ClampChance(chance, "Child pool chance"));
                 if (ImGui.IsItemHovered())
                     ImGui.SetTooltip("Roll chance of the child within this pool (0 = equal-chance)"u8);
             }

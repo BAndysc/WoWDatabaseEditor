@@ -12,6 +12,17 @@ using WDE.SqlQueryGenerator;
 
 namespace WDE.MapSpawns.Models.Formations;
 
+/// <summary>What kind of formation edit a mutation is, for undo coalescing: continuous gestures
+/// (per-frame geometry updates while a member is dragged, per-keystroke param typing) repeat the
+/// same kind (+ member guid) and collapse into ONE undo step; <see cref="None"/> never coalesces
+/// (structural link add/remove).</summary>
+public enum FormationEditKind
+{
+    None,
+    Geometry,
+    Params,
+}
+
 public class FormationEditorService : IFormationEditorService
 {
     private readonly ISpawnsContainer spawnsContainer;
@@ -117,6 +128,8 @@ public class FormationEditorService : IFormationEditorService
         dirtyLeaders.Clear();
         prevPos.Clear();
         prevLeaderOri.Clear();
+        // load doubles as Revert - discarded edits must not stay undoable
+        history.Clear();
 
         creatureByGuid.Clear();
         spawnsScratch.Clear();
@@ -213,15 +226,20 @@ public class FormationEditorService : IFormationEditorService
 
         // a member belongs to exactly one leader (memberGUID is the PK) - drop any prior link
         var existing = LoadedFormations.FirstOrDefault(x => x.MemberGuid == memberGuid);
+
+        float leaderFacing = LiveOri(leader);
+        ComputeGeometry(LivePos(leader), leaderFacing, LivePos(member), out var dist, out var angleDeg);
+        var formation = new EditableFormation(leaderGuid, memberGuid, dist, angleDeg, 0, 0, 0, dirty: true);
+
+        history.Push(new AddLinkAction(this, formation, existing,
+            existing != null && dirtyLeaders.Contains(existing.LeaderGuid),
+            Selected, member.Creature?.Orientation, leaderFacing));
+
         if (existing != null)
         {
             dirtyLeaders.Add(existing.LeaderGuid);
             LoadedFormations.Remove(existing);
         }
-
-        float leaderFacing = LiveOri(leader);
-        ComputeGeometry(LivePos(leader), leaderFacing, LivePos(member), out var dist, out var angleDeg);
-        var formation = new EditableFormation(leaderGuid, memberGuid, dist, angleDeg, 0, 0, 0, dirty: true);
         LoadedFormations.Add(formation);
         Selected = formation;
 
@@ -236,10 +254,18 @@ public class FormationEditorService : IFormationEditorService
 
     public void Remove(EditableFormation f)
     {
+        history.Push(new RemoveLinkAction(this, f, LoadedFormations.IndexOf(f),
+            dirtyLeaders.Contains(f.LeaderGuid), ReferenceEquals(Selected, f)));
         dirtyLeaders.Add(f.LeaderGuid);
         LoadedFormations.Remove(f);
         if (Selected == f)
             Selected = null;
+    }
+
+    public void EditParams(EditableFormation f, float dist, float angle, uint groupAi, uint point1, uint point2)
+    {
+        RecordLinkEdit(FormationEditKind.Params, f, dist, angle, groupAi, point1, point2);
+        f.SetParams(dist, angle, groupAi, point1, point2);
     }
 
     /// <summary>
@@ -297,6 +323,7 @@ public class FormationEditorService : IFormationEditorService
             {
                 // member dragged: recompute dist/angle from its new position
                 ComputeGeometry(ls.pos, ls.ori, memberPos, out var dist, out var angleDeg);
+                RecordLinkEdit(FormationEditKind.Geometry, f, dist, angleDeg, f.GroupAi, f.Point1, f.Point2); // coalesces the whole drag
                 f.SetGeometry(dist, angleDeg);
                 prevPos[f.MemberGuid] = memberPos;
             }
@@ -417,5 +444,246 @@ public class FormationEditorService : IFormationEditorService
         dirtyLeaders.Clear();
         foreach (var f in LoadedFormations)
             f.ClearDirty();
+        saveGeneration++; // undo snapshots captured before this save restore as dirty again
+    }
+
+    // --- undo / redo -----------------------------------------------------------------------------
+
+    // action-based: every mutation records an action holding the touched values before (and, for
+    // gesture-updatable edits, after) the change. The stack lives here, not on EditableFormation -
+    // link add/remove and the per-leader dirty bookkeeping cannot be expressed by a single row.
+    private readonly EditHistory history = new();
+    private int saveGeneration;
+
+    public bool CanUndo => history.CanUndo;
+    public bool CanRedo => history.CanRedo;
+
+    public void Undo() => history.Undo();
+    public void Redo() => history.Redo();
+
+    /// <summary>Records a link value edit; the same kind+member within the coalesce window updates
+    /// the open action's after-values instead (a member drag's per-frame SetGeometry stream and the
+    /// inspector's per-keystroke typing are one undo step each, allocation-free while open).</summary>
+    private void RecordLinkEdit(FormationEditKind kind, EditableFormation f,
+        float dist, float angle, uint groupAi, uint point1, uint point2)
+    {
+        if (history.TryContinueGesture<EditLinkAction>((int)kind, f.MemberGuid) is { } gesture)
+            gesture.UpdateAfter(dist, angle, groupAi, point1, point2);
+        else
+            history.Push(new EditLinkAction(this, f, dist, angle, groupAi, point1, point2), (int)kind, f.MemberGuid);
+    }
+
+    /// <summary>After restoring a link's dist/angle the live member still stands at its old spot -
+    /// SyncConstraints only repositions members when the LEADER moved, so an undone geometry change
+    /// would stay invisible. Places the member back at its slot (facing is left alone - it is not
+    /// formation state) and seeds prevPos so the next SyncConstraints doesn't read the placement as
+    /// a manual member drag.</summary>
+    private void ReapplyMemberPlacement(EditableFormation f)
+    {
+        if (f.IsLeaderSelfRow ||
+            TryGetCreature(f.LeaderGuid) is not { } leader ||
+            TryGetCreature(f.MemberGuid) is not { } member)
+            return;
+
+        var leaderPos = LivePos(leader);
+        float leaderOri = LiveOri(leader);
+        var slot = MemberSlot(leaderPos, leaderOri, f.Dist, f.Angle, LivePos(member).Z);
+        if (member.WorldObject != null)
+            member.WorldObject.Position = slot;
+        prevPos[f.MemberGuid] = slot;
+        prevPos[f.LeaderGuid] = leaderPos;
+        prevLeaderOri[f.LeaderGuid] = leaderOri;
+    }
+
+    private void SetMemberOrientation(uint memberGuid, float orientation)
+    {
+        if (TryGetCreature(memberGuid) is { Creature: { } creature })
+            creature.Orientation = orientation;
+    }
+
+    /// <summary>Value edit of one link (geometry from a drag / params from the inspector). Rows
+    /// keep object identity, so undo/redo assign the captured values back into the SAME instance.
+    /// A state captured before the last save differs from the just-saved DB rows, so restoring it
+    /// across the save boundary re-dirties the row (save is an idempotent per-leader rewrite -
+    /// re-saving is always safe); the redo-side dirty/generation are captured lazily at Undo time,
+    /// after a save may have made the after-state the clean one.</summary>
+    private sealed class EditLinkAction : IEditAction
+    {
+        private readonly FormationEditorService service;
+        private readonly EditableFormation link;
+        private readonly float beforeDist, beforeAngle;
+        private readonly uint beforeGroupAi, beforePoint1, beforePoint2;
+        private readonly bool beforeDirty;
+        private readonly int beforeGeneration;
+        private float afterDist, afterAngle;
+        private uint afterGroupAi, afterPoint1, afterPoint2;
+        private bool afterDirty;
+        private int afterGeneration;
+
+        public EditLinkAction(FormationEditorService service, EditableFormation link,
+            float dist, float angle, uint groupAi, uint point1, uint point2)
+        {
+            this.service = service;
+            this.link = link;
+            beforeDist = link.Dist;
+            beforeAngle = link.Angle;
+            beforeGroupAi = link.GroupAi;
+            beforePoint1 = link.Point1;
+            beforePoint2 = link.Point2;
+            beforeDirty = link.IsDirty;
+            beforeGeneration = service.saveGeneration;
+            UpdateAfter(dist, angle, groupAi, point1, point2);
+        }
+
+        public string Description => "Edit link";
+
+        public void UpdateAfter(float dist, float angle, uint groupAi, uint point1, uint point2)
+        {
+            afterDist = dist;
+            afterAngle = angle;
+            afterGroupAi = groupAi;
+            afterPoint1 = point1;
+            afterPoint2 = point2;
+        }
+
+        public void Undo()
+        {
+            afterDirty = link.IsDirty;
+            afterGeneration = service.saveGeneration;
+            link.Restore(beforeDist, beforeAngle, beforeGroupAi, beforePoint1, beforePoint2,
+                beforeDirty || beforeGeneration != service.saveGeneration);
+            service.ReapplyMemberPlacement(link);
+        }
+
+        public void Redo()
+        {
+            link.Restore(afterDist, afterAngle, afterGroupAi, afterPoint1, afterPoint2,
+                afterDirty || afterGeneration != service.saveGeneration);
+            service.ReapplyMemberPlacement(link);
+        }
+    }
+
+    /// <summary>Creation of a member→leader link, including the side effects Add applies: dropping
+    /// the member's previous link (a member has exactly one leader), rotating the member to the
+    /// leader's facing and selecting the new link.</summary>
+    private sealed class AddLinkAction : IEditAction
+    {
+        private readonly FormationEditorService service;
+        private readonly EditableFormation added;
+        private readonly EditableFormation? replaced;
+        private readonly bool replacedLeaderWasDirty;
+        private readonly EditableFormation? selectedBefore;
+        private readonly float? memberOrientationBefore;
+        private readonly float leaderFacing;
+        private readonly int beforeGeneration;
+        private bool afterAddedDirty;
+        private int afterGeneration;
+
+        public AddLinkAction(FormationEditorService service, EditableFormation added,
+            EditableFormation? replaced, bool replacedLeaderWasDirty,
+            EditableFormation? selectedBefore, float? memberOrientationBefore, float leaderFacing)
+        {
+            this.service = service;
+            this.added = added;
+            this.replaced = replaced;
+            this.replacedLeaderWasDirty = replacedLeaderWasDirty;
+            this.selectedBefore = selectedBefore;
+            this.memberOrientationBefore = memberOrientationBefore;
+            this.leaderFacing = leaderFacing;
+            beforeGeneration = service.saveGeneration;
+        }
+
+        public string Description => "Add link";
+
+        public void Undo()
+        {
+            afterAddedDirty = added.IsDirty;
+            afterGeneration = service.saveGeneration;
+            bool crossedSave = beforeGeneration != service.saveGeneration;
+
+            service.LoadedFormations.Remove(added);
+            // the save wrote the added link into the DB - removing it again needs the group rewrite
+            if (crossedSave)
+                service.dirtyLeaders.Add(added.LeaderGuid);
+
+            if (replaced != null)
+            {
+                service.LoadedFormations.Add(replaced);
+                if (!replacedLeaderWasDirty)
+                    service.dirtyLeaders.Remove(replaced.LeaderGuid);
+                if (crossedSave)
+                    replaced.MarkDirty(); // the save's rewrite dropped this row from the DB
+                service.ReapplyMemberPlacement(replaced);
+            }
+
+            if (memberOrientationBefore is { } orientation)
+                service.SetMemberOrientation(added.MemberGuid, orientation);
+            if (ReferenceEquals(service.Selected, added))
+                service.Selected = selectedBefore != null && service.LoadedFormations.Contains(selectedBefore)
+                    ? selectedBefore
+                    : null;
+        }
+
+        public void Redo()
+        {
+            if (replaced != null)
+            {
+                service.dirtyLeaders.Add(replaced.LeaderGuid);
+                service.LoadedFormations.Remove(replaced);
+            }
+
+            service.LoadedFormations.Add(added);
+            if (afterAddedDirty || afterGeneration != service.saveGeneration)
+                added.MarkDirty();
+            else
+                added.ClearDirty();
+            service.SetMemberOrientation(added.MemberGuid, leaderFacing);
+            service.ReapplyMemberPlacement(added);
+            service.Selected = added;
+        }
+    }
+
+    private sealed class RemoveLinkAction : IEditAction
+    {
+        private readonly FormationEditorService service;
+        private readonly EditableFormation link;
+        private readonly int index;
+        private readonly bool leaderWasDirty;
+        private readonly bool wasSelected;
+        private readonly int beforeGeneration;
+
+        public RemoveLinkAction(FormationEditorService service, EditableFormation link, int index,
+            bool leaderWasDirty, bool wasSelected)
+        {
+            this.service = service;
+            this.link = link;
+            this.index = index;
+            this.leaderWasDirty = leaderWasDirty;
+            this.wasSelected = wasSelected;
+            beforeGeneration = service.saveGeneration;
+        }
+
+        public string Description => "Remove link";
+
+        public void Undo()
+        {
+            service.LoadedFormations.Insert(Math.Min(index, service.LoadedFormations.Count), link);
+            if (!leaderWasDirty)
+                service.dirtyLeaders.Remove(link.LeaderGuid);
+            // the save committed the removal - the reinserted link must be written back
+            if (beforeGeneration != service.saveGeneration)
+                link.MarkDirty();
+            if (wasSelected)
+                service.Selected = link;
+            service.ReapplyMemberPlacement(link);
+        }
+
+        public void Redo()
+        {
+            service.dirtyLeaders.Add(link.LeaderGuid);
+            service.LoadedFormations.Remove(link);
+            if (ReferenceEquals(service.Selected, link))
+                service.Selected = null;
+        }
     }
 }

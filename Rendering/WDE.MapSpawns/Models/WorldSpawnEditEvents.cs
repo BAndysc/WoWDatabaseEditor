@@ -70,12 +70,25 @@ public readonly record struct SpawnMoveRequest(bool IsCreature, uint Guid, Vecto
 public readonly record struct SpawnFieldsUpdateRequest(bool IsCreature, uint Guid,
     IReadOnlyList<(string Column, long Value)> Fields, string Description);
 
+/// <summary>The current pending transform of an existing spawn (see
+/// <see cref="WorldSpawnEditState.PendingMoves"/>). Rotation: the gameobject's full quaternion
+/// when known, null otherwise (derive from the yaw); always null for creatures.</summary>
+public readonly record struct PendingMove(Vector3 Position, float Orientation, Quaternion? Rotation);
+
 /// <summary>Immutable snapshot of the document bridge's pending state (single source of truth).</summary>
 public sealed class WorldSpawnEditState
 {
     public bool Available { get; init; }
     public IReadOnlySet<(bool isCreature, uint guid)> PendingDeletes { get; init; } = System.Collections.Immutable.ImmutableHashSet<(bool, uint)>.Empty;
     public IReadOnlyList<PendingSpawn> NewSpawns { get; init; } = System.Array.Empty<PendingSpawn>();
+
+    /// <summary>Pending (unsaved) transform overrides of EXISTING database spawns, keyed by guid.
+    /// Session-created spawns are excluded - their transform lives in <see cref="NewSpawns"/>.
+    /// The game mirrors these onto the live world instances on revision changes (that is what makes
+    /// undo/redo of a move visibly reposition the 3D object); a key disappearing means the move was
+    /// undone back to the DB transform, which the spawn's backing data still holds.</summary>
+    public IReadOnlyDictionary<(bool isCreature, uint guid), PendingMove> PendingMoves { get; init; } =
+        System.Collections.Immutable.ImmutableDictionary<(bool isCreature, uint guid), PendingMove>.Empty;
     public bool HasChanges { get; init; }
     public bool CanUndo { get; init; }
     public bool CanRedo { get; init; }

@@ -84,6 +84,13 @@ public interface IWaypointEditorService
     /// <summary>Executes the save query on the main thread and clears the dirty flag on success.</summary>
     Task Save(EditablePath path);
 
+    /// <summary>Undo/redo of the OPEN path's edits (see <see cref="EditablePath.Undo"/>). The
+    /// toolbar and Ctrl+Z route here while the Waypoint tool has a path open.</summary>
+    bool CanUndo { get; }
+    bool CanRedo { get; }
+    void Undo();
+    void Redo();
+
     /// <summary>Any loaded path with unsaved changes (drives the unified toolbar Save).</summary>
     bool AnyDirty { get; }
 

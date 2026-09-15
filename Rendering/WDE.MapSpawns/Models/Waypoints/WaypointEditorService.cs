@@ -341,6 +341,28 @@ public class WaypointEditorService : IWaypointEditorService
         }
     }
 
+    public bool CanUndo => SelectedPath?.CanUndo ?? false;
+    public bool CanRedo => SelectedPath?.CanRedo ?? false;
+
+    public void Undo()
+    {
+        if (SelectedPath is { } path && path.Undo())
+            ClampSelectedPoint(path);
+    }
+
+    public void Redo()
+    {
+        if (SelectedPath is { } path && path.Redo())
+            ClampSelectedPoint(path);
+    }
+
+    // undoing an append (or redoing a removal) can leave the selection past the end
+    private void ClampSelectedPoint(EditablePath path)
+    {
+        if (SelectedPointIndex >= path.Points.Count)
+            SelectedPointIndex = path.Points.Count - 1;
+    }
+
     public bool AnyDirty => LoadedPaths.Any(p => p.IsDirty);
 
     public async Task SaveAllDirty()

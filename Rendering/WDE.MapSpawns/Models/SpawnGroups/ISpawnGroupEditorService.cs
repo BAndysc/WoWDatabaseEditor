@@ -32,11 +32,27 @@ public interface ISpawnGroupEditorService
     bool GroupsAreStrictlyTyped { get; }
 
     /// <summary>The full editable state of the group, or null when the core has no advanced schema
-    /// (or the group is unknown). Mutate it directly, then call <see cref="NotifyDetailsChanged"/>.</summary>
+    /// (or the group is unknown). Mutate it directly, then call <see cref="NotifyDetailsChanged"/> -
+    /// but call <see cref="PrepareDetailsEdit"/> BEFORE the mutation (once per frame is enough), or
+    /// the edit cannot land on the undo stack.</summary>
     SpawnGroupDetails? GetDetails(uint groupId);
 
-    /// <summary>Marks the group dirty after its details were mutated and bumps <see cref="Revision"/>.</summary>
+    /// <summary>Captures the group's pre-edit state for the undo stack (a no-op while one is
+    /// already held). The inspector calls this each frame before drawing the editable fields;
+    /// deferred mutators (pickers, awaited callbacks) call it right before writing.</summary>
+    void PrepareDetailsEdit(uint groupId);
+
+    /// <summary>Marks the group dirty after its details were mutated, bumps <see cref="Revision"/>
+    /// and records the undo step against the state <see cref="PrepareDetailsEdit"/> captured
+    /// (per-keystroke/scrub notifies coalesce per group).</summary>
     void NotifyDetailsChanged(uint groupId);
+
+    /// <summary>Undo/redo of spawn group edits. The toolbar and Ctrl+Z route here while the
+    /// Spawn groups tool is active.</summary>
+    bool CanUndo { get; }
+    bool CanRedo { get; }
+    void Undo();
+    void Redo();
 
     int LoadedMap { get; }
     bool AnyDirty { get; }

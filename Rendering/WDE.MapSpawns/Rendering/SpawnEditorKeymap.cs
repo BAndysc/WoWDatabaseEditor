@@ -10,6 +10,7 @@ using WDE.MapSpawns.Models.CreatureLinking;
 using WDE.MapSpawns.Models.Formations;
 using WDE.MapSpawns.Models.Pools;
 using WDE.MapSpawns.Models.SpawnGroups;
+using WDE.MapSpawns.Models.Waypoints;
 using WDE.MapSpawns.Models.WorldPoints;
 using WDE.MapSpawns.ViewModels;
 using IInputManager = TheEngine.Interfaces.IInputManager;
@@ -47,6 +48,7 @@ public class SpawnEditorKeymap
     private readonly IInputManager inputManager;
     private readonly ISpawnEditorToolService toolService;
     private readonly IWorldSpawnEditService editService;
+    private readonly IWaypointEditorService waypointService;
     private readonly ISpawnSelectionService selection;
     private readonly IWorldInteractionService interaction;
     private readonly IGameContext gameContext;
@@ -76,6 +78,7 @@ public class SpawnEditorKeymap
         IInputManager inputManager,
         ISpawnEditorToolService toolService,
         IWorldSpawnEditService editService,
+        IWaypointEditorService waypointService,
         ISpawnSelectionService selection,
         IWorldInteractionService interaction,
         IGameContext gameContext,
@@ -92,6 +95,7 @@ public class SpawnEditorKeymap
         this.inputManager = inputManager;
         this.toolService = toolService;
         this.editService = editService;
+        this.waypointService = waypointService;
         this.selection = selection;
         this.interaction = interaction;
         this.gameContext = gameContext;
@@ -164,15 +168,15 @@ public class SpawnEditorKeymap
         {
             if (kb.JustPressed(Key.S))
                 toolbar?.RequestSaveAll();
-            else if (kb.JustPressed(Key.Z) && editService.IsAvailable && !busy)
+            else if (kb.JustPressed(Key.Z) && !busy)
             {
                 if (shift)
-                    editService.Redo();
+                    RedoActive();
                 else
-                    editService.Undo();
+                    UndoActive();
             }
-            else if (kb.JustPressed(Key.Y) && editService.IsAvailable && !busy)
-                editService.Redo();
+            else if (kb.JustPressed(Key.Y) && !busy)
+                RedoActive();
             else if (kb.JustPressed(Key.D) && !busy)
                 DuplicateSelected();
             return;
@@ -224,6 +228,117 @@ public class SpawnEditorKeymap
             gameContext.CameraManager.Relocate(spawn.WorldObject?.Position ?? spawn.Position, flyHere: true);
     }
 
+    /// <summary>Which edit stack Ctrl+Z / the toolbar undo buttons target. Undo is TOOL-SCOPED:
+    /// every 3D editor keeps its own stack, and the active tool decides which one the shared
+    /// surfaces act on (the Select tool - and any tool without a stack of its own - falls through
+    /// to the bridge's spawn-edit stack). The toolbar routes through this class
+    /// (<see cref="GameViewToolbar"/>), so the two surfaces never disagree.</summary>
+    public enum UndoScope
+    {
+        SpawnEdits,
+        Waypoints,
+        Formations,
+        SpawnGroups,
+        Pools,
+        Graveyards,
+        SpellTargets,
+        CreatureLinks,
+        AreaTriggers,
+    }
+
+    public UndoScope CurrentUndoScope => toolService.ActiveTool switch
+    {
+        // the waypoint stack lives on the OPEN path - without one there is nothing to scope to
+        SpawnEditorTool.Waypoint when waypointService.SelectedPath != null => UndoScope.Waypoints,
+        SpawnEditorTool.Formation => UndoScope.Formations,
+        SpawnEditorTool.SpawnGroup => UndoScope.SpawnGroups,
+        SpawnEditorTool.Pool => UndoScope.Pools,
+        SpawnEditorTool.Graveyard => UndoScope.Graveyards,
+        SpawnEditorTool.SpellTarget => UndoScope.SpellTargets,
+        SpawnEditorTool.CreatureLink => UndoScope.CreatureLinks,
+        SpawnEditorTool.AreaTrigger => UndoScope.AreaTriggers,
+        _ => UndoScope.SpawnEdits,
+    };
+
+    /// <summary>Human-readable name of what the current scope undoes, for tooltips ("waypoint
+    /// edit"...). Kept here so the toolbar's wording always matches the actual routing.</summary>
+    public string UndoScopeLabel => CurrentUndoScope switch
+    {
+        UndoScope.Waypoints => "waypoint edit",
+        UndoScope.Formations => "formation edit",
+        UndoScope.SpawnGroups => "spawn group edit",
+        UndoScope.Pools => "pool edit",
+        UndoScope.Graveyards => "graveyard edit",
+        UndoScope.SpellTargets => "spell target edit",
+        UndoScope.CreatureLinks => "creature link edit",
+        UndoScope.AreaTriggers => "area trigger edit",
+        _ => "spawn edit",
+    };
+
+    public bool CanUndoActive => CurrentUndoScope switch
+    {
+        UndoScope.Waypoints => waypointService.CanUndo,
+        UndoScope.Formations => formationService.CanUndo,
+        UndoScope.SpawnGroups => spawnGroupService.CanUndo,
+        UndoScope.Pools => poolService.CanUndo,
+        UndoScope.Graveyards => safeLocService.CanUndo,
+        UndoScope.SpellTargets => spellTargetService.CanUndo,
+        UndoScope.CreatureLinks => linkService.CanUndo,
+        UndoScope.AreaTriggers => areaTriggerService.CanUndo,
+        _ => editService.IsAvailable && editService.CanUndo,
+    };
+
+    public bool CanRedoActive => CurrentUndoScope switch
+    {
+        UndoScope.Waypoints => waypointService.CanRedo,
+        UndoScope.Formations => formationService.CanRedo,
+        UndoScope.SpawnGroups => spawnGroupService.CanRedo,
+        UndoScope.Pools => poolService.CanRedo,
+        UndoScope.Graveyards => safeLocService.CanRedo,
+        UndoScope.SpellTargets => spellTargetService.CanRedo,
+        UndoScope.CreatureLinks => linkService.CanRedo,
+        UndoScope.AreaTriggers => areaTriggerService.CanRedo,
+        _ => editService.IsAvailable && editService.CanRedo,
+    };
+
+    public void UndoActive()
+    {
+        switch (CurrentUndoScope)
+        {
+            case UndoScope.Waypoints: waypointService.Undo(); break;
+            case UndoScope.Formations: formationService.Undo(); break;
+            case UndoScope.SpawnGroups: spawnGroupService.Undo(); break;
+            case UndoScope.Pools: poolService.Undo(); break;
+            case UndoScope.Graveyards: safeLocService.Undo(); break;
+            case UndoScope.SpellTargets: spellTargetService.Undo(); break;
+            case UndoScope.CreatureLinks: linkService.Undo(); break;
+            case UndoScope.AreaTriggers: areaTriggerService.Undo(); break;
+            default:
+                if (editService.IsAvailable)
+                    editService.Undo();
+                break;
+        }
+    }
+
+    public void RedoActive()
+    {
+        switch (CurrentUndoScope)
+        {
+            case UndoScope.Waypoints: waypointService.Redo(); break;
+            case UndoScope.Formations: formationService.Redo(); break;
+            case UndoScope.SpawnGroups: spawnGroupService.Redo(); break;
+            case UndoScope.Pools: poolService.Redo(); break;
+            case UndoScope.Graveyards: safeLocService.Redo(); break;
+            case UndoScope.SpellTargets: spellTargetService.Redo(); break;
+            case UndoScope.CreatureLinks: linkService.Redo(); break;
+            case UndoScope.AreaTriggers: areaTriggerService.Redo(); break;
+            default:
+                if (editService.IsAvailable)
+                    editService.Redo();
+                break;
+        }
+    }
+
     private void DuplicateSelected()
     {
         if (editService.IsAvailable && toolService.ActiveTool == SpawnEditorTool.Select &&
@@ -251,8 +366,10 @@ public class SpawnEditorKeymap
             new() { Keys = "9", Name = "Area triggers tool", Enabled = () => areaTriggerService.IsSupported, Execute = () => SelectTool(9) },
             new() { Keys = "Esc", Name = "Step out: back to the Select tool, then deselect", Description = "Innermost thing first: an open popup, a grab, a placement, pen mode, the point selection" },
             new() { Keys = "Ctrl+S", Name = "Save all 3D editors", Execute = () => toolbar?.RequestSaveAll() },
-            new() { Keys = "Ctrl+Z", Name = "Undo spawn edit", Enabled = EditAvailable, Execute = () => editService.Undo() },
-            new() { Keys = "Ctrl+Shift+Z / Ctrl+Y", Name = "Redo spawn edit", Enabled = EditAvailable, Execute = () => editService.Redo() },
+            new() { Keys = "Ctrl+Z", Name = "Undo", Description = "Tool-scoped: undoes the ACTIVE tool's edits (waypoints, formations, groups, pools...); the Select tool undoes spawn edits",
+                Enabled = () => CanUndoActive, Execute = UndoActive },
+            new() { Keys = "Ctrl+Shift+Z / Ctrl+Y", Name = "Redo", Description = "Tool-scoped: redoes the ACTIVE tool's edits; the Select tool redoes spawn edits",
+                Enabled = () => CanRedoActive, Execute = RedoActive },
             new() { Keys = "Shift+A", Name = "Add a spawn (opens the picker)", Enabled = EditAvailable, Execute = () => picker?.OpenFor(creatures: true) },
             new() { Keys = "F1", Name = "Keyboard shortcuts overlay", Execute = () => cheatSheetOpen = true },
             new() { Keys = "F3 / Ctrl+P", Name = "Command palette", Execute = OpenPalette },

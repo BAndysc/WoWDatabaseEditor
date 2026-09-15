@@ -96,6 +96,10 @@ public class SpawnDragger : System.IDisposable
     /// <summary>The in-flight grab/rotate hint for the hint bar (null when idle).</summary>
     public string? DragHint => dragger.ActiveHint;
 
+    /// <summary>The spawn a grab or gizmo drag currently manipulates (null when idle) - the
+    /// state-driven pending-move sync must not reposition it under the pointer.</summary>
+    public SpawnInstance? InFlightDragSpawn => dragger.IsActive || gizmoLease.IsActive ? dragTarget.Spawn : null;
+
     /// <summary>Axis-lock guide line while a grab is constrained (no-op otherwise).</summary>
     public void DrawGuides() => dragger.DrawGuides();
 

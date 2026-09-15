@@ -165,56 +165,60 @@ public sealed class AreaTriggerInspector : IInspectorSection
             return;
         }
 
+        // drawn against a value COPY of the row, committed once below - the single UpdateTeleport
+        // call gives the whole frame's edits one pre-change state on the undo stack (typing and
+        // slider scrubs coalesce there per trigger)
+        var fields = AreaTriggerTeleportFields.From(row);
         bool changed = false;
 
-        string name = row.Name ?? "";
+        string name = fields.Name ?? "";
         EditorWidgets.FitNextItem("Name"u8);
         if (ImGui.InputText("Name"u8, ref name, 127))
         {
-            row.Name = name;
+            fields.Name = name;
             changed = true;
         }
 
         var dbc = gameContext.DbcManager;
-        ImGui.TextDisabled($"Destination: {WorldPointNames.MapName(dbc, (int)row.Map)}");
+        ImGui.TextDisabled($"Destination: {WorldPointNames.MapName(dbc, (int)fields.Map)}");
 
-        int targetMap = (int)row.Map;
+        int targetMap = (int)fields.Map;
         ImGui.SetNextItemWidth(90);
         if (ImGui.InputInt("Target map"u8, ref targetMap, 0, 0))
         {
-            row.Map = (uint)Math.Max(0, targetMap);
+            fields.Map = (uint)Math.Max(0, targetMap);
             changed = true;
         }
 
-        var pos = new System.Numerics.Vector3(row.Position.X, row.Position.Y, row.Position.Z);
+        var pos = new System.Numerics.Vector3(fields.Position.X, fields.Position.Y, fields.Position.Z);
         EditorWidgets.FitNextItem("Position"u8);
         if (ImGui.InputFloat3("Position", ref pos))
         {
-            row.Position = new Vector3(pos.X, pos.Y, pos.Z);
+            fields.Position = new Vector3(pos.X, pos.Y, pos.Z);
             changed = true;
         }
 
-        float orientation = row.Orientation;
+        float orientation = fields.Orientation;
         EditorWidgets.FitNextItem("Facing"u8);
         if (ImGui.SliderFloat("Facing"u8, ref orientation, 0f, MathF.Tau, "%.3f rad"u8))
         {
-            row.Orientation = orientation;
+            fields.Orientation = orientation;
             changed = true;
         }
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip($"The teleported unit lands facing this way ({orientation * 180f / MathF.PI:0.#}°)\nCtrl+click to type an exact value");
 
-        if (row.Map == (uint)module.CurrentMapId)
+        if (fields.Map == (uint)module.CurrentMapId)
         {
             if (ImGui.SmallButton($"{Lucide.ArrowDownToLine} Snap to ground"))
             {
-                row.Position = module.SnapToGround(row.Position);
+                fields.Position = module.SnapToGround(fields.Position);
                 changed = true;
             }
             ImGui.SameLine();
         }
         if (EditorWidgets.FlyToButton("destination"))
-            module.FlyTo(row.Map, row.Position);
+            module.FlyTo(fields.Map, fields.Position);
         ImGui.SameLine();
         if (module.PlacementArmed)
         {
@@ -229,16 +233,16 @@ public sealed class AreaTriggerInspector : IInspectorSection
                 ImGui.SetTooltip("Click the world to move the destination there (always on the current map)"u8);
         }
 
-        changed |= DrawRequirements(row);
+        changed |= DrawRequirements(key, ref fields);
 
         ImGui.Separator();
         DrawDeleteTeleport(row);
 
         if (changed)
-            service.NotifyTeleportChanged(key);
+            service.UpdateTeleport(key, fields, AreaTriggerEditKind.TeleportFields);
     }
 
-    private bool DrawRequirements(AreaTriggerTeleportData row)
+    private bool DrawRequirements(uint key, ref AreaTriggerTeleportFields fields)
     {
         var columns = service.TeleportColumns;
         bool changed = false;
@@ -247,33 +251,39 @@ public sealed class AreaTriggerInspector : IInspectorSection
         {
             ImGui.SeparatorText("Requirements"u8);
 
-            int level = (int)row.RequiredLevel;
+            int level = (int)fields.RequiredLevel;
             ImGui.SetNextItemWidth(90);
             if (ImGui.InputInt("Level"u8, ref level, 0, 0))
             {
-                row.RequiredLevel = (uint)Math.Max(0, level);
+                fields.RequiredLevel = (uint)Math.Max(0, level);
                 changed = true;
             }
 
-            changed |= DrawItemField("##req_item", "Item", row.RequiredItem, v => row.RequiredItem = v, row);
-            changed |= DrawItemField("##req_item2", "Item 2", row.RequiredItem2, v => row.RequiredItem2 = v, row);
-            changed |= DrawQuestField("##req_quest", "Quest done", row.RequiredQuestDone, v => row.RequiredQuestDone = v, row);
+            changed |= DrawItemField("##req_item", "Item", key, ref fields,
+                static (ref AreaTriggerTeleportFields f, uint v) => f.RequiredItem = v, fields.RequiredItem);
+            changed |= DrawItemField("##req_item2", "Item 2", key, ref fields,
+                static (ref AreaTriggerTeleportFields f, uint v) => f.RequiredItem2 = v, fields.RequiredItem2);
+            changed |= DrawQuestField("##req_quest", "Quest done", key, ref fields,
+                static (ref AreaTriggerTeleportFields f, uint v) => f.RequiredQuestDone = v, fields.RequiredQuestDone);
         }
 
         if ((columns & AreaTriggerTeleportColumns.HeroicRequirements) != 0)
         {
-            changed |= DrawItemField("##heroic_key", "Heroic key", row.HeroicKey, v => row.HeroicKey = v, row);
-            changed |= DrawItemField("##heroic_key2", "Heroic key 2", row.HeroicKey2, v => row.HeroicKey2 = v, row);
-            changed |= DrawQuestField("##heroic_quest", "Heroic quest", row.RequiredQuestDoneHeroic, v => row.RequiredQuestDoneHeroic = v, row);
+            changed |= DrawItemField("##heroic_key", "Heroic key", key, ref fields,
+                static (ref AreaTriggerTeleportFields f, uint v) => f.HeroicKey = v, fields.HeroicKey);
+            changed |= DrawItemField("##heroic_key2", "Heroic key 2", key, ref fields,
+                static (ref AreaTriggerTeleportFields f, uint v) => f.HeroicKey2 = v, fields.HeroicKey2);
+            changed |= DrawQuestField("##heroic_quest", "Heroic quest", key, ref fields,
+                static (ref AreaTriggerTeleportFields f, uint v) => f.RequiredQuestDoneHeroic = v, fields.RequiredQuestDoneHeroic);
         }
 
         if ((columns & AreaTriggerTeleportColumns.ConditionId) != 0)
         {
-            int condition = (int)row.ConditionId;
+            int condition = (int)fields.ConditionId;
             ImGui.SetNextItemWidth(90);
             if (ImGui.InputInt("Condition id"u8, ref condition, 0, 0))
             {
-                row.ConditionId = (uint)Math.Max(0, condition);
+                fields.ConditionId = (uint)Math.Max(0, condition);
                 changed = true;
             }
             if (ImGui.IsItemHovered())
@@ -282,22 +292,22 @@ public sealed class AreaTriggerInspector : IInspectorSection
 
         if ((columns & AreaTriggerTeleportColumns.Status) != 0)
         {
-            int status = (int)row.Status;
+            int status = (int)fields.Status;
             ImGui.SetNextItemWidth(90);
             if (ImGui.InputInt("Status"u8, ref status, 0, 0))
             {
-                row.Status = (uint)Math.Max(0, status);
+                fields.Status = (uint)Math.Max(0, status);
                 changed = true;
             }
         }
 
         if ((columns & AreaTriggerTeleportColumns.StatusFailedText) != 0)
         {
-            string failedText = row.StatusFailedText ?? "";
+            string failedText = fields.StatusFailedText ?? "";
             EditorWidgets.FitNextItem("Failed text"u8);
             if (ImGui.InputText("Failed text"u8, ref failedText, 255))
             {
-                row.StatusFailedText = failedText;
+                fields.StatusFailedText = failedText;
                 changed = true;
             }
             if (ImGui.IsItemHovered())
@@ -307,39 +317,48 @@ public sealed class AreaTriggerInspector : IInspectorSection
         return changed;
     }
 
-    private bool DrawItemField(string id, string label, uint value, Action<uint> setter, AreaTriggerTeleportData row)
+    private delegate void TeleportFieldSetter(ref AreaTriggerTeleportFields fields, uint value);
+
+    /// <summary>The async pickers return frames later, possibly after an undo/redo - commit by
+    /// re-resolving the row by id instead of writing into a captured reference.</summary>
+    private void CommitPicked(uint triggerId, TeleportFieldSetter setter, uint picked)
+    {
+        if (!service.Teleports.TryGetValue(triggerId, out var row))
+            return;
+        var fields = AreaTriggerTeleportFields.From(row);
+        setter(ref fields, picked);
+        service.UpdateTeleport(triggerId, fields, AreaTriggerEditKind.None);
+    }
+
+    private bool DrawItemField(string id, string label, uint key, ref AreaTriggerTeleportFields fields,
+        TeleportFieldSetter setter, uint value)
     {
         bool changed = false;
         int v = (int)value;
         ImGui.SetNextItemWidth(90);
         if (ImGui.InputInt(label, ref v, 0, 0))
         {
-            setter((uint)Math.Max(0, v));
+            setter(ref fields, (uint)Math.Max(0, v));
             changed = true;
         }
-        entryPicker.PickButton(id, "ItemParameter", "Pick an item from the list", (int)value, picked =>
-        {
-            setter((uint)Math.Max(0, picked));
-            service.NotifyTeleportChanged(row.Id);
-        });
+        entryPicker.PickButton(id, "ItemParameter", "Pick an item from the list", (int)value,
+            picked => CommitPicked(key, setter, (uint)Math.Max(0, picked)));
         return changed;
     }
 
-    private bool DrawQuestField(string id, string label, uint value, Action<uint> setter, AreaTriggerTeleportData row)
+    private bool DrawQuestField(string id, string label, uint key, ref AreaTriggerTeleportFields fields,
+        TeleportFieldSetter setter, uint value)
     {
         bool changed = false;
         int v = (int)value;
         ImGui.SetNextItemWidth(90);
         if (ImGui.InputInt(label, ref v, 0, 0))
         {
-            setter((uint)Math.Max(0, v));
+            setter(ref fields, (uint)Math.Max(0, v));
             changed = true;
         }
-        entryPicker.PickButton(id, "QuestParameter", "Pick a quest from the list", (int)value, picked =>
-        {
-            setter((uint)Math.Max(0, picked));
-            service.NotifyTeleportChanged(row.Id);
-        });
+        entryPicker.PickButton(id, "QuestParameter", "Pick a quest from the list", (int)value,
+            picked => CommitPicked(key, setter, (uint)Math.Max(0, picked)));
         if (value > 0 && service.GetQuestName(value) is { } questName)
             ImGui.TextDisabled(questName);
         return changed;

@@ -215,6 +215,8 @@ public class SpawnGroupEditorService : ISpawnGroupEditorService
         dirty.Clear();
         newGroups.Clear();
         deletedGroups.Clear();
+        history.Clear(); // load doubles as Revert - discarded edits must not stay undoable
+        baselines.Clear();
 
         foreach (var (id, name) in p.Names)
             names[id] = name;
@@ -246,10 +248,28 @@ public class SpawnGroupEditorService : ISpawnGroupEditorService
     public SpawnGroupDetails? GetDetails(uint groupId) =>
         details.TryGetValue(groupId, out var d) ? d : null;
 
+    public void PrepareDetailsEdit(uint groupId)
+    {
+        // the pre-edit state for the NEXT recorded details step; refreshed lazily after each
+        // recorded step / structural edit / restore, so the per-frame call allocates only then
+        if (!baselines.ContainsKey(groupId) && names.ContainsKey(groupId))
+            baselines[groupId] = CaptureSlice(groupId);
+    }
+
     public void NotifyDetailsChanged(uint groupId)
     {
         if (!details.TryGetValue(groupId, out var d))
             return;
+
+        // record against the baseline PrepareDetailsEdit captured before this frame's mutation;
+        // notifies inside the coalesce window keep accumulating on the already-pushed action
+        if (history.TryContinueGesture<GroupAction>(DetailsEditKind, groupId) is null)
+        {
+            if (baselines.TryGetValue(groupId, out var pre))
+                history.Push(new GroupAction(this, "Edit group", new[] { pre }), DetailsEditKind, groupId);
+        }
+        baselines.Remove(groupId);
+
         if (string.IsNullOrWhiteSpace(d.Name))
             d.Name = $"Group {groupId}";
         // structure bump only when the tree-visible name changed - flag/slot edits must not
@@ -264,6 +284,7 @@ public class SpawnGroupEditorService : ISpawnGroupEditorService
     public uint CreateGroup(string name, IReadOnlyList<SpawnGroupMember> members)
     {
         uint id = NextFreeId();
+        RecordStructural("Create group", id, members);
         names[id] = string.IsNullOrWhiteSpace(name) ? $"Group {id}" : name;
         current[id] = new HashSet<SpawnGroupMember>();
         newGroups.Add(id);
@@ -276,12 +297,19 @@ public class SpawnGroupEditorService : ISpawnGroupEditorService
                     ? SpawnGroupTemplateType.GameObject
                     : SpawnGroupTemplateType.Creature,
             };
-        AddToGroup(id, members);
+        AddToGroupCore(id, members);
         dirty.Add(id); // even if all members were rejected, the template row itself is new
         return id;
     }
 
     public void AddToGroup(uint templateId, IReadOnlyList<SpawnGroupMember> members)
+    {
+        RecordStructural("Add group member", templateId, members);
+        AddToGroupCore(templateId, members);
+    }
+
+    // shared with CreateGroup, whose action already covers the new group + the members' old owners
+    private void AddToGroupCore(uint templateId, IReadOnlyList<SpawnGroupMember> members)
     {
         if (!current.TryGetValue(templateId, out var set))
             current[templateId] = set = new HashSet<SpawnGroupMember>();
@@ -327,8 +355,10 @@ public class SpawnGroupEditorService : ISpawnGroupEditorService
 
     public void RemoveMember(uint templateId, SpawnGroupMember member)
     {
-        if (current.TryGetValue(templateId, out var set) && set.Remove(member))
+        if (current.TryGetValue(templateId, out var set) && set.Contains(member))
         {
+            RecordStructural("Remove group member", templateId);
+            set.Remove(member);
             GetDetails(templateId)?.MemberSlots.Remove(member.Guid);
             dirty.Add(templateId);
             if (memberToGroup.TryGetValue(member, out var g) && g == templateId)
@@ -340,9 +370,20 @@ public class SpawnGroupEditorService : ISpawnGroupEditorService
 
     public void DeleteGroup(uint groupId)
     {
-        if (!names.Remove(groupId))
+        if (!names.ContainsKey(groupId))
             return;
 
+        // the action must cover every group the delete touches: the group itself plus every group
+        // whose LinkedGroups reference it strips
+        linkedScratch.Clear();
+        foreach (var (otherId, other) in details)
+        {
+            if (otherId != groupId && other.LinkedGroups.Contains(groupId))
+                linkedScratch.Add(otherId);
+        }
+        RecordStructural("Delete group", groupId, linkedScratch);
+
+        names.Remove(groupId);
         if (current.TryGetValue(groupId, out var set))
         {
             foreach (var m in set)
@@ -399,16 +440,19 @@ public class SpawnGroupEditorService : ISpawnGroupEditorService
         return anyGo ? SpawnGroupTemplateType.GameObject : SpawnGroupTemplateType.Creature;
     }
 
-    private ISpawnGroupSpawn Row(uint groupId, SpawnGroupMember m)
+    private static ISpawnGroupSpawn Row(uint groupId, SpawnGroupMember m,
+        Dictionary<uint, SpawnGroupMemberSlot>? slots)
     {
-        var slot = GetDetails(groupId)?.SlotOf(m.Guid);
+        SpawnGroupMemberSlot slot = slots != null && slots.TryGetValue(m.Guid, out var v)
+            ? v
+            : new SpawnGroupMemberSlot { SlotId = -1 };
         return new AbstractSpawnGroupSpawn
         {
             TemplateId = groupId,
             Guid = m.Guid,
             Type = m.IsCreature ? SpawnGroupTemplateType.Creature : SpawnGroupTemplateType.GameObject,
-            SlotId = slot?.SlotId ?? -1,
-            Chance = slot?.Chance ?? 0,
+            SlotId = slot.SlotId,
+            Chance = slot.Chance,
         };
     }
 
@@ -439,17 +483,21 @@ public class SpawnGroupEditorService : ISpawnGroupEditorService
     }
 
     /// <summary>The core requires non-negative slot ids to be gapless 0..N-1 (see the ObjectMgr
-    /// LoadSpawnGroups fixup); normalize before saving so the DB never triggers that error.</summary>
-    private static void NormalizeSlots(SpawnGroupDetails d)
+    /// LoadSpawnGroups fixup); the generated rows are normalized WITHOUT touching the model -
+    /// BuildSaveQuery is also the toolbar's read-only SQL preview and must stay pure (a model
+    /// mutation here would silently desync the undo history).</summary>
+    private static Dictionary<uint, SpawnGroupMemberSlot> NormalizedSlots(SpawnGroupDetails d)
     {
-        var inFormation = d.MemberSlots.Where(kv => kv.Value.SlotId >= 0)
+        var slots = new Dictionary<uint, SpawnGroupMemberSlot>(d.MemberSlots);
+        var inFormation = slots.Where(kv => kv.Value.SlotId >= 0)
             .OrderBy(kv => kv.Value.SlotId).ToList();
         for (int i = 0; i < inFormation.Count; ++i)
         {
             var slot = inFormation[i].Value;
             slot.SlotId = i;
-            d.MemberSlots[inFormation[i].Key] = slot;
+            slots[inFormation[i].Key] = slot;
         }
+        return slots;
     }
 
     public IQuery? BuildSaveQuery()
@@ -483,13 +531,7 @@ public class SpawnGroupEditorService : ISpawnGroupEditorService
 
             var cur = current.TryGetValue(gid, out var c) ? c : new HashSet<SpawnGroupMember>();
             var d = GetDetails(gid);
-
-            if (d != null)
-            {
-                NormalizeSlots(d);
-                if (d.Formation != null)
-                    d.Formation.Spread = Math.Clamp(d.Formation.Spread, -15f, 15f); // core-enforced range
-            }
+            var slots = d != null ? NormalizedSlots(d) : null;
 
             // idempotent per-group rewrite: DELETE everything first, then INSERT the current state.
             // The full template row is rewritten whenever advanced properties are editable (they may
@@ -503,7 +545,7 @@ public class SpawnGroupEditorService : ISpawnGroupEditorService
 
             Add(spawnGen.TryDeleteAll(GroupKeyRow(gid)));
             if (cur.Count > 0)
-                Add(spawnGen.TryBulkInsert(cur.Select(m => Row(gid, m)).ToList()));
+                Add(spawnGen.TryBulkInsert(cur.Select(m => Row(gid, m, slots)).ToList()));
 
             if (d != null)
             {
@@ -514,7 +556,7 @@ public class SpawnGroupEditorService : ISpawnGroupEditorService
                     {
                         Id = gid,
                         FormationType = f.Shape,
-                        Spread = f.Spread,
+                        Spread = Math.Clamp(f.Spread, -15f, 15f), // core-enforced range, model untouched
                         Options = f.Options,
                         PathId = f.PathId,
                         MovementType = f.MovementType,
@@ -576,6 +618,297 @@ public class SpawnGroupEditorService : ISpawnGroupEditorService
         dirty.Clear();
         newGroups.Clear();
         deletedGroups.Clear();
+        saveGeneration++; // undo actions recorded before this save restore as dirty again
+        baselines.Clear();
         Revision++;
+    }
+
+    // --- undo / redo -----------------------------------------------------------------------------
+
+    // action-based, per-group SLICES: groups are loaded DB-wide (thousands possible), so an action
+    // captures only the groups it touches - the group itself plus any group the edit mutates as a
+    // side effect (a member's previous owner, a deleted group's LinkedGroups referrers). Details
+    // edits have no pre-mutation hook (the inspector mutates SpawnGroupDetails in place and
+    // notifies afterwards), so PrepareDetailsEdit keeps a per-group BASELINE slice captured before
+    // the frame's mutations; NotifyDetailsChanged pushes it. The redo-side slices are captured
+    // lazily at first Undo.
+    private readonly EditHistory history = new();
+    private int saveGeneration;
+    private readonly Dictionary<uint, GroupSlice> baselines = new();
+    private readonly List<uint> linkedScratch = new();
+    private const int DetailsEditKind = 1; // the only coalescing kind; structural edits never coalesce
+
+    public bool CanUndo => history.CanUndo;
+    public bool CanRedo => history.CanRedo;
+    public void Undo() => history.Undo();
+    public void Redo() => history.Redo();
+
+    private void RecordStructural(string description, uint groupId, IReadOnlyList<SpawnGroupMember> members)
+    {
+        // the edit also mutates each member's previous owner group - capture those too
+        var ids = new List<uint> { groupId };
+        foreach (var m in members)
+        {
+            if (memberToGroup.TryGetValue(m, out var old) && old != groupId && !ids.Contains(old))
+                ids.Add(old);
+        }
+        PushSlices(description, ids);
+    }
+
+    private void RecordStructural(string description, uint groupId, List<uint>? extraIds = null)
+    {
+        var ids = new List<uint> { groupId };
+        if (extraIds != null)
+        {
+            foreach (var id in extraIds)
+            {
+                if (!ids.Contains(id))
+                    ids.Add(id);
+            }
+        }
+        PushSlices(description, ids);
+    }
+
+    private void PushSlices(string description, List<uint> ids)
+    {
+        var slices = new GroupSlice[ids.Count];
+        for (int i = 0; i < ids.Count; ++i)
+        {
+            slices[i] = CaptureSlice(ids[i]);
+            baselines.Remove(ids[i]); // the structural edit invalidates the held pre-edit state
+        }
+        history.Push(new GroupAction(this, description, slices));
+    }
+
+    /// <summary>Captured state of ONE group: template fields, membership, formation/slots/entries/
+    /// links/squads and the dirty/new/deleted bookkeeping - everything a restore must reinstate.</summary>
+    private sealed class GroupSlice
+    {
+        public required uint Id;
+        public required bool Present;
+        public string? Name;
+        public bool HasDetails;
+        public string DetailsName = "";
+        public SpawnGroupTemplateType Type;
+        public uint Flags;
+        public int MaxCount;
+        public int WorldState;
+        public int WorldStateExpression;
+        public uint StringId;
+        public uint? RespawnOverrideMin;
+        public uint? RespawnOverrideMax;
+        public bool HasFormation;
+        public FormationShape FormationShape;
+        public float FormationSpread;
+        public int FormationOptions;
+        public int FormationPathId;
+        public MovementType FormationMovementType;
+        public string? FormationComment;
+        public KeyValuePair<uint, SpawnGroupMemberSlot>[]? MemberSlots;
+        public SpawnGroupRandomEntryRow[]? RandomEntries;
+        public uint[]? LinkedGroups;
+        public SpawnGroupSquadRow[]? Squads;
+        public SpawnGroupMember[]? Members;
+        public bool WasDirty, WasNew, WasDeleted;
+    }
+
+    private GroupSlice CaptureSlice(uint id)
+    {
+        bool present = names.TryGetValue(id, out var name);
+        var slice = new GroupSlice
+        {
+            Id = id,
+            Present = present,
+            WasDirty = dirty.Contains(id),
+            WasNew = newGroups.Contains(id),
+            WasDeleted = deletedGroups.Contains(id),
+        };
+        if (!present)
+            return slice;
+
+        slice.Name = name;
+        if (details.TryGetValue(id, out var d))
+        {
+            slice.HasDetails = true;
+            slice.DetailsName = d.Name;
+            slice.Type = d.Type;
+            slice.Flags = d.Flags;
+            slice.MaxCount = d.MaxCount;
+            slice.WorldState = d.WorldState;
+            slice.WorldStateExpression = d.WorldStateExpression;
+            slice.StringId = d.StringId;
+            slice.RespawnOverrideMin = d.RespawnOverrideMin;
+            slice.RespawnOverrideMax = d.RespawnOverrideMax;
+            if (d.Formation is { } f)
+            {
+                slice.HasFormation = true;
+                slice.FormationShape = f.Shape;
+                slice.FormationSpread = f.Spread;
+                slice.FormationOptions = f.Options;
+                slice.FormationPathId = f.PathId;
+                slice.FormationMovementType = f.MovementType;
+                slice.FormationComment = f.Comment;
+            }
+            slice.MemberSlots = d.MemberSlots.ToArray();
+            slice.RandomEntries = d.RandomEntries.ToArray();
+            slice.LinkedGroups = d.LinkedGroups.ToArray();
+            slice.Squads = d.Squads.ToArray();
+        }
+        slice.Members = current.TryGetValue(id, out var set) ? set.ToArray() : Array.Empty<SpawnGroupMember>();
+        return slice;
+    }
+
+    private void RestoreSlice(GroupSlice s, bool crossedSave)
+    {
+        if (!s.Present)
+        {
+            bool existed = names.Remove(s.Id);
+            current.Remove(s.Id);
+            details.Remove(s.Id);
+            if (crossedSave)
+            {
+                // the save materialized the group - removing it again needs the DELETEs, and the id
+                // must stay reserved so NextFreeId can't recycle it
+                newGroups.Remove(s.Id);
+                if (existed)
+                {
+                    deletedGroups.Add(s.Id);
+                    dirty.Add(s.Id);
+                }
+            }
+            else
+            {
+                SetMembership(newGroups, s.Id, s.WasNew);
+                SetMembership(deletedGroups, s.Id, s.WasDeleted);
+                SetMembership(dirty, s.Id, s.WasDirty);
+            }
+            return;
+        }
+
+        names[s.Id] = s.Name!;
+        if (s.HasDetails)
+        {
+            if (!details.TryGetValue(s.Id, out var d))
+                details[s.Id] = d = new SpawnGroupDetails { Id = s.Id };
+            d.Name = s.DetailsName;
+            d.Type = s.Type;
+            d.Flags = s.Flags;
+            d.MaxCount = s.MaxCount;
+            d.WorldState = s.WorldState;
+            d.WorldStateExpression = s.WorldStateExpression;
+            d.StringId = s.StringId;
+            d.RespawnOverrideMin = s.RespawnOverrideMin;
+            d.RespawnOverrideMax = s.RespawnOverrideMax;
+            if (s.HasFormation)
+            {
+                // restore INTO the existing instance when both sides have one - deferred writers
+                // (the formation path picker resuming after an await) hold the reference
+                var f = d.Formation ??= new SpawnGroupFormationData();
+                f.Shape = s.FormationShape;
+                f.Spread = s.FormationSpread;
+                f.Options = s.FormationOptions;
+                f.PathId = s.FormationPathId;
+                f.MovementType = s.FormationMovementType;
+                f.Comment = s.FormationComment;
+            }
+            else
+                d.Formation = null;
+            d.MemberSlots.Clear();
+            foreach (var kv in s.MemberSlots ?? Array.Empty<KeyValuePair<uint, SpawnGroupMemberSlot>>())
+                d.MemberSlots[kv.Key] = kv.Value;
+            d.RandomEntries.Clear();
+            d.RandomEntries.AddRange(s.RandomEntries ?? Array.Empty<SpawnGroupRandomEntryRow>());
+            d.LinkedGroups.Clear();
+            d.LinkedGroups.AddRange(s.LinkedGroups ?? Array.Empty<uint>());
+            d.Squads.Clear();
+            d.Squads.AddRange(s.Squads ?? Array.Empty<SpawnGroupSquadRow>());
+        }
+        else
+            details.Remove(s.Id);
+
+        if (!current.TryGetValue(s.Id, out var set))
+            current[s.Id] = set = new HashSet<SpawnGroupMember>();
+        set.Clear();
+        foreach (var m in s.Members ?? Array.Empty<SpawnGroupMember>())
+            set.Add(m);
+
+        if (crossedSave)
+        {
+            // a state captured before the last save always differs from the just-saved rows
+            dirty.Add(s.Id);
+            newGroups.Remove(s.Id);
+            deletedGroups.Remove(s.Id);
+        }
+        else
+        {
+            SetMembership(dirty, s.Id, s.WasDirty);
+            SetMembership(newGroups, s.Id, s.WasNew);
+            SetMembership(deletedGroups, s.Id, s.WasDeleted);
+        }
+    }
+
+    private static void SetMembership(HashSet<uint> set, uint id, bool member)
+    {
+        if (member)
+            set.Add(id);
+        else
+            set.Remove(id);
+    }
+
+    /// <summary>memberToGroup is a pure derivation - after slices were put back, rebuilding it
+    /// wholesale is simpler than diffing and immune to cross-group moves. Names may have changed
+    /// too, so the tree regroups (async).</summary>
+    private void AfterRestore()
+    {
+        memberToGroup.Clear();
+        foreach (var (id, set) in current)
+            foreach (var m in set)
+                memberToGroup[m] = id;
+        baselines.Clear(); // held pre-edit states describe a world that no longer exists
+        Revision++;
+        StructureRevision++;
+    }
+
+    private sealed class GroupAction : IEditAction
+    {
+        private readonly SpawnGroupEditorService service;
+        private readonly string description;
+        private readonly GroupSlice[] before;
+        private GroupSlice[]? after; // captured lazily at first Undo - see the region comment
+        private readonly int beforeGeneration;
+        private int afterGeneration;
+
+        public GroupAction(SpawnGroupEditorService service, string description, GroupSlice[] before)
+        {
+            this.service = service;
+            this.description = description;
+            this.before = before;
+            beforeGeneration = service.saveGeneration;
+        }
+
+        public string Description => description;
+
+        public void Undo()
+        {
+            if (after == null)
+            {
+                after = new GroupSlice[before.Length];
+                for (int i = 0; i < before.Length; ++i)
+                    after[i] = service.CaptureSlice(before[i].Id);
+                afterGeneration = service.saveGeneration;
+            }
+            bool crossedSave = beforeGeneration != service.saveGeneration;
+            foreach (var slice in before)
+                service.RestoreSlice(slice, crossedSave);
+            service.AfterRestore();
+        }
+
+        public void Redo()
+        {
+            bool crossedSave = afterGeneration != service.saveGeneration;
+            foreach (var slice in after!)
+                service.RestoreSlice(slice, crossedSave);
+            service.AfterRestore();
+        }
     }
 }

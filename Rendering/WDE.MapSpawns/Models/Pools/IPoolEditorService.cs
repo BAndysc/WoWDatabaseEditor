@@ -69,12 +69,27 @@ public interface IPoolEditorService
     /// members. Allocation-free for callers that reuse the list - use this on hot paths.</summary>
     void CollectMembers(uint poolId, List<PoolMember> output);
 
-    /// <summary>The full editable state of the pool, or null when the pool is unknown. Mutate it
-    /// directly, then call <see cref="NotifyDetailsChanged"/>.</summary>
+    /// <summary>The full editable state of the pool, or null when the pool is unknown. READ here;
+    /// mutate through the setters below so every edit lands on the undo stack.</summary>
     PoolDetails? GetDetails(uint poolId);
 
-    /// <summary>Marks the pool dirty after its details were mutated and bumps <see cref="Revision"/>.</summary>
+    /// <summary>Marks the pool dirty after direct mutation of its details. Legacy path - edits
+    /// routed through the setters below are undoable, direct mutations are not.</summary>
     void NotifyDetailsChanged(uint poolId);
+
+    /// <summary>Undoable detail setters (per-keystroke/scrub calls coalesce per pool + field).</summary>
+    void SetDescription(uint poolId, string description);
+    void SetMaxLimit(uint poolId, uint maxLimit);
+    void SetMotherChance(uint poolId, float chance);
+    void SetMemberChance(uint poolId, PoolMember member, PoolMemberData data);
+    void SetEntryChance(uint poolId, PoolEntryKey entry, PoolMemberData data);
+
+    /// <summary>Undo/redo of pool edits. The toolbar and Ctrl+Z route here while the Pool tool is
+    /// active.</summary>
+    bool CanUndo { get; }
+    bool CanRedo { get; }
+    void Undo();
+    void Redo();
 
     /// <summary>Creates a new pool (auto id, given description) from the members. Returns the new id.</summary>
     uint CreatePool(string description, IReadOnlyList<PoolMember> members);

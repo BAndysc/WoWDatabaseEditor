@@ -106,7 +106,9 @@ public sealed class CreatureLinkInspector : IInspectorSection
     private void DrawGuidLinkEditor(EditableCreatureLink link)
     {
         ImGui.TextUnformatted($"slave {link.Guid}  {Lucide.ArrowRight}  master {link.MasterGuid}");
-        DrawFlags(link.Flag, link.SetFlag);
+        // edits go through the service (not the row's own mutators) so they record undo steps
+        if (DrawFlags(link.Flag, out var newFlag))
+            service.SetLinkFlag(link, newFlag);
         DrawRemoveButton(() => service.RemoveGuidLink(link));
     }
 
@@ -116,22 +118,24 @@ public sealed class CreatureLinkInspector : IInspectorSection
 
         int range = (int)link.SearchRange;
         ImGui.SetNextItemWidth(120);
+        // per-keystroke edits: the service coalesces them into one undo step per link
         if (ImGui.InputInt("Search range"u8, ref range))
-            link.SetSearchRange((uint)Math.Max(0, range));
+            service.SetLinkSearchRange(link, (uint)Math.Max(0, range));
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip("Range (from spawn coordinates) master and slave are paired within.\n0 = whole map (the master entry must have exactly one spawn)."u8);
 
-        DrawFlags(link.Flag, link.SetFlag);
+        if (DrawFlags(link.Flag, out var newFlag))
+            service.SetLinkFlag(link, newFlag);
         DrawRemoveButton(() => service.RemoveTemplateLink(link));
     }
 
-    private void DrawFlags(uint flag, Action<uint> setFlag)
+    private static bool DrawFlags(uint flag, out uint newFlag)
     {
+        newFlag = flag;
         int setCount = System.Numerics.BitOperations.PopCount(flag);
         if (!ImGui.CollapsingHeader($"Flags ({setCount} set)###linkflags"))
-            return;
+            return false;
 
-        uint newFlag = flag;
         foreach (var (bit, name) in CreatureLinkFlags.All)
         {
             bool on = (flag & bit) != 0;
@@ -143,8 +147,7 @@ public sealed class CreatureLinkInspector : IInspectorSection
                     newFlag &= ~bit;
             }
         }
-        if (newFlag != flag)
-            setFlag(newFlag);
+        return newFlag != flag;
     }
 
     private static void DrawRemoveButton(Action remove)

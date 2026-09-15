@@ -133,11 +133,9 @@ public class SafeLocEditorModule : WorldPointModuleBase
 
     protected override void SetSelectedTransform(Vector3 position, float orientation)
     {
-        if (SelectedKey is not { } key || !service.Locs.TryGetValue(key, out var loc))
-            return;
-        loc.Position = position;
-        loc.Orientation = orientation;
-        service.NotifyChanged(key);
+        // through the service so the per-frame drag stream lands on the undo stack (coalesced)
+        if (SelectedKey is { } key)
+            service.SetTransform(key, position, orientation);
     }
 
     protected override void PlaceAt(Vector3 position)

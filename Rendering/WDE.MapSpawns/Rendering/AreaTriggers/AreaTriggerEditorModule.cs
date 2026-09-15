@@ -225,11 +225,13 @@ public class AreaTriggerEditorModule : WorldPointModuleBase
 
     protected override void SetSelectedTransform(Vector3 position, float orientation)
     {
+        // committed through the service so the per-frame drag stream lands on the undo stack
         if (SelectedKey is not { } key || !service.Teleports.TryGetValue(key, out var row))
             return;
-        row.Position = position;
-        row.Orientation = orientation;
-        service.NotifyTeleportChanged(key);
+        var fields = AreaTriggerTeleportFields.From(row);
+        fields.Position = position;
+        fields.Orientation = orientation;
+        service.UpdateTeleport(key, fields, AreaTriggerEditKind.MoveDestination);
     }
 
     // armed by the inspector: the next terrain click puts the SELECTED trigger's destination there
@@ -239,9 +241,10 @@ public class AreaTriggerEditorModule : WorldPointModuleBase
             return;
         if (service.Teleports.TryGetValue(key, out var row))
         {
-            row.Map = (uint)CurrentMapId;
-            row.Position = position;
-            service.NotifyTeleportChanged(key);
+            var fields = AreaTriggerTeleportFields.From(row);
+            fields.Map = (uint)CurrentMapId;
+            fields.Position = position;
+            service.UpdateTeleport(key, fields, AreaTriggerEditKind.None);
         }
         else
         {

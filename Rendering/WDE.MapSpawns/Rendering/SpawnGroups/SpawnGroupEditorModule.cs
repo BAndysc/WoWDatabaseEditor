@@ -340,6 +340,7 @@ public class SpawnGroupEditorModule : IGameModule
     {
         if (service.GetDetails(groupId) is not { } details)
             return;
+        service.PrepareDetailsEdit(groupId); // slot writes below land on the undo stack via Notify
 
         var newLeaderOldSlot = details.SlotOf(guid).SlotId;
 
@@ -521,6 +522,8 @@ public class SpawnGroupEditorModule : IGameModule
 
         if (formation.PathId != pathId)
         {
+            // resumes after an await - capture the pre-edit state right before writing
+            service.PrepareDetailsEdit(details.Id);
             formation.PathId = pathId;
             service.NotifyDetailsChanged(details.Id);
         }
