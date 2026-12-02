@@ -119,6 +119,9 @@ namespace WoWDatabaseEditorCore.Avalonia.Views
             GlobalApplication.HighDpi = scaling >= 1.5f; // enable hidpi res for everyone? check if it results in higher quality icons
             
             InitializeComponent();
+            // the xaml tooltip names the Windows/Linux shortcut
+            if (OperatingSystem.IsMacOS())
+                ToolTip.SetTip(this.GetControl<Button>("GlobalSearchButton"), "Press to open global search. Or use shortcut \u2318R");
             mainWindowHolder.RootWindow = this;
             if (SystemTheme.EffectiveTheme is SystemThemeOptions.LightWindows11 or SystemThemeOptions.DarkWindows11)
             {
