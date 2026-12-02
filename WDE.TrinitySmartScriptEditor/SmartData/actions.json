@@ -1320,7 +1320,7 @@
                 "type": "PercentageParameter"
             }
         ],
-        "description": "{source}: Set invincibility to {pram2value:choose(0):{pram1}|{pram2}%} HP",
+        "description": "{source}: Set invincibility to {pram2value:choose(0):{pram1}|{pram2}} HP",
         "target_types": "Creature",
         "target_is_source": true
     },
@@ -4437,7 +4437,7 @@
                 "type": "PercentageParameter"
             }
         ],
-        "description": "{source}: Set current health to {pram1}%",
+        "description": "{source}: Set current health to {pram1}",
         "tags": [
             "TrinityWrath",
             "TrinityMaster",
@@ -5381,7 +5381,7 @@
                 "type": "PercentageParameter"
             }
         ],
-        "description": "{source}: Set scale to {pram1}%",
+        "description": "{source}: Set scale to {pram1}",
         "tags": [
             "Azeroth"
         ],

@@ -680,7 +680,7 @@
 				"name": "Comparison"
 			}
 		],
-		"description": "{target}'s HP {negate:{pram2value:choose(0|1|2|3|4):=|>|<|>=|<=|invalid value}|{pram2value:choose(0|1|2|3|4):!=|<=|>=|<|>|invalid value}} {pram1}%"
+		"description": "{target}'s HP {negate:{pram2value:choose(0|1|2|3|4):=|>|<|>=|<=|invalid value}|{pram2value:choose(0|1|2|3|4):!=|<=|>=|<|>|invalid value}} {pram1}"
 	},
 
 	{

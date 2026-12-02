@@ -235,7 +235,7 @@
                 "type": "MillisecondsParameter"
             }
         ],
-        "description": "When health between {pram1}-{pram2}% {pram4value:choose(0):(once)|(cooldown {pram3} - {pram4})}",
+        "description": "When health between {pram1}-{pram2} {pram4value:choose(0):(once)|(cooldown {pram3} - {pram4})}",
         "is_timed": true,
         "usable_with_script_types": "Creature",
         "builtin_rules": [
@@ -271,7 +271,7 @@
                 "type": "MillisecondsParameter"
             }
         ],
-        "description": "When health between {pram1}-{pram2}% {pram4value:choose(0):(once)|(cooldown {pram3} - {pram4})}",
+        "description": "When health between {pram1}-{pram2} {pram4value:choose(0):(once)|(cooldown {pram3} - {pram4})}",
         "tags": [
             "Azeroth"
         ],
@@ -306,7 +306,7 @@
                 "type": "MillisecondsParameter"
             }
         ],
-        "description": "When mana between {pram1}-{pram2}% {pram4value:choose(0):(once)|(cooldown {pram3} - {pram4})}",
+        "description": "When mana between {pram1}-{pram2} {pram4value:choose(0):(once)|(cooldown {pram3} - {pram4})}",
         "is_timed": true,
         "usable_with_script_types": "Creature",
         "builtin_rules": [
@@ -342,7 +342,7 @@
                 "type": "MillisecondsParameter"
             }
         ],
-        "description": "When mana between {pram1}-{pram2}% {pram4value:choose(0):(once)|(cooldown {pram3} - {pram4})}",
+        "description": "When mana between {pram1}-{pram2} {pram4value:choose(0):(once)|(cooldown {pram3} - {pram4})}",
         "tags": [
             "Azeroth"
         ],
@@ -1058,7 +1058,7 @@
                 "type": "MillisecondsParameter"
             }
         ],
-        "description": "When victim has mana between {pram1} - {pram2}% {pram4value:choose(0):(once)|(cooldown {pram3} - {pram4})}",
+        "description": "When victim has mana between {pram1} - {pram2} {pram4value:choose(0):(once)|(cooldown {pram3} - {pram4})}",
         "tags": [
             "TrinityMaster",
             "TrinityCata"
@@ -1097,7 +1097,7 @@
                 "type": "MillisecondsParameter"
             }
         ],
-        "description": "When victim has mana between {pram1} - {pram2}% {pram4value:choose(0):(once)|(cooldown {pram3} - {pram4})}",
+        "description": "When victim has mana between {pram1} - {pram2} {pram4value:choose(0):(once)|(cooldown {pram3} - {pram4})}",
         "tags": [
             "Azeroth"
         ],
@@ -1604,7 +1604,7 @@
                 "type": "PercentageParameter"
             }
         ],
-        "description": "On creature damaged by {pram1} - {pram2} HP{pram5value:choose(0):| (once, when below {pram5}% HP)}{pram3value:choose(0):| (wait {pram3} - {pram4} before next event trigger)}",
+        "description": "On creature damaged by {pram1} - {pram2} HP{pram5value:choose(0):| (once, when below {pram5} HP)}{pram3value:choose(0):| (wait {pram3} - {pram4} before next event trigger)}",
         "tags": [
             "Azeroth"
         ],
@@ -2828,7 +2828,7 @@
                 "type": "Parameter"
             }
         ],
-        "description": "When a friendly unit within {pram6} yd has HP below {pram5}% (repeat every {pram3} - {pram4} ms)",
+        "description": "When a friendly unit within {pram6} yd has HP below {pram5} (repeat every {pram3} - {pram4} ms)",
         "tags": [
             "Azeroth"
         ],
