@@ -154,6 +154,56 @@ public class CameraFlyToTool : McpTool<CameraFlyToInput, CameraFlyToOutput>
     }
 }
 
+// ---- game_view_screenshot ------------------------------------------------------------------------
+
+public sealed class GameViewScreenshotInput
+{
+    [Description("Directory to save the png files into; omitted = the system temp directory.")]
+    public string? Directory { get; set; }
+    [Description("True (default) = also save the in-view gui layer (toolbars, inspector, gizmo labels) as a second, transparent png.")]
+    public bool IncludeGui { get; set; } = true;
+}
+
+public sealed class GameViewScreenshotOutput
+{
+    [Description("Png with the 3D scene of the last rendered frame (without the in-view gui).")]
+    public required string SceneFile { get; init; }
+    [Description("Transparent png with the in-view gui layer of the same frame, null when not requested. Draw it over the scene file to get the whole picture.")]
+    public string? GuiFile { get; init; }
+}
+
+[AutoRegister]
+[SingleInstance]
+public class GameViewScreenshotTool : McpTool<GameViewScreenshotInput, GameViewScreenshotOutput>
+{
+    private readonly Lazy<IEventAggregator> eventAggregator;
+
+    public GameViewScreenshotTool(Lazy<IEventAggregator> eventAggregator)
+    {
+        this.eventAggregator = eventAggregator;
+    }
+
+    public override string Name => "game_view_screenshot";
+    public override string Description => "Saves what the 3D game view currently shows to png files (the 3D scene and, separately, the in-view gui layer) and returns their paths. Requires the 3D game view to be open. Use it to SEE the result of camera_fly_to or of the spawn_* tools.";
+
+    protected override async Task<GameViewScreenshotOutput> Execute(GameViewScreenshotInput input, CancellationToken token)
+    {
+        var directory = string.IsNullOrEmpty(input.Directory) ? Path.GetTempPath() : input.Directory;
+        System.IO.Directory.CreateDirectory(directory);
+        var name = "wde_game_view_" + DateTime.Now.ToString("yyyyMMdd_HHmmss_fff");
+        var request = new GameViewScreenshotRequest
+        {
+            SceneFile = Path.Combine(directory, name + ".png"),
+            GuiFile = input.IncludeGui ? Path.Combine(directory, name + "_gui.png") : null
+        };
+        eventAggregator.Value.GetEvent<GameViewScreenshotRequestedEvent>().Publish(request);
+        var (completed, _) = await McpAwait.WaitFor(request.Done.Task, 5000, token);
+        if (!completed)
+            throw new McpToolException("The 3D game view is not open - open it (load a map in the editor's 3D view) before taking a screenshot.");
+        return new GameViewScreenshotOutput { SceneFile = request.SceneFile, GuiFile = request.GuiFile };
+    }
+}
+
 // ---- spawn_selected ------------------------------------------------------------------------------
 
 public sealed class SelectedSpawnDto

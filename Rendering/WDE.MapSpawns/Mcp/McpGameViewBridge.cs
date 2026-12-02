@@ -24,6 +24,7 @@ public class McpGameViewBridge : IGameModule
     private readonly ConcurrentQueue<GameViewInfoRequest> infoRequests = new();
     private readonly ConcurrentQueue<CameraFlyToRequest> flyToRequests = new();
     private readonly ConcurrentQueue<SelectedSpawnRequest> selectionRequests = new();
+    private readonly ConcurrentQueue<GameViewScreenshotRequest> screenshotRequests = new();
 
     public object? ViewModel => null;
 
@@ -45,6 +46,8 @@ public class McpGameViewBridge : IGameModule
             .Subscribe(r => flyToRequests.Enqueue(r), ThreadOption.PublisherThread, true));
         subscriptions.Add(eventAggregator.GetEvent<SelectedSpawnRequestedEvent>()
             .Subscribe(r => selectionRequests.Enqueue(r), ThreadOption.PublisherThread, true));
+        subscriptions.Add(eventAggregator.GetEvent<GameViewScreenshotRequestedEvent>()
+            .Subscribe(r => screenshotRequests.Enqueue(r), ThreadOption.PublisherThread, true));
     }
 
     public void Update(float delta)
@@ -70,6 +73,23 @@ public class McpGameViewBridge : IGameModule
 
         while (selectionRequests.TryDequeue(out var selection))
             selection.Result.TrySetResult(ExtractSelection());
+
+        while (screenshotRequests.TryDequeue(out var screenshot))
+        {
+            try
+            {
+                // reads the previously completed frame
+                var renderManager = (TheEngine.Managers.RenderManager)gameContext.Engine.RenderManager;
+                renderManager.ScreenshotCurrentBuffer(screenshot.SceneFile);
+                if (screenshot.GuiFile != null)
+                    renderManager.ScreenshotGui(screenshot.GuiFile);
+                screenshot.Done.TrySetResult(true);
+            }
+            catch (Exception e)
+            {
+                screenshot.Done.TrySetException(e);
+            }
+        }
     }
 
     private SelectedSpawnInfo? ExtractSelection()
@@ -116,5 +136,7 @@ public class McpGameViewBridge : IGameModule
             fly.Done.TrySetCanceled();
         while (selectionRequests.TryDequeue(out var selection))
             selection.Result.TrySetCanceled();
+        while (screenshotRequests.TryDequeue(out var screenshot))
+            screenshot.Done.TrySetCanceled();
     }
 }

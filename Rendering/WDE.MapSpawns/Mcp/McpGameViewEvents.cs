@@ -61,3 +61,16 @@ public sealed class SelectedSpawnRequest
 }
 
 public sealed class SelectedSpawnRequestedEvent : PubSubEvent<SelectedSpawnRequest> { }
+
+/// <summary>Saves the last rendered frame of the game view to png files, on the game loop.</summary>
+public sealed class GameViewScreenshotRequest
+{
+    /// <summary>The 3D scene (without the in-view gui).</summary>
+    public required string SceneFile { get; init; }
+    /// <summary>The in-view gui layer (transparent where nothing is drawn), null = don't save.</summary>
+    public string? GuiFile { get; init; }
+    public TaskCompletionSource<bool> Done { get; } =
+        new(TaskCreationOptions.RunContinuationsAsynchronously);
+}
+
+public sealed class GameViewScreenshotRequestedEvent : PubSubEvent<GameViewScreenshotRequest> { }

@@ -29,8 +29,13 @@ public class GameView3DSolutionItem : ISolutionItem
 [AutoRegister]
 public class GameView3DSolutionItemProviders :
     ISolutionNameProvider<GameView3DSolutionItem>,
-    ISolutionItemSqlProvider<GameView3DSolutionItem>
+    ISolutionItemSqlProvider<GameView3DSolutionItem>,
+    ISolutionItemSerializer<GameView3DSolutionItem>
 {
+    // the item is a phantom (it only exposes the pending sql of the 3D view), there is nothing to persist.
+    // Without a serializer the periodic session snapshot logs an error every time the 3D view is open
+    public ISmartScriptProjectItem? Serialize(GameView3DSolutionItem item, bool forMostRecentlyUsed) => null;
+
     public string GetName(GameView3DSolutionItem item) => "3D view pending changes";
 
     public async Task<IQuery> GenerateSql(GameView3DSolutionItem item) =>

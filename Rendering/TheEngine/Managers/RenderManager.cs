@@ -386,6 +386,13 @@ namespace TheEngine.Managers
             engine.textureManager.ScreenshotRenderTexture(mainObjectBuffer, filename, colorAttachment);
         }
 
+        /// <summary>Saves the gui layer (ImGui, transparent where nothing is drawn) of the last completed frame.
+        /// Together with <see cref="ScreenshotCurrentBuffer"/> it gives the whole picture of the view.</summary>
+        public void ScreenshotGui(string filename)
+        {
+            engine.textureManager.ScreenshotRenderTexture(guiTexture, filename, 0);
+        }
+
         private Entity PickObject(Vector2 normalizedScreenPoint, ITexture renderTexture, bool sceneView = false)
         {
             if (renderTexture == null)
