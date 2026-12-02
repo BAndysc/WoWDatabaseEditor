@@ -877,6 +877,13 @@ public class WorldSpawnEditBridge
         var definition = definitionProvider.GetDefinitionByTableName(WorldTable(isCreature))!;
         var entity = modelGenerator.CreateEmptyEntity(definition, new DatabaseKey((long)guid), false);
         entity.ExistInDatabase = true; // an existing DB row we are about to delete / update
+        // the key of the row is its real key, not an edit: without this every UPDATE also "set" the guid to itself
+        // and an otherwise untouched row produced `UPDATE ... SET guid = N WHERE guid = N`
+        foreach (var keyColumn in definition.GroupByKeys)
+        {
+            if (entity.GetCell(keyColumn) is DatabaseField<long> keyField)
+                keyField.Original.Value = keyField.Current.Value;
+        }
         syntheticRows[key] = entity;
         return entity;
     }

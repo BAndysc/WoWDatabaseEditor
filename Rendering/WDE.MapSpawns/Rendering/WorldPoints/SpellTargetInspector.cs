@@ -79,7 +79,7 @@ public sealed class SpellTargetInspector : IInspectorSection
     private void DrawOverview()
     {
         // add flow: spell id -> name preview -> arm placement
-        ImGui.SetNextItemWidth(110);
+        ImGui.SetNextItemWidth(80);
         ImGui.InputInt("##newspell"u8, ref newSpellId, 0, 0);
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip("Spell id (the spell must use target TARGET_LOCATION_DATABASE / 17)"u8);
@@ -99,7 +99,8 @@ public sealed class SpellTargetInspector : IInspectorSection
         else
         {
             ImGui.BeginDisabled(newSpellId <= 0 || exists);
-            if (ImGui.Button("Place destination (click world)"u8))
+            // short label: "Place destination (click world)" did not fit next to the spell id and was clipped
+            if (ImGui.Button("Place (click world)"u8))
             {
                 module.PendingSpellId = (uint)newSpellId;
                 module.PlacementArmed = true;
