@@ -142,7 +142,7 @@
                                                                PreferedWidth="50" />
                                 <controls:GridColumnDefinition Name="Opcode"
                                                                Property="Opcode"
-                                                               PreferedWidth="150" />
+                                                               PreferedWidth="230" />
                                 <controls:GridColumnDefinition Name="Diff (ms)"
                                                                Property="Diff"
                                                                PreferedWidth="90" />
