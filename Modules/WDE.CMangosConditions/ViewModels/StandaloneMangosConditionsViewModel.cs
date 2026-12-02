@@ -8,6 +8,7 @@ using WDE.Common.Database;
 using WDE.Common.Managers;
 using WDE.Common.Services;
 using WDE.Common.Services.IdGenerator;
+using WDE.Common.Services.MessageBox;
 using WDE.Common.Types;
 using WDE.Common.Utils;
 using WDE.Module.Attributes;
@@ -21,13 +22,14 @@ namespace WDE.CMangosConditions.ViewModels
     /// condition_entry, edit it and save it back (or start from scratch and save new rows).
     /// </summary>
     [AutoRegister]
-    internal class StandaloneMangosConditionsViewModel : ObservableBase, IWindowViewModel
+    internal class StandaloneMangosConditionsViewModel : ObservableBase, IWindowViewModel, IClosableDialog
     {
         private readonly IContainerProvider containerProvider;
         private readonly IMangosDatabaseProvider databaseProvider;
         private readonly IMangosConditionQueryGenerator queryGenerator;
         private readonly IMySqlExecutor executor;
         private readonly IIdGeneratorService idGenerator;
+        private readonly IMessageBoxService messageBoxService;
 
         private HashSet<uint> loadedEntries = new();
 
@@ -35,8 +37,10 @@ namespace WDE.CMangosConditions.ViewModels
             IMangosDatabaseProvider databaseProvider,
             IMangosConditionQueryGenerator queryGenerator,
             IMySqlExecutor executor,
-            IIdGeneratorService idGenerator)
+            IIdGeneratorService idGenerator,
+            IMessageBoxService messageBoxService)
         {
+            this.messageBoxService = messageBoxService;
             this.containerProvider = containerProvider;
             this.databaseProvider = databaseProvider;
             this.queryGenerator = queryGenerator;
@@ -60,12 +64,17 @@ namespace WDE.CMangosConditions.ViewModels
                     return;
                 }
 
+                if (!await ConfirmDiscardChanges())
+                    return;
+
                 loadedEntries = lines.Select(l => l.ConditionEntry).ToHashSet();
                 ReplaceEditor(lines);
             });
 
             NewCommand = new AsyncAutoCommand(async () =>
             {
+                if (!await ConfirmDiscardChanges())
+                    return;
                 loadedEntries.Clear();
                 RootEntryText = "";
                 ReplaceEditor(Array.Empty<IMangosConditionLine>());
@@ -104,6 +113,34 @@ namespace WDE.CMangosConditions.ViewModels
                 ReplaceEditor(result.Lines.ToList<IMangosConditionLine>());
             });
         }
+
+        // ---- unsaved changes ----
+        // closing the window, loading another row or starting a new one drops the edits: ask first
+        private async Task<bool> ConfirmDiscardChanges()
+        {
+            if (Editor.HistoryManager.IsSaved)
+                return true;
+            return await messageBoxService.ShowDialog(new MessageBoxFactory<bool>()
+                .SetTitle("Unsaved changes")
+                .SetMainInstruction($"{Title}: there are unsaved changes")
+                .SetContent("They have not been saved to the database. Discard them?")
+                .WithButton("Discard", true)
+                .WithCancelButton(false)
+                .SetIcon(MessageBoxIcon.Warning)
+                .Build());
+        }
+
+        public void OnClose()
+        {
+            async Task CloseIfConfirmed()
+            {
+                if (await ConfirmDiscardChanges())
+                    Close?.Invoke();
+            }
+            CloseIfConfirmed().ListenErrors();
+        }
+
+        public event Action? Close;
 
         private MangosConditionsEditorViewModel CreateEditor(IReadOnlyList<IMangosConditionLine> lines) =>
             containerProvider.Resolve<MangosConditionsEditorViewModel>(

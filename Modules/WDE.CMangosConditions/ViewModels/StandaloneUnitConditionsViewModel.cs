@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using Prism.Ioc;
 using WDE.Common.Database;
 using WDE.Common.Managers;
@@ -16,20 +17,23 @@ namespace WDE.CMangosConditions.ViewModels
     /// edit its clauses and save it back, or start a new row with a free negative id.
     /// </summary>
     [AutoRegister]
-    internal class StandaloneUnitConditionsViewModel : ObservableBase, IWindowViewModel
+    internal class StandaloneUnitConditionsViewModel : ObservableBase, IWindowViewModel, IClosableDialog
     {
         private readonly IContainerProvider containerProvider;
         private readonly IMangosDatabaseProvider databaseProvider;
         private readonly IMangosUnitConditionQueryGenerator queryGenerator;
         private readonly IMySqlExecutor executor;
+        private readonly WDE.Common.Services.MessageBox.IMessageBoxService messageBoxService;
 
         private int? loadedId;
 
         public StandaloneUnitConditionsViewModel(IContainerProvider containerProvider,
             IMangosDatabaseProvider databaseProvider,
             IMangosUnitConditionQueryGenerator queryGenerator,
-            IMySqlExecutor executor)
+            IMySqlExecutor executor,
+            WDE.Common.Services.MessageBox.IMessageBoxService messageBoxService)
         {
+            this.messageBoxService = messageBoxService;
             this.containerProvider = containerProvider;
             this.databaseProvider = databaseProvider;
             this.queryGenerator = queryGenerator;
@@ -52,12 +56,17 @@ namespace WDE.CMangosConditions.ViewModels
                     return;
                 }
 
+                if (!await ConfirmDiscardChanges())
+                    return;
+
                 loadedId = id;
                 ReplaceEditor(line);
             });
 
             NewCommand = new AsyncAutoCommand(async () =>
             {
+                if (!await ConfirmDiscardChanges())
+                    return;
                 loadedId = null;
                 var suggestedId = Math.Min(Math.Min(await databaseProvider.GetMinUnitConditionId(), 0), -1) - 1;
                 IdText = suggestedId.ToString();
@@ -82,8 +91,37 @@ namespace WDE.CMangosConditions.ViewModels
 
                 loadedId = line.Id;
                 IdText = line.Id.ToString();
+                Editor.HistoryManager.MarkAsSaved();
             });
         }
+
+        // ---- unsaved changes ----
+        // closing the window, loading another row or starting a new one drops the edits: ask first
+        private async Task<bool> ConfirmDiscardChanges()
+        {
+            if (Editor.HistoryManager.IsSaved)
+                return true;
+            return await messageBoxService.ShowDialog(new WDE.Common.Services.MessageBox.MessageBoxFactory<bool>()
+                .SetTitle("Unsaved changes")
+                .SetMainInstruction($"{Title}: there are unsaved changes")
+                .SetContent("They have not been saved to the database. Discard them?")
+                .WithButton("Discard", true)
+                .WithCancelButton(false)
+                .SetIcon(WDE.Common.Services.MessageBox.MessageBoxIcon.Warning)
+                .Build());
+        }
+
+        public void OnClose()
+        {
+            async Task CloseIfConfirmed()
+            {
+                if (await ConfirmDiscardChanges())
+                    Close?.Invoke();
+            }
+            CloseIfConfirmed().ListenErrors();
+        }
+
+        public event Action? Close;
 
         private UnitConditionEditorViewModel CreateEditor(IMangosUnitConditionLine line) =>
             containerProvider.Resolve<UnitConditionEditorViewModel>(
