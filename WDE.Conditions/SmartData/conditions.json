@@ -320,7 +320,7 @@
 
 	{
 		"id": 19,
-		"tags": ["Azeroth", "TrinityWrath"],
+		"tags": ["Azeroth", "TrinityWrath", "TrinityCata"],
 		"name": "CONDITION_SPAWNMASK",
 		"name_readable": "Has spawnmask",
 		"help": "Condition is met if target has spawn mask",
@@ -1044,7 +1044,7 @@
 
 	{
 		"id": 58,
-		"tags": ["TrinityMaster"],
+		"tags": ["TrinityMaster", "TrinityWrath"],
 		"name": "CONDITION_STRING_ID",
 		"name_readable": "Has StringId",
 		"help": "Condition is met if target has a specific string id",
@@ -1054,6 +1054,139 @@
 			}
 		],
 		"description": "{target} {negate:has|has not} StringID {spram1}"
-	}
+	},
+    {
+        "id": 101,
+        "name": "CONDITION_QUEST_SATISFY_EXCLUSIVE",
+        "name_readable": "Satisfies quest exclusive group",
+        "help": "Condition is met if the player satisfies the exclusive group of the quest",
+        "parameters": [
+            {
+                "type": "QuestParameter",
+                "name": "Quest"
+            }
+        ],
+        "description": "{target} {negate:satisfies|doesn't satisfy} the exclusive group of {pram1}",
+        "tags": [
+            "Azeroth"
+        ]
+    },
+    {
+        "id": 102,
+        "name": "CONDITION_HAS_AURA_TYPE",
+        "name_readable": "Has aura type",
+        "help": "Condition is met if the unit has an aura of the given type",
+        "parameters": [
+            {
+                "type": "Parameter",
+                "name": "Aura type"
+            }
+        ],
+        "description": "{target} {negate:has|doesn't have} an aura of type {pram1}",
+        "tags": [
+            "Azeroth"
+        ]
+    },
+    {
+        "id": 103,
+        "name": "CONDITION_WORLD_SCRIPT",
+        "name_readable": "World state condition",
+        "help": "Condition is met if WorldState::IsConditionFulfilled returns true for the given condition and state",
+        "parameters": [
+            {
+                "type": "Parameter",
+                "name": "Condition id"
+            },
+            {
+                "type": "Parameter",
+                "name": "State"
+            }
+        ],
+        "description": "World state condition {pram1} {negate:is|is not} fulfilled (state {pram2})",
+        "tags": [
+            "Azeroth"
+        ]
+    },
+    {
+        "id": 104,
+        "name": "CONDITION_AI_DATA",
+        "name_readable": "AI data",
+        "help": "Condition is met if GetData of the creature or gameobject AI returns the value",
+        "parameters": [
+            {
+                "type": "Parameter",
+                "name": "Data id"
+            },
+            {
+                "type": "Parameter",
+                "name": "Value"
+            }
+        ],
+        "description": "{target} AI data {pram1} {negate:equals|doesn't equal} {pram2}",
+        "tags": [
+            "Azeroth"
+        ]
+    },
+    {
+        "id": 105,
+        "name": "CONDITION_PLAYER_QUEUED_RANDOM_DUNGEON",
+        "name_readable": "Queued for a random dungeon",
+        "help": "Condition is met if the player is queued for a random dungeon via RDF, optionally only on a map of the given difficulty",
+        "parameters": [
+            {
+                "type": "BoolParameter",
+                "name": "Check difficulty"
+            },
+            {
+                "type": "Parameter",
+                "name": "Difficulty"
+            }
+        ],
+        "description": "{target} {negate:is|is not} queued for a random dungeon{pram1value:choose(0):| on difficulty {pram2}}",
+        "tags": [
+            "Azeroth"
+        ]
+    },
+    {
+        "id": 106,
+        "name": "CONDITION_UNIT_IN_COMBAT",
+        "name_readable": "In combat",
+        "help": "Condition is met if the unit is engaged in combat",
+        "description": "{target} {negate:is|is not} in combat",
+        "tags": [
+            "Azeroth"
+        ]
+    },
+    {
+        "id": 60,
+        "name": "CONDITION_GROUP_STATUS",
+        "name_readable": "Group status",
+        "help": "Condition is met if the group status of the player matches",
+        "parameters": [
+            {
+                "type": "SwitchParameter",
+                "name": "Group status",
+                "values": {
+                    "0": {
+                        "name": "not in group"
+                    },
+                    "1": {
+                        "name": "in group"
+                    },
+                    "2": {
+                        "name": "in group but not in raid"
+                    },
+                    "3": {
+                        "name": "in raid"
+                    }
+                }
+            }
+        ],
+        "description": "{target} group status {negate:is|is not} '{pram1}'",
+        "tags": [
+            "TrinityMaster",
+            "TrinityWrath"
+        ]
+    }
 
 ]

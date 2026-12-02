@@ -799,5 +799,58 @@
       "type": "Parameter",
       "name": "Player condition id"
     }
-  }
+  },
+    {
+        "id": 20,
+        "name": "CONDITION_SOURCE_TYPE_GOSSIP_HELLO",
+        "description": "Let creature {entry} show its gossip",
+        "targets": {
+            "0": {
+                "description": "Player",
+                "comment": "Player"
+            },
+            "1": {
+                "description": "Creature",
+                "comment": "Creature"
+            }
+        },
+        "entry": {
+            "type": "CreatureParameter",
+            "name": "Creature entry"
+        }
+    },
+    {
+        "id": 35,
+        "name": "CONDITION_SOURCE_TYPE_SKILL_LINE_ABILITY",
+        "description": "Learn skill line ability {entry} automatically",
+        "targets": {
+            "0": {
+                "description": "Player",
+                "comment": "Player"
+            }
+        },
+        "entry": {
+            "type": "Parameter",
+            "name": "SkillLineAbility id"
+        }
+    },
+    {
+        "id": 36,
+        "name": "CONDITION_SOURCE_TYPE_PLAYER_CHOICE_RESPONSE",
+        "description": "Show response {entry} of player choice {group}",
+        "targets": {
+            "0": {
+                "description": "Player",
+                "comment": "Player"
+            }
+        },
+        "group": {
+            "type": "Parameter",
+            "name": "Player choice id"
+        },
+        "entry": {
+            "type": "Parameter",
+            "name": "Response id"
+        }
+    }
 ]

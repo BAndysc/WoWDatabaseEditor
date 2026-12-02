@@ -194,6 +194,9 @@ namespace WDE.SmartScriptEditor.Models
                             pram3 = "[p=2]" + this.GetTextOrDefault(2) + "[/p]",
                             pram4 = "[p=3]" + this.GetTextOrDefault(3) + "[/p]",
                             pram5 = "[p=4]" + this.GetTextOrDefault(4) + "[/p]",
+                            pram6 = "[p=5]" + this.GetTextOrDefault(5) + "[/p]",
+                            pram7 = "[p=6]" + this.GetTextOrDefault(6) + "[/p]",
+                            pram8 = "[p=7]" + this.GetTextOrDefault(7) + "[/p]",
                             fpram1 = "[p]" + this.GetFloatTextOrDefault(0) + "[/p]",
                             fpram2 = "[p]" + this.GetFloatTextOrDefault(1) + "[/p]",
                             fpram1value = this.GetFloatValueOrDefault(0),
@@ -207,6 +210,9 @@ namespace WDE.SmartScriptEditor.Models
                             pram3value = this.GetValueOrDefault(2),
                             pram4value = this.GetValueOrDefault(3),
                             pram5value = this.GetValueOrDefault(4),
+                            pram6value = this.GetValueOrDefault(5),
+                            pram7value = this.GetValueOrDefault(6),
+                            pram8value = this.GetValueOrDefault(7),
                         });
                     return output;
                 }

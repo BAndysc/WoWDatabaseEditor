@@ -89,7 +89,10 @@
             "CONDITION_TAXI",
             "CONDITION_GAMEMASTER",
             "CONDITION_BATTLE_PET_COUNT",
-            "CONDITION_PLAYER_CONDITION"
+            "CONDITION_PLAYER_CONDITION",
+            "CONDITION_QUEST_SATISFY_EXCLUSIVE",
+            "CONDITION_PLAYER_QUEUED_RANDOM_DUNGEON",
+            "CONDITION_WORLD_SCRIPT"
         ]
     },
     {
@@ -105,7 +108,10 @@
         "group_members": [
             "CONDITION_ALIVE",
             "CONDITION_HP_VAL",
-            "CONDITION_HP_PCT"
+            "CONDITION_HP_PCT",
+            "CONDITION_UNIT_IN_COMBAT",
+            "CONDITION_HAS_AURA_TYPE",
+            "CONDITION_AI_DATA"
         ]
     },
     {
