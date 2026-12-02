@@ -81,10 +81,15 @@ public class ZoneAreaManager
         if (progress == null)
             return;
 
-        ImGui.SetNextWindowSize(new Vector2(400, 170), ImGuiCond.Always);
-        ImGui.Begin("First time data generation"u8);
+        // bottom right corner: on the very first run the quick tour opens in the middle of the view at the same
+        // time, and a centred progress window sat on top of it (covering its "Got it" button)
+        ImGui.SetNextWindowSize(new Vector2(300, 190), ImGuiCond.Always);
+        var viewport = ImGui.GetMainViewport();
+        ImGui.SetNextWindowPos(new Vector2(viewport.Pos.X + viewport.Size.X - 12, viewport.Pos.Y + viewport.Size.Y - 52),
+            ImGuiCond.Always, new Vector2(1f, 1f));
+        ImGui.Begin("First time data generation"u8, ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoResize);
         
-        ImGui.TextWrapped("This is the first time you've opened the 3D view, the editor needs to process the files first.\n\nIt will take few minutes, but I promise, it has to be done only once!"u8);
+        ImGui.TextWrapped("This is the first time you've opened the 3D view, the editor needs to process the files first.\n\nIt takes a few minutes and has to be done only once."u8);
 
         var frac = progress.Done * 1.0f / progress.Total;
         ImGui.ProgressBar(frac, new Vector2(-1, 0), $"{frac*100:0.00}%");
