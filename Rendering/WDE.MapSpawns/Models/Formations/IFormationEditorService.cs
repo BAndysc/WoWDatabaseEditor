@@ -41,6 +41,11 @@ public interface IFormationEditorService
     /// updates its dist/angle; moving the leader drags its members. Call once per frame.</summary>
     void SyncConstraints();
 
+    /// <summary>Takes the current placements as the new baseline of <see cref="SyncConstraints"/>. Call after the
+    /// spawns were repositioned by something else than a drag (undo/redo of a pending move), otherwise the next
+    /// sync reads it as "the member was dragged" and rewrites the formation's distance/angle.</summary>
+    void RebaselinePositions();
+
     /// <summary>Loads every creature_formations row whose leader AND member spawn live on this map.</summary>
     Task LoadForMap(int mapId);
 

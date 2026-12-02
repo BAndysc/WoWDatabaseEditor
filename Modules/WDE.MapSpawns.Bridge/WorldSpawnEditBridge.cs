@@ -361,6 +361,11 @@ public class WorldSpawnEditBridge
             : new Quaternion(GetFloat(entity, "rotation0"), GetFloat(entity, "rotation1"),
                 GetFloat(entity, "rotation2"), GetFloat(entity, "rotation3"));
 
+        // the exact previous state of the transform cells, including "never set": a synthetic row of an existing
+        // db spawn starts with untouched cells and it has to get back to that on undo. Writing the default (0)
+        // values back instead marks them as modified, the generated sql then moves the spawn to 0,0,0
+        var previousCells = CaptureCells(entity, TransformColumns);
+
         // for existing db rows the published PendingMoves entry is what makes the game reposition
         // the live instance on undo/redo; undoing the FIRST move removes the key entirely - the
         // game then restores from its own backing data (the synthetic doc row holds no real
@@ -383,7 +388,8 @@ public class WorldSpawnEditBridge
             },
             Undo = () =>
             {
-                ApplyTransform(entity, r.IsCreature, px, py, pz, po, previousRotation);
+                RestoreCells(entity, previousCells);
+                DiscardPlaceholderUpdates(doc, entity);
                 UpdateNewSpawnTransform(r.IsCreature, r.Guid, new Vector3(px, py, pz), po);
                 if (!isNewSpawn)
                 {
@@ -572,7 +578,13 @@ public class WorldSpawnEditBridge
         var entity = FindRowByGuid(doc, r.Guid) ?? GetOrCreateSyntheticRow(r.IsCreature, r.Guid);
         bool needsInsert = !doc.Entities.Contains(entity);
 
-        var previous = r.Fields.Select(f => (f.Column, Value: GetLong(entity, f.Column))).ToList();
+        // exact previous cell state (value + "never set"), see OnMove
+        var previous = new List<(DatabaseField<long> cell, bool isNull, long value)>();
+        foreach (var (column, _) in r.Fields)
+        {
+            if (entity.GetCell(ColumnFullName.Parse(column)) is DatabaseField<long> cell)
+                previous.Add((cell, cell.Current.IsNull, cell.Current.Value));
+        }
 
         ApplyOp(new EditOp
         {
@@ -586,8 +598,14 @@ public class WorldSpawnEditBridge
             },
             Undo = () =>
             {
-                foreach (var (column, value) in previous)
-                    TrySetLong(entity, column, value);
+                foreach (var (cell, isNull, value) in previous)
+                {
+                    if (isNull)
+                        cell.Current.SetNull();
+                    else
+                        cell.Current.Value = value;
+                }
+                DiscardPlaceholderUpdates(doc, entity);
             }
         });
     }
@@ -896,6 +914,50 @@ public class WorldSpawnEditBridge
         var cell = entity.GetCell(ColumnFullName.Parse(column));
         return cell is DatabaseField<long> f ? f.Current.Value : 0;
     }
+
+    /// <summary>A synthetic row stands for an existing db spawn, but its original values are placeholders (the real
+    /// row is never loaded). When an undo puts a cell back to such a placeholder, the document would "write the
+    /// original value back" on save - an UPDATE to 0, i.e. the spawn moved to 0,0,0. Nothing of that row is
+    /// pending anymore for those cells, so drop these updates.</summary>
+    private void DiscardPlaceholderUpdates(SingleRowDbTableEditorViewModel doc, DatabaseEntity entity)
+    {
+        foreach (var synthetic in syntheticRows.Values)
+        {
+            if (ReferenceEquals(synthetic, entity))
+            {
+                doc.DiscardForcedCellUpdates(entity.Key);
+                return;
+            }
+        }
+    }
+
+    private static readonly string[] TransformColumns =
+        { "position_x", "position_y", "position_z", "orientation", "rotation0", "rotation1", "rotation2", "rotation3" };
+
+    /// <summary>Snapshot of float cells (value + null state) to put them back exactly on undo.</summary>
+    private static List<(DatabaseField<float> cell, bool isNull, float value)> CaptureCells(DatabaseEntity entity, string[] columns)
+    {
+        var result = new List<(DatabaseField<float>, bool, float)>(columns.Length);
+        foreach (var column in columns)
+        {
+            if (entity.GetCell(ColumnFullName.Parse(column)) is DatabaseField<float> f)
+                result.Add((f, f.Current.IsNull, f.Current.Value));
+        }
+        return result;
+    }
+
+    private static void RestoreCells(List<(DatabaseField<float> cell, bool isNull, float value)> cells)
+    {
+        foreach (var (cell, isNull, value) in cells)
+        {
+            if (isNull)
+                cell.Current.SetNull();
+            else
+                cell.Current.Value = value;
+        }
+    }
+
+    private static void RestoreCells(DatabaseEntity entity, List<(DatabaseField<float> cell, bool isNull, float value)> cells) => RestoreCells(cells);
 
     private static float GetFloat(DatabaseEntity entity, string column)
     {

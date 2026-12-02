@@ -351,6 +351,7 @@ public class SpawnViewer : IGameModule
             ProcessCommittedSave();
             SyncPendingSpawns();
             SyncPendingMoves();
+            spawnDragger.RebaselineFormations();
             RefreshPendingEditVisuals();
         }
 

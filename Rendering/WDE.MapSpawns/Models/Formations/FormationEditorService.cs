@@ -276,6 +276,21 @@ public class FormationEditorService : IFormationEditorService
     ///    around the leader and re-oriented to the leader's facing (the whole formation drags along).
     /// A leader move takes precedence over a member move in the same frame.
     /// </summary>
+    public void RebaselinePositions()
+    {
+        for (int i = 0; i < LoadedFormations.Count; ++i)
+        {
+            var f = LoadedFormations[i];
+            if (creatureByGuid.TryGetValue(f.LeaderGuid, out var leader))
+            {
+                prevPos[f.LeaderGuid] = LivePos(leader);
+                prevLeaderOri[f.LeaderGuid] = LiveOri(leader);
+            }
+            if (!f.IsLeaderSelfRow && creatureByGuid.TryGetValue(f.MemberGuid, out var member))
+                prevPos[f.MemberGuid] = LivePos(member);
+        }
+    }
+
     public void SyncConstraints()
     {
         if (LoadedFormations.Count == 0)

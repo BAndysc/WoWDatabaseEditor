@@ -141,6 +141,10 @@ public class SpawnDragger : System.IDisposable
         }
     }
 
+    /// <summary>The spawns were just repositioned from the pending edits (undo/redo, state sync) and not by a
+    /// drag: the formation sync must not take that for "the user dragged a member".</summary>
+    public void RebaselineFormations() => formationService.RebaselinePositions();
+
     private void ReleaseGizmoCapture()
     {
         if (gizmoLease.IsActive)

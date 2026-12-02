@@ -814,6 +814,16 @@ namespace WDE.DatabaseEditors.ViewModels.SingleRow
             return true;
         }
 
+        /// <summary>
+        /// Forgets the "write the original value back" updates of a row. A cell set back to its original value gets
+        /// such an update, which is right for a row loaded from the database, but a row created by a host that doesn't
+        /// know the real database values (placeholder originals) must not write those placeholders.
+        /// </summary>
+        public void DiscardForcedCellUpdates(DatabaseKey key)
+        {
+            forceUpdateCells.RemoveWhere(x => x.key == key);
+        }
+
         private void OnRowChangedCell(DatabaseEntityViewModel entity, SingleRecordDatabaseCellViewModel cell, ColumnFullName columnName)
         {
             if (History.IsUndoing)
