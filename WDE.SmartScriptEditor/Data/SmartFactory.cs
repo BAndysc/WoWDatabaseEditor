@@ -404,7 +404,8 @@ namespace WDE.SmartScriptEditor.Data
             
             source.Condition.Value = line.SourceConditionId;
 
-            for (var i = 0; i < source.ParametersCount; ++i)
+            // the source shares the parameters count with the target (which can have 4 params), but a line stores only 3 source params
+            for (var i = 0; i < source.ParametersCount && i < SmartScriptLineExtensions.SourceParametersCount; ++i)
                 source.GetParameter(i).Value = line.GetSourceParam(i);
 
             return source;

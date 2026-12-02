@@ -21,12 +21,12 @@
                 "type": "MillisecondsParameter"
             }
         ],
-        "description": "When in combat and timer at the beginning between {pram1} and {pram2} ms (and later repeats every {pram3} and {pram4} ms)",
+        "description": "When in combat and timer at the beginning between {pram1} and {pram2} (and later repeats every {pram3} and {pram4})",
         "is_timed": true,
         "usable_with_script_types": "Creature,TimedActionList",
         "description_rules": [
             {
-                "description": "After {pram1} seconds",
+                "description": "After {pram1}",
                 "condition": "script.source_type == 9 && event.param(1) == event.param(2)"
             },
             {
@@ -34,31 +34,31 @@
                 "condition": "event.param(1) == 0 && event.param(2) == 0 && event.param(3) == 0 && event.param(4) == 0"
             },
             {
-                "description": "After {pram1} - {pram2} seconds",
+                "description": "After {pram1} - {pram2}",
                 "condition": "script.source_type == 9 && event.param(1) != event.param(2)"
             },
             {
-                "description": "Every {pram1} seconds (IC)",
+                "description": "Every {pram1} (IC)",
                 "condition": "event.param(1) == event.param(2) && event.param(2) == event.param(3) && event.param(3) == event.param(4)"
             },
             {
-                "description": "Time = {pram1} seconds (IC)",
+                "description": "Time = {pram1} (IC)",
                 "condition": "event.param(3) == 0 && event.param(1) == event.param(2)"
             },
             {
-                "description": "Time between {pram1} - {pram2} seconds (IC)",
+                "description": "Time between {pram1} - {pram2} (IC)",
                 "condition": "event.param(3) == 0"
             },
             {
-                "description": "Every {pram1} - {pram2} seconds (IC)",
+                "description": "Every {pram1} - {pram2} (IC)",
                 "condition": "event.param(1) == event.param(3) && event.param(2) == event.param(4)"
             },
             {
-                "description": "Every {pram3} seconds ({pram1}s initially) (IC)",
+                "description": "Every {pram3} ({pram1} initially) (IC)",
                 "condition": "event.param(1) == event.param(2) && event.param(3) == event.param(4)"
             },
             {
-                "description": "Every {pram3} - {pram4} seconds ({pram1} - {pram2}s initially) (IC)"
+                "description": "Every {pram3} - {pram4} ({pram1} - {pram2} initially) (IC)"
             }
         ],
         "builtin_rules": [
@@ -94,7 +94,7 @@
                 "type": "MillisecondsParameter"
             }
         ],
-        "description": "When in combat and timer at the beginning between {pram1} and {pram2} ms (and later repeats every {pram3} and {pram4} ms)",
+        "description": "When in combat and timer at the beginning between {pram1} and {pram2} (and later repeats every {pram3} and {pram4})",
         "tags": [
             "Azeroth"
         ],
@@ -127,16 +127,16 @@
                 "type": "MillisecondsParameter"
             }
         ],
-        "description": "When out of combat and timer at the begining between {pram1} and {pram2} ms (and later repeats every {pram3} and {pram4} ms)",
+        "description": "When out of combat and timer at the begining between {pram1} and {pram2} (and later repeats every {pram3} and {pram4})",
         "is_timed": true,
         "usable_with_script_types": "Creature,GameObject,Instance",
         "description_rules": [
             {
-                "description": "After {pram1} seconds",
+                "description": "After {pram1}",
                 "condition": "script.source_type == 9"
             },
             {
-                "description": "After {pram1} - {pram2} seconds",
+                "description": "After {pram1} - {pram2}",
                 "condition": "script.source_type == 9 && event.param(1) != event.param(2)"
             },
             {
@@ -144,27 +144,27 @@
                 "condition": "event.param(1) == 0 && event.param(2) == 0 && event.param(3) == 0 && event.param(4) == 0"
             },
             {
-                "description": "Every {pram1} seconds (OOC)",
+                "description": "Every {pram1} (OOC)",
                 "condition": "event.param(1) == event.param(2) && event.param(2) == event.param(3) && event.param(3) == event.param(4)"
             },
             {
-                "description": "Time = {pram1} seconds (OOC)",
+                "description": "Time = {pram1} (OOC)",
                 "condition": "event.param(3) == 0 && event.param(1) == event.param(2)"
             },
             {
-                "description": "Time between {pram1} - {pram2} seconds (OOC)",
+                "description": "Time between {pram1} - {pram2} (OOC)",
                 "condition": "event.param(3) == 0"
             },
             {
-                "description": "Every {pram1} - {pram2} seconds (OOC)",
+                "description": "Every {pram1} - {pram2} (OOC)",
                 "condition": "event.param(1) == event.param(3) && event.param(2) == event.param(4)"
             },
             {
-                "description": "Every {pram3} seconds ({pram1}s initially) (OOC)",
+                "description": "Every {pram3} ({pram1} initially) (OOC)",
                 "condition": "event.param(1) == event.param(2) && event.param(3) == event.param(4)"
             },
             {
-                "description": "Every {pram3} - {pram4} seconds ({pram1} - {pram2}s initially) (OOC)"
+                "description": "Every {pram3} - {pram4} ({pram1} - {pram2} initially) (OOC)"
             }
         ],
         "builtin_rules": [
@@ -200,7 +200,7 @@
                 "type": "MillisecondsParameter"
             }
         ],
-        "description": "When out of combat and timer at the begining between {pram1} and {pram2} ms (and later repeats every {pram3} and {pram4} ms)",
+        "description": "When out of combat and timer at the begining between {pram1} and {pram2} (and later repeats every {pram3} and {pram4})",
         "tags": [
             "Azeroth"
         ],
@@ -235,7 +235,7 @@
                 "type": "MillisecondsParameter"
             }
         ],
-        "description": "When health between {pram1}-{pram2}% {pram4value:choose(0):(once)|(cooldown {pram3} - {pram4} ms)}",
+        "description": "When health between {pram1}-{pram2}% {pram4value:choose(0):(once)|(cooldown {pram3} - {pram4})}",
         "is_timed": true,
         "usable_with_script_types": "Creature",
         "builtin_rules": [
@@ -271,7 +271,7 @@
                 "type": "MillisecondsParameter"
             }
         ],
-        "description": "When health between {pram1}-{pram2}% {pram4value:choose(0):(once)|(cooldown {pram3} - {pram4} ms)}",
+        "description": "When health between {pram1}-{pram2}% {pram4value:choose(0):(once)|(cooldown {pram3} - {pram4})}",
         "tags": [
             "Azeroth"
         ],
@@ -306,7 +306,7 @@
                 "type": "MillisecondsParameter"
             }
         ],
-        "description": "When mana between {pram1}-{pram2}% {pram4value:choose(0):(once)|(cooldown {pram3} - {pram4} ms)}",
+        "description": "When mana between {pram1}-{pram2}% {pram4value:choose(0):(once)|(cooldown {pram3} - {pram4})}",
         "is_timed": true,
         "usable_with_script_types": "Creature",
         "builtin_rules": [
@@ -342,7 +342,7 @@
                 "type": "MillisecondsParameter"
             }
         ],
-        "description": "When mana between {pram1}-{pram2}% {pram4value:choose(0):(once)|(cooldown {pram3} - {pram4} ms)}",
+        "description": "When mana between {pram1}-{pram2}% {pram4value:choose(0):(once)|(cooldown {pram3} - {pram4})}",
         "tags": [
             "Azeroth"
         ],
@@ -391,7 +391,7 @@
                 "type": "CreatureParameter"
             }
         ],
-        "description": "On kill {pram3value:choose(0):creature {pram4}|player} {pram1value:choose(0):|(wait {pram1} - {pram2} ms before next trigger of this event)}",
+        "description": "On kill {pram3value:choose(0):creature {pram4}|player} {pram1value:choose(0):|(wait {pram1} - {pram2} before next trigger of this event)}",
         "invoker": {
             "name": "Killed unit",
             "types": "Unit"
@@ -452,7 +452,7 @@
                 "type": "MillisecondsParameter"
             }
         ],
-        "description": "On {pram1value:choose(0):any spell|spell [spell={pram1value}] {pram1}}{pram2value:choose(0):| of school {pram2}} hit {pram3value:choose(0):|(wait {pram3} - {pram4} ms before next trigger)}",
+        "description": "On {pram1value:choose(0):any spell|spell [spell={pram1value}] {pram1}}{pram2value:choose(0):| of school {pram2}} hit {pram3value:choose(0):|(wait {pram3} - {pram4} before next trigger)}",
         "invoker": {
             "name": "Caster",
             "types": "Unit"
@@ -489,7 +489,7 @@
                 "type": "MillisecondsParameter"
             }
         ],
-        "description": "When victim in range {pram1} - {pram2} yards {pram4value:choose(0):(once)|(cooldown {pram3} - {pram4} ms)}",
+        "description": "When victim in range {pram1} - {pram2} yards {pram4value:choose(0):(once)|(cooldown {pram3} - {pram4})}",
         "tags": [
             "TrinityWrath",
             "TrinityMaster",
@@ -537,7 +537,7 @@
                 "type": "Parameter"
             }
         ],
-        "description": "When victim is within {pram5} - {pram6} yards (repeat every {pram3} - {pram4} ms)",
+        "description": "When victim is within {pram5} - {pram6} yards (repeat every {pram3} - {pram4})",
         "tags": [
             "Azeroth"
         ],
@@ -755,7 +755,7 @@
                 "type": "MillisecondsParameter"
             }
         ],
-        "description": "When victim health between {pram1} - {pram2} {pram4value:choose(0):(once)|(cooldown {pram3} - {pram4} ms)}",
+        "description": "When victim health between {pram1} - {pram2} {pram4value:choose(0):(once)|(cooldown {pram3} - {pram4})}",
         "tags": [
             "TrinityMaster",
             "TrinityCata"
@@ -794,7 +794,7 @@
                 "type": "MillisecondsParameter"
             }
         ],
-        "description": "When victim health between {pram1} - {pram2} {pram4value:choose(0):(once)|(cooldown {pram3} - {pram4} ms)}",
+        "description": "When victim health between {pram1} - {pram2} {pram4value:choose(0):(once)|(cooldown {pram3} - {pram4})}",
         "tags": [
             "Azeroth"
         ],
@@ -869,7 +869,7 @@
                 "type": "MillisecondsParameter"
             }
         ],
-        "description": "When friendly unit in range {pram2} yards has lost more than {pram1} hp {pram4value:choose(0):(once)|(cooldown {pram3} - {pram4} ms)}",
+        "description": "When friendly unit in range {pram2} yards has lost more than {pram1} hp {pram4value:choose(0):(once)|(cooldown {pram3} - {pram4})}",
         "tags": [
             "Azeroth",
             "TrinityMaster",
@@ -945,7 +945,7 @@
                 "type": "MillisecondsParameter"
             }
         ],
-        "description": "When friendly unit in range {pram2} yards has not got aura {pram1} {pram4value:choose(0):(once)|(cooldown {pram3} - {pram4} ms)}",
+        "description": "When friendly unit in range {pram2} yards has not got aura {pram1} {pram4value:choose(0):(once)|(cooldown {pram3} - {pram4})}",
         "tags": [
             "TrinityWrath",
             "TrinityMaster",
@@ -988,7 +988,7 @@
                 "type": "BoolParameter"
             }
         ],
-        "description": "When friendly unit in range {pram2} yards has not got aura {pram1} {pram4value:choose(0):(once)|(cooldown {pram3} - {pram4} ms)}",
+        "description": "When friendly unit in range {pram2} yards has not got aura {pram1} {pram4value:choose(0):(once)|(cooldown {pram3} - {pram4})}",
         "tags": [
             "Azeroth"
         ],
@@ -1024,7 +1024,7 @@
                 "type": "MillisecondsParameter"
             }
         ],
-        "description": "On summoned {pram1value:choose(0):any|}unit {pram1value:choose(0):|{pram1}} {pram2value:choose(0):|(wait {pram2} - {pram3} ms before next event trigger)}",
+        "description": "On summoned {pram1value:choose(0):any|}unit {pram1value:choose(0):|{pram1}} {pram2value:choose(0):|(wait {pram2} - {pram3} before next event trigger)}",
         "invoker": {
             "name": "Summon",
             "types": "Creature"
@@ -1058,7 +1058,7 @@
                 "type": "MillisecondsParameter"
             }
         ],
-        "description": "When victim has mana between {pram1} - {pram2}% {pram4value:choose(0):(once)|(cooldown {pram3} - {pram4} ms)}",
+        "description": "When victim has mana between {pram1} - {pram2}% {pram4value:choose(0):(once)|(cooldown {pram3} - {pram4})}",
         "tags": [
             "TrinityMaster",
             "TrinityCata"
@@ -1097,7 +1097,7 @@
                 "type": "MillisecondsParameter"
             }
         ],
-        "description": "When victim has mana between {pram1} - {pram2}% {pram4value:choose(0):(once)|(cooldown {pram3} - {pram4} ms)}",
+        "description": "When victim has mana between {pram1} - {pram2}% {pram4value:choose(0):(once)|(cooldown {pram3} - {pram4})}",
         "tags": [
             "Azeroth"
         ],
@@ -1198,7 +1198,7 @@
                 "type": "MillisecondsParameter"
             }
         ],
-        "description": "On emote {pram1} received from player {pram2value:choose(0):|(wait {pram2} - {pram3} ms before next event trigger)}",
+        "description": "On emote {pram1} received from player {pram2value:choose(0):|(wait {pram2} - {pram3} before next event trigger)}",
         "invoker": {
             "name": "Emote sender",
             "types": "Player"
@@ -1233,7 +1233,7 @@
                 "type": "MillisecondsParameter"
             }
         ],
-        "description": "When creature has{pram2value:choose(0):| {pram2} stacks of} aura {pram1} {pram4value:choose(0):(once)|(cooldown {pram3} - {pram4} ms)}",
+        "description": "When creature has{pram2value:choose(0):| {pram2} stacks of} aura {pram1} {pram4value:choose(0):(once)|(cooldown {pram3} - {pram4})}",
         "is_timed": true,
         "usable_with_script_types": "Creature",
         "builtin_rules": [
@@ -1266,7 +1266,7 @@
                 "type": "MillisecondsParameter"
             }
         ],
-        "description": "When victim has at least {pram2} stacks of aura {pram1} {pram4value:choose(0):(once)|(cooldown {pram3} - {pram4} ms)}",
+        "description": "When victim has at least {pram2} stacks of aura {pram1} {pram4value:choose(0):(once)|(cooldown {pram3} - {pram4})}",
         "is_timed": true,
         "usable_with_script_types": "Creature",
         "builtin_rules": [
@@ -1314,7 +1314,7 @@
                 "type": "BoolParameter"
             }
         ],
-        "description": "On {pram1} unit in line of sight (in combat){pram3value:choose(0):| (wait {pram3} - {pram4} ms before next event trigger)}",
+        "description": "On {pram1} unit in line of sight (in combat){pram3value:choose(0):| (wait {pram3} - {pram4} before next event trigger)}",
         "tags": [
             "TrinityWrath",
             "TrinityMaster"
@@ -1364,7 +1364,7 @@
                 "type": "BoolParameter"
             }
         ],
-        "description": "On {pram1} unit in line of sight (in combat){pram3value:choose(0):| (wait {pram3} - {pram4} ms before next event trigger)}",
+        "description": "On {pram1} unit in line of sight (in combat){pram3value:choose(0):| (wait {pram3} - {pram4} before next event trigger)}",
         "tags": [
             "TrinityCata"
         ],
@@ -1437,7 +1437,7 @@
                 "type": "MillisecondsParameter"
             }
         ],
-        "description": "On passenger boarded (vehicle){pram1value:choose(0):| (wait {pram1} - {pram2} ms before next event trigger)}",
+        "description": "On passenger boarded (vehicle){pram1value:choose(0):| (wait {pram1} - {pram2} before next event trigger)}",
         "invoker": {
             "name": "Passenger",
             "types": "Unit"
@@ -1463,7 +1463,7 @@
                 "type": "MillisecondsParameter"
             }
         ],
-        "description": "On passenger removed (vehicle){pram1value:choose(0):| (wait {pram1} - {pram2} ms before next event trigger)}",
+        "description": "On passenger removed (vehicle){pram1value:choose(0):| (wait {pram1} - {pram2} before next event trigger)}",
         "invoker": {
             "name": "Passenger",
             "types": "Unit"
@@ -1524,7 +1524,7 @@
                 "type": "MillisecondsParameter"
             }
         ],
-        "description": "On spell {pram1} {pram2value:choose(0):|of school {pram2}} hit a target{pram3value:choose(0):| (wait {pram3} - {pram4} ms before next event trigger)}",
+        "description": "On spell {pram1} {pram2value:choose(0):|of school {pram2}} hit a target{pram3value:choose(0):| (wait {pram3} - {pram4} before next event trigger)}",
         "invoker": {
             "name": "Spell target",
             "types": "Unit"
@@ -1561,7 +1561,7 @@
                 "type": "MillisecondsParameter"
             }
         ],
-        "description": "On creature damaged by {pram1} - {pram2} HP{pram3value:choose(0):| (wait {pram3} - {pram4} ms before next event trigger)}",
+        "description": "On creature damaged by {pram1} - {pram2} HP{pram3value:choose(0):| (wait {pram3} - {pram4} before next event trigger)}",
         "invoker": {
             "name": "Attacker",
             "types": "Unit"
@@ -1604,7 +1604,7 @@
                 "type": "PercentageParameter"
             }
         ],
-        "description": "On creature damaged by {pram1} - {pram2} HP{pram5value:choose(0):| (once, when below {pram5}% HP)}{pram3value:choose(0):| (wait {pram3} - {pram4} ms before next event trigger)}",
+        "description": "On creature damaged by {pram1} - {pram2} HP{pram5value:choose(0):| (once, when below {pram5}% HP)}{pram3value:choose(0):| (wait {pram3} - {pram4} before next event trigger)}",
         "tags": [
             "Azeroth"
         ],
@@ -1645,7 +1645,7 @@
                 "type": "MillisecondsParameter"
             }
         ],
-        "description": "On creature dealt damage to victim between {pram1} - {pram2} HP{pram3value:choose(0):| (wait {pram3} - {pram4} ms before next event trigger)}",
+        "description": "On creature dealt damage to victim between {pram1} - {pram2} HP{pram3value:choose(0):| (wait {pram3} - {pram4} before next event trigger)}",
         "invoker": {
             "name": "Attacked unit",
             "types": "Unit"
@@ -1683,7 +1683,7 @@
                 "type": "MillisecondsParameter"
             }
         ],
-        "description": "On creature dealt damage to victim between {pram1} - {pram2} HP{pram3value:choose(0):| (wait {pram3} - {pram4} ms before next event trigger)}",
+        "description": "On creature dealt damage to victim between {pram1} - {pram2} HP{pram3value:choose(0):| (wait {pram3} - {pram4} before next event trigger)}",
         "tags": [
             "Azeroth"
         ],
@@ -1806,7 +1806,7 @@
                 "type": "MillisecondsParameter"
             }
         ],
-        "description": "On summoned creature {pram1value:choose(0):|{pram1} }despawn{pram2value:choose(0):| (wait {pram2} - {pram3} ms before next event trigger)}",
+        "description": "On summoned creature {pram1value:choose(0):|{pram1} }despawn{pram2value:choose(0):| (wait {pram2} - {pram3} before next event trigger)}",
         "invoker": {
             "name": "Summoned unit",
             "types": "Creature"
@@ -1856,7 +1856,7 @@
                 "type": "MillisecondsParameter"
             }
         ],
-        "description": "On {pram1} set to {pram2}{pram3value:choose(0):| (wait {pram3} - {pram4} ms before next event trigger)}",
+        "description": "On {pram1} set to {pram2}{pram3value:choose(0):| (wait {pram3} - {pram4} before next event trigger)}",
         "usable_with_script_types": "Creature,GameObject",
         "builtin_rules": [
             "minmax(3,4)"
@@ -1967,7 +1967,7 @@
                 "type": "MillisecondsParameter"
             }
         ],
-        "description": "On player entered instance{pram2value:choose(0):| (wait {pram2} - {pram3} ms before next event trigger)}",
+        "description": "On player entered instance{pram2value:choose(0):| (wait {pram2} - {pram3} before next event trigger)}",
         "usable_with_script_types": "Instance",
         "builtin_rules": [
             "minmax(2,3)"

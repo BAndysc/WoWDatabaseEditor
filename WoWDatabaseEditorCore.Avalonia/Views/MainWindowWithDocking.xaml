@@ -74,7 +74,8 @@
         <Style Selector="ExtendedWindow.win11 :is(Control).HideWin11">
             <Setter Property="IsVisible" Value="False" />
         </Style>
-        <Style Selector="commonControls|ToolBarButton">
+        <!-- only buttons with an icon can hide their text, a text-only button would become empty (i.e. "Hide conditions") -->
+        <Style Selector="commonControls|ToolBarButton:not(:noicon)">
             <Setter Property="TextPlacement" Value="{DynamicResource ButtonImageTextPlacement}" />
         </Style>
 

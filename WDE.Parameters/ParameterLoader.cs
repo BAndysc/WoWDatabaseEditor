@@ -308,7 +308,7 @@ namespace WDE.Parameters
                      sb.Append(milliseconds).Append("ms ");   
              }
 
-             return sb.ToString();
+             return sb.ToString().TrimEnd();
         }
 
         public long? FromString(string value)

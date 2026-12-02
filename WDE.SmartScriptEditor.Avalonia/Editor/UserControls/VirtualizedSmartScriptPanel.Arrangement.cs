@@ -165,6 +165,9 @@ public partial class VirtualizedSmartScriptPanel
             return default;
 
         childrenContainer.Arrange(new Rect(0, 0, finalSize.Width, finalSize.Height));
+        // the overlay has to have non empty bounds, otherwise Avalonia 12 doesn't render it at all
+        // (line numbers, breakpoints, problems markers and drag indicators are drawn there)
+        renderOverlay.Arrange(new Rect(0, 0, finalSize.Width, finalSize.Height));
 
         var context = new SizingContext(finalSize.Width, Padding, EventPaddingLeft, VisibleRect);
         

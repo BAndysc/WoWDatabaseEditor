@@ -268,6 +268,8 @@ namespace WDE.Common.Database
             throw new IndexOutOfRangeException();
         }
 
+        public const int SourceParametersCount = 3;
+
         public static long GetSourceParam(this ISmartScriptLine line, int i)
         {
             switch (i)

@@ -491,7 +491,7 @@
                 }
             }
         ],
-        "description": "{source}: Summon creature {pram1} at {targetid:choose(8):{targetcoords}|{target}'s position, moved by offset {targetcoords}} as summon type {pram2}{pram2value:choose(8):| with duration {pram3} seconds}{pram4value:choose(0):| and attack action invoker}",
+        "description": "{source}: Summon creature {pram1} at {targetid:choose(8):{targetcoords}|{target}'s position, moved by offset {targetcoords}} as summon type {pram2}{pram2value:choose(8):| with duration {pram3}}{pram4value:choose(0):| and attack action invoker}",
         "tags": [
             "Azeroth"
         ],
@@ -1299,7 +1299,7 @@
                 "type": "BoolParameter"
             }
         ],
-        "description": "{source}: Despawn {pram1value:choose(0):instantly|in {pram1} s}{pram2value:choose(0):| respawn in {pram2} seconds}",
+        "description": "{source}: Despawn {pram1value:choose(0):instantly|in {pram1}}{pram2value:choose(0):| respawn in {pram2} seconds}",
         "tags": [
             "Azeroth"
         ],
@@ -1715,7 +1715,7 @@
                 "type": "MillisecondsParameter"
             }
         ],
-        "description": "{source}: Pause path for {pram1} ms",
+        "description": "{source}: Pause path for {pram1}",
         "implicit_source": "SMART_TARGET_SELF",
         "usable_with_script_types": "Creature,TimedActionList"
     },
@@ -1744,7 +1744,7 @@
                 }
             }
         ],
-        "description": "{source}: Stop path{pram1value:choose(0):, despawn instantly|, despawn in {pram1} ms}{pram2value:choose(0):|{pram3value:choose(0):, complete|, fail} quest {pram2}}",
+        "description": "{source}: Stop path{pram1value:choose(0):, despawn instantly|, despawn in {pram1}}{pram2value:choose(0):|{pram3value:choose(0):, complete|, fail} quest {pram2}}",
         "implicit_source": "SMART_TARGET_SELF",
         "usable_with_script_types": "Creature,TimedActionList"
     },
@@ -5599,7 +5599,7 @@
                 "type": "MillisecondsParameter"
             }
         ],
-        "description": "{source}: Pause movement for {pram1} ms",
+        "description": "{source}: Pause movement for {pram1}",
         "tags": [
             "Azeroth"
         ],
