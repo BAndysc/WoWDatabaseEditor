@@ -25,7 +25,10 @@ internal class QueryGenerator<R> : IQueryGenerator<R>
         updateProvider = updateProviders.MaxBy(p => p.Priority);
 
         if (insertProvider == null && deleteProvider == null && updateProvider == null)
-            LOG.LogError("Couldn't find a provider for " + typeof(R));
+            // expected: not every core has every table (no creature formations on cmangos, no mangos waypoints on
+            // trinity). Callers get null from the Try* methods. It used to be logged as an error on every start,
+            // which also went out through the error reporting.
+            LOG.LogInformation("No query provider for " + typeof(R) + " on this core");
     }
 
     public IQuery? TryInsert(R element) => insertProvider?.Insert(element);
