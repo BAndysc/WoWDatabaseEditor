@@ -141,7 +141,8 @@ public class OutlinerService : IOutlinerService
                 if (data.Parameters == null)
                     continue;
 
-                for (int i = 0; i < data.Parameters.Count; ++i)
+                // a definition can have more parameters than the current core stores (i.e. the 4th target param)
+                for (int i = 0; i < data.Parameters.Count && i < dest.GetLength(1); ++i)
                 {
                     dest[data.Id, i] = GetInspectorForParameterType(data.Parameters[i].Type);
                 }

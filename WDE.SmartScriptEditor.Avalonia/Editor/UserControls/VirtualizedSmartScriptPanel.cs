@@ -1068,7 +1068,10 @@ public partial class VirtualizedSmartScriptPanel : Panel
     protected override void OnPointerExited(PointerEventArgs e)
     {
         base.OnPointerExited(e);
-        mouseStartPositionValid = false;
+        // while the button is pressed the pointer is captured by the pressed row and Avalonia reports an exit as soon
+        // as the pointer leaves that row. Keep the drag start then, otherwise a (mostly) vertical drag can never begin
+        if (e.Pointer.Captured == null)
+            mouseStartPositionValid = false;
         mouseY = -1;
         mouseY = -1;
         InvalidateVisual();
