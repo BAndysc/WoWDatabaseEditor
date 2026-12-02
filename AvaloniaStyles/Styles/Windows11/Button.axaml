@@ -67,6 +67,12 @@
         Selector="^:disabled /template/ ContentPresenter#PART_ContentPresenter">
         <Setter Property="Opacity" Value="0.5" />
       </Style>
+      <!-- the half opacity above already says "disabled". Fluent additionally swaps the text to its translucent
+           disabled brush, and the two together left the text of flat (toolbar) buttons nearly invisible -->
+      <Style
+        Selector="^:disabled:not(.accent):not(.primary) /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Foreground" Value="{DynamicResource ButtonForeground}" />
+      </Style>
 
       <!-- primary -->
 

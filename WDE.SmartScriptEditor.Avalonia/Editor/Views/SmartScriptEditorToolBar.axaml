@@ -35,7 +35,7 @@
             </ItemsControl.ItemsPanel>
         </ItemsControl>
         <ToolbarSpacer />
-        <TextBlock FontSize="9" Opacity="0.5" VerticalAlignment="Center" Margin="0,0,5,0">Highlight:</TextBlock>
+        <TextBlock Opacity="0.75" VerticalAlignment="Center" Margin="0,0,5,0">Highlight:</TextBlock>
         <ComboBox ItemsSource="{CompiledBinding Highlighters}" SelectedItem="{CompiledBinding SelectedHighlighter}">
             <ComboBox.ItemTemplate>
                 <DataTemplate x:DataType="viewModels:HighlightViewModel">

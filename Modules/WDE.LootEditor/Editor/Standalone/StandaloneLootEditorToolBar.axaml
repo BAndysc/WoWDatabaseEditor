@@ -18,7 +18,7 @@
 
     <ButtonImage Image="Icons/icon_to_sql.png" ToolTip.Tip="Generate query" Command="{CompiledBinding GenerateQueryCommand}" />
 
-    <TextBlock Text="Type:" VerticalAlignment="Center" Opacity="0.5" />
+    <TextBlock Text="Type:" VerticalAlignment="Center" Opacity="0.75" />
     <CompletionComboBox
       IsEnabled="{CompiledBinding CanChangeLootType}"
       SelectedItem="{CompiledBinding LootType, Mode=TwoWay}"
@@ -26,14 +26,14 @@
 
     <Border Width="20" />
 
-    <TextBlock Text="Difficulty:" VerticalAlignment="Center" Opacity="0.5" />
+    <TextBlock Text="Difficulty:" VerticalAlignment="Center" Opacity="0.75" />
     <CompletionComboBox SelectedItem="{CompiledBinding Difficulty, Mode=TwoWay}"
                         Items="{CompiledBinding Difficulties}"
                         IsEnabled="{CompiledBinding CanChooseDifficulty}" />
 
     <Border Width="20" />
 
-    <TextBlock Text="Entry:" VerticalAlignment="Center" Opacity="0.5" />
+    <TextBlock Text="Entry:" VerticalAlignment="Center" Opacity="0.75" />
     <TextBox Classes="noErrors" IsEnabled="{CompiledBinding CanChangeEntry}" Text="{CompiledBinding SolutionEntry}" />
     <ButtonImage Image="Icons/icon_picker_color.png" ToolTip.Tip="Pick entry" IsEnabled="{CompiledBinding CanChangeEntry}" Command="{CompiledBinding PickEntryCommand}" />
 
