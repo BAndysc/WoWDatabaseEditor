@@ -570,12 +570,16 @@ namespace WDE.DatabaseEditors.QueryGenerators
             {
                 foreach (var foreign in definition.ForeignTable)
                 {
+                    // a foreign table can be declared without any column of it in this definition
+                    if (!fieldsByTable.TryGetValue(new DatabaseTable(definition.DataDatabaseType, foreign.TableName), out var foreignFields))
+                        continue;
+
                     for (var index = foreign.ForeignKeys.Length - 1; index >= 0; index--)
                     {
                         var foreignKey = new ColumnFullName(foreign.TableName, foreign.ForeignKeys[index].ColumnName);
                         var thisKey = definition.PrimaryKey![index];
 
-                        fieldsByTable[new DatabaseTable(definition.DataDatabaseType, foreign.TableName)].Insert(0,
+                        foreignFields.Insert(0,
                             new DatabaseField<long>(foreignKey, new ValueHolder<long>(entity.GetTypedValueOrThrow<long>(thisKey), false)));
                     }
                 }
