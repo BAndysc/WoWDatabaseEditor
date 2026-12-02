@@ -14,6 +14,7 @@ using WDE.SmartScriptEditor.Data;
 using WDE.SmartScriptEditor.Editor;
 using WDE.SmartScriptEditor.Editor.ViewModels;
 using WDE.SmartScriptEditor.Models;
+using WDE.SmartScriptEditor.Models.Helpers;
 
 namespace WDE.TrinitySmartScriptEditor.Mcp;
 
@@ -59,6 +60,24 @@ public sealed class McpStringParam
     public required string Value { get; init; }
 }
 
+public sealed class McpCondition
+{
+    [Description("Conditions with the same elseGroup are ANDed, the groups are ORed")]
+    public int ElseGroup { get; init; }
+    [Description("Condition type id (ConditionTypeOrReference)")]
+    public required int Type { get; init; }
+    [Description("ConditionTarget: 0 = action invoker, 1 = the object of the script")]
+    public int Target { get; init; }
+    public long Value1 { get; init; }
+    public long Value2 { get; init; }
+    public long Value3 { get; init; }
+    public string? StringValue { get; init; }
+    [Description("True when the condition is negated (NegativeCondition)")]
+    public bool Negative { get; init; }
+    [Description("Human readable summary of the condition; output only")]
+    public string? Readable { get; init; }
+}
+
 public sealed class McpEvent
 {
     public required int Id { get; init; }
@@ -78,6 +97,8 @@ public sealed class McpEvent
     public required List<McpParam> Params { get; init; }
     public List<McpFloatParam>? FloatParams { get; init; }
     public List<McpStringParam>? StringParams { get; init; }
+    [Description("Conditions of the event (rows of the conditions table with source type 22). Saving the script replaces them, so send them back with the event or they are removed")]
+    public List<McpCondition>? Conditions { get; init; }
     public required List<McpAction> Actions { get; init; }
 }
 
@@ -154,6 +175,9 @@ public sealed class McpEventInput
 
     public List<JsonElement>? FloatParams { get; init; }
     public List<JsonElement>? StringParams { get; init; }
+
+    [Description("Conditions of the event, shape as returned by smart_script_get. Omitted = the event has no conditions")]
+    public List<McpCondition>? Conditions { get; init; }
 
     public List<McpActionInput>? Actions { get; init; }
 }
@@ -263,6 +287,39 @@ internal static class SmartScriptMcpModel
 
     // ----- model -> json -----
 
+    // same walk as the exporter: an OR separator starts the next else group
+    private static List<McpCondition>? ConditionsToJson(SmartEvent ev)
+    {
+        if (ev.Conditions.Count == 0)
+            return null;
+
+        var result = new List<McpCondition>();
+        int elseGroup = 0;
+        foreach (var condition in ev.Conditions)
+        {
+            if (condition.Id == SmartConstants.ConditionOr)
+            {
+                elseGroup++;
+                continue;
+            }
+
+            var stringValue = condition.GetStringValueOrDefault(0);
+            result.Add(new McpCondition
+            {
+                ElseGroup = elseGroup,
+                Type = condition.Id,
+                Target = (int)condition.ConditionTarget.Value,
+                Value1 = condition.GetParameter(0).Value,
+                Value2 = condition.GetParameter(1).Value,
+                Value3 = condition.GetParameter(2).Value,
+                StringValue = string.IsNullOrEmpty(stringValue) ? null : stringValue,
+                Negative = condition.Inverted.Value != 0,
+                Readable = SafeReadable(condition)
+            });
+        }
+        return result;
+    }
+
     public static McpScript ToJsonModel(SmartScript script, ISmartDataManager smartDataManager, IEditorFeatures editorFeatures, bool fromOpenDocument = false)
     {
         var events = new List<McpEvent>();
@@ -306,6 +363,7 @@ internal static class SmartScriptMcpModel
                 Params = IntParams(ev, eventData),
                 FloatParams = FloatParams(ev, eventData),
                 StringParams = StringParams(ev, eventData),
+                Conditions = ConditionsToJson(ev),
                 Actions = actions
             });
         }
@@ -491,6 +549,42 @@ internal static class SmartScriptMcpModel
             ev.TimerId.Value = input.TimerId.Value;
 
         ApplyParams(ev, input.Params, input.FloatParams, input.StringParams, context);
+
+        if (input.Conditions != null)
+        {
+            int previousElseGroup = input.Conditions.Count > 0 ? input.Conditions[0].ElseGroup : 0;
+            int conditionIndex = 0;
+            foreach (var conditionInput in input.Conditions.OrderBy(c => c.ElseGroup))
+            {
+                conditionIndex++;
+                SmartCondition condition;
+                try
+                {
+                    if (conditionInput.ElseGroup != previousElseGroup)
+                    {
+                        ev.Conditions.Add(smartFactory.ConditionFactory(SmartConstants.ConditionOr));
+                        previousElseGroup = conditionInput.ElseGroup;
+                    }
+
+                    condition = smartFactory.ConditionFactory(new AbstractCondition
+                    {
+                        ElseGroup = conditionInput.ElseGroup,
+                        ConditionType = conditionInput.Type,
+                        ConditionTarget = (byte)conditionInput.Target,
+                        ConditionValue1 = conditionInput.Value1,
+                        ConditionValue2 = conditionInput.Value2,
+                        ConditionValue3 = conditionInput.Value3,
+                        ConditionStringValue1 = conditionInput.StringValue ?? "",
+                        NegativeCondition = conditionInput.Negative ? 1 : 0
+                    });
+                }
+                catch (Exception e)
+                {
+                    throw new McpToolException($"Cannot create {context} condition #{conditionIndex} (type {conditionInput.Type}): {e.Message}");
+                }
+                ev.Conditions.Add(condition);
+            }
+        }
 
         if (input.Actions != null)
         {

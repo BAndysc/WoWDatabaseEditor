@@ -361,7 +361,7 @@ namespace WDE.TrinitySmartScriptEditor.Exporter
 
             if (doubleLinks.Count > 0)
             {
-                await messageBoxService.ShowDialog(new MessageBoxFactory<bool>().SetTitle("Script modified")
+                await script.MessageBoxService.ShowDialog(new MessageBoxFactory<bool>().SetTitle("Script modified")
                     .SetMainInstruction("Script with multiple links")
                     .SetContent(
                         "This script contains multiple events pointing to the same event (at least two events have the same `link` field). This is not supported by design in this editor. Therefore those links has been replaced with trigger_timed_event for you. The effect of the script should be the same")

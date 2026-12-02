@@ -22,6 +22,8 @@ namespace WDE.SmartScriptEditor.Models
         private readonly IEditorFeatures editorFeatures;
         protected readonly ISmartDataManager smartDataManager;
         protected readonly IMessageBoxService messageBoxService;
+        // the importer reports through the script's own service, so a script loaded without a UI (mcp tools) never opens a modal dialog
+        public IMessageBoxService MessageBoxService => messageBoxService;
         private readonly ISmartScriptImporter importer;
 
         public readonly ObservableCollection<SmartEvent> Events;

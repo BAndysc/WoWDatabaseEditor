@@ -155,6 +155,10 @@ namespace WDE.SmartScriptEditor.Exporter
                     line.EventParam2 = 0;
                     line.EventParam3 = 0;
                     line.EventParam4 = 0;
+                    line.EventParam5 = 0;
+                    line.EventParam6 = 0;
+                    line.EventParam7 = 0;
+                    line.EventParam8 = 0;
                     line.EventCooldownMin = 0;
                     line.EventCooldownMax = 0;
                 }
