@@ -11,6 +11,7 @@ public class AzerothDatabase : BaseTrinityDatabase
     public ITable<MySqlCreatureAzeroth> Creature => this.GetTable<MySqlCreatureAzeroth>();
     public ITable<MySqlBroadcastTextAzeroth> BroadcastTexts => this.GetTable<MySqlBroadcastTextAzeroth>();
     public ITable<ACoreString> Strings => this.GetTable<ACoreString>();
+    public ITable<ACoreStringLocale> StringLocales => this.GetTable<ACoreStringLocale>();
     public ITable<AzerothMySqlSpellDbc> SpellDbc => this.GetTable<AzerothMySqlSpellDbc>();
     public ITable<MySqlGameObjectWrath> GameObject => this.GetTable<MySqlGameObjectWrath>();
     public ITable<MySqlItemTemplate> ItemTemplate => this.GetTable<MySqlItemTemplate>();

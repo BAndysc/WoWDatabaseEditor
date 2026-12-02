@@ -1513,6 +1513,26 @@
       "2147483648": "always cast log"
     }
   },
+  "CmangosCreatureImmunityFlagsParameter": {
+    "isflag": true,
+    "values": {
+      "1": "area effect immune",
+      "2": "chain effect immune",
+      "4": "available on client"
+    }
+  },
+  "CmangosSpellEffectBasePointsAffectParameter": {
+    "values": {
+      "0": "none (guessed from the summon properties)",
+      "1": "health",
+      "2": "num units (minimum 1)",
+      "3": "seat number",
+      "4": "ride spell",
+      "5": "creature level",
+      "6": "max summons (totem slot, NYI)",
+      "7": "num units (fail if less than 1, NYI)"
+    }
+  },
   "CmangosSpellAttributesServersideParameter": {
     "isflag": true,
     "values": {

@@ -4,6 +4,11 @@
 # database_test.sh it neither runs DatabaseTester nor drops the database afterwards -
 # use it to keep local ci_* databases fresh for DatabaseTester runs.
 #
+# TrinityCore based cores get the latest full TDB release (with data) when there is one,
+# then the updates on top of it; set BASE=dev to import the structure only dump instead.
+# Free disk space is printed before every core and the script stops when less than
+# MIN_FREE_GB (default 4) is left.
+#
 # Usage: ./refresh_databases.sh [host] [port] <user> <password> [mysql path] [core filter]
 #   core filter (optional): only refresh cores whose tag contains this substring,
 #   e.g. ./refresh_databases.sh localhost 3306 user pass mysql TrinityWrath
@@ -16,8 +21,40 @@ PASSWORD="${4:?missing password}"
 MYSQL_PATH="${5:-mysql}"
 FILTER="${6:-}"
 
+BASE="${BASE:-full}"
+MIN_FREE_GB="${MIN_FREE_GB:-4}"
+
 export MYSQL_PWD="$PASSWORD"
 MYSQL=("$MYSQL_PATH" -h "$HOST" -P "$PORT" -u "$USER")
+
+# the imports are big, don't write them to the binary log as well (needs a privileged user)
+if "${MYSQL[@]}" --init-command="SET sql_log_bin=0" -e "SELECT 1" >/dev/null 2>&1; then
+    MYSQL+=(--init-command="SET sql_log_bin=0")
+fi
+
+FREE_GB() { df -Pk "$1" | awk 'NR==2 { printf "%.1f", $4 / 1048576 }'; }
+CHECK_SPACE() {
+    local free
+    free="$(FREE_GB "$WORKDIR")"
+    echo "--- free disk space: ${free} GB"
+    if awk -v f="$free" -v m="$MIN_FREE_GB" 'BEGIN { exit !(f < m) }'; then
+        echo "less than ${MIN_FREE_GB} GB of free disk space left, stopping" >&2
+        exit 1
+    fi
+}
+
+# prints the download url of the newest release asset whose tag matches the pattern
+LATEST_RELEASE_ASSET() { # <repo url> <tag regex>
+    curl -fsSL "https://api.github.com/repos/${1#https://github.com/}/releases?per_page=50" | python3 -c '
+import json, re, sys
+for release in json.load(sys.stdin):
+    if re.search(sys.argv[1], release["tag_name"]):
+        for asset in release["assets"]:
+            if asset["name"].endswith(".7z") and "hotfixes" not in asset["name"]:
+                print(asset["browser_download_url"])
+                sys.exit(0)
+' "$2"
+}
 
 if command -v 7z >/dev/null 2>&1; then
     EXTRACT() { 7z e "$1"; }
@@ -33,6 +70,8 @@ UPDATEs=( 'master' '3.3.5' '4.3.4' '' '' '' '' )
 COREs=( 'TrinityMaster' 'TrinityWrath' 'TrinityCata' 'Azeroth' 'CMaNGOS-WoTLK' 'CMaNGOS-TBC' 'CMaNGOS-Classic' )
 MANGOSFILEs=( '' '' '' '' 'wotlk' 'tbc' 'classic' )
 TYPEs=( 'TC' 'TC' 'TC' 'TC' 'CMANGOS' 'CMANGOS' 'CMANGOS' )
+# tag of the full TDB releases of the core (empty = the core has no such releases)
+TDBTAGs=( '^TDB1[0-9]' '^TDB335' '^TDB434' '' '' '' '' )
 
 WORKDIR="$(mktemp -d)"
 trap 'rm -rf "$WORKDIR"' EXIT
@@ -47,6 +86,7 @@ for index in ${!URLs[*]}; do
 
     DB="ci_${CORE//-/_}"
     echo "=== $CORE -> $DB"
+    CHECK_SPACE
 
     "${MYSQL[@]}" -e "DROP DATABASE IF EXISTS \`$DB\`"
     "${MYSQL[@]}" -e "CREATE DATABASE \`$DB\`"
@@ -72,8 +112,28 @@ for index in ${!URLs[*]}; do
 
         if [ -f "sql/base/dev/world_database.sql" ];
         then
-            echo "--- importing base world_database.sql"
-            "${MYSQL[@]}" "$DB" < sql/base/dev/world_database.sql
+            TDB_URL=""
+            if [ "$BASE" = "full" ] && [ -n "${TDBTAGs[$index]}" ]; then
+                TDB_URL="$(LATEST_RELEASE_ASSET "${URLs[$index]}" "${TDBTAGs[$index]}" || true)"
+            fi
+
+            TDB_SQL=""
+            if [ -n "$TDB_URL" ]; then
+                echo "--- downloading $TDB_URL"
+                mkdir tdb
+                if (cd tdb && curl -fL "$TDB_URL" -o tdb.7z && EXTRACT tdb.7z >/dev/null && rm tdb.7z); then
+                    TDB_SQL="$(ls tdb/*world*.sql 2>/dev/null | head -n 1)"
+                fi
+            fi
+
+            if [ -n "$TDB_SQL" ]; then
+                echo "--- importing $TDB_SQL"
+                "${MYSQL[@]}" "$DB" < "$TDB_SQL"
+            else
+                echo "--- importing base world_database.sql"
+                "${MYSQL[@]}" "$DB" < sql/base/dev/world_database.sql
+            fi
+            rm -rf tdb
 
             for i in sql/updates/world/${UPDATEs[$index]}/*.sql
             do

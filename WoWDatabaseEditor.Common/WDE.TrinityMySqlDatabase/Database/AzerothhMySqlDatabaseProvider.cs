@@ -190,7 +190,30 @@ public class AzerothhMySqlDatabaseProvider : BaseTrinityMySqlDatabaseProvider<Az
     public override async Task<IReadOnlyList<ITrinityString>> GetStringsAsync()
     {
         await using var model = Database();
-        return await model.Strings.ToListAsync<ITrinityString>();
+        var strings = await model.Strings.ToListAsync();
+        var byEntry = new Dictionary<uint, ACoreString>(strings.Count);
+        foreach (var str in strings)
+            byEntry[str.Entry] = str;
+
+        foreach (var locale in await model.StringLocales.ToListAsync())
+        {
+            if (!byEntry.TryGetValue(locale.Entry, out var str))
+                continue;
+
+            switch (locale.Locale)
+            {
+                case "koKR": str.ContentLocKo = locale.Content; break;
+                case "frFR": str.ContentLocFr = locale.Content; break;
+                case "deDE": str.ContentLocDe = locale.Content; break;
+                case "zhCN": str.ContentLocZhCn = locale.Content; break;
+                case "zhTW": str.ContentLocZhTw = locale.Content; break;
+                case "esES": str.ContentLocEsEs = locale.Content; break;
+                case "esMX": str.ContentLocEsMx = locale.Content; break;
+                case "ruRU": str.ContentLocRu = locale.Content; break;
+            }
+        }
+
+        return strings;
     }
 
     public override async Task<IReadOnlyList<IDatabaseSpellDbc>> GetSpellDbcAsync()

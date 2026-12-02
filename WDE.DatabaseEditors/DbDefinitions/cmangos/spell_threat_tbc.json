@@ -2,7 +2,8 @@
   "id": "spell_threat_tbc",
   "compatibility": [
     "CMaNGOS-Classic",
-    "CMaNGOS-TBC"
+    "CMaNGOS-TBC",
+    "CMaNGOS-WoTLK"
   ],
   "name": "Spell Threat",
   "description": "Custom threat values for spells: flat threat added, a threat multiplier and an attack power based bonus. Define only the first rank of a spell, data is propagated to higher ranks unless a rank is listed explicitly.",

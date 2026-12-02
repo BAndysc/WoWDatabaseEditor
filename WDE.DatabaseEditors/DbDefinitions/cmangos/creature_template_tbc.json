@@ -517,6 +517,12 @@
           "value_type": "SpellSchoolMaskParameter"
         },
         {
+          "name": "Immunity Flags",
+          "help": "CreatureImmunityFlags: immunity to area and/or chain spell effects",
+          "db_column_name": "ImmunityFlags",
+          "value_type": "CmangosCreatureImmunityFlagsParameter"
+        },
+        {
           "name": "Holy Resistance",
           "db_column_name": "ResistanceHoly",
           "value_type": "int"

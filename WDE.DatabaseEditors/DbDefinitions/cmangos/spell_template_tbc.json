@@ -132,6 +132,24 @@
           "help": "Custom cmangos SpellAttributesServerside bitmask, only meaningful for server-side (IsServerSide) spells.",
           "db_column_name": "AttributesServerside",
           "value_type": "CmangosSpellAttributesServersideParameter"
+        },
+        {
+          "name": "Effect Misc Serverside 1",
+          "help": "SpellEffectBasePointsAffect: what the base points of effect 1 stand for, set per effect on summon spells",
+          "db_column_name": "EffectMiscServerside1",
+          "value_type": "CmangosSpellEffectBasePointsAffectParameter"
+        },
+        {
+          "name": "Effect Misc Serverside 2",
+          "help": "SpellEffectBasePointsAffect: what the base points of effect 2 stand for, set per effect on summon spells",
+          "db_column_name": "EffectMiscServerside2",
+          "value_type": "CmangosSpellEffectBasePointsAffectParameter"
+        },
+        {
+          "name": "Effect Misc Serverside 3",
+          "help": "SpellEffectBasePointsAffect: what the base points of effect 3 stand for, set per effect on summon spells",
+          "db_column_name": "EffectMiscServerside3",
+          "value_type": "CmangosSpellEffectBasePointsAffectParameter"
         }
       ]
     },

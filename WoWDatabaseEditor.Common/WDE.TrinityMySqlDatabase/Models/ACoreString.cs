@@ -11,15 +11,17 @@ namespace WDE.TrinityMySqlDatabase.Models
         [Column(Name = "entry")]
         public uint Entry { get; set; }
 
+        // AzerothCore keeps the translations in acore_string_locale (entry, locale, content),
+        // the locale properties below are filled from there by the database provider
         [Column(Name = "content_default")] public string ContentDefault { get; set; } = "";
-        [Column(Name = "locale_koKR")] public string? ContentLocKo { get; set; }
-        [Column(Name = "locale_frFR")] public string? ContentLocFr { get; set; }
-        [Column(Name = "locale_deDE")] public string? ContentLocDe { get; set; }
-        [Column(Name = "locale_zhCN")] public string? ContentLocZhCn { get; set; }
-        [Column(Name = "locale_zhTW")] public string? ContentLocZhTw { get; set; }
-        [Column(Name = "locale_esES")] public string? ContentLocEsEs { get; set; }
-        [Column(Name = "locale_esMX")] public string? ContentLocEsMx { get; set; }
-        [Column(Name = "locale_ruRU")] public string? ContentLocRu { get; set; }
+        [NotColumn] public string? ContentLocKo { get; set; }
+        [NotColumn] public string? ContentLocFr { get; set; }
+        [NotColumn] public string? ContentLocDe { get; set; }
+        [NotColumn] public string? ContentLocZhCn { get; set; }
+        [NotColumn] public string? ContentLocZhTw { get; set; }
+        [NotColumn] public string? ContentLocEsEs { get; set; }
+        [NotColumn] public string? ContentLocEsMx { get; set; }
+        [NotColumn] public string? ContentLocRu { get; set; }
 
         public int LocalesCount => 8;
 
@@ -43,5 +45,20 @@ namespace WDE.TrinityMySqlDatabase.Models
                 }
             }
         }
+    }
+
+    [Table(Name = "acore_string_locale")]
+    public class ACoreStringLocale
+    {
+        [PrimaryKey(0)]
+        [Column(Name = "entry")]
+        public uint Entry { get; set; }
+
+        [PrimaryKey(1)]
+        [Column(Name = "locale")]
+        public string Locale { get; set; } = "";
+
+        [Column(Name = "content")]
+        public string? Content { get; set; }
     }
 }
