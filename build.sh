@@ -75,7 +75,9 @@ echo "MAPDATA_SERVER=$DEPLOY_URL"
 } >> "$app_ini"
 done
 
-for fold in bin/wowdatabaseeditor-avalonia-win/parser #bin/wowdatabaseeditor-avalonia-mac/parser bin/wowdatabaseeditor-avalonia-linux/parser
+# the parser loads its version modules from <parser dir>/Parsers on every platform: without this the macOS and Linux
+# builds parsed only the packets the base parser knows (a 6.2.4 sniff: 6% instead of 100%)
+for fold in bin/wowdatabaseeditor-avalonia-win/parser bin/wowdatabaseeditor-avalonia-mac/parser bin/wowdatabaseeditor-avalonia-linux/parser
 do
   mkdir "$fold/Parsers"
   mv $fold/WowPacketParserModule.* $fold/Parsers
