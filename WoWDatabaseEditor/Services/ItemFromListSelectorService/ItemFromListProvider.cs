@@ -34,7 +34,8 @@ namespace WoWDatabaseEditorCore.Services.ItemFromListSelectorService
                 var columns = new List<ITabularDataColumn>()
                 {
                     new TabularDataColumn("Key", flags ? "Flag" : "Key", 75),
-                    new TabularDataColumn("Value.Name", "Name", 200)
+                    // without a description column the name gets the whole width (gossip texts, long enum names)
+                    new TabularDataColumn("Value.Name", "Name", anyHasDescription ? 200 : 590)
                 };
                 if (anyHasDescription)
                     columns.Add(new TabularDataColumn("Value.Description", "Description", 400));
