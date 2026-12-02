@@ -213,14 +213,17 @@ public class TableSelectTool : McpTool<TableSelectInput, TableSelectOutput>
     private readonly ITableDefinitionProvider definitionProvider;
     private readonly IDatabaseTableDataProvider tableDataProvider;
     private readonly IParameterFactory parameterFactory;
+    private readonly IDatabaseQueryExecutor queryExecutor;
 
     public TableSelectTool(ITableDefinitionProvider definitionProvider,
         IDatabaseTableDataProvider tableDataProvider,
-        IParameterFactory parameterFactory)
+        IParameterFactory parameterFactory,
+        IDatabaseQueryExecutor queryExecutor)
     {
         this.definitionProvider = definitionProvider;
         this.tableDataProvider = tableDataProvider;
         this.parameterFactory = parameterFactory;
+        this.queryExecutor = queryExecutor;
     }
 
     public override string Name => "table_select";
@@ -230,7 +233,43 @@ public class TableSelectTool : McpTool<TableSelectInput, TableSelectOutput>
     {
         var definition = TableResolver.Resolve(definitionProvider, input.Table);
         var keys = input.Key is { Count: > 0 } ? new[] { new DatabaseKey(input.Key) } : null;
-        var data = await tableDataProvider.Load(definition.Id, input.Where, input.Offset, Math.Max(1, input.Limit), keys);
+        var where = input.Where;
+        long? offset = input.Offset;
+
+        // Template and MultiRecord tables are loaded per key (one entity / one group), the loader takes neither a
+        // WHERE nor "the first N rows" for them - without a key it used to fail with a null reference. Find the
+        // keys the request is about first.
+        if (definition.RecordMode != RecordMode.SingleRow && keys == null)
+        {
+            var keyColumn = definition.GroupByKeys[0].ColumnName;
+            var keyQuery = $"SELECT DISTINCT `{keyColumn}` FROM `{definition.TableName}`" +
+                           (string.IsNullOrWhiteSpace(where) ? "" : $" WHERE {where}") +
+                           $" ORDER BY `{keyColumn}` LIMIT {Math.Max(0, offset ?? 0)}, {Math.Clamp(input.Limit, 1, 300)}";
+            IDatabaseSelectResult keyResult;
+            try
+            {
+                keyResult = await queryExecutor.ExecuteSelectSql(definition, keyQuery);
+            }
+            catch (Exception e)
+            {
+                throw new McpToolException($"Could not find the rows of {definition.TableName}: {e.Message}");
+            }
+
+            var found = new List<DatabaseKey>();
+            for (int i = 0; i < keyResult.Rows; ++i)
+            {
+                if (keyResult.Value(i, 0) is { } keyValue)
+                    found.Add(new DatabaseKey(Convert.ToInt64(keyValue)));
+            }
+
+            if (found.Count == 0)
+                return new TableSelectOutput { RowCount = 0, Rows = new(), ReadableValues = new() };
+            keys = found.ToArray();
+            where = null;
+            offset = null;
+        }
+
+        var data = await tableDataProvider.Load(definition.Id, where, offset, Math.Max(1, input.Limit), keys);
         if (data == null)
             throw new McpToolException("Could not load table data (is the database connected?)");
 
@@ -259,7 +298,10 @@ public class TableSelectTool : McpTool<TableSelectInput, TableSelectOutput>
                     {
                         var longValue = Convert.ToInt64(value);
                         var parameter = parameterFactory.Factory(columnDefinition.ValueType);
-                        var asString = parameter.ToString(longValue);
+                        // a parameter that resolves its name from the database only has a "123 (fetching)" placeholder synchronously
+                        var asString = parameter is IAsyncParameter<long> asyncParameter
+                            ? await asyncParameter.ToStringAsync(longValue, token)
+                            : parameter.ToString(longValue);
                         if (asString != longValue.ToString())
                             names[columnName] = asString;
                     }
