@@ -1,6 +1,13 @@
 <Styles xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:idc="clr-namespace:Dock.Avalonia.Controls;assembly=Dock.Avalonia">
+        <!-- This file is used by the light Windows 10 theme ONLY (Windows10/ColorsLight.axaml is shared with the
+             Windows 11 theme, so these can't live there): the active tab/header is light yellow here, the text
+             on it has to be dark. The stock alias points to the white accent foreground of the Dock theme. -->
+        <Styles.Resources>
+                <SolidColorBrush Color="Black" x:Key="DockTabActiveForegroundBrush" />
+                <SolidColorBrush Color="Black" x:Key="DockDocumentTabCloseSelectedForegroundBrush" />
+        </Styles.Resources>
         <Style Selector="idc|ToolChromeControl">
                 <Setter Property="Background" Value="Transparent"/>
                 <Setter Property="BorderThickness" Value="0"/>
@@ -20,6 +27,10 @@
         </Style>
         <Style Selector="idc|DocumentControl DocumentTabStripItem">
                 <Setter Property="Background" Value="#364E6F" />
+        </Style>
+        <!-- the tab strip is dark blue in this theme: the default (dark) tab text is unreadable on it -->
+        <Style Selector="idc|DocumentControl DocumentTabStripItem:not(:selected)">
+                <Setter Property="Foreground" Value="White" />
         </Style>
         <Style Selector="idc|DocumentControl DocumentTabStripItem:pointerover:not(:selected)">
                 <Setter Property="Background" Value="#5F7096"/>
