@@ -91,6 +91,19 @@ namespace WDE.MangosEventAiEditor.Exporter
                 }
             }
 
+            // the comment is built from the readable texts: an icon leaves a doubled space behind ("Cast  Fireball")
+            // and a name that is still being resolved reads "(fetching)" - neither belongs in the database
+            foreach (var line in lines)
+            {
+                if (line is AbstractEventAiLine abstractLine && abstractLine.Comment != null)
+                {
+                    var comment = abstractLine.Comment.Replace(" (fetching)", "").Replace("(fetching)", "");
+                    while (comment.Contains("  "))
+                        comment = comment.Replace("  ", " ");
+                    abstractLine.Comment = comment;
+                }
+            }
+
             return lines.ToArray();
         }
 

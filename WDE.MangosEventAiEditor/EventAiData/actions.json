@@ -51,7 +51,7 @@
                 }
             }
         ],
-        "description": "{source}: {pram1value:choose(0):Restore faction|Set faction to {pram1}{pram2value:choose(0):| with flags {pram2}}",
+        "description": "{source}: {pram1value:choose(0):Restore faction|Set faction to {pram1}{pram2value:choose(0):| with flags {pram2}}}",
         "name_readable": "Set faction",
         "implicit_source": "SELF"
     },
@@ -196,7 +196,7 @@
                 "name": "Duration"
             }
         ],
-        "description": "{source}: Spawn creature {pram1}{pram2value:choose(15:| and attack {pram2}}{pram3value:choose(0):| (despawn after {pram3}s after evade)}",
+        "description": "{source}: Spawn creature {pram1}{pram2value:choose(15):| and attack {pram2}}{pram3value:choose(0):| (despawn after {pram3}s after evade)}",
         "name_readable": "Spawn",
         "implicit_source": "SELF"
     },

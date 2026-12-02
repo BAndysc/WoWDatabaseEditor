@@ -273,7 +273,7 @@
                 "name": "Cooldown max"
             }
         ],
-        "description": "On {pram1value:choose(0):{pram2value:choose(0):any spell|spell school {pram2}}|{pram2value:choose(0):{pram1} spell|INVALID}} hit{pram4value:choose(0):| (cooldown {pram3}-{pram4} seconds)}",
+        "description": "On {pram1value:choose(0):{pram2value:choose(0|-1):any spell|any spell|spell school {pram2}}|{pram2value:choose(0|-1):{pram1} spell|{pram1} spell|{pram1} spell (school {pram2})}} hit{pram4value:choose(0):| (cooldown {pram3}-{pram4} seconds)}",
         "name_readable": "On spell hit",
         "builtin_rules": [
             "minmax(3, 4)"
@@ -443,7 +443,7 @@
             }
         ],
         "is_timed": true,
-        "description": "When friendly unit within {pram2} yd has {pram5value:choose(0):{pram1}|{pram1}%} HP deficit{pram4value:choose(0):| (cooldown {pram3}-{pram4} seconds)}",
+        "description": "When friendly unit within {pram2} yd has {pram1} HP deficit{pram4value:choose(0):| (cooldown {pram3}-{pram4} seconds)}",
         "name_readable": "Friendly's HP",
         "builtin_rules": [
             "minmax(3, 4)"
@@ -955,7 +955,7 @@
                 "name": "Cooldown max"
             }
         ],
-        "description": "On {pram1value:choose(0):{pram2value:choose(0):any spell|spell school {pram2}}|{pram2value:choose(0):{pram1} spell|INVALID}} hit target{pram4value:choose(0):| (cooldown {pram3}-{pram4} seconds)}",
+        "description": "On {pram1value:choose(0):{pram2value:choose(0|-1):any spell|any spell|spell school {pram2}}|{pram2value:choose(0|-1):{pram1} spell|{pram1} spell|{pram1} spell (school {pram2})}} hit target{pram4value:choose(0):| (cooldown {pram3}-{pram4} seconds)}",
         "name_readable": "On spell hit target",
         "builtin_rules": [
             "minmax(3, 4)"
