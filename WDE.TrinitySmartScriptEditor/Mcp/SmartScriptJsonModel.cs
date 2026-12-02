@@ -297,6 +297,43 @@ internal static class SmartScriptMcpModel
 
     // ----- model -> json -----
 
+    /// <summary>Names that come from the database (a spawn by guid, a text) are resolved asynchronously; until then
+    /// the readable says "guid 123 (fetching)". Start the lookups and give them a moment before the script is
+    /// turned into JSON.</summary>
+    public static async Task WaitForResolvedNames(SmartScript script, System.Threading.CancellationToken token)
+    {
+        var elements = new List<SmartBaseElement>();
+        foreach (var ev in script.Events)
+        {
+            elements.Add(ev);
+            foreach (var action in ev.Actions)
+            {
+                elements.Add(action);
+                elements.Add(action.Source);
+                elements.Add(action.Target);
+            }
+        }
+
+        bool AnyPending()
+        {
+            foreach (var element in elements)
+            {
+                for (int i = 0; i < element.ParametersCount; ++i)
+                {
+                    if (element.GetParameter(i).AsyncInProgress)
+                        return true;
+                }
+            }
+            return false;
+        }
+
+        foreach (var element in elements)
+            SafeReadable(element); // reading the text is what starts the lookup
+
+        for (int i = 0; i < 40 && AnyPending(); ++i)
+            await Task.Delay(50, token);
+    }
+
     // same walk as the exporter: an OR separator starts the next else group
     private static List<McpCondition>? ConditionsToJson(SmartEvent ev)
     {

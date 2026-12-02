@@ -217,7 +217,7 @@ public class SmartScriptGetTool : McpTool<SmartScriptRefInput, McpScript>
     }
 
     public override string Name => "smart_script_get";
-    public override string Description => "Reads a SmartScript (smart AI) and returns it as structured JSON: events (with chance/flags/phases/cooldowns and named parameter values) and their actions (with parameters, source and target). If the script's document is currently open in the editor, the live (possibly unsaved) state is returned and fromOpenDocument is true; otherwise the script is loaded from the database without opening any window. The returned object round-trips with smart_script_update's 'script' input. Note: conditions attached to events or targets are not included, and editor-only group headers are omitted.";
+    public override string Description => "Reads a SmartScript (smart AI) and returns it as structured JSON: events (with chance/flags/phases/cooldowns and named parameter values) and their actions (with parameters, source and target). If the script's document is currently open in the editor, the live (possibly unsaved) state is returned and fromOpenDocument is true; otherwise the script is loaded from the database without opening any window. The returned object round-trips with smart_script_update's 'script' input. Conditions of an event are included (send them back on update, the update replaces them). Editor-only group headers are omitted.";
 
     protected override async Task<McpScript> Execute(SmartScriptRefInput input, CancellationToken token)
     {
@@ -229,6 +229,7 @@ public class SmartScriptGetTool : McpTool<SmartScriptRefInput, McpScript>
 
         var (_, script) = await SmartScriptMcpModel.LoadFromDatabase(input.EntryOrGuid, type,
             database.Value, smartFactory.Value, smartDataManager.Value, editorFeatures.Value, importer.Value, throwIfEmpty: true);
+        await SmartScriptMcpModel.WaitForResolvedNames(script, token);
         return SmartScriptMcpModel.ToJsonModel(script, smartDataManager.Value, editorFeatures.Value);
     }
 }
