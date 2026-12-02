@@ -19,7 +19,7 @@
     </Style>
   </UserControl.Styles>
   <Grid
-    ColumnDefinitions="300,5,*"
+    ColumnDefinitions="400,5,*"
     >
     
     <DockPanel>

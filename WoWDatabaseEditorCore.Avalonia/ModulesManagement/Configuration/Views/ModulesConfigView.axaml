@@ -15,18 +15,18 @@
                                        IsReadOnly="True"
                                        Checkable="True"
                                        Property="IsEnabled" 
-                                       PreferedWidth="50" />
+                                       PreferedWidth="70" />
                     <controls:GridColumnDefinition Name="Name"
                                                    Property="Name" 
-                                                   PreferedWidth="90" />
+                                                   PreferedWidth="330" />
                     <controls:GridColumnDefinition Name="Is loaded" 
                                                    IsReadOnly="True"
                                                    Property="IsLoaded" 
                                                    Checkable="True"
-                                                   PreferedWidth="50" />
+                                                   PreferedWidth="80" />
                     <controls:GridColumnDefinition Name="Details"
                                                    Property="Details" 
-                                                   PreferedWidth="150" />
+                                                   PreferedWidth="400" />
                 </controls:GridView.Columns>
         </controls:GridView>
 </UserControl>
