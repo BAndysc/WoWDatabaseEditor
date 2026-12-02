@@ -1517,9 +1517,10 @@ namespace WDE.DbScriptsEditor.Editor.ViewModels
         {
             using var dialog = new DbScriptSelectViewModel(title, items, preselect)
             {
-                DesiredWidth = 640,
+                // two columns, wide enough for "All dead/despawned creatures (by entry)"
+                DesiredWidth = 700,
                 DesiredHeight = 440,
-                ItemWidth = 230,
+                ItemWidth = 320,
             };
             if (!await windowManager.ShowDialog(dialog) || dialog.SelectedItem == null)
                 return null;

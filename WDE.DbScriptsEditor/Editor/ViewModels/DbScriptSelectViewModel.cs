@@ -299,10 +299,10 @@ namespace WDE.DbScriptsEditor.Editor.ViewModels
         public ICommand Cancel { get; private set; } = null!;
         private DelegateCommand _accept { get; set; } = null!;
         public ICommand Accept => _accept;
-        public int DesiredWidth { get; init; } = 750;
+        public int DesiredWidth { get; init; } = 960;
         public int DesiredHeight { get; init; } = 650;
         // Tile width of the grouped wrap panel (actor pickers use wider tiles for longer labels).
-        public double ItemWidth { get; init; } = 180;
+        public double ItemWidth { get; init; } = 228; // "Remove aura cast by script target" must fit
         public string Title { get; }
         public bool Resizeable => true;
         public event Action? CloseCancel;
