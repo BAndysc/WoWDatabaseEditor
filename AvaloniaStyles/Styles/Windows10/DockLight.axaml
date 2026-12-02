@@ -11,6 +11,10 @@
         <Style Selector="idc|ToolChromeControl /template/ TextBlock#PART_Title">
                 <Setter Property="Foreground" Value="{DynamicResource DockThemeForegroundBrush}" />
         </Style>
+        <!-- the active header is light yellow in this theme, the white title would be invisible on it -->
+        <Style Selector="idc|ToolChromeControl:active /template/ TextBlock#PART_Title">
+                <Setter Property="Foreground" Value="{DynamicResource DockApplicationAccentForegroundBrush}" />
+        </Style>
         <Style Selector="idc|DocumentControl /template/ Border#PART_Border DeferredContentControl#PART_ContentPresenter">
                 <Setter Property="Background" Value="{DynamicResource ContentBackground}" />
         </Style>

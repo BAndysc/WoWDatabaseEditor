@@ -55,6 +55,10 @@
         <SolidColorBrush Color="#DDD185" x:Key="DockChromeButtonDangerHoverBrush" />
         <SolidColorBrush Color="#FFF29D" x:Key="DockTargetIndicatorBrush" />
         <SolidColorBrush Color="#FFF29D" x:Key="DockSurfaceHeaderActiveBrush" />
+        <!-- the active tab/header is light yellow here, so the text on it has to be dark
+             (the stock alias points to the white DockApplicationAccentForegroundBrush of the Dock theme) -->
+        <SolidColorBrush Color="Black" x:Key="DockTabActiveForegroundBrush" />
+        <SolidColorBrush Color="Black" x:Key="DockDocumentTabCloseSelectedForegroundBrush" />
         
         <!-- textbox -->
         <SolidColorBrush Color="White" x:Key="TextControlBackground" />

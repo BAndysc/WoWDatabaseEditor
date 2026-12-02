@@ -34,7 +34,17 @@ namespace WoWDatabaseEditorCore.Avalonia.Views
             if (windows == null)
                 throw new Exception("No windows found! Are you running it in web assembly?");
             
-            var window = windows.SingleOrDefault(w => w.IsActive);
+            // more than one window can report IsActive for a moment (i.e. a dialog that is just being closed
+            // and its owner), so never use Single here, it would throw and break the caller
+            Window? window = null;
+            foreach (var w in windows)
+            {
+                if (!w.IsActive)
+                    continue;
+                // prefer a dialog over the main window
+                if (window == null || window is MainWindowWithDocking)
+                    window = w;
+            }
             if (window is MessageBoxView)
                 return window.Owner as Window;
             else if (window is SplashScreenWindow)

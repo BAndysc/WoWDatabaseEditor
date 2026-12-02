@@ -118,6 +118,11 @@
   </ControlTheme>
   </Styles.Resources>
 
+  <!-- floating dock windows are separate top levels, so they don't inherit the font from the main window -->
+  <Style Selector="HostWindow">
+    <Setter Property="FontFamily" Value="{DynamicResource ContentControlThemeFontFamily}" />
+  </Style>
+
   <Style Selector="DocumentTabStrip[Orientation=Horizontal] /template/ ScrollViewer#PART_ScrollViewer">
     <Setter Property="HorizontalScrollBarVisibility" Value="Disabled" />
     <Setter Property="VerticalScrollBarVisibility" Value="Disabled" />

@@ -61,7 +61,8 @@
 
     <Button Name="CurrentEmu" Background="{DynamicResource TitleBarHalfButtonBackground}" Cursor="Hand" CornerRadius="4" Height="30" Padding="16,0" VerticalAlignment="Center">
         <StackPanel VerticalAlignment="Center" Orientation="Horizontal">
-            <WdeImage Height="20" Image="{CompiledBinding CurrentProfileIcon}" />
+            <!-- explicit width: the icon is loaded asynchronously and the title bar isn't re-arranged once it gets its size (Avalonia 12) -->
+            <WdeImage Width="20" Height="20" Image="{CompiledBinding CurrentProfileIcon}" />
             <TextBlock Margin="10,0,0,0" VerticalAlignment="Center" FontSize="16" FontWeight="Light" Text="{CompiledBinding CurrentProfileName}" />
         </StackPanel>
         <Button.Flyout>
