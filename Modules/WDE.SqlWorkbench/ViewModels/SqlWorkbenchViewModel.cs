@@ -845,10 +845,11 @@ internal partial class SqlWorkbenchViewModel : ObservableBase, ISolutionItemDocu
                     }
                 }), languageServerInstance);
         }
-        catch (Exception)
+        catch (Exception e)
         {
+            // expected wherever SQLS is not installed: the status icon explains it, it is not an error to report
             LanguageServerState = LanguageServerStateEnum.NotInstalled;
-            throw;
+            WDE.Common.LOG.LogWarning("SQL code completion is not available: " + e.Message);
         }
         finally
         {
@@ -883,7 +884,9 @@ internal partial class SqlWorkbenchViewModel : ObservableBase, ISolutionItemDocu
     {
         querySplitter.InvalidateRanges();
         UpdateQueryMarker();
-        if (IsViewBound && languageServerInstance == null)
+        // only while it has not been tried yet: when SQLS is not installed (it is bundled only with the Windows
+        // build) every keystroke used to retry the connection and log two errors
+        if (IsViewBound && languageServerInstance == null && LanguageServerState == LanguageServerStateEnum.NotStarted)
             ConnectLanguageServerAsync().ListenErrors();
     }
 
