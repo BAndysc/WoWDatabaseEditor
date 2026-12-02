@@ -330,6 +330,9 @@ namespace WoWDatabaseEditorCore.Avalonia.Managers
 
                     async Task<bool> inner()
                     {
+                        // never open a dialog over a message box, it would hide the question behind the dialog
+                        await MessageBoxService.WhenIdle();
+
                         WeakReference<IInputElement>? focusedElement = null;
                         var parentWindow = GetFocusedWindow();
                         if (TopLevel.GetTopLevel(parentWindow)?.FocusManager?.GetFocusedElement() is
