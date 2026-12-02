@@ -146,6 +146,7 @@ namespace WDE.SmartScriptEditor.Data
             ev.CooldownMin.Value = line.EventCooldownMin;
             ev.CooldownMax.Value = line.EventCooldownMax;
             ev.TimerId.Value = line.TimerId;
+            ev.Difficulties = line.Difficulties;
 
             for (var i = 0; i < ev.ParametersCount; ++i)
                 ev.GetParameter(i).Value = line.GetEventParam(i);
@@ -383,6 +384,7 @@ namespace WDE.SmartScriptEditor.Data
             target.O = line.TargetO;
 
             target.Condition.Value = (line.TargetConditionId);
+            target.StringParam = line.TargetStringParam;
 
             for (var i = 0; i < target.ParametersCount; ++i)
                 target.GetParameter(i).Value = line.GetTargetParam(i);

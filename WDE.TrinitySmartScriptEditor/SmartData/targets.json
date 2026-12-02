@@ -29,7 +29,7 @@
         "name": "SMART_TARGET_HOSTILE_SECOND_AGGRO",
         "name_readable": "Second highest aggro",
         "help": "Creature with second highest aggro on the threat list",
-        "description": "Second highest aggro{pram1value:choose(0):| within {pram1} yd}{pram2value:choose(0):| (players only)}{pram3value:choose(0):| using power {pram3}}{pram4value:choose(0):| missing aura {pram4}}",
+        "description": "Second highest aggro{pram1value:choose(0):| within {pram1} yd}{pram2value:choose(0):| (players only)}{pram3value:choose(0):| using power {pram3}}",
         "types": "Unit",
         "usable_with_script_types": "Creature,TimedActionList",
         "parameters": [
@@ -90,7 +90,7 @@
         "name": "SMART_TARGET_HOSTILE_LAST_AGGRO",
         "name_readable": "Least aggro",
         "help": "Creature with least aggro on the threat list",
-        "description": "Least aggro{pram1value:choose(0):| within {pram1} yd}{pram2value:choose(0):| (players only)}{pram3value:choose(0):| using power {pram3}}{pram4value:choose(0):| missing aura {pram4}}",
+        "description": "Least aggro{pram1value:choose(0):| within {pram1} yd}{pram2value:choose(0):| (players only)}{pram3value:choose(0):| using power {pram3}}",
         "types": "Unit",
         "usable_with_script_types": "Creature,TimedActionList",
         "parameters": [
@@ -151,7 +151,7 @@
         "name": "SMART_TARGET_HOSTILE_RANDOM",
         "name_readable": "Random hostile",
         "help": "Any random target on our threat list",
-        "description": "Random hostile{pram1value:choose(0):| within {pram1} yd}{pram2value:choose(0):| (players only)}{pram3value:choose(0):| using power {pram3}}{pram4value:choose(0):| missing aura {pram4}}",
+        "description": "Random hostile{pram1value:choose(0):| within {pram1} yd}{pram2value:choose(0):| (players only)}{pram3value:choose(0):| using power {pram3}}",
         "types": "Unit",
         "usable_with_script_types": "Creature,TimedActionList",
         "parameters": [
@@ -212,7 +212,7 @@
         "name": "SMART_TARGET_HOSTILE_RANDOM_NOT_TOP",
         "name_readable": "Random hostile but top",
         "help": "Any random target except top threat",
-        "description": "Random hostile (not top){pram1value:choose(0):| within {pram1} yd}{pram2value:choose(0):| (players only)}{pram3value:choose(0):| using power {pram3}}{pram4value:choose(0):| missing aura {pram4}}",
+        "description": "Random hostile (not top){pram1value:choose(0):| within {pram1} yd}{pram2value:choose(0):| (players only)}{pram3value:choose(0):| using power {pram3}}",
         "types": "Unit",
         "usable_with_script_types": "Creature,TimedActionList",
         "parameters": [
@@ -1274,5 +1274,40 @@
         "description": "Action invoker",
         "types": "Unit,Self",
         "replace_with_id": 7
+    },
+    {
+        "id": 207,
+        "name": "SMART_TARGET_SHARED_OWNER_ENTITIES_AC",
+        "name_readable": "Entities sharing our owner",
+        "help": "Entities sharing our owner, charmer or summoner, whether they were summoned by it or not",
+        "parameters": [
+            {
+                "name": "Type",
+                "type": "SwitchParameter",
+                "values": {
+                    "1": {
+                        "name": "creature"
+                    },
+                    "2": {
+                        "name": "gameobject"
+                    }
+                }
+            },
+            {
+                "name": "Entry",
+                "description": "0 = any",
+                "type": "Parameter"
+            },
+            {
+                "name": "Max distance",
+                "description": "0 = visibility range",
+                "type": "Parameter"
+            }
+        ],
+        "description": "{pram1value:choose(1|2):Creatures|Gameobjects|Entities}{pram2value:choose(0):| {pram2}} sharing our owner{pram3value:choose(0):| within {pram3} yd}",
+        "tags": [
+            "Azeroth"
+        ],
+        "types": "Creature,GameObject"
     }
 ]

@@ -97,6 +97,8 @@ public sealed class McpEvent
     public required List<McpParam> Params { get; init; }
     public List<McpFloatParam>? FloatParams { get; init; }
     public List<McpStringParam>? StringParams { get; init; }
+    [Description("Difficulty ids the event is limited to (Difficulties column, only on cores that have it); absent = all")]
+    public List<uint>? Difficulties { get; init; }
     [Description("Conditions of the event (rows of the conditions table with source type 22). Saving the script replaces them, so send them back with the event or they are removed")]
     public List<McpCondition>? Conditions { get; init; }
     public required List<McpAction> Actions { get; init; }
@@ -134,6 +136,8 @@ public sealed class McpSourceTarget
     public double? O { get; init; }
     [Description("conditions table condition id attached to this target (0/absent = none)")]
     public long? ConditionId { get; init; }
+    [Description("target_param_string of the target (only on cores that have the column)")]
+    public string? StringParam { get; init; }
 }
 
 public sealed class McpProblem
@@ -175,6 +179,9 @@ public sealed class McpEventInput
 
     public List<JsonElement>? FloatParams { get; init; }
     public List<JsonElement>? StringParams { get; init; }
+
+    [Description("Difficulty ids the event is limited to (only on cores with the Difficulties column). Omitted = all")]
+    public List<uint>? Difficulties { get; init; }
 
     [Description("Conditions of the event, shape as returned by smart_script_get. Omitted = the event has no conditions")]
     public List<McpCondition>? Conditions { get; init; }
@@ -225,6 +232,9 @@ public sealed class McpSourceTargetInput
 
     [Description("conditions table condition id attached to this target")]
     public long? ConditionId { get; init; }
+
+    [Description("target_param_string of the target (only on cores that have the column)")]
+    public string? StringParam { get; init; }
 }
 
 // ---------- shared helpers ----------
@@ -363,6 +373,7 @@ internal static class SmartScriptMcpModel
                 Params = IntParams(ev, eventData),
                 FloatParams = FloatParams(ev, eventData),
                 StringParams = StringParams(ev, eventData),
+                Difficulties = ev.Difficulties is { Count: > 0 } difficulties ? difficulties.ToList() : null,
                 Conditions = ConditionsToJson(ev),
                 Actions = actions
             });
@@ -392,7 +403,8 @@ internal static class SmartScriptMcpModel
             Y = hasPosition && !hasCustomFloats ? sourceOrTarget.Y : null,
             Z = hasPosition && !hasCustomFloats ? sourceOrTarget.Z : null,
             O = hasPosition && !hasCustomFloats ? sourceOrTarget.O : null,
-            ConditionId = sourceOrTarget.Condition.Value != 0 ? sourceOrTarget.Condition.Value : null
+            ConditionId = sourceOrTarget.Condition.Value != 0 ? sourceOrTarget.Condition.Value : null,
+            StringParam = string.IsNullOrEmpty(sourceOrTarget.StringParam) ? null : sourceOrTarget.StringParam
         };
     }
 
@@ -550,6 +562,9 @@ internal static class SmartScriptMcpModel
 
         ApplyParams(ev, input.Params, input.FloatParams, input.StringParams, context);
 
+        if (input.Difficulties is { Count: > 0 })
+            ev.Difficulties = new WDE.Common.Utils.SmallReadOnlyList<uint>(input.Difficulties);
+
         if (input.Conditions != null)
         {
             int previousElseGroup = input.Conditions.Count > 0 ? input.Conditions[0].ElseGroup : 0;
@@ -680,6 +695,8 @@ internal static class SmartScriptMcpModel
             sourceOrTarget.O = (float)input.O.Value;
         if (input.ConditionId.HasValue)
             sourceOrTarget.Condition.Value = input.ConditionId.Value;
+        if (!string.IsNullOrEmpty(input.StringParam))
+            sourceOrTarget.StringParam = input.StringParam;
     }
 
     private static void ApplyParams(SmartBaseElement element, List<JsonElement>? intParams, List<JsonElement>? floatParams, List<JsonElement>? stringParams, string context)

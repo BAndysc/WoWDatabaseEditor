@@ -10,6 +10,7 @@ using SmartFormat.Core.Formatting;
 using SmartFormat.Core.Parsing;
 using WDE.Common;
 using WDE.Common.Parameters;
+using WDE.Common.Utils;
 using WDE.Parameters.Models;
 using WDE.SmartScriptEditor.Data;
 using WDE.SmartScriptEditor.Editor;
@@ -137,6 +138,23 @@ namespace WDE.SmartScriptEditor.Models
         public ParameterValueHolder<long> Flags => flags;
         public ParameterValueHolder<long> TimerId => timerId;
 
+        /// the Difficulties column of the cores that have it (TrinityCore master). The editor has no UI for it,
+        /// the value is only carried from load to save - it used to be saved back empty
+        public SmallReadOnlyList<uint>? Difficulties { get; set; }
+
+        private bool HasEqualDifficulties(SmartEvent other)
+        {
+            var a = Difficulties;
+            var b = other.Difficulties;
+            int countA = a?.Count ?? 0, countB = b?.Count ?? 0;
+            if (countA != countB)
+                return false;
+            for (int i = 0; i < countA; ++i)
+                if (a!.Value[i] != b!.Value[i])
+                    return false;
+            return true;
+        }
+
         public ObservableCollection<SmartAction> Actions { get; }
         public ObservableCollection<SmartCondition> Conditions { get; }
 
@@ -247,6 +265,9 @@ namespace WDE.SmartScriptEditor.Models
             if (TimerId.Value != other.TimerId.Value)
                 return false;
 
+            if (!HasEqualDifficulties(other))
+                return false;
+
             if (Phases.Value != other.Phases.Value)
                 return false;
 
@@ -297,6 +318,7 @@ namespace WDE.SmartScriptEditor.Models
             se.CooldownMin.Value = CooldownMin.Value;
             se.CooldownMax.Value = CooldownMax.Value;
             se.TimerId.Value = TimerId.Value;
+            se.Difficulties = Difficulties;
             se.DestinationEventId = DestinationEventId;
             se.CopyParameters(this);
 

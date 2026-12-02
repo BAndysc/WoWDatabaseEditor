@@ -52,6 +52,9 @@ namespace WDE.Common.Database
 
         string? EventStringParam { get; }
 
+        /// target_param_string of the cores that have it (TrinityCore master), null otherwise
+        string? TargetStringParam => null;
+
         int EventCooldownMin { get; }
 
         int EventCooldownMax { get; }
@@ -144,6 +147,7 @@ namespace WDE.Common.Database
         public float EventFloatParam1 { get; set; }
         public float EventFloatParam2 { get; set; }
         public string? EventStringParam { get; set; }
+        public string? TargetStringParam { get; set; }
         public int EventCooldownMin { get; set; }
         public int EventCooldownMax { get; set; }
         public int ActionType { get; set; }

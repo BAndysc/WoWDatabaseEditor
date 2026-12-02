@@ -122,6 +122,10 @@ namespace WDE.SmartScriptEditor.Models
 
         public ParameterValueHolder<long> Condition => condition;
 
+        /// target_param_string of the cores that have it (TrinityCore master). No UI yet, the value is only
+        /// carried from load to save so that saving a script does not clear it
+        public string? StringParam { get; set; }
+
         protected override string ReadableImpl
         {
             get
@@ -137,9 +141,11 @@ namespace WDE.SmartScriptEditor.Models
                             pram1 = this.GetTextOrDefault(0) ?? "",
                             pram2 = this.GetTextOrDefault(1) ?? "",
                             pram3 = this.GetTextOrDefault(2) ?? "",
+                            pram4 = this.GetTextOrDefault(3) ?? "",
                             pram1value = this.GetValueOrDefault(0),
                             pram2value = this.GetValueOrDefault(1),
                             pram3value = this.GetValueOrDefault(2),
+                            pram4value = this.GetValueOrDefault(3),
                             x = X.ToString(CultureInfo.InvariantCulture),
                             y = Y.ToString(CultureInfo.InvariantCulture),
                             z = Z.ToString(CultureInfo.InvariantCulture),

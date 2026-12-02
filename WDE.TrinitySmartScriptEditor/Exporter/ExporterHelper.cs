@@ -91,7 +91,7 @@ namespace WDE.TrinitySmartScriptEditor.Exporter
                     entryOrGuid = query.Raw(line.EntryOrGuid.ToString());
             }
 
-            var difficulties = line.Difficulties.HasValue ? string.Join(",", line.Difficulties) : "";
+            var difficulties = line.Difficulties.HasValue ? string.Join(",", line.Difficulties.Value) : "";
             Dictionary<string, object?> columns = new();
 
             columns["entryorguid"] = entryOrGuid;
@@ -122,7 +122,11 @@ namespace WDE.TrinitySmartScriptEditor.Exporter
             columns["comment"] = line.Comment;
 
             if (currentCoreVersion.Current.SmartScriptFeatures.DifficultyInSeparateColumn)
+            {
                 columns["Difficulties"] = difficulties;
+                // the same cores (TrinityCore master) have the string parameter of the target
+                columns["target_param_string"] = string.IsNullOrEmpty(line.TargetStringParam) ? null : line.TargetStringParam;
+            }
 
             return columns;
         }

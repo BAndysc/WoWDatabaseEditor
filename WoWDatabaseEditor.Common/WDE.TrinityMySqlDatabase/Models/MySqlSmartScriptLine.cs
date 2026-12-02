@@ -28,6 +28,8 @@ namespace WDE.TrinityMySqlDatabase.Models
 
         public abstract SmallReadOnlyList<uint>? Difficulties { get; }
 
+        public virtual string? TargetStringParam { get => null; set { } }
+
         [Column(Name = "event_type")]
         public int EventType { get; set; }
 
@@ -195,6 +197,9 @@ namespace WDE.TrinityMySqlDatabase.Models
 
         [Column(Name = "action_param7")]
         public override long ActionParam7 { get; set; }
+
+        [Column(Name = "target_param_string")]
+        public override string? TargetStringParam { get; set; }
 
         [Column(Name = "event_param5")]
         public override long EventParam5 { get; set; }

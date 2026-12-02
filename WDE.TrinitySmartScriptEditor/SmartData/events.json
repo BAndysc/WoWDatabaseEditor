@@ -3063,6 +3063,7 @@
         ],
         "description": "On summoned creature {pram1value:choose(0):|{pram1} }died{pram2value:choose(0):| (wait {pram2} - {pram3} ms before next event trigger)}",
         "tags": [
+            "TrinityMaster",
             "TrinityWrath",
             "Azeroth"
         ],

@@ -1425,6 +1425,7 @@
         "help": "This action is actually stopping the entire attack procedure. It requires a passive react state to prevent a immediate AttackStart ai reaction",
         "description": "{source}: Stop attacking",
         "tags": [
+            "TrinityMaster",
             "TrinityWrath",
             "TrinityCata"
         ],
@@ -4262,6 +4263,7 @@
         ],
         "description": "{source}: Plays Cinematic with Entry: {pram1}",
         "tags": [
+            "TrinityMaster",
             "TrinityWrath",
             "TrinityCata",
             "Azeroth"
@@ -4418,6 +4420,7 @@
         ],
         "description": "{source}: {pram1value:choose(0):Disable hover|Enable hover}",
         "tags": [
+            "TrinityMaster",
             "TrinityWrath",
             "TrinityCata"
         ],
@@ -4526,6 +4529,7 @@
         ],
         "description": "{source}: {pram1}",
         "tags": [
+            "TrinityMaster",
             "TrinityWrath"
         ],
         "target_types": "GameObject",
@@ -5861,5 +5865,60 @@
         "implicit_source": "SMART_TARGET_NONE",
         "flags": "WaitAction",
         "usable_with_script_types": "Creature,GameObject"
+    },
+    {
+        "id": 232,
+        "name": "SMART_ACTION_WAYPOINT_START_AC",
+        "name_readable": "Start waypoint path",
+        "parameters": [
+            {
+                "name": "Path ID",
+                "type": "Parameter",
+                "required": true
+            },
+            {
+                "name": "Repeat",
+                "type": "BoolParameter"
+            },
+            {
+                "name": "Path source",
+                "type": "SwitchParameter",
+                "values": {
+                    "0": {
+                        "name": "waypoint_data"
+                    },
+                    "1": {
+                        "name": "waypoints (smart waypoints)"
+                    }
+                }
+            }
+        ],
+        "description": "{source}: Start waypoint path {pram1}{pram3value:choose(0):| (smart waypoints)}{pram2value:choose(0):|, repeat}",
+        "tags": [
+            "Azeroth"
+        ],
+        "target_types": "Creature",
+        "target_is_source": true
+    },
+    {
+        "id": 140,
+        "name": "SMART_ACTION_SET_AI_ANIM_KIT_CATA",
+        "name_readable": "Set AI anim kit",
+        "parameters": [
+            {
+                "name": "AnimKitID",
+                "type": "Parameter"
+            },
+            {
+                "name": "Type",
+                "type": "Parameter"
+            }
+        ],
+        "description": "{source}: Set AI anim kit {pram1}",
+        "tags": [
+            "TrinityCata"
+        ],
+        "target_types": "Creature",
+        "target_is_source": true
     }
 ]
