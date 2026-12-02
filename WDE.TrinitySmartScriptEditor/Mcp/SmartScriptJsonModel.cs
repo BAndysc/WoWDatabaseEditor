@@ -416,7 +416,8 @@ internal static class SmartScriptMcpModel
         try
         {
             var readable = element.Readable;
-            return string.IsNullOrEmpty(readable) ? null : MarkupRegex.Replace(readable, "");
+            // RemoveTags also unescapes \\[ and \\] (the regex left "storedTarget\\" for "storedTarget\\[1\\]")
+            return string.IsNullOrEmpty(readable) ? null : WDE.Common.Utils.StringExtensions.RemoveTags(readable);
         }
         catch (Exception)
         {

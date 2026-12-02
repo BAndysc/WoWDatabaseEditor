@@ -143,7 +143,7 @@ namespace WDE.SmartScriptEditor.Exporter
                     TargetZ = a.Target.GetFloatValueOrDefault(2),
                     TargetO = a.Target.GetFloatValueOrDefault(3),
                     TargetStringParam = a.Target.StringParam,
-                    Comment = shortComments ? a.Comment : e.Readable.RemoveTags().Trim() + " - " + a.Readable.RemoveTags().Trim() +
+                    Comment = shortComments ? a.Comment : CleanComment(e.Readable.RemoveTags()) + " - " + CleanComment(a.Readable.RemoveTags()) +
                               (string.IsNullOrEmpty(a.Comment) ? "" : " // " + a.Comment)
                 };
                 if (autoLinks && index > 0)
@@ -167,6 +167,16 @@ namespace WDE.SmartScriptEditor.Exporter
             }
 
             return lines.ToArray();
+        }
+
+        // The readable is written to the `comment` column. A name that is still being resolved must not get there as
+        // "guid 123 (fetching)", and the space an icon leaves behind ("Cast spell  Frost") is collapsed.
+        private static string CleanComment(string readable)
+        {
+            readable = readable.Replace(" (fetching)", "").Replace("(fetching)", "");
+            while (readable.Contains("  "))
+                readable = readable.Replace("  ", " ");
+            return readable.Trim();
         }
     }
 }

@@ -308,6 +308,10 @@ namespace WDE.Parameters
                      sb.Append(milliseconds).Append("ms ");   
              }
 
+             // zero used to be an empty text: "Pause path for ", "Every 1s ( initially)"
+             if (sb.Length == 0)
+                 return "0s";
+
              return sb.ToString().TrimEnd();
         }
 

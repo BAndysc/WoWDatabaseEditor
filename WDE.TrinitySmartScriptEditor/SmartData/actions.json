@@ -278,7 +278,7 @@
                 "type": "EmoteOneShotParameter"
             }
         ],
-        "description": "{source}: Play random emote: {pram1value:choose(0):|{pram1}, }{pram2value:choose(0):|{pram2}, }{pram3value:choose(0):|{pram3}, }{pram4value:choose(0):|{pram4}, }{pram5value:choose(0):|{pram5}, }{pram6value:choose(0):|{pram6}}",
+        "description": "{source}: Play random emote: {pram1}{pram2value:choose(0):|, {pram2}}{pram3value:choose(0):|, {pram3}}{pram4value:choose(0):|, {pram4}}{pram5value:choose(0):|, {pram5}}{pram6value:choose(0):|, {pram6}}",
         "target_types": "Unit",
         "target_is_source": true
     },
