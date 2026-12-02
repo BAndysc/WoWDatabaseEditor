@@ -116,7 +116,9 @@
             "ACTION_T_SET_RANGED_MODE",
             "ACTION_T_SET_IMMOBILIZED_STATE",
             "ACTION_T_SET_DESPAWN_AGGREGATION",
-            "ACTION_T_SET_IMMUNITY_SET"
+            "ACTION_T_SET_IMMUNITY_SET",
+            "ACTION_T_RETREAT",
+            "ACTION_T_START_ACTION_SET"
         ]
     },
     {

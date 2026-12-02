@@ -1081,5 +1081,72 @@
                 "description": "Core bug: the wotlk core fires EVENT_T_VEHICLE_RETURN in OnPassengerControlEnd, so this event never triggers"
             }
         ]
+    },
+    {
+        "id": 43,
+        "name": "EVENT_T_ACTION_SET",
+        "search_tags": "action set step sequence timeline",
+        "parameters": [
+            {
+                "type": "Parameter",
+                "name": "Set id"
+            },
+            {
+                "type": "Parameter",
+                "name": "Step index"
+            },
+            {
+                "type": "Parameter",
+                "name": "Time (ms)"
+            }
+        ],
+        "description": "In action set {pram1}, step {pram2}, after {pram3} ms",
+        "name_readable": "On action set step"
+    },
+    {
+        "id": 44,
+        "name": "EVENT_T_MOVEMENT_INFORM",
+        "search_tags": "movement inform waypoint point reached path",
+        "parameters": [
+            {
+                "type": "Parameter",
+                "name": "Movement type",
+                "values": {
+                    "0": {"name": "Idle"},
+                    "1": {"name": "Random"},
+                    "2": {"name": "Waypoint"},
+                    "3": {"name": "Spline path"},
+                    "4": {"name": "Linear waypoint"},
+                    "5": {"name": "Distract"},
+                    "6": {"name": "Stay"},
+                    "7": {"name": "Follow"},
+                    "8": {"name": "Chase"},
+                    "9": {"name": "Retreat"},
+                    "10": {"name": "Timed fleeing"},
+                    "11": {"name": "Point"},
+                    "12": {"name": "Home"},
+                    "13": {"name": "Fleeing"},
+                    "14": {"name": "Confused"},
+                    "15": {"name": "Effect"},
+                    "16": {"name": "Taxi"},
+                    "17": {"name": "Timed random"},
+                    "18": {"name": "External waypoint move"},
+                    "19": {"name": "External waypoint move start"},
+                    "20": {"name": "External waypoint finished last"}
+                }
+            },
+            {
+                "type": "Parameter",
+                "name": "Point id"
+            },
+            {
+                "type": "Parameter",
+                "name": "Path id",
+                "description": "Checked only for the waypoint, spline path and linear waypoint movement types"
+            }
+        ],
+        "description": "On movement inform: {pram1} movement, point {pram2}{pram3value:choose(0):| of path {pram3}}",
+        "name_readable": "On movement inform"
     }
+
 ]

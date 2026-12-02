@@ -1115,5 +1115,41 @@
         "description": "{source}: {pram1value:choose(0):Disable follow movement|Enable follow movement}",
         "name_readable": "Set follow movement",
         "implicit_source": "SELF"
+    },
+    {
+        "id": 65,
+        "name": "ACTION_T_RETREAT",
+        "search_tags": "retreat flee run away",
+        "parameters": [],
+        "description": "{source}: Retreat",
+        "name_readable": "Retreat",
+        "implicit_source": "SELF"
+    },
+    {
+        "id": 66,
+        "name": "ACTION_T_START_ACTION_SET",
+        "search_tags": "action set step sequence timeline",
+        "parameters": [
+            {
+                "type": "Parameter",
+                "name": "Set id"
+            },
+            {
+                "type": "Parameter",
+                "name": "Step index"
+            },
+            {
+                "type": "FlagParameter",
+                "name": "Flags",
+                "values": {
+                    "1": {"name": "REPEAT", "description": "Start the set again after its last step"},
+                    "2": {"name": "OOC_ONLY", "description": "The set runs only out of combat"}
+                }
+            }
+        ],
+        "description": "{source}: Start action set {pram1} at step {pram2}{pram3value:choose(0):| ({pram3})}",
+        "name_readable": "Start action set",
+        "implicit_source": "SELF"
     }
+
 ]

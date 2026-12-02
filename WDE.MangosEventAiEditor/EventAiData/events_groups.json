@@ -21,7 +21,9 @@
             "EVENT_T_RECEIVE_AI_EVENT",
             "EVENT_T_ENERGY",
             "EVENT_T_DEATH_PREVENTED",
-            "EVENT_T_TARGET_NOT_REACHABLE"
+            "EVENT_T_TARGET_NOT_REACHABLE",
+            "EVENT_T_MOVEMENT_INFORM",
+            "EVENT_T_ACTION_SET"
         ]
     },
     {
