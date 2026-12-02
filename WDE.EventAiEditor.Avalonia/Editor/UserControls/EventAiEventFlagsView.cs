@@ -107,7 +107,7 @@ namespace WDE.EventAiEditor.Avalonia.Editor.UserControls
             for (int i = 0; i < 31; ++i)
             {
                 if (((1 << i) & phaseMask) > 0)
-                    return i + 1;
+                    return i; // bit 0 is script phase 0
             }
 
             return 0;
