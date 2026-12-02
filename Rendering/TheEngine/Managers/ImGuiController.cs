@@ -179,6 +179,7 @@ public class ImGuiController : IDisposable
         // leaving the rest of the layout untouched; the SetWindowFocus("3D") in TheEngineUi
         // then reliably selects 3D (as it already does on a fresh layout).
         DefaultDockedTabToGameView();
+        LoadDefaultLayoutIfNone();
         io.DisplaySize = new Vector2(1, 1); // init to something non zero
         var fonts = io.Fonts;
 
@@ -240,6 +241,57 @@ public class ImGuiController : IDisposable
             glyphMinAdvanceX: textSize, // icons align like a column of monospaced glyphs
             glyphOffset: new Vector2(0, MathF.Round(textSize * 0.14f)));
         fonts.AddFontFromFileTTF("fonts/lucide.ttf", textSize - 2, &cfg);
+    }
+
+    // The layout of a fresh install: the 3D view fills the dock space, the Spawns tree is docked on its left.
+    // (The ids are ImGui's hashes of the window / dock space names, so they are stable.)
+    private const string DefaultLayoutIni = """
+        [Window][3D]
+        Pos=321,27
+        Size=866,778
+        Collapsed=0
+        DockId=0x00000001,0
+
+        [Window][Scene View]
+        Pos=321,27
+        Size=866,778
+        Collapsed=0
+        DockId=0x00000001,1
+
+        [Window][Spawns]
+        Pos=0,27
+        Size=319,778
+        Collapsed=0
+        DockId=0x00000007,0
+
+        [Docking][Data]
+        DockSpace     ID=0x4DDFB39A Window=0x0EA54B14 Pos=0,27 Size=1187,778 Split=X
+          DockNode    ID=0x00000007 Parent=0x4DDFB39A SizeRef=319,778
+          DockNode    ID=0x00000001 Parent=0x4DDFB39A SizeRef=866,778 CentralNode=1
+
+        """;
+
+    /// <summary>Without a saved layout nothing docks the windows: the 3D view opened as a small floating window
+    /// with the Spawns tree on top of it. That is what every fresh install (and every imgui.ini written by such a
+    /// run) looked like, so when the saved layout has no docked 3D window the default one is used instead.</summary>
+    private static void LoadDefaultLayoutIfNone()
+    {
+        try
+        {
+            const string iniPath = "imgui.ini";
+            if (System.IO.File.Exists(iniPath))
+            {
+                var text = System.IO.File.ReadAllText(iniPath);
+                if (System.Text.RegularExpressions.Regex.IsMatch(text, @"\[Window\]\[3D\][^\[]*DockId="))
+                    return; // the user has a real layout
+            }
+            // marks the settings as loaded, so the (missing or undocked) file is not read on the first frame
+            ImGui.LoadIniSettingsFromMemory(DefaultLayoutIni);
+        }
+        catch
+        {
+            // a layout is a convenience, never let it break startup
+        }
     }
 
     private static void DefaultDockedTabToGameView()
