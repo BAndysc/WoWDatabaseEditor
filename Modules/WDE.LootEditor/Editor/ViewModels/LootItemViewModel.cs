@@ -45,6 +45,7 @@ public partial class LootItemViewModel : ObservableBase, ITableRow
     internal LootItemParameterCell<long> MaxCount { get; }
     internal LootItemParameterCell<long> BadLuckProtectionId { get; }
     internal LootItemParameterCell<string> Comment { get; }
+    private bool commentWasNull;
     internal LootItemParameterCell<long> Build { get; }
     internal LootItemParameterCell<long> MinPatch { get; }
     internal LootItemParameterCell<long> MaxPatch { get; }
@@ -192,6 +193,7 @@ public partial class LootItemViewModel : ObservableBase, ITableRow
         BadLuckProtectionId.SetValueFromHistory(loot.Loot.BadLuckProtectionId);
         Build.SetValueFromHistory(loot.Loot.Build);
         Comment.SetValueFromHistory(loot.Loot.Comment ?? "");
+        commentWasNull = loot.Loot.Comment == null;
         MinPatch.SetValueFromHistory(loot.Loot.MinPatch);
         MaxPatch.SetValueFromHistory(loot.Loot.MaxPatch);
         ConditionId.SetValueFromHistory(loot.Loot.ConditionId);
@@ -270,7 +272,8 @@ public partial class LootItemViewModel : ObservableBase, ITableRow
             MinPatch = (ushort)MinPatch.Value,
             MaxPatch = (ushort)MaxPatch.Value,
             ConditionId = (uint)ConditionId.Value,
-            Comment = Comment.Value,
+            // a NULL comment that was not touched is written back as NULL, not as an empty string
+            Comment = commentWasNull && string.IsNullOrEmpty(Comment.Value) ? null : Comment.Value,
             Build = (uint)Build.Value,
         }, Conditions?.Select(x => new AbstractCondition(x)).ToList());
     }
