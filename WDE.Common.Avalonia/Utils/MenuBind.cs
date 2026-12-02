@@ -221,11 +221,66 @@ namespace WDE.Common.Avalonia.Utils
             command = OverrideCommand<TextArea>(owner, command, Key.X, KeyModifiers.None, key, modifierKey, cmd, tb => ApplicationCommands.Cut.Execute(null, tb));
             command = OverrideCommand<TextArea>(owner, command, Key.V, KeyModifiers.None, key, modifierKey, cmd, tb => ApplicationCommands.Paste.Execute(null, tb));
 
+            // A control can own plain (modifier-less) keys while it has the focus: the 3d view uses F1 and F3 itself.
+            // With key bindings the control just marks the key event as handled and the binding never runs. A native
+            // menu (macOS) is different: it consumes the key equivalent of its item, the key never reaches the
+            // control. So when the command is invoked while such a control is focused AND the key is physically
+            // down (i.e. this is the key equivalent, not a click on the menu item), the key is handed to the control.
+            if (!cmd.Shortcut.Value.Control && !cmd.Shortcut.Value.Shift)
+            {
+                var plainKeyCommand = command;
+                var focusManagerForPlainKey = TopLevel.GetTopLevel(owner)?.FocusManager;
+                command = new DelegateCommand(() =>
+                {
+                    if (focusManagerForPlainKey?.GetFocusedElement() is Control focused && GetOwnsPlainKeys(focused) &&
+                        IsKeyPhysicallyDown(key))
+                    {
+                        focused.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = key, Source = focused });
+                        focused.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyUpEvent, Key = key, Source = focused });
+                    }
+                    else
+                        plainKeyCommand.Execute(null);
+                }, () => plainKeyCommand.CanExecute(null));
+            }
+
             var newCommand = new DelegateCommand(() => command.Execute(null), () => command.CanExecute(null));
             original.CanExecuteChanged += (_, _) => newCommand.RaiseCanExecuteChanged();
             return newCommand;
         }
         
+        /// <summary>Set on a control that handles plain (modifier-less) shortcut keys itself while focused. The
+        /// control marks those key events as handled.</summary>
+        public static readonly AttachedProperty<bool> OwnsPlainKeysProperty =
+            AvaloniaProperty.RegisterAttached<AvaloniaObject, bool>("OwnsPlainKeys", typeof(MenuBind));
+        public static bool GetOwnsPlainKeys(AvaloniaObject control) => control.GetValue(OwnsPlainKeysProperty);
+        public static void SetOwnsPlainKeys(AvaloniaObject control, bool value) => control.SetValue(OwnsPlainKeysProperty, value);
+
+        [System.Runtime.InteropServices.DllImport("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")]
+        private static extern bool CGEventSourceKeyState(int stateId, ushort key);
+
+        // only needed where a native menu takes the key equivalents (macOS)
+        private static bool IsKeyPhysicallyDown(Key key)
+        {
+            if (!OperatingSystem.IsMacOS())
+                return false;
+            int virtualKey = key switch
+            {
+                Key.F1 => 122, Key.F2 => 120, Key.F3 => 99, Key.F4 => 118, Key.F5 => 96, Key.F6 => 97,
+                Key.F7 => 98, Key.F8 => 100, Key.F9 => 101, Key.F10 => 109, Key.F11 => 103, Key.F12 => 111,
+                _ => -1
+            };
+            if (virtualKey < 0)
+                return false;
+            try
+            {
+                return CGEventSourceKeyState(0 /* combined session state */, (ushort)virtualKey);
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
+
         private static IList<IMainMenuItem> OnMenuGesturesChanged(AvaloniaObject targetLocation, IList<IMainMenuItem> viewModel)
         {
             if (viewModel == null)

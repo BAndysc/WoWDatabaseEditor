@@ -53,7 +53,9 @@ namespace WDE.MapRenderer
             panel.PointerReleased += TheEnginePanel_OnPointerReleased;
             panel.PointerMoved += TheEnginePanel_OnPointerMoved;
             panel.ContextRequested += TheEnginePanel_OnContextRequested;
-
+            // F1 (shortcuts) and F3 (command palette) are the 3d view's own while it has the focus, the editor's
+            // "generate query for all opened" (F3) must not run as well
+            WDE.Common.Avalonia.Utils.MenuBind.SetOwnsPlainKeys(panel, true);
             enginePanel = panel;
             this.GetControl<Panel>("EnginePanelHost").Children.Add(panel);
         }

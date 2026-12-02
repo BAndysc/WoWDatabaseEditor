@@ -61,6 +61,10 @@ public class NativeTheEnginePanel : Panel, IWindowHost, IDisposable
         });
         //if (!Undo.Matches(e) && !Redo.Matches(e) && !IsModifierKey(e.Key))
         //    e.Handled = true;
+        // F1 (shortcuts) and F3 (command palette) belong to the 3d view while it has the focus: unhandled, F3 would
+        // also run the editor's "generate query for all opened" and open sql documents over the view
+        if (e.KeyModifiers == KeyModifiers.None && e.Key is (Avalonia.Input.Key.F1 or Avalonia.Input.Key.F3))
+            e.Handled = true;
         base.OnKeyDown(e);
     }
 
