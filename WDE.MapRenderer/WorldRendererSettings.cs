@@ -19,6 +19,14 @@ namespace WDE.MapRenderer
             this.verifier = verifier;
             var saved = userSettings.Get<Data>();
 
+            if (string.IsNullOrEmpty(saved.Path))
+            {
+                // migrate the path from the legacy settings file
+                var legacy = userSettings.Get<MpqSettings.Data>();
+                if (!string.IsNullOrEmpty(legacy.Path))
+                    saved = new Data() { Path = legacy.Path, OpenType = legacy.OpenType };
+            }
+
             if (verifier.VerifyFolder(saved.Path) != WoWFilesType.Invalid)
                 path = saved.Path;
 
