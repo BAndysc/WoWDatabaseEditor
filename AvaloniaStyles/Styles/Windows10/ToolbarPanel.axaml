@@ -63,11 +63,14 @@
         <Setter Property="VerticalAlignment" Value="Center" />
         <Setter Property="Margin" Value="2" />
     </Style>
+    <!-- disabled toolbar buttons: 0.4 in total. It used to be 0.2 (and 0.1 in the Windows 11 themes, whose button theme
+         halves the content once more): a text button like "Add nested" was unreadable -->
     <Style Selector="controls|ToolbarPanel > :is(Button):disabled">
-        <Setter Property="Opacity" Value="0.2" />
+        <Setter Property="Opacity" Value="0.4" />
     </Style>
     <Style Selector="controls|ToolbarPanel > :is(Button):disabled /template/ ContentPresenter#PART_ContentPresenter">
         <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Opacity" Value="1" />
     </Style>
 
 
@@ -97,11 +100,12 @@
         <Setter Property="Margin" Value="2" />
     </Style>
     <Style Selector="controls|ToolbarPanel > ContentPresenter > :is(Button):disabled">
-        <Setter Property="Opacity" Value="0.2" />
+        <Setter Property="Opacity" Value="0.4" />
     </Style>
     <Style
         Selector="controls|ToolbarPanel > ContentPresenter > :is(Button):disabled /template/ ContentPresenter#PART_ContentPresenter">
         <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Opacity" Value="1" />
     </Style>
 
     <!-- toolbarpanel -> ItemsControl > contentpresenter -> button for nested toolbar panels -->
@@ -130,11 +134,12 @@
         <Setter Property="Margin" Value="2" />
     </Style>
     <Style Selector="controls|ToolbarPanel > ItemsControl > ContentPresenter > :is(Button):disabled">
-        <Setter Property="Opacity" Value="0.2" />
+        <Setter Property="Opacity" Value="0.4" />
     </Style>
     <Style
         Selector="controls|ToolbarPanel > ItemsControl > ContentPresenter > :is(Button):disabled /template/ ContentPresenter#PART_ContentPresenter">
         <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Opacity" Value="1" />
     </Style>
 
 
@@ -163,11 +168,12 @@
         <Setter Property="Margin" Value="2" />
     </Style>
     <Style Selector="ToolbarItemsControl > ContentPresenter > :is(Button):disabled">
-        <Setter Property="Opacity" Value="0.2" />
+        <Setter Property="Opacity" Value="0.4" />
     </Style>
     <Style
         Selector="ToolbarItemsControl > ContentPresenter > :is(Button):disabled /template/ ContentPresenter#PART_ContentPresenter">
         <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Opacity" Value="1" />
     </Style>
 
 
@@ -196,10 +202,11 @@
         <Setter Property="Margin" Value="2" />
     </Style>
     <Style Selector="ToolbarControl > :is(Button):disabled">
-        <Setter Property="Opacity" Value="0.2" />
+        <Setter Property="Opacity" Value="0.4" />
     </Style>
     <Style Selector="ToolbarControl > :is(Button):disabled /template/ ContentPresenter#PART_ContentPresenter">
         <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Opacity" Value="1" />
     </Style>
 
     <!-- drop down -->
@@ -230,10 +237,11 @@
         <Setter Property="Margin" Value="2" />
     </Style>
     <Style Selector="controls|ToolbarPanel > DropDownButton:disabled">
-        <Setter Property="Opacity" Value="0.2" />
+        <Setter Property="Opacity" Value="0.4" />
     </Style>
     <Style Selector="controls|ToolbarPanel > DropDownButton:disabled /template/ ContentPresenter#PART_ContentPresenter">
         <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Opacity" Value="1" />
     </Style>
 
 
