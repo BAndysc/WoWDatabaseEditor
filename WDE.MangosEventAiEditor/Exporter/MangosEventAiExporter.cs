@@ -58,6 +58,7 @@ namespace WDE.MangosEventAiEditor.Exporter
                     line.EventType = (byte)ev.Id;
                     line.EventChance = (uint)ev.Chance.Value;
                     line.EventFlags = (uint)ev.Flags.Value;
+                    line.EventInversePhaseMask = (int)ev.Phases.Value;
                     line.Comment = ev.Readable.RemoveTags() + " - ";
                     for (int i = 0; i < EventAiEvent.EventParamsCount; ++i)
                         line.SetEventParam(i, (int)ev.GetParameter(i).Value);

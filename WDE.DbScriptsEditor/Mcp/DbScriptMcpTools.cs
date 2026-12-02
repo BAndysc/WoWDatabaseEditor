@@ -192,7 +192,7 @@ public sealed class DbScriptRowJson
     [Description("Step rows: command name, i.e. 'TALK' (alternative to command id on input)")]
     public string? CommandName { get; init; }
 
-    [Description("Resolved command variant; output only")]
+    [Description("Command variant (see dbscript_commands), i.e. 'Movement: Waypoint'. It selects the variant specific parameters, so keep it when sending back a row returned by dbscript_get")]
     public string? Variant { get; init; }
 
     [Description("The editor's readable one-line summary of the step; output only")]
@@ -209,6 +209,9 @@ public sealed class DbScriptRowJson
 
     [Description("Step rows: buddy locator; required when source or target is Buddy")]
     public DbScriptBuddyJson? Buddy { get; init; }
+
+    [Description("Step rows: non zero values of the data columns (datalong, dataint2, x, ...) this command does not use, by column name. The core ignores them; they are kept so an existing row is saved back unchanged. Normally omit for new rows")]
+    public Dictionary<string, double>? UnusedColumns { get; init; }
 
     [Description("Step rows: exotic unmodeled data_flags bits passthrough; normally omit")]
     public uint? UnmodeledFlagBits { get; init; }
@@ -368,9 +371,25 @@ public abstract class DbScriptModelToolBase<TInput, TOutput> : McpTool<TInput, T
             Source = decoded.Direction.Source,
             Target = decoded.Direction.Target,
             Buddy = buddy,
+            UnusedColumns = UnusedColumnsToJson(step),
             UnmodeledFlagBits = decoded.UnmodeledBits != 0 ? decoded.UnmodeledBits : null,
             InertFlagBits = decoded.InertBuddyBits != 0 ? decoded.InertBuddyBits : null
         };
+    }
+
+    private static Dictionary<string, double>? UnusedColumnsToJson(EditableDbScriptStep step)
+    {
+        Dictionary<string, double>? result = null;
+        foreach (var name in step.UnusedColumns)
+        {
+            if (!DbScriptDestinations.TryParse(name, out var destination))
+                continue;
+            result ??= new Dictionary<string, double>();
+            result[DbScriptDestinations.ColumnName(destination)] = DbScriptDestinations.IsFloat(destination)
+                ? step.GetFloatColumn(destination).Value
+                : step.GetLongColumn(destination).Value;
+        }
+        return result;
     }
 
     protected void BuildRows(EditableDbScript script, List<DbScriptRowJson> rows)
@@ -437,33 +456,116 @@ public abstract class DbScriptModelToolBase<TInput, TOutput> : McpTool<TInput, T
             throw new McpToolException($"Source/target combination {source} -> {target} is not representable");
         step.ApplyDecodedFlags(decoded);
 
-        // then named parameters, exactly the names the editor shows (incl. the 0x8 switch)
-        foreach (var parameter in row.Params ?? new List<DbScriptParamJson>())
+        // the variant (i.e. "Movement: Waypoint") stands for the discriminating columns of the command, which are
+        // not among the named parameters - without it the variant specific parameters ('Path id') are unknown and
+        // a script returned by dbscript_get could not be sent back
+        if (!string.IsNullOrEmpty(row.Variant))
         {
-            var used = step.UsedParameters.FirstOrDefault(p =>
-                string.Equals(p.Name, parameter.Name, StringComparison.OrdinalIgnoreCase));
-            if (used != null)
+            var variant = commandDef.Variants?.FirstOrDefault(v =>
+                string.Equals(v.NameReadable, row.Variant, StringComparison.OrdinalIgnoreCase));
+            if (variant == null)
+                throw new McpToolException($"Command {step.CommandName} has no variant '{row.Variant}' (see dbscript_commands)");
+            step.ApplyVariantPresets(variant);
+        }
+
+        // then named parameters, exactly the names the editor shows (incl. the 0x8 switch).
+        // Which parameters a command has (and how they are called) can depend on the value of another one
+        // (Set movement: 'Path id' / 'Wander distance' by the movement type), so a single pass in the given
+        // order is not enough: keep applying whatever matches until nothing more does.
+        var pending = new List<DbScriptParamJson>(row.Params ?? new List<DbScriptParamJson>());
+        bool progress = true;
+        while (pending.Count > 0 && progress)
+        {
+            progress = false;
+            for (int i = 0; i < pending.Count; ++i)
             {
-                if (used.IsFloat)
-                    used.FloatHolder!.Value = (float)parameter.Value;
+                var parameter = pending[i];
+                var used = step.UsedParameters.FirstOrDefault(p =>
+                    string.Equals(p.Name, parameter.Name, StringComparison.OrdinalIgnoreCase));
+                if (used != null)
+                {
+                    if (used.IsFloat)
+                        used.FloatHolder!.Value = (float)parameter.Value;
+                    else
+                        used.LongHolder!.Value = (long)Math.Round(parameter.Value);
+                }
+                else if (step.AdditionalFlagHolder.IsUsed &&
+                         string.Equals(step.AdditionalFlagHolder.Name, parameter.Name, StringComparison.OrdinalIgnoreCase))
+                {
+                    step.AdditionalFlagHolder.Value = (long)Math.Round(parameter.Value);
+                }
                 else
-                    used.LongHolder!.Value = (long)Math.Round(parameter.Value);
-                continue;
-            }
+                    continue;
 
-            if (step.AdditionalFlagHolder.IsUsed &&
-                string.Equals(step.AdditionalFlagHolder.Name, parameter.Name, StringComparison.OrdinalIgnoreCase))
+                pending.RemoveAt(i--);
+                progress = true;
+            }
+        }
+
+        // a parameter can still be "unknown" because the fresh step matches another variant by its (default) column
+        // values - a new Set faction step has faction 0, which IS the "Reset faction" variant without parameters.
+        // Such a name is resolved by the command definition and written to its column directly
+        for (int i = 0; i < pending.Count; ++i)
+        {
+            var parameter = pending[i];
+            var definition = FindParameterDefinition(commandDef, row.Variant, parameter.Name);
+            if (definition == null)
+                continue;
+            if (DbScriptDestinations.IsFloat(definition.Destination))
+                step.GetFloatColumn(definition.Destination).Value = (float)parameter.Value;
+            else
+                step.GetLongColumn(definition.Destination).Value = (long)Math.Round(parameter.Value);
+            pending.RemoveAt(i--);
+        }
+
+        if (row.UnusedColumns != null)
+        {
+            foreach (var (column, value) in row.UnusedColumns)
             {
-                step.AdditionalFlagHolder.Value = (long)Math.Round(parameter.Value);
-                continue;
+                if (!DbScriptDestinations.TryParse(column, out var destination))
+                    throw new McpToolException($"Unknown data column '{column}' in unusedColumns");
+                if (DbScriptDestinations.IsFloat(destination))
+                    step.GetFloatColumn(destination).Value = (float)value;
+                else
+                    step.GetLongColumn(destination).Value = (long)Math.Round(value);
             }
+        }
 
+        if (pending.Count > 0)
+        {
             var known = step.UsedParameters.Select(p => p.Name)
                 .Concat(step.AdditionalFlagHolder.IsUsed ? new[] { step.AdditionalFlagHolder.Name } : Array.Empty<string>());
-            throw new McpToolException($"Command {step.CommandName} has no parameter '{parameter.Name}'. Known parameters: {string.Join(", ", known)}");
+            throw new McpToolException($"Command {step.CommandName} has no parameter '{pending[0].Name}'. Known parameters: {string.Join(", ", known)}");
         }
 
         return step;
+    }
+
+    private static DbScriptCommandParameter? FindParameterDefinition(DbScriptCommandDefinition command, string? variantName, string name)
+    {
+        static DbScriptCommandParameter? In(IReadOnlyList<DbScriptCommandParameter>? parameters, string name) =>
+            parameters?.FirstOrDefault(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
+
+        if (!string.IsNullOrEmpty(variantName))
+        {
+            var variant = command.Variants?.FirstOrDefault(v =>
+                string.Equals(v.NameReadable, variantName, StringComparison.OrdinalIgnoreCase));
+            if (In(variant?.Parameters, name) is { } fromVariant)
+                return fromVariant;
+        }
+
+        if (In(command.Parameters, name) is { } fromCommand)
+            return fromCommand;
+
+        if (command.Variants != null)
+        {
+            foreach (var variant in command.Variants)
+            {
+                if (In(variant.Parameters, name) is { } fromAnyVariant)
+                    return fromAnyVariant;
+            }
+        }
+        return null;
     }
 
     protected static List<DbScriptProblem> InspectScript(EditableDbScript script)

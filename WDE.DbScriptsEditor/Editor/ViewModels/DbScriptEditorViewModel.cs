@@ -174,8 +174,11 @@ namespace WDE.DbScriptsEditor.Editor.ViewModels
             AddWait = new AsyncAutoCommand(() => InsertWaitRow());
             AddComment = new AsyncAutoCommand(() => InsertCommentRow());
 
-            TaskRun().ListenErrors();
+            loadTask = TaskRun();
+            loadTask.ListenErrors();
         }
+
+        private readonly Task loadTask;
 
         // The bound list: one VM per model row, mirrored 1:1 (same order, same indices).
         // If rows are model rows like any other, so no extra presentation layer is needed.
@@ -1710,14 +1713,16 @@ namespace WDE.DbScriptsEditor.Editor.ViewModels
         public ISolutionItem SolutionItem => item;
         public bool ShowExportToolbarButtons => true;
 
-        public Task<IQuery> GenerateQuery()
+        public async Task<IQuery> GenerateQuery()
         {
+            // a query asked for while the script is still loading would be empty
+            await loadTask;
             if (script == null)
-                return Task.FromResult(Queries.Empty(DataDatabaseType.World));
+                return Queries.Empty(DataDatabaseType.World);
 
             var scriptQuery = exporter.GenerateSql(script);
             if (!conditionsStore.HasChanges)
-                return Task.FromResult(scriptQuery);
+                return scriptQuery;
 
             // conditions edited inline ship together with the script
             var transaction = Queries.BeginTransaction(DataDatabaseType.World);
@@ -1725,7 +1730,7 @@ namespace WDE.DbScriptsEditor.Editor.ViewModels
             transaction.Add(conditionQueryGenerator.BuildDeleteQuery(conditionsStore.AffectedEntries));
             transaction.Add(conditionQueryGenerator.BuildInsertQuery(conditionsStore.AffectedLines));
             transaction.Add(scriptQuery);
-            return Task.FromResult(transaction.Close());
+            return transaction.Close();
         }
     }
 }
