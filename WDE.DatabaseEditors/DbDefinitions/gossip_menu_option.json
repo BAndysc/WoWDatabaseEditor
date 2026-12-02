@@ -132,6 +132,7 @@
         {
           "name": "Verified Build",
           "db_column_name": "VerifiedBuild",
+          "can_be_null": true,
           "value_type": "int"
         }
       ]

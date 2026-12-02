@@ -262,12 +262,14 @@
         {
           "name": "Npc flags",
           "db_column_name": "npcflag",
+          "can_be_null": true,
           "value_type": "NpcFlagParameter",
           "zero_is_blank": true
         },
         {
           "name": "Unit Flags",
           "db_column_name": "unit_flags",
+          "can_be_null": true,
           "value_type": "UnitFlagParameter",
           "zero_is_blank": true
         },

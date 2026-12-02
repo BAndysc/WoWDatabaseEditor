@@ -120,6 +120,7 @@
         {
           "name": "Cur Health Pct",
           "db_column_name": "curHealthPct",
+          "can_be_null": true,
           "value_type": "uint",
           "default": 100
         },

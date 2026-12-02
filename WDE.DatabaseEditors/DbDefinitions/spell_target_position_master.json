@@ -60,6 +60,7 @@
         {
           "name": "Orientation",
           "db_column_name": "Orientation",
+          "can_be_null": true,
           "value_type": "float"
         },
         {
