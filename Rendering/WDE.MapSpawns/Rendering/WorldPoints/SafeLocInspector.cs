@@ -231,16 +231,22 @@ public sealed class SafeLocInspector : IInspectorSection
             AddLink(loc, loc.Map, GraveyardLinkKind.Map);
 
         // manual add row
-        ImGui.SetNextItemWidth(86);
+        // the row has to fit the panel: wider combos (their text was clipped) and an icon-only add button
+        ImGui.SetNextItemWidth(96);
         ImGui.Combo("##newkind", ref newLinkKind, KindNames, KindNames.Length);
         ImGui.SameLine();
-        ImGui.SetNextItemWidth(80);
+        ImGui.SetNextItemWidth(58);
         ImGui.InputInt("##newloc"u8, ref newLinkLoc, 0, 0);
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("Area/zone id (or map id) to link"u8);
         ImGui.SameLine();
-        ImGui.SetNextItemWidth(86);
+        ImGui.SetNextItemWidth(88);
         ImGui.Combo("##newfaction", ref newLinkFaction, FactionNames, FactionNames.Length);
         ImGui.SameLine();
-        if (ImGui.SmallButton($"{Lucide.Plus} Add") && newLinkLoc > 0)
+        bool addLink = ImGui.SmallButton($"{Lucide.Plus}##addlink");
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("Add the death link"u8);
+        if (addLink && newLinkLoc > 0)
         {
             AddLink(loc, (uint)newLinkLoc,
                 newLinkKind == 1 ? GraveyardLinkKind.Map : GraveyardLinkKind.Area,

@@ -187,12 +187,12 @@ public static class EditorWidgets
             filter = "";
             ImGui.SetKeyboardFocusHere();
         }
-        ImGui.SetNextItemWidth(340);
+        ImGui.SetNextItemWidth(520); // names like "Alterac Mountains - Frostwolf Battleguard (2) Patrol 000" were cut at 340
         ImGui.InputTextWithHint("##loadfilter"u8, "filter by id or name..."u8, ref filter, 128);
         popupFilters[modalTitle] = filter;
 
         bool pickedAny = false;
-        if (ImGui.BeginListBox("##loadrows"u8, new Vector2(340, 260)))
+        if (ImGui.BeginListBox("##loadrows"u8, new Vector2(520, 320)))
         {
             float availX = ImGui.GetContentRegionAvail().X;
             int shown = 0, total = 0;
