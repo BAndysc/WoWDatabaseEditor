@@ -473,7 +473,9 @@ public partial class QuestChainDocumentView : UserControl
         target.Measure(size);
         target.Arrange(new Rect(size));
         bitmap.Render(target);
+#pragma warning disable CS0618 // Bitmap.Save(string, int?) is obsolete in Avalonia 12
         bitmap.Save("test.png");
+#pragma warning restore CS0618
     }
 
     private void FitToScreen(object? sender, RoutedEventArgs e)
