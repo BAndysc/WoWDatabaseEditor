@@ -12,6 +12,7 @@ public interface ICreatureFormation
     float Dist { get; }
     float Angle { get; }
     uint GroupAi { get; }
-    uint Point1 { get; }
-    uint Point2 { get; }
+    /// <summary>Signed: the Cataclysm core stores -1 for "no inversion point".</summary>
+    int Point1 { get; }
+    int Point2 { get; }
 }

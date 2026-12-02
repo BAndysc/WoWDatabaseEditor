@@ -23,8 +23,8 @@ public class MySqlCreatureFormation : ICreatureFormation
     public uint GroupAi { get; set; }
 
     [Column(Name = "point_1")]
-    public virtual uint Point1 { get; set; }
+    public virtual int Point1 { get; set; }
 
     [Column(Name = "point_2")]
-    public virtual uint Point2 { get; set; }
+    public virtual int Point2 { get; set; }
 }

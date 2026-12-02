@@ -473,10 +473,27 @@ public class WorldSpawnEditBridge
     /// and its parent zone (the core matches spell_area.area on either).</summary>
     private async Task OnOpenSpellAreaEditor(OpenSpellAreaEditorRequest r)
     {
+        var table = DatabaseTable.WorldTable("spell_area");
+        var definition = definitionProvider.GetDefinitionByTableName(table);
+        if (definition == null)
+        {
+            statusBar.PublishNotification(new PlainNotification(NotificationType.Warning,
+                "No spell_area editor definition for the current core"));
+            return;
+        }
+
+        // spell_area is a multi record table keyed by the area in every core: such a table is opened by its key,
+        // a raw sql condition is supported only by the single row editors (ShowTable asserts otherwise)
+        if (definition.RecordMode != RecordMode.SingleRow)
+        {
+            await tableEditorPicker.Value.ShowTable(table, null, new DatabaseKey(r.AreaId));
+            return;
+        }
+
         string condition = r.ZoneId > 0 && r.ZoneId != r.AreaId
             ? $"`area` IN ({r.AreaId}, {r.ZoneId})"
             : $"`area` = {r.AreaId}";
-        await tableEditorPicker.Value.ShowTable(DatabaseTable.WorldTable("spell_area"), condition);
+        await tableEditorPicker.Value.ShowTable(table, condition);
     }
 
     /// <summary>Opens the creature_template / gameobject_template editor for the entry as a new

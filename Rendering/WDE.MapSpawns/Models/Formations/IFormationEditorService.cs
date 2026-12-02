@@ -65,7 +65,7 @@ public interface IFormationEditorService
     /// <summary>Sets a link's editable fields as an undoable edit (per-keystroke/scrub calls for
     /// the same link coalesce into one undo step). UI edits must come through here, not
     /// <see cref="EditableFormation.SetParams"/> directly, or they bypass the undo stack.</summary>
-    void EditParams(EditableFormation f, float dist, float angle, uint groupAi, uint point1, uint point2);
+    void EditParams(EditableFormation f, float dist, float angle, uint groupAi, int point1, int point2);
 
     /// <summary>Undo/redo of formation edits (link add/remove, geometry, params). The toolbar and
     /// Ctrl+Z route here while the Formation tool is active.</summary>

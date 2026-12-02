@@ -262,7 +262,7 @@ public class FormationEditorService : IFormationEditorService
             Selected = null;
     }
 
-    public void EditParams(EditableFormation f, float dist, float angle, uint groupAi, uint point1, uint point2)
+    public void EditParams(EditableFormation f, float dist, float angle, uint groupAi, int point1, int point2)
     {
         RecordLinkEdit(FormationEditKind.Params, f, dist, angle, groupAi, point1, point2);
         f.SetParams(dist, angle, groupAi, point1, point2);
@@ -465,7 +465,7 @@ public class FormationEditorService : IFormationEditorService
     /// the open action's after-values instead (a member drag's per-frame SetGeometry stream and the
     /// inspector's per-keystroke typing are one undo step each, allocation-free while open).</summary>
     private void RecordLinkEdit(FormationEditKind kind, EditableFormation f,
-        float dist, float angle, uint groupAi, uint point1, uint point2)
+        float dist, float angle, uint groupAi, int point1, int point2)
     {
         if (history.TryContinueGesture<EditLinkAction>((int)kind, f.MemberGuid) is { } gesture)
             gesture.UpdateAfter(dist, angle, groupAi, point1, point2);
@@ -512,16 +512,18 @@ public class FormationEditorService : IFormationEditorService
         private readonly FormationEditorService service;
         private readonly EditableFormation link;
         private readonly float beforeDist, beforeAngle;
-        private readonly uint beforeGroupAi, beforePoint1, beforePoint2;
+        private readonly uint beforeGroupAi;
+        private readonly int beforePoint1, beforePoint2;
         private readonly bool beforeDirty;
         private readonly int beforeGeneration;
         private float afterDist, afterAngle;
-        private uint afterGroupAi, afterPoint1, afterPoint2;
+        private uint afterGroupAi;
+        private int afterPoint1, afterPoint2;
         private bool afterDirty;
         private int afterGeneration;
 
         public EditLinkAction(FormationEditorService service, EditableFormation link,
-            float dist, float angle, uint groupAi, uint point1, uint point2)
+            float dist, float angle, uint groupAi, int point1, int point2)
         {
             this.service = service;
             this.link = link;
@@ -537,7 +539,7 @@ public class FormationEditorService : IFormationEditorService
 
         public string Description => "Edit link";
 
-        public void UpdateAfter(float dist, float angle, uint groupAi, uint point1, uint point2)
+        public void UpdateAfter(float dist, float angle, uint groupAi, int point1, int point2)
         {
             afterDist = dist;
             afterAngle = angle;

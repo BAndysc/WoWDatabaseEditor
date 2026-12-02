@@ -146,8 +146,8 @@ public sealed class FormationInspector : IInspectorSection
         float dist = f.Dist;
         float angle = f.Angle;
         int groupAi = (int)f.GroupAi;
-        int point1 = (int)f.Point1;
-        int point2 = (int)f.Point2;
+        int point1 = f.Point1;
+        int point2 = f.Point2;
         bool changed = false;
 
         // drag-scrub: the world arrow follows live, so scrubbing while watching it is the natural
@@ -168,7 +168,7 @@ public sealed class FormationInspector : IInspectorSection
         changed |= ImGui.InputInt("point_2"u8, ref point2);
 
         if (changed)
-            service.EditParams(f, dist, angle, (uint)Math.Max(0, groupAi), (uint)Math.Max(0, point1), (uint)Math.Max(0, point2));
+            service.EditParams(f, dist, angle, (uint)Math.Max(0, groupAi), Math.Max(-1, point1), Math.Max(-1, point2));
 
         // destructive-styled like the other editors' deletes; it's a pending change, not a DB write
         EditorTheme.PushDestructiveButton();

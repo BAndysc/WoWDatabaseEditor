@@ -62,8 +62,8 @@ public class FormationsSolutionItemProviders :
         public float Dist => 0;
         public float Angle => 0;
         public uint GroupAi => 0;
-        public uint Point1 => 0;
-        public uint Point2 => 0;
+        public int Point1 => 0;
+        public int Point2 => 0;
     }
 
     public async Task<IQuery> GenerateSql(FormationsSolutionItem item)

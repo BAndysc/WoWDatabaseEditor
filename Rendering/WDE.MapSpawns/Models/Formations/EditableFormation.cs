@@ -16,8 +16,8 @@ public sealed class EditableFormation : ICreatureFormation
     public float Dist { get; private set; }
     public float Angle { get; private set; }  // degrees (see FormationEditorService)
     public uint GroupAi { get; private set; }
-    public uint Point1 { get; private set; }
-    public uint Point2 { get; private set; }
+    public int Point1 { get; private set; }
+    public int Point2 { get; private set; }
 
     public bool IsDirty { get; private set; }
 
@@ -26,7 +26,7 @@ public sealed class EditableFormation : ICreatureFormation
     public bool IsLeaderSelfRow => LeaderGuid == MemberGuid;
 
     public EditableFormation(uint leaderGuid, uint memberGuid, float dist, float angle,
-        uint groupAi, uint point1, uint point2, bool dirty = false)
+        uint groupAi, int point1, int point2, bool dirty = false)
     {
         LeaderGuid = leaderGuid;
         MemberGuid = memberGuid;
@@ -45,7 +45,7 @@ public sealed class EditableFormation : ICreatureFormation
         MarkDirty();
     }
 
-    public void SetParams(float dist, float angle, uint groupAi, uint point1, uint point2)
+    public void SetParams(float dist, float angle, uint groupAi, int point1, int point2)
     {
         Dist = dist;
         Angle = angle;
@@ -60,7 +60,7 @@ public sealed class EditableFormation : ICreatureFormation
 
     /// <summary>Undo/redo restore path: assigns captured values INCLUDING the dirty flag (the
     /// public mutators force dirty, which would be wrong when restoring a clean state).</summary>
-    internal void Restore(float dist, float angle, uint groupAi, uint point1, uint point2, bool dirty)
+    internal void Restore(float dist, float angle, uint groupAi, int point1, int point2, bool dirty)
     {
         Dist = dist;
         Angle = angle;

@@ -101,8 +101,8 @@ public class SessionUpsertTests
         public float Dist { get; init; }
         public float Angle { get; init; }
         public uint GroupAi { get; init; }
-        public uint Point1 { get; init; }
-        public uint Point2 { get; init; }
+        public int Point1 { get; init; }
+        public int Point2 { get; init; }
     }
 
     [Test]

@@ -27,8 +27,8 @@ public class FormationMemberRowViewModel
     public float Dist { get; }
     public float Angle { get; }
     public uint GroupAi { get; }
-    public uint Point1 { get; }
-    public uint Point2 { get; }
+    public int Point1 { get; }
+    public int Point2 { get; }
 }
 
 /// <summary>The item stores only the leader guid; the members shown here are the formation's CURRENT
