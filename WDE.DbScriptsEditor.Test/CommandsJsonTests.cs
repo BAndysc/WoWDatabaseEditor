@@ -35,11 +35,13 @@ namespace WDE.DbScriptsEditor.Test
         }
 
         [Test]
-        public void AllFiftyEightCommandsLoad()
+        public void AllCommandsLoad()
         {
-            Assert.AreEqual(58, manager.AllCommands.Count);
-            for (uint i = 0; i <= 57; i++)
+            // 0..58 of every cmangos core plus the vanilla-only SCRIPT_COMMAND_MEETINGSTONE (200)
+            Assert.AreEqual(60, manager.AllCommands.Count);
+            for (uint i = 0; i <= 58; i++)
                 Assert.IsTrue(manager.Contains(i), $"command {i} missing");
+            Assert.IsTrue(manager.Contains(200), "command 200 missing");
         }
 
         [Test]

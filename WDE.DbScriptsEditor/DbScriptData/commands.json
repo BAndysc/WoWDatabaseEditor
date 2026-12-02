@@ -2653,5 +2653,60 @@
       }
     ],
     "description": "{source}: Set anim tier {datalong}"
+  },
+  {
+    "id": 58,
+    "name": "SCRIPT_COMMAND_SPAWN_SPAWN_GROUP",
+    "name_readable": "Spawn spawn group",
+    "help": "Spawns the whole spawn group on the map of the source (forced, even when the group is not active). With a despawn delay the group is despawned again after that time.",
+    "search_tags": "spawn group spawngroup summon despawn",
+    "group": "Spawning & Despawning",
+    "source_types": [
+      "WorldObject"
+    ],
+    "target_types": [
+      "None"
+    ],
+    "buddy": "creature",
+    "parameters": [
+      {
+        "name": "Spawn group",
+        "type": "Parameter",
+        "destination": "datalong",
+        "required": true
+      },
+      {
+        "name": "Despawn delay",
+        "type": "MillisecondsParameter",
+        "destination": "datalong2"
+      }
+    ],
+    "description": "Spawn spawn group {datalong}{datalong2Value:choose(0):| (despawn after {datalong2})}"
+  },
+  {
+    "id": 200,
+    "name": "SCRIPT_COMMAND_MEETINGSTONE",
+    "name_readable": "Meeting stone: join queue",
+    "help": "Vanilla only. Adds the player (target, or source when the target is not a player) to the meeting stone queue of the area.",
+    "search_tags": "meetingstone meeting stone lfg queue vanilla classic",
+    "group": "Quests & Players",
+    "source_types": [
+      "Player"
+    ],
+    "target_types": [
+      "Player",
+      "None"
+    ],
+    "buddy": "creature",
+    "player_source_or_target": true,
+    "parameters": [
+      {
+        "name": "Area",
+        "type": "Parameter",
+        "destination": "datalong",
+        "required": true
+      }
+    ],
+    "description": "{player}: Join the meeting stone queue of area {datalong}"
   }
 ]
