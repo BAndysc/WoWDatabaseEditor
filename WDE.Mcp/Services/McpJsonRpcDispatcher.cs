@@ -96,9 +96,9 @@ public class McpJsonRpcDispatcher
                 "- VALUE LOOKUPS: numeric ids (spells, creatures, factions, flags...) are described by named parameters - " +
                 "use parameter_search (regex by name) and parameter_value_name to translate between ids and names; " +
                 "table_describe tells which parameter key each column uses.\n" +
-                "- Tables: table_list/table_describe/table_select expose the schema with friendly names; find_anywhere finds " +
+                "- Tables: table_list/table_describe/table_select expose the schema with friendly names (pass table_select 'columns' to get only the columns you need - full rows are large); find_anywhere finds " +
                 "all usages of a value across scripts, tables, spawns and conditions.\n\n" +
-                "Tool families (availability depends on the core - check editor_info): smart_* (SmartScript AI scripts), " +
+                "Tool families (availability depends on the core - check editor_info; the list is fixed when the editor starts, so after the user restarts the editor with another core the client has to reconnect to see that core's tools): smart_* (SmartScript AI scripts), " +
                 "eventai_* (EventAI), dbscript_* (dbscripts_on_* timelines), trinity_condition_* / mangos_condition_* / " +
                 "mangos_unit_condition_* (condition systems), packet_* (sniff analysis: open packet viewer documents, set " +
                 "filters, run dumpers - packet_dump with the story teller dumper narrates a sniff), game_view_* / camera_* / " +
