@@ -40,6 +40,13 @@ namespace WDE.MangosEventAiEditor.Exporter
             this.nameProvider = nameProvider;
         }
 
+        public async Task<IEventAiLine[]> GetLines()
+        {
+            var lines = scriptExporter.ToDatabaseCompatibleEventAi(script);
+            await AssignIds(lines);
+            return lines;
+        }
+
         public async Task<IQuery> GetSql()
         {
             var query = Queries.BeginTransaction(DataDatabaseType.World);
@@ -58,6 +65,8 @@ namespace WDE.MangosEventAiEditor.Exporter
         // 406201, 406206, spawns in between) collided with them. The database numbers rows in the block of the
         // creature entry: keep the ids the script has, then free ids of that block, then above the table's maximum
         // (a normally numbered script gets exactly the ids it had before).
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<uint, (int creature, DateTime when)> RecentlyAssigned = new();
+
         private async Task AssignIds(IEventAiLine[] lines)
         {
             if (lines.Length == 0 || mySqlExecutor == null)
@@ -65,6 +74,8 @@ namespace WDE.MangosEventAiEditor.Exporter
             try
             {
                 var candidates = new List<uint>();
+                bool IsFree(uint id) => !RecentlyAssigned.TryGetValue(id, out var owner) ||
+                                        owner.creature == item.EntryOrGuid || DateTime.UtcNow - owner.when > TimeSpan.FromMinutes(5);
                 var own = await mySqlExecutor.ExecuteSelectSql(
                     $"SELECT `id` FROM `creature_ai_scripts` WHERE `creature_id` = {item.EntryOrGuid} ORDER BY `id`");
                 for (int i = 0; i < own.Rows; ++i)
@@ -82,22 +93,32 @@ namespace WDE.MangosEventAiEditor.Exporter
                     for (int i = 0; i < block.Rows; ++i)
                         used.Add(Convert.ToUInt32(block.Value(i, 0)));
                     for (uint id = first; id <= last && candidates.Count < lines.Length; ++id)
-                        if (!used.Contains(id))
+                        if (!used.Contains(id) && IsFree(id))
                             candidates.Add(id);
                 }
 
                 if (candidates.Count < lines.Length)
                 {
                     var max = await mySqlExecutor.ExecuteSelectSql("SELECT IFNULL(MAX(`id`), 0) FROM `creature_ai_scripts`");
+                    if (max.Rows == 0) // not connected (the executor answers an empty result): keep the default numbering
+                        return;
                     uint next = Convert.ToUInt32(max.Value(0, 0)) + 1;
                     while (candidates.Count < lines.Length)
-                        candidates.Add(next++);
+                    {
+                        if (IsFree(next))
+                            candidates.Add(next);
+                        next++;
+                    }
                 }
 
                 var ids = candidates.Take(lines.Length).OrderBy(x => x).ToList();
                 for (int i = 0; i < lines.Length; ++i)
                     if (lines[i] is AbstractEventAiLine line)
                         line.Id = ids[i];
+                // two scripts exported together (a session, several documents) read the same free ids before either
+                // is saved: remember what this one took for a while
+                foreach (var id in ids)
+                    RecentlyAssigned[id] = (item.EntryOrGuid, DateTime.UtcNow);
             }
             catch (IMySqlExecutor.CannotConnectToDatabaseException)
             {

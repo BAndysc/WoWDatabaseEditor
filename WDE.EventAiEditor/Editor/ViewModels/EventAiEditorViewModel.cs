@@ -814,7 +814,8 @@ namespace WDE.EventAiEditor.Editor.ViewModels
 
             try
             {
-                var lines = EventAiExporter.ToDatabaseCompatibleEventAi(script);
+                // the ids the database got (the exporter numbers rows around other scripts' ones), not entry * 100 + n
+                var lines = await EventAiExporter.ToDatabaseLinesAsync(item, script);
                 var creatureName = (await database.GetCreatureTemplate((uint)item.EntryOrGuid))?.Name;
                 var path = await acidFileService.SaveScriptAsync(item.EntryOrGuid, creatureName, lines);
                 statusbar.PublishNotification(new PlainNotification(NotificationType.Success,

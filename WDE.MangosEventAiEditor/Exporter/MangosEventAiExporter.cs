@@ -116,6 +116,9 @@ namespace WDE.MangosEventAiEditor.Exporter
 
         private const int MaxCommentLength = 255;
 
+        public Task<IEventAiLine[]> ToDatabaseLinesAsync(IEventAiSolutionItem item, EventAiScript script) =>
+            new ExporterHelper(script, databaseProvider, item, this, currentCoreVersion, nameRegistry, mySqlExecutor.Value).GetLines();
+
         public async Task<IQuery> GenerateSql(IEventAiSolutionItem item, EventAiScript script)
         {
             return await new ExporterHelper(script, databaseProvider, item, this, currentCoreVersion, nameRegistry, mySqlExecutor.Value).GetSql();

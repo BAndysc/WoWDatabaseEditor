@@ -112,13 +112,17 @@ namespace WDE.CMangosConditions.Models
         private static HashSet<uint>? directlyReferenced;
         private static DateTime directlyReferencedLoaded;
         private static string? directlyReferencedDatabase;
+        private static int referencesGeneration;
 
         /// <summary>A table was written: forget the cached references when it may hold condition references.</summary>
         public static void OnTableChanged(string table)
         {
             var columns = referencingColumns;
             if (table == "conditions" || columns == null || columns.Any(c => c.table == table))
+            {
                 directlyReferenced = null;
+                System.Threading.Interlocked.Increment(ref referencesGeneration);
+            }
         }
 
         // the referencing columns aren't indexed (220k loot rows scanned): load them all at once and keep the set
@@ -135,6 +139,7 @@ namespace WDE.CMangosConditions.Models
             }
             if (directlyReferenced != null && DateTime.UtcNow - directlyReferencedLoaded < TimeSpan.FromSeconds(30))
                 return directlyReferenced;
+            var generation = referencesGeneration;
             var set = new HashSet<uint>();
             var columns = await ReferencingColumns(executor);
             if (columns.Count > 0)
@@ -154,12 +159,19 @@ namespace WDE.CMangosConditions.Models
                     return set;
                 }
             }
+            // a table changed while scanning: use the result, don't keep it
+            if (generation != referencesGeneration)
+                return set;
             directlyReferencedLoaded = DateTime.UtcNow;
             return directlyReferenced = set;
         }
 
         /// <summary>Forget the cached references (after a save that may have added some).</summary>
-        public static void InvalidateReferences() => directlyReferenced = null;
+        public static void InvalidateReferences()
+        {
+            directlyReferenced = null;
+            System.Threading.Interlocked.Increment(ref referencesGeneration);
+        }
 
         /// <summary>The entries among <paramref name="treeEntries"/> that a logical row OUTSIDE that set references.</summary>
         public static async Task<HashSet<uint>> FindSharedEntries(IMySqlExecutor executor, IReadOnlyCollection<uint> treeEntries)
