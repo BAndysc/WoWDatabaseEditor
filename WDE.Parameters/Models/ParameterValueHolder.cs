@@ -176,6 +176,14 @@ namespace WDE.Parameters.Models
             IsUsed = other.IsUsed;
             Value = other.Value;
             Parameter = other.Parameter;
+            // keep a name the source already resolved: a copy started the async lookup from scratch, so the smart
+            // script exporter (which serializes copies) wrote "Talk 0" instead of the text into the comment
+            if (other.hasCachedStringValue && ReferenceEquals(parameter, other.parameter) &&
+                EqualityComparer<T>.Default.Equals(value, other.value))
+            {
+                cachedStringValue = other.cachedStringValue;
+                hasCachedStringValue = true;
+            }
         }
         
         public void ForceRefresh()
