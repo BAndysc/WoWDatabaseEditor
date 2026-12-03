@@ -831,7 +831,7 @@
                 "type": "SpellParameter"
             }
         ],
-        "description": "When victim is casting {pram3value:choose(0):any|}spell{pram3value:choose(0):| {pram3}} {pram4value:choose(0):(once)|(cooldown {pram3} - {pram4} ms)}",
+        "description": "When victim is casting {pram3value:choose(0):any|}spell{pram3value:choose(0):| {pram3}} {pram2value:choose(0):(once)|(cooldown {pram1} - {pram2})}",
         "is_timed": true,
         "invoker": {
             "name": "Victim",
@@ -907,7 +907,7 @@
                 "type": "MillisecondsParameter"
             }
         ],
-        "description": "When friendly unit in range {pram1} yards is either: feared, charmed, stunned, frozen or confused {pram4value:choose(0):(once)|(cooldown {pram3} - {pram4} ms)}",
+        "description": "When friendly unit in range {pram1} yards is either: feared, charmed, stunned, frozen or confused {pram3value:choose(0):(once)|(cooldown {pram2} - {pram3})}",
         "is_timed": true,
         "invoker": {
             "name": "Friendly unit",
@@ -2006,7 +2006,7 @@
         "id": 48,
         "name": "SMART_EVENT_QUEST_OBJ_COMPLETION",
         "name_readable": "On quest objective completion",
-        "description": "On quest objective {pram1} completed",
+        "description": "On quest objective completed",
         "invoker": {
             "name": "Player",
             "types": "Player"
@@ -2594,11 +2594,11 @@
             },
             {
                 "name": "Repeat Minimum",
-                "type": "FloatParameter"
+                "type": "MillisecondsParameter"
             },
             {
                 "name": "Repeat Maximum",
-                "type": "FloatParameter"
+                "type": "MillisecondsParameter"
             },
             {
                 "name": "Minimum Distance",
@@ -2609,7 +2609,7 @@
                 "type": "Parameter"
             }
         ],
-        "description": "When victim is behind me within {pram5} - {pram6} yards (repeat every {pram3} - {pram4} ms)",
+        "description": "When victim is behind me within {pram5} - {pram6} yards (repeat every {pram3} - {pram4})",
         "tags": [
             "Azeroth"
         ],
@@ -2769,19 +2769,19 @@
             {
                 "name": "Cooldown Minimum",
                 "description": "Minimum delay after this event can be triggered again",
-                "type": "Parameter"
+                "type": "MillisecondsParameter"
             },
             {
                 "name": "Cooldown Maximum",
                 "description": "Maximum delay after this event can be triggered again",
-                "type": "Parameter"
+                "type": "MillisecondsParameter"
             },
             {
                 "name": "Radius",
                 "type": "Parameter"
             }
         ],
-        "description": "When target has HP between {pram1} - {pram2} {pram4value:choose(0):(once)|(cooldown {pram3} - {pram4} ms)}",
+        "description": "When target has HP between {pram1} - {pram2} {pram4value:choose(0):(once)|(cooldown {pram3} - {pram4})}",
         "tags": [
             "TrinityWrath",
             "TrinityMaster"
@@ -2805,19 +2805,19 @@
         "parameters": [
             {
                 "name": "Initial Minimum",
-                "type": "FloatParameter"
+                "type": "MillisecondsParameter"
             },
             {
                 "name": "Initial Maximum",
-                "type": "FloatParameter"
+                "type": "MillisecondsParameter"
             },
             {
                 "name": "Repeat Minimum",
-                "type": "FloatParameter"
+                "type": "MillisecondsParameter"
             },
             {
                 "name": "Repeat Maximum",
-                "type": "FloatParameter"
+                "type": "MillisecondsParameter"
             },
             {
                 "name": "HP percent",
@@ -2828,7 +2828,7 @@
                 "type": "Parameter"
             }
         ],
-        "description": "When a friendly unit within {pram6} yd has HP below {pram5} (repeat every {pram3} - {pram4} ms)",
+        "description": "When a friendly unit within {pram6} yd has HP below {pram5} (repeat every {pram3} - {pram4})",
         "tags": [
             "Azeroth"
         ],
@@ -2864,15 +2864,15 @@
             {
                 "name": "Cooldown Minimum",
                 "description": "If set (along with cooldown max), event will NOT trigger more OFTEN than between min - max milliseconds (randomly)",
-                "type": "Parameter"
+                "type": "MillisecondsParameter"
             },
             {
                 "name": "Cooldown Maximum",
                 "description": "If set (along with cooldown min), event will NOT trigger more OFTEN than between min - max milliseconds (randomly)",
-                "type": "Parameter"
+                "type": "MillisecondsParameter"
             }
         ],
-        "description": "When nearby friendly unit in {pram3} yd has HP between {pram1} - {pram2} {pram5value:choose(0):(once)|(cooldown {pram4} - {pram5} ms)}",
+        "description": "When nearby friendly unit in {pram3} yd has HP between {pram1} - {pram2} {pram5value:choose(0):(once)|(cooldown {pram4} - {pram5})}",
         "tags": [
             "TrinityCata"
         ],
@@ -3463,11 +3463,11 @@
             },
             {
                 "name": "Repeat Minimum",
-                "type": "FloatParameter"
+                "type": "MillisecondsParameter"
             },
             {
                 "name": "Repeat Maximum",
-                "type": "FloatParameter"
+                "type": "MillisecondsParameter"
             },
             {
                 "name": "Range min",
@@ -3478,7 +3478,7 @@
                 "type": "Parameter"
             }
         ],
-        "description": "When a threat-list player is casting within {pram5} - {pram6} yd (repeat every {pram3} - {pram4} ms)",
+        "description": "When a threat-list player is casting within {pram5} - {pram6} yd (repeat every {pram3} - {pram4})",
         "tags": [
             "Azeroth"
         ],
@@ -3509,11 +3509,11 @@
             },
             {
                 "name": "Repeat Minimum",
-                "type": "FloatParameter"
+                "type": "MillisecondsParameter"
             },
             {
                 "name": "Repeat Maximum",
-                "type": "FloatParameter"
+                "type": "MillisecondsParameter"
             },
             {
                 "name": "Range min",
@@ -3524,7 +3524,7 @@
                 "type": "Parameter"
             }
         ],
-        "description": "When a threat-list target is within {pram5} - {pram6} yd (repeat every {pram3} - {pram4} ms)",
+        "description": "When a threat-list target is within {pram5} - {pram6} yd (repeat every {pram3} - {pram4})",
         "tags": [
             "Azeroth"
         ],
@@ -3627,11 +3627,11 @@
             },
             {
                 "name": "Repeat Minimum",
-                "type": "FloatParameter"
+                "type": "MillisecondsParameter"
             },
             {
                 "name": "Repeat Maximum",
-                "type": "FloatParameter"
+                "type": "MillisecondsParameter"
             },
             {
                 "name": "Distance",
@@ -3642,7 +3642,7 @@
                 "type": "BoolParameter"
             }
         ],
-        "description": "When victim is {pram6value:choose(0):within|not within} {pram5} yd melee range (repeat every {pram3} - {pram4} ms)",
+        "description": "When victim is {pram6value:choose(0):within|not within} {pram5} yd melee range (repeat every {pram3} - {pram4})",
         "tags": [
             "Azeroth"
         ],
