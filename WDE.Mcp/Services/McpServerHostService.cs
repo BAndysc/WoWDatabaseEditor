@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using System.ComponentModel;
 using System.IO;
@@ -86,7 +87,9 @@ public class McpServerHostService : IGlobalService, IMcpServerStatus, IDisposabl
         // materializing the tool catalog off the hot path (and off the UI thread ctors is fine:
         // tools only store service references in their constructors)
         var count = registry.ToolCount;
-        UpdateStatus(true, url, null, count);
+        // not the url field: the first status update may still be waiting for the main thread, and this one
+        // would then reset the address to null ("Running at" with nothing after it)
+        UpdateStatus(true, currentListener.Prefixes.FirstOrDefault(), null, count);
 
         while (!token.IsCancellationRequested)
         {
