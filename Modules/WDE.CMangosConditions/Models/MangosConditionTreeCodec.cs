@@ -133,20 +133,24 @@ namespace WDE.CMangosConditions.Models
             IReadOnlyDictionary<(int, uint, uint, uint, uint, uint), uint>? existingByContent = null,
             IReadOnlyDictionary<uint, IMangosConditionLine>? outsideRows = null)
         {
-            var result = SerializeOnce(roots, firstFreeEntry, sharedEntries, originalRows, existingByContent, outsideRows);
             // a root that has to move (a new child got a higher entry, or an existing row has its content) keeps its
             // old row for the rows of other tables using it - and that old row must keep its meaning: serialize
-            // again with the moved roots shared, so their subtrees are copied on write, not edited in place
-            var moved = new HashSet<uint>();
-            for (int i = 0; i < roots.Count && i < result.RootEntries.Count; ++i)
-                if (roots[i].OriginalEntry != 0 && result.RootEntries[i] != roots[i].OriginalEntry &&
-                    (sharedEntries == null || !sharedEntries.Contains(roots[i].OriginalEntry)))
-                    moved.Add(roots[i].OriginalEntry);
-            if (moved.Count == 0)
-                return result;
-            if (sharedEntries != null)
-                moved.UnionWith(sharedEntries);
-            return SerializeOnce(roots, firstFreeEntry, moved, originalRows, existingByContent, outsideRows);
+            // again with the moved roots shared, so their subtrees are copied on write, not edited in place. More
+            // shared rows can make another root move: repeat until none does (at most once per root).
+            var shared = sharedEntries == null ? new HashSet<uint>() : new HashSet<uint>(sharedEntries);
+            var result = SerializeOnce(roots, firstFreeEntry, sharedEntries, originalRows, existingByContent, outsideRows);
+            for (int pass = 0; pass < roots.Count; ++pass)
+            {
+                bool added = false;
+                for (int i = 0; i < roots.Count && i < result.RootEntries.Count; ++i)
+                    if (roots[i].OriginalEntry != 0 && result.RootEntries[i] != roots[i].OriginalEntry &&
+                        shared.Add(roots[i].OriginalEntry))
+                        added = true;
+                if (!added)
+                    break;
+                result = SerializeOnce(roots, firstFreeEntry, shared, originalRows, existingByContent, outsideRows);
+            }
+            return result;
         }
 
         private static MangosConditionSerializeResult SerializeOnce(IReadOnlyList<MangosConditionViewModel> roots,

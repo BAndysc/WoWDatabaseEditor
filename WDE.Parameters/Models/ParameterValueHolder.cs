@@ -199,6 +199,7 @@ namespace WDE.Parameters.Models
             if (hasCachedStringValue)
                 return;
             var v = value;
+            var p = parameter;
             string? resolved = null;
             try
             {
@@ -211,7 +212,7 @@ namespace WDE.Parameters.Models
             {
                 return;
             }
-            if (resolved == null || !EqualityComparer<T>.Default.Equals(v, value))
+            if (resolved == null || !EqualityComparer<T>.Default.Equals(v, value) || !ReferenceEquals(p, parameter))
                 return;
             cachedStringValue = resolved;
             hasCachedStringValue = true;

@@ -377,6 +377,10 @@ namespace AvaloniaStyles.Controls
 
         private void OnTextBoxTextChanged()
         {
+            // the highlighted current value is no answer to what the user types: a fast Enter (before the list is
+            // filtered) committed the old value instead of the typed number
+            if (!string.IsNullOrEmpty(textBox.Text) && ListBox != null)
+                ListBox.SelectedItem = null;
             //Uses Dispatcher.Post to allow the TextBox selection to update before processing
             Dispatcher.UIThread.Post(() =>
             {

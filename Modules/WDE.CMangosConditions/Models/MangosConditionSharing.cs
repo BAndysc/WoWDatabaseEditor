@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using WDE.Common;
 using WDE.Common.Database;
 
 namespace WDE.CMangosConditions.Models
@@ -110,11 +111,28 @@ namespace WDE.CMangosConditions.Models
 
         private static HashSet<uint>? directlyReferenced;
         private static DateTime directlyReferencedLoaded;
+        private static string? directlyReferencedDatabase;
+
+        /// <summary>A table was written: forget the cached references when it may hold condition references.</summary>
+        public static void OnTableChanged(string table)
+        {
+            var columns = referencingColumns;
+            if (table == "conditions" || columns == null || columns.Any(c => c.table == table))
+                directlyReferenced = null;
+        }
 
         // the referencing columns aren't indexed (220k loot rows scanned): load them all at once and keep the set
         // for a short while - an agent's bulk edits paid the scan on every update
         private static async Task<HashSet<uint>> DirectlyReferencedEntries(IMySqlExecutor executor)
         {
+            var database = Convert.ToString((await executor.ExecuteSelectSql("SELECT DATABASE()")).Value(0, 0));
+            if (database != directlyReferencedDatabase)
+            {
+                // another database (the connection settings changed): its tables differ
+                referencingColumns = null;
+                directlyReferenced = null;
+                directlyReferencedDatabase = database;
+            }
             if (directlyReferenced != null && DateTime.UtcNow - directlyReferencedLoaded < TimeSpan.FromSeconds(30))
                 return directlyReferenced;
             var set = new HashSet<uint>();
@@ -128,9 +146,12 @@ namespace WDE.CMangosConditions.Models
                     for (int row = 0; row < result.Rows; ++row)
                         set.Add(Convert.ToUInt32(result.Value(row, 0)));
                 }
-                catch (Exception)
+                catch (Exception e)
                 {
-                    // a schema without some of these tables: the logical-row check still holds
+                    // the columns come from information_schema, so this is unexpected: say so, don't cache it
+                    LOG.LogWarning(e, "Couldn't read the condition references of other tables");
+                    referencingColumns = null;
+                    return set;
                 }
             }
             directlyReferencedLoaded = DateTime.UtcNow;
