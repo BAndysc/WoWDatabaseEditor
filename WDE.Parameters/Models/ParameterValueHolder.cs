@@ -121,6 +121,11 @@ namespace WDE.Parameters.Models
             {
                 if (!AsyncInProgress) 
                     CalculateStringAsync(value, asyncParameter).ListenErrors();
+                // a lookup answered from a cache completes synchronously: its change notification fired while the
+                // caller was still building its text, so returning the raw value here left it on screen ("Say
+                // random text 1871, Grrrr... fresh meat! (1870)" - the first text never got its name)
+                if (hasCachedStringValue)
+                    return cachedStringValue;
                 return parameter.ToString(value);
             }
             
