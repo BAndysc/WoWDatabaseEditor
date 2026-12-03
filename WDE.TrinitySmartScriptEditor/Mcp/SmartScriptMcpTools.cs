@@ -315,8 +315,40 @@ public class SmartScriptValidateTool : McpTool<SmartScriptValidateInput, SmartSc
             FromOpenDocument = fromOpenDocument,
             Problems = inspectorService.Value.GenerateInspections(script)
                 .Select(r => new McpProblem { Severity = r.Severity.ToString(), Message = r.Message, Line = r.Line })
+                .Concat(await SmartScriptTextCheck.MissingTextGroups(script))
                 .ToList()
         };
+    }
+}
+
+internal static class SmartScriptTextCheck
+{
+    // The inspections are synchronous and can't look into creature_text: TALK of a group the speaker doesn't have
+    // passed validation and silently said nothing in game.
+    public static async Task<List<McpProblem>> MissingTextGroups(SmartScript script)
+    {
+        var problems = new List<McpProblem>();
+        foreach (var ev in script.Events)
+        {
+            foreach (var action in ev.Actions)
+            {
+                for (int i = 0; i < action.ParametersCount; ++i)
+                {
+                    var holder = action.GetParameter(i);
+                    if (holder.Parameter is not WDE.SmartScriptEditor.Parameters.CreatureTextParameter textParameter)
+                        continue;
+                    var check = await textParameter.CheckGroupExists(holder.Value, action);
+                    if (check is { exists: false } c)
+                        problems.Add(new McpProblem
+                        {
+                            Severity = "Warning",
+                            Message = $"Creature {c.entry} has no creature_text group {holder.Value}: the text will not be said (add the creature_text rows or use another group).",
+                            Line = action.VirtualLineId
+                        });
+                }
+            }
+        }
+        return problems;
     }
 }
 
@@ -395,12 +427,17 @@ public class SmartScriptUpdateTool : McpTool<SmartScriptUpdateInput, SmartScript
 
         var openDocument = SmartScriptMcpModel.FindOpenDocument(documentManager.Value, input.EntryOrGuid, type);
         if (openDocument != null)
-            return ApplyToOpenDocument(openDocument, input, type);
+        {
+            var applied = ApplyToOpenDocument(openDocument, input, type);
+            applied.Problems.AddRange(await SmartScriptTextCheck.MissingTextGroups(openDocument.Script));
+            return applied;
+        }
 
         var (item, script) = SmartScriptMcpModel.BuildFromJsonModel(input.EntryOrGuid, type, input.Script,
             smartFactory.Value, smartDataManager.Value, editorFeatures.Value, importer.Value);
 
         var problems = Inspect(script);
+        problems.AddRange(await SmartScriptTextCheck.MissingTextGroups(script));
         var query = await exporter.Value.GenerateSql(item, script);
 
         if (input.Execute)

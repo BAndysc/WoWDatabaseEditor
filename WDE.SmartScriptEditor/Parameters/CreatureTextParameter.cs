@@ -171,6 +171,17 @@ public class CreatureTextParameter : IContextualParameter<long, SmartBaseElement
         return value.ToString();
     }
 
+    /// <summary>Whether the creature that says the text has this text group: null when the speaker can not be
+    /// determined (stored targets without an entry, ...), otherwise the speaker's entry and whether the group exists.</summary>
+    public async Task<(uint entry, bool exists)?> CheckGroupExists(long value, SmartBaseElement context)
+    {
+        var entry = await GetEntry(context);
+        if (entry == null || entry == 0)
+            return null;
+        var texts = await databaseProvider.GetCreatureTextsByEntryAsync(entry.Value);
+        return (entry.Value, texts.Any(t => t.GroupId == value));
+    }
+
     public string? Prefix => null;
     public bool HasItems => true;
 
