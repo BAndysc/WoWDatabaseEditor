@@ -43,6 +43,7 @@ using WDE.PacketViewer.Settings;
 using WDE.PacketViewer.Solutions;
 using WDE.PacketViewer.Utils;
 using WDE.SqlQueryGenerator;
+using WDE.QueryGenerators.Base;
 using WowPacketParser.Proto;
 using WowPacketParser.Proto.Processing;
 
@@ -226,14 +227,7 @@ namespace WDE.PacketViewer.ViewModels
                 catch (Exception e)
                 {
                     LOG.LogError(e, "Error during quick run processor");
-                    await messageBoxService.ShowDialog(new MessageBoxFactory<bool>()
-                        .SetIcon(MessageBoxIcon.Error)
-                        .SetTitle("Fatal error")
-                        .SetMainInstruction("Fatal error during processing")
-                        .SetContent(
-                            "Sorry, fatal error occured, this is probably a bug in processors, please report it in github\n\n" + e)
-                        .WithOkButton(true)
-                        .Build());
+                    await ShowProcessingError(e);
                 }
                 LoadingInProgress = false;
                 FilteringInProgress = false;
@@ -261,14 +255,7 @@ namespace WDE.PacketViewer.ViewModels
                 catch (Exception e)
                 {
                     LOG.LogError(e, "Error during run processors");
-                    await messageBoxService.ShowDialog(new MessageBoxFactory<bool>()
-                        .SetIcon(MessageBoxIcon.Error)
-                        .SetTitle("Fatal error")
-                        .SetMainInstruction("Fatal error during processing")
-                        .SetContent(
-                            "Sorry, fatal error occured, this is probably a bug in processors, please report it in github\n\n" + e)
-                        .WithOkButton(true)
-                        .Build());
+                    await ShowProcessingError(e);
                 }
                 LoadingInProgress = false;
                 FilteringInProgress = false;
@@ -795,7 +782,33 @@ namespace WDE.PacketViewer.ViewModels
             });
         }
 
-        private async Task RunProcessorsAndOpenResults(IReadOnlyList<ProcessorViewModel> processors, CancellationToken token)
+        private async Task ShowProcessingError(Exception e)
+    {
+        var notSupported = e as TableNotSupportedException ?? (e as AggregateException)?.Flatten().InnerExceptions.OfType<TableNotSupportedException>().FirstOrDefault();
+        if (notSupported != null)
+        {
+            // an expected limit of the core (e.g. CMaNGOS has no creature_text), not a bug to report
+            await messageBoxService.ShowDialog(new MessageBoxFactory<bool>()
+                .SetIcon(MessageBoxIcon.Warning)
+                .SetTitle("Not supported")
+                .SetMainInstruction("This dump isn't available for the current core")
+                .SetContent($"The current database has no `{notSupported.TableName.Table}` table.")
+                .WithOkButton(true)
+                .Build());
+            return;
+        }
+
+        await messageBoxService.ShowDialog(new MessageBoxFactory<bool>()
+            .SetIcon(MessageBoxIcon.Error)
+            .SetTitle("Fatal error")
+            .SetMainInstruction("Fatal error during processing")
+            .SetContent(
+                "Sorry, fatal error occured, this is probably a bug in processors, please report it in github\n\n" + e)
+            .WithOkButton(true)
+            .Build());
+    }
+
+    private async Task RunProcessorsAndOpenResults(IReadOnlyList<ProcessorViewModel> processors, CancellationToken token)
         {
             using var _ = memoryAllocator.Increment();
 
