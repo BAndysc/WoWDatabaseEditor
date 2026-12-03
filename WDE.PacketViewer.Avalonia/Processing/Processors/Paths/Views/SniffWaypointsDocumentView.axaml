@@ -33,8 +33,8 @@
             <TreeDataTemplate x:DataType="viewModels:CreatureGuidViewModel"
                               DataType="viewModels:CreatureGuidViewModel">
               <DockPanel HorizontalAlignment="Stretch" LastChildFill="False">
-                <TextBlock Text="{CompiledBinding NiceString}" />
-                <TextBlock Text="{CompiledBinding RandomnessPct, StringFormat={}{0}%}" Opacity="0.5" Margin="5,0,0,0" DockPanel.Dock="Right" />
+                <TextBlock Text="{CompiledBinding ShortString}" ToolTip.Tip="{CompiledBinding NiceString}" />
+                <TextBlock Text="{CompiledBinding RandomnessPct, StringFormat={}{0:0}% random}" Opacity="0.5" Margin="5,0,0,0" DockPanel.Dock="Right" />
               </DockPanel>
             </TreeDataTemplate>
           </TreeView.DataTemplates>
@@ -58,8 +58,8 @@
                   <Grid ColumnDefinitions="Auto,10,*,5,*,5,*" Background="{DynamicResource ContentBackground}">
                     <TextBlock Grid.Column="0" VerticalAlignment="Center" >Path</TextBlock>
                     <TextBlock Grid.Column="2" VerticalAlignment="Center" Text="{CompiledBinding Duration}" />
-                    <TextBlock Grid.Column="4" VerticalAlignment="Center" Text="{CompiledBinding TotalDistance, StringFormat={}{0:0.0}yd}" />
-                    <TextBlock Grid.Column="6" VerticalAlignment="Center" Text="{CompiledBinding  AverageSpeed, StringFormat={}{0:0.0}yd/s}" />
+                    <TextBlock Grid.Column="4" VerticalAlignment="Center" Text="{CompiledBinding TotalDistance, StringFormat={}{0:0.0} yd}" />
+                    <TextBlock Grid.Column="6" VerticalAlignment="Center" Text="{CompiledBinding  AverageSpeed, StringFormat={}{0:0.0} yd/s}" />
                   </Grid>
                 </CheckBox>
               </DataTemplate>

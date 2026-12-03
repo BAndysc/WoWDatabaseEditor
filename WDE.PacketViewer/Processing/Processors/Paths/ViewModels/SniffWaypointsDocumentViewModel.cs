@@ -60,9 +60,10 @@ public partial class SniffWaypointsDocumentViewModel : ObservableBase, IDocument
     public List<ITableColumnHeader> Columns { get; } = new()
     {
         new Column("Point id", 50),
-        new Column("X", 50),
-        new Column("Y", 50),
-        new Column("Z", 50),
+        // 50 cut "-11316.21" to "-1131"
+        new Column("X", 82),
+        new Column("Y", 72),
+        new Column("Z", 56),
         new Column("Dist to previous", 100),
     };
 
@@ -254,6 +255,9 @@ public class CreatureGuidViewModel : ObservableBase
         RandomnessPct = randomnessPct;
         Movement = movement;
         NiceString = guid.ToWowParserString();
+        // the full parser string ("Full: 0x2033... Creature/0 R... Map: 0 Entry: 12380 Low: 123") is cut off in
+        // the list long before the part that differs between two spawns of one creature
+        ShortString = $"guid low {guid.GetLow()}";
 
         Vector3? previousPoint = null;
         foreach (var path in movement.Paths)
@@ -298,6 +302,7 @@ public class CreatureGuidViewModel : ObservableBase
     public float RandomnessPct { get; }
     public IWaypointProcessor.UnitMovementState Movement { get; }
     public string NiceString { get; }
+    public string ShortString { get; }
     public ObservableCollection<CreaturePathViewModel> Paths { get; } = new();
 
     public void PathVisibilityChanged()
@@ -340,7 +345,8 @@ public partial class CreaturePathViewModel : ObservableBase, ITableRowGroup
         }
 
         TotalDistance = distance;
-        AverageSpeed = distance / (float)duration.TotalSeconds;
+        // a zero-duration path (the server only placed the unit) has no speed: "Infinityyd/s" before
+        AverageSpeed = duration.TotalSeconds > 0 ? distance / (float)duration.TotalSeconds : 0;
     }
 
     public void RemoveAt(int index)
@@ -376,10 +382,11 @@ public class CreatureWaypointViewModel : ObservableBase, ITableRow
         CellsList = new ITableCell[]
         {
             new IntCell(() => PointId, i => { }),
-            new FloatCell(() => X, f => { }),
-            new FloatCell(() => Y, f => { }),
-            new FloatCell(() => Z, f => { }),
-            new StringCell(() => DistanceToPrevious.ToString() ?? "", f => { }),
+            // read-only, two decimals: the raw float ("-11316.206") did not fit the column
+            new StringCell(() => X.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture), f => { }),
+            new StringCell(() => Y.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture), f => { }),
+            new StringCell(() => Z.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture), f => { }),
+            new StringCell(() => DistanceToPrevious?.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) ?? "", f => { }),
         };
     }
 }
