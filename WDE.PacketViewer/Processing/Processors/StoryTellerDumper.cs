@@ -550,7 +550,10 @@ namespace WDE.PacketViewer.Processing.Processors
                     if (segment.Wait.HasValue)
                         sb.AppendLine($"     wait {(uint)segment.Wait.Value.TotalMilliseconds} ms");
                     var length = segment.FinalLength();
-                    sb.AppendLine($"     Segment {i++}, dist: {length}, average speed: {length / segment.MoveTime * 1000} yd/s");
+                    // a zero time segment (the server resends the current position) has no speed - "NaN yd/s" said nothing
+                    sb.AppendLine(segment.MoveTime > 0
+                        ? $"     Segment {i++}, dist: {length}, average speed: {length / segment.MoveTime * 1000} yd/s"
+                        : $"     Segment {i++}, dist: {length}, no movement time");
                     if (segment.JumpGravity.HasValue)
                     {
                         var waypoint = segment.Waypoints[^1];
