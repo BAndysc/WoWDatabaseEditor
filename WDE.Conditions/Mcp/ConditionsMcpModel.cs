@@ -11,7 +11,7 @@ namespace WDE.Conditions.Mcp
     /// </summary>
     public class McpConditionJson
     {
-        [Description("Condition type name, e.g. CONDITION_AURA (list them with trinity_condition_types). Either 'type' or 'typeId' must be set; 'type' wins when both are present.")]
+        [Description("Condition type name, e.g. CONDITION_AURA (list them with trinity_condition_types), or REFERENCE for a reference to a condition template: then typeId is the template's negative id (its rows have SourceTypeOrReferenceId = typeId). Either 'type' or 'typeId' must be set; 'type' wins when both are present.")]
         public string? Type { get; set; }
 
         [Description("Numeric condition type id (ConditionTypeOrReference), alternative to 'type'.")]

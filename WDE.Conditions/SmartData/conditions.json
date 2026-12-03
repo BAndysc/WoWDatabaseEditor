@@ -496,9 +496,14 @@
 			{
 				"type": "Parameter",
 				"name": "Distance"
+			},
+			{
+				"type": "BoolParameter",
+				"name": "Dead",
+				"description": "1 = look for a dead creature, 0 = an alive one"
 			}
 		],
-		"description": "There is {negate:|no }creature {pram1} within range {pram2} yards to {target}"
+		"description": "There is {negate:|no }{pram3value:choose(1):dead |}creature {pram1} within range {pram2} yards to {target}"
 	},
 
 	{

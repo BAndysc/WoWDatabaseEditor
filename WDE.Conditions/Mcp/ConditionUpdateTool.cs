@@ -1,3 +1,4 @@
+using WDE.Common.Parameters;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -62,13 +63,16 @@ namespace WDE.Conditions.Mcp
         private readonly Lazy<IConditionQueryGenerator> queryGenerator;
         private readonly Lazy<IMySqlExecutor> mySqlExecutor;
         private readonly Lazy<ICurrentCoreVersion> currentCoreVersion;
+        private readonly Lazy<IParameterFactory> parameterFactory;
 
         public ConditionUpdateTool(Lazy<IConditionDataManager> dataManager,
             Lazy<IConditionsFactory> conditionsFactory,
             Lazy<IConditionQueryGenerator> queryGenerator,
             Lazy<IMySqlExecutor> mySqlExecutor,
-            Lazy<ICurrentCoreVersion> currentCoreVersion)
+            Lazy<ICurrentCoreVersion> currentCoreVersion,
+            Lazy<IParameterFactory> parameterFactory)
         {
+            this.parameterFactory = parameterFactory;
             this.dataManager = dataManager;
             this.conditionsFactory = conditionsFactory;
             this.queryGenerator = queryGenerator;
@@ -88,7 +92,7 @@ namespace WDE.Conditions.Mcp
                 throw new McpToolException("Missing required 'groups' array (use [] to delete all conditions of the source).");
 
             var coreHasStringValue = currentCoreVersion.Value.Current.ConditionFeatures.HasConditionStringValue;
-            var problems = ConditionsMcpModelBuilder.Validate(input.SourceType, input.Groups, dataManager.Value, coreHasStringValue);
+            var problems = ConditionsMcpModelBuilder.Validate(input.SourceType, input.Groups, dataManager.Value, coreHasStringValue, parameterFactory.Value);
             var errors = problems.Where(p => p.Severity == McpConditionProblemSeverity.Error).ToList();
             if (errors.Count > 0)
                 throw new McpToolException("The conditions are invalid, no SQL was generated:\n" +

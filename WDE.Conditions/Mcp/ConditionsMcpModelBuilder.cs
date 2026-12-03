@@ -1,3 +1,4 @@
+using WDE.Common.Parameters;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -47,9 +48,30 @@ namespace WDE.Conditions.Mcp
                 .ToList();
         }
 
+        /// <summary>ConditionTypeOrReference below -1 = "also the conditions of reference template N" (the template's rows
+        /// have SourceTypeOrReferenceId = N). -1 is the editor's own OR marker, not a reference.</summary>
+        public const string ReferenceTypeName = "REFERENCE";
+        public static bool IsReference(int typeId) => typeId < -1;
+        private static string ReferenceReadable(int typeId, bool negated) =>
+            $"the conditions of reference template {typeId} are {(negated ? "not " : "")}met";
+
         public static McpConditionJson ConditionToJson(int sourceType, ICondition line,
             IConditionsFactory factory, IConditionDataManager dataManager)
         {
+            if (IsReference(line.ConditionType))
+            {
+                return new McpConditionJson
+                {
+                    Type = ReferenceTypeName,
+                    TypeId = line.ConditionType,
+                    Negated = line.NegativeCondition != 0,
+                    Target = line.ConditionTarget,
+                    TargetLabel = GetTargetLabel(dataManager, sourceType, line.ConditionTarget),
+                    Readable = ReferenceReadable(line.ConditionType, line.NegativeCondition != 0),
+                    Comment = line.Comment
+                };
+            }
+
             ConditionJsonData? data = dataManager.HasConditionData(line.ConditionType)
                 ? dataManager.GetConditionData(line.ConditionType)
                 : null;
@@ -111,6 +133,29 @@ namespace WDE.Conditions.Mcp
 
         private const int MaxConditionsInOverallReadable = 12;
 
+        /// <summary>A problem text when the value isn't one of a small, closed list of a registered parameter (enums and
+        /// flags); null when fine or not checkable (no factory, open/huge lists like spells, unknown items allowed).</summary>
+        private static string? CheckRegisteredOptions(IParameterFactory? factory, string? key, long value)
+        {
+            if (factory == null || string.IsNullOrEmpty(key) || !factory.IsRegisteredLong(key))
+                return null;
+            if (factory.Factory(key) is not { HasItems: true, AllowUnknownItems: false, Items: { Count: > 0 and <= 300 } items } parameter)
+                return null;
+            if (items.ContainsKey(value))
+                return null;
+            if (parameter is FlagParameter)
+            {
+                long allBits = 0;
+                foreach (var k in items.Keys)
+                    allBits |= k;
+                if ((value & ~allBits) == 0)
+                    return null;
+            }
+            return $"value {value} is not among the defined options: " +
+                   string.Join(", ", items.OrderBy(o => o.Key).Take(20).Select(o => $"{o.Key} = {o.Value.Name}")) +
+                   (items.Count > 20 ? ", ..." : "");
+        }
+
         /// <summary>One human sentence for the whole set: groups joined with OR, conditions with AND.</summary>
         public static string? BuildOverallReadable(List<List<McpConditionJson>> groups)
         {
@@ -127,7 +172,7 @@ namespace WDE.Conditions.Mcp
         /// unknown types, parameter counts/names/enum values, targets and string parameter support.
         /// </summary>
         public static List<McpConditionProblemJson> Validate(int sourceType, List<List<McpConditionJson>>? groups,
-            IConditionDataManager dataManager, bool coreHasStringValue)
+            IConditionDataManager dataManager, bool coreHasStringValue, IParameterFactory? parameterFactory = null)
         {
             var problems = new List<McpConditionProblemJson>();
 
@@ -165,6 +210,16 @@ namespace WDE.Conditions.Mcp
                     }
 
                     ConditionJsonData? data = null;
+                    if (cond.Type == ReferenceTypeName || (cond.Type == null && cond.TypeId is { } refId && IsReference(refId)))
+                    {
+                        // a reference to a condition template: no parameters to check
+                        if (cond.TypeId is not { } templateId || !IsReference(templateId))
+                            Add(McpConditionProblemSeverity.Error, g, i,
+                                $"{ReferenceTypeName} needs 'typeId' = the (negative, below -1) id of the reference template.");
+                        else if (cond.Parameters is { Count: > 0 } && cond.Parameters.Any(p => p != null && p.Value != 0))
+                            Add(McpConditionProblemSeverity.Warning, g, i, "A reference has no parameters; the values are ignored.");
+                        continue;
+                    }
                     if (cond.Type != null)
                     {
                         if (!dataManager.HasConditionData(cond.Type))
@@ -253,6 +308,13 @@ namespace WDE.Conditions.Mcp
                                         $"{data.Name}.{definition.Name}: value {param.Value} is not among the defined options: " +
                                         string.Join(", ", options.OrderBy(o => o.Key).Select(o => $"{o.Key} = {o.Value.Name}")));
                             }
+                            else if (definition.Values is not { Count: > 0 } && param.Value != 0 &&
+                                     CheckRegisteredOptions(parameterFactory, definition.Type, param.Value) is { } optionsProblem)
+                            {
+                                // the options of a registered enum/flag parameter (SpellEffectIndexParameter: EFFECT_0..2)
+                                // - only inline option lists were checked, so effect index 7 passed
+                                Add(McpConditionProblemSeverity.Warning, g, i, $"{data.Name}.{definition.Name}: {optionsProblem}");
+                            }
                         }
                     }
 
@@ -295,6 +357,20 @@ namespace WDE.Conditions.Mcp
             IConditionsFactory factory, IConditionDataManager dataManager)
         {
             int typeId = ResolveTypeId(json, dataManager);
+            if (IsReference(typeId))
+            {
+                if (json.Target < 0 || json.Target > 255)
+                    throw new McpToolException($"Reference {typeId}: target {json.Target} is out of the 0-255 range.");
+                var reference = new AbstractCondition
+                {
+                    ElseGroup = elseGroup,
+                    ConditionType = typeId,
+                    ConditionTarget = (byte)json.Target,
+                    ConditionStringValue1 = "",
+                    NegativeCondition = json.Negated ? 1 : 0
+                };
+                return new AbstractCondition(reference) { Comment = json.Comment ?? ReferenceReadable(typeId, json.Negated) };
+            }
             var data = dataManager.GetConditionData(typeId);
 
             if (json.Target < 0 || json.Target > 255)
@@ -337,6 +413,12 @@ namespace WDE.Conditions.Mcp
 
         public static int ResolveTypeId(McpConditionJson json, IConditionDataManager dataManager)
         {
+            if (json.Type == ReferenceTypeName || (json.Type == null && json.TypeId is { } refId && IsReference(refId)))
+            {
+                if (json.TypeId is { } templateId && IsReference(templateId))
+                    return templateId;
+                throw new McpToolException($"{ReferenceTypeName} needs 'typeId' = the (negative, below -1) id of the reference template.");
+            }
             if (json.Type != null)
             {
                 if (!dataManager.HasConditionData(json.Type))

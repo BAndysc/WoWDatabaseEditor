@@ -1,3 +1,4 @@
+using WDE.Common.Parameters;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -41,10 +42,13 @@ namespace WDE.Conditions.Mcp
     {
         private readonly Lazy<IConditionDataManager> dataManager;
         private readonly Lazy<ICurrentCoreVersion> currentCoreVersion;
+        private readonly Lazy<IParameterFactory> parameterFactory;
 
         public ConditionValidateTool(Lazy<IConditionDataManager> dataManager,
-            Lazy<ICurrentCoreVersion> currentCoreVersion)
+            Lazy<ICurrentCoreVersion> currentCoreVersion,
+            Lazy<IParameterFactory> parameterFactory)
         {
+            this.parameterFactory = parameterFactory;
             this.dataManager = dataManager;
             this.currentCoreVersion = currentCoreVersion;
         }
@@ -56,7 +60,7 @@ namespace WDE.Conditions.Mcp
         protected override Task<ConditionValidateOutput> Execute(ConditionValidateInput input, CancellationToken token)
         {
             var coreHasStringValue = currentCoreVersion.Value.Current.ConditionFeatures.HasConditionStringValue;
-            var problems = ConditionsMcpModelBuilder.Validate(input.SourceType, input.Groups, dataManager.Value, coreHasStringValue);
+            var problems = ConditionsMcpModelBuilder.Validate(input.SourceType, input.Groups, dataManager.Value, coreHasStringValue, parameterFactory.Value);
             var errorCount = problems.Count(p => p.Severity == McpConditionProblemSeverity.Error);
 
             return Task.FromResult(new ConditionValidateOutput
