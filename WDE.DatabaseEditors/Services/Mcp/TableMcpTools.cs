@@ -566,8 +566,55 @@ public class TableChangeTool : McpTool<TableChangeInput, TableChangeOutput>
         var key = ResolveKey(definition, input, input.Fields);
         var entity = modelGenerator.CreateEmptyEntity(definition, key, false);
         ApplyFields(definition, entity, input.Fields);
-        await Task.CompletedTask;
+
+        // The insert SQL replaces (DELETE + INSERT): an "insert" of an existing creature_template entry wiped the
+        // whole row (and its addon/movement rows), one row of a multi-record group deleted the group's other rows.
+        if (definition.RecordMode == RecordMode.MultiRecord)
+        {
+            // keep the group's rows: the new row is added to them
+            var existing = await tableDataProvider.Load(definition.Id, null, null, null, new[] { key });
+            var rows = existing?.Entities.ToList() ?? new List<DatabaseEntity>();
+            var newRowKey = PrimaryKeyValues(definition, entity);
+            if (rows.Any(r => PrimaryKeyValues(definition, r).SequenceEqual(newRowKey)))
+                throw new McpToolException($"A row with this primary key already exists in {definition.TableName}; use operation Update to change it.");
+            rows.Add(entity);
+            return queryGenerator.GenerateQuery(new[] { key }, null, new DatabaseTableData(definition, rows));
+        }
+
+        if (await RowExists(definition, entity))
+            throw new McpToolException($"{definition.TableName} already has a row with this key; use operation Update to change it (Insert would replace the whole row).");
         return queryGenerator.GenerateInsertQuery(new[] { key }, new DatabaseTableData(definition, new List<DatabaseEntity> { entity }));
+    }
+
+    private static List<string> PrimaryKeyValues(DatabaseTableDefinitionJson definition, DatabaseEntity entity) =>
+        definition.PrimaryKey.Select(column => entity.GetCell(column)?.ToString() ?? "").ToList();
+
+    private async Task<bool> RowExists(DatabaseTableDefinitionJson definition, DatabaseEntity entity)
+    {
+        var conditions = new List<string>();
+        foreach (var column in definition.PrimaryKey)
+        {
+            if (column.ForeignTable != null)
+                continue;
+            var cell = entity.GetCell(column);
+            object? value = cell switch
+            {
+                DatabaseField<long> l => l.Current.Value,
+                DatabaseField<string> s => s.Current.Value,
+                DatabaseField<float> f => f.Current.Value,
+                _ => null
+            };
+            if (value == null)
+                return false; // incomplete key (e.g. auto increment) - nothing to compare against
+            conditions.Add(value is string text
+                ? $"`{column.ColumnName}` = '{text.Replace("\\", "\\\\").Replace("'", "\\'")}'"
+                : $"`{column.ColumnName}` = {Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture)}");
+        }
+        if (conditions.Count == 0)
+            return false;
+        var result = await queryExecutor.ExecuteSelectSql(definition,
+            $"SELECT 1 FROM `{definition.TableName}` WHERE {string.Join(" AND ", conditions)} LIMIT 1");
+        return result.Rows > 0;
     }
 
     private async Task<IQuery> GenerateUpdate(DatabaseTableDefinitionJson definition, TableChangeInput input)
@@ -617,8 +664,12 @@ public class TableChangeTool : McpTool<TableChangeInput, TableChangeOutput>
         if (input.Key is { Count: > 0 })
             return new DatabaseKey(input.Key);
 
-        var primaryKey = definition.PrimaryKey;
-        if (primaryKey == null || primaryKey.Count == 0)
+        // the editor's entity key is the group key (one creature of creature_questender, not creature+quest); the
+        // other primary key columns are ordinary fields of the row. The full primary key gave "partial key" errors.
+        IReadOnlyList<ColumnFullName> primaryKey = definition.GroupByKeys is { Count: > 0 } groupKeys
+            ? groupKeys.ToList()
+            : definition.PrimaryKey?.ToList() ?? new List<ColumnFullName>();
+        if (primaryKey.Count == 0)
             throw new McpToolException("Table has no primary key definition; pass key explicitly");
 
         var keyValues = new List<long>();
@@ -647,12 +698,40 @@ public class TableChangeTool : McpTool<TableChangeInput, TableChangeOutput>
 
             try
             {
-                if (columnDefinition.IsTypeString)
-                    entity.SetTypedCellOrThrow(fullName, value.ValueKind == JsonValueKind.Null ? null : value.ValueKind == JsonValueKind.String ? value.GetString() : value.GetRawText());
-                else if (columnDefinition.IsTypeFloat)
-                    entity.SetTypedCellOrThrow(fullName, value.ValueKind == JsonValueKind.String ? float.Parse(value.GetString()!) : value.GetSingle());
+                // the cell's own type decides (a text column with a parameter type like IconNameParameter was parsed
+                // as a number); null is allowed for nullable columns; a date string fills a unix-timestamp column
+                var cell = entity.GetCell(fullName);
+                if (value.ValueKind == JsonValueKind.Null)
+                {
+                    if (!columnDefinition.CanBeNull)
+                        throw new McpToolException($"Column '{columnName}' cannot be NULL");
+                    switch (cell)
+                    {
+                        case DatabaseField<string> s: s.Current.SetNull(); break;
+                        case DatabaseField<long> l: l.Current.SetNull(); break;
+                        case DatabaseField<float> f: f.Current.SetNull(); break;
+                        default: throw new McpToolException($"Column '{columnName}' cannot be set to NULL here");
+                    }
+                }
+                else if (cell is DatabaseField<string>)
+                    entity.SetTypedCellOrThrow(fullName, value.ValueKind == JsonValueKind.String ? value.GetString() : value.GetRawText());
+                else if (cell is DatabaseField<float>)
+                    entity.SetTypedCellOrThrow(fullName, value.ValueKind == JsonValueKind.String
+                        ? float.Parse(value.GetString()!, System.Globalization.CultureInfo.InvariantCulture)
+                        : value.GetSingle());
+                else if (value.ValueKind == JsonValueKind.String)
+                {
+                    var text = value.GetString()!;
+                    if (long.TryParse(text, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var number))
+                        entity.SetTypedCellOrThrow(fullName, number);
+                    else if (DateTime.TryParse(text, System.Globalization.CultureInfo.InvariantCulture,
+                                 System.Globalization.DateTimeStyles.AssumeLocal, out var date))
+                        entity.SetTypedCellOrThrow(fullName, new DateTimeOffset(date).ToUnixTimeSeconds());
+                    else
+                        throw new McpToolException($"Column '{columnName}' expects a number, got \"{text}\"");
+                }
                 else
-                    entity.SetTypedCellOrThrow(fullName, value.ValueKind == JsonValueKind.String ? long.Parse(value.GetString()!) : value.GetInt64());
+                    entity.SetTypedCellOrThrow(fullName, value.GetInt64());
             }
             catch (Exception e) when (e is not McpToolException)
             {

@@ -108,7 +108,10 @@ public class SqlSelectTool : SqlToolBase<SqlSelectInput, SqlSelectOutput>
                 var value = result.IsNull(rowIndex, col) ? null : result.Value(rowIndex, col);
                 row.Add(value is null or bool or string || value is sbyte or byte or short or ushort or int or uint or long or ulong or float or double or decimal
                     ? value
-                    : value.ToString());
+                    // ISO, not the machine's locale ("06/20/2007 21:00:00" could not be written back to a DATETIME column)
+                    : value is DateTime dateTime ? dateTime.ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture)
+                    : value is DateTimeOffset dateTimeOffset ? dateTimeOffset.ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture)
+                    : Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture));
             }
             rows.Add(row);
         }
