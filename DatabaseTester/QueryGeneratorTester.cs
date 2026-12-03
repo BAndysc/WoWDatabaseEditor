@@ -13,6 +13,7 @@ public class QueryGeneratorTester
     private readonly IQueryGenerator<ISpawnGroupTemplate> spawnGroupTemplate;
     private readonly IQueryGenerator<ISpawnGroupSpawn> spawnGroupSpawn;
     private readonly IQueryGenerator<QuestChainDiff> questChain;
+    private readonly IQueryGenerator<QuestRequestItemsDiff> questRequestItems;
     private readonly IQueryGenerator<CreatureDiff> creatureDiff;
     private readonly IQueryGenerator<GameObjectDiff> gameobjectDiff;
     private readonly IQueryGenerator<ICreatureText> creatureText;
@@ -36,6 +37,7 @@ public class QueryGeneratorTester
         IQueryGenerator<ISpawnGroupTemplate> spawnGroupTemplate,
         IQueryGenerator<ISpawnGroupSpawn> spawnGroupSpawn,
         IQueryGenerator<QuestChainDiff> questChain,
+        IQueryGenerator<QuestRequestItemsDiff> questRequestItems,
         IQueryGenerator<CreatureDiff> creatureDiff,
         IQueryGenerator<GameObjectDiff> gameobjectDiff,
         IQueryGenerator<ICreatureText> creatureText,
@@ -59,6 +61,7 @@ public class QueryGeneratorTester
         this.spawnGroupTemplate = spawnGroupTemplate;
         this.spawnGroupSpawn = spawnGroupSpawn;
         this.questChain = questChain;
+        this.questRequestItems = questRequestItems;
         this.creatureDiff = creatureDiff;
         this.gameobjectDiff = gameobjectDiff;
         this.creatureText = creatureText;
@@ -174,6 +177,21 @@ public class QueryGeneratorTester
             ExclusiveGroup = -2,
             NextQuestId = 3,
             PrevQuestId = -1
+        });
+        yield return () => questRequestItems.Update(new QuestRequestItemsDiff()
+        {
+            Id = int.MaxValue - 1,
+            IsNew = true,
+            CompletionText = "abc",
+            EmoteOnComplete = 1,
+            EmoteOnIncomplete = 2,
+            Title = "test"
+        });
+        yield return () => questRequestItems.Update(new QuestRequestItemsDiff()
+        {
+            Id = int.MaxValue - 1,
+            CompletionText = "def",
+            EmoteOnIncomplete = 3
         });
         yield return () => creatureText.Insert(new AbstractCreatureText()
         {
