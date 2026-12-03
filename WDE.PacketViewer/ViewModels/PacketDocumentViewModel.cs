@@ -1289,6 +1289,25 @@ namespace WDE.PacketViewer.ViewModels
         private FastObservableCollection<PacketViewModel> AllPackets { get; } = new ();
         private FastObservableCollection<PacketViewModel>? AllPacketsSplit { get; set; }
         // read-only accessor for MCP tools (WDE.PacketViewer.Mcp): total loaded packet count (split packets if splitting is enabled)
+        /// <summary>The error a filter would show in the "Filtering error" box, or null when it is valid. For callers
+        /// that must not open a modal dialog (MCP): parses the filter and evaluates it on the first packet.</summary>
+        public string? ValidateFilter(string filter)
+        {
+            if (string.IsNullOrWhiteSpace(filter))
+                return null;
+            try
+            {
+                var evaluator = new DatabaseExpressionEvaluator(filter, new UniversalGuid(), packetStore);
+                if (AllPackets.Count > 0)
+                    evaluator.Evaluate(AllPackets[0]);
+                return null;
+            }
+            catch (Exception e)
+            {
+                return e.Message;
+            }
+        }
+
         public int TotalPacketCount => (splitUpdate ? AllPacketsSplit : null)?.Count ?? AllPackets.Count;
         // read-only accessor for MCP tools (WDE.PacketViewer.Mcp): full parsed text of the given packet
         public Task<string> GetPacketTextAsync(PacketViewModel packet) => packetStore.GetTextAsync(packet);

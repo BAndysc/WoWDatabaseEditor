@@ -22,6 +22,15 @@ namespace WDE.PacketViewer.Filtering.Antlr
         public float? Float => kind == Kind.Float ? scalars.Float : null;
         public bool? Boolean => kind == Kind.Boolean ? scalars.Boolean : null;
         public string? Text => kind == Kind.String ? text : null;
+        // for error messages: "a text", "a number"... (GetType() printed "FilterOutput" for both sides)
+        public string KindName => kind switch
+        {
+            Kind.String => "a text",
+            Kind.Number => "a number",
+            Kind.Float => "a number",
+            Kind.Boolean => "true/false",
+            _ => "nothing"
+        };
 
         public static FilterOutput FromString(string s)
         {
@@ -191,7 +200,7 @@ namespace WDE.PacketViewer.Filtering.Antlr
                 return b1 == b2;
             if (a.Text is string s1 && b.Text is string s2)
                 return s1 == s2;
-            throw new Exception($"You cannot compare {a.GetType()} and {b.GetType()}");
+            throw new Exception($"You cannot compare {a.KindName} ({context.A.Text}) with {b.KindName} ({context.B.Text})");
         }
 
         public override FilterOutput VisitELessThan(ExpressionTree.ELessThan context)
@@ -313,7 +322,7 @@ namespace WDE.PacketViewer.Filtering.Antlr
                 return b1 != b2;
             if (a.Text is string s1 && b.Text is string s2)
                 return s1 != s2;
-            throw new Exception("You cannot compare not matching types");
+            throw new Exception($"You cannot compare {a.KindName} ({context.A.Text}) with {b.KindName} ({context.B.Text})");
         }
 
         public override FilterOutput VisitEFuncAppl(ExpressionTree.EFuncAppl context)

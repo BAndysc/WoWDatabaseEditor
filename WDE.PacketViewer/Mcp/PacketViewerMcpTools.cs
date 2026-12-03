@@ -41,6 +41,9 @@ namespace WDE.PacketViewer.Mcp
         public static async Task<int> SetFilterAndApply(PacketDocumentViewModel document, string filter, CancellationToken token)
         {
             await WaitUntilIdle(document, token);
+            // an invalid filter would open the modal "Filtering error" box and block the editor (and this call)
+            if (document.ValidateFilter(filter) is { } error)
+                throw new InvalidOperationException("Invalid filter: " + error);
             document.FilterText.FromString(filter);
             await document.ApplyFilterCommand.ExecuteAsync();
             await WaitUntilIdle(document, token);

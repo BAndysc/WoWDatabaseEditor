@@ -125,11 +125,12 @@ namespace WDE.PacketViewer.Filtering
             else
             {
                 var playerGuid = new UniversalGuid(); // playerLogin?.PlayerGuid ?? new UniversalGuid()
-                var evaluator = new DatabaseExpressionEvaluator(filter, playerGuid, store);
                 if (filterData == null || AcceptFilterData(store, packet, filterData))
                 {
                     try
                     {
+                        // inside the try: an invalid filter throws already while parsing
+                        var evaluator = new DatabaseExpressionEvaluator(filter, playerGuid, store);
                         return evaluator.Evaluate(packet).Boolean is true;
                     }
                     catch (Exception)
