@@ -59,11 +59,50 @@ public class SessionRestoreService
         lastSessionFile = vfs.ResolvePath(LastSessionFile);
         if (lastSessionFile.Exists && this.settings.RestoreOpenTabsMode != RestoreOpenTabsMode.NeverRestore)
         {
-            if (this.settings.RestoreOpenTabsMode == RestoreOpenTabsMode.RestoreWhenCrashed)
-                ShowMessage().ListenErrors();
-            taskRunner.ScheduleTask("Restore last session", async () => Restore());
+            // read now: snapshots taken from here on (documents opening at startup) overwrite the file
+            var snapshots = ReadLastSession();
+            if (snapshots is { Count: > 0 })
+            {
+                if (this.settings.RestoreOpenTabsMode == RestoreOpenTabsMode.RestoreWhenCrashed)
+                    ShowMessage().ListenErrors();
+                taskRunner.ScheduleTask("Restore last session", async () => Restore(snapshots));
+            }
         }
+        // a snapshot only every minute lost everything opened shortly before a crash: also take one soon after
+        // a document is opened or closed
+        documentManager.OpenedDocuments.CollectionChanged += (_, _) => SnapshotSoon().ListenErrors();
         Run().ListenErrors();
+    }
+
+    private bool snapshotPending;
+    private async Task SnapshotSoon()
+    {
+        if (snapshotPending)
+            return;
+        snapshotPending = true;
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(3));
+            Snapshot(silent: true);
+        }
+        finally
+        {
+            snapshotPending = false;
+        }
+    }
+
+    private List<SavedSnapshot>? ReadLastSession()
+    {
+        try
+        {
+            return JsonConvert.DeserializeObject<List<SavedSnapshot>>(File.ReadAllText(lastSessionFile.FullName));
+        }
+        catch (Exception e)
+        {
+            LOG.LogError(e);
+            lastSessionFile.Delete();
+            return null;
+        }
     }
 
     private async Task ShowMessage()
@@ -77,23 +116,21 @@ public class SessionRestoreService
             .Build());
     }
 
+    private bool shutDown;
+
     public void GracefulShutdown()
     {
         if (settings.RestoreOpenTabsMode is RestoreOpenTabsMode.RestoreWhenCrashed or RestoreOpenTabsMode.NeverRestore)
             lastSessionFile.Delete();
         else
             Snapshot();
+        shutDown = true; // documents closing on exit must not write the file again
     }
 
-    private void Restore()
+    private void Restore(List<SavedSnapshot> snapshots)
     {
         try
         {
-            var content = File.ReadAllText(lastSessionFile.FullName);
-            var snapshots = JsonConvert.DeserializeObject<List<SavedSnapshot>>(content);
-            if (snapshots == null)
-                return;
-            
             foreach (var snapshot in snapshots)
             {
                 if (deserializerRegistry.TryDeserialize(snapshot.Item, out var solutionItem) && solutionItem != null)
@@ -128,8 +165,10 @@ public class SessionRestoreService
         }
     }
 
-    private void Snapshot()
+    private void Snapshot(bool silent = false)
     {
+        if (shutDown)
+            return;
         if (settings.RestoreOpenTabsMode == RestoreOpenTabsMode.NeverRestore)
             return;
             
@@ -160,7 +199,8 @@ public class SessionRestoreService
         }
 
         File.WriteAllText(lastSessionFile.FullName, JsonConvert.SerializeObject(items));
-        statusBar.PublishNotification(new PlainNotification(NotificationType.Info, "Session saved"));
+        if (!silent)
+            statusBar.PublishNotification(new PlainNotification(NotificationType.Info, "Session saved"));
     }
 
     public struct SavedSnapshot
