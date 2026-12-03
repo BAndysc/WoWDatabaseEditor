@@ -114,7 +114,7 @@
                               HorizontalAlignment="Center"
                               VerticalAlignment="Center">
                         </Path>
-                        <TextBlock Text="{CompiledBinding Name}" VerticalAlignment="Center" />
+                        <TextBlock Text="{CompiledBinding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{CompiledBinding Name}" VerticalAlignment="Center" />
                     </DockPanel>
                 </DataTemplate>
             </ListBox.ItemTemplate>
