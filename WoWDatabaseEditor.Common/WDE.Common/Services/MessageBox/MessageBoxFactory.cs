@@ -143,6 +143,13 @@ namespace WDE.Common.Services.MessageBox
                 {
                     Buttons = buttons!.ToList();
                     Buttons.Sort((a, b) => GetButtonOrder(a?.Name).CompareTo(GetButtonOrder(b?.Name)));
+                    // a lone button (.WithButton("Ok", x)) is the answer to Enter and to Escape as well: without
+                    // this neither key closed the box
+                    if (Buttons.Count == 1)
+                    {
+                        DefaultButton ??= Buttons[0];
+                        CancelButton ??= Buttons[0];
+                    }
                 }
             }
 
