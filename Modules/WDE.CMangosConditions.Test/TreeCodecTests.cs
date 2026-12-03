@@ -157,6 +157,25 @@ namespace WDE.CMangosConditions.Test
         }
 
         [Test]
+        public void KeptRoot_KeepsItsChildren()
+        {
+            // the root is the condition of other rows too (contextual edit): changing a child gets a new root, and
+            // the old root keeps referencing BOTH old children - none of them may be deleted
+            var lines = SharedChildTree();
+            var roots = MangosConditionTreeCodec.BuildTree(lines, factory);
+            roots[0].Children.Single(c => c.OriginalEntry == 2035).Value1.Value = 121;
+
+            var result = MangosConditionTreeCodec.Serialize(roots, 3000, new HashSet<uint> { 2040 }, Originals(lines));
+
+            CollectionAssert.IsSubsetOf(new uint[] { 2040, 2035 }, result.KeepEntries);
+            Assert.AreNotEqual(2040u, result.RootEntries[0]);
+            // 2039 is unchanged and used by the new root too: written again with the other lines, so not "kept"
+            // (kept rows are left out of the DELETE - an INSERT of one would hit the duplicate key)
+            Assert.IsTrue(result.Lines.Any(l => l.ConditionEntry == 2039));
+            Assert.IsFalse(result.KeepEntries.Overlaps(result.Lines.Select(l => l.ConditionEntry)));
+        }
+
+        [Test]
         public void NoSharingInformation_EditsInPlace_AsBefore()
         {
             var lines = SharedChildTree();

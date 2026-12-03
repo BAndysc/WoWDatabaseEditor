@@ -129,11 +129,32 @@ namespace WDE.CMangosConditions.Models
             var byContent = new Dictionary<(int, uint, uint, uint, uint, uint), uint>();
             var usedEntries = new HashSet<uint>();
             uint next = firstFreeEntry;
+            // everything under a shared row is reachable from outside the tree too: editing a child of a shared root
+            // in place changed what the root means for its other users
+            if (sharedEntries is { Count: > 0 } && originalRows != null)
+            {
+                var closed = new HashSet<uint>();
+                var stack = new Stack<uint>(sharedEntries);
+                while (stack.Count > 0)
+                {
+                    var entry = stack.Pop();
+                    if (!closed.Add(entry))
+                        continue;
+                    if (originalRows.TryGetValue(entry, out var row))
+                        foreach (var child in ChildRefs(row))
+                            stack.Push(child);
+                }
+                sharedEntries = closed;
+            }
             var context = new SerializeContext(sharedEntries, originalRows, result.KeepEntries, existingByContent);
 
             foreach (var root in roots)
                 result.RootEntries.Add(SerializeNode(root, result.Lines, byContent, usedEntries, ref next, context));
 
+            // a kept subtree row that this tree still uses unchanged is written again with the other lines: it is
+            // deleted and re-inserted like them (left out of the DELETE, its INSERT failed on the duplicate key)
+            foreach (var line in result.Lines)
+                result.KeepEntries.Remove(line.ConditionEntry);
             return result;
         }
 
@@ -177,7 +198,7 @@ namespace WDE.CMangosConditions.Models
                                      !context.OriginalRows.TryGetValue(node.OriginalEntry, out var original) ||
                                      (original.ConditionType, original.Value1, original.Value2, original.Value3, original.Value4, original.Flags) != key);
             if (sharedAndChanged)
-                context.KeepEntries.Add(node.OriginalEntry);
+                KeepWithDescendants(node.OriginalEntry, context);
 
             // the table has a unique key on the content: a row that already exists outside the tree is reused, not
             // inserted again (that failed with "Duplicate entry ... for key 'conditions.unique_conditions'")
@@ -200,6 +221,18 @@ namespace WDE.CMangosConditions.Models
             byContent[key] = entry;
             lines.Add(line);
             return entry;
+        }
+
+        // a kept row still references its original children: they stay too (the kept root 521 lost its child 164
+        // "holiday 324 active" when this tree changed the holiday)
+        private static void KeepWithDescendants(uint entry, SerializeContext context)
+        {
+            if (!context.KeepEntries.Add(entry))
+                return;
+            if (context.OriginalRows == null || !context.OriginalRows.TryGetValue(entry, out var original))
+                return;
+            foreach (var child in ChildRefs(original))
+                KeepWithDescendants(child, context);
         }
 
         /// <summary>Structural validation errors that must block saving.</summary>

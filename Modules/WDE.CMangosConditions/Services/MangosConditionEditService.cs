@@ -55,8 +55,11 @@ namespace WDE.CMangosConditions.Services
         {
             var closure = FilterClosure(rootEntry, knownConditions);
 
+            // this edits the condition of one row (a gossip option, a dbscript step...) and the root entry may be the
+            // condition of other rows too - condition 521 is the condition of 5 gossip options. Changing it in place
+            // changed all of them: a changed root gets a new entry for this row, the old one stays for the others.
             var result = await Edit(closure, requireSingleRoot: true, customTitle, sourceTarget,
-                firstFreeEntryProvider: _ => Task.FromResult(firstFreeEntry));
+                firstFreeEntryProvider: _ => Task.FromResult(firstFreeEntry), contextualRoot: rootEntry);
             if (result == null)
                 return null;
 
@@ -164,14 +167,17 @@ namespace WDE.CMangosConditions.Services
 
         private async Task<MangosConditionSerializeResult?> Edit(IReadOnlyList<IMangosConditionLine> conditions,
             bool requireSingleRoot, string? customTitle, MangosConditionSourceTarget? sourceTarget,
-            Func<uint, Task<uint>>? firstFreeEntryProvider = null)
+            Func<uint, Task<uint>>? firstFreeEntryProvider = null, uint contextualRoot = 0)
         {
             using var vm = containerProvider.Resolve<MangosConditionsEditorViewModel>(
                 (typeof(IReadOnlyList<IMangosConditionLine>), conditions),
                 (typeof(bool), requireSingleRoot));
             vm.Title = customTitle ?? vm.Title;
             vm.SetSourceTarget(sourceTarget);
-            vm.DatabaseState = await MangosConditionSharing.LoadState(executor, conditions.Select(c => c.ConditionEntry).ToList());
+            var state = await MangosConditionSharing.LoadState(executor, conditions.Select(c => c.ConditionEntry).ToList());
+            if (contextualRoot != 0 && !state.SharedEntries.Contains(contextualRoot))
+                state = new MangosConditionDatabaseState(state.SharedEntries.Append(contextualRoot).ToHashSet(), state.ExistingByContent);
+            vm.DatabaseState = state;
 
             if (!await windowManager.ShowDialog(vm))
                 return null;
