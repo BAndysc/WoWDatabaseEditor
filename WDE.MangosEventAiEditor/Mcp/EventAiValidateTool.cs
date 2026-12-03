@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -44,13 +45,17 @@ namespace WDE.MangosEventAiEditor.Mcp
         private readonly Lazy<IEventAiImporter> importer;
         private readonly Lazy<IEventAiInspectorService> inspectorService;
         private readonly Lazy<IDocumentManager> documentManager;
+        private readonly Lazy<WDE.Common.Parameters.IParameterFactory> parameterFactory;
+        private readonly Lazy<WDE.Common.Database.IDatabaseProvider> worldDatabase;
 
         public EventAiValidateTool(Lazy<IEventAiFactory> factory,
             Lazy<IEventAiDataManager> dataManager,
             Lazy<IEventAiDatabaseProvider> databaseProvider,
             Lazy<IEventAiImporter> importer,
             Lazy<IEventAiInspectorService> inspectorService,
-            Lazy<IDocumentManager> documentManager)
+            Lazy<IDocumentManager> documentManager,
+            Lazy<WDE.Common.Parameters.IParameterFactory> parameterFactory,
+            Lazy<WDE.Common.Database.IDatabaseProvider> worldDatabase)
         {
             this.factory = factory;
             this.dataManager = dataManager;
@@ -58,6 +63,8 @@ namespace WDE.MangosEventAiEditor.Mcp
             this.importer = importer;
             this.inspectorService = inspectorService;
             this.documentManager = documentManager;
+            this.parameterFactory = parameterFactory;
+            this.worldDatabase = worldDatabase;
         }
 
         public override string Name => "eventai_validate";
@@ -89,6 +96,8 @@ namespace WDE.MangosEventAiEditor.Mcp
                 EventCount = script.Events.Count,
                 FromOpenDocument = fromOpenDocument,
                 Problems = EventAiMcpModelBuilder.ToProblems(inspections)
+                    .Concat(await EventAiMcpModelBuilder.MissingTexts(script, parameterFactory.Value, worldDatabase.Value))
+                    .ToList()
             };
         }
     }

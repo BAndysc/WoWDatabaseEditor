@@ -257,6 +257,37 @@ namespace WDE.MangosEventAiEditor.Mcp
             }
         }
 
+        // The inspections are synchronous and never looked the texts up: ACTION_T_TEXT of a text id that doesn't
+        // exist passed validation and said nothing in game.
+        internal static async Task<List<EventAiProblemJson>> MissingTexts(EventAiScript script,
+            WDE.Common.Parameters.IParameterFactory parameterFactory, WDE.Common.Database.IDatabaseProvider database)
+        {
+            var problems = new List<EventAiProblemJson>();
+            if (!parameterFactory.IsRegisteredLong("BroadcastTextParameter"))
+                return problems;
+            var textParameter = parameterFactory.Factory("BroadcastTextParameter");
+            foreach (var ev in script.Events)
+            {
+                foreach (var action in ev.Actions)
+                {
+                    for (int i = 0; i < action.ParametersCount; ++i)
+                    {
+                        var holder = action.GetParameter(i);
+                        if (!ReferenceEquals(holder.Parameter, textParameter) || holder.Value == 0 || !holder.IsUsed)
+                            continue;
+                        if (holder.Value < 0 || holder.Value > uint.MaxValue || await database.GetBroadcastTextByIdAsync((uint)holder.Value) == null)
+                            problems.Add(new EventAiProblemJson
+                            {
+                                Severity = "Warning",
+                                Message = $"`{holder.Name}`: text {holder.Value} does not exist, nothing will be said.",
+                                Line = action.LineId
+                            });
+                    }
+                }
+            }
+            return problems;
+        }
+
         internal static List<EventAiProblemJson> ToProblems(IReadOnlyList<IInspectionResult> inspections)
         {
             var result = new List<EventAiProblemJson>();
