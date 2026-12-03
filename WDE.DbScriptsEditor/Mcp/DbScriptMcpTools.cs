@@ -588,6 +588,37 @@ public abstract class DbScriptModelToolBase<TInput, TOutput> : McpTool<TInput, T
         }
         return problems;
     }
+
+    // The inspections are synchronous and never looked texts up: a Talk of a text id that doesn't exist passed
+    // validation and said nothing in game.
+    protected static async Task<List<DbScriptProblem>> MissingTexts(EditableDbScript script, WDE.Common.Database.IDatabaseProvider database)
+    {
+        var problems = new List<DbScriptProblem>();
+        var steps = script.Steps;
+        for (int i = 0; i < steps.Count; ++i)
+        {
+            if (steps[i].Command is not { } command)
+                continue;
+            var (parameters, _, _) = command.Resolve(steps[i].ToLine()); // the variant's parameters
+            foreach (var parameter in parameters)
+            {
+                if (parameter.Type != "DbScriptTextParameter")
+                    continue;
+                var value = steps[i].GetLongColumn(parameter.Destination).Value;
+                if (value == 0)
+                    continue;
+                if (value < 0 || value > uint.MaxValue || await database.GetBroadcastTextByIdAsync((uint)value) == null)
+                    problems.Add(new DbScriptProblem
+                    {
+                        StepIndex = i,
+                        Step = steps[i].Readable,
+                        Severity = "Warning",
+                        Message = $"{parameter.Name}: text {value} does not exist, nothing will be said."
+                    });
+            }
+        }
+        return problems;
+    }
 }
 
 [AutoRegister]
@@ -637,11 +668,17 @@ public sealed class DbScriptValidateInput
 [SingleInstance]
 public class DbScriptValidateTool : DbScriptModelToolBase<DbScriptValidateInput, List<DbScriptProblem>>
 {
+    private readonly Lazy<WDE.Common.Database.IDatabaseProvider> worldDatabase;
+
     public DbScriptValidateTool(Lazy<IDbScriptDatabaseProvider> database,
         Lazy<IDbScriptDataManager> dataManager,
         Lazy<IParameterFactory> parameterFactory,
-        Lazy<IDocumentManager> documentManager)
-        : base(database, dataManager, parameterFactory, documentManager) { }
+        Lazy<IDocumentManager> documentManager,
+        Lazy<WDE.Common.Database.IDatabaseProvider> worldDatabase)
+        : base(database, dataManager, parameterFactory, documentManager)
+    {
+        this.worldDatabase = worldDatabase;
+    }
 
     public override string Name => "dbscript_validate";
     public override string Description => "Runs the dbscripts editor's inspections over a script (the open document / database state, or over provided rows) and returns per-step diagnostics.";
@@ -656,7 +693,9 @@ public class DbScriptValidateTool : DbScriptModelToolBase<DbScriptValidateInput,
         }
         else
             (script, _) = await LoadScript(input.Type, input.Id);
-        return InspectScript(script);
+        var problems = InspectScript(script);
+        problems.AddRange(await MissingTexts(script, worldDatabase.Value));
+        return problems;
     }
 }
 
@@ -697,12 +736,16 @@ public class DbScriptUpdateTool : DbScriptModelToolBase<DbScriptUpdateInput, DbS
         Lazy<IParameterFactory> parameterFactory,
         Lazy<IDocumentManager> documentManager,
         Lazy<IDbScriptExporter> exporter,
-        Lazy<IMySqlExecutor> sqlExecutor)
+        Lazy<IMySqlExecutor> sqlExecutor,
+        Lazy<WDE.Common.Database.IDatabaseProvider> worldDatabase)
         : base(database, dataManager, parameterFactory, documentManager)
     {
         this.exporter = exporter;
         this.sqlExecutor = sqlExecutor;
+        this.worldDatabase = worldDatabase;
     }
+
+    private readonly Lazy<WDE.Common.Database.IDatabaseProvider> worldDatabase;
 
     public override string Name => "dbscript_update";
     public override string Description => "Replaces a cmangos dbscript with the given rows (editor representation: steps with named params + source/target, waits, comments, if-blocks). If the script's document is OPEN in the editor, the change is applied to the document (visible + undoable; user saves via document_save). Otherwise generates the same SQL the editor's Save produces; pass execute=true to apply it to the database.";
@@ -727,13 +770,14 @@ public class DbScriptUpdateTool : DbScriptModelToolBase<DbScriptUpdateInput, DbS
                 AppliedToOpenDocument = true,
                 Sql = exporter.Value.GenerateSql(open.script).QueryString,
                 Executed = false,
-                Problems = InspectScript(open.script)
+                Problems = InspectScript(open.script).Concat(await MissingTexts(open.script, worldDatabase.Value)).ToList()
             };
         }
 
         var script = new EditableDbScript(input.Type, input.Id, DataManager.Value, ParameterFactory.Value);
         BuildRows(script, input.Rows);
         var problems = InspectScript(script);
+        problems.AddRange(await MissingTexts(script, worldDatabase.Value));
         var query = exporter.Value.GenerateSql(script);
         if (input.Execute)
             await sqlExecutor.Value.ExecuteSql(query);
