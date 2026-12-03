@@ -37,7 +37,7 @@ using WDE.SqlQueryGenerator;
 
 namespace WDE.DatabaseEditors.ViewModels
 {
-    public abstract class ViewModelBase : ObservableBase, ISolutionItemDocument, ISplitSolutionItemQueryGenerator, ITableContext, IAnalyticsNameProvider
+    public abstract class ViewModelBase : ObservableBase, ISolutionItemDocument, ISaveQueryDocument, ISplitSolutionItemQueryGenerator, ITableContext, IAnalyticsNameProvider
     {
         public string? AnalyticsName => tableDefinition is null ? null : "table/" + tableDefinition.Id;
 

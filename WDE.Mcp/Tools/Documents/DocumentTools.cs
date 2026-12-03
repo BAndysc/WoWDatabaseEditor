@@ -136,7 +136,11 @@ public class DocumentGenerateSqlTool : DocumentToolBase<string>
         var document = GetDocument(input);
         if (document is not ISolutionItemDocument solutionItemDocument)
             throw new McpToolException($"Document '{document.Title}' cannot generate SQL");
-        var query = await solutionItemDocument.GenerateQuery();
+        // the SQL of Save itself: the template table editor's preview leaves out fields set back to their stored value,
+        // which Save still writes (the document was "modified" while this said "nothing to save")
+        var query = document is ISaveQueryDocument saveQueryDocument
+            ? await saveQueryDocument.GenerateSaveQuery()
+            : await solutionItemDocument.GenerateQuery();
         // an empty answer looked like a failure ("completed with no output"), e.g. for a packet viewer or an
         // unmodified document
         return string.IsNullOrWhiteSpace(query.QueryString)

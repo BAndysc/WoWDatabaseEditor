@@ -833,7 +833,8 @@ namespace WDE.DatabaseEditors.ViewModels.SingleRow
                 ReKey(entity).ListenErrors();
             else
             {
-                if (!cell.IsModified && entity.Entity.ExistInDatabase)
+                // undo/redo back to the stored value is not an edit: it left the document "modified" with nothing changed
+                if (!cell.IsModified && entity.Entity.ExistInDatabase && !History.IsUndoing)
                 {
                     Debug.Assert(!entity.Entity.Phantom);
                     forceUpdateCells.Add((entity.Entity.Key, columnName));

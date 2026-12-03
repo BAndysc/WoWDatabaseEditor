@@ -19,6 +19,13 @@ namespace WDE.Common.Managers
         bool IsModified { get; }
     }
 
+    /// <summary>A document whose Save runs more than its GenerateQuery preview shows (the template table editor
+    /// also re-writes fields set back to their stored value).</summary>
+    public interface ISaveQueryDocument
+    {
+        Task<IQuery> GenerateSaveQuery();
+    }
+
     public interface IBeforeSaveConfirmDocument
     {
         Task<bool> ShallSavePreventClosing();

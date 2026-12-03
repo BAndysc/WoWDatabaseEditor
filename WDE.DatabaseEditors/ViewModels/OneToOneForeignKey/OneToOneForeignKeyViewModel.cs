@@ -333,7 +333,8 @@ public partial class OneToOneForeignKeyViewModel : ObservableBase, IDialog, ISol
     
     private void OnRowChangedCell(DatabaseEntityViewModel entity, SingleRecordDatabaseCellViewModel cell, ColumnFullName columnName)
     {
-        if (!cell.IsModified && entity.Entity.ExistInDatabase)
+        // undo/redo back to the stored value is not an edit: it left the document "modified" with nothing changed
+        if (!cell.IsModified && entity.Entity.ExistInDatabase && !History.IsUndoing)
         {
             Debug.Assert(!entity.Entity.Phantom);
             forceUpdateCells.Add(columnName);
