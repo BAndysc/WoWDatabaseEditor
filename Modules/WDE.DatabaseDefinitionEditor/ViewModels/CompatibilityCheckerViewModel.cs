@@ -45,7 +45,7 @@ namespace WDE.DatabaseDefinitionEditor.ViewModels
         {
             StringBuilder raport = new();
 
-            raport.AppendLine($" === {value.Id} compatibility raport ===");
+            raport.AppendLine($" === {value.Id} compatibility report ===");
             
             var columnsByTables = value.Groups.SelectMany(g => g.Fields)
                 .Where(g => g.IsActualDatabaseColumn)
@@ -64,7 +64,7 @@ namespace WDE.DatabaseDefinitionEditor.ViewModels
                     continue;
                 }
                 
-                raport.AppendLine($" [  OK   ] Table {table.Key} exist");
+                raport.AppendLine($" [  OK   ] Table {table.Key} exists");
 
                 var tableColumns = await sqlExecutor.GetTableColumns(value.DataDatabaseType, table.Key);
                 var columnsByName = tableColumns

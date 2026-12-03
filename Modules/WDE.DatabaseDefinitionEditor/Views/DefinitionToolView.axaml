@@ -60,7 +60,7 @@
                 </DockPanel>
                 <GridSplitter Grid.Column="1" Classes="vertical" />
                 <DockPanel Grid.Column="2">
-                    <TextBlock DockPanel.Dock="Top" FontWeight="Bold" Padding="4" TextWrapping="WrapWithOverflow">Raport:</TextBlock>
+                    <TextBlock DockPanel.Dock="Top" FontWeight="Bold" Padding="4" TextWrapping="WrapWithOverflow">Report:</TextBlock>
                     <avaloniaEdit:TextEditor Document="{CompiledBinding Raport, Converter={StaticResource DocumentConverter}}" 
                                              ShowLineNumbers="True"
                                              FontFamily="Consolas,Menlo,Courier,Courier New">
