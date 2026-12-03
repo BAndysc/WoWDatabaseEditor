@@ -534,7 +534,27 @@ public class TableChangeTool : McpTool<TableChangeInput, TableChangeOutput>
     private TableChangeOutput? TryApplyToOpenDocument(DatabaseTableDefinitionJson definition, ViewModelBase vm, TableChangeInput input)
     {
         var key = new DatabaseKey(input.Key!);
-        var matched = vm.Entities.Where(e => e.Key == key).ToList();
+        List<DatabaseEntity> matched;
+        if (definition.RecordMode == RecordMode.MultiRecord)
+        {
+            // the entity key is the group key: matching on it alone changed every row of the group
+            var primaryKey = definition.PrimaryKey.Where(c => c.ForeignTable == null).ToList();
+            var groupKey = definition.GroupByKeys.ToList();
+            if (input.Key!.Count == primaryKey.Count && primaryKey.Count > groupKey.Count)
+            {
+                var wanted = string.Join("\u001f", input.Key.Select(k => k.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+                matched = vm.Entities.Where(e => string.Join("\u001f", PrimaryKeyValues(definition, e)) == wanted).ToList();
+            }
+            else
+            {
+                matched = vm.Entities.Where(e => e.Key == key).ToList();
+                if (matched.Count > 1)
+                    throw new McpToolException($"The key selects all {matched.Count} rows of this {definition.TableName} group in the open editor; pass the full primary key " +
+                                               $"({string.Join(", ", primaryKey.Select(c => c.ColumnName))}) to pick one row.");
+            }
+        }
+        else
+            matched = vm.Entities.Where(e => e.Key == key).ToList();
         if (matched.Count == 0)
             return null;
 
@@ -548,7 +568,16 @@ public class TableChangeTool : McpTool<TableChangeInput, TableChangeOutput>
                 ApplyFields(definition, entity, input.Fields!);
         }
 
-        var sql = queryGenerator.GenerateQuery(new[] { key }, null, new DatabaseTableData(definition, matched));
+        IQuery sql;
+        if (definition.RecordMode == RecordMode.MultiRecord)
+        {
+            // the group is written as a whole: the SQL must contain all its rows, not only the changed one
+            var groupKeys = matched.Select(e => e.Key).Distinct().ToArray();
+            var groupRows = vm.Entities.Where(e => groupKeys.Contains(e.Key)).ToList();
+            sql = queryGenerator.GenerateQuery(groupKeys, null, new DatabaseTableData(definition, groupRows));
+        }
+        else
+            sql = queryGenerator.GenerateQuery(new[] { key }, null, new DatabaseTableData(definition, matched));
         return new TableChangeOutput
         {
             Sql = sql.QueryString,
