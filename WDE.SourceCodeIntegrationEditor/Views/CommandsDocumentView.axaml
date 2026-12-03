@@ -35,6 +35,9 @@
             
             <ScrollViewer controls:WizardPanel.StepTitle="Choose commands to generate sql for">
                 <StackPanel>
+                    <TextBlock IsVisible="{CompiledBinding AuthDatabaseNotConnected}" TextWrapping="Wrap" Margin="10,0,10,10"
+                               Foreground="Red"
+                               Text="The auth database is not connected, so the wizard can't see which RBAC permissions already exist: every command is listed here and the auth SQL would add all of them. Connect the auth database in the settings first." />
                     <controls:GroupingHeader GroupName="Commands with no RBAC defined in database" />
                     <ItemsControl Padding="10,0" ItemsSource="{CompiledBinding CommandsNoRbac}" />
                     <controls:GroupingHeader GroupName="Commands with RBAC, but not defined in commands table" />
@@ -67,7 +70,7 @@
                         <DataTemplate>
                             <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto" Margin="0,0,0,10">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="150" MinWidth="150" />
+                                    <ColumnDefinition Width="Auto" MinWidth="150" />
                                     <ColumnDefinition />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Grid.Column="1" FontSize="16" Text="{CompiledBinding NameWithDot}" FontWeight="Bold" />
@@ -76,7 +79,7 @@
                                 <TextBlock VerticalAlignment="Center" Grid.Column="1" Grid.Row="1" Text="{CompiledBinding PermissionText}" />
 
                                 <TextBlock Classes="Label" Grid.Row="2">Permission group:</TextBlock>
-                                <ComboBox Margin="0,2" 
+                                <ComboBox Margin="0,2" MinWidth="300"
                                           IsEnabled="{CompiledBinding IsRbacDefined, Converter={StaticResource InverseBoolConverter}}"
                                           Grid.Row="2" Grid.Column="1" 
                                           ItemsSource="{Binding #Root.DataContext.PossibleParentPermissions}" 

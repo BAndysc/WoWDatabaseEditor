@@ -35,6 +35,7 @@ namespace WDE.SourceCodeIntegrationEditor.ViewModels
         public ImageUri? Icon => new ImageUri("Icons/document_rbac.png");
         
         public ObservableCollection<CommandViewModel> CommandsNoRbac { get; } = new();
+        public bool AuthDatabaseNotConnected => !authDatabaseProvider.IsConnected;
         public ObservableCollection<CommandViewModel> Commands { get; } = new();
         public ObservableCollection<CommandViewModel> ChosenCommands { get; } = new();
 

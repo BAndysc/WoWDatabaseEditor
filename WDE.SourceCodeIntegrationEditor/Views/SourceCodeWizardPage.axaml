@@ -12,7 +12,7 @@
              x:Class="WDE.SourceCodeIntegrationEditor.Views.SourceCodeWizardPage">
     <StackPanel>
         <TextBlock FontWeight="Light" FontSize="20" Margin="0,0,0,10">WoW Core sources</TextBlock>
-        <TextBlock Margin="0,0,0,10">Select wow core source directory (containing src/, sql/ subfolders) to generate missing commands for</TextBlock>
+        <TextBlock Margin="0,0,0,10" TextWrapping="Wrap">Select the core source directory (the one containing the src/ and sql/ subfolders). The wizard compares the sources with the database and finds the missing entries.</TextBlock>
         <TextBox Margin="0,0,0,10" Watermark="Core sources path" UseFloatingWatermark="True" IsReadOnly="True" Text="{Binding CoreSourceFolder}"></TextBox>
         <Button HorizontalAlignment="Left" Command="{Binding PickCoreSourceFolder}">Pick</Button>
     </StackPanel>

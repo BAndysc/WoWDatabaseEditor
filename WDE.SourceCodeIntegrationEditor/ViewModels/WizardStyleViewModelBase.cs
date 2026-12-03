@@ -57,7 +57,7 @@ namespace WDE.SourceCodeIntegrationEditor.ViewModels
                             .SetTitle("Invalid folder")
                             .SetMainInstruction("Invalid wow source folder")
                             .SetContent(
-                                "It looks like it is not an valid wow server source folder.\n\nThe folder should contain src/ and sql/ subfolders")
+                                $"{selectedPath} doesn't look like a server source folder.\n\nThe folder should contain the src/ and sql/ subfolders.")
                             .WithOkButton(true)
                             .Build());
                     }

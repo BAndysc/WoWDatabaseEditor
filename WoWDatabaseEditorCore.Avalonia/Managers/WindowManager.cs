@@ -384,20 +384,29 @@ namespace WoWDatabaseEditorCore.Avalonia.Managers
 
         public async Task<string?> ShowFolderPickerDialog(string defaultDirectory)
         {
-            if (!Directory.Exists(defaultDirectory))
-                defaultDirectory = lastFolder ?? "";
-            if (!Directory.Exists(lastFolder))
-                lastFolder = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+            // the start folder: the given one, else the last picked one, else Documents. An empty default (nothing set
+            // yet, e.g. the commands wizard's core path) used to reach TryGetFolderFromPathAsync("") and the picker
+            // never opened
+            var startDirectory = Directory.Exists(defaultDirectory) ? defaultDirectory
+                : Directory.Exists(lastFolder) ? lastFolder!
+                : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+            var window = GetFocusedWindow();
+            IStorageFolder? startLocation = null;
+            try
             {
-                var window = GetFocusedWindow();
-                var folder = await window.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions()
-                {
-                    SuggestedStartLocation = await window.StorageProvider.TryGetFolderFromPathAsync(defaultDirectory)
-                });
-                if (folder.Count == 0)
-                    return null;
-                lastFolder = folder[0].Path.LocalPath;
+                startLocation = await window.StorageProvider.TryGetFolderFromPathAsync(startDirectory);
             }
+            catch (Exception e)
+            {
+                LOG.LogWarning(e, "Couldn't resolve the folder picker start location {Directory}", startDirectory);
+            }
+            var folder = await window.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions()
+            {
+                SuggestedStartLocation = startLocation
+            });
+            if (folder.Count == 0)
+                return null;
+            lastFolder = folder[0].Path.LocalPath;
             return lastFolder;
         }
 
