@@ -45,6 +45,14 @@ public sealed class TestInput
     public TestKind Kind { get; init; } = TestKind.Alpha;
 
     public string? Comment { get; init; }
+
+    public List<TestItem>? Items { get; init; }
+}
+
+public sealed class TestItem
+{
+    public int? Index { get; init; }
+    public required long Value { get; init; }
 }
 
 public sealed class TestOutput
@@ -184,6 +192,19 @@ public class McpToolRegistryTests
         var result = await registry.CallTool("test_tool", args, CancellationToken.None);
         Assert.That(result.IsError, Is.True);
         Assert.That(Text(result), Does.Contain("argument 'entry' must be an integer"));
+    }
+
+    [Test]
+    public async Task CallTool_NumberWhereAnObjectIsExpected_NamesTheObjectFields()
+    {
+        var args = new Dictionary<string, JsonElement>
+        {
+            ["entry"] = JsonDocument.Parse("1").RootElement,
+            ["items"] = JsonDocument.Parse("[5]").RootElement
+        };
+        var result = await registry.CallTool("test_tool", args, CancellationToken.None);
+        Assert.That(result.IsError, Is.True);
+        Assert.That(Text(result), Does.Contain("argument 'items[0]' must be an object {index, value}"));
     }
 
     [Test]

@@ -169,6 +169,8 @@ public class McpToolRegistry : IMcpToolRegistry
                 _ when typeName.Contains("Nullable`1[[System.UInt") => "a non-negative integer",
                 _ when typeName.Contains("Nullable`1[[System.Int") => "an integer",
                 _ when typeName.Contains("Nullable`1[[System.Boolean") => "true or false",
+                _ when typeName.StartsWith("System.Collections.") || typeName.EndsWith("[]") => "an array",
+                _ when !typeName.StartsWith("System.") => DescribeObject(typeName),
                 _ => null
             };
             var argument = path.StartsWith("$.") ? path[2..] : path;
@@ -177,6 +179,19 @@ public class McpToolRegistry : IMcpToolRegistry
             return $"argument '{argument}' has a wrong value or type";
         }
         return message;
+    }
+
+    // "has a wrong value or type" for a number where the schema wants {index, name, value}: name the fields
+    private static string DescribeObject(string typeName)
+    {
+        var type = AppDomain.CurrentDomain.GetAssemblies()
+            .Select(a => a.GetType(typeName, false))
+            .FirstOrDefault(t => t != null);
+        var fields = type?.GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance)
+            .Where(p => p.CanWrite)
+            .Select(p => JsonNamingPolicy.CamelCase.ConvertName(p.Name))
+            .ToList();
+        return fields is { Count: > 0 } ? $"an object {{{string.Join(", ", fields)}}} (see the tool's input schema)" : "an object (see the tool's input schema)";
     }
 
     private static CallToolResult Error(string message)
