@@ -26,6 +26,75 @@ using WDE.SqlQueryGenerator;
 
 namespace WDE.DatabaseEditors.Services.Mcp;
 
+/// <summary>Raw WHERE fragments of the table tools. The editor's loader shows a modal "Query error" box for a
+/// failing query - through MCP that blocked the editor until someone clicked it away - so a fragment is tested
+/// here first and its error returned to the caller. A second statement after ';' is refused.</summary>
+internal static class TableWhere
+{
+    public static async Task Validate(IDatabaseQueryExecutor executor, DatabaseTableDefinitionJson definition, string? where)
+    {
+        if (string.IsNullOrWhiteSpace(where))
+            return;
+        if (HasStatementSeparator(where))
+            throw new McpToolException("'where' must be a single condition (a ';' outside quotes starts another statement).");
+        try
+        {
+            await executor.ExecuteSelectSql(definition, $"SELECT 1 FROM `{definition.TableName}` WHERE {where} LIMIT 0");
+        }
+        catch (Exception e)
+        {
+            throw new McpToolException($"Invalid 'where' for {definition.TableName}: {e.Message}");
+        }
+    }
+
+    /// <summary>The keys of the rows a WHERE selects, for Template/MultiRecord tables (their loader takes keys,
+    /// not a WHERE).</summary>
+    public static async Task<DatabaseKey[]> ResolveKeys(IDatabaseQueryExecutor executor, DatabaseTableDefinitionJson definition,
+        string? where, long? offset, int limit)
+    {
+        await Validate(executor, definition, where);
+        var keyColumn = definition.GroupByKeys[0].ColumnName;
+        var keyQuery = $"SELECT DISTINCT `{keyColumn}` FROM `{definition.TableName}`" +
+                       (string.IsNullOrWhiteSpace(where) ? "" : $" WHERE {where}") +
+                       $" ORDER BY `{keyColumn}` LIMIT {Math.Max(0, offset ?? 0)}, {Math.Clamp(limit, 1, 300)}";
+        IDatabaseSelectResult keyResult;
+        try
+        {
+            keyResult = await executor.ExecuteSelectSql(definition, keyQuery);
+        }
+        catch (Exception e)
+        {
+            throw new McpToolException($"Could not find the rows of {definition.TableName}: {e.Message}");
+        }
+
+        var found = new List<DatabaseKey>();
+        for (int i = 0; i < keyResult.Rows; ++i)
+        {
+            if (keyResult.Value(i, 0) is { } keyValue)
+                found.Add(new DatabaseKey(Convert.ToInt64(keyValue)));
+        }
+        return found.ToArray();
+    }
+
+    private static bool HasStatementSeparator(string sql)
+    {
+        char? quote = null;
+        for (int i = 0; i < sql.Length; ++i)
+        {
+            char c = sql[i];
+            if (quote != null)
+            {
+                if (c == '\\' && quote != '`') { i++; continue; }
+                if (c == quote) quote = null;
+                continue;
+            }
+            if (c is '\'' or '"' or '`') { quote = c; continue; }
+            if (c == ';') return true;
+        }
+        return false;
+    }
+}
+
 internal static class TableResolver
 {
     public static DatabaseTableDefinitionJson Resolve(ITableDefinitionProvider definitionProvider, string table)
@@ -259,33 +328,15 @@ public class TableSelectTool : McpTool<TableSelectInput, TableSelectOutput>
         // keys the request is about first.
         if (definition.RecordMode != RecordMode.SingleRow && keys == null)
         {
-            var keyColumn = definition.GroupByKeys[0].ColumnName;
-            var keyQuery = $"SELECT DISTINCT `{keyColumn}` FROM `{definition.TableName}`" +
-                           (string.IsNullOrWhiteSpace(where) ? "" : $" WHERE {where}") +
-                           $" ORDER BY `{keyColumn}` LIMIT {Math.Max(0, offset ?? 0)}, {Math.Clamp(input.Limit, 1, 300)}";
-            IDatabaseSelectResult keyResult;
-            try
-            {
-                keyResult = await queryExecutor.ExecuteSelectSql(definition, keyQuery);
-            }
-            catch (Exception e)
-            {
-                throw new McpToolException($"Could not find the rows of {definition.TableName}: {e.Message}");
-            }
-
-            var found = new List<DatabaseKey>();
-            for (int i = 0; i < keyResult.Rows; ++i)
-            {
-                if (keyResult.Value(i, 0) is { } keyValue)
-                    found.Add(new DatabaseKey(Convert.ToInt64(keyValue)));
-            }
-
-            if (found.Count == 0)
+            var found = await TableWhere.ResolveKeys(queryExecutor, definition, where, offset, input.Limit);
+            if (found.Length == 0)
                 return new TableSelectOutput { RowCount = 0, Rows = new(), ReadableValues = new() };
-            keys = found.ToArray();
+            keys = found;
             where = null;
             offset = null;
         }
+        else
+            await TableWhere.Validate(queryExecutor, definition, where);
 
         var data = await tableDataProvider.Load(definition.Id, where, offset, Math.Max(1, input.Limit), keys);
         if (data == null)
@@ -510,14 +561,25 @@ public class TableChangeTool : McpTool<TableChangeInput, TableChangeOutput>
             throw new McpToolException("Update requires fields");
 
         DatabaseKey[]? keys = null;
-        if (input.Where == null)
+        var where = input.Where;
+        if (where == null)
         {
             if (input.Key is not { Count: > 0 })
                 throw new McpToolException("Update requires key or where");
             keys = new[] { new DatabaseKey(input.Key) };
         }
+        else if (definition.RecordMode != RecordMode.SingleRow)
+        {
+            // the loader takes keys for these tables - a WHERE crashed with a null reference
+            keys = await TableWhere.ResolveKeys(queryExecutor, definition, where, null, 300);
+            if (keys.Length == 0)
+                throw new McpToolException("No rows matched the given where");
+            where = null;
+        }
+        else
+            await TableWhere.Validate(queryExecutor, definition, where);
 
-        var data = await tableDataProvider.Load(definition.Id, input.Where, null, null, keys);
+        var data = await tableDataProvider.Load(definition.Id, where, null, null, keys);
         if (data == null || data.Entities.Count == 0)
             throw new McpToolException("No rows matched the given key/where");
 
