@@ -176,7 +176,7 @@ public abstract class EventScriptBaseProvider : ISolutionItemProvider
 
     public ImageUri GetImage() => new ImageUri("Icons/document_event_script_big.png");
 
-    public string GetDescription() => "Legacy scripting system. Use only to check if a script exists and what does it have.";
+    public string GetDescription() => "Legacy scripting system. Use only to check whether a script exists and what it does.";
 
     public string GetGroupName() => "Event scripts";
 
