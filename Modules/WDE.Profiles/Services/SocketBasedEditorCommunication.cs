@@ -166,7 +166,10 @@ public class SocketBasedEditorCommunication : IInterEditorCommunication
 
             var pong = await SendMessageAndReceive(profile, Messages.Ping);
 
-            if (pong == null)
+            // only a real answer: the ping sockets use ephemeral ports, the same range the registered instances got,
+            // so a ping to a dead instance's port could reach one of our own pings and read "Ping" back - dead
+            // instances were listed as running ("Switch to cmpBeta" eleven times)
+            if (pong != Messages.Pong)
             {
                 if (failedToPing.TryGetValue(port, out var failedCount) && failedCount > 5)
                 {
@@ -229,8 +232,10 @@ public class SocketBasedEditorCommunication : IInterEditorCommunication
             
             if (await Task.WhenAny(receiveTask, Task.Delay(200)) == receiveTask)
             {
-                await receiveTask;
-                return Encoding.UTF8.GetString(receiveTask.Result.Buffer);
+                var result = await receiveTask;
+                if (result.RemoteEndPoint.Port != instance.Port)
+                    return null; // not the instance we asked
+                return Encoding.UTF8.GetString(result.Buffer);
             }
             else
             {
