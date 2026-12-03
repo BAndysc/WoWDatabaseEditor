@@ -46,6 +46,7 @@ public class CompletionComboParameterBox : BaseParameterBox
                 pressedArgs.Handled = true;
             }
         };
+        combo.IsCurrentItem = (item, current) => item is ParameterOption option && current is long value && option.Value == value;
         combo.GetObservable(CompletionComboBox.IsDropDownOpenProperty)
             .SubscribeAction(@is =>
             {

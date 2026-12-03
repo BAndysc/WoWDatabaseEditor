@@ -40,6 +40,10 @@ namespace AvaloniaStyles.Controls
         }
         
         public Func<object?, object?>? SelectedItemExtractor { get; set; }
+
+        /// <summary>Whether a list item is the current SelectedItem, when they are different types (the parameter box
+        /// lists options but holds a number); by default the (extracted) item must equal SelectedItem.</summary>
+        public Func<object, object, bool>? IsCurrentItem { get; set; }
         private ISelectionAdapter? adapter;
         public event EventHandler<EnterPressedArgs>? OnEnterPressed;
         private Func<IEnumerable, string, CancellationToken, Task<IEnumerable>> asyncPopulator;
@@ -573,6 +577,22 @@ namespace AvaloniaStyles.Controls
                         view.Clear();
                         if (resultList != null)
                             view.InsertRange(0, resultList.Cast<object>());
+                        // opening the list showed it from the top: the event picker of "game event 120" started at
+                        // event 1 - highlight the current value and scroll to it (Enter keeps it, typing searches)
+                        if (string.IsNullOrEmpty(searchText) && SelectedItem != null && ListBox != null)
+                        {
+                            foreach (var candidate in view)
+                            {
+                                var isCurrent = IsCurrentItem != null
+                                    ? IsCurrentItem(candidate, SelectedItem)
+                                    : Equals(SelectedItemExtractor != null ? SelectedItemExtractor(candidate) : candidate, SelectedItem);
+                                if (!isCurrent)
+                                    continue;
+                                ListBox.SelectedItem = candidate;
+                                ListBox.ScrollIntoView(candidate);
+                                break;
+                            }
+                        }
                     }
                 });
             }
