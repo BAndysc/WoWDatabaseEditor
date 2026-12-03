@@ -1127,13 +1127,13 @@ namespace WDE.DbScriptsEditor.Editor.ViewModels
 
             if (p.LongHolder is { } lh)
             {
-                var (value, ok) = await parameterPickerService.PickParameter(lh.Parameter, lh.Value);
+                var (value, ok) = await parameterPickerService.PickParameter(lh.Parameter, lh.Value, null, p.Name);
                 if (ok)
                     lh.Value = value;
             }
             else if (p.FloatHolder is { } fh)
             {
-                var (value, ok) = await parameterPickerService.PickParameter(fh.Parameter, fh.Value);
+                var (value, ok) = await parameterPickerService.PickParameter(fh.Parameter, fh.Value, null, p.Name);
                 if (ok)
                     fh.Value = value;
             }
