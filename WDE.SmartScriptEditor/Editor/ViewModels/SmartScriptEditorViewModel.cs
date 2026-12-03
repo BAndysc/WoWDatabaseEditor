@@ -1818,6 +1818,7 @@ namespace WDE.SmartScriptEditor.Editor.ViewModels
                 Events.RemoveAll();
                 scriptRestored = true;
                 PasteClipboardEvents(sessionToRestore);
+                MakeRestoredStateTheBase();
             }
             sessionToRestoreRaw = null;
             TeachingTips.Start();
@@ -2997,6 +2998,15 @@ namespace WDE.SmartScriptEditor.Editor.ViewModels
         }
 
         private bool scriptRestored;
+
+        // the database rows were never loaded for a restored script: undoing the restore's paste emptied the script
+        // and showed it unmodified, so a later save wrote an empty script. The restored state is the start of the
+        // history instead, and unsaved until saved.
+        private void MakeRestoredStateTheBase()
+        {
+            History.Clear();
+            History.MarkNoSave();
+        }
         private ClipboardEvents? sessionToRestore;
         private string? sessionToRestoreRaw; // until the script loads and the restored state is applied
         public void RestoreSnapshot(string snapshot)
@@ -3019,6 +3029,7 @@ namespace WDE.SmartScriptEditor.Editor.ViewModels
                     Events.RemoveAll();
                     scriptRestored = true;
                     PasteClipboardEvents(content);
+                    MakeRestoredStateTheBase();
                 }
             }
             catch (Exception e)
