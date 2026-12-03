@@ -926,6 +926,10 @@ public class TableOpenEditorTool : McpTool<TableOpenEditorInput, string>
     {
         var definition = TableResolver.Resolve(definitionProvider, input.Table);
         ISolutionItem? item;
+        // without a key, a template/multi-record table opens the record picker - a dialog the user must answer
+        if (input.Key is not { Count: > 0 } && definition.RecordMode != RecordMode.SingleRow)
+            throw new McpToolException($"{definition.TableName} opens one record at a time: pass its key " +
+                                       $"({string.Join(", ", definition.GroupByKeys.Select(k => k.ColumnName))}).");
         if (input.Key is { Count: > 0 })
             item = await tableOpenService.Create(definition, new DatabaseKey(input.Key));
         else
