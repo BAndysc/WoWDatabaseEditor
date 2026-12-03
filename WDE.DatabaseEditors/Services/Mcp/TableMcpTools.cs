@@ -282,6 +282,9 @@ public sealed class TableSelectInput
 
     [Description("Row offset for paging")]
     public long? Offset { get; init; }
+
+    [Description("Optional: only these columns (names as in table_describe, i.e. ['entry', 'name', 'faction']). A full creature_template row has ~80 columns - ask only for what you need to keep the answer small.")]
+    public List<string>? Columns { get; init; }
 }
 
 public sealed class TableSelectOutput
@@ -342,6 +345,16 @@ public class TableSelectTool : McpTool<TableSelectInput, TableSelectOutput>
         if (data == null)
             throw new McpToolException("Could not load table data (is the database connected?)");
 
+        HashSet<string>? wantedColumns = null;
+        if (input.Columns is { Count: > 0 })
+        {
+            var known = definition.TableColumns.Keys.Select(c => c.ToString()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var unknown = input.Columns.Where(c => !known.Contains(c)).ToList();
+            if (unknown.Count > 0)
+                throw new McpToolException($"Unknown column(s) of {definition.TableName}: {string.Join(", ", unknown)} (see table_describe)");
+            wantedColumns = input.Columns.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        }
+
         var rows = new List<Dictionary<string, object?>>();
         var readable = new List<Dictionary<string, string>>();
         foreach (var entity in data.Entities)
@@ -352,6 +365,8 @@ public class TableSelectTool : McpTool<TableSelectInput, TableSelectOutput>
             foreach (var field in entity.Fields)
             {
                 var columnName = field.FieldName.ToString();
+                if (wantedColumns != null && !wantedColumns.Contains(columnName))
+                    continue;
                 var value = field.Object;
                 row[columnName] = value is null or bool or string || value is sbyte or byte or short or ushort or int or uint or long or ulong or float or double or decimal
                     ? value
