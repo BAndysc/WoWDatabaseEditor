@@ -24,14 +24,17 @@ namespace WDE.MangosEventAiEditor.Exporter
         private readonly ISolutionItemNameRegistry nameRegistry;
         private readonly IDatabaseProvider databaseProvider;
         private readonly IMessageBoxService messageBoxService;
+        private readonly Lazy<IMySqlExecutor> mySqlExecutor;
 
         public MangosEventAiExporter(IEventAiFactory eventAiFactory,
             IEventAiDataManager eventAiDataManager,
             ICurrentCoreVersion currentCoreVersion,
             ISolutionItemNameRegistry nameRegistry,
             IDatabaseProvider databaseProvider,
-            IMessageBoxService messageBoxService)
+            IMessageBoxService messageBoxService,
+            Lazy<IMySqlExecutor> mySqlExecutor)
         {
+            this.mySqlExecutor = mySqlExecutor;
             this.eventAiFactory = eventAiFactory;
             this.eventAiDataManager = eventAiDataManager;
             this.currentCoreVersion = currentCoreVersion;
@@ -115,7 +118,7 @@ namespace WDE.MangosEventAiEditor.Exporter
 
         public async Task<IQuery> GenerateSql(IEventAiSolutionItem item, EventAiScript script)
         {
-            return await new ExporterHelper(script, databaseProvider, item, this, currentCoreVersion, nameRegistry).GetSql();
+            return await new ExporterHelper(script, databaseProvider, item, this, currentCoreVersion, nameRegistry, mySqlExecutor.Value).GetSql();
         }
     }
 }
