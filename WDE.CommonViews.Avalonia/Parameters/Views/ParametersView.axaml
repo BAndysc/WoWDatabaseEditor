@@ -18,7 +18,7 @@
             <ListBox BorderBrush="Transparent" ItemsSource="{CompiledBinding FilteredParameters}" SelectedItem="{CompiledBinding Selected}" />
         </DockPanel>
         <GridSplitter Classes="vertical" Grid.Column="1" Width="5" HorizontalAlignment="Stretch" />
-        <Grid Grid.Column="2" IsEnabled="{CompiledBinding HasSelected}">
+        <Grid Grid.Column="2" IsEnabled="{CompiledBinding HasSelected}" ColumnSpacing="8" Margin="6,0,0,0">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="5" />
@@ -41,8 +41,8 @@
             <controls:GridView Items="{CompiledBinding Selected.Values}"  Grid.ColumnSpan="2" Grid.Row="5">
                 <controls:GridView.Columns>
                     <controls:GridColumnDefinition Name="Key" PreferedWidth="70" Property="Key" />
-                    <controls:GridColumnDefinition Name="Name" PreferedWidth="120" Property="Value.Name" />
-                    <controls:GridColumnDefinition Name="Description" PreferedWidth="200" Property="Value.Description" />
+                    <controls:GridColumnDefinition Name="Name" PreferedWidth="300" Property="Value.Name" />
+                    <controls:GridColumnDefinition Name="Description" PreferedWidth="300" Property="Value.Description" />
                 </controls:GridView.Columns>
             </controls:GridView>
         </Grid>
