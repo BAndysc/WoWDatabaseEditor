@@ -18,7 +18,7 @@ public class QuestRequestItemsProvider : ITextPacketDumperProvider
         this.creator = creator;
     }
     public string Name => "Quest request items";
-    public string Description => "Generates a dump for quest_request_items (diff)";
+    public string Description => "Generates the quests' request items texts and emotes (diff with the database)";
     public string Extension => "sql";
     public bool CanProcessMultipleFiles => true;
     public ImageUri? Image { get; } = new ImageUri("Icons/document_quest_big.png");
