@@ -164,12 +164,22 @@ public sealed class GameViewScreenshotInput
     public bool IncludeGui { get; set; } = true;
 }
 
+public sealed class McpRect
+{
+    public int X { get; init; }
+    public int Y { get; init; }
+    public int Width { get; init; }
+    public int Height { get; init; }
+}
+
 public sealed class GameViewScreenshotOutput
 {
     [Description("Png with the 3D scene of the last rendered frame (without the in-view gui).")]
     public required string SceneFile { get; init; }
-    [Description("Transparent png with the in-view gui layer of the same frame, null when not requested. Draw it over the scene file to get the whole picture.")]
+    [Description("Transparent png with the in-view gui layer of the same frame, null when not requested. It covers the whole 3D window (docked panels included) and is larger than the scene: place the scene at sceneRectInGui (scaled to that size) under the gui layer to get the whole picture.")]
     public string? GuiFile { get; init; }
+    [Description("Where the scene image belongs inside the gui image, in gui pixels. Without it the two files (of different sizes) could not be lined up.")]
+    public McpRect? SceneRectInGui { get; init; }
 }
 
 [AutoRegister]
@@ -200,7 +210,12 @@ public class GameViewScreenshotTool : McpTool<GameViewScreenshotInput, GameViewS
         var (completed, _) = await McpAwait.WaitFor(request.Done.Task, 5000, token);
         if (!completed)
             throw new McpToolException("The 3D game view is not open - open it (load a map in the editor's 3D view) before taking a screenshot.");
-        return new GameViewScreenshotOutput { SceneFile = request.SceneFile, GuiFile = request.GuiFile };
+        return new GameViewScreenshotOutput
+        {
+            SceneFile = request.SceneFile,
+            GuiFile = request.GuiFile,
+            SceneRectInGui = request.SceneRectInGui is { } r ? new McpRect { X = r.X, Y = r.Y, Width = r.Width, Height = r.Height } : null
+        };
     }
 }
 

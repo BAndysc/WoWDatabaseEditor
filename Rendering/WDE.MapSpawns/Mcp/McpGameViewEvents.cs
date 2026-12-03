@@ -69,6 +69,8 @@ public sealed class GameViewScreenshotRequest
     public required string SceneFile { get; init; }
     /// <summary>The in-view gui layer (transparent where nothing is drawn), null = don't save.</summary>
     public string? GuiFile { get; init; }
+    /// <summary>Set on the game loop: where the scene is drawn inside the gui layer (x, y, width, height).</summary>
+    public (int X, int Y, int Width, int Height)? SceneRectInGui { get; set; }
     public TaskCompletionSource<bool> Done { get; } =
         new(TaskCreationOptions.RunContinuationsAsynchronously);
 }

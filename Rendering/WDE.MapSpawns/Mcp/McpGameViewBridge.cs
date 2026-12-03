@@ -83,6 +83,9 @@ public class McpGameViewBridge : IGameModule
                 renderManager.ScreenshotCurrentBuffer(screenshot.SceneFile);
                 if (screenshot.GuiFile != null)
                     renderManager.ScreenshotGui(screenshot.GuiFile);
+                var viewRect = gameContext.Engine.GameView.ViewRect;
+                screenshot.SceneRectInGui = ((int)MathF.Round(viewRect.X), (int)MathF.Round(viewRect.Y),
+                    (int)MathF.Round(viewRect.Width), (int)MathF.Round(viewRect.Height));
                 screenshot.Done.TrySetResult(true);
             }
             catch (Exception e)
