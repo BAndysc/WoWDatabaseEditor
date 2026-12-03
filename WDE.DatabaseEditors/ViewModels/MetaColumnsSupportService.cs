@@ -155,7 +155,17 @@ public class MetaColumnsSupportService : IMetaColumnsSupportService
                 var localMax = known.Count == 0 ? 0 : known.Max(l => l.ConditionEntry);
                 var firstFreeEntry = await mangosConditionService.GetFirstFreeConditionEntry(localMax);
 
-                var result = await mangosConditionService.EditConditionTree(currentRoot, known, firstFreeEntry,
+                // the unsaved condition edits of the document's other cells aren't in the database yet: give them to the
+                // service too, or two cells creating the same content INSERT it twice (duplicate key on save). Only
+                // this cell's rows (known) are deleted on save.
+                var otherPending = viewModel?.Entities
+                    .SelectMany(e => e.MangosConditions?.Where(c => !(ReferenceEquals(e, entity) && c.Key == conditionIdColumn))
+                                     .SelectMany(c => c.Value.KnownLines) ?? Enumerable.Empty<IMangosConditionLine>())
+                    .ToList() ?? new List<IMangosConditionLine>();
+                var everything = otherPending.Count == 0
+                    ? known
+                    : known.Concat(otherPending).GroupBy(l => l.ConditionEntry).Select(g => g.First()).ToList();
+                var result = await mangosConditionService.EditConditionTree(currentRoot, everything, firstFreeEntry,
                     customTitle: null, sourceTarget: sourceTarget);
                 if (result == null)
                     return;
@@ -170,6 +180,13 @@ public class MetaColumnsSupportService : IMetaColumnsSupportService
                 // a row the previous unsaved edit of this cell created and this one reuses is in nobody's INSERT any
                 // more once this change replaces that one: write it again, or the tree points at a missing row
                 var previousPending = pending?.Lines.Select(l => l.ConditionEntry).ToHashSet() ?? new HashSet<uint>();
+                // ...and so is a row another cell's unsaved edit writes: that edit can still change, this one must not
+                // end up pointing at nothing (each change deletes its rows before inserting, writing it twice is fine)
+                foreach (var otherEntity in viewModel?.Entities ?? Enumerable.Empty<DatabaseEntity>())
+                    foreach (var other in otherEntity.MangosConditions ?? new Dictionary<ColumnFullName, MangosConditionsChange>())
+                        if (!(ReferenceEquals(otherEntity, entity) && other.Key == conditionIdColumn))
+                            foreach (var line in other.Value.Lines)
+                                previousPending.Add(line.ConditionEntry);
                 var carried = result.ReusedLines.Where(l => previousPending.Contains(l.ConditionEntry)).ToList();
                 var toWrite = result.Lines.Concat(carried).ToList();
                 var reusedFromDatabase = result.ReusedLines.Where(l => !previousPending.Contains(l.ConditionEntry)).ToList();
