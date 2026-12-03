@@ -11,13 +11,13 @@
         <StackPanel Orientation="Vertical">
             <SettingsHeader Text="Client files" />
             <StackPanel Grid.IsSharedSizeScope="True">
-                <SettingItem Header="WoW Path" Help="Please select a folder with Wrath's wow.exe in it.">
+                <SettingItem Header="WoW Path" Help="The folder of a supported WoW client (the one with the game's .exe and its Data folder).">
                     <DockPanel LastChildFill="True">
                         <Button DockPanel.Dock="Right" Command="{CompiledBinding PickFolder}">...</Button>
                         <TextBox Text="{CompiledBinding WoWPath}" IsReadOnly="True" />
                     </DockPanel>
                 </SettingItem>
-                <SettingItem Header="Archive open mode" Help="Stormlib has better compatibility, but might be slower. Doesn't matter if you select > MoP client.">
+                <SettingItem Header="Archive open mode" Help="Stormlib has better compatibility, but might be slower. Doesn't matter for clients newer than Mists of Pandaria.">
                     <ComboBox ItemsSource="{CompiledBinding MpqOpenTypes}" SelectedItem="{CompiledBinding MpqOpenType}" />
                 </SettingItem>
             </StackPanel>
