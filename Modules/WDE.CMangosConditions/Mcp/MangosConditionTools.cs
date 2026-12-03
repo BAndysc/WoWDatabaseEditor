@@ -391,9 +391,9 @@ internal sealed class MangosConditionUpdateTool : McpTool<MangosConditionUpdateI
             localMax = Math.Max(localMax, node.OriginalEntry);
         uint firstFree = await conditionService.Value.GetFirstFreeConditionEntry(localMax);
 
-        var shared = await MangosConditionSharing.FindSharedEntries(executor.Value, closure.Select(c => c.ConditionEntry).ToList());
+        var state = await MangosConditionSharing.LoadState(executor.Value, closure.Select(c => c.ConditionEntry).ToList());
         var originals = closure.GroupBy(c => c.ConditionEntry).ToDictionary(g => g.Key, g => g.First());
-        var serialized = MangosConditionTreeCodec.Serialize(roots, firstFree, shared, originals);
+        var serialized = MangosConditionTreeCodec.Serialize(roots, firstFree, state.SharedEntries, originals, state.ExistingByContent);
         if (serialized.Lines.Count > 0)
         {
             uint maxAssigned = serialized.Lines.Max(l => l.ConditionEntry);

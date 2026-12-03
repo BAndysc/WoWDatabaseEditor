@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using Prism.Mvvm;
@@ -227,7 +228,57 @@ namespace WDE.CMangosConditions.ViewModels
         // the stored comment is the text without the "#entry" suffix the tree shows - that id went stale in the
         // database as soon as entries were renumbered ("game event ... is active  #2035" on a new entry)
         public string EffectiveComment =>
-            string.IsNullOrWhiteSpace(Comment.Value) ? GetReadable(withTags: false, withEntry: false).RemoveTags() : Comment.Value;
+            string.IsNullOrWhiteSpace(Comment.Value) || CommentIsStale
+                ? GeneratedComment()
+                : Comment.Value;
+
+        // the database's own convention for logical rows: "(A AND B)", "(A OR B)", "NOT (A)" from the children's
+        // comments - the tree's heading ("AND — all of the following:") said nothing about the condition
+        private string GeneratedComment()
+        {
+            if (!IsLogical || Children.Count == 0)
+                return GetReadable(withTags: false, withEntry: false).RemoveTags();
+            var children = Children.Select(c => c.EffectiveComment).ToList();
+            return conditionType switch
+            {
+                -3 => $"NOT ({children[0]})",
+                -2 => $"({string.Join(" OR ", children)})",
+                _ => $"({string.Join(" AND ", children)})"
+            };
+        }
+
+        // What the node was loaded with: the comment of a row describes its content, after a change of the content
+        // (event 120 -> 121) an untouched comment ("Event ID 120 Active") is wrong - it is regenerated on save.
+        private (int type, long v1, long v2, long v3, long v4, uint flags)? loadedContent;
+        private uint[]? loadedChildren;
+        private string? loadedComment;
+
+        public void MarkLoaded()
+        {
+            loadedContent = OwnContent();
+            loadedChildren = Children.Select(c => c.OriginalEntry).ToArray();
+            loadedComment = Comment.Value;
+        }
+
+        private (int, long, long, long, long, uint) OwnContent() =>
+            (conditionType, IsLogical ? 0 : Value1.Value, IsLogical ? 0 : Value2.Value, IsLogical ? 0 : Value3.Value,
+                IsLogical ? 0 : Value4.Value, Flags);
+
+        private bool ContentChangedSinceLoad()
+        {
+            if (loadedContent == null || loadedContent != OwnContent())
+                return true;
+            if (!IsLogical)
+                return false;
+            if (loadedChildren == null || loadedChildren.Length != Children.Count)
+                return true;
+            for (int i = 0; i < Children.Count; ++i)
+                if (Children[i].OriginalEntry != loadedChildren[i] || Children[i].ContentChangedSinceLoad())
+                    return true;
+            return false;
+        }
+
+        private bool CommentIsStale => loadedContent != null && Comment.Value == loadedComment && ContentChangedSinceLoad();
 
         public IEnumerable<ParameterValueHolder<long>> Values()
         {

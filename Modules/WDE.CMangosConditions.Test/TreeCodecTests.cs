@@ -96,6 +96,67 @@ namespace WDE.CMangosConditions.Test
         }
 
         [Test]
+        public void ChangedRow_WhoseContentExistsElsewhere_ReusesThatEntry()
+        {
+            // event 121 already has a row (2036); `conditions` has a unique key on the content, inserting a second
+            // one failed with "Duplicate entry '12-121-0-0-0-0'"
+            var lines = SharedChildTree();
+            var roots = MangosConditionTreeCodec.BuildTree(lines, factory);
+            roots[0].Children.Single(c => c.OriginalEntry == 2035).Value1.Value = 121;
+            var existing = new Dictionary<(int, uint, uint, uint, uint, uint), uint> { [(12, 121, 0, 0, 0, 0)] = 2036 };
+
+            var result = MangosConditionTreeCodec.Serialize(roots, 3000, new HashSet<uint> { 2035 }, Originals(lines), existing);
+
+            Assert.IsFalse(result.Lines.Any(l => l.ConditionType == 12), "no new event row");
+            CollectionAssert.AreEquivalent(new uint[] { 2035 }, result.KeepEntries);
+            var root = result.Lines.Single(l => l.ConditionType == -1);
+            Assert.AreEqual(2040u, root.ConditionEntry, "2036 is below the root, the root keeps its entry");
+            CollectionAssert.AreEquivalent(new uint[] { 2039, 2036 }, new[] { root.Value1, root.Value2 });
+        }
+
+        [Test]
+        public void WholeTree_EqualToAnExistingCondition_ReusesIt()
+        {
+            var lines = SharedChildTree();
+            var roots = MangosConditionTreeCodec.BuildTree(lines, factory);
+            roots[0].Children.Single(c => c.OriginalEntry == 2035).Value1.Value = 121;
+            var existing = new Dictionary<(int, uint, uint, uint, uint, uint), uint>
+            {
+                [(12, 121, 0, 0, 0, 0)] = 2036,
+                [(-1, 2039, 2036, 0, 0, 0)] = 2500,
+            };
+
+            var result = MangosConditionTreeCodec.Serialize(roots, 3000, new HashSet<uint>(), Originals(lines), existing);
+
+            Assert.AreEqual(2500u, result.RootEntries[0]);
+            Assert.IsFalse(result.Lines.Any(l => l.ConditionType == -1 || l.ConditionType == 12));
+        }
+
+        [Test]
+        public void Comment_OfAChangedNode_IsRegenerated_UnlessTheUserEditedIt()
+        {
+            var lines = SharedChildTree();
+            lines[0].Comments = "Event ID 120 Active";
+            lines[1].Comments = "WorldStateID: 2066 Event: 0";
+            lines[2].Comments = "(WorldStateID: 2066 Event: 0 AND Event ID 120 Active)";
+            var roots = MangosConditionTreeCodec.BuildTree(lines, factory);
+            var ev = roots[0].Children.Single(c => c.OriginalEntry == 2035);
+            var ws = roots[0].Children.Single(c => c.OriginalEntry == 2039);
+
+            var unchanged = MangosConditionTreeCodec.Serialize(roots, 3000);
+            CollectionAssert.AreEquivalent(lines.Select(l => l.Comments), unchanged.Lines.Select(l => l.Comments), "unchanged rows keep their comments");
+
+            ev.Value1.Value = 121;
+            ws.Comment.Value = "my note";
+            var result = MangosConditionTreeCodec.Serialize(roots, 3000);
+            Assert.AreNotEqual("Event ID 120 Active", result.Lines.Single(l => l.ConditionType == 12).Comments);
+            Assert.AreEqual("my note", result.Lines.Single(l => l.ConditionType == 40).Comments);
+            // the AND describes its children, one of them changed
+            Assert.AreEqual("(my note AND " + result.Lines.Single(l => l.ConditionType == 12).Comments + ")",
+                result.Lines.Single(l => l.ConditionType == -1).Comments);
+        }
+
+        [Test]
         public void NoSharingInformation_EditsInPlace_AsBefore()
         {
             var lines = SharedChildTree();

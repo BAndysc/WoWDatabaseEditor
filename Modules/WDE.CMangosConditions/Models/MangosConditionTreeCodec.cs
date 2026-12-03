@@ -70,6 +70,9 @@ namespace WDE.CMangosConditions.Models
                 roots.Add(BuildNode(line, byEntry, factory, new HashSet<uint>()));
             }
 
+            foreach (var root in roots)
+                foreach (var node in root.Descendants())
+                    node.MarkLoaded();
             return roots;
         }
 
@@ -115,15 +118,18 @@ namespace WDE.CMangosConditions.Models
         /// same; a change gets a new entry, so the other conditions keep their meaning - in place, editing condition
         /// 2040's child 2035 silently changed the 31 other conditions built on 2035.</param>
         /// <param name="originalRows">The rows as loaded, to tell whether a shared node changed.</param>
+        /// <param name="existingByContent">Content (type, value1..4, flags) of the rows outside the tree: the table has a
+        /// unique key on it, so a node with existing content reuses that entry instead of inserting a duplicate.</param>
         public static MangosConditionSerializeResult Serialize(IReadOnlyList<MangosConditionViewModel> roots,
             uint firstFreeEntry, IReadOnlySet<uint>? sharedEntries = null,
-            IReadOnlyDictionary<uint, IMangosConditionLine>? originalRows = null)
+            IReadOnlyDictionary<uint, IMangosConditionLine>? originalRows = null,
+            IReadOnlyDictionary<(int, uint, uint, uint, uint, uint), uint>? existingByContent = null)
         {
             var result = new MangosConditionSerializeResult();
             var byContent = new Dictionary<(int, uint, uint, uint, uint, uint), uint>();
             var usedEntries = new HashSet<uint>();
             uint next = firstFreeEntry;
-            var context = new SerializeContext(sharedEntries, originalRows, result.KeepEntries);
+            var context = new SerializeContext(sharedEntries, originalRows, result.KeepEntries, existingByContent);
 
             foreach (var root in roots)
                 result.RootEntries.Add(SerializeNode(root, result.Lines, byContent, usedEntries, ref next, context));
@@ -132,7 +138,8 @@ namespace WDE.CMangosConditions.Models
         }
 
         private sealed record SerializeContext(IReadOnlySet<uint>? SharedEntries,
-            IReadOnlyDictionary<uint, IMangosConditionLine>? OriginalRows, HashSet<uint> KeepEntries);
+            IReadOnlyDictionary<uint, IMangosConditionLine>? OriginalRows, HashSet<uint> KeepEntries,
+            IReadOnlyDictionary<(int, uint, uint, uint, uint, uint), uint>? ExistingByContent);
 
         private static uint SerializeNode(MangosConditionViewModel node, List<AbstractMangosConditionLine> lines,
             Dictionary<(int, uint, uint, uint, uint, uint), uint> byContent, HashSet<uint> usedEntries, ref uint next,
@@ -171,6 +178,14 @@ namespace WDE.CMangosConditions.Models
                                      (original.ConditionType, original.Value1, original.Value2, original.Value3, original.Value4, original.Flags) != key);
             if (sharedAndChanged)
                 context.KeepEntries.Add(node.OriginalEntry);
+
+            // the table has a unique key on the content: a row that already exists outside the tree is reused, not
+            // inserted again (that failed with "Duplicate entry ... for key 'conditions.unique_conditions'")
+            if (context.ExistingByContent != null && context.ExistingByContent.TryGetValue(key, out var existingOutside))
+            {
+                byContent[key] = existingOutside;
+                return existingOutside;
+            }
 
             uint entry;
             if (!sharedAndChanged && node.OriginalEntry != 0 && node.OriginalEntry > maxChildEntry && usedEntries.Add(node.OriginalEntry))

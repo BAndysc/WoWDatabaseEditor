@@ -317,10 +317,13 @@ namespace WDE.CMangosConditions.ViewModels
 
         /// <summary>Loaded entries that conditions outside this tree use too (set by whoever opened the editor):
         /// changing one gives it a new entry instead of rewriting it for everyone.</summary>
-        public IReadOnlySet<uint>? SharedEntries { get; set; }
+        /// <summary>Rows of the database around this tree (shared rows, content of the other rows), loaded when the
+        /// tree is opened; null = save without these protections (new rows, unit tests).</summary>
+        public MangosConditionDatabaseState? DatabaseState { get; set; }
 
         public MangosConditionSerializeResult GenerateResult(uint firstFreeEntry) =>
-            MangosConditionTreeCodec.Serialize(Roots, firstFreeEntry, SharedEntries, originalRows);
+            MangosConditionTreeCodec.Serialize(Roots, firstFreeEntry, DatabaseState?.SharedEntries, originalRows,
+                DatabaseState?.ExistingByContent);
 
         public void DragOver(IDropInfo dropInfo)
         {

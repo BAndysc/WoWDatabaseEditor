@@ -69,7 +69,7 @@ namespace WDE.CMangosConditions.ViewModels
 
                 loadedEntries = lines.Select(l => l.ConditionEntry).ToHashSet();
                 ReplaceEditor(lines);
-                Editor.SharedEntries = await MangosConditionSharing.FindSharedEntries(executor, loadedEntries);
+                Editor.DatabaseState = await MangosConditionSharing.LoadState(executor, loadedEntries);
             });
 
             NewCommand = new AsyncAutoCommand(async () =>
@@ -79,6 +79,7 @@ namespace WDE.CMangosConditions.ViewModels
                 loadedEntries.Clear();
                 RootEntryText = "";
                 ReplaceEditor(Array.Empty<IMangosConditionLine>());
+                Editor.DatabaseState = await MangosConditionSharing.LoadState(executor, Array.Empty<uint>());
                 await Task.CompletedTask;
             });
 
@@ -113,7 +114,7 @@ namespace WDE.CMangosConditions.ViewModels
                 loadedEntries = result.Lines.Select(l => l.ConditionEntry).ToHashSet();
                 RootEntryText = result.RootEntries.Count > 0 ? result.RootEntries[0].ToString() : "";
                 ReplaceEditor(result.Lines.ToList<IMangosConditionLine>());
-                Editor.SharedEntries = await MangosConditionSharing.FindSharedEntries(executor, loadedEntries);
+                Editor.DatabaseState = await MangosConditionSharing.LoadState(executor, loadedEntries);
             });
         }
 

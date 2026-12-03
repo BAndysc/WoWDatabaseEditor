@@ -171,7 +171,7 @@ namespace WDE.CMangosConditions.Services
                 (typeof(bool), requireSingleRoot));
             vm.Title = customTitle ?? vm.Title;
             vm.SetSourceTarget(sourceTarget);
-            vm.SharedEntries = await MangosConditionSharing.FindSharedEntries(executor, conditions.Select(c => c.ConditionEntry).ToList());
+            vm.DatabaseState = await MangosConditionSharing.LoadState(executor, conditions.Select(c => c.ConditionEntry).ToList());
 
             if (!await windowManager.ShowDialog(vm))
                 return null;
