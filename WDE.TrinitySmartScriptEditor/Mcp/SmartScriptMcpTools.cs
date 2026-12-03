@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Prism.Events;
+using WDE.Common.CoreVersion;
 using WDE.Common.Database;
 using WDE.Common.Events;
 using WDE.Common.Managers;
@@ -83,10 +84,15 @@ public sealed class SmartDataEntry
 [SingleInstance]
 public class SmartDataSearchTool : McpTool<SmartDataSearchInput, List<SmartDataEntry>>
 {
+    private readonly ICurrentCoreVersion currentCoreVersion;
+    // cmangos has no SmartScripts: the tools failed there with a container error
+    public override bool IsAvailable => currentCoreVersion.Current.SmartScriptFeatures.SupportedTypes.Count > 0;
     private readonly Lazy<ISmartDataManager> smartDataManager;
 
-    public SmartDataSearchTool(Lazy<ISmartDataManager> smartDataManager)
+    public SmartDataSearchTool(Lazy<ISmartDataManager> smartDataManager,
+        ICurrentCoreVersion currentCoreVersion)
     {
+        this.currentCoreVersion = currentCoreVersion;
         this.smartDataManager = smartDataManager;
     }
 
@@ -194,6 +200,9 @@ public sealed class SmartScriptRefInput
 [SingleInstance]
 public class SmartScriptGetTool : McpTool<SmartScriptRefInput, McpScript>
 {
+    private readonly ICurrentCoreVersion currentCoreVersion;
+    // cmangos has no SmartScripts: the tools failed there with a container error
+    public override bool IsAvailable => currentCoreVersion.Current.SmartScriptFeatures.SupportedTypes.Count > 0;
     private readonly Lazy<ISmartScriptDatabaseProvider> database;
     private readonly Lazy<ISmartFactory> smartFactory;
     private readonly Lazy<ISmartDataManager> smartDataManager;
@@ -206,8 +215,10 @@ public class SmartScriptGetTool : McpTool<SmartScriptRefInput, McpScript>
         Lazy<ISmartDataManager> smartDataManager,
         Lazy<IEditorFeatures> editorFeatures,
         Lazy<ISmartScriptImporter> importer,
-        Lazy<IDocumentManager> documentManager)
+        Lazy<IDocumentManager> documentManager,
+        ICurrentCoreVersion currentCoreVersion)
     {
+        this.currentCoreVersion = currentCoreVersion;
         this.database = database;
         this.smartFactory = smartFactory;
         this.smartDataManager = smartDataManager;
@@ -260,6 +271,9 @@ public sealed class SmartScriptValidateOutput
 [SingleInstance]
 public class SmartScriptValidateTool : McpTool<SmartScriptValidateInput, SmartScriptValidateOutput>
 {
+    private readonly ICurrentCoreVersion currentCoreVersion;
+    // cmangos has no SmartScripts: the tools failed there with a container error
+    public override bool IsAvailable => currentCoreVersion.Current.SmartScriptFeatures.SupportedTypes.Count > 0;
     private readonly Lazy<ISmartScriptDatabaseProvider> database;
     private readonly Lazy<ISmartFactory> smartFactory;
     private readonly Lazy<ISmartDataManager> smartDataManager;
@@ -274,8 +288,10 @@ public class SmartScriptValidateTool : McpTool<SmartScriptValidateInput, SmartSc
         Lazy<IEditorFeatures> editorFeatures,
         Lazy<ISmartScriptImporter> importer,
         Lazy<ISmartScriptInspectorService> inspectorService,
-        Lazy<IDocumentManager> documentManager)
+        Lazy<IDocumentManager> documentManager,
+        ICurrentCoreVersion currentCoreVersion)
     {
+        this.currentCoreVersion = currentCoreVersion;
         this.database = database;
         this.smartFactory = smartFactory;
         this.smartDataManager = smartDataManager;
@@ -389,6 +405,9 @@ public sealed class SmartScriptUpdateOutput
 [SingleInstance]
 public class SmartScriptUpdateTool : McpTool<SmartScriptUpdateInput, SmartScriptUpdateOutput>
 {
+    private readonly ICurrentCoreVersion currentCoreVersion;
+    // cmangos has no SmartScripts: the tools failed there with a container error
+    public override bool IsAvailable => currentCoreVersion.Current.SmartScriptFeatures.SupportedTypes.Count > 0;
     private readonly Lazy<ISmartFactory> smartFactory;
     private readonly Lazy<ISmartDataManager> smartDataManager;
     private readonly Lazy<IEditorFeatures> editorFeatures;
@@ -405,8 +424,10 @@ public class SmartScriptUpdateTool : McpTool<SmartScriptUpdateInput, SmartScript
         Lazy<ISmartScriptExporter> exporter,
         Lazy<ISmartScriptInspectorService> inspectorService,
         Lazy<IMySqlExecutor> sqlExecutor,
-        Lazy<IDocumentManager> documentManager)
+        Lazy<IDocumentManager> documentManager,
+        ICurrentCoreVersion currentCoreVersion)
     {
+        this.currentCoreVersion = currentCoreVersion;
         this.smartFactory = smartFactory;
         this.smartDataManager = smartDataManager;
         this.editorFeatures = editorFeatures;
@@ -502,12 +523,17 @@ public class SmartScriptUpdateTool : McpTool<SmartScriptUpdateInput, SmartScript
 [SingleInstance]
 public class SmartScriptOpenTool : McpTool<SmartScriptRefInput, string>
 {
+    private readonly ICurrentCoreVersion currentCoreVersion;
+    // cmangos has no SmartScripts: the tools failed there with a container error
+    public override bool IsAvailable => currentCoreVersion.Current.SmartScriptFeatures.SupportedTypes.Count > 0;
     private readonly Lazy<ISmartScriptFactory> smartScriptFactory;
     private readonly IEventAggregator eventAggregator;
 
     public SmartScriptOpenTool(Lazy<ISmartScriptFactory> smartScriptFactory,
-        IEventAggregator eventAggregator)
+        IEventAggregator eventAggregator,
+        ICurrentCoreVersion currentCoreVersion)
     {
+        this.currentCoreVersion = currentCoreVersion;
         this.smartScriptFactory = smartScriptFactory;
         this.eventAggregator = eventAggregator;
     }

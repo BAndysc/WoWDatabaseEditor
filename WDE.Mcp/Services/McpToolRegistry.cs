@@ -41,6 +41,8 @@ public class McpToolRegistry : IMcpToolRegistry
         {
             try
             {
+                if (!tool.IsAvailable)
+                    continue;
                 if (catalog.ContainsKey(tool.Name))
                 {
                     Console.WriteLine($"[MCP] Duplicate tool name '{tool.Name}' ({tool.GetType()}), skipping");

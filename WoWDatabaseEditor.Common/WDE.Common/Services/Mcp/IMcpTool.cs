@@ -27,6 +27,9 @@ public interface IMcpTool
     string Description { get; }
     /// <summary>True if the tool can modify editor or database state.</summary>
     bool Mutating { get; }
+    /// <summary>False when the tool doesn't apply to the current core (the SmartScript tools on cmangos, whose calls
+    /// failed with a container error): it is not listed and can't be called.</summary>
+    bool IsAvailable => true;
     McpToolThreadMode ThreadMode { get; }
     Type InputType { get; }
     /// <summary>Executes the tool. <paramref name="input"/> is an instance of <see cref="InputType"/>.</summary>
@@ -42,6 +45,7 @@ public abstract class McpTool<TInput, TOutput> : IMcpTool where TInput : class
     public abstract string Name { get; }
     public abstract string Description { get; }
     public virtual bool Mutating => false;
+    public virtual bool IsAvailable => true;
     public virtual McpToolThreadMode ThreadMode => McpToolThreadMode.MainThread;
     public Type InputType => typeof(TInput);
 
