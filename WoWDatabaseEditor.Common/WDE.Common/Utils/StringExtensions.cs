@@ -32,6 +32,7 @@ namespace WDE.Common.Utils
         {
             StringBuilder result = new();
             State state = State.Text;
+            bool afterTag = false;
             foreach (var letter in s)
             {
                 if (letter == '\\' && state == State.Text)
@@ -43,11 +44,17 @@ namespace WDE.Common.Utils
                 } else if (letter == ']' && state == State.Tag)
                 {
                     state = State.Text;
+                    afterTag = true;
                 }
                 else if (state == State.Text || state == State.Slash)
                 {
+                    // a tag is an icon with a space after it ("Cast spell [spell=6268] Rushing Charge"); without the
+                    // icon that space doubled the one before it ("Cast spell  Rushing Charge")
+                    bool skip = afterTag && letter == ' ' && (result.Length == 0 || result[^1] == ' ');
+                    afterTag = false;
                     state = State.Text;
-                    result.Append(letter);
+                    if (!skip)
+                        result.Append(letter);
                 }
             }
 
