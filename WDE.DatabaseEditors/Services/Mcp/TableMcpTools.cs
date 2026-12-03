@@ -47,7 +47,25 @@ internal static class TableResolver
         if (foreign != null)
             return foreign;
 
-        throw new McpToolException($"No editor definition for table '{table}' (see table_list)");
+        throw new McpToolException($"No editor definition for table '{table}' (see table_list).{OtherToolHint(table)}");
+    }
+
+    // tables that have their own editor (and MCP tools) instead of a generic table definition - an agent asking
+    // table_select for loot got only "no editor definition"
+    private static string OtherToolHint(string table)
+    {
+        var name = table.ToLowerInvariant();
+        if (name.EndsWith("_loot_template"))
+            return " Loot tables have their own editor; read the rows with sql_select.";
+        if (name is "smart_scripts")
+            return " Use smart_script_get / smart_script_update.";
+        if (name is "conditions")
+            return " Use trinity_condition_get / trinity_condition_update.";
+        if (name is "creature_ai_scripts")
+            return " Use the eventai_* tools.";
+        if (name.StartsWith("dbscripts_on_"))
+            return " Use the dbscript_* tools.";
+        return " Raw tables can be read with sql_select (sql_list_raw_tables lists them).";
     }
 }
 

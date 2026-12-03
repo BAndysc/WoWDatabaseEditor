@@ -330,7 +330,8 @@ internal static class SmartScriptMcpModel
         foreach (var element in elements)
             SafeReadable(element); // reading the text is what starts the lookup
 
-        for (int i = 0; i < 40 && AnyPending(); ++i)
+        // up to 5 s: a guid name lookup took longer than 2 s while the editor was busy and came back "(fetching)"
+        for (int i = 0; i < 100 && AnyPending(); ++i)
             await Task.Delay(50, token);
     }
 
