@@ -9,7 +9,8 @@ using WowPacketParser.Proto;
 namespace WDE.PacketViewer.Processing.Processors.Paths;
 
 [AutoRegister]
-[RequiresCore("TrinityCata", "TrinityWrath", "Azeroth")]
+// TrinityWrath has no `waypoints` table (smart script paths use waypoint_data there)
+[RequiresCore("TrinityCata", "Azeroth")]
 public class SmartWaypointsSniffWaypointsExporter : ISniffWaypointsExporter
 {
     public string Id => "smart_script_waypoints";
