@@ -42,9 +42,12 @@ namespace WDE.SourceCodeIntegrationEditor.ViewModels
                 .ObservesProperty(() => IsLoading)
                 .ObservesProperty(() => WizardStep);
             
-            CommandNextStep = new DelegateCommand(() => WizardStep++, () => !IsLoading && WizardStep < TotalSteps - 1)
+            // the first step picks the source folder: without one the next step listed nothing and said nothing
+            CommandNextStep = new DelegateCommand(() => WizardStep++,
+                    () => !IsLoading && WizardStep < TotalSteps - 1 && (WizardStep != 0 || CoreSourceFolder != null))
                 .ObservesProperty(() => IsLoading)
-                .ObservesProperty(() => WizardStep);
+                .ObservesProperty(() => WizardStep)
+                .ObservesProperty(() => CoreSourceFolder);
 
             PickCoreSourceFolder = new AsyncAutoCommand(async () =>
             {
