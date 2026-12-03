@@ -21,7 +21,8 @@ namespace WDE.SourceCodeIntegrationEditor.Wizard
             this.containerRegistry = containerRegistry;
         }
 
-        public bool IsCompatibleWithCore(ICoreVersion core) => true;
+        // writes trinity_string/acore_string from Trinity/AzerothCore sources; cmangos has neither (mangos_string)
+        public bool IsCompatibleWithCore(ICoreVersion core) => !core.Tag.StartsWith("CMaNGOS");
 
         public Task<IWizard> Create()
         {

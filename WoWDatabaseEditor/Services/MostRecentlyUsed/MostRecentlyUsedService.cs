@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Prism.Events;
 using WDE.Common;
+using WDE.Common.CoreVersion;
 using WDE.Common.Database;
 using WDE.Common.Events;
 using WDE.Common.Services;
@@ -16,6 +17,7 @@ namespace WoWDatabaseEditorCore.Services.MostRecentlyUsed
     {
         private readonly ISolutionItemDeserializerRegistry deserializer;
         private readonly ISolutionItemSerializerRegistry serializer;
+        private readonly ICurrentCoreVersion currentCoreVersion;
 
         private static int MaxMruEntries = 15;
         private IList<MruEntry> mostRecentlyUsed;
@@ -23,8 +25,10 @@ namespace WoWDatabaseEditorCore.Services.MostRecentlyUsed
         public MostRecentlyUsedService(IEventAggregator eventAggregator,
             IUserSettings userSettings,
             ISolutionItemDeserializerRegistry deserializer,
-            ISolutionItemSerializerRegistry serializer)
+            ISolutionItemSerializerRegistry serializer,
+            ICurrentCoreVersion currentCoreVersion)
         {
+            this.currentCoreVersion = currentCoreVersion;
             this.deserializer = deserializer;
             this.serializer = serializer;
             var previous = userSettings.Get<Data>(new Data(new List<MruEntry>()));
@@ -39,7 +43,8 @@ namespace WoWDatabaseEditorCore.Services.MostRecentlyUsed
                 if (serialized == null)
                     return;
 
-                MruEntry entry = new MruEntry(serialized.Type, serialized.Value, serialized.Value2, serialized.StringValue);
+                MruEntry entry = new MruEntry(serialized.Type, serialized.Value, serialized.Value2, serialized.StringValue,
+                    currentCoreVersion.IsSpecified ? currentCoreVersion.Current.Tag : null);
                 mostRecentlyUsed.Remove(entry);
                 
                 if (mostRecentlyUsed.Count >= MaxMruEntries)
@@ -80,9 +85,14 @@ namespace WoWDatabaseEditorCore.Services.MostRecentlyUsed
             public readonly int Value;
             public readonly int? Value2;
             public readonly string? StringValue;
+            // the core the item was opened with: a smart script of a Trinity profile listed on cmangos failed to
+            // open with "No public constructor is available for type WDE.Conditions.Data.IConditionDataManager".
+            // Not part of the identity; null in entries saved by older versions (always listed).
+            public readonly string? CoreTag;
 
-            public MruEntry(byte type, int value, int? value2, string? stringValue)
+            public MruEntry(byte type, int value, int? value2, string? stringValue, string? coreTag = null)
             {
+                CoreTag = coreTag;
                 Type = type;
                 Value = value;
                 Value2 = value2;
@@ -124,6 +134,9 @@ namespace WoWDatabaseEditorCore.Services.MostRecentlyUsed
             {
                 foreach (var entry in mostRecentlyUsed)
                 {
+                    if (entry.CoreTag != null && entry.CoreTag != currentCoreVersion.Current.Tag)
+                        continue;
+
                     var projectItem = new AbstractSmartScriptProjectItem()
                     {
                         Type = entry.Type,
