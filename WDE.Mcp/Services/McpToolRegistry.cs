@@ -115,7 +115,11 @@ public class McpToolRegistry : IMcpToolRegistry
         catch (Exception e)
         {
             Console.WriteLine($"[MCP] Tool '{name}' failed: {e}");
-            return Error($"Tool failed: {e.Message}");
+            // "One or more errors occurred. (the real message)" from a Task.Wait/Result: report the real one
+            var inner = e is AggregateException aggregate ? aggregate.Flatten().InnerExceptions.FirstOrDefault() ?? e : e;
+            if (inner is McpToolException toolException)
+                return Error(toolException.Message);
+            return Error($"Tool failed: {inner.Message}");
         }
     }
 

@@ -480,7 +480,7 @@ namespace WDE.PacketViewer.Processing.Processors
 
         protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketQuestAddKillCredit packet)
         {
-            AppendLine(basePacket, Unpack(packet.Victim), $"Added kill credit {packet.KillCredit} for quest " + GetQuestName(packet.QuestId) + $" ({packet.Count}/{packet.RequiredCount})");
+            AppendLine(basePacket, Unpack(packet.Victim), $"Added kill credit {(databaseProvider.GetCachedCreatureTemplate(packet.KillCredit) is { } killCredit ? $"{killCredit.Name} ({packet.KillCredit})" : packet.KillCredit.ToString())} for quest " + GetQuestName(packet.QuestId) + $" ({packet.Count}/{packet.RequiredCount})");
             return base.Process(in basePacket, in packet);
         }
 

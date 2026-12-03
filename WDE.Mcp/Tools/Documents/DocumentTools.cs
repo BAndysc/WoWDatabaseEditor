@@ -137,7 +137,11 @@ public class DocumentGenerateSqlTool : DocumentToolBase<string>
         if (document is not ISolutionItemDocument solutionItemDocument)
             throw new McpToolException($"Document '{document.Title}' cannot generate SQL");
         var query = await solutionItemDocument.GenerateQuery();
-        return query.QueryString;
+        // an empty answer looked like a failure ("completed with no output"), e.g. for a packet viewer or an
+        // unmodified document
+        return string.IsNullOrWhiteSpace(query.QueryString)
+            ? "-- this document has nothing to save (no SQL)"
+            : query.QueryString;
     }
 }
 

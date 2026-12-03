@@ -43,7 +43,7 @@ namespace WDE.PacketViewer.Mcp
             await WaitUntilIdle(document, token);
             // an invalid filter would open the modal "Filtering error" box and block the editor (and this call)
             if (document.ValidateFilter(filter) is { } error)
-                throw new InvalidOperationException("Invalid filter: " + error);
+                throw new McpToolException(error.StartsWith("Invalid filter", StringComparison.OrdinalIgnoreCase) ? error : "Invalid filter: " + error);
             document.FilterText.FromString(filter);
             await document.ApplyFilterCommand.ExecuteAsync();
             await WaitUntilIdle(document, token);

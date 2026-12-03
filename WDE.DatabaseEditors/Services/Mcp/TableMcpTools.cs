@@ -395,13 +395,18 @@ public class TableChangeTool : McpTool<TableChangeInput, TableChangeOutput>
     {
         var definition = TableResolver.Resolve(definitionProvider, input.Table);
 
-        var openDocument = FindOpenDocument(definition);
-        if (input.Operation == TableOperation.Update && openDocument != null &&
+        var openDocuments = FindOpenDocuments(definition);
+        if (input.Operation == TableOperation.Update && openDocuments.Count > 0 &&
             input.Key is { Count: > 0 } && input.Fields is { Count: > 0 } && input.Where == null)
         {
-            var applied = TryApplyToOpenDocument(definition, openDocument, input);
-            if (applied != null)
-                return applied;
+            // every open document of the table, not only the first one: with two creature_template tabs open, a
+            // change of the second creature only returned SQL with a "not reflected" warning
+            foreach (var openDocument in openDocuments)
+            {
+                var applied = TryApplyToOpenDocument(definition, openDocument, input);
+                if (applied != null)
+                    return applied;
+            }
         }
 
         IQuery query = input.Operation switch
@@ -420,22 +425,23 @@ public class TableChangeTool : McpTool<TableChangeInput, TableChangeOutput>
             Sql = query.QueryString,
             Executed = input.Execute,
             AppliedToOpenDocument = false,
-            Warning = openDocument != null
+            Warning = openDocuments.Count > 0
                 ? "A document for this table is open in the editor; it will not reflect this change until reloaded."
                 : null
         };
     }
 
-    private ViewModelBase? FindOpenDocument(DatabaseTableDefinitionJson definition)
+    private List<ViewModelBase> FindOpenDocuments(DatabaseTableDefinitionJson definition)
     {
+        var result = new List<ViewModelBase>();
         foreach (var document in documentManager.OpenedDocuments)
         {
             if (document is ViewModelBase vm &&
                 vm.SolutionItem is DatabaseTableSolutionItem item &&
                 item.TableName == definition.Id)
-                return vm;
+                result.Add(vm);
         }
-        return null;
+        return result;
     }
 
     // Applies field updates to the row(s) shown in the open editor document, like a user edit:
@@ -451,8 +457,12 @@ public class TableChangeTool : McpTool<TableChangeInput, TableChangeOutput>
         if (input.Execute)
             throw new McpToolException("This table's document is open in the editor and shows the row - nothing was changed. Call again with execute=false to edit the open document, then save it with document_save.");
 
-        foreach (var entity in matched)
-            ApplyFields(definition, entity, input.Fields!);
+        // one undo step for the whole change (it was one step per field: an undo reverted only the last column)
+        using (vm.BulkEdit("Change from an assistant (MCP)"))
+        {
+            foreach (var entity in matched)
+                ApplyFields(definition, entity, input.Fields!);
+        }
 
         var sql = queryGenerator.GenerateQuery(new[] { key }, null, new DatabaseTableData(definition, matched));
         return new TableChangeOutput
