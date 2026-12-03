@@ -278,6 +278,14 @@ namespace WDE.DbScriptsEditor.Editor.ViewModels
             {
                 IsLoading = false;
             }
+            // without a database the script opens empty, which reads as "no script"
+            if (!mySqlExecutor.IsConnected)
+                messageBoxService.ShowDialog(new MessageBoxFactory<bool>()
+                    .SetTitle("Not connected")
+                    .SetMainInstruction("Not connected to the database")
+                    .SetContent("The script couldn't be loaded and can't be saved: the editor is not connected to the world database. Check the database settings.")
+                    .WithOkButton(true)
+                    .Build()).ListenErrors();
         }
 
         // Mirrors the model rows 1:1 into VM rows.

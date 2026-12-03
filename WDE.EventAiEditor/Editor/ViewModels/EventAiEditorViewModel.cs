@@ -768,6 +768,14 @@ namespace WDE.EventAiEditor.Editor.ViewModels
             var lines = (await EventAiDatabase.GetScriptFor(item.EntryOrGuid)).ToList();
             await EventAiImporter.Import(script, false, lines);
             IsLoading = false;
+            // without a database the script opens empty, which reads as "no script"
+            if (!mySqlExecutor.IsConnected)
+                messageBoxService.ShowDialog(new MessageBoxFactory<bool>()
+                    .SetTitle("Not connected")
+                    .SetMainInstruction("Not connected to the database")
+                    .SetContent("The script couldn't be loaded and can't be saved: the editor is not connected to the world database. Check the database settings.")
+                    .WithOkButton(true)
+                    .Build()).ListenErrors();
             History.AddHandler(new EventAiHistoryHandler(script, eventAiFactory));
             TeachingTips.Start();
             problems.Value = inspectorService.GenerateInspections(script);
