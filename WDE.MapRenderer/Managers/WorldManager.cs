@@ -70,6 +70,9 @@ public class WorldManager : System.IDisposable
     
     public async ValueTask LoadMap(CancellationToken cancel)
     {
+        // the default placement below runs when loading ends; a camera moved meanwhile (camera_fly_to right after the
+        // view opened, the user flying around) was thrown back to the default position
+        var cameraAtLoadStart = cameraManager.Position;
         string wdtPath, wdlPath;
         unsafe
         {
@@ -118,6 +121,10 @@ public class WorldManager : System.IDisposable
         {
             cameraManager.Relocate(teleportPosition.Value);
             teleportPosition = null;
+        }
+        else if (Vector3.Distance(cameraManager.Position, cameraAtLoadStart) > 0.01f)
+        {
+            // moved during loading - keep it
         }
         else if (chunks > 0)
         {
