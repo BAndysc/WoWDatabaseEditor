@@ -137,6 +137,7 @@ public partial class OneToOneForeignKeyViewModel : ObservableBase, IDialog, ISol
             }
 
             History.MarkAsSaved();
+            savedSinceLoad = true;
             forceUpdateCells.Clear();
         });
         Save = ExecuteChangedCommand;
@@ -331,10 +332,13 @@ public partial class OneToOneForeignKeyViewModel : ObservableBase, IDialog, ISol
         return multi.Close();
     }
     
+    private bool savedSinceLoad;
+
     private void OnRowChangedCell(DatabaseEntityViewModel entity, SingleRecordDatabaseCellViewModel cell, ColumnFullName columnName)
     {
-        // undo/redo back to the stored value is not an edit: it left the document "modified" with nothing changed
-        if (!cell.IsModified && entity.Entity.ExistInDatabase && !History.IsUndoing)
+        // undo/redo back to the stored value is not an edit (it left the document "modified" with nothing changed) -
+        // unless the document was saved since: then the database holds the saved value
+        if (!cell.IsModified && entity.Entity.ExistInDatabase && (!History.IsUndoing || savedSinceLoad))
         {
             Debug.Assert(!entity.Entity.Phantom);
             forceUpdateCells.Add(columnName);

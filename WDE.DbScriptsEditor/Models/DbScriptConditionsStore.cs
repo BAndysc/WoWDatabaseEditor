@@ -73,7 +73,8 @@ namespace WDE.DbScriptsEditor.Models
         /// replaced by the result rows. Entries the user removed from the tree get deleted
         /// on save; everything involved becomes part of the exported SQL.
         /// </summary>
-        public void ApplyEdit(IEnumerable<uint> previousEntries, IReadOnlyList<IMangosConditionLine> result)
+        public void ApplyEdit(IEnumerable<uint> previousEntries, IReadOnlyList<IMangosConditionLine> result,
+            IReadOnlyList<IMangosConditionLine>? reused = null)
         {
             foreach (var entry in previousEntries)
             {
@@ -85,6 +86,10 @@ namespace WDE.DbScriptsEditor.Models
                 affected.Add(line.ConditionEntry);
                 lines[line.ConditionEntry] = line;
             }
+            // rows of the database the tree now uses unchanged (same content reused): known, never written
+            if (reused != null)
+                foreach (var line in reused)
+                    lines.TryAdd(line.ConditionEntry, line);
         }
 
         public bool HasChanges => affected.Count > 0;

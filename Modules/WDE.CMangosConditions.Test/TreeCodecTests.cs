@@ -72,8 +72,9 @@ namespace WDE.CMangosConditions.Test
             // the changed event is a new row; 2035 is left for its other users and must not be deleted
             Assert.IsFalse(result.Lines.Any(l => l.ConditionEntry == 2035));
             Assert.IsTrue(result.Lines.Any(l => l.ConditionType == 12 && l.Value1 == 121 && l.ConditionEntry >= 3000));
-            CollectionAssert.AreEquivalent(new uint[] { 2035 }, result.KeepEntries);
-            // a child must have a lower entry than its parent, so the root moves above the new child
+            // 2035 stays for its other users; the root moved to a new entry (a child must have a lower entry than its
+            // parent) and the old root stays too - other tables may reference it
+            CollectionAssert.AreEquivalent(new uint[] { 2035, 2040 }, result.KeepEntries);
             var root = result.Lines.Single(l => l.ConditionType == -1);
             Assert.Greater(root.ConditionEntry, result.Lines.Single(l => l.ConditionType == 12).ConditionEntry);
             Assert.AreEqual(root.ConditionEntry, result.RootEntries[0]);
@@ -173,6 +174,97 @@ namespace WDE.CMangosConditions.Test
             // (kept rows are left out of the DELETE - an INSERT of one would hit the duplicate key)
             Assert.IsTrue(result.Lines.Any(l => l.ConditionEntry == 2039));
             Assert.IsFalse(result.KeepEntries.Overlaps(result.Lines.Select(l => l.ConditionEntry)));
+        }
+
+        [Test]
+        public void SharedChild_RemovedFromTheTree_IsKept()
+        {
+            // review finding: a removed node is never visited, its shared row was deleted under its other parents
+            var lines = SharedChildTree();
+            var roots = MangosConditionTreeCodec.BuildTree(lines, factory);
+            roots[0].Children.Remove(roots[0].Children.Single(c => c.OriginalEntry == 2035));
+            roots[0].Children.Add(factory.Create(8)); // AND needs two children
+
+            var result = MangosConditionTreeCodec.Serialize(roots, 3000, new HashSet<uint> { 2035 }, Originals(lines));
+
+            CollectionAssert.Contains(result.KeepEntries, 2035u);
+        }
+
+        [Test]
+        public void SharedChild_ChangedToTheContentOfASibling_IsKept()
+        {
+            // review finding: the duplicate-content shortcut returned before the keep decision
+            var lines = new[]
+            {
+                Line(77, 12, 121),
+                Line(2035, 12, 120),
+                Line(2040, -2, 77, 2035),
+            };
+            var roots = MangosConditionTreeCodec.BuildTree(lines, factory);
+            roots[0].Children.Single(c => c.OriginalEntry == 2035).Value1.Value = 121;
+
+            var result = MangosConditionTreeCodec.Serialize(roots, 3000, new HashSet<uint> { 2035 }, Originals(lines));
+
+            CollectionAssert.Contains(result.KeepEntries, 2035u);
+        }
+
+        [Test]
+        public void Root_ThatGetsAnotherEntry_IsKept()
+        {
+            // review finding: other tables (gossip_menu_option.condition_id) may use the root: switching it to an
+            // existing row with the same content deleted the old root under them
+            var lines = SharedChildTree();
+            var roots = MangosConditionTreeCodec.BuildTree(lines, factory);
+            roots[0].Children.Single(c => c.OriginalEntry == 2035).Value1.Value = 121;
+            var existing = new Dictionary<(int, uint, uint, uint, uint, uint), uint>
+            {
+                [(12, 121, 0, 0, 0, 0)] = 2036,
+                [(-1, 2039, 2036, 0, 0, 0)] = 2500,
+            };
+
+            var result = MangosConditionTreeCodec.Serialize(roots, 3000, new HashSet<uint>(), Originals(lines), existing);
+
+            Assert.AreEqual(2500u, result.RootEntries[0]);
+            CollectionAssert.Contains(result.KeepEntries, 2040u);
+        }
+
+        [Test]
+        public void NewNode_WithTheContentOfAKeptRow_ReusesIt()
+        {
+            // review finding: kept rows stay in the database but were not in the content map - a new node with the
+            // same content was INSERTed next to them (duplicate key on unique_conditions)
+            var lines = SharedChildTree();
+            var roots = MangosConditionTreeCodec.BuildTree(lines, factory);
+            var root = roots[0];
+            root.Children.Remove(root.Children.Single(c => c.OriginalEntry == 2035));
+            var again = factory.Create(12);
+            again.Value1.Value = 120;
+            root.Children.Add(again);
+
+            // the root is shared (contextual edit), so everything under it stays
+            var result = MangosConditionTreeCodec.Serialize(roots, 3000, new HashSet<uint> { 2040 }, Originals(lines));
+
+            Assert.IsFalse(result.Lines.Any(l => l.ConditionType == 12), "the kept row 2035 is reused");
+            var written = result.Lines.Select(l => (l.ConditionType, l.Value1, l.Value2, l.Value3, l.Value4, l.Flags)).ToList();
+            Assert.AreEqual(written.Count, written.Distinct().Count());
+        }
+
+        [Test]
+        public void ReusedOutsideRow_IsReportedWithItsSubtree()
+        {
+            // review finding: a reused row was missing from the lines the editors reload the tree from
+            var lines = SharedChildTree();
+            var roots = MangosConditionTreeCodec.BuildTree(lines, factory);
+            roots[0].Children.Single(c => c.OriginalEntry == 2035).Value1.Value = 121;
+            var existing = new Dictionary<(int, uint, uint, uint, uint, uint), uint> { [(12, 121, 0, 0, 0, 0)] = 2036 };
+            var outside = new Dictionary<uint, IMangosConditionLine> { [2036] = Line(2036, 12, 121) };
+
+            var result = MangosConditionTreeCodec.Serialize(roots, 3000, new HashSet<uint> { 2035 }, Originals(lines), existing, outside);
+
+            CollectionAssert.AreEquivalent(new uint[] { 2036 }, result.ReusedLines.Select(l => l.ConditionEntry));
+            var tree = MangosConditionTreeCodec.BuildTree(result.TreeLines.ToList<IMangosConditionLine>(), factory);
+            Assert.AreEqual(1, tree.Count);
+            Assert.IsTrue(tree[0].Children.Any(c => c.ConditionType == 12 && c.Value1.Value == 121));
         }
 
         [Test]

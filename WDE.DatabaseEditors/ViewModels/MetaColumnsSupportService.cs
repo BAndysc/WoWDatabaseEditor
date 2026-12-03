@@ -150,7 +150,7 @@ public class MetaColumnsSupportService : IMetaColumnsSupportService
             {
                 var currentRoot = (uint)entity.GetTypedValueOrThrow<long>(conditionIdColumn);
                 var pending = entity.GetMangosConditions(conditionIdColumn);
-                var known = pending?.Lines ?? await mangosConditionService.LoadConditionsClosure(currentRoot);
+                var known = pending?.KnownLines ?? await mangosConditionService.LoadConditionsClosure(currentRoot);
 
                 var localMax = known.Count == 0 ? 0 : known.Max(l => l.ConditionEntry);
                 var firstFreeEntry = await mangosConditionService.GetFirstFreeConditionEntry(localMax);
@@ -167,7 +167,7 @@ public class MetaColumnsSupportService : IMetaColumnsSupportService
                     .Except(result.KeepEntries) // still used by other conditions
                     .ToList();
 
-                entity.SetMangosConditions(conditionIdColumn, new MangosConditionsChange(result.Lines, affectedEntries));
+                entity.SetMangosConditions(conditionIdColumn, new MangosConditionsChange(result.Lines, affectedEntries, result.ReusedLines));
                 entity.SetTypedCellOrThrow(conditionIdColumn, (long)result.RootEntry);
             }), "Edit");
         }

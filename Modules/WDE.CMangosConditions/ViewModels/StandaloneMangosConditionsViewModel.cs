@@ -111,9 +111,10 @@ namespace WDE.CMangosConditions.ViewModels
                 await executor.ExecuteSql(transaction.Close());
 
                 // reload from what was written, so every node shows its real entry
-                loadedEntries = result.Lines.Select(l => l.ConditionEntry).ToHashSet();
+                var tree = result.TreeLines.ToList<IMangosConditionLine>(); // + reused existing rows, else "missing" nodes
+                loadedEntries = tree.Select(l => l.ConditionEntry).ToHashSet();
                 RootEntryText = result.RootEntries.Count > 0 ? result.RootEntries[0].ToString() : "";
-                ReplaceEditor(result.Lines.ToList<IMangosConditionLine>());
+                ReplaceEditor(tree);
                 Editor.DatabaseState = await MangosConditionSharing.LoadState(executor, loadedEntries);
             });
         }

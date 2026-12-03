@@ -881,6 +881,15 @@ public class TableChangeTool : McpTool<TableChangeInput, TableChangeOutput>
             if (rows > 1)
                 throw new McpToolException($"The key matches {rows} rows of {definition.TableName}; pass the full primary key " +
                                            $"({string.Join(", ", definition.PrimaryKey.Select(c => c.ColumnName))}).");
+            if (rows == 0)
+                throw new McpToolException($"No row of {definition.TableName} matches the key.");
+            // the delete query takes the full key (a partial one crashed with "Nullable object must have a value")
+            var keyColumns = string.Join(", ", definition.PrimaryKey.Select(c => $"`{c.ColumnName}`"));
+            var full = await queryExecutor.ExecuteSelectSql(definition,
+                $"SELECT {keyColumns} FROM `{definition.TableName}` WHERE {string.Join(" AND ", conditions)} LIMIT 2");
+            if (full.Rows != 1)
+                throw new McpToolException($"No single row of {definition.TableName} matches the key.");
+            key = new DatabaseKey(Enumerable.Range(0, definition.PrimaryKey.Count).Select(i => Convert.ToInt64(full.Value(0, i))));
         }
         return queryGenerator.GenerateDeleteQuery(definition, key);
     }

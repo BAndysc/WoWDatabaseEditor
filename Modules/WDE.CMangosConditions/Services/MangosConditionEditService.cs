@@ -64,7 +64,7 @@ namespace WDE.CMangosConditions.Services
                 return null;
 
             return new MangosConditionTreeEditResult(result.Lines,
-                result.RootEntries.Count > 0 ? result.RootEntries[0] : 0, result.KeepEntries);
+                result.RootEntries.Count > 0 ? result.RootEntries[0] : 0, result.KeepEntries, result.ReusedLines);
         }
 
         public string BuildReadable(uint rootEntry, IReadOnlyList<IMangosConditionLine> knownConditions,
@@ -176,7 +176,7 @@ namespace WDE.CMangosConditions.Services
             vm.SetSourceTarget(sourceTarget);
             var state = await MangosConditionSharing.LoadState(executor, conditions.Select(c => c.ConditionEntry).ToList());
             if (contextualRoot != 0 && !state.SharedEntries.Contains(contextualRoot))
-                state = new MangosConditionDatabaseState(state.SharedEntries.Append(contextualRoot).ToHashSet(), state.ExistingByContent);
+                state = new MangosConditionDatabaseState(state.SharedEntries.Append(contextualRoot).ToHashSet(), state.ExistingByContent, state.OutsideRows);
             vm.DatabaseState = state;
 
             if (!await windowManager.ShowDialog(vm))

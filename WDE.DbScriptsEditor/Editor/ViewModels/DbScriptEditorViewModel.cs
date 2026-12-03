@@ -1078,7 +1078,7 @@ namespace WDE.DbScriptsEditor.Editor.ViewModels
                 return;
             foreach (var edit in copy.PendingConditionEdits)
             {
-                conditionsStore.ApplyEdit(edit.PreviousEntries, edit.Lines);
+                conditionsStore.ApplyEdit(edit.PreviousEntries, edit.Lines, edit.Reused);
                 MarkConditionEntriesUsed(edit.FirstFree, edit.Lines);
             }
             copy.PendingConditionEdits = null;
@@ -1262,7 +1262,7 @@ namespace WDE.DbScriptsEditor.Editor.ViewModels
                 return;
 
             // entries still used by other conditions stay (the edit got new ones for them)
-            conditionsStore.ApplyEdit(known.Select(l => l.ConditionEntry).Except(result.KeepEntries), result.Lines);
+            conditionsStore.ApplyEdit(known.Select(l => l.ConditionEntry).Except(result.KeepEntries), result.Lines, result.ReusedLines);
             MarkConditionEntriesUsed(firstFree, result.Lines);
             conditionReadableCache.Clear();
             // The root id may have changed (ordering repair). Every if row sharing the old root
@@ -1309,7 +1309,7 @@ namespace WDE.DbScriptsEditor.Editor.ViewModels
             if (result == null)
                 return;
 
-            conditionsStore.ApplyEdit(Array.Empty<uint>(), result.Lines);
+            conditionsStore.ApplyEdit(Array.Empty<uint>(), result.Lines, result.ReusedLines);
             MarkConditionEntriesUsed(firstFree, result.Lines);
             conditionReadableCache.Clear();
 

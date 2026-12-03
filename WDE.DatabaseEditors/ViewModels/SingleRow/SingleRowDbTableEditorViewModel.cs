@@ -833,8 +833,9 @@ namespace WDE.DatabaseEditors.ViewModels.SingleRow
                 ReKey(entity).ListenErrors();
             else
             {
-                // undo/redo back to the stored value is not an edit: it left the document "modified" with nothing changed
-                if (!cell.IsModified && entity.Entity.ExistInDatabase && !History.IsUndoing)
+                // undo/redo back to the stored value is not an edit (it left the document "modified" with nothing
+                // changed) - unless the document was saved since: then the database holds the saved value
+                if (!cell.IsModified && entity.Entity.ExistInDatabase && (!History.IsUndoing || SavedSinceLoad))
                 {
                     Debug.Assert(!entity.Entity.Phantom);
                     forceUpdateCells.Add((entity.Entity.Key, columnName));

@@ -156,6 +156,10 @@ namespace WDE.DatabaseEditors.ViewModels
         }
 
         public virtual Task<IQuery> GenerateSaveQuery() => GenerateQuery();
+
+        /// <summary>The cells keep the values they were loaded with as "original" after a save: once saved, a value
+        /// set back to it (by undo too) differs from the database and must be written.</summary>
+        protected bool SavedSinceLoad { get; private set; }
         
         public virtual Task<IQuery> GenerateQuery()
         {
@@ -201,6 +205,7 @@ namespace WDE.DatabaseEditors.ViewModels
                     {
                         await mySqlExecutor.ExecuteSql(tableDefinition, query);
                         History.MarkAsSaved();
+                        SavedSinceLoad = true;
                         USAGE.Count("document_saved", ("document", AnalyticsName ?? "table"));
                         await AfterSave();
                         statusBar.PublishNotification(new PlainNotification(NotificationType.Success, "Saved to database"));

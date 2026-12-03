@@ -87,12 +87,17 @@ namespace WDE.Common.Services
     public class MangosConditionTreeEditResult
     {
         public MangosConditionTreeEditResult(IReadOnlyList<IMangosConditionLine> lines, uint rootEntry,
-            IReadOnlyCollection<uint>? keepEntries = null)
+            IReadOnlyCollection<uint>? keepEntries = null, IReadOnlyList<IMangosConditionLine>? reusedLines = null)
         {
             Lines = lines;
             RootEntry = rootEntry;
             KeepEntries = keepEntries ?? System.Array.Empty<uint>();
+            ReusedLines = reusedLines ?? System.Array.Empty<IMangosConditionLine>();
         }
+
+        /// <summary>Rows the tree uses but the edit doesn't write (existing rows with the same content, kept rows),
+        /// with their subtrees: NOT for the INSERT, but needed to show or re-edit the tree (Lines + ReusedLines).</summary>
+        public IReadOnlyList<IMangosConditionLine> ReusedLines { get; }
 
         /// <summary>Original entries that other conditions use too and that the edit replaced with new ones: they must
         /// stay in the database - leave them out of the DELETE.</summary>

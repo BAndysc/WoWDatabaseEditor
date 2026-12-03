@@ -34,7 +34,7 @@ namespace WDE.DbScriptsEditor.Models
             var root = (uint)value;
             // freshest first: a not-yet-accepted edit from this dialog session, then the
             // document's (possibly edited, unsaved) closure, then the database
-            var known = step.PendingConditionEdits?.LastOrDefault(e => e.Lines.Any(l => l.ConditionEntry == root))?.Lines
+            var known = step.PendingConditionEdits?.LastOrDefault(e => e.TreeLines.Any(l => l.ConditionEntry == root))?.TreeLines
                         ?? step.ConditionClosureProvider?.Invoke(root)
                         ?? await conditionService.LoadConditionsClosure(root);
             var localMax = known.Count == 0 ? 0 : known.Max(l => l.ConditionEntry);
@@ -50,7 +50,8 @@ namespace WDE.DbScriptsEditor.Models
                 firstFree,
                 // entries still used by other conditions stay (the edit got new ones for them)
                 known.Select(l => l.ConditionEntry).Except(result.KeepEntries).ToList(),
-                result.Lines));
+                result.Lines,
+                result.ReusedLines));
             return (result.RootEntry, true);
         }
 
@@ -72,5 +73,10 @@ namespace WDE.DbScriptsEditor.Models
     public record DbScriptPendingConditionEdit(
         uint FirstFree,
         IReadOnlyList<uint> PreviousEntries,
-        IReadOnlyList<IMangosConditionLine> Lines);
+        IReadOnlyList<IMangosConditionLine> Lines,
+        IReadOnlyList<IMangosConditionLine> Reused)
+    {
+        /// <summary>The whole tree after the edit: written rows + reused existing rows.</summary>
+        public IReadOnlyList<IMangosConditionLine> TreeLines => Lines.Concat(Reused).ToList();
+    }
 }

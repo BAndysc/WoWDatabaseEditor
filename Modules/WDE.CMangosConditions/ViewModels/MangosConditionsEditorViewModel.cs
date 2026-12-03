@@ -323,7 +323,7 @@ namespace WDE.CMangosConditions.ViewModels
 
         public MangosConditionSerializeResult GenerateResult(uint firstFreeEntry) =>
             MangosConditionTreeCodec.Serialize(Roots, firstFreeEntry, DatabaseState?.SharedEntries, originalRows,
-                DatabaseState?.ExistingByContent);
+                DatabaseState?.ExistingByContent, DatabaseState?.OutsideRows);
 
         public void DragOver(IDropInfo dropInfo)
         {

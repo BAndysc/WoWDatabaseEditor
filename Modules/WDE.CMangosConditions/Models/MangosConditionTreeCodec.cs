@@ -15,6 +15,12 @@ namespace WDE.CMangosConditions.Models
         /// edit got a new entry instead, and these rows must NOT be deleted on save (the other users still need
         /// them). Remove them from the DELETE list.</summary>
         public HashSet<uint> KeepEntries { get; } = new();
+        /// <summary>Rows the tree now uses that are NOT written (an existing row with the same content, a kept row),
+        /// with their subtrees: not for the INSERT, but whoever shows or re-edits the tree needs them (without them
+        /// a reloaded tree showed "missing condition" nodes).</summary>
+        public List<AbstractMangosConditionLine> ReusedLines { get; } = new();
+        /// <summary>Lines + ReusedLines: the complete tree as it is after the save.</summary>
+        public IEnumerable<AbstractMangosConditionLine> TreeLines => System.Linq.Enumerable.Concat(Lines, ReusedLines);
     }
 
     /// <summary>
@@ -120,10 +126,12 @@ namespace WDE.CMangosConditions.Models
         /// <param name="originalRows">The rows as loaded, to tell whether a shared node changed.</param>
         /// <param name="existingByContent">Content (type, value1..4, flags) of the rows outside the tree: the table has a
         /// unique key on it, so a node with existing content reuses that entry instead of inserting a duplicate.</param>
+        /// <param name="outsideRows">The rows outside the tree by entry, to report reused rows (with their subtrees) in ReusedLines.</param>
         public static MangosConditionSerializeResult Serialize(IReadOnlyList<MangosConditionViewModel> roots,
             uint firstFreeEntry, IReadOnlySet<uint>? sharedEntries = null,
             IReadOnlyDictionary<uint, IMangosConditionLine>? originalRows = null,
-            IReadOnlyDictionary<(int, uint, uint, uint, uint, uint), uint>? existingByContent = null)
+            IReadOnlyDictionary<(int, uint, uint, uint, uint, uint), uint>? existingByContent = null,
+            IReadOnlyDictionary<uint, IMangosConditionLine>? outsideRows = null)
         {
             var result = new MangosConditionSerializeResult();
             var byContent = new Dictionary<(int, uint, uint, uint, uint, uint), uint>();
@@ -146,21 +154,51 @@ namespace WDE.CMangosConditions.Models
                 }
                 sharedEntries = closed;
             }
-            var context = new SerializeContext(sharedEntries, originalRows, result.KeepEntries, existingByContent);
+
+            // shared rows stay in the database whatever this tree does with them, so their content can be reused
+            var sharedByContent = new Dictionary<(int, uint, uint, uint, uint, uint), uint>();
+            if (sharedEntries != null && originalRows != null)
+                foreach (var entry in sharedEntries)
+                    if (originalRows.TryGetValue(entry, out var row))
+                        sharedByContent.TryAdd(Key(row), entry);
+
+            var context = new SerializeContext(sharedEntries, originalRows, result.KeepEntries, existingByContent,
+                sharedByContent, outsideRows, result.ReusedLines, new HashSet<uint>());
 
             foreach (var root in roots)
-                result.RootEntries.Add(SerializeNode(root, result.Lines, byContent, usedEntries, ref next, context));
+            {
+                var rootEntry = SerializeNode(root, result.Lines, byContent, usedEntries, ref next, context);
+                result.RootEntries.Add(rootEntry);
+                // the root may be the condition of rows in other tables (gossip_menu_option.condition_id...), which
+                // this editor can't see: a root that ends up with another entry (renumbered, an existing row reused)
+                // keeps its old row - deleting it left those rows pointing at nothing
+                if (root.OriginalEntry != 0 && rootEntry != root.OriginalEntry)
+                    KeepWithDescendants(root.OriginalEntry, context);
+            }
+
+            // a shared row is used outside the tree: it stays even when the tree no longer uses it (a removed node)
+            if (sharedEntries != null)
+                foreach (var entry in sharedEntries)
+                    if (originalRows == null || originalRows.ContainsKey(entry))
+                        result.KeepEntries.Add(entry);
 
             // a kept subtree row that this tree still uses unchanged is written again with the other lines: it is
             // deleted and re-inserted like them (left out of the DELETE, its INSERT failed on the duplicate key)
             foreach (var line in result.Lines)
                 result.KeepEntries.Remove(line.ConditionEntry);
+            result.ReusedLines.RemoveAll(l => result.Lines.Exists(w => w.ConditionEntry == l.ConditionEntry));
             return result;
         }
 
+        private static (int, uint, uint, uint, uint, uint) Key(IMangosConditionLine row) =>
+            (row.ConditionType, row.Value1, row.Value2, row.Value3, row.Value4, row.Flags);
+
         private sealed record SerializeContext(IReadOnlySet<uint>? SharedEntries,
             IReadOnlyDictionary<uint, IMangosConditionLine>? OriginalRows, HashSet<uint> KeepEntries,
-            IReadOnlyDictionary<(int, uint, uint, uint, uint, uint), uint>? ExistingByContent);
+            IReadOnlyDictionary<(int, uint, uint, uint, uint, uint), uint>? ExistingByContent,
+            Dictionary<(int, uint, uint, uint, uint, uint), uint> SharedByContent,
+            IReadOnlyDictionary<uint, IMangosConditionLine>? OutsideRows,
+            List<AbstractMangosConditionLine> ReusedLines, HashSet<uint> ReusedEntries);
 
         private static uint SerializeNode(MangosConditionViewModel node, List<AbstractMangosConditionLine> lines,
             Dictionary<(int, uint, uint, uint, uint, uint), uint> byContent, HashSet<uint> usedEntries, ref uint next,
@@ -189,22 +227,31 @@ namespace WDE.CMangosConditions.Models
             }
 
             var key = (line.ConditionType, line.Value1, line.Value2, line.Value3, line.Value4, line.Flags);
-            if (byContent.TryGetValue(key, out var existingEntry))
-                return existingEntry;
 
+            // decide about the original row first: the shortcuts below return early
             bool sharedAndChanged = node.OriginalEntry != 0 &&
                                     context.SharedEntries != null && context.SharedEntries.Contains(node.OriginalEntry) &&
                                     (context.OriginalRows == null ||
                                      !context.OriginalRows.TryGetValue(node.OriginalEntry, out var original) ||
-                                     (original.ConditionType, original.Value1, original.Value2, original.Value3, original.Value4, original.Flags) != key);
+                                     Key(original) != key);
             if (sharedAndChanged)
                 KeepWithDescendants(node.OriginalEntry, context);
 
-            // the table has a unique key on the content: a row that already exists outside the tree is reused, not
-            // inserted again (that failed with "Duplicate entry ... for key 'conditions.unique_conditions'")
+            if (byContent.TryGetValue(key, out var existingEntry))
+                return existingEntry;
+
+            // the table has a unique key on the content: a row that stays in the database (outside the tree, or a
+            // shared row of it) is reused, not inserted again ("Duplicate entry ... for key 'conditions.unique_conditions'")
+            if (context.SharedByContent.TryGetValue(key, out var sharedRow) && !(sharedRow == node.OriginalEntry && !sharedAndChanged))
+            {
+                byContent[key] = sharedRow;
+                AddReused(sharedRow, context);
+                return sharedRow;
+            }
             if (context.ExistingByContent != null && context.ExistingByContent.TryGetValue(key, out var existingOutside))
             {
                 byContent[key] = existingOutside;
+                AddReused(existingOutside, context);
                 return existingOutside;
             }
 
@@ -221,6 +268,23 @@ namespace WDE.CMangosConditions.Models
             byContent[key] = entry;
             lines.Add(line);
             return entry;
+        }
+
+        // a reused row is not written: remember it (and its subtree) for whoever shows the tree after the save
+        private static void AddReused(uint entry, SerializeContext context)
+        {
+            if (!context.ReusedEntries.Add(entry))
+                return;
+            IMangosConditionLine? row = null;
+            if (context.OriginalRows != null && context.OriginalRows.TryGetValue(entry, out var original))
+                row = original;
+            else if (context.OutsideRows != null && context.OutsideRows.TryGetValue(entry, out var outside))
+                row = outside;
+            if (row == null)
+                return;
+            context.ReusedLines.Add(new AbstractMangosConditionLine(row));
+            foreach (var child in ChildRefs(row))
+                AddReused(child, context);
         }
 
         // a kept row still references its original children: they stay too (the kept root 521 lost its child 164

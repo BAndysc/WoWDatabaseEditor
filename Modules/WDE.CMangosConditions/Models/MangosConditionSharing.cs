@@ -18,11 +18,16 @@ namespace WDE.CMangosConditions.Models
     public sealed class MangosConditionDatabaseState
     {
         public MangosConditionDatabaseState(IReadOnlySet<uint> sharedEntries,
-            IReadOnlyDictionary<(int, uint, uint, uint, uint, uint), uint> existingByContent)
+            IReadOnlyDictionary<(int, uint, uint, uint, uint, uint), uint> existingByContent,
+            IReadOnlyDictionary<uint, IMangosConditionLine>? outsideRows = null)
         {
             SharedEntries = sharedEntries;
             ExistingByContent = existingByContent;
+            OutsideRows = outsideRows ?? new Dictionary<uint, IMangosConditionLine>();
         }
+
+        /// <summary>The rows outside the tree by entry (to show a reused row with its subtree).</summary>
+        public IReadOnlyDictionary<uint, IMangosConditionLine> OutsideRows { get; }
 
         public IReadOnlySet<uint> SharedEntries { get; }
         public IReadOnlyDictionary<(int, uint, uint, uint, uint, uint), uint> ExistingByContent { get; }
@@ -35,8 +40,9 @@ namespace WDE.CMangosConditions.Models
             var shared = await FindSharedEntries(executor, treeEntries);
             var inTree = treeEntries.ToHashSet();
             var existing = new Dictionary<(int, uint, uint, uint, uint, uint), uint>();
+            var outside = new Dictionary<uint, IMangosConditionLine>();
             var result = await executor.ExecuteSelectSql(
-                "SELECT `condition_entry`, `type`, `value1`, `value2`, `value3`, `value4`, `flags` FROM `conditions`");
+                "SELECT `condition_entry`, `type`, `value1`, `value2`, `value3`, `value4`, `flags`, `comments` FROM `conditions`");
             for (int row = 0; row < result.Rows; ++row)
             {
                 var entry = Convert.ToUInt32(result.Value(row, 0));
@@ -46,8 +52,13 @@ namespace WDE.CMangosConditions.Models
                     Convert.ToUInt32(result.Value(row, 3)), Convert.ToUInt32(result.Value(row, 4)),
                     Convert.ToUInt32(result.Value(row, 5)), Convert.ToUInt32(result.Value(row, 6)));
                 existing.TryAdd(key, entry);
+                outside[entry] = new AbstractMangosConditionLine
+                {
+                    ConditionEntry = entry, ConditionType = key.Item1, Value1 = key.Item2, Value2 = key.Item3,
+                    Value3 = key.Item4, Value4 = key.Item5, Flags = key.Item6, Comments = result.Value(row, 7) as string
+                };
             }
-            return new MangosConditionDatabaseState(shared, existing);
+            return new MangosConditionDatabaseState(shared, existing, outside);
         }
 
         /// <summary>The entries among <paramref name="treeEntries"/> that a logical row OUTSIDE that set references.</summary>

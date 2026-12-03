@@ -395,7 +395,7 @@ namespace WDE.DatabaseEditors.ViewModels.Template
                     if (cellViewModel.ParameterValue != null && cellViewModel.TableField != null && entity.ExistInDatabase)
                         AutoDispose(cellViewModel.ParameterValue.ToObservable("Value").Skip(1).SubscribeAction(_ =>
                         {
-                            if (!cellViewModel.IsModified && !History.IsUndoing)
+                            if (!cellViewModel.IsModified && (!History.IsUndoing || SavedSinceLoad))
                             {
                                 forceUpdateCells.Add((cellViewModel.ParentEntity.Key, cellViewModel.TableField!.FieldName));
                                 History.MarkNoSave();
