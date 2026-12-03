@@ -49,6 +49,7 @@
           "name": "Spawn Difficulties",
           "db_column_name": "spawnDifficulties",
           "value_type": "string",
+          "default": "0",
           "preferred_width": 124.0
         },
         {
