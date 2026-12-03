@@ -14,6 +14,7 @@ using Avalonia.Threading;
 using Classic.Avalonia.Theme;
 using Dock.Settings;
 using Microsoft.Extensions.Logging;
+using Prism.Commands;
 using Prism.Events;
 using Prism.Ioc;
 using Prism.Modularity;
@@ -461,6 +462,30 @@ namespace WoWDatabaseEditorCore.Avalonia
             Container.Resolve<UsageManager>();
         }
         
+        // the macOS application menu: without one Avalonia shows its own "About Avalonia"
+        private void SetMacAppMenu()
+        {
+            if (!OperatingSystem.IsMacOS())
+                return;
+            try
+            {
+                // the container doesn't exist yet: resolve on click
+                var about = new NativeMenuItem("About Database Editor")
+                {
+                    Command = new DelegateCommand(() =>
+                    {
+                        if (globalServiceRoot != null)
+                            Container.Resolve<IDocumentManager>().OpenDocument(Container.Resolve<WoWDatabaseEditorCore.ViewModels.AboutViewModel>());
+                    })
+                };
+                NativeMenu.SetMenu(this, new NativeMenu { about });
+            }
+            catch (Exception e)
+            {
+                LOG.LogWarning(e, "Couldn't set the application menu");
+            }
+        }
+
         public override void OnFrameworkInitializationCompleted()
         {
             async Task Load()
@@ -488,6 +513,7 @@ namespace WoWDatabaseEditorCore.Avalonia
             AvaloniaXamlLoader.Load(this); // this call loses the color in Resources :shrug:
             Application.Current!.Resources["AccentHue"] = color;
             Application.Current!.Resources["ClassicBorderBrush"] = ClassicBorderDecorator.ClassicBorderBrush;
+            SetMacAppMenu(); // before the native menu is built, or Avalonia's "About Avalonia" stays
 #if DEBUG
             this.AttachDeveloperTools();
 #endif
