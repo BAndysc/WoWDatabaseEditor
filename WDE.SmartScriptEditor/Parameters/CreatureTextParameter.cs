@@ -194,13 +194,11 @@ public class CreatureTextParameter : IContextualParameter<long, SmartBaseElement
             return value.ToString();
         
         var texts = await databaseProvider.GetCreatureTextsByEntryAsync(entry.Value);
-        if (texts.Count == 0)
-            return value.ToString();
-        
         var firstOrDefault = texts.FirstOrDefault(x => x.GroupId == value);
 
+        // the speaker is known and has no such group: the core logs an error and says nothing - show it
         if (firstOrDefault == null)
-            return value.ToString();
+            return entry.Value == 0 ? value.ToString() : $"{value} (no such text)";
 
         var text = firstOrDefault.Text;
 
