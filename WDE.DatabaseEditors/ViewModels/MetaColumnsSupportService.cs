@@ -31,14 +31,17 @@ public class MetaColumnsSupportService : IMetaColumnsSupportService
     private readonly IDatabaseTableCommandService commandService;
     private readonly IMangosConditionService mangosConditionService;
     private readonly IMangosUnitConditionService mangosUnitConditionService;
+    private readonly WDE.Common.Services.IdGenerator.IIdGeneratorService idGenerator;
 
     public MetaColumnsSupportService(ITableEditorPickerService tableEditorPickerService,
         ITableDefinitionProvider definitionProvider,
         IRemoteConnectorService remoteConnectorService,
         IDatabaseTableCommandService commandService,
         IMangosConditionService mangosConditionService,
-        IMangosUnitConditionService mangosUnitConditionService)
+        IMangosUnitConditionService mangosUnitConditionService,
+        WDE.Common.Services.IdGenerator.IIdGeneratorService idGenerator)
     {
+        this.idGenerator = idGenerator;
         this.tableEditorPickerService = tableEditorPickerService;
         this.definitionProvider = definitionProvider;
         this.remoteConnectorService = remoteConnectorService;
@@ -152,9 +155,6 @@ public class MetaColumnsSupportService : IMetaColumnsSupportService
                 var pending = entity.GetMangosConditions(conditionIdColumn);
                 var known = pending?.KnownLines ?? await mangosConditionService.LoadConditionsClosure(currentRoot);
 
-                var localMax = known.Count == 0 ? 0 : known.Max(l => l.ConditionEntry);
-                var firstFreeEntry = await mangosConditionService.GetFirstFreeConditionEntry(localMax);
-
                 // the unsaved condition edits of the document's other cells aren't in the database yet: give them to the
                 // service too, or two cells creating the same content INSERT it twice (duplicate key on save). Only
                 // this cell's rows (known) are deleted on save.
@@ -165,10 +165,17 @@ public class MetaColumnsSupportService : IMetaColumnsSupportService
                 var everything = otherPending.Count == 0
                     ? known
                     : known.Concat(otherPending).GroupBy(l => l.ConditionEntry).Select(g => g.First()).ToList();
+                // new rows are numbered firstFree, firstFree + 1, ... by the editor: above every unsaved row of the
+                // document, and told to the generator, so another cell's new rows can't take the same entries
+                var localMax = everything.Count == 0 ? 0 : everything.Max(l => l.ConditionEntry);
+                var firstFreeEntry = await mangosConditionService.GetFirstFreeConditionEntry(localMax);
                 var result = await mangosConditionService.EditConditionTree(currentRoot, everything, firstFreeEntry,
                     customTitle: null, sourceTarget: sourceTarget);
                 if (result == null)
                     return;
+                var maxAssigned = result.Lines.Count == 0 ? 0 : result.Lines.Max(l => l.ConditionEntry);
+                if (maxAssigned >= firstFreeEntry)
+                    idGenerator.MarkUsed(new WDE.Common.Services.IdGenerator.MangosConditionEntryIdType(), firstFreeEntry, maxAssigned);
 
                 var affectedEntries = known.Select(l => l.ConditionEntry)
                     .Concat(result.Lines.Select(l => l.ConditionEntry))
