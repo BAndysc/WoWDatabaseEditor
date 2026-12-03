@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
@@ -32,6 +33,10 @@ namespace WDE.SourceCodeIntegrationEditor.CoreSourceIntegration.SourceParsers
             {
                 var match = TrinityStringEnumRegex.Match(rbacLine);
                 if (!match.Success)
+                    continue;
+                // ids another branch uses, reserved here ("LANG_SCENARIO = 5088, // master branch ONLY" on 3.3.5):
+                // they don't belong in this branch's database and were listed as missing
+                if (rbacLine.Contains("branch ONLY", StringComparison.OrdinalIgnoreCase))
                     continue;
                 var name = match.Groups[1].Value;
                 var id = uint.Parse(match.Groups[2].Value);
