@@ -60,7 +60,7 @@ internal class NaiveThreadPool : System.IDisposable
                 return;
             }
         }
-        Console.WriteLine("Work thead " + index + " stopped.");
+        Console.WriteLine("Work thread " + index + " stopped.");
     }
 
     public void InvokeParallel(Action<int> action, int count)
