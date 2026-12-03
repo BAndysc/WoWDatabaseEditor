@@ -49,6 +49,7 @@ namespace WDE.TrinitySmartScriptEditor.Exporter
             var query = Queries.BeginTransaction(DataDatabaseType.World);
             query.Comment(nameProvider.GetName(item));
             query.DefineVariable("ENTRY", script.EntryOrGuid);
+            await ResolveParameterNames();
             var (serializedScript, serializedConditions) = scriptExporter.ToDatabaseCompatibleSmartScript(script);
             await BuildUpdate(query);
             BuildDelete(query, serializedScript);
@@ -56,6 +57,28 @@ namespace WDE.TrinitySmartScriptEditor.Exporter
             return query.Close();
         }
         
+        // the comments are built from the readable text, whose names of async parameters (creature texts...) may not
+        // be resolved yet when the script was just built (from JSON, right after loading): "Talk 0" instead of the text
+        private async Task ResolveParameterNames()
+        {
+            async Task Resolve(SmartBaseElement element)
+            {
+                for (int i = 0; i < element.ParametersCount; ++i)
+                    await element.GetParameter(i).ResolveNameAsync<SmartBaseElement>(element);
+            }
+
+            foreach (var e in script.Events)
+            {
+                await Resolve(e);
+                foreach (var a in e.Actions)
+                {
+                    await Resolve(a);
+                    await Resolve(a.Source);
+                    await Resolve(a.Target);
+                }
+            }
+        }
+
         private void BuildInsert(IMultiQuery query, ISmartScriptLine[] serializedScript, IConditionLine[] serializedConditions)
         {
             if (serializedScript.Length == 0)

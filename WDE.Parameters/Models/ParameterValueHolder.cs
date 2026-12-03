@@ -191,6 +191,33 @@ namespace WDE.Parameters.Models
             }
         }
         
+        /// <summary>Resolves the name of an async parameter now and caches it, so that ToString gives the name, not
+        /// the raw value. For text built right after the value was set (exported comments of a script built from
+        /// JSON had "Talk 0" instead of the text).</summary>
+        public async System.Threading.Tasks.Task ResolveNameAsync<R>(R context)
+        {
+            if (hasCachedStringValue)
+                return;
+            var v = value;
+            string? resolved = null;
+            try
+            {
+                if (parameter is IAsyncContextualParameter<T, R> contextual)
+                    resolved = await contextual.ToStringAsync(v, CancellationToken.None, context);
+                else if (parameter is IAsyncParameter<T> plain)
+                    resolved = await plain.ToStringAsync(v, CancellationToken.None);
+            }
+            catch (Exception)
+            {
+                return;
+            }
+            if (resolved == null || !EqualityComparer<T>.Default.Equals(v, value))
+                return;
+            cachedStringValue = resolved;
+            hasCachedStringValue = true;
+            OnPropertyChanged(nameof(String));
+        }
+
         public void ForceRefresh()
         {
             hasCachedStringValue = false;
