@@ -9,7 +9,7 @@
              x:DataType="viewModels:SoapConfigViewModel"
              x:Class="WDE.CommonViews.Avalonia.RemoteSOAP.Views.SoapConfigView">
     <ScrollViewer>
-        <StackPanel>
+        <StackPanel Grid.IsSharedSizeScope="True">
             <SettingsHeader Text="SOAP settings" />
 
             <StackPanel>
@@ -23,7 +23,11 @@
                     <TextBox Text="{CompiledBinding User, Mode=TwoWay}" />
                 </SettingItem>
                 <SettingItem Header="Password">
-                    <TextBox Text="{CompiledBinding Password, Mode=TwoWay}" />
+                    <TextBox Text="{CompiledBinding Password, Mode=TwoWay}" RevealPassword="{Binding #ToggleSoapPassword.IsPressed}" PasswordChar="•">
+                        <TextBox.InnerRightContent>
+                            <Button Name="ToggleSoapPassword">Show</Button>
+                        </TextBox.InnerRightContent>
+                    </TextBox>
                 </SettingItem>
             </StackPanel>
 
