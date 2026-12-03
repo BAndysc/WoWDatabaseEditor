@@ -587,9 +587,11 @@ namespace AvaloniaStyles.Controls
                         {
                             foreach (var candidate in view)
                             {
+                                // never SelectedItemExtractor here: it may change the box's value (the flags box sets its
+                                // value to the option's - opening it reset the flags to 0)
                                 var isCurrent = IsCurrentItem != null
                                     ? IsCurrentItem(candidate, SelectedItem)
-                                    : Equals(SelectedItemExtractor != null ? SelectedItemExtractor(candidate) : candidate, SelectedItem);
+                                    : Equals(candidate, SelectedItem);
                                 if (!isCurrent)
                                     continue;
                                 ListBox.SelectedItem = candidate;

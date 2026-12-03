@@ -190,6 +190,7 @@ namespace AvaloniaStyles.Controls
                             return option.EnumValue;
                         return Enum.ToObject(type, 0);
                     };
+                    combo.IsCurrentItem = (candidate, current) => candidate is Option option && Equals(option.EnumValue, current);
                     combo.ButtonItemTemplate = new FuncDataTemplate(_ => true, (_, _) => new TextBlock() { [!TextBlock.TextProperty] = new Binding("."){Converter = EnumToIntConverter.Instance} }, true);
                     combo.ItemTemplate = new FuncDataTemplate(_ => true, (_, _) =>
                     {
