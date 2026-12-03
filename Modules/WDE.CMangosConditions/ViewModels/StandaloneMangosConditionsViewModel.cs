@@ -69,6 +69,7 @@ namespace WDE.CMangosConditions.ViewModels
 
                 loadedEntries = lines.Select(l => l.ConditionEntry).ToHashSet();
                 ReplaceEditor(lines);
+                Editor.SharedEntries = await MangosConditionSharing.FindSharedEntries(executor, loadedEntries);
             });
 
             NewCommand = new AsyncAutoCommand(async () =>
@@ -100,6 +101,7 @@ namespace WDE.CMangosConditions.ViewModels
                 var affected = loadedEntries
                     .Concat(result.Lines.Select(l => l.ConditionEntry))
                     .Distinct()
+                    .Except(result.KeepEntries) // still used by other conditions
                     .ToList();
 
                 var transaction = Queries.BeginTransaction(DataDatabaseType.World);
@@ -111,6 +113,7 @@ namespace WDE.CMangosConditions.ViewModels
                 loadedEntries = result.Lines.Select(l => l.ConditionEntry).ToHashSet();
                 RootEntryText = result.RootEntries.Count > 0 ? result.RootEntries[0].ToString() : "";
                 ReplaceEditor(result.Lines.ToList<IMangosConditionLine>());
+                Editor.SharedEntries = await MangosConditionSharing.FindSharedEntries(executor, loadedEntries);
             });
         }
 

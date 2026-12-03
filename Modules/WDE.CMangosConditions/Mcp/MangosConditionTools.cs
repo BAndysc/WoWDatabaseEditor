@@ -366,7 +366,7 @@ internal sealed class MangosConditionUpdateTool : McpTool<MangosConditionUpdateI
 
     public override string Name => "mangos_condition_update";
 
-    public override string Description => "Builds or replaces a cmangos `conditions` tree from the editor-style JSON shape (same as mangos_condition_get returns) and generates the same delete+insert SQL the editor's save produces (children always get lower entries than parents, identical rows collapse). Pass execute=true to apply it to the world database.";
+    public override string Description => "Builds or replaces a cmangos `conditions` tree from the editor-style JSON shape (same as mangos_condition_get returns) and generates the same delete+insert SQL the editor's save produces (children always get lower entries than parents, identical rows collapse). Condition rows are shared building blocks: a changed node that other conditions also use gets a new entry instead of being rewritten (and the old row is kept for them), which can also give the root a new entry - use the returned rootEntry for references. Pass execute=true to apply it to the world database.";
 
     public override bool Mutating => true;
 
@@ -391,7 +391,9 @@ internal sealed class MangosConditionUpdateTool : McpTool<MangosConditionUpdateI
             localMax = Math.Max(localMax, node.OriginalEntry);
         uint firstFree = await conditionService.Value.GetFirstFreeConditionEntry(localMax);
 
-        var serialized = MangosConditionTreeCodec.Serialize(roots, firstFree);
+        var shared = await MangosConditionSharing.FindSharedEntries(executor.Value, closure.Select(c => c.ConditionEntry).ToList());
+        var originals = closure.GroupBy(c => c.ConditionEntry).ToDictionary(g => g.Key, g => g.First());
+        var serialized = MangosConditionTreeCodec.Serialize(roots, firstFree, shared, originals);
         if (serialized.Lines.Count > 0)
         {
             uint maxAssigned = serialized.Lines.Max(l => l.ConditionEntry);
@@ -402,6 +404,7 @@ internal sealed class MangosConditionUpdateTool : McpTool<MangosConditionUpdateI
         var affected = closure.Select(l => l.ConditionEntry)
             .Concat(serialized.Lines.Select(l => l.ConditionEntry))
             .Distinct()
+            .Except(serialized.KeepEntries) // still used by other conditions
             .ToList();
 
         var transaction = Queries.BeginTransaction(DataDatabaseType.World);

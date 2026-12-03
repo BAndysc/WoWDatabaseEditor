@@ -86,11 +86,17 @@ namespace WDE.Common.Services
 
     public class MangosConditionTreeEditResult
     {
-        public MangosConditionTreeEditResult(IReadOnlyList<IMangosConditionLine> lines, uint rootEntry)
+        public MangosConditionTreeEditResult(IReadOnlyList<IMangosConditionLine> lines, uint rootEntry,
+            IReadOnlyCollection<uint>? keepEntries = null)
         {
             Lines = lines;
             RootEntry = rootEntry;
+            KeepEntries = keepEntries ?? System.Array.Empty<uint>();
         }
+
+        /// <summary>Original entries that other conditions use too and that the edit replaced with new ones: they must
+        /// stay in the database - leave them out of the DELETE.</summary>
+        public IReadOnlyCollection<uint> KeepEntries { get; }
 
         /// <summary>The edited tree flattened to rows, dependency-ordered, entries assigned.</summary>
         public IReadOnlyList<IMangosConditionLine> Lines { get; }

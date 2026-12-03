@@ -48,7 +48,8 @@ namespace WDE.DbScriptsEditor.Models
 
             (step.PendingConditionEdits ??= new()).Add(new DbScriptPendingConditionEdit(
                 firstFree,
-                known.Select(l => l.ConditionEntry).ToList(),
+                // entries still used by other conditions stay (the edit got new ones for them)
+                known.Select(l => l.ConditionEntry).Except(result.KeepEntries).ToList(),
                 result.Lines));
             return (result.RootEntry, true);
         }

@@ -39,6 +39,7 @@ namespace WDE.CMangosConditions.ViewModels
             this.dataManager = dataManager;
             this.requireSingleRoot = requireSingleRoot;
             HistoryManager = historyManager;
+            originalRows = conditions.GroupBy(c => c.ConditionEntry).ToDictionary(g => g.Key, g => g.First());
 
             ConditionTypes = dataManager.AllConditions.ToList();
 
@@ -312,8 +313,14 @@ namespace WDE.CMangosConditions.ViewModels
         public event Action? CloseCancel;
         public event Action? CloseOk;
 
+        private readonly Dictionary<uint, IMangosConditionLine> originalRows;
+
+        /// <summary>Loaded entries that conditions outside this tree use too (set by whoever opened the editor):
+        /// changing one gives it a new entry instead of rewriting it for everyone.</summary>
+        public IReadOnlySet<uint>? SharedEntries { get; set; }
+
         public MangosConditionSerializeResult GenerateResult(uint firstFreeEntry) =>
-            MangosConditionTreeCodec.Serialize(Roots, firstFreeEntry);
+            MangosConditionTreeCodec.Serialize(Roots, firstFreeEntry, SharedEntries, originalRows);
 
         public void DragOver(IDropInfo dropInfo)
         {

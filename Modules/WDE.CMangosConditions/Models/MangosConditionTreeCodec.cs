@@ -11,6 +11,10 @@ namespace WDE.CMangosConditions.Models
         public List<AbstractMangosConditionLine> Lines { get; } = new();
         /// <summary>Assigned entry of each root, in root order.</summary>
         public List<uint> RootEntries { get; } = new();
+        /// <summary>Original entries that were changed but are also used by conditions outside the edited tree: the
+        /// edit got a new entry instead, and these rows must NOT be deleted on save (the other users still need
+        /// them). Remove them from the DELETE list.</summary>
+        public HashSet<uint> KeepEntries { get; } = new();
     }
 
     /// <summary>
@@ -104,22 +108,35 @@ namespace WDE.CMangosConditions.Models
         /// Structurally identical rows (same type, values and flags) collapse into one entry,
         /// matching the table's unique key.
         /// </summary>
+        /// <param name="roots">The edited trees.</param>
+        /// <param name="firstFreeEntry">First entry free for new nodes.</param>
+        /// <param name="sharedEntries">Entries of the edited tree that conditions outside it reference too
+        /// (<see cref="MangosConditionSharing"/>). A shared entry is edited in place only while its row stays the
+        /// same; a change gets a new entry, so the other conditions keep their meaning - in place, editing condition
+        /// 2040's child 2035 silently changed the 31 other conditions built on 2035.</param>
+        /// <param name="originalRows">The rows as loaded, to tell whether a shared node changed.</param>
         public static MangosConditionSerializeResult Serialize(IReadOnlyList<MangosConditionViewModel> roots,
-            uint firstFreeEntry)
+            uint firstFreeEntry, IReadOnlySet<uint>? sharedEntries = null,
+            IReadOnlyDictionary<uint, IMangosConditionLine>? originalRows = null)
         {
             var result = new MangosConditionSerializeResult();
             var byContent = new Dictionary<(int, uint, uint, uint, uint, uint), uint>();
             var usedEntries = new HashSet<uint>();
             uint next = firstFreeEntry;
+            var context = new SerializeContext(sharedEntries, originalRows, result.KeepEntries);
 
             foreach (var root in roots)
-                result.RootEntries.Add(SerializeNode(root, result.Lines, byContent, usedEntries, ref next));
+                result.RootEntries.Add(SerializeNode(root, result.Lines, byContent, usedEntries, ref next, context));
 
             return result;
         }
 
+        private sealed record SerializeContext(IReadOnlySet<uint>? SharedEntries,
+            IReadOnlyDictionary<uint, IMangosConditionLine>? OriginalRows, HashSet<uint> KeepEntries);
+
         private static uint SerializeNode(MangosConditionViewModel node, List<AbstractMangosConditionLine> lines,
-            Dictionary<(int, uint, uint, uint, uint, uint), uint> byContent, HashSet<uint> usedEntries, ref uint next)
+            Dictionary<(int, uint, uint, uint, uint, uint), uint> byContent, HashSet<uint> usedEntries, ref uint next,
+            SerializeContext context)
         {
             var line = node.ToLine();
             uint maxChildEntry = 0;
@@ -130,7 +147,7 @@ namespace WDE.CMangosConditions.Models
                 int count = 0;
                 foreach (var child in node.Children)
                 {
-                    var childEntry = SerializeNode(child, lines, byContent, usedEntries, ref next);
+                    var childEntry = SerializeNode(child, lines, byContent, usedEntries, ref next, context);
                     if (count < 4)
                         childEntries[count++] = childEntry;
                     if (childEntry > maxChildEntry)
@@ -147,8 +164,16 @@ namespace WDE.CMangosConditions.Models
             if (byContent.TryGetValue(key, out var existingEntry))
                 return existingEntry;
 
+            bool sharedAndChanged = node.OriginalEntry != 0 &&
+                                    context.SharedEntries != null && context.SharedEntries.Contains(node.OriginalEntry) &&
+                                    (context.OriginalRows == null ||
+                                     !context.OriginalRows.TryGetValue(node.OriginalEntry, out var original) ||
+                                     (original.ConditionType, original.Value1, original.Value2, original.Value3, original.Value4, original.Flags) != key);
+            if (sharedAndChanged)
+                context.KeepEntries.Add(node.OriginalEntry);
+
             uint entry;
-            if (node.OriginalEntry != 0 && node.OriginalEntry > maxChildEntry && usedEntries.Add(node.OriginalEntry))
+            if (!sharedAndChanged && node.OriginalEntry != 0 && node.OriginalEntry > maxChildEntry && usedEntries.Add(node.OriginalEntry))
                 entry = node.OriginalEntry;
             else
             {

@@ -48,6 +48,66 @@ namespace WDE.CMangosConditions.Test
             Assert.AreEqual(new List<uint> { 10 }, result.RootEntries);
         }
 
+        // AND(world script 2066, game event 120) - the shape of cmangos condition 2040, whose child 2035 (the game event)
+        // is a child of 31 more conditions
+        private static AbstractMangosConditionLine[] SharedChildTree() => new[]
+        {
+            Line(2035, 12, 120),
+            Line(2039, 40, 2066),
+            Line(2040, -1, 2039, 2035),
+        };
+
+        private static Dictionary<uint, IMangosConditionLine> Originals(IEnumerable<AbstractMangosConditionLine> lines) =>
+            lines.ToDictionary(l => l.ConditionEntry, l => (IMangosConditionLine)l);
+
+        [Test]
+        public void SharedChild_Changed_GetsNewEntry_AndIsKept()
+        {
+            var lines = SharedChildTree();
+            var roots = MangosConditionTreeCodec.BuildTree(lines, factory);
+            roots[0].Children.Single(c => c.OriginalEntry == 2035).Value1.Value = 121;
+
+            var result = MangosConditionTreeCodec.Serialize(roots, 3000, new HashSet<uint> { 2035 }, Originals(lines));
+
+            // the changed event is a new row; 2035 is left for its other users and must not be deleted
+            Assert.IsFalse(result.Lines.Any(l => l.ConditionEntry == 2035));
+            Assert.IsTrue(result.Lines.Any(l => l.ConditionType == 12 && l.Value1 == 121 && l.ConditionEntry >= 3000));
+            CollectionAssert.AreEquivalent(new uint[] { 2035 }, result.KeepEntries);
+            // a child must have a lower entry than its parent, so the root moves above the new child
+            var root = result.Lines.Single(l => l.ConditionType == -1);
+            Assert.Greater(root.ConditionEntry, result.Lines.Single(l => l.ConditionType == 12).ConditionEntry);
+            Assert.AreEqual(root.ConditionEntry, result.RootEntries[0]);
+        }
+
+        [Test]
+        public void SharedChild_Unchanged_KeepsItsEntry()
+        {
+            var lines = SharedChildTree();
+            var roots = MangosConditionTreeCodec.BuildTree(lines, factory);
+            roots[0].Children.Single(c => c.OriginalEntry == 2039).Value1.Value = 2067; // another child changes
+
+            var result = MangosConditionTreeCodec.Serialize(roots, 3000, new HashSet<uint> { 2035 }, Originals(lines));
+
+            Assert.IsTrue(result.Lines.Any(l => l.ConditionEntry == 2035 && l.Value1 == 120));
+            Assert.IsEmpty(result.KeepEntries);
+            // the unshared child is still edited in place, and so the root keeps its entry
+            Assert.IsTrue(result.Lines.Any(l => l.ConditionEntry == 2039 && l.Value1 == 2067));
+            Assert.AreEqual(2040u, result.RootEntries[0]);
+        }
+
+        [Test]
+        public void NoSharingInformation_EditsInPlace_AsBefore()
+        {
+            var lines = SharedChildTree();
+            var roots = MangosConditionTreeCodec.BuildTree(lines, factory);
+            roots[0].Children.Single(c => c.OriginalEntry == 2035).Value1.Value = 121;
+
+            var result = MangosConditionTreeCodec.Serialize(roots, 3000);
+
+            Assert.IsTrue(result.Lines.Any(l => l.ConditionEntry == 2035 && l.Value1 == 121));
+            Assert.IsEmpty(result.KeepEntries);
+        }
+
         [Test]
         public void NestedLogical_Roundtrips()
         {

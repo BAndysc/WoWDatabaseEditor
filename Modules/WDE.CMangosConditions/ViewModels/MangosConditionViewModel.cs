@@ -224,8 +224,10 @@ namespace WDE.CMangosConditions.ViewModels
             };
         }
 
+        // the stored comment is the text without the "#entry" suffix the tree shows - that id went stale in the
+        // database as soon as entries were renumbered ("game event ... is active  #2035" on a new entry)
         public string EffectiveComment =>
-            string.IsNullOrWhiteSpace(Comment.Value) ? Readable.RemoveTags() : Comment.Value;
+            string.IsNullOrWhiteSpace(Comment.Value) ? GetReadable(withTags: false, withEntry: false).RemoveTags() : Comment.Value;
 
         public IEnumerable<ParameterValueHolder<long>> Values()
         {

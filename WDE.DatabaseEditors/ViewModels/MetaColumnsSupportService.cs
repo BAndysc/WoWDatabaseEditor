@@ -164,6 +164,7 @@ public class MetaColumnsSupportService : IMetaColumnsSupportService
                     .Concat(result.Lines.Select(l => l.ConditionEntry))
                     .Concat(pending?.AffectedEntries ?? (IReadOnlyList<uint>)Array.Empty<uint>())
                     .Distinct()
+                    .Except(result.KeepEntries) // still used by other conditions
                     .ToList();
 
                 entity.SetMangosConditions(conditionIdColumn, new MangosConditionsChange(result.Lines, affectedEntries));

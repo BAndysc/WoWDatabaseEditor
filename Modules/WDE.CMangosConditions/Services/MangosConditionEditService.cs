@@ -61,7 +61,7 @@ namespace WDE.CMangosConditions.Services
                 return null;
 
             return new MangosConditionTreeEditResult(result.Lines,
-                result.RootEntries.Count > 0 ? result.RootEntries[0] : 0);
+                result.RootEntries.Count > 0 ? result.RootEntries[0] : 0, result.KeepEntries);
         }
 
         public string BuildReadable(uint rootEntry, IReadOnlyList<IMangosConditionLine> knownConditions,
@@ -151,6 +151,7 @@ namespace WDE.CMangosConditions.Services
             var affected = loaded.Select(l => l.ConditionEntry)
                 .Concat(result.Lines.Select(l => l.ConditionEntry))
                 .Distinct()
+                .Except(result.KeepEntries)
                 .ToList();
 
             var transaction = Queries.BeginTransaction(DataDatabaseType.World);
@@ -170,6 +171,7 @@ namespace WDE.CMangosConditions.Services
                 (typeof(bool), requireSingleRoot));
             vm.Title = customTitle ?? vm.Title;
             vm.SetSourceTarget(sourceTarget);
+            vm.SharedEntries = await MangosConditionSharing.FindSharedEntries(executor, conditions.Select(c => c.ConditionEntry).ToList());
 
             if (!await windowManager.ShowDialog(vm))
                 return null;
