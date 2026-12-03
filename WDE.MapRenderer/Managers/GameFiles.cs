@@ -56,6 +56,25 @@ public class GameFiles : IGameFiles, IDisposable
             semaphore = new SemaphoreSlim(maxArchives);
             return true;
         }
+        catch (DllNotFoundException e)
+        {
+            // CascLib (Legion and newer clients) or StormLib is a native library next to the editor; the raw
+            // DllNotFoundException is a page of dlopen search paths that tells the user nothing
+            Console.WriteLine(e);
+            var library = e.Message.Contains("casc", StringComparison.OrdinalIgnoreCase) ? "CascLib" :
+                e.Message.Contains("storm", StringComparison.OrdinalIgnoreCase) ? "StormLib" : "A native library";
+            var fileName = library == "CascLib" ? NativeLibraryFileName("casc") : library == "StormLib" ? NativeLibraryFileName("storm") : null;
+            mainThread.Dispatch(() => messageBoxService.ShowDialog(new MessageBoxFactory<bool>()
+                .SetTitle("Game files")
+                .SetMainInstruction($"Couldn't open the game files: {library} is missing")
+                .SetContent((library == "CascLib" ? "Reading Legion and newer clients (CASC storage) needs CascLib. " : "") +
+                            (fileName != null ? $"Put {fileName} next to the editor and open the 3D view again." : e.Message))
+                .WithButton("Ok", false)
+                .Build()).ListenErrors());
+            syncArchive?.Dispose();
+            syncArchive = null!;
+            return false;
+        }
         catch (Exception e)
         {
             var message = e.Message;
@@ -71,6 +90,9 @@ public class GameFiles : IGameFiles, IDisposable
             return false;
         }
     }
+
+    private static string NativeLibraryFileName(string name) =>
+        OperatingSystem.IsWindows() ? $"{name}.dll" : OperatingSystem.IsMacOS() ? $"lib{name}.dylib" : $"lib{name}.so";
 
     public async ValueTask<PooledArray<byte>?> ReadFile(FileId fileId, bool silent = false, int? maxReadBytes = null)
     {
