@@ -33,7 +33,7 @@ public class ParameterPickerService : IParameterPickerService
         this.windowManager = windowManager;
     }
     
-    public async Task<(T?, bool)> PickParameter<T>(IParameter<T> parameter, T currentValue, object? context = null) where T : notnull
+    public async Task<(T?, bool)> PickParameter<T>(IParameter<T> parameter, T currentValue, object? context = null, string? title = null) where T : notnull
     {
         var (value, ok, hasCustomPicker) = await TryPickUsingCustomParameter(parameter, currentValue, context);
         if (hasCustomPicker)
@@ -41,14 +41,14 @@ public class ParameterPickerService : IParameterPickerService
 
         if (parameter is IParameter<long> longParameter && typeof(T) == typeof(long))
         {
-            long? val = await itemFromListProvider.GetItemFromList(longParameter.Items, longParameter is FlagParameter, currentValue as long?);
+            long? val = await itemFromListProvider.GetItemFromList(longParameter.Items, longParameter is FlagParameter, currentValue as long?, title);
             if (val.HasValue)
                 return ((T)(object)val.Value, true);
         }
 
         if (parameter is IParameter<string> stringParameter && typeof(T) == typeof(string))
         {
-            string? val = await itemFromListProvider.GetItemFromList(stringParameter.Items, stringParameter is MultiSwitchStringParameter, (currentValue as string) ?? "");
+            string? val = await itemFromListProvider.GetItemFromList(stringParameter.Items, stringParameter is MultiSwitchStringParameter, (currentValue as string) ?? "", title);
             if (val != null)
                 return ((T)(object)val, true);
         }

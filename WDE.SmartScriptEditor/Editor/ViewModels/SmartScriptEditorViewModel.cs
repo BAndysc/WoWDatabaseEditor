@@ -499,7 +499,7 @@ namespace WDE.SmartScriptEditor.Editor.ViewModels
             {
                 if (obj is ParameterWithContext param)
                 {
-                    (long? val, bool ok) = await parameterPickerService.PickParameter(param.Parameter.Parameter, param.Parameter.Value, param.Context);
+                    (long? val, bool ok) = await parameterPickerService.PickParameter(param.Parameter.Parameter, param.Parameter.Value, param.Context, param.Parameter.Name);
                     if (ok)
                     {
                         System.IDisposable? bulk = null;
