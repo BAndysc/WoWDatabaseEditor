@@ -147,9 +147,16 @@ public partial class MassParserViewModel : ObservableBase, IDocument
             });
         });
 
-        RunProcessor = new AsyncAutoCommand<ProcessorViewModel>( dumper =>
+        RunProcessor = new AsyncAutoCommand<ProcessorViewModel>(async dumper =>
         {
-            return WrapLongTask("Running processors", async (token, subTaskSetter) =>
+            // running with no sniffs did nothing at all - say why
+            if (FileItems.Count == 0)
+            {
+                await messageBoxService.SimpleDialog("Mass sniff parsing", "No sniffs to parse",
+                    "Add the sniff files to process first (Add file / Add recursive).");
+                return;
+            }
+            await WrapLongTask("Running processors", async (token, subTaskSetter) =>
             {
                 if (FileItems.Count == 0)
                     return;
