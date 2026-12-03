@@ -196,7 +196,7 @@ namespace WDE.PacketViewer.Mcp
         }
 
         public override string Name => "packet_set_filter";
-        public override string Description => "Sets and applies the packet filter of an open packet viewer document, exactly like the user typing the filter and pressing apply. Returns the resulting filtered packet count. Note: an invalid filter shows an error dialog to the USER which must be dismissed before this returns.";
+        public override string Description => "Sets and applies the packet filter of an open packet viewer document, exactly like the user typing the filter and pressing apply. Returns the resulting filtered packet count. An invalid filter is rejected with an error message (nothing is applied, no dialog is shown).";
         public override bool Mutating => true;
 
         protected override async Task<PacketSetFilterOutput> Execute(PacketSetFilterInput input, CancellationToken token)

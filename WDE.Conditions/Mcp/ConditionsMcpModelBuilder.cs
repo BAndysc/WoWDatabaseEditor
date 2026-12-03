@@ -109,12 +109,16 @@ namespace WDE.Conditions.Mcp
             return null;
         }
 
+        private const int MaxConditionsInOverallReadable = 12;
+
         /// <summary>One human sentence for the whole set: groups joined with OR, conditions with AND.</summary>
         public static string? BuildOverallReadable(List<List<McpConditionJson>> groups)
         {
-            if (groups.Count == 0)
+            // a big set (40 conditions of a tournament squire) doubled the answer with a sentence that only repeats
+            // the per-condition texts - context an agent pays for
+            if (groups.Count == 0 || groups.Sum(g => g.Count) > MaxConditionsInOverallReadable)
                 return null;
-            return string.Join("  OR  ", groups.Select(g =>
+            return string.Join(" OR ", groups.Select(g =>
                 "(" + string.Join(" AND ", g.Select(c => c.Readable ?? c.Type ?? $"type {c.TypeId}")) + ")"));
         }
 

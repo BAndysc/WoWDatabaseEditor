@@ -76,7 +76,7 @@ public class ParameterSearchTool : McpTool<ParameterSearchInput, List<ParameterI
     protected override Task<List<ParameterItem>> Execute(ParameterSearchInput input, CancellationToken token)
     {
         if (!parameterFactory.IsRegisteredLong(input.Key))
-            throw new McpToolException($"Unknown parameter key: {input.Key} (see parameter_list)");
+            throw new McpToolException(ParameterKeySuggestions.UnknownKeyMessage(parameterFactory, input.Key));
 
         var parameter = parameterFactory.Factory(input.Key);
         if (parameter.Items == null || parameter.Items.Count == 0)
@@ -131,7 +131,7 @@ public class ParameterValueNameTool : McpTool<ParameterValueNameInput, Parameter
     protected override Task<ParameterItem> Execute(ParameterValueNameInput input, CancellationToken token)
     {
         if (!parameterFactory.IsRegisteredLong(input.Key))
-            throw new McpToolException($"Unknown parameter key: {input.Key} (see parameter_list)");
+            throw new McpToolException(ParameterKeySuggestions.UnknownKeyMessage(parameterFactory, input.Key));
 
         var parameter = parameterFactory.Factory(input.Key);
         string? description = null;
@@ -144,5 +144,44 @@ public class ParameterValueNameTool : McpTool<ParameterValueNameInput, Parameter
             Name = parameter.ToString(input.Value),
             Description = description
         });
+    }
+}
+
+internal static class ParameterKeySuggestions
+{
+    /// <summary>"Unknown parameter key: X" plus the closest registered keys - an agent guessing "UnitFlagsParameter"
+    /// (the key is UnitFlagParameter) otherwise had to page through parameter_list.</summary>
+    public static string UnknownKeyMessage(IParameterFactory factory, string key)
+    {
+        string Normalize(string k) => k.Replace("Parameter", "", StringComparison.OrdinalIgnoreCase).ToLowerInvariant();
+        var wanted = Normalize(key);
+        var suggestions = factory.GetKeys()
+            .Where(factory.IsRegisteredLong)
+            .Select(k => (key: k, distance: Distance(Normalize(k), wanted)))
+            .Where(x => x.distance <= Math.Max(2, wanted.Length / 4) || Normalize(x.key).Contains(wanted) && wanted.Length >= 4)
+            .OrderBy(x => x.distance)
+            .ThenBy(x => x.key.Length)
+            .Take(5)
+            .Select(x => x.key)
+            .ToList();
+        return suggestions.Count == 0
+            ? $"Unknown parameter key: {key} (see parameter_list)"
+            : $"Unknown parameter key: {key}. Did you mean: {string.Join(", ", suggestions)}? (see parameter_list)";
+    }
+
+    private static int Distance(string a, string b)
+    {
+        var previous = new int[b.Length + 1];
+        var current = new int[b.Length + 1];
+        for (int j = 0; j <= b.Length; ++j)
+            previous[j] = j;
+        for (int i = 1; i <= a.Length; ++i)
+        {
+            current[0] = i;
+            for (int j = 1; j <= b.Length; ++j)
+                current[j] = Math.Min(Math.Min(current[j - 1] + 1, previous[j] + 1), previous[j - 1] + (a[i - 1] == b[j - 1] ? 0 : 1));
+            (previous, current) = (current, previous);
+        }
+        return previous[b.Length];
     }
 }

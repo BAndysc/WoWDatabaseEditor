@@ -48,7 +48,7 @@ namespace WDE.Conditions.Mcp
         [Description("The conditions grouped by ElseGroup: conditions inside one group are ANDed, the groups themselves are ORed (the whole set passes when any group passes). The same shape is accepted by trinity_condition_validate and trinity_condition_update. An empty list means no conditions exist - the source is unrestricted.")]
         public required List<List<McpConditionJson>> Groups { get; set; }
 
-        [Description("The whole set as one readable sentence (groups joined with OR).")]
+        [Description("The whole set as one readable sentence (groups joined with OR). Omitted for large sets (more than 12 conditions): it only repeats the per-condition 'readable' texts.")]
         public string? Readable { get; set; }
     }
 
