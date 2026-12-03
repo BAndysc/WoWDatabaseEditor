@@ -34,7 +34,8 @@ namespace WDE.CMangosConditions.Exporter
                     value3 = c.Value3,
                     value4 = c.Value4,
                     flags = c.Flags,
-                    comments = c.Comments ?? "",
+                    // varchar(500) on every cmangos core; a big generated tree sentence could exceed it and fail the save
+                    comments = c.Comments is { Length: > 500 } longComment ? longComment[..499].TrimEnd() + "\u2026" : c.Comments ?? "",
                 }));
         }
     }

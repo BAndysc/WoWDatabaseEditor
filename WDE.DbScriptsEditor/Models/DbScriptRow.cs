@@ -104,7 +104,22 @@ namespace WDE.DbScriptsEditor.Models
 
         // The full column value to store; the separator is always present so re-imports parse
         // unambiguously (custom may be empty).
-        public static string Compose(string autogen, string custom) => $"{autogen}{Separator}{custom}";
+        public static string Compose(string autogen, string custom)
+        {
+            // the comments column is varchar(255) on every cmangos core: a longer value failed the whole INSERT
+            // ("Data too long for column 'comments'") and with it the save. The custom half is the user's own text and
+            // stays whole; the generated half is shortened first.
+            var full = $"{autogen}{Separator}{custom}";
+            if (full.Length <= MaxCommentLength)
+                return full;
+            var roomForAutogen = MaxCommentLength - Separator.Length - custom.Length;
+            if (roomForAutogen >= 8)
+                return $"{autogen[..(roomForAutogen - 1)].TrimEnd()}\u2026{Separator}{custom}";
+            // even the custom half alone is too long: keep the separator so a re-import still sees it as custom
+            return $"{Separator}{custom}"[..MaxCommentLength];
+        }
+
+        public const int MaxCommentLength = 255;
 
         // Trailing comments (no action after them) are persisted as a "fake" command-0 line with
         // no data whatsoever, only the comment column. Detect those on load so they come back as

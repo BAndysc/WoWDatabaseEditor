@@ -100,12 +100,18 @@ namespace WDE.MangosEventAiEditor.Exporter
                     var comment = abstractLine.Comment.Replace(" (fetching)", "").Replace("(fetching)", "");
                     while (comment.Contains("  "))
                         comment = comment.Replace("  ", " ");
+                    // creature_ai_scripts.comment is varchar(255) on every cmangos core: a longer comment (an event
+                    // with several long actions) failed the whole INSERT and the save
+                    if (comment.Length > MaxCommentLength)
+                        comment = comment[..(MaxCommentLength - 1)].TrimEnd() + "\u2026";
                     abstractLine.Comment = comment;
                 }
             }
 
             return lines.ToArray();
         }
+
+        private const int MaxCommentLength = 255;
 
         public async Task<IQuery> GenerateSql(IEventAiSolutionItem item, EventAiScript script)
         {
