@@ -167,7 +167,14 @@ public class MetaColumnsSupportService : IMetaColumnsSupportService
                     .Except(result.KeepEntries) // still used by other conditions
                     .ToList();
 
-                entity.SetMangosConditions(conditionIdColumn, new MangosConditionsChange(result.Lines, affectedEntries, result.ReusedLines));
+                // a row the previous unsaved edit of this cell created and this one reuses is in nobody's INSERT any
+                // more once this change replaces that one: write it again, or the tree points at a missing row
+                var previousPending = pending?.Lines.Select(l => l.ConditionEntry).ToHashSet() ?? new HashSet<uint>();
+                var carried = result.ReusedLines.Where(l => previousPending.Contains(l.ConditionEntry)).ToList();
+                var toWrite = result.Lines.Concat(carried).ToList();
+                var reusedFromDatabase = result.ReusedLines.Where(l => !previousPending.Contains(l.ConditionEntry)).ToList();
+                entity.SetMangosConditions(conditionIdColumn, new MangosConditionsChange(toWrite,
+                    affectedEntries.Concat(carried.Select(l => l.ConditionEntry)).Distinct().ToList(), reusedFromDatabase));
                 entity.SetTypedCellOrThrow(conditionIdColumn, (long)result.RootEntry);
             }), "Edit");
         }

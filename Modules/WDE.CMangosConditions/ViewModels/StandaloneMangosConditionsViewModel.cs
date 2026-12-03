@@ -109,6 +109,7 @@ namespace WDE.CMangosConditions.ViewModels
                 transaction.Add(queryGenerator.BuildDeleteQuery(affected));
                 transaction.Add(queryGenerator.BuildInsertQuery(result.Lines));
                 await executor.ExecuteSql(transaction.Close());
+                MangosConditionSharing.InvalidateReferences();
 
                 // reload from what was written, so every node shows its real entry
                 var tree = result.TreeLines.ToList<IMangosConditionLine>(); // + reused existing rows, else "missing" nodes

@@ -243,6 +243,10 @@ namespace WDE.DbScriptsEditor.Models
         // null result = the document knows nothing about this root, load from the database.
         public Func<uint, IReadOnlyList<IMangosConditionLine>?>? ConditionClosureProvider { get; set; }
 
+        // Every condition row the document knows (unsaved edits included): a condition edit must not create a
+        // second row with the content of one of them (duplicate key on save).
+        public Func<IReadOnlyList<IMangosConditionLine>>? AllConditionLinesProvider { get; set; }
+
         // Human-readable resolved source/target ("who acts on whom") for display.
         public (string source, string target) ResolveActors() =>
             BuddyDescriptorFormatter.ResolveActors(ToLine(), typeInfo, BuddyCapability, ResolveBuddyName);

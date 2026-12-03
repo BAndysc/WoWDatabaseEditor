@@ -40,7 +40,13 @@ namespace WDE.DbScriptsEditor.Models
             var localMax = known.Count == 0 ? 0 : known.Max(l => l.ConditionEntry);
             var firstFree = await conditionService.GetFirstFreeConditionEntry(localMax);
 
-            var result = await conditionService.EditConditionTree(root, known, firstFree,
+            // the service picks the tree out of what it gets: give it every row the document and this dialog know, so
+            // it doesn't create a second row with the content of an unsaved one
+            var everything = known
+                .Concat(step.PendingConditionEdits?.SelectMany(e => e.TreeLines) ?? Enumerable.Empty<IMangosConditionLine>())
+                .Concat(step.AllConditionLinesProvider?.Invoke() ?? System.Array.Empty<IMangosConditionLine>())
+                .GroupBy(l => l.ConditionEntry).Select(g => g.First()).ToList();
+            var result = await conditionService.EditConditionTree(root, everything, firstFree,
                 step.CommandId == TerminateCondCommand ? "Terminate condition" : "Condition",
                 SourceTargetOf(step));
             if (result == null)

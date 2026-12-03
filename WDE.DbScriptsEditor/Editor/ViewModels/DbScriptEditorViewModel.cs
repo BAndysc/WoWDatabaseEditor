@@ -1019,6 +1019,7 @@ namespace WDE.DbScriptsEditor.Editor.ViewModels
                 var closure = conditionsStore.Closure(root);
                 return closure.Count > 0 ? closure : null;
             };
+            copy.AllConditionLinesProvider = () => conditionsStore.AllLines;
 
             var actionRows = new List<EditableActionData>
             {

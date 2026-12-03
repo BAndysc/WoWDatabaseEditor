@@ -260,6 +260,17 @@ namespace WDE.CMangosConditions.ViewModels
             loadedComment = Comment.Value;
         }
 
+        /// <summary>Like MarkLoaded, for a node built from something else (MCP JSON) that stands for this database
+        /// row: a changed node whose comment is still the row's gets a regenerated comment.</summary>
+        public void MarkLoadedFrom(IMangosConditionLine original)
+        {
+            loadedContent = (original.ConditionType,
+                IsLogical ? 0 : original.Value1, IsLogical ? 0 : original.Value2,
+                IsLogical ? 0 : original.Value3, IsLogical ? 0 : original.Value4, original.Flags);
+            loadedChildren = IsLogical ? Models.MangosConditionTreeCodec.ChildRefs(original).ToArray() : System.Array.Empty<uint>();
+            loadedComment = original.Comments ?? "";
+        }
+
         private (int, long, long, long, long, uint) OwnContent() =>
             (conditionType, IsLogical ? 0 : Value1.Value, IsLogical ? 0 : Value2.Value, IsLogical ? 0 : Value3.Value,
                 IsLogical ? 0 : Value4.Value, Flags);

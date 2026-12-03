@@ -393,6 +393,15 @@ internal sealed class MangosConditionUpdateTool : McpTool<MangosConditionUpdateI
 
         var state = await MangosConditionSharing.LoadState(executor.Value, closure.Select(c => c.ConditionEntry).ToList());
         var originals = closure.GroupBy(c => c.ConditionEntry).ToDictionary(g => g.Key, g => g.First());
+        // a node that stands for a row and changed, but still carries the row's comment, gets a fresh one (the root
+        // of 2040 kept "(... AND Event ID 120 Active)" after the event became 121)
+        foreach (var node in root.Descendants())
+            if (node.OriginalEntry != 0 && originals.TryGetValue(node.OriginalEntry, out var originalRow))
+            {
+                if (string.IsNullOrEmpty(node.Comment.Value))
+                    node.Comment.Value = originalRow.Comments ?? "";
+                node.MarkLoadedFrom(originalRow);
+            }
         var serialized = MangosConditionTreeCodec.Serialize(roots, firstFree, state.SharedEntries, originals, state.ExistingByContent, state.OutsideRows);
         if (serialized.Lines.Count > 0)
         {
@@ -417,6 +426,7 @@ internal sealed class MangosConditionUpdateTool : McpTool<MangosConditionUpdateI
             try
             {
                 await executor.Value.ExecuteSql(query);
+                MangosConditionSharing.InvalidateReferences();
             }
             catch (IMySqlExecutor.DatabaseExecutorException e)
             {

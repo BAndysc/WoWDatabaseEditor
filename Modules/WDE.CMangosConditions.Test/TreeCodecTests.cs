@@ -268,6 +268,33 @@ namespace WDE.CMangosConditions.Test
         }
 
         [Test]
+        public void MovedRoot_KeepsItsWholeOldTree_AndItsContentIsReused()
+        {
+            // second review: a root that has to move keeps its old row - but its subtree was still edited in place
+            // (changing what the kept root means) and a fresh node with a kept row's content was INSERTed again
+            var lines = new[]
+            {
+                Line(10, 12, 120),           // a "X"
+                Line(11, 40, 2066),          // b "Y"
+                Line(12, -1, 10, 11),        // R
+            };
+            var roots = MangosConditionTreeCodec.BuildTree(lines, factory);
+            var r = roots[0];
+            r.Children.Single(c => c.OriginalEntry == 11).Value2.Value = 1;     // b edited
+            r.Children.Remove(r.Children.Single(c => c.OriginalEntry == 10));    // a removed...
+            var fresh = factory.Create(12);
+            fresh.Value1.Value = 120;                                             // ...and added again as a new node
+            r.Children.Add(fresh);
+
+            var result = MangosConditionTreeCodec.Serialize(roots, 3000, new HashSet<uint>(), Originals(lines));
+
+            Assert.AreNotEqual(12u, result.RootEntries[0], "the root moved above its new child");
+            CollectionAssert.IsSubsetOf(new uint[] { 10, 11, 12 }, result.KeepEntries, "the old root keeps its whole tree");
+            Assert.IsFalse(result.Lines.Any(l => l.ConditionEntry == 11), "b is copied, not edited in place");
+            Assert.IsFalse(result.Lines.Any(l => l.ConditionType == 12), "the fresh \"X\" reuses the kept row 10");
+        }
+
+        [Test]
         public void NoSharingInformation_EditsInPlace_AsBefore()
         {
             var lines = SharedChildTree();

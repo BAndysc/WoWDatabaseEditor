@@ -165,6 +165,7 @@ namespace WDE.CMangosConditions.Services
             transaction.Add(queryGenerator.BuildDeleteQuery(affected));
             transaction.Add(queryGenerator.BuildInsertQuery(result.Lines));
             await executor.ExecuteSql(transaction.Close());
+            MangosConditionSharing.InvalidateReferences();
 
             return result.RootEntries.Count > 0 ? result.RootEntries[0] : 0;
         }

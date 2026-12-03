@@ -37,8 +37,21 @@ namespace WDE.CMangosConditions.Models
     {
         public static async Task<MangosConditionDatabaseState> LoadState(IMySqlExecutor executor, IReadOnlyCollection<uint> treeEntries)
         {
-            var shared = await FindSharedEntries(executor, treeEntries);
             var inTree = treeEntries.ToHashSet();
+            // the roots of the tree are what the caller edits: rows of other tables using them are meant to see it
+            var referencedInTree = new HashSet<uint>();
+            var rootsResult = inTree.Count == 0 ? null : await executor.ExecuteSelectSql(
+                "SELECT `type`, `value1`, `value2`, `value3`, `value4` FROM `conditions` WHERE `condition_entry` IN (" + string.Join(", ", inTree) + ")");
+            if (rootsResult != null)
+                for (int row = 0; row < rootsResult.Rows; ++row)
+                {
+                    var type = Convert.ToInt32(rootsResult.Value(row, 0));
+                    int references = type == -3 ? 1 : type is -1 or -2 ? 4 : 0;
+                    for (int i = 0; i < references; ++i)
+                        referencedInTree.Add(Convert.ToUInt32(rootsResult.Value(row, 1 + i)));
+                }
+            var roots = inTree.Where(e => !referencedInTree.Contains(e)).ToList();
+            var shared = await FindSharedEntries(executor, treeEntries, roots);
             var existing = new Dictionary<(int, uint, uint, uint, uint, uint), uint>();
             var outside = new Dictionary<uint, IMangosConditionLine>();
             var result = await executor.ExecuteSelectSql(
@@ -60,6 +73,72 @@ namespace WDE.CMangosConditions.Models
             }
             return new MangosConditionDatabaseState(shared, existing, outside);
         }
+
+        private static IReadOnlyList<(string table, string column)>? referencingColumns;
+
+        // every column of the world database that holds a condition_entry: gossip_menu_option.condition_id,
+        // npc_vendor.condition_id, loot condition_id, dbscripts condition_id, quest_template.RequiredCondition...
+        private static async Task<IReadOnlyList<(string table, string column)>> ReferencingColumns(IMySqlExecutor executor)
+        {
+            if (referencingColumns != null)
+                return referencingColumns;
+            var list = new List<(string, string)>();
+            var result = await executor.ExecuteSelectSql(
+                "SELECT `TABLE_NAME`, `COLUMN_NAME` FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND " +
+                "(`COLUMN_NAME` = 'condition_id' OR (`TABLE_NAME` = 'quest_template' AND `COLUMN_NAME` = 'RequiredCondition'))");
+            for (int row = 0; row < result.Rows; ++row)
+                list.Add((Convert.ToString(result.Value(row, 0))!, Convert.ToString(result.Value(row, 1))!));
+            return referencingColumns = list;
+        }
+
+        /// <summary>The entries among <paramref name="treeEntries"/> that a logical row OUTSIDE that set references,
+        /// or (except <paramref name="editedRoots"/>, whose users are meant to see the edit) a row of another table.</summary>
+        public static async Task<HashSet<uint>> FindSharedEntries(IMySqlExecutor executor, IReadOnlyCollection<uint> treeEntries,
+            IReadOnlyCollection<uint> editedRoots)
+        {
+            var shared = await FindSharedEntries(executor, treeEntries);
+            var candidates = treeEntries.Where(e => e != 0 && !editedRoots.Contains(e) && !shared.Contains(e)).Distinct().ToList();
+            if (candidates.Count == 0)
+                return shared;
+            // a row of the tree used directly by e.g. a gossip option: editing it in place changed that option too
+            var referenced = await DirectlyReferencedEntries(executor);
+            foreach (var candidate in candidates)
+                if (referenced.Contains(candidate))
+                    shared.Add(candidate);
+            return shared;
+        }
+
+        private static HashSet<uint>? directlyReferenced;
+        private static DateTime directlyReferencedLoaded;
+
+        // the referencing columns aren't indexed (220k loot rows scanned): load them all at once and keep the set
+        // for a short while - an agent's bulk edits paid the scan on every update
+        private static async Task<HashSet<uint>> DirectlyReferencedEntries(IMySqlExecutor executor)
+        {
+            if (directlyReferenced != null && DateTime.UtcNow - directlyReferencedLoaded < TimeSpan.FromSeconds(30))
+                return directlyReferenced;
+            var set = new HashSet<uint>();
+            var columns = await ReferencingColumns(executor);
+            if (columns.Count > 0)
+            {
+                var union = string.Join(" UNION ", columns.Select(c => $"SELECT DISTINCT `{c.column}` FROM `{c.table}` WHERE `{c.column}` > 0"));
+                try
+                {
+                    var result = await executor.ExecuteSelectSql(union);
+                    for (int row = 0; row < result.Rows; ++row)
+                        set.Add(Convert.ToUInt32(result.Value(row, 0)));
+                }
+                catch (Exception)
+                {
+                    // a schema without some of these tables: the logical-row check still holds
+                }
+            }
+            directlyReferencedLoaded = DateTime.UtcNow;
+            return directlyReferenced = set;
+        }
+
+        /// <summary>Forget the cached references (after a save that may have added some).</summary>
+        public static void InvalidateReferences() => directlyReferenced = null;
 
         /// <summary>The entries among <paramref name="treeEntries"/> that a logical row OUTSIDE that set references.</summary>
         public static async Task<HashSet<uint>> FindSharedEntries(IMySqlExecutor executor, IReadOnlyCollection<uint> treeEntries)
