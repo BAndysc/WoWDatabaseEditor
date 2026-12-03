@@ -6,7 +6,7 @@
   "name": "Quest Details",
   "single_solution_name": "Quest Details Table",
   "multi_solution_name": "Quest Details Table",
-  "description": "Here insert short description what is quest_details for",
+  "description": "Emotes the quest giver plays (with delays) when it shows the quest's details to the player.",
   "table_name": "quest_details",
   "table_index_name": "ID",
   "record_mode": "SingleRow",

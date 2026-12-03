@@ -6,7 +6,7 @@
   "name": "Quest Pool Members",
   "single_solution_name": "Quest Pool Members Table",
   "multi_solution_name": "Quest Pool Members Table",
-  "description": "Here insert short description what is quest_pool_members for",
+  "description": "Quests that belong to a quest pool - pools rotate which daily/weekly quests are available.",
   "table_name": "quest_pool_members",
   "table_index_name": "questId",
   "record_mode": "SingleRow",

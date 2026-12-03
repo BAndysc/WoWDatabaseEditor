@@ -6,7 +6,7 @@
   "name": "Quest Pool Template",
   "single_solution_name": "Quest Pool Template Table",
   "multi_solution_name": "Quest Pool Template Table",
-  "description": "Here insert short description what is quest_pool_template for",
+  "description": "Quest pools: how many quests of each pool are available at the same time.",
   "table_name": "quest_pool_template",
   "table_index_name": "poolId",
   "record_mode": "SingleRow",
