@@ -192,7 +192,7 @@ namespace AvaloniaStyles.Controls
                     };
                     // EnumValue is the underlying number, the current value the enum itself: compare as numbers
                     combo.IsCurrentItem = (candidate, current) => candidate is Option option && current is Enum &&
-                        Convert.ToInt64(option.EnumValue) == Convert.ToInt64(current);
+                        Convert.ToDecimal(option.EnumValue) == Convert.ToDecimal(current); // decimal: ulong enums fit too
                     combo.ButtonItemTemplate = new FuncDataTemplate(_ => true, (_, _) => new TextBlock() { [!TextBlock.TextProperty] = new Binding("."){Converter = EnumToIntConverter.Instance} }, true);
                     combo.ItemTemplate = new FuncDataTemplate(_ => true, (_, _) =>
                     {
