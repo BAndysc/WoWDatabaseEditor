@@ -4,6 +4,8 @@ using System.Diagnostics;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Documents;
+using Avalonia.Media.Immutable;
 using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
@@ -22,10 +24,17 @@ namespace WDE.Common.Avalonia.Controls
         private static int STYLE_PARAMETER = 1;
         private static int STYLE_SOURCE = 2;
         private static int STYLE_DEFAULT_SELECTED = 3;
+        private static Typeface textTypeface;
+        private static readonly Typeface monoBoldTypeface = new Typeface("Consolas,Menlo,Courier,Courier New", FontStyle.Normal, FontWeight.Bold);
+        // styles drawing everything in one brush, registered once per brush: a selected row in a list/tree with a
+        // strong selection colour (links in the parameter colour were blue on blue)
+        private static readonly Dictionary<object, (int text, int parameter, int source)> foregroundStyles = new();
+        private static int nextStyleId = 100;
 
         static FormattedTextBlock()
         {
             AffectsRender<FormattedTextBlock>(IsSelectedProperty);
+            AffectsRender<FormattedTextBlock>(SelectionUsesForegroundProperty);
             AffectsRender<FormattedTextBlock>(BackgroundProperty);
             AffectsRender<FormattedTextBlock>(TextProperty);
             AffectsMeasure<FormattedTextBlock>(TextProperty);
@@ -44,6 +53,7 @@ namespace WDE.Common.Avalonia.Controls
             if (!Application.Current!.Styles.TryGetResource("MainFontSans", null, out var mainFontSans)
                 || mainFontSans is not FontFamily mainFontSansFamily)
                 return;
+            textTypeface = new Typeface(mainFontSansFamily);
             
             if (Application.Current.Styles.TryGetResource("SmartScripts.Event.Foreground", null, out var eventColor)
                 && eventColor is IBrush eventBrush)
@@ -277,6 +287,7 @@ namespace WDE.Common.Avalonia.Controls
             bool overLink = false;
             overContextId = -1;
 
+            var selectedStyles = IsSelected && SelectionUsesForeground ? GetForegroundStyles(TextElement.GetForeground(this)) : null;
             ParseText(this, Text, (text, partIndex, source, parameter, contextId, bitmap) =>
             {
                 if (bitmap != null)
@@ -286,6 +297,8 @@ namespace WDE.Common.Avalonia.Controls
                 }
                 
                 var styleId = parameter ? STYLE_PARAMETER : (source ? STYLE_SOURCE : (IsSelected ? STYLE_DEFAULT_SELECTED : STYLE_DEFAULT));
+                if (selectedStyles is { } sel)
+                    styleId = parameter ? sel.parameter : (source ? sel.source : sel.text);
    
                 Rect bounds;
                 (wasWrapped, bounds) = drawer!.Draw(context, text, styleId, !wasWrapped, ref x, ref y, Padding.Left, Bounds.Width - Padding.Right);
@@ -363,6 +376,38 @@ namespace WDE.Common.Avalonia.Controls
             set { SetAndRaise(TextProperty, ref _text, value); }
         }
         
+        private static (int text, int parameter, int source)? GetForegroundStyles(IBrush? brush)
+        {
+            if (brush == null || drawer == null)
+                return null;
+            // keyed by the colour, not the brush object (brush instances come and go); the texts get an immutable copy
+            object key = brush;
+            if (brush is ISolidColorBrush solid)
+            {
+                key = (solid.Color, solid.Opacity);
+                brush = new ImmutableSolidColorBrush(solid.Color, solid.Opacity);
+            }
+            if (foregroundStyles.TryGetValue(key, out var styles))
+                return styles;
+            styles = (nextStyleId++, nextStyleId++, nextStyleId++);
+            drawer.AddStyle(styles.text, textTypeface, 12, brush);
+            drawer.AddStyle(styles.parameter, monoBoldTypeface, 12, brush);
+            drawer.AddStyle(styles.source, monoBoldTypeface, 12, brush);
+            foregroundStyles[key] = styles;
+            return styles;
+        }
+
+        /// <summary>While IsSelected, draw all the text, links included, in the inherited foreground (the colour the
+        /// theme gives a selected row) instead of the link colours.</summary>
+        public static readonly StyledProperty<bool> SelectionUsesForegroundProperty =
+            AvaloniaProperty.Register<FormattedTextBlock, bool>(nameof(SelectionUsesForeground));
+
+        public bool SelectionUsesForeground
+        {
+            get => GetValue(SelectionUsesForegroundProperty);
+            set => SetValue(SelectionUsesForegroundProperty, value);
+        }
+
         public static readonly DirectProperty<FormattedTextBlock, bool> IsSelectedProperty =
             AvaloniaProperty.RegisterDirect<FormattedTextBlock, bool>(
                 nameof(IsSelected),

@@ -70,7 +70,7 @@
             </TreeView.Styles>
             <TreeView.DataTemplates>
                 <TreeDataTemplate DataType="viewModels:MangosConditionViewModel" ItemsSource="{CompiledBinding Children}">
-                    <controls:FormattedTextBlock IsHitTestVisible="False" Text="{CompiledBinding Readable}" />
+                    <controls:FormattedTextBlock IsHitTestVisible="False" Text="{CompiledBinding Readable}" SelectionUsesForeground="True" IsSelected="{Binding $parent[TreeViewItem].IsSelected}" />
                 </TreeDataTemplate>
             </TreeView.DataTemplates>
         </TreeView>
