@@ -95,6 +95,40 @@ internal static class TableWhere
     }
 }
 
+internal static class TableKey
+{
+    // The loader builds its WHERE from every key column, a shorter key crashed it ("Nullable object must have a
+    // value"). A full key is a key; on a flat table a shorter one means the rows starting with it (all equipment
+    // sets of one creature) and is returned as a WHERE.
+    public static (DatabaseKey[]? keys, string? where) FromInput(DatabaseTableDefinitionJson definition, IReadOnlyList<long> key)
+    {
+        var columns = definition.GroupByKeys;
+        if (key.Count == columns.Count)
+            return (new[] { new DatabaseKey(key) }, null);
+        if (key.Count < columns.Count && definition.RecordMode == RecordMode.SingleRow)
+            return (null, string.Join(" AND ", columns.Take(key.Count)
+                .Select((c, i) => $"`{definition.TableName}`.`{c}` = {key[i].ToString(System.Globalization.CultureInfo.InvariantCulture)}")));
+        throw new McpToolException($"The key of {definition.TableName} is ({string.Join(", ", columns)}); got {key.Count} value(s).");
+    }
+}
+
+internal static class TableLoad
+{
+    // MCP must never wait on the loader's error dialog: errors come back to the caller
+    public static async Task<IDatabaseTableData?> LoadSilently(IDatabaseTableDataProvider provider, DatabaseTable table,
+        string? where, long? offset, int? limit, DatabaseKey[]? keys)
+    {
+        try
+        {
+            return await provider.Load(table, where, offset, limit, keys, silent: true);
+        }
+        catch (TableLoadException e)
+        {
+            throw new McpToolException(e.Message);
+        }
+    }
+}
+
 internal static class TableResolver
 {
     public static DatabaseTableDefinitionJson Resolve(ITableDefinitionProvider definitionProvider, string table)
@@ -322,8 +356,14 @@ public class TableSelectTool : McpTool<TableSelectInput, TableSelectOutput>
     protected override async Task<TableSelectOutput> Execute(TableSelectInput input, CancellationToken token)
     {
         var definition = TableResolver.Resolve(definitionProvider, input.Table);
-        var keys = input.Key is { Count: > 0 } ? new[] { new DatabaseKey(input.Key) } : null;
+        DatabaseKey[]? keys = null;
         var where = input.Where;
+        if (input.Key is { Count: > 0 })
+        {
+            if (where != null)
+                throw new McpToolException("Pass key or where, not both");
+            (keys, where) = TableKey.FromInput(definition, input.Key);
+        }
         long? offset = input.Offset;
 
         // Template and MultiRecord tables are loaded per key (one entity / one group), the loader takes neither a
@@ -341,7 +381,7 @@ public class TableSelectTool : McpTool<TableSelectInput, TableSelectOutput>
         else
             await TableWhere.Validate(queryExecutor, definition, where);
 
-        var data = await tableDataProvider.Load(definition.Id, where, offset, Math.Max(1, input.Limit), keys);
+        var data = await TableLoad.LoadSilently(tableDataProvider, definition.Id, where, offset, Math.Max(1, input.Limit), keys);
         if (data == null)
             throw new McpToolException("Could not load table data (is the database connected?)");
 
@@ -601,7 +641,7 @@ public class TableChangeTool : McpTool<TableChangeInput, TableChangeOutput>
         if (definition.RecordMode == RecordMode.MultiRecord)
         {
             // keep the group's rows: the new row is added to them
-            var existing = await tableDataProvider.Load(definition.Id, null, null, null, new[] { key });
+            var existing = await TableLoad.LoadSilently(tableDataProvider, definition.Id, null, null, null, new[] { key });
             var rows = existing?.Entities.ToList() ?? new List<DatabaseEntity>();
             var newRowKey = PrimaryKeyValues(definition, entity);
             if (rows.Any(r => PrimaryKeyValues(definition, r).SequenceEqual(newRowKey)))
@@ -666,7 +706,16 @@ public class TableChangeTool : McpTool<TableChangeInput, TableChangeOutput>
         {
             if (input.Key is not { Count: > 0 })
                 throw new McpToolException("Update requires key or where");
-            keys = new[] { new DatabaseKey(input.Key) };
+            (keys, where) = TableKey.FromInput(definition, input.Key);
+            if (where != null)
+            {
+                // a partial key updates every row starting with it - only when it is one
+                var count = await queryExecutor.ExecuteSelectSql(definition, $"SELECT COUNT(*) FROM `{definition.TableName}` WHERE {where}");
+                var rows = count.Rows > 0 ? Convert.ToInt64(count.Value(0, 0)) : 0;
+                if (rows > 1)
+                    throw new McpToolException($"The key matches {rows} rows of {definition.TableName}; pass the full primary key " +
+                                               $"({string.Join(", ", definition.PrimaryKey.Select(c => c.ColumnName))}).");
+            }
         }
         else if (definition.RecordMode != RecordMode.SingleRow)
         {
@@ -679,7 +728,7 @@ public class TableChangeTool : McpTool<TableChangeInput, TableChangeOutput>
         else
             await TableWhere.Validate(queryExecutor, definition, where);
 
-        var data = await tableDataProvider.Load(definition.Id, where, null, null, keys);
+        var data = await TableLoad.LoadSilently(tableDataProvider, definition.Id, where, null, null, keys);
         if (data == null || data.Entities.Count == 0)
             throw new McpToolException("No rows matched the given key/where");
 
@@ -696,7 +745,7 @@ public class TableChangeTool : McpTool<TableChangeInput, TableChangeOutput>
     private async Task<IQuery> GenerateMultiRecordUpdate(DatabaseTableDefinitionJson definition, TableChangeInput input)
     {
         var (groups, selectedRows) = await SelectMultiRecordRows(definition, input, "Update");
-        var data = await tableDataProvider.Load(definition.Id, null, null, null, groups.ToArray());
+        var data = await TableLoad.LoadSilently(tableDataProvider, definition.Id, null, null, null, groups.ToArray());
         if (data == null || data.Entities.Count == 0)
             throw new McpToolException("No rows matched the given key/where");
 
@@ -755,7 +804,7 @@ public class TableChangeTool : McpTool<TableChangeInput, TableChangeOutput>
             else if (input.Key.Count == groupKey.Count)
             {
                 var group = new DatabaseKey(input.Key);
-                var existing = await tableDataProvider.Load(definition.Id, null, null, null, new[] { group });
+                var existing = await TableLoad.LoadSilently(tableDataProvider, definition.Id, null, null, null, new[] { group });
                 var count = existing?.Entities.Count ?? 0;
                 if (count > 1)
                     throw new McpToolException($"The key selects all {count} rows of this {definition.TableName} group; pass the full primary key " +
@@ -778,7 +827,7 @@ public class TableChangeTool : McpTool<TableChangeInput, TableChangeOutput>
         {
             // only the selected rows go: a full primary key deleted the whole group
             var (groups, selectedRows) = await SelectMultiRecordRows(definition, input, "Delete");
-            var data = await tableDataProvider.Load(definition.Id, null, null, null, groups.ToArray());
+            var data = await TableLoad.LoadSilently(tableDataProvider, definition.Id, null, null, null, groups.ToArray());
             if (data == null || data.Entities.Count == 0)
                 throw new McpToolException("No rows matched the given key/where");
             var remaining = data.Entities.Where(e => !selectedRows.Contains(string.Join("\u001f", PrimaryKeyValues(definition, e)))).ToList();

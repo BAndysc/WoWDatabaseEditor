@@ -171,7 +171,7 @@ namespace WDE.DatabaseEditors.Loaders
             }
         }
 
-        public async Task<IDatabaseTableData?> Load(DatabaseTable tableName, string? customWhere, long? offset, int? limit, DatabaseKey[]? keys)
+        public async Task<IDatabaseTableData?> Load(DatabaseTable tableName, string? customWhere, long? offset, int? limit, DatabaseKey[]? keys, bool silent = false)
         {
             var definition = tableDefinitionProvider.GetDefinitionByTableName(tableName);
             if (definition == null)
@@ -258,6 +258,8 @@ namespace WDE.DatabaseEditors.Loaders
                 }
                 catch (IMySqlExecutor.QueryFailedDatabaseException e)
                 {
+                    if (silent)
+                        throw new TableLoadException(e.Message, e);
                     await messageBoxService.ShowDialog(new MessageBoxFactory<bool>()
                         .SetTitle("Query error")
                         .SetMainInstruction(
@@ -269,6 +271,8 @@ namespace WDE.DatabaseEditors.Loaders
                 }
                 catch (Exception e)
                 {
+                    if (silent)
+                        throw new TableLoadException("Unable to execute SQL query (is the database compatible with the table definition?): " + e.Message, e);
                     await messageBoxService.ShowDialog(new MessageBoxFactory<bool>()
                         .SetTitle("Database error")
                         .SetMainInstruction(
@@ -400,6 +404,8 @@ namespace WDE.DatabaseEditors.Loaders
                     }
                     catch (Exception e)
                     {
+                        if (silent)
+                            throw new TableLoadException("Unable to execute SQL query (is the database compatible with the table definition?): " + e.Message, e);
                         await messageBoxService.ShowDialog(new MessageBoxFactory<bool>()
                             .SetTitle("Database error")
                             .SetMainInstruction(
