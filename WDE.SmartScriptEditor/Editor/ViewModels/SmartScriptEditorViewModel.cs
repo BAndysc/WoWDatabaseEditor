@@ -1819,6 +1819,7 @@ namespace WDE.SmartScriptEditor.Editor.ViewModels
                 scriptRestored = true;
                 PasteClipboardEvents(sessionToRestore);
             }
+            sessionToRestoreRaw = null;
             TeachingTips.Start();
             problems.Value = inspectorService.GenerateInspections(script);
             script.OriginalLines.AddRange(lines);
@@ -2944,6 +2945,9 @@ namespace WDE.SmartScriptEditor.Editor.ViewModels
 
         public string? TakeSnapshot()
         {
+            // restored after a crash, still loading: the restored state isn't applied yet, but it is the state
+            if (sessionToRestoreRaw != null)
+                return sessionToRestoreRaw;
             if (!IsModified)
                 return null;
 
@@ -2994,6 +2998,7 @@ namespace WDE.SmartScriptEditor.Editor.ViewModels
 
         private bool scriptRestored;
         private ClipboardEvents? sessionToRestore;
+        private string? sessionToRestoreRaw; // until the script loads and the restored state is applied
         public void RestoreSnapshot(string snapshot)
         {
             try
@@ -3003,7 +3008,10 @@ namespace WDE.SmartScriptEditor.Editor.ViewModels
                     return;
 
                 if (IsLoading)
+                {
                     sessionToRestore = content;
+                    sessionToRestoreRaw = snapshot;
+                }
                 else
                 {
                     Breakpoints?.RemoveAll().ListenErrors();
