@@ -20,6 +20,7 @@ public class WorldManager : System.IDisposable
     private readonly IGameProperties gameProperties;
     private AdtChunkType[,] presentChunks = new AdtChunkType[64, 64];
     private Vector3? teleportPosition;
+    private int teleportMapId = -1;
     
     public WorldManager(IGameFiles gameFiles,
         IGameContext gameContext,
@@ -73,6 +74,7 @@ public class WorldManager : System.IDisposable
         // the default placement below runs when loading ends; a camera moved meanwhile (camera_fly_to right after the
         // view opened, the user flying around) was thrown back to the default position
         var cameraAtLoadStart = cameraManager.Position;
+        var loadingMapId = gameContext.CurrentMapId;
         string wdtPath, wdlPath;
         unsafe
         {
@@ -102,6 +104,12 @@ public class WorldManager : System.IDisposable
         }
 
         await engine.EnterGameLoop;
+        // a map switch during this load (camera_fly_to to another map right after the view opened, before its first
+        // map finished) made this load stale: it used up the position meant for the next map, whose own load then
+        // put the camera at the default place - and its data must not replace the new map's. A cancelled load (the map
+        // reloaded right away) is replaced the same way.
+        if (gameContext.CurrentMapId != loadingMapId || cancel.IsCancellationRequested)
+            return;
         CurrentWdt = wdt;
         CurrentWdl = wdl;
 
@@ -117,7 +125,7 @@ public class WorldManager : System.IDisposable
             }
         }
         
-        if (teleportPosition.HasValue)
+        if (teleportPosition.HasValue && teleportMapId == loadingMapId)
         {
             cameraManager.Relocate(teleportPosition.Value);
             teleportPosition = null;
@@ -172,5 +180,9 @@ public class WorldManager : System.IDisposable
         return true;
     }
 
-    public void SetNextTeleportPosition(Vector3? teleportPosition) => this.teleportPosition = teleportPosition;
+    public void SetNextTeleportPosition(Vector3? teleportPosition)
+    {
+        this.teleportPosition = teleportPosition;
+        teleportMapId = gameContext.CurrentMapId; // SetMap sets the new map first
+    }
 }
