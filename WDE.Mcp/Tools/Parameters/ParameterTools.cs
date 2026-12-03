@@ -64,23 +64,24 @@ public sealed class ParameterItem
 public class ParameterSearchTool : McpTool<ParameterSearchInput, List<ParameterItem>>
 {
     private readonly IParameterFactory parameterFactory;
+    private readonly Lazy<WDE.Common.Services.IDbcSpellService> spellService;
 
-    public ParameterSearchTool(IParameterFactory parameterFactory)
+    public ParameterSearchTool(IParameterFactory parameterFactory, Lazy<WDE.Common.Services.IDbcSpellService> spellService)
     {
         this.parameterFactory = parameterFactory;
+        this.spellService = spellService;
     }
 
     public override string Name => "parameter_search";
-    public override string Description => "Searches a parameter's known values by regex over their names (i.e. find a spell id by spell name). Returns value + name pairs.";
+    public override string Description => "Searches a parameter's known values by regex over their names (i.e. find a spell id by spell name). Returns value + name pairs; spells also get their tooltip description, which tells apart spells sharing a name.";
 
-    protected override Task<List<ParameterItem>> Execute(ParameterSearchInput input, CancellationToken token)
+    protected override async Task<List<ParameterItem>> Execute(ParameterSearchInput input, CancellationToken token)
     {
-        if (!parameterFactory.IsRegisteredLong(input.Key))
-            throw new McpToolException(ParameterKeySuggestions.UnknownKeyMessage(parameterFactory, input.Key));
+        await ParameterKeySuggestions.EnsureRegistered(parameterFactory, input.Key, token);
 
         var parameter = parameterFactory.Factory(input.Key);
         if (parameter.Items == null || parameter.Items.Count == 0)
-            return Task.FromResult(new List<ParameterItem>());
+            return new List<ParameterItem>();
 
         Regex regex;
         try
@@ -99,9 +100,21 @@ public class ParameterSearchTool : McpTool<ParameterSearchInput, List<ParameterI
             if (results.Count >= limit)
                 break;
             if (regex.IsMatch(option.Name) || value.ToString() == input.Regex)
-                results.Add(new ParameterItem { Value = value, Name = option.Name, Description = option.Description });
+                results.Add(new ParameterItem { Value = value, Name = option.Name, Description = option.Description ?? SpellDescription(parameter, value) });
         }
-        return Task.FromResult(results);
+        return results;
+    }
+
+    // many spells share a name (several "Strike"s): the tooltip text is what tells them apart
+    private string? SpellDescription(IParameter<long> parameter, long value)
+    {
+        if (parameter is not ISpellParameter || value <= 0 || value > uint.MaxValue)
+            return null;
+        var description = spellService.Value.GetDescription((uint)value);
+        if (string.IsNullOrWhiteSpace(description))
+            return null;
+        description = Regex.Replace(description, @"\s+", " ").Trim();
+        return description.Length > 200 ? description[..200] + "..." : description;
     }
 }
 
@@ -128,27 +141,53 @@ public class ParameterValueNameTool : McpTool<ParameterValueNameInput, Parameter
     public override string Name => "parameter_value_name";
     public override string Description => "Resolves a numeric value of a parameter to its readable name (i.e. spell id -> spell name, flags -> flag names).";
 
-    protected override Task<ParameterItem> Execute(ParameterValueNameInput input, CancellationToken token)
+    protected override async Task<ParameterItem> Execute(ParameterValueNameInput input, CancellationToken token)
     {
-        if (!parameterFactory.IsRegisteredLong(input.Key))
-            throw new McpToolException(ParameterKeySuggestions.UnknownKeyMessage(parameterFactory, input.Key));
+        await ParameterKeySuggestions.EnsureRegistered(parameterFactory, input.Key, token);
 
         var parameter = parameterFactory.Factory(input.Key);
         string? description = null;
         if (parameter.Items != null && parameter.Items.TryGetValue(input.Value, out var option))
             description = option.Description;
 
-        return Task.FromResult(new ParameterItem
+        return new ParameterItem
         {
             Value = input.Value,
             Name = parameter.ToString(input.Value),
             Description = description
-        });
+        };
     }
 }
 
 internal static class ParameterKeySuggestions
 {
+    private static readonly DateTime ProcessStart = System.Diagnostics.Process.GetCurrentProcess().StartTime;
+
+    /// <summary>Throws the "unknown key" error unless the key is registered. Right after the editor starts, data
+    /// parameters (spells, creatures...) are still being registered: SpellParameter was "unknown" for a few seconds,
+    /// so in the first minute the call waits up to 15 s for the key to appear.</summary>
+    public static async Task EnsureRegistered(IParameterFactory factory, string key, CancellationToken token)
+    {
+        if (factory.IsRegisteredLong(key))
+            return;
+        if (DateTime.Now - ProcessStart < TimeSpan.FromMinutes(1))
+        {
+            var registered = new TaskCompletionSource();
+            using (factory.OnRegisterLong(key).Subscribe(new RegisteredObserver(registered)))
+                await Task.WhenAny(registered.Task, Task.Delay(TimeSpan.FromSeconds(15), token));
+            if (factory.IsRegisteredLong(key))
+                return;
+        }
+        throw new McpToolException(UnknownKeyMessage(factory, key));
+    }
+
+    private sealed class RegisteredObserver(TaskCompletionSource tcs) : IObserver<IParameter<long>>
+    {
+        public void OnNext(IParameter<long> value) => tcs.TrySetResult();
+        public void OnCompleted() { }
+        public void OnError(Exception error) { }
+    }
+
     /// <summary>"Unknown parameter key: X" plus the closest registered keys - an agent guessing "UnitFlagsParameter"
     /// (the key is UnitFlagParameter) otherwise had to page through parameter_list.</summary>
     public static string UnknownKeyMessage(IParameterFactory factory, string key)
