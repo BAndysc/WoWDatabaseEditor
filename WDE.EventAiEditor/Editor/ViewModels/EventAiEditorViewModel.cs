@@ -665,11 +665,19 @@ namespace WDE.EventAiEditor.Editor.ViewModels
 
         private bool disposed = false;
         
+        private async Task UpdateTitleAsync(IEventAiSolutionItem item)
+        {
+            var name = await itemNameRegistry.GetNameAsync(item);
+            if (!disposed && !string.IsNullOrEmpty(name))
+                Title = name;
+        }
+
         private void SetSolutionItem(IEventAiSolutionItem item)
         {
             Debug.Assert(this.item == null);
             this.item = item;
             Title = itemNameRegistry.GetName(item);
+            UpdateTitleAsync(item).ListenErrors();
             Script = new EventAiScript(this.item, eventAiFactory, eventAiDataManager, messageBoxService);
 
             bool updateInspections = false;

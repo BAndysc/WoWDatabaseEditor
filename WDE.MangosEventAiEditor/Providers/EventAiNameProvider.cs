@@ -17,5 +17,10 @@ namespace WDE.MangosEventAiEditor.Providers
             var name = base.GetName(item);
             return name + " ai script";
         }
+
+        public override async System.Threading.Tasks.Task<string> GetNameAsync(EventAiSolutionItem item)
+        {
+            return await base.GetNameAsync(item) + " ai script";
+        }
     }
 }

@@ -285,7 +285,7 @@ namespace WDE.EventAiEditor.Models
         {
             // the core tests (event_inverse_phase_mask & (1 << phase)) and script phases start at 0 (the default
             // phase): bit 0 is phase 0. The names must match ACTION_T_SET_PHASE, which takes the raw phase number
-            Items = new Dictionary<long, SelectOption> { [0] = new SelectOption("Always") };
+            Items = new Dictionary<long, SelectOption> { [0] = new SelectOption("None - active in all phases") }; // "Always" under "Ignore in phases" read as "always ignored"
             for (int phase = 0; phase < 31; ++phase)
                 Items[1L << phase] = new SelectOption("Phase " + phase);
         }

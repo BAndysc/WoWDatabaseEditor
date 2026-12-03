@@ -1,11 +1,12 @@
-﻿using WDE.Common.Database;
+﻿using System.Threading.Tasks;
+using WDE.Common.Database;
 using WDE.Common.DBC;
 using WDE.Common.Solution;
 using WDE.EventAiEditor.Models;
 
 namespace WDE.EventAiEditor.Providers
 {
-    public class EventAiNameProviderBase<T> : ISolutionNameProvider<T> where T : IEventAiSolutionItem
+    public class EventAiNameProviderBase<T> : ISolutionNameProvider<T>, ISolutionNameProviderAsync<T> where T : IEventAiSolutionItem
     {
         private readonly ICachedDatabaseProvider database;
 
@@ -28,9 +29,21 @@ namespace WDE.EventAiEditor.Providers
             return null;
         }
 
-        public virtual string GetName(T item)
+        // right after the editor starts the creature cache is still loading: the tab said "Creature 448 ai script"
+        // instead of "Hogger ai script". The editor asks for this name once the document opens.
+        public virtual async Task<string> GetNameAsync(T item)
         {
-            var name = TryGetName(item.EntryOrGuid);
+            uint? entry = item.EntryOrGuid >= 0
+                ? (uint)item.EntryOrGuid
+                : (await database.GetCreatureByGuidAsync(0, (uint)-item.EntryOrGuid))?.Entry;
+            var name = entry.HasValue ? (await database.GetCreatureTemplate(entry.Value))?.Name : null;
+            return Format(item, name);
+        }
+
+        public virtual string GetName(T item) => Format(item, TryGetName(item.EntryOrGuid));
+
+        private static string Format(T item, string? name)
+        {
             if (!string.IsNullOrEmpty(name))
             {
                 if (item.EntryOrGuid < 0)
