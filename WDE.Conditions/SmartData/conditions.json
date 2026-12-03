@@ -740,7 +740,7 @@
 				"name": "Stand state"
 			}
 		],
-		"description": "{target} {pram1value:choose(0):{negate:has|doesn't have} stand state {pram2}|{pram2value:choose(0|1):{negate:stands|doesn't stand}|{negate:sits|doesn't sit}|(never, invalid combination of parameters)}"
+		"description": "{target} {pram1value:choose(0):{negate:has|doesn't have} stand state {pram2}|{pram2value:choose(0|1):{negate:stands|doesn't stand}|{negate:sits|doesn't sit}|(never, invalid combination of parameters)}}"
 	},
 
 	{
