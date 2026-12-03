@@ -96,8 +96,8 @@ public class SpawnEditorTutorial
         Bullet("While grabbing: X/Y/Z lock an axis · type a number for an exact move · Shift: precise");
         Bullet("Shift+A or right-click empty ground: add a creature/gameobject · double-click a spawn: edit its row");
         Bullet("Waypoints: pen tool (P) - click terrain to append points to the selected path");
-        Bullet("Creature formations / Spawn groups / Pools / Graveyards / Spell targets / Creature links / Area triggers: per-core");
-        Bullet("  tools - unsupported ones are greyed out; each explains itself in its right-side panel");
+        // one bullet (it was split in two, the second one starting with "tools - ..."); Bullet wraps long text
+        Bullet("Creature formations / Spawn groups / Pools / Graveyards / Spell targets / Creature links / Area triggers: per-core tools - unsupported ones are greyed out; each explains itself in its right-side panel");
 
         ImGui.SeparatorText("Panels"u8);
         Bullet("Spawns panel (left): every map's spawns as a tree - search, right-click menus, phases");
