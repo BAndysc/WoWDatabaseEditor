@@ -63,6 +63,7 @@ namespace WDE.SmartScriptEditor.Editor.ViewModels
         private readonly ISmartScriptInspectorService inspectorService;
         private readonly IParameterPickerService parameterPickerService;
         private readonly IMySqlExecutor mySqlExecutor;
+        private readonly IConfigureService configureService;
         private readonly ISmartEditorExtension editorExtension;
         private readonly IGeneralSmartScriptSettingsProvider preferences;
         private readonly ISmartDataManager smartDataManager;
@@ -159,6 +160,7 @@ namespace WDE.SmartScriptEditor.Editor.ViewModels
             ISmartScriptInspectorService inspectorService,
             IParameterPickerService parameterPickerService,
             IMySqlExecutor mySqlExecutor,
+            IConfigureService configureService,
             ISmartEditorExtension editorExtension,
             IGeneralSmartScriptSettingsProvider preferences,
             IOutlinerService outlinerService,
@@ -190,6 +192,7 @@ namespace WDE.SmartScriptEditor.Editor.ViewModels
             this.inspectorService = inspectorService;
             this.parameterPickerService = parameterPickerService;
             this.mySqlExecutor = mySqlExecutor;
+            this.configureService = configureService;
             this.editorExtension = editorExtension;
             this.preferences = preferences;
             this.conditionDataManager = conditionDataManager;
@@ -1810,6 +1813,11 @@ namespace WDE.SmartScriptEditor.Editor.ViewModels
                 await smartScriptImporter.Import(script, false, lines, conditions, targetSourceConditions);
 
             IsLoading = false;
+            // without a database the script opens empty, which reads as "this creature has no script"
+            if (!mySqlExecutor.IsConnected)
+                AddNotification(new SmartExtensionNotification("Not connected to the database",
+                    "The script couldn't be loaded and can't be saved: the editor is not connected to the world database.",
+                    "Database settings", new DelegateCommand(() => configureService.ShowSettings())));
             History.AddHandler(new SaiHistoryHandler(script, smartFactory));
             // to make sure it is added after the real loading so that the HistoryManager has the handler installed
             if (sessionToRestore != null)
