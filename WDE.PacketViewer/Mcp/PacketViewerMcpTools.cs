@@ -362,6 +362,10 @@ namespace WDE.PacketViewer.Mcp
         {
             if (!File.Exists(input.Path))
                 throw new McpToolException($"File '{input.Path}' does not exist");
+            // another extension makes the loader ask the user in a dialog how to open the file
+            var extension = Path.GetExtension(input.Path).ToLowerInvariant();
+            if (extension is not (".pkt" or ".bin" or ".dat"))
+                throw new McpToolException($"'{input.Path}' is not a sniff: expected a .pkt or .bin raw sniff or a .dat parsed packets file");
 
             var solutionItem = new PacketDocumentSolutionItem(input.Path);
             // the same event the File -> Open flow publishes to open a solution item as a document
