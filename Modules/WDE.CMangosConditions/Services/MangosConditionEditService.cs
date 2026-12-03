@@ -58,8 +58,12 @@ namespace WDE.CMangosConditions.Services
             // this edits the condition of one row (a gossip option, a dbscript step...) and the root entry may be the
             // condition of other rows too - condition 521 is the condition of 5 gossip options. Changing it in place
             // changed all of them: a changed root gets a new entry for this row, the old one stays for the others.
+            // the caller's other rows (other unsaved edits of the same document) are not in the database yet: two
+            // edits creating a row with the same content failed on save with a duplicate key
+            var inTree = closure.Select(c => c.ConditionEntry).ToHashSet();
+            var otherKnown = knownConditions.Where(l => !inTree.Contains(l.ConditionEntry)).ToList();
             var result = await Edit(closure, requireSingleRoot: true, customTitle, sourceTarget,
-                firstFreeEntryProvider: _ => Task.FromResult(firstFreeEntry), contextualRoot: rootEntry);
+                firstFreeEntryProvider: _ => Task.FromResult(firstFreeEntry), contextualRoot: rootEntry, otherKnown: otherKnown);
             if (result == null)
                 return null;
 
@@ -167,7 +171,8 @@ namespace WDE.CMangosConditions.Services
 
         private async Task<MangosConditionSerializeResult?> Edit(IReadOnlyList<IMangosConditionLine> conditions,
             bool requireSingleRoot, string? customTitle, MangosConditionSourceTarget? sourceTarget,
-            Func<uint, Task<uint>>? firstFreeEntryProvider = null, uint contextualRoot = 0)
+            Func<uint, Task<uint>>? firstFreeEntryProvider = null, uint contextualRoot = 0,
+            IReadOnlyList<IMangosConditionLine>? otherKnown = null)
         {
             using var vm = containerProvider.Resolve<MangosConditionsEditorViewModel>(
                 (typeof(IReadOnlyList<IMangosConditionLine>), conditions),
@@ -177,6 +182,31 @@ namespace WDE.CMangosConditions.Services
             var state = await MangosConditionSharing.LoadState(executor, conditions.Select(c => c.ConditionEntry).ToList());
             if (contextualRoot != 0 && !state.SharedEntries.Contains(contextualRoot))
                 state = new MangosConditionDatabaseState(state.SharedEntries.Append(contextualRoot).ToHashSet(), state.ExistingByContent, state.OutsideRows);
+            if (otherKnown is { Count: > 0 })
+            {
+                var byContent = state.ExistingByContent.ToDictionary(p => p.Key, p => p.Value);
+                var rows = state.OutsideRows.ToDictionary(p => p.Key, p => p.Value);
+                var shared = state.SharedEntries.ToHashSet();
+                var treeEntries = conditions.Select(c => c.ConditionEntry).ToHashSet();
+                foreach (var line in otherKnown)
+                {
+                    // the document's version of a row wins: the database still has the content from before an
+                    // unsaved edit, reusing the entry for that old content would point at a row that changes on save
+                    if (rows.TryGetValue(line.ConditionEntry, out var stale))
+                    {
+                        var staleKey = (stale.ConditionType, stale.Value1, stale.Value2, stale.Value3, stale.Value4, stale.Flags);
+                        if (byContent.TryGetValue(staleKey, out var staleEntry) && staleEntry == line.ConditionEntry)
+                            byContent.Remove(staleKey);
+                    }
+                    byContent[(line.ConditionType, line.Value1, line.Value2, line.Value3, line.Value4, line.Flags)] = line.ConditionEntry;
+                    rows[line.ConditionEntry] = line;
+                    // an unsaved logical row of another edit using a row of this tree: the database doesn't know yet
+                    foreach (var child in MangosConditionTreeCodec.ChildRefs(line))
+                        if (treeEntries.Contains(child))
+                            shared.Add(child);
+                }
+                state = new MangosConditionDatabaseState(shared, byContent, rows);
+            }
             vm.DatabaseState = state;
 
             if (!await windowManager.ShowDialog(vm))

@@ -1256,7 +1256,8 @@ namespace WDE.DbScriptsEditor.Editor.ViewModels
             var known = conditionsStore.Closure(rootId);
             var firstFree = await GetFirstFreeConditionEntry();
 
-            var result = await conditionService.EditConditionTree(rootId, known, firstFree, "Condition",
+            // all known rows: the service picks the tree, the others keep it from duplicating unsaved rows' content
+            var result = await conditionService.EditConditionTree(rootId, conditionsStore.AllLines, firstFree, "Condition",
                 ComputeConditionSourceTarget(ifRow));
             if (result == null)
                 return;
@@ -1304,7 +1305,7 @@ namespace WDE.DbScriptsEditor.Editor.ViewModels
                 : new MangosConditionSourceTarget(script.TypeInfo.TargetLabel, script.TypeInfo.SourceLabel);
 
             var firstFree = await GetFirstFreeConditionEntry();
-            var result = await conditionService.EditConditionTree(0, Array.Empty<IMangosConditionLine>(), firstFree, "New condition",
+            var result = await conditionService.EditConditionTree(0, conditionsStore.AllLines, firstFree, "New condition",
                 sourceTarget);
             if (result == null)
                 return;

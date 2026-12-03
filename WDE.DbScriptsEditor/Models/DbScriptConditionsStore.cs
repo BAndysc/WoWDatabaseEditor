@@ -49,6 +49,10 @@ namespace WDE.DbScriptsEditor.Models
         }
 
         /// <summary>rootEntry's row plus everything it transitively references (empty for 0/unknown).</summary>
+        /// <summary>Every row the document knows (loaded and edited, unsaved): an edit must not create a second row
+        /// with the content of one of them.</summary>
+        public IReadOnlyList<IMangosConditionLine> AllLines => lines.Values.ToList();
+
         public IReadOnlyList<IMangosConditionLine> Closure(uint rootEntry)
         {
             var result = new List<IMangosConditionLine>();
