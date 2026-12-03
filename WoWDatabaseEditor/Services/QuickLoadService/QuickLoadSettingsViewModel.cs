@@ -25,7 +25,7 @@ namespace WoWDatabaseEditorCore.Services.QuickLoadService
         public ICommand SetVisibleNone { get; }
         public ImageUri Icon { get; } = new ImageUri("Icons/document_homepage_big.png");
         public string Name => "Quick start";
-        public string? ShortDescription => "You can configure look and feel for you quick start panel";
+        public string? ShortDescription => "You can configure the look and feel of your quick start panel";
 
         public bool IsModified
         {

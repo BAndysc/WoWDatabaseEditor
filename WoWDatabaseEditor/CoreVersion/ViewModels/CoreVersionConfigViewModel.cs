@@ -53,7 +53,7 @@ namespace WoWDatabaseEditorCore.CoreVersion.ViewModels
         public ICommand Save { get; }
         public ImageUri Icon { get; } = new ImageUri("Icons/document_core_big.png");
         public string ShortDescription =>
-            "Choose which core version will you be working with. Particular modules (like SmartScripts module) can respect that.";
+            "Choose which core version you will be working with. Particular modules (like SmartScripts module) can respect that.";
         public string Name => "Core version";
         public bool IsRestartRequired => true;
         public ConfigurableGroup Group => ConfigurableGroup.Basic;
