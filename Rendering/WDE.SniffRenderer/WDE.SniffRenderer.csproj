@@ -1,0 +1,36 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <OutputType>Library</OutputType>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+        <WarningsAsErrors>$(WarningsAsErrors),nullable</WarningsAsErrors>
+    </PropertyGroup>
+    <PropertyGroup>
+        <OutputPath>..\..\bin\$(Configuration)\</OutputPath>
+    </PropertyGroup>
+
+    <Import Project="..\..\Avalonia.props" />
+    <Import Project="..\..\Module.props" />
+    <Import Project="..\lib3d.props" />
+
+    <ItemGroup>
+        <ProjectReference Include="..\..\Modules\WDE.QueryGenerators\WDE.QueryGenerators.csproj" />
+        <ProjectReference Include="..\..\WDE.MapRenderer\WDE.MapRenderer.csproj" />
+        <ProjectReference Include="..\..\WDE.MpqReader\WDE.MpqReader.csproj" />
+        <ProjectReference Include="..\..\WDE.MVVM\WDE.MVVM.csproj" />
+        <ProjectReference Include="..\..\WDE.PacketViewer\WDE.PacketViewer.csproj" />
+        <ProjectReference Include="..\..\WDE.Parameters\WDE.Parameters.csproj" />
+        <ProjectReference Include="..\WDE.MapSpawns\WDE.MapSpawns.csproj" />
+        <ProjectReference Include="..\..\WDE.SniffConverter\WDE.SniffConverter.csproj" />
+        <PackageReference Include="DotnetProfiler" Version="0.1.0-alpha2" />
+        <PackageReference Include="Nito.AsyncEx" Version="5.1.2" />
+        <ProjectReference Include="..\TheEngine\TheEngine.csproj" />
+        <ProjectReference Include="..\TheMaths\TheMaths.csproj" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProfileThisAssembly Condition="'$(PROFILE_RENDERING)' == 'true'"  Include="PROFILED DLL" MinimumMethodSize="15" />
+    </ItemGroup>
+</Project>

@@ -33,6 +33,7 @@
       <ProjectReference Include="..\Modules\WDE.QueryGenerators\WDE.QueryGenerators.csproj" />
       <ProjectReference Include="..\Modules\WDE.MapSpawns.Bridge\WDE.MapSpawns.Bridge.csproj" />
       <ProjectReference Include="..\Rendering\WDE.MapSpawns\WDE.MapSpawns.csproj" />
+      <ProjectReference Include="..\Rendering\WDE.SniffRenderer\WDE.SniffRenderer.csproj" />
       <ProjectReference Include="..\WDE.AzerothCore\WDE.AzerothCore.csproj" />
       <ProjectReference Include="..\WDE.CMaNGOS\WDE.CMaNGOS.csproj" />
       <ProjectReference Include="..\WDE.Common.Avalonia\WDE.Common.Avalonia.csproj" />

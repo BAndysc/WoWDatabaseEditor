@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <OutputType>Library</OutputType>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+        <WarningsAsErrors>$(WarningsAsErrors),nullable</WarningsAsErrors>
+    </PropertyGroup>
+    <PropertyGroup>
+        <OutputPath>..\bin\$(Configuration)\</OutputPath>
+    </PropertyGroup>
+
+    <!-- model types use System.Numerics.Vector3/Vector4 (matches the rest of the 3D code, which
+         gets this global using from lib3d.props; we avoid importing that props to keep OpenTK out) -->
+    <ItemGroup>
+        <Using Include="System.Numerics" />
+    </ItemGroup>
+
+    <!-- Pure proto->model converter. No TheEngine / Avalonia / MapRenderer deps on purpose,
+         so the same library can be hosted behind an ASP.NET service. -->
+    <ItemGroup>
+        <ProjectReference Include="..\WDE.PacketViewer\WDE.PacketViewer.csproj" />
+        <ProjectReference Include="..\WoWDatabaseEditor.Common\WDE.Common\WDE.Common.csproj" />
+        <ProjectReference Include="..\Rendering\TheMaths\TheMaths.csproj" />
+    </ItemGroup>
+</Project>

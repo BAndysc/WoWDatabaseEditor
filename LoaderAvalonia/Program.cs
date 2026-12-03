@@ -54,6 +54,7 @@ using WDE.FirstTimeWizard;
 using WDE.LootEditor;
 using WDE.QueryGenerators;
 using WDE.Profiles;
+using WDE.SniffRenderer;
 using WDE.SqlWorkbench;
 using WDE.Mcp;
 using WoWDatabaseEditorCore.Avalonia;
@@ -117,7 +118,8 @@ namespace LoaderAvalonia
                 typeof(LootEditorModule),
                 typeof(SqlWorkbenchModule),
                 typeof(DebuggerModule),
-                typeof(McpModule)
+                typeof(McpModule),
+                typeof(SniffRendererModule)
             };
             BaseProgramLoader.Main(modules, args);
         }
