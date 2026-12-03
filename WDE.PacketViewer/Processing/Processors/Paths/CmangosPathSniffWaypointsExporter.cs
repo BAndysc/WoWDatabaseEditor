@@ -12,6 +12,8 @@ namespace WDE.PacketViewer.Processing.Processors.Paths;
 [RequiresCore("CMaNGOS-Classic", "CMaNGOS-TBC", "CMaNGOS-WoTLK")]
 public class CmangosPathSniffWaypointsExporter : ISniffWaypointsExporter
 {
+    private const float NoOrientation = 100;
+
     public string Id => "cmangos_script_waypoints";
         
     public string Name => "CMaNGOS Script Waypoints (`waypoints`)";
@@ -53,7 +55,8 @@ public class CmangosPathSniffWaypointsExporter : ISniffWaypointsExporter
                         PositionX = waypoint.X,
                         PositionY = waypoint.Y,
                         PositionZ = waypoint.Z,
-                        Orientation = isLast ? segment.FinalOrientation : null,
+                        // NOT NULL on CMaNGOS, 100 = "no facing" (the column default); NULL failed the whole insert
+                        Orientation = isLast ? segment.FinalOrientation ?? NoOrientation : NoOrientation,
                         WaitTime = isFirst ? (int)(segment.Wait?.TotalMilliseconds ?? 0) : 0
                     });
                 }
