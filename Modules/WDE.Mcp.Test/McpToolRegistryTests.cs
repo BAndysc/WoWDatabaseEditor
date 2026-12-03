@@ -156,6 +156,37 @@ public class McpToolRegistryTests
     }
 
     [Test]
+    public async Task CallTool_MissingRequiredArgument_NamesTheArgument()
+    {
+        var result = await registry.CallTool("test_tool", new Dictionary<string, JsonElement>(), CancellationToken.None);
+        Assert.That(Text(result), Does.Contain("missing required argument(s): 'entry'"));
+        Assert.That(Text(result), Does.Not.Contain("WDE."));
+    }
+
+    [Test]
+    public async Task CallTool_UnknownArgument_IsRejectedWithTheKnownOnes()
+    {
+        var args = new Dictionary<string, JsonElement>
+        {
+            ["entry"] = JsonDocument.Parse("1").RootElement,
+            ["limit"] = JsonDocument.Parse("5").RootElement
+        };
+        var result = await registry.CallTool("test_tool", args, CancellationToken.None);
+        Assert.That(result.IsError, Is.True);
+        Assert.That(Text(result), Does.Contain("unknown argument 'limit'"));
+        Assert.That(Text(result), Does.Contain("entry"));
+    }
+
+    [Test]
+    public async Task CallTool_WrongArgumentType_IsDescribedInPlainWords()
+    {
+        var args = new Dictionary<string, JsonElement> { ["entry"] = JsonDocument.Parse("\"abc\"").RootElement };
+        var result = await registry.CallTool("test_tool", args, CancellationToken.None);
+        Assert.That(result.IsError, Is.True);
+        Assert.That(Text(result), Does.Contain("argument 'entry' must be an integer"));
+    }
+
+    [Test]
     public async Task CallTool_UnknownTool_ReturnsError()
     {
         var result = await registry.CallTool("nope", null, CancellationToken.None);

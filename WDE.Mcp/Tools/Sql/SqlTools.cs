@@ -80,8 +80,6 @@ public sealed class SqlSelectOutput
 [SingleInstance]
 public class SqlSelectTool : SqlToolBase<SqlSelectInput, SqlSelectOutput>
 {
-    private static readonly string[] AllowedPrefixes = { "select", "show", "explain", "describe", "desc", "with" };
-
     public SqlSelectTool(IMySqlExecutor worldExecutor, IMySqlHotfixExecutor hotfixExecutor)
         : base(worldExecutor, hotfixExecutor) { }
 
@@ -90,9 +88,9 @@ public class SqlSelectTool : SqlToolBase<SqlSelectInput, SqlSelectOutput>
 
     protected override async Task<SqlSelectOutput> Execute(SqlSelectInput input, CancellationToken token)
     {
-        var trimmed = input.Query.TrimStart();
-        if (!AllowedPrefixes.Any(p => trimmed.StartsWith(p, StringComparison.OrdinalIgnoreCase)))
-            throw new McpToolException("Only SELECT/SHOW/EXPLAIN/DESCRIBE queries are allowed here; use sql_execute for mutations");
+        // a prefix check let "SELECT 1; INSERT ..." write (the second statement ran), see SqlReadOnlyGuard
+        if (SqlReadOnlyGuard.Check(input.Query) is { } refused)
+            throw new McpToolException(refused);
 
         var executor = Executor(input.Database);
         var result = await GuardDatabaseErrors(() => executor.select(input.Query));
