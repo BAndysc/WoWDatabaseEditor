@@ -84,7 +84,7 @@ public class McpToolRegistry : IMcpToolRegistry
         }
         catch (JsonException e)
         {
-            return Error($"Invalid arguments: {e.Message}");
+            return Error($"Invalid arguments: {DescribeBindingError(e)}");
         }
 
         try
@@ -128,12 +128,55 @@ public class McpToolRegistry : IMcpToolRegistry
         var jsonObject = new JsonObject();
         if (arguments != null)
         {
+            // an unknown argument (a guessed "limit") was silently dropped - the caller then trusted it was applied
+            var known = inputType.GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance)
+                .Where(p => p.CanWrite)
+                .Select(p => McpToolSerialization.Options.PropertyNamingPolicy?.ConvertName(p.Name) ?? p.Name)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach (var key in arguments.Keys)
+            {
+                if (!known.Contains(key))
+                    throw new JsonException(known.Count == 0
+                        ? $"unknown argument '{key}': this tool takes no arguments"
+                        : $"unknown argument '{key}'. Arguments of this tool: {string.Join(", ", known.OrderBy(k => k))}");
+            }
             foreach (var (key, value) in arguments)
                 jsonObject[key] = JsonNode.Parse(value.GetRawText());
         }
 
         return JsonSerializer.Deserialize(jsonObject, inputType, McpToolSerialization.Options)
                ?? throw new JsonException("Arguments deserialized to null");
+    }
+
+    // "The JSON value could not be converted to System.UInt32. Path: $.conditionId | LineNumber: ..." and "JSON
+    // deserialization for type 'WDE...Input' was missing required properties including: 'x'" -> plain words
+    private static string DescribeBindingError(JsonException e)
+    {
+        var message = e.Message;
+        var missing = System.Text.RegularExpressions.Regex.Match(message, "missing required properties including: (.+?)\\.?$");
+        if (missing.Success)
+            return $"missing required argument(s): {missing.Groups[1].Value}";
+        if (e.Path is { Length: > 2 } path && message.Contains("could not be converted to"))
+        {
+            var typeName = System.Text.RegularExpressions.Regex.Match(message, "converted to ([\\w.`\\[\\]]+)").Groups[1].Value.TrimEnd('.');
+            var expected = typeName switch
+            {
+                "System.UInt32" or "System.UInt64" or "System.UInt16" or "System.Byte" => "a non-negative integer",
+                "System.Int32" or "System.Int64" or "System.Int16" or "System.SByte" => "an integer",
+                "System.Single" or "System.Double" or "System.Decimal" => "a number",
+                "System.Boolean" => "true or false",
+                "System.String" => "a string",
+                _ when typeName.Contains("Nullable`1[[System.UInt") => "a non-negative integer",
+                _ when typeName.Contains("Nullable`1[[System.Int") => "an integer",
+                _ when typeName.Contains("Nullable`1[[System.Boolean") => "true or false",
+                _ => null
+            };
+            var argument = path.StartsWith("$.") ? path[2..] : path;
+            if (expected != null)
+                return $"argument '{argument}' must be {expected}";
+            return $"argument '{argument}' has a wrong value or type";
+        }
+        return message;
     }
 
     private static CallToolResult Error(string message)
