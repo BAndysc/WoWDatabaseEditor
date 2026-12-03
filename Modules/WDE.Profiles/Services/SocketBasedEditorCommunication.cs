@@ -89,18 +89,43 @@ public class SocketBasedEditorCommunication : IInterEditorCommunication
     private async Task ServerLoop(CancellationToken token)
     {
         using var listener = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+        var previousPort = myPort;
         myPort = ((IPEndPoint)listener.Client.LocalEndPoint!).Port;
+        // restarted after a crash of the loop: the registry still named the old port, so other editors took this
+        // live one for dead (and deleted its file)
+        if (previousPort != 0 && previousPort != myPort)
+        {
+            CloseSelfInstance(previousPort);
+            UpdateSelfInstance();
+        }
         var pong = Encoding.UTF8.GetBytes(Messages.Pong);
         UdpReceiveResult receive;
+        int failuresInARow = 0;
         while (true)
         {
             try
             {
                 receive = await listener.ReceiveAsync(token);
+                failuresInARow = 0;
             }
             catch (OperationCanceledException)
             {
                 return;
+            }
+            catch (SocketException) when (++failuresInARow < 20)
+            {
+                // e.g. Windows' connection reset: a reply of ours reached a pinger that had already given up.
+                // The socket is fine, keep it (and so the registered port); a socket that keeps failing is
+                // recreated by the worker (and registered again)
+                try
+                {
+                    await Task.Delay(50, token);
+                }
+                catch (OperationCanceledException)
+                {
+                    return;
+                }
+                continue;
             }
             
             if (token.IsCancellationRequested)
@@ -117,7 +142,16 @@ public class SocketBasedEditorCommunication : IInterEditorCommunication
                     openRequest.Publish(item);
             }
             else if (message == Messages.Ping)
-                await listener.SendAsync(pong, pong.Length, receive.RemoteEndPoint);
+            {
+                try
+                {
+                    await listener.SendAsync(pong, pong.Length, receive.RemoteEndPoint);
+                }
+                catch (SocketException)
+                {
+                    // the pinger is gone: nothing to answer
+                }
+            }
         }
     }
 
@@ -137,11 +171,13 @@ public class SocketBasedEditorCommunication : IInterEditorCommunication
         }
     }
 
-    public void CloseSelfInstance()
+    public void CloseSelfInstance() => CloseSelfInstance(myPort);
+
+    private void CloseSelfInstance(int port)
     {
         try
         {
-            var path = new FileInfo(Path.Join(runningPath.FullName, myPort.ToString()));
+            var path = new FileInfo(Path.Join(runningPath.FullName, port.ToString()));
             if (path.Exists)
                 File.Delete(path.FullName);
         }
