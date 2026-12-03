@@ -13,6 +13,8 @@
             <RowDefinition Height="30" />
         </Grid.RowDefinitions>
         
+        <StackPanel Grid.Row="0">
+        <TextBlock Text="{ReflectionBinding Prompt}" IsVisible="{ReflectionBinding HasPrompt}" Margin="0,0,0,4" />
         <controls:FixedTextBox x:Name="SearchBox" 
                                Padding="2,4" 
                                Text="{ReflectionBinding SearchText}"
@@ -21,6 +23,7 @@
                                Watermark="Search"
                                KeyDown="SearchBox_OnKeyDown"
                                HorizontalAlignment="Stretch" />
+        </StackPanel>
         
         <controls1:GridView Grid.Row="1"
             SelectedItem="{ReflectionBinding SelectedItem, Mode=TwoWay}"

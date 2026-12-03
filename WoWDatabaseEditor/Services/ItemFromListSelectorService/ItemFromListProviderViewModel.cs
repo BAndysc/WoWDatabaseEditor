@@ -33,6 +33,7 @@ namespace WoWDatabaseEditorCore.Services.ItemFromListSelectorService
         {
             Items = items;
             Title = title ?? "Picker";
+            Prompt = items?.Count > 0 ? null : title; // a bare number box: the window chrome may not show the title
             this.asFlags = asFlags;
             
             CheckableSelectOption<T>? selected = null;
@@ -102,7 +103,7 @@ namespace WoWDatabaseEditorCore.Services.ItemFromListSelectorService
                 SearchText = current != null ? current.ToString() ?? "" : "";
 
             ShowItemsList = items?.Count > 0;
-            DesiredHeight = ShowItemsList ? 670 : 130;
+            DesiredHeight = ShowItemsList ? 670 : (Prompt != null ? 155 : 130);
             DesiredWidth = ShowItemsList ? 800 : 400;
             accept = new DelegateCommand(() =>
             {
@@ -156,6 +157,8 @@ namespace WoWDatabaseEditorCore.Services.ItemFromListSelectorService
         protected abstract bool StringToT(string str, out T result);
 
         public bool ShowItemsList { get; }
+        public string? Prompt { get; }
+        public bool HasPrompt => Prompt != null;
         private DelegateCommand accept;
         public ICommand Accept => accept;
         public ICommand Cancel { get; }

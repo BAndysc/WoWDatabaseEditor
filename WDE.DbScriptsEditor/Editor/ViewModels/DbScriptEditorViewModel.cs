@@ -58,6 +58,7 @@ namespace WDE.DbScriptsEditor.Editor.ViewModels
         private readonly IClipboardService clipboardService;
         private readonly IWindowManager windowManager;
         private readonly IInputBoxService inputBoxService;
+        private readonly IItemFromListProvider itemFromListProvider;
         private readonly IMangosConditionService conditionService;
         private readonly IMangosConditionQueryGenerator conditionQueryGenerator;
         private readonly IIdGeneratorService idGenerator;
@@ -96,8 +97,10 @@ namespace WDE.DbScriptsEditor.Editor.ViewModels
             IMangosConditionQueryGenerator conditionQueryGenerator,
             IIdGeneratorService idGenerator,
             IFavouriteDbScriptCommandsService favouriteCommands,
-            IDbScriptEditorSettings editorSettings)
+            IDbScriptEditorSettings editorSettings,
+            IItemFromListProvider itemFromListProvider)
         {
+            this.itemFromListProvider = itemFromListProvider;
             this.idGenerator = idGenerator;
             this.favouriteCommands = favouriteCommands;
             this.editorSettings = editorSettings;
@@ -1630,10 +1633,13 @@ namespace WDE.DbScriptsEditor.Editor.ViewModels
             return (SourceTargetKind.Buddy, leaf.ToDescriptor(entry, search));
         }
 
-        // A plain numeric input (guid / pool / string id / wait ms). The generic "Parameter" type
-        // gives a number entry picker; the label is advisory only (the picker has its own chrome).
-        private Task<(long value, bool ok)> PickNumber(string label, long current) =>
-            parameterPickerService.PickParameter("Parameter", current);
+        // A plain numeric input (guid / pool / string id / wait ms), titled with what it asks for
+        // (the generic "Parameter" picker shows a bare number in a window called "Picker").
+        private async Task<(long value, bool ok)> PickNumber(string label, long current)
+        {
+            var value = await itemFromListProvider.GetItemFromList(null, false, current, label);
+            return (value ?? current, value.HasValue);
+        }
 
         // The dedicated SmartScript-style picker dialog (grouped tiles + search + favourites).
         private async Task<(uint commandId, DbScriptCommandVariant? variant)?> PickCommand(long? current)
