@@ -447,9 +447,24 @@ namespace WoWDatabaseEditorCore.Avalonia.Managers
                     Patterns = x.Second.Split(",").Select(ext => ext.StartsWith("*") ? ext : $"*.{ext}").ToList()
                 }).ToList();
 
+            // a start folder that can't be opened must not stop the dialog: "Finalize the current session" passed the
+            // file name as the folder and the dialog silently never showed
+            IStorageFolder? startLocation = null;
+            if (defaultDirectory != null && Directory.Exists(defaultDirectory))
+            {
+                try
+                {
+                    startLocation = await window.StorageProvider.TryGetFolderFromPathAsync(defaultDirectory);
+                }
+                catch (Exception e)
+                {
+                    LOG.LogWarning(e, "Can't open the start folder of the save dialog");
+                }
+            }
+
             var result = await window.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions()
             {
-                SuggestedStartLocation = defaultDirectory == null ? null : await window.StorageProvider.TryGetFolderFromPathAsync(defaultDirectory),
+                SuggestedStartLocation = startLocation,
                 SuggestedFileName = initialFileName ?? "",
                 FileTypeChoices = types,
                 DefaultExtension = types.Count > 0 ? types[0].Patterns![0] : null

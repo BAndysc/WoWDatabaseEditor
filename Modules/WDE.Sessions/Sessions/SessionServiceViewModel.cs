@@ -99,7 +99,7 @@ namespace WDE.Sessions.Sessions
             if (!SessionService.IsOpened)
                 return;
             
-            var fileName = await windowManager.ShowSaveFileDialog("Sql file|sql", SessionService.CurrentSession!.Name + ".sql");
+            var fileName = await windowManager.ShowSaveFileDialog("Sql file|sql", initialFileName: SessionService.CurrentSession!.Name + ".sql");
 
             if (!string.IsNullOrEmpty(fileName))
             {

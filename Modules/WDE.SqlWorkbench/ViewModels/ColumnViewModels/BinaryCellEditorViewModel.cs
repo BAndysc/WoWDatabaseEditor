@@ -82,7 +82,7 @@ internal class BinaryCellEditorViewModel : BaseCellEditorViewModel
         
         SaveCommand = new AsyncAutoCommand(async () =>
         {
-            var file = await windowManager.ShowSaveFileDialog("All files", "*");
+            var file = await windowManager.ShowSaveFileDialog("All files|*");
             if (string.IsNullOrEmpty(file))
                 return;
             
