@@ -131,6 +131,30 @@ internal static class TableLoad
 
 internal static class TableResolver
 {
+    // spell_condition, quest_condition...: editors of `conditions` rows of one source type, the table doesn't exist
+    // ("Table 'world.spell_condition' doesn't exist" from table_select)
+    public static string? ConditionsOnlyHint(DatabaseTableDefinitionJson definition)
+    {
+        if (definition.IsOnlyConditionsTable != OnlyConditionMode.IgnoreTableCompletely || definition.Condition == null)
+            return null;
+        var condition = definition.Condition;
+        var key = new List<string>();
+        if (condition.SourceGroupColumn != null)
+            key.Add($"SourceGroup = {condition.SourceGroupColumn.Name.ColumnName}");
+        if (condition.SourceEntryColumn != null)
+            key.Add($"SourceEntry = {condition.SourceEntryColumn.Value.ColumnName}");
+        if (condition.SourceIdColumn != null)
+            key.Add($"SourceId = {condition.SourceIdColumn.Value.ColumnName}");
+        return $"{definition.TableName} is not a database table: it edits the `conditions` rows with SourceTypeOrReferenceId = {condition.SourceType}" +
+               (key.Count > 0 ? $" ({string.Join(", ", key)})" : "") + ". Use the trinity_condition_* tools.";
+    }
+
+    public static void ThrowIfConditionsOnly(DatabaseTableDefinitionJson definition)
+    {
+        if (ConditionsOnlyHint(definition) is { } hint)
+            throw new McpToolException(hint);
+    }
+
     public static DatabaseTableDefinitionJson Resolve(ITableDefinitionProvider definitionProvider, string table)
     {
         if (DatabaseTable.TryParse(table, out var parsed))
@@ -187,6 +211,8 @@ public sealed class TableInfo
     public string? Group { get; init; }
     public string? Description { get; init; }
     public required List<string> PrimaryKey { get; init; }
+    [Description("Set when this is not a database table but an editor for `conditions` rows: what to use instead")]
+    public string? ConditionsOnly { get; init; }
 }
 
 [AutoRegister]
@@ -217,7 +243,8 @@ public class TableListTool : McpTool<TableListInput, List<TableInfo>>
                 RecordMode = d.RecordMode.ToString(),
                 Group = d.GroupName,
                 Description = string.IsNullOrEmpty(d.Description) ? null : d.Description,
-                PrimaryKey = d.PrimaryKey?.Select(k => k.ToString()).ToList() ?? new List<string>()
+                PrimaryKey = d.PrimaryKey?.Select(k => k.ToString()).ToList() ?? new List<string>(),
+                ConditionsOnly = TableResolver.ConditionsOnlyHint(d)
             })
             .OrderBy(t => t.Table)
             .ToList();
@@ -356,6 +383,7 @@ public class TableSelectTool : McpTool<TableSelectInput, TableSelectOutput>
     protected override async Task<TableSelectOutput> Execute(TableSelectInput input, CancellationToken token)
     {
         var definition = TableResolver.Resolve(definitionProvider, input.Table);
+        TableResolver.ThrowIfConditionsOnly(definition);
         DatabaseKey[]? keys = null;
         var where = input.Where;
         if (input.Key is { Count: > 0 })
@@ -518,6 +546,7 @@ public class TableChangeTool : McpTool<TableChangeInput, TableChangeOutput>
     protected override async Task<TableChangeOutput> Execute(TableChangeInput input, CancellationToken token)
     {
         var definition = TableResolver.Resolve(definitionProvider, input.Table);
+        TableResolver.ThrowIfConditionsOnly(definition);
 
         var openDocuments = FindOpenDocuments(definition);
         if (input.Operation == TableOperation.Update && openDocuments.Count > 0 &&
