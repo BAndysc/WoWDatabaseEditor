@@ -563,6 +563,8 @@ internal partial class SqlWorkbenchViewModel : ObservableBase, ISolutionItemDocu
             MySqlSession = await connection.OpenSessionAsync();
             if (IsDisposed)
                 await MySqlSession.DisposeAsync();
+            // the status line said "Disconnected from" until the 10 s refresh timer, while queries already ran
+            RaisePropertyChanged(nameof(IsSessionOpened));
         }
         catch (Exception e)
         {
