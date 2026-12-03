@@ -472,7 +472,7 @@ public class TableChangeTool : McpTool<TableChangeInput, TableChangeOutput>
     }
 
     public override string Name => "table_change";
-    public override string Description => "Inserts, updates or deletes rows of a table through the editor's model and query generator (same SQL as the editor's Save). Updates by key are applied to an OPEN table editor document when one shows the row (visible + undoable; user saves via document_save). Otherwise, by default only returns the SQL for review; pass execute=true to apply it.";
+    public override string Description => "Inserts, updates or deletes rows of a table through the editor's model and query generator (same SQL as the editor's Save). Updates by key are applied to an OPEN table editor document when one shows the row (visible + undoable; user saves via document_save). Otherwise, by default only returns the SQL for review; pass execute=true to apply it. Insert refuses a key that already exists (use Update). On multi-record tables (several rows per key, e.g. creature_questender) Update/Delete affect only the rows selected by the full primary key or by 'where'; a group key alone is refused when the group has more than one row.";
     public override bool Mutating => true;
 
     protected override async Task<TableChangeOutput> Execute(TableChangeInput input, CancellationToken token)
@@ -497,7 +497,7 @@ public class TableChangeTool : McpTool<TableChangeInput, TableChangeOutput>
         {
             TableOperation.Insert => await GenerateInsert(definition, input),
             TableOperation.Update => await GenerateUpdate(definition, input),
-            TableOperation.Delete => GenerateDelete(definition, input),
+            TableOperation.Delete => await GenerateDelete(definition, input),
             _ => throw new McpToolException($"Unknown operation {input.Operation}")
         };
 
@@ -587,7 +587,13 @@ public class TableChangeTool : McpTool<TableChangeInput, TableChangeOutput>
     }
 
     private static List<string> PrimaryKeyValues(DatabaseTableDefinitionJson definition, DatabaseEntity entity) =>
-        definition.PrimaryKey.Select(column => entity.GetCell(column)?.ToString() ?? "").ToList();
+        definition.PrimaryKey.Where(column => column.ForeignTable == null).Select(column => entity.GetCell(column) switch
+        {
+            DatabaseField<long> l => Convert.ToString(l.Current.Value, System.Globalization.CultureInfo.InvariantCulture) ?? "",
+            DatabaseField<string> t => t.Current.Value ?? "",
+            DatabaseField<float> f => Convert.ToString(f.Current.Value, System.Globalization.CultureInfo.InvariantCulture) ?? "",
+            _ => ""
+        }).ToList();
 
     private async Task<bool> RowExists(DatabaseTableDefinitionJson definition, DatabaseEntity entity)
     {
@@ -622,6 +628,9 @@ public class TableChangeTool : McpTool<TableChangeInput, TableChangeOutput>
         if (input.Fields == null || input.Fields.Count == 0)
             throw new McpToolException("Update requires fields");
 
+        if (definition.RecordMode == RecordMode.MultiRecord)
+            return await GenerateMultiRecordUpdate(definition, input);
+
         DatabaseKey[]? keys = null;
         var where = input.Where;
         if (where == null)
@@ -652,11 +661,121 @@ public class TableChangeTool : McpTool<TableChangeInput, TableChangeOutput>
         return queryGenerator.GenerateQuery(affectedKeys, null, data);
     }
 
-    private IQuery GenerateDelete(DatabaseTableDefinitionJson definition, TableChangeInput input)
+    // A multi-record table is saved per group (DELETE the group + INSERT its rows). The change must reach only the
+    // selected rows: applied to the whole group, "quest = 5" on creature_questender 197 turned its four quests into
+    // one (the others were deleted as duplicates).
+    private async Task<IQuery> GenerateMultiRecordUpdate(DatabaseTableDefinitionJson definition, TableChangeInput input)
     {
+        var (groups, selectedRows) = await SelectMultiRecordRows(definition, input, "Update");
+        var data = await tableDataProvider.Load(definition.Id, null, null, null, groups.ToArray());
+        if (data == null || data.Entities.Count == 0)
+            throw new McpToolException("No rows matched the given key/where");
+
+        int changed = 0;
+        foreach (var entity in data.Entities)
+        {
+            if (!selectedRows.Contains(string.Join("\u001f", PrimaryKeyValues(definition, entity))))
+                continue;
+            ApplyFields(definition, entity, input.Fields!);
+            changed++;
+        }
+        if (changed == 0)
+            throw new McpToolException("No rows matched the given key/where");
+
+        return queryGenerator.GenerateQuery(groups, null, data);
+    }
+
+    /// <summary>The groups and the rows (primary key tuples) a key or where selects in a multi-record table. A group
+    /// key alone is accepted only for a group of one row: everything else is ambiguous.</summary>
+    private async Task<(List<DatabaseKey> groups, HashSet<string> selectedRows)> SelectMultiRecordRows(
+        DatabaseTableDefinitionJson definition, TableChangeInput input, string operation)
+    {
+        var primaryKey = definition.PrimaryKey.Where(c => c.ForeignTable == null).ToList();
+        var groupKey = definition.GroupByKeys.ToList();
+        HashSet<string> selectedRows;
+        List<DatabaseKey> groups;
+
+        if (input.Where != null)
+        {
+            await TableWhere.Validate(queryExecutor, definition, input.Where);
+            var columns = string.Join(", ", primaryKey.Select(c => $"`{c.ColumnName}`"));
+            var result = await queryExecutor.ExecuteSelectSql(definition,
+                $"SELECT {columns} FROM `{definition.TableName}` WHERE {input.Where} LIMIT 1000");
+            selectedRows = new();
+            var groupSet = new List<DatabaseKey>();
+            for (int row = 0; row < result.Rows; ++row)
+            {
+                var values = primaryKey.Select((_, i) => Convert.ToString(result.Value(row, i), System.Globalization.CultureInfo.InvariantCulture) ?? "").ToList();
+                selectedRows.Add(string.Join("\u001f", values));
+                var group = new DatabaseKey(groupKey.Select(g => Convert.ToInt64(result.Value(row, primaryKey.FindIndex(p => p.ColumnName.Equals(g.ColumnName, StringComparison.OrdinalIgnoreCase))))));
+                if (!groupSet.Contains(group))
+                    groupSet.Add(group);
+            }
+            groups = groupSet;
+        }
+        else
+        {
+            if (input.Key is not { Count: > 0 })
+                throw new McpToolException($"{operation} requires key or where");
+            if (input.Key.Count == primaryKey.Count && primaryKey.Count > groupKey.Count)
+            {
+                // the full primary key: exactly one row
+                selectedRows = new() { string.Join("\u001f", input.Key.Select(k => k.ToString(System.Globalization.CultureInfo.InvariantCulture))) };
+                groups = new() { new DatabaseKey(groupKey.Select(g => input.Key[primaryKey.FindIndex(p => p.ColumnName.Equals(g.ColumnName, StringComparison.OrdinalIgnoreCase))])) };
+            }
+            else if (input.Key.Count == groupKey.Count)
+            {
+                var group = new DatabaseKey(input.Key);
+                var existing = await tableDataProvider.Load(definition.Id, null, null, null, new[] { group });
+                var count = existing?.Entities.Count ?? 0;
+                if (count > 1)
+                    throw new McpToolException($"The key selects all {count} rows of this {definition.TableName} group; pass the full primary key " +
+                                               $"({string.Join(", ", primaryKey.Select(c => c.ColumnName))}) or a 'where' to pick the row(s).");
+                selectedRows = existing?.Entities.Select(e => string.Join("\u001f", PrimaryKeyValues(definition, e))).ToHashSet() ?? new();
+                groups = new() { group };
+            }
+            else
+                throw new McpToolException($"The key of {definition.TableName} is ({string.Join(", ", primaryKey.Select(c => c.ColumnName))}) or the group ({string.Join(", ", groupKey.Select(c => c.ColumnName))}); got {input.Key.Count} value(s).");
+        }
+
+        if (groups.Count == 0 || selectedRows.Count == 0)
+            throw new McpToolException("No rows matched the given key/where");
+        return (groups, selectedRows);
+    }
+
+    private async Task<IQuery> GenerateDelete(DatabaseTableDefinitionJson definition, TableChangeInput input)
+    {
+        if (definition.RecordMode == RecordMode.MultiRecord)
+        {
+            // only the selected rows go: a full primary key deleted the whole group
+            var (groups, selectedRows) = await SelectMultiRecordRows(definition, input, "Delete");
+            var data = await tableDataProvider.Load(definition.Id, null, null, null, groups.ToArray());
+            if (data == null || data.Entities.Count == 0)
+                throw new McpToolException("No rows matched the given key/where");
+            var remaining = data.Entities.Where(e => !selectedRows.Contains(string.Join("\u001f", PrimaryKeyValues(definition, e)))).ToList();
+            if (remaining.Count == data.Entities.Count)
+                throw new McpToolException("No rows matched the given key/where");
+            return queryGenerator.GenerateQuery(groups, null, new DatabaseTableData(definition, remaining));
+        }
+
+        if (input.Where != null)
+            throw new McpToolException("Delete takes a key here (where is supported for multi-record tables only)");
         if (input.Key is not { Count: > 0 })
             throw new McpToolException("Delete requires key");
-        return queryGenerator.GenerateDeleteQuery(definition, new DatabaseKey(input.Key));
+        var key = new DatabaseKey(input.Key);
+        if (definition.RecordMode == RecordMode.SingleRow && input.Key.Count < definition.PrimaryKey.Count)
+        {
+            // a partial key deletes every row starting with it (all equipment sets of a creature) - only when it is one
+            var conditions = definition.PrimaryKey.Take(input.Key.Count)
+                .Select((column, i) => $"`{column.ColumnName}` = {input.Key[i].ToString(System.Globalization.CultureInfo.InvariantCulture)}");
+            var count = await queryExecutor.ExecuteSelectSql(definition,
+                $"SELECT COUNT(*) FROM `{definition.TableName}` WHERE {string.Join(" AND ", conditions)}");
+            var rows = count.Rows > 0 ? Convert.ToInt64(count.Value(0, 0)) : 0;
+            if (rows > 1)
+                throw new McpToolException($"The key matches {rows} rows of {definition.TableName}; pass the full primary key " +
+                                           $"({string.Join(", ", definition.PrimaryKey.Select(c => c.ColumnName))}).");
+        }
+        return queryGenerator.GenerateDeleteQuery(definition, key);
     }
 
     private DatabaseKey ResolveKey(DatabaseTableDefinitionJson definition, TableChangeInput input, Dictionary<string, JsonElement> fields)
