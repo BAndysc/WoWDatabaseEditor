@@ -37,6 +37,7 @@ public class SniffGameModule : IGameModule
     private readonly EmoteStore emoteStore;
     private readonly ISpellService spellService;
     private const string UnknownName = "unknown";
+    private const float ChatWindowHeight = 200;
     private readonly IInputManager inputManager;
     private readonly DbcManager dbcManager;
     private readonly IWorldSpawnEditService spawnEditService;
@@ -291,6 +292,13 @@ public class SniffGameModule : IGameModule
         if (previousTimeMs != timeMs || lastRenderedMapId != gameContext.CurrentMapId)
         {
             lastRenderedMapId = gameContext.CurrentMapId;
+            // a jump back in time (the slider, a new start): the chat log must not keep lines from the "future";
+            // reverse playback keeps its log
+            if (timeMs < previousTimeMs && !(playing && speed < 0))
+            {
+                chat.Clear();
+                seenChats.Clear();
+            }
             var onReplayMap = IsOnReplayMap;
 
             if (replay.PlayerUpdates.GetValueAt(timeMs) is { } update &&
@@ -697,7 +705,7 @@ public class SniffGameModule : IGameModule
             ($"Import spawn {name} (current position)", importAtCurrentPositionCommand, null),
             ($"Import spawn {name} (first seen position)", importAtFirstSeenPositionCommand, null),
         };
-        if (replay.Movements.TryGetValue(guid, out var movementState) && movementState.Paths.Count > 0)
+        if (replay.Movements.TryGetValue(guid, out var movementState) && SniffPathsWindow.HasUsablePath(movementState))
             items.Add(($"Sniffed paths of {name}...", showSniffedPathsCommand, null));
         return items;
     }
@@ -708,6 +716,9 @@ public class SniffGameModule : IGameModule
         // place it below the 3D toolbar, right of the docked Spawns panel
         var viewport = ImGui.GetMainViewport();
         ImGui.SetNextWindowPos(new System.Numerics.Vector2(viewport.Pos.X + 340, viewport.Pos.Y + 110), ImGuiCond.FirstUseEver);
+        // grows with its content, but never down into the chat window below it (it scrolls instead)
+        ImGui.SetNextWindowSizeConstraints(new System.Numerics.Vector2(0, 0),
+            new System.Numerics.Vector2(float.MaxValue, Math.Max(200, viewport.Size.Y - 110 - ChatWindowHeight - 90)));
         // sized to its content: with a fixed first size, expanding "Selected object" only scrolled inside a short window
         ImGui.Begin("Sniff Replay"u8, ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.AlwaysAutoResize);
 
@@ -837,6 +848,8 @@ public class SniffGameModule : IGameModule
         private readonly List<(CreatureTextType type, string text)> _messages = new();
         private bool _scrollToBottom = false;
 
+        public void Clear() => _messages.Clear();
+
         public void AddMessage(CreatureTextType type, string text)
         {
             _messages.Add((type, text));
@@ -846,12 +859,12 @@ public class SniffGameModule : IGameModule
         public void RenderGui()
         {
             // Set window size (height = 250)
-            ImGui.SetNextWindowSize(new System.Numerics.Vector2(400, 250), ImGuiCond.FirstUseEver);
-            // lower right corner of the view, above the hint bar: the Sniff Replay window on the left grows with
-            // its content
+            ImGui.SetNextWindowSize(new System.Numerics.Vector2(420, ChatWindowHeight), ImGuiCond.FirstUseEver);
+            // lower left corner of the view, above the hint bar, under the Sniff Replay window (the right edge
+            // belongs to the spawn inspector)
             var viewport = ImGui.GetMainViewport();
-            ImGui.SetNextWindowPos(new System.Numerics.Vector2(viewport.Pos.X + viewport.Size.X - 12, viewport.Pos.Y + viewport.Size.Y - 70),
-                ImGuiCond.FirstUseEver, new System.Numerics.Vector2(1, 1));
+            ImGui.SetNextWindowPos(new System.Numerics.Vector2(viewport.Pos.X + 340, viewport.Pos.Y + viewport.Size.Y - 70),
+                ImGuiCond.FirstUseEver, new System.Numerics.Vector2(0, 1));
 
             // Begin window
             if (ImGui.Begin("Chat"u8, ImGuiWindowFlags.AlwaysVerticalScrollbar))

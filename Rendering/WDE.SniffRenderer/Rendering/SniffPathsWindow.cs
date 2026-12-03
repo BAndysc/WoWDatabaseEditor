@@ -140,6 +140,10 @@ public class SniffPathsWindow
 
         var name = databaseProvider.GetCachedCreatureTemplate(guid.Entry)?.Name ?? "Unknown";
         ImGui.SetNextWindowSize(new System.Numerics.Vector2(430, 260), ImGuiCond.FirstUseEver);
+        // ImGui's default (60, 60) is on top of the docked Spawns panel and the Sniff Replay window: open it
+        // in the upper middle of the view, left of the spawn inspector
+        var viewport = ImGui.GetMainViewport();
+        ImGui.SetNextWindowPos(new System.Numerics.Vector2(viewport.Pos.X + 660, viewport.Pos.Y + 110), ImGuiCond.FirstUseEver);
         if (!ImGui.Begin($"Sniffed paths - {name} ({guid.Entry})###sniffed_paths", ref isOpen))
         {
             ImGui.End();
@@ -266,6 +270,11 @@ public class SniffPathsWindow
         last.Delay = (last.Delay ?? 0) + delayMs;
         points[^1] = last;
     }
+
+    /// <summary>True when the window would list at least one path (one with two or more points); the context
+    /// menu offers "Sniffed paths..." only then.</summary>
+    public static bool HasUsablePath(IWaypointProcessor.UnitMovementState? movement) =>
+        movement != null && movement.Paths.Any(p => Flatten(p).Count >= 2);
 
     private static List<Vector3> Flatten(IWaypointProcessor.Path path)
     {
