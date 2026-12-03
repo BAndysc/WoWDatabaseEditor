@@ -125,9 +125,25 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         return base.Process(in basePacket, in packet);
     }
 
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketInitWorldStates packet)
+    {
+        SetMap((long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds, packet.MapId);
+        return base.Process(in basePacket, in packet);
+    }
+
+    private void SetMap(long time, int mapId)
+    {
+        if (!reply.HasMapInfo || reply.MapId.LastValue != mapId)
+            reply.MapId.Add(time, mapId);
+    }
+
     protected override unsafe bool Process(ref readonly PacketBase basePacket, ref readonly PacketUpdateObject packet)
     {
         var time = (long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds;
+        // older clients have no map id in the update (the parser leaves 0, which is also a real map) - only a
+        // non zero id says something
+        if (packet.MapId != 0)
+            SetMap(time, (int)packet.MapId);
         foreach (ref var create in packet.Created.AsSpan())
         {
             if (create.Guid.Type is UniversalHighGuid.Vehicle

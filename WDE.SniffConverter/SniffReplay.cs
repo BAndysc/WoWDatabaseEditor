@@ -11,6 +11,10 @@ public class SniffReplay
     public UniversalGuid PlayerGuid { get; set; } = default;
     public TimedValue<List<uint>> Phases { get; init; } = new();
     public TimedValue<int> PacketId { get; init; } = new();
+    // the map the player is on over time (SMSG_INIT_WORLD_STATES on every login / map change, the map id of
+    // SMSG_UPDATE_OBJECT on newer clients). Empty when the sniff carries neither.
+    public TimedValue<int> MapId { get; init; } = new();
+    public bool HasMapInfo => MapId.FirstTimestamp.HasValue;
     public TimedValue<PlayerUpdate> PlayerUpdates { get; } = new();
     public TimedValue<SmallList<uint>> PlayerAuras { get; } = new();
 

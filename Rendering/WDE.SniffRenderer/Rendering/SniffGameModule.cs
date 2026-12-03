@@ -36,6 +36,7 @@ public class SniffGameModule : IGameModule
     private readonly ICachedDatabaseProvider databaseProvider;
     private readonly EmoteStore emoteStore;
     private readonly ISpellService spellService;
+    private const string UnknownName = "unknown";
     private readonly IInputManager inputManager;
     private readonly DbcManager dbcManager;
     private readonly IWorldSpawnEditService spawnEditService;
@@ -47,6 +48,23 @@ public class SniffGameModule : IGameModule
     private float speed = 1;
     private bool playing = false;
     private bool followPlayer = false;
+    private int lastRenderedMapId = int.MinValue;
+    private int contextMenuMapId;
+
+    // the sniff's map at the current replay time; the view's map when the sniff doesn't say
+    private int ReplayMapId => replay.HasMapInfo ? replay.MapId.GetValueAt(timeMs) : gameContext.CurrentMapId;
+
+    // objects of a sniff on another map must not be drawn at their coordinates on the map the view shows
+    private bool IsOnReplayMap => ReplayMapId == gameContext.CurrentMapId;
+
+    /// <summary>Camera to a position of the replay: switches the 3D view to the sniff's map first if needed.</summary>
+    private void MoveCameraTo(Vector3 position)
+    {
+        if (ReplayMapId != gameContext.CurrentMapId)
+            gameContext.SetMap(ReplayMapId, position);
+        else
+            gameContext.CameraManager.Relocate(position);
+    }
     private Dictionary<uint, string> phaseNames = null!;
     private ChatWindow chat = new();
 
@@ -90,13 +108,13 @@ public class SniffGameModule : IGameModule
         importAtCurrentPositionCommand = new DelegateCommand(() =>
         {
             if (contextMenuGuid is { } guid && spawnEditService.IsAvailable)
-                spawnEditService.CreateSpawn(true, guid.Entry, (int)gameContext.CurrentMapId,
+                spawnEditService.CreateSpawn(true, guid.Entry, contextMenuMapId,
                     contextMenuCurrentPos.XYZ(), contextMenuCurrentPos.W);
         }, () => spawnEditService.IsAvailable);
         importAtFirstSeenPositionCommand = new DelegateCommand(() =>
         {
             if (contextMenuGuid is { } guid && spawnEditService.IsAvailable)
-                spawnEditService.CreateSpawn(true, guid.Entry, (int)gameContext.CurrentMapId,
+                spawnEditService.CreateSpawn(true, guid.Entry, contextMenuMapId,
                     contextMenuFirstSeenPos, contextMenuFirstSeenOrientation);
         }, () => spawnEditService.IsAvailable);
         showSniffedPathsCommand = new DelegateCommand(() =>
@@ -241,6 +259,7 @@ public class SniffGameModule : IGameModule
         if (inputManager.Mouse.HasJustClicked(MouseButton.Right))
         {
             contextMenuGuid = hoveredGuid;
+            contextMenuMapId = ReplayMapId;
             if (hoveredGuid is { } ctxGuid && replay.AllObjects.TryGetValue(ctxGuid, out var ctxObj))
             {
                 contextMenuCurrentPos = GetPositionAt(ctxObj); // what the user sees (vehicle offsets included)
@@ -267,41 +286,46 @@ public class SniffGameModule : IGameModule
         if (followPlayer && playing && replay.AllObjects.TryGetValue(replay.PlayerGuid, out var playerObject))
         {
             var playerPos = GetPositionAt(playerObject).XYZ();
-            gameContext.CameraManager.Relocate(playerPos + new Vector3(0, 0, 15));
+            MoveCameraTo(playerPos + new Vector3(0, 0, 15));
         }
-        if (previousTimeMs != timeMs)
+        if (previousTimeMs != timeMs || lastRenderedMapId != gameContext.CurrentMapId)
         {
+            lastRenderedMapId = gameContext.CurrentMapId;
+            var onReplayMap = IsOnReplayMap;
 
             if (replay.PlayerUpdates.GetValueAt(timeMs) is { } update &&
                 update.UpdateKind != PlayerUpdateKind.None &&
                 seenChats.Add(update.PacketId))
             {
                 var quest = databaseProvider.GetCachedQuestTemplate(update.QuestId);
+                var questName = quest?.Name ?? UnknownName;
                 switch (update.UpdateKind)
                 {
                     case PlayerUpdateKind.None:
                         break;
                     case PlayerUpdateKind.QuestAccepted:
-                        chat.AddMessage(0, $"{quest?.Name} ({update.QuestId}) accepted");
+                        chat.AddMessage(0, $"Quest {questName} ({update.QuestId}) accepted");
                         break;
                     case PlayerUpdateKind.QuestFailed:
-                        chat.AddMessage(0, $"{quest?.Name} ({update.QuestId}) failed");
+                        chat.AddMessage(0, $"Quest {questName} ({update.QuestId}) failed");
                         break;
                     case PlayerUpdateKind.QuestCompleted:
-                        chat.AddMessage(0, $"{quest?.Name} ({update.QuestId}) completed");
+                        chat.AddMessage(0, $"Quest {questName} ({update.QuestId}) completed");
                         break;
                     case PlayerUpdateKind.QuestRewarded:
-                        chat.AddMessage(0, $"{quest?.Name} ({update.QuestId}) rewarded");
+                        chat.AddMessage(0, $"Quest {questName} ({update.QuestId}) rewarded");
                         break;
                     case PlayerUpdateKind.GossipSelected:
                         chat.AddMessage(0, $"Selected gossip: {update.Text}");
                         break;
                     case PlayerUpdateKind.UseItem:
-                        chat.AddMessage(0, $"Used item and cast spell: {update.SpellId}");
+                        chat.AddMessage(0, spellService.Exists(update.SpellId) && spellService.GetName(update.SpellId) is { } usedSpellName
+                            ? $"Used item and cast spell: {usedSpellName} ({update.SpellId})"
+                            : $"Used item and cast spell: {update.SpellId}");
                         break;
                     case PlayerUpdateKind.UseGameObject:
                         var template = databaseProvider.GetCachedGameObjectTemplate(update.GameObject.Entry);
-                        chat.AddMessage(0, $"Used game object: {template?.Name} ({update.GameObject.Entry})");
+                        chat.AddMessage(0, $"Used game object: {template?.Name ?? UnknownName} ({update.GameObject.Entry})");
                         break;
                     default:
                         throw new ArgumentOutOfRangeException();
@@ -312,7 +336,7 @@ public class SniffGameModule : IGameModule
             {
                 var renderable = GetOrCreateRenderable(guid);
 
-                var exists = obj.Exists.GetValueAt(timeMs) && timeMs >= obj.Exists.FirstTimestamp;
+                var exists = onReplayMap && obj.Exists.GetValueAt(timeMs) && timeMs >= obj.Exists.FirstTimestamp;
 
                 if (!exists)
                 {
@@ -684,7 +708,8 @@ public class SniffGameModule : IGameModule
         // place it below the 3D toolbar, right of the docked Spawns panel
         var viewport = ImGui.GetMainViewport();
         ImGui.SetNextWindowPos(new System.Numerics.Vector2(viewport.Pos.X + 340, viewport.Pos.Y + 110), ImGuiCond.FirstUseEver);
-        ImGui.Begin("Sniff Replay"u8, ImGuiWindowFlags.NoSavedSettings);
+        // sized to its content: with a fixed first size, expanding "Selected object" only scrolled inside a short window
+        ImGui.Begin("Sniff Replay"u8, ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.AlwaysAutoResize);
 
         ImGui.TextUnformatted($"Packet: {replay.PacketId.GetValueAt(timeMs)}");
 
@@ -715,15 +740,22 @@ public class SniffGameModule : IGameModule
         {
             var playerPos = GetPositionAt(playerObject);
             ImGui.Text($"Player position: {playerPos.X:0.#}, {playerPos.Y:0.#}, {playerPos.Z:0.#}");
+            if (replay.HasMapInfo)
+            {
+                if (IsOnReplayMap)
+                    ImGui.Text($"Map: {ReplayMapId}");
+                else
+                    ImGui.TextColored(new System.Numerics.Vector4(1, 0.75f, 0.3f, 1), $"Map: {ReplayMapId} (the view shows {gameContext.CurrentMapId})");
+            }
             if (ImGui.Button($"Go to player position"))
             {
-                gameContext.CameraManager.Relocate(playerPos.XYZ() + new Vector3(0, 0, 15));
+                MoveCameraTo(playerPos.XYZ() + new Vector3(0, 0, 15));
             }
             var oldFollowPlayer = followPlayer;
             ImGui.Checkbox("Follow player"u8, ref followPlayer);
             if (oldFollowPlayer != followPlayer && followPlayer)
             {
-                gameContext.CameraManager.Relocate(playerPos.XYZ() + new Vector3(0, 0, 15));
+                MoveCameraTo(playerPos.XYZ() + new Vector3(0, 0, 15));
             }
         }
 
@@ -769,7 +801,10 @@ public class SniffGameModule : IGameModule
             ImGui.Begin("##HoveredUnitInfo"u8, ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav | ImGuiWindowFlags.NoInputs);
             var entry = hoveredGuid.Value.Entry;
             var template = databaseProvider.GetCachedCreatureTemplate(entry);
-            ImGui.TextUnformatted($"Unit: {template?.Name ?? "Unknown"} ({entry})");
+            if (hoveredGuid.Value == replay.PlayerGuid)
+                ImGui.TextUnformatted("Player (the sniffing character)"u8);
+            else
+                ImGui.TextUnformatted($"Unit: {template?.Name ?? "Unknown"} ({entry})");
             if (replay.AllObjects.TryGetValue(hoveredGuid.Value, out var hoveredObj))
             {
                 var auras = hoveredObj.Auras.GetValueAt(timeMs);
@@ -812,10 +847,11 @@ public class SniffGameModule : IGameModule
         {
             // Set window size (height = 250)
             ImGui.SetNextWindowSize(new System.Numerics.Vector2(400, 250), ImGuiCond.FirstUseEver);
-            // lower left corner of the view, above the hint bar - not over the Sniff Replay window
+            // lower right corner of the view, above the hint bar: the Sniff Replay window on the left grows with
+            // its content
             var viewport = ImGui.GetMainViewport();
-            ImGui.SetNextWindowPos(new System.Numerics.Vector2(viewport.Pos.X + 340, viewport.Pos.Y + viewport.Size.Y - 70),
-                ImGuiCond.FirstUseEver, new System.Numerics.Vector2(0, 1));
+            ImGui.SetNextWindowPos(new System.Numerics.Vector2(viewport.Pos.X + viewport.Size.X - 12, viewport.Pos.Y + viewport.Size.Y - 70),
+                ImGuiCond.FirstUseEver, new System.Numerics.Vector2(1, 1));
 
             // Begin window
             if (ImGui.Begin("Chat"u8, ImGuiWindowFlags.AlwaysVerticalScrollbar))
