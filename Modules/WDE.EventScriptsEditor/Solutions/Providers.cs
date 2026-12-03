@@ -8,6 +8,7 @@ using WDE.Common.Database;
 using WDE.Common.DBC;
 using WDE.Common.Managers;
 using WDE.Common.Parameters;
+using WDE.Common.Providers;
 using WDE.Common.Services;
 using WDE.Common.Solution;
 using WDE.Common.Types;
@@ -84,7 +85,7 @@ public class Providers : ISolutionNameProvider<EventScriptSolutionItem>,
 [SingleInstance]
 public class EventScriptProvider : EventScriptBaseProvider
 {
-    public EventScriptProvider(IParameterFactory parameterFactory, IParameterPickerService pickerService) : base(parameterFactory, pickerService)
+    public EventScriptProvider(IParameterFactory parameterFactory, IParameterPickerService pickerService, IInputBoxService inputBoxService) : base(parameterFactory, pickerService, inputBoxService)
     {
     }
 
@@ -95,7 +96,7 @@ public class EventScriptProvider : EventScriptBaseProvider
 [SingleInstance]
 public class WaypointScriptProvider : EventScriptBaseProvider
 {
-    public WaypointScriptProvider(IParameterFactory parameterFactory, IParameterPickerService pickerService) : base(parameterFactory, pickerService)
+    public WaypointScriptProvider(IParameterFactory parameterFactory, IParameterPickerService pickerService, IInputBoxService inputBoxService) : base(parameterFactory, pickerService, inputBoxService)
     {
     }
 
@@ -106,7 +107,7 @@ public class WaypointScriptProvider : EventScriptBaseProvider
 [SingleInstance]
 public class SpellScriptProvider : EventScriptBaseProvider
 {
-    public SpellScriptProvider(IParameterFactory parameterFactory, IParameterPickerService pickerService) : base(parameterFactory, pickerService)
+    public SpellScriptProvider(IParameterFactory parameterFactory, IParameterPickerService pickerService, IInputBoxService inputBoxService) : base(parameterFactory, pickerService, inputBoxService)
     {
     }
 
@@ -117,7 +118,7 @@ public class SpellScriptProvider : EventScriptBaseProvider
 [SingleInstance]
 public class QuestStartScriptProvider : EventScriptBaseProvider
 {
-    public QuestStartScriptProvider(IParameterFactory parameterFactory, IParameterPickerService pickerService) : base(parameterFactory, pickerService)
+    public QuestStartScriptProvider(IParameterFactory parameterFactory, IParameterPickerService pickerService, IInputBoxService inputBoxService) : base(parameterFactory, pickerService, inputBoxService)
     {
     }
 
@@ -128,7 +129,7 @@ public class QuestStartScriptProvider : EventScriptBaseProvider
 [SingleInstance]
 public class QuestEndScriptProvider : EventScriptBaseProvider
 {
-    public QuestEndScriptProvider(IParameterFactory parameterFactory, IParameterPickerService pickerService) : base(parameterFactory, pickerService)
+    public QuestEndScriptProvider(IParameterFactory parameterFactory, IParameterPickerService pickerService, IInputBoxService inputBoxService) : base(parameterFactory, pickerService, inputBoxService)
     {
     }
 
@@ -139,7 +140,7 @@ public class QuestEndScriptProvider : EventScriptBaseProvider
 [SingleInstance]
 public class GossipScriptProvider : EventScriptBaseProvider
 {
-    public GossipScriptProvider(IParameterFactory parameterFactory, IParameterPickerService pickerService) : base(parameterFactory, pickerService)
+    public GossipScriptProvider(IParameterFactory parameterFactory, IParameterPickerService pickerService, IInputBoxService inputBoxService) : base(parameterFactory, pickerService, inputBoxService)
     {
     }
 
@@ -150,7 +151,7 @@ public class GossipScriptProvider : EventScriptBaseProvider
 [SingleInstance]
 public class GameObjectUseScriptProvider : EventScriptBaseProvider
 {
-    public GameObjectUseScriptProvider(IParameterFactory parameterFactory, IParameterPickerService pickerService) : base(parameterFactory, pickerService)
+    public GameObjectUseScriptProvider(IParameterFactory parameterFactory, IParameterPickerService pickerService, IInputBoxService inputBoxService) : base(parameterFactory, pickerService, inputBoxService)
     {
     }
     
@@ -162,12 +163,15 @@ public abstract class EventScriptBaseProvider : ISolutionItemProvider
     protected abstract EventScriptType Type { get; }
     private readonly IParameterFactory parameterFactory;
     private readonly IParameterPickerService pickerService;
+    private readonly IInputBoxService inputBoxService;
 
     public EventScriptBaseProvider(IParameterFactory parameterFactory,
-        IParameterPickerService pickerService)
+        IParameterPickerService pickerService,
+        IInputBoxService inputBoxService)
     {
         this.parameterFactory = parameterFactory;
         this.pickerService = pickerService;
+        this.inputBoxService = inputBoxService;
     }
     
     public bool ByDefaultHideFromQuickStart => true;
@@ -187,10 +191,15 @@ public abstract class EventScriptBaseProvider : ISolutionItemProvider
 
     public async Task<ISolutionItem?> CreateSolutionItem()
     {
-        var param = parameterFactory.Factory(Type == EventScriptType.Spell ? "SpellParameter" : "Parameter");
-        var pick = await pickerService.PickParameter(param, 0);
-        if (pick.ok && uint.TryParse(pick.value.ToString(), out _))
-            return new EventScriptSolutionItem(Type, (uint)pick.value);
-        return null;
+        if (Type == EventScriptType.Spell)
+        {
+            var pick = await pickerService.PickParameter(parameterFactory.Factory("SpellParameter"), 0);
+            if (pick.ok && uint.TryParse(pick.value.ToString(), out _))
+                return new EventScriptSolutionItem(Type, (uint)pick.value);
+            return null;
+        }
+        // a bare number picker says nothing about what to type: ask with a title
+        var id = await inputBoxService.GetUInt(GetName(), $"Id of the {System.Text.RegularExpressions.Regex.Replace(Type.ToString(), "(?<!^)([A-Z])", " $1").ToLowerInvariant()} script to open:");
+        return id.HasValue ? new EventScriptSolutionItem(Type, id.Value) : null;
     }
 }
