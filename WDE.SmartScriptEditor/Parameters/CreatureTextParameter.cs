@@ -78,6 +78,19 @@ public class CreatureTextParameter : IContextualParameter<long, SmartBaseElement
         return null;
     }
 
+    /// <summary>Whether GetEntry names the speaker for sure: the owner of a creature script, or an explicit
+    /// entry / guid / variable. Action lists and templates guess the creature from id / 100, and other script
+    /// owners (gameobjects, quests, ...) aren't creatures at all.</summary>
+    private bool IsSpeakerCertain(SmartBaseElement? element)
+    {
+        if (GetScript(element) is not SmartScript smartScript)
+            return false;
+        bool fromOwner = element is SmartEvent ||
+                         element is SmartAction a && (a.Source.Id == SmartConstants.SourceNone || a.Source.Id == SmartConstants.SourceSelf ||
+                                                      actionIdToTalkTarget.TryGetValue(a.Id, out var talkTarget) && a.GetParameter(talkTarget).Value != 0);
+        return !fromOwner || smartScript.SourceType == SmartScriptType.Creature;
+    }
+
     private async ValueTask<uint?> GetEntry(SmartBaseElement? element)
     {
         async ValueTask<uint?> GetCreatureEntryFromScript(SmartScript smartScript)
@@ -176,7 +189,7 @@ public class CreatureTextParameter : IContextualParameter<long, SmartBaseElement
     public async Task<(uint entry, bool exists)?> CheckGroupExists(long value, SmartBaseElement context)
     {
         var entry = await GetEntry(context);
-        if (entry == null || entry == 0)
+        if (entry == null || entry == 0 || !IsSpeakerCertain(context))
             return null;
         var texts = await databaseProvider.GetCreatureTextsByEntryAsync(entry.Value);
         return (entry.Value, texts.Any(t => t.GroupId == value));
@@ -198,7 +211,7 @@ public class CreatureTextParameter : IContextualParameter<long, SmartBaseElement
 
         // the speaker is known and has no such group: the core logs an error and says nothing - show it
         if (firstOrDefault == null)
-            return entry.Value == 0 ? value.ToString() : $"{value} (no such text)";
+            return entry.Value == 0 || !IsSpeakerCertain(context) ? value.ToString() : $"{value} (no such text)";
 
         var text = firstOrDefault.Text;
 
