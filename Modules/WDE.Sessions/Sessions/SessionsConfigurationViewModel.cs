@@ -19,7 +19,7 @@ namespace WDE.Sessions.Sessions
         public ImageUri Icon { get; } = new ImageUri("Icons/document_groupofprojects_big.png");
         public string Name => "Sessions";
         public string? ShortDescription =>
-            "Sessions allow you to easily generate SQL with changes you made since the last time you begun a session";
+            "Sessions allow you to easily generate SQL with changes you made since you began the session";
         public bool IsRestartRequired => false;
         public ConfigurableGroup Group => ConfigurableGroup.Basic;
 

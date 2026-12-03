@@ -11,7 +11,7 @@ namespace WDE.Common.Avalonia.Converters
         public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
         {
             if (value is DateTime dt)
-                return dt.ToString(Format);
+                return dt == default ? "Never" : dt.ToString(Format); // an unset date isn't "1 January 0001"
             return "not a date";
         }
 
