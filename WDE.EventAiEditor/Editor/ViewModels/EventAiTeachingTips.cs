@@ -34,7 +34,7 @@ namespace WDE.EventAiEditor.Editor.ViewModels
                 messageBoxService.ShowDialog(new MessageBoxFactory<bool>()
                     .SetTitle("Beta warning")
                     .SetMainInstruction("The Event AI editor is still in beta")
-                    .SetContent("Hey, this is just a friendly reminder that the event AI editor is still in beta stage, so bugs can happen, including (but unlikely) data corruption (the editor will not save anything without your permission tho, don't worry).")
+                    .SetContent("A friendly reminder that the Event AI editor is still in beta, so bugs can happen, including (unlikely) data corruption. Nothing is saved to the database until you save.")
                     .WithOkButton(true)
                     .Build()).ListenErrors();
             }

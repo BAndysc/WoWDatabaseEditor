@@ -42,6 +42,7 @@ namespace WDE.EventAiEditor.Inspections
             eventInspections.Add(new ParameterRangeInspection());
             eventInspections.Add(new IndentationInspection());
             eventInspections.Add(new TooManyActionsInspection(eventAiDataManager));
+            eventInspections.Add(new NoActionInspection());
             
             actionInspections.Add(new ParameterRangeInspection());
             
