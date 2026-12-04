@@ -2071,6 +2071,9 @@ namespace WDE.SmartScriptEditor.Editor.ViewModels
             var result = await conditionEditService.EditConditions(key, conditions);
             if (result == null)
                 return;
+            // accepted without changes: not an edit (it rebuilt the events' conditions, one undo step for nothing)
+            if (conditions.SameConditions(result.ToList()))
+                return;
 
             var parsed =  smartScriptImporter.ImportConditions(script, result.Select(l => new AbstractConditionLine(0, 0, 0, 0, l)).ToList());
             using var _ = script.BulkEdit("Edit conditions");

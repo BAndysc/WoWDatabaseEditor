@@ -438,8 +438,12 @@ public partial class LootEditorViewModel : ObservableBase, ISolutionItemDocument
                 .WithGroup((int)(uint)loot.Parent.LootEntry)
                 .WithEntry((int)loot.ItemOrCurrencyId.Value);
             var newConditions = await conditionEditService.EditConditions(key, loot.Conditions);
-            if (newConditions != null)
-                loot.Conditions = newConditions.ToList();
+            if (newConditions == null)
+                return;
+            var newList = newConditions.ToList();
+            // accepted without changes: not an edit
+            if (!(loot.Conditions ?? Array.Empty<ICondition>()).SameConditions(newList))
+                loot.Conditions = newList;
         });
 
         EditMangosConditionsCommand = new AsyncAutoCommand<LootItemViewModel>(async loot =>
