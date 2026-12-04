@@ -33,7 +33,8 @@
           "help": "Informational comment only, not read by the core.",
           "db_column_name": "name",
           "value_type": "string",
-          "can_be_null": true
+          "can_be_null": true,
+          "preferred_width": 250.0
         },
         {
           "name": "Required Level",
