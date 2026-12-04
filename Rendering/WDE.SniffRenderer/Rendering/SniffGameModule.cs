@@ -31,6 +31,8 @@ public class SniffGameModule : IGameModule
     private readonly SniffReplay replay;
     private readonly FakeSniffDocumentViewModel sniffDocument;
     private bool closeRequested;
+    private const float ReplayWindowWidth = 430;
+    private static readonly float[] SpeedPresets = { -1f, 0.25f, 0.5f, 1f, 2f, 4f, 8f };
     private readonly IEntityManager entityManager;
     private readonly IRenderManager renderManager;
     private readonly IGameContext gameContext;
@@ -720,67 +722,108 @@ public class SniffGameModule : IGameModule
         // grows with its content, but never down into the chat window below it (it scrolls instead)
         ImGui.SetNextWindowSizeConstraints(new System.Numerics.Vector2(0, 0),
             new System.Numerics.Vector2(float.MaxValue, Math.Max(200, viewport.Size.Y - 110 - ChatWindowHeight - 90)));
-        // sized to its content: with a fixed first size, expanding "Selected object" only scrolled inside a short window
+        // sized to its content (height); a fixed width so the timeline doesn't jump as the texts change
+        ImGui.SetNextWindowSizeConstraints(new System.Numerics.Vector2(ReplayWindowWidth, 0),
+            new System.Numerics.Vector2(ReplayWindowWidth, Math.Max(200, viewport.Size.Y - 110 - ChatWindowHeight - 90)));
         bool replayOpen = true;
-        ImGui.Begin("Sniff Replay"u8, ref replayOpen, ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.AlwaysAutoResize);
+        var sniffName = sniffDocument.SniffName.StartsWith("Sniff ") ? sniffDocument.SniffName["Sniff ".Length..] : sniffDocument.SniffName;
+        ImGui.Begin($"{TheEngine.Lucide.Play} Sniff replay - {sniffName}###SniffReplay", ref replayOpen,
+            ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.AlwaysAutoResize);
         if (!replayOpen && !closeRequested)
         {
             closeRequested = true; // closes the whole replay (it has no tab any more)
             sniffDocument.RequestClose();
         }
 
-        ImGui.TextUnformatted($"Packet: {replay.PacketId.GetValueAt(timeMs)}");
-
-        int v = (int)timeMs;
-        ImGui.SliderInt("Time"u8, ref v, 0, (int)replay.MaxMilliseconds, ""u8);
-        if (v != timeMs)
+        // transport: to the start, 5 s back, play/pause, 5 s forward
+        void Seek(long to)
         {
-            timeMs = v;
-            seenChats.Clear();
+            var clamped = Math.Clamp(to, 0, (long)replay.MaxMilliseconds);
+            if (clamped != (long)timeMs)
+            {
+                timeMs = clamped;
+                seenChats.Clear();
+            }
         }
-        var ts = TimeSpan.FromMilliseconds(timeMs);
-        ImGui.Text($"Time: {ts.Hours:D2}:{ts.Minutes:D2}:{ts.Seconds:D2}.{ts.Milliseconds:D3}");
-
-        if (ImGui.Button(playing ? "Stop"u8 : "Play"u8))
-        {
+        if (ImGui.Button($"{TheEngine.Lucide.SkipBack}##toStart"))
+            Seek(0);
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("To the start"u8);
+        ImGui.SameLine();
+        if (ImGui.Button($"{TheEngine.Lucide.Rewind}##back5"))
+            Seek((long)timeMs - 5000);
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("5 s back"u8);
+        ImGui.SameLine();
+        if (ImGui.Button(playing ? $"{TheEngine.Lucide.Pause} Pause##play" : $"{TheEngine.Lucide.Play} Play##play", new System.Numerics.Vector2(80, 0)))
             playing = !playing;
-        }
+        ImGui.SameLine();
+        if (ImGui.Button($"{TheEngine.Lucide.FastForward}##fwd5"))
+            Seek((long)timeMs + 5000);
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("5 s forward"u8);
+        ImGui.SameLine();
+        var ts = TimeSpan.FromMilliseconds(timeMs);
+        var total = TimeSpan.FromMilliseconds(replay.MaxMilliseconds);
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextUnformatted($"{ts:hh\\:mm\\:ss\\.fff}");
+        ImGui.SameLine();
+        ImGui.TextDisabled($"/ {total:hh\\:mm\\:ss}");
 
-        var oldSpeed = speed;
-        ImGui.InputFloat("Speed"u8, ref speed);
-        speed = Math.Clamp(speed, -32, 32);
-        if (Math.Sign(oldSpeed) != Math.Sign(speed))
+        // the timeline, full width
+        int v = (int)timeMs;
+        ImGui.SetNextItemWidth(-1);
+        ImGui.SliderInt("##timeline"u8, ref v, 0, (int)replay.MaxMilliseconds, " "u8); // no number on the bar
+        if (v != (int)timeMs)
+            Seek(v);
+        ImGui.TextDisabled($"packet #{replay.PacketId.GetValueAt(timeMs)}");
+
+        // speed presets (negative plays backwards)
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextUnformatted($"{TheEngine.Lucide.Gauge} Speed");
+        foreach (var preset in SpeedPresets)
         {
-            seenChats.Clear();
+            ImGui.SameLine();
+            bool active = Math.Abs(speed - preset) < 0.001f;
+            if (active)
+                ImGui.PushStyleColor(ImGuiCol.Button, ImGui.GetColorU32(ImGuiCol.SliderGrab));
+            if (ImGui.Button(preset < 0 ? $"{TheEngine.Lucide.Rewind} {-preset:0.##}x##speed{preset}" : $"{preset:0.##}x##speed{preset}"))
+            {
+                if (Math.Sign(preset) != Math.Sign(speed))
+                    seenChats.Clear();
+                speed = preset;
+            }
+            if (active)
+                ImGui.PopStyleColor();
         }
 
         if (replay.AllObjects.TryGetValue(replay.PlayerGuid, out var playerObject))
         {
             var playerPos = GetPositionAt(playerObject);
-            ImGui.Text($"Player position: {playerPos.X:0.#}, {playerPos.Y:0.#}, {playerPos.Z:0.#}");
+            ImGui.SeparatorText("Player"u8);
+            ImGui.TextDisabled($"{TheEngine.Lucide.MapPin} {playerPos.X:0.#}, {playerPos.Y:0.#}, {playerPos.Z:0.#}");
             if (replay.HasMapInfo)
             {
+                ImGui.SameLine();
                 if (IsOnReplayMap)
-                    ImGui.Text($"Map: {ReplayMapId}");
+                    ImGui.TextDisabled($"map {ReplayMapId}");
                 else
-                    ImGui.TextColored(new System.Numerics.Vector4(1, 0.75f, 0.3f, 1), $"Map: {ReplayMapId} (the view shows {gameContext.CurrentMapId})");
+                    ImGui.TextColored(new System.Numerics.Vector4(1, 0.75f, 0.3f, 1), $"map {ReplayMapId} (the view shows {gameContext.CurrentMapId})");
             }
-            if (ImGui.Button($"Go to player position"))
-            {
+            if (ImGui.Button($"{TheEngine.Lucide.LocateFixed} Go to player"))
                 MoveCameraTo(playerPos.XYZ() + new Vector3(0, 0, 15));
-            }
+            ImGui.SameLine();
             var oldFollowPlayer = followPlayer;
-            ImGui.Checkbox("Follow player"u8, ref followPlayer);
+            ImGui.Checkbox("Follow the player"u8, ref followPlayer);
             if (oldFollowPlayer != followPlayer && followPlayer)
-            {
                 MoveCameraTo(playerPos.XYZ() + new Vector3(0, 0, 15));
-            }
         }
+        ImGui.Spacing();
 
         var phases = replay.Phases.GetValueAt(timeMs) ?? [];
         var playerAuras = replay.PlayerAuras.GetValueAt(timeMs);
 
-        if (ImGui.CollapsingHeader("Phases"u8))
+        if (ImGui.CollapsingHeader($"Phases ({phases.Count})###phases"))
         {
             foreach (var phase in phases)
             {
@@ -792,7 +835,7 @@ public class SniffGameModule : IGameModule
                     ImGui.Text($" - {phase}");
             }
         }
-        if (ImGui.CollapsingHeader("Player Auras"u8))
+        if (ImGui.CollapsingHeader($"Player auras ({playerAuras.Count})###auras"))
         {
             foreach (var aura in playerAuras)
             {
