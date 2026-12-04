@@ -994,7 +994,15 @@ namespace WDE.DatabaseEditors.ViewModels.SingleRow
 
             data = new DatabaseTableData(tableDefinition, data == null ? newData : data.Entities.Union(newData).ToList());
 
-            var query = queryGenerator.GenerateQuery(GenerateKeys(), GenerateDeletedKeys(saveQuery), data);
+            // keys only follows cell changes: a row whose only change is a pending (unit) condition edit (the row
+            // already points at that condition) must be in it too, or the generator skips its condition rows whenever
+            // another row was edited
+            var queryKeys = GenerateKeys()
+                .Concat(Entities.Where(e => !e.Phantom && (e.MangosConditions is { Count: > 0 } || e.MangosUnitConditions is { Count: > 0 }))
+                    .Select(e => e.Key))
+                .Distinct()
+                .ToList();
+            var query = queryGenerator.GenerateQuery(queryKeys, GenerateDeletedKeys(saveQuery), data);
 
             if (!saveQuery)
                 return query;
