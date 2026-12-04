@@ -18,6 +18,7 @@ namespace WoWDatabaseEditorCore.Services.MostRecentlyUsed
         private readonly ISolutionItemDeserializerRegistry deserializer;
         private readonly ISolutionItemSerializerRegistry serializer;
         private readonly ICurrentCoreVersion currentCoreVersion;
+        private readonly IUserSettings userSettings;
 
         private static int MaxMruEntries = 15;
         private IList<MruEntry> mostRecentlyUsed;
@@ -29,6 +30,7 @@ namespace WoWDatabaseEditorCore.Services.MostRecentlyUsed
             ICurrentCoreVersion currentCoreVersion)
         {
             this.currentCoreVersion = currentCoreVersion;
+            this.userSettings = userSettings;
             this.deserializer = deserializer;
             this.serializer = serializer;
             var previous = userSettings.Get<Data>(new Data(new List<MruEntry>()));
@@ -54,6 +56,20 @@ namespace WoWDatabaseEditorCore.Services.MostRecentlyUsed
                 
                 userSettings.Update<Data>(new Data(mostRecentlyUsed));
             }, true);
+        }
+
+        public event Action? Changed;
+
+        public void Forget(ISolutionItem item)
+        {
+            var serialized = TrySerialize(item);
+            if (serialized == null)
+                return;
+            if (mostRecentlyUsed.Remove(new MruEntry(serialized.Type, serialized.Value, serialized.Value2, serialized.StringValue)))
+            {
+                userSettings.Update<Data>(new Data(mostRecentlyUsed));
+                Changed?.Invoke();
+            }
         }
 
         private ISmartScriptProjectItem? TrySerialize(ISolutionItem item)

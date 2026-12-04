@@ -1,4 +1,6 @@
 using System;
+using WDE.Common.Tasks;
+using WDE.Common.CoreVersion;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
@@ -27,6 +29,8 @@ namespace WoWDatabaseEditorCore.Managers
     public class DocumentManager : BindableBase, IDocumentManager
     {
         private readonly IEventAggregator eventAggregator;
+        private readonly Lazy<IMostRecentlyUsedService> mostRecentlyUsedService;
+        private readonly Lazy<ICurrentCoreVersion> currentCoreVersion;
         private readonly IMessageBoxService messageBoxService;
         private readonly ISolutionTasksService solutionTasksService;
         private readonly ISolutionItemEditorRegistry solutionEditorManager;
@@ -49,8 +53,12 @@ namespace WoWDatabaseEditorCore.Managers
             ISolutionTasksService solutionTasksService,
             ISolutionItemEditorRegistry solutionEditorManager,
             IGeneralEditorSettingsProvider generalEditorSettingsProvider,
-            IEnumerable<ITool> tools)
+            IEnumerable<ITool> tools,
+            Lazy<IMostRecentlyUsedService> mostRecentlyUsedService,
+            Lazy<ICurrentCoreVersion> currentCoreVersion)
         {
+            this.mostRecentlyUsedService = mostRecentlyUsedService;
+            this.currentCoreVersion = currentCoreVersion;
             this.eventAggregator = eventAggregator;
             this.messageBoxService = messageBoxService;
             this.solutionTasksService = solutionTasksService;
@@ -412,6 +420,15 @@ namespace WoWDatabaseEditorCore.Managers
                         .Build());
                     return null;
                 }
+                catch (Exception e) when (IsMissingService(e))
+                {
+                    // the editor needs a service the current core doesn't have: the item comes from another core (a
+                    // recent item of a smart script listed after switching the profile to cmangos showed the raw
+                    // "No public constructor is available for type WDE.Conditions.Data.IConditionDataManager")
+                    LOG.LogError(e);
+                    ShowNotAvailableForCore(item).ListenErrors();
+                    return null;
+                }
                 catch (Exception e)
                 {
                     LOG.LogError(e);
@@ -425,6 +442,27 @@ namespace WoWDatabaseEditorCore.Managers
                     return null;
                 }
             }
+        }
+
+        private static bool IsMissingService(Exception? e)
+        {
+            for (; e != null; e = e.InnerException)
+                if (e.GetType().FullName == "Unity.ResolutionFailedException")
+                    return true;
+            return false;
+        }
+
+        private async Task ShowNotAvailableForCore(ISolutionItem item)
+        {
+            var core = currentCoreVersion.Value.IsSpecified ? currentCoreVersion.Value.Current.FriendlyName : "the current core";
+            await messageBoxService.ShowDialog(new MessageBoxFactory<bool>().SetTitle("Cannot open the editor")
+                .SetMainInstruction("This editor is not available for " + core)
+                .SetContent($"'{item.GetType().Name.Replace("SolutionItem", "")}' can't be opened with the current core version. It was probably opened with another core before; it has been removed from the recent items.")
+                .SetIcon(MessageBoxIcon.Warning)
+                .WithOkButton(true)
+                .Build());
+            // after the box: every open request subscriber (the recent items list adds it) has run by then
+            mostRecentlyUsedService.Value.Forget(item);
         }
 
         public void OpenTool<T>() where T : ITool

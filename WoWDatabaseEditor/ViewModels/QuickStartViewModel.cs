@@ -1,4 +1,5 @@
 using System;
+using WDE.Common.Disposables;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
@@ -183,6 +184,10 @@ namespace WoWDatabaseEditorCore.ViewModels
             {
                 mainThread.Dispatch(ReloadMruList);
             }, true));
+
+            void OnMruChanged() => mainThread.Dispatch(ReloadMruList);
+            mostRecentlyUsedService.Changed += OnMruChanged;
+            AutoDispose(new ActionDisposable(() => mostRecentlyUsedService.Changed -= OnMruChanged));
 
             ShowGiveStarBox = statisticsService.RunCounter > 20 &&
                               !applicationReleaseConfiguration.GetBool("SKIP_STAR_BOX").GetValueOrDefault() &&
