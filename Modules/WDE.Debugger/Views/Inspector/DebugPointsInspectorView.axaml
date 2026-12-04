@@ -35,5 +35,9 @@
     <GridSplitter Classes="horizontal" Grid.Column="1" />
 
     <ContentControl Grid.Column="2" Margin="10" Content="{CompiledBinding SelectedDebugPointViewModel}" />
+    <!-- the right pane was blank until something was selected -->
+    <TextBlock Grid.Column="2" Margin="20" Opacity="0.6" TextWrapping="Wrap" VerticalAlignment="Center" HorizontalAlignment="Center" TextAlignment="Center"
+               IsVisible="{CompiledBinding SelectedDebugPointViewModel, Converter={x:Static ObjectConverters.IsNull}}"
+               Text="Select a debug point on the left to edit it.&#x0a;&#x0a;Use Add to create one, or Fetch from the server to load the ones the server already has." />
   </Grid>
 </UserControl>
