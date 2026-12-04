@@ -62,7 +62,7 @@ namespace WDE.TrinitySmartScriptEditor
         private readonly Lazy<ICreatureEntryOrGuidProviderService> creatureEntryProvider;
 
         public SmartScriptCreatureProvider(Lazy<ICreatureEntryOrGuidProviderService> creatureEntryProvider) : base("Creature Script",
-            "Script any npc in game.",
+            "Script any NPC in the game.",
             "document_creature_big",
             SmartScriptType.Creature)
         {

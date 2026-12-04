@@ -14,8 +14,8 @@ namespace WDE.MangosEventAiEditor
     {
         private readonly Lazy<ICreatureEntryOrGuidProviderService> creatureEntryProvider;
 
-        public EventAiCreatureProvider(Lazy<ICreatureEntryOrGuidProviderService> creatureEntryProvider) : base("Creature Ai Script",
-            "Script any npc in game.",
+        public EventAiCreatureProvider(Lazy<ICreatureEntryOrGuidProviderService> creatureEntryProvider) : base("Creature AI Script",
+            "Script any NPC in the game.",
             "document_creature_big")
         {
             this.creatureEntryProvider = creatureEntryProvider;
