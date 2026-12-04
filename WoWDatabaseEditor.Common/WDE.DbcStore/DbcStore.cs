@@ -488,7 +488,10 @@ namespace WDE.DbcStore
                             new TabularDataColumn(nameof(IArea.ParentArea) + "." + nameof(IArea.Name), "Parent", 160), 
                             new TabularDataColumn(nameof(IArea.Map) + "." + nameof(IMap.Id), "Map", 40),
                             new TabularDataColumn(nameof(IArea.Map) + "." + nameof(IMap.Name), "Map name", 120),
-                            counterColumn), QuickAccessMode.Limited);
+                            counterColumn),
+                            // the counting variants only add a column to the picker - in the global search they
+                            // listed every zone again (and on cmangos for a table it doesn't have)
+                            counterColumn == null ? QuickAccessMode.Limited : QuickAccessMode.None);
                 }
                 RegisterZoneAreaParameter("ZoneAreaParameter");
                 RegisterZoneAreaParameter("ZoneParameter", onlyZones: true);

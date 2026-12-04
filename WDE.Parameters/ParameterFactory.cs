@@ -113,9 +113,20 @@ namespace WDE.Parameters
             if (pendingLongObservables.TryGetValue(key, out var pending2))
                 pending2.Publish(parameter);
             registration.OnNext(parameter);
-            quickAccessRegisteredParameters.Register(quickAccessMode, key, key.Replace("Parameter", "").ToTitleCase());
+            quickAccessRegisteredParameters.Register(quickAccessMode, key, ReadableName(key));
             keyRegistration.OnNext(key);
             return parameter;
+        }
+
+        // "ZoneArea(spell_area)Parameter" -> "Zone Area (spell_area)": the title case belongs to the name only, a
+        // table in parentheses stays as written (it used to read "Zone Area(spell Area)")
+        private static string ReadableName(string key)
+        {
+            var name = key.Replace("Parameter", "");
+            var paren = name.IndexOf('(');
+            if (paren <= 0)
+                return name.ToTitleCase();
+            return name.Substring(0, paren).ToTitleCase() + " " + name.Substring(paren);
         }
 
         public void Register(string key, IParameter<string> parameter)
