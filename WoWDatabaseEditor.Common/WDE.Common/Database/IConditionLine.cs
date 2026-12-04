@@ -5,6 +5,30 @@ using Generator.Equals;
 
 namespace WDE.Common.Database
 {
+    public static class ConditionListExtensions
+    {
+        /// <summary>Same conditions in the same order (what the condition editor returns when accepted unchanged).
+        /// Comments are ignored: the editor generates them, so rows saved without one always differ.</summary>
+        public static bool SameConditions(this IReadOnlyList<ICondition>? a, IReadOnlyList<ICondition> b)
+        {
+            if (a == null || a.Count != b.Count)
+                return false;
+            for (int i = 0; i < a.Count; i++)
+            {
+                var x = a[i];
+                var y = b[i];
+                if (x.ElseGroup != y.ElseGroup || x.ConditionIndex != y.ConditionIndex || x.ConditionParent != y.ConditionParent ||
+                    x.ConditionType != y.ConditionType || x.ConditionTarget != y.ConditionTarget ||
+                    x.ConditionValue1 != y.ConditionValue1 || x.ConditionValue2 != y.ConditionValue2 ||
+                    x.ConditionValue3 != y.ConditionValue3 || x.ConditionValue4 != y.ConditionValue4 ||
+                    (x.ConditionStringValue1 ?? "") != (y.ConditionStringValue1 ?? "") ||
+                    x.NegativeCondition != y.NegativeCondition)
+                    return false;
+            }
+            return true;
+        }
+    }
+
     public interface ICondition
     {
         int ElseGroup { get; }

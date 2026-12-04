@@ -163,7 +163,12 @@ namespace WDE.DatabaseEditors.ViewModels.Template
             if (newConditions == null)
                 return;
 
-            view.ParentEntity.Conditions = newConditions.ToList();
+            var newList = newConditions.ToList();
+            // accepted without changes: not an edit (it marked the document modified and rewrote the conditions)
+            if (conditionList.SameConditions(newList))
+                return;
+
+            view.ParentEntity.Conditions = newList;
             if (tableDefinition.Condition.SetColumn != null)
             {
                 var hasColumn = view.ParentEntity.GetCell(tableDefinition.Condition.SetColumn.Value);
