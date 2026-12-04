@@ -105,6 +105,16 @@ namespace WDE.DatabaseEditors.ViewModels
                 Title = await solutionItemName.GetNameAsync(solutionItem);
             }
             GetTitleAsync().ListenErrors();
+            // the name comes from parameters (creature/quest/item names) that may still be loading when the editor opens
+            // right after the start: the title stayed "Item 38 template" - take it again when the solution refreshes
+            // (it does once the parameters register)
+            void OnRefreshRequest(ISolutionItem? item)
+            {
+                if (item == null || ReferenceEquals(item, solutionItem) || item.Equals(solutionItem))
+                    GetTitleAsync().ListenErrors();
+            }
+            solutionManager.RefreshRequest += OnRefreshRequest;
+            AutoDispose(() => solutionManager.RefreshRequest -= OnRefreshRequest);
             Icon = iconRegistry.GetIcon(solutionItem);
             nameGeneratorParameter = parameterFactory.Factory("Parameter");
             
