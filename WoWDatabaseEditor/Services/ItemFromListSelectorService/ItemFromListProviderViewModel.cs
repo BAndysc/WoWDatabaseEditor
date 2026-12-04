@@ -142,7 +142,7 @@ namespace WoWDatabaseEditorCore.Services.ItemFromListSelectorService
                         FilteredItems.RemoveAddedElement(pseudoItem);
                     if (Items != null && StringToT(value, out var searchedKey) && !Items.ContainsKey(searchedKey))
                     {
-                        pseudoItem = new CheckableSelectOption<T>(searchedKey, new SelectOption("Pick non existing"),
+                        pseudoItem = new CheckableSelectOption<T>(searchedKey, new SelectOption("Use this id (not in the list)"),
                             false);
                         FilteredItems.Add(pseudoItem);
                     }   

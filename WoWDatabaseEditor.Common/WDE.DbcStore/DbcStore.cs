@@ -459,7 +459,7 @@ namespace WDE.DbcStore
                         {
                             if (!uint.TryParse(text, out var id))
                                 return null;
-                            return new CharShipmentContainerEntry() { Id = id, Name = "Pick non existing" };
+                            return new CharShipmentContainerEntry() { Id = id, Name = "Use this id (not in the list)" };
                         },
                         new TabularDataColumn(nameof(ICharShipmentContainer.Id), "Entry", 60),
                         new TabularDataColumn(nameof(ICharShipmentContainer.Name), "Name", 160),
@@ -481,7 +481,7 @@ namespace WDE.DbcStore
                             {
                                 if (!uint.TryParse(text, out var id))
                                     return null;
-                                return new AreaEntry() { Id = id, Name = "Pick non existing"};
+                                return new AreaEntry() { Id = id, Name = "Use this id (not in the list)"};
                             },
                             new TabularDataColumn(nameof(IArea.Id), "Entry", 60), 
                             new TabularDataColumn(nameof(IArea.Name), "Name", 160), 

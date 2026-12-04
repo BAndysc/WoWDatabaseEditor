@@ -129,7 +129,7 @@ public class ParameterPickerService : IParameterPickerService
                 {
                     if (!long.TryParse(search, out var entry))
                         return null;
-                    return new LongPickerItem(entry, "Pick non existing", null);
+                    return new LongPickerItem(entry, "Use this id (not in the list)", null);
                 })
                 .SetNumberPredicate((item, val) => item.Key == val)
                 .Build());
@@ -159,7 +159,7 @@ public class ParameterPickerService : IParameterPickerService
                 .SetFilter((x, search) =>
                     x.Key.Contains(search, StringComparison.OrdinalIgnoreCase) || x.Name.Contains(search, StringComparison.OrdinalIgnoreCase))
                 .SetExactMatchPredicate((item, search) => item.Key == search)
-                .SetExactMatchCreator(search => new StringPickerItem(search, "Pick non existing", null))
+                .SetExactMatchCreator(search => new StringPickerItem(search, "Use this id (not in the list)", null))
                 .Build());
             
             return values == null ? Array.Empty<T>() : values.Select(x => (T)(object)x.Key).ToList();

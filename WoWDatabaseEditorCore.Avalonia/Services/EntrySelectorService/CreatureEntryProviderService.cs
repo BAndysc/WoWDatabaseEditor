@@ -111,7 +111,7 @@ public class CreatureEntryOrGuidProviderService : ICreatureEntryOrGuidProviderSe
                     return new AbstractCreatureTemplate()
                     {
                         Entry = (uint)entry,
-                        Name = "Pick non existing"
+                        Name = "Use this id (not in the list)"
                     };
                 }
                 else

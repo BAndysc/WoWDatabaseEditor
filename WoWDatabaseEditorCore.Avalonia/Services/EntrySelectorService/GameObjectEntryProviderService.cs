@@ -92,7 +92,7 @@ public class GameObjectEntryProviderService : IGameobjectEntryOrGuidProviderServ
                     return new AbstractGameObjectTemplate()
                     {
                         Entry = (uint)entry,
-                        Name = "Pick non existing"
+                        Name = "Use this id (not in the list)"
                     };
                 }
                 else

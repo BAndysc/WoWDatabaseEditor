@@ -48,7 +48,7 @@ public class BroadcastTextOnlyPickerParameter : IParameter<long>, ICustomPickerP
                 return new AbstractBroadcastText()
                 {
                     Id = entry,
-                    Text = "Pick non existing"
+                    Text = "Use this id (not in the list)"
                 };
             })
             .Build(), defaultSearchText: value > 0 ? value.ToString() : null);

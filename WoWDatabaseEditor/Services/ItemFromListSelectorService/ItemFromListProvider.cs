@@ -44,7 +44,7 @@ namespace WoWDatabaseEditorCore.Services.ItemFromListSelectorService
                     .SetColumns(columns)
                     .SetFilter((obj, search) => obj.Key.Contains(search) || obj.Value.Name.Contains(search, StringComparison.OrdinalIgnoreCase) || (obj.Value.Description != null && obj.Value.Description.Contains(search, StringComparison.OrdinalIgnoreCase)))
                     .SetExactMatchPredicate((obj, search) => obj.Key.Is(search) || !long.TryParse(search, out _))
-                    .SetExactMatchCreator(text => new KeyValuePair<long, SelectOption>(long.Parse(text), new SelectOption("Pick non existing")))
+                    .SetExactMatchCreator(text => new KeyValuePair<long, SelectOption>(long.Parse(text), new SelectOption("Use this id (not in the list)")))
                     .SetData(data.AsIndexedCollection());
 
                 if (flags)

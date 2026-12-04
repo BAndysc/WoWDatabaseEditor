@@ -117,7 +117,7 @@ public class QuestEntryProviderService : IQuestEntryProviderService
                 return new AbstractQuestTemplate()
                 {
                     Entry = entry,
-                    Name = "Pick non existing"
+                    Name = "Use this id (not in the list)"
                 };
             })
             .Build();
