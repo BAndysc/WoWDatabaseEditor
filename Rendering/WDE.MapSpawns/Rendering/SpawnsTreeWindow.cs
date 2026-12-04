@@ -341,8 +341,11 @@ public class SpawnsTreeWindow
 
             if (searching)
             {
+                var matchesText = $"{matchCount} matches";
                 ImGui.SameLine();
-                ImGui.TextDisabled($"{matchCount} matches");
+                if (ImGui.GetContentRegionAvail().X < ImGui.CalcTextSize(matchesText).X)
+                    ImGui.NewLine(); // read "279" at the panel's default width
+                ImGui.TextDisabled(matchesText);
             }
         }
 
