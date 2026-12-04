@@ -920,7 +920,11 @@ namespace WDE.MapRenderer.Managers
             {
                 // objectsTask must never fault: UnloadChunk/DowngradeChunkObjects await it, and a throw there
                 // aborted the whole map load (UnloadAllChunks) - the view hung on "Loading essential things"
-                Console.WriteLine($"Exception while loading objects of chunk [{chunk.X}, {chunk.Z}] - its objects abandoned");
+                // Marked loaded with what it got so far (released by the downgrade/unload as usual): left not-loaded,
+                // EnsureChunkObjects restarted the failing load every frame. It retries once the chunk leaves the
+                // objects radius and comes back.
+                chunk.objectsLoaded = true;
+                Console.WriteLine($"Exception while loading objects of chunk [{chunk.X}, {chunk.Z}] - the rest of its objects skipped");
                 Console.WriteLine(e);
             }
             finally
@@ -1030,49 +1034,65 @@ namespace WDE.MapRenderer.Managers
 
             // Stage 2: finalize under the shared budget; roll back the refcount of any entry that never
             // finalizes (cancelled/null/failed) so an aborted load doesn't leak a model.
-            for (int i = 0; i < pending.Count; i++)
+            // Entries before firstUnowned are recorded in chunk.mdx (released with the chunk) or already released; the
+            // rest still hold their stage-1 refcount, which a throw (a broken model) must drop too - else they stay
+            // "loaded" without an entity and every later chunk referencing them dedups into an invisible model.
+            int firstUnowned = 0;
+            try
             {
-                var (m2, task) = pending[i];
-                if (cancellationToken.IsCancellationRequested)
+                for (int i = 0; i < pending.Count; i++)
                 {
-                    for (int k = i; k < pending.Count; k++)
-                        ReleaseM2(pending[k].m2.Id);
-                    return;
-                }
-
-                var m = await task;
-                if (m == null)
-                {
-                    Console.WriteLine(m2.M2Path + " is null");
-                    ReleaseM2(m2.Id);
-                    continue;
-                }
-                chunk.mdx.Add(m2.Id);
-
-                var t = new Transform();
-                t.Position = new Vector3(32 * Constants.BlockSize - m2.AbsolutePosition.Z, (32 * Constants.BlockSize - m2.AbsolutePosition.X), m2.AbsolutePosition.Y);
-                t.Scale = Vector3.One * m2.Scale;
-                t.Rotation = Utilities.FromEuler(m2.Rotation.X, m2.Rotation.Y + 180,  m2.Rotation.Z);
-
-                var entity = SpawnM2Instance(m, t.LocalToWorldMatrix, m2.Id.ToString(), EnsureM2GroupNode());
-
-                if (entity != Entity.Empty)
-                {
-                    var loadedM2 = loadedM2s[m2.Id];
-                    loadedM2.Entity = entity;
-                    loadedM2s[m2.Id] = loadedM2;
-                    entityManager.GetComponent<Adt_M2Object>(entity) = new Adt_M2Object()
+                    var (m2, task) = pending[i];
+                    if (cancellationToken.IsCancellationRequested)
                     {
-                        AbsolutePosition = m2.AbsolutePosition,
-                        Rotation = m2.Rotation,
-                        Scale = m2.Scale,
-                        Flags = m2.Flags,
-                        Id = m2.Id
-                    };
-                }
+                        for (int k = i; k < pending.Count; k++)
+                            ReleaseM2(pending[k].m2.Id);
+                        firstUnowned = pending.Count;
+                        return;
+                    }
 
-                if (LoadBudgetExceeded())
-                    await engine.NextFrame;
+                    var m = await task;
+                    if (m == null)
+                    {
+                        Console.WriteLine(m2.M2Path + " is null");
+                        ReleaseM2(m2.Id);
+                        firstUnowned = i + 1;
+                        continue;
+                    }
+                    chunk.mdx.Add(m2.Id);
+                    firstUnowned = i + 1;
+
+                    var t = new Transform();
+                    t.Position = new Vector3(32 * Constants.BlockSize - m2.AbsolutePosition.Z, (32 * Constants.BlockSize - m2.AbsolutePosition.X), m2.AbsolutePosition.Y);
+                    t.Scale = Vector3.One * m2.Scale;
+                    t.Rotation = Utilities.FromEuler(m2.Rotation.X, m2.Rotation.Y + 180,  m2.Rotation.Z);
+
+                    var entity = SpawnM2Instance(m, t.LocalToWorldMatrix, m2.Id.ToString(), EnsureM2GroupNode());
+
+                    if (entity != Entity.Empty)
+                    {
+                        var loadedM2 = loadedM2s[m2.Id];
+                        loadedM2.Entity = entity;
+                        loadedM2s[m2.Id] = loadedM2;
+                        entityManager.GetComponent<Adt_M2Object>(entity) = new Adt_M2Object()
+                        {
+                            AbsolutePosition = m2.AbsolutePosition,
+                            Rotation = m2.Rotation,
+                            Scale = m2.Scale,
+                            Flags = m2.Flags,
+                            Id = m2.Id
+                        };
+                    }
+
+                    if (LoadBudgetExceeded())
+                        await engine.NextFrame;
+                }
+            }
+            catch
+            {
+                for (int k = firstUnowned; k < pending.Count; k++)
+                    ReleaseM2(pending[k].m2.Id);
+                throw;
             }
         }
 
@@ -1216,83 +1236,97 @@ namespace WDE.MapRenderer.Managers
             }
 
             // Stage 2: finalize each prepared WMO on the render thread under the shared per-frame budget.
-            for (int p = 0; p < pending.Count; p++)
+            // see LoadM2: drop the stage-1 refcount of entries not yet recorded in chunk.wmos if anything throws
+            int firstUnowned = 0;
+            try
             {
-                var (wmoReference, wmoMatrix, task) = pending[p];
-                if (cancellationToken.IsCancellationRequested)
+                for (int p = 0; p < pending.Count; p++)
                 {
-                    for (int k = p; k < pending.Count; k++)
-                        ReleaseWmo(pending[k].wmoRef.Id);
-                    return;
-                }
-
-                var wmoInstance = await task;
-                if (wmoInstance == null)
-                {
-                    ReleaseWmo(wmoReference.Id);
-                    continue;
-                }
-
-                chunk.wmos.Add(wmoReference.Id);
-                Entity entityCollider = entityManager.CreateEntity(archetypes.CollisionOnlyArchetype, $"{wmoReference.Id} collider");
-                var entity = entityManager.CreateEntity(archetypes.WorldObjectMeshRendererArchetype, $"{wmoReference.Id}");
-
-                engine.EntityManager.GetComponent<LocalToWorld>(entity) = new LocalToWorld() { Matrix = wmoMatrix };
-                entityManager.GetComponent<LocalToWorld>(entityCollider).Matrix = wmoMatrix;
-                entityManager.GetComponent<LegacyCollider>(entityCollider).CollisionMask = Collisions.COLLISION_MASK_WMO;
-
-                // re-read: a sibling chunk may have incremented the refcount since stage 1
-                loadedWmos[wmoReference.Id] = loadedWmos[wmoReference.Id] with { Entity = entity, ColliderEntity = entityCollider };
-
-                entityManager.SetParent(entity, EnsureWmoGroupNode());
-                entityManager.SetParent(entityCollider, entity);
-
-                if (wmoInstance.wmoData.Lights != null)
-                {
-                    var lights = wmoInstance.wmoData.Lights;
-                    int i = 0;
-                    foreach (var light in lights)
+                    var (wmoReference, wmoMatrix, task) = pending[p];
+                    if (cancellationToken.IsCancellationRequested)
                     {
-                        var lightEntity = entityManager.CreateEntity(archetypes.PointLightsArchetype);
-
-                        entityManager.GetComponent<EntityName>(lightEntity)
-                            = $"WMO Light[{wmoReference.Id}, {i}]";
-
-                        entityManager.SetParent(lightEntity, entity);
-
-                        ref var lightData = ref entityManager.GetComponent<Light>(lightEntity);
-                        lightData.Type = LightType.Point;
-                        lightData.AttenuationStart = light.attenStart;
-                        lightData.AttenuationEnd = light.attenEnd;
-                        lightData.Intensity = light.intensity;
-                        lightData.Color = new Vector4(light.color.r / 255.0f, light.color.g / 255.0f, light.color.b / 255.0f, light.color.a / 255.0f);
-
-                        entityManager.GetComponent<LocalToWorld>(lightEntity)
-                            .Matrix = Matrix.CreateTranslation(light.position) * wmoMatrix;
-                        i++;
+                        for (int k = p; k < pending.Count; k++)
+                            ReleaseWmo(pending[k].wmoRef.Id);
+                        firstUnowned = pending.Count;
+                        return;
                     }
-                }
 
-                foreach (var mesh in wmoInstance.Meshes)
-                {
-                    int i = 0;
-                    foreach (var material in mesh.Item2)
+                    var wmoInstance = await task;
+                    if (wmoInstance == null)
                     {
-                        entity.SetRenderer(entityManager, mesh.Item1, i++, material);
+                        ReleaseWmo(wmoReference.Id);
+                        firstUnowned = p + 1;
+                        continue;
+                    }
 
-                        if (!material.BlendingEnabled)
+                    chunk.wmos.Add(wmoReference.Id);
+                    firstUnowned = p + 1;
+                    Entity entityCollider = entityManager.CreateEntity(archetypes.CollisionOnlyArchetype, $"{wmoReference.Id} collider");
+                    var entity = entityManager.CreateEntity(archetypes.WorldObjectMeshRendererArchetype, $"{wmoReference.Id}");
+
+                    engine.EntityManager.GetComponent<LocalToWorld>(entity) = new LocalToWorld() { Matrix = wmoMatrix };
+                    entityManager.GetComponent<LocalToWorld>(entityCollider).Matrix = wmoMatrix;
+                    entityManager.GetComponent<LegacyCollider>(entityCollider).CollisionMask = Collisions.COLLISION_MASK_WMO;
+
+                    // re-read: a sibling chunk may have incremented the refcount since stage 1
+                    loadedWmos[wmoReference.Id] = loadedWmos[wmoReference.Id] with { Entity = entity, ColliderEntity = entityCollider };
+
+                    entityManager.SetParent(entity, EnsureWmoGroupNode());
+                    entityManager.SetParent(entityCollider, entity);
+
+                    if (wmoInstance.wmoData.Lights != null)
+                    {
+                        var lights = wmoInstance.wmoData.Lights;
+                        int i = 0;
+                        foreach (var light in lights)
                         {
-                            entityCollider.SetRenderer(entityManager, mesh.Item1, i - 1, null);
+                            var lightEntity = entityManager.CreateEntity(archetypes.PointLightsArchetype);
+
+                            entityManager.GetComponent<EntityName>(lightEntity)
+                                = $"WMO Light[{wmoReference.Id}, {i}]";
+
+                            entityManager.SetParent(lightEntity, entity);
+
+                            ref var lightData = ref entityManager.GetComponent<Light>(lightEntity);
+                            lightData.Type = LightType.Point;
+                            lightData.AttenuationStart = light.attenStart;
+                            lightData.AttenuationEnd = light.attenEnd;
+                            lightData.Intensity = light.intensity;
+                            lightData.Color = new Vector4(light.color.r / 255.0f, light.color.g / 255.0f, light.color.b / 255.0f, light.color.a / 255.0f);
+
+                            entityManager.GetComponent<LocalToWorld>(lightEntity)
+                                .Matrix = Matrix.CreateTranslation(light.position) * wmoMatrix;
+                            i++;
                         }
                     }
+
+                    foreach (var mesh in wmoInstance.Meshes)
+                    {
+                        int i = 0;
+                        foreach (var material in mesh.Item2)
+                        {
+                            entity.SetRenderer(entityManager, mesh.Item1, i++, material);
+
+                            if (!material.BlendingEnabled)
+                            {
+                                entityCollider.SetRenderer(entityManager, mesh.Item1, i - 1, null);
+                            }
+                        }
+                    }
+
+                    if (LoadBudgetExceeded())
+                        await engine.NextFrame;
+
+                    // doodad set 0 (always-loaded), parented to the WMO entity so it cascade-destroys; no refcount
+                    if (!dontLoadDoodads)
+                        await LoadWmoDoodads(wmoInstance, wmoReference, entity, wmoMatrix, cancellationToken);
                 }
-
-                if (LoadBudgetExceeded())
-                    await engine.NextFrame;
-
-                // doodad set 0 (always-loaded), parented to the WMO entity so it cascade-destroys; no refcount
-                if (!dontLoadDoodads)
-                    await LoadWmoDoodads(wmoInstance, wmoReference, entity, wmoMatrix, cancellationToken);
+            }
+            catch
+            {
+                for (int k = firstUnowned; k < pending.Count; k++)
+                    ReleaseWmo(pending[k].wmoRef.Id);
+                throw;
             }
         }
 
