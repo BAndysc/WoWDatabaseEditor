@@ -393,14 +393,23 @@ namespace WDE.DatabaseEditors.ViewModels.Template
 
                     cellViewModel = AutoDispose(new DatabaseCellViewModel(row, entity, cell, parameterValue, cellVisible));
                     if (cellViewModel.ParameterValue != null && cellViewModel.TableField != null && entity.ExistInDatabase)
+                    {
+                        // Value is raised for an equal value too (committing an unchanged cell editor): only a real
+                        // change back to the stored value forces an UPDATE - Enter, Enter left the document modified
+                        var lastValue = cellViewModel.TableField.Object;
                         AutoDispose(cellViewModel.ParameterValue.ToObservable("Value").Skip(1).SubscribeAction(_ =>
                         {
+                            var value = cellViewModel.TableField.Object;
+                            if (Equals(value, lastValue))
+                                return;
+                            lastValue = value;
                             if (!cellViewModel.IsModified && (!History.IsUndoing || SavedSinceLoad))
                             {
                                 forceUpdateCells.Add((cellViewModel.ParentEntity.Key, cellViewModel.TableField!.FieldName));
                                 History.MarkNoSave();
                             }
                         }));
+                    }
                 }
 
 
