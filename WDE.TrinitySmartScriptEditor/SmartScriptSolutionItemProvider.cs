@@ -209,9 +209,11 @@ namespace WDE.TrinitySmartScriptEditor
     {
         private readonly Lazy<IDatabaseProvider> databaseProvider;
         private readonly Lazy<IItemFromListProvider> itemFromListProvider;
+        private readonly Lazy<ICachedDatabaseProvider> cachedDatabaseProvider;
 
         public SmartScriptTimedActionListProvider(Lazy<IDatabaseProvider> databaseProvider,
-            Lazy<IItemFromListProvider> itemFromListProvider) : base(
+            Lazy<IItemFromListProvider> itemFromListProvider,
+            Lazy<ICachedDatabaseProvider> cachedDatabaseProvider) : base(
             "Timed action list",
             "Timed action list contains list of actions played in time, this can be used to create RP events, cameras, etc.",
             "document_timedactionlist_big",
@@ -219,15 +221,22 @@ namespace WDE.TrinitySmartScriptEditor
         {
             this.databaseProvider = databaseProvider;
             this.itemFromListProvider = itemFromListProvider;
+            this.cachedDatabaseProvider = cachedDatabaseProvider;
         }
 
         public override async Task<ISolutionItem?> CreateSolutionItem()
         {
             var list = await databaseProvider.Value.GetSmartScriptEntriesByType(SmartScriptType.TimedActionList);
 
-            var items = list.ToDictionary(l => (long)l, l => new SelectOption("Timed action list"));
+            // named after the owning creature (entry * 100 + n: "Defias Smuggler #1"), like TimedActionListParameter -
+            // every row used to read just "Timed action list"
+            var items = list.ToDictionary(l => (long)l, l =>
+            {
+                var creature = cachedDatabaseProvider.Value.GetCachedCreatureTemplate((uint)(l / 100));
+                return new SelectOption(creature == null ? "Timed action list" : $"{creature.Name} #{l % 100}");
+            });
 
-            long? entry = await itemFromListProvider.Value.GetItemFromList(items, false);
+            long? entry = await itemFromListProvider.Value.GetItemFromList(items, false, null, "Pick timed action list");
             if (!entry.HasValue)
                 return null;
             return new SmartScriptSolutionItem((int) entry.Value, SmartScriptType.TimedActionList);
