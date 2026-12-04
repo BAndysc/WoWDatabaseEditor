@@ -87,7 +87,7 @@
           "name": "Relay Id",
           "help": "dbscripts_on_relay script id executed on spawn, if any.",
           "db_column_name": "RelayId",
-          "value_type": "StartRelayIdParameter",
+          "value_type": "DbScriptRelayParameter",
           "zero_is_blank": true
         },
         {
