@@ -30,6 +30,7 @@
             </DrawingGroup>
         </DrawingImage>
     </UserControl.Resources>
+  <Panel>
     <controls:GroupingListBox Items="{CompiledBinding Problems}" Name="ListBox">
         <controls:GroupingListBox.HeaderTemplate>
             <DataTemplate x:DataType="problemsTool:DocumentProblemsViewModel">
@@ -87,4 +88,7 @@
             </DataTemplate>
         </controls:GroupingListBox.ItemTemplate>
     </controls:GroupingListBox>
+    <TextBlock IsVisible="{CompiledBinding !Problems.Count}" IsHitTestVisible="False" TextWrapping="Wrap" Margin="10" Opacity="0.7"
+               Text="No problems in the open editors. Mistakes the editors detect in scripts and tables are listed here." />
+  </Panel>
 </UserControl>
