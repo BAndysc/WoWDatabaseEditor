@@ -92,6 +92,10 @@ namespace WDE.SQLEditor.ViewModels
                         foreach (var subitem in item.ItemsToGenerate)
                         {
                             var q = await sqlGeneratorsRegistry.GenerateSql(subitem);
+                            // an unmodified editor has nothing to save: no blank lines, and no "World and Hotfix mixed"
+                            // warning because of it
+                            if (string.IsNullOrWhiteSpace(q.QueryString))
+                                continue;
                             if (previousType.HasValue && q.Database != previousType)
                                 messageBoxService.SimpleDialog("WARNING!!", "Warning!", "Somehow some queries in this SQL refers to World database and some refers to Hotfix. Be cautious before applying.").ListenErrors();
                             previousType = q.Database;
