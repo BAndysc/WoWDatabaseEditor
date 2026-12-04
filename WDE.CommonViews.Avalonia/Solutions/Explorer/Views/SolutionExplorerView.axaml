@@ -47,6 +47,7 @@
         </Style>
     </components:ToolView.Styles>
     
+    <Panel>
     <TreeView x:Name="tv" Margin="0" 
               ItemsSource="{CompiledBinding Root}" 
               SelectionMode="Multiple"
@@ -132,4 +133,8 @@
             </TreeDataTemplate>
         </TreeView.DataTemplates>
     </TreeView>
+    <!-- hit-test invisible: the tree's right-click "add" menu still works through it -->
+    <TextBlock IsVisible="{CompiledBinding !Root.Count}" IsHitTestVisible="False" TextWrapping="Wrap" Margin="10" Opacity="0.7"
+               Text="The project is empty. Add editors here with File > Add item to project, or right-click in this panel." />
+    </Panel>
 </components:ToolView>
