@@ -447,7 +447,8 @@ public partial class LootEditorViewModel : ObservableBase, ISolutionItemDocument
             // LootMgr: target = the looting player, source = the looted object
             var newRoot = await mangosConditionService.EditConditions((uint)loot.ConditionId.Value,
                 sourceTarget: new MangosConditionSourceTarget("Player (looter)", "the looted creature / GO / item"));
-            if (newRoot.HasValue)
+            // the same root back (accepted unchanged, or edited in place) is no change of the loot row
+            if (newRoot.HasValue && newRoot.Value != loot.ConditionId.Value)
                 await loot.ConditionId.SetValue(newRoot.Value);
         });
 

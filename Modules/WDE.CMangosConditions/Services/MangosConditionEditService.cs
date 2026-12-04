@@ -155,6 +155,15 @@ namespace WDE.CMangosConditions.Services
             if (result == null)
                 return null;
 
+            // accepted unchanged: same root and every row already stored as it is - nothing to write (it rewrote the
+            // rows, filling generated comments into rows stored without one). Comments are not compared for that reason.
+            var newRoot = result.RootEntries.Count > 0 ? result.RootEntries[0] : 0;
+            if (newRoot == rootEntry && result.Lines.All(line => loaded.Any(l =>
+                    l.ConditionEntry == line.ConditionEntry && l.ConditionType == line.ConditionType &&
+                    l.Value1 == line.Value1 && l.Value2 == line.Value2 && l.Value3 == line.Value3 &&
+                    l.Value4 == line.Value4 && l.Flags == line.Flags)))
+                return rootEntry;
+
             var affected = loaded.Select(l => l.ConditionEntry)
                 .Concat(result.Lines.Select(l => l.ConditionEntry))
                 .Distinct()
