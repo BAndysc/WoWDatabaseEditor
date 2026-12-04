@@ -231,7 +231,8 @@ namespace WoWDatabaseEditorCore.ViewModels
             foreach (var mru in mostRecentlyUsedService.MostRecentlyUsed)
             {
                 var name = nameRegistry.GetName(mru);
-                if (!string.IsNullOrEmpty(mru.ExtraId))
+                // most names already carry the id ("Item Recruit's Shirt (38) template") - don't repeat it
+                if (!string.IsNullOrEmpty(mru.ExtraId) && !name.Contains($"({mru.ExtraId})"))
                     name += $" ({mru.ExtraId})";
                 var vm = new MostRecentlyUsedViewModel(iconRegistry.GetIcon(mru), name, mru);
                 MostRecentlyUsedItems.Add(vm);
