@@ -265,7 +265,7 @@ namespace WDE.TrinitySmartScriptEditor
         {
             var areaTriggers =
                 dbcStore.Value.AreaTriggerStore.ToDictionary(at => at.Key, at => new SelectOption($"Client areatrigger {at.Key}"));
-            long? entry = await itemFromListProvider.Value.GetItemFromList(areaTriggers, false);
+            long? entry = await itemFromListProvider.Value.GetItemFromList(areaTriggers, false, null, "Pick area trigger");
             if (!entry.HasValue)
                 return null;
             return new SmartScriptSolutionItem((int)entry.Value, SmartScriptType.AreaTrigger);
@@ -301,7 +301,7 @@ namespace WDE.TrinitySmartScriptEditor
                 .Where(trigger => trigger.IsServerSide == serverSide)
                 .ToDictionary(at => (long)at.Id, at => new SelectOption($"Area trigger {at.Id}"));
 
-            long? entry = await itemFromListProvider.Value.GetItemFromList(areaTriggers, false);
+            long? entry = await itemFromListProvider.Value.GetItemFromList(areaTriggers, false, null, "Pick area trigger");
             if (!entry.HasValue)
                 return null;
             return new SmartScriptSolutionItem((int)entry.Value, type);
@@ -376,7 +376,7 @@ namespace WDE.TrinitySmartScriptEditor
                         scenes.Add(sceneTemplate.SceneId, new SelectOption($"unknown name ({sceneTemplate.ScriptPackageId})"));
                 }
             }
-            long? entry = await itemFromListProvider.Value.GetItemFromList(scenes, false);
+            long? entry = await itemFromListProvider.Value.GetItemFromList(scenes, false, null, "Pick scene");
             if (!entry.HasValue)
                 return null;
 

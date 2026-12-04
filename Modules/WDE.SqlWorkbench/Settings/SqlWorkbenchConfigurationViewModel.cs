@@ -243,7 +243,7 @@ internal partial class SqlWorkbenchConfigurationViewModel : ObservableBase, ICon
         {
             await using var session = await mySqlConnector.ConnectAsync(GetActualCredentials(vm), QueryExecutionSafety.AskUnlessSelect);
             var databases = await session.GetDatabasesAsync();
-            var selection = await itemFromListProvider.GetItemFromList(databases.ToDictionary(x => x, x => new SelectOption("")), false);
+            var selection = await itemFromListProvider.GetItemFromList(databases.ToDictionary(x => x, x => new SelectOption("")), false, null, "Pick the default database");
             if (selection != null)
                 vm.DefaultDatabase = selection;
         }).WrapMessageBox<MySqlException, ConnectionConfigViewModel>(messageBoxService);
@@ -252,7 +252,7 @@ internal partial class SqlWorkbenchConfigurationViewModel : ObservableBase, ICon
         {
             await using var session = await mySqlConnector.ConnectAsync(GetActualCredentials(vm), QueryExecutionSafety.AskUnlessSelect);
             var databases = await session.GetDatabasesAsync();
-            var selection = await itemFromListProvider.GetItemFromList(databases.ToDictionary(x => x, x => new SelectOption("")), true, string.Join(' ', (IReadOnlyList<string>?)vm.VisibleSchemas ?? Array.Empty<string>()));
+            var selection = await itemFromListProvider.GetItemFromList(databases.ToDictionary(x => x, x => new SelectOption("")), true, string.Join(' ', (IReadOnlyList<string>?)vm.VisibleSchemas ?? Array.Empty<string>()), "Pick the visible databases");
             if (selection != null)
                 vm.VisibleSchemas = selection.Split(' ').ToList();
         });

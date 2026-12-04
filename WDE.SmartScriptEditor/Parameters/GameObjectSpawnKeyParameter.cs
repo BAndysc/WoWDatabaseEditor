@@ -45,7 +45,7 @@ namespace WDE.SmartScriptEditor.Parameters
                 dict[s.SpawnKey] = new SelectOption("Spawn key " + s.SpawnKey);
             }
 
-            var result = await itemFromListProvider.GetItemFromList(dict, false, value);
+            var result = await itemFromListProvider.GetItemFromList(dict, false, value, "Pick gameobject spawn");
             return (result ?? 0, result.HasValue);
         }
 
