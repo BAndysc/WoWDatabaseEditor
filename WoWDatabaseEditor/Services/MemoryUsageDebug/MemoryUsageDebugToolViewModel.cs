@@ -85,7 +85,9 @@ public partial class MemoryUsageDebugToolViewModel : ObservableBase, ITool
         HeapBytes = gcInfo.HeapSizeBytes;
         HeapBytesGraph.Add(HeapBytes);
         currentProcess!.Refresh();
-        TotalMemory = currentProcess.PrivateMemorySize64;
+        // private bytes aren't available on macOS (always 0) - the working set is the closest there
+        var privateBytes = currentProcess.PrivateMemorySize64;
+        TotalMemory = privateBytes != 0 ? privateBytes : currentProcess.WorkingSet64;
         TotalMemoryGraph.Add(totalMemory);
         TotalGCMemory = GC.GetTotalMemory(false);
         TotalGCMemoryGraph.Add(totalGCMemory);
