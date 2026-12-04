@@ -13,7 +13,19 @@ public class GameObjectSpawnInstance : SpawnInstance
     public override uint Entry => data.Entry;
     public override Vector3 Position => new Vector3(data.X, data.Y, data.Z);
     public float Orientation => data.Orientation;
-    public Quaternion Rotation => new Quaternion(data.Rotation0, data.Rotation1, data.Rotation2, data.Rotation3);
+    // Not a unit quaternion (cmangos tbc stores 0, 0, 0, 0 for many spawns): the cores then rotate by the orientation
+    // around the up axis - taken as is, the model was squashed to a flat black shape.
+    public Quaternion Rotation
+    {
+        get
+        {
+            var q = new Quaternion(data.Rotation0, data.Rotation1, data.Rotation2, data.Rotation3);
+            if (Math.Abs(q.LengthSquared() - 1) < 0.01f)
+                return q;
+            var half = data.Orientation / 2;
+            return new Quaternion(0, 0, MathF.Sin(half), MathF.Cos(half));
+        }
+    }
     public override (int, int) Chunk => new Vector3(data.X, data.Y, data.Z).WoWPositionToChunk();
     public sealed override string Header { get; protected set; }
     public override WorldObjectInstance? WorldObject => GameObject;
