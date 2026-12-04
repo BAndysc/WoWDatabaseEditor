@@ -31,7 +31,7 @@
         {
           "name": "Spawn",
           "help": "Open the linked (slave) spawn.",
-          "meta": "table:creature;`guid` = {guid}"
+          "meta": "table:creature;`creature`.`guid` = {guid}"
         },
         {
           "name": "Master Guid",
@@ -42,7 +42,7 @@
         {
           "name": "Master Spawn",
           "help": "Open the master spawn.",
-          "meta": "table:creature;`guid` = {master_guid}"
+          "meta": "table:creature;`creature`.`guid` = {master_guid}"
         },
         {
           "name": "Flag",

@@ -840,7 +840,7 @@
         {
           "name": "Spawns",
           "help": "All spawns of this creature.",
-          "meta": "table:creature;`id` = {Entry}"
+          "meta": "table:creature;`creature`.`id` = {Entry}"
         },
         {
           "name": "Spawn Entry Variants",

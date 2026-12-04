@@ -26,7 +26,7 @@
         },
         {
           "name": "Spawn",
-          "meta": "table:creature;`guid` = {Id}",
+          "meta": "table:creature;`creature`.`guid` = {Id}",
           "help": "Open the creature spawn using this path."
         },
         {

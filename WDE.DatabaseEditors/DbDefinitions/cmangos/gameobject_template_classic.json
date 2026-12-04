@@ -1478,7 +1478,7 @@
       "fields": [
         {
           "name": "Spawns",
-          "meta": "table:gameobject;`id` = {entry}",
+          "meta": "table:gameobject;`gameobject`.`id` = {entry}",
           "help": "All spawns of this gameobject."
         },
         {

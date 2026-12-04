@@ -1739,7 +1739,7 @@
         {
           "name": "Spawns",
           "help": "All spawns of this gameobject.",
-          "meta": "table:gameobject;`id` = {entry}"
+          "meta": "table:gameobject;`gameobject`.`id` = {entry}"
         },
         {
           "name": "Spawn Entry Variants",

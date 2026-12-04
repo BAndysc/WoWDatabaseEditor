@@ -27,7 +27,7 @@
         },
         {
           "name": "Spawn",
-          "meta": "table:creature;`guid` = {guid}",
+          "meta": "table:creature;`creature`.`guid` = {guid}",
           "help": "Open the affected creature spawn."
         },
         {

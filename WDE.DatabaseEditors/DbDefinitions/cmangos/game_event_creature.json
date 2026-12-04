@@ -32,7 +32,7 @@
         {
           "name": "Spawn",
           "help": "Open the affected creature spawn.",
-          "meta": "table:creature;`guid` = {guid}"
+          "meta": "table:creature;`creature`.`guid` = {guid}"
         },
         {
           "name": "Event",

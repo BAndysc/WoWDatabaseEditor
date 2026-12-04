@@ -32,7 +32,7 @@
         {
           "name": "Spawn",
           "help": "Open the gameobject spawn.",
-          "meta": "table:gameobject;`guid` = {guid}"
+          "meta": "table:gameobject;`gameobject`.`guid` = {guid}"
         },
         {
           "name": "Entry",

@@ -750,7 +750,7 @@
       "fields": [
         {
           "name": "Spawns",
-          "meta": "table:creature;`id` = {Entry}",
+          "meta": "table:creature;`creature`.`id` = {Entry}",
           "help": "All spawns of this creature."
         },
         {
