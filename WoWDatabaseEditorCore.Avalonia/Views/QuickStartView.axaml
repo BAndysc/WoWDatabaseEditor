@@ -74,7 +74,7 @@
             </Border>
 
             <Border Classes="infoBox" Margin="0,10, 0,0" IsVisible="{CompiledBinding ShowAvalonia12Box}">
-                <StackPanel Orientation="Vertical" TextElement.FontSize="13">
+                <StackPanel Orientation="Vertical">
                     <TextBlock FontWeight="Bold" TextWrapping="WrapWithOverflow">The editor uses new UI framework version</TextBlock>
                     <TextBlock TextWrapping="WrapWithOverflow">The editor has been updated to use a new version of the UI framework (Avalonia 12). This release had many game breaking changes. In case you see some new UI bugs, please report them on GitHub.</TextBlock>
                     <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
@@ -84,7 +84,7 @@
             </Border>
 
             <Border Classes="infoBox" Margin="0,10, 0,0" IsVisible="{CompiledBinding ShowGiveStarBox}">
-                <StackPanel Orientation="Vertical" TextElement.FontSize="13">
+                <StackPanel Orientation="Vertical">
                     <TextBlock FontWeight="Bold" TextWrapping="WrapWithOverflow">It looks like you are using the editor for quite some time already.</TextBlock>
                     <TextBlock TextWrapping="WrapWithOverflow">How about you leave a star on github for this project? It costs you nothing, but gives authors of this app power for further development 💪! To leave a star, you need an account on github, the 'star' button can be found in the top right corner.</TextBlock>
                     <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
@@ -98,7 +98,7 @@
             <!--     <DockPanel> -->
             <!--         <WdeImage VerticalAlignment="Center" ImageUri="Icons/document_party_big.png" Width="32" Height="32" /> -->
             <!--         <Button DockPanel.Dock="Right" Command="{CompiledBinding CloseAnniversaryBox}">Dismiss</Button> -->
-            <!--         <StackPanel Orientation="Vertical" TextElement.FontSize="13"> -->
+            <!--         <StackPanel Orientation="Vertical"> -->
             <!--             <TextBlock FontWeight="Bold" TextWrapping="WrapWithOverflow">Year 2021 is over!</TextBlock> -->
             <!--             <TextBlock Cursor="Hand" TextWrapping="WrapWithOverflow" x:Name="Text" -->
             <!--                        Text="Click here to see the history of the editor (including old screenshots 🤩)"> -->
