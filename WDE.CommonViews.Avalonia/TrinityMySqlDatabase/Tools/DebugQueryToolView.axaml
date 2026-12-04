@@ -47,7 +47,9 @@
     <!-- </components:ToolView.Icon> -->
     
     <DockPanel LastChildFill="True">
-        <Button Command="{CompiledBinding ClearConsole}" DockPanel.Dock="Top">Clear</Button>
+        <ToolbarPanel DockPanel.Dock="Top">
+            <ButtonImage Command="{CompiledBinding ClearConsole}" Text="Clear" Image="Icons/icon_cleanup.png" />
+        </ToolbarPanel>
         <avaloniaEdit:TextEditor IsReadOnly="True" Document="{CompiledBinding Text, Converter={x:Static NativeTextDocumentConverter.Instance}}" x:Name="MyAvalonEdit"
                                FontFamily="Consolas,Menlo,Courier,Courier New"/>
         

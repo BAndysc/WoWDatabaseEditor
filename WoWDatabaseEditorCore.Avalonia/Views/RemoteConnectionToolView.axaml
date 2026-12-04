@@ -9,7 +9,7 @@
              x:Class="WoWDatabaseEditorCore.Avalonia.Views.RemoteConnectionToolView">
   <DockPanel LastChildFill="True">
     <ToolbarPanel DockPanel.Dock="Top">
-      <Button Command="{CompiledBinding ClearConsole}">Clear</Button>
+      <ButtonImage Command="{CompiledBinding ClearConsole}" Text="Clear" Image="Icons/icon_cleanup.png" />
     </ToolbarPanel>
     <avaloniaEdit:TextEditor IsReadOnly="True" 
                              Document="{CompiledBinding Text, Converter={x:Static NativeTextDocumentConverter.Instance}}" 
