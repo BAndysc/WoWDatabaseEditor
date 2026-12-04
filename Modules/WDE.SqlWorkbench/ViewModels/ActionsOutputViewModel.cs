@@ -13,6 +13,7 @@ using WDE.Common.Tasks;
 using WDE.Common.Utils;
 using WDE.Common.Windows;
 using WDE.MVVM;
+using WDE.Common.Managers;
 using WDE.SqlWorkbench.Services.ActionsOutput;
 
 namespace WDE.SqlWorkbench.ViewModels;
@@ -41,9 +42,12 @@ public partial class ActionsOutputViewModel : ObservableBase, ITool, IActionsOut
     public ICommand CopySelectedResponsesCommand { get; }
     public ICommand CopySelectedDurationsCommand { get; }
     
-    public ActionsOutputViewModel(IMainThread mainThread)
+    private readonly Lazy<IDocumentManager>? documentManager;
+
+    public ActionsOutputViewModel(IMainThread mainThread, Lazy<IDocumentManager>? documentManager = null)
     {
         this.mainThread = mainThread;
+        this.documentManager = documentManager;
         Actions = actions.AsIndexedCollection();
         ClearConsoleCommand = new DelegateCommand(() => 
         {
@@ -82,6 +86,13 @@ public partial class ActionsOutputViewModel : ObservableBase, ITool, IActionsOut
     public IActionOutput Create(string query)
     {
         var action = new ActionOutputViewModel(mainThread, actionIndex++, query);
+        // a failed query left the SQL tab unchanged (old results, no message) - the error was only here, in a panel
+        // that is closed by default: bring it up
+        action.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(ActionOutputViewModel.IsFail) && action.IsFail && !(visibility && isSelected))
+                mainThread.Dispatch(() => documentManager?.Value.OpenTool<ActionsOutputViewModel>());
+        };
         actions.Add(action);
         FocusedIndex = actions.Count - 1;
         return action;

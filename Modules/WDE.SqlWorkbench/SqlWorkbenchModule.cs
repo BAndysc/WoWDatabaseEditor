@@ -16,7 +16,9 @@ public class SqlWorkbenchModule : ModuleBase
     public override void RegisterTypes(IContainerRegistry containerRegistry)
     {
         base.RegisterTypes(containerRegistry);
-        var tool = new ActionsOutputViewModel(((IContainerProvider)containerRegistry).Resolve<IMainThread>());
+        var container = (IContainerProvider)containerRegistry;
+        var tool = new ActionsOutputViewModel(container.Resolve<IMainThread>(),
+            new System.Lazy<WDE.Common.Managers.IDocumentManager>(() => container.Resolve<WDE.Common.Managers.IDocumentManager>()));
         containerRegistry.RegisterInstance<IActionsOutputService>(tool);
         containerRegistry.RegisterInstance<ITool>(tool, nameof(ActionsOutputViewModel));
     }

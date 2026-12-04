@@ -174,7 +174,9 @@ internal partial class SelectSingleTableViewModel : SelectResultsViewModel
     
     private void UpdateResultsSchema(IReadOnlyList<ColumnInfo> tableColumnsInfo)
     {
-        var columnsDict = tableColumnsInfo.ToDictionary(c => c.Name);
+        // column names are case-insensitive in MySQL: "SELECT entry FROM creature_template" on cmangos (column `Entry`)
+        // failed with "Columns entry not found in the table"
+        var columnsDict = tableColumnsInfo.ToDictionary(c => c.Name, System.StringComparer.OrdinalIgnoreCase);
         columnsInfo.Clear();
         primaryKeyColumnsIndices.Clear();
         

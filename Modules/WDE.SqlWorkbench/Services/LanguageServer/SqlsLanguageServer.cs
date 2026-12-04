@@ -206,6 +206,9 @@ internal class SqlsLanguageServer : ISqlLanguageServer
         {
             connectionTasks.Remove(id);
             taskCompletionSource.SetException(e);
+            // only a concurrent ConnectAsync awaits this task; nobody does when SQLS isn't installed, and the
+            // finalizer then rethrew it as an unobserved task exception (an error log / error report per SQL tab)
+            _ = taskCompletionSource.Task.Exception;
             throw;
         }
     }
