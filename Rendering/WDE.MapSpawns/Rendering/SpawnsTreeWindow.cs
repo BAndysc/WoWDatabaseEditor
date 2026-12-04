@@ -369,6 +369,10 @@ public class SpawnsTreeWindow
         }
 
         ImGui.SameLine();
+        // at the panel's default width the row ended in a clipped "Ph": wrap instead
+        float buttonWidth = ImGui.CalcTextSize(phasesButtonLabel).X + ImGui.GetStyle().FramePadding.X * 2;
+        if (ImGui.GetContentRegionAvail().X < buttonWidth)
+            ImGui.NewLine();
         if (ImGui.Button(phasesButtonLabel))
             ImGui.OpenPopup("##phasespopup"u8);
         if (ImGui.IsItemHovered())
