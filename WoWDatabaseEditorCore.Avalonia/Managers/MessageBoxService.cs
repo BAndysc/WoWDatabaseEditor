@@ -31,6 +31,17 @@ namespace WoWDatabaseEditorCore.Avalonia.Managers
     {
         private readonly IMainWindowHolder mainWindowHolder;
         private bool loaded;
+        private bool started; // the delayed start after the first activation ran
+
+        private void StartNextIfIdle()
+        {
+            if (pending.Count > 0 && dialogOpened.Count == 0)
+            {
+                var first = pending[0];
+                pending.RemoveAt(0);
+                first.Item1().ListenErrors();
+            }
+        }
         private HashSet<Window> dialogOpened = new();
         private List<(Func<Task>, Window?)> pending = new();
 
@@ -85,12 +96,8 @@ namespace WoWDatabaseEditorCore.Avalonia.Managers
             // application menu for the whole run
             DispatcherTimer.RunOnce(() =>
             {
-                if (pending.Count > 0 && dialogOpened.Count == 0)
-                {
-                    var first = pending[0];
-                    pending.RemoveAt(0);
-                    first.Item1().ListenErrors();
-                }
+                started = true;
+                StartNextIfIdle();
             }, TimeSpan.FromMilliseconds(300));
         }
 
@@ -177,6 +184,10 @@ namespace WoWDatabaseEditorCore.Avalonia.Managers
             };
             pending.Add((f, topWindow));
             MarkBusy();
+            // nothing open to start the queue when it closes (a box queued while there was no top window, or right
+            // behind such a box): start the oldest waiting one now, or the queue - and every later box - stays stuck
+            if (started)
+                StartNextIfIdle();
             return completionSource.Task;
         }
     }
