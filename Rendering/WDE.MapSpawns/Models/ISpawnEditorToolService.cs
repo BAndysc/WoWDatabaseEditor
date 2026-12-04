@@ -87,6 +87,8 @@ public class SpawnEditorToolService : ISpawnEditorToolService
             if (activeTool == value)
                 return;
             activeTool = value;
+            if (value != SpawnEditorTool.Select)
+                WDE.Common.USAGE.Count("3d_tool", ("tool", value.ToString()));
             if (!activeTool.Supports(gizmoMode))
                 gizmoMode = GizmoMode.Translate;
             Changed?.Invoke();

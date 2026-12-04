@@ -52,7 +52,11 @@ public class FakeSniffDocumentViewModel : ObservableBase, IDocument, WDE.PacketV
         AutoDispose(gameView.RegisterGameModule((c) => c.Resolve<SniffGameModule>((typeof(FakeSniffDocumentViewModel), this))));
     }
 
-    public void Show() => gameViewService.Open();
+    public void Show()
+    {
+        WDE.Common.USAGE.Count("3d_action", ("action", "sniff_replay_open"));
+        gameViewService.Open();
+    }
 
     /// <summary>From the game thread (the replay window's close button): unregisters on the UI thread, not inside
     /// the module's own frame.</summary>

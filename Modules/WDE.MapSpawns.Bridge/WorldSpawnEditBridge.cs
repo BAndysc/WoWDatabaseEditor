@@ -457,8 +457,23 @@ public class WorldSpawnEditBridge
         uiThread.Dispatch(() => ProcessWorldEditSave(save).ListenErrors());
     }
 
+    // which 3D tool saved, from the tables it writes (a category, never the content)
+    private static string WorldEditSaveKind(string query)
+    {
+        if (query.Contains("creature_linking", StringComparison.OrdinalIgnoreCase))
+            return "creature_linking_save";
+        if (query.Contains("areatrigger", StringComparison.OrdinalIgnoreCase))
+            return "area_triggers_save";
+        if (query.Contains("spell_target_position", StringComparison.OrdinalIgnoreCase))
+            return "spell_targets_save";
+        if (query.Contains("graveyard", StringComparison.OrdinalIgnoreCase) || query.Contains("world_safe_locs", StringComparison.OrdinalIgnoreCase))
+            return "graveyards_save";
+        return "other_world_edit_save";
+    }
+
     private async Task ProcessWorldEditSave(WorldEditQuerySave save)
     {
+        USAGE.Count("3d_action", ("action", WorldEditSaveKind(save.Query)));
         IList<WDE.Common.ISolutionItem> items = Array.Empty<WDE.Common.ISolutionItem>();
         try
         {
