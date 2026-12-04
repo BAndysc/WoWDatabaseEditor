@@ -57,6 +57,10 @@ public class WorldSpawnEditBridge
     private readonly Lazy<WDE.Common.Services.QueryParser.IQueryParserService> queryParser;
     private readonly Lazy<IDatabaseTableDataProvider> tableDataProvider;
     private readonly Lazy<WDE.DatabaseEditors.Services.ITableOpenService> tableOpenService;
+    private readonly Lazy<WDE.Common.Managers.IWindowManager> windowManager;
+    private readonly Lazy<WDE.Common.Managers.IDocumentManager> documentManager;
+    private readonly Lazy<WDE.Common.Solution.ISolutionItemEditorRegistry> editorRegistry;
+    private readonly Dictionary<(bool creature, uint entry), WDE.Common.Managers.IAbstractWindowView> templateWindows = new();
     private readonly WDE.Common.Tasks.IMainThread uiThread;
 
     private bool activated;
@@ -101,8 +105,14 @@ public class WorldSpawnEditBridge
         Lazy<WDE.Common.Services.QueryParser.IQueryParserService> queryParser,
         Lazy<IDatabaseTableDataProvider> tableDataProvider,
         Lazy<WDE.DatabaseEditors.Services.ITableOpenService> tableOpenService,
-        WDE.Common.Tasks.IMainThread uiThread)
+        WDE.Common.Tasks.IMainThread uiThread,
+        Lazy<WDE.Common.Managers.IWindowManager> windowManager,
+        Lazy<WDE.Common.Managers.IDocumentManager> documentManager,
+        Lazy<WDE.Common.Solution.ISolutionItemEditorRegistry> editorRegistry)
     {
+        this.windowManager = windowManager;
+        this.documentManager = documentManager;
+        this.editorRegistry = editorRegistry;
         this.uiThread = uiThread;
         this.containerProvider = containerProvider;
         this.eventAggregator = eventAggregator;
@@ -502,8 +512,9 @@ public class WorldSpawnEditBridge
         await tableEditorPicker.Value.ShowTable(table, condition);
     }
 
-    /// <summary>Opens the creature_template / gameobject_template editor for the entry as a new
-    /// document (the definitions differ per core - resolved by table name).</summary>
+    /// <summary>Opens the creature_template / gameobject_template editor for the entry in its own window, like the
+    /// spawn row and loot editors (the definitions differ per core - resolved by table name). Already open in a tab:
+    /// that tab is activated, so the template is never edited in two places at once.</summary>
     private async Task OnOpenTemplateEditor(OpenTemplateEditorRequest r)
     {
         var table = DatabaseTable.WorldTable(r.IsCreature ? "creature_template" : "gameobject_template");
@@ -515,8 +526,29 @@ public class WorldSpawnEditBridge
             return;
         }
         var item = await tableOpenService.Value.Create(definition, new DatabaseKey(r.Entry));
-        if (item != null)
-            eventAggregator.GetEvent<EventRequestOpenItem>().Publish(item);
+        if (item == null)
+            return;
+        if (WDE.Common.Managers.DocumentManagerExtensions.TryFindDocument(documentManager.Value, item) is { } openTab)
+        {
+            documentManager.Value.ActiveDocument = openTab;
+            return;
+        }
+        if (templateWindows.TryGetValue((r.IsCreature, r.Entry), out var openWindow))
+        {
+            openWindow.Activate();
+            return;
+        }
+        var document = editorRegistry.Value.GetEditor(item);
+        templateWindows[(r.IsCreature, r.Entry)] = windowManager.Value.ShowStandaloneDocument(document, out var closed);
+        try
+        {
+            await closed;
+        }
+        finally
+        {
+            templateWindows.Remove((r.IsCreature, r.Entry));
+            (document as IDisposable)?.Dispose();
+        }
     }
 
     private async Task OnOpenGossipMenuEditor(uint menuId)

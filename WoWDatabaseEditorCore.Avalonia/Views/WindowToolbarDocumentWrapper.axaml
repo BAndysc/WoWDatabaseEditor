@@ -7,5 +7,9 @@
              mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
              x:DataType="managers:WindowViewModelDocumentWrapper"
              x:Class="WoWDatabaseEditorCore.Avalonia.Views.WindowToolbarDocumentWrapper">
-    <ContentControl DataContext="{CompiledBinding Document}" Content="{CompiledBinding}" ContentTemplate="{x:Static utils:ToolbarDataTemplate.Template}" />
+    <DockPanel>
+        <ButtonImage DockPanel.Dock="Left" Image="Icons/icon_save.png" ToolTip.Tip="Save to database (Cmd/Ctrl+S)"
+                     IsVisible="{CompiledBinding IsSaveable}" Command="{CompiledBinding Document.Save}" />
+        <ContentControl DataContext="{CompiledBinding Document}" Content="{CompiledBinding}" ContentTemplate="{x:Static utils:ToolbarDataTemplate.Template}" />
+    </DockPanel>
 </UserControl>

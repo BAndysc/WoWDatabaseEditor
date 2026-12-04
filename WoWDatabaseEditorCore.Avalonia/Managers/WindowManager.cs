@@ -1,5 +1,8 @@
 ﻿using System;
 using System.IO;
+using WDE.Common.Utils;
+using Avalonia.Interactivity;
+using WDE.Common.Services.MessageBox;
 using System.Linq;
 using System.Threading.Tasks;
 using Avalonia;
@@ -32,9 +35,13 @@ namespace WoWDatabaseEditorCore.Avalonia.Managers
         private readonly PopupMenu popupMenu;
         private string? lastFolder;
 
-        public WindowManager(IMainWindowHolder mainWindowHolder)
+        // lazy: the message box service itself shows its boxes through the window manager
+        private readonly Lazy<IMessageBoxService> messageBoxService;
+
+        public WindowManager(IMainWindowHolder mainWindowHolder, Lazy<IMessageBoxService> messageBoxService)
         {
             this.mainWindowHolder = mainWindowHolder;
+            this.messageBoxService = messageBoxService;
             popupMenu = new PopupMenu();
         }
 
@@ -73,6 +80,7 @@ namespace WoWDatabaseEditorCore.Avalonia.Managers
         private class WindowWrapper : IAbstractWindowView
         {
             private readonly WeakReference<Window> window;
+            public Window? Window => window.TryGetTarget(out var w) ? w : null;
 
             public WindowWrapper(WeakReference<Window> window)
             {
@@ -376,8 +384,22 @@ namespace WoWDatabaseEditorCore.Avalonia.Managers
 
         public IAbstractWindowView ShowStandaloneDocument(IDocument document, out Task task)
         {
-            var vm = new WindowViewModelDocumentWrapper(document);
+            var vm = new WindowViewModelDocumentWrapper(document, messageBoxService);
             var window = ShowWindow(vm, out task);
+            // Cmd/Ctrl+S saves a database document shown in its own window: the main window's Save shortcut doesn't
+            // reach it (on macOS the native menu bar belongs to the main window). On the window, so it works wherever
+            // the focus is inside it
+            if (vm.IsSaveable && window is WindowWrapper { Window: { } avaloniaWindow })
+            {
+                avaloniaWindow.AddHandler(InputElement.KeyDownEvent, (_, e) =>
+                {
+                    if (e.Key == Key.S && (e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.KeyModifiers.HasFlag(KeyModifiers.Meta)))
+                    {
+                        document.Save.ExecuteAsync().ListenErrors();
+                        e.Handled = true;
+                    }
+                }, RoutingStrategies.Tunnel);
+            }
             task.ContinueWith(_ => vm.Dispose());
             return window;
         }
