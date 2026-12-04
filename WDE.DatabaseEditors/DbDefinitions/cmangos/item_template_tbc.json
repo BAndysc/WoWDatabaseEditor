@@ -16,7 +16,7 @@
   ],
   "groups": [
     {
-      "group_name": "group",
+      "group_name": "Basic",
       "fields": [
         {
           "name": "Entry",
