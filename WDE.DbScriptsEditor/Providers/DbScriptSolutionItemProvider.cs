@@ -23,7 +23,7 @@ namespace WDE.DbScriptsEditor.Providers
             this.parameterPickerService = parameterPickerService;
         }
 
-        public string GetName() => $"Dbscripts {info.ReadableName}";
+        public string GetName() => $"DB scripts {info.ReadableName}";
         public ImageUri GetImage() => icon;
         public string GetDescription() => $"Edit the {info.TableName} script.";
         public string GetGroupName() => "DB Scripts";
