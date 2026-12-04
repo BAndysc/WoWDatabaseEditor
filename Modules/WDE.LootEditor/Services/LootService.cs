@@ -65,24 +65,37 @@ public class LootService : ILootService
         }
         else
         {
-            using var vm = creator();
-            vm.LootType = type;
+            // not `using`: the window keeps showing it, it is disposed when the window closes
+            var vm = creator();
+            // setting LootType (anything but the default creature) loads the loot right away, before the entry was
+            // set: it loaded entry 0 ("Couldn't find gameobject template with entry 0" from the 3D view's loot link)
+            // (the setters, not SetWithoutLoading: they also refresh the difficulty list) - the entry first
             vm.SolutionEntry = solutionEntry;
+            bool typeChangeLoads = vm.LootType != type;
+            vm.LootType = type;
             if (currentCoreVersion.Current.LootEditingMode == LootEditingMode.PerLogicalEntity)
             {
                 vm.CanChangeLootType = false;
                 vm.CanChangeEntry = false;
             }
             typedWindows[(type, solutionEntry)] = window = windowManager.ShowWindow(vm, out var task);
-            vm.LoadLootCommand.Execute(null);
-            WindowLifetimeTask(window, type, solutionEntry, task).ListenErrors();
+            if (!typeChangeLoads)
+                vm.LoadLootCommand.Execute(null);
+            WindowLifetimeTask(window, type, solutionEntry, task, vm).ListenErrors();
         }
     }
 
-    private async Task WindowLifetimeTask(IAbstractWindowView window, LootSourceType type, uint solutionEntry, Task lifetime)
+    private async Task WindowLifetimeTask(IAbstractWindowView window, LootSourceType type, uint solutionEntry, Task lifetime, IDisposable viewModel)
     {
-        await lifetime;
-        typedWindows.Remove((type, solutionEntry));
+        try
+        {
+            await lifetime;
+        }
+        finally
+        {
+            typedWindows.Remove((type, solutionEntry));
+            viewModel.Dispose();
+        }
     }
 
     private async Task WindowLifetimeTask(IAbstractWindowView window, Task lifetime)
