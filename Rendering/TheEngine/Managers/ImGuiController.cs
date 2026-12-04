@@ -371,12 +371,15 @@ public class ImGuiController : IDisposable
         if (io.WantCaptureMouse && !engine.gameView.IsHovered && !engine.sceneView.IsHovered)
             engine.inputManager.mouse.PostUpdate();
 
-        // if (io.WantCaptureKeyboard)
-        // {
-        //     Console.WriteLine("Want capture keyboard");
-        //     engine.inputManager.keyboard.PostUpdate();
-        //     engine.inputManager.keyboard.ReleaseAllKeys();
-        // }
+        // an ImGui text field has the keyboard (it already got this frame's keys above): the game must not see them -
+        // typing "m" in the spawns filter opened the world map, digits switched tools, WASD moved the camera.
+        // WantTextInput, not WantCaptureKeyboard: the latter is true whenever any ImGui window is focused and would
+        // swallow every 3D hotkey.
+        if (io.WantTextInput)
+        {
+            engine.inputManager.keyboard.PostUpdate();
+            engine.inputManager.keyboard.ReleaseAllKeys();
+        }
 
         for (int i = texturesToDelayedFree.Count - 1; i >= 0; --i)
         {
