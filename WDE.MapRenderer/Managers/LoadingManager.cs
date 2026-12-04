@@ -90,36 +90,63 @@ public class LoadingManager : IDisposable
     private async ValueTask LoadingCoroutine(int map, LoadingToken? old, LoadingToken newToken)
     {
         EssentialLoadingInProgress = true;
-        if (old != null)
+        try
         {
-            old.Cancel();
-            while (!old.Loaded)
-                await engine.NextFrame; // wait for previous loading to finish
+            if (old != null)
+            {
+                old.Cancel();
+                while (!old.Loaded)
+                    await engine.NextFrame; // wait for previous loading to finish
+            }
+
+            // the teardown steps are independent: one failing must not leave the old map half there and the new
+            // one never loaded
+            await Try("unloading world map objects", () => globalWorldMapObjectManager.Unload());
+            await Try("unloading chunks", () => chunkManager.UnloadAllChunks());
+            lowDetailHeightMapManager.Unload();
+
+            await zoneAreaManager.Load();
+
+            await worldManager.LoadMap(newToken.CancellationToken);
+
+            if (loadingToken == newToken)
+                EssentialLoadingInProgress = false;
+
+            lowDetailHeightMapManager.Load();
+
+            await globalWorldMapObjectManager.Load();
+
+            await worldManager.LoadOptionals(newToken.CancellationToken);
         }
-        
-        await globalWorldMapObjectManager.Unload();
-        
-        await chunkManager.UnloadAllChunks();
+        catch (Exception e)
+        {
+            Console.WriteLine($"Exception while loading map {map}");
+            Console.WriteLine(e);
+        }
+        finally
+        {
+            // always released: the next map change waits for this token, and a throw used to leave it pending
+            // forever - the view stayed on "Loading essential things" and no other map could load
+            newToken.MarkAsLoaded();
+            if (loadingToken == newToken)
+            {
+                EssentialLoadingInProgress = false;
+                loadingToken = null;
+            }
+        }
+    }
 
-        lowDetailHeightMapManager.Unload();
-        
-        await zoneAreaManager.Load();
-        
-        await worldManager.LoadMap(newToken.CancellationToken);
-
-        if (loadingToken == newToken)
-            EssentialLoadingInProgress = false;
-
-        lowDetailHeightMapManager.Load();
-        
-        await globalWorldMapObjectManager.Load();
-        
-        await worldManager.LoadOptionals(newToken.CancellationToken);
-
-        newToken.MarkAsLoaded();
-        
-        if (loadingToken == newToken)
-            loadingToken = null;
+    private static async ValueTask Try(string what, Func<ValueTask> step)
+    {
+        try
+        {
+            await step();
+        }
+        catch (Exception e)
+        {
+            Console.WriteLine("Exception while " + what);
+            Console.WriteLine(e);
+        }
     }
 
     public void Dispose()
