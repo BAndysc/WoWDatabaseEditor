@@ -89,7 +89,7 @@ namespace WDE.Sessions.Sessions
         public async Task NewSession()
         {
             var name = await inputBoxService.GetString("New session name",
-                "Please provide session name. It is only used for your developing purposes.", "New session name");
+                "Name the session. The name is only for you, to tell your sessions apart.", "New session name");
             if (!string.IsNullOrEmpty(name))
                 SessionService.BeginSession(name);
         }
