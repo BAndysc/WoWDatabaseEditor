@@ -16,9 +16,13 @@
                     <Button Command="{CompiledBinding RemoveFileCommand}">Remove file</Button>
                     <Button Command="{CompiledBinding AddFileRecursiveCommand}">Add recursive</Button>
                 </ToolbarPanel>
-                <ListBox ItemsSource="{CompiledBinding FileItems}" SelectedItems="{CompiledBinding SelectedFiles}" SelectionMode="Multiple">
-                    
-                </ListBox>
+                <Panel>
+                    <ListBox ItemsSource="{CompiledBinding FileItems}" SelectedItems="{CompiledBinding SelectedFiles}" SelectionMode="Multiple">
+
+                    </ListBox>
+                    <TextBlock IsVisible="{CompiledBinding !FileItems.Count}" IsHitTestVisible="False" TextWrapping="Wrap" Margin="10" Opacity="0.7"
+                               Text="Add sniff files (.pkt) to parse: one by one with Add file, or every sniff in a folder with Add recursive. Then run a processor on the right." />
+                </Panel>
             </DockPanel>
             <GridSplitter Grid.Column="1" Classes="vertical" />
             <DockPanel Grid.Column="2" Margin="10">
