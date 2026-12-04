@@ -9,6 +9,7 @@
              x:Class="WDE.DatabaseEditors.Avalonia.Services.TablesPanel.FancyEditorsTablesToolGroupView">
   <DockPanel LastChildFill="True">
     <TextBox Name="SearchTextBox" KeyDown="Search_KeyDown" DockPanel.Dock="Top" Watermark="Search" Text="{CompiledBinding SearchText}" />
+    <Panel>
     <ListBox Name="TablesListBox" PointerReleased="InputElement_OnPointerReleased" KeyDown="InputElement_OnKeyDown" DoubleTapped="InputElement_OnDoubleTapped" 
              ItemsSource="{CompiledBinding FilteredTables}"
              SelectedItem="{CompiledBinding SelectedTable, Mode=TwoWay}">
@@ -30,5 +31,8 @@
         </Style>
       </ListBox.Styles>
     </ListBox>
+    <TextBlock IsVisible="{CompiledBinding !FilteredTables.Count}" IsHitTestVisible="False" TextWrapping="Wrap" Margin="10" Opacity="0.7"
+               Text="No table matches the search." />
+    </Panel>
   </DockPanel>
 </UserControl>
