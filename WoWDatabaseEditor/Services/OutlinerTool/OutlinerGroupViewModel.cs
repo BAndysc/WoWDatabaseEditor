@@ -10,8 +10,9 @@ namespace WoWDatabaseEditorCore.Services.OutlinerTool;
 public partial class OutlinerGroupViewModel : IParentType
 {
     [Notify] private bool isExpanded = true;
-    private string name;
-    public string Name { get; private set; }
+    private readonly string baseName;
+    // notified: it used to be a plain property, so the header kept "(refreshing...)" after the search finished
+    [Notify(Setter.Private)] private string name;
 
     private bool isRefreshing;
     public bool IsRefreshing
@@ -23,9 +24,9 @@ public partial class OutlinerGroupViewModel : IParentType
                 return;
             isRefreshing = value;
             if (value)
-                Name = name + " (refreshing...)";
+                Name = baseName + " (refreshing...)";
             else
-                Name = name;
+                Name = baseName;
         }
     }
     
@@ -33,8 +34,8 @@ public partial class OutlinerGroupViewModel : IParentType
 
     public OutlinerGroupViewModel(string name)
     {
+        this.baseName = name;
         this.name = name;
-        Name = name;
         Items.CollectionChanged += ItemsOnCollectionChanged;
     }
 

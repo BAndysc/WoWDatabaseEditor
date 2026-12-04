@@ -7,6 +7,7 @@
              mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
              x:DataType="outlinerTool:OutlinerToolViewModel"
              x:Class="WoWDatabaseEditorCore.Avalonia.Services.OutlinerTool.OutlinerToolView">
+  <Panel>
     <VirtualizedTreeView Items="{CompiledBinding FlatItems}" SelectedNode="{CompiledBinding SelectedNode}"
                          DoubleTapped="InputElement_OnDoubleTapped"
                          Name="TreeView"
@@ -44,4 +45,7 @@
             </Flyout>
         </VirtualizedTreeView.ContextFlyout>
     </VirtualizedTreeView>
+    <TextBlock IsVisible="{CompiledBinding IsEmpty}" IsHitTestVisible="False" TextWrapping="Wrap" Margin="10" Opacity="0.7"
+               Text="Open a script or an editor: what it refers to (creatures, gameobjects, quests...) and where it is used elsewhere show up here." />
+  </Panel>
 </UserControl>

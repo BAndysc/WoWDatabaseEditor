@@ -227,12 +227,23 @@ public partial class OutlinerToolViewModel : ObservableBase, ITool
         }
     }
 
+    private bool isEmpty = true;
+    /// <summary>Nothing to show (no group has items) - the view explains what the tool is for.</summary>
+    public bool IsEmpty
+    {
+        get => isEmpty;
+        private set => SetProperty(ref isEmpty, value);
+    }
+
     private void UpdateGroupsVisibility()
     {
+        bool any = false;
         foreach (var group in groups)
         {
             group.IsVisible = group.Items.Count > 0;
+            any |= group.IsVisible;
         }
+        IsEmpty = !any;
     }
     
     public void Update(IOutlinerModel model)
@@ -250,6 +261,7 @@ public partial class OutlinerToolViewModel : ObservableBase, ITool
     public void ClearReferences()
     {
         referencedBy.Clear();
+        referencedBy.IsRefreshing = false; // a cancelled search never got to reset it
         UpdateGroupsVisibility();
     }
 
