@@ -232,6 +232,9 @@ public class MetaColumnsSupportService : IMetaColumnsSupportService
                 var edited = await mangosUnitConditionService.EditUnitConditionInMemory(line, suggestedId);
                 if (edited == null)
                     return;
+                // accepted without changes: not an edit (it marked the document modified, with nothing to save)
+                if (line != null && SameUnitCondition(line, edited))
+                    return;
 
                 var affectedIds = (pending?.AffectedIds ?? (IReadOnlyList<int>)Array.Empty<int>())
                     .Concat(line != null ? new[] { line.Id } : Array.Empty<int>())
@@ -256,6 +259,20 @@ public class MetaColumnsSupportService : IMetaColumnsSupportService
         }
 
         return (new AlwaysDisabledCommand(), "(invalid)");
+    }
+
+    private static bool SameUnitCondition(IMangosUnitConditionLine a, IMangosUnitConditionLine b)
+    {
+        if (a.Id != b.Id || a.Flags != b.Flags)
+            return false;
+        for (int i = 0; i < IMangosUnitConditionLine.ClausesCount; i++)
+        {
+            var x = a.GetClause(i);
+            var y = b.GetClause(i);
+            if (x.Variable != y.Variable || x.Op != y.Op || x.Value != y.Value)
+                return false;
+        }
+        return true;
     }
 
     private static bool SameConditionLine(IMangosConditionLine a, IMangosConditionLine b) =>

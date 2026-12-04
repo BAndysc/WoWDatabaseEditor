@@ -700,7 +700,12 @@ namespace WDE.DatabaseEditors.ViewModels.SingleRow
         private bool EntityIsModified(DatabaseEntity databaseEntity)
         {
             // todo: optimize?
-            return databaseEntity.ConditionsModified || databaseEntity.Cells.Any(c => c.Value.IsModified);
+            // a pending cmangos (unit) condition edit counts too: editing the condition a row already points at changes
+            // no cell, and the row - with its condition rows - was left out of the save
+            return databaseEntity.ConditionsModified ||
+                   databaseEntity.MangosConditions is { Count: > 0 } ||
+                   databaseEntity.MangosUnitConditions is { Count: > 0 } ||
+                   databaseEntity.Cells.Any(c => c.Value.IsModified);
         }
 
         public override bool ForceRemoveEntity(DatabaseEntity entity)
