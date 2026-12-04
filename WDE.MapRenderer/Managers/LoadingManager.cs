@@ -118,6 +118,10 @@ public class LoadingManager : IDisposable
 
             await worldManager.LoadOptionals(newToken.CancellationToken);
         }
+        catch (OperationCanceledException)
+        {
+            // a newer map change cancelled this one
+        }
         catch (Exception e)
         {
             Console.WriteLine($"Exception while loading map {map}");

@@ -912,6 +912,10 @@ namespace WDE.MapRenderer.Managers
                 if (!token.IsCancellationRequested)
                     chunk.objectsLoaded = true;
             }
+            catch (OperationCanceledException)
+            {
+                // unloaded meanwhile - not an error
+            }
             catch (Exception e)
             {
                 // objectsTask must never fault: UnloadChunk/DowngradeChunkObjects await it, and a throw there

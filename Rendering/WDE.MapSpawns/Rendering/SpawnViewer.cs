@@ -1050,7 +1050,16 @@ public class SpawnViewer : IGameModule
             if (cancellationToken.IsCancellationRequested)
                 return;
 
-            await LoadSpawnAsync(spawn, cancellationToken);
+            try
+            {
+                await LoadSpawnAsync(spawn, cancellationToken);
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                // one spawn failing (i.e. disposed while its model loaded) must not drop the rest of the chunk
+                Console.WriteLine($"Couldn't load spawn {spawn.Guid} (entry {spawn.Entry})");
+                Console.WriteLine(e);
+            }
         }
     }
 
