@@ -24,7 +24,7 @@ public class OutlinerGeneralSettings : IGeneralSettingsGroup
         {
             if (val != FindAnywhereSourceType.None && val != FindAnywhereSourceType.All)
             {
-                string? help = val == FindAnywhereSourceType.SmartScripts ? "You can choose what elements do you want to look for in the outliner tool." : null;
+                string? help = val == FindAnywhereSourceType.SmartScripts ? "Choose which elements the outliner tool looks for." : null;
                 settings.Add(new BoolGenericSetting(val.ToString(), (includeSources & val) != 0, help));
                 values.Add((int)val);
             }

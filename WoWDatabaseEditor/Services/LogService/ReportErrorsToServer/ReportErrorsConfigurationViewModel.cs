@@ -13,7 +13,7 @@ namespace WoWDatabaseEditorCore.Services.LogService.ReportErrorsToServer;
 public class ReportErrorsConfigurationViewModel : ObservableBase, IGeneralSettingsGroup
 {
     private readonly IReportErrorsConfigService service;
-    public string Name => "Automatic errors reporting";
+    public string Name => "Automatic error reporting";
 
     public IReadOnlyList<IGenericSetting> Settings { get; set; }
 
