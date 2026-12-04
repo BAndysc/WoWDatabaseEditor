@@ -275,8 +275,9 @@ public class MetaColumnsSupportService : IMetaColumnsSupportService
         return true;
     }
 
+    // comments are ignored: the editor generates one for rows stored without, so those always looked changed
     private static bool SameConditionLine(IMangosConditionLine a, IMangosConditionLine b) =>
         a.ConditionEntry == b.ConditionEntry && a.ConditionType == b.ConditionType &&
         a.Value1 == b.Value1 && a.Value2 == b.Value2 && a.Value3 == b.Value3 && a.Value4 == b.Value4 &&
-        a.Flags == b.Flags && (a.Comments ?? "") == (b.Comments ?? "");
+        a.Flags == b.Flags;
 }
