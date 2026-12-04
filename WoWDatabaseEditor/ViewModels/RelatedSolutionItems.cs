@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Threading;
 using System.Threading.Tasks;
@@ -56,11 +57,21 @@ namespace WoWDatabaseEditorCore.ViewModels
 
         private async Task Process(ISolutionItem? item, CancellationToken token)
         {
+            // built aside and swapped in at the end: two overlapping runs used to append into the same list
+            var items = new List<RelatedSolutionItemViewModel>();
+            await Build(item, items, token);
+            if (token.IsCancellationRequested)
+                return;
             List.Clear();
+            foreach (var vm in items)
+                List.Add(vm);
+        }
 
+        private async Task Build(ISolutionItem? item, List<RelatedSolutionItemViewModel> List, CancellationToken token)
+        {
             if (item == null)
                 return;
-            
+
             var related = await relatedRegistry.GetRelated(item);
             if (related == null)
                 return;

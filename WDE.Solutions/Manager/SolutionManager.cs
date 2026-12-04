@@ -5,6 +5,7 @@ using System.Collections.Specialized;
 using WDE.Common;
 using WDE.Common.Parameters;
 using WDE.Common.Services;
+using WDE.Common.Tasks;
 using WDE.Module.Attributes;
 using WDE.MVVM.Observable;
 
@@ -16,17 +17,31 @@ namespace WDE.Solutions.Manager
     {
         private readonly IUserSettings userSettings;
 
-        public SolutionManager(IUserSettings userSettings, IParameterFactory parameterFactory)
+        private readonly IMainThread mainThread;
+        private int refreshScheduled;
+
+        public SolutionManager(IUserSettings userSettings, IParameterFactory parameterFactory, IMainThread mainThread)
         {
+            this.mainThread = mainThread;
             this.userSettings = userSettings;
             items = new ObservableList<ISolutionItem>();
 
             Initialize();
 
             Items.CollectionChanged += ItemsOnCollectionChanged;
+            // parameters register in bursts (~470 at startup) and from any thread (the quick access "/open" list registered
+            // one on a background thread): refreshing synchronously per registration ran every RefreshRequest subscriber
+            // off the UI thread - the title bar's related items were built twice at once and showed duplicated.
+            // Coalesce into one refresh on the main thread.
             parameterFactory.OnRegister().SubscribeAction(_ =>
             {
-                RefreshAll();
+                if (System.Threading.Interlocked.Exchange(ref refreshScheduled, 1) == 1)
+                    return;
+                this.mainThread.Dispatch(() => this.mainThread.Delay(() =>
+                {
+                    System.Threading.Interlocked.Exchange(ref refreshScheduled, 0);
+                    RefreshAll();
+                }, System.TimeSpan.FromMilliseconds(100)));
             });
         }
 
