@@ -298,7 +298,7 @@ public class CreatureInstance : WorldObjectInstance
         Mdx = instance;
 
         objectEntity = entityManager.CreateEntity(archetypes.AnimatedWorldObjectArchetype, unitName);
-        objectEntity.SetTRS(entityManager, Vector3.Zero, Quaternion.Identity, instance.scale * (creatureTemplate?.Scale ?? 1) * Vector3.One);
+        objectEntity.SetTRS(entityManager, Vector3.Zero, Quaternion.Identity, instance.scale * TemplateScale * Vector3.One);
         objectEntity.SetDirtyPosition(entityManager);
         objectEntity.SetRenderLayer(entityManager, renderLayer);
 
@@ -354,10 +354,14 @@ public class CreatureInstance : WorldObjectInstance
         // (world space) is (name anchor + text extent + gap) * scale
         if (creatureTemplate != null)
         {
-            var worldScale = instance.scale * creatureTemplate.Scale;
+            var worldScale = instance.scale * TemplateScale;
             gameContext.StatusIconsManager.Register(this, creatureTemplate, (size.Z + 1.25f) * worldScale);
         }
     }
+
+    // creature_template scale <= 0 means "default" (cmangos classic stores 0 for most creatures; TrinityCore resets
+    // it to 1 on load) - taken literally, every such creature was scaled to nothing and invisible in the 3D view
+    private float TemplateScale => creatureTemplate is { Scale: > 0 } t ? t.Scale : 1;
 
     private Entity chatEntity;
 
