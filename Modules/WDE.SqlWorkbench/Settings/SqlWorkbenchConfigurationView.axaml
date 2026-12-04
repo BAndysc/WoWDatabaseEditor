@@ -19,7 +19,8 @@
   </UserControl.Styles>
   <ScrollViewer>
     <DockPanel>
-      <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10" >
+      <!-- one size scope: the custom path fields line up -->
+      <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10" Grid.IsSharedSizeScope="True">
         <SettingItem Header="Code completion" Help="Note: code completion gets disabled if your document is over 500,000 chars for performance reasons">
           <ToggleSwitch IsChecked="{CompiledBinding UseCodeCompletion}" />
         </SettingItem>
