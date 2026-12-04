@@ -333,6 +333,7 @@ public class GameViewInspector
         }
         Dodge(WDE.MapRenderer.Managers.CameraManager.LastCoordBoxRect);
         Dodge(WDE.MapRenderer.Modules.DebugInfoGameModule.LastStatsRect);
+        Dodge(WDE.MapRenderer.Managers.LoadingManager.LastLoadingBoxRect);
         min.Y += clearBottom - max.Y;
         max.Y = clearBottom;
 

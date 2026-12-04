@@ -153,12 +153,19 @@ public class LoadingManager : IDisposable
     {
     }
 
+    /// <summary>Screen rect of the loading box drawn last frame, empty while nothing loads - bottom-center overlays
+    /// (the spawn editor's hint bar) lift themselves above it.</summary>
+    public static RectangleF LastLoadingBoxRect { get; private set; }
+
     public void RenderGUI()
     {
         if (loadingToken != null)
         {
             string message = EssentialLoadingInProgress ? "Loading essential things" : "Loading less important things";
             loadingNotificationBox.Draw(message);
+            LastLoadingBoxRect = loadingNotificationBox.LastDrawnRect;
         }
+        else
+            LastLoadingBoxRect = default;
     }
 }
