@@ -10,6 +10,7 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Controls.Primitives;
 using Avalonia.LogicalTree;
 using Avalonia.Media;
+using Avalonia.Threading;
 using Prism.Events;
 using WDE.Common;
 using WDE.Common.Events;
@@ -78,13 +79,19 @@ namespace WoWDatabaseEditorCore.Avalonia.Managers
             if (loaded)
                 return;
             loaded = true;
-            // one message box at a time (see ShowDialog): start the first, each one starts the next when it closes
-            if (pending.Count > 0 && dialogOpened.Count == 0)
+            // one message box at a time (see ShowDialog): start the first, each one starts the next when it closes.
+            // Not right inside the first activation: on macOS the main window's menu (File, Edit, View...) is exported
+            // by a background dispatcher job after it - a box opened before that left the menu bar with only the
+            // application menu for the whole run
+            DispatcherTimer.RunOnce(() =>
             {
-                var first = pending[0];
-                pending.RemoveAt(0);
-                first.Item1().ListenErrors();
-            }
+                if (pending.Count > 0 && dialogOpened.Count == 0)
+                {
+                    var first = pending[0];
+                    pending.RemoveAt(0);
+                    first.Item1().ListenErrors();
+                }
+            }, TimeSpan.FromMilliseconds(300));
         }
 
         private async Task<T?> ShowNow<T>(IMessageBox<T> messageBox, Window owner)
