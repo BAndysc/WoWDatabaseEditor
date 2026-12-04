@@ -13,6 +13,7 @@ using WDE.Common.Managers;
 using WDE.Common.Parameters;
 using WDE.Common.Tasks;
 using WDE.Common.Utils;
+using WDE.LootEditor.Editor;
 using WDE.MVVM;
 
 namespace WDE.LootEditor.Picker.ViewModels;
@@ -48,23 +49,27 @@ public partial class LootPickerViewModel : ObservableBase, IDialog
 
     public uint? AcceptedLootEntry { get; private set; }
 
-    public List<TableTableColumnHeader> Columns { get; } = new()
-    {
-        new ("Item or currency", 60),
-        new ("Name", 300),
-        new ("Chance", 60),
-        new ("Loot mode", 90),
-        new ("Group id", 50),
-        new ("Min count or ref", 80),
-        new ("Max count", 80)
-    };
-    
+    public List<TableTableColumnHeader> Columns { get; } = new();
+
+    /// <summary>The core's loot tables have a loot mode column (Trinity) - cmangos has none, the picker showed zeros.</summary>
+    public bool HasLootMode { get; }
+
     public LootPickerViewModel(IDatabaseProvider databaseProvider,
+        ILootEditorFeatures lootEditorFeatures,
         IParameterFactory parameterFactory,
         IItemStore itemStore,
         IMainThread mainThread,
         LootSourceType type)
     {
+        HasLootMode = lootEditorFeatures.HasLootModeField;
+        Columns.Add(new("Item or currency", 110));
+        Columns.Add(new("Name", 300));
+        Columns.Add(new("Chance", 60));
+        if (HasLootMode)
+            Columns.Add(new("Loot mode", 90));
+        Columns.Add(new("Group id", 70));
+        Columns.Add(new("Min count or ref", 120));
+        Columns.Add(new("Max count", 80));
         ItemStore = itemStore;
         ItemParameter = parameterFactory.Factory("ItemParameter");
         this.databaseProvider = databaseProvider;

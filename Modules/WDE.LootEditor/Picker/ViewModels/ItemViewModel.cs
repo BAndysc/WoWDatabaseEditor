@@ -51,16 +51,19 @@ public class ItemViewModel : ITableRow
                 Name = referenceName.Name;
         }
         
-        CellsList = new List<ITableCell>()
+        // must match LootPickerViewModel.Columns
+        var cells = new List<ITableCell>()
         {
             new IntCell(() => ItemOrCurrencyId, _ => { }),
             new ItemNameCell(this),
             new FloatCell(() => Chance, _ => {}),
-            new IntCell(() => (int)LootMode, _ => {}),
-            new IntCell(() => GroupId, _ => {}),
-            new IntCell(() => MinCountOrRef, _ => {}),
-            new IntCell(() => (int)MaxCount, _ => {}),
         };
+        if (parent.HasLootMode)
+            cells.Add(new IntCell(() => (int)LootMode, _ => {}));
+        cells.Add(new IntCell(() => GroupId, _ => {}));
+        cells.Add(new IntCell(() => MinCountOrRef, _ => {}));
+        cells.Add(new IntCell(() => (int)MaxCount, _ => {}));
+        CellsList = cells;
     }
 
     public class ItemNameCell : ITableCell
