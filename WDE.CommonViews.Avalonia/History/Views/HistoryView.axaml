@@ -39,6 +39,7 @@
     <!--     </controls:MonochromaticIcon> -->
     <!-- </components:ToolView.Icon> -->
     
+  <Panel>
     <ListBox ItemsSource="{CompiledBinding Items}">
         <ListBox.ItemTemplate>
             <DataTemplate>
@@ -54,4 +55,7 @@
             </DataTemplate>
         </ListBox.ItemTemplate>
     </ListBox>
+    <TextBlock IsVisible="{CompiledBinding !Items.Count}" IsHitTestVisible="False" TextWrapping="Wrap" Margin="10" Opacity="0.7"
+               Text="The changes you make in the active editor are listed here, the undone ones greyed out." />
+  </Panel>
 </components:ToolView>
