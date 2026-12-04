@@ -125,7 +125,7 @@ public sealed class SpellTargetInspector : IInspectorSection
         ImGui.SetNextItemWidth(-1);
         ImGui.InputTextWithHint("##filter"u8, "filter by spell name or id"u8, ref filter, 100);
 
-        if (ImGui.BeginChild("##rows"u8))
+        if (EditorWidgets.BeginList("##rows"u8))
         {
             int total = 0, shown = 0;
             foreach (var row in service.Positions.Values

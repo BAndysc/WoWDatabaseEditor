@@ -57,6 +57,8 @@ public sealed class AreaTriggerInspector : IInspectorSection
                 return dragHint;
             if (module.PlacementArmed)
                 return "Click the world to place the teleport destination (on this map)";
+            if (module.SelectedKey is { } selected && !service.Teleports.ContainsKey(selected))
+                return "This trigger teleports nobody: place a destination in the panel · click another trigger to switch";
             if (module.SelectedKey != null)
                 return "G grab destination · R rotate (landing facing) · Del: delete teleport · click another trigger to switch";
             return "Click a trigger shape to edit its teleport/tavern/quest data";
@@ -86,7 +88,7 @@ public sealed class AreaTriggerInspector : IInspectorSection
         ImGui.SetNextItemWidth(-1);
         ImGui.InputTextWithHint("##filter"u8, "filter by id or name"u8, ref filter, 100);
 
-        if (ImGui.BeginChild("##triggers"u8))
+        if (EditorWidgets.BeginList("##triggers"u8))
         {
             int shown = 0;
             foreach (var trigger in module.Triggers)

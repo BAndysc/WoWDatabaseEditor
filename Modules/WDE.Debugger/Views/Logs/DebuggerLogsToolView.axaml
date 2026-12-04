@@ -9,7 +9,7 @@
              x:Class="WDE.Debugger.Views.Logs.DebuggerLogsToolView">
   <DockPanel>
     <ToolbarControl DockPanel.Dock="Top">
-      <Button Command="{CompiledBinding ClearCommand}">Clear</Button>
+      <ButtonImage Command="{CompiledBinding ClearCommand}" Text="Clear" Image="Icons/icon_cleanup.png" />
     </ToolbarControl>
     <VirtualizedTreeView Items="{CompiledBinding FlatTree}"
                          SelectedNode="{CompiledBinding SelectedNode, Mode=TwoWay}"

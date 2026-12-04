@@ -110,7 +110,7 @@ public sealed class SafeLocInspector : IInspectorSection
         ImGui.SetNextItemWidth(-1);
         ImGui.InputTextWithHint("##gyfilter"u8, "filter by name or id"u8, ref overviewFilter, 100);
 
-        if (ImGui.BeginChild("##gyrows"u8))
+        if (EditorWidgets.BeginList("##gyrows"u8))
         {
             int total = 0, shown = 0;
             foreach (var loc in service.Locs.Values.Where(l => l.Map == (uint)module.CurrentMapId).OrderBy(l => l.Id))

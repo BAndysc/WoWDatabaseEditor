@@ -11,6 +11,16 @@ namespace WDE.MapSpawns.Rendering;
 /// </summary>
 public static class EditorWidgets
 {
+    /// <summary>A scrolling list inside an inspector panel: grows with its rows up to maxRows, then scrolls.
+    /// A plain BeginChild takes "the remaining height", which in the auto-sized panel is only ~3 rows.
+    /// Always pair with ImGui.EndChild().</summary>
+    public static bool BeginList(ReadOnlySpan<byte> id, float maxRows = 14.5f)
+    {
+        float row = ImGui.GetTextLineHeightWithSpacing();
+        ImGui.SetNextWindowSizeConstraints(new Vector2(0, row), new Vector2(float.MaxValue, maxRows * row));
+        return ImGui.BeginChild(id, Vector2.Zero, ImGuiChildFlags.AutoResizeY);
+    }
+
     /// <summary>The one back/exit affordance every tool panel uses to leave its selected item:
     /// arrow + where you land ("All pools", "Close path"). Every tool had grown its own spelling
     /// (icon-only, "&lt; back", "X Close") - one widget keeps the reflex portable.</summary>
