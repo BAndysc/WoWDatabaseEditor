@@ -76,7 +76,7 @@
     "tags": ["worldobject"],
     "parameters": [
       { "type": "ZoneAreaParameter", "name": "Zone or area" },
-      { "type": "Parameter", "name": "Mode", "values": { "0": { "name": "in zone/area" }, "1": { "name": "not in zone/area" } } }
+      { "type": "Parameter", "name": "Mode", "values": { "0": { "name": "in zone/area" }, "1": { "name": "outside zone/area" } } }
     ],
     "description": "{sourceortarget} {negate:is|is not} {pram2} {pram1}"
   },
