@@ -20,8 +20,10 @@ namespace WoWDatabaseEditorCore.Services.AnalyticsUsage;
 /// <summary>
 /// Sends anonymous usage events to Aptabase (https://aptabase.com).
 /// Events are queued in memory, flushed in batches in the background and
-/// never block nor crash the editor. Events that couldn't be sent (offline)
-/// are persisted on exit and retried on the next run.
+/// never block nor crash the editor. On exit the queue gets one short send attempt,
+/// events that still couldn't be sent (offline) are persisted and retried on the next run.
+/// Builds without release build data (self-compiled, development) report as debug,
+/// so Aptabase shows them in its Debug view instead of the production statistics.
 /// There is no user nor device identifier, only a random per-run session id.
 /// </summary>
 [AutoRegister]
@@ -35,6 +37,9 @@ public class AptabaseAnalyticsService : IAnalyticsService, IDisposable
     private const int MaxQueuedEvents = 1000;
     private const int MaxCounters = 500;
     private const int MaxEventsPerRequest = 25;
+    private static readonly TimeSpan ExitSendTimeout = TimeSpan.FromSeconds(2);
+    // the server rejects events older than one day
+    private static readonly TimeSpan MaxPendingEventAge = TimeSpan.FromHours(23);
 
 #if DEBUG
     private const bool IsDebugBuild = true;
@@ -52,6 +57,7 @@ public class AptabaseAnalyticsService : IAnalyticsService, IDisposable
     private DateTime lastCountersFlush = DateTime.UtcNow;
     private readonly SemaphoreSlim sendLock = new(1);
     private readonly string sessionId;
+    private readonly DateTime sessionStart = DateTime.UtcNow;
     private readonly string installId;
     private readonly JObject systemProps;
     private readonly IDisposable flushTimer;
@@ -81,7 +87,7 @@ public class AptabaseAnalyticsService : IAnalyticsService, IDisposable
         var version = applicationVersion.VersionKnown ? applicationVersion.BuildVersion.ToString() : "dev";
         systemProps = new JObject()
         {
-            ["isDebug"] = IsDebugBuild,
+            ["isDebug"] = IsDebugBuild || !applicationVersion.VersionKnown,
             ["locale"] = CultureInfo.CurrentCulture.Name,
             ["osName"] = OperatingSystem.IsWindows() ? "Windows"
                 : OperatingSystem.IsMacOS() ? "macOS"
@@ -97,7 +103,9 @@ public class AptabaseAnalyticsService : IAnalyticsService, IDisposable
         var pending = userSettings.Get<PendingUsageEvents>();
         if (pending.Events is { Count: > 0 })
         {
-            queue.AddRange(pending.Events.Take(MaxQueuedEvents));
+            queue.AddRange(pending.Events
+                .Where(e => DateTime.UtcNow - e.Timestamp < MaxPendingEventAge)
+                .Take(MaxQueuedEvents));
             userSettings.Update(new PendingUsageEvents());
         }
 
@@ -162,15 +170,28 @@ public class AptabaseAnalyticsService : IAnalyticsService, IDisposable
     }
 
     /// <summary>
-    /// Called on process exit (by <see cref="UsageManager"/>) so that events
-    /// which weren't sent yet are not lost, but sent on the next run.
+    /// Called on process exit (by <see cref="UsageManager"/>): closes the session
+    /// (so Aptabase knows how long it lasted), tries to send everything for a moment
+    /// and persists what couldn't be sent, to send it on the next run.
     /// </summary>
-    internal void PersistPendingOnExit()
+    internal void FlushOnExit()
     {
         if (!Enabled)
             return;
 
         FlushCounters();
+        TrackEvent("app_closed", ("session_minutes", (int)(DateTime.UtcNow - sessionStart).TotalMinutes));
+
+        try
+        {
+            using var cancellation = new CancellationTokenSource(ExitSendTimeout);
+            FlushAsync(cancellation.Token).Wait(ExitSendTimeout + TimeSpan.FromMilliseconds(500));
+        }
+        catch (Exception)
+        {
+            // offline or timed out - whatever is left in the queue gets persisted below
+        }
+
         lock (queueLock)
         {
             if (queue.Count > 0)
@@ -194,7 +215,7 @@ public class AptabaseAnalyticsService : IAnalyticsService, IDisposable
     {
         if (DateTime.UtcNow - lastCountersFlush >= CountersFlushInterval)
             FlushCounters();
-        FlushAsync().ListenErrors();
+        FlushAsync(CancellationToken.None).ListenErrors();
         return true;
     }
 
@@ -216,7 +237,9 @@ public class AptabaseAnalyticsService : IAnalyticsService, IDisposable
                 props["count"] = count;
                 queue.Add(new QueuedEvent()
                 {
-                    Timestamp = counter.WindowStart,
+                    // the first window starts before the session: an event older than the session
+                    // would stretch the session duration Aptabase computes (last - first event)
+                    Timestamp = counter.WindowStart < sessionStart ? sessionStart : counter.WindowStart,
                     SessionId = sessionId,
                     Name = counter.EventName,
                     Props = props
@@ -226,9 +249,10 @@ public class AptabaseAnalyticsService : IAnalyticsService, IDisposable
         }
     }
 
-    private async Task FlushAsync()
+    private async Task FlushAsync(CancellationToken cancellationToken)
     {
-        if (!await sendLock.WaitAsync(0))
+        // the periodic flush skips when a send is in progress, the exit flush waits for it
+        if (!await sendLock.WaitAsync(cancellationToken.CanBeCanceled ? Timeout.Infinite : 0, cancellationToken))
             return;
 
         try
@@ -245,7 +269,7 @@ public class AptabaseAnalyticsService : IAnalyticsService, IDisposable
                 var payload = new JArray(batch.Select(ToWireFormat).Cast<object>().ToArray());
                 client ??= CreateClient();
                 using var content = new StringContent(payload.ToString(Newtonsoft.Json.Formatting.None), Encoding.UTF8, "application/json");
-                using var response = await client.PostAsync(ApiUrl, content);
+                using var response = await client.PostAsync(ApiUrl, content, cancellationToken);
 
                 if ((int)response.StatusCode >= 500)
                     break; // server issue, keep the events and retry on the next tick

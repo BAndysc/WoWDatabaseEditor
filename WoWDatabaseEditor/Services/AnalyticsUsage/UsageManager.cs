@@ -119,9 +119,9 @@ public class UsageManager
     private void OnProcessExit(object? sender, EventArgs e)
     {
         // order matters: first the tracker enqueues its final aggregates,
-        // then the service persists everything that wasn't sent yet
+        // then the service sends (or persists) everything that wasn't sent yet
         documentTracker.FlushOnExit();
-        analyticsService.PersistPendingOnExit();
+        analyticsService.FlushOnExit();
     }
 
     private async Task AskUsersForConsent()
