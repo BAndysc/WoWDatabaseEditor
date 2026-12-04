@@ -39,6 +39,17 @@ public partial class QuickAccessView : UserControl
                searchBox.SelectAll();
         };
         searchBox.KeyDown += SearchBox_KeyDown;
+        // prefilled text (quick commands open with "/") can arrive after the focus timers below on the first open:
+        // the caret stayed in front of it and typing "flag" gave "flag/". Typing a first character leaves the caret at
+        // 1, so empty -> text with the caret at 0 is always a programmatic fill
+        searchBox.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == TextBox.TextProperty &&
+                string.IsNullOrEmpty(e.OldValue as string) &&
+                e.NewValue is string { Length: > 0 } text &&
+                searchBox.CaretIndex == 0)
+                searchBox.SelectionEnd = searchBox.SelectionStart = searchBox.CaretIndex = text.Length;
+        };
 
         this.GetObservable(IsVisibleProperty).SubscribeAction(@is =>
         {
