@@ -65,11 +65,6 @@
             </ControlTemplate>
         </Setter>
     </Style>
-    <!-- the selected value is shown as text: an underscore is part of it ("ONESHOT_NONE"), not an access key -->
-    <Style Selector="controls|CompletionComboBox /template/ ToggleButton#PART_Button /template/ ContentPresenter">
-        <Setter Property="RecognizesAccessKey" Value="False" />
-    </Style>
-
     <Style Selector="controls|CompletionComboBox /template/ ToggleButton ClassicBorderDecorator">
         <Setter Property="BorderStyle" Value="Sunken" />
     </Style>

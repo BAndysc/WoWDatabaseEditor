@@ -9,11 +9,6 @@
         <Setter Property="Padding" Value="0,0,0,0" />
     </Style>
     
-    <!-- the selected value is shown as text: an underscore is part of it ("ONESHOT_NONE"), not an access key -->
-    <Style Selector="controls1|CompletionComboBox /template/ ToggleButton#PART_Button /template/ ContentPresenter">
-        <Setter Property="RecognizesAccessKey" Value="False" />
-    </Style>
-
     <Style Selector="controls1|CompletionComboBox ListBoxItem">
         <Setter Property="HorizontalContentAlignment" Value="Stretch" />
     </Style>

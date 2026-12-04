@@ -281,6 +281,11 @@ namespace AvaloniaStyles.Controls
             }
         }
         
+        // the selected value as plain text: the button's default presenter takes an underscore for an access key
+        // ("ONESHOT_NONE" read "ONESHOTNONE"), a TextBlock shows it as is (every theme, the Classic one included)
+        private static readonly IDataTemplate PlainTextButtonTemplate = new FuncDataTemplate<object?>((item, _) =>
+            new TextBlock { Text = item?.ToString() ?? "" }, true);
+
         static CompletionComboBox()
         {
             HideButtonProperty.Changed.AddClassHandler<CompletionComboBox>((box, args) =>
@@ -289,7 +294,7 @@ namespace AvaloniaStyles.Controls
             });
             ItemTemplateProperty.Changed.AddClassHandler<CompletionComboBox>((box, args) =>
             {
-                if (box.ButtonItemTemplate == null)
+                if (box.ButtonItemTemplate == null || ReferenceEquals(box.ButtonItemTemplate, PlainTextButtonTemplate))
                 {
                     box.ButtonItemTemplate = args.NewValue as IDataTemplate;
                 }
@@ -325,6 +330,8 @@ namespace AvaloniaStyles.Controls
         
         protected override void OnApplyTemplate(TemplateAppliedEventArgs e)
         {
+            if (ButtonItemTemplate == null)
+                SetCurrentValue(ButtonItemTemplateProperty, PlainTextButtonTemplate);
             SearchTextBox = e.NameScope.Find<TextBox>("PART_SearchTextBox")  ?? throw new NullReferenceException("Couldn't find PART_SearchTextBox");
             SearchTextBox.AddHandler(KeyDownEvent, SearchTextBoxOnKeyDown, RoutingStrategies.Tunnel);
             
