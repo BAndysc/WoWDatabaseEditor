@@ -1091,8 +1091,9 @@ public class SpawnViewer : IGameModule
             }
 
             // the awaits above yield frames; a map change meanwhile disposes the spawn
-            // (destroying the creature's entities) and cancels the token
-            if (cancellationToken.IsCancellationRequested)
+            // (destroying the creature's entities) and cancels the token - and a spawn disposed on its
+            // own (a reload/regroup) drops its creature without cancelling the chunk's token
+            if (cancellationToken.IsCancellationRequested || creatureSpawnInstance.Creature != creatureInstance)
                 return;
 
             if (creatureSpawnInstance.Addon is {} addon)
@@ -1103,12 +1104,12 @@ public class SpawnViewer : IGameModule
                 if (addon.Mount != 0)
                 {
                     var mountModel = await mdxManager.LoadCreatureModel(addon.Mount);
-                    if (mountModel != null && !cancellationToken.IsCancellationRequested)
+                    if (mountModel != null && !cancellationToken.IsCancellationRequested && creatureSpawnInstance.Creature == creatureInstance)
                         creatureInstance.Mount = mountModel;
                 }
             }
 
-            if (cancellationToken.IsCancellationRequested)
+            if (cancellationToken.IsCancellationRequested || creatureSpawnInstance.Creature != creatureInstance)
                 return;
 
             entityManager.AddManagedComponent(creatureInstance.WorldObjectEntity, spawn);

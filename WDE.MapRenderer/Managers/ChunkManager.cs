@@ -912,6 +912,13 @@ namespace WDE.MapRenderer.Managers
                 if (!token.IsCancellationRequested)
                     chunk.objectsLoaded = true;
             }
+            catch (Exception e)
+            {
+                // objectsTask must never fault: UnloadChunk/DowngradeChunkObjects await it, and a throw there
+                // aborted the whole map load (UnloadAllChunks) - the view hung on "Loading essential things"
+                Console.WriteLine($"Exception while loading objects of chunk [{chunk.X}, {chunk.Z}] - its objects abandoned");
+                Console.WriteLine(e);
+            }
             finally
             {
                 chunk.objectsBusy = false;
