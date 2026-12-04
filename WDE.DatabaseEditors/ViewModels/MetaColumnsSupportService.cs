@@ -60,21 +60,25 @@ public class MetaColumnsSupportService : IMetaColumnsSupportService
             var table = DatabaseTable.Parse(parts[0], database);
             var condition = parts[1];
             var keyParts = parts.Length == 3 ? parts[2].Split(',') : new string[]{};
+            // a button into a table without an editor for this core did nothing at all (cmangos creature_template's
+            // "On-Kill Reputation", "Pet Level Stats"...): disabled instead
+            bool available = definitionProvider.GetDefinitionByTableName(table) != null;
             return (new DelegateCommand(
                 () =>
                 {
                     var newCondition = entity.FillTemplate(condition);
                     tableEditorPickerService.ShowTable(table, newCondition, keyParts.Length == 0 ? null : new DatabaseKey(keyParts.Select(key => entity.GetTypedValueOrThrow<long>(new ColumnFullName(null, key))))).ListenErrors();
-                }), "Open");
+                }, () => available), available ? "Open" : "No editor for this table yet");
         }
         if (metaColumn.StartsWith("tableByKey:"))
         {
             var table = DatabaseTable.Parse(metaColumn.Substring(11, metaColumn.IndexOf(";") - 11), database);
             var key = metaColumn.Substring(metaColumn.IndexOf(";") + 1);
+            bool available = definitionProvider.GetDefinitionByTableName(table) != null;
             return (new DelegateCommand(() =>
             {
                 tableEditorPickerService.ShowTable(table, null, new DatabaseKey(entity.GetTypedValueOrThrow<long>(new ColumnFullName(null, key)))).ListenErrors();
-            }), "Open");
+            }, () => available), available ? "Open" : "No editor for this table yet");
         }
         if (metaColumn.StartsWith("one2one:"))
         {

@@ -184,7 +184,7 @@
         },
         {
           "name": "Spawn Data",
-          "meta": "table:creature_spawn_data;`Guid` = {guid}",
+          "meta": "table:creature_spawn_data;`creature_spawn_data`.`Guid` = {guid}",
           "help": "Spawn data template assignment."
         },
         {

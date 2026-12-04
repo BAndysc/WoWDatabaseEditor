@@ -180,7 +180,7 @@
         {
           "name": "Spawn Data",
           "help": "Spawn data template assignment.",
-          "meta": "table:creature_spawn_data;`Guid` = {guid}"
+          "meta": "table:creature_spawn_data;`creature_spawn_data`.`Guid` = {guid}"
         },
         {
           "name": "Game Event",
