@@ -61,4 +61,14 @@ public class FakeSniffDocumentViewModel : ObservableBase, IDocument, WDE.PacketV
     /// <summary>From the game thread (the replay window's close button): unregisters on the UI thread, not inside
     /// the module's own frame.</summary>
     public void RequestClose() => mainThread.Dispatch(Dispose);
+
+    public event Action? Disposed;
+
+    public override void Dispose()
+    {
+        base.Dispose();
+        var disposed = Disposed;
+        Disposed = null;
+        disposed?.Invoke();
+    }
 }

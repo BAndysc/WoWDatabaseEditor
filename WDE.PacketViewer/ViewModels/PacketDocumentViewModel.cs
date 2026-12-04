@@ -863,7 +863,20 @@ namespace WDE.PacketViewer.ViewModels
                     // closed there or with this sniff
                     if (doc is IBackgroundDumperResult background)
                     {
-                        AutoDispose(background);
+                        // held only while open: a closed replay (and its whole SniffReplay) must not stay alive
+                        // until this sniff is closed
+                        if (!backgroundResultsCleanupRegistered)
+                        {
+                            backgroundResultsCleanupRegistered = true;
+                            AutoDispose(() =>
+                            {
+                                foreach (var result in backgroundResults.ToList())
+                                    result.Dispose();
+                                backgroundResults.Clear();
+                            });
+                        }
+                        backgroundResults.Add(background);
+                        background.Disposed += () => backgroundResults.Remove(background);
                         background.Show();
                     }
                     else
@@ -871,6 +884,9 @@ namespace WDE.PacketViewer.ViewModels
                 }
             }
         }
+
+        private readonly List<IBackgroundDumperResult> backgroundResults = new();
+        private bool backgroundResultsCleanupRegistered;
 
         public async Task<string?> RunProcessorsThreaded(IReadOnlyList<ProcessorViewModel> processors, CancellationToken cancellationToken)
         {

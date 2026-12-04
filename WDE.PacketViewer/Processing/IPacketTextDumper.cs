@@ -18,6 +18,8 @@ namespace WDE.PacketViewer.Processing
     public interface IBackgroundDumperResult : System.IDisposable
     {
         void Show();
+        /// <summary>Raised once when the result is closed/disposed - the packet document then drops its reference.</summary>
+        event System.Action? Disposed;
     }
 
     public interface IPacketDocumentDumper : IPacketProcessor<bool>
