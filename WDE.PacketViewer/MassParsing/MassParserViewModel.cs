@@ -241,7 +241,10 @@ public partial class MassParserViewModel : ObservableBase, IDocument
                 {
                     await documentDumper.Process();
                     var doc = await documentDumper.Generate(null);
-                    documentManager.OpenDocument(doc);
+                    if (doc is IBackgroundDumperResult background)
+                        background.Show();
+                    else
+                        documentManager.OpenDocument(doc);
                 }
             });
         });

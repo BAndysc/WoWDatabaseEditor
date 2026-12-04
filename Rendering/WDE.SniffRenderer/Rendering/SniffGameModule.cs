@@ -30,6 +30,7 @@ public class SniffGameModule : IGameModule
 {
     private readonly SniffReplay replay;
     private readonly FakeSniffDocumentViewModel sniffDocument;
+    private bool closeRequested;
     private readonly IEntityManager entityManager;
     private readonly IRenderManager renderManager;
     private readonly IGameContext gameContext;
@@ -720,7 +721,13 @@ public class SniffGameModule : IGameModule
         ImGui.SetNextWindowSizeConstraints(new System.Numerics.Vector2(0, 0),
             new System.Numerics.Vector2(float.MaxValue, Math.Max(200, viewport.Size.Y - 110 - ChatWindowHeight - 90)));
         // sized to its content: with a fixed first size, expanding "Selected object" only scrolled inside a short window
-        ImGui.Begin("Sniff Replay"u8, ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.AlwaysAutoResize);
+        bool replayOpen = true;
+        ImGui.Begin("Sniff Replay"u8, ref replayOpen, ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.AlwaysAutoResize);
+        if (!replayOpen && !closeRequested)
+        {
+            closeRequested = true; // closes the whole replay (it has no tab any more)
+            sniffDocument.RequestClose();
+        }
 
         ImGui.TextUnformatted($"Packet: {replay.PacketId.GetValueAt(timeMs)}");
 

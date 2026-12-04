@@ -13,6 +13,13 @@ namespace WDE.PacketViewer.Processing
         Task<string> Generate();
     }
     
+    /// <summary>A dumper result that is not a document to read: shown elsewhere (the sniff replay lives in the 3D
+    /// view) instead of opening a tab. Disposed when the sniff document closes, or by itself.</summary>
+    public interface IBackgroundDumperResult : System.IDisposable
+    {
+        void Show();
+    }
+
     public interface IPacketDocumentDumper : IPacketProcessor<bool>
     {
         bool RequiresSplitUpdateObject => false;

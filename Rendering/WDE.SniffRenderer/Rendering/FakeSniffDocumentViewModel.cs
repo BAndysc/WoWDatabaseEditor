@@ -12,8 +12,13 @@ using WDE.PacketViewer.ViewModels;
 namespace WDE.SniffRenderer.Rendering;
 
 [AutoRegister]
-public class FakeSniffDocumentViewModel : ObservableBase, IDocument
+// not opened as a tab any more (it was a blank one, only keeping the replay alive): shown in the 3D view, closed
+// with the "Sniff Replay" window's close button or with the sniff document
+public class FakeSniffDocumentViewModel : ObservableBase, IDocument, WDE.PacketViewer.Processing.IBackgroundDumperResult
 {
+    private readonly WDE.Common.Services.IGameViewService gameViewService;
+    private readonly WDE.Common.Tasks.IMainThread mainThread;
+
     public SniffReplay Replay { get; }
     public ICommand Undo => AlwaysDisabledCommand.Command;
     public ICommand Redo => AlwaysDisabledCommand.Command;
@@ -34,12 +39,22 @@ public class FakeSniffDocumentViewModel : ObservableBase, IDocument
     public FakeSniffDocumentViewModel(SniffReplay replay,
         PacketDocumentViewModel? packetDocument,
         IGameView gameView,
-        IContainerProvider containerProvider)
+        IContainerProvider containerProvider,
+        WDE.Common.Services.IGameViewService gameViewService,
+        WDE.Common.Tasks.IMainThread mainThread)
     {
+        this.gameViewService = gameViewService;
+        this.mainThread = mainThread;
         document = packetDocument == null ? null : new WeakReference<PacketDocumentViewModel>(packetDocument);
         Replay = replay;
         Title = packetDocument == null ? "Sniff reply" : $"{packetDocument.Title} Replay";
         SniffName = packetDocument == null ? "Sniff" : packetDocument.Title;
         AutoDispose(gameView.RegisterGameModule((c) => c.Resolve<SniffGameModule>((typeof(FakeSniffDocumentViewModel), this))));
     }
+
+    public void Show() => gameViewService.Open();
+
+    /// <summary>From the game thread (the replay window's close button): unregisters on the UI thread, not inside
+    /// the module's own frame.</summary>
+    public void RequestClose() => mainThread.Dispatch(Dispose);
 }

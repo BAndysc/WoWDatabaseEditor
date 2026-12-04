@@ -185,7 +185,7 @@
         "destination": "dataint2"
       }
     ],
-    "description": "{source}: Move to ({x}, {y}, {z}){datalongValue:choose(0):|, then start relay {datalong}}",
+    "description": "{source}: {xValue:choose(0):{yValue:choose(0):{zValue:choose(0):Turn to facing {o}|Move vertically by {z}}|Move to ({x}, {y}, {z})}|Move to ({x}, {y}, {z})}{datalongValue:choose(0):|, then start relay {datalong}}",
     "variants": [
       {
         "name_readable": "Teleport to position",

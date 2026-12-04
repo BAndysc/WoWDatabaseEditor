@@ -858,7 +858,17 @@ namespace WDE.PacketViewer.ViewModels
             if (documents != null)
             {
                 foreach (var doc in documents)
-                    documentManager.OpenDocument(doc);
+                {
+                    // the sniff replay used to open a blank tab only to keep it alive: shown in the 3D view instead,
+                    // closed there or with this sniff
+                    if (doc is IBackgroundDumperResult background)
+                    {
+                        AutoDispose(background);
+                        background.Show();
+                    }
+                    else
+                        documentManager.OpenDocument(doc);
+                }
             }
         }
 
