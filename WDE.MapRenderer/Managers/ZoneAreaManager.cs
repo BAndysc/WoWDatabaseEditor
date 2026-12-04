@@ -5,6 +5,7 @@ using Hexa.NET.ImGui;
 using WDE.Common;
 using WDE.Common.Services;
 using WDE.MapRenderer.StaticData;
+using WDE.MPQ.ViewModels;
 using WDE.MpqReader;
 using WDE.MpqReader.DBC;
 using WDE.MpqReader.Readers;
@@ -17,13 +18,26 @@ public class ZoneAreaManager
     private readonly MapStore mapStore;
     private readonly IFileSystem fileSystem;
     private readonly IGameFiles gameFiles;
+    private readonly IMpqSettings mpqSettings;
 
     private bool loaded;
     private readonly Dictionary<int, ChunkAreas?[,]> areaTables = new();
 
     // shared by all profiles: it only depends on the client version (every profile used to generate its own copy,
     // a few minutes each, again for every new profile)
-    private FileInfo CachePath => fileSystem.ResolvePhysicalPath($"/common/cache/areas_{(int)gameFiles.WoWVersion}.bin");
+    // shared by the profiles using the same client folder (the data only depends on the client files; two folders of
+    // the same version may still differ - custom patches)
+    private FileInfo CachePath => fileSystem.ResolvePhysicalPath($"/common/cache/areas_{(int)gameFiles.WoWVersion}_{ClientPathHash():x8}.bin");
+
+    private uint ClientPathHash()
+    {
+        // stable across runs (string.GetHashCode is randomized per process): FNV-1a of the normalized path
+        var path = (mpqSettings.Path ?? "").Replace('\\', '/').TrimEnd('/').ToLowerInvariant();
+        uint hash = 2166136261;
+        foreach (var c in path)
+            hash = (hash ^ c) * 16777619;
+        return hash;
+    }
     private FileInfo LegacyProfileCachePath => fileSystem.ResolvePhysicalPath($"~/cache/areas_{(int)gameFiles.WoWVersion}.bin");
     
     private struct ChunkAreas
@@ -44,11 +58,13 @@ public class ZoneAreaManager
     
     public ZoneAreaManager(MapStore mapStore,
         IFileSystem fileSystem,
-        IGameFiles gameFiles)
+        IGameFiles gameFiles,
+        IMpqSettings mpqSettings)
     {
         this.mapStore = mapStore;
         this.fileSystem = fileSystem;
         this.gameFiles = gameFiles;
+        this.mpqSettings = mpqSettings;
     }
     
     public int? GetAreaId(int map, Vector3 wowPosition)
@@ -120,7 +136,20 @@ public class ZoneAreaManager
             {
                 var legacy = LegacyProfileCachePath;
                 if (legacy.Exists)
-                    File.Copy(legacy.FullName, cacheFile.FullName, overwrite: false);
+                {
+                    // copy aside + move: another instance starting at the same time must never read a half-copied file
+                    var temp = cacheFile.FullName + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                    File.Copy(legacy.FullName, temp);
+                    try
+                    {
+                        File.Move(temp, cacheFile.FullName, overwrite: false);
+                    }
+                    finally
+                    {
+                        if (File.Exists(temp))
+                            File.Delete(temp);
+                    }
+                }
             }
             catch (Exception e)
             {
