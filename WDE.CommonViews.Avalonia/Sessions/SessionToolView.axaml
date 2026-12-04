@@ -32,6 +32,8 @@
                </DataTemplate>
            </ComboBox.ItemTemplate>
        </ComboBox>
+       <TextBlock DockPanel.Dock="Top" IsVisible="{CompiledBinding !HasAnySessions}" TextWrapping="Wrap" Margin="10" Opacity="0.7"
+                  Text="No session yet. A session collects every change you save, so you can review it or export it as one SQL file later. Start one with the first button above." />
        <ListBox ItemsSource="{CompiledBinding CurrentSolutionItems}"
                 SelectedItem="{CompiledBinding SelectedItem, Mode=TwoWay}"
                 DoubleTapped="Tv_OnDoubleTapped">

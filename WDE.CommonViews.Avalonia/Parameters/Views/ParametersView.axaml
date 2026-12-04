@@ -41,7 +41,7 @@
             <controls:GridView Items="{CompiledBinding Selected.Values}"  Grid.ColumnSpan="2" Grid.Row="5">
                 <controls:GridView.Columns>
                     <controls:GridColumnDefinition Name="Key" PreferedWidth="70" Property="Key" />
-                    <controls:GridColumnDefinition Name="Name" PreferedWidth="300" Property="Value.Name" />
+                    <controls:GridColumnDefinition Name="Name" PreferedWidth="450" Property="Value.Name" />
                     <controls:GridColumnDefinition Name="Description" PreferedWidth="300" Property="Value.Description" />
                 </controls:GridView.Columns>
             </controls:GridView>
