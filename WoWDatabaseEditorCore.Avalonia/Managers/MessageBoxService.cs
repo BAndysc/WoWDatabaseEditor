@@ -154,7 +154,9 @@ namespace WoWDatabaseEditorCore.Avalonia.Managers
             // Only one message box is shown at a time, whatever window it would belong to. They used to be queued per
             // owner window, and as the "top window" changes while dialogs open, the first run showed the error
             // reporting question, the usage statistics question and the first time wizard all at once, stacked.
-            if (loaded && topWindow != null && dialogOpened.Count == 0)
+            // pending.Count == 0: during the delayed start after the first activation the earlier boxes still wait,
+            // a new one must not jump ahead of them
+            if (loaded && topWindow != null && dialogOpened.Count == 0 && pending.Count == 0)
             {
                 return ShowNow(messageBox, topWindow);
             }
