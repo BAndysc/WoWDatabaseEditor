@@ -52,9 +52,18 @@ public class SingleRecordDatabaseCellViewModel : BaseDatabaseCellViewModel, ITab
 
         OriginalValueTooltip =
             tableField.IsModified ? "Original value: " + parameterValue.OriginalString : null;
+        // Value is raised for an equal value too (the holder refreshes picker items that way, and committing an
+        // unchanged cell editor sets it); only a real change is an edit - the editor reads a changed cell that isn't
+        // modified as "set back to the stored value" and forces an UPDATE (the document turned modified on Enter, Enter)
+        var lastValue = tableField.Object;
         AutoDispose(parameterValue.ToObservable("Value").Skip(1).SubscribeAction(_ =>
         {
-            Parent.RaiseChanged(this, tableField.FieldName);
+            var value = tableField.Object;
+            if (!Equals(value, lastValue))
+            {
+                lastValue = value;
+                Parent.RaiseChanged(this, tableField.FieldName);
+            }
             OriginalValueTooltip =
                 tableField.IsModified ? "Original value: " + parameterValue.OriginalString : null;
             RaisePropertyChanged(nameof(OriginalValueTooltip));
