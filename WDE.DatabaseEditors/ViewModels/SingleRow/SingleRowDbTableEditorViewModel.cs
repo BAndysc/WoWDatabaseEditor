@@ -809,10 +809,17 @@ namespace WDE.DatabaseEditors.ViewModels.SingleRow
 
             entities[0].Insert(index, entity);
             Rows.Insert(index, row);
-            focusedRowIndex = VerticalCursor.None;
-            FocusedRowIndex = new VerticalCursor(0, index);
+            if (!bulkInserting)
+            {
+                focusedRowIndex = VerticalCursor.None;
+                FocusedRowIndex = new VerticalCursor(0, index);
+            }
             return true;
         }
+
+        // loading a page inserts every row: focusing each one scrolled the view to the last row, so a table opened
+        // at the bottom of its first page
+        private bool bulkInserting;
 
         /// <summary>
         /// Forgets the "write the original value back" updates of a row. A cell set back to its original value gets
@@ -911,8 +918,16 @@ namespace WDE.DatabaseEditors.ViewModels.SingleRow
 
         private void AddEntitiesAndFocus(IReadOnlyList<DatabaseEntity> tableDataEntities)
         {
-            foreach (var entity in tableDataEntities)
-                ForceInsertEntity(entity, Entities.Count);
+            bulkInserting = true;
+            try
+            {
+                foreach (var entity in tableDataEntities)
+                    ForceInsertEntity(entity, Entities.Count);
+            }
+            finally
+            {
+                bulkInserting = false;
+            }
             focusedRowIndex = VerticalCursor.None;
             if (Rows.Count > 0)
                 FocusedRowIndex = new VerticalCursor(0, 0);
