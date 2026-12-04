@@ -177,6 +177,10 @@ public class MetaColumnsSupportService : IMetaColumnsSupportService
                     customTitle: null, sourceTarget: sourceTarget);
                 if (result == null)
                     return;
+                // Accept without changes: same root, and every row it would write is already there as it is - no edit
+                // (it marked the document modified and rewrote the shared rows with identical values)
+                if (result.RootEntry == currentRoot && result.Lines.All(line => known.Any(k => SameConditionLine(k, line))))
+                    return;
                 var maxAssigned = result.Lines.Count == 0 ? 0 : result.Lines.Max(l => l.ConditionEntry);
                 if (maxAssigned >= firstFreeEntry)
                     idGenerator.MarkUsed(new WDE.Common.Services.IdGenerator.MangosConditionEntryIdType(), firstFreeEntry, maxAssigned);
@@ -250,4 +254,9 @@ public class MetaColumnsSupportService : IMetaColumnsSupportService
 
         return (new AlwaysDisabledCommand(), "(invalid)");
     }
+
+    private static bool SameConditionLine(IMangosConditionLine a, IMangosConditionLine b) =>
+        a.ConditionEntry == b.ConditionEntry && a.ConditionType == b.ConditionType &&
+        a.Value1 == b.Value1 && a.Value2 == b.Value2 && a.Value3 == b.Value3 && a.Value4 == b.Value4 &&
+        a.Flags == b.Flags && (a.Comments ?? "") == (b.Comments ?? "");
 }
