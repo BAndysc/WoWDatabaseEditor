@@ -205,6 +205,8 @@ public class MetaColumnsSupportService : IMetaColumnsSupportService
                 var carried = result.ReusedLines.Where(l => previousPending.Contains(l.ConditionEntry)).ToList();
                 var toWrite = result.Lines.Concat(carried).ToList();
                 var reusedFromDatabase = result.ReusedLines.Where(l => !previousPending.Contains(l.ConditionEntry)).ToList();
+                // one undo step for the tree and its root id (it took two Ctrl+Z, the first left the tree change behind)
+                using var bulk = viewModel?.BulkEdit("Edit conditions");
                 entity.SetMangosConditions(conditionIdColumn, new MangosConditionsChange(toWrite,
                     affectedEntries.Concat(carried.Select(l => l.ConditionEntry)).Distinct().ToList(), reusedFromDatabase));
                 entity.SetTypedCellOrThrow(conditionIdColumn, (long)result.RootEntry);
@@ -237,6 +239,7 @@ public class MetaColumnsSupportService : IMetaColumnsSupportService
                     .Distinct()
                     .ToList();
 
+                using var bulk = viewModel?.BulkEdit("Edit unit condition");
                 entity.SetMangosUnitConditions(idColumn, new MangosUnitConditionChange(edited, affectedIds));
                 entity.SetTypedCellOrThrow(idColumn, (long)edited.Id);
             }), "Edit");
