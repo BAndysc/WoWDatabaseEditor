@@ -283,8 +283,10 @@ namespace AvaloniaStyles.Controls
         
         // the selected value as plain text: the button's default presenter takes an underscore for an access key
         // ("ONESHOT_NONE" read "ONESHOTNONE"), a TextBlock shows it as is (every theme, the Classic one included)
-        private static readonly IDataTemplate PlainTextButtonTemplate = new FuncDataTemplate<object?>((item, _) =>
-            new TextBlock { Text = item?.ToString() ?? "" }, true);
+        // bound, not set once: the template is recycled when the selection changes (a fixed text kept the old value -
+        // the 3D view's map box stayed blank after the map loaded)
+        private static readonly IDataTemplate PlainTextButtonTemplate = new FuncDataTemplate<object?>((_, _) =>
+            new TextBlock { [!TextBlock.TextProperty] = new global::Avalonia.Data.Binding(".") }, true);
 
         static CompletionComboBox()
         {
