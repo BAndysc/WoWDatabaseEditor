@@ -554,13 +554,17 @@ public class WorldSpawnEditBridge
             return;
         }
         var document = editorRegistry.Value.GetEditor(item);
-        templateWindows[(r.IsCreature, r.Entry)] = windowManager.Value.ShowStandaloneDocument(document, out var closed);
+        var window = windowManager.Value.ShowStandaloneDocument(document, out var closed);
+        templateWindows[(r.IsCreature, r.Entry)] = window;
+        // the other direction: opening the same template from quick access/solution explorer activates this window
+        var registration = documentManager.Value.RegisterStandaloneDocument(item, document, () => window.Activate());
         try
         {
             await closed;
         }
         finally
         {
+            registration.Dispose();
             templateWindows.Remove((r.IsCreature, r.Entry));
             (document as IDisposable)?.Dispose();
         }

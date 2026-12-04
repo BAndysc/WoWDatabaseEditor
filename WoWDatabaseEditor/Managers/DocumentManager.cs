@@ -1,6 +1,7 @@
 using System;
 using WDE.Common.Tasks;
 using WDE.Common.CoreVersion;
+using WDE.Common.Disposables;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
@@ -388,8 +389,25 @@ namespace WoWDatabaseEditorCore.Managers
             ActiveDocument = editor;
         }
 
+        private readonly Dictionary<ISolutionItem, (IDocument document, Action activate)> standaloneDocuments = new();
+
+        public IDisposable RegisterStandaloneDocument(ISolutionItem item, IDocument document, Action activate)
+        {
+            standaloneDocuments[item] = (document, activate);
+            return new ActionDisposable(() =>
+            {
+                if (standaloneDocuments.TryGetValue(item, out var registered) && ReferenceEquals(registered.document, document))
+                    standaloneDocuments.Remove(item);
+            });
+        }
+
         public IDocument? OpenDocument(ISolutionItem item)
         {
+            if (standaloneDocuments.TryGetValue(item, out var standalone))
+            {
+                standalone.activate();
+                return standalone.document;
+            }
             if (documents.ContainsKey(item))
             {
                 OpenDocument(documents[item]);
@@ -444,12 +462,16 @@ namespace WoWDatabaseEditorCore.Managers
             }
         }
 
+        // only Unity failing to construct an unregistered type counts (ResolutionFailedException -> InvalidOperationException
+        // "No public constructor is available for type X" -> InvalidRegistrationException): Unity wraps ANY exception thrown
+        // while building the editor (a constructor failing on a lost connection...) in ResolutionFailedException too, and
+        // those must show the real error and keep the recent item
         private static bool IsMissingService(Exception? e)
         {
+            Exception? innermost = null;
             for (; e != null; e = e.InnerException)
-                if (e.GetType().FullName == "Unity.ResolutionFailedException")
-                    return true;
-            return false;
+                innermost = e;
+            return innermost?.GetType().FullName == "Unity.Exceptions.InvalidRegistrationException";
         }
 
         private async Task ShowNotAvailableForCore(ISolutionItem item)

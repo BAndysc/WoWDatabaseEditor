@@ -21,6 +21,10 @@ namespace WDE.Common.Managers
         ITool? SelectedTool { get; set; }
         void OpenDocument(IDocument editor);
         IDocument? OpenDocument(ISolutionItem item);
+        /// <summary>A document of the item is open outside the dock (a standalone window): until the returned token is
+        /// disposed, OpenDocument(item) calls activate and returns it instead of opening a second editor of the same
+        /// item (two editors would save over each other).</summary>
+        System.IDisposable RegisterStandaloneDocument(ISolutionItem item, IDocument document, System.Action activate);
         void OpenTool<T>() where T : ITool;
         T GetTool<T>() where T : ITool;
         void OpenTool(Type toolType);
