@@ -29,6 +29,7 @@
     <StyleInclude Source="avares://AvaloniaStyles/Controls/WizardPanel.axaml" />
     <StyleInclude Source="avares://AvaloniaStyles/Controls/ToolbarControl.axaml" />
     <StyleInclude Source="avares://AvaloniaStyles/Controls/SettingItem.axaml" />
+    <StyleInclude Source="avares://AvaloniaStyles/Controls/SettingsHeader.axaml" />
     <StyleInclude Source="avares://AvaloniaStyles/Controls/InfoBar/InfoBar.axaml" />
     <StyleInclude Source="avares://AvaloniaStyles/Controls/BalloonPopup.axaml" />
     <StyleInclude Source="avares://AvaloniaEdit/Themes/Simple/AvaloniaEdit.xaml" />

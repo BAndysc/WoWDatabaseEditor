@@ -8,9 +8,10 @@
              x:DataType="viewModels:WorldRendererSettingsViewModel"
              x:Class="WDE.CommonViews.Avalonia.WorldRenderer.WorldRendererSettingsView">
     <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <StackPanel Orientation="Vertical">
+        <!-- one size scope: the sections' label columns line up -->
+        <StackPanel Orientation="Vertical" Grid.IsSharedSizeScope="True">
             <SettingsHeader Text="Client files" />
-            <StackPanel Grid.IsSharedSizeScope="True">
+            <StackPanel>
                 <SettingItem Header="WoW Path" Help="The folder of a supported WoW client (the one with the game's .exe and its Data folder).">
                     <DockPanel LastChildFill="True">
                         <Button DockPanel.Dock="Right" Command="{CompiledBinding PickFolder}">...</Button>
@@ -22,7 +23,7 @@
                 </SettingItem>
             </StackPanel>
             <SettingsHeader Text="3D view" />
-            <StackPanel Grid.IsSharedSizeScope="True">
+            <StackPanel>
                 <SettingItem Header="Render mode" Help="Multithreaded is more experimental and error prone, but more performant. Avalonia Synchronized should be more reliable, but slower. Applies to newly opened 3D views.">
                     <ComboBox ItemsSource="{CompiledBinding RenderPanelModes}" SelectedItem="{CompiledBinding RenderPanelMode}" />
                 </SettingItem>
