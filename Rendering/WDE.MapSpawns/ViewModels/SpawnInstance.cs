@@ -17,6 +17,8 @@ public abstract class SpawnInstance : IChildType, IManagedComponentData
     public abstract bool IsVisibleInPhase(IGamePhaseService gamePhaseService);
     
     public bool IsSpawned => WorldObject != null;
+    /// <summary>Set when the spawn is taken out of the world: a model load still in flight must drop its result.</summary>
+    public bool RemovedFromWorld { get; set; }
     public bool CanBeExpanded => false;
     public abstract void Dispose();
     public uint NestLevel { get; set; }

@@ -917,6 +917,7 @@ public class SpawnViewer : IGameModule
         if (ReferenceEquals(spawnSelectionService.SelectedSpawn.Value, spawn))
             spawnSelectionService.SelectedSpawn.Value = null;
         spawnsContainer.RemoveExternalSpawn(spawn);
+        spawn.RemovedFromWorld = true;
         if (spawn.IsSpawned)
             spawn.Dispose();
     }
@@ -1080,8 +1081,13 @@ public class SpawnViewer : IGameModule
 
             await creatureInstance.Load();
 
-            if (cancellationToken.IsCancellationRequested)
+            // unloaded/removed meanwhile, or another load of this spawn finished first: nobody would ever dispose
+            // this instance (it stayed in the world, rendered, attached to nothing)
+            if (cancellationToken.IsCancellationRequested || spawn.RemovedFromWorld || spawn.IsSpawned)
+            {
+                creatureInstance.Dispose();
                 return;
+            }
 
             creatureInstance.EnableRendering = spawn.IsVisibleInPhase(gamePhaseService) &&
                                                spawn.IsVisibleInEvents(gameEventService);
@@ -1135,8 +1141,12 @@ public class SpawnViewer : IGameModule
 
             await gameobjectInstance.Load();
 
-            if (cancellationToken.IsCancellationRequested)
+            // see the creature branch
+            if (cancellationToken.IsCancellationRequested || spawn.RemovedFromWorld || spawn.IsSpawned)
+            {
+                gameobjectInstance.Dispose();
                 return;
+            }
 
             gameobjectInstance.EnableRendering = spawn.IsVisibleInPhase(gamePhaseService) &&
                                                  spawn.IsVisibleInEvents(gameEventService);
