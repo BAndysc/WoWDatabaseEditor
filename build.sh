@@ -9,6 +9,8 @@ if [ -z "$APPVEYOR_PULL_REQUEST_NUMBER" ]; then
     
     cd WoWDatabaseEditorExtras/WoWDatabaseEditor
     git checkout $APPVEYOR_REPO_COMMIT
+    # the clone checked out the submodules of the commit Extras pins - move them to this commit's
+    git submodule update --init --recursive
     cd ..
     cd ..
 
