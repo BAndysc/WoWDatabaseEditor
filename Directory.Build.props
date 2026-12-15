@@ -11,9 +11,6 @@
     <Import Project="$(DirectoryBuildPropsFilePath)" Condition="'$(DirectoryBuildPropsExists)' == 'true'" />
 
     <PropertyGroup>
-        <RestoreAdditionalProjectSources>
-            https://nuget-feed-all.avaloniaui.net/v3/index.json;https://www.myget.org/F/xamlbehaviors-nightly/api/v3/index.json
-        </RestoreAdditionalProjectSources>
         <NoWarn>CS0067,CS3021,CS1998,CA1416,CS1591</NoWarn>
         <NoWarn>$(NoWarn),CS0649</NoWarn> <!-- The private field 'field' is never used - this is fine to me -->
         <NoWarn>$(NoWarn),NUnit2005,NUnit2049</NoWarn> <!-- I don't mind old NUnit syntax -->
