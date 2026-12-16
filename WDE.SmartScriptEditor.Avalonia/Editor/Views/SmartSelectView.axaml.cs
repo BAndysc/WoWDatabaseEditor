@@ -54,14 +54,17 @@ namespace WDE.SmartScriptEditor.Avalonia.Editor.Views
             SearchTextBox.Focus(NavigationMethod.Tab);
         }
 
-        private void OnGlobalGotFocus(InputElement arg1, FocusChangedEventArgs arg2)
+        private void OnGlobalGotFocus(InputElement sender, FocusChangedEventArgs e)
         {
-            if (!isActivated)
+            // a class handler sees the event on every element it bubbles through, up to the TopLevelHost above the
+            // window (which has no Window ancestor): only the element that got the focus tells where the focus is,
+            // otherwise every focus move inside this dialog (i.e. arrows in the list) sent it back to the search box
+            if (!isActivated || !ReferenceEquals(sender, e.Source))
                 return;
 
-            var parent = arg1.FindAncestorOfType<Window>(true);
-            var thisParent = this.FindAncestorOfType<Window>(true);
-            if (parent != thisParent && thisParent != null)
+            var focusedTopLevel = TopLevel.GetTopLevel(sender);
+            var thisTopLevel = TopLevel.GetTopLevel(this);
+            if (thisTopLevel != null && focusedTopLevel != thisTopLevel)
             {
                 DispatcherTimer.RunOnce(() =>
                 {
