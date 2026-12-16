@@ -40,7 +40,10 @@
         <!-- this works on macos and windows, need to double-check Linux -->
         <Setter Property="ExtendClientAreaToDecorationsHint" Value="True" />
         <Setter Property="Chrome" Value="MacOsChrome" />
-        <Setter Property="WindowDecorations" Value="BorderOnly" />
+        <!-- Windows draws the real frame (rounded corners on Windows 11, shadow, snap); Avalonia would draw a title bar
+             over it, but we draw our own, so all its title bar elements are off -->
+        <Setter Property="WindowDecorations" Value="Full" />
+        <Setter Property="WindowDrawnDecorations.TitleBarDecorations" Value="None" />
 
         <Setter Property="Background" Value="{DynamicResource WindowContentBackground}" />
         <Setter Property="Foreground" Value="{DynamicResource SystemControlForegroundBaseHighBrush}"/>
@@ -57,7 +60,7 @@
                                 <Panel DockPanel.Dock="Top">
                                     <Border Background="{DynamicResource TitleBarBackground}" 
                                             IsHitTestVisible="{x:Static utils:OperatingSystemEx.IsWindows}"
-                                            Win32Properties.NonClientHitTestResult="Caption"
+                                            WindowDecorationProperties.ElementRole="TitleBar"
                                             Name="PART_titlebarBorder"/>
                                     <StackPanel>
 
@@ -122,6 +125,10 @@
                 </VisualLayerManager>
             </ControlTemplate>
         </Setter>
+    </Style>
+    <!-- on macOS Full would add the native traffic lights over our own title bar -->
+    <Style Selector="ExtendedWindow:macos">
+        <Setter Property="WindowDecorations" Value="BorderOnly" />
     </Style>
     <Style Selector="ExtendedWindow /template/ Border#PART_content">
         <Setter Property="Background" Value="{DynamicResource WindowContentBackground}" />
@@ -210,7 +217,10 @@
     <Style Selector="BaseMessageBoxWindow">
         <!-- this works on macos, need double check in Windows and Linux -->
         <Setter Property="ExtendClientAreaToDecorationsHint" Value="True" />
-        <Setter Property="WindowDecorations" Value="BorderOnly" />
+        <!-- Windows draws the real frame (rounded corners on Windows 11, shadow, snap); Avalonia would draw a title bar
+             over it, but we draw our own, so all its title bar elements are off -->
+        <Setter Property="WindowDecorations" Value="Full" />
+        <Setter Property="WindowDrawnDecorations.TitleBarDecorations" Value="None" />
         <Setter Property="ExtendClientAreaTitleBarHeightHint" Value="24" />
 
         <Setter Property="FontFamily" Value="{DynamicResource ContentControlThemeFontFamily}"  />
@@ -227,7 +237,7 @@
                     <Border BorderThickness="0.5" BorderBrush="{DynamicResource InnerWindowBorderColor}" Name="PART_windowBorder_inner">
                         <Panel>
                             <Panel Background="{TemplateBinding Background}" IsHitTestVisible="{x:Static utils:OperatingSystemEx.IsWindows}"
-                                   Win32Properties.NonClientHitTestResult="Caption" />
+                                   WindowDecorationProperties.ElementRole="TitleBar" />
                             <VisualLayerManager Name="PART_VisualLayerManager">
                                 <DockPanel LastChildFill="True">
                                     <ContentPresenter DockPanel.Dock="Bottom" 
@@ -251,6 +261,10 @@
         </Setter>
     </Style>
     
+    <!-- on macOS Full would add the native traffic lights over our own title bar -->
+    <Style Selector="BaseMessageBoxWindow:macos">
+        <Setter Property="WindowDecorations" Value="BorderOnly" />
+    </Style>
     <!-- for anyone using windows theme on mac, lets make it better -->
     <Style Selector="BaseMessageBoxWindow:macos /template/ Border#PART_windowBorder">
         <Setter Property="CornerRadius" Value="9"/>

@@ -20,8 +20,7 @@ public partial class SplashScreenWindow : Window
             PART_Modern.IsVisible = false;
             this.Width = 400;
             this.Height = 247;
-            // waiting for https://github.com/AvaloniaUI/Avalonia/pull/21615/changes#diff-4f145a8afffe2e7471d689e046b841c087df73ce20ea18e6795e90a15be70a43
-            // Win32Properties.SetWindowCornerPreference(this, WindowCornerPreference.DoNotRound);
+            Win32Properties.SetWindowCornerPreference(this, Win32Properties.WindowCornerPreference.DoNotRound);
             this.WindowDecorations = WindowDecorations.None;
         }
         else

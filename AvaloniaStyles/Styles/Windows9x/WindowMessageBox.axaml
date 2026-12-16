@@ -13,7 +13,8 @@
         <Setter Property="FontSize" Value="{DynamicResource FontSizeNormal}" />
         <Setter Property="MinWidth" Value="150" />
         <Setter Property="MinHeight" Value="50" />
-        <Setter Property="WindowDecorations" Value="Full" /> <!-- with Full on Windows 11 we get rounded borders and shadow, which is bad, but unfortunately with None, dragging and resizing doesn't work -->
+        <Setter Property="WindowDecorations" Value="Full" /> <!-- with None, dragging and resizing doesn't work on Windows -->
+        <Setter Property="Win32Properties.WindowCornerPreference" Value="DoNotRound" /> <!-- Full gets rounded corners on Windows 11 -->
         <Setter Property="ExtendClientAreaToDecorationsHint" Value="True" />
 
         <Style Selector="^.__classic_theme_is_mac">
