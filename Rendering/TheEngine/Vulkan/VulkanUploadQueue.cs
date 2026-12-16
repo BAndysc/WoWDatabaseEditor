@@ -198,8 +198,12 @@ internal sealed unsafe class VulkanUploadQueue : IDisposable
     {
         int width = req.Width, height = req.Height;
         var mips = req.Mips;
+        uint mipLevels = req.GenerateMips ? MipCount(width, height) : (uint)mips.Length;
+        // vkCmdBlitImage needs a graphics-capable queue, which the transfer queue usually is not
+        // (a blit there loses the device on NVIDIA): the missing levels are built on the CPU instead.
+        if (mipLevels > mips.Length)
+            mips = GenerateMipsOnCpu(mips, width, height, (int)mipLevels);
         int provided = mips.Length;
-        uint mipLevels = req.GenerateMips ? MipCount(width, height) : (uint)provided;
         var usage = ImageUsageFlags.SampledBit | ImageUsageFlags.TransferSrcBit | ImageUsageFlags.TransferDstBit;
         // A separate transfer family writes the image and the graphics family samples it: concurrent
         // sharing avoids queue-family ownership transfers (same-family fallback needs none).
@@ -249,8 +253,6 @@ internal sealed unsafe class VulkanUploadQueue : IDisposable
         ctx.vk.BeginCommandBuffer(cmd, in begin);
         texture.TransitionTo(cmd, ImageLayout.TransferDstOptimal);
         ctx.vk.CmdCopyBufferToImage(cmd, staging, texture.Image, ImageLayout.TransferDstOptimal, (uint)provided, regions);
-        if (mipLevels > provided)
-            GenerateMips(cmd, texture, fromLevel: provided - 1);
         // Leave the image ready to sample; same queue family ⇒ no ownership transfer, and the graphics
         // queue waits on the timeline (CompletedValue) so this layout/write is visible before use.
         texture.TransitionTo(cmd, ImageLayout.ShaderReadOnlyOptimal);
@@ -313,51 +315,39 @@ internal sealed unsafe class VulkanUploadQueue : IDisposable
     private static uint MipCount(int width, int height)
         => 1 + (uint)Math.Floor(Math.Log2(Math.Max(width, height)));
 
-    /// <summary>Blit-generates mip levels below the provided ones. Leaves every level in
-    /// TransferDstOptimal (matching the whole-range transition the caller applies afterwards).</summary>
-    private void GenerateMips(CommandBuffer cmd, VulkanTexture texture, int fromLevel)
+    /// <summary>Returns the provided levels followed by 2x2 box-filtered levels down to
+    /// <paramref name="mipLevels"/> (odd edges clamp to the last row/column).</summary>
+    private static Rgba32[][] GenerateMipsOnCpu(Rgba32[][] provided, int width, int height, int mipLevels)
     {
-        int mipWidth = Math.Max(1, texture.Width >> fromLevel);
-        int mipHeight = Math.Max(1, texture.Height >> fromLevel);
-        for (uint level = (uint)fromLevel + 1; level < texture.MipLevels; level++)
+        var result = new Rgba32[mipLevels][];
+        Array.Copy(provided, result, provided.Length);
+        for (int level = provided.Length; level < mipLevels; level++)
         {
-            BarrierMip(cmd, texture, level - 1, ImageLayout.TransferDstOptimal, ImageLayout.TransferSrcOptimal);
-            int nextWidth = Math.Max(1, mipWidth / 2);
-            int nextHeight = Math.Max(1, mipHeight / 2);
-            var blit = new ImageBlit
+            var src = result[level - 1];
+            int srcW = Math.Max(1, width >> (level - 1));
+            int srcH = Math.Max(1, height >> (level - 1));
+            int dstW = Math.Max(1, width >> level);
+            int dstH = Math.Max(1, height >> level);
+            var dst = new Rgba32[dstW * dstH];
+            for (int y = 0; y < dstH; y++)
             {
-                SrcSubresource = new ImageSubresourceLayers(ImageAspectFlags.ColorBit, level - 1, 0, 1),
-                DstSubresource = new ImageSubresourceLayers(ImageAspectFlags.ColorBit, level, 0, 1),
-            };
-            blit.SrcOffsets[0] = new Offset3D(0, 0, 0);
-            blit.SrcOffsets[1] = new Offset3D(mipWidth, mipHeight, 1);
-            blit.DstOffsets[0] = new Offset3D(0, 0, 0);
-            blit.DstOffsets[1] = new Offset3D(nextWidth, nextHeight, 1);
-            ctx.vk.CmdBlitImage(cmd, texture.Image, ImageLayout.TransferSrcOptimal, texture.Image, ImageLayout.TransferDstOptimal, 1, in blit, Filter.Linear);
-            BarrierMip(cmd, texture, level - 1, ImageLayout.TransferSrcOptimal, ImageLayout.TransferDstOptimal);
-            mipWidth = nextWidth;
-            mipHeight = nextHeight;
+                int y0 = Math.Min(y * 2, srcH - 1) * srcW;
+                int y1 = Math.Min(y * 2 + 1, srcH - 1) * srcW;
+                for (int x = 0; x < dstW; x++)
+                {
+                    int x0 = Math.Min(x * 2, srcW - 1);
+                    int x1 = Math.Min(x * 2 + 1, srcW - 1);
+                    Rgba32 a = src[y0 + x0], b = src[y0 + x1], c = src[y1 + x0], d = src[y1 + x1];
+                    dst[y * dstW + x] = new Rgba32(
+                        (byte)((a.R + b.R + c.R + d.R + 2) >> 2),
+                        (byte)((a.G + b.G + c.G + d.G + 2) >> 2),
+                        (byte)((a.B + b.B + c.B + d.B + 2) >> 2),
+                        (byte)((a.A + b.A + c.A + d.A + 2) >> 2));
+                }
+            }
+            result[level] = dst;
         }
-    }
-
-    private void BarrierMip(CommandBuffer cmd, VulkanTexture texture, uint level, ImageLayout from, ImageLayout to)
-    {
-        var barrier = new ImageMemoryBarrier2
-        {
-            SType = StructureType.ImageMemoryBarrier2,
-            SrcStageMask = PipelineStageFlags2.AllCommandsBit,
-            SrcAccessMask = AccessFlags2.MemoryWriteBit,
-            DstStageMask = PipelineStageFlags2.AllCommandsBit,
-            DstAccessMask = AccessFlags2.MemoryWriteBit | AccessFlags2.MemoryReadBit,
-            OldLayout = from,
-            NewLayout = to,
-            SrcQueueFamilyIndex = Vk.QueueFamilyIgnored,
-            DstQueueFamilyIndex = Vk.QueueFamilyIgnored,
-            Image = texture.Image,
-            SubresourceRange = new ImageSubresourceRange(texture.Aspect, level, 1, 0, 1),
-        };
-        var dep = new DependencyInfo { SType = StructureType.DependencyInfo, ImageMemoryBarrierCount = 1, PImageMemoryBarriers = &barrier };
-        ctx.vk.CmdPipelineBarrier2(cmd, in dep);
+        return result;
     }
 
     private CommandBuffer AllocCmd()
