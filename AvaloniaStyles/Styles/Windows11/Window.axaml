@@ -10,6 +10,16 @@
     </Design.PreviewWith>
 
     <Styles.Resources>
+        <!-- With full decorations Avalonia draws its own title bar (title text, caption buttons) over the window on
+             Windows; we draw ours, so its decorations get an empty template (TitleBarDecorations="None" alone still
+             left both on Windows 11) -->
+        <ControlTheme x:Key="NoDrawnDecorations" TargetType="WindowDrawnDecorations">
+            <Setter Property="Template">
+                <WindowDrawnDecorationsTemplate>
+                    <WindowDrawnDecorationsContent />
+                </WindowDrawnDecorationsTemplate>
+            </Setter>
+        </ControlTheme>
         <converters:ChromeToBoolConverter x:Key="ChromeToBoolConverter" NoChrome="True" AlwaysChrome="False" MacChromeOnly="True" />
         <SolidColorBrush Color="#4168CF" x:Key="TopBarButtonBackground" Accent.L="0.4,0.6" Accent.Hue="{DynamicResource AccentHue}" />
         <SolidColorBrush Color="#4077DD" x:Key="TopBarButtonHoverBackground" Accent.L="0.4,0.6" Accent.Hue="{DynamicResource AccentHue}" />
@@ -44,6 +54,7 @@
              over it, but we draw our own, so all its title bar elements are off -->
         <Setter Property="WindowDecorations" Value="Full" />
         <Setter Property="WindowDrawnDecorations.TitleBarDecorations" Value="None" />
+        <Setter Property="WindowDecorationsTheme" Value="{StaticResource NoDrawnDecorations}" />
 
         <Setter Property="Background" Value="{DynamicResource WindowContentBackground}" />
         <Setter Property="Foreground" Value="{DynamicResource SystemControlForegroundBaseHighBrush}"/>
@@ -221,6 +232,7 @@
              over it, but we draw our own, so all its title bar elements are off -->
         <Setter Property="WindowDecorations" Value="Full" />
         <Setter Property="WindowDrawnDecorations.TitleBarDecorations" Value="None" />
+        <Setter Property="WindowDecorationsTheme" Value="{StaticResource NoDrawnDecorations}" />
         <Setter Property="ExtendClientAreaTitleBarHeightHint" Value="24" />
 
         <Setter Property="FontFamily" Value="{DynamicResource ContentControlThemeFontFamily}"  />
