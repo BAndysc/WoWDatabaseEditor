@@ -41,6 +41,38 @@ namespace WDE.MapRenderer.Managers
         private static readonly bool AutopilotGc = Environment.GetEnvironmentVariable("MAPRENDERER_AUTOPILOT_GC") == "1";
         private float autopilotTime;
 
+        // Benchmarking: MAPRENDERER_CAMERA="x,y,z[,dirX,dirY,dirZ]" places the camera there (looking
+        // along dir, default +X = north) instead of the restored/teleport position, so performance
+        // runs always measure the same view. Applied on the first frame and to the map-load teleport.
+        private static readonly (Vector3 pos, Vector3 dir)? BenchmarkCamera = ParseBenchmarkCamera(Environment.GetEnvironmentVariable("MAPRENDERER_CAMERA"));
+        private int benchmarkCameraApplications = BenchmarkCamera.HasValue ? 2 : 0;
+
+        private static (Vector3, Vector3)? ParseBenchmarkCamera(string? value)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+                return null;
+            var parts = value.Split(',');
+            var numbers = new float[parts.Length];
+            for (int i = 0; i < parts.Length; ++i)
+                if (!float.TryParse(parts[i], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out numbers[i]))
+                    return null;
+            if (numbers.Length != 3 && numbers.Length != 6)
+                return null;
+            var dir = numbers.Length == 6 ? new Vector3(numbers[3], numbers[4], numbers[5]) : new Vector3(1, 0, 0);
+            return (new Vector3(numbers[0], numbers[1], numbers[2]), dir);
+        }
+
+        private bool TryApplyBenchmarkCamera()
+        {
+            if (benchmarkCameraApplications <= 0 || !BenchmarkCamera.HasValue)
+                return false;
+            benchmarkCameraApplications--;
+            flyActive = false;
+            Position = BenchmarkCamera.Value.pos;
+            FaceDirection(BenchmarkCamera.Value.dir);
+            return true;
+        }
+
         public CameraManager(Engine engine,
             ICameraManager engineCamera,
             IInputManager inputManager,
@@ -149,6 +181,8 @@ namespace WDE.MapRenderer.Managers
 
             if (engine.IsOnGameThread)
             {
+                if (!flyHere && TryApplyBenchmarkCamera())
+                    return;
                 if (flyHere && Vector3.DistanceSquared(Position, pos) <= SmoothFlyMaxDistance * SmoothFlyMaxDistance)
                 {
                     // glide from wherever we are now (works even mid-glide - it just re-aims)
@@ -194,6 +228,8 @@ namespace WDE.MapRenderer.Managers
                 flyActive = false; // an explicit (off-thread) relocate wins over an in-progress glide
                 Position = requestedRelocation;
             }
+            if (benchmarkCameraApplications == 2)
+                TryApplyBenchmarkCamera();
 
             if (Autopilot)
             {
