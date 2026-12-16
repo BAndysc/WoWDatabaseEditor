@@ -667,6 +667,10 @@ internal sealed unsafe class VulkanCommandList : ICommandList
     {
         backend.AssertInFrame();
         Debug.Assert(slot is 0 or 1, "only the SceneData/ObjectData slots exist in set 0");
+        // the set 0 descriptors expose Set0Range bytes; past that, shader reads silently return 0
+        // under robustBufferAccess (NVIDIA) yet see the real data on MoltenVK - fail loudly instead
+        if (data.Length > VulkanRenderBackend.Set0Range)
+            throw new InvalidOperationException($"set 0 uniform buffer (slot {slot}) is {data.Length} bytes, more than the {VulkanRenderBackend.Set0Range}-byte descriptor range: raise Set0Range in VulkanRenderBackend");
         var (_, offset, ptr) = backend.RingAlloc(data.Length, backend.UboAlignment);
         data.CopyTo(new Span<byte>((void*)ptr, data.Length));
         set0Offsets[slot] = offset;

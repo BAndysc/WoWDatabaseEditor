@@ -32,7 +32,11 @@ internal sealed unsafe class VulkanRenderBackend : IRenderBackend
 {
     private const int FramesInFlight = 2;
     private const long RingSize = 32 * 1024 * 1024;
-    private const int Set0Range = 512;
+    // Descriptor range of the set 0 dynamic UBOs: must cover the whole SceneBuffer. With
+    // robustBufferAccess (NVIDIA) every read past the range returns 0 - a 512-byte range cut the
+    // scene block at byte 512, so cascadeCount (byte 736) read 0 and no shadows were ever sampled.
+    // MoltenVK reads past the range, which hid the bug on macOS. 256-aligned like the ring offsets.
+    internal static readonly int Set0Range = (Math.Max(512, Unsafe.SizeOf<SceneBuffer>()) + 255) / 256 * 256;
 
     internal readonly VulkanContext ctx;
     private readonly IWindowHost windowHost;
@@ -768,7 +772,7 @@ internal sealed unsafe class VulkanRenderBackend : IRenderBackend
         var writes = stackalloc WriteDescriptorSet[2];
         for (uint i = 0; i < 2; i++)
         {
-            bufferInfos[i] = new DescriptorBufferInfo(frame.Ring, 0, Set0Range);
+            bufferInfos[i] = new DescriptorBufferInfo(frame.Ring, 0, (ulong)Set0Range);
             writes[i] = new WriteDescriptorSet
             {
                 SType = StructureType.WriteDescriptorSet,
