@@ -28,7 +28,7 @@
                     </DataTemplate>
                 </ComboBox.ItemTemplate>
             </ComboBox>
-            <TextBox DockPanel.Dock="Top" Margin="5" Watermark="Search" Text="{CompiledBinding SearchText}" />
+            <TextBox DockPanel.Dock="Top" Margin="5" PlaceholderText="Search" Text="{CompiledBinding SearchText}" />
             <ToolbarPanel DockPanel.Dock="Top" Margin="5,5, 5, 0">
                 <ButtonImage ToolTip.Tip="Import a new table" Image="Icons/icon_down.png">
                     <ButtonImage.Flyout>

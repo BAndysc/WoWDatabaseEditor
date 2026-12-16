@@ -10,7 +10,7 @@
   <DockPanel>
     <TextBox
       Text="{CompiledBinding SearchText}"
-      Watermark="Search"
+      PlaceholderText="Search"
       KeyDown="SearchBox_OnKeyDown"
       DockPanel.Dock="Top"
       Name="SearchBox"

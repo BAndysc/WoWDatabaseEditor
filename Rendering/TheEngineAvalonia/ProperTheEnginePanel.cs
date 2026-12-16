@@ -309,10 +309,12 @@ public class ProperTheEnginePanel : DrawingSurfaceDemoBase, IWindowHost
     {
         base.OnAttachedToVisualTree(e);
         sw.Restart();
-        globalKeyDownDisposable = ((Control)e.Root).AddDisposableHandler(KeyDownEvent, GlobalKeyDown, RoutingStrategies.Tunnel);
-        globalKeyUpDisposable = ((Control)e.Root).AddDisposableHandler(KeyUpEvent, GlobalKeyUp, RoutingStrategies.Tunnel);
+        // e.Root is obsolete in Avalonia 12.2 (no longer guaranteed to be the TopLevel)
+        var root = (Control?)TopLevel.GetTopLevel(this) ?? (Control)e.RootVisual;
+        globalKeyDownDisposable = root.AddDisposableHandler(KeyDownEvent, GlobalKeyDown, RoutingStrategies.Tunnel);
+        globalKeyUpDisposable = root.AddDisposableHandler(KeyUpEvent, GlobalKeyUp, RoutingStrategies.Tunnel);
         AppActivationTracker.EnsureInitialized();
-        if (e.Root is Window window)
+        if (root is Window window)
         {
             attachedWindow = window;
             windowActive = window.IsActive;

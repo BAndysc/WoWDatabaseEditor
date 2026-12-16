@@ -32,7 +32,7 @@ MultiRecord and SingleRow can be used for tables with multi (or single) column p
         <TwoColumnsPanel ColumnSpan="2"
                                IsVisible="{CompiledBinding IsSingleRow, Converter={x:Static BoolConverters.Not}}">
             <TextBlock ToolTip.Tip="In Template or MultiRecord mode, this name will be used as the tab name if there is only one edited item (i.e. single creature in the creature_text editor)">Single solution name:</TextBlock>
-            <TextBox Watermark="\{key\} will be replaced by the entity primary key. \{name\} will be replaced by the entity primary key string parameter value" Text="{CompiledBinding SingleSolutionName}" />
+            <TextBox PlaceholderText="\{key\} will be replaced by the entity primary key. \{name\} will be replaced by the entity primary key string parameter value" Text="{CompiledBinding SingleSolutionName}" />
 
             <TextBlock ToolTip.Tip="In Template or MultiRecord mode, this name will be used as the tab name if you have more than one edited items (i.e. you edit multiple creatures in creature_text editor)">Multi solution name:</TextBlock>
             <TextBox Text="{CompiledBinding MultiSolutionName}" />

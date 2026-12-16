@@ -119,7 +119,7 @@
                                   Context="{ReflectionBinding #Root.((viewModels:MangosConditionsEditorViewModel)DataContext).SelectedCondition}" />
                 </views:LabeledControl>
                 <views:LabeledControl Header="Comment" DataContext="{CompiledBinding Comment, Mode=OneWay}">
-                    <TextBox Text="{CompiledBinding Value}" Watermark="(auto-generated from the readable text)" />
+                    <TextBox Text="{CompiledBinding Value}" PlaceholderText="(auto-generated from the readable text)" />
                 </views:LabeledControl>
             </StackPanel>
         </Border>

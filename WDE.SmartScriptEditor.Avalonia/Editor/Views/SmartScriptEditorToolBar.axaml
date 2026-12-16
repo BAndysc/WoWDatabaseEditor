@@ -43,7 +43,7 @@
                 </DataTemplate>
             </ComboBox.ItemTemplate>
         </ComboBox>
-        <TextBox Name="SearchTextBox" Padding="8,0" MinHeight="22" MinWidth="150" Watermark="Search in script" Text="{CompiledBinding SearchText}" />
+        <TextBox Name="SearchTextBox" Padding="8,0" MinHeight="22" MinWidth="150" PlaceholderText="Search in script" Text="{CompiledBinding SearchText}" />
         <ButtonImage Background="Transparent"
                 Image="Icons/icon_close.png"
                 ToolTip.Tip="Clear search" Command="{CompiledBinding ClearSearchCommand}" />

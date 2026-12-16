@@ -29,8 +29,8 @@
     <ItemGroup>
         <PackageReference Include="AvaloniaUI.DiagnosticsSupport" Version="2.2.3" />
         <!--        <PackageReference Include="ProDiagnostics" Version="12.0.4" />-->
-        <PackageReference Include="Dock.Avalonia" Version="12.0.0.2" />
-        <PackageReference Include="Dock.Avalonia.Themes.Fluent" Version="12.0.0.2" />
+        <PackageReference Include="Dock.Avalonia" Version="12.2.0" />
+        <PackageReference Include="Dock.Avalonia.Themes.Fluent" Version="12.2.0" />
         <PackageReference Include="Dock.Model.Mvvm" Version="12.0.0.2" />
         <PackageReference Include="PropertyChanged.SourceGenerator">
             <Version>1.0.8</Version>

@@ -45,7 +45,7 @@
             <controls:FixedTextBox DockPanel.Dock="Right"
                                    Width="220"
                                    AcceptsReturn="False"
-                                   Watermark="Search"
+                                   PlaceholderText="Search"
                                    Text="{CompiledBinding SearchBox}"
                                    Name="SearchTextBox"
                                    HorizontalAlignment="Right"

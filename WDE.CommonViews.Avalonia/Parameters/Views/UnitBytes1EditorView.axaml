@@ -9,7 +9,7 @@
              x:Class="WDE.Parameters.Views.UnitBytes1EditorView">
     <Border Padding="5">
         <Grid RowDefinitions="Auto,5,Auto,5,Auto,5,Auto,5,Auto,5,*,Auto" ColumnDefinitions="Auto,*">
-            <TextBox Grid.ColumnSpan="2" Watermark="Value" UseFloatingWatermark="True" Text="{CompiledBinding Bytes1}"></TextBox>
+            <TextBox Grid.ColumnSpan="2" PlaceholderText="Value" UseFloatingPlaceholder="True" Text="{CompiledBinding Bytes1}"></TextBox>
             <TextBlock Grid.Row="2" VerticalAlignment="Center">Stand state:</TextBlock>
             <CompletionComboBox Grid.Row="2" Grid.Column="1" 
                                 SelectedItem="{CompiledBinding StandState}" 

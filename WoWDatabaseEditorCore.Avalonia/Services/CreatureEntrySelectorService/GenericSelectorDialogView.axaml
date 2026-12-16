@@ -18,7 +18,7 @@
                                utils:FocusUtils.FocusFirst="True"
                                Margin="0,0,0,6"
                                KeyDown="SearchBox_OnKeyDown"
-                               Watermark="Search"
+                               PlaceholderText="Search"
                                HorizontalAlignment="Stretch" />
         <controls1:GridView  SelectedItem="{ReflectionBinding SelectedItem, Mode=TwoWay}"
                              Grid.Row="1"

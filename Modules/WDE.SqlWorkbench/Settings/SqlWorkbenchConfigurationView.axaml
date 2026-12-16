@@ -136,7 +136,7 @@
                 </Button>
                 <CheckBox IsChecked="{CompiledBinding HasColor}" Margin="5,0,0,0" DockPanel.Dock="Right" />
 
-                <TextBox TabIndex="1" Text="{CompiledBinding ConnectionName}" Watermark="{CompiledBinding DefaultConnectionName}" />
+                <TextBox TabIndex="1" Text="{CompiledBinding ConnectionName}" PlaceholderText="{CompiledBinding DefaultConnectionName}" />
               </DockPanel>
             </SettingItem>
             

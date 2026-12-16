@@ -12,7 +12,7 @@
         <TextBlock VerticalAlignment="Center" Margin="4,0">Root entry:</TextBlock>
         <TextBox Width="110"
                  VerticalAlignment="Center"
-                 Watermark="condition id"
+                 PlaceholderText="condition id"
                  Text="{CompiledBinding RootEntryText}">
             <TextBox.KeyBindings>
                 <KeyBinding Command="{CompiledBinding LoadCommand}" Gesture="Enter" />

@@ -29,7 +29,7 @@ namespace WoWDatabaseEditorCore.Avalonia.Views
         
         private Window? FindTopWindow()
         {
-            var windows = ((IClassicDesktopStyleApplicationLifetime?)Application.Current!.ApplicationLifetime)?.Windows;
+            var windows = (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.Windows;
 
             if (windows == null)
                 throw new Exception("No windows found! Are you running it in web assembly?");

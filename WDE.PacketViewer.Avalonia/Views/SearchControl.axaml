@@ -13,7 +13,7 @@
                 <Border BorderBrush="Gray" BorderThickness="0,0,0,1" Padding="5" Background="#10000000">
                     <Grid ColumnDefinitions="Auto,*,Auto,Auto,50,Auto" Height="24">
                         <components:WdeImage ImageUri="Icons/icon_find.png" Width="24" Height="24" />
-                        <TextBox Name="SearchText" Grid.Column="1" MinHeight="24" Padding="3" Margin="0,0,10,0" Watermark="Type what do you want to find">
+                        <TextBox Name="SearchText" Grid.Column="1" MinHeight="24" Padding="3" Margin="0,0,10,0" PlaceholderText="Type what do you want to find">
                             <TextBox.KeyBindings>
                                 <KeyBinding Gesture="Enter" CommandParameter="{Binding #SearchText.Text}" Command="{Binding #NextButton.Command}" />
                             </TextBox.KeyBindings>

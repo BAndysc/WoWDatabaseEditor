@@ -500,7 +500,7 @@ namespace WoWDatabaseEditorCore.Avalonia.Managers
 
         private Window GetFocusedWindow()
         {
-            return ((IClassicDesktopStyleApplicationLifetime?)Application.Current!.ApplicationLifetime)?.Windows
+            return (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.Windows
                 .FirstOrDefault(x => x.IsActive) ?? mainWindowHolder.RootWindow;
         }
 

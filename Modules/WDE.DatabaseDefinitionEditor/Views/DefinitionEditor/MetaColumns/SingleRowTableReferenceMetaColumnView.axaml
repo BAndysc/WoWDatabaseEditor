@@ -15,7 +15,7 @@
       TableName="{CompiledBinding TableName}" />
     
     <TextBlock>Custom where:</TextBlock>
-    <TextBox FontFamily="Consolas,Menlo,Courier,Courier New" Text="{CompiledBinding CustomWhere}" Watermark="i.e. `MasterGuid` = {guid}" />
+    <TextBox FontFamily="Consolas,Menlo,Courier,Courier New" Text="{CompiledBinding CustomWhere}" PlaceholderText="i.e. `MasterGuid` = {guid}" />
     
     <TextBlock>Partial key column:</TextBlock>
     <controls:NullableDatabaseColumnCompletionBox

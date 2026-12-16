@@ -41,7 +41,7 @@
             <Grid ColumnDefinitions="200,10,*" DataContext="{CompiledBinding Compatibility}">
                 <DockPanel LastChildFill="True">
                     <TextBlock DockPanel.Dock="Top" FontWeight="Bold" Padding="4" TextWrapping="WrapWithOverflow">All provided table definitions:</TextBlock>
-                    <TextBox DockPanel.Dock="Top" Margin="5" Watermark="Search" Text="{CompiledBinding SearchText}" />
+                    <TextBox DockPanel.Dock="Top" Margin="5" PlaceholderText="Search" Text="{CompiledBinding SearchText}" />
                     <ListBox ItemsSource="{CompiledBinding Definitions, Mode=OneTime}"
                              SelectedItem="{CompiledBinding SelectedDefinition, Mode=TwoWay}">
                         <ListBox.ItemTemplate>
