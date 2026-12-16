@@ -738,13 +738,11 @@ namespace WDE.MapRenderer.Managers
 
 
             // Upload this tile's vertex data into shared static set-3 global buffers and bake the slot
-            // start offsets into the material. Allocate + GetSpan + copy run as one synchronous block:
-            // the game loop is single-threaded, so no concurrent loader can trigger a Grow (which would
-            // invalidate the mapped span) between Allocate and the copy.
+            // start offsets into the material (the slot is written before its offset is published).
             chunk.heightsOffset = heightsGlobalBuffer.Allocate();
-            heightsNormal.AsSpan().CopyTo(heightsGlobalBuffer.GetSpan(chunk.heightsOffset));
+            heightsGlobalBuffer.Write(chunk.heightsOffset, heightsNormal);
             chunk.splatOffset = chunkToSplatGlobalBuffer.Allocate();
-            chunkToSplatIdxBindless.AsSpan().CopyTo(chunkToSplatGlobalBuffer.GetSpan(chunk.splatOffset));
+            chunkToSplatGlobalBuffer.Write(chunk.splatOffset, chunkToSplatIdxBindless);
 
             LitMaterialData_t data = new()
             {

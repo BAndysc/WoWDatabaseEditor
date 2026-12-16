@@ -21,9 +21,10 @@ public interface IStaticGlobalBuffer<T> where T : unmanaged
     /// Grows the backing (preserving existing contents) if no free slot is available.</summary>
     int Allocate();
 
-    /// <summary>Returns the writable mapped span for the slot at <paramref name="elementOffset"/>.
-    /// Intended to be written once right after <see cref="Allocate"/>.</summary>
-    Span<T> GetSpan(int elementOffset);
+    /// <summary>Writes the slot at <paramref name="elementOffset"/> (at most <see cref="SlotElementCount"/>
+    /// elements). Intended to be called once right after <see cref="Allocate"/>, before the offset is
+    /// published to any draw; the data reaches the GPU before the next frame submission.</summary>
+    void Write(int elementOffset, ReadOnlySpan<T> data);
 
     /// <summary>Frees a slot previously returned by <see cref="Allocate"/>. The slot is reused only
     /// after in-flight submissions that may still reference it have completed.</summary>

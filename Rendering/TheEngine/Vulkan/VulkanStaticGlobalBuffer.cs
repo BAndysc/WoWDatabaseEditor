@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using Silk.NET.Vulkan;
 using TheEngine.Interfaces;
 using VMASharp;
@@ -7,10 +8,13 @@ using VkBuffer = Silk.NET.Vulkan.Buffer;
 namespace TheEngine.Vulkan;
 
 /// <summary>
-/// Static set-3 global buffer: a single persistent, host-visible, persistently-mapped backing
-/// shared by all frame slots, handed out in fixed-size slots via a slab free-list. Written only
-/// when its contents change (tile load/unload), so unlike <see cref="VulkanGlobalBuffer{T}"/> it
-/// is not re-uploaded per frame. See <see cref="IStaticGlobalBuffer{T}"/> for the safety model.
+/// Static set-3 global buffer: a single persistent device-local (VRAM) backing shared by all frame
+/// slots, handed out in fixed-size slots via a slab free-list. Written only when its contents change
+/// (tile load/unload), through staging copies recorded before the next frame submission, so unlike
+/// <see cref="VulkanGlobalBuffer{T}"/> it is not re-uploaded per frame. See
+/// <see cref="IStaticGlobalBuffer{T}"/> for the safety model.
+/// It is read per vertex (terrain heights): in host-visible memory, which past the small BAR window
+/// is system RAM on a discrete GPU, every pass fetched every terrain vertex over PCIe.
 /// </summary>
 internal sealed unsafe class VulkanStaticGlobalBuffer<T> : VulkanGlobalBufferBase, IStaticGlobalBuffer<T>
     where T : unmanaged
@@ -21,7 +25,6 @@ internal sealed unsafe class VulkanStaticGlobalBuffer<T> : VulkanGlobalBufferBas
 
     private VkBuffer buffer;
     private VmaAllocation memory;
-    private T* mapped;
     private int capacitySlots;
 
     // slab allocator: nextSlot is the high-water mark of never-yet-allocated slots; freeSlots holds
@@ -30,6 +33,8 @@ internal sealed unsafe class VulkanStaticGlobalBuffer<T> : VulkanGlobalBufferBas
     private readonly Stack<int> freeSlots = new();
 
     public int SlotElementCount => slotElementCount;
+
+    private long SlotBytes => (long)slotElementCount * Unsafe.SizeOf<T>();
 
     internal VulkanStaticGlobalBuffer(VulkanRenderBackend backend, VulkanContext ctx, uint binding,
         int slotElementCount, int initialSlots)
@@ -45,7 +50,7 @@ internal sealed unsafe class VulkanStaticGlobalBuffer<T> : VulkanGlobalBufferBas
     internal override void NotifyFrameSlot(int frameSlot) { }
 
     internal override void FillDescriptor(int frameSlot, out DescriptorBufferInfo info)
-        => info = new DescriptorBufferInfo(buffer, 0, (ulong)(capacitySlots * slotElementCount * Unsafe.SizeOf<T>()));
+        => info = new DescriptorBufferInfo(buffer, 0, (ulong)(capacitySlots * SlotBytes));
 
     public int Allocate()
     {
@@ -61,8 +66,14 @@ internal sealed unsafe class VulkanStaticGlobalBuffer<T> : VulkanGlobalBufferBas
         return slot * slotElementCount;
     }
 
-    public Span<T> GetSpan(int elementOffset)
-        => new Span<T>(mapped + elementOffset, slotElementCount);
+    public void Write(int elementOffset, ReadOnlySpan<T> data)
+    {
+        if (elementOffset % slotElementCount != 0 || data.Length > slotElementCount)
+            throw new ArgumentOutOfRangeException(nameof(data), $"Write must target one slot ({slotElementCount} elements) at a slot start");
+        // the slot is not referenced by any draw before the caller publishes its offset, and the copy
+        // is recorded before the next submission, i.e. before any draw that can see the offset
+        backend.UploadToDeviceLocal(buffer, (ulong)((long)elementOffset * Unsafe.SizeOf<T>()), MemoryMarshal.AsBytes(data));
+    }
 
     public void Free(int elementOffset)
     {
@@ -78,38 +89,38 @@ internal sealed unsafe class VulkanStaticGlobalBuffer<T> : VulkanGlobalBufferBas
         int newCap = Math.Max(neededSlots, capacitySlots * 2);
         var oldBuffer = buffer;
         var oldMemory = memory;
-        var oldMapped = mapped;
-        int oldBytes = capacitySlots * slotElementCount * Unsafe.SizeOf<T>();
+        long oldBytes = capacitySlots * SlotBytes;
 
         Alloc(newCap);
 
-        // static contents must survive a grow (the dynamic buffer rewrites every frame; this one
-        // does not), so copy the existing slots into the new backing before publishing it.
+        // static contents must survive a grow (the dynamic buffer rewrites every frame; this one does
+        // not). The GPU copy is queued after every write already queued into the old backing, and the
+        // old backing is freed once the submission carrying the copy completed (in-flight command
+        // buffers may still reference it too).
+        var allocator = ctx.Allocator;
         if (oldBytes > 0)
-            System.Buffer.MemoryCopy(oldMapped, mapped, (long)newCap * slotElementCount * Unsafe.SizeOf<T>(), oldBytes);
-
-        // in-flight command buffers may still reference the old backing; defer its free.
-        ctx.DestroyLater(() => Vma.DestroyBuffer(ctx.Allocator, oldBuffer, oldMemory));
+            backend.EnqueueBufferCopy(oldBuffer, 0, buffer, 0, (ulong)oldBytes, () => Vma.DestroyBuffer(allocator, oldBuffer, oldMemory));
+        else
+            ctx.DestroyLater(() => Vma.DestroyBuffer(allocator, oldBuffer, oldMemory));
         // GameSet3 is update-after-bind, so repointing the descriptor at the new backing mid-frame
-        // is safe; the copied data means any draw using the new descriptor reads correct values.
+        // is safe: draws read it after the upload command buffer (submitted first) copied the data.
         backend.RewriteGlobalBufferDescriptorAllSlots(this);
     }
 
     private void Alloc(int slots)
     {
-        ulong size = (ulong)((long)slots * slotElementCount * Unsafe.SizeOf<T>());
+        ulong size = (ulong)(slots * SlotBytes);
         var bufferInfo = new BufferCreateInfo
         {
             SType = StructureType.BufferCreateInfo,
             Size = size,
-            Usage = BufferUsageFlags.StorageBufferBit,
+            Usage = BufferUsageFlags.StorageBufferBit | BufferUsageFlags.TransferDstBit | BufferUsageFlags.TransferSrcBit,
             SharingMode = SharingMode.Exclusive,
         };
         var allocInfo = new VmaAllocationCreateInfo
         {
-            flags = VmaAllocationCreateFlagBits.VmaAllocationCreateMappedBit,
-            usage = VmaMemoryUsage.CpuToGpu,
-            requiredFlags = MemoryPropertyFlags.HostVisibleBit | MemoryPropertyFlags.HostCoherentBit,
+            usage = VmaMemoryUsage.GpuOnly,
+            requiredFlags = MemoryPropertyFlags.DeviceLocalBit,
         };
         VkBuffer buf;
         VmaAllocation mem;
@@ -117,7 +128,6 @@ internal sealed unsafe class VulkanStaticGlobalBuffer<T> : VulkanGlobalBufferBas
         VulkanContext.Check(Vma.CreateBuffer(ctx.Allocator, &bufferInfo, &allocInfo, &buf, &mem, &info), "vma static global buffer");
         buffer = buf;
         memory = mem;
-        mapped = (T*)info.pMappedData;
         capacitySlots = slots;
     }
 

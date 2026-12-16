@@ -105,6 +105,8 @@ internal sealed unsafe class VulkanRenderBackend : IRenderBackend
     {
         public CommandPool Pool;
         public CommandBuffer Cmd;
+        // pending device-local buffer uploads (EnqueueBufferCopy), submitted just before Cmd
+        public CommandBuffer UploadCmd;
         public VkSemaphore ImageAvailable;
         public Fence Fence;
         public bool Submitted;
@@ -742,6 +744,7 @@ internal sealed unsafe class VulkanRenderBackend : IRenderBackend
             CommandBufferCount = 1,
         };
         VulkanContext.Check(ctx.vk.AllocateCommandBuffers(ctx.Device, in allocInfo, out frame.Cmd), "frame command buffer");
+        VulkanContext.Check(ctx.vk.AllocateCommandBuffers(ctx.Device, in allocInfo, out frame.UploadCmd), "frame upload command buffer");
         var semInfo = new SemaphoreCreateInfo { SType = StructureType.SemaphoreCreateInfo };
         VulkanContext.Check(ctx.vk.CreateSemaphore(ctx.Device, in semInfo, null, out frame.ImageAvailable), "imageAvailable");
         var fenceInfo = new FenceCreateInfo { SType = StructureType.FenceCreateInfo };
@@ -1182,7 +1185,11 @@ internal sealed unsafe class VulkanRenderBackend : IRenderBackend
         bool hasWait = HasImage && waitSem.Handle != 0;
         bool hasSignal = HasImage && signalSem.Handle != 0;
 
-        var cmdInfo = new CommandBufferSubmitInfo { SType = StructureType.CommandBufferSubmitInfo, CommandBuffer = frame.Cmd };
+        var cmdInfos = stackalloc CommandBufferSubmitInfo[2];
+        uint cmdCount = 0;
+        if (RecordPendingBufferUploads(frame))
+            cmdInfos[cmdCount++] = new CommandBufferSubmitInfo { SType = StructureType.CommandBufferSubmitInfo, CommandBuffer = frame.UploadCmd };
+        cmdInfos[cmdCount++] = new CommandBufferSubmitInfo { SType = StructureType.CommandBufferSubmitInfo, CommandBuffer = frame.Cmd };
         // Wait on the upload timeline at the already-completed value: textures only become reachable
         // after their upload completed (ProcessCompletions), so this adds the cross-queue memory
         // dependency that makes their writes visible to the graphics queue without ever stalling.
@@ -1213,8 +1220,8 @@ internal sealed unsafe class VulkanRenderBackend : IRenderBackend
         var submit = new SubmitInfo2
         {
             SType = StructureType.SubmitInfo2,
-            CommandBufferInfoCount = 1,
-            PCommandBufferInfos = &cmdInfo,
+            CommandBufferInfoCount = cmdCount,
+            PCommandBufferInfos = cmdInfos,
             WaitSemaphoreInfoCount = waitCount,
             PWaitSemaphoreInfos = waits,
             SignalSemaphoreInfoCount = hasSignal ? 1u : 0u,
@@ -1338,12 +1345,130 @@ internal sealed unsafe class VulkanRenderBackend : IRenderBackend
 
     // ---------------------------------------------------------------- buffers
 
+    // Mesh geometry (the only vertex/index buffers made here: streamed per-frame geometry uses the
+    // command list's transient pools) lives in VRAM, uploaded through staging copies.
+    private static bool IsDeviceLocal(BufferTypeEnum type) => type is BufferTypeEnum.Vertex or BufferTypeEnum.Index;
+
+    private struct PendingBufferUpload
+    {
+        public VkBuffer Src;                // default = zero-fill the whole Dst instead of copying
+        public VkBuffer Dst;
+        public ulong SrcOffset, DstOffset, Bytes;
+        public Action? ReleaseAfterSubmit;  // e.g. destroy the staging buffer once the copy executed
+    }
+    private List<PendingBufferUpload> pendingBufferUploads = new();
+    private List<PendingBufferUpload> recordingBufferUploads = new();
+
+    /// <summary>Queues a buffer copy recorded (in queue order) before the next frame submission, which
+    /// makes it visible to everything that submission draws. Callable from any thread.
+    /// <paramref name="releaseAfterSubmit"/> runs once the submission carrying the copy completed.</summary>
+    internal void EnqueueBufferCopy(VkBuffer src, ulong srcOffset, VkBuffer dst, ulong dstOffset, ulong bytes, Action? releaseAfterSubmit)
+    {
+        lock (pendingBufferUploads)
+            pendingBufferUploads.Add(new PendingBufferUpload { Src = src, Dst = dst, SrcOffset = srcOffset, DstOffset = dstOffset, Bytes = bytes, ReleaseAfterSubmit = releaseAfterSubmit });
+    }
+
+    /// <summary>Queues a zero fill of the whole <paramref name="dst"/>, like <see cref="EnqueueBufferCopy"/>.</summary>
+    internal void EnqueueBufferFill(VkBuffer dst)
+    {
+        lock (pendingBufferUploads)
+            pendingBufferUploads.Add(new PendingBufferUpload { Dst = dst });
+    }
+
+    /// <summary>Uploads <paramref name="data"/> into a device-local buffer through a fresh staging buffer
+    /// (see <see cref="EnqueueBufferCopy"/>).</summary>
+    internal void UploadToDeviceLocal(VkBuffer dst, ulong dstOffset, ReadOnlySpan<byte> data)
+    {
+        if (data.Length == 0)
+            return;
+        var info = new BufferCreateInfo
+        {
+            SType = StructureType.BufferCreateInfo,
+            Size = (ulong)data.Length,
+            Usage = BufferUsageFlags.TransferSrcBit,
+            SharingMode = SharingMode.Exclusive,
+        };
+        var allocInfo = new VmaAllocationCreateInfo
+        {
+            flags = VmaAllocationCreateFlagBits.VmaAllocationCreateMappedBit,
+            usage = VmaMemoryUsage.CpuOnly,
+            requiredFlags = MemoryPropertyFlags.HostVisibleBit | MemoryPropertyFlags.HostCoherentBit,
+        };
+        VkBuffer staging;
+        VmaAllocation stagingAllocation;
+        VmaAllocationInfo stagingInfo;
+        VulkanContext.Check(Vma.CreateBuffer(ctx.Allocator, &info, &allocInfo, &staging, &stagingAllocation, &stagingInfo), "vmaCreateBuffer (staging)");
+        data.CopyTo(new Span<byte>(stagingInfo.pMappedData, data.Length));
+        var allocator = ctx.Allocator;
+        VkBuffer stagingBuffer = staging;
+        VmaAllocation stagingMemory = stagingAllocation;
+        EnqueueBufferCopy(stagingBuffer, 0, dst, dstOffset, (ulong)data.Length, () => Vma.DestroyBuffer(allocator, stagingBuffer, stagingMemory));
+    }
+
+    /// <summary>Records the queued buffer uploads into the frame's upload command buffer; false if none.</summary>
+    private bool RecordPendingBufferUploads(Frame frame)
+    {
+        lock (pendingBufferUploads)
+        {
+            if (pendingBufferUploads.Count == 0)
+                return false;
+            (pendingBufferUploads, recordingBufferUploads) = (recordingBufferUploads, pendingBufferUploads);
+        }
+
+        var vk = ctx.vk;
+        var cmd = frame.UploadCmd;
+        var beginInfo = new CommandBufferBeginInfo
+        {
+            SType = StructureType.CommandBufferBeginInfo,
+            Flags = CommandBufferUsageFlags.OneTimeSubmitBit,
+        };
+        VulkanContext.Check(vk.BeginCommandBuffer(cmd, in beginInfo), "begin upload cb");
+        // copies may read what an earlier one in this list wrote (a grow copies the old backing after
+        // writes into it): order them with a transfer->transfer barrier whenever that can happen
+        bool pendingWrites = false;
+        foreach (var u in recordingBufferUploads)
+        {
+            if (pendingWrites && u.Src.Handle != 0)
+            {
+                var tt = new MemoryBarrier
+                {
+                    SType = StructureType.MemoryBarrier,
+                    SrcAccessMask = AccessFlags.TransferWriteBit,
+                    DstAccessMask = AccessFlags.TransferReadBit | AccessFlags.TransferWriteBit,
+                };
+                vk.CmdPipelineBarrier(cmd, PipelineStageFlags.TransferBit, PipelineStageFlags.TransferBit, 0, 1, in tt, 0, null, 0, null);
+            }
+            if (u.Src.Handle == 0)
+                vk.CmdFillBuffer(cmd, u.Dst, 0, Vk.WholeSize, 0);
+            else
+            {
+                var region = new BufferCopy(u.SrcOffset, u.DstOffset, u.Bytes);
+                vk.CmdCopyBuffer(cmd, u.Src, u.Dst, 1, in region);
+            }
+            pendingWrites = true;
+            // CurrentSubmission is the submission this command buffer goes into
+            if (u.ReleaseAfterSubmit != null)
+                ctx.DestroyLater(u.ReleaseAfterSubmit);
+        }
+        recordingBufferUploads.Clear();
+        // the frame command buffer follows in the same submission; make the copies visible to it
+        var barrier = new MemoryBarrier
+        {
+            SType = StructureType.MemoryBarrier,
+            SrcAccessMask = AccessFlags.TransferWriteBit,
+            DstAccessMask = AccessFlags.VertexAttributeReadBit | AccessFlags.IndexReadBit | AccessFlags.ShaderReadBit | AccessFlags.TransferReadBit,
+        };
+        vk.CmdPipelineBarrier(cmd, PipelineStageFlags.TransferBit, PipelineStageFlags.AllCommandsBit, 0, 1, in barrier, 0, null, 0, null);
+        VulkanContext.Check(vk.EndCommandBuffer(cmd), "end upload cb");
+        return true;
+    }
+
     public INativeBuffer<T> CreateBuffer<T>(BufferTypeEnum bufferType, int size) where T : unmanaged
-        => new VulkanBuffer<T>(this, ctx, bufferType, size * Unsafe.SizeOf<T>());
+        => new VulkanBuffer<T>(this, ctx, bufferType, size * Unsafe.SizeOf<T>(), IsDeviceLocal(bufferType));
 
     public INativeBuffer<T> CreateBuffer<T>(BufferTypeEnum bufferType, ReadOnlySpan<T> data) where T : unmanaged
     {
-        var buffer = new VulkanBuffer<T>(this, ctx, bufferType, Math.Max(4, data.Length * Unsafe.SizeOf<T>()));
+        var buffer = new VulkanBuffer<T>(this, ctx, bufferType, Math.Max(4, data.Length * Unsafe.SizeOf<T>()), IsDeviceLocal(bufferType));
         buffer.UpdateBuffer(data);
         return buffer;
     }
@@ -1800,6 +1925,13 @@ internal sealed unsafe class VulkanRenderBackend : IRenderBackend
             globalBuffers[i] = null;
         }
         Vma.DestroyBuffer(ctx.Allocator, dummyGlobalBuffer, dummyGlobalMemory);
+        lock (pendingBufferUploads)
+        {
+            // uploads queued after the last frame submission: never recorded, free their staging
+            foreach (var u in pendingBufferUploads)
+                u.ReleaseAfterSubmit?.Invoke();
+            pendingBufferUploads.Clear();
+        }
         if (deferredPickBuffer.Handle != 0)
             Vma.DestroyBuffer(ctx.Allocator, deferredPickBuffer, deferredPickMemory);
         ctx.vk.DestroyDescriptorPool(ctx.Device, set0Pool, null);

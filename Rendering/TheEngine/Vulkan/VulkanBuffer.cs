@@ -49,11 +49,19 @@ internal sealed unsafe class VulkanBuffer<T> : INativeBuffer<T>, IVulkanBuffer w
 
     public VkBuffer Buffer => backing!.Buffer;
 
-    internal VulkanBuffer(VulkanRenderBackend backend, VulkanContext ctx, BufferTypeEnum bufferType, int initialBytes)
+    // Device-local (VRAM) backing, written through a staging copy recorded before the frame that
+    // first can use it (see VulkanRenderBackend.UploadToDeviceLocal). For mesh vertex/index data:
+    // on a discrete GPU the only host-visible VRAM is the small BAR window (~200 MB), so
+    // host-visible buffers past it land in system RAM and every pass that draws them pulls all
+    // their vertices over PCIe again.
+    private readonly bool deviceLocal;
+
+    internal VulkanBuffer(VulkanRenderBackend backend, VulkanContext ctx, BufferTypeEnum bufferType, int initialBytes, bool deviceLocal = false)
     {
         this.backend = backend;
         this.ctx = ctx;
         BufferType = bufferType;
+        this.deviceLocal = deviceLocal;
         backing = AllocBacking(Math.Max(4, initialBytes), zero: true);
     }
 
@@ -81,12 +89,18 @@ internal sealed unsafe class VulkanBuffer<T> : INativeBuffer<T>, IVulkanBuffer w
         // call. requiredFlags preserves the exact memory-type guarantee the engine relied on
         // (coherent => no manual flush); the Mapped flag keeps the allocation persistently mapped,
         // so pMappedData (offset already applied) is valid for the backing's whole lifetime.
-        var allocInfo = new VmaAllocationCreateInfo
-        {
-            flags = VmaAllocationCreateFlagBits.VmaAllocationCreateMappedBit,
-            usage = VmaMemoryUsage.CpuToGpu,
-            requiredFlags = MemoryPropertyFlags.HostVisibleBit | MemoryPropertyFlags.HostCoherentBit,
-        };
+        var allocInfo = deviceLocal
+            ? new VmaAllocationCreateInfo
+            {
+                usage = VmaMemoryUsage.GpuOnly,
+                requiredFlags = MemoryPropertyFlags.DeviceLocalBit,
+            }
+            : new VmaAllocationCreateInfo
+            {
+                flags = VmaAllocationCreateFlagBits.VmaAllocationCreateMappedBit,
+                usage = VmaMemoryUsage.CpuToGpu,
+                requiredFlags = MemoryPropertyFlags.HostVisibleBit | MemoryPropertyFlags.HostCoherentBit,
+            };
         VkBuffer createdBuffer;
         VmaAllocation allocation;
         VmaAllocationInfo allocationInfo;
@@ -95,7 +109,12 @@ internal sealed unsafe class VulkanBuffer<T> : INativeBuffer<T>, IVulkanBuffer w
         b.Allocation = allocation;
         b.Mapped = allocationInfo.pMappedData;
         if (zero)
-            Unsafe.InitBlockUnaligned(b.Mapped, 0, (uint)bytes);
+        {
+            if (deviceLocal)
+                backend.EnqueueBufferFill(b.Buffer);
+            else
+                Unsafe.InitBlockUnaligned(b.Mapped, 0, (uint)bytes);
+        }
 
         // AllocBacking can run on a worker thread (off-render-thread buffer creation in the
         // content-loading pipeline), so the shared byte tracker must be updated atomically.
@@ -169,8 +188,18 @@ internal sealed unsafe class VulkanBuffer<T> : INativeBuffer<T>, IVulkanBuffer w
                 backing = AllocBacking(cap, zero: false);
             }
         }
-        fixed (T* src = newData)
-            Unsafe.CopyBlockUnaligned(backing!.Mapped, src, (uint)bytes);
+        if (deviceLocal)
+        {
+            // the copy is recorded before the next frame submission, which is also the first one that can
+            // draw from this backing (a draw recorded earlier this frame used the previous backing: an
+            // in-use backing is never rewritten, see the orphaning above)
+            backend.UploadToDeviceLocal(backing!.Buffer, 0, MemoryMarshal.AsBytes(newData));
+        }
+        else
+        {
+            fixed (T* src = newData)
+                Unsafe.CopyBlockUnaligned(backing!.Mapped, src, (uint)bytes);
+        }
         Length = newData.Length;
     }
 
