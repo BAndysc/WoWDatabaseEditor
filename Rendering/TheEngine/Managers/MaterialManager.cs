@@ -53,19 +53,38 @@ namespace TheEngine.Managers
             if (totalBytes == 0)
                 return;
 
+            // scratch mirrors what the GPU buffer holds; upload only when a row changed. Material bytes
+            // can change without notice (MaterialDataBytes is a writable span, e.g. the inspector edits
+            // it in place), so compare instead of tracking dirtiness: a memcmp of the rows is far cheaper
+            // than re-uploading the whole SSBO (a fresh backing + full copy) every frame.
+            bool changed = false;
             if (scratch.Length != totalBytes)
-                scratch = new byte[totalBytes];
+            {
+                Array.Resize(ref scratch, totalBytes);
+                changed = true;
+            }
 
             for (int i = 0; i < materials.Count; i++)
             {
                 var row = scratch.AsSpan(i * stride, stride);
                 if (materials[i] is { } material)
-                    material.MaterialDataBytes.CopyTo(row);
-                else
+                {
+                    var data = material.MaterialDataBytes;
+                    if (!data.SequenceEqual(row))
+                    {
+                        data.CopyTo(row);
+                        changed = true;
+                    }
+                }
+                else if (row.IndexOfAnyExcept((byte)0) >= 0)
+                {
                     row.Clear();
+                    changed = true;
+                }
             }
 
-            buffer.UpdateBuffer(scratch);
+            if (changed)
+                buffer.UpdateBuffer(scratch);
         }
     }
 
