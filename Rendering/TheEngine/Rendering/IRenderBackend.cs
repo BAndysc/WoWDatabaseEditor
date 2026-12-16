@@ -25,6 +25,8 @@ internal interface IRenderBackend : IDisposable
 
     /// <summary>Last measured GPU frame time in ms (only populated when THEENGINE_PROFILE=1; 0 otherwise).</summary>
     float LastGpuMs => 0;
+    /// <summary>Per-section GPU ms of the last measured frame (GpuProfileMarker sections; profile-only).</summary>
+    string LastGpuSections => "";
     /// <summary>CPU ms blocked in BeginFrame's WaitForFences (GPU sync). Profile-only.</summary>
     float LastFenceWaitMs => 0;
     /// <summary>CPU ms blocked in BeginFrame's AcquireNextImage (present/vsync). Profile-only.</summary>

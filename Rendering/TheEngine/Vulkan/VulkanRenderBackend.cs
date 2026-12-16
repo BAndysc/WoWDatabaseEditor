@@ -140,6 +140,29 @@ internal sealed unsafe class VulkanRenderBackend : IRenderBackend
         public VmaAllocation DecalIndexMemory;
         public QueryPool TimestampPool;
         public bool TimestampsWritten;
+        // profiling: GpuProfileMarker timestamps (queries 2..), each closing the section since the
+        // previous marker (or the frame start)
+        public readonly string[] GpuMarkerLabels = new string[MaxGpuProfileMarkers];
+        public readonly int[] GpuMarkerTriangles = new int[MaxGpuProfileMarkers]; // running count, -1 = unknown
+        public readonly int[] GpuMarkerDraws = new int[MaxGpuProfileMarkers];     // running count, -1 = unknown
+        public int GpuMarkerCount;
+    }
+
+    private const int MaxGpuProfileMarkers = 96;
+    /// <summary>Per-section GPU ms of the last measured frame, from GpuProfileMarker (THEENGINE_PROFILE=1 only).</summary>
+    public string LastGpuSections { get; private set; } = "";
+
+    internal void WriteGpuProfileMarker(CommandBuffer cmd, string label, int trianglesSoFar, int drawsSoFar)
+    {
+        if (!ProfileGpu)
+            return;
+        var frame = frames[frameIndex];
+        if (frame.GpuMarkerCount >= MaxGpuProfileMarkers)
+            return;
+        ctx.vk.CmdWriteTimestamp(cmd, PipelineStageFlags.BottomOfPipeBit, frame.TimestampPool, (uint)(2 + frame.GpuMarkerCount));
+        frame.GpuMarkerTriangles[frame.GpuMarkerCount] = trianglesSoFar;
+        frame.GpuMarkerDraws[frame.GpuMarkerCount] = drawsSoFar;
+        frame.GpuMarkerLabels[frame.GpuMarkerCount++] = label;
     }
 
     private static readonly bool ProfileGpu = Environment.GetEnvironmentVariable("THEENGINE_PROFILE") == "1";
@@ -753,7 +776,7 @@ internal sealed unsafe class VulkanRenderBackend : IRenderBackend
             {
                 SType = StructureType.QueryPoolCreateInfo,
                 QueryType = QueryType.Timestamp,
-                QueryCount = 2,
+                QueryCount = 2 + MaxGpuProfileMarkers,
             };
             VulkanContext.Check(ctx.vk.CreateQueryPool(ctx.Device, in qpInfo, null, out frame.TimestampPool), "timestamp pool");
         }
@@ -935,10 +958,38 @@ internal sealed unsafe class VulkanRenderBackend : IRenderBackend
             if (ProfileGpu && frame.TimestampsWritten)
             {
                 var swQ = CheapStopWatch.StartNew();
-                ulong* ts = stackalloc ulong[2];
-                if (ctx.vk.GetQueryPoolResults(ctx.Device, frame.TimestampPool, 0, 2, 2 * sizeof(ulong), ts, sizeof(ulong),
+                int queries = 2 + frame.GpuMarkerCount;
+                ulong* ts = stackalloc ulong[2 + MaxGpuProfileMarkers];
+                if (ctx.vk.GetQueryPoolResults(ctx.Device, frame.TimestampPool, 0, (uint)queries, (nuint)(queries * sizeof(ulong)), ts, sizeof(ulong),
                         QueryResultFlags.Result64Bit) == Result.Success)
-                    LastGpuMs = (ts[1] - ts[0]) * ctx.DeviceProperties.Limits.TimestampPeriod / 1_000_000f;
+                {
+                    float period = ctx.DeviceProperties.Limits.TimestampPeriod / 1_000_000f;
+                    LastGpuMs = (ts[1] - ts[0]) * period;
+                    if (frame.GpuMarkerCount > 0)
+                    {
+                        var sb = new System.Text.StringBuilder();
+                        ulong prev = ts[0];
+                        int prevTris = -1, prevDraws = -1;
+                        for (int m = 0; m < frame.GpuMarkerCount; m++)
+                        {
+                            sb.Append(frame.GpuMarkerLabels[m]).Append('=').Append(((ts[2 + m] - prev) * period).ToString("0.00"));
+                            int tris = frame.GpuMarkerTriangles[m];
+                            int draws = frame.GpuMarkerDraws[m];
+                            if (tris >= 0)
+                            {
+                                if (prevTris >= 0 && tris > prevTris)
+                                    sb.Append('(').Append(((tris - prevTris) / 1000.0).ToString("0")).Append("k tris,")
+                                      .Append(draws - prevDraws).Append(" draws)");
+                                prevTris = tris;
+                                prevDraws = draws;
+                            }
+                            sb.Append(' ');
+                            prev = ts[2 + m];
+                        }
+                        sb.Append("rest=").Append(((ts[1] - prev) * period).ToString("0.00"));
+                        LastGpuSections = sb.ToString();
+                    }
+                }
                 LastQueryReadbackMs = (float)swQ.Elapsed.TotalMilliseconds;
             }
         }
@@ -967,7 +1018,8 @@ internal sealed unsafe class VulkanRenderBackend : IRenderBackend
 
         if (ProfileGpu)
         {
-            ctx.vk.CmdResetQueryPool(frame.Cmd, frame.TimestampPool, 0, 2);
+            ctx.vk.CmdResetQueryPool(frame.Cmd, frame.TimestampPool, 0, 2 + MaxGpuProfileMarkers);
+            frame.GpuMarkerCount = 0;
             ctx.vk.CmdWriteTimestamp(frame.Cmd, PipelineStageFlags.TopOfPipeBit, frame.TimestampPool, 0);
             frame.TimestampsWritten = true;
         }

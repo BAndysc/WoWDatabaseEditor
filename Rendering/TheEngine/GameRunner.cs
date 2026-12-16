@@ -102,6 +102,7 @@ public class GameRunner
         engine.renderManager.CommandList.InsertDebugMarker("  Rendering Game custom");
         timer = CheapStopWatch.StartNew();
         game.Render((float)deltaTime * 1000);
+        engine.renderManager.CommandList.GpuProfileMarker("gameCustom");
         var gameElapsed = timer.Elapsed;
         timer = CheapStopWatch.StartNew();
         engine.renderManager.RenderTransparent(0);
@@ -109,19 +110,23 @@ public class GameRunner
         engine.renderManager.CommandList.InsertDebugMarker("  Rendering Game custom translucent");
         timer = CheapStopWatch.StartNew();
         game.RenderTransparent((float)deltaTime * 1000);
+        engine.renderManager.CommandList.GpuProfileMarker("gameTransparent");
         var gameTranspElapsed = timer.Elapsed;
         // when a debug view is selected, render it into the per-view debug textures (depth/shadow/grids
         // are populated by now); the views display those instead of the final image
         engine.renderManager.RenderDebugViews();
+        engine.renderManager.CommandList.GpuProfileMarker("debugViews");
         timer = CheapStopWatch.StartNew();
         engine.renderManager.RenderPostProcess();
         engine.Render3DGUI();
+        engine.renderManager.CommandList.GpuProfileMarker("3dGui");
         var ppElapsed = timer.Elapsed;
         engine.renderManager.CommandList.InsertDebugMarker("  Rendering Game custom GUI");
         timer = CheapStopWatch.StartNew();
         engine.renderManager.PrepareRenderGui((float)deltaTime * 1000);
         game.RenderGUI((float)deltaTime * 1000);
         engine.RenderGUI();
+        engine.renderManager.CommandList.GpuProfileMarker("gui");
         var guiElapsed = timer.Elapsed;
         engine.renderManager.CommandList.InsertDebugMarker("  Finalize rendering");
         timer = CheapStopWatch.StartNew();
@@ -154,6 +159,7 @@ public class GameRunner
             var c = engine.statsManager.Counters;
             var s = engine.statsManager.RenderStats;
             Console.WriteLine($"[prof] frame={c.FrameTime.Average:0.0}ms update={c.UpdateTime.Average:0.0} render={c.TotalRender.Average:0.0} GPU={engine.Backend.LastGpuMs:0.0} | begin={beginElapsed.TotalMilliseconds:0.0}(fence={engine.Backend.LastFenceWaitMs:0.0} presentwait={engine.Backend.LastPresentWaitMs:0.0} acquire={engine.Backend.LastAcquireMs:0.0} qreadback={engine.Backend.LastQueryReadbackMs:0.0} destroy={engine.Backend.LastDestroyMs:0.0} ndestroy={engine.Backend.LastDestroyedCount} qlen={engine.Backend.PendingDestroyQueueLength}) prep={prepElapsed.TotalMilliseconds:0.0} opaque={opaqueElapsed.TotalMilliseconds:0.0} transp={transpElapsed.TotalMilliseconds:0.0} post={ppElapsed.TotalMilliseconds:0.0} gui={guiElapsed.TotalMilliseconds:0.0} finalize={finalizeElapsed.TotalMilliseconds:0.0} end={endElapsed.TotalMilliseconds:0.0} | batches={s.NonInstancedDraws + s.InstancedDraws} set1 {s.Set1CacheHits}/{s.Set1CacheMisses} views[game={engine.GameView.IsVisible} scene={engine.SceneView.IsVisible}]");
+            Console.WriteLine($"[gpu] {engine.Backend.LastGpuSections}");
         }
         // if (frameCounter == 160)
         // {

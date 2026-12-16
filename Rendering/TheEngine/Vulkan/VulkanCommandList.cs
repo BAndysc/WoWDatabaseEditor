@@ -952,6 +952,8 @@ internal sealed unsafe class VulkanCommandList : ICommandList
         }
     }
 
+    public void GpuProfileMarker(string label, int trianglesSoFar = -1, int drawsSoFar = -1) => backend.WriteGpuProfileMarker(Cmd, label, trianglesSoFar, drawsSoFar);
+
     public void CheckError(string context)
     {
         if (ctx.ValidationErrors != lastValidationErrors)

@@ -859,6 +859,7 @@ namespace TheEngine.Managers
 
         internal void RenderOpaque(int dstFrameBuffer)
         {
+            engineCommandList.GpuProfileMarker("frameStart");
             foreach (var stage in stages)
                 stage.PrepareFrame(cameraManager.MainCamera);
 
@@ -872,6 +873,7 @@ namespace TheEngine.Managers
             {
                 ActivateRenderTexture(depthPrepassTexture, depthLoadOp: LoadOp.Clear);
                 objectDrawStage.Render(RenderPoint.DepthPrepass, engineCommandList, cameraManager.MainCamera);
+                engineCommandList.GpuProfileMarker("prepass");
 
                 // Forward+ tiled light/decal culling: cull point lights and decals against the
                 // depth prepass result, between the depth pass and opaque shading - the only
@@ -881,6 +883,7 @@ namespace TheEngine.Managers
                 commandList.Barrier(mainObjectDepthTexture, ResourceUsage.RenderTarget, ResourceUsage.ShaderRead);
                 int depthBindlessIndex = engine.textureManager.GetBindlessIndex(mainObjectDepthTexture);
                 commandList.DispatchTileCullCompute(depthBindlessIndex, DynamicWidth, DynamicHeight, sceneData.TilesX, sceneData.TilesY);
+                engineCommandList.GpuProfileMarker("tileCull");
 
                 // render the main camera's shadow cascades and rebind the main scene buffer (now with
                 // cascades) for the opaque pass below. Reuses the opaque set collected in PrepareFrame.
@@ -894,11 +897,13 @@ namespace TheEngine.Managers
                 // (main camera + cascades) is snapshotted/restored around each stage inside, so a stage
                 // that rebinds it for its own off-screen camera can't affect the others or the opaque pass.
                 RenderBeforeOpaque();
+                engineCommandList.GpuProfileMarker("beforeOpaque");
             }
 
             ActivateRenderTexture(CurrentBackBuffer, cameraManager.MainCamera.BackgroundColor, depthLoadOp: LoadOp.Load);
 
             RenderStages(RenderPoint.Opaque);
+            engineCommandList.GpuProfileMarker("opaque");
         }
 
         internal void RenderTransparent(int dstFrameBuffer)
@@ -913,6 +918,7 @@ namespace TheEngine.Managers
             ActivateDefaultRenderTexture();
 
             RenderStages(RenderPoint.Transparent);
+            engineCommandList.GpuProfileMarker("transparent");
         }
 
         /// <summary>
@@ -1020,6 +1026,7 @@ namespace TheEngine.Managers
                 commandList.Barrier(OtherBackBuffer, ResourceUsage.ShaderRead, ResourceUsage.RenderTarget);
                 ActivateRenderTexture(OtherBackBuffer, Color4.White);
                 post.RenderPostprocess(this, CurrentBackBuffer);
+                engineCommandList.GpuProfileMarker(post.GetType().Name);
                 SwapBackBuffers();
             }
             commandList.InsertDebugMarker("  Finished rendering postprocesses");
@@ -1376,6 +1383,8 @@ namespace TheEngine.Managers
                 }
         }
 
+        private static readonly string[] ShadowMarkerLabels = { "shadow0", "shadow1", "shadow2", "shadow3" };
+
         private void RenderShadowCascades(ICamera camera, in DirectionalLightData light, in CascadeShadowMap settings, in SceneData restoreData)
         {
             csm.ComputeCascades(camera, light.Direction, settings, objectDrawStage.ShadowCasterReach);
@@ -1389,6 +1398,7 @@ namespace TheEngine.Managers
                 // suppress self-shadowing acne (combined with the shader's normal-offset bias).
                 commandList.SetDepthBias(settings.DepthBiasConstant, settings.DepthBiasSlope);
                 objectDrawStage.Render(RenderPoint.Shadow, engineCommandList, camera);
+                engineCommandList.GpuProfileMarker(ShadowMarkerLabels[i]);
             }
 
             commandList.EndRenderingPass();

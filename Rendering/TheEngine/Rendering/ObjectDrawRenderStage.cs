@@ -826,6 +826,9 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
 
             if (!ReferenceEquals(shaderInstanced, lastPass))
             {
+                // profiling: close the previous shader's GPU section (no-op unless THEENGINE_PROFILE)
+                if (lastPass is global::TheEngine.Vulkan.VulkanShaderPass profiledPass)
+                    cl.GpuProfileMarker(profiledPass.ShaderName);
                 // shader changed: (re)bind the pipeline AND set 1 (MaterialData SSBO + instancing)
                 cl.SetMaterial(material, shaderInstanced!);
                 lastPass = shaderInstanced;
@@ -847,6 +850,8 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
 
             i += toBatch;
         }
+        if (lastPass is global::TheEngine.Vulkan.VulkanShaderPass lastProfiledPass)
+            cl.GpuProfileMarker(lastProfiledPass.ShaderName);
         cl.ClearPersistentBuffers();
         drawing.Stop();
         engine.statsManager.Counters.Drawing.Add(drawing.Elapsed.TotalMilliseconds);

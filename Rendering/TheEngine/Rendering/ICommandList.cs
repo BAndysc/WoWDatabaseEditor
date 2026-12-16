@@ -254,6 +254,11 @@ public interface ICommandList : IDisposable
     /// <summary>Inserts a debug label into the command stream (vkCmdInsertDebugUtilsLabel). Debug aid only.</summary>
     void InsertDebugMarker(string label);
 
+    /// <summary>Profiling aid (THEENGINE_PROFILE=1 only, otherwise a no-op): records a GPU timestamp
+    /// that closes the GPU section started by the previous marker; the per-section GPU times of the
+    /// frame are reported in the profiler's [gpu] line under <paramref name="label"/>.</summary>
+    void GpuProfileMarker(string label, int trianglesSoFar = -1, int drawsSoFar = -1);
+
     /// <summary>Debug aid: reports (to the console) validation-layer errors that occurred since the
     /// last check, tagged with <paramref name="context"/> to localize them within the frame. Cheap;
     /// does nothing when the validation layers are inactive.</summary>

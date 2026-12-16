@@ -42,6 +42,10 @@ public sealed class EngineCommandList
 
     internal void ResetStats() => stats = default;
 
+    /// <summary>Profiling aid: a GPU section marker that also records the triangles drawn so far,
+    /// so the [gpu] profiler line reports each section's triangle count next to its GPU time.</summary>
+    internal void GpuProfileMarker(string label) => commandList.GpuProfileMarker(label, stats.TrianglesDrawn, stats.InstancedDraws + stats.NonInstancedDraws);
+
     /// <summary>Binds the pipeline state, shader pass and the material's resources. Any buffers
     /// queued via <see cref="SetBuffer"/> since the last bind are consumed here.</summary>
     public void SetMaterial(Material material, IShaderPass shaderPass)
