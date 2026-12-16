@@ -70,15 +70,24 @@ internal class NaiveThreadPool : System.IDisposable
 
         task = action;
 
-        for (int i = 0; i < semaphores.Length; ++i)
+        // the calling thread runs slice 0 itself instead of idling until the workers finish (it used
+        // to wake all N workers and then block: one wake-up fewer and one more core doing work)
+        for (int i = 1; i < semaphores.Length; ++i)
             semaphores[i].Release();
 
-        for (int i = 0; i < resetEvents.Length; ++i)
-            resetEvents[i].Wait();
+        try
+        {
+            action(0);
+        }
+        finally
+        {
+            for (int i = 1; i < resetEvents.Length; ++i)
+                resetEvents[i].Wait();
 
-        for (int i = 0; i < resetEvents.Length; ++i)
-            resetEvents[i].Reset();
+            for (int i = 1; i < resetEvents.Length; ++i)
+                resetEvents[i].Reset();
 
-        task = null;
+            task = null;
+        }
     }
 }
