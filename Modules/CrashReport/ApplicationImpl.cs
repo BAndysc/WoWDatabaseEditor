@@ -20,6 +20,6 @@ public class ApplicationImpl : IApplication
 
     public void ForceClose()
     {
-        ((IClassicDesktopStyleApplicationLifetime?)Application.Current?.ApplicationLifetime)?.Shutdown();
+        (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.Shutdown();
     }
 }

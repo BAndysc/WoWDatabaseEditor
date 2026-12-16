@@ -43,7 +43,7 @@ public class MainWindowViewModel : ITaskProgress, INotifyPropertyChanged
                 info.ArgumentList.Add("--console");
                 info.ArgumentList.AddRange(GlobalApplication.Arguments);
                 Process.Start(info);
-                ((IClassicDesktopStyleApplicationLifetime?)Application.Current?.ApplicationLifetime)?.Shutdown();
+                (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.Shutdown();
             }
         });
         
@@ -59,7 +59,7 @@ public class MainWindowViewModel : ITaskProgress, INotifyPropertyChanged
                 };
                 info.ArgumentList.AddRange(GlobalApplication.Arguments);
                 Process.Start(info);
-                ((IClassicDesktopStyleApplicationLifetime?)Application.Current?.ApplicationLifetime)?.Shutdown();
+                (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.Shutdown();
             }
         });
 
