@@ -173,8 +173,13 @@ public class ZoneAreaManager
             Total = mapStore.Count * 64 * 64
         };
 
-        foreach (var map in mapStore)
+        for (int mapIndex = 0; mapIndex < mapStore.Count; ++mapIndex)
         {
+            Map* map;
+            unsafe
+            {
+                map = (Map*)System.Runtime.CompilerServices.Unsafe.AsPointer(ref mapStore.ElementAt(mapIndex));
+            }
             string fullName;
 
             unsafe
