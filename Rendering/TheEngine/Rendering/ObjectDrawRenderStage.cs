@@ -597,6 +597,7 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
             shadowObjectIndicesArray = new uint[shadowCasterCount];
             shadowDrawDataArray = new Int4[shadowCasterCount];
             shadowMaterialIndexArray = new int[shadowCasterCount];
+            shadowCasterSpheres = new Vector4[shadowCasterCount];
         }
         for (int idx = 0; idx < shadowCasterCount; ++idx)
         {
@@ -605,6 +606,9 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
             shadowObjectIndicesArray[idx] = (uint)(idx + 1);
             shadowDrawDataArray[idx] = shadowCasters[idx].InstanceData ?? new Int4(-1, -1, -1, -1);
             shadowMaterialIndexArray[idx] = engine.materialManager.GetMaterialByHandle(shadowCasters[idx].MaterialHandle).MaterialArrayIndex;
+            ref readonly var casterBox = ref shadowCasters[idx].WorldBounds.box;
+            var casterCenter = (casterBox.Minimum + casterBox.Maximum) * 0.5f;
+            shadowCasterSpheres[idx] = new Vector4(casterCenter, (casterBox.Maximum - casterCenter).Length());
         }
         shadowBuffersReady = true;
     }
@@ -723,6 +727,59 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
         Array.Copy(sortDataTmp, 0, renderersData, start, count);
     }
 
+    // per-caster visibility for the cascade being drawn (see RenderShadowCascade)
+    private bool[] cascadeVisible = new bool[1];
+    // compact caster bounding spheres (xyz = center, w = radius), built with the caster set: the
+    // per-cascade test reads 16 bytes per caster instead of striding through the MeshRenderers
+    private Vector4[] shadowCasterSpheres = new Vector4[1];
+
+    /// <summary>
+    /// Draws the shadow casters into one cascade, culled against that cascade's light view-projection.
+    /// Without depth clamping the GPU clips everything outside the cascade's ortho volume anyway, so
+    /// this changes no pixel: it only stops every caster being recorded and vertex-processed four times
+    /// (the near cascades cover a small fraction of the caster set). Nothing is copied: each instanced
+    /// batch is split into runs of visible casters that index the shared caster buffers directly.
+    /// </summary>
+    internal void RenderShadowCascade(EngineCommandList cl, int cascade, in Matrix lightViewProjection)
+    {
+        if (!shadowBuffersReady || shadowCasterCount == 0)
+            return;
+
+        if (cascadeVisible.Length < shadowCasterCount)
+            cascadeVisible = new bool[shadowCasterCount];
+        // sphere vs the 6 planes (normals point inward): conservative, a sphere encloses its box
+        var frustum = new BoundingFrustum(lightViewProjection);
+        Span<TheMaths.Plane> planes = stackalloc TheMaths.Plane[6];
+        for (int p = 0; p < 6; ++p)
+            planes[p] = frustum.GetPlane(p);
+        var spheres = shadowCasterSpheres;
+        int visibleCount = 0;
+        for (int i = 0; i < shadowCasterCount; ++i)
+        {
+            var s = spheres[i];
+            var center = new Vector3(s.X, s.Y, s.Z);
+            bool visible = true;
+            for (int p = 0; p < 6; ++p)
+            {
+                if (Vector3.Dot(planes[p].Normal, center) + planes[p].D < -s.W)
+                {
+                    visible = false;
+                    break;
+                }
+            }
+            cascadeVisible[i] = visible;
+            if (visible)
+                visibleCount++;
+        }
+        if (visibleCount == 0)
+            return;
+
+        EnsureShadowBuffersUploaded(cl);
+        RenderRange(cl, ShaderPassType.Depth, shadowCasters, shadowCastersData, 0, shadowCasterCount, false,
+            shadowModelsBuffer, shadowInverseModelsBuffer, shadowObjectIndicesBuffer, shadowDrawDataBuffer, shadowMaterialIndexBuffer,
+            visibleCount == shadowCasterCount ? null : cascadeVisible);
+    }
+
     private RenderSet SelectSet(ICamera camera)
         => sceneSetActive && ReferenceEquals(camera, engine.cameraManger.SceneViewCamera) ? sceneSet : mainSet;
 
@@ -768,7 +825,8 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
     private void RenderRange(EngineCommandList cl, ShaderPassType shaderPassType,
         MeshRenderer[] renderers, (LocalToWorld, Entity)[] renderersData, int start, int end, bool transparent,
         INativeBuffer? modelsBuffer, INativeBuffer? inverseModelsBuffer,
-        INativeBuffer? objectIndicesBuffer, INativeBuffer? drawDataBuffer, INativeBuffer? materialIndexBuffer)
+        INativeBuffer? objectIndicesBuffer, INativeBuffer? drawDataBuffer, INativeBuffer? materialIndexBuffer,
+        bool[]? visible = null)
     {
         if (start >= end)
             return;
@@ -814,6 +872,13 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
                 }
             }
 
+            // culled range (a shadow cascade): skip batches with no visible instance before any lookup or bind
+            if (visible != null && Array.IndexOf(visible, true, i, toBatch + 1) < 0)
+            {
+                i += toBatch;
+                continue;
+            }
+
             // A renderer whose material was never registered keeps MaterialArrayIndex == -1 (e.g. a model
             // with 0 materials such as a particle-emitter doodad). The shader indexes materials[matIndex],
             // so -1 is a negative out-of-bounds SSBO read = GPU page fault on MoltenVK. Skip the whole
@@ -846,7 +911,22 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
             // gl_InstanceID addresses the instancing SSBOs directly. DrawIndexedInstanced binds the
             // mesh's vertex/index buffers only when the mesh actually changes, so a run reduces to
             // "switch mesh -> draw".
-            cl.DrawIndexedInstanced(mesh, meshId, toBatch + 1, firstInstance: i);
+            if (visible == null)
+                cl.DrawIndexedInstanced(mesh, meshId, toBatch + 1, firstInstance: i);
+            else
+            {
+                // one draw per run of visible instances: they index the shared instancing buffers directly
+                int batchEnd = i + toBatch + 1;
+                for (int k = i; k < batchEnd; ++k)
+                {
+                    if (!visible[k])
+                        continue;
+                    int runStart = k;
+                    while (k + 1 < batchEnd && visible[k + 1])
+                        k++;
+                    cl.DrawIndexedInstanced(mesh, meshId, k - runStart + 1, firstInstance: runStart);
+                }
+            }
 
             i += toBatch;
         }

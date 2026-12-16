@@ -1397,7 +1397,7 @@ namespace TheEngine.Managers
                 // configured slope-scaled depth bias pushes the stored depth away from the light to
                 // suppress self-shadowing acne (combined with the shader's normal-offset bias).
                 commandList.SetDepthBias(settings.DepthBiasConstant, settings.DepthBiasSlope);
-                objectDrawStage.Render(RenderPoint.Shadow, engineCommandList, camera);
+                objectDrawStage.RenderShadowCascade(engineCommandList, i, csm.LightView[i] * csm.LightProj[i]);
                 engineCommandList.GpuProfileMarker(ShadowMarkerLabels[i]);
             }
 
