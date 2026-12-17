@@ -98,6 +98,12 @@ internal sealed unsafe class VulkanRenderBackend : IRenderBackend
     internal long TotalBufferBytesTracker;
     internal readonly VulkanMeshPool MeshVertexPool;
     internal readonly VulkanMeshPool MeshIndexPool;
+    // default for the InstanceSlots binding: slot i = i, so draws that bind their own per-instance arrays
+    // (indexed by gl_InstanceIndex) keep working through the instanceSlots[gl_InstanceIndex] indirection
+    internal readonly VulkanResidentArray<uint> IdentityInstanceSlots;
+    internal const int IdentityInstanceSlotCount = 1 << 20;
+    // bumped whenever a VulkanResidentArray moves to a bigger VkBuffer (invalidates cached set-1 descriptors)
+    internal int ResidentBufferEpoch;
     // Async content uploads on the transfer queue (textures), off the render thread. Pumped each
     // frame in BeginFrame; its timeline is waited on in EndFrame so the graphics queue never samples
     // an image before its copy completed.
@@ -231,6 +237,11 @@ internal sealed unsafe class VulkanRenderBackend : IRenderBackend
         // every mesh vertex/index buffer is a range of these (see VulkanMeshPool); they grow on demand
         MeshVertexPool = new VulkanMeshPool(this, ctx, BufferUsageFlags.VertexBufferBit, Unsafe.SizeOf<UniversalVertex>(), 64L << 20, "mesh vertex pool");
         MeshIndexPool = new VulkanMeshPool(this, ctx, BufferUsageFlags.IndexBufferBit, 4, 32L << 20, "mesh index pool");
+        IdentityInstanceSlots = new VulkanResidentArray<uint>(this, IdentityInstanceSlotCount, "identity instance slots");
+        var identity = new uint[IdentityInstanceSlotCount];
+        for (int i = 0; i < identity.Length; ++i)
+            identity[i] = (uint)i;
+        IdentityInstanceSlots.UpdateBuffer(identity);
 
         ctx.vk.GetPhysicalDeviceFeatures(ctx.PhysicalDevice, out var features);
         PipelineCache = new VulkanPipelineCache(ctx, features.FillModeNonSolid);
@@ -1359,6 +1370,7 @@ internal sealed unsafe class VulkanRenderBackend : IRenderBackend
         public VkBuffer Src;                // default = zero-fill the whole Dst instead of copying
         public VkBuffer Dst;
         public ulong SrcOffset, DstOffset, Bytes;
+        public BufferCopy[]? Regions;       // several regions in one copy (SrcOffset/DstOffset/Bytes unused)
         public Action? ReleaseAfterSubmit;  // e.g. destroy the staging buffer once the copy executed
     }
     private List<PendingBufferUpload> pendingBufferUploads = new();
@@ -1410,6 +1422,39 @@ internal sealed unsafe class VulkanRenderBackend : IRenderBackend
         EnqueueBufferCopy(stagingBuffer, 0, dst, dstOffset, (ulong)data.Length, () => Vma.DestroyBuffer(allocator, stagingBuffer, stagingMemory));
     }
 
+    /// <summary>Uploads several scattered ranges in one staging buffer and one copy: <paramref name="packed"/>
+    /// holds them back to back, and each region's SrcOffset points into it.</summary>
+    internal void UploadRegionsToDeviceLocal(VkBuffer dst, ReadOnlySpan<byte> packed, BufferCopy[] regions)
+    {
+        if (packed.Length == 0 || regions.Length == 0)
+            return;
+        var info = new BufferCreateInfo
+        {
+            SType = StructureType.BufferCreateInfo,
+            Size = (ulong)packed.Length,
+            Usage = BufferUsageFlags.TransferSrcBit,
+            SharingMode = SharingMode.Exclusive,
+        };
+        var allocInfo = new VmaAllocationCreateInfo
+        {
+            flags = VmaAllocationCreateFlagBits.VmaAllocationCreateMappedBit,
+            usage = VmaMemoryUsage.CpuOnly,
+            requiredFlags = MemoryPropertyFlags.HostVisibleBit | MemoryPropertyFlags.HostCoherentBit,
+        };
+        VkBuffer staging;
+        VmaAllocation stagingAllocation;
+        VmaAllocationInfo stagingInfo;
+        VulkanContext.Check(Vma.CreateBuffer(ctx.Allocator, &info, &allocInfo, &staging, &stagingAllocation, &stagingInfo), "vmaCreateBuffer (staging)");
+        packed.CopyTo(new Span<byte>(stagingInfo.pMappedData, packed.Length));
+        var allocator = ctx.Allocator;
+        VkBuffer stagingBuffer = staging;
+        VmaAllocation stagingMemory = stagingAllocation;
+        lock (pendingBufferUploads)
+            pendingBufferUploads.Add(new PendingBufferUpload { Src = stagingBuffer, Dst = dst, Regions = regions, ReleaseAfterSubmit = () => Vma.DestroyBuffer(allocator, stagingBuffer, stagingMemory) });
+    }
+
+    internal VulkanContext Context => ctx;
+
     /// <summary>Records the queued buffer uploads into the frame's upload command buffer; false if none.</summary>
     private bool RecordPendingBufferUploads(Frame frame)
     {
@@ -1428,6 +1473,17 @@ internal sealed unsafe class VulkanRenderBackend : IRenderBackend
             Flags = CommandBufferUsageFlags.OneTimeSubmitBit,
         };
         VulkanContext.Check(vk.BeginCommandBuffer(cmd, in beginInfo), "begin upload cb");
+        // scattered region writes update data in place that the previous, possibly still executing,
+        // frame reads (resident per-instance arrays, see VulkanResidentArray): wait for every earlier
+        // command on the queue (a barrier's first scope includes earlier submissions) before any copy
+        // writes. Other uploads only write ranges no in-flight frame uses, so they skip the stall.
+        foreach (var u in recordingBufferUploads)
+        {
+            if (u.Regions == null)
+                continue;
+            vk.CmdPipelineBarrier(cmd, PipelineStageFlags.AllCommandsBit, PipelineStageFlags.TransferBit, 0, 0, null, 0, null, 0, null);
+            break;
+        }
         // copies may read what an earlier one in this list wrote (a grow copies the old backing after
         // writes into it): order them with a transfer->transfer barrier whenever that can happen
         bool pendingWrites = false;
@@ -1445,6 +1501,11 @@ internal sealed unsafe class VulkanRenderBackend : IRenderBackend
             }
             if (u.Src.Handle == 0)
                 vk.CmdFillBuffer(cmd, u.Dst, 0, Vk.WholeSize, 0);
+            else if (u.Regions != null)
+            {
+                fixed (BufferCopy* regions = u.Regions)
+                    vk.CmdCopyBuffer(cmd, u.Src, u.Dst, (uint)u.Regions.Length, regions);
+            }
             else
             {
                 var region = new BufferCopy(u.SrcOffset, u.DstOffset, u.Bytes);
@@ -1933,6 +1994,7 @@ internal sealed unsafe class VulkanRenderBackend : IRenderBackend
         TileCullShader.Dispose();
         MeshVertexPool.Dispose();
         MeshIndexPool.Dispose();
+        IdentityInstanceSlots.Dispose();
         ctx.FlushAllPendingDestroys();
         PipelineCache.Dispose();
         SamplerCache.Dispose();

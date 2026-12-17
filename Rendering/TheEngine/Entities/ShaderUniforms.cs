@@ -21,6 +21,8 @@ namespace TheEngine.Entities
         public static readonly GlobalUniformHandle InstancingObjectIndices = Material.GetUniformLocation("InstancingObjectIndices");
         public static readonly GlobalUniformHandle InstancingDrawData = Material.GetUniformLocation("InstancingDrawData");
         public static readonly GlobalUniformHandle InstancingMaterialIndex = Material.GetUniformLocation("InstancingMaterialIndex");
+        // per-draw instance -> slot in the arrays above (instanceSlots[gl_InstanceIndex]); unbound = identity
+        public static readonly GlobalUniformHandle InstanceSlots = Material.GetUniformLocation("InstanceSlots");
 
         // UIManager glyph batches (note: "glpyhUVs" spelling must match the shader declaration).
         public static readonly GlobalUniformHandle GlyphPositions = Material.GetUniformLocation("glyphPositions");

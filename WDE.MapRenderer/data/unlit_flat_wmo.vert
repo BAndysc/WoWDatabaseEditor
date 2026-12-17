@@ -12,7 +12,7 @@ layout(location = 6) flat out int instanceID;
 void main()
 {
     VERTEX_SETUP_INSTANCING;
-    instanceID = gl_InstanceIndex;
+    instanceID = INSTANCE_SLOT;
 
     WorldPos = model * vec4(position.xyz, 1.0);
     gl_Position = projection * view * WorldPos;

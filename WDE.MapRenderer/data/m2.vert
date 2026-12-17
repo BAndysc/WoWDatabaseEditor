@@ -69,7 +69,7 @@ void main()
     TexCoord = (textureTransformsArray[0] * vec4(uv1, 0.0, 1.0)).xy;
     TexCoord2 = (textureTransformsArray[1] * vec4(uv2, 0.0, 1.0)).xy;
 #ifndef DEPTH_PASS
-    instanceID = gl_InstanceIndex;
+    instanceID = INSTANCE_SLOT;
     WorldPos = worldPos;
     Color = vec4(boneIndices[0] / 255.0, boneIndices[1] / 255.0, boneIndices[2] / 255.0, boneIndices[3] / 255.0);
     Normal = mat3(transpose(inverseModel)) * normalize(normal.xyz);

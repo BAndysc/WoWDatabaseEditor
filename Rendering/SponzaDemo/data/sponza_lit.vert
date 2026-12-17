@@ -17,7 +17,7 @@ void main()
     gl_Position = projection * view * worldPos;
     TexCoord = uv1;
 #ifndef DEPTH_PASS
-    instanceID = gl_InstanceIndex;
+    instanceID = INSTANCE_SLOT;
     // uniform scale, so the model matrix rotates normals correctly
     WorldNormal = normalize(mat3(model) * normal);
     WorldPos = worldPos.xyz;

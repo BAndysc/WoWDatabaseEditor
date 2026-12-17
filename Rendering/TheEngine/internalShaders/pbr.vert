@@ -14,7 +14,7 @@ void main()
     vec4 worldPos = model * vec4(position.xyz, 1.0);
     gl_Position = projection * view * worldPos;
 #ifndef DEPTH_PASS
-    instanceID = gl_InstanceIndex;
+    instanceID = INSTANCE_SLOT;
     WorldPos = worldPos;
     Normal = mat3(transpose(inverseModel)) * normalize(normal.xyz);
 #endif

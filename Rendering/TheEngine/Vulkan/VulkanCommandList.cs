@@ -523,12 +523,17 @@ internal sealed unsafe class VulkanCommandList : ICommandList
     // null and the cache can hit across different materials of the same type.
     private Material? cachedMaterial;
     private uint cachedMaterialGen;
+    // backend.ResidentBufferEpoch when the cached set was written: a resident array that grew since
+    // then is the same object with a new VkBuffer, so the cached descriptors would point at the old one
+    private int cachedResidentEpoch;
     private DescriptorSet cachedSet1;
     private readonly List<(GlobalUniformHandle uniform, INativeBuffer buffer)> cachedSet1Buffers = new();
 
     private bool Set1CacheMatches(VulkanShaderPass pass, Material material)
     {
         if (!ReferenceEquals(cachedSet1Pass, pass))
+            return false;
+        if (cachedResidentEpoch != backend.ResidentBufferEpoch)
             return false;
         if (pass.HasMaterialData && (!ReferenceEquals(cachedMaterial, material) || cachedMaterialGen != material.ResourceGeneration))
             return false;
@@ -545,6 +550,7 @@ internal sealed unsafe class VulkanCommandList : ICommandList
         cachedSet1Pass = pass;
         cachedMaterial = pass.HasMaterialData ? material : null;
         cachedMaterialGen = material.ResourceGeneration;
+        cachedResidentEpoch = backend.ResidentBufferEpoch;
         cachedSet1Buffers.Clear();
         cachedSet1Buffers.AddRange(scratchBuffers);
         cachedSet1 = set;
@@ -607,7 +613,8 @@ internal sealed unsafe class VulkanCommandList : ICommandList
                 resolved = buffer as IVulkanBuffer;
                 break;
             }
-            resolved ??= backend.DefaultStorageBuffer;
+            // an unbound InstanceSlots means "instance i reads slot i" (draws with their own per-instance arrays)
+            resolved ??= binding.Uniform == ShaderUniforms.InstanceSlots ? backend.IdentityInstanceSlots : backend.DefaultStorageBuffer;
             resolved.MarkUsed();
             storageBufferInfos[storageCount] = new DescriptorBufferInfo(resolved.Buffer, 0, (ulong)resolved.SizeInBytes);
             writes[writeCount++] = new WriteDescriptorSet

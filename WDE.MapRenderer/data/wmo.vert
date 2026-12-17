@@ -19,7 +19,7 @@ void main()
     gl_Position = projection * view * worldPos;
     TexCoord = uv1;
 #ifndef DEPTH_PASS
-    instanceID = gl_InstanceIndex;
+    instanceID = INSTANCE_SLOT;
     WorldPos = worldPos;
     Color = color;
     TexCoord2 = uv2;

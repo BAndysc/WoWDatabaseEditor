@@ -28,34 +28,23 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
     // mainSet (game camera) and sceneSet (scene-view camera, only when it culls independently).
     private sealed class RenderSet
     {
-        // Note: per-instance shader data (Int4) is read from MeshRenderer.InstanceData directly during rendering.
-        public (LocalToWorld, Entity)[] renderersData = new (LocalToWorld, Entity)[10000];
-        // renderersData stays in collection order; order[i] is the renderersData index of the i-th
-        // sorted renderer (the sort moves only the MeshRenderers, not the 136-byte transform tuples)
-        public int[] order = new int[10000];
+        // the collected renderers (copies, carrying their ResidentSlot), sorted for batching
         public MeshRenderer[] renderers = new MeshRenderer[10000];
         public int opaque;
         public int transparent;
         public int totalToDraw;
 
-        // On backends where gl_InstanceIndex = firstInstance + gl_InstanceID (SupportsBaseInstance),
-        // these arrays cover the whole [0, totalToDraw) range (opaque + transparent) and are
-        // uploaded once per frame; each instanced batch then just offsets into them via
-        // firstInstance, so set=1 (material + instancing buffers) stays identical across
-        // consecutive same-material batches and the descriptor write is cached.
-        public Matrix[] globalModelsArray = new Matrix[1];
-        public Matrix[] globalInverseModelsArray = new Matrix[1];
-        public uint[] globalObjectIndicesArray = new uint[1];
-        public Int4[] globalDrawDataArray = new Int4[1];
-        public int[] globalMaterialIndexArray = new int[1];
-        public bool globalBuffersReady;
-        public bool globalBuffersUploaded;
-        public INativeBuffer? globalModelsBuffer;
-        public INativeBuffer? globalInverseModelsBuffer;
-        public INativeBuffer? globalObjectIndicesBuffer;
-        public INativeBuffer? globalDrawDataBuffer;
-        public INativeBuffer? globalMaterialIndexBuffer;
+        // slots[i] = the resident slot of renderers[i]: the only per-frame instancing upload. Each
+        // instanced batch offsets into it via firstInstance (gl_InstanceIndex = firstInstance + i) and
+        // the shaders read the resident arrays at instanceSlots[gl_InstanceIndex], so set 1 stays
+        // identical across consecutive same-material batches and the descriptor write is cached.
+        public uint[] slots = new uint[1];
+        public bool slotsReady;
+        public bool slotsUploaded;
+        public INativeBuffer? slotsBuffer;
     }
+
+    private readonly ResidentInstances resident;
 
     private readonly Engine engine;
     private readonly RenderManager renderManager;
@@ -84,22 +73,12 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
     // camera) and test only explicit hiding. Built in PrepareFrame alongside the camera set, with
     // its own sort + instancing buffers, and drawn on RenderPoint.Shadow.
     private MeshRenderer[] shadowCasters = new MeshRenderer[1];
-    private (LocalToWorld, Entity)[] shadowCastersData = new (LocalToWorld, Entity)[1];
-    private int[] shadowOrder = new int[1];
     private int shadowCasterCount;
-    private Matrix[] shadowModelsArray = new Matrix[1];
-    private Matrix[] shadowInverseModelsArray = new Matrix[1];
-    private uint[] shadowObjectIndicesArray = new uint[1];
-    private Int4[] shadowDrawDataArray = new Int4[1];
-    private int[] shadowMaterialIndexArray = new int[1];
+    private uint[] shadowSlots = new uint[1];
     private float shadowCasterReach;
     private bool shadowBuffersReady;
     private bool shadowBuffersUploaded;
-    private INativeBuffer? shadowModelsBuffer;
-    private INativeBuffer? shadowInverseModelsBuffer;
-    private INativeBuffer? shadowObjectIndicesBuffer;
-    private INativeBuffer? shadowDrawDataBuffer;
-    private INativeBuffer? shadowMaterialIndexBuffer;
+    private INativeBuffer? shadowSlotsBuffer;
 
     public string Name => "Objects";
 
@@ -109,6 +88,7 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
     {
         this.engine = engine;
         this.renderManager = renderManager;
+        resident = new ResidentInstances(engine, (global::TheEngine.Vulkan.VulkanRenderBackend)engine.Backend);
 
         entitiesSharingRenderingArchetype = engine.entityManager.NewArchetype()
             .WithComponentData<ShareRenderEnabledBit>()
@@ -149,27 +129,25 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
     /// no collected caster is ever clipped (see CascadedShadowMapManager.ComputeCascades).</summary>
     internal float ShadowCasterReach => shadowCasterReach;
 
-    /// <summary>The number of renderers collected for the game camera this frame; indices below this are valid picking results.</summary>
-    internal int TotalToDraw => mainSet.totalToDraw;
+    // The picking attachment holds the drawn instance's resident slot + 1 (ResidentInstances), so both
+    // views resolve a pick through the slot owners, whichever set produced the image.
 
-    /// <summary>Maps a game-view draw index (as written by the shaders into the picking attachment) back to its entity.</summary>
-    internal Entity EntityAtIndex(uint index) => mainSet.renderersData[mainSet.order[index]].Item2;
+    /// <summary>Picking results below this (slot + 1 &lt;= it) can be resolved.</summary>
+    internal int TotalToDraw => resident.SlotCount;
 
-    // The scene view draws sceneSet when it culls independently, otherwise mainSet - picking from the
-    // scene view must resolve through whichever set actually produced its image.
-    private RenderSet SceneViewSet => sceneSetActive ? sceneSet : mainSet;
+    /// <summary>Maps a picked index (the instance's resident slot) back to its entity.</summary>
+    internal Entity EntityAtIndex(uint index) => resident.OwnerOf((int)index);
 
-    /// <summary>The number of renderers the scene view drew this frame; indices below this are valid scene-view picking results.</summary>
-    internal int SceneViewTotalToDraw => SceneViewSet.totalToDraw;
+    internal int SceneViewTotalToDraw => resident.SlotCount;
 
-    /// <summary>Maps a scene-view draw index back to its entity.</summary>
-    internal Entity SceneViewEntityAtIndex(uint index) => SceneViewSet.renderersData[SceneViewSet.order[index]].Item2;
+    internal Entity SceneViewEntityAtIndex(uint index) => resident.OwnerOf((int)index);
 
     public void PrepareFrame(ICamera camera)
     {
         // game camera owns IsCulled / WorldMeshBounds this frame; a later PrepareSceneFrame may
         // overwrite IsCulled for the scene camera, which is fine since mainSet is already collected.
         sceneSetActive = false;
+        resident.BeginFrame();
 
         var cameraPosition = camera.Transform.Position;
 
@@ -190,6 +168,7 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
 
         CollectInto(camera, mainSet);
         CollectShadowCasters(renderManager.LayersArray, cameraPosition);
+        resident.Flush();
     }
 
     /// <summary>
@@ -201,6 +180,7 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
     public void PrepareSceneFrame(ICamera camera)
     {
         CollectInto(camera, sceneSet);
+        resident.Flush();
         sceneSetActive = true;
     }
 
@@ -366,18 +346,16 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
             set.transparent += count[i].transparent;
         }
         set.totalToDraw = set.opaque + set.transparent;
-        if (set.renderersData.Length < set.totalToDraw)
-        {
-            set.renderersData = new (LocalToWorld, Entity)[set.totalToDraw];
-            set.order = new int[set.totalToDraw];
+        if (set.renderers.Length < set.totalToDraw)
             set.renderers = new MeshRenderer[set.totalToDraw];
-        }
         opaqueIndex = 0;
         transparentIndex = set.opaque;
         toRenderArchetype.ForEachArrayState<ObjectDrawRenderStage, MeshRenderer, LocalToWorld, RenderEnabledBit>(this, static (that, itr, thread, start, end, meshRenderers, l2w, render) =>
         {
             var layers = that.renderManager.LayersArray;
             var set = that._cachedRenderSet;
+            var resident = that.resident;
+            var materials = that.engine.materialManager;
             var localOpaqueIndex = that.opaqueIndex;
             var localTransparentIndex = that.transparentIndex;
             for (int i = start; i < end; ++i)
@@ -395,16 +373,12 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
                     ref var renderer = ref renderers_[j];
                     if (renderer.SkipDraw)
                         continue;
+                    // assigns the slot into the component before it is copied into the set
+                    resident.Ensure(ref renderer, itr[i], j, in l2w[i], materials.GetMaterialByHandle(renderer.MaterialHandle).MaterialArrayIndex);
                     if (renderer.Opaque)
-                    {
-                        set.renderers[localOpaqueIndex] = renderer;
-                        set.renderersData[localOpaqueIndex++] = (l2w[i], itr[i]);
-                    }
+                        set.renderers[localOpaqueIndex++] = renderer;
                     else
-                    {
-                        set.renderers[localTransparentIndex] = renderer;
-                        set.renderersData[localTransparentIndex++] = (l2w[i], itr[i]);
-                    }
+                        set.renderers[localTransparentIndex++] = renderer;
                 }
             }
 
@@ -413,33 +387,20 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
         });
 
         sorting.Restart();
-        SortByKey(set.renderers, set.order, 0, set.opaque);
-        SortByKey(set.renderers, set.order, set.opaque, set.transparent);
+        SortByKey(set.renderers, 0, set.opaque);
+        SortByKey(set.renderers, set.opaque, set.transparent);
         sorting.Stop();
         engine.statsManager.Counters.Sorting.Add(sorting.Elapsed.TotalMilliseconds);
 
-        set.globalBuffersReady = false;
-        set.globalBuffersUploaded = false;
+        set.slotsReady = false;
+        set.slotsUploaded = false;
         if (set.totalToDraw > 0)
         {
-            if (set.globalModelsArray.Length < set.totalToDraw)
-            {
-                set.globalModelsArray = new Matrix[set.totalToDraw];
-                set.globalInverseModelsArray = new Matrix[set.totalToDraw];
-                set.globalObjectIndicesArray = new uint[set.totalToDraw];
-                set.globalDrawDataArray = new Int4[set.totalToDraw];
-                set.globalMaterialIndexArray = new int[set.totalToDraw];
-            }
+            if (set.slots.Length < set.totalToDraw)
+                set.slots = new uint[set.totalToDraw];
             for (int idx = 0; idx < set.totalToDraw; ++idx)
-            {
-                ref readonly var localToWorld = ref set.renderersData[set.order[idx]].Item1;
-                set.globalModelsArray[idx] = localToWorld.Matrix;
-                set.globalInverseModelsArray[idx] = localToWorld.Inverse;
-                set.globalObjectIndicesArray[idx] = (uint)(idx + 1);
-                set.globalDrawDataArray[idx] = set.renderers[idx].InstanceData ?? new Int4(-1, -1, -1, -1);
-                set.globalMaterialIndexArray[idx] = engine.materialManager.GetMaterialByHandle(set.renderers[idx].MaterialHandle).MaterialArrayIndex;
-            }
-            set.globalBuffersReady = true;
+                set.slots[idx] = (uint)(set.renderers[idx].ResidentSlot - 1);
+            set.slotsReady = true;
         }
     }
 
@@ -507,7 +468,8 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
         public float shadowDist;
         public RenderLayerData[] layers;
         public MeshRenderer[] shadowCasters;
-        public (LocalToWorld, Entity)[] shadowCastersData;
+        public ResidentInstances resident;
+        public MaterialManager materials;
         public int shadowCasterCount;
         public int casterIndex;
         public float casterReach; // max distance from the camera to any accepted caster's farthest bounds point
@@ -535,8 +497,8 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
                     if (casterIndex >= shadowCasterCount)
                         continue; // a renderer toggled on between the count and fill passes - drop it
                     casterReach = MathF.Max(casterReach, dist + radius);
-                    shadowCasters[casterIndex] = renderer;
-                    shadowCastersData[casterIndex++] = (localToWorld[i], itr[i]);
+                    resident.Ensure(ref renderer, itr[i], j, in localToWorld[i], materials.GetMaterialByHandle(renderer.MaterialHandle).MaterialArrayIndex);
+                    shadowCasters[casterIndex++] = renderer;
                 }
             }
         }
@@ -571,11 +533,7 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
             return;
 
         if (shadowCasters.Length < shadowCasterCount)
-        {
             shadowCasters = new MeshRenderer[shadowCasterCount];
-            shadowCastersData = new (LocalToWorld, Entity)[shadowCasterCount];
-            shadowOrder = new int[shadowCasterCount];
-        }
 
         // fill sequentially to keep a stable order for batching
         var job = new FillShadowsJob()
@@ -584,7 +542,8 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
             shadowDist = shadowDist,
             layers = layers,
             shadowCasters = shadowCasters,
-            shadowCastersData = shadowCastersData,
+            resident = resident,
+            materials = engine.materialManager,
             shadowCasterCount = shadowCasterCount,
             casterIndex = 0
         };
@@ -595,25 +554,16 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
         if (shadowCasterCount == 0)
             return;
 
-        SortByKey(shadowCasters, shadowOrder, 0, shadowCasterCount);
+        SortByKey(shadowCasters, 0, shadowCasterCount);
 
-        if (shadowModelsArray.Length < shadowCasterCount)
+        if (shadowSlots.Length < shadowCasterCount)
         {
-            shadowModelsArray = new Matrix[shadowCasterCount];
-            shadowInverseModelsArray = new Matrix[shadowCasterCount];
-            shadowObjectIndicesArray = new uint[shadowCasterCount];
-            shadowDrawDataArray = new Int4[shadowCasterCount];
-            shadowMaterialIndexArray = new int[shadowCasterCount];
+            shadowSlots = new uint[shadowCasterCount];
             shadowCasterSpheres = new Vector4[shadowCasterCount];
         }
         for (int idx = 0; idx < shadowCasterCount; ++idx)
         {
-            ref readonly var casterLocalToWorld = ref shadowCastersData[shadowOrder[idx]].Item1;
-            shadowModelsArray[idx] = casterLocalToWorld.Matrix;
-            shadowInverseModelsArray[idx] = casterLocalToWorld.Inverse;
-            shadowObjectIndicesArray[idx] = (uint)(idx + 1);
-            shadowDrawDataArray[idx] = shadowCasters[idx].InstanceData ?? new Int4(-1, -1, -1, -1);
-            shadowMaterialIndexArray[idx] = engine.materialManager.GetMaterialByHandle(shadowCasters[idx].MaterialHandle).MaterialArrayIndex;
+            shadowSlots[idx] = (uint)(shadowCasters[idx].ResidentSlot - 1);
             ref readonly var casterBox = ref shadowCasters[idx].WorldBounds.box;
             var casterCenter = (casterBox.Minimum + casterBox.Maximum) * 0.5f;
             shadowCasterSpheres[idx] = new Vector4(casterCenter, (casterBox.Maximum - casterCenter).Length());
@@ -624,14 +574,10 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
     /// <summary>Uploads the global per-frame instancing buffers (built in <see cref="CollectInto"/>) once, on the first <see cref="Render"/> call that uses the set this frame.</summary>
     private void EnsureGlobalBuffersUploaded(EngineCommandList cl, RenderSet set)
     {
-        if (set.globalBuffersUploaded || !set.globalBuffersReady)
+        if (set.slotsUploaded || !set.slotsReady)
             return;
-        set.globalModelsBuffer = cl.UploadTransientBuffer((ReadOnlySpan<Matrix>)set.globalModelsArray.AsSpan(0, set.totalToDraw));
-        set.globalInverseModelsBuffer = cl.UploadTransientBuffer((ReadOnlySpan<Matrix>)set.globalInverseModelsArray.AsSpan(0, set.totalToDraw));
-        set.globalObjectIndicesBuffer = cl.UploadTransientBuffer((ReadOnlySpan<uint>)set.globalObjectIndicesArray.AsSpan(0, set.totalToDraw));
-        set.globalDrawDataBuffer = cl.UploadTransientBuffer((ReadOnlySpan<Int4>)set.globalDrawDataArray.AsSpan(0, set.totalToDraw));
-        set.globalMaterialIndexBuffer = cl.UploadTransientBuffer((ReadOnlySpan<int>)set.globalMaterialIndexArray.AsSpan(0, set.totalToDraw));
-        set.globalBuffersUploaded = true;
+        set.slotsBuffer = cl.UploadTransientBuffer((ReadOnlySpan<uint>)set.slots.AsSpan(0, set.totalToDraw));
+        set.slotsUploaded = true;
     }
 
     /// <summary>Uploads the shadow-caster instancing buffers once per frame, on the first shadow draw.</summary>
@@ -639,11 +585,7 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
     {
         if (shadowBuffersUploaded || !shadowBuffersReady)
             return;
-        shadowModelsBuffer = cl.UploadTransientBuffer((ReadOnlySpan<Matrix>)shadowModelsArray.AsSpan(0, shadowCasterCount));
-        shadowInverseModelsBuffer = cl.UploadTransientBuffer((ReadOnlySpan<Matrix>)shadowInverseModelsArray.AsSpan(0, shadowCasterCount));
-        shadowObjectIndicesBuffer = cl.UploadTransientBuffer((ReadOnlySpan<uint>)shadowObjectIndicesArray.AsSpan(0, shadowCasterCount));
-        shadowDrawDataBuffer = cl.UploadTransientBuffer((ReadOnlySpan<Int4>)shadowDrawDataArray.AsSpan(0, shadowCasterCount));
-        shadowMaterialIndexBuffer = cl.UploadTransientBuffer((ReadOnlySpan<int>)shadowMaterialIndexArray.AsSpan(0, shadowCasterCount));
+        shadowSlotsBuffer = cl.UploadTransientBuffer((ReadOnlySpan<uint>)shadowSlots.AsSpan(0, shadowCasterCount));
         shadowBuffersUploaded = true;
     }
 
@@ -660,17 +602,12 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
     /// [start, start+count) by the precomputed <see cref="MeshRenderer.SortKey"/> using an LSD radix
     /// sort. The key already encodes opaque>shader>pipeline>material>mesh>submesh, so a plain ascending
     /// sort of the 64-bit key yields the batchable draw order. Only 8-byte keys + 4-byte indices are
-    /// shuffled per pass; the MeshRenderers move once (final gather), and <paramref name="order"/>[start + i]
-    /// receives the original index of the renderer now at start + i (the transforms are not moved).
+    /// shuffled per pass; the MeshRenderers move once (final gather).
     /// </summary>
-    private void SortByKey(MeshRenderer[] renderers, int[] order, int start, int count)
+    private void SortByKey(MeshRenderer[] renderers, int start, int count)
     {
         if (count <= 1)
-        {
-            if (count == 1)
-                order[start] = start;
             return;
-        }
 
         if (sortKeysA.Length < count)
         {
@@ -729,11 +666,7 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
 
         // idxSrc now holds the sorted permutation (over [0, count)); gather payloads once, then copy back.
         for (int i = 0; i < count; ++i)
-        {
-            int src = start + idxSrc[i];
-            sortRenderersTmp[i] = renderers[src];
-            order[start + i] = src;
-        }
+            sortRenderersTmp[i] = renderers[start + idxSrc[i]];
         Array.Copy(sortRenderersTmp, 0, renderers, start, count);
     }
 
@@ -785,8 +718,7 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
             return;
 
         EnsureShadowBuffersUploaded(cl);
-        RenderRange(cl, ShaderPassType.Depth, shadowCasters, shadowCastersData, 0, shadowCasterCount, false,
-            shadowModelsBuffer, shadowInverseModelsBuffer, shadowObjectIndicesBuffer, shadowDrawDataBuffer, shadowMaterialIndexBuffer,
+        RenderRange(cl, ShaderPassType.Depth, shadowCasters, 0, shadowCasterCount, false, shadowSlotsBuffer,
             visibleCount == shadowCasterCount ? null : cascadeVisible);
     }
 
@@ -801,8 +733,7 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
         if (point == RenderPoint.Shadow)
         {
             EnsureShadowBuffersUploaded(commandList);
-            RenderRange(commandList, ShaderPassType.Depth, shadowCasters, shadowCastersData, 0, shadowCasterCount, false,
-                shadowModelsBuffer, shadowInverseModelsBuffer, shadowObjectIndicesBuffer, shadowDrawDataBuffer, shadowMaterialIndexBuffer);
+            RenderRange(commandList, ShaderPassType.Depth, shadowCasters, 0, shadowCasterCount, false, shadowSlotsBuffer);
             return;
         }
 
@@ -816,26 +747,21 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
             // shaders that discard, which Metal would otherwise force to late-Z). gl_Position is
             // declared invariant so the prepass and forward depths match exactly.
             commandList.Native.SetDepthStateOverride(Veldrid.ComparisonKind.Equal, false);
-            RenderRange(commandList, ShaderPassType.Forward, set.renderers, set.renderersData, 0, set.opaque, false,
-                set.globalModelsBuffer, set.globalInverseModelsBuffer, set.globalObjectIndicesBuffer, set.globalDrawDataBuffer, set.globalMaterialIndexBuffer);
+            RenderRange(commandList, ShaderPassType.Forward, set.renderers, 0, set.opaque, false, set.slotsBuffer);
             commandList.Native.SetDepthStateOverride(null, null);
         }
         else if (point == RenderPoint.Transparent)
-            RenderRange(commandList, ShaderPassType.Forward, set.renderers, set.renderersData, set.opaque, set.totalToDraw, true,
-                set.globalModelsBuffer, set.globalInverseModelsBuffer, set.globalObjectIndicesBuffer, set.globalDrawDataBuffer, set.globalMaterialIndexBuffer);
+            RenderRange(commandList, ShaderPassType.Forward, set.renderers, set.opaque, set.totalToDraw, true, set.slotsBuffer);
         else if (point == RenderPoint.DepthPrepass)
-            RenderRange(commandList, ShaderPassType.Depth, set.renderers, set.renderersData, 0, set.opaque, false,
-                set.globalModelsBuffer, set.globalInverseModelsBuffer, set.globalObjectIndicesBuffer, set.globalDrawDataBuffer, set.globalMaterialIndexBuffer);
+            RenderRange(commandList, ShaderPassType.Depth, set.renderers, 0, set.opaque, false, set.slotsBuffer);
     }
 
-    // Every batch in a range shares the same per-frame instancing SSBOs (built in CollectInto and
-    // uploaded once via EnsureGlobalBuffersUploaded); each batch just offsets into them via
-    // firstInstance. The range is only entered with renderers present, which guarantees the buffers
-    // were built and uploaded - an empty range returns immediately.
+    // Every batch in a range reads the GPU-resident instance arrays (ResidentInstances) through the
+    // range's slot list (uploaded once via EnsureGlobalBuffersUploaded); each batch just offsets
+    // into the list via firstInstance. The range is only entered with renderers present, which
+    // guarantees the list was built and uploaded - an empty range returns immediately.
     private void RenderRange(EngineCommandList cl, ShaderPassType shaderPassType,
-        MeshRenderer[] renderers, (LocalToWorld, Entity)[] renderersData, int start, int end, bool transparent,
-        INativeBuffer? modelsBuffer, INativeBuffer? inverseModelsBuffer,
-        INativeBuffer? objectIndicesBuffer, INativeBuffer? drawDataBuffer, INativeBuffer? materialIndexBuffer,
+        MeshRenderer[] renderers, int start, int end, bool transparent, INativeBuffer? slotsBuffer,
         bool[]? visible = null)
     {
         if (start >= end)
@@ -843,15 +769,16 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
 
         cl.InsertDebugMarker(transparent ? "  Rendering translucent" : "  Rendering opaque");
         drawing.Restart();
-        // The per-frame instancing SSBOs are identical for every batch in this range, so bind them
-        // once as persistent buffers instead of re-queuing all five per batch (each SetMaterial then
-        // resolves them without the five SetBuffer calls). Cleared at the end of the range so they
-        // never leak into the next range or other stages (ImGui, post).
-        cl.SetPersistentBuffer(ShaderUniforms.InstancingModels, modelsBuffer!);
-        cl.SetPersistentBuffer(ShaderUniforms.InstancingInverseModels, inverseModelsBuffer!);
-        cl.SetPersistentBuffer(ShaderUniforms.InstancingObjectIndices, objectIndicesBuffer!);
-        cl.SetPersistentBuffer(ShaderUniforms.InstancingDrawData, drawDataBuffer!);
-        cl.SetPersistentBuffer(ShaderUniforms.InstancingMaterialIndex, materialIndexBuffer!);
+        // The instancing SSBOs are identical for every batch in this range, so bind them once as
+        // persistent buffers instead of re-queuing them per batch (each SetMaterial then resolves them
+        // without SetBuffer calls). Cleared at the end of the range so they never leak into the next
+        // range or other stages (ImGui, post).
+        cl.SetPersistentBuffer(ShaderUniforms.InstancingModels, resident.Models);
+        cl.SetPersistentBuffer(ShaderUniforms.InstancingInverseModels, resident.InverseModels);
+        cl.SetPersistentBuffer(ShaderUniforms.InstancingObjectIndices, resident.ObjectIndices);
+        cl.SetPersistentBuffer(ShaderUniforms.InstancingDrawData, resident.DrawData);
+        cl.SetPersistentBuffer(ShaderUniforms.InstancingMaterialIndex, resident.MaterialIndices);
+        cl.SetPersistentBuffer(ShaderUniforms.InstanceSlots, slotsBuffer!);
 
         // Nothing is per-draw in the bindless / global-buffer path: every object reads its transform,
         // per-object ints and material row through the set-1 instancing SSBOs (bound once above) and
@@ -949,11 +876,12 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
 
     public void EndFrame()
     {
-        // renderersData is intentionally kept after the frame: object picking reads back a draw
-        // index from the picking attachment and resolves it through EntityAtIndex later.
+        // slot owners outlive the frame: object picking reads back a resident slot from the
+        // picking attachment and resolves it through EntityAtIndex later.
     }
 
     public void Dispose()
     {
+        resident.Dispose();
     }
 }

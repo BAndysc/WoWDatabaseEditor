@@ -178,12 +178,17 @@ layout (location = 5) in vec4 color2;
 layout(std430, set = 1, binding = 12) readonly buffer InstancingModels { mat4 models[]; };
 layout(std430, set = 1, binding = 13) readonly buffer InstancingInverseModels { mat4 inverseModels[]; };
 layout(std430, set = 1, binding = 14) readonly buffer InstancingDrawData { ivec4 drawDataArray[]; };
+// Draw instance -> slot in the per-instance arrays. The object stage keeps every renderer's data in
+// persistent slots and uploads only this list per frame; draws that bind their own per-instance
+// arrays leave it unbound, which the engine resolves to an identity list (slot = gl_InstanceIndex).
+layout(std430, set = 1, binding = 17) readonly buffer InstanceSlots { uint instanceSlots[]; };
+#define INSTANCE_SLOT int(instanceSlots[gl_InstanceIndex])
 
 // gl_InstanceIndex is vertex-stage only, so it's passed to the fragment stage via this
 // flat varying for MATERIAL_INDEX (see PIXEL_SHADER section below).
 layout(location = 12) flat out int vMatIdx;
 
-#define VERTEX_SETUP_INSTANCING mat4 model = models[gl_InstanceIndex]; mat4 inverseModel = inverseModels[gl_InstanceIndex]; ivec4 drawDataVector = drawDataArray[gl_InstanceIndex]; int drawDataX = drawDataVector.x; int drawDataY = drawDataVector.y; int drawDataZ = drawDataVector.z; int drawDataW = drawDataVector.w; vMatIdx = gl_InstanceIndex;
+#define VERTEX_SETUP_INSTANCING int instanceSlot = INSTANCE_SLOT; mat4 model = models[instanceSlot]; mat4 inverseModel = inverseModels[instanceSlot]; ivec4 drawDataVector = drawDataArray[instanceSlot]; int drawDataX = drawDataVector.x; int drawDataY = drawDataVector.y; int drawDataZ = drawDataVector.z; int drawDataW = drawDataVector.w; vMatIdx = instanceSlot;
 
 #endif
 

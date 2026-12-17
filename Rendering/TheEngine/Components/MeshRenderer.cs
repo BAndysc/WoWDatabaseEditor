@@ -29,6 +29,10 @@ namespace TheEngine.Components
         public bool SkipDraw;
         // Persistent per-renderer visibility (e.g. geosets hidden by default), folded into SkipDraw by the culling pass
         public bool Hidden;
+        // 1 + this renderer's slot in the object stage's GPU-resident instance arrays (0 = none yet). Only
+        // a hint: the slot is trusted only while its recorded owner is still this entity + renderer index
+        // (see ResidentInstances), so a copied or moved struct simply gets a new slot.
+        internal int ResidentSlot;
 
         // SubMeshId and Opaque feed the sort key, so they are properties that recompute it on assignment.
         // Object-initializer assignment still works; whichever key field is set last produces the final key.

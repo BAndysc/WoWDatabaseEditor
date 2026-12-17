@@ -13,13 +13,13 @@ layout(std430, set = 3, binding = 4) readonly buffer chunkToSplat { ivec4 chunkT
 
 // Read the per-tile offsets from the material data array. MATERIAL_INDEX is fragment-only in the
 // cginc, so resolve it here directly: each terrain tile is its own single-instance batch, so
-// gl_InstanceIndex indexes the right instancing slot. Block names must match so reflection dedups
+// INSTANCE_SLOT is its instancing slot. Block names must match so reflection dedups
 // against the fragment-stage declarations (same set-1 bindings).
 // layout must match lit.frag's MaterialData (this stage only reads heightsOffset/splatOffset).
 struct MaterialData { int showGrid; int heightsOffset; int splatOffset; int splatTexIndex; int holesTexIndex; int padding0; int padding1; int padding2; };
 layout(std430, set = 1, binding = 0) readonly buffer MaterialDataArray { MaterialData materials[]; };
 layout(std430, set = 1, binding = 16) readonly buffer InstancingMaterialIndex { int materialIndices[]; };
-#define LIT_MATERIAL_INDEX max(materialIndices[gl_InstanceIndex], 0)
+#define LIT_MATERIAL_INDEX max(materialIndices[INSTANCE_SLOT], 0)
 
 // TexCoord + ChunkId are needed by the depth pass too (terrain hole lookup); the rest is forward-only.
 layout(location = 1) out vec4 TexCoord;
