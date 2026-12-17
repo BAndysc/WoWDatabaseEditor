@@ -39,7 +39,12 @@ internal sealed unsafe class VulkanCommandList : ICommandList
     private VulkanShaderPass? currentPass;
     private VkPipeline boundVkPipeline;
     private Mesh? currentMesh;
-    private VkIndexType? currentIndexType;
+    // vertex/index buffers bound in Cmd (0 = none), and where the current mesh's range starts in them
+    private ulong boundVertexBuffer;
+    private ulong boundIndexBuffer;
+    private VkIndexType boundIndexType;
+    private int meshBaseVertex;
+    private int meshFirstIndex;
 
     // active rendering pass info (for pipeline variants + scissor flipping)
     private readonly VkFormat[] passColorFormats = new VkFormat[2];
@@ -123,7 +128,10 @@ internal sealed unsafe class VulkanCommandList : ICommandList
         currentPipeline = null;
         currentPass = null;
         currentMesh = null;
-        currentIndexType = null;
+        boundVertexBuffer = 0;
+        boundIndexBuffer = 0;
+        meshBaseVertex = 0;
+        meshFirstIndex = 0;
         inPass = false;
         userScissor = null;
         ShaderSwitches = 0;
@@ -766,41 +774,65 @@ internal sealed unsafe class VulkanCommandList : ICommandList
             return;
         MeshSwitches++;
         currentMesh = concreteMesh;
+        meshBaseVertex = 0;
+        meshFirstIndex = 0;
         if (concreteMesh == null)
             return;
-        currentIndexType = concreteMesh.IndexType;
-        BindVertexBufferInternal((IVulkanBuffer)concreteMesh.VerticesBuffer!);
-        BindIndexBufferInternal((IVulkanBuffer)concreteMesh.IndicesBuffer!, concreteMesh.IndexType);
+        // mesh buffers are ranges of the shared mesh pools: the pool buffers stay bound across meshes
+        // (rebound only when a pool grew or the index type changes) and the draws select the mesh's
+        // range through vertexOffset / firstIndex
+        var vertices = (IVulkanBuffer)concreteMesh.VerticesBuffer!;
+        var indices = (IVulkanBuffer)concreteMesh.IndicesBuffer!;
+        var indexType = concreteMesh.IndexType;
+        vertices.MarkUsed();
+        indices.MarkUsed();
+        BindVertexBufferIfChanged(vertices.Buffer);
+        BindIndexBufferIfChanged(indices.Buffer, indexType);
+        meshBaseVertex = checked((int)(vertices.Offset / Unsafe.SizeOf<UniversalVertex>()));
+        meshFirstIndex = checked((int)(indices.Offset / (indexType == VkIndexType.Uint16 ? 2 : 4)));
     }
 
     public void BindVertexBuffer(INativeBuffer buffer)
     {
         backend.AssertInFrame();
         currentMesh = null;
+        meshBaseVertex = 0;
+        meshFirstIndex = 0;
         MeshSwitches++;
-        BindVertexBufferInternal((IVulkanBuffer)buffer);
+        var vulkanBuffer = (IVulkanBuffer)buffer;
+        Debug.Assert(vulkanBuffer.Offset == 0, "pooled mesh buffers are bound through BindMesh");
+        vulkanBuffer.MarkUsed();
+        BindVertexBufferIfChanged(vulkanBuffer.Buffer);
     }
 
     public void BindIndexBuffer(INativeBuffer buffer, VkIndexType indexType)
     {
         backend.AssertInFrame();
         currentMesh = null;
-        currentIndexType = indexType;
-        BindIndexBufferInternal((IVulkanBuffer)buffer, indexType);
+        meshBaseVertex = 0;
+        meshFirstIndex = 0;
+        var vulkanBuffer = (IVulkanBuffer)buffer;
+        Debug.Assert(vulkanBuffer.Offset == 0, "pooled mesh buffers are bound through BindMesh");
+        vulkanBuffer.MarkUsed();
+        BindIndexBufferIfChanged(vulkanBuffer.Buffer, indexType);
     }
 
-    private void BindVertexBufferInternal(IVulkanBuffer buffer)
+    private void BindVertexBufferIfChanged(Silk.NET.Vulkan.Buffer vkBuffer)
     {
-        buffer.MarkUsed();
-        var vkBuffer = buffer.Buffer;
+        if (boundVertexBuffer == vkBuffer.Handle)
+            return;
+        boundVertexBuffer = vkBuffer.Handle;
         ulong offset = 0;
         vk.CmdBindVertexBuffers(Cmd, 0, 1, in vkBuffer, in offset);
     }
 
-    private void BindIndexBufferInternal(IVulkanBuffer buffer, VkIndexType indexType)
+    private void BindIndexBufferIfChanged(Silk.NET.Vulkan.Buffer vkBuffer, VkIndexType indexType)
     {
-        buffer.MarkUsed();
-        vk.CmdBindIndexBuffer(Cmd, buffer.Buffer, 0, indexType);
+        if (boundIndexBuffer == vkBuffer.Handle && boundIndexType == indexType)
+            return;
+        boundIndexBuffer = vkBuffer.Handle;
+        boundIndexType = indexType;
+        vk.CmdBindIndexBuffer(Cmd, vkBuffer, 0, indexType);
     }
 
     // ------------------------------------------------------------- draws
@@ -868,6 +900,8 @@ internal sealed unsafe class VulkanCommandList : ICommandList
         Debug.Assert(inPass, "draws are only legal inside a rendering pass");
         if (!FlushDrawState())
             return;
+        // non-indexed draws are vertex pulling (lines, waypoints: a dummy mesh, data from a storage
+        // buffer indexed by gl_VertexIndex), so the mesh's pool offset is deliberately not applied
         vk.CmdDraw(Cmd, (uint)vertexCount, 1, (uint)firstVertex, 0);
     }
 
@@ -877,7 +911,7 @@ internal sealed unsafe class VulkanCommandList : ICommandList
         Debug.Assert(inPass, "draws are only legal inside a rendering pass");
         if (!FlushDrawState())
             return;
-        vk.CmdDrawIndexed(Cmd, (uint)indexCount, 1, (uint)firstIndex, baseVertex, 0);
+        vk.CmdDrawIndexed(Cmd, (uint)indexCount, 1, (uint)(firstIndex + meshFirstIndex), baseVertex + meshBaseVertex, 0);
     }
 
     public void DrawIndexedInstanced(int indexCount, int instanceCount, int firstIndex, int baseVertex, int firstInstance)
@@ -886,13 +920,17 @@ internal sealed unsafe class VulkanCommandList : ICommandList
         Debug.Assert(inPass, "draws are only legal inside a rendering pass");
         if (!FlushDrawState())
             return;
-        vk.CmdDrawIndexed(Cmd, (uint)indexCount, (uint)instanceCount, (uint)firstIndex, baseVertex, (uint)firstInstance);
+        vk.CmdDrawIndexed(Cmd, (uint)indexCount, (uint)instanceCount, (uint)(firstIndex + meshFirstIndex), baseVertex + meshBaseVertex, (uint)firstInstance);
     }
 
     public void DrawIndexedIndirect(INativeBuffer indirectBuffer, int offset, int drawCount, int stride)
     {
         backend.AssertInFrame();
         Debug.Assert(inPass, "draws are only legal inside a rendering pass");
+        // the commands' firstIndex/vertexOffset are read on the GPU, so they would have to include the
+        // bound mesh's pool range; nothing issues mesh indirect draws yet
+        if (meshBaseVertex != 0 || meshFirstIndex != 0)
+            throw new NotSupportedException("Indirect draws of pooled meshes need firstIndex/vertexOffset relative to the mesh pool");
         if (!FlushDrawState())
             return;
         var buffer = (IVulkanBuffer)indirectBuffer;

@@ -96,6 +96,8 @@ internal sealed unsafe class VulkanRenderBackend : IRenderBackend
 
     private VulkanCommandList? executor;
     internal long TotalBufferBytesTracker;
+    internal readonly VulkanMeshPool MeshVertexPool;
+    internal readonly VulkanMeshPool MeshIndexPool;
     // Async content uploads on the transfer queue (textures), off the render thread. Pumped each
     // frame in BeginFrame; its timeline is waited on in EndFrame so the graphics queue never samples
     // an image before its copy completed.
@@ -226,6 +228,9 @@ internal sealed unsafe class VulkanRenderBackend : IRenderBackend
         this.presentTarget = presentTarget;
         UboAlignment = (uint)Math.Max(16, (int)ctx.DeviceProperties.Limits.MinUniformBufferOffsetAlignment);
         SamplerCache = new VulkanSamplerCache(ctx);
+        // every mesh vertex/index buffer is a range of these (see VulkanMeshPool); they grow on demand
+        MeshVertexPool = new VulkanMeshPool(this, ctx, BufferUsageFlags.VertexBufferBit, Unsafe.SizeOf<UniversalVertex>(), 64L << 20, "mesh vertex pool");
+        MeshIndexPool = new VulkanMeshPool(this, ctx, BufferUsageFlags.IndexBufferBit, 4, 32L << 20, "mesh index pool");
 
         ctx.vk.GetPhysicalDeviceFeatures(ctx.PhysicalDevice, out var features);
         PipelineCache = new VulkanPipelineCache(ctx, features.FillModeNonSolid);
@@ -1463,12 +1468,22 @@ internal sealed unsafe class VulkanRenderBackend : IRenderBackend
         return true;
     }
 
+    // Vertex and Index buffers are only created for meshes (ImGui and other per-frame geometry use
+    // transient buffers): they are ranges of the shared mesh pools, so draws of different meshes keep
+    // the same buffers bound.
+    private INativeBuffer<T> CreateBufferInternal<T>(BufferTypeEnum bufferType, long bytes) where T : unmanaged => bufferType switch
+    {
+        BufferTypeEnum.Vertex => new VulkanPooledBuffer<T>(MeshVertexPool, ctx, bufferType, bytes),
+        BufferTypeEnum.Index => new VulkanPooledBuffer<T>(MeshIndexPool, ctx, bufferType, bytes),
+        _ => new VulkanBuffer<T>(this, ctx, bufferType, (int)bytes, IsDeviceLocal(bufferType)),
+    };
+
     public INativeBuffer<T> CreateBuffer<T>(BufferTypeEnum bufferType, int size) where T : unmanaged
-        => new VulkanBuffer<T>(this, ctx, bufferType, size * Unsafe.SizeOf<T>(), IsDeviceLocal(bufferType));
+        => CreateBufferInternal<T>(bufferType, (long)size * Unsafe.SizeOf<T>());
 
     public INativeBuffer<T> CreateBuffer<T>(BufferTypeEnum bufferType, ReadOnlySpan<T> data) where T : unmanaged
     {
-        var buffer = new VulkanBuffer<T>(this, ctx, bufferType, Math.Max(4, data.Length * Unsafe.SizeOf<T>()), IsDeviceLocal(bufferType));
+        var buffer = CreateBufferInternal<T>(bufferType, Math.Max(4, (long)data.Length * Unsafe.SizeOf<T>()));
         buffer.UpdateBuffer(data);
         return buffer;
     }
@@ -1916,6 +1931,8 @@ internal sealed unsafe class VulkanRenderBackend : IRenderBackend
         DefaultStorageBuffer.Dispose();
         bindlessFallback.Dispose();
         TileCullShader.Dispose();
+        MeshVertexPool.Dispose();
+        MeshIndexPool.Dispose();
         ctx.FlushAllPendingDestroys();
         PipelineCache.Dispose();
         SamplerCache.Dispose();

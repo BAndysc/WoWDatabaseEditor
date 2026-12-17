@@ -11,6 +11,8 @@ internal interface IVulkanBuffer
 {
     VkBuffer Buffer { get; }
     long SizeInBytes { get; }
+    /// <summary>Byte offset of this buffer's data inside <see cref="Buffer"/> (non-zero for pooled mesh buffers).</summary>
+    long Offset { get; }
     void MarkUsed();
 }
 
@@ -46,6 +48,7 @@ internal sealed unsafe class VulkanBuffer<T> : INativeBuffer<T>, IVulkanBuffer w
     public BufferTypeEnum BufferType { get; }
     public int Length { get; private set; }
     public long SizeInBytes => backing?.Capacity ?? 0;
+    public long Offset => 0;
 
     public VkBuffer Buffer => backing!.Buffer;
 

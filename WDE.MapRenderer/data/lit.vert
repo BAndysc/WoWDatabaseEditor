@@ -1,5 +1,7 @@
 #version 450
 #include "../internalShaders/theengine.cginc"
+// gl_BaseVertexARB: mesh vertices live in a shared pool, so gl_VertexIndex includes the mesh's base vertex
+#extension GL_ARB_shader_draw_parameters : require
 
 // Terrain per-tile vertex data now lives in STATIC set-3 global buffers (one big buffer shared by
 // all loaded tiles; see ChunkManager + IStaticGlobalBuffer). Each tile's slot start offset is baked
@@ -34,15 +36,17 @@ void main()
     VERTEX_SETUP_INSTANCING;
 
     int matIdx = LIT_MATERIAL_INDEX;
-    vec4 normalHeight = heightsNormalData[materials[matIdx].heightsOffset + gl_VertexIndex];
-    ChunkId = gl_VertexIndex / 145;
+    // the per-vertex terrain data is indexed by the vertex's position within its tile mesh
+    int localVertex = gl_VertexIndex - gl_BaseVertexARB;
+    vec4 normalHeight = heightsNormalData[materials[matIdx].heightsOffset + localVertex];
+    ChunkId = localVertex / 145;
 
     // the terrain height offset must be applied in every pass so the depth matches the forward pass
     vec4 worldPos = model * vec4(position.xyz + vec3(0.0, 0.0, normalHeight.w), 1.0);
     gl_Position = projection * view * worldPos;
     TexCoord = vec4(uv1, 0.0, 0.0);
 #ifndef DEPTH_PASS
-    SplatId = chunkToSplatData[materials[matIdx].splatOffset + gl_VertexIndex / 145];
+    SplatId = chunkToSplatData[materials[matIdx].splatOffset + localVertex / 145];
     Normal = vec4(normalize(normalHeight.xyz), 1.0);
     WorldPos = worldPos;
     Color = color;

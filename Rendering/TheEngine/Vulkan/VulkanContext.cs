@@ -406,10 +406,19 @@ internal unsafe class VulkanContext : IDisposable
         // UpdateAfterBindPool, MoltenVK caps a single binding at
         // maxPerStageDescriptorSamplers (16) / maxDescriptorSetSamplers (80); with it,
         // the cap rises to maxPerStageDescriptorUpdateAfterBindSamplers (1024).
+        // gl_BaseVertex in shaders: mesh vertices are sub-allocated from a shared pool, so shaders
+        // that index per-vertex storage data (terrain) subtract the mesh's base vertex
+        var features11 = new PhysicalDeviceVulkan11Features
+        {
+            SType = StructureType.PhysicalDeviceVulkan11Features,
+            PNext = &features13,
+            ShaderDrawParameters = true,
+        };
+
         var features12 = new PhysicalDeviceVulkan12Features
         {
             SType = StructureType.PhysicalDeviceVulkan12Features,
-            PNext = &features13,
+            PNext = &features11,
             ShaderSampledImageArrayNonUniformIndexing = true,
             DescriptorBindingPartiallyBound = true,
             DescriptorBindingSampledImageUpdateAfterBind = true,
