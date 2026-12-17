@@ -79,6 +79,10 @@ internal sealed unsafe class VulkanRenderBackend : IRenderBackend
     // do use are declared at set=2 in theengine.cginc, so set 1 must still be present.
     internal DescriptorSetLayout EmptyLayout;
     internal VulkanComputeShader TileCullShader = null!;
+    // GPU-driven object culling (internalShaders/gpu_cull.comp): set 0 = six storage buffers, see GpuDrivenScene
+    internal VulkanComputeShader GpuCullShader = null!;
+    internal DescriptorSetLayout GpuCullLayout;
+    internal const int GpuCullBindings = 9;
     private DescriptorPool bindlessPool;
     private readonly Dictionary<VulkanTexture, int> bindlessSlots = new();
     private readonly List<VulkanTexture> pendingBindlessWrites = new();
@@ -274,6 +278,8 @@ internal sealed unsafe class VulkanRenderBackend : IRenderBackend
         };
         VulkanContext.Check(ctx.vk.CreatePipelineLayout(ctx.Device, in fullLayoutInfo, null, out PipelineLayout0), "pipeline layout 0");
         TileCullShader = new VulkanComputeShader(ctx, Set0Layout, EmptyLayout, BindlessLayout, "internalShaders/tile_cull.comp", (uint)Unsafe.SizeOf<LightCullPushConstants>());
+        CreateGpuCullLayout();
+        GpuCullShader = new VulkanComputeShader(ctx, GpuCullLayout, EmptyLayout, EmptyLayout, "internalShaders/gpu_cull.comp", (uint)Unsafe.SizeOf<GpuCullPushConstants>());
         for (int i = 0; i < FramesInFlight; i++)
             frames[i] = CreateFrame();
 
@@ -625,6 +631,26 @@ internal sealed unsafe class VulkanRenderBackend : IRenderBackend
         // every slot was pre-pointed at the fallback in the constructor (and retired slots are
         // repointed there in ReleaseBindlessTexture), so the "partially bound" array never has
         // an uninitialized entry that MoltenVK's resident argument buffer could GPU-fault on.
+    }
+
+    private void CreateGpuCullLayout()
+    {
+        var bindings = stackalloc DescriptorSetLayoutBinding[GpuCullBindings];
+        for (int i = 0; i < GpuCullBindings; ++i)
+            bindings[i] = new DescriptorSetLayoutBinding
+            {
+                Binding = (uint)i,
+                DescriptorType = DescriptorType.StorageBuffer,
+                DescriptorCount = 1,
+                StageFlags = ShaderStageFlags.ComputeBit,
+            };
+        var info = new DescriptorSetLayoutCreateInfo
+        {
+            SType = StructureType.DescriptorSetLayoutCreateInfo,
+            BindingCount = GpuCullBindings,
+            PBindings = bindings,
+        };
+        VulkanContext.Check(ctx.vk.CreateDescriptorSetLayout(ctx.Device, in info, null, out GpuCullLayout), "gpu cull layout");
     }
 
     private void CreateGameSet3Layout()
@@ -1992,6 +2018,7 @@ internal sealed unsafe class VulkanRenderBackend : IRenderBackend
         DefaultStorageBuffer.Dispose();
         bindlessFallback.Dispose();
         TileCullShader.Dispose();
+        GpuCullShader.Dispose();
         MeshVertexPool.Dispose();
         MeshIndexPool.Dispose();
         IdentityInstanceSlots.Dispose();
@@ -2019,6 +2046,7 @@ internal sealed unsafe class VulkanRenderBackend : IRenderBackend
         ctx.vk.DestroyDescriptorSetLayout(ctx.Device, GameSet3Layout, null);
         ctx.vk.DestroyDescriptorSetLayout(ctx.Device, BindlessLayout, null);
         ctx.vk.DestroyDescriptorSetLayout(ctx.Device, EmptyLayout, null);
+        ctx.vk.DestroyDescriptorSetLayout(ctx.Device, GpuCullLayout, null);
         foreach (var frame in frames)
         {
             foreach (var pool in frame.DescriptorPools)

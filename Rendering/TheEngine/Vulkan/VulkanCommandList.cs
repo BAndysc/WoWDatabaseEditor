@@ -748,6 +748,137 @@ internal sealed unsafe class VulkanCommandList : ICommandList
         vk.CmdPipelineBarrier2(Cmd, in dep);
     }
 
+    // ------------------------------------------------------------- GPU-driven object draws
+
+    /// <summary>
+    /// Runs internalShaders/gpu_cull.comp: resets every view's indirect commands, then culls every
+    /// resident slot into them (see GpuDrivenScene). Outside a rendering pass; afterwards the commands
+    /// and slot lists are visible to indirect draws and vertex shaders.
+    /// </summary>
+    internal void DispatchGpuCull(IVulkanBuffer culls, IVulkanBuffer groups, IVulkanBuffer draws, IVulkanBuffer commands,
+        IVulkanBuffer outSlots, IVulkanBuffer views, IVulkanBuffer compactCommands, IVulkanBuffer counts, IVulkanBuffer segments,
+        GpuCullPushConstants pushConstants, uint slotCount)
+    {
+        backend.AssertInFrame();
+        if (inPass)
+            EndRenderingPass();
+        var shader = backend.GpuCullShader;
+        views.MarkUsed();
+
+        // the previous frame's indirect draws and vertex shaders may still read the commands / slot lists
+        // this overwrites (and its cull dispatch wrote them): order after all of it
+        Barrier2(PipelineStageFlags2.DrawIndirectBit | PipelineStageFlags2.VertexShaderBit | PipelineStageFlags2.ComputeShaderBit,
+            AccessFlags2.ShaderWriteBit,
+            PipelineStageFlags2.ComputeShaderBit, AccessFlags2.ShaderReadBit | AccessFlags2.ShaderWriteBit);
+
+        var set = backend.AllocateSet1(backend.GpuCullLayout);
+        var infos = stackalloc DescriptorBufferInfo[VulkanRenderBackend.GpuCullBindings];
+        infos[0] = new DescriptorBufferInfo(culls.Buffer, 0, (ulong)culls.SizeInBytes);
+        infos[1] = new DescriptorBufferInfo(groups.Buffer, 0, (ulong)groups.SizeInBytes);
+        infos[2] = new DescriptorBufferInfo(draws.Buffer, 0, (ulong)draws.SizeInBytes);
+        infos[3] = new DescriptorBufferInfo(commands.Buffer, 0, (ulong)commands.SizeInBytes);
+        infos[4] = new DescriptorBufferInfo(outSlots.Buffer, 0, (ulong)outSlots.SizeInBytes);
+        infos[5] = new DescriptorBufferInfo(views.Buffer, 0, (ulong)views.SizeInBytes);
+        infos[6] = new DescriptorBufferInfo(compactCommands.Buffer, 0, (ulong)compactCommands.SizeInBytes);
+        infos[7] = new DescriptorBufferInfo(counts.Buffer, 0, (ulong)counts.SizeInBytes);
+        infos[8] = new DescriptorBufferInfo(segments.Buffer, 0, (ulong)segments.SizeInBytes);
+        var descriptorWrites = stackalloc WriteDescriptorSet[VulkanRenderBackend.GpuCullBindings];
+        for (int i = 0; i < VulkanRenderBackend.GpuCullBindings; ++i)
+            descriptorWrites[i] = new WriteDescriptorSet
+            {
+                SType = StructureType.WriteDescriptorSet,
+                DstSet = set,
+                DstBinding = (uint)i,
+                DescriptorCount = 1,
+                DescriptorType = DescriptorType.StorageBuffer,
+                PBufferInfo = &infos[i],
+            };
+        vk.UpdateDescriptorSets(ctx.Device, VulkanRenderBackend.GpuCullBindings, descriptorWrites, 0, null);
+
+        vk.CmdBindPipeline(Cmd, PipelineBindPoint.Compute, shader.Pipeline);
+        vk.CmdBindDescriptorSets(Cmd, PipelineBindPoint.Compute, shader.PipelineLayout, 0, 1, &set, 0, null);
+
+        uint pcSize = (uint)Unsafe.SizeOf<GpuCullPushConstants>();
+        pushConstants.Mode = 0;
+        pushConstants.Count = pushConstants.ViewCount * pushConstants.DrawCount;
+        vk.CmdPushConstants(Cmd, shader.PipelineLayout, ShaderStageFlags.ComputeBit, 0, pcSize, &pushConstants);
+        vk.CmdDispatch(Cmd, (pushConstants.Count + 63) / 64, 1, 1);
+
+        Barrier2(PipelineStageFlags2.ComputeShaderBit, AccessFlags2.ShaderWriteBit,
+            PipelineStageFlags2.ComputeShaderBit, AccessFlags2.ShaderReadBit | AccessFlags2.ShaderWriteBit);
+
+        pushConstants.Mode = 1;
+        pushConstants.Count = slotCount;
+        vk.CmdPushConstants(Cmd, shader.PipelineLayout, ShaderStageFlags.ComputeBit, 0, pcSize, &pushConstants);
+        if (slotCount > 0)
+            vk.CmdDispatch(Cmd, (slotCount + 63) / 64, 1, 1);
+
+        if (pushConstants.SegmentCount > 0)
+        {
+            // ordered compaction of the non-empty commands (for vkCmdDrawIndexedIndirectCount)
+            Barrier2(PipelineStageFlags2.ComputeShaderBit, AccessFlags2.ShaderWriteBit,
+                PipelineStageFlags2.ComputeShaderBit, AccessFlags2.ShaderReadBit);
+            pushConstants.Mode = 2;
+            vk.CmdPushConstants(Cmd, shader.PipelineLayout, ShaderStageFlags.ComputeBit, 0, pcSize, &pushConstants);
+            vk.CmdDispatch(Cmd, pushConstants.ViewCount * pushConstants.SegmentCount, 1, 1);
+        }
+
+        Barrier2(PipelineStageFlags2.ComputeShaderBit, AccessFlags2.ShaderWriteBit,
+            PipelineStageFlags2.DrawIndirectBit | PipelineStageFlags2.VertexShaderBit,
+            AccessFlags2.IndirectCommandReadBit | AccessFlags2.ShaderReadBit);
+    }
+
+    /// <summary>Multi-draw of mesh-pool geometry: each command carries its own firstIndex/vertexOffset
+    /// relative to the pools (unlike <see cref="DrawIndexedIndirect"/>, which draws one bound mesh).</summary>
+    internal void DrawPooledIndexedIndirect(IVulkanBuffer commands, ulong offset, uint drawCount, VkIndexType indexType)
+    {
+        backend.AssertInFrame();
+        Debug.Assert(inPass, "draws are only legal inside a rendering pass");
+        currentMesh = null;
+        meshBaseVertex = 0;
+        meshFirstIndex = 0;
+        BindVertexBufferIfChanged(backend.MeshVertexPool.Buffer);
+        BindIndexBufferIfChanged(backend.MeshIndexPool.Buffer, indexType);
+        if (!FlushDrawState())
+            return;
+        vk.CmdDrawIndexedIndirect(Cmd, commands.Buffer, offset, drawCount, 20);
+    }
+
+    /// <summary>Like <see cref="DrawPooledIndexedIndirect"/>, drawing as many commands as the GPU wrote at
+    /// <paramref name="countOffset"/> in <paramref name="counts"/> (at most <paramref name="maxDrawCount"/>).</summary>
+    internal void DrawPooledIndexedIndirectCount(IVulkanBuffer commands, ulong offset, IVulkanBuffer counts, ulong countOffset, uint maxDrawCount, VkIndexType indexType)
+    {
+        backend.AssertInFrame();
+        Debug.Assert(inPass, "draws are only legal inside a rendering pass");
+        currentMesh = null;
+        meshBaseVertex = 0;
+        meshFirstIndex = 0;
+        BindVertexBufferIfChanged(backend.MeshVertexPool.Buffer);
+        BindIndexBufferIfChanged(backend.MeshIndexPool.Buffer, indexType);
+        if (!FlushDrawState())
+            return;
+        vk.CmdDrawIndexedIndirectCount(Cmd, commands.Buffer, offset, counts.Buffer, countOffset, maxDrawCount, 20);
+    }
+
+    private void Barrier2(PipelineStageFlags2 srcStage, AccessFlags2 srcAccess, PipelineStageFlags2 dstStage, AccessFlags2 dstAccess)
+    {
+        var barrier = new MemoryBarrier2
+        {
+            SType = StructureType.MemoryBarrier2,
+            SrcStageMask = srcStage,
+            SrcAccessMask = srcAccess,
+            DstStageMask = dstStage,
+            DstAccessMask = dstAccess,
+        };
+        var dep = new DependencyInfo
+        {
+            SType = StructureType.DependencyInfo,
+            MemoryBarrierCount = 1,
+            PMemoryBarriers = &barrier,
+        };
+        vk.CmdPipelineBarrier2(Cmd, in dep);
+    }
+
     // ------------------------------------------------------------- transient buffers
 
     public INativeBuffer UploadTransientBuffer<T>(ReadOnlySpan<T> data) where T : unmanaged

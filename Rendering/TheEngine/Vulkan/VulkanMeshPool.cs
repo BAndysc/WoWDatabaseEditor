@@ -252,6 +252,7 @@ internal sealed class VulkanPooledBuffer<T> : INativeBuffer<T>, IVulkanBuffer wh
         BufferType = bufferType;
         capacity = Math.Max(initialBytes, pool.Granularity);
         offset = pool.Allocate(capacity);
+        Interlocked.Increment(ref MeshGeometry.Version);
     }
 
     public void MarkUsed() => lastUseSubmission = ctx.CurrentSubmission;
@@ -272,6 +273,8 @@ internal sealed class VulkanPooledBuffer<T> : INativeBuffer<T>, IVulkanBuffer wh
         }
         pool.Upload(offset, MemoryMarshal.AsBytes(newData));
         Length = newData.Length;
+        // a moved range or new contents (index counts) change the GPU-driven draw table
+        Interlocked.Increment(ref MeshGeometry.Version);
     }
 
     public void UpdateBuffer(ref T newData)
@@ -299,4 +302,13 @@ internal sealed class VulkanPooledBuffer<T> : INativeBuffer<T>, IVulkanBuffer wh
             pool.Free(offset, capacity, lastUseSubmission);
         }
     }
+}
+
+/// <summary>
+/// Bumped whenever any mesh's pool range, contents or submesh table changes: the GPU-driven draw
+/// table (which bakes each draw group's firstIndex/vertexOffset/indexCount) is rebuilt only then.
+/// </summary>
+internal static class MeshGeometry
+{
+    internal static int Version;
 }

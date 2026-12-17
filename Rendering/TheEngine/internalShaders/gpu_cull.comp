@@ -1,0 +1,181 @@
+#version 450
+
+// GPU-driven object culling (see GpuDrivenScene). Every renderer owns a resident slot; its draw
+// group (same mesh + submesh + material) owns one indirect draw command per view. Two dispatches:
+//   mode 0 (reset): one thread per (view, draw): writes the draw's command with instanceCount = 0
+//                   and firstInstance = where its instances start in the view's slot list
+//   mode 1 (cull):  one thread per slot: tests it against every view and appends the visible ones
+//                   to their draw (atomic instanceCount) - the vertex shaders then read
+//                   instanceSlots[gl_InstanceIndex] = outSlots[firstInstance + i]
+// View 0 is the camera (box vs frustum), views 1.. are shadow cascades (bounding sphere vs the
+// light frustum, plus the shadow distance from the camera).
+//   mode 2 (compact): one workgroup per (view, segment): copies the segment's non-empty commands, in
+//                   order, to the front of its range in compactCommands and writes their count, for
+//                   vkCmdDrawIndexedIndirectCount (a segment = draws that no pass splits into two runs)
+layout(local_size_x = 64) in;
+
+struct CullData
+{
+    vec4 minFlags;  // xyz = world box min, w = flags (uint bits): 1 = camera-eligible, 2 = shadow-eligible
+    vec4 maxGroup;  // xyz = world box max, w = draw group id (uint bits)
+};
+
+layout(std430, set = 0, binding = 0) readonly buffer Culls { CullData culls[]; };
+// per group id: x = draw index (0xFFFFFFFF = not drawn), y = first slot of the group in a view's list
+layout(std430, set = 0, binding = 1) readonly buffer Groups { uvec2 groups[]; };
+// per draw index: x = indexCount, y = firstIndex, z = vertexOffset (int bits), w = first slot in a view's list
+layout(std430, set = 0, binding = 2) readonly buffer Draws { uvec4 draws[]; };
+// VkDrawIndexedIndirectCommand x (viewCount * drawCount): indexCount, instanceCount, firstIndex, vertexOffset, firstInstance
+layout(std430, set = 0, binding = 3) buffer Commands { uint commands[]; };
+layout(std430, set = 0, binding = 4) writeonly buffer OutSlots { uint outSlots[]; };
+// 6 planes per view (xyz = inward normal, w = distance)
+layout(std430, set = 0, binding = 5) readonly buffer Views { vec4 planes[]; };
+layout(std430, set = 0, binding = 6) writeonly buffer CompactCommands { uint compactCommands[]; };
+layout(std430, set = 0, binding = 7) writeonly buffer Counts { uint counts[]; };
+// per segment: x = first draw, y = end draw
+layout(std430, set = 0, binding = 8) readonly buffer Segments { uvec2 segments[]; };
+
+layout(push_constant) uniform PushConstants
+{
+    vec4 cameraShadowDist; // xyz = camera position, w = shadow distance
+    uint mode;
+    uint count;            // mode 0: viewCount * drawCount, mode 1: slot count
+    uint drawCount;
+    uint viewCount;
+    uint memberCount;      // slots per view list (sum of all groups' capacities)
+    uint segmentCount;
+    float viewDistanceSq;  // camera ViewDistanceModifier squared (size-based distance cull of shadow casters)
+};
+
+bool BoxVisible(uint view, vec3 center, vec3 extents)
+{
+    for (uint p = 0; p < 6; ++p)
+    {
+        vec4 plane = planes[view * 6 + p];
+        if (dot(plane.xyz, center) + plane.w + dot(abs(plane.xyz), extents) < 0.0)
+            return false;
+    }
+    return true;
+}
+
+bool SphereVisible(uint view, vec3 center, float radius)
+{
+    for (uint p = 0; p < 6; ++p)
+    {
+        vec4 plane = planes[view * 6 + p];
+        if (dot(plane.xyz, center) + plane.w < -radius)
+            return false;
+    }
+    return true;
+}
+
+void Append(uint view, uint drawIndex, uint first, uint slot)
+{
+    uint command = (view * drawCount + drawIndex) * 5;
+    uint i = atomicAdd(commands[command + 1], 1);
+    outSlots[view * memberCount + first + i] = slot;
+}
+
+shared uint sPrefix[64];
+shared uint sTotal;
+
+void Compact()
+{
+    uint view = gl_WorkGroupID.x / segmentCount;
+    uint segment = gl_WorkGroupID.x - view * segmentCount;
+    uvec2 range = segments[segment];
+    uint local = gl_LocalInvocationID.x;
+    uint viewBase = view * drawCount;
+    if (local == 0)
+        sTotal = 0;
+    barrier();
+    for (uint base = range.x; base < range.y; base += 64)
+    {
+        uint d = base + local;
+        uint command = (viewBase + d) * 5;
+        bool keep = d < range.y && commands[command + 1] > 0;
+        sPrefix[local] = keep ? 1 : 0;
+        barrier();
+        // inclusive scan (Hillis-Steele) over the 64 flags
+        for (uint offset = 1; offset < 64; offset <<= 1)
+        {
+            uint add = local >= offset ? sPrefix[local - offset] : 0;
+            barrier();
+            sPrefix[local] += add;
+            barrier();
+        }
+        uint total = sTotal;
+        if (keep)
+        {
+            uint dst = (viewBase + range.x + total + sPrefix[local] - 1) * 5;
+            for (uint k = 0; k < 5; ++k)
+                compactCommands[dst + k] = commands[command + k];
+        }
+        barrier();
+        if (local == 63)
+            sTotal = total + sPrefix[63];
+        barrier();
+    }
+    if (local == 0)
+        counts[view * segmentCount + segment] = sTotal;
+}
+
+void main()
+{
+    if (mode == 2)
+    {
+        Compact();
+        return;
+    }
+
+    uint id = gl_GlobalInvocationID.x;
+    if (id >= count)
+        return;
+
+    if (mode == 0)
+    {
+        uint view = id / drawCount;
+        uint drawIndex = id - view * drawCount;
+        uvec4 draw = draws[drawIndex];
+        uint command = id * 5;
+        commands[command + 0] = draw.x;
+        commands[command + 1] = 0;
+        commands[command + 2] = draw.y;
+        commands[command + 3] = draw.z;
+        commands[command + 4] = view * memberCount + draw.w;
+        return;
+    }
+
+    CullData c = culls[id];
+    uint flags = floatBitsToUint(c.minFlags.w);
+    if (flags == 0)
+        return;
+    uvec2 group = groups[floatBitsToUint(c.maxGroup.w)];
+    if (group.x == 0xFFFFFFFFu)
+        return;
+
+    vec3 center = (c.minFlags.xyz + c.maxGroup.xyz) * 0.5;
+    vec3 extents = (c.maxGroup.xyz - c.minFlags.xyz) * 0.5;
+
+    if ((flags & 1u) != 0 && BoxVisible(0, center, extents))
+        Append(0, group.x, group.y, id);
+
+    if ((flags & 2u) != 0 && viewCount > 1)
+    {
+        float radius = length(extents);
+        // the camera's size-based distance cull (as the CPU entity cull): a prop too small to be drawn
+        // at its distance casts no visible shadow either
+        vec3 size = c.maxGroup.xyz - c.minFlags.xyz;
+        float s = sqrt(max(size.x + size.y + size.z, 10.0));
+        vec3 toCamera = center - cameraShadowDist.xyz;
+        bool nearEnough = dot(toCamera, toCamera) < s * s * s * viewDistanceSq;
+        if (nearEnough && length(toCamera) - radius <= cameraShadowDist.w)
+        {
+            for (uint view = 1; view < viewCount; ++view)
+            {
+                if (SphereVisible(view, center, radius))
+                    Append(view, group.x, group.y, id);
+            }
+        }
+    }
+}

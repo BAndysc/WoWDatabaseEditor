@@ -122,6 +122,40 @@ internal sealed class ResidentInstances : IDisposable
         return slot;
     }
 
+    /// <summary>Whether <paramref name="slot"/> is still owned by this entity's renderer at <paramref name="rendererIndex"/>.</summary>
+    public bool Owns(int slot, Entity entity, int rendererIndex)
+        => (uint)slot < (uint)highWater && owner[slot] == entity && ownerRenderer[slot] == rendererIndex;
+
+    /// <summary>
+    /// <see cref="Ensure"/> for a renderer that already owns <paramref name="slot"/> (see <see cref="Owns"/>):
+    /// compares and records its data, appending the slot to <paramref name="dirtyOut"/> if it changed.
+    /// Allocates nothing, so it may run on several threads at once for distinct slots; the caller hands
+    /// the dirty lists to <see cref="AddDirty"/> afterwards.
+    /// </summary>
+    public void UpdateOwned(int slot, in LocalToWorld localToWorld, in Int4? instanceData, int materialIndex, List<int> dirtyOut)
+    {
+        lastUsedFrame[slot] = frame;
+        var data = instanceData ?? new Int4(-1, -1, -1, -1);
+        var matrix = localToWorld.Matrix;
+        if (BytesEqual(in models[slot], in matrix) && drawData[slot] == data && materialIndices[slot] == materialIndex)
+            return;
+        models[slot] = matrix;
+        inverseModels[slot] = localToWorld.Inverse;
+        drawData[slot] = data;
+        materialIndices[slot] = materialIndex;
+        if (dirty[slot])
+            return; // already queued; the upload reads the values just written
+        dirty[slot] = true;
+        dirtyOut.Add(slot);
+    }
+
+    /// <summary>Takes the slots <see cref="UpdateOwned"/> marked dirty (render thread).</summary>
+    public void AddDirty(List<int> slots)
+    {
+        dirtySlots.AddRange(slots);
+        slots.Clear();
+    }
+
     /// <summary>Queues this frame's changed slots for upload (before any draw uses them).</summary>
     public void Flush()
     {

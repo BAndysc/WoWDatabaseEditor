@@ -869,6 +869,25 @@ namespace TheEngine.Managers
             if (engine.sceneView.IsVisible && engine.sceneView.OwnCulling)
                 objectDrawStage.PrepareSceneFrame(cameraManager.SceneViewCamera);
 
+            // GPU-driven objects: the cascades must be known before the cull dispatch, which runs before
+            // any object pass (the prepass, the cascades and the opaque pass all draw its results)
+            bool cascadesComputed = false;
+            if (objectDrawStage.GpuDriven)
+            {
+                Span<Matrix> cascadeViewProjections = stackalloc Matrix[CascadedShadowMapManager.CascadeCount];
+                int cascades = 0;
+                var light = engine.lightManager.MainDirectional;
+                if (engine.gameView.IsVisible && activeShadowSettings is { } settings && light.Exists)
+                {
+                    csm.ComputeCascades(cameraManager.MainCamera, light.Direction, settings, objectDrawStage.ShadowCasterReach);
+                    cascadesComputed = true;
+                    for (int i = 0; i < CascadedShadowMapManager.CascadeCount; i++)
+                        cascadeViewProjections[i] = csm.LightView[i] * csm.LightProj[i];
+                    cascades = CascadedShadowMapManager.CascadeCount;
+                }
+                objectDrawStage.DispatchGpuCulling(engineCommandList, cameraManager.MainCamera, cascadeViewProjections.Slice(0, cascades));
+            }
+
             if (engine.gameView.IsVisible)
             {
                 ActivateRenderTexture(depthPrepassTexture, depthLoadOp: LoadOp.Clear);
@@ -890,7 +909,7 @@ namespace TheEngine.Managers
                 var mainLight = engine.lightManager.MainDirectional;
                 if (activeShadowSettings is { } shadowSettings && mainLight.Exists)
                     RenderShadowCascades(cameraManager.MainCamera, mainLight, shadowSettings,
-                        new SceneData(cameraManager.MainCamera, mainLight, engine.lightManager.SecondaryDirectional));
+                        new SceneData(cameraManager.MainCamera, mainLight, engine.lightManager.SecondaryDirectional), cascadesComputed);
 
                 // custom off-screen passes (e.g. the waypoint path projector) - run before opaque so
                 // their results can be sampled by the opaque pass / decals this frame. The scene buffer
@@ -1385,9 +1404,10 @@ namespace TheEngine.Managers
 
         private static readonly string[] ShadowMarkerLabels = { "shadow0", "shadow1", "shadow2", "shadow3" };
 
-        private void RenderShadowCascades(ICamera camera, in DirectionalLightData light, in CascadeShadowMap settings, in SceneData restoreData)
+        private void RenderShadowCascades(ICamera camera, in DirectionalLightData light, in CascadeShadowMap settings, in SceneData restoreData, bool cascadesComputed = false)
         {
-            csm.ComputeCascades(camera, light.Direction, settings, objectDrawStage.ShadowCasterReach);
+            if (!cascadesComputed)
+                csm.ComputeCascades(camera, light.Direction, settings, objectDrawStage.ShadowCasterReach);
 
             for (int i = 0; i < CascadedShadowMapManager.CascadeCount; i++)
             {

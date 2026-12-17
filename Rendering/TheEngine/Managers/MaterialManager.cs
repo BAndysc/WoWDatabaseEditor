@@ -134,8 +134,12 @@ namespace TheEngine.Managers
             return clone;
         }
 
+        // bumped when a material stops being drawable (MaterialArrayIndex reset): caches of material indices revalidate
+        internal static int Version;
+
         public void DisposeMaterial(Material material)
         {
+            Interlocked.Increment(ref Version);
             if (material.MaterialArrayIndex >= 0 && typeArrays.TryGetValue(material.GetType(), out var typeArray))
                 typeArray.Remove(material);
             material.MaterialArrayIndex = -1;

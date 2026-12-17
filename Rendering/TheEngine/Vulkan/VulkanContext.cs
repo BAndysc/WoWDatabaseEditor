@@ -35,6 +35,10 @@ internal unsafe class VulkanContext : IDisposable
     /// <summary>True when <see cref="TransferQueue"/> is a distinct VkQueue from <see cref="Queue"/>;
     /// false when both alias the same handle (single-queue family) and submissions must be locked.</summary>
     public bool HasDedicatedTransferQueue;
+    // vkCmdDrawIndexedIndirect with drawCount > 1 (GPU-driven object draws; without it they fall back to CPU culling)
+    public bool SupportsMultiDrawIndirect;
+    // vkCmdDrawIndexedIndirectCount (Vulkan 1.2 drawIndirectCount): GPU-driven draws skip empty commands
+    public bool SupportsDrawIndirectCount;
     /// <summary>Serializes queue submissions when the upload queue shares the graphics queue
     /// (<see cref="HasDedicatedTransferQueue"/> == false). With a dedicated transfer queue the two
     /// threads submit to different VkQueues and this lock is unused.</summary>
@@ -313,6 +317,13 @@ internal unsafe class VulkanContext : IDisposable
             }
         }
 
+        {
+            var query12 = new PhysicalDeviceVulkan12Features { SType = StructureType.PhysicalDeviceVulkan12Features };
+            var features2Query = new PhysicalDeviceFeatures2 { SType = StructureType.PhysicalDeviceFeatures2, PNext = &query12 };
+            vk.GetPhysicalDeviceFeatures2(PhysicalDevice, &features2Query);
+            SupportsDrawIndirectCount = query12.DrawIndirectCount;
+        }
+
         // VK_KHR_present_id + VK_KHR_present_wait: lets BeginFrame block until the previous frame
         // is actually on screen, capping the FIFO present queue for low-latency vsync.
         if (Environment.GetEnvironmentVariable("THEENGINE_VK_NO_PRESENT_WAIT") != "1"
@@ -389,8 +400,10 @@ internal unsafe class VulkanContext : IDisposable
             FillModeNonSolid = supported.FillModeNonSolid,
             SamplerAnisotropy = supported.SamplerAnisotropy,
             IndependentBlend = supported.IndependentBlend,
-            DrawIndirectFirstInstance = true
+            DrawIndirectFirstInstance = true,
+            MultiDrawIndirect = supported.MultiDrawIndirect,
         };
+        SupportsMultiDrawIndirect = supported.MultiDrawIndirect;
         var features13 = new PhysicalDeviceVulkan13Features
         {
             SType = StructureType.PhysicalDeviceVulkan13Features,
@@ -429,6 +442,7 @@ internal unsafe class VulkanContext : IDisposable
             // buffer grows mid-session, while still bound across the frame's draws - needs its
             // own update-after-bind feature bit, distinct from the sampled-image one above.
             DescriptorBindingStorageBufferUpdateAfterBind = true,
+            DrawIndirectCount = SupportsDrawIndirectCount,
         };
 
         var maintFeatures = new PhysicalDeviceSwapchainMaintenance1FeaturesEXT

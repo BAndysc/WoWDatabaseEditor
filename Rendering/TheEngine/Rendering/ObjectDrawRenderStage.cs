@@ -45,6 +45,12 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
     }
 
     private readonly ResidentInstances resident;
+    private readonly GpuDrivenScene? gpuScene;
+    private bool gpuDispatched;
+
+    /// <summary>True when the game camera and the shadow cascades are culled and drawn on the GPU
+    /// (<see cref="DispatchGpuCulling"/> must then run each frame before the draws).</summary>
+    internal bool GpuDriven => gpuScene != null;
 
     private readonly Engine engine;
     private readonly RenderManager renderManager;
@@ -88,7 +94,12 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
     {
         this.engine = engine;
         this.renderManager = renderManager;
-        resident = new ResidentInstances(engine, (global::TheEngine.Vulkan.VulkanRenderBackend)engine.Backend);
+        var vulkanBackend = (global::TheEngine.Vulkan.VulkanRenderBackend)engine.Backend;
+        resident = new ResidentInstances(engine, vulkanBackend);
+        // GPU-driven culling + indirect draws for the game camera and the shadow cascades;
+        // THEENGINE_GPU_CULLING=0 keeps the CPU-culled path (also used where multi-draw indirect is missing)
+        if (Environment.GetEnvironmentVariable("THEENGINE_GPU_CULLING") != "0" && GpuDrivenScene.IsSupported(vulkanBackend))
+            gpuScene = new GpuDrivenScene(engine, vulkanBackend, resident);
 
         entitiesSharingRenderingArchetype = engine.entityManager.NewArchetype()
             .WithComponentData<ShareRenderEnabledBit>()
@@ -166,9 +177,176 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
         boundsUpdate.Stop();
         engine.statsManager.Counters.BoundsCalc.Add(boundsUpdate.Elapsed.TotalMilliseconds);
 
+        if (gpuScene != null)
+        {
+            gpuDispatched = false;
+            CullEntities(camera);
+            SyncGpuScene(cameraPosition);
+            resident.Flush();
+            gpuScene.Flush();
+            return;
+        }
+
         CollectInto(camera, mainSet);
         CollectShadowCasters(renderManager.LayersArray, cameraPosition);
         resident.Flush();
+    }
+
+    // GPU mode: one pass over every renderer that records its eligibility (from the entity cull bits,
+    // layers and Hidden), transform, material and box into the GPU scene; only changes get uploaded.
+    // Also measures the shadow casters' reach (the cascades' light volumes must enclose them).
+    // The common case (slot, group and material unchanged: just compare) runs on the worker threads in
+    // pieces of SyncPieceSize entities; renderers that need a slot or group assigned are done by a
+    // sequential pass afterwards, which only runs on frames that have any.
+    private const int SyncPieceSize = 256;
+    private float syncShadowDistance;
+    private Vector3 syncCameraPosition;
+    private readonly List<(IChunkDataIterator chunk, int start, int end)> syncPieces = new();
+    private GpuDrivenScene.SyncThread[] syncThreads = Array.Empty<GpuDrivenScene.SyncThread>();
+    private int syncNextPiece;
+
+    private void SyncGpuScene(Vector3 cameraPosition)
+    {
+        syncShadowDistance = renderManager.ShadowDistance;
+        syncCameraPosition = cameraPosition;
+        var gpu = gpuScene!;
+        gpu.BeginSync();
+
+        syncPieces.Clear();
+        var iterator = engine.entityManager.ArchetypeIterator(toRenderArchetype);
+        while (iterator.MoveNext())
+        {
+            var chunk = iterator.Current;
+            for (int start = 0; start < chunk.Length; start += SyncPieceSize)
+                syncPieces.Add((chunk, start, Math.Min(chunk.Length, start + SyncPieceSize)));
+        }
+
+        int threads = Environment.ProcessorCount; // NaiveThreadPool runs exactly one slice per core
+        if (syncThreads.Length != threads)
+        {
+            syncThreads = new GpuDrivenScene.SyncThread[threads];
+            for (int i = 0; i < threads; ++i)
+                syncThreads[i] = new GpuDrivenScene.SyncThread();
+        }
+        foreach (var t in syncThreads)
+        {
+            t.Slow = 0;
+            t.ShadowReach = 0;
+        }
+        syncNextPiece = -1;
+        if (syncPieces.Count > 1)
+            global::TheEngine.Utils.NaiveThreadPool.Pool.InvokeParallel(SyncWorker, threads);
+        else
+            SyncWorker(0);
+
+        float reach = 0;
+        int slow = 0;
+        foreach (var t in syncThreads)
+        {
+            reach = MathF.Max(reach, t.ShadowReach);
+            slow += t.Slow;
+            gpu.MergeThread(t);
+        }
+
+        if (slow > 0)
+        {
+            foreach (var (chunk, start, end) in syncPieces)
+                SyncPiece(chunk, start, end, null);
+        }
+
+        gpu.EndSync();
+        shadowCasterReach = reach;
+    }
+
+    private void SyncWorker(int thread)
+    {
+        var state = syncThreads[thread];
+        while (true)
+        {
+            int piece = Interlocked.Increment(ref syncNextPiece);
+            if (piece >= syncPieces.Count)
+                return;
+            var (chunk, start, end) = syncPieces[piece];
+            SyncPiece(chunk, start, end, state);
+        }
+    }
+
+    // thread != null: the parallel fast pass (counts what it can't do in thread.Slow);
+    // thread == null: the sequential pass that does the rest
+    private void SyncPiece(IChunkDataIterator chunk, int start, int end, GpuDrivenScene.SyncThread? thread)
+    {
+        var meshRenderers = chunk.ArrayDataAccess<MeshRenderer>();
+        var renderBits = chunk.DataAccess<RenderEnabledBit>();
+        var l2w = chunk.DataAccess<LocalToWorld>();
+        var layers = renderManager.LayersArray;
+        var gpu = gpuScene!;
+        var meshManager = engine.meshManager;
+        float shadowDist = syncShadowDistance;
+        var cameraPosition = syncCameraPosition;
+        float reach = 0;
+        int slow = 0;
+        for (int i = start; i < end; ++i)
+        {
+            var bit = renderBits[i];
+            bool layerEnabled = !(bit.Layer > 0 && layers[bit.Layer].IsDisabled);
+            bool cameraEligible = layerEnabled && bit;
+            bool shadowEligible = layerEnabled && !bit.IsForceDisabled();
+            ref var localToWorld = ref l2w[i];
+            var entity = chunk[i];
+            var span = meshRenderers[i];
+            for (int j = 0; j < span.Length; ++j)
+            {
+                ref var renderer = ref span[j];
+                if (thread == null && gpu.SyncedThisFrame(in renderer, entity, j))
+                    continue;
+                if (renderer.WorldBounds.box == default)
+                {
+                    var mesh = meshManager.GetMeshByHandle(renderer.MeshHandle);
+                    renderer.WorldBounds = RenderManager.LocalToWorld(new MeshBounds() { box = mesh.Bounds }, in localToWorld);
+                }
+                uint flags = 0;
+                if (!renderer.Hidden)
+                {
+                    if (cameraEligible)
+                        flags |= GpuDrivenScene.FlagCamera;
+                    if (shadowEligible && renderer.Opaque)
+                    {
+                        flags |= GpuDrivenScene.FlagShadow;
+                        if (thread != null)
+                        {
+                            ref readonly var box = ref renderer.WorldBounds.box;
+                            var center = (box.Minimum + box.Maximum) * 0.5f;
+                            float radius = (box.Maximum - box.Minimum).Length() * 0.5f;
+                            float dist = (center - cameraPosition).Length();
+                            if (dist - radius <= shadowDist)
+                                reach = MathF.Max(reach, dist + radius);
+                        }
+                    }
+                }
+                if (thread != null)
+                {
+                    if (!gpu.TrySyncFast(ref renderer, entity, j, in localToWorld, flags, thread))
+                        slow++;
+                }
+                else
+                    gpu.Sync(ref renderer, entity, j, in localToWorld, engine.materialManager.GetMaterialByHandle(renderer.MaterialHandle), flags);
+            }
+        }
+        if (thread != null)
+        {
+            thread.ShadowReach = MathF.Max(thread.ShadowReach, reach);
+            thread.Slow += slow;
+        }
+    }
+
+    /// <summary>GPU mode: culls the camera and the shadow cascades (their light view-projections, or
+    /// none when shadows are off) on the GPU. Outside a rendering pass, once per frame before drawing.</summary>
+    internal void DispatchGpuCulling(EngineCommandList cl, ICamera camera, ReadOnlySpan<Matrix> cascadeViewProjections)
+    {
+        if (gpuScene == null)
+            return;
+        gpuScene.Dispatch(cl, camera.ViewMatrix * camera.ProjectionMatrix, camera.Transform.Position, cascadeViewProjections, renderManager.ShadowDistance, camera.ViewDistanceModifier);
+        gpuDispatched = true;
     }
 
     /// <summary>
@@ -195,8 +373,17 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
     private (int opaque, int transparent)[] count = new (int, int)[EntityExtensions.ParallelThreads];
     private void CollectInto(ICamera camera, RenderSet set)
     {
-        _cachedCamera = camera;
         _cachedRenderSet = set;
+        CullEntities(camera);
+        CollectCulled(set);
+    }
+
+    // Entity-level culling for `camera` (distance + frustum against the entity's WorldMeshBounds,
+    // parent / shared render bits), written to RenderEnabledBit.IsCulled - also read by other
+    // systems (e.g. animation skips culled models). Then refreshes the dirty renderers' WorldBounds.
+    private void CullEntities(ICamera camera)
+    {
+        _cachedCamera = camera;
         _cachedFrustum = new BoundingFrustum(camera.ViewMatrix * camera.ProjectionMatrix);
 
         culler.Restart();
@@ -280,7 +467,12 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
                     }
                 }
             });
+    }
 
+    // Collects + sorts the renderers that survived CullEntities (plus the per-renderer frustum test of
+    // multi-renderer entities) and builds the set's slot list.
+    private void CollectCulled(RenderSet set)
+    {
         for (int i = 0; i < count.Length; ++i)
         {
             count[i] = default;
@@ -685,6 +877,13 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
     /// </summary>
     internal void RenderShadowCascade(EngineCommandList cl, int cascade, in Matrix lightViewProjection)
     {
+        if (gpuScene != null)
+        {
+            if (gpuDispatched)
+                gpuScene.Draw(cl, ShaderPassType.Depth, 1 + cascade, false);
+            return;
+        }
+
         if (!shadowBuffersReady || shadowCasterCount == 0)
             return;
 
@@ -732,8 +931,33 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
         // SceneData's view/projection for the light's ortho matrices. Reuses the Depth pass.
         if (point == RenderPoint.Shadow)
         {
+            if (gpuScene != null)
+            {
+                if (gpuDispatched)
+                    gpuScene.Draw(commandList, ShaderPassType.Depth, 1, false);
+                return;
+            }
             EnsureShadowBuffersUploaded(commandList);
             RenderRange(commandList, ShaderPassType.Depth, shadowCasters, 0, shadowCasterCount, false, shadowSlotsBuffer);
+            return;
+        }
+
+        // GPU mode: the game camera (and a scene view sharing its culling) draws the GPU-culled view 0;
+        // a scene view culling with its own camera still uses its CPU-collected set
+        if (gpuScene != null && !(sceneSetActive && ReferenceEquals(camera, engine.cameraManger.SceneViewCamera)))
+        {
+            if (!gpuDispatched)
+                return;
+            if (point == RenderPoint.Opaque)
+            {
+                commandList.Native.SetDepthStateOverride(Veldrid.ComparisonKind.Equal, false);
+                gpuScene.Draw(commandList, ShaderPassType.Forward, 0, false);
+                commandList.Native.SetDepthStateOverride(null, null);
+            }
+            else if (point == RenderPoint.Transparent)
+                gpuScene.Draw(commandList, ShaderPassType.Forward, 0, true);
+            else if (point == RenderPoint.DepthPrepass)
+                gpuScene.Draw(commandList, ShaderPassType.Depth, 0, false);
             return;
         }
 
@@ -882,6 +1106,7 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
 
     public void Dispose()
     {
+        gpuScene?.Dispose();
         resident.Dispose();
     }
 }

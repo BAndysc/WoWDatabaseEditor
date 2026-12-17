@@ -25,12 +25,14 @@ internal sealed unsafe class VulkanResidentArray<T> : INativeBuffer<T>, IVulkanB
     private VkBuffer buffer;
     private VmaAllocation memory;
     private int capacity;
+    private readonly BufferUsageFlags extraUsage;
     private bool disposed;
 
     private static readonly int Stride = Unsafe.SizeOf<T>();
 
-    public VulkanResidentArray(VulkanRenderBackend backend, int initialCapacity, string name)
+    public VulkanResidentArray(VulkanRenderBackend backend, int initialCapacity, string name, BufferUsageFlags extraUsage = 0)
     {
+        this.extraUsage = extraUsage;
         this.backend = backend;
         ctx = backend.Context;
         this.name = name;
@@ -96,6 +98,17 @@ internal sealed unsafe class VulkanResidentArray<T> : INativeBuffer<T>, IVulkanB
         backend.UploadRegionsToDeviceLocal(buffer, MemoryMarshal.AsBytes(values), regions);
     }
 
+    /// <summary>Writes <paramref name="values"/> to elements [start, start + values.Length), in place, ordered after the
+    /// previous frames' reads (unlike <see cref="UpdateBuffer(ReadOnlySpan{T})"/>, meant for one-time initialization).</summary>
+    public void WriteRange(int start, ReadOnlySpan<T> values)
+    {
+        if (values.Length == 0)
+            return;
+        EnsureCapacity(start + values.Length);
+        var regions = new[] { new BufferCopy(0, (ulong)start * (ulong)Stride, (ulong)values.Length * (ulong)Stride) };
+        backend.UploadRegionsToDeviceLocal(buffer, MemoryMarshal.AsBytes(values), regions);
+    }
+
     public void UpdateBuffer(ReadOnlySpan<T> newData)
     {
         EnsureCapacity(newData.Length);
@@ -115,7 +128,7 @@ internal sealed unsafe class VulkanResidentArray<T> : INativeBuffer<T>, IVulkanB
         {
             SType = StructureType.BufferCreateInfo,
             Size = (ulong)elements * (ulong)Stride,
-            Usage = BufferUsageFlags.StorageBufferBit | BufferUsageFlags.TransferDstBit | BufferUsageFlags.TransferSrcBit,
+            Usage = BufferUsageFlags.StorageBufferBit | BufferUsageFlags.TransferDstBit | BufferUsageFlags.TransferSrcBit | extraUsage,
             SharingMode = SharingMode.Exclusive,
         };
         var allocInfo = new VmaAllocationCreateInfo

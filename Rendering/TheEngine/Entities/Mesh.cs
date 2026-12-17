@@ -162,6 +162,7 @@ namespace TheEngine.Entities
 
         public void SetSubmeshIndicesRange(int submesh, int start, int length)
         {
+            Interlocked.Increment(ref global::TheEngine.Vulkan.MeshGeometry.Version);
             Debug.Assert((shortIndices?.Length ?? bigIndices!.Length) >= start + length);
             if (submeshesRange == null && submesh == 0)
             {
