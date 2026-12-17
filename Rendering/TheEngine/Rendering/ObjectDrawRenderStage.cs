@@ -205,8 +205,16 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
     private GpuDrivenScene.SyncThread[] syncThreads = Array.Empty<GpuDrivenScene.SyncThread>();
     private int syncNextPiece;
 
+    private bool syncRefreshBounds;
+    private int syncGeometryVersion = -1;
+
     private void SyncGpuScene(Vector3 cameraPosition)
     {
+        // renderer bounds are computed when first needed, but a mesh may get its geometry (and bounds)
+        // only later (async loading, edits): when any mesh changed since the last sync, recompute them all
+        int geometryVersion = Volatile.Read(ref global::TheEngine.Vulkan.MeshGeometry.Version);
+        syncRefreshBounds = geometryVersion != syncGeometryVersion;
+        syncGeometryVersion = geometryVersion;
         syncShadowDistance = renderManager.ShadowDistance;
         syncCameraPosition = cameraPosition;
         var gpu = gpuScene!;
@@ -299,7 +307,7 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
                 ref var renderer = ref span[j];
                 if (thread == null && gpu.SyncedThisFrame(in renderer, entity, j))
                     continue;
-                if (renderer.WorldBounds.box == default)
+                if (syncRefreshBounds || renderer.WorldBounds.box == default)
                 {
                     var mesh = meshManager.GetMeshByHandle(renderer.MeshHandle);
                     renderer.WorldBounds = RenderManager.LocalToWorld(new MeshBounds() { box = mesh.Bounds }, in localToWorld);
