@@ -17,6 +17,12 @@ public static partial class EntityExtensions
     private static unsafe void* jobPtr;
 
     public static int ParallelThreads = threads;
+    // Jobs over fewer entities than this run on the calling thread. Fork-joining the pool costs a
+    // roughly fixed ~100 us per job (waking the workers and waiting for the slowest one; measured on
+    // an 8-vCPU VM), while these per-entity passes cost ~2-50 ns per entity: below ~15k entities the
+    // sync costs more than the work it spreads (e.g. a 4096-entity pass took 115-340 us parallel vs
+    // 9-40 us inline). Northrend at max view distance, Dalaran: 10.8 -> 9.1 ms per frame.
+    private const int ParallelThreshold = 16384;
 
     // this method is not thread safe!
     private static void RunThreads(int start, int total, object? data, object? data2, ForEachThreadDelegate action)
@@ -29,7 +35,7 @@ public static partial class EntityExtensions
         workData = data;
         workData2 = data2;
 
-        if (total < 500)
+        if (total < ParallelThreshold)
         {
             action(data, data2, 0, 0, total);
         }
@@ -61,7 +67,7 @@ public static partial class EntityExtensions
         perThread = total / threads;
         totalWork = total;
 
-        if (total < 500)
+        if (total < ParallelThreshold)
         {
             job.Execute(0, 0, total);
         }

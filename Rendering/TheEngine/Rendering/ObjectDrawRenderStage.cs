@@ -30,6 +30,9 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
     {
         // Note: per-instance shader data (Int4) is read from MeshRenderer.InstanceData directly during rendering.
         public (LocalToWorld, Entity)[] renderersData = new (LocalToWorld, Entity)[10000];
+        // renderersData stays in collection order; order[i] is the renderersData index of the i-th
+        // sorted renderer (the sort moves only the MeshRenderers, not the 136-byte transform tuples)
+        public int[] order = new int[10000];
         public MeshRenderer[] renderers = new MeshRenderer[10000];
         public int opaque;
         public int transparent;
@@ -82,6 +85,7 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
     // its own sort + instancing buffers, and drawn on RenderPoint.Shadow.
     private MeshRenderer[] shadowCasters = new MeshRenderer[1];
     private (LocalToWorld, Entity)[] shadowCastersData = new (LocalToWorld, Entity)[1];
+    private int[] shadowOrder = new int[1];
     private int shadowCasterCount;
     private Matrix[] shadowModelsArray = new Matrix[1];
     private Matrix[] shadowInverseModelsArray = new Matrix[1];
@@ -149,7 +153,7 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
     internal int TotalToDraw => mainSet.totalToDraw;
 
     /// <summary>Maps a game-view draw index (as written by the shaders into the picking attachment) back to its entity.</summary>
-    internal Entity EntityAtIndex(uint index) => mainSet.renderersData[index].Item2;
+    internal Entity EntityAtIndex(uint index) => mainSet.renderersData[mainSet.order[index]].Item2;
 
     // The scene view draws sceneSet when it culls independently, otherwise mainSet - picking from the
     // scene view must resolve through whichever set actually produced its image.
@@ -159,7 +163,7 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
     internal int SceneViewTotalToDraw => SceneViewSet.totalToDraw;
 
     /// <summary>Maps a scene-view draw index back to its entity.</summary>
-    internal Entity SceneViewEntityAtIndex(uint index) => SceneViewSet.renderersData[index].Item2;
+    internal Entity SceneViewEntityAtIndex(uint index) => SceneViewSet.renderersData[SceneViewSet.order[index]].Item2;
 
     public void PrepareFrame(ICamera camera)
     {
@@ -365,6 +369,7 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
         if (set.renderersData.Length < set.totalToDraw)
         {
             set.renderersData = new (LocalToWorld, Entity)[set.totalToDraw];
+            set.order = new int[set.totalToDraw];
             set.renderers = new MeshRenderer[set.totalToDraw];
         }
         opaqueIndex = 0;
@@ -408,8 +413,8 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
         });
 
         sorting.Restart();
-        SortByKey(set.renderers, set.renderersData, 0, set.opaque);
-        SortByKey(set.renderers, set.renderersData, set.opaque, set.transparent);
+        SortByKey(set.renderers, set.order, 0, set.opaque);
+        SortByKey(set.renderers, set.order, set.opaque, set.transparent);
         sorting.Stop();
         engine.statsManager.Counters.Sorting.Add(sorting.Elapsed.TotalMilliseconds);
 
@@ -427,8 +432,9 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
             }
             for (int idx = 0; idx < set.totalToDraw; ++idx)
             {
-                set.globalModelsArray[idx] = set.renderersData[idx].Item1.Matrix;
-                set.globalInverseModelsArray[idx] = set.renderersData[idx].Item1.Inverse;
+                ref readonly var localToWorld = ref set.renderersData[set.order[idx]].Item1;
+                set.globalModelsArray[idx] = localToWorld.Matrix;
+                set.globalInverseModelsArray[idx] = localToWorld.Inverse;
                 set.globalObjectIndicesArray[idx] = (uint)(idx + 1);
                 set.globalDrawDataArray[idx] = set.renderers[idx].InstanceData ?? new Int4(-1, -1, -1, -1);
                 set.globalMaterialIndexArray[idx] = engine.materialManager.GetMaterialByHandle(set.renderers[idx].MaterialHandle).MaterialArrayIndex;
@@ -568,6 +574,7 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
         {
             shadowCasters = new MeshRenderer[shadowCasterCount];
             shadowCastersData = new (LocalToWorld, Entity)[shadowCasterCount];
+            shadowOrder = new int[shadowCasterCount];
         }
 
         // fill sequentially to keep a stable order for batching
@@ -588,7 +595,7 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
         if (shadowCasterCount == 0)
             return;
 
-        SortByKey(shadowCasters, shadowCastersData, 0, shadowCasterCount);
+        SortByKey(shadowCasters, shadowOrder, 0, shadowCasterCount);
 
         if (shadowModelsArray.Length < shadowCasterCount)
         {
@@ -601,8 +608,9 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
         }
         for (int idx = 0; idx < shadowCasterCount; ++idx)
         {
-            shadowModelsArray[idx] = shadowCastersData[idx].Item1.Matrix;
-            shadowInverseModelsArray[idx] = shadowCastersData[idx].Item1.Inverse;
+            ref readonly var casterLocalToWorld = ref shadowCastersData[shadowOrder[idx]].Item1;
+            shadowModelsArray[idx] = casterLocalToWorld.Matrix;
+            shadowInverseModelsArray[idx] = casterLocalToWorld.Inverse;
             shadowObjectIndicesArray[idx] = (uint)(idx + 1);
             shadowDrawDataArray[idx] = shadowCasters[idx].InstanceData ?? new Int4(-1, -1, -1, -1);
             shadowMaterialIndexArray[idx] = engine.materialManager.GetMaterialByHandle(shadowCasters[idx].MaterialHandle).MaterialArrayIndex;
@@ -646,19 +654,23 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
     private int[] sortIndicesA = new int[1];
     private int[] sortIndicesB = new int[1];
     private MeshRenderer[] sortRenderersTmp = new MeshRenderer[1];
-    private (LocalToWorld, Entity)[] sortDataTmp = new (LocalToWorld, Entity)[1];
 
     /// <summary>
-    /// Sorts <paramref name="renderers"/> and the parallel <paramref name="renderersData"/> over
+    /// Sorts <paramref name="renderers"/> over
     /// [start, start+count) by the precomputed <see cref="MeshRenderer.SortKey"/> using an LSD radix
     /// sort. The key already encodes opaque>shader>pipeline>material>mesh>submesh, so a plain ascending
     /// sort of the 64-bit key yields the batchable draw order. Only 8-byte keys + 4-byte indices are
-    /// shuffled per pass; the heavy MeshRenderer / LocalToWorld payloads move exactly once (final gather).
+    /// shuffled per pass; the MeshRenderers move once (final gather), and <paramref name="order"/>[start + i]
+    /// receives the original index of the renderer now at start + i (the transforms are not moved).
     /// </summary>
-    private void SortByKey(MeshRenderer[] renderers, (LocalToWorld, Entity)[] renderersData, int start, int count)
+    private void SortByKey(MeshRenderer[] renderers, int[] order, int start, int count)
     {
         if (count <= 1)
+        {
+            if (count == 1)
+                order[start] = start;
             return;
+        }
 
         if (sortKeysA.Length < count)
         {
@@ -667,7 +679,6 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
             sortIndicesA = new int[count];
             sortIndicesB = new int[count];
             sortRenderersTmp = new MeshRenderer[count];
-            sortDataTmp = new (LocalToWorld, Entity)[count];
         }
 
         var keys = sortKeysA;
@@ -721,10 +732,9 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
         {
             int src = start + idxSrc[i];
             sortRenderersTmp[i] = renderers[src];
-            sortDataTmp[i] = renderersData[src];
+            order[start + i] = src;
         }
         Array.Copy(sortRenderersTmp, 0, renderers, start, count);
-        Array.Copy(sortDataTmp, 0, renderersData, start, count);
     }
 
     // per-caster visibility for the cascade being drawn (see RenderShadowCascade)
