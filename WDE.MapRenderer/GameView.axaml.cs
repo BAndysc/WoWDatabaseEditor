@@ -92,6 +92,18 @@ namespace WDE.MapRenderer
                     e.Handled = true;
                 else if (enginePanel?.ContextMenu != null)
                 {
+                    // anchor the menu at the click: with the native (embedded window) panel Avalonia never
+                    // sees the pointer, so its default pointer placement would use a stale position
+                    if (e.TryGetPosition(enginePanel, out var clickPosition))
+                    {
+                        enginePanel.ContextMenu.Placement = PlacementMode.BottomEdgeAlignedLeft;
+                        enginePanel.ContextMenu.PlacementRect = new Rect(clickPosition, new Size(1, 1));
+                    }
+                    else
+                    {
+                        enginePanel.ContextMenu.Placement = PlacementMode.Pointer;
+                        enginePanel.ContextMenu.PlacementRect = null;
+                    }
                     enginePanel.ContextMenu.ItemsSource = items.Select(i =>
                     {
                         if (i.Item1 == "-")

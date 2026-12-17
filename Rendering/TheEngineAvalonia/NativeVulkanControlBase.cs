@@ -118,6 +118,12 @@ public partial class NativeVulkanControlBase : NativeControlHost
             isLeft ? MouseButton.Left : MouseButton.Right);
 
         RaiseEvent(evnt);
+
+        // Avalonia raises ContextRequested from the top-level window's own input (WM_CONTEXTMENU on
+        // Windows), which the embedded native child never feeds: a right click in it would open no
+        // context menu. Raise it here, as Avalonia does for its own controls on a right release.
+        if (!isLeft && !evnt.Handled && OperatingSystem.IsWindows())
+            RaiseEvent(new ContextRequestedEventArgs(evnt));
     }
     
     private void OnEmbeddedPointerMoved(long x, long y, bool isLeft, bool isRight)
