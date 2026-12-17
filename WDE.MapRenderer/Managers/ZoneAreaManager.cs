@@ -175,17 +175,17 @@ public class ZoneAreaManager
 
         for (int mapIndex = 0; mapIndex < mapStore.Count; ++mapIndex)
         {
-            Map* map;
-            unsafe
-            {
-                map = (Map*)System.Runtime.CompilerServices.Unsafe.AsPointer(ref mapStore.ElementAt(mapIndex));
-            }
+            // copy what the loop needs out of the DBC row: a pointer local outside an unsafe block does not compile
+            // on every SDK (CS0214), and Map is a ref struct, so it cannot live across the awaits either
+            int mapId;
+            ManagedString mapDirectory;
             string fullName;
-
-            unsafe
             {
-                progress.Current = Encoding.UTF8.GetString(map->Name.AsSpan()) + " (" + map->Id + ")";
-                fullName = gameFiles.Wdt(map->Directory);
+                ref var map = ref mapStore.ElementAt(mapIndex);
+                mapId = map.Id;
+                mapDirectory = map.Directory;
+                progress.Current = Encoding.UTF8.GetString(map.Name.AsSpan()) + " (" + map.Id + ")";
+                fullName = gameFiles.Wdt(map.Directory);
             }
             PooledArray<byte>? wdtBytes;
             try
@@ -206,18 +206,12 @@ public class ZoneAreaManager
             }
             
             ChunkAreas?[,] areas = new ChunkAreas?[64, 64];
-            unsafe
-            {
-                areaTables[map->Id] = areas;
-            }
+            areaTables[mapId] = areas;
             
             var currentWdt = new FastWDTChunks(new MemoryBinaryReader(wdtBytes!));
             wdtBytes.Dispose();
 
-            unsafe
-            {
-                binWriter.Write(map->Id);
-            }
+            binWriter.Write(mapId);
             var fileOffsetForCount = file.Position;
             int totalPresentChunks = 0;
             binWriter.Write((ushort)0);
@@ -229,11 +223,7 @@ public class ZoneAreaManager
                     progress.Done++;
                     if (currentWdt.Chunks[y][x])
                     {
-                        string adtName;
-                        unsafe
-                        {
-                            adtName = gameFiles.Adt(map->Directory, x, y);
-                        }
+                        string adtName = gameFiles.Adt(mapDirectory, x, y);
                         using var adtBytes = await gameFiles.ReadFile(adtName);
                         if (adtBytes != null)
                         {
