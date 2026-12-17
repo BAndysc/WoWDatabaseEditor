@@ -297,15 +297,17 @@ public class TestModule : IGameModule
         float max_y = 0;
         float sum_y = 0;
         HashSet<int> uniqueModels = new HashSet<int>();
-        foreach (var disp in gameContext.DbcManager.CreatureDisplayInfoStore)
+        // the store enumerates pointers, which can't live across the awaits below: copy the ids first
+        var displays = new List<(uint id, int modelId)>();
+        unsafe
         {
-            uint dispId;
-            unsafe
-            {
-                dispId = disp->Id;
-                if (!uniqueModels.Add(disp->ModelId))
-                    continue;
-            }
+            foreach (var disp in gameContext.DbcManager.CreatureDisplayInfoStore)
+                displays.Add((disp->Id, (int)disp->ModelId));
+        }
+        foreach (var (dispId, modelId) in displays)
+        {
+            if (!uniqueModels.Add(modelId))
+                continue;
             creatureInstance = new CreatureInstance(gameContext, "", dispId, RenderLayer.Default);
             await creatureInstance.Load();
             if (creatureInstance.Model == null)
