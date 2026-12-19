@@ -139,6 +139,7 @@ namespace WDE.SmartScriptEditor.Editor.ViewModels
             ISmartScriptDatabaseProvider smartScriptDatabase,
             IEventAggregator eventAggregator,
             ISmartDataManager smartDataManager,
+            IParameterControlClickService parameterControlClickService,
             ISmartFactory smartFactory,
             IConditionDataManager conditionDataManager,
             IItemFromListProvider itemFromListProvider,
@@ -565,11 +566,11 @@ namespace WDE.SmartScriptEditor.Editor.ViewModels
             });
             DirectOpenParameter = new AsyncAutoCommand<object>(async obj =>
             {
-                if (obj is ParameterWithContext param)
-                {
-                    if (param.Parameter.Parameter is IDoActionOnControlClickParameter doActionParameter)
-                        await doActionParameter.Invoke(param.Parameter.Value);
-                }
+                // Ctrl / Cmd + click: the parameter's action (open the timed action list, the spell info...),
+                // else the usual edit
+                if (obj is ParameterWithContext param &&
+                    !await parameterControlClickService.TryHandle(param.Parameter.Parameter, param.Parameter.Value))
+                    DirectEditParameter?.Execute(obj);
             });
             /*SaveCommand = new AsyncAutoCommand(SaveAllToDb,
                 null,

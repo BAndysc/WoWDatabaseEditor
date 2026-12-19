@@ -57,6 +57,8 @@ public class CustomCellInteractor : ICustomCellInteractor
         return false;
     }
 
+    public bool ControlClick(ITableRow row, ITableCell c) => WDE.DatabaseEditors.Avalonia.Utils.CellControlClick.TryHandle(c);
+
     public bool PointerDown(ITableRow row, ITableCell c, Rect cellRect, Point mouse, bool leftButton, bool rightButton, int clickCount)
     {
         if (c is not SingleRecordDatabaseCellViewModel cell)

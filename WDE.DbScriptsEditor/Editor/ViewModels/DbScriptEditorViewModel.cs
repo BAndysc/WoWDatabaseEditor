@@ -84,6 +84,7 @@ namespace WDE.DbScriptsEditor.Editor.ViewModels
             IDbScriptDataManager dataManager,
             IParameterFactory parameterFactory,
             IParameterPickerService parameterPickerService,
+            IParameterControlClickService parameterControlClickService,
             IStatusBar statusbar,
             IMessageBoxService messageBoxService,
             ITaskRunner taskRunner,
@@ -151,6 +152,14 @@ namespace WDE.DbScriptsEditor.Editor.ViewModels
             ChangeCommand = new AsyncAutoCommand<DbScriptStepViewModel>(vm => vm != null ? ChangeStepCommand(vm.Step) : Task.CompletedTask);
             EditParameter = new AsyncAutoCommand<DbScriptEditableParameter>(EditParameterCommand);
             EditContextLink = new AsyncAutoCommand<object>(EditContextLinkCommand);
+            // Ctrl / Cmd + click on a parameter: its action (e.g. the spell's info), else the usual edit
+            OpenContextLink = new AsyncAutoCommand<object>(async link =>
+            {
+                if (link is DbScriptEditableParameter { LongHolder: { } holder } &&
+                    await parameterControlClickService.TryHandle(holder.Parameter, holder.Value))
+                    return;
+                await EditContextLinkCommand(link);
+            });
             EditAction = new AsyncAutoCommand<DbScriptStepViewModel>(vm => vm != null ? EditActionCommand(vm.Step) : Task.CompletedTask);
             DeleteSelected = new DelegateCommand(DeleteSelectedRows, () => SelectedRow != null);
             DuplicateSelected = new DelegateCommand(DuplicateSelectedRows, () => SelectedRow != null);
@@ -232,6 +241,7 @@ namespace WDE.DbScriptsEditor.Editor.ViewModels
         // Clicking a link in the readable: dispatches on the context object type (a parameter value
         // picker, or the high-level source/target actor picker).
         public AsyncAutoCommand<object> EditContextLink { get; }
+        public AsyncAutoCommand<object> OpenContextLink { get; }
         public DelegateCommand DeleteSelected { get; }
         public DelegateCommand DuplicateSelected { get; }
         public DelegateCommand MoveSelectedUp { get; }

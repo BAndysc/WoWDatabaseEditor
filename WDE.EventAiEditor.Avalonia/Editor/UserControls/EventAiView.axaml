@@ -62,6 +62,7 @@
                         Selected="{CompiledBinding IsSelected, Mode=TwoWay}"
                         userControls:EventAiPanelLayout.Selected="{CompiledBinding IsSelected, Mode=TwoWay}"
                         DirectEditParameter="{Binding DataContext.DirectEditParameter, ElementName=Rooot}"
+                        DirectOpenParameter="{Binding DataContext.DirectOpenParameter, ElementName=Rooot}"
                         DeselectActionsOfDeselectedEventsRequest="{Binding DataContext.DeselectAllButEvents, ElementName=Rooot}"
                         DeselectAllRequest="{Binding DataContext.DeselectAll, ElementName=Rooot}"
                         IsSelected="{CompiledBinding IsSelected, Mode=TwoWay}"
@@ -72,6 +73,7 @@
                     <userControls:EventAiActionView
                         Indent="{CompiledBinding Indent}"
                         DirectEditParameter="{Binding DataContext.DirectEditParameter, ElementName=Rooot}"
+                        DirectOpenParameter="{Binding DataContext.DirectOpenParameter, ElementName=Rooot}"
                         userControls:SelectableTemplatedControl.DeselectAllRequest="{Binding DataContext.DeselectAll, ElementName=Rooot}"
                         DeselectAllButActionsRequest="{Binding DataContext.DeselectAllButActions, ElementName=Rooot}"
                         EditActionCommand="{Binding DataContext.EditAction, ElementName=Rooot}"

@@ -345,6 +345,23 @@ public partial class VeryFastTableView : RenderedPanel, IFastTableContext
         bool rightMouseButton = e.GetCurrentPoint(this).Properties.IsRightButtonPressed;
         lastMouseButtonPressed = leftMouseButton;
 
+        if (multiSelectMode && leftMouseButton && CustomCellInteractor != null && Items != null && !IsPointHeader(e.GetPosition(this)) &&
+            GetRowIndexByY(e.GetPosition(this)) is { } clickedRow && IsRowIndexValid(clickedRow) &&
+            GetColumnIndexByX(e.GetPosition(this).X) is { } clickedColumn)
+        {
+            var row = Items[clickedRow.GroupIndex].Rows[clickedRow.RowIndex];
+            if (clickedColumn >= 0 && clickedColumn < row.CellsList.Count && CustomCellInteractor.ControlClick(row, row.CellsList[clickedColumn]))
+            {
+                MultiSelection.Clear();
+                MultiSelection.Add(clickedRow);
+                SetCurrentValue(SelectedRowIndexProperty, clickedRow);
+                SetCurrentValue(SelectedCellIndexProperty, clickedColumn);
+                e.Handled = true;
+                InvalidateVisual();
+                return;
+            }
+        }
+
         if (!IsPointHeader(e.GetPosition(this)))
         {
             // row

@@ -59,6 +59,9 @@ public class ParametersSearch : IQuickAccessSearchProvider
     private readonly IQuickAccessRegisteredParameters parameters;
     private readonly IParametersSearchSettings settings;
     private readonly IQuickCommands quickCommands;
+    private readonly IParameterControlClickService controlClick;
+    // items of a parameter with a Ctrl+click action (e.g. spells -> spell info) open it instead of copying the id
+    private readonly AsyncAutoCommand<(IParameter<long>, long)?> controlClickCommand;
 
     private AsyncAutoCommand<(INumberSolutionItemProvider, long)?> openItemCommand;
 
@@ -66,8 +69,16 @@ public class ParametersSearch : IQuickAccessSearchProvider
         IParameterFactory parameterFactory, 
         IQuickAccessRegisteredParameters parameters,
         IParametersSearchSettings settings,
-        IQuickCommands quickCommands)
+        IQuickCommands quickCommands,
+        IParameterControlClickService controlClick)
     {
+        this.controlClick = controlClick;
+        controlClickCommand = new AsyncAutoCommand<(IParameter<long>, long)?>(async tuple =>
+        {
+            var (parameter, value) = tuple!.Value;
+            quickCommands.CloseSearchCommand.Execute(null);
+            await controlClick.TryHandle(parameter, value);
+        });
         this.parameterFactory = parameterFactory;
         this.parameters = parameters;
         this.settings = settings;
@@ -115,6 +126,7 @@ public class ParametersSearch : IQuickAccessSearchProvider
                 continue;
 
             var nameScore = scorer(text, model.name.ToLower());
+            bool opens = controlClick.CanHandle(parameter);
             bool nameMatches = false;//nameScore > 70;
 
             int total = 0;
@@ -138,7 +150,9 @@ public class ParametersSearch : IQuickAccessSearchProvider
                     else
                     {
                         var icon = model.key == "SpellParameter" ? new ImageUri($"Spell/{item.Key}") : new ImageUri("Icons/icon_copy.png");
-                        quickItem = new QuickAccessItem(icon, fullName,  item.Key.ToString(), model.name, quickCommands.CopyCommand, item.Key, (byte)itemScore);
+                        quickItem = opens
+                            ? new QuickAccessItem(icon, fullName, item.Key.ToString(), model.name, controlClickCommand, (parameter, item.Key), (byte)itemScore)
+                            : new QuickAccessItem(icon, fullName, item.Key.ToString(), model.name, quickCommands.CopyCommand, item.Key, (byte)itemScore);
                     }
                     results.Add((-Math.Max(nameScore, itemScore), item.Key, quickItem));
                     total++;

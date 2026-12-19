@@ -91,6 +91,7 @@ namespace WDE.EventAiEditor.Editor.ViewModels
             IDatabaseProvider databaseProvider,
             IEventAiDatabaseProvider EventAiDatabase,
             IEventAggregator eventAggregator,
+            IParameterControlClickService parameterControlClickService,
             IEventAiDataManager eventAiDataManager,
             IEventAiFactory eventAiFactory,
             IItemFromListProvider itemFromListProvider,
@@ -257,6 +258,14 @@ namespace WDE.EventAiEditor.Editor.ViewModels
             AddAction = new AsyncAutoCommand<NewActionViewModel>(AddActionCommand);
 
             
+            // Ctrl / Cmd + click on a parameter: its action (e.g. the spell's info), else nothing to do but edit
+            DirectOpenParameter = new DelegateCommand<object>(async obj =>
+            {
+                if (obj is ParameterWithContext param &&
+                    !await parameterControlClickService.TryHandle(param.Parameter.Parameter, param.Parameter.Value))
+                    DirectEditParameter?.Execute(obj);
+            });
+
             DirectEditParameter = new DelegateCommand<object>(async obj =>
             {
                 if (obj is ParameterWithContext param)
@@ -603,6 +612,7 @@ namespace WDE.EventAiEditor.Editor.ViewModels
         public DelegateCommand DeselectAllButEvents { get; set; }
 
         public DelegateCommand<object> DirectEditParameter { get; }
+        public DelegateCommand<object> DirectOpenParameter { get; }
         public DelegateCommand<DropActionsConditionsArgs> OnDropActions { get; set; }
         public DelegateCommand<DropActionsConditionsArgs> OnDropItems { get; set; }
 

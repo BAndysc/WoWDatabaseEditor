@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using WDE.Common.DBC;
+using WDE.Common.Parameters;
 using WDE.Common.Services;
 using WDE.Common.Services.FindAnywhere;
 using WDE.Common.Services.MessageBox;
@@ -21,6 +22,8 @@ public class SpellFindAnywhereSource : IFindAnywhereSource
     private readonly Lazy<ISpellStore> spellStoreLazy;
     private readonly Lazy<IMessageBoxService> messageBoxService;
     private readonly Lazy<IMainThread> mainThreadLazy;
+    private readonly Lazy<IParameterControlClickService> controlClick;
+    private readonly Lazy<IParameterFactory> parameterFactory;
 
     public int Order => int.MaxValue;
     
@@ -29,8 +32,12 @@ public class SpellFindAnywhereSource : IFindAnywhereSource
     public SpellFindAnywhereSource(Lazy<IDbcSpellService> spellService,
         Lazy<ISpellStore> spellStore,
         Lazy<IMessageBoxService> messageBoxService,
-        Lazy<IMainThread> mainThreadLazy)
+        Lazy<IMainThread> mainThreadLazy,
+        Lazy<IParameterControlClickService> controlClick,
+        Lazy<IParameterFactory> parameterFactory)
     {
+        this.controlClick = controlClick;
+        this.parameterFactory = parameterFactory;
         this.spellServiceLazy = spellService;
         this.spellStoreLazy = spellStore;
         this.messageBoxService = messageBoxService;
@@ -39,12 +46,19 @@ public class SpellFindAnywhereSource : IFindAnywhereSource
     
     public async Task Find(IFindAnywhereResultContext resultContext, FindAnywhereSourceType searchType, IReadOnlyList<string> parameterNames, long parameterValue, CancellationToken cancellationToken)
     {
-        var command = new AsyncAutoCommand(() => messageBoxService.Value.ShowDialog(new MessageBoxFactory<bool>()
-            .SetTitle("DBC entry")
-            .SetMainInstruction("This is a DBC spell")
-            .SetContent("You cannot open it, it is just an info for you that such spell exists")
-            .WithButton("Understood!", true, true, true)
-            .Build()));
+        // a result opens the spell's info (the spell parameter's Ctrl+click action); without one, says what it is
+        var spellParameter = parameterFactory.Value.Factory("SpellParameter");
+        AsyncAutoCommand Open(uint spell) => new(async () =>
+        {
+            if (await controlClick.Value.TryHandle(spellParameter, spell))
+                return;
+            await messageBoxService.Value.ShowDialog(new MessageBoxFactory<bool>()
+                .SetTitle("DBC entry")
+                .SetMainInstruction("This is a DBC spell")
+                .SetContent("You cannot open it, it is just an info for you that such spell exists")
+                .WithButton("Understood!", true, true, true)
+                .Build());
+        });
         
         var spellService = spellServiceLazy.Value;
         var spellStore = spellStoreLazy.Value;
@@ -59,7 +73,7 @@ public class SpellFindAnywhereSource : IFindAnywhereSource
                     name,
                     description,
                     null,
-                    command));
+                    Open(spell)));
             });
         }
         
