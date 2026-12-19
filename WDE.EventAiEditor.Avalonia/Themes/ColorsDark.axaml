@@ -31,7 +31,7 @@
     
         <SolidColorBrush x:Key="EventAis.Event.Flag.Background" Color="#64b5f6" />
         <SolidColorBrush x:Key="EventAis.Event.Phase.Background" Color="#81c784" />
-        <SolidColorBrush x:Key="EventAis.Event.Flag.Foreground" Color="#444444" />
+        <SolidColorBrush x:Key="EventAis.Event.Flag.Foreground" Color="#1E1E1E" />
         
         <SolidColorBrush x:Key="EventAis.Event.Chance.Background" Color="#AF27ae60" />
         

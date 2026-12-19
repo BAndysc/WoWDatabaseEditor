@@ -78,44 +78,12 @@
     </Style>
 
     
-    <Style Selector="controls|MiniEventIcon">
-        <Setter Property="Background" Value="#1976d2" />
-        <Setter Property="Template">
-            <ControlTemplate>
-                <Panel Width="12" Height="12" Margin="2,0,0,0">
-                    <Ellipse Fill="{TemplateBinding Background}" IsVisible="{TemplateBinding IsNotEmoji}"></Ellipse>
-                    <TextBlock Foreground="{DynamicResource EventAis.Event.Flag.Foreground}" 
-                               Margin="0,1,0,0" 
-                               FontSize="9" 
-                               TextAlignment="Left"
-                               VerticalAlignment="Center" Text="{TemplateBinding Text}"/>
-                </Panel>
-            </ControlTemplate>
-        </Setter>
-    </Style>
-
     <Style Selector="controls|EventAiEventFlagsView">
-        <Setter Property="Template">
-            <ControlTemplate>
-                <ItemsControl ItemsSource="{TemplateBinding Flags}">
-                    <ItemsControl.ItemsPanel>
-                        <ItemsPanelTemplate>
-                            <WrapPanel MaxWidth="30" />
-                        </ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate>
-                        <controls:EventFlagPhaseDataSelector>
-                            <controls:EventFlagPhaseDataSelector.PhaseView>
-                                <controls:MiniEventIcon Background="{DynamicResource EventAis.Event.Phase.Background}" Text="{Binding Text}" ToolTip.Tip="{Binding ToolTip}" />
-                            </controls:EventFlagPhaseDataSelector.PhaseView>
-                            <controls:EventFlagPhaseDataSelector.FlagView>
-                                <controls:MiniEventIcon Background="{DynamicResource EventAis.Event.Flag.Background}" Text="{Binding Text}" ToolTip.Tip="{Binding ToolTip}" />
-                            </controls:EventFlagPhaseDataSelector.FlagView>
-                        </controls:EventFlagPhaseDataSelector>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-            </ControlTemplate>
-        </Setter>
+        <Setter Property="VerticalAlignment" Value="Top" />
+        <Setter Property="Margin" Value="4,0,0,0" />
+        <Setter Property="FlagBackground" Value="{DynamicResource EventAis.Event.Flag.Background}" />
+        <Setter Property="PhaseBackground" Value="{DynamicResource EventAis.Event.Phase.Background}" />
+        <Setter Property="BadgeForeground" Value="{DynamicResource EventAis.Event.Flag.Foreground}" />
     </Style>
     
     <Style Selector="controls|EventAiEventView">

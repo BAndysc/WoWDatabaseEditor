@@ -1,172 +1,138 @@
 using System;
-using System.Collections.Generic;
-using System.Linq;
 using System.Reactive.Linq;
-using Avalonia;
-using Avalonia.Collections;
+using System.Text;
 using Avalonia.Controls;
-using Avalonia.Controls.Primitives;
-using Avalonia.Controls.Templates;
 using Avalonia.LogicalTree;
-using Avalonia.Markup.Xaml.Templates;
-using Avalonia.Metadata;
+using WDE.Common.Avalonia.Controls;
+using WDE.EventAiEditor.Models;
 using WDE.MVVM;
 using WDE.MVVM.Observable;
-using WDE.EventAiEditor.Models;
 
 namespace WDE.EventAiEditor.Avalonia.Editor.UserControls
 {
-    public class EventAiEventFlagsView : TemplatedControl
+    public class EventAiEventFlagsView : EventBadges
     {
         private IDisposable? flagsDisposable;
-        private AvaloniaList<IconViewModel> flags = new();
-        public static readonly DirectProperty<EventAiEventFlagsView, AvaloniaList<IconViewModel>> FlagsProperty = AvaloniaProperty.RegisterDirect<EventAiEventFlagsView, AvaloniaList<IconViewModel>>("Flags", o => o.Flags, (o, v) => o.Flags = v);
+        private static readonly StringBuilder sb = new();
 
-        public AvaloniaList<IconViewModel> Flags
+        protected override void OnDataContextChanged(EventArgs e)
         {
-            get => flags;
-            set => SetAndRaise(FlagsProperty, ref flags, value);
+            base.OnDataContextChanged(e);
+            flagsDisposable?.Dispose();
+            flagsDisposable = null;
+            Bind();
         }
 
         protected override void OnAttachedToLogicalTree(LogicalTreeAttachmentEventArgs e)
         {
             base.OnAttachedToLogicalTree(e);
-            if (DataContext is EventAiEvent se)
+            if (flagsDisposable == null)
+                Bind();
+        }
+
+        private void Bind()
+        {
+            if (DataContext is not EventAiEvent se)
             {
-                var flagsObservable = se.Flags.ToObservable(t => t.Value);
-                var phasesObservable = se.Phases.ToObservable(t => t.Value);
-                var combined = flagsObservable.CombineLatest(phasesObservable, (flags, phases) => (flags, phases));
-                flagsDisposable = combined.SubscribeAction(tuple =>
+                Clear();
+                return;
+            }
+
+            var flagsObservable = se.Flags.ToObservable(t => t.Value);
+            var phasesObservable = se.Phases.ToObservable(t => t.Value);
+            flagsDisposable = flagsObservable.CombineLatest(phasesObservable, (flags, phases) => (flags, phases))
+                .SubscribeAction(tuple => Update(se, tuple.flags, tuple.phases));
+        }
+
+        private void Update(EventAiEvent se, long eventFlags, long inversePhases)
+        {
+            Clear();
+            sb.Clear();
+
+            if (eventFlags > 0 && se.Flags.Parameter.HasItems)
+            {
+                foreach (var item in se.Flags.Parameter.Items!)
                 {
-                    flags.Clear();
-                    var (eventFlagsNum, eventPhasesNum) = tuple;
-
-                    if (eventFlagsNum > 0 && se.Flags.Parameter.HasItems)
-                    {
-                        foreach (var item in se.Flags.Parameter.Items!)
-                        {
-                            if (item.Key == 0)
-                                continue;
-                            
-                            if ((eventFlagsNum & item.Key) > 0)
-                                flags.Add(new IconViewModel(FlagToIconTextSymbol(item.Key), item.Value.Name, item.Value.Description));
-                        }
-                    }
-                    
-                    if (eventPhasesNum > 0 && se.Phases.Parameter.HasItems)
-                    {
-                        int totalPhases = se.Phases.Parameter.Items!
-                            .Count(item => (eventPhasesNum & item.Key) > 0);
-
-                        var currentPhases = se.Phases.Parameter.Items!
-                            .Where(item => item.Key != 0 && (eventPhasesNum & item.Key) > 0)
-                            .Select(item => PhaseMaskToPhase((int) item.Key));
-                        
-                        if (totalPhases > 3)
-                        {
-                            flags.Add(new IconViewModel(currentPhases));
-                        }
-                        else
-                        {
-                            foreach (var phase in currentPhases)
-                                flags.Add(new IconViewModel(phase));
-                        }
-                    }
-                });
+                    if (item.Key == 0 || (eventFlags & item.Key) == 0)
+                        continue;
+                    var flag = (EventAiFlag)item.Key;
+                    Add(FlagLabel(flag), EventBadgeKind.Flag, FlagIcon(flag));
+                    if (sb.Length > 0)
+                        sb.Append('\n');
+                    sb.Append(item.Value.Name);
+                    if (item.Value.Description != null)
+                        sb.Append(": ").Append(item.Value.Description);
+                }
             }
-        }
 
-        private static string FlagToIconTextSymbol(long flag)
-        {
-            EventAiFlag f = (EventAiFlag) flag;
-            if (f == EventAiFlag.Repeatable)
-                return "🔁";
-            if (f == EventAiFlag.DebugOnly)
-                return "🐛";
-            if (f == EventAiFlag.CombatAction)
-                return "🛡️";
-            if (f == EventAiFlag.RandomAction)
-                return "🎲";
-            if (f == EventAiFlag.MeleeModeOnly)
-                return "🗡";
-            if (f == EventAiFlag.RangedModeOnly)
-                return "🏹";
-            if (f == EventAiFlag.Difficulty0)
-                return "A";
-            if (f == EventAiFlag.Difficulty1)
-                return "B";
-            if (f == EventAiFlag.Difficulty2)
-                return "C";
-            if (f == EventAiFlag.Difficulty3)
-                return "D";
-            return "?";
-        }
-
-        private static int PhaseMaskToPhase(int phaseMask)
-        {
-            for (int i = 0; i < 31; ++i)
+            if (inversePhases > 0)
             {
-                if (((1 << i) & phaseMask) > 0)
-                    return i; // bit 0 is script phase 0
+                if (sb.Length > 0)
+                    sb.Append('\n');
+                sb.Append("Does NOT run in script phase ");
+                AppendPhaseList(sb, inversePhases, 0, "-", ", ");
+                var text = new StringBuilder("P≠");
+                AppendPhaseList(text, inversePhases, 0, "-", ",");
+                Add(text.ToString(), EventBadgeKind.Phase);
             }
 
-            return 0;
+            ToolTip.SetTip(this, sb.Length > 0 ? sb.ToString() : null);
         }
-        
+
+        /// <summary>Appends the set bits of the mask as phase numbers (bit 0 = phase firstPhase),
+        /// consecutive runs of 3+ joined with rangeSeparator ("0-2, 5").</summary>
+        internal static void AppendPhaseList(StringBuilder sb, long mask, int firstPhase, string rangeSeparator, string listSeparator)
+        {
+            bool first = true;
+            for (int i = 0; i < 64; ++i)
+            {
+                if ((mask & (1L << i)) == 0)
+                    continue;
+                int start = i;
+                while (i + 1 < 64 && (mask & (1L << (i + 1))) != 0)
+                    ++i;
+                if (!first)
+                    sb.Append(listSeparator);
+                first = false;
+                sb.Append(start + firstPhase);
+                if (i == start + 1)
+                    sb.Append(listSeparator).Append(i + firstPhase);
+                else if (i > start + 1)
+                    sb.Append(rangeSeparator).Append(i + firstPhase);
+            }
+        }
+
+        private static EventBadgeIcon FlagIcon(EventAiFlag flag)
+        {
+            switch (flag)
+            {
+                case EventAiFlag.Repeatable: return EventBadgeIcon.Repeat;
+                case EventAiFlag.DebugOnly: return EventBadgeIcon.Bug;
+                case EventAiFlag.CombatAction: return EventBadgeIcon.Swords;
+                case EventAiFlag.RandomAction: return EventBadgeIcon.Dice;
+                case EventAiFlag.MeleeModeOnly: return EventBadgeIcon.Sword;
+                case EventAiFlag.RangedModeOnly: return EventBadgeIcon.Arrow;
+                default: return EventBadgeIcon.None;
+            }
+        }
+
+        private static string FlagLabel(EventAiFlag flag)
+        {
+            switch (flag)
+            {
+                case EventAiFlag.Difficulty0: return "D0";
+                case EventAiFlag.Difficulty1: return "D1";
+                case EventAiFlag.Difficulty2: return "D2";
+                case EventAiFlag.Difficulty3: return "D3";
+                default: return "?";
+            }
+        }
+
         protected override void OnDetachedFromLogicalTree(LogicalTreeAttachmentEventArgs e)
         {
             base.OnDetachedFromLogicalTree(e);
             flagsDisposable?.Dispose();
             flagsDisposable = null;
-        }
-
-        public struct IconViewModel
-        {
-            public bool IsPhaseFlag { get; set; }
-            public string Text { get; set; }
-            public string ToolTip { get; set; }
-            
-            public IconViewModel(long phase)
-            {
-                IsPhaseFlag = true;
-                Text = phase.ToString();
-                ToolTip = "Event will NOT activate in script phase " + phase;
-            }
-
-            public IconViewModel(IEnumerable<int> phases)
-            {
-                IsPhaseFlag = true;
-                Text = "...";
-                ToolTip = "Event will NOT activate in script phases: " + string.Join(", ", phases);
-            }
-            
-            public IconViewModel(string text, string flagName, string? tooltip)
-            {
-                Text = text;
-                ToolTip = tooltip != null ? $"Event flag {flagName}: {tooltip}" : $"Event flag {flagName}";
-                IsPhaseFlag = false;
-            }
-        }
-    }
-
-    public class EventFlagPhaseDataSelector : IDataTemplate
-    {
-        [TemplateContent]
-        public object? PhaseView { get; set; }
-        
-        [TemplateContent]
-        public object? FlagView { get; set; }
-        
-        public Control? Build(object? param)
-        {
-            if (param is EventAiEventFlagsView.IconViewModel {IsPhaseFlag: true})
-                return TemplateContent.Load(PhaseView)?.Result;
-            return TemplateContent.Load(FlagView)?.Result;
-        }
-
-        public bool Match(object? data)
-        {
-            return true;
         }
     }
 }

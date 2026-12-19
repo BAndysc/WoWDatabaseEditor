@@ -5,14 +5,13 @@ using System.Reactive.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
-using Avalonia.Controls.Templates;
 using Avalonia.LogicalTree;
-using Avalonia.Markup.Xaml.Templates;
 using Avalonia.Media;
 using Avalonia.Media.TextFormatting;
-using Avalonia.Metadata;
 using Avalonia.Styling;
 using AvaloniaStyles;
+using System.Text;
+using WDE.Common.Avalonia.Controls;
 using WDE.Common.Avalonia.Utils;
 using WDE.Common.Parameters;
 using WDE.MVVM;
@@ -59,10 +58,10 @@ namespace WDE.SmartScriptEditor.Avalonia.Editor.UserControls
             Difficulty3 = GetValue(param.Items.FirstOrDefault(x => x.Value.Name == "Difficulty 3"));
             DifficultyLfr = GetValue(param.Items.FirstOrDefault(x => x.Value.Name == "LFR difficulty"));
             DifficultyFlex = GetValue(param.Items.FirstOrDefault(x => x.Value.Name == "Flex difficulty"));
-            Template = GetValue(param.Items.FirstOrDefault(x => x.Value.Name.Contains("template")));
+            Template = GetValue(param.Items.FirstOrDefault(x => x.Value.Name.Contains("tpl")));
             ConditionFailedTime = GetValue(param.Items.FirstOrDefault(x => x.Value.Name.Contains("condition")&& x.Value.Name.Contains("time")));
-            ConditionFailedOnce = GetValue(param.Items.FirstOrDefault(x => x.Value.Name.Contains("Condition")&& x.Value.Name.Contains("once")));
-            UpdateTimer = GetValue(param.Items.FirstOrDefault(x => x.Value.Name.Contains("timer")));
+            ConditionFailedOnce = GetValue(param.Items.FirstOrDefault(x => x.Value.Name.Contains("Condition")&& x.Value.Name.Contains("1×")));
+            UpdateTimer = GetValue(param.Items.FirstOrDefault(x => x.Value.Name.Contains("tmr")));
             NonBreakableLink = GetValue(param.Items.FirstOrDefault(x => x.Value.Name.Contains("breakable")));
         }
 
@@ -74,35 +73,22 @@ namespace WDE.SmartScriptEditor.Avalonia.Editor.UserControls
         }
     }
     
-    public class SmartEventFlagsView : Control
+    public class SmartEventFlagsView : EventBadges
     {
-        public const double BoxSize = FontSize + Padding * 2;
-        public const double FontSize = 9;
-        public const double Padding = 2;
-        public const double Spacing = 2;
-        public const int ItemsInRow = 2;
-        public const double TotalWidth = BoxSize * ItemsInRow + Spacing * (ItemsInRow - 1);
-        
         private IDisposable? flagsDisposable;
-        private SmartEventFlagMapping flagsMapping;
-        private IBrush? foreground;
+        private readonly SmartEventFlagMapping flagsMapping;
+        private static readonly StringBuilder sb = new();
 
         public SmartEventFlagsView()
         {
             flagsMapping = ViewBind.ResolveViewModel<SmartEventFlagMapping>();
-            if (Application.Current!.Styles.TryGetResource("SmartScripts.Event.Flag.Foreground", SystemTheme.EffectiveThemeIsDark ? ThemeVariant.Dark  : ThemeVariant.Light,
-                    out var eventFlagForegroundColor)
-                && eventFlagForegroundColor is IBrush eventFlagForegroundBrush)
-            {
-                foreground = eventFlagForegroundBrush;
-            }
         }
 
         protected override void OnDataContextChanged(EventArgs e)
         {
             base.OnDataContextChanged(e);
-            InvalidateMeasure();
             flagsDisposable?.Dispose();
+            flagsDisposable = null;
             BindToDataContext();
         }
 
@@ -113,284 +99,122 @@ namespace WDE.SmartScriptEditor.Avalonia.Editor.UserControls
                 BindToDataContext();
         }
 
-        private struct RenderContext
-        {
-            public double x, y;
-        }
-        
-        private void RenderIcon(DrawingContext context, ref RenderContext data, string symbol)
-        {
-            if (char.IsAscii(symbol[0]))
-                context.DrawRectangle(new SolidColorBrush(Color.Parse("#1976d2")), null, new Rect(data.x, data.y, BoxSize, BoxSize), BoxSize / 2, BoxSize / 2);
-            
-            var tl = new TextLayout(symbol, new Typeface(GetValue(TextElement.FontFamilyProperty)), FontSize, foreground, TextAlignment.Center, maxWidth: BoxSize);
-            tl.Draw(context, new Point(data.x, data.y + 1));
-            
-            data.x -= BoxSize + Spacing;
-            if (data.x < 0)
-            {
-                data.x = TotalWidth - BoxSize;
-                data.y += BoxSize + Spacing;
-            }
-        }
-        
-        protected override Size MeasureOverride(Size availableSize)
-        {
-            var icons = GetIconsCount();
-            if (icons == 0)
-                return new Size(0, 0);
-            else if (icons == 1)
-                return new Size(BoxSize, BoxSize);
-            int rows = (int)Math.Ceiling(icons / 2f);
-            return new Size(TotalWidth,  rows * BoxSize + (rows - 1) * Spacing);
-        }
-
-        private int GetIconsCount()
-        {
-            if (DataContext is not SmartEvent e)
-                return 0;
-
-            var eventFlagsNum = e.Flags.Value;
-            var eventPhasesNum = e.Phases.Value;
-
-            if (eventFlagsNum == 0 && eventPhasesNum == 0)
-                return 0;
-
-            int count = 0;
-            
-            if (eventFlagsNum > 0 && e.Flags.Parameter.HasItems)
-            {
-                foreach (var item in e.Flags.Parameter.Items!)
-                {
-                    if (item.Key == 0)
-                        continue;
-
-                    if ((eventFlagsNum & item.Key) > 0)
-                        count++;
-                }
-            }
-
-            if (eventPhasesNum > 0 && e.Phases.Parameter.HasItems)
-            {
-                int totalPhases = e.Phases.Parameter.Items!
-                    .Count(item => (eventPhasesNum & item.Key) > 0);
-
-                if (totalPhases > 3)
-                    count++;
-                else
-                    count += totalPhases;
-            }
-
-            return count;
-        }
-        
-        public override void Render(DrawingContext context)
-        {
-            base.Render(context);
-            if (DataContext is SmartEvent e)
-            {
-                RenderContext data = new();
-                data.x = TotalWidth - BoxSize;
-                if (GetIconsCount() == 1)
-                    data.x = 0;
-                
-                var eventFlagsNum = e.Flags.Value;
-                var eventPhasesNum = e.Phases.Value;
-
-                if (eventFlagsNum > 0 && e.Flags.Parameter.HasItems)
-                {
-                    foreach (var item in e.Flags.Parameter.Items!)
-                    {
-                        if (item.Key == 0)
-                            continue;
-
-                        if ((eventFlagsNum & item.Key) > 0)
-                        {
-                            RenderIcon(context, ref data, FlagToIconTextSymbol(item.Key));
-                        }
-                    }
-                }
-                    
-                if (eventPhasesNum > 0 && e.Phases.Parameter.HasItems)
-                {
-                    int totalPhases = e.Phases.Parameter.Items!
-                        .Count(item => (eventPhasesNum & item.Key) > 0);
-
-                    var currentPhases = e.Phases.Parameter.Items!
-                        .Where(item => item.Key != 0 && (eventPhasesNum & item.Key) > 0)
-                        .Select(item => PhaseMaskToPhase((int) item.Key));
-                        
-                    if (totalPhases > 3)
-                    {
-                        RenderIcon(context, ref data, "...");
-                    }
-                    else
-                    {
-                        foreach (var phase in currentPhases)
-                        {
-                            RenderIcon(context, ref data, phase.ToString());
-                        }
-                    }
-                }
-            }
-        }
-
         private void BindToDataContext()
         {
-            if (DataContext is SmartEvent se)
+            if (DataContext is not SmartEvent se)
             {
-                var flagsObservable = se.Flags.ToObservable(t => t.Value);
-                var phasesObservable = se.Phases.ToObservable(t => t.Value);
-                var combined = flagsObservable.CombineLatest(phasesObservable, (flags, phases) => (flags, phases));
-                flagsDisposable = combined.SubscribeAction(tuple =>
-                {
-                    var tip = GenerateToolTip();
-                    SetValue(ToolTip.TipProperty, tip);
-                    InvalidateMeasure();
-                    InvalidateVisual();
-                });
+                Clear();
+                return;
             }
+
+            var flagsObservable = se.Flags.ToObservable(t => t.Value);
+            var phasesObservable = se.Phases.ToObservable(t => t.Value);
+            flagsDisposable = flagsObservable.CombineLatest(phasesObservable, (flags, phases) => (flags, phases))
+                .SubscribeAction(tuple => Update(se, tuple.flags, tuple.phases));
         }
 
-        private static List<string> tempList = new();
-        private string? GenerateToolTip()
+        private void Update(SmartEvent e, long eventFlags, long phases)
         {
-            if (DataContext is not SmartEvent e)
-                return null;
-            if (e.Flags.Value == 0 && e.Phases.Value == 0)
-                return null;
-            
-            tempList.Clear();
-            var eventFlagsNum = e.Flags.Value;
-            var eventPhasesNum = e.Phases.Value;
+            Clear();
+            sb.Clear();
 
-            if (eventFlagsNum > 0 && e.Flags.Parameter.HasItems)
+            if (eventFlags > 0 && e.Flags.Parameter.HasItems)
             {
                 foreach (var item in e.Flags.Parameter.Items!)
                 {
-                    if (item.Key == 0)
+                    if (item.Key == 0 || (eventFlags & item.Key) == 0)
                         continue;
-
-                    if ((eventFlagsNum & item.Key) > 0)
-                        tempList.Add(" • " + FlagToIconTextSymbol(item.Key) + " - flag " + item.Value.Name);
+                    Add(FlagLabel(item.Key), EventBadgeKind.Flag, FlagIcon(item.Key));
+                    if (sb.Length > 0)
+                        sb.Append('\n');
+                    sb.Append(item.Value.Name);
+                    if (!string.IsNullOrEmpty(item.Value.Description))
+                        sb.Append(": ").Append(item.Value.Description);
                 }
             }
-                    
-            if (eventPhasesNum > 0 && e.Phases.Parameter.HasItems)
+
+            if (phases > 0)
             {
-                var currentPhases = e.Phases.Parameter.Items!
-                    .Where(item => item.Key != 0 && (eventPhasesNum & item.Key) > 0)
-                    .Select(item => PhaseMaskToPhase((int) item.Key));
-                       
-                foreach (var phase in currentPhases)
-                {
-                    tempList.Add(" • Phase " + phase);
-                }
+                if (sb.Length > 0)
+                    sb.Append('\n');
+                sb.Append("Runs only in script phase ");
+                AppendPhaseList(sb, phases, 1, "-", ", ");
+                var text = new StringBuilder("P");
+                AppendPhaseList(text, phases, 1, "-", ",");
+                Add(text.ToString(), EventBadgeKind.Phase);
             }
 
-            return string.Join("\n", tempList);
+            ToolTip.SetTip(this, sb.Length > 0 ? sb.ToString() : null);
         }
 
-        private string FlagToIconTextSymbol(long flag)
+        /// <summary>Appends the set bits of the mask as phase numbers (bit 0 = phase firstPhase),
+        /// consecutive runs of 3+ joined with rangeSeparator ("1-3, 5").</summary>
+        private static void AppendPhaseList(StringBuilder sb, long mask, int firstPhase, string rangeSeparator, string listSeparator)
+        {
+            bool first = true;
+            for (int i = 0; i < 64; ++i)
+            {
+                if ((mask & (1L << i)) == 0)
+                    continue;
+                int start = i;
+                while (i + 1 < 64 && (mask & (1L << (i + 1))) != 0)
+                    ++i;
+                if (!first)
+                    sb.Append(listSeparator);
+                first = false;
+                sb.Append(start + firstPhase);
+                if (i == start + 1)
+                    sb.Append(listSeparator).Append(i + firstPhase);
+                else if (i > start + 1)
+                    sb.Append(rangeSeparator).Append(i + firstPhase);
+            }
+        }
+
+        private EventBadgeIcon FlagIcon(long flag)
         {
             if (flag == flagsMapping.NonRepeatable)
-                return "🔁";
+                return EventBadgeIcon.Once;
             if (flag == flagsMapping.DebugOnly)
-                return "🐛";
+                return EventBadgeIcon.Bug;
             if (flag == flagsMapping.WhileCharmed)
-                return "c";
+                return EventBadgeIcon.Heart;
             if (flag == flagsMapping.DontReset)
-                return "r";
-            if (flag == flagsMapping.Difficulty0)
-                return "A";
-            if (flag == flagsMapping.Difficulty1)
-                return "B";
-            if (flag == flagsMapping.Difficulty2)
-                return "C";
-            if (flag == flagsMapping.Difficulty3)
-                return "D";
-            if (flag == flagsMapping.DifficultyLfr)
-                return "E";
-            if (flag == flagsMapping.DifficultyFlex)
-                return "f";
+                return EventBadgeIcon.Lock;
             if (flag == flagsMapping.Template)
-                return "🎫";
+                return EventBadgeIcon.Template;
             if (flag == flagsMapping.ConditionFailedOnce)
-                return "💢";
+                return EventBadgeIcon.Alert;
             if (flag == flagsMapping.ConditionFailedTime)
-                return "💥";
+                return EventBadgeIcon.Hourglass;
             if (flag == flagsMapping.UpdateTimer)
-                return "⏱️";
+                return EventBadgeIcon.Clock;
             if (flag == flagsMapping.NonBreakableLink)
-                return "🔗";
+                return EventBadgeIcon.Link;
+            return EventBadgeIcon.None;
+        }
+
+        private string FlagLabel(long flag)
+        {
+            if (flag == flagsMapping.Difficulty0)
+                return "D0";
+            if (flag == flagsMapping.Difficulty1)
+                return "D1";
+            if (flag == flagsMapping.Difficulty2)
+                return "D2";
+            if (flag == flagsMapping.Difficulty3)
+                return "D3";
+            if (flag == flagsMapping.DifficultyLfr)
+                return "LFR";
+            if (flag == flagsMapping.DifficultyFlex)
+                return "flx";
             return "?";
         }
 
-        private static int PhaseMaskToPhase(int phaseMask)
-        {
-            for (int i = 0; i < 12; ++i)
-            {
-                if (((1 << i) & phaseMask) > 0)
-                    return i + 1;
-            }
-
-            return 0;
-        }
-        
         protected override void OnDetachedFromLogicalTree(LogicalTreeAttachmentEventArgs e)
         {
             base.OnDetachedFromLogicalTree(e);
             flagsDisposable?.Dispose();
             flagsDisposable = null;
-        }
-
-        public struct IconViewModel
-        {
-            public bool IsPhaseFlag { get; set; }
-            public string Text { get; set; }
-            public string ToolTip { get; set; }
-            
-            public IconViewModel(long phase)
-            {
-                IsPhaseFlag = true;
-                Text = phase.ToString();
-                ToolTip = "Event will only activate in script phase " + phase;
-            }
-
-            public IconViewModel(IEnumerable<int> phases)
-            {
-                IsPhaseFlag = true;
-                Text = "...";
-                ToolTip = "Event will only activate in script phases: " + string.Join(", ", phases);
-            }
-            
-            public IconViewModel(string text, string flagName, string? tooltip)
-            {
-                Text = text;
-                ToolTip = tooltip != null ? $"Event flag {flagName}: {tooltip}" : $"Event flag {flagName}";
-                IsPhaseFlag = false;
-            }
-        }
-    }
-
-    public class SmartEventFlagPhaseDataSelector : IDataTemplate
-    {
-        [TemplateContent]
-        public object? PhaseView { get; set; }
-        
-        [TemplateContent]
-        public object? FlagView { get; set; }
-        
-        public Control? Build(object? param)
-        {
-            if (param is SmartEventFlagsView.IconViewModel {IsPhaseFlag: true})
-                return TemplateContent.Load(PhaseView)?.Result;
-            return TemplateContent.Load(FlagView)?.Result;
-        }
-
-        public bool Match(object? data)
-        {
-            return true;
         }
     }
 }
