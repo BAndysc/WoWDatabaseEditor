@@ -14,6 +14,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\DBCD\DBCD\DBCD.csproj" />
+    <ProjectReference Include="..\WDE.ClientData\WDE.ClientData.csproj" />
     <ProjectReference Include="..\..\WDE.MVVM\WDE.MVVM.csproj" />
     <ProjectReference Include="..\WDE.Common\WDE.Common.csproj" />
   </ItemGroup>

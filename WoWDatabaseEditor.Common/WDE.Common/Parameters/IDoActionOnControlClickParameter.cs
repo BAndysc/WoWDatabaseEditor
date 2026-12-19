@@ -17,6 +17,8 @@ public interface IParameterControlClickHandler
 {
     bool CanHandle(IParameter parameter);
     Task Handle(IParameter parameter, long value);
+    /// <summary>What the action is called in the UI (quick access settings), e.g. "Spell info".</summary>
+    string ActionName => "Open";
 }
 
 /// <summary>What Ctrl / Cmd + click on a parameter value does, for every editor showing parameter values
@@ -26,6 +28,9 @@ public interface IParameterControlClickHandler
 public interface IParameterControlClickService
 {
     bool CanHandle(IParameter? parameter);
+
+    /// <summary>The action's name for the UI, null when the parameter has none.</summary>
+    string? ActionName(IParameter? parameter);
 
     /// <summary>Runs the action; false when nothing handles the parameter (the click should do its usual thing).</summary>
     Task<bool> TryHandle(IParameter? parameter, long value);

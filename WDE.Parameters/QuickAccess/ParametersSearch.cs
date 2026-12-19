@@ -126,7 +126,8 @@ public class ParametersSearch : IQuickAccessSearchProvider
                 continue;
 
             var nameScore = scorer(text, model.name.ToLower());
-            bool opens = controlClick.CanHandle(parameter);
+            // the item runs the parameter's Ctrl+click action (spells: spell info) - the default for such parameters
+            bool opens = settings.IsControlClickForParameter(model.key);
             bool nameMatches = false;//nameScore > 70;
 
             int total = 0;

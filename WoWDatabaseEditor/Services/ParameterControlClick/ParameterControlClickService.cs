@@ -30,6 +30,9 @@ public class ParameterControlClickService : IParameterControlClickService
     public bool CanHandle(IParameter? parameter) =>
         parameter is IDoActionOnControlClickParameter || (parameter != null && HandlerOf(parameter) != null);
 
+    public string? ActionName(IParameter? parameter) =>
+        parameter is IDoActionOnControlClickParameter ? "Open" : parameter != null ? HandlerOf(parameter)?.ActionName : null;
+
     public async Task<bool> TryHandle(IParameter? parameter, long value)
     {
         if (parameter is IDoActionOnControlClickParameter own)

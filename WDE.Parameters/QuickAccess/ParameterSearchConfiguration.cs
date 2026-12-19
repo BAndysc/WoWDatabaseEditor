@@ -35,8 +35,10 @@ internal class ParameterSearchConfiguration : ObservableBase, IConfigurable
 
         foreach (var param in parameters.RegisteredAll)
         {
-            if (byParameterProviders.TryGetValue(param.key, out var providers))
+            // parameters with solution items to open, or with a Ctrl+click action (spells: spell info)
+            if (byParameterProviders.TryGetValue(param.key, out var providers) || settings.GetControlClickActionName(param.key) != null)
             {
+                providers ??= new();
                 var parameter = new SearchConfigurationParameter(settings, param.name, param.key, providers);
                 parameter.ToObservable(o => o.IsModified).SubscribeAction(_ => RaisePropertyChanged(nameof(IsModified)));
                 Parameters.Add(parameter);
@@ -51,6 +53,8 @@ internal class ParameterSearchConfiguration : ObservableBase, IConfigurable
                     settings.ResetProvider(param.ParameterKey);
                 else if (param.Action.Key == "copy")
                     settings.SetCopy(param.ParameterKey);
+                else if (param.Action.Key == "ctrlclick")
+                    settings.SetControlClick(param.ParameterKey);
                 else if (param.Action.Provider != null)
                     settings.SetProvider(param.ParameterKey, param.Action.Provider);
                 param.Save();
@@ -81,7 +85,14 @@ internal partial class SearchConfigurationParameter
         SearchConfigurationAction? copyAction = null;
         SearchConfigurationAction? defaultAction = null;
         Actions = providers.Select(p => new SearchConfigurationAction(p, p.GetName(), p.GetName())).ToList();
-        if (settings.GetDefaultProviderForParameter(parameterKey) is { } defaultProvider)
+        // the parameter's Ctrl+click action (spells: "Spell info") is listed first and is the default
+        var controlClickName = settings.GetControlClickActionName(parameterKey);
+        SearchConfigurationAction? controlClickAction = null;
+        if (controlClickName != null)
+            Actions.Insert(0, controlClickAction = new SearchConfigurationAction(null, controlClickName, "ctrlclick"));
+        if (controlClickName != null)
+            defaultAction = new SearchConfigurationAction(null, $"Default ({controlClickName})", "default");
+        else if (settings.GetDefaultProviderForParameter(parameterKey) is { } defaultProvider)
             defaultAction = new SearchConfigurationAction(null, $"Default ({defaultProvider.GetName()})", "default");
         copyAction = new SearchConfigurationAction(null, "Copy", "copy");
         Actions.AddIfNotNull(defaultAction);
@@ -89,13 +100,15 @@ internal partial class SearchConfigurationParameter
 
         if (settings.IsCopyForParameter(parameterKey))
             action = savedAction = copyAction;
+        else if (controlClickAction != null && settings.IsControlClickSavedForParameter(parameterKey))
+            action = savedAction = controlClickAction;
         else if (settings.GetSavedProviderForParameter(parameterKey) is { } provider)
         {
             var indexOf = providers.IndexOf(provider);
             if (indexOf == -1)
                 action = savedAction = Actions[^1];
             else
-                action = savedAction = Actions[indexOf];
+                action = savedAction = Actions[indexOf + (controlClickAction != null ? 1 : 0)];
         }
         else if (defaultAction != null)
             action = savedAction = defaultAction;
