@@ -25,9 +25,18 @@
         </StackPanel>
       </SettingItem>
 
-      <SettingItem Header="Connect from Claude Code">
-        <TextBlock Text="claude mcp add --transport http wow-database-editor http://127.0.0.1:3900" FontFamily="Consolas,Menlo,monospace" TextWrapping="Wrap" />
+      <SettingItem Header="Connect an AI client" Help="Pick your AI tool to see how to connect it to this editor. The editor must be running with the MCP server enabled while the AI tool uses it.">
+        <ComboBox ItemsSource="{CompiledBinding Clients}" SelectedItem="{CompiledBinding SelectedClient}" Width="220" HorizontalAlignment="Left" />
       </SettingItem>
+
+      <StackPanel Margin="10,4,10,10" Spacing="6">
+        <TextBlock Text="{CompiledBinding SelectedClient.Instructions}" TextWrapping="Wrap" Opacity="0.8" />
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBox Text="{CompiledBinding ClientSnippet, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
+                   FontFamily="Consolas,Menlo,monospace" />
+          <Button Grid.Column="1" Margin="6,0,0,0" VerticalAlignment="Top" Content="Copy" Command="{CompiledBinding CopyClientSnippet}" />
+        </Grid>
+      </StackPanel>
     </StackPanel>
   </ScrollViewer>
 </UserControl>
