@@ -11,6 +11,7 @@ using TheEngine.Structures;
 using TheEngine.Vulkan;
 using TheMaths;
 using VkIndexType = Silk.NET.Vulkan.IndexType;
+using VMASharp;
 
 namespace TheEngine.Rendering;
 
@@ -29,7 +30,7 @@ namespace TheEngine.Rendering;
 /// The CPU still walks all renderers once per frame (<see cref="Sync"/>), but only to compare them
 /// with the mirror - no per-renderer frustum test, sort or per-frame instancing upload. Render-thread only.
 /// </summary>
-internal sealed class GpuDrivenScene : IDisposable
+internal sealed unsafe class GpuDrivenScene : IDisposable
 {
     public const int MaxViews = 1 + CascadedShadowMapManager.CascadeCount; // camera + shadow cascades
     public const uint FlagCamera = 1;
@@ -154,6 +155,25 @@ internal sealed class GpuDrivenScene : IDisposable
     private readonly List<(int start, int end)> segments = new();
     private bool segmentsValid;
 
+    // Stats readback: the CPU never sees what the GPU culled, so every StatsInterval frames the culled commands
+    // are copied to a mapped host buffer, together with the (view, draw range) list that frame drew; once its
+    // submission completed they are summed the way the CPU path counts (every drawn pass and view).
+    private const int StatsInterval = 30;
+    private Silk.NET.Vulkan.Buffer statsBuffer;
+    private VmaAllocation statsMemory;
+    private IndirectCommand* statsMapped;
+    private int statsCapacity; // in commands
+    private ulong statsSubmission; // 0 = no copy in flight
+    private int statsFramesSince;
+    private bool statsRecording;
+    private readonly List<(int view, int firstDraw, int count, int drawCount)> statsRanges = new();
+
+    /// <summary>Draw commands with any instance, summed over every drawn view and pass (as of the last readback).</summary>
+    public int StatsBatches { get; private set; }
+    /// <summary>Instances drawn minus <see cref="StatsBatches"/>: draws saved by instancing.</summary>
+    public int StatsInstancingSaved { get; private set; }
+    public long StatsIndices { get; private set; }
+
     public GpuDrivenScene(Engine engine, VulkanRenderBackend backend, ResidentInstances resident)
     {
         this.engine = engine;
@@ -172,8 +192,14 @@ internal sealed class GpuDrivenScene : IDisposable
         Array.Fill(activeIndex, -1);
     }
 
-    /// <summary>Whether the backend can draw this way (multi-draw indirect).</summary>
+    /// <summary>Whether the backend can draw this way at all (multi-draw indirect).</summary>
     public static bool IsSupported(VulkanRenderBackend backend) => backend.Context.SupportsMultiDrawIndirect;
+
+    /// <summary>Whether this is the faster path on the backend: it also needs drawIndirectCount. Without the
+    /// count every command is drawn, culled ones included, which on MoltenVK means one encoded Metal draw per
+    /// command per view (~125k a frame over Dalaran, 35 ms of submit) - CPU culling is ~5x faster there.</summary>
+    public static bool IsRecommended(VulkanRenderBackend backend) =>
+        IsSupported(backend) && backend.Context.SupportsDrawIndirectCount;
 
     /// <summary>Per-thread output of <see cref="TrySyncFast"/>, merged by <see cref="MergeThread"/>.</summary>
     internal sealed class SyncThread
@@ -391,6 +417,7 @@ internal sealed class GpuDrivenScene : IDisposable
             WritePlanes(planes.Slice((1 + i) * 6, 6), cascadeViewProjections[i]);
         var views = (IVulkanBuffer)cl.UploadTransientBuffer((ReadOnlySpan<Vector4>)planes.Slice(0, viewCount * 6));
 
+        ResolveStats();
         var native = (VulkanCommandList)cl.Native;
         native.DispatchGpuCull(culls, groupsGpu, drawsGpu, commands, outSlots, views, compactCommands, counts, segmentsGpu, new GpuCullPushConstants
         {
@@ -401,6 +428,85 @@ internal sealed class GpuDrivenScene : IDisposable
             SegmentCount = compact ? (uint)segments.Count : 0,
             ViewDistanceSq = viewDistanceModifier * viewDistanceModifier,
         }, (uint)resident.SlotCount);
+
+        statsRecording = false;
+        if (statsSubmission == 0 && ++statsFramesSince >= StatsInterval)
+        {
+            statsFramesSince = 0;
+            int commandCount = viewCount * drawCount;
+            EnsureStatsCapacity(commandCount);
+            native.CopyForReadback(commands, 0, statsBuffer, (ulong)(commandCount * CommandSize));
+            statsSubmission = backend.Context.CurrentSubmission; // the id this frame's submit gets
+            statsRanges.Clear();
+            statsRecording = true;
+        }
+    }
+
+    private void EnsureStatsCapacity(int commandCount)
+    {
+        if (commandCount <= statsCapacity)
+            return;
+        ReleaseStatsBuffer();
+        statsCapacity = Math.Max(commandCount, statsCapacity * 2);
+        var info = new BufferCreateInfo
+        {
+            SType = StructureType.BufferCreateInfo,
+            Size = (ulong)statsCapacity * CommandSize,
+            Usage = BufferUsageFlags.TransferDstBit,
+            SharingMode = SharingMode.Exclusive,
+        };
+        var allocInfo = new VmaAllocationCreateInfo
+        {
+            flags = VmaAllocationCreateFlagBits.VmaAllocationCreateMappedBit,
+            usage = VmaMemoryUsage.GpuToCpu,
+            requiredFlags = MemoryPropertyFlags.HostVisibleBit | MemoryPropertyFlags.HostCoherentBit,
+        };
+        Silk.NET.Vulkan.Buffer created;
+        VmaAllocation allocation;
+        VmaAllocationInfo allocationInfo;
+        VulkanContext.Check(Vma.CreateBuffer(backend.Context.Allocator, &info, &allocInfo, &created, &allocation, &allocationInfo), "vmaCreateBuffer (gpu cull stats)");
+        statsBuffer = created;
+        statsMemory = allocation;
+        statsMapped = (IndirectCommand*)allocationInfo.pMappedData;
+    }
+
+    private void ReleaseStatsBuffer()
+    {
+        if (statsBuffer.Handle == 0)
+            return;
+        var allocator = backend.Context.Allocator;
+        var b = statsBuffer;
+        var m = statsMemory;
+        backend.Context.DestroyLater(() => Vma.DestroyBuffer(allocator, b, m));
+        statsBuffer = default;
+        statsMapped = null;
+        statsCapacity = 0;
+    }
+
+    // sums the copied commands of the draw ranges that frame drew, once its submission completed
+    private void ResolveStats()
+    {
+        if (statsSubmission == 0 || backend.Context.CompletedSubmission < statsSubmission)
+            return;
+        statsSubmission = 0;
+        int batches = 0;
+        long instances = 0, indices = 0;
+        foreach (var (view, firstDraw, count, rangeDrawCount) in statsRanges)
+        {
+            var cmd = statsMapped + view * rangeDrawCount + firstDraw;
+            for (int i = 0; i < count; ++i)
+            {
+                uint n = cmd[i].InstanceCount;
+                if (n == 0)
+                    continue;
+                batches++;
+                instances += n;
+                indices += (long)cmd[i].IndexCount * n;
+            }
+        }
+        StatsBatches = batches;
+        StatsInstancingSaved = (int)(instances - batches);
+        StatsIndices = indices;
     }
 
     /// <summary>Draws a view's opaque or transparent groups with the given pass (after <see cref="Dispatch"/>).</summary>
@@ -425,6 +531,8 @@ internal sealed class GpuDrivenScene : IDisposable
         Material? lastMaterial = null;
         foreach (var run in passRuns)
         {
+            if (statsRecording)
+                statsRanges.Add((view, run.FirstDraw, run.Count, drawCount));
             bool materialData = ((VulkanShaderPass)run.Pass).HasMaterialData;
             if (!ReferenceEquals(run.Pass, lastPass) || (materialData && !ReferenceEquals(run.Material, lastMaterial)))
             {
@@ -739,5 +847,6 @@ internal sealed class GpuDrivenScene : IDisposable
         counts.Dispose();
         segmentsGpu.Dispose();
         outSlots.Dispose();
+        ReleaseStatsBuffer();
     }
 }

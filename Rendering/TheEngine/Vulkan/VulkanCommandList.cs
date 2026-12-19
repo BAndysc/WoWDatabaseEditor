@@ -828,6 +828,21 @@ internal sealed unsafe class VulkanCommandList : ICommandList
             AccessFlags2.IndirectCommandReadBit | AccessFlags2.ShaderReadBit);
     }
 
+    /// <summary>Copies a GPU-written buffer range (compute output) into a host-readable buffer; the host
+    /// may read it once this frame's submission completed. Outside a rendering pass.</summary>
+    internal void CopyForReadback(IVulkanBuffer src, ulong srcOffset, Silk.NET.Vulkan.Buffer dst, ulong size)
+    {
+        backend.AssertInFrame();
+        if (inPass)
+            EndRenderingPass();
+        Barrier2(PipelineStageFlags2.ComputeShaderBit, AccessFlags2.ShaderWriteBit,
+            PipelineStageFlags2.CopyBit, AccessFlags2.TransferReadBit);
+        var region = new BufferCopy(srcOffset, 0, size);
+        vk.CmdCopyBuffer(Cmd, src.Buffer, dst, 1, &region);
+        Barrier2(PipelineStageFlags2.CopyBit, AccessFlags2.TransferWriteBit,
+            PipelineStageFlags2.HostBit, AccessFlags2.HostReadBit);
+    }
+
     /// <summary>Multi-draw of mesh-pool geometry: each command carries its own firstIndex/vertexOffset
     /// relative to the pools (unlike <see cref="DrawIndexedIndirect"/>, which draws one bound mesh).</summary>
     internal void DrawPooledIndexedIndirect(IVulkanBuffer commands, ulong offset, uint drawCount, VkIndexType indexType)

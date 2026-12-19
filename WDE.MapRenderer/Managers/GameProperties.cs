@@ -1,3 +1,4 @@
+using TheEngine;
 using WDE.Common.Tasks;
 using WDE.Module.Attributes;
 using WDE.MpqReader.DBC;
@@ -32,6 +33,8 @@ public interface IGameProperties
     /// <summary>Frame-rate cap applied while the editor window is in the background (0 = off).
     /// Saves energy when the 3D view keeps running unattended.</summary>
     int UnfocusedFpsLimit { get; set; }
+    /// <summary>How objects are culled (TheEngine.ObjectCullingMode); applied live.</summary>
+    ObjectCullingMode ObjectCulling { get; set; }
     float DynamicResolution { get; set; }
     bool RenderGui { get; set; }
     bool LoadWorld { get; }
@@ -58,6 +61,7 @@ public class GameProperties : IGameProperties
     private uint statusIconsHiddenMask;
     private bool vSync;
     private int unfocusedFpsLimit;
+    private ObjectCullingMode objectCulling;
 
     public GameProperties(GameViewSettings settings, IMainThread mainThread)
     {
@@ -77,6 +81,7 @@ public class GameProperties : IGameProperties
         statusIconsHiddenMask = settings.StatusIconsHiddenMask;
         vSync = settings.VSync;
         unfocusedFpsLimit = settings.UnfocusedFpsLimit;
+        objectCulling = (ObjectCullingMode)settings.ObjectCulling;
     }
 
     // setters run on the game thread (the in-view ImGui toolbar); the settings file write must
@@ -221,6 +226,17 @@ public class GameProperties : IGameProperties
         {
             unfocusedFpsLimit = value;
             Persist(() => settings.UnfocusedFpsLimit = value);
+        }
+    }
+
+    public ObjectCullingMode ObjectCulling
+    {
+        get => objectCulling;
+        set
+        {
+            objectCulling = value;
+            int stored = (int)value;
+            Persist(() => settings.ObjectCulling = stored);
         }
     }
 

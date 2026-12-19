@@ -28,6 +28,9 @@ namespace TheEngine.Managers
         private EngineCommandList engineCommandList;
 
         private readonly ObjectDrawRenderStage objectDrawStage;
+        internal bool GpuCullingActive => objectDrawStage.GpuDriven;
+        internal bool GpuCullingAvailable => objectDrawStage.GpuCullingAvailable;
+        internal bool GpuCullingRecommended => objectDrawStage.GpuCullingRecommended;
         private readonly CustomObjectDrawRenderStage additionalRenderersStage;
         private readonly LinesRenderStage linesStage;
         private readonly List<IRenderStage> stages = new();
@@ -841,6 +844,7 @@ namespace TheEngine.Managers
             stats.MeshSwitches += commandList.MeshSwitches;
             stats.Set1CacheHits += commandList.Set1CacheHits;
             stats.Set1CacheMisses += commandList.Set1CacheMisses;
+            objectDrawStage.AddGpuStats(ref stats);
             engine.statsManager.RenderStats = stats;
 
             // for PickWorldPositionDeferred: a copy recorded during the NEXT frame's update reads the

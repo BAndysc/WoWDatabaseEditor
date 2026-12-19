@@ -39,6 +39,19 @@ namespace TheEngine
             set => Backend.VSync = value;
         }
 
+        /// <summary>How the game camera and the shadow cascades are culled. Applied at the start of the next
+        /// frame; switching rebuilds the GPU scene from the live entities.</summary>
+        public ObjectCullingMode ObjectCulling { get; set; }
+
+        /// <summary>True when objects are currently culled and drawn on the GPU (the result of <see cref="ObjectCulling"/>).</summary>
+        public bool GpuCullingActive => renderManager.GpuCullingActive;
+
+        /// <summary>Whether the device can cull on the GPU at all (multi-draw indirect).</summary>
+        public bool GpuCullingAvailable => renderManager.GpuCullingAvailable;
+
+        /// <summary>Whether GPU culling is the faster choice on this device (drawIndirectCount, see <see cref="ObjectCullingMode.Auto"/>).</summary>
+        public bool GpuCullingRecommended => renderManager.GpuCullingRecommended;
+
         /// <summary>Frame-rate cap applied while <see cref="HostFocused"/> is false (0 = no cap).
         /// Saves energy when the editor window is in the background.</summary>
         public int UnfocusedFpsLimit { get; set; }

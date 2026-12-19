@@ -166,6 +166,16 @@ namespace WDE.MapRenderer
             }
         }
 
+        public int ObjectCulling
+        {
+            get => current.ObjectCulling;
+            set
+            {
+                current.ObjectCulling = value;
+                settings.Update(current);
+            }
+        }
+
         /// <summary>true = ProperTheEnginePanel (renders through the Avalonia compositor);
         /// false = NativeTheEnginePanel (a native child window). Read when a 3D view opens.</summary>
         public bool UseCompositionPanel
@@ -210,6 +220,9 @@ namespace WDE.MapRenderer
 
             // frame cap while the editor window is in the background (0 = off)
             public int UnfocusedFpsLimit;
+
+            // TheEngine.ObjectCullingMode: 0 = auto, 1 = CPU, 2 = GPU
+            public int ObjectCulling;
         }
     }
 }

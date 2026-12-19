@@ -43,6 +43,7 @@ public class ViewSettingsToolbar : IGameModule
 
     private static readonly int[] backgroundFpsValues = { 0, 1, 5, 10, 15, 30 };
     private static readonly string[] backgroundFpsLabels = { "Off", "1 fps", "5 fps", "10 fps", "15 fps", "30 fps" };
+    private static readonly string[] cullingLabels = { "Auto", "CPU", "GPU" };
 
     public ViewSettingsToolbar(Engine engine, IGameProperties properties)
     {
@@ -61,6 +62,7 @@ public class ViewSettingsToolbar : IGameModule
         if (engine.SupportsVSyncControl)
             engine.VSync = properties.VSync;
         engine.UnfocusedFpsLimit = properties.UnfocusedFpsLimit;
+        engine.ObjectCulling = properties.ObjectCulling;
     }
 
     public void Update(float delta)
@@ -222,6 +224,24 @@ public class ViewSettingsToolbar : IGameModule
         }
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip("Limits the frame rate while the editor window is in the background,\nto save energy. Rendering resumes at full speed when the window is focused."u8);
+
+        int culling = (int)properties.ObjectCulling;
+        ImGui.BeginDisabled(!engine.GpuCullingAvailable);
+        if (ImGui.Combo("Culling", ref culling, cullingLabels, cullingLabels.Length))
+        {
+            properties.ObjectCulling = (ObjectCullingMode)culling;
+            engine.ObjectCulling = (ObjectCullingMode)culling;
+        }
+        ImGui.EndDisabled();
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+        {
+            if (!engine.GpuCullingAvailable)
+                ImGui.SetTooltip("This device can't cull on the GPU (no multi-draw indirect),\nobjects are culled on the CPU."u8);
+            else
+                ImGui.SetTooltip(engine.GpuCullingRecommended
+                    ? "Where objects are culled. Auto uses the GPU on this device."u8
+                    : "Where objects are culled. Auto uses the CPU on this device:\nits driver has no drawIndirectCount, so GPU culling has to draw\nevery object, culled ones too, and is much slower."u8);
+        }
 
         int quality = properties.TextureQuality;
         if (ImGui.SliderInt("Texture quality"u8, ref quality, 0, 6))

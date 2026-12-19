@@ -45,7 +45,8 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
     }
 
     private readonly ResidentInstances resident;
-    private readonly GpuDrivenScene? gpuScene;
+    private GpuDrivenScene? gpuScene;
+    private readonly global::TheEngine.Vulkan.VulkanRenderBackend vulkanBackend;
     private bool gpuDispatched;
 
     /// <summary>True when the game camera and the shadow cascades are culled and drawn on the GPU
@@ -94,12 +95,9 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
     {
         this.engine = engine;
         this.renderManager = renderManager;
-        var vulkanBackend = (global::TheEngine.Vulkan.VulkanRenderBackend)engine.Backend;
+        vulkanBackend = (global::TheEngine.Vulkan.VulkanRenderBackend)engine.Backend;
         resident = new ResidentInstances(engine, vulkanBackend);
-        // GPU-driven culling + indirect draws for the game camera and the shadow cascades;
-        // THEENGINE_GPU_CULLING=0 keeps the CPU-culled path (also used where multi-draw indirect is missing)
-        if (Environment.GetEnvironmentVariable("THEENGINE_GPU_CULLING") != "0" && GpuDrivenScene.IsSupported(vulkanBackend))
-            gpuScene = new GpuDrivenScene(engine, vulkanBackend, resident);
+        ApplyCullingMode();
 
         entitiesSharingRenderingArchetype = engine.entityManager.NewArchetype()
             .WithComponentData<ShareRenderEnabledBit>()
@@ -153,8 +151,47 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
 
     internal Entity SceneViewEntityAtIndex(uint index) => resident.OwnerOf((int)index);
 
+    /// <summary>GPU mode: adds what the GPU drew (as of the last stats readback, a few frames old) to the
+    /// frame's counters, which otherwise only see the CPU-issued draws.</summary>
+    internal void AddGpuStats(ref RenderStats stats)
+    {
+        if (gpuScene == null)
+            return;
+        stats.InstancedDraws += gpuScene.StatsBatches;
+        stats.InstancedDrawSaved += gpuScene.StatsInstancingSaved;
+        stats.IndicesDrawn += (int)Math.Min(int.MaxValue, gpuScene.StatsIndices);
+        stats.TrianglesDrawn += (int)Math.Min(int.MaxValue, gpuScene.StatsIndices / 3);
+    }
+
+    internal bool GpuCullingAvailable => GpuDrivenScene.IsSupported(vulkanBackend);
+    internal bool GpuCullingRecommended => GpuDrivenScene.IsRecommended(vulkanBackend);
+
+    // GPU-driven culling + indirect draws for the game camera and the shadow cascades, or the CPU-culled
+    // path, per Engine.ObjectCulling. A new GpuDrivenScene starts empty and fills itself on the next sync
+    // (it rebuilds its slots from the live renderers and drops the unseen ones every frame), so switching
+    // at a frame boundary needs nothing else; the old scene's buffers are destroyed once frames in flight finish.
+    private void ApplyCullingMode()
+    {
+        bool wantGpu = engine.ObjectCulling switch
+        {
+            ObjectCullingMode.Gpu => GpuCullingAvailable,
+            ObjectCullingMode.Cpu => false,
+            _ => GpuCullingRecommended,
+        };
+        if (wantGpu == (gpuScene != null))
+            return;
+        if (wantGpu)
+            gpuScene = new GpuDrivenScene(engine, vulkanBackend, resident);
+        else
+        {
+            gpuScene!.Dispose();
+            gpuScene = null;
+        }
+    }
+
     public void PrepareFrame(ICamera camera)
     {
+        ApplyCullingMode();
         // game camera owns IsCulled / WorldMeshBounds this frame; a later PrepareSceneFrame may
         // overwrite IsCulled for the scene camera, which is fine since mainSet is already collected.
         sceneSetActive = false;
