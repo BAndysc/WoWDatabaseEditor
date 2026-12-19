@@ -286,6 +286,7 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
         var meshRenderers = chunk.ArrayDataAccess<MeshRenderer>();
         var renderBits = chunk.DataAccess<RenderEnabledBit>();
         var l2w = chunk.DataAccess<LocalToWorld>();
+        var entityBounds = chunk.DataAccess<WorldMeshBounds>();
         var layers = renderManager.LayersArray;
         var gpu = gpuScene!;
         var meshManager = engine.meshManager;
@@ -312,6 +313,14 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
                     var mesh = meshManager.GetMeshByHandle(renderer.MeshHandle);
                     renderer.WorldBounds = RenderManager.LocalToWorld(new MeshBounds() { box = mesh.Bounds }, in localToWorld);
                 }
+                // the GPU tests every renderer's own box, while the CPU path culls a single-renderer entity by
+                // the entity's WorldMeshBounds only - and those may be larger than the mesh's: terrain shares one
+                // flat (z = 0) tile mesh whose heights the vertex shader applies, so only the entity bounds hold
+                // the tile's height range (the flat box alone culled on-screen tiles of high terrain, whose z = 0
+                // box lies below the view). The union is never smaller than either.
+                var box = renderer.WorldBounds.box;
+                if (span.Length == 1 && entityBounds[i].box != default)
+                    box = BoundingBox.Merge(box, entityBounds[i].box);
                 uint flags = 0;
                 if (!renderer.Hidden)
                 {
@@ -322,7 +331,6 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
                         flags |= GpuDrivenScene.FlagShadow;
                         if (thread != null)
                         {
-                            ref readonly var box = ref renderer.WorldBounds.box;
                             var center = (box.Minimum + box.Maximum) * 0.5f;
                             float radius = (box.Maximum - box.Minimum).Length() * 0.5f;
                             float dist = (center - cameraPosition).Length();
@@ -333,11 +341,11 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
                 }
                 if (thread != null)
                 {
-                    if (!gpu.TrySyncFast(ref renderer, entity, j, in localToWorld, flags, thread))
+                    if (!gpu.TrySyncFast(ref renderer, entity, j, in localToWorld, in box, flags, thread))
                         slow++;
                 }
                 else
-                    gpu.Sync(ref renderer, entity, j, in localToWorld, engine.materialManager.GetMaterialByHandle(renderer.MaterialHandle), flags);
+                    gpu.Sync(ref renderer, entity, j, in localToWorld, in box, engine.materialManager.GetMaterialByHandle(renderer.MaterialHandle), flags);
             }
         }
         if (thread != null)
