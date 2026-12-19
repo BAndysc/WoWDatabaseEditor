@@ -56,8 +56,9 @@ public class PacketViewModelStore : IPacketViewModelStore
     {
         if (sniffFile.EndsWith(".pkt") || sniffFile.EndsWith(".bin") || sniffFile.EndsWith(".dat"))
             sniffFile = sniffFile.Substring(0, sniffFile.Length - 4);
-        
-        txtFile = sniffFile + "_parsed.txt";
+
+        // the parser writes X_parsed.dat next to X_parsed.txt: opening the .dat itself looked for X_parsed_parsed.txt
+        txtFile = sniffFile.EndsWith("_parsed") ? sniffFile + ".txt" : sniffFile + "_parsed.txt";
     }
     
     ~PacketViewModelStore()
