@@ -36,6 +36,7 @@ using WDE.Updater;
 using WDE.WorldMap;
 using WDE.WoWHeadConnector;
 using WDE.AnniversaryInfo;
+using WDE.WhatsNew;
 using WDE.DatabaseDefinitionEditor;
 using WDE.Debugger;
 using WDE.CMangosConditions;
@@ -98,6 +99,7 @@ namespace LoaderAvalonia
                 typeof(CMaNGOSModule),
                 typeof(CMMySqlDatabaseModule),
                 typeof(AnniversaryModule),
+                typeof(WhatsNewModule),
                 typeof(EventScriptsModule),
                 typeof(MapSpawnsModule),
                 typeof(MapSpawnsBridgeModule),
