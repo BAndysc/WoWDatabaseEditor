@@ -309,8 +309,9 @@ public class StatusIconsManager : System.IDisposable
             {
                 BlendState = Veldrid.BlendStateDescription.SingleAlphaBlend,
                 RasterizerState = Veldrid.RasterizerStateDescription.CullNone,
-                // like the nameplates: always on top, never hidden by world geometry
-                DepthStencilState = Veldrid.DepthStencilStateDescription.Disabled,
+                // depth tested (not written): an icon of an NPC behind a wall or under the floor is hidden
+                // like the NPC itself, instead of showing through the world
+                DepthStencilState = Veldrid.DepthStencilStateDescription.DepthOnlyLessEqualRead,
             }, false);
         material = engine.MaterialManager.CreateMaterial(pipeline);
     }
