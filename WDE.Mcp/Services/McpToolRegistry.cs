@@ -27,11 +27,13 @@ public class McpToolRegistry : IMcpToolRegistry
 {
     private readonly IMainThread mainThread;
     private readonly Lazy<Dictionary<string, (IMcpTool tool, Tool descriptor)>> tools;
+    private readonly Lazy<McpArgumentValidator> argumentValidator;
 
     public McpToolRegistry(IEnumerable<IMcpTool> allTools, IMainThread mainThread)
     {
         this.mainThread = mainThread;
         tools = new Lazy<Dictionary<string, (IMcpTool, Tool)>>(() => BuildCatalog(allTools));
+        argumentValidator = new Lazy<McpArgumentValidator>(() => new McpArgumentValidator(tools.Value.Values.Select(t => t.tool)));
     }
 
     private static Dictionary<string, (IMcpTool, Tool)> BuildCatalog(IEnumerable<IMcpTool> allTools)
@@ -82,7 +84,7 @@ public class McpToolRegistry : IMcpToolRegistry
         object input;
         try
         {
-            input = BindInput(entry.tool.InputType, arguments);
+            input = BindInput(entry.tool, arguments);
         }
         catch (JsonException e)
         {
@@ -125,8 +127,9 @@ public class McpToolRegistry : IMcpToolRegistry
         }
     }
 
-    private static object BindInput(Type inputType, IDictionary<string, JsonElement>? arguments)
+    private object BindInput(IMcpTool tool, IDictionary<string, JsonElement>? arguments)
     {
+        var inputType = tool.InputType;
         var jsonObject = new JsonObject();
         if (arguments != null)
         {
@@ -144,6 +147,15 @@ public class McpToolRegistry : IMcpToolRegistry
             }
             foreach (var (key, value) in arguments)
                 jsonObject[key] = JsonNode.Parse(value.GetRawText());
+        }
+
+        // nested levels (the top level is checked above, strictly)
+        foreach (var (key, value) in jsonObject)
+        {
+            var property = inputType.GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance)
+                .FirstOrDefault(p => string.Equals(McpToolSerialization.Options.PropertyNamingPolicy?.ConvertName(p.Name) ?? p.Name, key, StringComparison.OrdinalIgnoreCase));
+            if (property != null)
+                argumentValidator.Value.Validate(tool.Name, value, property.PropertyType, key);
         }
 
         return JsonSerializer.Deserialize(jsonObject, inputType, McpToolSerialization.Options)
