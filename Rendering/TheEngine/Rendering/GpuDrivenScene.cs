@@ -200,10 +200,10 @@ internal sealed class GpuDrivenScene : IDisposable
 
     /// <summary>
     /// The common case of <see cref="Sync"/>: the renderer already owns its slot, its group and material
-    /// are unchanged - only compares its transform, data and box. Safe on several threads at once for
-    /// distinct renderers. Returns false when the renderer needs the full <see cref="Sync"/> (sequential).
+    /// are unchanged - only compares its transform, data and world cull <paramref name="box"/>. Safe on several
+    /// threads at once for distinct renderers. Returns false when the renderer needs the full <see cref="Sync"/> (sequential).
     /// </summary>
-    public bool TrySyncFast(ref MeshRenderer renderer, Entity entity, int rendererIndex, in LocalToWorld localToWorld, uint flags, SyncThread thread)
+    public bool TrySyncFast(ref MeshRenderer renderer, Entity entity, int rendererIndex, in LocalToWorld localToWorld, in BoundingBox box, uint flags, SyncThread thread)
     {
         int slot = renderer.ResidentSlot - 1;
         if (materialsChanged || (uint)slot >= (uint)cull.Length || !resident.Owns(slot, entity, rendererIndex) ||
@@ -228,7 +228,6 @@ internal sealed class GpuDrivenScene : IDisposable
 
         seenFrame[slot] = frame;
         resident.UpdateOwned(slot, in localToWorld, in renderer.InstanceData, materialIndex, thread.InstanceDirty);
-        ref readonly var box = ref renderer.WorldBounds.box;
         var data = new CullData
         {
             Min = box.Minimum,
@@ -263,8 +262,8 @@ internal sealed class GpuDrivenScene : IDisposable
         resident.AddDirty(thread.InstanceDirty);
     }
 
-    /// <summary>Records the renderer's current state: assigns its slot and group if needed (sequential).</summary>
-    public void Sync(ref MeshRenderer renderer, Entity entity, int rendererIndex, in LocalToWorld localToWorld, Material material, uint flags)
+    /// <summary>Records the renderer's current state (<paramref name="box"/>: its world-space cull box): assigns its slot and group if needed (sequential).</summary>
+    public void Sync(ref MeshRenderer renderer, Entity entity, int rendererIndex, in LocalToWorld localToWorld, in BoundingBox box, Material material, uint flags)
     {
         int slot = resident.Ensure(ref renderer, entity, rendererIndex, in localToWorld, material.MaterialArrayIndex);
         if (slot >= cull.Length)
@@ -298,7 +297,6 @@ internal sealed class GpuDrivenScene : IDisposable
             }
         }
 
-        ref readonly var box = ref renderer.WorldBounds.box;
         var data = new CullData
         {
             Min = box.Minimum,
