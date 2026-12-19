@@ -26,6 +26,7 @@ public class GenericTableQueryParserProvider : IQueryParserProvider
 
     private Dictionary<DatabaseTable, DatabaseTableSolutionItem> byTable = new();
     private Dictionary<DatabaseTable, List<DatabaseKey>> byTableToDelete = new();
+    private Dictionary<(DatabaseTable, DatabaseKey), DatabaseTableSolutionItem> byTableKey = new();
     
     public GenericTableQueryParserProvider(ITableDefinitionProvider tableDefinitionProvider,
         IDatabaseTableDataProvider loader,
@@ -99,7 +100,14 @@ public class GenericTableQueryParserProvider : IQueryParserProvider
 
         var defi = tableDefinitionProvider.GetDefinitionByTableName(deleteQuery.TableName);
         if (defi == null)
+        {
+            // creature_addon of creature: the row belongs to the main table's item (the editors' save of a creature
+            // emits DELETE creature_addon + DELETE creature + INSERTs)
+            defi = tableDefinitionProvider.GetDefinitionByForeignTableName(deleteQuery.TableName);
+            if (defi?.ForeignTableByName?.TryGetValue(deleteQuery.TableName.Table, out var foreignTable) ?? false)
+                return await ParseDeleteForeign(defi, foreignTable, deleteQuery, context);
             return false;
+        }
 
         if (defi.RecordMode == RecordMode.SingleRow)
         {
@@ -213,7 +221,14 @@ public class GenericTableQueryParserProvider : IQueryParserProvider
 
         var defi = tableDefinitionProvider.GetDefinitionByTableName(query.TableName);
         if (defi == null)
+        {
+            // INSERT [IGNORE] INTO creature_template_addon: the generator's update of creature_template's foreign
+            // columns (makes sure the row exists, then UPDATEs it)
+            defi = tableDefinitionProvider.GetDefinitionByForeignTableName(query.TableName);
+            if (defi?.ForeignTableByName?.TryGetValue(query.TableName.Table, out var foreignTable) ?? false)
+                return await ParseInsertForeign(defi, foreignTable, query, context);
             return false;
+        }
 
         var keyIndices = defi.GroupByKeys.Select(key => query.Columns.IndexOf(key.ColumnName)).ToList();
         if (keyIndices.Count != defi.GroupByKeys.Count)
@@ -347,37 +362,7 @@ public class GenericTableQueryParserProvider : IQueryParserProvider
                     continue;
                 }
 
-                List<EntityOrigianlField> originals;
-                if (defi.RecordMode == RecordMode.SingleRow)
-                {
-                    DatabaseTableSolutionItem? existing = null;
-                    if (!byTable.TryGetValue(defi.Id, out existing))
-                    {
-                        var phantom = new DatabaseTableSolutionItem(defi.Id, defi.IgnoreEquality);
-                        existing = (sessionService.CurrentSession?.Find(phantom) as DatabaseTableSolutionItem) ?? phantom;
-                        context.ProduceItem(existing);
-                        byTable[defi.Id] = existing;
-                    }
-
-                    var entry = existing.Entries.FirstOrDefault(e => e.Key == key);
-                    if (entry == null)
-                    {
-                        entry = new(key, true, false);
-                        existing.Entries.Add(entry);
-                    }
-                    originals = entry.OriginalValues ??= new();
-                }
-                else
-                {
-                    var item = new DatabaseTableSolutionItem(defi.Id, defi.IgnoreEquality);
-                    item.Entries.Add(new SolutionItemDatabaseEntity(key, true, false));
-                    var savedItem = sessionService.Find(item);
-                    if (savedItem != null)
-                        item = (DatabaseTableSolutionItem)savedItem.Clone();
-
-                    originals = item.Entries[0].OriginalValues ??= new();
-                    context.ProduceItem(item);
-                }
+                var originals = OriginalsOf(defi, key, context);
                 var tableName = query.TableName.Table == defi.TableName ? null : query.TableName.Table;
                 foreach (var upd in query.Updates)
                 {
@@ -396,6 +381,116 @@ public class GenericTableQueryParserProvider : IQueryParserProvider
             }
         }
 
+        return true;
+    }
+
+    // the original values list of the row's entry in the table's session item (made/found here)
+    private List<EntityOrigianlField> OriginalsOf(DatabaseTableDefinitionJson defi, DatabaseKey key, IQueryParsingContext context)
+    {
+        List<EntityOrigianlField> originals;
+        if (defi.RecordMode == RecordMode.SingleRow)
+        {
+            DatabaseTableSolutionItem? existing = null;
+            if (!byTable.TryGetValue(defi.Id, out existing))
+            {
+                var phantom = new DatabaseTableSolutionItem(defi.Id, defi.IgnoreEquality);
+                existing = (sessionService.CurrentSession?.Find(phantom) as DatabaseTableSolutionItem) ?? phantom;
+                context.ProduceItem(existing);
+                byTable[defi.Id] = existing;
+            }
+
+            var entry = existing.Entries.FirstOrDefault(e => e.Key == key);
+            if (entry == null)
+            {
+                entry = new(key, true, false);
+                existing.Entries.Add(entry);
+            }
+            originals = entry.OriginalValues ??= new();
+        }
+        else
+        {
+            // one item per row for the whole query: UPDATE creature_template + INSERT IGNORE/UPDATE of its addon made
+            // three items of the same entry, and the session kept the last one only (the template's changes were lost)
+            if (!byTableKey.TryGetValue((defi.Id, key), out var item))
+            {
+                item = new DatabaseTableSolutionItem(defi.Id, defi.IgnoreEquality);
+                item.Entries.Add(new SolutionItemDatabaseEntity(key, true, false));
+                var savedItem = sessionService.Find(item);
+                if (savedItem != null)
+                    item = (DatabaseTableSolutionItem)savedItem.Clone();
+                context.ProduceItem(item);
+                byTableKey[(defi.Id, key)] = item;
+            }
+
+            originals = item.Entries[0].OriginalValues ??= new();
+        }
+        return originals;
+    }
+
+    // INSERT of a foreign table's row: a change of the main row's foreign columns, like ParseDeleteForeign
+    private async Task<bool> ParseInsertForeign(DatabaseTableDefinitionJson defi, DatabaseForeignTableJson foreign,
+        InsertQuery query, IQueryParsingContext context)
+    {
+        var keyIndices = foreign.ForeignKeys
+            .Select(key => query.Columns.Select((c, i) => (c, i)).FirstOrDefault(x => string.Equals(x.c, key.ColumnName, StringComparison.OrdinalIgnoreCase), (null!, -1)).Item2)
+            .ToList();
+        if (keyIndices.Count != defi.GroupByKeys.Count || keyIndices.Any(i => i < 0))
+            return false;
+        var valueColumns = query.Columns
+            .Where((_, i) => !keyIndices.Contains(i))
+            .Select(c => new ColumnFullName(foreign.TableName, c))
+            .ToList();
+        foreach (var line in query.Inserts)
+        {
+            if (keyIndices.Any(i => line[i] is not long))
+                continue;
+            var key = new DatabaseKey(keyIndices.Select(i => (long)line[i]!));
+            var old = await loader.Load(defi.Id, null, null, null, new[] { key });
+            if (old == null || old.Entities.Count != 1 || !old.Entities[0].ExistInDatabase)
+                continue;
+            var originals = OriginalsOf(defi, key, context);
+            foreach (var name in valueColumns)
+            {
+                if (originals.Any(o => o.ColumnName == name))
+                    continue;
+                var cell = old.Entities[0].GetCell(name);
+                if (cell == null)
+                    continue;
+                originals.Add(new EntityOrigianlField { ColumnName = name, OriginalValue = cell.OriginalValue });
+            }
+        }
+        return true;
+    }
+
+    // DELETE of a foreign table's row (creature_addon): a change of the main row's foreign columns. Nothing when the
+    // main row does not exist (yet): its own INSERT makes the item.
+    private async Task<bool> ParseDeleteForeign(DatabaseTableDefinitionJson defi, DatabaseForeignTableJson foreign,
+        DeleteQuery deleteQuery, IQueryParsingContext context)
+    {
+        var columns = defi.Groups.SelectMany(g => g.Fields)
+            .Where(f => f.ForeignTable == foreign.TableName && f.IsActualDatabaseColumn)
+            .ToList();
+        foreach (var condition in deleteQuery.Where.Conditions)
+        {
+            var keys = await TryEvaluateKeys(defi, foreign, condition, context);
+            foreach (var key in keys)
+            {
+                var old = await loader.Load(defi.Id, null, null, null, new[] { key });
+                if (old == null || old.Entities.Count != 1 || !old.Entities[0].ExistInDatabase)
+                    continue;
+                var originals = OriginalsOf(defi, key, context);
+                foreach (var column in columns)
+                {
+                    var name = column.DbColumnFullName;
+                    if (originals.Any(o => o.ColumnName == name))
+                        continue;
+                    var cell = old.Entities[0].GetCell(name);
+                    if (cell == null)
+                        continue;
+                    originals.Add(new EntityOrigianlField { ColumnName = name, OriginalValue = cell.OriginalValue });
+                }
+            }
+        }
         return true;
     }
 

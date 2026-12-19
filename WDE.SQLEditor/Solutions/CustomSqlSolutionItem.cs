@@ -31,7 +31,7 @@ namespace WDE.SQLEditor.Solutions
         
         public ISolutionItem Clone()
         {
-            return new CustomSqlSolutionItem(Id) { Query = Query, Database = Database };
+            return new CustomSqlSolutionItem(Id) { Name = Name, Query = Query, Database = Database };
         }
 
         public void Rename(string newName)

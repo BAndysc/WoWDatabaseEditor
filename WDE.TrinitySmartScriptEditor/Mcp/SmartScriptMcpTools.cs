@@ -405,6 +405,7 @@ public sealed class SmartScriptUpdateOutput
 [SingleInstance]
 public class SmartScriptUpdateTool : McpTool<SmartScriptUpdateInput, SmartScriptUpdateOutput>
 {
+    private readonly Lazy<WDE.Common.Services.Mcp.IMcpWriteRecorder> writeRecorder;
     private readonly ICurrentCoreVersion currentCoreVersion;
     // cmangos has no SmartScripts: the tools failed there with a container error
     public override bool IsAvailable => currentCoreVersion.Current.SmartScriptFeatures.SupportedTypes.Count > 0;
@@ -425,8 +426,10 @@ public class SmartScriptUpdateTool : McpTool<SmartScriptUpdateInput, SmartScript
         Lazy<ISmartScriptInspectorService> inspectorService,
         Lazy<IMySqlExecutor> sqlExecutor,
         Lazy<IDocumentManager> documentManager,
-        ICurrentCoreVersion currentCoreVersion)
+        ICurrentCoreVersion currentCoreVersion,
+        Lazy<WDE.Common.Services.Mcp.IMcpWriteRecorder> writeRecorder)
     {
+        this.writeRecorder = writeRecorder;
         this.currentCoreVersion = currentCoreVersion;
         this.smartFactory = smartFactory;
         this.smartDataManager = smartDataManager;
@@ -465,7 +468,9 @@ public class SmartScriptUpdateTool : McpTool<SmartScriptUpdateInput, SmartScript
         {
             try
             {
-                await sqlExecutor.Value.ExecuteSql(query);
+                // recorded into the session as the SmartScript editor's item, like a save from the editor
+                await writeRecorder.Value.ExecuteAndRecord($"SmartScript {SmartScriptMcpModel.DescribeEntry(input.EntryOrGuid, type)}",
+                    query, () => sqlExecutor.Value.ExecuteSql(query));
             }
             catch (Exception e)
             {

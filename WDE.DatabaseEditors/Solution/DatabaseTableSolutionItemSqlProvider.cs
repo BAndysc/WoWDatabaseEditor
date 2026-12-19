@@ -1,3 +1,4 @@
+using WDE.DatabaseEditors.Services;
 ﻿using System.Linq;
 using System.Threading.Tasks;
 using WDE.Common.Database;
@@ -16,10 +17,13 @@ namespace WDE.DatabaseEditors.Solution
     {
         private readonly IDatabaseTableDataProvider tableDataProvider;
         private readonly IQueryGenerator queryGenerator;
+        private readonly ICommentGeneratorService commentGenerator;
 
         public DatabaseTableSolutionItemSqlProvider(IDatabaseTableDataProvider tableDataProvider, 
-            IQueryGenerator queryGenerator)
+            IQueryGenerator queryGenerator,
+            ICommentGeneratorService commentGenerator)
         {
+            this.commentGenerator = commentGenerator;
             this.tableDataProvider = tableDataProvider;
             this.queryGenerator = queryGenerator;
         }
@@ -31,6 +35,8 @@ namespace WDE.DatabaseEditors.Solution
             if (tableData == null)
                 return Queries.Raw(DataDatabaseType.World, "-- Unable to load data for {item} from the database");
 
+            // the generator adds the auto comment part again
+            tableData.StripAutoComments(commentGenerator);
             item.UpdateEntitiesWithOriginalValues(tableData.Entities);
             return queryGenerator.GenerateQuery(item.Entries.Select(e => e.Key).ToList(), item.DeletedEntries, tableData);
         }

@@ -12,6 +12,7 @@ using WDE.Common.Database;
 using WDE.Common.Services;
 using WDE.Common.Services.IdGenerator;
 using WDE.Common.Services.Mcp;
+using WDE.Common.Utils;
 using WDE.Module.Attributes;
 using WDE.SqlQueryGenerator;
 
@@ -348,14 +349,17 @@ internal sealed class MangosConditionUpdateTool : McpTool<MangosConditionUpdateI
     private readonly Lazy<IMangosConditionQueryGenerator> queryGenerator;
     private readonly Lazy<IMySqlExecutor> executor;
     private readonly Lazy<IIdGeneratorService> idGenerator;
+    private readonly System.Lazy<WDE.Common.Services.Mcp.IMcpWriteRecorder> writeRecorder;
 
     public MangosConditionUpdateTool(Lazy<IMangosConditionService> conditionService,
         Lazy<IMangosConditionsFactory> factory,
         Lazy<IMangosConditionDataManager> dataManager,
         Lazy<IMangosConditionQueryGenerator> queryGenerator,
         Lazy<IMySqlExecutor> executor,
-        Lazy<IIdGeneratorService> idGenerator)
+        Lazy<IIdGeneratorService> idGenerator,
+        System.Lazy<WDE.Common.Services.Mcp.IMcpWriteRecorder> writeRecorder)
     {
+        this.writeRecorder = writeRecorder;
         this.conditionService = conditionService;
         this.factory = factory;
         this.dataManager = dataManager;
@@ -425,7 +429,7 @@ internal sealed class MangosConditionUpdateTool : McpTool<MangosConditionUpdateI
         {
             try
             {
-                await executor.Value.ExecuteSql(query);
+                await writeRecorder.Value.ExecuteAndRecord("conditions", query, () => executor.Value.ExecuteSql(query));
                 MangosConditionSharing.InvalidateReferences();
             }
             catch (IMySqlExecutor.DatabaseExecutorException e)
@@ -442,5 +446,41 @@ internal sealed class MangosConditionUpdateTool : McpTool<MangosConditionUpdateI
             Sql = query.QueryString,
             Executed = input.Execute
         };
+    }
+}
+
+public sealed class MangosConditionOpenInput
+{
+    [Description("condition_entry of the tree root to open in the conditions editor (0 = an empty editor)")]
+    public uint ConditionId { get; init; }
+}
+
+public sealed class MangosConditionOpenOutput
+{
+    public required string Message { get; init; }
+}
+
+/// <summary>Opens the conditions editor window for the user, like the condition cell's button: the user edits
+/// and accepts (saves to the database) or cancels. Returns right away - it doesn't wait for the window.</summary>
+[AutoRegister]
+[SingleInstance]
+[RequiresCore(CmangosCoreTags.Wrath, CmangosCoreTags.Tbc, CmangosCoreTags.Classic)]
+internal sealed class MangosConditionOpenTool : McpTool<MangosConditionOpenInput, MangosConditionOpenOutput>
+{
+    private readonly Lazy<IMangosConditionService> conditionService;
+
+    public MangosConditionOpenTool(Lazy<IMangosConditionService> conditionService)
+    {
+        this.conditionService = conditionService;
+    }
+
+    public override string Name => "mangos_condition_open";
+    public override string Description => "Opens the conditions editor window in the editor UI for a condition tree (by its root condition_entry), for the USER to edit. Accepting it saves to the database; the tool returns immediately without waiting.";
+    public override bool Mutating => false;
+
+    protected override Task<MangosConditionOpenOutput> Execute(MangosConditionOpenInput input, CancellationToken token)
+    {
+        ((Task)conditionService.Value.EditConditions(input.ConditionId)).ListenErrors();
+        return Task.FromResult(new MangosConditionOpenOutput { Message = $"Opened the conditions editor for condition {input.ConditionId}." });
     }
 }

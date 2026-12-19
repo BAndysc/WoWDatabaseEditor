@@ -16,7 +16,9 @@ using WDE.Common.Solution;
 using WDE.Common.Managers;
 using WDE.DatabaseEditors.Data.Interfaces;
 using WDE.DatabaseEditors.Data.Structs;
+using WDE.DatabaseEditors.Extensions;
 using WDE.DatabaseEditors.Loaders;
+using WDE.DatabaseEditors.Services;
 using WDE.DatabaseEditors.Models;
 using WDE.DatabaseEditors.QueryGenerators;
 using WDE.DatabaseEditors.Solution;
@@ -126,6 +128,19 @@ internal static class TableLoad
         {
             throw new McpToolException(e.Message);
         }
+    }
+
+    // Rows that will be written back: the editors keep only the user part of auto-commented columns (the generator
+    // prefixes "<generated> // " again on save). Without this, every table_change on a group re-prefixed the
+    // comments of the rows it kept ("Helix // Helix // text").
+    public static async Task<IDatabaseTableData?> LoadForEdit(IDatabaseTableDataProvider provider, ICommentGeneratorService commentGenerator,
+        DatabaseTable table, string? where, long? offset, int? limit, DatabaseKey[]? keys)
+    {
+        var data = await LoadSilently(provider, table, where, offset, limit, keys);
+        if (data == null)
+            return null;
+        data.StripAutoComments(commentGenerator);
+        return data;
     }
 }
 
@@ -523,14 +538,20 @@ public class TableChangeTool : McpTool<TableChangeInput, TableChangeOutput>
     private readonly IQueryGenerator queryGenerator;
     private readonly IDatabaseQueryExecutor queryExecutor;
     private readonly IDocumentManager documentManager;
+    private readonly System.Lazy<WDE.Common.Services.Mcp.IMcpWriteRecorder> writeRecorder;
+    private readonly ICommentGeneratorService commentGenerator;
 
     public TableChangeTool(ITableDefinitionProvider definitionProvider,
         IDatabaseTableDataProvider tableDataProvider,
         IDatabaseTableModelGenerator modelGenerator,
         IQueryGenerator queryGenerator,
         IDatabaseQueryExecutor queryExecutor,
-        IDocumentManager documentManager)
+        IDocumentManager documentManager,
+        System.Lazy<WDE.Common.Services.Mcp.IMcpWriteRecorder> writeRecorder,
+        ICommentGeneratorService commentGenerator)
     {
+        this.commentGenerator = commentGenerator;
+        this.writeRecorder = writeRecorder;
         this.definitionProvider = definitionProvider;
         this.tableDataProvider = tableDataProvider;
         this.modelGenerator = modelGenerator;
@@ -547,6 +568,27 @@ public class TableChangeTool : McpTool<TableChangeInput, TableChangeOutput>
     {
         var definition = TableResolver.Resolve(definitionProvider, input.Table);
         TableResolver.ThrowIfConditionsOnly(definition);
+
+        // creature_template_addon is a foreign table of creature_template: the name resolves to the main definition,
+        // and a Delete by key deleted the creature_template row. The change applies to the foreign table only.
+        if (ForeignTableNamed(definition, input.Table) is { } foreign)
+        {
+            if (input.Operation == TableOperation.Delete)
+                return await DeleteForeignRow(definition, foreign, input);
+            // the foreign row is part of the main row: insert/update are an update of the main row's foreign columns
+            // (the generator inserts the foreign row when it is missing)
+            input = new TableChangeInput
+            {
+                Table = definition.TableName,
+                Operation = TableOperation.Update,
+                Key = input.Key,
+                Where = input.Where,
+                Fields = input.Fields?.ToDictionary(
+                    f => f.Key.Contains('.') ? f.Key : $"{foreign.TableName}.{f.Key}",
+                    f => f.Value),
+                Execute = input.Execute
+            };
+        }
 
         var openDocuments = FindOpenDocuments(definition);
         if (input.Operation == TableOperation.Update && openDocuments.Count > 0 &&
@@ -570,18 +612,77 @@ public class TableChangeTool : McpTool<TableChangeInput, TableChangeOutput>
             _ => throw new McpToolException($"Unknown operation {input.Operation}")
         };
 
+        IReadOnlyList<string> sessionWarnings = Array.Empty<string>();
         if (input.Execute)
-            await queryExecutor.ExecuteSql(definition, query);
+        {
+            // the change lands in the active editor session as table editor items, like a save from the editor
+            sessionWarnings = await writeRecorder.Value.ExecuteAndRecord(
+                $"{definition.TableName}: {input.Operation.ToString().ToLowerInvariant()} {DescribeRows(definition, input)}",
+                query, () => queryExecutor.ExecuteSql(definition, query));
+        }
 
         return new TableChangeOutput
         {
             Sql = query.QueryString,
             Executed = input.Execute,
             AppliedToOpenDocument = false,
-            Warning = openDocuments.Count > 0
-                ? "A document for this table is open in the editor; it will not reflect this change until reloaded."
-                : null
+            Warning = string.Join(" ", new[]
+            {
+                openDocuments.Count > 0 ? "A document for this table is open in the editor; it will not reflect this change until reloaded." : null
+            }.Concat(sessionWarnings).Where(w => w != null)) is { Length: > 0 } warning ? warning : null
         };
+    }
+
+    private static DatabaseForeignTableJson? ForeignTableNamed(DatabaseTableDefinitionJson definition, string table)
+    {
+        var name = table.Contains('.') ? table[(table.LastIndexOf('.') + 1)..] : table;
+        name = name.Trim('`');
+        if (string.Equals(name, definition.TableName, StringComparison.OrdinalIgnoreCase))
+            return null;
+        return definition.ForeignTable?.FirstOrDefault(f => string.Equals(f.TableName, name, StringComparison.OrdinalIgnoreCase)) is { TableName: not null } found
+            ? found
+            : null;
+    }
+
+    private async Task<TableChangeOutput> DeleteForeignRow(DatabaseTableDefinitionJson definition, DatabaseForeignTableJson foreign, TableChangeInput input)
+    {
+        if (input.Where != null || input.Fields is { Count: > 0 })
+            throw new McpToolException($"Delete of a {foreign.TableName} row takes only key ({string.Join(", ", foreign.ForeignKeys.Select(k => k.ColumnName))})");
+        if (input.Key == null || input.Key.Count != foreign.ForeignKeys.Length)
+            throw new McpToolException($"Delete of a {foreign.TableName} row requires key: {string.Join(", ", foreign.ForeignKeys.Select(k => k.ColumnName))}");
+        var where = string.Join(" AND ", foreign.ForeignKeys.Select((k, i) => $"`{k.ColumnName}` = {input.Key[i]}"));
+        var count = await queryExecutor.ExecuteSelectSql(definition, $"SELECT COUNT(*) FROM `{foreign.TableName}` WHERE {where}");
+        if (count.Rows == 0 || Convert.ToInt64(count.Value(0, 0)) == 0)
+            throw new McpToolException($"No {foreign.TableName} row matches the key");
+        var query = Queries.Raw(definition.DataDatabaseType, $"DELETE FROM `{foreign.TableName}` WHERE {where};");
+        IReadOnlyList<string> sessionWarnings = Array.Empty<string>();
+        if (input.Execute)
+            sessionWarnings = await writeRecorder.Value.ExecuteAndRecord($"{foreign.TableName}: delete {string.Join("/", input.Key)}",
+                query, () => queryExecutor.ExecuteSql(definition, query));
+        return new TableChangeOutput
+        {
+            Sql = query.QueryString,
+            Executed = input.Execute,
+            AppliedToOpenDocument = false,
+            Warning = sessionWarnings.Count > 0 ? string.Join(" ", sessionWarnings) : null
+        };
+    }
+
+    // "42655/0/0" for the session item's title: the key, else the primary key columns given in fields, else the where
+    private static string DescribeRows(DatabaseTableDefinitionJson definition, TableChangeInput input)
+    {
+        if (input.Key is { Count: > 0 } key)
+            return string.Join("/", key);
+        if (input.Fields is { Count: > 0 } fields)
+        {
+            var values = definition.PrimaryKey
+                .Select(column => fields.TryGetValue(column.ColumnName, out var value) ? value.ToString() : null)
+                .TakeWhile(value => value != null)
+                .ToList();
+            if (values.Count > 0)
+                return string.Join("/", values);
+        }
+        return input.Where ?? "";
     }
 
     private List<ViewModelBase> FindOpenDocuments(DatabaseTableDefinitionJson definition)
@@ -670,7 +771,7 @@ public class TableChangeTool : McpTool<TableChangeInput, TableChangeOutput>
         if (definition.RecordMode == RecordMode.MultiRecord)
         {
             // keep the group's rows: the new row is added to them
-            var existing = await TableLoad.LoadSilently(tableDataProvider, definition.Id, null, null, null, new[] { key });
+            var existing = await TableLoad.LoadForEdit(tableDataProvider, commentGenerator, definition.Id, null, null, null, new[] { key });
             var rows = existing?.Entities.ToList() ?? new List<DatabaseEntity>();
             var newRowKey = PrimaryKeyValues(definition, entity);
             if (rows.Any(r => PrimaryKeyValues(definition, r).SequenceEqual(newRowKey)))
@@ -757,7 +858,7 @@ public class TableChangeTool : McpTool<TableChangeInput, TableChangeOutput>
         else
             await TableWhere.Validate(queryExecutor, definition, where);
 
-        var data = await TableLoad.LoadSilently(tableDataProvider, definition.Id, where, null, null, keys);
+        var data = await TableLoad.LoadForEdit(tableDataProvider, commentGenerator, definition.Id, where, null, null, keys);
         if (data == null || data.Entities.Count == 0)
             throw new McpToolException("No rows matched the given key/where");
 
@@ -774,7 +875,7 @@ public class TableChangeTool : McpTool<TableChangeInput, TableChangeOutput>
     private async Task<IQuery> GenerateMultiRecordUpdate(DatabaseTableDefinitionJson definition, TableChangeInput input)
     {
         var (groups, selectedRows) = await SelectMultiRecordRows(definition, input, "Update");
-        var data = await TableLoad.LoadSilently(tableDataProvider, definition.Id, null, null, null, groups.ToArray());
+        var data = await TableLoad.LoadForEdit(tableDataProvider, commentGenerator, definition.Id, null, null, null, groups.ToArray());
         if (data == null || data.Entities.Count == 0)
             throw new McpToolException("No rows matched the given key/where");
 
@@ -833,7 +934,7 @@ public class TableChangeTool : McpTool<TableChangeInput, TableChangeOutput>
             else if (input.Key.Count == groupKey.Count)
             {
                 var group = new DatabaseKey(input.Key);
-                var existing = await TableLoad.LoadSilently(tableDataProvider, definition.Id, null, null, null, new[] { group });
+                var existing = await TableLoad.LoadForEdit(tableDataProvider, commentGenerator, definition.Id, null, null, null, new[] { group });
                 var count = existing?.Entities.Count ?? 0;
                 if (count > 1)
                     throw new McpToolException($"The key selects all {count} rows of this {definition.TableName} group; pass the full primary key " +
@@ -856,7 +957,7 @@ public class TableChangeTool : McpTool<TableChangeInput, TableChangeOutput>
         {
             // only the selected rows go: a full primary key deleted the whole group
             var (groups, selectedRows) = await SelectMultiRecordRows(definition, input, "Delete");
-            var data = await TableLoad.LoadSilently(tableDataProvider, definition.Id, null, null, null, groups.ToArray());
+            var data = await TableLoad.LoadForEdit(tableDataProvider, commentGenerator, definition.Id, null, null, null, groups.ToArray());
             if (data == null || data.Entities.Count == 0)
                 throw new McpToolException("No rows matched the given key/where");
             var remaining = data.Entities.Where(e => !selectedRows.Contains(string.Join("\u001f", PrimaryKeyValues(definition, e)))).ToList();
