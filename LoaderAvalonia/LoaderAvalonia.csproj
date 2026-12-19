@@ -75,6 +75,7 @@
       <ProjectReference Include="..\WDE.MapRenderer\WDE.MapRenderer.csproj" />
       <ProjectReference Include="..\Modules\WDE.AnniversaryInfo\WDE.AnniversaryInfo.csproj" />
       <ProjectReference Include="..\Modules\WDE.WhatsNew\WDE.WhatsNew.csproj" />
+      <ProjectReference Include="..\Modules\WDE.SpellInfo\WDE.SpellInfo.csproj" />
       <ProjectReference Include="..\Modules\WDE.Sessions\WDE.Sessions.csproj" />
       <ProjectReference Include="..\Modules\WDE.FirstTimeWizard\WDE.FirstTimeWizard.csproj" />
       <ProjectReference Include="..\Modules\WDE.Profiles\WDE.Profiles.csproj" />
