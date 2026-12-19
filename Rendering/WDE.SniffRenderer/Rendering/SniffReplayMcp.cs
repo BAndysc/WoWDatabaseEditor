@@ -1,0 +1,98 @@
+using System.Collections.Concurrent;
+using System.ComponentModel;
+using WDE.Common.Services.Mcp;
+using WDE.Module.Attributes;
+
+namespace WDE.SniffRenderer.Rendering;
+
+/// <summary>A sniff_replay_control call: applied by the open replay on the game thread (SniffGameModule.Update),
+/// which answers with the replay state.</summary>
+public sealed class SniffReplayControlRequest
+{
+    public double? SeekSeconds { get; init; }
+    public bool? Playing { get; init; }
+    public float? Speed { get; init; }
+    public bool? FollowPlayer { get; init; }
+    public bool GoToPlayer { get; init; }
+    public TaskCompletionSource<SniffReplayControlOutput> Done { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+}
+
+/// <summary>Hands MCP requests (any thread) to the open sniff replay (game thread). Requests nobody takes time out.</summary>
+[AutoRegister]
+[SingleInstance]
+public class SniffReplayMcpBroker
+{
+    private readonly ConcurrentQueue<SniffReplayControlRequest> pending = new();
+
+    public void Enqueue(SniffReplayControlRequest request) => pending.Enqueue(request);
+
+    public bool TryTake(out SniffReplayControlRequest request) => pending.TryDequeue(out request!);
+}
+
+public sealed class SniffReplayControlInput
+{
+    [Description("Jump to this time of the replay, in seconds from the start")]
+    public double? SeekSeconds { get; init; }
+
+    [Description("true = play, false = pause")]
+    public bool? Playing { get; init; }
+
+    [Description("Playback speed, e.g. 0.25, 1, 2, 8; negative plays backwards")]
+    public float? Speed { get; init; }
+
+    [Description("Keep the camera on the sniffing player while playing")]
+    public bool? FollowPlayer { get; init; }
+
+    [Description("Move the camera to the sniffing player now (switching the 3D view to the sniff's map if needed)")]
+    public bool GoToPlayer { get; init; }
+}
+
+public sealed class SniffReplayControlOutput
+{
+    public required string SniffName { get; init; }
+    public double TimeSeconds { get; init; }
+    public double TotalSeconds { get; init; }
+    public bool Playing { get; init; }
+    public float Speed { get; init; }
+    public bool FollowPlayer { get; init; }
+    public int ReplayMapId { get; init; }
+    public int ViewMapId { get; init; }
+    public float[]? PlayerPosition { get; init; }
+}
+
+[AutoRegister]
+[SingleInstance]
+public class SniffReplayControlTool : McpTool<SniffReplayControlInput, SniffReplayControlOutput>
+{
+    private readonly SniffReplayMcpBroker broker;
+
+    public SniffReplayControlTool(SniffReplayMcpBroker broker)
+    {
+        this.broker = broker;
+    }
+
+    public override string Name => "sniff_replay_control";
+    public override string Description => "Controls the sniff replay shown in the 3D view (start one with packet_dump and the 'Sniff Replay' dumper): seek, play/pause, speed, follow or go to the sniffing player. All arguments are optional - with none it only returns the replay state.";
+    public override bool Mutating => true;
+
+    protected override async Task<SniffReplayControlOutput> Execute(SniffReplayControlInput input, CancellationToken token)
+    {
+        var request = new SniffReplayControlRequest
+        {
+            SeekSeconds = input.SeekSeconds,
+            Playing = input.Playing,
+            Speed = input.Speed,
+            FollowPlayer = input.FollowPlayer,
+            GoToPlayer = input.GoToPlayer
+        };
+        broker.Enqueue(request);
+        var winner = await Task.WhenAny(request.Done.Task, Task.Delay(5000, token));
+        token.ThrowIfCancellationRequested();
+        if (winner != request.Done.Task)
+        {
+            request.Done.TrySetCanceled();
+            throw new McpToolException("No sniff replay is open in the 3D view - start one with packet_dump and the 'Sniff Replay' dumper.");
+        }
+        return await request.Done.Task;
+    }
+}
