@@ -365,7 +365,7 @@ public partial class OneToOneForeignKeyViewModel : ObservableBase, IDialog, ISol
         {
             var g = new DatabaseFieldsGroup(group.Name);
             row.Groups.Add(g);
-            foreach (var column in group.Fields)
+            foreach (var column in PositionPickColumns.WithPickButtons(group.Fields, tableDefinition.Groups.SelectMany(x => x.Fields).ToList()))
             {
                 SingleRecordDatabaseCellViewModel cellViewModel;
 

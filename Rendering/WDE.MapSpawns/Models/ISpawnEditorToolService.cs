@@ -14,6 +14,9 @@ public enum SpawnEditorTool
     SpellTarget,
     CreatureLink,
     AreaTrigger,
+    /// <summary>Not a toolbar tool: armed by <see cref="PositionPicker.WorldPositionPickerService"/> while another
+    /// editor asks for a world position (pick buttons next to X/Y/Z fields). Leaving it cancels the pick.</summary>
+    PositionPick,
 }
 
 /// <summary>Which transform the manipulation gizmo edits. Orthogonal to <see cref="SpawnEditorTool"/> -

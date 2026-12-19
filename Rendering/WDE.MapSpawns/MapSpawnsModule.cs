@@ -26,6 +26,8 @@ public class MapSpawnsModule : ModuleBase
             .Subscribe(() =>
                 {
                     var gameView = containerProvider.Resolve<IGameView>();
+                    // the position picker before everything: while armed its click is the pick, nothing else's
+                    gameView.RegisterGameModule(c => c.Resolve<Rendering.PositionPicker.PositionPickerModule>());
                     // waypoint + formation editors first: their Update consumes world clicks before
                     // SpawnViewer reacts
                     gameView.RegisterGameModule(c => c.Resolve<WaypointEditorModule>());

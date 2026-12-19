@@ -615,7 +615,7 @@ namespace WDE.DatabaseEditors.ViewModels.SingleRow
             entities.Add(new CustomObservableCollection<DatabaseEntity>());
             if (columns.Count == 0)
             {
-                columns = tableDefinition.Groups.SelectMany(g => g.Fields).ToList();
+                columns = tableDefinition.Groups.SelectMany(g => PositionPickColumns.WithPickButtons(g.Fields, tableDefinition.Groups.SelectMany(x => x.Fields).ToList())).ToList();
                 Debug.Assert(Columns.Count == 0);
                 if (mode == DocumentMode.PickRow)
                     columns.Insert(0, new DatabaseColumnJson(){Name="Pick", Meta = "picker", PreferredWidth = 30});

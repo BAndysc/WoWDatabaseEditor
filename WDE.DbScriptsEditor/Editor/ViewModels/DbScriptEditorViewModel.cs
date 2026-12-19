@@ -57,6 +57,7 @@ namespace WDE.DbScriptsEditor.Editor.ViewModels
         private readonly ITableEditorPickerService tableEditorPickerService;
         private readonly IClipboardService clipboardService;
         private readonly IWindowManager windowManager;
+        private readonly IWorldPositionPickerService positionPicker;
         private readonly IInputBoxService inputBoxService;
         private readonly IItemFromListProvider itemFromListProvider;
         private static bool notConnectedShown;
@@ -99,8 +100,10 @@ namespace WDE.DbScriptsEditor.Editor.ViewModels
             IIdGeneratorService idGenerator,
             IFavouriteDbScriptCommandsService favouriteCommands,
             IDbScriptEditorSettings editorSettings,
-            IItemFromListProvider itemFromListProvider)
+            IItemFromListProvider itemFromListProvider,
+            IWorldPositionPickerService positionPicker)
         {
+            this.positionPicker = positionPicker;
             this.itemFromListProvider = itemFromListProvider;
             this.idGenerator = idGenerator;
             this.favouriteCommands = favouriteCommands;
@@ -1055,6 +1058,36 @@ namespace WDE.DbScriptsEditor.Editor.ViewModels
                     copy.ToObservable(s => s.FormattedReadable)
                         .Select(_ => !(copy.Command?.UsesTarget ?? true) || IsSwappedPresentation(copy))),
             };
+
+            // X/Y/Z(/O) of the commands that take a position: "Pick from 3D" fills them from a click in the 3D view
+            if (positionPicker.IsSupported)
+            {
+                var x = copy.GetFloatColumn(DbScriptDestination.X);
+                var y = copy.GetFloatColumn(DbScriptDestination.Y);
+                var z = copy.GetFloatColumn(DbScriptDestination.Z);
+                var o = copy.GetFloatColumn(DbScriptDestination.O);
+                actionRows.Add(new("Position", "Parameters", () => PickPosition().ListenErrors(),
+                    new SingleValuePublisher<string>("Pick from 3D"),
+                    x.ToObservable(h => h.IsUsed).Not()));
+
+                async Task PickPosition()
+                {
+                    var picked = await positionPicker.PickPosition(new WorldPositionPickRequest
+                    {
+                        Title = copy.VariantName ?? copy.CommandName,
+                        Initial = new System.Numerics.Vector3(x.Value, y.Value, z.Value),
+                        InitialOrientation = o.IsUsed ? o.Value : null,
+                        WithOrientation = o.IsUsed
+                    });
+                    if (picked is not { } p)
+                        return;
+                    x.Value = p.X;
+                    y.Value = p.Y;
+                    z.Value = p.Z;
+                    if (o.IsUsed && p.HasOrientation)
+                        o.Value = p.Orientation;
+                }
+            }
 
             var longParams = new List<(ParameterValueHolder<long>, string)>();
             foreach (var holder in copy.DataLongHolders)

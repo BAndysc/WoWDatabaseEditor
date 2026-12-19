@@ -39,6 +39,7 @@ using WDE.MVVM;
 using WDE.MVVM.Observable;
 using WDE.SqlQueryGenerator;
 
+using WDE.DatabaseEditors.Utils;
 namespace WDE.DatabaseEditors.ViewModels.Template
 {
     public partial class TemplateDbTableEditorViewModel : ViewModelBase
@@ -458,7 +459,7 @@ namespace WDE.DatabaseEditors.ViewModels.Template
                 categoryIndex++;
                 groupVisibilityByName[group.Name] = new ReactiveProperty<bool>(true);
 
-                foreach (var column in group.Fields)
+                foreach (var column in PositionPickColumns.WithPickButtons(group.Fields, tableDefinition.Groups.SelectMany(x => x.Fields).ToList()))
                 {
                     var row = new DatabaseRowViewModel(column, group, categoryIndex, columnIndex++);
                     if (canOpenRevertTip)

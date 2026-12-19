@@ -1,5 +1,6 @@
 using System;
 using System.ComponentModel;
+using System.Linq;
 using Avalonia;
 using Avalonia.Collections;
 using Avalonia.Controls;
@@ -19,6 +20,64 @@ namespace WoWDatabaseEditorCore.Avalonia.Views
     public partial class DialogWindow : ExtendedWindow
     {
         private bool reallyCloseNow = false;
+
+        private WindowBase? suspendedOwner;
+        private PixelPoint suspendedPosition;
+        private bool suspendedHidden;
+
+        private bool InvokeNative(string method, params object[] args)
+        {
+            try
+            {
+                var impl = PlatformImpl;
+                var m = impl?.GetType().GetInterfaces()
+                    .SelectMany(i => i.GetMethods())
+                    .FirstOrDefault(x => x.Name == method && x.GetParameters().Length == args.Length);
+                if (impl == null || m == null)
+                    return false;
+                m.Invoke(impl, args);
+                return true;
+            }
+            catch (Exception e)
+            {
+                Console.WriteLine($"DialogWindow: native {method} failed: {e.Message}");
+                return false;
+            }
+        }
+
+        /// <summary>Moves the open modal dialog aside without closing it: detached from its owner (the owner takes
+        /// input again - Avalonia re-enables it when its last modal child is gone) and out of sight. Hide() would
+        /// end ShowDialog as cancelled, this keeps the dialog's task and its unsaved values.</summary>
+        public bool SuspendModal()
+        {
+            if (!IsDialog || Owner == null || suspendedOwner != null)
+                return false;
+            suspendedOwner = Owner;
+            suspendedPosition = Position;
+            Owner = null;
+            // Avalonia's Hide() would end the dialog and moving it off-screen isn't allowed everywhere (macOS keeps a
+            // strip on screen): hide only the native window. Its interface is internal in Avalonia 12 - if that ever
+            // changes, minimizing is the public fallback.
+            suspendedHidden = InvokeNative("Hide");
+            if (!suspendedHidden)
+                WindowState = WindowState.Minimized;
+            return true;
+        }
+
+        /// <summary>Undoes <see cref="SuspendModal"/>: back in place and modal to its owner again.</summary>
+        public void ResumeModal()
+        {
+            if (suspendedOwner == null)
+                return;
+            if (suspendedHidden)
+                InvokeNative("Show", true, true);
+            else
+                WindowState = WindowState.Normal;
+            Position = suspendedPosition;
+            Owner = suspendedOwner;
+            suspendedOwner = null;
+            Activate();
+        }
         
         public DialogWindow()
         {
