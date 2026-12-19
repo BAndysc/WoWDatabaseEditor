@@ -51,6 +51,8 @@ test_script:
 
     dotnet test WDE.MapSpawns.Test/WDE.MapSpawns.Test.csproj
 
+    dotnet test WoWDatabaseEditor.Common/WDE.ClientData.Test/WDE.ClientData.Test.csproj
+
     dotnet test Modules/WDE.SqlWorkbench.Test/WDE.SqlWorkbench.Test.csproj
 
     dotnet test Modules/WDE.CMangosConditions.Test/WDE.CMangosConditions.Test.csproj
