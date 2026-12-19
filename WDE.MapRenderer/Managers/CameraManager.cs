@@ -157,6 +157,15 @@ namespace WDE.MapRenderer.Managers
             Rotation = Utilities.FromEuler(0, pitch, yaw);
         }
 
+        /// <summary>Places the camera at <paramref name="position"/> looking at <paramref name="target"/>,
+        /// instantly. Game thread only (MCP camera_fly_to with a look-at point).</summary>
+        public void LookAt(Vector3 position, Vector3 target)
+        {
+            flyActive = false;
+            Position = position;
+            FaceDirection(target - position);
+        }
+
         /// <summary>Distance to whatever the camera is looking at (static world), for
         /// distance-proportional pan/orbit; falls back to the last known radius.</summary>
         private float LookDistance()

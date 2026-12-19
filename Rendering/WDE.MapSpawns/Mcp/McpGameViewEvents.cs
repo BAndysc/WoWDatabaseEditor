@@ -1,3 +1,4 @@
+using WDE.MapSpawns.Models;
 using Prism.Events;
 
 namespace WDE.MapSpawns.Mcp;
@@ -26,6 +27,8 @@ public sealed class GameViewInfoRequestedEvent : PubSubEvent<GameViewInfoRequest
 /// <summary>Teleport/fly the camera, switching the loaded map first when it differs.</summary>
 public sealed class CameraFlyToRequest
 {
+    /// <summary>Optional point to look at (the camera lands exactly at Position, aimed at it).</summary>
+    public Vector3? LookAt { get; init; }
     public required int Map { get; init; }
     public required Vector3 Position { get; init; }
     /// <summary>True = glide/frame the target ("fly camera here"), false = land exactly, instantly.
@@ -76,3 +79,18 @@ public sealed class GameViewScreenshotRequest
 }
 
 public sealed class GameViewScreenshotRequestedEvent : PubSubEvent<GameViewScreenshotRequest> { }
+
+/// <summary>spawn_select: select a loaded spawn by guid (optionally fly to it and switch the active tool).</summary>
+public sealed class SpawnSelectRequest
+{
+    public bool IsCreature { get; init; }
+    public uint Guid { get; init; }
+    public bool FlyTo { get; init; }
+    public SpawnEditorTool? Tool { get; init; }
+    public bool EditWaypoints { get; init; }
+    /// <summary>null = not found among the spawns loaded on the current map</summary>
+    public TaskCompletionSource<SelectedSpawnInfo?> Result { get; } =
+        new(TaskCreationOptions.RunContinuationsAsynchronously);
+}
+
+public sealed class SpawnSelectRequestedEvent : PubSubEvent<SpawnSelectRequest> { }

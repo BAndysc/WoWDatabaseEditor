@@ -19,6 +19,40 @@ public sealed class SpawnEditOpOutput
 
 internal static class SpawnEditHelpers
 {
+    /// <summary>JSON values -> long / double / string / null for IWorldSpawnEditService.SetSpawnFieldValues.</summary>
+    public static List<(string Column, object? Value)> ToFieldValues(Dictionary<string, System.Text.Json.JsonElement> fields)
+    {
+        var result = new List<(string, object?)>();
+        foreach (var (column, value) in fields)
+        {
+            object? converted = value.ValueKind switch
+            {
+                System.Text.Json.JsonValueKind.Null => null,
+                System.Text.Json.JsonValueKind.String => value.GetString(),
+                System.Text.Json.JsonValueKind.True => 1L,
+                System.Text.Json.JsonValueKind.False => 0L,
+                System.Text.Json.JsonValueKind.Number => value.TryGetInt64(out var l) ? l : value.GetDouble(),
+                _ => throw new McpToolException($"{column}: expected a number, string or null")
+            };
+            result.Add((column, converted));
+        }
+        return result;
+    }
+
+    /// <summary>Applies the fields and waits for the bridge's verdict; throws the problems (nothing applied then).</summary>
+    public static async Task ApplyFields(IWorldSpawnEditService service, bool isCreature, uint guid,
+        Dictionary<string, System.Text.Json.JsonElement> fields, string description, CancellationToken token)
+    {
+        var task = service.SetSpawnFieldValues(isCreature, guid, ToFieldValues(fields), description);
+        var finished = await Task.WhenAny(task, Task.Delay(5000, token));
+        if (finished != task)
+            throw new McpToolException("The editor did not confirm the field update within 5 s - check game_view_status.");
+        var problems = await task;
+        if (problems.Count > 0)
+            throw new McpToolException("No field was changed: " + string.Join("; ", problems) +
+                                       ". Column names are the spawn table's (as the 3D inspector shows them), foreign ones as 'creature_addon.auras'.");
+    }
+
     /// <summary>The guid of the pending new spawn that was not in <paramref name="known"/> before the
     /// create/duplicate request - i.e. the guid the bridge just allocated.</summary>
     public static uint? FindNewGuid(IWorldSpawnEditService service, bool isCreature, HashSet<(bool IsCreature, uint Guid)> known)
@@ -47,6 +81,8 @@ public sealed class SpawnCreateInput
     public required float Z { get; set; }
     [Description("Facing in radians (default 0).")]
     public float Orientation { get; set; }
+    [Description("Optional column -> value map applied to the new spawn right away (same as spawn_set_fields): e.g. {\"PhaseId\": 169, \"spawntimesecs\": 120, \"creature_addon.auras\": \"79531\"}")]
+    public Dictionary<string, System.Text.Json.JsonElement>? Fields { get; set; }
 }
 
 public sealed class SpawnCreateOutput
@@ -81,6 +117,19 @@ public class SpawnCreateTool : McpTool<SpawnCreateInput, SpawnCreateOutput>
 
         var confirmed = await McpAwait.WaitForRevisionChange(service, revision, 3000, token);
         uint? guid = confirmed ? SpawnEditHelpers.FindNewGuid(service, input.IsCreature, known) : null;
+        if (input.Fields is { Count: > 0 })
+        {
+            if (guid == null)
+                throw new McpToolException("The spawn was requested but its guid is not known yet, so the fields were not set - check game_view_status and use spawn_set_fields.");
+            try
+            {
+                await SpawnEditHelpers.ApplyFields(service, input.IsCreature, guid.Value, input.Fields, "Spawn fields (MCP)", token);
+            }
+            catch (McpToolException e)
+            {
+                throw new McpToolException($"The spawn WAS created (pending guid {guid}), but its fields were not set: {e.Message} Fix them with spawn_set_fields on guid {guid}, or spawn_undo to remove the spawn.");
+            }
+        }
         return new SpawnCreateOutput
         {
             Guid = guid,
@@ -239,8 +288,8 @@ public sealed class SpawnSetFieldsInput
     public required bool IsCreature { get; set; }
     [Description("Guid of the spawn to edit.")]
     public required uint Guid { get; set; }
-    [Description("Column name -> new integer value. Keys are the spawn table's column names exactly as the 3D inspector shows them (e.g. \"spawntimesecs\", \"MovementType\") or foreign-table-flattened columns like \"creature_addon.path_id\".")]
-    public required Dictionary<string, long> Fields { get; set; }
+    [Description("Column name -> new value (integer, number, string or null). Keys are the spawn table's column names exactly as the 3D inspector shows them (e.g. \"spawntimesecs\", \"MovementType\", \"PhaseId\", \"PhaseGroup\", \"spawnDifficulties\") or foreign-table-flattened columns like \"creature_addon.path_id\". An unknown column or a value of a wrong type rejects the whole call.")]
+    public required Dictionary<string, System.Text.Json.JsonElement> Fields { get; set; }
     [Description("Optional name for the undo entry (e.g. \"Set respawn time\").")]
     public string? Description { get; set; }
 }
@@ -253,7 +302,7 @@ public class SpawnSetFieldsTool : McpTool<SpawnSetFieldsInput, SpawnEditOpOutput
     public SpawnSetFieldsTool(Lazy<McpSpawnEditGateway> gateway) => this.gateway = gateway;
 
     public override string Name => "spawn_set_fields";
-    public override string Description => "Sets integer columns of a spawn's database row (the columns the 3D spawn inspector shows, incl. foreign-table-flattened ones like creature_addon.path_id) as a pending, undoable edit - persisted on spawn_save. Requires the 3D game view to be open.";
+    public override string Description => "Sets columns of a spawn's database row (any column the 3D spawn inspector shows: phases PhaseId/PhaseGroup/phaseUseFlags or phaseMask, spawn time, flags, strings like spawnDifficulties, foreign-table-flattened ones like creature_addon.path_id) as a pending, undoable edit - persisted on spawn_save. Works for new pending spawns too. Requires the 3D game view to be open.";
     public override bool Mutating => true;
 
     protected override async Task<SpawnEditOpOutput> Execute(SpawnSetFieldsInput input, CancellationToken token)
@@ -261,16 +310,11 @@ public class SpawnSetFieldsTool : McpTool<SpawnSetFieldsInput, SpawnEditOpOutput
         if (input.Fields.Count == 0)
             throw new McpToolException("Fields must contain at least one column -> value pair.");
         var service = await gateway.Value.RequireAvailable(token);
-        var revision = service.Revision;
-        var fields = input.Fields.Select(kv => (kv.Key, kv.Value)).ToList();
-        service.SetSpawnFields(input.IsCreature, input.Guid, fields,
-            string.IsNullOrWhiteSpace(input.Description) ? "Set spawn fields (MCP)" : input.Description!);
-        var confirmed = await McpAwait.WaitForRevisionChange(service, revision, 3000, token);
+        await SpawnEditHelpers.ApplyFields(service, input.IsCreature, input.Guid, input.Fields,
+            string.IsNullOrWhiteSpace(input.Description) ? "Set spawn fields (MCP)" : input.Description!, token);
         return new SpawnEditOpOutput
         {
-            Message = confirmed
-                ? $"Pending edit of {input.Fields.Count} field(s) on {(input.IsCreature ? "creature" : "gameobject")} {input.Guid} recorded. Run spawn_save to persist."
-                : "Field update was requested but the editor did not confirm within 3 s - check game_view_status (do the guid and columns exist?).",
+            Message = $"Pending edit of {input.Fields.Count} field(s) on {(input.IsCreature ? "creature" : "gameobject")} {input.Guid} recorded. Run spawn_save to persist.",
             State = SpawnEditStateDto.From(service)
         };
     }
