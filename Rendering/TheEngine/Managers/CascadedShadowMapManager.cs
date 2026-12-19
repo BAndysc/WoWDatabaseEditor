@@ -41,6 +41,8 @@ namespace TheEngine.Managers
         public readonly Matrix[] LightProj = new Matrix[CascadeCount];
         public readonly Matrix[] LightViewProj = new Matrix[CascadeCount]; // world->clip (view * proj)
         public readonly float[] SplitDistances = new float[CascadeCount];  // view-space far bound per cascade
+        /// <summary>Per cascade: the smallest caster bounding radius it draws (CasterMinTexels texels of it).</summary>
+        public readonly float[] MinCasterRadius = new float[CascadeCount];
 
         public CascadedShadowMapManager(Engine engine)
         {
@@ -215,6 +217,7 @@ namespace TheEngine.Managers
                 LightProj[c] = proj;
                 LightViewProj[c] = view * proj;
                 SplitDistances[c] = splits[c + 1];
+                MinCasterRadius[c] = MathF.Max(settings.CasterMinTexels, 0f) * radius * 2f / Math.Max(currentResolution, 1);
             }
         }
 

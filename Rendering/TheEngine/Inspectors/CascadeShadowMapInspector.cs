@@ -105,6 +105,12 @@ public class CascadeShadowMapInspector : IRefInspectorDrawer<CascadeShadowMap>
             changed = true;
         ImGui.NextColumn();
 
+        Label("Min caster (texels)\0"u8);
+        ImGui.SetNextItemWidth(-1);
+        if (ImGui.SliderFloat("##casterMinTexels"u8, ref component.CasterMinTexels, 0f, 10f))
+            changed = true;
+        ImGui.NextColumn();
+
         Label("Depth Bias (const)\0"u8);
         ImGui.SetNextItemWidth(-1);
         ImGui.SliderFloat("##depthBiasConstant"u8, ref component.DepthBiasConstant, 0f, 8f);

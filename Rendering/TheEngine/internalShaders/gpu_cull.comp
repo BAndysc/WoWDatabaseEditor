@@ -45,6 +45,8 @@ layout(push_constant) uniform PushConstants
     uint memberCount;      // slots per view list (sum of all groups' capacities)
     uint segmentCount;
     float viewDistanceSq;  // camera ViewDistanceModifier squared (size-based distance cull of shadow casters)
+    uint padding0;
+    vec4 cascadeMinCasterRadius; // per cascade (x..w = views 1..4): smallest caster radius drawn (CasterMinTexels)
 };
 
 bool BoxVisible(uint view, vec3 center, vec3 extents)
@@ -173,6 +175,9 @@ void main()
         {
             for (uint view = 1; view < viewCount; ++view)
             {
+                // too small for this cascade's texels: a coarse cascade only draws big casters
+                if (radius < cascadeMinCasterRadius[view - 1])
+                    continue;
                 if (SphereVisible(view, center, radius))
                     Append(view, group.x, group.y, id);
             }

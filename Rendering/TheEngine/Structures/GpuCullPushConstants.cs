@@ -15,5 +15,7 @@ namespace TheEngine.Structures
         public uint MemberCount;
         public uint SegmentCount;        // compaction segments (mode 2), 0 = no compaction
         public float ViewDistanceSq;     // camera ViewDistanceModifier squared
+        private uint padding0;           // std430: the vec4 below starts at a 16-byte boundary
+        public Vector4 CascadeMinCasterRadius; // per cascade (x..w = views 1..4): smallest caster radius drawn
     }
 }

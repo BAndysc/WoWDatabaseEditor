@@ -406,7 +406,7 @@ internal sealed unsafe class GpuDrivenScene : IDisposable
     }
 
     /// <summary>Culls every slot into the camera's and the cascades' commands. Call outside a rendering pass, before any <see cref="Draw"/>.</summary>
-    public void Dispatch(EngineCommandList cl, in Matrix cameraViewProjection, Vector3 cameraPosition, ReadOnlySpan<Matrix> cascadeViewProjections, float shadowDistance, float viewDistanceModifier)
+    public void Dispatch(EngineCommandList cl, in Matrix cameraViewProjection, Vector3 cameraPosition, ReadOnlySpan<Matrix> cascadeViewProjections, float shadowDistance, float viewDistanceModifier, Vector4 cascadeMinCasterRadius)
     {
         viewCount = 1 + cascadeViewProjections.Length;
         if (drawCount == 0)
@@ -427,6 +427,7 @@ internal sealed unsafe class GpuDrivenScene : IDisposable
             MemberCount = (uint)memberCount,
             SegmentCount = compact ? (uint)segments.Count : 0,
             ViewDistanceSq = viewDistanceModifier * viewDistanceModifier,
+            CascadeMinCasterRadius = cascadeMinCasterRadius,
         }, (uint)resident.SlotCount);
 
         statsRecording = false;

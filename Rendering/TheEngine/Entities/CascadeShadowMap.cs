@@ -27,6 +27,12 @@ public struct CascadeShadowMap : IComponentData
     /// between the light and the cascade slice are still captured (world units).</summary>
     public float CasterExtrusion;
 
+    /// <summary>Smallest caster each cascade draws, in that cascade's shadow-map texels (bounding radius).
+    /// A caster smaller than a few texels would leave a shadow of a few flickering texels, so the far,
+    /// coarse cascades only draw big objects (terrain, buildings, trees) - which lets the shadow distance
+    /// reach far without paying for every small prop out there. 0 = every caster in every cascade.</summary>
+    public float CasterMinTexels;
+
     /// <summary>Square depth-map resolution per cascade (texels). Changing it recreates the
     /// cascade textures, so prefer power-of-two values (1024 / 2048 / 4096).</summary>
     public int Resolution;
@@ -58,11 +64,12 @@ public struct CascadeShadowMap : IComponentData
     public static CascadeShadowMap CreateDefault() => new()
     {
         Disabled = false,
-        Split0 = 15f,
-        Split1 = 50f,
-        Split2 = 150f,
-        Split3 = 300f,
+        Split0 = 20f,
+        Split1 = 70f,
+        Split2 = 250f,
+        Split3 = 800f,
         CasterExtrusion = 120f,
+        CasterMinTexels = 2.5f,
         Resolution = 2048,
         DepthBiasConstant = 1.5f,
         DepthBiasSlope = 3.0f,

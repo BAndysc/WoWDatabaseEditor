@@ -43,6 +43,10 @@ namespace TheEngine.Managers
 
         /// <summary>Max distance shadow casters are collected to (0 when off); read by <see cref="ObjectDrawRenderStage"/>.</summary>
         internal float ShadowDistance => activeShadowSettings?.Split3 ?? 0f;
+        /// <summary>The last computed cascades' far bounds (x..w = cascade 0..3).</summary>
+        internal Vector4 ShadowCascadeSplits => new(csm.SplitDistances[0], csm.SplitDistances[1], csm.SplitDistances[2], csm.SplitDistances[3]);
+        /// <summary>The last computed cascades' smallest caster radius (x..w = cascade 0..3).</summary>
+        internal Vector4 ShadowCascadeMinRadius => new(csm.MinCasterRadius[0], csm.MinCasterRadius[1], csm.MinCasterRadius[2], csm.MinCasterRadius[3]);
 
         /// <summary>What the views display: the final image, or a debug visualization of an intermediate
         /// buffer (depth, shadow map, Forward+ light/decal complexity). Set from the per-view toolbar.</summary>
@@ -1421,7 +1425,7 @@ namespace TheEngine.Managers
                 // configured slope-scaled depth bias pushes the stored depth away from the light to
                 // suppress self-shadowing acne (combined with the shader's normal-offset bias).
                 commandList.SetDepthBias(settings.DepthBiasConstant, settings.DepthBiasSlope);
-                objectDrawStage.RenderShadowCascade(engineCommandList, i, csm.LightView[i] * csm.LightProj[i]);
+                objectDrawStage.RenderShadowCascade(engineCommandList, i, csm.LightView[i] * csm.LightProj[i], csm.MinCasterRadius[i]);
                 engineCommandList.GpuProfileMarker(ShadowMarkerLabels[i]);
             }
 

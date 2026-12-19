@@ -398,7 +398,7 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
     {
         if (gpuScene == null)
             return;
-        gpuScene.Dispatch(cl, camera.ViewMatrix * camera.ProjectionMatrix, camera.Transform.Position, cascadeViewProjections, renderManager.ShadowDistance, camera.ViewDistanceModifier);
+        gpuScene.Dispatch(cl, camera.ViewMatrix * camera.ProjectionMatrix, camera.Transform.Position, cascadeViewProjections, renderManager.ShadowDistance, camera.ViewDistanceModifier, renderManager.ShadowCascadeMinRadius);
         gpuDispatched = true;
     }
 
@@ -660,6 +660,8 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
         // custom fields user want to use
         public Vector3 cameraPosition;
         public float shadowDist;
+        public Vector4 cascadeSplits;
+        public Vector4 cascadeMinRadius;
         public RenderLayerData[] layers;
         public int casterCount;
 
@@ -683,8 +685,12 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
                     // closest-point test: a large object (city WMO) whose bounds CENTER is beyond the
                     // shadow distance can still overlap the shadowed range and cast into it.
                     ref readonly var box = ref span[j].WorldBounds.box;
-                    float maxDist = shadowDist + box.Size.Length() * 0.5f;
-                    if ((box.Center - cameraPosition).LengthSquared() > maxDist * maxDist)
+                    float radius = box.Size.Length() * 0.5f;
+                    float maxDist = shadowDist + radius;
+                    float distSq = (box.Center - cameraPosition).LengthSquared();
+                    if (distSq > maxDist * maxDist)
+                        continue;
+                    if (!BigEnoughToCastShadow(MathF.Sqrt(distSq) - radius, radius, in cascadeSplits, in cascadeMinRadius))
                         continue;
                     c++;
                 }
@@ -711,6 +717,8 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
         // custom fields user want to use
         public Vector3 cameraPosition;
         public float shadowDist;
+        public Vector4 cascadeSplits;
+        public Vector4 cascadeMinRadius;
         public RenderLayerData[] layers;
         public MeshRenderer[] shadowCasters;
         public ResidentInstances resident;
@@ -736,8 +744,12 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
                         continue;
                     ref readonly var box = ref renderer.WorldBounds.box;
                     float radius = box.Size.Length() * 0.5f;
-                    float dist = (box.Center - cameraPosition).Length();
-                    if (dist - radius > shadowDist)
+                    float distSq = (box.Center - cameraPosition).LengthSquared();
+                    float maxDist = shadowDist + radius;
+                    if (distSq > maxDist * maxDist)
+                        continue;
+                    float dist = MathF.Sqrt(distSq);
+                    if (!BigEnoughToCastShadow(dist - radius, radius, in cascadeSplits, in cascadeMinRadius))
                         continue;
                     if (casterIndex >= shadowCasterCount)
                         continue; // a renderer toggled on between the count and fill passes - drop it
@@ -756,6 +768,19 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
     /// the caster instancing buffers the same way the camera set does. The reused <see cref="MeshRenderer.WorldBounds"/>
     /// were already refreshed by the main collection pass above.
     /// </summary>
+    /// <summary>Whether a caster is big enough for the cascade that shadows its surroundings: the one whose
+    /// range holds the caster's nearest point (<paramref name="distanceToSurface"/> from the camera). Small
+    /// props far away would only add a few flickering texels to a coarse cascade (see
+    /// CascadeShadowMap.CasterMinTexels). Uses the last computed cascades: zero radii (none yet) accept all.</summary>
+    internal static bool BigEnoughToCastShadow(float distanceToSurface, float radius, in Vector4 splits, in Vector4 minRadius)
+    {
+        float min = distanceToSurface <= splits.X ? minRadius.X
+            : distanceToSurface <= splits.Y ? minRadius.Y
+            : distanceToSurface <= splits.Z ? minRadius.Z
+            : minRadius.W;
+        return radius >= min;
+    }
+
     private void CollectShadowCasters(RenderLayerData[] layers, Vector3 cameraPosition)
     {
         shadowBuffersReady = false;
@@ -766,10 +791,14 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
         float shadowDist = renderManager.ShadowDistance;
 
         // count first (parallel), so the caster arrays can be sized once
+        var cascadeSplits = renderManager.ShadowCascadeSplits;
+        var cascadeMinRadius = renderManager.ShadowCascadeMinRadius;
         var preFilterJob = new FilterShadowsDistanceJob()
         {
             cameraPosition = cameraPosition,
             shadowDist = shadowDist,
+            cascadeSplits = cascadeSplits,
+            cascadeMinRadius = cascadeMinRadius,
             layers = layers,
         };
         preFilterJob.Run(toRenderArchetype);
@@ -785,6 +814,8 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
         {
             cameraPosition = cameraPosition,
             shadowDist = shadowDist,
+            cascadeSplits = cascadeSplits,
+            cascadeMinRadius = cascadeMinRadius,
             layers = layers,
             shadowCasters = shadowCasters,
             resident = resident,
@@ -928,7 +959,7 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
     /// (the near cascades cover a small fraction of the caster set). Nothing is copied: each instanced
     /// batch is split into runs of visible casters that index the shared caster buffers directly.
     /// </summary>
-    internal void RenderShadowCascade(EngineCommandList cl, int cascade, in Matrix lightViewProjection)
+    internal void RenderShadowCascade(EngineCommandList cl, int cascade, in Matrix lightViewProjection, float minCasterRadius)
     {
         if (gpuScene != null)
         {
@@ -953,8 +984,8 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
         {
             var s = spheres[i];
             var center = new Vector3(s.X, s.Y, s.Z);
-            bool visible = true;
-            for (int p = 0; p < 6; ++p)
+            bool visible = s.W >= minCasterRadius;
+            for (int p = 0; visible && p < 6; ++p)
             {
                 if (Vector3.Dot(planes[p].Normal, center) + planes[p].D < -s.W)
                 {
