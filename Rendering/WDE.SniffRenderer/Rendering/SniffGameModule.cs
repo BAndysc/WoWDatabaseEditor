@@ -46,6 +46,7 @@ public class SniffGameModule : IGameModule
     private readonly IWorldSpawnEditService spawnEditService;
     private readonly IWorldInteractionService interaction;
     private readonly IWaypointEditorService waypointEditorService;
+    private readonly SniffReplayMcpBroker mcpBroker;
     public object? ViewModel { get; set; }
     private long timeMs = 0;
     private long previousTimeMs = -1;
@@ -90,8 +91,10 @@ public class SniffGameModule : IGameModule
         DbcManager dbcManager,
         IWorldSpawnEditService spawnEditService,
         IWorldInteractionService interaction,
-        IWaypointEditorService waypointEditorService)
+        IWaypointEditorService waypointEditorService,
+        SniffReplayMcpBroker mcpBroker)
     {
+        this.mcpBroker = mcpBroker;
         this.sniffDocument = sniffDocument;
         this.replay = sniffDocument.Replay;
         this.entityManager = entityManager;
@@ -131,6 +134,57 @@ public class SniffGameModule : IGameModule
         });
 
         pathsWindow = new SniffPathsWindow(replay, databaseProvider, waypointEditorService);
+    }
+
+    /// <summary>sniff_replay_control: the same actions as the replay window's buttons.</summary>
+    private void ServeMcpRequests()
+    {
+        while (mcpBroker.TryTake(out var request))
+        {
+            if (request.Done.Task.IsCompleted)
+                continue; // timed out
+            if (request.SeekSeconds is { } seconds)
+            {
+                var to = Math.Clamp((long)(seconds * 1000), 0, (long)replay.MaxMilliseconds);
+                if (to != timeMs)
+                {
+                    timeMs = to;
+                    seenChats.Clear();
+                }
+            }
+            if (request.Speed is { } newSpeed && newSpeed != 0)
+            {
+                if (Math.Sign(newSpeed) != Math.Sign(speed))
+                    seenChats.Clear();
+                speed = newSpeed;
+            }
+            if (request.Playing is { } play)
+                playing = play;
+            if (request.FollowPlayer is { } follow)
+                followPlayer = follow;
+
+            float[]? playerPosition = null;
+            if (replay.AllObjects.TryGetValue(replay.PlayerGuid, out var player))
+            {
+                var pos = GetPositionAt(player);
+                playerPosition = [pos.X, pos.Y, pos.Z];
+                if (request.GoToPlayer || request.FollowPlayer == true)
+                    MoveCameraTo(pos.XYZ() + new Vector3(0, 0, 15));
+            }
+
+            request.Done.TrySetResult(new SniffReplayControlOutput
+            {
+                SniffName = sniffDocument.SniffName,
+                TimeSeconds = timeMs / 1000.0,
+                TotalSeconds = replay.MaxMilliseconds / 1000.0,
+                Playing = playing,
+                Speed = speed,
+                FollowPlayer = followPlayer,
+                ReplayMapId = ReplayMapId,
+                ViewMapId = gameContext.CurrentMapId,
+                PlayerPosition = playerPosition
+            });
+        }
     }
 
     public void Dispose()
@@ -232,6 +286,7 @@ public class SniffGameModule : IGameModule
 
     public unsafe void Update(float delta)
     {
+        ServeMcpRequests();
         {
             // deferred pick: stall-free (the sync PickObject drains the GPU queue - at one pick per
             // frame it alone halved the framerate); the result is a couple frames stale
