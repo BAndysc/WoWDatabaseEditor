@@ -624,17 +624,38 @@ public class WorldSpawnEditBridge
         USAGE.Count("3d_action", ("action", "spawn_fields_update"));
         var doc = await EnsureDoc(r.IsCreature);
         if (doc == null)
+        {
+            r.Result?.TrySetResult(new[] { "The spawn table editor is not available" });
             return;
+        }
 
         var entity = FindRowByGuid(doc, r.Guid) ?? GetOrCreateSyntheticRow(r.IsCreature, r.Guid);
         bool needsInsert = !doc.Entities.Contains(entity);
 
-        // exact previous cell state (value + "never set"), see OnMove
-        var previous = new List<(DatabaseField<long> cell, bool isNull, long value)>();
-        foreach (var (column, _) in r.Fields)
+        // resolve every column + value first: an unknown column or a value of a wrong type used to be dropped
+        // silently (TrySetLong swallowed it) and the caller believed it was set; now nothing is applied then
+        var problems = new List<string>();
+        var changes = new List<(IDatabaseField cell, object? value, bool wasNull, object? previous)>();
+        foreach (var (column, value) in r.Fields)
         {
-            if (entity.GetCell(ColumnFullName.Parse(column)) is DatabaseField<long> cell)
-                previous.Add((cell, cell.Current.IsNull, cell.Current.Value));
+            var cell = entity.GetCell(ColumnFullName.Parse(column));
+            if (cell == null)
+            {
+                problems.Add($"Unknown column '{column}'");
+                continue;
+            }
+            if (!TryConvertCellValue(cell, value, out var converted, out var error))
+            {
+                problems.Add($"{column}: {error}");
+                continue;
+            }
+            changes.Add((cell, converted, IsCellNull(cell), GetCellValue(cell)));
+        }
+
+        if (problems.Count > 0)
+        {
+            r.Result?.TrySetResult(problems);
+            return;
         }
 
         ApplyOp(new EditOp
@@ -644,21 +665,95 @@ public class WorldSpawnEditBridge
             {
                 if (needsInsert && !doc.Entities.Contains(entity))
                     doc.ForceInsertEntity(entity, doc.Entities.Count);
-                foreach (var (column, value) in r.Fields)
-                    TrySetLong(entity, column, value);
+                foreach (var (cell, value, _, _) in changes)
+                    SetCellValue(cell, value);
             },
             Undo = () =>
             {
-                foreach (var (cell, isNull, value) in previous)
-                {
-                    if (isNull)
-                        cell.Current.SetNull();
-                    else
-                        cell.Current.Value = value;
-                }
+                foreach (var (cell, _, wasNull, previous) in changes)
+                    SetCellValue(cell, wasNull ? null : previous);
                 DiscardPlaceholderUpdates(doc, entity);
             }
         });
+        r.Result?.TrySetResult(Array.Empty<string>());
+    }
+
+    // long / float / string cells; null = NULL (only where the column can be null)
+    private static bool TryConvertCellValue(IDatabaseField cell, object? value, out object? converted, out string? error)
+    {
+        converted = null;
+        error = null;
+        var culture = System.Globalization.CultureInfo.InvariantCulture;
+        switch (cell)
+        {
+            case DatabaseField<long>:
+                switch (value)
+                {
+                    case null: return true;
+                    case long l: converted = l; return true;
+                    case int i: converted = (long)i; return true;
+                    case double d when d == Math.Floor(d): converted = (long)d; return true;
+                    case string str when long.TryParse(str, System.Globalization.NumberStyles.Integer, culture, out var parsed): converted = parsed; return true;
+                }
+                error = $"expected an integer, got {value}";
+                return false;
+            case DatabaseField<float>:
+                switch (value)
+                {
+                    case null: return true;
+                    case long l: converted = (float)l; return true;
+                    case int i: converted = (float)i; return true;
+                    case float f: converted = f; return true;
+                    case double d: converted = (float)d; return true;
+                    case string str when float.TryParse(str, System.Globalization.NumberStyles.Float, culture, out var parsed): converted = parsed; return true;
+                }
+                error = $"expected a number, got {value}";
+                return false;
+            case DatabaseField<string>:
+                converted = value switch
+                {
+                    null => null,
+                    string str => str,
+                    double d => d.ToString(culture),
+                    float f => f.ToString(culture),
+                    _ => Convert.ToString(value, culture)
+                };
+                return true;
+        }
+        error = "column type not supported";
+        return false;
+    }
+
+    private static bool IsCellNull(IDatabaseField cell) => cell switch
+    {
+        DatabaseField<long> l => l.Current.IsNull,
+        DatabaseField<float> f => f.Current.IsNull,
+        DatabaseField<string> s => s.Current.IsNull,
+        _ => false
+    };
+
+    private static object? GetCellValue(IDatabaseField cell) => cell switch
+    {
+        DatabaseField<long> l => l.Current.Value,
+        DatabaseField<float> f => f.Current.Value,
+        DatabaseField<string> s => s.Current.Value,
+        _ => null
+    };
+
+    private static void SetCellValue(IDatabaseField cell, object? value)
+    {
+        switch (cell)
+        {
+            case DatabaseField<long> l:
+                if (value == null) l.Current.SetNull(); else l.Current.Value = (long)value;
+                break;
+            case DatabaseField<float> f:
+                if (value == null) f.Current.SetNull(); else f.Current.Value = (float)value;
+                break;
+            case DatabaseField<string> s:
+                if (value == null) s.Current.SetNull(); else s.Current.Value = (string)value;
+                break;
+        }
     }
 
     /// <summary>Answers the game's "what SQL would Save execute" request from the hosted documents

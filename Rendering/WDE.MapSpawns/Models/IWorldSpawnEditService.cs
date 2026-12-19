@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Collections.Generic;
 using Prism.Events;
 using TheMaths;
@@ -60,6 +61,11 @@ public interface IWorldSpawnEditService
     /// <paramref name="description"/> names the undo operation.</summary>
     void SetSpawnFields(bool isCreature, uint guid, IReadOnlyList<(string Column, long Value)> fields, string description);
 
+    /// <summary>Like <see cref="SetSpawnFields"/> for any column type (long, float/double, string, null) - and the
+    /// bridge answers: the problems (unknown column, value of a wrong type), empty when applied. With any problem
+    /// nothing is applied.</summary>
+    System.Threading.Tasks.Task<IReadOnlyList<string>> SetSpawnFieldValues(bool isCreature, uint guid, IReadOnlyList<(string Column, object? Value)> fields, string description);
+
     void Save();
     void Undo();
     void Redo();
@@ -113,7 +119,15 @@ public class WorldSpawnEditClient : IWorldSpawnEditService
         eventAggregator.GetEvent<SpawnMoveRequestedEvent>().Publish(new SpawnMoveRequest(isCreature, guid, position, orientation, isCreature ? null : rotation));
 
     public void SetSpawnFields(bool isCreature, uint guid, IReadOnlyList<(string Column, long Value)> fields, string description) =>
-        eventAggregator.GetEvent<SpawnFieldsUpdateRequestedEvent>().Publish(new SpawnFieldsUpdateRequest(isCreature, guid, fields, description));
+        eventAggregator.GetEvent<SpawnFieldsUpdateRequestedEvent>().Publish(new SpawnFieldsUpdateRequest(isCreature, guid,
+            fields.Select(f => (f.Column, (object?)f.Value)).ToList(), description));
+
+    public System.Threading.Tasks.Task<IReadOnlyList<string>> SetSpawnFieldValues(bool isCreature, uint guid, IReadOnlyList<(string Column, object? Value)> fields, string description)
+    {
+        var result = new System.Threading.Tasks.TaskCompletionSource<IReadOnlyList<string>>(System.Threading.Tasks.TaskCreationOptions.RunContinuationsAsynchronously);
+        eventAggregator.GetEvent<SpawnFieldsUpdateRequestedEvent>().Publish(new SpawnFieldsUpdateRequest(isCreature, guid, fields, description, result));
+        return result.Task;
+    }
 
     public void Save() => eventAggregator.GetEvent<WorldEditCommandRequestedEvent>().Publish(WorldEditCommand.Save);
     public void Undo() => eventAggregator.GetEvent<WorldEditCommandRequestedEvent>().Publish(WorldEditCommand.Undo);

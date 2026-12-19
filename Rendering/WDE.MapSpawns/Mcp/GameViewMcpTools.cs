@@ -31,6 +31,8 @@ public sealed class SpawnEditStateDto
     public required int PendingDeleteCount { get; init; }
     [Description("Spawns created this session, pending until the next spawn_save.")]
     public required int NewSpawnCount { get; init; }
+    [Description("The pending new spawns (guid allocated by the editor) - edit them with spawn_set_fields / spawn_move.")]
+    public List<PendingSpawnDto>? NewSpawns { get; init; }
 
     public static SpawnEditStateDto From(IWorldSpawnEditService s) => new()
     {
@@ -40,8 +42,29 @@ public sealed class SpawnEditStateDto
         NextUndo = s.NextUndo,
         NextRedo = s.NextRedo,
         PendingDeleteCount = s.PendingDeletes.Count,
-        NewSpawnCount = s.NewSpawns.Count
+        NewSpawnCount = s.NewSpawns.Count,
+        NewSpawns = s.NewSpawns.Count == 0 ? null : s.NewSpawns.Select(n => new PendingSpawnDto
+        {
+            IsCreature = n.IsCreature,
+            Guid = n.Guid,
+            Entry = n.Entry,
+            Map = n.Map,
+            X = n.Position.X,
+            Y = n.Position.Y,
+            Z = n.Position.Z
+        }).ToList()
     };
+}
+
+public sealed class PendingSpawnDto
+{
+    public required bool IsCreature { get; init; }
+    public required uint Guid { get; init; }
+    public required uint Entry { get; init; }
+    public required int Map { get; init; }
+    public required float X { get; init; }
+    public required float Y { get; init; }
+    public required float Z { get; init; }
 }
 
 // ---- game_view_status ----------------------------------------------------------------------------
@@ -109,6 +132,12 @@ public sealed class CameraFlyToInput
     public required float Z { get; set; }
     [Description("True (default) = smoothly fly/frame the target like the editor's own 'fly camera here'; false = land exactly on the position, instantly. A map switch always uses the fly-here framing.")]
     public bool Fly { get; set; } = true;
+    [Description("Optional point to look at: when all three are given (same map), the camera lands exactly at X/Y/Z aimed at this point - use it to frame a view.")]
+    public float? LookAtX { get; set; }
+    [Description("See LookAtX.")]
+    public float? LookAtY { get; set; }
+    [Description("See LookAtX.")]
+    public float? LookAtZ { get; set; }
 }
 
 public sealed class CameraFlyToOutput
@@ -122,34 +151,57 @@ public sealed class CameraFlyToOutput
 public class CameraFlyToTool : McpTool<CameraFlyToInput, CameraFlyToOutput>
 {
     private readonly Lazy<IEventAggregator> eventAggregator;
+    private readonly Lazy<WDE.MapRenderer.IGameView> gameView;
 
-    public CameraFlyToTool(Lazy<IEventAggregator> eventAggregator)
+    public CameraFlyToTool(Lazy<IEventAggregator> eventAggregator, Lazy<WDE.MapRenderer.IGameView> gameView)
     {
         this.eventAggregator = eventAggregator;
+        this.gameView = gameView;
     }
 
     public override string Name => "camera_fly_to";
-    public override string Description => "Moves the 3D view camera to a world position, switching the loaded map first when needed. Requires the 3D game view to be open. Only moves the camera - nothing is modified in the database.";
+    public override string Description => "Moves the 3D view camera to a world position, switching the loaded map first when needed. Opens the 3D game view when it is not open (like opening it from the menu), then moves there. Only moves the camera - nothing is modified in the database.";
     public override bool Mutating => true;
 
-    protected override async Task<CameraFlyToOutput> Execute(CameraFlyToInput input, CancellationToken token)
+    private CameraFlyToRequest Publish(CameraFlyToInput input)
     {
         var request = new CameraFlyToRequest
         {
             Map = input.Map,
             Position = new Vector3(input.X, input.Y, input.Z),
-            Fly = input.Fly
+            Fly = input.Fly,
+            LookAt = input.LookAtX is { } lx && input.LookAtY is { } ly && input.LookAtZ is { } lz ? new Vector3(lx, ly, lz) : null
         };
         eventAggregator.Value.GetEvent<CameraFlyToRequestedEvent>().Publish(request);
-        var (completed, mapChanged) = await McpAwait.WaitFor(request.Done.Task, 5000, token);
+        return request;
+    }
+
+    protected override async Task<CameraFlyToOutput> Execute(CameraFlyToInput input, CancellationToken token)
+    {
+        var request = Publish(input);
+        var (completed, mapChanged) = await McpAwait.WaitFor(request.Done.Task, 1000, token);
+        bool opened = false;
         if (!completed)
-            throw new McpToolException("The 3D game view is not open - open it (load a map in the editor's 3D view) before moving the camera.");
+        {
+            // nobody answered: the 3D view is closed - open it like the menu does and ask again until the started
+            // view takes the request (right after start it is not listening yet)
+            await gameView.Value.Open();
+            opened = true;
+            var deadline = DateTime.UtcNow.AddSeconds(60);
+            while (!completed && DateTime.UtcNow < deadline)
+            {
+                request = Publish(input);
+                (completed, mapChanged) = await McpAwait.WaitFor(request.Done.Task, 1000, token);
+            }
+            if (!completed)
+                throw new McpToolException("The 3D game view was opened but did not take the camera request within 60 s - check game_view_status.");
+        }
         return new CameraFlyToOutput
         {
             MapChanged = mapChanged,
-            Message = mapChanged
+            Message = (opened ? "Opened the 3D game view. " : "") + (mapChanged
                 ? $"Switching to map {input.Map}; the camera will be placed at ({input.X}, {input.Y}, {input.Z}) once the map loads."
-                : $"Camera relocated to ({input.X}, {input.Y}, {input.Z})."
+                : $"Camera relocated to ({input.X}, {input.Y}, {input.Z}).")
         };
     }
 }
@@ -286,6 +338,71 @@ public class SpawnSelectedTool : McpTool<EmptyInput, SpawnSelectedOutput>
                 Orientation = info.Orientation,
                 PendingDelete = gateway.Value.Service.IsPendingDelete(info.IsCreature, info.Guid)
             }
+        };
+    }
+}
+
+// ---- spawn_select ------------------------------------------------------------------------------
+
+public sealed class SpawnSelectInput
+{
+    [Description("true = creature, false = gameobject")]
+    public bool IsCreature { get; init; } = true;
+
+    [Description("Spawn guid (must be a spawn of the map loaded in the 3D view)")]
+    public uint Guid { get; init; }
+
+    [Description("Move the camera to the spawn (default true)")]
+    public bool FlyTo { get; init; } = true;
+
+    [Description("Optionally switch the active 3D tool first: Select, Waypoint, Formation, SpawnGroup, Pool, Graveyard, SpellTarget, CreatureLink, AreaTrigger")]
+    public string? Tool { get; init; }
+
+    [Description("Creatures only: open the creature's waypoint path in the waypoint editor, like the context menu's 'Edit waypoints'")]
+    public bool EditWaypoints { get; init; }
+}
+
+[AutoRegister]
+[SingleInstance]
+public class SpawnSelectTool : McpTool<SpawnSelectInput, SelectedSpawnDto>
+{
+    private readonly Lazy<IEventAggregator> eventAggregator;
+
+    public SpawnSelectTool(Lazy<IEventAggregator> eventAggregator)
+    {
+        this.eventAggregator = eventAggregator;
+    }
+
+    public override string Name => "spawn_select";
+    public override string Description => "Selects a creature/gameobject spawn in the 3D view (like clicking it), optionally flying the camera to it and switching the active tool (e.g. 'Waypoint' shows and edits the selected creature's path). The spawn must be on the map loaded in the 3D view - use camera_fly_to to switch maps first.";
+    public override bool Mutating => true;
+
+    protected override async Task<SelectedSpawnDto> Execute(SpawnSelectInput input, CancellationToken token)
+    {
+        SpawnEditorTool? tool = null;
+        if (!string.IsNullOrWhiteSpace(input.Tool))
+        {
+            if (!Enum.TryParse<SpawnEditorTool>(input.Tool, true, out var parsed))
+                throw new McpToolException($"Unknown tool '{input.Tool}'. Tools: {string.Join(", ", Enum.GetNames<SpawnEditorTool>())}");
+            tool = parsed;
+        }
+        var request = new SpawnSelectRequest { IsCreature = input.IsCreature, Guid = input.Guid, FlyTo = input.FlyTo, Tool = tool, EditWaypoints = input.EditWaypoints };
+        eventAggregator.Value.GetEvent<SpawnSelectRequestedEvent>().Publish(request);
+        var (completed, selected) = await McpAwait.WaitFor(request.Result.Task, 5000, token);
+        if (!completed)
+            throw new McpToolException("The 3D game view is not open - open it (load a map in the editor's 3D view) first.");
+        if (selected == null)
+            throw new McpToolException($"No {(input.IsCreature ? "creature" : "gameobject")} with guid {input.Guid} is loaded on the map shown in the 3D view.");
+        return new SelectedSpawnDto
+        {
+            Kind = selected.IsCreature ? "creature" : "gameobject",
+            Guid = selected.Guid,
+            Entry = selected.Entry,
+            Name = selected.Name,
+            Map = selected.MapId,
+            Position = PositionDto.From(selected.Position),
+            Orientation = selected.Orientation,
+            PendingDelete = false
         };
     }
 }

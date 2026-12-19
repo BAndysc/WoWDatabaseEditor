@@ -24,14 +24,25 @@ public class McpGameViewBridge : IGameModule
     private readonly ConcurrentQueue<GameViewInfoRequest> infoRequests = new();
     private readonly ConcurrentQueue<CameraFlyToRequest> flyToRequests = new();
     private readonly ConcurrentQueue<SelectedSpawnRequest> selectionRequests = new();
+    private readonly ConcurrentQueue<SpawnSelectRequest> selectRequests = new();
     private readonly ConcurrentQueue<GameViewScreenshotRequest> screenshotRequests = new();
 
     public object? ViewModel => null;
 
+    private readonly ISpawnsContainer spawnsContainer;
+    private readonly ISpawnEditorToolService toolService;
+    private readonly Models.Waypoints.IWaypointEditorService waypointService;
+
     public McpGameViewBridge(IGameContext gameContext,
         ISpawnSelectionService spawnSelectionService,
-        IEventAggregator eventAggregator)
+        IEventAggregator eventAggregator,
+        ISpawnsContainer spawnsContainer,
+        ISpawnEditorToolService toolService,
+        Models.Waypoints.IWaypointEditorService waypointService)
     {
+        this.waypointService = waypointService;
+        this.spawnsContainer = spawnsContainer;
+        this.toolService = toolService;
         this.gameContext = gameContext;
         this.spawnSelectionService = spawnSelectionService;
         this.eventAggregator = eventAggregator;
@@ -46,6 +57,8 @@ public class McpGameViewBridge : IGameModule
             .Subscribe(r => flyToRequests.Enqueue(r), ThreadOption.PublisherThread, true));
         subscriptions.Add(eventAggregator.GetEvent<SelectedSpawnRequestedEvent>()
             .Subscribe(r => selectionRequests.Enqueue(r), ThreadOption.PublisherThread, true));
+        subscriptions.Add(eventAggregator.GetEvent<SpawnSelectRequestedEvent>()
+            .Subscribe(r => selectRequests.Enqueue(r), ThreadOption.PublisherThread, true));
         subscriptions.Add(eventAggregator.GetEvent<GameViewScreenshotRequestedEvent>()
             .Subscribe(r => screenshotRequests.Enqueue(r), ThreadOption.PublisherThread, true));
     }
@@ -66,6 +79,8 @@ public class McpGameViewBridge : IGameModule
             var mapChanged = gameContext.CurrentMapId != fly.Map;
             if (mapChanged)
                 gameContext.SetMap(fly.Map, fly.Position); // relocates with the fly-here framing once loaded
+            else if (fly.LookAt is { } lookAt)
+                gameContext.CameraManager.LookAt(fly.Position, lookAt);
             else
                 gameContext.CameraManager.Relocate(fly.Position, flyHere: fly.Fly);
             fly.Done.TrySetResult(mapChanged);
@@ -73,6 +88,24 @@ public class McpGameViewBridge : IGameModule
 
         while (selectionRequests.TryDequeue(out var selection))
             selection.Result.TrySetResult(ExtractSelection());
+
+        while (selectRequests.TryDequeue(out var select))
+        {
+            var spawn = FindLoadedSpawn(select.IsCreature, select.Guid);
+            if (spawn == null)
+            {
+                select.Result.TrySetResult(null);
+                continue;
+            }
+            if (select.Tool is { } tool)
+                toolService.ActiveTool = tool;
+            spawnSelectionService.SelectedSpawn.Value = spawn;
+            if (select.EditWaypoints && spawn is CreatureSpawnInstance creature)
+                waypointService.RequestEditCreaturePath(creature); // = the context menu's "Edit waypoints"
+            if (select.FlyTo)
+                gameContext.CameraManager.Relocate(spawn.WorldObject?.Position ?? spawn.Position, flyHere: true);
+            select.Result.TrySetResult(ExtractSelection());
+        }
 
         while (screenshotRequests.TryDequeue(out var screenshot))
         {
@@ -93,6 +126,22 @@ public class McpGameViewBridge : IGameModule
                 screenshot.Done.TrySetException(e);
             }
         }
+    }
+
+    private SpawnInstance? FindLoadedSpawn(bool isCreature, uint guid)
+    {
+        if (spawnsContainer.LoadedMap == null)
+            return null;
+        for (int x = 0; x < MapRenderer.StaticData.Constants.Blocks; x++)
+        for (int y = 0; y < MapRenderer.StaticData.Constants.Blocks; y++)
+        {
+            if (spawnsContainer.SpawnsPerChunk[x, y] is not { Count: > 0 } list)
+                continue;
+            foreach (var spawn in list)
+                if (spawn.Guid == guid && (spawn is CreatureSpawnInstance) == isCreature)
+                    return spawn;
+        }
+        return null;
     }
 
     private SelectedSpawnInfo? ExtractSelection()

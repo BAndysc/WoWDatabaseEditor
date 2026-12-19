@@ -67,8 +67,11 @@ public readonly record struct SpawnDuplicateRequest(bool IsCreature, uint Source
 /// (or when only yaw is known - the bridge then derives rotation2/3 from the yaw).</summary>
 public readonly record struct SpawnMoveRequest(bool IsCreature, uint Guid, Vector3 Position, float Orientation, Quaternion? Rotation = null);
 
+/// <summary>Values: long, float/double, string or null (NULL), converted to the column's type. Result (optional)
+/// gets the problems (unknown column, wrong type); with any problem nothing is applied.</summary>
 public readonly record struct SpawnFieldsUpdateRequest(bool IsCreature, uint Guid,
-    IReadOnlyList<(string Column, long Value)> Fields, string Description);
+    IReadOnlyList<(string Column, object? Value)> Fields, string Description,
+    System.Threading.Tasks.TaskCompletionSource<IReadOnlyList<string>>? Result = null);
 
 /// <summary>The current pending transform of an existing spawn (see
 /// <see cref="WorldSpawnEditState.PendingMoves"/>). Rotation: the gameobject's full quaternion
