@@ -47,7 +47,10 @@ namespace WDE.MySqlDatabaseCommon.Database.World
 
         private IReadOnlyList<IBroadcastText>? broadcastTextsSortedCache;
         private Dictionary<uint, int>? broadcastTextIndexByIdCache;
-        private TrieDictionary<IBroadcastText>? broadcastTextsCache = new();
+        // null = not cached, ask the database: the trie that filled it is disabled (too expensive), and the empty
+        // trie it was initialized with answered every lookup by text with "not found" (the creature text and
+        // gossip dumpers never got a BroadcastTextId)
+        private TrieDictionary<IBroadcastText>? broadcastTextsCache = null;
         
         private IAsyncDatabaseProvider nonCachedDatabase;
         private readonly ITaskRunner taskRunner;
@@ -724,8 +727,13 @@ namespace WDE.MySqlDatabaseCommon.Database.World
                     
                     progress.Report(10, steps, "Loading broadcast texts");
                     var broadcastTexts = await cache.nonCachedDatabase.GetBroadcastTextsAsync();
-                    cache.broadcastTextsSortedCache = broadcastTexts;
-                    cache.broadcastTextIndexByIdCache = broadcastTexts.Select((t, i) => (t.Id, i)).ToDictionary(t => t.Id, t => t.i);
+                    // no texts = the provider does not list them (TrinityCore master: broadcast_text is in the hotfix
+                    // database) - leave the caches null so the lookups by id ask the provider instead of failing
+                    if (broadcastTexts.Count > 0)
+                    {
+                        cache.broadcastTextsSortedCache = broadcastTexts;
+                        cache.broadcastTextIndexByIdCache = broadcastTexts.Select((t, i) => (t.Id, i)).ToDictionary(t => t.Id, t => t.i);
+                    }
                     // to expensive to cache
                     // var cachedTrie = new StringTrie<IBroadcastText>();
                     // await Task.Run(() =>

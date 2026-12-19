@@ -15,8 +15,52 @@ namespace WDE.TrinityMySqlDatabase.Database;
 
 public class TrinityMasterMySqlDatabaseProvider : BaseTrinityMySqlDatabaseProvider<TrinityMasterDatabase>
 {
-    public TrinityMasterMySqlDatabaseProvider(IWorldDatabaseSettingsProvider settings, IAuthDatabaseSettingsProvider authSettings, DatabaseLogger databaseLogger, ICurrentCoreVersion currentCoreVersion) : base(settings, authSettings, databaseLogger, currentCoreVersion)
+    // the concrete Trinity settings: IMySqlHotfixConnectionStringProvider is also implemented by the CMaNGOS module's
+    // provider, and the container may hand out that one (empty settings on a Trinity profile)
+    private readonly WDE.TrinityMySqlDatabase.Providers.HotfixDatabaseSettingsProvider hotfixConnection;
+
+    public TrinityMasterMySqlDatabaseProvider(IWorldDatabaseSettingsProvider settings, IAuthDatabaseSettingsProvider authSettings, DatabaseLogger databaseLogger, ICurrentCoreVersion currentCoreVersion,
+        WDE.TrinityMySqlDatabase.Providers.HotfixDatabaseSettingsProvider hotfixConnection) : base(settings, authSettings, databaseLogger, currentCoreVersion)
     {
+        this.hotfixConnection = hotfixConnection;
+    }
+
+    // TrinityCore master keeps broadcast_text in the HOTFIX database: these lookups always returned null, so the
+    // creature text dumper wrote BroadcastTextId 0 for every new line. Queried there when a hotfix db is configured.
+    private const string BroadcastTextColumns = "ID, LanguageID, Text, Text1, EmoteID1, EmoteID2, EmoteID3, EmoteDelay1, EmoteDelay2, EmoteDelay3, SoundKitID1, SoundKitID2, EmotesID, Flags";
+
+    private async Task<IBroadcastText?> QueryHotfixBroadcastText(string where, string paramName, object value)
+    {
+        if (hotfixConnection.IsEmpty)
+        {
+            Console.WriteLine("Broadcast text lookup: no hotfix database configured");
+            return null;
+        }
+        try
+        {
+            await using var connection = new MySqlConnector.MySqlConnection(hotfixConnection.ConnectionString);
+            await connection.OpenAsync();
+            await using var command = connection.CreateCommand();
+            command.CommandText = $"SELECT {BroadcastTextColumns} FROM `broadcast_text` WHERE {where} ORDER BY `ID` LIMIT 1";
+            command.Parameters.AddWithValue(paramName, value);
+            await using var reader = await command.ExecuteReaderAsync();
+            if (!await reader.ReadAsync())
+                return null;
+            uint U(int i) => reader.IsDBNull(i) ? 0 : Convert.ToUInt32(reader.GetValue(i));
+            string? S(int i) => reader.IsDBNull(i) ? null : reader.GetString(i);
+            return new MySqlBroadcastText
+            {
+                Id = U(0), Language = U(1), Text = S(2), Text1 = S(3),
+                EmoteId1 = U(4), EmoteId2 = U(5), EmoteId3 = U(6),
+                EmoteDelay1 = U(7), EmoteDelay2 = U(8), EmoteDelay3 = U(9),
+                Sound1 = U(10), Sound2 = U(11), EmotesId = U(12), Flags = U(13)
+            };
+        }
+        catch (Exception e)
+        {
+            Console.WriteLine("Broadcast text lookup in the hotfix database failed: " + e.Message);
+            return null;
+        }
     }
     
     public override void ConnectOrThrow()
@@ -103,17 +147,17 @@ public class TrinityMasterMySqlDatabaseProvider : BaseTrinityMySqlDatabaseProvid
     
     public override IBroadcastText? GetBroadcastTextByText(string text)
     {
-        return null;
+        return QueryHotfixBroadcastText("`Text` = @text OR `Text1` = @text", "@text", text).GetAwaiter().GetResult();
     }
 
-    public override async Task<IBroadcastText?> GetBroadcastTextByTextAsync(string text)
+    public override Task<IBroadcastText?> GetBroadcastTextByTextAsync(string text)
     {
-        return null;
+        return QueryHotfixBroadcastText("`Text` = @text OR `Text1` = @text", "@text", text);
     }
     
-    public override async Task<IBroadcastText?> GetBroadcastTextByIdAsync(uint id)
+    public override Task<IBroadcastText?> GetBroadcastTextByIdAsync(uint id)
     {
-        return null;
+        return QueryHotfixBroadcastText("`ID` = @id", "@id", id);
     }
 
     public override async Task<IBroadcastTextLocale?> GetBroadcastTextLocaleByTextAsync(string text)
