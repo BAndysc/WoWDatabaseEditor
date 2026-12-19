@@ -44,6 +44,11 @@ namespace WDE.DatabaseEditors.Loaders
             this.customPostLoadSources = customPostLoadSources.ToDictionary(x => x.Table, x => x);
         }
 
+        // MySQL sends a FLOAT column in the text protocol with 6 significant digits only: a spawn at x -11127.833 was
+        // loaded as -11127.8, and saving the row from an editor (or regenerating it for a session) moved it. As a double
+        // the full value arrives; the model narrows it back to float, the column's own precision.
+        private static string FullPrecisionFloat(string column, string alias) => $"({column} + 0E0) AS `{alias}`";
+
         private (string query, List<ColumnFullName> selectedColumns) BuildSQLQueryForSingleRow(DatabaseTableDefinitionJson tableDefinitionJson, string? customWhere, long? offset, int? limit)
         {
             var tableName = tableDefinitionJson.TableName;
@@ -55,6 +60,8 @@ namespace WDE.DatabaseEditors.Loaders
                     var column =  $"`{x.ForeignTable ?? tableName}`.`{x.DbColumnName}`";
                     if (x.IsUnixTimestamp)
                         column = $"UNIX_TIMESTAMP({column}) AS `{x.DbColumnName}`";
+                    else if (x.IsTypeFloat)
+                        column = FullPrecisionFloat(column, x.DbColumnName);
                     return (column, x.DbColumnFullName);
                 })
                 .Distinct()
@@ -89,6 +96,8 @@ namespace WDE.DatabaseEditors.Loaders
                     var column =  $"`{x.ForeignTable ?? tableName}`.`{x.DbColumnName}`";
                     if (x.IsUnixTimestamp)
                         column = $"UNIX_TIMESTAMP({column}) AS `{x.DbColumnName}`";
+                    else if (x.IsTypeFloat)
+                        column = FullPrecisionFloat(column, x.DbColumnName);
                     return (column, x.DbColumnFullName);
                 })
                 .Distinct()
