@@ -264,9 +264,21 @@ public class ImGuiController : IDisposable
         Collapsed=0
         DockId=0x00000007,0
 
+        [Window][Inspector]
+        Pos=0,27
+        Size=319,778
+        Collapsed=0
+        DockId=0x00000007,1
+
+        [Window][Entity inspector]
+        Pos=0,27
+        Size=319,778
+        Collapsed=0
+        DockId=0x00000007,2
+
         [Docking][Data]
         DockSpace     ID=0x4DDFB39A Window=0x0EA54B14 Pos=0,27 Size=1187,778 Split=X
-          DockNode    ID=0x00000007 Parent=0x4DDFB39A SizeRef=319,778
+          DockNode    ID=0x00000007 Parent=0x4DDFB39A SizeRef=319,778 Selected=0x644DC2A3
           DockNode    ID=0x00000001 Parent=0x4DDFB39A SizeRef=866,778 CentralNode=1
 
         """;
@@ -283,7 +295,10 @@ public class ImGuiController : IDisposable
             {
                 var text = System.IO.File.ReadAllText(iniPath);
                 if (System.Text.RegularExpressions.Regex.IsMatch(text, @"\[Window\]\[3D\][^\[]*DockId="))
+                {
+                    DockDebugWindowsBehindSpawns(iniPath, text);
                     return; // the user has a real layout
+                }
             }
             // marks the settings as loaded, so the (missing or undocked) file is not read on the first frame
             ImGui.LoadIniSettingsFromMemory(DefaultLayoutIni);
@@ -291,6 +306,28 @@ public class ImGuiController : IDisposable
         catch
         {
             // a layout is a convenience, never let it break startup
+        }
+    }
+
+    /// <summary>The engine's always-drawn debug windows (Inspector, Entity inspector) floated at 60,60 over the Spawns
+    /// tree in every layout saved before they were part of the default one: they become tabs behind Spawns.</summary>
+    private static void DockDebugWindowsBehindSpawns(string iniPath, string text)
+    {
+        if (!System.Text.RegularExpressions.Regex.IsMatch(text, @"DockNode\s+ID=0x00000007\b"))
+            return; // a layout without the Spawns node - the user arranged it differently
+        var updated = text;
+        int order = 1;
+        foreach (var window in new[] { "Inspector", "Entity inspector" })
+        {
+            var tab = order++;
+            updated = System.Text.RegularExpressions.Regex.Replace(updated,
+                @"(\[Window\]\[" + System.Text.RegularExpressions.Regex.Escape(window) + @"\]\r?\n(?:(?!DockId=)[^\[\r\n][^\r\n]*\r?\n)*?)(\r?\n|\[)",
+                m => m.Groups[1].Value.Contains("DockId=") ? m.Value : m.Groups[1].Value + "DockId=0x00000007," + tab + "\n" + m.Groups[2].Value);
+        }
+        if (updated != text)
+        {
+            System.IO.File.WriteAllText(iniPath, updated);
+            ImGui.LoadIniSettingsFromMemory(updated);
         }
     }
 
