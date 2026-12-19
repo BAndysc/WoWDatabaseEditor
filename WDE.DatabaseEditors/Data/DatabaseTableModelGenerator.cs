@@ -97,6 +97,11 @@ namespace WDE.DatabaseEditors.Data
                     {
                         valueHolder = new ValueHolder<float>((float)(value as decimal? ?? 0), isNull);
                     }
+                    else if (columnType == typeof(double))
+                    {
+                        // float columns are selected as doubles for full precision (see DatabaseTableDataProvider)
+                        valueHolder = new ValueHolder<float>((float)(value as double? ?? 0), isNull);
+                    }
                     else if (columnType == typeof(uint))
                     {
                         valueHolder = new ValueHolder<long>(value as uint? ?? 0, isNull);
