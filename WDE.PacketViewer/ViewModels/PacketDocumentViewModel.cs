@@ -55,6 +55,7 @@ namespace WDE.PacketViewer.ViewModels
         private readonly PacketDocumentSolutionItem solutionItem;
         private readonly IMainThread mainThread;
         private readonly IMessageBoxService messageBoxService;
+        private readonly IStatusBar statusBar;
         private readonly IPacketFilteringService filteringService;
         private readonly IDocumentManager documentManager;
         private readonly ITextDocumentService textDocumentService;
@@ -91,8 +92,10 @@ namespace WDE.PacketViewer.ViewModels
             IParsingSettings parsingSettings,
             ISnifferProxy snifferProxy,
             PrettyFlagParameter prettyFlagParameter,
-            Func<IUpdateFieldsHistory> historyCreator)
+            Func<IUpdateFieldsHistory> historyCreator,
+            IStatusBar statusBar)
         {
+            this.statusBar = statusBar;
             this.memoryAllocator = AutoDispose(new RefCountedArena());
             this.solutionItem = solutionItem;
             this.mainThread = mainThread;
@@ -856,32 +859,37 @@ namespace WDE.PacketViewer.ViewModels
             }
 
             if (documents != null)
+                OpenDumperResults(documents);
+        }
+
+        /// <summary>Shows documents produced by document dumpers, like the UI's 'run processors' does: the sniff
+        /// replay (a background result) in the 3D view, the others as tabs. Also used by the MCP packet_dump tool.</summary>
+        public void OpenDumperResults(IEnumerable<IDocument> documents)
+        {
+            foreach (var doc in documents)
             {
-                foreach (var doc in documents)
+                // the sniff replay used to open a blank tab only to keep it alive: shown in the 3D view instead,
+                // closed there or with this sniff
+                if (doc is IBackgroundDumperResult background)
                 {
-                    // the sniff replay used to open a blank tab only to keep it alive: shown in the 3D view instead,
-                    // closed there or with this sniff
-                    if (doc is IBackgroundDumperResult background)
+                    // held only while open: a closed replay (and its whole SniffReplay) must not stay alive
+                    // until this sniff is closed
+                    if (!backgroundResultsCleanupRegistered)
                     {
-                        // held only while open: a closed replay (and its whole SniffReplay) must not stay alive
-                        // until this sniff is closed
-                        if (!backgroundResultsCleanupRegistered)
+                        backgroundResultsCleanupRegistered = true;
+                        AutoDispose(() =>
                         {
-                            backgroundResultsCleanupRegistered = true;
-                            AutoDispose(() =>
-                            {
-                                foreach (var result in backgroundResults.ToList())
-                                    result.Dispose();
-                                backgroundResults.Clear();
-                            });
-                        }
-                        backgroundResults.Add(background);
-                        background.Disposed += () => backgroundResults.Remove(background);
-                        background.Show();
+                            foreach (var result in backgroundResults.ToList())
+                                result.Dispose();
+                            backgroundResults.Clear();
+                        });
                     }
-                    else
-                        documentManager.OpenDocument(doc);
+                    backgroundResults.Add(background);
+                    background.Disposed += () => backgroundResults.Remove(background);
+                    background.Show();
                 }
+                else
+                    documentManager.OpenDocument(doc);
             }
         }
 
@@ -986,6 +994,32 @@ namespace WDE.PacketViewer.ViewModels
                 return null;
             
             return documents;
+        }
+
+        /// <summary>Runs a processor over EVERY packet of the sniff (the filter doesn't apply; split UPDATE_OBJECT when
+        /// it's on), both steps for a two-step processor. For tools that index the whole sniff (MCP sniff_* tools).</summary>
+        public Task RunOverAllPackets(IPacketProcessor<bool> processor, CancellationToken cancellationToken)
+        {
+            var all = ((splitUpdate ? AllPacketsSplit : null) ?? AllPackets).ToList();
+            var build = sniffGameBuild;
+            return Task.Run(async () =>
+            {
+                if (processor is ITwoStepPacketBoolProcessor twoStep)
+                {
+                    foreach (var packet in all)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        twoStep.PreProcess(ref packet.Packet);
+                    }
+                    await twoStep.PostProcessFirstStep();
+                }
+                processor.Initialize(build);
+                foreach (var packet in all)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    processor.Process(ref packet.Packet);
+                }
+            }, cancellationToken);
         }
 
         private async Task RunProcessor(CancellationToken cancellationToken, IPacketProcessor<bool> dumper, IProgress<float> progress)
@@ -1099,8 +1133,11 @@ namespace WDE.PacketViewer.ViewModels
             {
                 var packets = await sniffLoader.LoadSniff(memoryAllocator, solutionItem.File!, solutionItem.CustomVersion, currentActionToken.Token, true, this);
                 
+                // a warning, not a modal box: awaiting the box held the whole load until someone clicked it (a sniff
+                // opened through MCP stayed at 0 packets)
                 if (!packetStore.Load((DumpFormatType)packets.DumpType))
-                    await messageBoxService.SimpleDialog("Error", "Failed to load packet text output", "Failed to load _parsed.txt output file. Without this file, text output will be missing in the packets.");
+                    statusBar.PublishNotification(new PlainNotification(NotificationType.Warning,
+                        "Failed to load the _parsed.txt output file of the sniff. Without this file, text output will be missing in the packets."));
 
                 if (currentActionToken.IsCancellationRequested)
                 {
