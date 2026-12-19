@@ -50,10 +50,10 @@ expansion-agnostic code path. The existing per-expansion spell services migrate 
 - Formats: WDBC, WDB2 (Cata/MoP .db2), WDC1, WDC3/4/5 (encrypted sections, copy table, sparse, relations,
   secondary keys). Values are narrowed to the size the .dbd declares (wider pallet/field storage) and WDC1
   signed bit-packed columns (meta flag 0x1) are sign extended.
-- Oracle (`WDE.ClientData.Test/DbcdOracleTests`, every table vs DBCD, up to 2000 random rows each): 0 mismatches
-  on 2.4.3 (185 tables), 3.3.5 (245), 4.3.4 (331), 5.4.8 (407), 7.3.5 (610), retail WDC5 (1031).
-  Runs locally with `WDE_TEST_DBD=<WoWDBDefs/definitions>` and
-  `WDE_TEST_CLIENT_DATA="<folder>|<build>;..."` (build empty for WDC); ignored in CI.
+- Oracle: `WDE.ClientData.Verifier` (console, not in CI - client files can't be in the repository) compares every
+  table with DBCD and reads known spells: `dotnet run --project WoWDatabaseEditor.Common/WDE.ClientData.Verifier --
+  <WoWDBDefs definitions> <client folder>[@build] ...`. 0 mismatches on 2.4.3 (185 tables), 3.3.5 (245), 4.3.4 (331),
+  5.4.8 (407), 7.3.5 (610), retail WDC5 (1031). Unit tests use synthetic client data (`SyntheticClient`).
 - Retail, 9 spell tables (SpellName, Spell, SpellEffect, SpellMisc, ...): open 133 ms, +35 MB managed,
   145 MB working set; DBCD 3848 ms, +998 MB, 1233 MB. SpellEffect-by-SpellID index 32 ms;
   100k spell + effects lookups 64 ms with 304 bytes allocated in total (the JIT's, not per call).
@@ -65,8 +65,8 @@ expansion-agnostic code path. The existing per-expansion spell services migrate 
 - `WDE.ClientData/Spells`: `SpellField` (logical fields: column choices tried in order, `Named(...)` for the old
   one-column-per-element style) + `SpellSchema` (finds the spell part tables of the build: Spell foreign key,
   SpellID index or ID = spell id; resolves every field once; effects = SpellEffect rows of the base difficulty or
-  Spell.dbc arrays; SpellPower rows). Zero allocation reads (`SpellReadsDoNotAllocate`), known spells checked on
-  all six builds (`SpellSchemaTests`).
+  Spell.dbc arrays; SpellPower rows). Zero allocation reads (`SpellReadsDoNotAllocate`); both layouts tested on
+  synthetic clients (`SpellSchemaTests`), known spells on real clients by the verifier.
 - `WDE.DbcStore/Providers/ClientDatabaseProvider` (`IClientDatabaseProvider`): the DBC settings' folder + locale,
   definitions from the editor's WoWDBDefs cache (DBDProvider).
 - `Modules/WDE.SpellInfo`: `SpellInfoBuilder` -> `SpellInfoDocument` (sections of decoded lines + effects, links
@@ -93,8 +93,8 @@ expansion-agnostic code path. The existing per-expansion spell services migrate 
   $l/$g forms, UI markup stripped. Conditions $?..[..][..]: in text every branch, marked (‹if has aura X (name)› ..
   ‹else› .. ‹end›); inside values the base branch. Run time values stay symbolic: [x% of Spell Power],
   [scales with level, xN] (Cata/MoP SpellScaling, retail Coefficient). Span parsing straight into the output
-  builder: rendering into a reused builder allocates nothing (`RenderingAllocatesOnlyItsOutput`); known 3.3.5
-  descriptions pinned in `SpellDescriptionRendererTests`.
+  builder: rendering into a reused builder allocates nothing; descriptions pinned on a synthetic client
+  (`SpellDescriptionRendererTests`).
 - Page: the substituted text in purple under SpellWork's raw description / tooltip / trigger spell lines.
   MCP `spell_info`: `descriptionText`, `auraDescriptionText`.
 - Reverse indexes (triggered by, modified by, affected spells, items) were done in Phase 3.
