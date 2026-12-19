@@ -1,7 +1,8 @@
 ﻿{
   "id": "quest_request_items",
   "compatibility": [
-    "TrinityWrath"
+    "TrinityWrath",
+    "TrinityMaster"
   ],
   "name": "Quest Request Items",
   "single_solution_name": "Quest Request Items Table",
