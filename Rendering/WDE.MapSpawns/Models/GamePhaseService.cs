@@ -36,6 +36,9 @@ public class GamePhaseService : IGamePhaseService
     // mutate ActivePhases on the UI thread - the game thread must only read this immutable snapshot
     private volatile GamePhaseViewModel[] activePhasesSnapshot = [];
 
+    // TrinityCore's DEFAULT_PHASE: a spawn without PhaseId/PhaseGroup is in this phase on the server
+    private const uint DefaultPhase = 169;
+
     public bool IsPhaseActive(SmallReadOnlyList<int>? phaseIds, int? phaseGroup)
     {
         var activePhases = activePhasesSnapshot;
@@ -43,39 +46,39 @@ public class GamePhaseService : IGamePhaseService
         if (!phaseIds.HasValue && !phaseGroup.HasValue)
             return true;
 
-        if (phaseGroup.HasValue)
-        {
-            if (phaseGroup == 0)
-                return activePhases.Length == 0;
-
-            var phaseGroupEntry = phaseStore.GetPhaseXPhaseGroupById(phaseGroup.Value);
-
-            if (phaseGroupEntry == null)
-                return false;
-
-            foreach (var phaseId in phaseGroupEntry.Phases)
-                if (activePhases.Any(x => x.Entry == phaseId))
-                    return true;
-
-            return false;
-        }
-
+        // 0 = none for both columns. Cores with PhaseId + PhaseGroup columns load PhaseGroup = 0 for every spawn
+        // with a PhaseId, and the group check used to answer first ("no group -> only when no phase is active"):
+        // a PhaseId 226 spawn was hidden exactly when phase 226 was active
+        bool hasGroup = phaseGroup is > 0;
+        bool hasIds = false;
         if (phaseIds.HasValue)
         {
-            if (phaseIds.Value.Count == 0 || phaseIds.Value is [0])
+            foreach (var id in phaseIds.Value)
             {
-                return activePhases.Length == 0;
-            }
-            else
-            {
-                foreach (var phaseId in phaseIds)
-                    if (activePhases.Any(x => x.Entry == phaseId))
-                        return true;
-                return false;
+                if (id == 0)
+                    continue;
+                hasIds = true;
+                if (activePhases.Any(x => x.Entry == id))
+                    return true;
             }
         }
 
-        return false;
+        if (hasGroup)
+        {
+            var phaseGroupEntry = phaseStore.GetPhaseXPhaseGroupById(phaseGroup!.Value);
+            if (phaseGroupEntry != null)
+            {
+                foreach (var phaseId in phaseGroupEntry.Phases)
+                    if (activePhases.Any(x => x.Entry == phaseId))
+                        return true;
+            }
+        }
+
+        if (hasIds || hasGroup)
+            return false;
+
+        // no phase: the server's default phase
+        return activePhases.Length == 0 || activePhases.Any(x => x.Entry == DefaultPhase);
     }
 
     public bool PhaseMaskOverlaps(uint phaseMask)
