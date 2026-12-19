@@ -253,7 +253,7 @@ namespace WDE.PacketViewer.Mcp
         }
 
         public override string Name => "packet_dump";
-        public override string Description => "Runs a packet dumper/processor (see packet_dumpers) over the current (filtered) packets of an open packet viewer document and returns its text output, paged by lines. Equivalent to the UI's 'run processors' flow, but headless: no result document is opened. May change document state: applies 'filter' when given and auto-enables 'split UPDATE_OBJECT' when the dumper requires it. Start with the 'Story teller' dumper to understand a sniff.";
+        public override string Description => "Runs a packet dumper/processor (see packet_dumpers) over the current (filtered) packets of an open packet viewer document and returns its text output, paged by lines. Equivalent to the UI's 'run processors' flow, but headless for text dumpers: no result document is opened. Interactive dumpers (e.g. 'Sniff Replay', shown in the 3D view) are opened in the editor UI instead. May change document state: applies 'filter' when given and auto-enables 'split UPDATE_OBJECT' when the dumper requires it. Start with the 'Story teller' dumper to understand a sniff.";
         // Not strictly read-only: the optional filter and the automatic split-update enable change the open document.
         public override bool Mutating => true;
 
@@ -283,6 +283,8 @@ namespace WDE.PacketViewer.Mcp
             string text;
             if (processor.IsTextDumper)
             {
+                // packet_dump only shows the output: no ids are allocated
+                using var dryRun = WDE.PacketViewer.Processing.DumperDryRun.Begin();
                 text = await document.RunProcessorsThreaded(single, token)
                        ?? throw new McpToolException("The dumper run was cancelled");
             }
@@ -293,17 +295,18 @@ namespace WDE.PacketViewer.Mcp
                 if (generatedDocuments.Count == 0)
                     throw new McpToolException("The dumper produced no output");
                 var generated = generatedDocuments[0];
-                try
+                if (generated is StoryTellerDocumentViewModel story)
                 {
-                    if (generated is StoryTellerDocumentViewModel story)
-                        text = story.Document.ToString();
-                    else
-                        throw new McpToolException($"Dumper '{processor.Name}' produces an interactive document ({generated.GetType().Name}) without a plain text form, it can only be run from the UI");
-                }
-                finally
-                {
+                    text = story.Document.ToString();
                     // the generated document is never opened in the UI, dispose it right away
                     (generated as IDisposable)?.Dispose();
+                }
+                else
+                {
+                    // an interactive result (e.g. the sniff replay, shown in the 3D view) has no text form:
+                    // open it in the UI exactly like 'run processors' does
+                    document.OpenDumperResults(generatedDocuments);
+                    text = $"Dumper '{processor.Name}' produces an interactive result ({generated.GetType().Name}); it was opened in the editor UI.";
                 }
             }
 
