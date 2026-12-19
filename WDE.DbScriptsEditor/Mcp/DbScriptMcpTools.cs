@@ -730,6 +730,7 @@ public class DbScriptUpdateTool : DbScriptModelToolBase<DbScriptUpdateInput, DbS
 {
     private readonly Lazy<IDbScriptExporter> exporter;
     private readonly Lazy<IMySqlExecutor> sqlExecutor;
+    private readonly System.Lazy<WDE.Common.Services.Mcp.IMcpWriteRecorder> writeRecorder;
 
     public DbScriptUpdateTool(Lazy<IDbScriptDatabaseProvider> database,
         Lazy<IDbScriptDataManager> dataManager,
@@ -737,9 +738,11 @@ public class DbScriptUpdateTool : DbScriptModelToolBase<DbScriptUpdateInput, DbS
         Lazy<IDocumentManager> documentManager,
         Lazy<IDbScriptExporter> exporter,
         Lazy<IMySqlExecutor> sqlExecutor,
-        Lazy<WDE.Common.Database.IDatabaseProvider> worldDatabase)
+        Lazy<WDE.Common.Database.IDatabaseProvider> worldDatabase,
+        System.Lazy<WDE.Common.Services.Mcp.IMcpWriteRecorder> writeRecorder)
         : base(database, dataManager, parameterFactory, documentManager)
     {
+        this.writeRecorder = writeRecorder;
         this.exporter = exporter;
         this.sqlExecutor = sqlExecutor;
         this.worldDatabase = worldDatabase;
@@ -780,7 +783,9 @@ public class DbScriptUpdateTool : DbScriptModelToolBase<DbScriptUpdateInput, DbS
         problems.AddRange(await MissingTexts(script, worldDatabase.Value));
         var query = exporter.Value.GenerateSql(script);
         if (input.Execute)
-            await sqlExecutor.Value.ExecuteSql(query);
+        {
+            await writeRecorder.Value.ExecuteAndRecord($"dbscripts_on_{input.Type} {input.Id}", query, () => sqlExecutor.Value.ExecuteSql(query));
+        }
         return new DbScriptUpdateOutput
         {
             AppliedToOpenDocument = false,

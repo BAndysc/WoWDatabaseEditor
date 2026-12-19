@@ -58,6 +58,8 @@ namespace WDE.MangosEventAiEditor.Mcp
         private readonly Lazy<WDE.Common.Parameters.IParameterFactory> parameterFactory;
         private readonly Lazy<WDE.Common.Database.IDatabaseProvider> worldDatabase;
 
+        private readonly System.Lazy<WDE.Common.Services.Mcp.IMcpWriteRecorder> writeRecorder;
+
         public EventAiUpdateTool(Lazy<IEventAiFactory> factory,
             Lazy<IEventAiDataManager> dataManager,
             Lazy<IEventAiExporter> exporter,
@@ -65,8 +67,10 @@ namespace WDE.MangosEventAiEditor.Mcp
             Lazy<IMySqlExecutor> mySqlExecutor,
             Lazy<IDocumentManager> documentManager,
             Lazy<WDE.Common.Parameters.IParameterFactory> parameterFactory,
-            Lazy<WDE.Common.Database.IDatabaseProvider> worldDatabase)
+            Lazy<WDE.Common.Database.IDatabaseProvider> worldDatabase,
+            System.Lazy<WDE.Common.Services.Mcp.IMcpWriteRecorder> writeRecorder)
         {
+            this.writeRecorder = writeRecorder;
             this.factory = factory;
             this.dataManager = dataManager;
             this.exporter = exporter;
@@ -123,7 +127,7 @@ namespace WDE.MangosEventAiEditor.Mcp
             {
                 try
                 {
-                    await mySqlExecutor.Value.ExecuteSql(query);
+                    await writeRecorder.Value.ExecuteAndRecord($"EventAI {input.EntryOrGuid}", query, () => mySqlExecutor.Value.ExecuteSql(query));
                     executed = true;
                 }
                 catch (IMySqlExecutor.DatabaseExecutorException e)

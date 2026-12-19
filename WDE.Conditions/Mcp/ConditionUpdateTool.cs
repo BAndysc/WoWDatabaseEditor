@@ -64,14 +64,17 @@ namespace WDE.Conditions.Mcp
         private readonly Lazy<IMySqlExecutor> mySqlExecutor;
         private readonly Lazy<ICurrentCoreVersion> currentCoreVersion;
         private readonly Lazy<IParameterFactory> parameterFactory;
+        private readonly System.Lazy<WDE.Common.Services.Mcp.IMcpWriteRecorder> writeRecorder;
 
         public ConditionUpdateTool(Lazy<IConditionDataManager> dataManager,
             Lazy<IConditionsFactory> conditionsFactory,
             Lazy<IConditionQueryGenerator> queryGenerator,
             Lazy<IMySqlExecutor> mySqlExecutor,
             Lazy<ICurrentCoreVersion> currentCoreVersion,
-            Lazy<IParameterFactory> parameterFactory)
+            Lazy<IParameterFactory> parameterFactory,
+            System.Lazy<WDE.Common.Services.Mcp.IMcpWriteRecorder> writeRecorder)
         {
+            this.writeRecorder = writeRecorder;
             this.parameterFactory = parameterFactory;
             this.dataManager = dataManager;
             this.conditionsFactory = conditionsFactory;
@@ -116,7 +119,7 @@ namespace WDE.Conditions.Mcp
             {
                 try
                 {
-                    await mySqlExecutor.Value.ExecuteSql(query);
+                    await writeRecorder.Value.ExecuteAndRecord($"conditions: source type {input.SourceType}", query, () => mySqlExecutor.Value.ExecuteSql(query));
                     executed = true;
                 }
                 catch (IMySqlExecutor.DatabaseExecutorException e)
