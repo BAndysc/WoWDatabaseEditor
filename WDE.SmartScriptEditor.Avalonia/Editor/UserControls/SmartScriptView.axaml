@@ -169,6 +169,7 @@
                             <userControls:SmartConditionView
                                 SpecialBackground="{CompiledBinding ColorId, Converter={StaticResource ColorIdToNiceColorConverter}}"
                                 DirectEditParameter="{Binding DataContext.DirectEditParameter, ElementName=Rooot}"
+                                DirectOpenParameter="{Binding DataContext.DirectOpenParameter, ElementName=Rooot}"
                                 DeselectAllRequest="{Binding DataContext.DeselectAll, ElementName=Rooot}"
                                 DeselectAllButConditionsRequest="{Binding DataContext.DeselectAllButConditions, ElementName=Rooot}"
                                 EditConditionCommand="{Binding DataContext.EditCondition, ElementName=Rooot}"

@@ -54,6 +54,7 @@
                                 RangeSelectRequest="{Binding DataContext.RangeSelectTo, ElementName=Root}"
                                 EditCommand="{Binding DataContext.EditIf, ElementName=Root}"
                                 DirectEditParameter="{Binding DataContext.EditContextLink, ElementName=Root}"
+                                DirectOpenParameter="{Binding DataContext.OpenContextLink, ElementName=Root}"
                                 ToolTip.Tip="Double-click to edit the condition, drag to move" />
                         </DataTemplate>
                         <!-- action row -->
@@ -68,7 +69,8 @@
                                     DeselectAllRequest="{Binding DataContext.DeselectAll, ElementName=Root}"
                                     RangeSelectRequest="{Binding DataContext.RangeSelectTo, ElementName=Root}"
                                     EditActionCommand="{Binding DataContext.EditAction, ElementName=Root}"
-                                    DirectEditParameter="{Binding DataContext.EditContextLink, ElementName=Root}" />
+                                    DirectEditParameter="{Binding DataContext.EditContextLink, ElementName=Root}"
+                                DirectOpenParameter="{Binding DataContext.OpenContextLink, ElementName=Root}" />
                             </DockPanel>
                         </DataTemplate>
                         <!-- wait row (equal entity: select / drag / double-click to edit) -->

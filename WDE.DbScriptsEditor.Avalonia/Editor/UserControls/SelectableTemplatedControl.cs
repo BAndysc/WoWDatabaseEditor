@@ -32,6 +32,16 @@ namespace WDE.DbScriptsEditor.Avalonia.Editor.UserControls
             set => SetValue(DeselectAllRequestProperty, value);
         }
 
+        // Ctrl / Cmd + click on a parameter value: its action (e.g. open the spell's info), see IParameterControlClickService
+        public static readonly AvaloniaProperty DirectOpenParameterProperty =
+            AvaloniaProperty.Register<SelectableTemplatedControl, ICommand?>(nameof(DirectOpenParameter));
+
+        public ICommand? DirectOpenParameter
+        {
+            get => (ICommand?) GetValue(DirectOpenParameterProperty);
+            set => SetValue(DirectOpenParameterProperty, value);
+        }
+
         // Shift-click: select the range from the current anchor to this item.
         public static readonly AvaloniaProperty RangeSelectRequestProperty =
             AvaloniaProperty.Register<SelectableTemplatedControl, ICommand>(nameof(RangeSelectRequest));
@@ -156,7 +166,10 @@ namespace WDE.DbScriptsEditor.Avalonia.Editor.UserControls
             {
                 if (e.Source is FormattedTextBlock tb && tb.OverContext != null)
                 {
-                    OnDirectEdit(tb.OverContext);
+                    if ((e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0 && DirectOpenParameter is { } open && open.CanExecute(tb.OverContext))
+                        open.Execute(tb.OverContext);
+                    else
+                        OnDirectEdit(tb.OverContext);
                     e.Handled = true;
                 }
                 else

@@ -19,7 +19,15 @@ namespace WDE.SmartScriptEditor.Avalonia.Editor.UserControls
         
         public static readonly AvaloniaProperty DirectEditParameterProperty =
             AvaloniaProperty.Register<SmartActionView, ICommand>(nameof(DirectEditParameter));
-        
+
+        public static readonly AvaloniaProperty DirectOpenParameterProperty =
+            AvaloniaProperty.Register<SmartConditionView, ICommand>(nameof(DirectOpenParameter));
+
+        public ICommand DirectOpenParameter
+        {
+            get => (ICommand?) GetValue(DirectOpenParameterProperty) ?? AlwaysDisabledCommand.Command;
+            set => SetValue(DirectOpenParameterProperty, value);
+        }
 
         public ICommand DirectEditParameter
         {
@@ -46,7 +54,10 @@ namespace WDE.SmartScriptEditor.Avalonia.Editor.UserControls
 
         protected override void OnDirectEdit(bool controlPressed, object context)
         {
-            DirectEditParameter?.Execute(context);
+            if (controlPressed)
+                DirectOpenParameter?.Execute(context);
+            else
+                DirectEditParameter?.Execute(context);
         }
 
         protected override void DeselectOthers()

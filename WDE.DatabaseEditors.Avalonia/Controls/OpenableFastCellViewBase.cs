@@ -42,6 +42,15 @@ namespace WDE.DatabaseEditors.Avalonia.Controls
             {
                 if (sender is not OpenableFastCellViewBase that || args is not PointerPressedEventArgs e)
                     return;
+
+                // Ctrl / Cmd + click: the value's action (e.g. the spell's info), also on read only cells
+                if (!e.Handled && (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0 &&
+                    e.GetCurrentPoint(that).Properties.IsLeftButtonPressed &&
+                    WDE.DatabaseEditors.Avalonia.Utils.CellControlClick.TryHandle(that.DataContext))
+                {
+                    e.Handled = true;
+                    return;
+                }
                 
                 if (that.isReadOnly || e.Handled)
                     return;
