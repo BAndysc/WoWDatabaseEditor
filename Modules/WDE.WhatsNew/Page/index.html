@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What's new</title>
+<link rel="stylesheet" href="style.css">
+<script>
+    // the editor passes its own theme (?theme=dark|light); opened in a browser it follows the system
+    (function () {
+        var t = new URLSearchParams(location.search).get("theme");
+        if (t !== "dark" && t !== "light")
+            t = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        document.documentElement.setAttribute("data-theme", t);
+    })();
+</script>
+</head>
+<body>
+
+<header class="hero">
+    <div class="wrap">
+        <p class="version">Version 2027</p>
+        <h1>What's new</h1>
+        <p class="lead">Spawn and waypoint editing in the 3D view, full CMaNGOS support, sniff replay, builtin Spell Work, an MCP server for AI assistants and a new renderer.</p>
+        <nav class="toc">
+            <a href="#world">3D world editing</a>
+            <a href="#cmangos">CMaNGOS</a>
+            <a href="#sniffs">Sniffs</a>
+            <a href="#spells">Builtin Spell Work</a>
+            <a href="#mcp">MCP server</a>
+        </nav>
+        <figure class="shot"><img src="img/3d-editor.jpg" alt="The 3D view over Dalaran"></figure>
+    </div>
+</header>
+
+<main class="wrap">
+
+    <!-- ===================================================================== 3D -->
+
+    <div class="chapter" id="world">
+        <h2 class="chapter-title">3D world editing</h2>
+        <p class="chapter-lead">The 3D view is now an editor: spawns, waypoints and other world data can be changed right where they are in the world.</p>
+    </div>
+
+    <section class="split">
+        <figure class="shot"><img src="img/3d-spawns.jpg" alt="A selected NPC with the move gizmo"></figure>
+        <div>
+            <h3>Spawns</h3>
+            <p>Select creatures and gameobjects to move, rotate or delete them, or right-click the ground to add new ones.</p>
+            <ul>
+                <li>Move and rotate with the gizmo, lock an axis or type an exact value</li>
+                <li>Undo and redo every change</li>
+                <li>Changes are saved together and Generate query shows the SQL first</li>
+                <li>The inspector shows the selected spawn's loot, vendor, trainer, quests and scripts</li>
+                <li>Quest and gossip icons above NPCs</li>
+            </ul>
+        </div>
+    </section>
+
+    <section class="split reverse" id="waypoints">
+        <div>
+            <h3>Waypoint editor</h3>
+            <p>Select a creature to see its path in the world, then add, move and delete points directly in the 3D view. Draw a new path with the waypoint pen (P).</p>
+            <ul>
+                <li>Works with the waypoint tables of all supported cores</li>
+                <li>Paths of sniffed creatures can be imported from a sniff replay</li>
+            </ul>
+        </div>
+        <figure class="shot"><img src="img/waypoints.jpg" alt="A creature's waypoint path in the 3D view"></figure>
+    </section>
+
+    <section>
+        <div class="cards three">
+            <div class="card">
+                <h4>Spawn groups and formations</h4>
+                <p>Create groups and pick their members in the world. <span class="core">TrinityCore</span> <span class="core">CMaNGOS</span></p>
+                <p>Slots, chances, formation shapes, random entries and linked groups. <span class="core">CMaNGOS</span></p>
+            </div>
+            <div class="card">
+                <h4>Pools</h4>
+                <p>Build spawn pools, including pools of pools, by picking spawns in the world. <span class="core">CMaNGOS</span></p>
+            </div>
+            <div class="card">
+                <h4>Creature linking</h4>
+                <p>Link creatures by dragging from the master to the linked creature. <span class="core">CMaNGOS</span></p>
+            </div>
+            <div class="card">
+                <h4>Graveyards and spell targets</h4>
+                <p>Graveyards and spell target positions are shown and edited where they are.</p>
+            </div>
+            <div class="card">
+                <h4>Area triggers</h4>
+                <p>Area triggers are drawn in the world and their teleports, taverns and quests can be edited. <span class="core">CMaNGOS</span></p>
+            </div>
+            <div class="card">
+                <h4>Scripts of a spawn</h4>
+                <p>Open the SmartScript, EventAI or DB scripts of the selected spawn from the inspector.</p>
+            </div>
+        </div>
+    </section>
+
+    <section class="split">
+        <figure class="shot tree"><img src="img/spawns-tree.png" alt="The spawns tree"></figure>
+        <div>
+            <h3>Spawns tree</h3>
+            <p>All spawns of a map, grouped by zone, spawn group and pool. Filter by name, entry or guid. Double-click a spawn to fly to it.</p>
+            <h3>Vulkan renderer</h3>
+            <p>The renderer now uses Vulkan and is much faster.</p>
+        </div>
+    </section>
+
+    <!-- ===================================================================== CMaNGOS -->
+
+    <div class="chapter" id="cmangos">
+        <h2 class="chapter-title">CMaNGOS is now fully supported</h2>
+        <p class="chapter-lead">CMaNGOS Classic, TBC and WotLK get the same tools as TrinityCore: dedicated editors for scripts and conditions plus table definitions for the whole world database.</p>
+    </div>
+
+    <section class="split ui">
+        <figure class="shot"><img src="img/eventai.png" alt="The EventAI editor"></figure>
+        <div>
+            <h3>EventAI editor</h3>
+            <p>The same editor as for SmartScripts: click a parameter to change it, drag and drop, copy and paste. Problems are checked as you type.</p>
+        </div>
+    </section>
+
+    <section class="split ui reverse">
+        <div>
+            <h3>DB scripts editor</h3>
+            <p>All <code>dbscripts_on_*</code> tables shown as timelines. Sources, targets and buddies are described in plain words and relay scripts can be followed with a click.</p>
+        </div>
+        <figure class="shot"><img src="img/dbscripts.png" alt="The DB scripts editor"></figure>
+    </section>
+
+    <section class="split ui">
+        <figure class="shot"><img src="img/conditions.png" alt="The conditions editor"></figure>
+        <div>
+            <h3>Conditions editor</h3>
+            <p>Condition trees are edited as trees: AND, OR and NOT nodes with readable conditions under them. Unit conditions have their own editor.</p>
+            <p>Conditions can be edited directly from the tables and scripts that use them.</p>
+        </div>
+    </section>
+
+    <section>
+        <div class="cards three">
+            <div class="card">
+                <h4>Table definitions</h4>
+                <p>Editors for the CMaNGOS world tables, with named values for flags and enums.</p>
+            </div>
+            <div class="card">
+                <h4>World state expressions</h4>
+                <p>Shown as readable text and edited in their own editor.</p>
+            </div>
+            <div class="card">
+                <h4>ACID files</h4>
+                <p>Saved EventAI scripts are also written to your cmangos-db ACID files.</p>
+            </div>
+        </div>
+    </section>
+
+    <!-- ===================================================================== sniffs -->
+
+    <div class="chapter" id="sniffs">
+        <h2 class="chapter-title">Sniffs</h2>
+    </div>
+
+    <section class="split reverse">
+        <div>
+            <h3>Sniff replay</h3>
+            <p>Open a sniff and replay it in the 3D view: creatures and gameobjects appear, move and talk as they did in the sniff.</p>
+            <p>Use the timeline to play, pause, skip and change the speed, or follow the player. Paths of sniffed creatures can be exported as waypoints.</p>
+        </div>
+        <figure class="shot"><img src="img/sniff-replay.png" alt="A sniff replayed in Westfall"></figure>
+    </section>
+
+    <!-- ===================================================================== spell info -->
+
+    <div class="chapter" id="spells">
+        <h2 class="chapter-title">Builtin Spell Work</h2>
+        <p class="chapter-lead">Everything the client knows about a spell, without leaving the editor - in the familiar SpellWork layout, for every supported client from TBC to retail.</p>
+    </div>
+
+    <section class="split ui">
+        <figure class="shot"><img src="img/spell-info.png" alt="The spell info page for Summon Imp"></figure>
+        <div>
+            <h3>Every detail on one page</h3>
+            <p>Everything SpellWork shows, one Ctrl+click away.</p>
+        </div>
+    </section>
+
+    <section>
+        <div class="cards three">
+            <div class="card">
+                <h4>Ctrl+click any spell</h4>
+                <p>Spell values in SmartScripts, EventAI, DB scripts and table editors open the spell's page. So do spells in the top search bar and in Find anywhere.</p>
+            </div>
+            <div class="card">
+                <h4>Browse</h4>
+                <p>Spell names on the page are links. Search by name or id and go back and forward. Several spells can be open in tabs.</p>
+            </div>
+            <div class="card">
+                <h4>Every client</h4>
+                <p>Reads the client's DBC and DB2 files directly, from TBC to retail, using only a fraction of the memory.</p>
+            </div>
+        </div>
+    </section>
+
+    <!-- ===================================================================== MCP -->
+
+    <div class="chapter" id="mcp">
+        <h2 class="chapter-title">MCP server</h2>
+        <p class="chapter-lead">AI assistants such as Claude can connect to the editor and work with it like you do: read and edit scripts, tables and spawns, look up spells and quests or analyze sniffs.</p>
+    </div>
+
+    <section>
+        <div class="cards three">
+            <div class="card">
+                <h4>Scripts and tables</h4>
+                <p>SmartScripts, EventAI, DB scripts, conditions and any table can be read and edited. Changes appear in the editors as normal documents you can review, undo and save.</p>
+            </div>
+            <div class="card">
+                <h4>3D world</h4>
+                <p>Fly the camera, select, move and create spawns and switch phases.</p>
+            </div>
+            <div class="card">
+                <h4>Sniffs</h4>
+                <p>Open sniffs, filter packets, run dumpers and follow what happened: a quest from accept to reward, a creature's path, its texts and spells.</p>
+            </div>
+            <div class="card">
+                <h4>Lookups</h4>
+                <p>Spell info, quests, texts, spawns and every place a value is used, in one call each.</p>
+            </div>
+            <div class="card">
+                <h4>Sessions</h4>
+                <p>Executed changes are grouped in editor sessions, ready to be exported as SQL.</p>
+            </div>
+            <div class="card">
+                <h4>Review first</h4>
+                <p>Edits are previewed as SQL by default; nothing is written to the database unless asked.</p>
+            </div>
+        </div>
+        <p>Enable it in Settings &rarr; MCP server. The same page shows how to connect Claude Code, Codex, Gemini CLI, Copilot, Cursor, Windsurf or Claude Desktop.</p>
+    </section>
+
+</main>
+
+<footer class="wrap">
+    <a href="https://github.com/BAndysc/WoWDatabaseEditor">GitHub</a> &middot;
+    <a href="https://github.com/BAndysc/WoWDatabaseEditor/issues">Report a bug</a>
+    <span class="hint">&middot; This page can be opened again from Help &rarr; What's new.</span>
+</footer>
+
+<div id="lightbox" hidden><img alt=""></div>
+<script>
+    // click a screenshot to see it full size
+    (function () {
+        var box = document.getElementById("lightbox"), img = box.querySelector("img");
+        document.querySelectorAll(".shot img").forEach(function (el) {
+            el.addEventListener("click", function () { img.src = el.src; box.hidden = false; });
+        });
+        box.addEventListener("click", function () { box.hidden = true; });
+        document.addEventListener("keydown", function (e) { if (e.key === "Escape") box.hidden = true; });
+    })();
+</script>
+</body>
+</html>

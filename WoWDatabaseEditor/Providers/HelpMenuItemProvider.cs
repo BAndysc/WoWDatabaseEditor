@@ -30,13 +30,16 @@ namespace WoWDatabaseEditorCore.Providers
             Func<AboutViewModel> aboutViewModelCreator, 
             Func<LogViewerControlViewModel> debugConsole,
             ITextDocumentService textDocumentService,
-            IReportBugService reportBugService)
+            IReportBugService reportBugService,
+            IWhatsNewService whatsNewService)
         {
             DocumentManager = documentManager;
             this.aboutViewModelCreator = aboutViewModelCreator;
             this.debugConsole = debugConsole;
             this.textDocumentService = textDocumentService;
             SubItems = new List<IMenuItem>();
+            SubItems.Add(new ModuleMenuItem("What's new", new DelegateCommand(whatsNewService.Open)));
+            SubItems.Add(new ModuleManuSeparatorItem());
             SubItems.Add(new ModuleMenuItem("Report a bug", new DelegateCommand(reportBugService.ReportBug)));
             SubItems.Add(new ModuleMenuItem("Send feedback", new DelegateCommand(reportBugService.SendFeedback)));
             SubItems.Add(new ModuleManuSeparatorItem());

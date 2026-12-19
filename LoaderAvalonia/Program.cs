@@ -36,6 +36,7 @@ using WDE.Updater;
 using WDE.WorldMap;
 using WDE.WoWHeadConnector;
 using WDE.AnniversaryInfo;
+using WDE.WhatsNew;
 using WDE.SpellInfo;
 using WDE.DatabaseDefinitionEditor;
 using WDE.Debugger;
@@ -64,6 +65,9 @@ namespace LoaderAvalonia
 {
     public class Program
     {
+        // COM on the UI thread must be single-threaded on Windows: WebView2 (the What's new page) fails with
+        // RPC_E_CHANGED_MODE otherwise, and Avalonia's clipboard and drag and drop expect it too
+        [System.STAThread]
         public static void Main(string[] args)
         {
             var modules = new System.Type[]
@@ -99,6 +103,7 @@ namespace LoaderAvalonia
                 typeof(CMaNGOSModule),
                 typeof(CMMySqlDatabaseModule),
                 typeof(AnniversaryModule),
+                typeof(WhatsNewModule),
                 typeof(SpellInfoModule),
                 typeof(EventScriptsModule),
                 typeof(MapSpawnsModule),

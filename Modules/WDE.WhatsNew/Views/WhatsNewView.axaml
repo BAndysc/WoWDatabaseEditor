@@ -1,0 +1,17 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:viewModels="clr-namespace:WDE.WhatsNew.ViewModels"
+             mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
+             x:DataType="viewModels:WhatsNewViewModel"
+             x:Class="WDE.WhatsNew.Views.WhatsNewView">
+    <Panel x:Name="Host">
+        <!-- shown when the system has no web view engine (Linux without WebKitGTK) or it failed to start -->
+        <StackPanel x:Name="Fallback" IsVisible="False" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12" MaxWidth="460">
+            <TextBlock FontSize="20" FontWeight="SemiBold" Text="What's new" HorizontalAlignment="Center" />
+            <TextBlock x:Name="FallbackReason" TextWrapping="Wrap" TextAlignment="Center" Opacity="0.75" />
+            <Button HorizontalAlignment="Center" Command="{CompiledBinding OpenInBrowserCommand}" Content="Open in the web browser" />
+        </StackPanel>
+    </Panel>
+</UserControl>
