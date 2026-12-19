@@ -659,6 +659,7 @@ internal static class SmartScriptMcpModel
 
         SmartSource source = BuildSource(input.Source, $"{context} source", smartFactory, smartDataManager);
         SmartTarget target = BuildTarget(input.Target, $"{context} target", smartFactory, smartDataManager);
+        CheckSourceTargetRoles(actionId, input, source, target, context, smartDataManager);
 
         // apply the implicit source the same way the database importer does
         if (input.Source == null &&
@@ -685,6 +686,34 @@ internal static class SmartScriptMcpModel
             action.Comment = input.Comment;
 
         return action;
+    }
+
+    // The exporter rewrites what does not fit the action, so a source/target in the wrong role was silently lost
+    // (TALK's speaker given as 'target' came out as "Self: Talk"): refuse it and say where it belongs.
+    private static void CheckSourceTargetRoles(int actionId, McpActionInput input, SmartSource source, SmartTarget target,
+        string context, ISmartDataManager smartDataManager)
+    {
+        if (!smartDataManager.TryGetRawData(SmartType.SmartAction, actionId, out var actionData))
+            return;
+        var name = actionData.Name;
+        if (input.Target != null && target.Id != 0)
+        {
+            if (actionData.TargetIsSource)
+                throw new McpToolException($"{context}: {name} has no separate target - its target_type column is the object that performs the action " +
+                                           "(the speaker of a talk, the creature whose data is set, the player getting the credit...). Pass it as 'source' instead of 'target'.");
+            // SELF on a targetless action is redundant but harmless - the database has many such rows and smart_script_get
+            // returns them, so the get -> update round trip must accept it
+            if (actionData.TargetTypes == SmartSourceTargetType.None && target.Id != SmartConstants.TargetSelf)
+                throw new McpToolException($"{context}: {name} does not use a target (it acts on the script's object) - remove 'target'.");
+        }
+        if (input.Source != null && source.Id != 0 && actionData.ImplicitSource != null &&
+            smartDataManager.Contains(SmartType.SmartSource, actionData.ImplicitSource))
+        {
+            var implicitId = smartDataManager.GetDataByName(SmartType.SmartSource, actionData.ImplicitSource).Id;
+            if (source.Id != implicitId)
+                throw new McpToolException($"{context}: {name} is always performed by {actionData.ImplicitSource}, a 'source' cannot change that" +
+                                           (actionId == 11 ? " - to make another creature cast, use SMART_ACTION_CROSS_CAST (86) with that creature as 'source'." : " - remove 'source'."));
+        }
     }
 
     private static SmartSource BuildSource(McpSourceTargetInput? input, string context, ISmartFactory smartFactory, ISmartDataManager smartDataManager)
