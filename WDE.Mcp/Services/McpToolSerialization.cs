@@ -7,6 +7,7 @@ namespace WDE.Mcp.Services;
 /// <summary>
 /// Serializer options used for tool input model binding and tool output serialization.
 /// Camel-cased, case-insensitive, enums as strings — matches what MCP clients send.
+/// Unknown argument properties are rejected before binding, see <see cref="McpArgumentValidator"/>.
 /// </summary>
 public static class McpToolSerialization
 {
