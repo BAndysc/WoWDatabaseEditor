@@ -59,6 +59,7 @@ namespace WDE.SmartScriptEditor.Editor.ViewModels
         private readonly ITeachingTipService teachingTipService;
         private readonly IMainThread mainThread;
         private readonly IConditionEditService conditionEditService;
+        private readonly IWorldPositionPickerService positionPicker;
         private readonly ICurrentCoreVersion currentCoreVersion;
         private readonly ISmartScriptInspectorService inspectorService;
         private readonly IParameterPickerService parameterPickerService;
@@ -168,8 +169,10 @@ namespace WDE.SmartScriptEditor.Editor.ViewModels
             ISmartHighlighter highlighter,
             IDynamicContextMenuService dynamicContextMenuService,
             IScriptBreakpointsFactory breakpointsFactory,
-            ISmartScriptDefinitionEditorService definitionEditorService)
+            ISmartScriptDefinitionEditorService definitionEditorService,
+            IWorldPositionPickerService positionPicker)
         {
+            this.positionPicker = positionPicker;
             History = history;
             this.smartScriptDatabase = smartScriptDatabase;
             this.smartDataManager = smartDataManager;
@@ -2325,6 +2328,37 @@ namespace WDE.SmartScriptEditor.Editor.ViewModels
             }
         }
 
+        /// <summary>"Pick from 3D" next to the target X/Y/Z/O: shown while the target uses a position.</summary>
+        private void AddPickTargetPositionRow(SmartEditableGroup editableGroup)
+        {
+            if (!positionPicker.IsSupported)
+                return;
+            var floats = editableGroup.FloatParameters.Where(f => f.name == "Target").Select(f => f.parameter).ToList();
+            if (floats.Count < 3)
+                return;
+            var x = floats[0];
+            var y = floats[1];
+            var z = floats[2];
+            var o = floats.Count >= 4 ? floats[3] : null;
+            editableGroup.Add(new EditableActionData("Position", "Target", async () =>
+            {
+                var picked = await positionPicker.PickPosition(new WorldPositionPickRequest
+                {
+                    Title = "Target position",
+                    Initial = new System.Numerics.Vector3(x.Value, y.Value, z.Value),
+                    InitialOrientation = o?.Value,
+                    WithOrientation = o != null
+                });
+                if (picked is not { } p)
+                    return;
+                x.Value = p.X;
+                y.Value = p.Y;
+                z.Value = p.Z;
+                if (o != null && p.HasOrientation)
+                    o.Value = p.Orientation;
+            }, new SingleValuePublisher<string>("Pick from 3D"), x.ToObservable(h => h.IsUsed).Not()));
+        }
+
         private ParametersEditViewModel ActionEditViewModel(IReadOnlyList<SmartAction> originalActions, bool editOriginal = false, bool openActionPickerInstantly = false)
         {
             bool isComment = originalActions[0].Id == SmartConstants.ActionComment;
@@ -2489,6 +2523,7 @@ namespace WDE.SmartScriptEditor.Editor.ViewModels
                     editableGroup.Add(selectSource);
                 }
                 editableGroup.Add(selectTarget);
+                AddPickTargetPositionRow(editableGroup);
 
                 if (editorFeatures.SupportsTargetCondition)
                 {

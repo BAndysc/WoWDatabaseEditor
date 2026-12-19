@@ -39,6 +39,7 @@ using WDE.DatabaseEditors.Solution;
 using WDE.MVVM;
 using WDE.MVVM.Observable;
 
+using WDE.DatabaseEditors.Utils;
 namespace WDE.DatabaseEditors.ViewModels.MultiRow
 {
     public partial class MultiRowDbTableEditorViewModel : ViewModelBase
@@ -567,8 +568,8 @@ namespace WDE.DatabaseEditors.ViewModels.MultiRow
         protected override async Task InternalLoadData(DatabaseTableData data)
         {
             Rows.RemoveAll();
-            columns = tableDefinition.Groups.SelectMany(g => g.Fields)
-                .Where(c => new ColumnFullName(c.ForeignTable, c.DbColumnName) != data.TableDefinition.TablePrimaryKeyColumnName)
+            columns = tableDefinition.Groups.SelectMany(g => PositionPickColumns.WithPickButtons(g.Fields, tableDefinition.Groups.SelectMany(x => x.Fields).ToList()))
+                .Where(c => c.IsMetaColumn || new ColumnFullName(c.ForeignTable, c.DbColumnName) != data.TableDefinition.TablePrimaryKeyColumnName)
                 .ToList();
             if (mode == DocumentMode.PickRow)
                 columns.Insert(0, new DatabaseColumnJson(){Name="Pick", Meta = "picker", PreferredWidth = 30});

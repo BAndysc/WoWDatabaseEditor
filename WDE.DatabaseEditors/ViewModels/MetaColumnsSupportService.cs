@@ -32,6 +32,7 @@ public class MetaColumnsSupportService : IMetaColumnsSupportService
     private readonly IMangosConditionService mangosConditionService;
     private readonly IMangosUnitConditionService mangosUnitConditionService;
     private readonly WDE.Common.Services.IdGenerator.IIdGeneratorService idGenerator;
+    private readonly IWorldPositionPickerService positionPicker;
 
     public MetaColumnsSupportService(ITableEditorPickerService tableEditorPickerService,
         ITableDefinitionProvider definitionProvider,
@@ -39,8 +40,10 @@ public class MetaColumnsSupportService : IMetaColumnsSupportService
         IDatabaseTableCommandService commandService,
         IMangosConditionService mangosConditionService,
         IMangosUnitConditionService mangosUnitConditionService,
-        WDE.Common.Services.IdGenerator.IIdGeneratorService idGenerator)
+        WDE.Common.Services.IdGenerator.IIdGeneratorService idGenerator,
+        IWorldPositionPickerService positionPicker)
     {
+        this.positionPicker = positionPicker;
         this.idGenerator = idGenerator;
         this.tableEditorPickerService = tableEditorPickerService;
         this.definitionProvider = definitionProvider;
@@ -132,6 +135,40 @@ public class MetaColumnsSupportService : IMetaColumnsSupportService
             {
                 await command.Process(definition, new DatabaseTableData(viewModel.TableDefinition, viewModel.Entities), entity, viewModel);
             }, () => command.CanExecute(definition, entity, viewModel)), text);
+        }
+
+        if (metaColumn.StartsWith(PositionPickColumns.MetaPrefix))
+        {
+            // pick_position:<x>,<y>,<z>,<orientation or empty>[;map=<map column>] - see PositionPickColumns
+            var spec = metaColumn.Substring(PositionPickColumns.MetaPrefix.Length).Split(';');
+            var columns = spec[0].Split(',');
+            var xColumn = ColumnFullName.Parse(columns[0]);
+            var yColumn = ColumnFullName.Parse(columns[1]);
+            var zColumn = ColumnFullName.Parse(columns[2]);
+            ColumnFullName? oColumn = columns.Length > 3 && columns[3] != "" ? ColumnFullName.Parse(columns[3]) : null;
+            ColumnFullName? mapColumn = spec.Skip(1).FirstOrDefault(p => p.StartsWith("map=")) is { } m ? ColumnFullName.Parse(m.Substring(4)) : null;
+            return (new AsyncAutoCommand(async () =>
+            {
+                long? map = mapColumn is { } mc ? entity.GetTypedValueOrThrow<long>(mc) : null;
+                var picked = await positionPicker.PickPosition(new WorldPositionPickRequest
+                {
+                    Title = viewModel?.Title,
+                    MapId = map.HasValue ? (int)map.Value : null,
+                    Initial = new System.Numerics.Vector3(GetFloat(entity, xColumn), GetFloat(entity, yColumn), GetFloat(entity, zColumn)),
+                    InitialOrientation = oColumn is { } oc ? GetFloat(entity, oc) : null,
+                    WithOrientation = oColumn != null
+                });
+                if (picked is not { } p)
+                    return;
+                using var bulk = viewModel?.BulkEdit("Pick position"); // one undo step
+                SetFloat(entity, xColumn, p.X);
+                SetFloat(entity, yColumn, p.Y);
+                SetFloat(entity, zColumn, p.Z);
+                if (oColumn is { } o && p.HasOrientation)
+                    SetFloat(entity, o, p.Orientation);
+                if (mapColumn is { } mapC && map != p.MapId)
+                    entity.SetTypedCellOrThrow(mapC, (long)p.MapId);
+            }, () => positionPicker.IsSupported), "Pick from 3D");
         }
 
         if (metaColumn.StartsWith("mangos_conditions:"))
@@ -280,4 +317,29 @@ public class MetaColumnsSupportService : IMetaColumnsSupportService
         a.ConditionEntry == b.ConditionEntry && a.ConditionType == b.ConditionType &&
         a.Value1 == b.Value1 && a.Value2 == b.Value2 && a.Value3 == b.Value3 && a.Value4 == b.Value4 &&
         a.Flags == b.Flags;
+
+    // position columns are "float" in the definitions, but a few tables store them as double
+    private static float GetFloat(DatabaseEntity entity, ColumnFullName column)
+    {
+        try
+        {
+            return entity.GetTypedValueOrThrow<float>(column);
+        }
+        catch (Exception)
+        {
+            return (float)entity.GetTypedValueOrThrow<double>(column);
+        }
+    }
+
+    private static void SetFloat(DatabaseEntity entity, ColumnFullName column, float value)
+    {
+        try
+        {
+            entity.SetTypedCellOrThrow(column, value);
+        }
+        catch (Exception)
+        {
+            entity.SetTypedCellOrThrow(column, (double)value);
+        }
+    }
 }
