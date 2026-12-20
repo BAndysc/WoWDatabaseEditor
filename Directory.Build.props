@@ -30,7 +30,7 @@
     </PropertyGroup>
     <PropertyGroup>
         <!-- SolutionDir is not defined when building projects explicitly -->
-        <SolutionDir Condition=" '$(SolutionDir)' == '' ">$([MSBuild]::GetDirectoryNameOfFileAbove($(MSBuildProjectDirectory), WoWDatabaseEditor.sln))\</SolutionDir>
+        <SolutionDir Condition=" '$(SolutionDir)' == '' ">$([MSBuild]::GetDirectoryNameOfFileAbove($(MSBuildProjectDirectory), WoWDatabaseEditor.slnx))\</SolutionDir>
         <!-- Output paths -->
         <BaseIntermediateOutputPath Condition="'$(WDEPropertiesSet)' == ''">$(SolutionDir)bin\obj\$(Configuration)\$(MSBuildProjectName)\</BaseIntermediateOutputPath>
         <IntermediateOutputPath Condition="'$(WDEPropertiesSet)' == ''">$(SolutionDir)bin\obj\$(Configuration)\$(MSBuildProjectName)\</IntermediateOutputPath>
