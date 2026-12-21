@@ -44,6 +44,12 @@ namespace WDE.PacketViewer.ViewModels
             if (packet.KindCase == PacketHolder.KindOneofCase.QueryCreatureResponse)
                 creatureNames[packet.QueryCreatureResponse.Entry] = packet.QueryCreatureResponse.Name.ToString() ?? "";
 
+            if (packet.KindCase == PacketHolder.KindOneofCase.QueryCreatureResponses)
+            {
+                foreach (ref readonly var response in packet.QueryCreatureResponses.Responses.AsSpan())
+                    creatureNames[response.Entry] = response.Name.ToString() ?? "";
+            }
+
             if (packet.KindCase == PacketHolder.KindOneofCase.QueryPlayerNameResponse)
             {
                 foreach (var pair in packet.QueryPlayerNameResponse.Responses.AsSpan())

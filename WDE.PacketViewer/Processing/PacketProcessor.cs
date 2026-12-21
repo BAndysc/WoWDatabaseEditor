@@ -119,6 +119,8 @@ namespace WowPacketParser.Proto.Processing
                     return Process(in packet.BaseData, in packet.UpdateWorldState);
                 case PacketHolder.KindOneofCase.Dismount:
                     return Process(in packet.BaseData, in packet.Dismount);
+                case PacketHolder.KindOneofCase.QueryCreatureResponses:
+                    return Process(in packet.BaseData, in packet.QueryCreatureResponses);
                 default:
                     throw new ArgumentOutOfRangeException();
             }
@@ -140,6 +142,7 @@ namespace WowPacketParser.Proto.Processing
         protected virtual T? Process(ref readonly PacketBase basePacket, ref readonly PacketEmote packet) => default;
         protected virtual T? Process(ref readonly PacketBase basePacket, ref readonly PacketChat packet) => default;
         protected virtual T? Process(ref readonly PacketBase basePacket, ref readonly PacketQueryCreatureResponse packet) => default;
+        protected virtual T? Process(ref readonly PacketBase basePacket, ref readonly PacketQueryCreatureResponses packet) => default;
         protected virtual T? Process(ref readonly PacketBase basePacket, ref readonly PacketMonsterMove packet) => default;
         protected virtual T? Process(ref readonly PacketBase basePacket, ref readonly PacketSpellClick packet) => default;
         protected virtual T? Process(ref readonly PacketBase basePacket, ref readonly PacketPlayerLogin packet) => default;

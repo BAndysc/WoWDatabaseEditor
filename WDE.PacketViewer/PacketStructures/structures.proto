@@ -85,7 +85,8 @@ message PacketHolder {
     PacketAIReaction aiReaction = 46;
     PacketInitWorldStates initWorldStates = 47;
     PacketUpdateWorldState updateWorldState = 48;
-    PacketDismount dismount = 49;
+    PacketQueryCreatureResponses queryCreatureResponses = 49;
+    PacketDismount dismount = 50;
   }
 }
 
@@ -789,6 +790,10 @@ message PacketQueryCreatureResponse {
   string title = 19;
   string titleAlt = 20;
   string iconName = 21;
+}
+
+message PacketQueryCreatureResponses {
+  repeated PacketQueryCreatureResponse responses = 1;
 }
 
 message PacketClientAreaTrigger {
