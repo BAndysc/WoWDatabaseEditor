@@ -65,6 +65,15 @@ jobs:
         with:
           dotnet-version: 10.0.x  # global.json says 10.0.0, which is no SDK version (they start at 10.0.100)
 
+      # Antlr4BuildTasks downloads its tool jar from Maven in the middle of the build and fails the
+      # whole build if that one download fails, so fetch it up front with retries
+      - name: ANTLR tool jar
+        shell: bash
+        run: |
+          mkdir -p ~/.m2
+          curl -fsSL --retry 5 --retry-all-errors -o ~/.m2/antlr4-4.13.1-complete.jar \
+            https://repo1.maven.org/maven2/org/antlr/antlr4/4.13.1/antlr4-4.13.1-complete.jar
+
       - uses: actions/cache@v4
         with:
           path: ~/.nuget/packages
@@ -97,6 +106,15 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x  # global.json says 10.0.0, which is no SDK version (they start at 10.0.100)
+
+      # Antlr4BuildTasks downloads its tool jar from Maven in the middle of the build and fails the
+      # whole build if that one download fails, so fetch it up front with retries
+      - name: ANTLR tool jar
+        shell: bash
+        run: |
+          mkdir -p ~/.m2
+          curl -fsSL --retry 5 --retry-all-errors -o ~/.m2/antlr4-4.13.1-complete.jar \
+            https://repo1.maven.org/maven2/org/antlr/antlr4/4.13.1/antlr4-4.13.1-complete.jar
 
       - uses: actions/cache@v4
         with:
