@@ -63,7 +63,7 @@ jobs:
 
       - uses: actions/setup-dotnet@v4
         with:
-          global-json-file: global.json
+          dotnet-version: 10.0.x  # global.json says 10.0.0, which is no SDK version (they start at 10.0.100)
 
       - uses: actions/cache@v4
         with:
@@ -96,7 +96,7 @@ jobs:
 
       - uses: actions/setup-dotnet@v4
         with:
-          global-json-file: global.json
+          dotnet-version: 10.0.x  # global.json says 10.0.0, which is no SDK version (they start at 10.0.100)
 
       - uses: actions/cache@v4
         with:
