@@ -122,6 +122,11 @@ namespace WDE.MapRenderer
 
         private void TheEnginePanel_OnPointerPressed(object? sender, PointerPressedEventArgs e)
         {
+            // a click in the native (child window) panel never reaches Avalonia's top level input,
+            // so on Windows the menu's light dismiss doesn't see it and the menu would stay open
+            if (enginePanel?.ContextMenu is { IsOpen: true } menu)
+                menu.Close();
+
             canShowContextMenu = true;
             initialTouch = e.GetPosition(this);
         }
