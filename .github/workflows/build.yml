@@ -1,0 +1,184 @@
+name: Build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      number: ${{ steps.version.outputs.number }}
+      name: ${{ steps.version.outputs.name }}
+    steps:
+      - id: version
+        # continues the AppVeyor build numbers (last: 3022): the updater only offers builds with a higher number
+        run: |
+          number=$((3100 + GITHUB_RUN_NUMBER))
+          echo "number=$number" >> "$GITHUB_OUTPUT"
+          echo "name=0.1.$number" >> "$GITHUB_OUTPUT"
+
+  package:
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Windows on Windows: elsewhere the SDK can't put the icon into the .exe files
+          - os: windows-latest
+            platforms: win
+            artifacts: WoWDatabaseEditorWindows.zip
+          - os: ubuntu-latest
+            platforms: mac linux
+            artifacts: |
+              WoWDatabaseEditorMacOs.zip
+              WoWDatabaseEditorLinux.zip
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      WDE_COMMIT: ${{ github.sha }}
+      WDE_BRANCH: ${{ github.head_ref || github.ref_name }}
+      WDE_VERSION: ${{ needs.version.outputs.name }}
+      WDE_BUILD_NUMBER: ${{ needs.version.outputs.number }}
+      DEPLOY_URL: ${{ secrets.DEPLOY_URL }}
+      REPO_TOKEN: ${{ secrets.REPO_TOKEN }}
+    steps:
+      - name: Allow long paths
+        if: runner.os == 'Windows'
+        run: git config --system core.longpaths true
+
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', '**/*.props', '**/*.targets') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Release subtitle
+        shell: bash
+        run: sed -i 's/Subtitle => ""/Subtitle => "for open source emulator use"/' WoWDatabaseEditorCore.Avalonia/Services/ProgramNameService.cs
+
+      - name: Build and package
+        shell: bash
+        run: bash build.sh ${{ matrix.platforms }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.platforms == 'win' && 'windows' || 'macos-linux' }}
+          path: ${{ matrix.artifacts }}
+          compression-level: 0
+          retention-days: 30
+
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', '**/*.props', '**/*.targets') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Unit tests
+        # one solution: every project is built once and the test projects run in parallel
+        # excluded: WDE.WoWHeadConnector.Test talks to live wowhead.com (currently 404s),
+        # Modules/WDE.QuestChainEditor.Test targets the pre-rework QuestStore API and does not compile
+        run: |
+          dotnet new sln --format slnx --name CiTests
+          dotnet sln CiTests.slnx add \
+            WDE.MVVM.Test/WDE.MVVM.Test.csproj \
+            WDE.RemoteSOAP.Test/WDE.RemoteSOAP.Test.csproj \
+            WDE.SmartScriptEditor.Test/WDE.SmartScriptEditor.Test.csproj \
+            WDE.EventAiEditor.Test/WDE.EventAiEditor.Test.csproj \
+            WDE.DbScriptsEditor.Test/WDE.DbScriptsEditor.Test.csproj \
+            WDE.Updater.Test/WDE.Updater.Test.csproj \
+            WDE.Parameters.Test/WDE.Parameters.Test.csproj \
+            WDE.SqlQueryGenerator.Test/WDE.SqlQueryGenerator.Test.csproj \
+            WDE.SqlInterpreter.Test/WDE.SqlInterpreter.Test.csproj \
+            WDE.Common.Test/WDE.Common.Test.csproj \
+            WDE.MapSpawns.Test/WDE.MapSpawns.Test.csproj \
+            WoWDatabaseEditor.Common/WDE.ClientData.Test/WDE.ClientData.Test.csproj \
+            Modules/WDE.SqlWorkbench.Test/WDE.SqlWorkbench.Test.csproj \
+            Modules/WDE.CMangosConditions.Test/WDE.CMangosConditions.Test.csproj \
+            Modules/WDE.WorldStateExpressions.Test/WDE.WorldStateExpressions.Test.csproj \
+            Modules/WDE.DatabaseEditors.Test/WDE.DatabaseEditors.Test.csproj \
+            Modules/WDE.Debugger.Test/WDE.Debugger.Test.csproj \
+            Modules/WDE.PacketViewer.Test/WDE.PacketViewer.Test.csproj \
+            Rendering/TheEngine.Test/TheEngine.Test.csproj \
+            WoWDatabaseEditor.Common/WDE.DbcStore.Test/WDE.DbcStore.Test.csproj \
+            WoWDatabaseEditorCore.Test/WoWDatabaseEditorCore.Test.csproj
+          dotnet test CiTests.slnx -c Release
+
+      - name: Database definitions against every core's database
+        run: |
+          sudo systemctl start mysql.service
+          cd test
+          bash database_test.sh localhost 3306 root root mysql
+
+  # Deploy is off while AppVeyor still deploys (both running in parallel); uncomment to switch over
+#  deploy:
+#    needs: [version, package, test]
+#    if: github.event_name == 'push'
+#    runs-on: ubuntu-latest
+#    env:
+#      DEPLOY_URL: ${{ secrets.DEPLOY_URL }}
+#      DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+#      DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
+#      BRANCH: ${{ github.ref_name }}
+#      NUMBER: ${{ needs.version.outputs.number }}
+#      NAME: ${{ needs.version.outputs.name }}
+#    steps:
+#      - uses: actions/checkout@v4
+#        if: env.DEPLOY_KEY != ''
+#
+#      - uses: actions/download-artifact@v4
+#        if: env.DEPLOY_KEY != ''
+#        with:
+#          merge-multiple: true
+#
+#      - name: Upload to the update server
+#        if: env.DEPLOY_KEY != ''
+#        run: |
+#          upload() {
+#            curl -fsS -X POST "$DEPLOY_URL/Upload" -H "accept: */*" -H "Content-Type: multipart/form-data" \
+#              --form-string "branch=$BRANCH" --form-string "marketplace=default" --form-string "platform=$1" \
+#              --form-string "version=$NUMBER" --form-string "versionName=Build $NAME" \
+#              --form-string "user=$DEPLOY_USER" --form-string "key=$DEPLOY_KEY" \
+#              -F "files=@$2;type=application/zip" "${@:3}"
+#          }
+#          upload windows WoWDatabaseEditorWindows.zip
+#          upload macos WoWDatabaseEditorMacOs.zip --form-string "make_exec=WoW Database Editor.app/Contents/MacOS/WoWDatabaseEditorCore.Avalonia"
+#          upload linux WoWDatabaseEditorLinux.zip --form-string "make_exec=WoWDatabaseEditorCore.Avalonia" --form-string "make_exec=_Updater" --form-string "make_exec=parser/WowPacketParser"
+#
+#      - name: Changelog
+#        if: env.DEPLOY_KEY != ''
+#        run: |
+#          jq -n --arg branch "$BRANCH" --argjson version "$NUMBER" --arg user "$DEPLOY_USER" --arg key "$DEPLOY_KEY" \
+#                --arg entry "$(git log -1 --format=%B)" \
+#                '{version: {branch: $branch, marketplace: "default", version: $version}, user: {user: $user, key: $key}, entry: $entry}' |
+#            curl -fsS -X POST "$DEPLOY_URL/Changelog/Add" -H "accept: */*" -H "Content-Type: application/json" --data-binary @-
