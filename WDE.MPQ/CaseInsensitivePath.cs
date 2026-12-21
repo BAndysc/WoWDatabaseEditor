@@ -35,7 +35,8 @@ namespace WDE.MPQ
             if (File.Exists(exact) || Directory.Exists(exact))
                 return exact;
 
-            if (!Directory.Exists(directory))
+            // Windows and macOS file systems already ignore case, only Linux needs to look around
+            if (!OperatingSystem.IsLinux() || !Directory.Exists(directory))
                 return null;
 
             string? found = null;
