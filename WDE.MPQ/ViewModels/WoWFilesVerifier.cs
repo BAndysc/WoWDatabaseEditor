@@ -18,41 +18,38 @@ namespace WDE.MPQ.ViewModels
             if (wowFolder == null)
                 return WoWFilesType.Invalid;
             
-            var folder = new DirectoryInfo(wowFolder);
-            var wowFile = new FileInfo(Path.Join(wowFolder, "wow.exe"));
-            var dataPath = new DirectoryInfo(Path.Join(wowFolder, "Data"));
-            var macAppPath = new DirectoryInfo(Path.Join(wowFolder, "World of Warcraft.app"));
-
-            if (!folder.Exists)
+            if (!Directory.Exists(wowFolder))
                 return WoWFilesType.Invalid;
 
-            if (!wowFile.Exists && !macAppPath.Exists)
-                return WoWFilesType.Invalid;
-            
-            if (!dataPath.Exists)
+            // names are matched ignoring case: on Linux the files keep their Windows names (Wow.exe, Common.MPQ)
+            if (!CaseInsensitivePath.FileExists(wowFolder, "wow.exe") &&
+                !CaseInsensitivePath.DirectoryExists(wowFolder, "World of Warcraft.app"))
                 return WoWFilesType.Invalid;
 
-            if (File.Exists(Path.Join(wowFolder, "Data", "config", "3b", "05", "3b0517b51edbe0b96f6ac5ea7eaaed38")))
+            var dataPath = CaseInsensitivePath.Find(wowFolder, "Data");
+            if (dataPath == null || !Directory.Exists(dataPath))
+                return WoWFilesType.Invalid;
+
+            if (CaseInsensitivePath.FileExists(dataPath, "config", "3b", "05", "3b0517b51edbe0b96f6ac5ea7eaaed38"))
                 return WoWFilesType.Legion;
             
-            if (ContainsAllFiles(wowFolder, wrathMpqs))
+            if (ContainsAllFiles(dataPath, wrathMpqs))
                 return WoWFilesType.Wrath;
             
-            if (ContainsAllFiles(wowFolder, mopMpqs))
+            if (ContainsAllFiles(dataPath, mopMpqs))
                 return WoWFilesType.Mop;
             
-            if (ContainsAllFiles(wowFolder, cataMpqs))
+            if (ContainsAllFiles(dataPath, cataMpqs))
                 return WoWFilesType.Cata;
 
             return WoWFilesType.Invalid;
         }
 
-        private bool ContainsAllFiles(string wowFolder, string[] files)
+        private bool ContainsAllFiles(string dataPath, string[] files)
         {
             foreach (var mpq in files)
             {
-                var path = new FileInfo(Path.Join(wowFolder, "Data", mpq));
-                if (!path.Exists)
+                if (!CaseInsensitivePath.FileExists(dataPath, mpq))
                     return false;
             }
 

@@ -31,15 +31,18 @@ namespace WDE.MPQ.Services
             if (settings.Path == null)
                 return new EmptyMpqArchive();
             
+            // names are matched ignoring case: on Linux the files keep their Windows names (Data, Common.MPQ)
+            var dataPath = CaseInsensitivePath.Find(settings.Path, "Data") ?? Path.Join(settings.Path, "Data");
+
             // legion
-            if (File.Exists(Path.Join(settings.Path, "Data", "config", "3b", "05", "3b0517b51edbe0b96f6ac5ea7eaaed38")))
+            if (CaseInsensitivePath.FileExists(dataPath, "config", "3b", "05", "3b0517b51edbe0b96f6ac5ea7eaaed38"))
             {
                 Version = GameFilesVersion.Legion_7_3_5;
                 return new CascArchive(settings.Path);
             }
             
-            var files = Directory.EnumerateFiles(Path.Join(settings.Path, "Data"), "*.mpq", new EnumerationOptions { RecurseSubdirectories = true, MatchType = MatchType.Win32, AttributesToSkip = 0, IgnoreInaccessible = true, MatchCasing = MatchCasing.CaseInsensitive})
-                .Where(x => !x.Contains("-update-"))
+            var files = Directory.EnumerateFiles(dataPath, "*.mpq", new EnumerationOptions { RecurseSubdirectories = true, MatchType = MatchType.Win32, AttributesToSkip = 0, IgnoreInaccessible = true, MatchCasing = MatchCasing.CaseInsensitive})
+                .Where(x => !x.Contains("-update-", StringComparison.OrdinalIgnoreCase))
                 .ToList();
             if (files.Any(x => x.Contains("expansion4.MPQ", StringComparison.InvariantCultureIgnoreCase)))
                 Version = GameFilesVersion.Mop_5_4_8;
@@ -52,7 +55,7 @@ namespace WDE.MPQ.Services
             List<IMpqArchive> archives = new();
             foreach (var file in files)
             {
-                if (file.Contains("Data/Cache") || file.Contains("Data\\Cache"))
+                if (Path.GetRelativePath(dataPath, file).StartsWith("Cache" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
                 {
                     LOG.LogInformation("Skipping " + file);
                     continue;
