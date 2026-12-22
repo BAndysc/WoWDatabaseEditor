@@ -15,6 +15,7 @@ public interface IGameProperties
     bool DisableShadows { get; set; }
     bool DisableAmbientOcclusion { get; set; }
     bool DisableAntiAliasing { get; set; }
+    bool DisableHdr { get; set; }
     /// <summary>Grass, flowers and pebbles near the camera</summary>
     bool DisableGroundClutter { get; set; }
     /// <summary>Skip loading WMO interior doodads (ADT M2 placements always load). ChunkManager
@@ -55,6 +56,7 @@ public class GameProperties : IGameProperties
     private bool disableShadows;
     private bool disableAmbientOcclusion;
     private bool disableAntiAliasing;
+    private bool disableHdr;
     private bool disableGroundClutter;
     private bool dontLoadDoodads;
     private bool disableTimeFlow;
@@ -78,6 +80,7 @@ public class GameProperties : IGameProperties
         disableShadows = settings.DisableShadows;
         disableAmbientOcclusion = settings.DisableAmbientOcclusion;
         disableAntiAliasing = settings.DisableAntiAliasing;
+        disableHdr = settings.DisableHdr;
         disableGroundClutter = settings.DisableGroundClutter;
         dontLoadDoodads = settings.DontLoadDoodads;
         disableTimeFlow = settings.DisableTimeFlow;
@@ -135,6 +138,16 @@ public class GameProperties : IGameProperties
         {
             disableAntiAliasing = value;
             Persist(() => settings.DisableAntiAliasing = value);
+        }
+    }
+
+    public bool DisableHdr
+    {
+        get => disableHdr;
+        set
+        {
+            disableHdr = value;
+            Persist(() => settings.DisableHdr = value);
         }
     }
 

@@ -108,6 +108,7 @@ internal sealed unsafe class VulkanTexture : INativeTexture
     private static int FormatSize(Format format) => format switch
     {
         Format.R32G32B32A32Sfloat => 16,
+        Format.R16G16B16A16Sfloat => 8,
         Format.R32Sfloat or Format.R32Uint or Format.D32Sfloat or Format.R8G8B8A8Unorm or Format.B8G8R8A8Unorm => 4,
         _ => 4,
     };

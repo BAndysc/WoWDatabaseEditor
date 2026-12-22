@@ -37,6 +37,7 @@ namespace WDE.MapRenderer.Managers
         private Entity shadowConfigEntity;
         private Entity ambientOcclusionEntity;
         private Entity antiAliasingEntity;
+        private Entity hdrEntity;
         private readonly List<DbcLight> mapLights = new();
         private int? mapLightsOf;
 
@@ -83,6 +84,8 @@ namespace WDE.MapRenderer.Managers
             entityManager.GetComponent<CascadeShadowMap>(shadowConfigEntity).Disabled = gameProperties.DisableShadows;
             entityManager.GetComponent<AmbientOcclusion>(ambientOcclusionEntity).Enabled = !gameProperties.DisableAmbientOcclusion;
             entityManager.GetComponent<AntiAliasing>(antiAliasingEntity).Enabled = !gameProperties.DisableAntiAliasing;
+            entityManager.GetComponent<Bloom>(hdrEntity).Enabled = !gameProperties.DisableHdr;
+            entityManager.GetComponent<ToneMapping>(hdrEntity).Enabled = !gameProperties.DisableHdr;
             ref var sunLight = ref entityManager.GetComponent<Light>(sunEntity);
             ref var moonLight = ref entityManager.GetComponent<Light>(moonEntity);
 
@@ -185,6 +188,11 @@ namespace WDE.MapRenderer.Managers
             antiAliasingEntity = entityManager.CreateEntity(entityManager.NewArchetype()
                 .WithComponentData<AntiAliasing>(), "Anti-aliasing");
             entityManager.GetComponent<AntiAliasing>(antiAliasingEntity) = new AntiAliasing();
+            hdrEntity = entityManager.CreateEntity(entityManager.NewArchetype()
+                .WithComponentData<ToneMapping>()
+                .WithComponentData<Bloom>(), "HDR and bloom");
+            entityManager.GetComponent<ToneMapping>(hdrEntity) = new ToneMapping();
+            entityManager.GetComponent<Bloom>(hdrEntity) = new Bloom();
 
             directionalLightsCreated = true;
         }

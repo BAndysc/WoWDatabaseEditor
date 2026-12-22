@@ -22,5 +22,5 @@ void main()
         color.rgb = mix(vec3(1.0), color.rgb, color.a);
     else if (effectParams.x == 3.0)
         color.rgb = mix(vec3(0.5), color.rgb, color.a);
-    FragColor = color;
+    FragColor = clamp(color, 0.0, 1.0);
 }

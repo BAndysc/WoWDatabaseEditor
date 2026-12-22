@@ -1,0 +1,16 @@
+{
+  "Pixel": {
+    "Path": "internalShaders/hdr.frag"
+  },
+  "ZWrite": false,
+  "Vertex": {
+    "Path": "internalShaders/hdr.vert",
+    "Input": [
+      {"Type": "Float4"},
+      {"Type": "Float4"},
+      {"Type": "Float4"},
+      {"Type": "Float2"},
+      {"Type": "Float2"}
+    ]
+  }
+}

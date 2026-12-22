@@ -130,6 +130,9 @@ namespace TheEngine.Managers
         private Material<DebugMaterialData_t> debugMaterial = null!;
         private AmbientOcclusionManager ambientOcclusion = null!;
         private AntiAliasingManager antiAliasing = null!;
+        private HdrManager hdr = null!;
+        // whether mainObjectBuffer has colors brighter than white in this frame
+        private bool isHdr;
         private ITexture gameDebugTexture = null!;
         private ITexture sceneDebugTexture = null!;
         internal ITexture GameDebugTexture => gameDebugTexture;
@@ -276,6 +279,7 @@ namespace TheEngine.Managers
 
             ambientOcclusion = new AmbientOcclusionManager(engine);
             antiAliasing = new AntiAliasingManager(engine);
+            hdr = new HdrManager(engine);
 
             // utils
             sphereMesh = engine.meshManager.CreateMesh(ObjParser.LoadObj("meshes/sphere.obj").MeshData);
@@ -304,6 +308,7 @@ namespace TheEngine.Managers
             engine.meshManager.DisposeMesh(sphereMesh);
             engine.meshManager.DisposeMesh(planeMesh);
             ambientOcclusion.Dispose();
+            hdr.Dispose();
             engine.textureManager.DisposeTexture(mainObjectColorOnlyBuffer);
             engine.textureManager.DisposeTexture(mainObjectDepthTexture);
             engine.textureManager.DisposeTexture(mainObjectColorTexture);
@@ -598,8 +603,11 @@ namespace TheEngine.Managers
             engineCommandList.ResetStats();
             commandList.CheckError("Render begin");
 
+            bool wasHdr = isHdr;
+            isHdr = hdr.Prepare();
             if (currentBackBufferWidth != (int)engine.gameView.ViewRect.Width ||
-                currentBackBufferHeight != (int)engine.gameView.ViewRect.Height)
+                currentBackBufferHeight != (int)engine.gameView.ViewRect.Height ||
+                isHdr != wasHdr)
             {
                 currentBackBufferWidth = (int)engine.gameView.ViewRect.Width;
                 currentBackBufferHeight = (int)engine.gameView.ViewRect.Height;
@@ -614,12 +622,14 @@ namespace TheEngine.Managers
                 engine.textureManager.DisposeTexture(depthTexture2D);
 
                 mainObjectDepthTexture = engine.textureManager.CreateTexture(null, currentBackBufferWidth, currentBackBufferHeight, TextureFormat.DepthComponent);
-                mainObjectColorTexture = engine.textureManager.CreateTexture(null, currentBackBufferWidth, currentBackBufferHeight, TextureFormat.R8G8B8A8);
+                var colorFormat = isHdr ? TextureFormat.R16G16B16A16f : TextureFormat.R8G8B8A8;
+                mainObjectColorTexture = engine.textureManager.CreateTexture(null, currentBackBufferWidth, currentBackBufferHeight, colorFormat);
+                engine.textureManager.SetWrapping(mainObjectColorTexture, WrapMode.ClampToEdge);
                 mainObjectColor1Texture = engine.textureManager.CreateTexture(null, currentBackBufferWidth, currentBackBufferHeight, TextureFormat.R32ui);
                 mainObjectBuffer = engine.textureManager.CreateRenderTexture(mainObjectColorTexture, mainObjectDepthTexture, mainObjectColor1Texture);
                 mainObjectColorOnlyBuffer = engine.textureManager.CreateColorOnlyRenderTexture(mainObjectColorTexture);
                 depthPrepassTexture = engine.textureManager.CreateDepthOnlyRenderTexture(mainObjectDepthTexture);
-                opaqueRenderTexture = engine.textureManager.CreateRenderTextureWithColorAndDepth(currentBackBufferWidth, currentBackBufferHeight, out opaqueTexture2D, out depthTexture2D);
+                opaqueRenderTexture = engine.textureManager.CreateRenderTextureWithColorAndDepth(currentBackBufferWidth, currentBackBufferHeight, out opaqueTexture2D, out depthTexture2D, colorFormat);
                 // register the scene RTs bindless once at creation; the slots stay valid until the next
                 // resize recreates them (these textures are owned by RenderManager, so no GC hazard).
                 opaqueTextureBindlessIndex = engine.textureManager.GetBindlessIndex(opaqueTexture2D);
@@ -1067,9 +1077,18 @@ namespace TheEngine.Managers
             // The gui picks the image to show before the frame is rendered, so the last swap has to end in the
             // same buffer in every frame, also when the number of postprocesses changes (e.g. the hover outline).
             bool smoothEdges = engine.gameView.IsVisible && antiAliasing.Prepare();
-            int swaps = postProcesses.Count + (useDynamicScale ? 1 : 0) + (smoothEdges ? 1 : 0);
+            int swaps = postProcesses.Count + (useDynamicScale || isHdr ? 1 : 0) + (smoothEdges ? 1 : 0);
             firstBackBufferIndex = (swaps + 1) % 2;
-            if (useDynamicScale)
+            if (isHdr)
+            {
+                // it upscales too
+                commandList.EndRenderingPass();
+                hdr.Render(mainObjectColorTexture, OtherBackBuffer, DynamicWidth, DynamicHeight);
+                engineCommandList.GpuProfileMarker("hdr");
+                SwapBackBuffers();
+                ActivateDefaultRenderTexture();
+            }
+            else if (useDynamicScale)
             {
                 // upscale the dynamically-scaled image to a full resolution back buffer
                 commandList.EndRenderingPass();

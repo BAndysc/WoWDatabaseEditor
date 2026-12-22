@@ -245,10 +245,10 @@ namespace TheEngine.Managers
             return AddTexture(texture);
         }
 
-        public ITexture CreateRenderTextureWithColorAndDepth(int width, int height, out ITexture colorTexture, out ITexture depthTexture)
+        public ITexture CreateRenderTextureWithColorAndDepth(int width, int height, out ITexture colorTexture, out ITexture depthTexture, TextureFormat colorFormat = TextureFormat.R8G8B8A8)
         {
             depthTexture = CreateTexture(null, width, height, TextureFormat.DepthComponent);
-            colorTexture = CreateTexture(null, width, height, TextureFormat.R8G8B8A8);
+            colorTexture = CreateTexture(null, width, height, colorFormat);
             var texture = engine.Backend.CreateRenderTexture(GetTextureByHandle(colorTexture.Handle)!, GetTextureByHandle(depthTexture.Handle)!);
             return AddTexture(texture);
         }

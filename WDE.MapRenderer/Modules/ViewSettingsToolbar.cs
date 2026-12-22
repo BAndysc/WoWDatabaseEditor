@@ -196,6 +196,10 @@ public class ViewSettingsToolbar : IGameModule
         if (ImGui.Checkbox("Disable anti-aliasing"u8, ref disableAntiAliasing))
             properties.DisableAntiAliasing = disableAntiAliasing;
 
+        bool disableHdr = properties.DisableHdr;
+        if (ImGui.Checkbox("Disable HDR and bloom"u8, ref disableHdr))
+            properties.DisableHdr = disableHdr;
+
         bool disableGroundClutter = properties.DisableGroundClutter;
         if (ImGui.Checkbox("Disable grass"u8, ref disableGroundClutter))
             properties.DisableGroundClutter = disableGroundClutter;

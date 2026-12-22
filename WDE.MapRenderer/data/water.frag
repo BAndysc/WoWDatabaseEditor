@@ -94,6 +94,7 @@ void main()
     waterColor = waterColor + vec4(1.0, 1.0, 1.0, 0.0) * spec;
 
     waterColor.a = (1.0-foamFactor) * waterColor.a;
+    waterColor.rgb = max(waterColor.rgb, vec3(0.0));
 
     FragColor = M(color) * 0.0001 + vec4(sceneColor.xyz * (1.0-waterColor.a) + waterColor.xyz * waterColor.a, 1.0);
     FragColor = ApplyFog(FragColor, WorldPos.xyz);

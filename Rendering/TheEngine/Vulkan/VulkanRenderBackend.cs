@@ -1637,7 +1637,8 @@ internal sealed unsafe class VulkanRenderBackend : IRenderBackend
         switch (format)
         {
             case TextureFormat.R8G8B8A8:
-                texture = new VulkanTexture(ctx, width, height, VkFormat.R8G8B8A8Unorm, 1,
+            case TextureFormat.R16G16B16A16f when pixels == null:
+                texture = new VulkanTexture(ctx, width, height, format == TextureFormat.R8G8B8A8 ? VkFormat.R8G8B8A8Unorm : VkFormat.R16G16B16A16Sfloat, 1,
                     ImageUsageFlags.SampledBit | ImageUsageFlags.ColorAttachmentBit | ImageUsageFlags.TransferSrcBit | ImageUsageFlags.TransferDstBit,
                     ImageAspectFlags.ColorBit);
                 break;

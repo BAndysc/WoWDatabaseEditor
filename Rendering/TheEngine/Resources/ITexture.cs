@@ -6,6 +6,8 @@
         R32f,
         R32ui,
         DepthComponent,
+        /// <summary>Half floats, for colors brighter than white</summary>
+        R16G16B16A16f,
         /// <summary>Compressed 4x4 blocks: DXT1, DXT3 and DXT5</summary>
         BC1,
         BC2,

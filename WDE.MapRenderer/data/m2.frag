@@ -346,7 +346,7 @@ void main()
 
     if ((flags & FLAG_SKY) != 0)
     {
-        FragColor = vec4(col.rgb + specular, col.a);
+        FragColor = clamp(vec4(col.rgb + specular, col.a), 0.0, 1.0);
         ObjectIndexOutputBuffer = 0u;
         return;
     }
@@ -362,7 +362,12 @@ void main()
 
     FragColor = vec4(mix(FragColor.rgb, vec3(1.0, 0.0, 0.0), M(notSupported)), col.a);
     ObjectIndexOutputBuffer = decalPickId != 0u ? decalPickId : objectIndex;
-    FragColor = ApplySurfaceFog(FragColor, flags >> 8);
+    int fogMode = flags >> 8;
+    FragColor = ApplySurfaceFog(FragColor, fogMode);
+    // the blending expects it, also when the target is HDR
+    FragColor.a = clamp(FragColor.a, 0.0, 1.0);
+    if (fogMode == FOG_WHITE || fogMode == FOG_GRAY)
+        FragColor.rgb = clamp(FragColor.rgb, 0.0, 1.0);
 }
 
 #endif

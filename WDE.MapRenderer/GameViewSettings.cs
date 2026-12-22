@@ -66,6 +66,16 @@ namespace WDE.MapRenderer
             }
         }
 
+        public bool DisableHdr
+        {
+            get => current.DisableHdr;
+            set
+            {
+                current.DisableHdr = value;
+                settings.Update(current);
+            }
+        }
+
         public bool DisableGroundClutter
         {
             get => current.DisableGroundClutter;
@@ -224,6 +234,7 @@ namespace WDE.MapRenderer
             public bool DisableShadows;
             public bool DisableAmbientOcclusion;
             public bool DisableAntiAliasing;
+            public bool DisableHdr;
             public bool DisableGroundClutter;
             // skip loading WMO interior doodads (applied when a 3D view opens)
             public bool DontLoadDoodads;
