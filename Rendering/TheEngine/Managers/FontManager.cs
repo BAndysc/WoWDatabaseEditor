@@ -74,8 +74,8 @@ namespace TheEngine.Managers
                     continue;
                 }
                 ref var charDef = ref fontDef.GetChar(chr);
-                maxX = Math.Max(maxX, xPixel + charDef.xOff * fontSize + charDef.w * fontSize);
                 xPixel += charDef.xAdv * fontSize;
+                maxX = Math.Max(maxX, xPixel);
             }
 
             return new Vector2(maxX, yPixel);

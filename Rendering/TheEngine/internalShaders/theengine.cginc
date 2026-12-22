@@ -190,6 +190,17 @@ layout(location = 12) flat out int vMatIdx;
 
 #define VERTEX_SETUP_INSTANCING int instanceSlot = INSTANCE_SLOT; mat4 model = models[instanceSlot]; mat4 inverseModel = inverseModels[instanceSlot]; ivec4 drawDataVector = drawDataArray[instanceSlot]; int drawDataX = drawDataVector.x; int drawDataY = drawDataVector.y; int drawDataZ = drawDataVector.z; int drawDataW = drawDataVector.w; vMatIdx = instanceSlot;
 
+// Labels have a natural size in the world, but on the screen it stays within a range of pixels per yard.
+// packedRange: two half floats, 0 = no limits
+float labelScale(float clipW, int packedRange)
+{
+	if (packedRange == 0 || clipW <= 0.0)
+		return 1.0;
+	vec2 range = unpackHalf2x16(uint(packedRange));
+	float pixelsPerYard = abs(projection[1][1]) * 0.5 * screenHeight / clipW;
+	return clamp(pixelsPerYard, range.x, range.y) / pixelsPerYard;
+}
+
 #endif
 
 // Forward+ tiled light culling: GPU-side mirrors of Structures/GpuPointLight.cs and the

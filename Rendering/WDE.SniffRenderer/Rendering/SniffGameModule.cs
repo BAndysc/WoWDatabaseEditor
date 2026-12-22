@@ -792,11 +792,18 @@ public class SniffGameModule : IGameModule
                         renderable.CreatureInstance.StopSaying();
                     else
                     {
-                        renderable.CreatureInstance.Say(chatMessage.TextType, chatMessage.Text);
-                        if (guid.Type is UniversalHighGuid.Player)
-                            chat.AddMessage(chatMessage.TextType, $"{replay.PlayerNames.GetValueOrDefault(guid) ?? "Player"}: {chatMessage.Text}");
-                        else if (databaseProvider.GetCachedCreatureTemplate(guid.Entry) is { } speaker)
-                            chat.AddMessage(chatMessage.TextType, $"{speaker.Name} ({speaker.Entry}): {chatMessage.Text}");
+                        var speaker = guid.Type is UniversalHighGuid.Player ? null : databaseProvider.GetCachedCreatureTemplate(guid.Entry);
+                        var speakerName = speaker?.Name ?? replay.PlayerNames.GetValueOrDefault(guid) ?? "Player";
+                        bool isPlayerFemale = replay.AllObjects.GetValueOrDefault(replay.PlayerGuid)?.Appearance.GetValueAt(timeMs)?.Sex == 1;
+                        var text = ChatText.Fill(chatMessage.Text, speakerName, replay.PlayerNames.GetValueOrDefault(replay.PlayerGuid) ?? "Player", isPlayerFemale);
+                        renderable.CreatureInstance.Say(chatMessage.TextType, text);
+                        // the text of an emote has the name in it
+                        if (chatMessage.TextType is CreatureTextType.Emote or CreatureTextType.BossEmote)
+                            chat.AddMessage(chatMessage.TextType, text);
+                        else if (speaker != null)
+                            chat.AddMessage(chatMessage.TextType, $"{speakerName} ({speaker.Entry}): {text}");
+                        else if (guid.Type is UniversalHighGuid.Player)
+                            chat.AddMessage(chatMessage.TextType, $"{speakerName}: {text}");
                     }
                 }
             }

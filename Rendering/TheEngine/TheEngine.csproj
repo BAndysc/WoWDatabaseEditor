@@ -53,6 +53,12 @@
       <None Update="fonts\calibri.png">
         <CopyToOutputDirectory>Always</CopyToOutputDirectory>
       </None>
+      <None Update="fonts\droidsans.fnt">
+        <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+      </None>
+      <None Update="fonts\droidsans.png">
+        <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+      </None>
       <None Update="fonts\DroidSans.ttf">
         <CopyToOutputDirectory>Always</CopyToOutputDirectory>
       </None>

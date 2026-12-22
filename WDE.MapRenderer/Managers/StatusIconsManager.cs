@@ -72,7 +72,6 @@ public class StatusIconsManager : System.IDisposable
         public uint StaticMask; // gossip/AI bits from the template - never change
         public uint Mask;       // StaticMask | quest bits (re-stamped when relations arrive)
         public uint Dynamic;    // editor-set bits (leader crown...) - bypass ShowStatusIcons/hidden mask
-        public float HeightOffset;
     }
 
     private sealed class QuestSets
@@ -138,9 +137,8 @@ public class StatusIconsManager : System.IDisposable
         return mask;
     }
 
-    /// <summary>Called once per creature when its 3D entity is built (CreatureInstance.Load);
-    /// heightOffset = world-space height of the anchor above the creature's origin.</summary>
-    public void Register(CreatureInstance creature, ICreatureTemplate template, float heightOffset)
+    /// <summary>Called once per creature when its 3D entity is built (CreatureInstance.Load).</summary>
+    public void Register(CreatureInstance creature, ICreatureTemplate template)
     {
         if (indexOf.ContainsKey(creature))
             return;
@@ -153,7 +151,6 @@ public class StatusIconsManager : System.IDisposable
             CreatureEntry = template.Entry,
             StaticMask = staticMask,
             Mask = staticMask | QuestMaskOf(template.Entry),
-            HeightOffset = heightOffset,
         });
     }
 
@@ -245,6 +242,7 @@ public class StatusIconsManager : System.IDisposable
 
         models.Clear();
         drawData.Clear();
+        var labelSizeRange = engine.Ui.LabelSizeRange;
 
         var span = CollectionsMarshal.AsSpan(entries);
         for (int i = 0; i < span.Length; ++i)
@@ -265,7 +263,12 @@ public class StatusIconsManager : System.IDisposable
             if (renderBit.Layer > 0 && !renderManager.IsRenderLayerEnabled(renderBit.Layer))
                 continue;
 
-            var model = Matrix.CreateTranslation(pos with { Z = pos.Z + e.HeightOffset });
+            ref readonly var texts = ref entityManager.GetComponent<UnitText>(e.Entity);
+            if (texts.Speech != Entity.Empty)
+                continue; // the speech bubble is there
+
+            var model = Matrix.CreateTranslation(entityManager.GetComponent<LocalToWorld>(texts.Name).Position);
+            var lift = BitConverter.SingleToInt32Bits(UnitTextSystem.GetNamesHeight(in texts));
             int count = System.Numerics.BitOperations.PopCount(mask);
             int slot = 0;
             uint bits = mask;
@@ -274,7 +277,7 @@ public class StatusIconsManager : System.IDisposable
                 int icon = System.Numerics.BitOperations.TrailingZeroCount(bits);
                 bits &= bits - 1;
                 models.Add(model);
-                drawData.Add(new Int4(icon, slot++, count, 0));
+                drawData.Add(new Int4(icon, slot++ | count << 8, lift, labelSizeRange));
             }
         }
 

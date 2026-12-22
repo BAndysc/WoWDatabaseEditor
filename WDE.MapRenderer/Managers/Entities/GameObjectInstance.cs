@@ -1,5 +1,6 @@
 using TheEngine.ECS;
 using TheEngine.Entities;
+using TheEngine.Interfaces;
 using TheEngine.Structures;
 using TheMaths;
 using WDE.Common.Database;
@@ -64,7 +65,8 @@ public class GameObjectInstance : WorldObjectInstance
         else if (wmoInstance != null)
             gameContext.ModelEntities.AddModel(entity, wmoInstance);
 
-        gameContext.UnitTexts.Attach(entity, gameObjectTemplate?.Name ?? "", 0);
+        gameContext.UnitTexts.Attach(entity, gameObjectTemplate?.Name ?? "",
+            m2Instance == null ? 1 : UnitTextSystem.GetHeight(m2Instance), new WorldTextStyle { FontSize = 0.22f });
     }
 
     /// <summary>Object scale (the template size unless overridden); the model's own scale is applied on top.</summary>

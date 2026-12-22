@@ -1,6 +1,7 @@
 using System.Linq;
 using NUnit.Framework;
 using WDE.MapRenderer.Managers.Entities;
+using WDE.MpqReader.DBC;
 
 namespace WDE.MapSpawns.Test;
 
@@ -19,7 +20,15 @@ public class UnitTextTests
         var result = UnitTextSystem.SplitLongText(text);
         Assert.AreEqual(text, result.Replace('\n', ' '));
         foreach (var line in result.Split('\n'))
-            Assert.That(line.Length, Is.InRange(1, 54));
+            Assert.That(line.Length, Is.InRange(1, 42));
+    }
+
+    [Test]
+    public void LinesHaveSimilarLengths()
+    {
+        var lines = UnitTextSystem.SplitLongText("You have our full cooperation, lieutenant. Thanks.").Split('\n');
+        Assert.AreEqual(2, lines.Length);
+        Assert.That(lines[1].Length, Is.GreaterThan(15));
     }
 
     [Test]
@@ -28,5 +37,18 @@ public class UnitTextTests
         var word = new string('a', 80);
         Assert.AreEqual(word, UnitTextSystem.SplitLongText(word));
         Assert.AreEqual(word + "\nb", UnitTextSystem.SplitLongText(word + " b"));
+    }
+
+    [Test]
+    public void NameColors()
+    {
+        var friendly = UnitTextSystem.GetNameColor(0, FactionGroups.Alliance, FactionGroups.Horde);
+        var hostile = UnitTextSystem.GetNameColor(FactionGroups.Monster, 0, FactionGroups.Player);
+        var neutral = UnitTextSystem.GetNameColor(0, 0, 0);
+        Assert.AreEqual(friendly, UnitTextSystem.GetNameColor(FactionGroups.Horde, 0, FactionGroups.Alliance));
+        Assert.Greater(friendly.Y, friendly.X);
+        Assert.Greater(hostile.X, hostile.Y);
+        Assert.AreNotEqual(neutral, friendly);
+        Assert.AreNotEqual(neutral, hostile);
     }
 }

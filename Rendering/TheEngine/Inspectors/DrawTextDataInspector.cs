@@ -54,32 +54,15 @@ public class DrawTextDataInspector : IRefInspectorDrawer<UIManager.DrawTextData>
             component.pivot = pivot;
         ImGui.NextColumn();
 
-        ImGuiEx.TextUnformatted("Visibility Distance\0"u8);
-        ImGui.NextColumn();
-        var visDist = MathF.Sqrt(component.visibilityDistanceSquare);
-        if (ImGui.InputFloat("##visDist"u8, ref visDist, 1f, 10f))
-            component.visibilityDistanceSquare = visDist * visDist;
-        ImGui.NextColumn();
-
-        ImGuiEx.TextUnformatted("Font Color\0"u8);
-        ImGui.NextColumn();
-        ImGui.ColorEdit4("##fontColor", ref component.fontColor);
-        ImGui.NextColumn();
-
-        ImGuiEx.TextUnformatted("Background Color\0"u8);
-        ImGui.NextColumn();
-        bool hasBackground = component.backgroundColor.HasValue;
-        if (ImGui.Checkbox("##hasBg"u8, ref hasBackground))
-            component.backgroundColor = hasBackground ? Vector4.One : null;
-        if (component.backgroundColor.HasValue)
-        {
-            ImGui.SameLine();
-            var bgColor = component.backgroundColor.Value;
-            if (ImGui.ColorEdit4("##bgColor", ref bgColor))
-                component.backgroundColor = bgColor;
-        }
-        ImGui.NextColumn();
-
         ImGui.Columns(1);
+
+        ImGui.InputFloat("Lift"u8, ref component.lift, 0.05f, 0.25f);
+        ImGui.InputFloat("Visibility distance"u8, ref component.visibilityDistance, 1f, 10f);
+        ImGui.ColorEdit4("Color", ref component.color);
+        ImGui.ColorEdit4("Border color", ref component.borderColor);
+        ImGui.ColorEdit4("Background color", ref component.backgroundColor);
+        ImGui.Checkbox("Speech bubble"u8, ref component.hasTail);
+        ImGui.Checkbox("Keeps readable size"u8, ref component.keepsReadableSize);
+        ImGui.Checkbox("Hidden by the world"u8, ref component.hiddenByWorld);
     }
 }

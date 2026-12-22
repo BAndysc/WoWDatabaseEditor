@@ -671,6 +671,17 @@ namespace TheEngine.Managers
             ActivateRenderTexture(guiTexture, new Color4(0, 0, 0, 0));
         }
 
+        /// <summary>Depth of the scene of this frame, for what is drawn after postprocesses.</summary>
+        /// <returns>the texture and the part of it which is in use</returns>
+        internal (ITexture depth, float scale) PrepareSceneDepthForSampling()
+        {
+            if (commandList.InRenderingPass)
+                commandList.EndRenderingPass();
+            commandList.Barrier(mainObjectDepthTexture, ResourceUsage.RenderTarget, ResourceUsage.ShaderRead);
+            ActivateDefaultRenderTexture();
+            return (mainObjectDepthTexture, useDynamicScale ? dynamicScale : 1);
+        }
+
         private bool useDynamicScale = true;
         private float dynamicScale = 1;
         private float? pendingDynamicScale;

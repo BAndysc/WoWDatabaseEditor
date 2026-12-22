@@ -18,7 +18,7 @@ namespace TheEngine.Managers
         private readonly ICameraManager cameraManager;
         private readonly IEntityManager entityManager;
         private readonly Material<SdfMaterialData_t> material;
-        private readonly Material<SdfMaterialData_t> worldMaterial;
+        private readonly Material<WorldTextMaterialData_t> worldMaterial;
         private readonly IMesh quad;
         private Vector4[] glyphUVs = new Vector4[1];
         private Vector4[] glyphPositions = new Vector4[1];
@@ -40,7 +40,7 @@ namespace TheEngine.Managers
             public Int4[] DrawData = new Int4[256];
             public int Count;
 
-            public void Append(in Matrix model, in Vector4 position, in Vector4 uv, int packedColor)
+            public void Append(in Matrix model, in Vector4 position, in Vector4 uv, in Int4 drawData)
             {
                 if (Count == Models.Length)
                 {
@@ -53,7 +53,7 @@ namespace TheEngine.Managers
                 Models[Count] = model;
                 Positions[Count] = position;
                 Uvs[Count] = uv;
-                DrawData[Count] = new Int4(packedColor, 0, 0, 0);
+                DrawData[Count] = drawData;
                 Count++;
             }
         }
@@ -85,13 +85,19 @@ namespace TheEngine.Managers
         {
             /// <summary>index of the font in the font manager</summary>
             public int font;
-            public Vector2 pivot;
             /// <summary>change it with <see cref="Utf8StringArena.Set"/> of <see cref="Engine.Strings"/></summary>
             public Utf8String text;
+            // see WorldTextStyle
             public float fontSize;
-            public float visibilityDistanceSquare;
-            public Vector4 fontColor;
-            public Vector4? backgroundColor;
+            public Vector2 pivot;
+            public float lift;
+            public float visibilityDistance;
+            public Vector4 color;
+            public Vector4 borderColor;
+            public Vector4 backgroundColor;
+            public bool hasTail;
+            public bool keepsReadableSize;
+            public bool hiddenByWorld;
 
             public static void OnRemoved(Engine engine, Entity entity, ref DrawTextData data) => engine.Strings.Free(ref data.text);
         }
@@ -109,6 +115,38 @@ namespace TheEngine.Managers
             public int padding2;
             public int padding3;
         }
+
+        [StructLayout(LayoutKind.Sequential, Pack = 4)]
+        private struct WorldTextMaterialData_t
+        {
+            public BindlessTextureId fontIndex;
+            public BindlessTextureId depthIndex;
+            public float depthScale;
+            public int padding;
+        }
+
+        // world_text.frag
+        [Flags]
+        private enum LabelFlags
+        {
+            Box = 1,
+            Tail = 2,
+            HiddenByWorld = 4
+        }
+
+        private const float BubbleTailHeight = 0.13f;
+        private const float BackgroundPaddingX = 0.13f;
+        private const float BackgroundPaddingY = 0.07f;
+
+        // a name (0.25 yards) is 14 - 19 pixels high
+        private const float MinPixelsPerYard = 56;
+        private const float MaxPixelsPerYard = 76;
+
+        public int LabelSizeRange => BitConverter.HalfToUInt16Bits((System.Half)(MinPixelsPerYard * Scaling)) |
+                                     BitConverter.HalfToUInt16Bits((System.Half)(MaxPixelsPerYard * Scaling)) << 16;
+
+        private readonly List<(DrawTextData data, Vector3 position)> visibleLabels = new();
+        private readonly List<(float distanceSquare, int index)> labelOrder = new();
 
         public UIManager(Engine engine)
         {
@@ -151,7 +189,7 @@ namespace TheEngine.Managers
                 RasterizerState = RasterizerStateDescription.CullNone
             }, false);
 
-            worldMaterial = engine.MaterialManager.CreateMaterial<SdfMaterialData_t>(worldPipeline);
+            worldMaterial = engine.MaterialManager.CreateMaterial<WorldTextMaterialData_t>(worldPipeline);
             // worldMaterial.BlendingEnabled = true;
             // worldMaterial.SourceBlending = Blending.SrcAlpha;
             // worldMaterial.DestinationBlending = Blending.OneMinusSrcAlpha;
@@ -259,10 +297,13 @@ namespace TheEngine.Managers
                         !owner.engine.renderManager.IsRenderLayerEnabled(renderEnabledBit[i].Layer))
                         continue;
                     ref var data = ref datas[i];
-                    var matrix = matrices[i];
-                    if ((matrix.Position - cameraPos).LengthSquared() < data.visibilityDistanceSquare)
-                        owner.DrawWorldText(owner.engine.fontManager.Names[data.font], data.pivot, owner.Decode(data.text), data.fontSize, matrix, data.fontColor,
-                            data.backgroundColor);
+                    var position = matrices[i].Position;
+                    var distanceSquare = (position - cameraPos).LengthSquared();
+                    if (distanceSquare < data.visibilityDistance * data.visibilityDistance)
+                    {
+                        owner.labelOrder.Add((distanceSquare, owner.visibleLabels.Count));
+                        owner.visibleLabels.Add((data, position));
+                    }
                 }
             }
         }
@@ -279,6 +320,19 @@ namespace TheEngine.Managers
         {
             var cameraPos = cameraManager.MainCamera.Transform.Position;
             new Render3DTextJob { owner = this, cameraPos = cameraPos }.Run(persistentTextArchetype);
+
+            // the nearest ones on the top
+            labelOrder.Sort(static (a, b) => b.distanceSquare.CompareTo(a.distanceSquare));
+            var labels = CollectionsMarshal.AsSpan(visibleLabels);
+            foreach (var (distanceSquare, index) in labelOrder)
+            {
+                ref var data = ref labels[index].data;
+                // fades out instead of vanishing
+                var opacity = Math.Clamp((data.visibilityDistance - MathF.Sqrt(distanceSquare)) / (data.visibilityDistance * 0.25f), 0, 1);
+                AppendLabel(Decode(data.text), engine.fontManager.Names[data.font], labels[index].position, in data, opacity);
+            }
+            labelOrder.Clear();
+            visibleLabels.Clear();
             FlushWorldText();
         }
 
@@ -290,6 +344,7 @@ namespace TheEngine.Managers
             if (worldTextBatches.Count == 0)
                 return;
 
+            var (depth, depthScale) = engine.renderManager.PrepareSceneDepthForSampling();
             var commandList = engine.renderManager.CommandList;
             foreach (var (_, batch) in worldTextBatches)
             {
@@ -313,7 +368,12 @@ namespace TheEngine.Managers
                 commandList.SetBuffer(ShaderUniforms.GlyphPositions, positionsBuffer);
                 commandList.SetBuffer(ShaderUniforms.GlyphUVs, uvsBuffer);
 
-                SdfMaterialData_t worldData = new() { fontIndex = engine.TextureManager.GetBindlessIndex(batch.FontTexture) };
+                WorldTextMaterialData_t worldData = new()
+                {
+                    fontIndex = engine.TextureManager.GetBindlessIndex(batch.FontTexture),
+                    depthIndex = engine.TextureManager.GetBindlessIndex(depth),
+                    depthScale = depthScale
+                };
                 worldMaterial.SetMaterialData(ref worldData);
                 engine.RenderManager.RenderInstancedIndirect(quad, worldMaterial, ShaderPassType.Forward, 0, n);
 
@@ -349,67 +409,93 @@ namespace TheEngine.Managers
             engine.RenderManager.RenderInstancedIndirect(quad, material, ShaderPassType.Forward, 0, 1);
         }
 
-        public Entity DrawPersistentWorldText(string font, Vector2 pivot, string text, float fontSize, Matrix localToWorld, float visibilityDistance, Vector4? fontColor = null,
-            Vector4? backgroundColor = null)
+        private DrawTextData CreateTextData(in WorldTextStyle style) => new()
         {
-            var entity = entityManager.CreateEntity(persistentTextArchetype, text);
+            font = engine.fontManager.GetIndex(style.Font),
+            fontSize = style.FontSize,
+            pivot = style.Pivot,
+            lift = style.Lift,
+            visibilityDistance = style.VisibilityDistance,
+            color = style.Color,
+            borderColor = style.BorderColor,
+            backgroundColor = style.BackgroundColor,
+            hasTail = style.HasTail,
+            keepsReadableSize = style.KeepsReadableSize,
+            hiddenByWorld = style.HiddenByWorld
+        };
 
-            entityManager.GetComponent<DrawTextData>(entity) = new DrawTextData()
-            {
-                font = engine.fontManager.GetIndex(font),
-                fontSize = fontSize,
-                pivot = pivot,
-                text = engine.Strings.Allocate(text),
-                visibilityDistanceSquare = visibilityDistance * visibilityDistance,
-                fontColor = fontColor ?? Vector4.One,
-                backgroundColor = backgroundColor
-            };
-            entityManager.GetComponent<LocalToWorld>(entity).Matrix = localToWorld;
-            
+        public Entity CreateWorldText(string text, in WorldTextStyle style)
+        {
+            var data = CreateTextData(in style);
+            data.text = engine.Strings.Allocate(text);
+            var entity = entityManager.CreateEntity(persistentTextArchetype, text);
+            entityManager.GetComponent<DrawTextData>(entity) = data;
+            entityManager.GetComponent<LocalToWorld>(entity).Matrix = Matrix.Identity;
             return entity;
         }
 
-        public void DrawWorldText(string font, Vector2 pivot, ReadOnlySpan<char> text, float fontSize, Matrix localToWorld, Vector4 foreColor, Vector4? backgroundColor)
+        public void DrawWorldText(ReadOnlySpan<char> text, Vector3 position, in WorldTextStyle style)
         {
-            var fontDef = engine.fontManager.GetFont(font);
-            var measurement = MeasureText(font, text, fontSize);
-            var batch = GetWorldTextBatch(font);
+            var data = CreateTextData(in style);
+            AppendLabel(text, style.Font, position, in data, 1);
+        }
 
-            // background quad first (drawn behind the text - same draw, earlier instance), using the
-            // hardcoded white-pixel UV. mode is always alpha (0) for world text.
-            if (backgroundColor.HasValue)
+        private void AppendLabel(ReadOnlySpan<char> text, string font, Vector3 position, in DrawTextData data, float opacity)
+        {
+            if (text.IsEmpty)
+                return;
+            var fontDef = engine.fontManager.GetFont(font);
+            var batch = GetWorldTextBatch(font);
+            var size = MeasureText(font, text, data.fontSize);
+            var model = Matrix.CreateTranslation(position);
+            var sizeRange = data.keepsReadableSize ? LabelSizeRange : 0;
+            var flags = data.hiddenByWorld ? LabelFlags.HiddenByWorld : 0;
+            bool hasBackground = data.backgroundColor.W > 0;
+
+            // y goes down
+            float top = -size.Y * data.pivot.Y - data.lift;
+            float left = -size.X * data.pivot.X;
+            if (hasBackground)
             {
-                Vector4 boxUv = new Vector4(50 / 512.0f, 20 / 512.0f, 1 / 512.0f, 1 / 512.0f); /* todo: find a better way to find white pixel UVs (instead of hardcoding) */
-                Vector4 boxPos = new Vector4(-measurement.X * pivot.X, -measurement.Y * pivot.Y, measurement.X, -measurement.Y);
-                batch.Append(in localToWorld, in boxPos, in boxUv, PackColor(backgroundColor.Value));
+                var tail = data.hasTail ? BubbleTailHeight : 0;
+                top -= tail + BackgroundPaddingY;
+                var box = new Vector4(left - BackgroundPaddingX, top + size.Y + BackgroundPaddingY + tail,
+                    size.X + 2 * BackgroundPaddingX, size.Y + 2 * BackgroundPaddingY + tail);
+                batch.Append(in model, in box, default, new Int4(PackColor(data.backgroundColor with { W = data.backgroundColor.W * opacity }),
+                    (int)(flags | LabelFlags.Box | (data.hasTail ? LabelFlags.Tail : 0)), PackColor(data.borderColor), sizeRange));
             }
 
-            fontSize = fontSize / fontDef.BaseSize;
-            int packedColor = PackColor(foreColor);
-
-            float xPixel = -measurement.X * pivot.X;
-            float yPixel = -measurement.Y * pivot.Y;
-            foreach (var chr in text)
+            var glyphData = new Int4(PackColor(data.color with { W = data.color.W * opacity }), (int)flags,
+                hasBackground ? 0 : PackColor(data.borderColor), sizeRange);
+            var scale = data.fontSize / fontDef.BaseSize;
+            float y = top;
+            while (true)
             {
-                if (chr == '\n')
+                var end = text.IndexOf('\n');
+                var line = end == -1 ? text : text.Slice(0, end);
+
+                float width = 0;
+                foreach (var chr in line)
+                    width += fontDef.GetChar(chr).xAdv * scale;
+                float x = left + (size.X - width) * data.pivot.X;
+
+                foreach (var chr in line)
                 {
-                    yPixel += fontDef.LineHeight * fontSize;
-                    xPixel = -measurement.X * pivot.Y;
-                    continue;
+                    ref var charDef = ref fontDef.GetChar(chr);
+                    if (charDef.w > 0)
+                    {
+                        var uv = new Vector4((float)charDef.x / fontDef.Width, (float)charDef.y / fontDef.Height,
+                            (float)charDef.w / fontDef.Width, (float)charDef.h / fontDef.Height);
+                        var rect = new Vector4(x + charDef.xOff * scale, y + (charDef.h + charDef.yOff) * scale, charDef.w * scale, charDef.h * scale);
+                        batch.Append(in model, in rect, in uv, in glyphData);
+                    }
+                    x += charDef.xAdv * scale;
                 }
 
-                ref var charDef = ref fontDef.GetChar(chr);
-
-                Vector4 glyphUv = new Vector4(1.0f * charDef.x / fontDef.Width,
-                    1.0f * charDef.y / fontDef.Height,
-                    1.0f * charDef.w / fontDef.Width,
-                    1.0f * charDef.h / fontDef.Height);
-
-                Vector4 glyphPosition = new Vector4(xPixel + charDef.xOff * fontSize, yPixel + charDef.h * fontSize + charDef.yOff * fontSize, charDef.w * fontSize, charDef.h * fontSize);
-
-                batch.Append(in localToWorld, in glyphPosition, in glyphUv, packedColor);
-
-                xPixel += charDef.xAdv * fontSize;
+                if (end == -1)
+                    break;
+                text = text.Slice(end + 1);
+                y += fontDef.LineHeight * scale;
             }
         }
 

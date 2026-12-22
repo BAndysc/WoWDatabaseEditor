@@ -32,8 +32,7 @@ namespace TheEngine.fonts
         
         private static readonly Regex CommonRegex = new(@"common lineHeight=(\d+) +base=(\d+) +scaleW=(\d+) +scaleH=(\d+) +pages=(\d+) +packed=(\d+)");
 
-        private CharDefinition emptyChar = new();
-        private readonly CharDefinition[] chars = new CharDefinition[256];
+        private readonly CharDefinition[] chars = new CharDefinition[0x2200]; // up to the last block with punctuation
         
         private readonly int lineHeight;
         private readonly int baseHeight;
@@ -52,9 +51,9 @@ namespace TheEngine.fonts
 
         public ref CharDefinition GetChar(char c)
         {
-            if ((int)c <= 255)
+            if (c < chars.Length && chars[c].isUsed)
                 return ref chars[(int)c];
-            return ref emptyChar;
+            return ref chars['?'];
         }
         
         public FontDefinition(string fileName)

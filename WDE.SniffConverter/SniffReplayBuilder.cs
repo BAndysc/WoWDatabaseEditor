@@ -366,8 +366,9 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         var time = (long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds;
         if (!TryGetObject(packet.Sender, out var obj))
             return false;
-        obj.Chats.Add(time, new ChatMessage(basePacket.Number, packet.Text.ToString() ?? "", (CreatureTextType)packet.Type));
-        obj.Chats.Add(time + 5000, default);
+        var text = packet.Text.ToString() ?? "";
+        obj.Chats.Add(time, new ChatMessage(basePacket.Number, text, (CreatureTextType)packet.Type));
+        obj.Chats.Add(time + Math.Clamp(3000 + text.Length * 55, 5000, 15000), default); // long enough to be read
         return base.Process(in basePacket, in packet);
     }
 

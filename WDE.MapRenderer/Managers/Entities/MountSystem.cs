@@ -52,6 +52,7 @@ public sealed class MountSystem
         entityManager.DestroyEntity(entityManager.GetComponent<Rider>(unit).Mount);
         entityManager.GetComponent<Rider>(unit).Mount = Entity.Empty;
 
+        gameContext.UnitTexts.SetMount(unit, model?.model);
         if (model == null)
         {
             ShareVisibility(unit, Entity.Empty);

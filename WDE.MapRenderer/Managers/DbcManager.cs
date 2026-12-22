@@ -48,6 +48,8 @@ namespace WDE.MapRenderer.Managers
         public WorldMapAreaStore WorldMapAreaStore { get; }
         public VehicleStore VehicleStore { get; }
         public VehicleSeatStore VehicleSeatStore { get; }
+        /// <summary>Empty in Legion</summary>
+        public FactionTemplateStore FactionTemplateStore { get; }
 
         private IEnumerable<object> OpenDbc(string name)
         {
@@ -153,6 +155,7 @@ namespace WDE.MapRenderer.Managers
                 VehicleStore = new();
                 VehicleSeatStore = new();
             }
+            FactionTemplateStore = gameFiles.WoWVersion == GameFilesVersion.Legion_7_3_5 ? new() : new((dynamic)OpenDbc("FactionTemplate"));
         }
 
         public IEnumerable<(System.Type, object)> Stores()

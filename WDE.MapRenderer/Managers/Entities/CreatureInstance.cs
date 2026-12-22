@@ -81,16 +81,12 @@ public class CreatureInstance : WorldObjectInstance
                 models.CreateAttached(entity, "Worn item", itemModel, masterAnimation, attachmentType);
         }
 
-        var height = Mdx.mesh.Bounds.Size.Z / 2;
-        var name = gameContext.UnitTexts.Attach(entity, unitName, height);
-        entityManager.GetComponent<UnitText>(entity) = new UnitText { Name = name };
+        var texts = gameContext.UnitTexts;
+        texts.SetName(entity, unitName, creatureTemplate?.SubName,
+            creatureTemplate == null ? UnitTextSystem.PlayerColor : texts.GetNameColor(creatureTemplate.FactionTemplate), Mdx);
 
-        // status icons (quest !/?, gossip, AI) anchor above the nameplate. The nameplate renders
-        // ~[0.85, 1.15] local units ABOVE its own anchor (world_text.vert offsets glyphs by
-        // "1.0 - y"), and everything local is scaled by the entity transform - so the icon anchor
-        // (world space) is (name anchor + text extent + gap) * scale
         if (creatureTemplate != null)
-            gameContext.StatusIconsManager.Register(this, creatureTemplate, (height + 1.25f) * BaseScale);
+            gameContext.StatusIconsManager.Register(this, creatureTemplate);
     }
 
     public override void Dispose()
