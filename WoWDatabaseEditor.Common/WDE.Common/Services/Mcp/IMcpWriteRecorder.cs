@@ -20,6 +20,12 @@ public interface IMcpWriteRecorder
     /// <param name="execute">runs the query (exceptions propagate; nothing is recorded then)</param>
     /// <returns>session warnings (statements no editor item could be made for)</returns>
     Task<IReadOnlyList<string>> ExecuteAndRecord(string title, IQuery query, Func<Task> execute);
+
+    /// <summary>
+    /// For the script tools: records exactly this item, like the script editor's save. The item's own SQL has the
+    /// AIName/areatrigger_scripts/inline action list changes, they must not show up as separate session items.
+    /// </summary>
+    Task ExecuteAndRecord(ISolutionItem item, Func<Task> execute);
 }
 
 [FallbackAutoRegister]
@@ -30,4 +36,6 @@ public class NoMcpWriteRecorder : IMcpWriteRecorder
         await execute();
         return Array.Empty<string>();
     }
+
+    public Task ExecuteAndRecord(ISolutionItem item, Func<Task> execute) => execute();
 }

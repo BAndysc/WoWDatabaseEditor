@@ -225,6 +225,7 @@ namespace WDE.TrinitySmartScriptEditor.Exporter
                             var eventTimed = smartFactory.EventFactory(null, SmartConstants.EventTriggerTimed);
                             eventTimed.Parent = script;
                             eventTimed.GetParameter(0).Value = nextTriggerId++;
+                            eventTimed.Flags.Value = e.Flags.Value & SmartConstants.EventFlagWhileCharmed;
                             additionalEvents.Add(eventTimed);
                             lastEvent = eventTimed;
                         }

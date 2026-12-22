@@ -151,7 +151,7 @@ namespace WDE.SmartScriptEditor.Exporter
                     line.EventType = SmartConstants.EventLink;
                     line.EventPhaseMask = 0;
                     line.EventChance = 100;
-                    line.EventFlags = 0;
+                    line.EventFlags &= SmartConstants.EventFlagWhileCharmed; // the core checks this flag in every line, also in the linked ones
                     line.EventParam1 = 0;
                     line.EventParam2 = 0;
                     line.EventParam3 = 0;

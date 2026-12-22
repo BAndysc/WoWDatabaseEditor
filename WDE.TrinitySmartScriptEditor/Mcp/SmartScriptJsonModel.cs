@@ -670,6 +670,18 @@ internal static class SmartScriptMcpModel
             smartFactory.SafeUpdateSource(source, smartDataManager.GetDataByName(SmartType.SmartSource, actionData.ImplicitSource).Id);
         }
 
+        // teleport, jump: coordinates written next to the object belong to the target
+        if (input.Target == null && input.Source is { } sourceInput &&
+            (sourceInput.X.HasValue || sourceInput.Y.HasValue || sourceInput.Z.HasValue || sourceInput.O.HasValue) &&
+            smartDataManager.TryGetRawData(SmartType.SmartAction, actionId, out var positionActionData) &&
+            positionActionData is { TargetIsSource: true, UsesTargetPosition: true })
+        {
+            target.X = source.X;
+            target.Y = source.Y;
+            target.Z = source.Z;
+            target.O = source.O;
+        }
+
         SmartAction action;
         try
         {
@@ -698,7 +710,9 @@ internal static class SmartScriptMcpModel
         var name = actionData.Name;
         if (input.Target != null && target.Id != 0)
         {
-            if (actionData.TargetIsSource)
+            // the object is the source, only the place comes from the target (teleport, jump)
+            bool onlyPosition = actionData.UsesTargetPosition && target.Id == SmartConstants.TargetPosition;
+            if (actionData.TargetIsSource && !onlyPosition)
                 throw new McpToolException($"{context}: {name} has no separate target - its target_type column is the object that performs the action " +
                                            "(the speaker of a talk, the creature whose data is set, the player getting the credit...). Pass it as 'source' instead of 'target'.");
             // SELF on a targetless action is redundant but harmless - the database has many such rows and smart_script_get

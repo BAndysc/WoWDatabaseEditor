@@ -9,6 +9,7 @@
         public const int SourceStoredObject = 12;
         public const int TargetNone = 0;
         public const int TargetSelf = 1;
+        public const int TargetPosition = 8;
         public const int TargetVictim = 2;
         public const int TargetActionInvoker = 7;
         public const int TargetBattlePet = 70;
@@ -48,6 +49,7 @@
         public const int ConditionOr = -1;
         public const int MovementTypePointMotionType = 8;
         public const int EventFlagNotRepeatable = 1;
+        public const int EventFlagWhileCharmed = 0x200;
         public const int EventGroupBegin = -2;
         public const int EventGroupEnd = -3;
         public const string BeginGroupSeparator = " -//- ";

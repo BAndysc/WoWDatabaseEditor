@@ -469,8 +469,7 @@ public class SmartScriptUpdateTool : McpTool<SmartScriptUpdateInput, SmartScript
             try
             {
                 // recorded into the session as the SmartScript editor's item, like a save from the editor
-                await writeRecorder.Value.ExecuteAndRecord($"SmartScript {SmartScriptMcpModel.DescribeEntry(input.EntryOrGuid, type)}",
-                    query, () => sqlExecutor.Value.ExecuteSql(query));
+                await writeRecorder.Value.ExecuteAndRecord(item, () => sqlExecutor.Value.ExecuteSql(query));
             }
             catch (Exception e)
             {

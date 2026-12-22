@@ -326,6 +326,11 @@ namespace WDE.TrinitySmartScriptEditor.Exporter
                 if (!startPathToActionParent.TryGetValue(e.GetParameter(1).Value, out var startPathEvent))
                     continue;
 
+                // another event with the same point/path id was already merged there: this one has to stay a separate event
+                if (startPathEvent.Actions.Count == 0 ||
+                    startPathEvent.Actions[^1].Id is not (SmartConstants.ActionStartWaypointsPath or SmartConstants.ActionMovePoint))
+                    continue;
+
                 if ((e.Id == SmartConstants.EventWaypointsEnded && e.GetParameter(0).Value == 0) ||
                     (e.Id == SmartConstants.EventMovementInform &&
                      e.GetParameter(0).Value == SmartConstants.MovementTypePointMotionType &&

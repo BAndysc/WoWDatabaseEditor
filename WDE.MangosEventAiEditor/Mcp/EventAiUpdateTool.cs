@@ -127,7 +127,7 @@ namespace WDE.MangosEventAiEditor.Mcp
             {
                 try
                 {
-                    await writeRecorder.Value.ExecuteAndRecord($"EventAI {input.EntryOrGuid}", query, () => mySqlExecutor.Value.ExecuteSql(query));
+                    await writeRecorder.Value.ExecuteAndRecord(item, () => mySqlExecutor.Value.ExecuteSql(query));
                     executed = true;
                 }
                 catch (IMySqlExecutor.DatabaseExecutorException e)

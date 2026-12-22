@@ -71,4 +71,12 @@ public class McpWriteRecorder : IMcpWriteRecorder
         }
         return warnings;
     }
+
+    public async Task ExecuteAndRecord(ISolutionItem item, Func<Task> execute)
+    {
+        await execute();
+        var sessions = sessionService.Value;
+        if (sessions.IsOpened && !sessions.IsPaused)
+            await sessions.UpdateQuery(item);
+    }
 }
