@@ -11,6 +11,8 @@ using TheEngine.Utils;
 using TheMaths;
 using WDE.MapRenderer.Inspectors;
 using WDE.MapRenderer.Managers;
+using WDE.MapRenderer.Managers.Sky;
+using WDE.MapRenderer.Managers.Effects;
 using WDE.MapRenderer.Managers.Entities;
 using WDE.MpqReader.DBC;
 using WDE.MpqReader.Structures;
@@ -40,6 +42,7 @@ namespace WDE.MapRenderer
         private RaycastSystem raycastSystem = null!;
         private DbcManager dbcManager = null!;
         private LightingManager lightingManager = null!;
+        private SkyManager skyManager = null!;
         private AreaTriggerManager areaTriggerManager = null!;
         private UpdateManager updateLoop = null!;
         private WorldManager worldManager = null!;
@@ -48,6 +51,8 @@ namespace WDE.MapRenderer
         private AnimationSystem animationSystem = null!;
         private LowDetailHeightMapManager lowDetailHeightMapManager = null!;
         private StatusIconsManager statusIconsManager = null!;
+        private M2EffectsManager effectsManager = null!;
+        private SpellVisualManager spellVisualManager = null!;
 
         public CoroutineManager CoroutineManager => coroutineManager;
         public NotificationsCenter NotificationsCenter => notificationsCenter;
@@ -71,6 +76,8 @@ namespace WDE.MapRenderer
         public AnimationSystem AnimationSystem => animationSystem;
         public ZoneAreaManager ZoneAreaManager => zoneAreaManager;
         public StatusIconsManager StatusIconsManager => statusIconsManager;
+        public M2EffectsManager EffectsManager => effectsManager;
+        public SpellVisualManager SpellVisualManager => spellVisualManager;
         public Engine Engine { get; }
         public IEntityManager EntityManager { get; }
         public ITextureManager EngineTextureManager { get; }
@@ -152,6 +159,9 @@ namespace WDE.MapRenderer
             animationSystem = ResolveOrCreate<AnimationSystem>();
             lowDetailHeightMapManager = ResolveOrCreate<LowDetailHeightMapManager>();
             statusIconsManager = ResolveOrCreate<StatusIconsManager>();
+            effectsManager = ResolveOrCreate<M2EffectsManager>();
+            spellVisualManager = ResolveOrCreate<SpellVisualManager>();
+            skyManager = ResolveOrCreate<SkyManager>();
 
             UiManager.OnMenuBarDraw += OnDrawMenuBar;
 
@@ -173,6 +183,9 @@ namespace WDE.MapRenderer
             if (ImGui.BeginMenu("Systems\0"u8))
             {
                 ImGui.MenuItem("Animations\0"u8, Span<byte>.Empty, ref enableAnimationSystem);
+                bool effectsEnabled = effectsManager.Enabled;
+                if (ImGui.MenuItem("Particles and ribbons\0"u8, Span<byte>.Empty, ref effectsEnabled))
+                    effectsManager.Enabled = effectsEnabled;
                 ImGui.MenuItem("Camera\0"u8, Span<byte>.Empty, ref enableCameraManager);
                 ImGui.MenuItem("Lighting\0"u8, Span<byte>.Empty, ref enableLightingManager);
                 ImGui.MenuItem("Screen space selector\0"u8, Span<byte>.Empty, ref enableScreenSpaceSelector);
@@ -216,7 +229,10 @@ namespace WDE.MapRenderer
                 cameraManager.Update(delta);
 
             if (enableLightingManager)
+            {
                 lightingManager.Update(delta);
+                skyManager.Update(delta);
+            }
 
             if (enableScreenSpaceSelector)
                 screenSpaceSelector.Update(delta);
@@ -234,6 +250,10 @@ namespace WDE.MapRenderer
                 lowDetailHeightMapManager.Update(delta);
 
             statusIconsManager.Update(delta);
+
+            // after the modules: they move and animate the objects the effects hang on
+            spellVisualManager.Update(delta);
+            effectsManager.Update(delta);
         }
 
         public void Render(float delta)
@@ -251,7 +271,6 @@ namespace WDE.MapRenderer
             Engine.CameraManager.MainCamera.ViewDistanceModifier = gameProperties.ViewDistanceModifier;
             renderManager.SetDynamicResolutionScale(gameProperties.DynamicResolution);
             moduleManager.Render(delta);
-            lightingManager.Render();
         }
 
         public void RenderTransparent(float delta)

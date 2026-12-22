@@ -57,6 +57,8 @@ namespace WDE.MapRenderer.Managers
         ZoneAreaManager ZoneAreaManager { get; }
         AnimationSystem AnimationSystem { get; }
         StatusIconsManager StatusIconsManager { get; }
+        Effects.M2EffectsManager EffectsManager { get; }
+        Effects.SpellVisualManager SpellVisualManager { get; }
         IEntityManager EntityManager { get; }
         ITextureManager EngineTextureManager { get; }
         IMeshManager EngineMeshManager { get; }

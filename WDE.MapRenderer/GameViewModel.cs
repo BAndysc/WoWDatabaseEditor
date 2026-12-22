@@ -228,6 +228,24 @@ namespace WDE.MapRenderer
 
             public object? ViewModel => null;
             
+            // UI thread only
+            private bool showingMapOfGame;
+
+            /// <summary>The map the game changed to must not come back to it as a request to change the map:
+            /// two changes in a short time would undo each other forever.</summary>
+            private void ShowMapOfGame(uint? mapId)
+            {
+                showingMapOfGame = true;
+                try
+                {
+                    vm.SelectedMap = mapId.HasValue ? vm.Maps?.FirstOrDefault(x => x.Id == mapId.Value) : null;
+                }
+                finally
+                {
+                    showingMapOfGame = false;
+                }
+            }
+
             public unsafe void Initialize()
             {
                 vm.LoadMaps(dbcManager);
@@ -238,10 +256,10 @@ namespace WDE.MapRenderer
 
                 // capture the map id here on the game thread, CurrentMap must not be dereferenced on the UI thread
                 uint? currentMapId = gameContext.CurrentMap != null ? (uint)gameContext.CurrentMap->Id : null;
-                Dispatcher.UIThread.Post(() => vm.SelectedMap = vm.Maps?.FirstOrDefault(x => currentMapId.HasValue && x.Id == currentMapId.Value), DispatcherPriority.Background);
+                Dispatcher.UIThread.Post(() => ShowMapOfGame(currentMapId), DispatcherPriority.Background);
                 gameContext.ChangedMap += newMapId =>
                 {
-                    Dispatcher.UIThread.Post(() => vm.SelectedMap = vm.Maps.FirstOrDefault(x => x.Id == newMapId), DispatcherPriority.Background);
+                    Dispatcher.UIThread.Post(() => ShowMapOfGame((uint)newMapId), DispatcherPriority.Background);
                 };
 
                 // the first emission happens inline here on the game thread, later ones on the UI thread
@@ -259,7 +277,7 @@ namespace WDE.MapRenderer
 
                 mapSub = vm
                     .ToObservable(i => i.SelectedMap)
-                    .Where(map => map != null)
+                    .Where(map => map != null && !showingMapOfGame)
                     .ObserveOnGameLoop()
                     .SubscribeAction(map =>
                     {

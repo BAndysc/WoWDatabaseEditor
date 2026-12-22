@@ -120,9 +120,25 @@ namespace WDE.MapRenderer.Managers
         public int geoset;
         public bool activeByDefault;
         public M2 model;
+        public M2Blend blend;
+        public bool twoSided;
+        // order of the batches which are blended: lower planes are behind
+        public int priorityPlane;
+        public int layer;
+    }
+
+    // where the texture coordinates of a batch's texture come from; same values as in m2.vert
+    internal enum M2TexCoordSource
+    {
+        Uv1 = 0,
+        Uv2 = 1,
+        /// <summary>Reflection: depends on the angle the surface is seen at</summary>
+        Environment = 2,
+        /// <summary>The same coordinates as the first texture, with its movement</summary>
+        First = 3
     }
     
-    public class MdxManager : System.IDisposable
+    public partial class MdxManager : System.IDisposable
     {
         [StructLayout(LayoutKind.Sequential, Pack = 4)]
         public struct MdxMaterialData
@@ -140,11 +156,39 @@ namespace WDE.MapRenderer.Managers
             public BindlessTextureId texture1Index;
             public BindlessTextureId texture2Index;
             public BindlessTextureId texture3Index;
-            public int m2_pad1;
-            public int m2_pad2;
-            public int m2_pad3;
+            public BindlessTextureId texture4Index;
+            public int uvSources; // M2TexCoordSource of the textures 1-3, 2 bits each
+            public int flags; // see MdxMaterialFlags; bits 8+: M2FogMode
             public Vector4 mesh_color;
         };
+
+        // same values as in m2.frag / m2.vert
+        [Flags]
+        internal enum MdxMaterialFlags
+        {
+            None = 0,
+            /// <summary>Not blended: a fade is drawn as a pattern of holes</summary>
+            Solid = 1,
+            /// <summary>Part of the sky: behind everything, neither lit nor in the fog</summary>
+            Sky = 2,
+            /// <summary>The color is already multiplied by the opacity</summary>
+            Premultiplied = 4,
+            /// <summary>Vanishes where the surface turns away from the camera</summary>
+            EdgeFade = 8
+        }
+
+        // color which the fog adds, so that a blended surface vanishes in it
+        internal enum M2FogMode
+        {
+            SceneColor = 0,
+            Black = 1,
+            White = 2,
+            Gray = 3,
+            None = 4,
+            Premultiplied = 5
+        }
+
+        private const int MaxBatchTextures = 4;
 
         public class MdxInstance
         {
@@ -167,7 +211,7 @@ namespace WDE.MapRenderer.Managers
                     if (model.sequences.Length == 0)
                         return false;
 
-                    if (model.bones.Length == 0 && model.colors.Length == 0 && model.texture_transforms.Length == 0)
+                    if (model.bones.Length == 0 && model.ColorSlotCount == 0 && model.texture_transforms.Length == 0)
                         return false;
 
                     model.bones.LoadAnimation(0);
@@ -207,6 +251,17 @@ namespace WDE.MapRenderer.Managers
                             anyHas = true;
                             break;
                         }
+                    }
+
+                    // most models have only weights which are always 1
+                    for (int weightIndex = 0; weightIndex < model.textureWeights.Length && !anyHas; ++weightIndex)
+                    {
+                        ref readonly var weight = ref model.textureWeights[weightIndex].weight;
+                        if (weight.Length == 0)
+                            continue;
+                        ref readonly var keys = ref weight.Values(0);
+                        for (int key = 0; key < keys.Length; ++key)
+                            anyHas |= keys[key].Value < 0.999f;
                     }
 
                     for (int textureTransformIndex = 0; textureTransformIndex < model.texture_transforms.Length; ++textureTransformIndex)
@@ -476,10 +531,31 @@ namespace WDE.MapRenderer.Managers
             {
                 return await loadInProgress;
             }
-            
+
             var completion = new TaskCompletionSource<MdxInstance?>();
             creatureMeshesCurrentlyLoaded[displayid] = completion.Task;
+            MdxInstance? mdx;
+            try
+            {
+                mdx = await BuildCreatureModel(displayid, null);
+            }
+            catch
+            {
+                creatureMeshesCurrentlyLoaded.Remove(displayid);
+                completion.SetResult(null);
+                throw;
+            }
+            creaturemeshes[displayid] = mdx == null ? null : new WeakReference<MdxInstance>(mdx);
+            creatureMeshesCurrentlyLoaded.Remove(displayid);
+            completion.SetResult(mdx);
+            return mdx;
+        }
 
+        /// <summary>Builds the model of a creature display. With <paramref name="playerAppearance"/> the display
+        /// is a character model dressed as given; otherwise a CreatureDisplayInfoExtra row (if any) says how
+        /// the character looks.</summary>
+        private async ValueTask<MdxInstance?> BuildCreatureModel(uint displayid, CharacterAppearance? playerAppearance)
+        {
             FileId m2FilePath;
             uint extendedDisplayInfoId;
             float creatureModelScale;
@@ -489,9 +565,6 @@ namespace WDE.MapRenderer.Managers
                     !creatureModelDataStore.TryGetValue((uint)creatureDisplayInfo->ModelId, out var modelData))
                 {
                     Console.WriteLine("Cannot find model " + displayid);
-                    creaturemeshes[displayid] = null;
-                    completion.SetResult(null);
-                    creatureMeshesCurrentlyLoaded.Remove(displayid);
                     return null;
                 }
                 m2FilePath = modelData->ModelName;
@@ -503,9 +576,6 @@ namespace WDE.MapRenderer.Managers
             if (m2File == null)
             {
                 Console.WriteLine("Cannot find model " + displayid + " (" + m2FilePath + ")");
-                creaturemeshes[displayid] = null;
-                completion.SetResult(null);
-                creatureMeshesCurrentlyLoaded.Remove(displayid);
                 return null;
             }
 
@@ -513,309 +583,36 @@ namespace WDE.MapRenderer.Managers
             M2 m2 = m2File.m2;
             M2Skin skin = m2File.skin;
 
-            // 1 : load items to define active geosets
-            // 2 : if no item, set default geosets
-            bool isCharacterModel = false;
-            HashSet<int>? activeGeosets = null;
-            
-            List<(M2AttachmentType, MdxInstance)>? attachments = null;
-            
-            if (extendedDisplayInfoId > 0)
+            CharacterModelData? character = null;
+            if (playerAppearance.HasValue)
+            {
+                character = await PrepareCharacter(playerAppearance.Value, null);
+                if (character.Skin == null)
+                    return null; // the client data has no skin for this race
+            }
+            else if (extendedDisplayInfoId > 0)
             {
                 bool hasDisplayInfoExtra;
-                (uint Race, uint Gender, int HairStyle, int BeardStyle, uint Helm, uint Shoulder, uint Shirt, uint Cuirass, uint Legs, uint Boots, uint Gloves, uint Cape, uint Tabard, uint Belt) displayinfoextra = default;
+                CharacterAppearance appearance = default;
+                FileId? bakedSkin = null;
                 unsafe
                 {
-                    hasDisplayInfoExtra = creatureDisplayInfoExtraStore.TryGetValue(extendedDisplayInfoId, out var dei);
+                    hasDisplayInfoExtra = creatureDisplayInfoExtraStore.TryGetValue(extendedDisplayInfoId, out var extra);
                     if (hasDisplayInfoExtra)
                     {
-                        displayinfoextra = (dei->Race, dei->Gender, dei->HairStyle, dei->BeardStyle, dei->Helm, dei->Shoulder,
-                            dei->Shirt, dei->Cuirass, dei->Legs, dei->Boots, dei->Gloves, dei->Cape, dei->Tabard, dei->Belt);
+                        appearance = AppearanceOf(extra);
+                        bakedSkin = extra->Texture.FileType == FileId.Type.FileName
+                            ? "textures\\BakedNpcTextures\\" + extra->Texture.FileName.ToString()
+                            : textureFileDataStore.TryGetValue((int)extra->Texture.FileDataId, out var data) ? data->FileData : default(FileId);
                     }
                 }
                 if (hasDisplayInfoExtra)
-                {
-                    attachments = new();
-
-                    isCharacterModel = true;
-                    int geosetSkin = 0;
-                    int geosetHair = 0; // Hair: { 1 - 21: various hairstyles}
-                    int geosetFacial1 = 100; // Facial1: {1-8: varies} (usually beard, but not always)
-                    int geosetFacial2 = 200; // Facial2: {1: none (DNE), 2-6: varies} (usually mustacheᵘ, but not always)
-                    int geosetFacial3 = 300; // Facial3: { 1: none(DNE), 2 - 11: varies} (usually sideburnsᵘ, but not always)
-                    int geosetGlove = 401;  // {0: No Geoset; 1: Default; 2: Thin; 3: Folded; 4: Thick}
-                    int geosetBoots = 501; // {0: No Geoset; 1: Default; 2: High Boot; 3: Folded Boot; 4: Puffed; 5: Boot 4}
-                    int geosetTail = 600; 
-                    int geosetEars = 702; // {1: none (DNE), 2: ears}
-                    int geosetSleeves = 801; // {1: Default (No Geoset); 2: Flared Sleeve; 3: Puffy Sleeve; 4: Panda Collar Shirt}
-                    int geosetlegcuffs = 901; // {1: Default (No Geoset); 2: Flared Pant Cuff; 3: Knickers; 4: Panda Pants}
-                    int geosetChest = 1001; // {1: Default (No Geoset); 2: Doublet; 3: Body 2; 4: Body 3}
-                    int geosetpants = 1101; // {1: Default (No Geoset); 2: Mini Skirt; 4: Heavy}
-                    int geosetTabard = 1201; // {1: Default (No Geoset); 2: Tabard}
-                    int geosetTrousers = 1301; // {0: No Geoset; 1: Default; 2: Long Skirt}
-                    int geosetFemaleLoincloth = 1400; // DH/Pandaren female Loincloth
-                    int geosetCloak = 1501; // {1: Default (No Geoset); 2: Ankle Length; 3: Knee Length; 4: Split Banner; 5: Tapered Waist; // 6: Notched Back; 7: Guild Cloak; 8: Split (Long); 9: Tapered (Long); 10: Notched (Long)}
-                    int geosetNoseEarrings = 1600; // geoset4 in CharacterFacialHairStyles ?
-                    int geosetEyeglows = 1700; // small\big ears for BloodElves
-                    int geosetBelt = 1801; // {0: No Geoset; 1: Default; 2: Heavy Belt; 3: Panda Cord Belt}
-                    int geosetBone = 1900; // ?
-                    int geosetFeet = 2001; // {0: No Geoset; 1: Default (Basic Shoes); 2: Toes}
-                    int geosetHead = 2101; // {0: No Geoset; 1: Show Head}. default = show head ?
-                    int geosetTorso = 2201;// {0: No Geoset; 1: Default; 2: Covered Torso}
-                    int geosetHandsAttachments = 2301;  // {0: No Geoset; 1: Default}
-                    int geosetHeadAttachments = 2400;
-                    int geosetBlindfolds = 2500;
-                    int geosetShoulders = 2600; // {0: No Geoset; 1: Show Shoulders, SL+ 2: Non-Mythic only; 3: Mythic}
-                    int geosetHelm = 2701; // {1: Default (No Geoset); 2: Helm 1; SL+ 3: Non-Mythic only; 4: Mythic}
-                    int geosetUNK28 = 2801; // {0: No Geoset; 1: Default}
-
-                    // hair
-                    unsafe
-                    {
-                        CharHairGeosets* hairstyle = null;
-                        foreach (var charHair in charHairGeosetsStore)
-                        {
-                            if (charHair->RaceID == displayinfoextra.Race && charHair->SexId == displayinfoextra.Gender &&
-                                charHair->VariationId == displayinfoextra.HairStyle)// maybe +1 like beards ?
-                            {
-                                hairstyle = charHair;
-                                break;
-                            }
-                        }
-                        if (hairstyle != null)
-                        {
-                            if (hairstyle->ShowScalp != 0 && hairstyle->GeosetId == 0)
-                            {
-                                // looks like scalp geoset is 1?
-                                geosetHair = 1;
-                            }
-                            else
-                            {
-                                geosetHair += hairstyle->GeosetId;
-                            }
-                            // use CharHairGeosetsStore.ShowScalp (bald) or is it only some client stuff ?
-                            // showscalp seems to be used for some races like goblins that don't use normal variations, but how ?
-                        }
-                        else
-                        {
-                            geosetHair = 1; // scalp?
-                        }
-                    }
-                    //else Console.WriteLine("invalid hairstyle id for display id " + creatureDisplayInfo.Id + " race " + displayinfoextra.Race + " gender " + displayinfoextra.Gender);
-                    // goblin males require to always lookup hairstyle even with default because their scalp geoset is an edditional geoset defined in charHairGeosetsStore variation 0
-                    // but goblin females don't have an entry in it at all and will error there
-
-
-                    // facial hair
-                    // using first of default because it seems some NPCs use invalid variation id
-                    unsafe
-                    {
-                        CharacterFacialHairStyles* facialhairstyle = null;
-                        foreach (var x in characterFacialHairStylesStore)
-                        {
-                            if (x->RaceID == displayinfoextra.Race && x->SexId == displayinfoextra.Gender &&
-                                x->VariationId == displayinfoextra.BeardStyle) // maybe variation +1
-                            {
-                                facialhairstyle = x;
-                                break;
-                            }
-                        }
-                        if (facialhairstyle != null)
-                        {
-                            geosetFacial1 += facialhairstyle->Geoset1;
-                            geosetFacial2 += facialhairstyle->Geoset2; // apparently this is group 3 ? verify in game.
-                            geosetFacial3 += facialhairstyle->Geoset3;
-                            geosetNoseEarrings += facialhairstyle->Geoset4;
-                            geosetEyeglows += facialhairstyle->Geoset5;
-                        }
-                    }
-                    // else Console.WriteLine("invalid facialhairstyle id for display id " + creatureDisplayInfo.Id + " race " + displayinfoextra.Race + " gender " + displayinfoextra.Gender);
-
-                    if (displayinfoextra.Helm > 0)
-                    {
-                        bool hasHelmDisplayInfo;
-                        int helmGeosetGroup1 = 0, helmVisFemale = 0, helmVisMale = 0;
-                        unsafe
-                        {
-                            hasHelmDisplayInfo = itemDisplayInfoStore.TryGetValue(displayinfoextra.Helm, out var helmDisplayInfo);
-                            if (hasHelmDisplayInfo)
-                            {
-                                helmGeosetGroup1 = helmDisplayInfo->geosetGroup1;
-                                helmVisFemale = helmDisplayInfo->helmetGeosetVisFemale;
-                                helmVisMale = helmDisplayInfo->helmetGeosetVisMale;
-                            }
-                        }
-                        if (hasHelmDisplayInfo)
-                        {
-                        // geoset group 2 ? some enable/disable 2100 (head) ?
-                        geosetHelm = 2702 + helmGeosetGroup1;
-                        var itemModel = await LoadItemMesh(displayinfoextra.Helm, false, displayinfoextra.Race, displayinfoextra.Gender);
-                        if (itemModel != null)
-                        {
-                            attachments.Add((M2AttachmentType.Helm, itemModel));
-
-                            // set helm geoset visibility
-                            // todo : figure out what negative hidegeoset numbers means
-                            // do we restore default or set none ?
-                            int helmetGeosetVisDataId = 0;
-
-                            if (displayinfoextra.Gender == 1) // female
-                                    helmetGeosetVisDataId = helmVisFemale;
-                            else // male
-                                    helmetGeosetVisDataId = helmVisMale;
-
-                            if (helmetGeosetVisDataId > 0)
-                            {
-                                unsafe
-                                {
-                                    if (!helmetGeosetVisDataStore.TryGetValue((uint)helmetGeosetVisDataId, out var helmetGeosetVisData))
-                                        throw new Exception("Not expected");
-                                    for (int i = 0; i < 32; i++)
-                                    {
-                                        uint maskPow = (uint)Math.Pow(2, i-1);
-                                        // if the current set hair geoset is this flag
-                                        if (geosetHair == i)
-                                        { // check if this flag is set to be hidden in helmetGeosetVisData
-                                            if ((helmetGeosetVisData->HairFlags & maskPow) != 0)
-                                                geosetHair = 1;
-                                        }
-                                        if ((geosetEars - 700) == i) // ears
-                                        {
-                                            if ((helmetGeosetVisData->EarsFlags & maskPow) != 0)
-                                                geosetEars = 701; // no ears. maybe 700(don't render at all)
-                                        }
-                                        if ((geosetFacial1 - 100) == i) // facial1
-                                            if ((helmetGeosetVisData->Facial1Flags & maskPow) != 0)
-                                                geosetFacial1 = 101;
-                                        if ((geosetFacial2 - 200) == i) // facial2
-                                        {
-                                            if ((helmetGeosetVisData->Facial2Flags & maskPow) != 0)
-                                                geosetFacial2 = 201;
-                                        }
-                                        if ((geosetFacial3 - 300) == i) // facial3
-                                        {
-                                            if ((helmetGeosetVisData->Facial3Flags & maskPow) != 0)
-                                                geosetFacial3 = 301;
-                                        }
-                                        if ((geosetEyeglows - 1700) == i) // eyes
-                                        {
-                                            if ((helmetGeosetVisData->EyesFlags & maskPow) != 0)
-                                                geosetEyeglows = 1700;
-                                        }
-                                        // guessed MiscFlags is geosetNoseEarrings, could be wrong, no documentation available.
-                                        if ((geosetNoseEarrings - 1600) == i) // eyes
-                                        {
-                                            if ((helmetGeosetVisData->MiscFlags & maskPow) != 0)
-                                                geosetNoseEarrings = 1600;
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        }
-                    }
-
-                    if (displayinfoextra.Shoulder > 0)
-                    {
-                        int shoulderGeosetGroup1 = 0;
-                        unsafe
-                        {
-                            if (itemDisplayInfoStore.TryGetValue((uint)displayinfoextra.Shoulder, out var shoulderInfo))
-                                shoulderGeosetGroup1 = shoulderInfo->geosetGroup1;
-                        }
-                        geosetShoulders = 2601 + shoulderGeosetGroup1;
-                        var shoulderLeft = await LoadItemMesh(displayinfoextra.Shoulder, false, 0, 0);
-                        if (shoulderLeft != null)
-                            attachments.Add((M2AttachmentType.ShoulderLeft, shoulderLeft));
-
-                        var shoulderRight = await LoadItemMesh(displayinfoextra.Shoulder, true, 0, 0);
-                        if (shoulderRight != null)
-                            attachments.Add((M2AttachmentType.ShoulderRight, shoulderRight));
-                    }
-
-                    unsafe
-                    {
-                        if (displayinfoextra.Shirt > 0)
-                        {
-                            if (itemDisplayInfoStore.TryGetValue((uint)displayinfoextra.Shirt, out var shirtInfo))
-                            {
-                                geosetSleeves = 801 + shirtInfo->geosetGroup1;
-                                geosetChest = 1001 + shirtInfo->geosetGroup2;
-                            }
-                        }
-                        if (displayinfoextra.Cuirass > 0)
-                        {
-                            if (itemDisplayInfoStore.TryGetValue((uint)displayinfoextra.Cuirass, out var cuirassInfo))
-                            {
-                                geosetSleeves = 801 + cuirassInfo->geosetGroup1;
-                                geosetChest = 1001 + cuirassInfo->geosetGroup2;
-                                // 1301 trousers set below
-                                // in later expensions, geoset group 4 and 5 ?
-                            }
-                        }
-
-                        if (displayinfoextra.Legs > 0)
-                        {
-                            if (itemDisplayInfoStore.TryGetValue((uint)displayinfoextra.Legs, out var legsInfo))
-                            {
-                                geosetpants = 801 + legsInfo->geosetGroup1;
-                                geosetlegcuffs = 1001 + legsInfo->geosetGroup2;
-                                geosetTrousers = 1301 + legsInfo->geosetGroup3;
-                            }
-
-                            // Chest Robes set legs trousers in priority
-                            // Priority : Chest geosetGroup[2] (1301 set) > Pants geosetGroup[2] (1301 set)
-                            if (displayinfoextra.Cuirass > 0)
-                                if (itemDisplayInfoStore.TryGetValue((uint)displayinfoextra.Cuirass, out var cuirassInfo2) && cuirassInfo2->geosetGroup3 > 0)
-                                    geosetTrousers = 1301 + cuirassInfo2->geosetGroup3;
-
-                        }
-
-                        if (displayinfoextra.Boots > 0)
-                        {
-                            if (itemDisplayInfoStore.TryGetValue((uint)displayinfoextra.Boots, out var bootsInfo))
-                            {
-                                geosetBoots = 501 + bootsInfo->geosetGroup1;
-                                geosetFeet = 2002 + bootsInfo->geosetGroup2;
-                            }
-                        }
-
-                        if (displayinfoextra.Gloves > 0)
-                        {
-                            if (itemDisplayInfoStore.TryGetValue((uint)displayinfoextra.Gloves, out var glovesInfo))
-                            {
-                                geosetGlove = 401 + glovesInfo->geosetGroup1;
-                                geosetHandsAttachments = 2301 + glovesInfo->geosetGroup2;
-                            }
-                        }
-
-                        if (displayinfoextra.Cape > 0)
-                        {
-                            if (itemDisplayInfoStore.TryGetValue((uint)displayinfoextra.Cape, out var capeInfo))
-                                geosetCloak = 1501 + capeInfo->geosetGroup1;
-                        }
-
-                        if (displayinfoextra.Tabard > 0)
-                        {
-                            if (itemDisplayInfoStore.TryGetValue((uint)displayinfoextra.Tabard, out var tabardInfo))
-                                geosetTabard = 1201 + tabardInfo->geosetGroup1;
-                        }
-
-                        if (displayinfoextra.Belt > 0) // priority : belt > tabard
-                        {
-                            if (itemDisplayInfoStore.TryGetValue((uint)displayinfoextra.Belt, out var beltInfo))
-                                geosetBelt = 1801 + beltInfo->geosetGroup1;
-                        }
-                    }
-                    // Priority : Chest geosetGroup[2] (1301 set) > Pants geosetGroup[2] (1301 set) > Boots geosetGroup[0] (501 set) > Pants geosetGroup[1] (901 set)
-                    
-                    
-                    activeGeosets = new HashSet<int>(){ geosetSkin, geosetHair, geosetFacial1, geosetFacial2, geosetFacial3, geosetGlove, geosetBoots, geosetTail, geosetEars,
-                        geosetSleeves, geosetlegcuffs, geosetChest, geosetpants, geosetTabard, geosetTrousers, geosetFemaleLoincloth, geosetCloak, geosetNoseEarrings, geosetEyeglows, geosetBelt, geosetBone, geosetFeet,
-                        geosetHead, geosetTorso, geosetHandsAttachments, geosetHeadAttachments, geosetBlindfolds, geosetShoulders, geosetHelm, geosetUNK28 };
-                }
+                    character = await PrepareCharacter(appearance, bakedSkin);
             }
-            
+
+            bool isCharacterModel = character != null;
+            List<(M2AttachmentType, MdxInstance)>? attachments = character?.Attachments;
+
             (Material, int, MdxBatchData batch)[] materials = new (Material, int, MdxBatchData)[skin.Batches.Length];
             int j = 0;
             foreach (var batch in skin.Batches)
@@ -837,165 +634,40 @@ namespace WDE.MapRenderer.Managers
                 
                 // titi, check if element is active
                 // loading all meshes for non humanoids (crdisplayinfoextra users), might need tob e tweaked
-                var geosetActive = !isCharacterModel || activeGeosets!.Contains(sectionSkinSectionId);
+                var geosetActive = !isCharacterModel || CharacterGeosets.IsActive(character!.Geosets, sectionSkinSectionId);
                 if (!geosetActive)
                      continue;
 
                 j++;
 
-                ITexture? th = null;
-                ITexture? th2 = null;
-                ITexture? th3 = null;
-                for (int i = 0; i < (batch.textureCount >= 5 ? 1 : batch.textureCount); ++i)
+                var textures = new ITexture?[MaxBatchTextures];
+                for (int i = 0; i < (batch.textureCount > MaxBatchTextures ? 1 : batch.textureCount); ++i)
                 {
                     if (batch.textureLookupId + i >= m2.texture_lookup_table.Length)
                     {
-                        if (th2 != null)
-                            th3 = textureManager.EmptyTexture;
-                        else if (th != null)
-                            th2 = textureManager.EmptyTexture;
-                        else
-                            th = textureManager.EmptyTexture;
+                        textures[i] = textureManager.EmptyTexture;
                         Console.WriteLine("File " + displayid + " batch " + j + " tex " + i + " out of range");
                         continue;
                     }
                     var texId = m2.texture_lookup_table[batch.textureLookupId + i];
                     if (texId == -1)
                     {
-                        if (th2 != null)
-                            th3 = textureManager.EmptyTexture;
-                        else if (th != null)
-                            th2 = textureManager.EmptyTexture;
-                        else
-                            th = textureManager.EmptyTexture;
+                        textures[i] = textureManager.EmptyTexture;
                     }
                     else
                     {
                         var textureDefType = m2.textures[texId].type;
                         
                         FileId? texFile = null;
+                        ITexture? resolvedTexture = null;
                         
                         if (textureDefType == 0) // if texture is hardcoded
                             texFile = m2.textures[texId].filename.AsString();
 
                         // character models
-                        else if (isCharacterModel) // doesn't have a CreatureDisplayInfoExtra entry
+                        else if (isCharacterModel)
                         {
-                            unsafe
-                            {
-                            if (creatureDisplayInfoExtraStore.TryGetValue(extendedDisplayInfoId, out var displayinfoextra))
-                            {
-                            if (textureDefType == M2Texture.TextureType.TEX_COMPONENT_SKIN) // character skin
-                            {
-                                // This is for player characters... Creatures always come with a baked texture.
-                                // texFile = charSectionsStore.First(x => x.RaceID == displayinfoextra.Race
-                                // && x.BaseSection == 0 && x.ColorIndex == displayinfoextra.SkinColor).TextureName1;
-                                texFile = displayinfoextra->Texture.FileType == FileId.Type.FileName ? "textures\\BakedNpcTextures\\" + displayinfoextra->Texture.FileName.ToString() : textureFileDataStore.TryGetValue((int)displayinfoextra->Texture.FileDataId, out var data) ? data->FileData : null;
-                            }
-
-                            // only seen for tauren female facial features
-                            else if (textureDefType == M2Texture.TextureType.TEX_COMPONENT_SKIN_EXTRA)
-                            {
-                                // Console.WriteLine("skin extra extdisp id : " + displayinfoextra.Id);
-                                // use skin color or hair color ?
-                                texFile = null;
-                                foreach (var x in charSectionsStore)
-                                {
-                                    if (x->RaceID == displayinfoextra->Race && x->SexId == displayinfoextra->Gender
-                                                                          && x->ColorIndex ==
-                                                                          displayinfoextra->SkinColor &&
-                                                                          x->BaseSection == 0)
-                                    {
-                                        texFile = x->TextureName2;
-                                        break;
-                                    }
-                                }
-                            }
-
-                            // mostly used for cloaks
-                            else if (textureDefType == M2Texture.TextureType.TEX_COMPONENT_OBJECT_SKIN)
-                            {
-                                // cloak
-                                if (1500 <= sectionSkinSectionId && sectionSkinSectionId <= 1599)
-                                {
-                                    ItemDisplayInfo* capedisplayinfo = null;
-                                    foreach (var x in itemDisplayInfoStore)
-                                    {
-                                        if (x->Id == displayinfoextra->Cape)
-                                        {
-                                            capedisplayinfo = x;
-                                            break;
-                                        }
-                                    }
-                                    if (capedisplayinfo != null)
-                                        texFile = "Item\\ObjectComponents\\Cape\\" + capedisplayinfo->LeftModelTexture.ToString() + ".blp";
-                                    if (texFile == default)
-                                        Console.WriteLine("Couldn't get Cape texture from displayextra, cape id : " + displayinfoextra->Cape);
-                                }
-                                else
-                                {
-                                    // there are probably other object skin types than capes
-                                    Console.WriteLine("geoset group not implemented for TEX_COMPONENT_SKIN_EXTRA : " + sectionSkinSectionId);
-                                }
-                            }
-
-                            else if (textureDefType == M2Texture.TextureType.TEX_COMPONENT_CHAR_HAIR || textureDefType == M2Texture.TextureType.TEX_COMPONENT_CHAR_FACIAL_HAIR) // character skin
-                            {
-                                // CharHairTextures or charsection ?
-                                // 1st version, it's awful.
-                                // string hairid = displayinfoextra.HairColor.ToString();
-                                //
-                                // if (displayinfoextra.HairColor < 10)
-                                //     hairid = "0" + hairid;
-                                //
-                                // var pathsplit = m2FilePath.Split('\\');
-                                // texFile = pathsplit[0] + "\\" + pathsplit[1] + "\\Hair00_" + hairid + ".blp";
-
-
-                                if (sectionSkinSectionId >= 100) // facial hair :: 100-400
-                                {
-                                    // https://wowdev.wiki/DB/CharSections#Field_Descriptions
-
-                                    // need to combine lower and upper ?
-                                    // issue : many of the textures referenced in charSections don't actually exist
-                                    // texFile = charSectionsStore.First(x => x.RaceID == displayinfoextra.Race && x.SexId == displayinfoextra.Gender
-                                    // && x.ColorIndex == displayinfoextra.HairColor && x.VariationIndex == displayinfoextra.BeardStyle && x.BaseSection == 2).TextureName2;
-
-                                    // this makes no sense but it works, use the hair section but use beard style to get the variation
-                                    texFile = null;
-                                    foreach (var x in charSectionsStore)
-                                    {
-                                        if (x->RaceID == displayinfoextra->Race && x->SexId == displayinfoextra->Gender
-                                                                              && x->ColorIndex ==
-                                                                              displayinfoextra->HairColor &&
-                                                                              x->VariationIndex ==
-                                                                              displayinfoextra->BeardStyle &&
-                                                                              x->BaseSection == 3)
-                                        {
-                                            texFile = x->TextureName1;
-                                            break;
-                                        }
-                                    }
-
-                                }
-                                else // hair < 100
-                                {
-                                    texFile = null;
-
-                                    foreach (var x in charSectionsStore)
-                                    {
-                                        if (x->RaceID == displayinfoextra->Race && x->SexId == displayinfoextra->Gender
-                                                                              &&  x->ColorIndex == displayinfoextra->HairColor && x->VariationIndex == displayinfoextra->HairStyle && x->BaseSection == 3)
-                                        {
-                                            texFile = x->TextureName1;
-                                            break;
-                                        }
-                                    }
-                                }
-
-                            }
-                            }
-                            }
+                            (texFile, resolvedTexture) = character!.GetTexture(textureDefType, sectionSkinSectionId);
                         }
 
                         // TITI, set creature texture
@@ -1052,34 +724,21 @@ namespace WDE.MapRenderer.Managers
 
                         // System.Diagnostics.Debug.WriteLine($"M2 texture path :  {texFile}");
                         // var texFile = textureDef.filename.AsString();
-                        if (texFile == default)
+                        if (texFile == default && resolvedTexture == null)
                         {
                             Console.WriteLine("texture path is empty for display id : " + displayid + " dispextra : " + extendedDisplayInfoId);
                             Console.WriteLine("texture type : " + textureDefType);
                             Console.WriteLine("skin section id : " + sectionSkinSectionId);
                         }
 
-                        var resTex = await textureManager.GetTexture(texFile);
-                        if (th2 != null)
-                            th3 = resTex;
-                        else if (th != null)
-                            th2 = resTex;
-                        else
-                            th = resTex;
+                        var resTex = resolvedTexture ?? await textureManager.GetTexture(texFile);
+                        textures[i] = resTex;
                     }
                 }
 
-                var material = CreateMaterial(m2, in batch, th, th2, th3);
+                var material = CreateMaterial(m2, in batch, textures);
 
-                var batchData = new MdxBatchData()
-                {
-                    activeByDefault = geosetActive,
-                    colorIndex = batch.colorIndex,
-                    geoset = sectionSkinSectionId,
-                    textureTransformIndex = batch.textureUVAnimationLookupId == -1 || batch.textureUVAnimationLookupId >= m2.texture_transforms_lookup_table.Length ? -1 : m2.texture_transforms_lookup_table[batch.textureUVAnimationLookupId],
-                    textureTransformIndex2 = batch.textureUVAnimationLookupId == -1 || batch.textureUVAnimationLookupId >= m2.texture_transforms_lookup_table.Length ? -1 : m2.texture_transforms_lookup_table[batch.textureUVAnimationLookupId],
-                    model = m2
-                };
+                var batchData = CreateBatchData(m2, in batch, sectionSkinSectionId, geosetActive);
 
                 materials[j - 1] = (material, batch.skinSectionIndex, batchData);
             }
@@ -1087,13 +746,10 @@ namespace WDE.MapRenderer.Managers
             if (j == 0)
             {
                 Console.WriteLine("Model " + m2FilePath + " has 0 materials");
-                creaturemeshes[displayid] = null;
-                completion.SetResult(null);
-                creatureMeshesCurrentlyLoaded.Remove(displayid);
                 return null;
             }
 
-            var mdx = new MdxInstance
+            return new MdxInstance
             {
                 mesh = mesh,
                 materials = materials.AsSpan(0, j).ToArray(),
@@ -1103,10 +759,6 @@ namespace WDE.MapRenderer.Managers
                 fileId = m2FilePath,
                 displayId = displayid
             };
-            creaturemeshes.Add(displayid, new WeakReference<MdxInstance>(mdx)); // titi test
-            completion.SetResult(mdx);
-            creatureMeshesCurrentlyLoaded.Remove(displayid);
-            return mdx;
         }
 
         /// <summary>Whether the batch's texture weight (opacity) is zero in every animation. The game never
@@ -1143,7 +795,34 @@ namespace WDE.MapRenderer.Managers
             return anyKey;
         }
 
-        private Material<MdxMaterialData> CreateMaterial(M2 m2, in M2Batch batch, ITexture? textureHandle1, ITexture? textureHandle2, ITexture? textureHandle3)
+        private static MdxBatchData CreateBatchData(M2 m2, in M2Batch batch, int geoset, bool active)
+        {
+            ref readonly var material = ref m2.materials[batch.materialIndex];
+            return new MdxBatchData
+            {
+                activeByDefault = active,
+                // two values in the color buffer: the tint and the weights of the textures
+                colorIndex = m2.GetColorSlotIndex(in batch) * AnimationSystem.VectorsPerColorSlot,
+                geoset = geoset,
+                textureTransformIndex = GetTextureTransform(m2, in batch, 0),
+                textureTransformIndex2 = GetTextureTransform(m2, in batch, 1),
+                model = m2,
+                blend = material.blending_mode,
+                twoSided = material.flags.HasFlagFast(M2MaterialFlags.TwoSided),
+                priorityPlane = batch.priorityPlane,
+                layer = batch.materialLayer
+            };
+        }
+
+        private static int GetTextureTransform(M2 m2, in M2Batch batch, int texture)
+        {
+            int index = batch.textureUVAnimationLookupId + texture;
+            if (texture >= batch.textureCount || batch.textureUVAnimationLookupId < 0 || index >= m2.texture_transforms_lookup_table.Length)
+                return -1;
+            return m2.texture_transforms_lookup_table[index];
+        }
+
+        private Material<MdxMaterialData> CreateMaterial(M2 m2, in M2Batch batch, ITexture?[] textures)
         {
             ref readonly var materialDef = ref m2.materials[batch.materialIndex];
             var skinned = !(m2.bones.Length == 0 || m2.bones.Length == 1 && m2.bones[0].flags == 0);
@@ -1152,48 +831,38 @@ namespace WDE.MapRenderer.Managers
             skinned = true;
             var material = materialManager.CreateMaterial<MdxMaterialData>(GetPipeline(materialDef.blending_mode, materialDef.flags.HasFlagFast(M2MaterialFlags.TwoSided), skinned));
 
-            var tex1 = textureHandle1 ?? textureManager.EmptyTexture;
-            var tex2 = textureHandle2 ?? textureManager.EmptyTexture;
-            var tex3 = textureHandle3 ?? textureManager.EmptyTexture;
-            // textures are sampled bindlessly (texture1Index..texture3Index below); keep them alive only
+            // textures are sampled bindlessly (texture1Index..texture4Index below); keep them alive only
+            var tex1 = textures[0] ?? textureManager.EmptyTexture;
+            var tex2 = textures[1] ?? textureManager.EmptyTexture;
+            var tex3 = textures[2] ?? textureManager.EmptyTexture;
+            var tex4 = textures[3] ?? textureManager.EmptyTexture;
             material.KeepAlive(tex1);
             material.KeepAlive(tex2);
             material.KeepAlive(tex3);
+            material.KeepAlive(tex4);
 
-            var trans = 1.0f;
-            if (batch.colorIndex != -1 && m2.colors.Length < batch.colorIndex)
-            {
-                if (m2.colors[batch.colorIndex].alpha.values.Length == 0 ||
-                    m2.colors[batch.colorIndex].alpha.values[0].Length == 0)
-                    trans = 1;
-                else
-                    trans = m2.colors[batch.colorIndex].alpha.values[0][0].Value;
-            }
-
-            if (batch.textureTransparencyLookupId != -1 && m2.textureWeights.Length > batch.textureTransparencyLookupId)
-            {
-                if (m2.textureWeights[batch.textureTransparencyLookupId].weight.values.Length > 0 &&
-                    m2.textureWeights[batch.textureTransparencyLookupId].weight.values[0].Length > 0)
-                    trans *= m2.textureWeights[batch.textureTransparencyLookupId].weight.values[0][0].Value;
-            }
-
-            Vector4 mesh_color = new Vector4(1.0f, 1.0f, 1.0f, trans);
             MdxMaterialData data = default;
 
-            data.mesh_color = mesh_color;
+            data.mesh_color = Vector4.One;
             data.texture1Index = engine.TextureManager.GetBindlessIndex(tex1);
             data.texture2Index = engine.TextureManager.GetBindlessIndex(tex2);
             data.texture3Index = engine.TextureManager.GetBindlessIndex(tex3);
+            data.texture4Index = engine.TextureManager.GetBindlessIndex(tex4);
             data.translucent = 0;
+            bool edgeFade = false;
             if (gameFiles.WoWVersion == GameFilesVersion.Wrath_3_3_5a)
             {
                 var shaderId = ResolveShaderID1(batch.shaderId, m2, in batch, (m2.global_flags & M2Flags.FLAG_USE_TEXTURE_COMBINER_COMBOS) != 0, (int)materialDef.blending_mode);
                 var shaders = ConvertShaderIDs(m2, in batch, shaderId);
                 data.pixel_shader = (int)shaders.Item2;
+                data.uvSources = GetTexCoordSources(shaders.Item1);
             }
             else
             {
                 data.pixel_shader = (int)GetNewPixelShaderID((short)batch.shaderId, batch.textureCount);
+                var vertexShader = GetNewVertexShaderID((short)batch.shaderId, batch.textureCount);
+                data.uvSources = GetTexCoordSources(vertexShader);
+                edgeFade = vertexShader is ModelVertexShader.Diffuse_EdgeFade_T1 or ModelVertexShader.Diffuse_EdgeFade_T1_T2 or ModelVertexShader.Diffuse_EdgeFade_Env;
             }
             //Console.WriteLine(path + " INDEX: " + j + " Pixel shader: " + M2GetPixelShaderID(batch.textureCount, batch.shader_id) + " tex count: " + batch.textureCount + " shader id: " + batch.shader_id + " blend: " + materialDef.blending_mode + " priority " + batch.priorityPlane + " start ");
 
@@ -1239,7 +908,25 @@ namespace WDE.MapRenderer.Managers
 
             //material.DepthTesting = materialDef.flags.HasFlagFast(M2MaterialFlags.DepthTest); // produces wrong results :thonk:
 
-            data.unlit = materialDef.flags.HasFlagFast(M2MaterialFlags.Unlit) ? 1 : 0;
+            // surfaces which multiply what is behind them are never lit
+            data.unlit = materialDef.flags.HasFlagFast(M2MaterialFlags.Unlit) ||
+                         materialDef.blending_mode is M2Blend.M2BlendMod or M2Blend.M2BlendMod2X ? 1 : 0;
+            var fogMode = materialDef.flags.HasFlagFast(M2MaterialFlags.Unfogged)
+                ? M2FogMode.None
+                : materialDef.blending_mode switch
+                {
+                    M2Blend.M2BlendNoAlphaAdd or M2Blend.M2BlendAdd => M2FogMode.Black,
+                    M2Blend.M2BlendMod => M2FogMode.White,
+                    M2Blend.M2BlendMod2X => M2FogMode.Gray,
+                    M2Blend.M2BlendBlendAdd => M2FogMode.Premultiplied,
+                    _ => M2FogMode.SceneColor
+                };
+            var materialFlags = materialDef.blending_mode is M2Blend.M2BlendOpaque or M2Blend.M2BlendAlphaKey
+                ? MdxMaterialFlags.Solid
+                : materialDef.blending_mode == M2Blend.M2BlendBlendAdd ? MdxMaterialFlags.Premultiplied : MdxMaterialFlags.None;
+            if (edgeFade)
+                materialFlags |= MdxMaterialFlags.EdgeFade;
+            data.flags = (int)materialFlags | (int)fogMode << 8;
             material.SetMaterialData(ref data);
             return material;
         }
@@ -1369,31 +1056,19 @@ namespace WDE.MapRenderer.Managers
                 
                 j++;
 
-                ITexture? th = null;
-                ITexture? th2 = null;
-                ITexture? th3 = null;
-                for (int i = 0; i < (batch.textureCount >= 5 ? 1 : batch.textureCount); ++i)
+                var textures = new ITexture?[MaxBatchTextures];
+                for (int i = 0; i < (batch.textureCount > MaxBatchTextures ? 1 : batch.textureCount); ++i)
                 {
                     if (batch.textureLookupId + i >= m2.texture_lookup_table.Length)
                     {
-                        if (th2 != null)
-                            th3 = textureManager.EmptyTexture;
-                        else if (th != null)
-                            th2 = textureManager.EmptyTexture;
-                        else
-                            th = textureManager.EmptyTexture;
+                        textures[i] = textureManager.EmptyTexture;
                         Console.WriteLine("File " + model + " batch " + j + " tex " + i + " out of range");
                         continue;
                     }
                     var texId = m2.texture_lookup_table[batch.textureLookupId + i];
                     if (texId == -1)
                     {
-                        if (th2 != null)
-                            th3 = textureManager.EmptyTexture;
-                        else if (th != null)
-                            th2 = textureManager.EmptyTexture;
-                        else
-                            th = textureManager.EmptyTexture;
+                        textures[i] = textureManager.EmptyTexture;
                     }
                     else
                     {
@@ -1409,26 +1084,13 @@ namespace WDE.MapRenderer.Managers
                         }
 
                         var resTex = await textureManager.GetTexture(texFile);
-                        if (th2 != null)
-                            th3 = resTex;
-                        else if (th != null)
-                            th2 = resTex;
-                        else
-                            th = resTex;
+                        textures[i] = resTex;
                     }
                 }
 
-                var batchData = new MdxBatchData()
-                {
-                    activeByDefault = true,
-                    colorIndex = batch.colorIndex,
-                    geoset = -1,
-                    textureTransformIndex = batch.textureUVAnimationLookupId == -1 || batch.textureUVAnimationLookupId >= m2.texture_transforms_lookup_table.Length ? -1 : m2.texture_transforms_lookup_table[batch.textureUVAnimationLookupId],
-                    textureTransformIndex2 = batch.textureUVAnimationLookupId == -1 || batch.textureUVAnimationLookupId >= m2.texture_transforms_lookup_table.Length ? -1 : m2.texture_transforms_lookup_table[batch.textureUVAnimationLookupId],
-                    model = m2
-                };
+                var batchData = CreateBatchData(m2, in batch, -1, true);
 
-                materials[j - 1] = (CreateMaterial(m2, in batch, th, th2, th3), batch.skinSectionIndex, batchData);
+                materials[j - 1] = (CreateMaterial(m2, in batch, textures), batch.skinSectionIndex, batchData);
             }
             
             if (j == 0)
@@ -1578,55 +1240,30 @@ namespace WDE.MapRenderer.Managers
                 
                 j++;
                 
-                ITexture? th = null;
-                ITexture? th2 = null;
-                ITexture? th3 = null;
-                for (int i = 0; i < (batch.textureCount >= 5 ? 1 : batch.textureCount); ++i)
+                var textures = new ITexture?[MaxBatchTextures];
+                for (int i = 0; i < (batch.textureCount > MaxBatchTextures ? 1 : batch.textureCount); ++i)
                 {
                     if (batch.textureLookupId + i >= m2.texture_lookup_table.Length)
                     {
-                        if (th2 != null)
-                            th3 = textureManager.EmptyTexture;
-                        else if (th != null)
-                            th2 = textureManager.EmptyTexture;
-                        else
-                            th = textureManager.EmptyTexture;
+                        textures[i] = textureManager.EmptyTexture;
                         Console.WriteLine("File " + gameObjectDisplayId + " batch " + j + " tex " + i + " out of range");
                         continue;
                     }
                     var texId = m2.texture_lookup_table[batch.textureLookupId + i];
                     if (texId == -1)
                     {
-                        if (th2 != null)
-                            th3 = textureManager.EmptyTexture;
-                        else if (th != null)
-                            th2 = textureManager.EmptyTexture;
-                        else
-                            th = textureManager.EmptyTexture;
+                        textures[i] = textureManager.EmptyTexture;
                     }
                     else
                     {
                         var texFile = m2.textures[texId].filename.AsString();
                         var resTex = await textureManager.GetTexture(texFile);
-                        if (th2 != null)
-                            th3 = resTex;
-                        else if (th != null)
-                            th2 = resTex;
-                        else
-                            th = resTex;
+                        textures[i] = resTex;
                     }
                 }
 
-                var batchData = new MdxBatchData()
-                {
-                    activeByDefault = true,
-                    colorIndex = batch.colorIndex,
-                    geoset = -1,
-                    textureTransformIndex = batch.textureUVAnimationLookupId == -1 || batch.textureUVAnimationLookupId >= m2.texture_transforms_lookup_table.Length ? -1 : m2.texture_transforms_lookup_table[batch.textureUVAnimationLookupId],
-                    textureTransformIndex2 = batch.textureUVAnimationLookupId == -1 || batch.textureUVAnimationLookupId >= m2.texture_transforms_lookup_table.Length ? -1 : m2.texture_transforms_lookup_table[batch.textureUVAnimationLookupId],
-                    model = m2
-                };
-                materials[j - 1] = (CreateMaterial(m2, in batch, th, th2, th3), batch.skinSectionIndex, batchData);
+                var batchData = CreateBatchData(m2, in batch, -1, true);
+                materials[j - 1] = (CreateMaterial(m2, in batch, textures), batch.skinSectionIndex, batchData);
             }
 
             if (j == 0)
@@ -1715,55 +1352,30 @@ namespace WDE.MapRenderer.Managers
 
                 j++;
 
-                ITexture? th = null;
-                ITexture? th2 = null;
-                ITexture? th3 = null;
-                for (int i = 0; i < (batch.textureCount >= 5 ? 1 : batch.textureCount); ++i)
+                var textures = new ITexture?[MaxBatchTextures];
+                for (int i = 0; i < (batch.textureCount > MaxBatchTextures ? 1 : batch.textureCount); ++i)
                 {
                     if (batch.textureLookupId + i >= m2.texture_lookup_table.Length)
                     {
-                        if (th2 != null)
-                            th3 = textureManager.EmptyTexture;
-                        else if (th != null)
-                            th2 = textureManager.EmptyTexture;
-                        else
-                            th = textureManager.EmptyTexture;
+                        textures[i] = textureManager.EmptyTexture;
                         Console.WriteLine("File " + path + " batch " + j + " tex " + i + " out of range");
                         continue;
                     }
                     var texId = m2.texture_lookup_table[batch.textureLookupId + i];
                     if (texId == -1)
                     {
-                        if (th2 != null)
-                            th3 = textureManager.EmptyTexture;
-                        else if (th != null)
-                            th2 = textureManager.EmptyTexture;
-                        else
-                            th = textureManager.EmptyTexture;
+                        textures[i] = textureManager.EmptyTexture;
                     }
                     else
                     {
                         var texFile = m2.textures[texId].filename.AsString();
                         var resTex = await textureManager.GetTexture(texFile);
-                        if (th2 != null)
-                            th3 = resTex;
-                        else if (th != null)
-                            th2 = resTex;
-                        else
-                            th = resTex;
+                        textures[i] = resTex;
                     }
                 }
 
-                var batchData = new MdxBatchData()
-                {
-                    activeByDefault = true,
-                    colorIndex = batch.colorIndex,
-                    geoset = -1,
-                    textureTransformIndex = batch.textureUVAnimationLookupId == -1 || batch.textureUVAnimationLookupId >= m2.texture_transforms_lookup_table.Length ? -1 : m2.texture_transforms_lookup_table[batch.textureUVAnimationLookupId],
-                    textureTransformIndex2 = batch.textureUVAnimationLookupId == -1 || batch.textureUVAnimationLookupId >= m2.texture_transforms_lookup_table.Length ? -1 : m2.texture_transforms_lookup_table[batch.textureUVAnimationLookupId],
-                    model = m2
-                };
-                materials[j - 1] = (CreateMaterial(m2, in batch, th, th2, th3), batch.skinSectionIndex, batchData);
+                var batchData = CreateBatchData(m2, in batch, -1, true);
+                materials[j - 1] = (CreateMaterial(m2, in batch, textures), batch.skinSectionIndex, batchData);
             }
             
             if (j == 0)
@@ -1996,6 +1608,7 @@ namespace WDE.MapRenderer.Managers
             await engine.EnterThreadPool;
 
             skin = new M2Skin(new MemoryBinaryReader(skinFile));
+            m2.BuildColorSlots(in skin);
             skinFile.Dispose();
 
             await engine.EnterGameLoop;
@@ -2041,15 +1654,7 @@ namespace WDE.MapRenderer.Managers
                 bool envMapped = textureUnitValue == -1;
                 bool isTransparent = blendingMode != 0;
 
-                if (isTransparent)
-                {
-                    shaderID = 0x01;
-
-                    if (envMapped)
-                        shaderID |= 0x08;
-
-                    shaderID *= 0x10;
-                }
+                shaderID = (ushort)((isTransparent ? 0x10 : 0) | (envMapped ? 0x80 : 0));
 
                 if (textureUnitValue == 1)
                 {
@@ -2058,10 +1663,12 @@ namespace WDE.MapRenderer.Managers
             }
             else
             {
+                // the batch says where its combiners start, they make up the real id
+                shaderID = 0;
                 // Name is guessed based on usage below
                 Span<int> blendOverrideModifier = stackalloc int[2];
 
-                for (int i = 0; i < textureUnit.textureCount; i++)
+                for (int i = 0; i < Math.Min((int)textureUnit.textureCount, 2); i++)
                 {
                     int blendOverride = m2.textureCombinerCombos!.Value[i + shaderId];
 
@@ -2204,6 +1811,49 @@ namespace WDE.MapRenderer.Managers
 		    return result;
         }
         
+        private static ModelVertexShader GetNewVertexShaderID(short shaderId, ushort textureCount)
+        {
+            if (shaderId < 0)
+            {
+                int entry = shaderId & 0x7FFF;
+                return entry < M2ShaderTable.Length ? M2ShaderTable[entry].Item2 : ModelVertexShader.Diffuse_T1;
+            }
+
+            bool environment1 = (shaderId & 0x80) != 0;
+            bool environment2 = (shaderId & 0x8) != 0;
+            bool secondCoordinates = (shaderId & 0x4000) != 0;
+            if (textureCount == 1)
+                return environment1 ? ModelVertexShader.Diffuse_Env :
+                    secondCoordinates ? ModelVertexShader.Diffuse_T2 : ModelVertexShader.Diffuse_T1;
+            if (environment1)
+                return environment2 ? ModelVertexShader.Diffuse_Env_Env : ModelVertexShader.Diffuse_Env_T1;
+            return environment2 ? ModelVertexShader.Diffuse_T1_Env :
+                secondCoordinates ? ModelVertexShader.Diffuse_T1_T2 : ModelVertexShader.Diffuse_T1_T1;
+        }
+
+        private static int GetTexCoordSources(ModelVertexShader shader)
+        {
+            const M2TexCoordSource uv1 = M2TexCoordSource.Uv1, uv2 = M2TexCoordSource.Uv2,
+                environment = M2TexCoordSource.Environment, first = M2TexCoordSource.First;
+            var (source1, source2, source3) = shader switch
+            {
+                ModelVertexShader.Diffuse_Env or ModelVertexShader.Diffuse_EdgeFade_Env => (environment, uv1, uv1),
+                ModelVertexShader.Diffuse_T1_T2 or ModelVertexShader.Diffuse_EdgeFade_T1_T2 or
+                    ModelVertexShader.BW_Diffuse_T1_T2 or ModelVertexShader.Color_T1_T2_T3 or
+                    ModelVertexShader.Diffuse_T1_T2_T3 => (uv1, uv2, uv2),
+                ModelVertexShader.Diffuse_T1_T2_T1 => (uv1, uv2, first),
+                ModelVertexShader.Diffuse_T1_Env => (uv1, environment, first),
+                ModelVertexShader.Diffuse_T1_Env_T1 => (uv1, environment, first),
+                ModelVertexShader.Diffuse_T1_Env_T2 => (uv1, environment, uv2),
+                ModelVertexShader.Diffuse_Env_T1 => (environment, uv1, uv1),
+                ModelVertexShader.Diffuse_Env_Env => (environment, environment, environment),
+                ModelVertexShader.Diffuse_Env_T2_Wrath => (environment, uv2, uv2),
+                ModelVertexShader.Diffuse_T2 or ModelVertexShader.Diffuse_T2_Wrath => (uv2, uv2, uv2),
+                _ => (uv1, uv1, first)
+            };
+            return (int)source1 | (int)source2 << 2 | (int)source3 << 4;
+        }
+
         (ModelVertexShader, ModelPixelShader) ConvertShaderIDs(M2 m2, in M2Batch batch, ushort batchShaderId)
         {
             // If the shaderId is 0x8000 we don't need to map anything
@@ -2253,17 +1903,17 @@ namespace WDE.MapRenderer.Managers
                 {
                     // Resolve Vertex Shader Id
                     {
-                        if (t1PixelMode != 0)
+                        if (t1EnvMapped)
                         {
                             vs = ModelVertexShader.Diffuse_Env;
                         }
-                        else if (textureUnitValue == 0)
+                        else if (textureUnitValue == 1)
                         {
-                            vs = ModelVertexShader.Diffuse_T1;
+                            vs = ModelVertexShader.Diffuse_T2_Wrath;
                         }
                         else
                         {
-                            vs = ModelVertexShader.Diffuse_T2_Wrath;
+                            vs = ModelVertexShader.Diffuse_T1;
                         }
                     }
 
@@ -2342,7 +1992,7 @@ namespace WDE.MapRenderer.Managers
                             }
                             else if (t2PixelMode == 4)
                             {
-                                ps = ModelPixelShader.Wrath_Mod2x;
+                                ps = ModelPixelShader.Wrath_Opaque_Mod2x;
                             }
                             else if (t2PixelMode == 6)
                             {

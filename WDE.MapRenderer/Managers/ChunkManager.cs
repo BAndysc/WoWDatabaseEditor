@@ -1125,7 +1125,7 @@ namespace WDE.MapRenderer.Managers
                             ColorBase = animColorBase,
                             TexTransformBase = animTexBase,
                             _boneCache = AnimationSystem.IdentityMatrix(m.model.bones.Length).ToArray(),
-                            _colorCache = AnimationSystem.IdentityColors(m.model.colors.Length).ToArray(),
+                            _colorCache = AnimationSystem.IdentityColors(m.model).ToArray(),
                             _texTransformCache = AnimationSystem.IdentityMatrix(m.model.texture_transforms.Length + 1).ToArray(),
                         });
                     }

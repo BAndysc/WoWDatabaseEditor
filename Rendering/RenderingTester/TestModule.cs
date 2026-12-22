@@ -365,7 +365,7 @@ public class TestModule : IGameModule
                         ColorBase = wfColorBase,
                         TexTransformBase = wfTexBase,
                         _boneCache = AnimationSystem.IdentityMatrix(m.model.bones.Length).ToArray(),
-                        _colorCache = AnimationSystem.IdentityColors(m.model.colors.Length).ToArray(),
+                        _colorCache = AnimationSystem.IdentityColors(m.model).ToArray(),
                         _texTransformCache = AnimationSystem.IdentityMatrix(m.model.texture_transforms.Length + 1).ToArray(),
                     });
                 }

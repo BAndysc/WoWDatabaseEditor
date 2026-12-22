@@ -653,7 +653,7 @@ public class M2Inspector : IInspectorDrawer<M2>
         ImGui.TableSetColumnIndex(1); ImGui.TextUnformatted($"{seq.replay.minimum} - {seq.replay.maximum}");
         ImGui.TableNextRow();
         ImGui.TableSetColumnIndex(0); ImGui.TextUnformatted("blendTime"u8);
-        ImGui.TableSetColumnIndex(1); ImGui.TextUnformatted(seq.blendTime.ToString());
+        ImGui.TableSetColumnIndex(1); ImGui.TextUnformatted(seq.BlendTime.ToString());
         ImGui.TableNextRow();
         ImGui.TableSetColumnIndex(0); ImGui.TextUnformatted("bounds.extent.min"u8);
         ImGui.TableSetColumnIndex(1); ImGui.TextUnformatted(seq.bounds.extent.min.ToString());

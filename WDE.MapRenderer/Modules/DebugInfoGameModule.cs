@@ -16,14 +16,17 @@ public class DebugInfoGameModule : IGameModule
     private readonly IStatsManager statsManager;
     private readonly IInputManager inputManager;
     private readonly Engine engine;
+    private readonly Managers.Effects.M2EffectsManager effects;
     public object? ViewModel => null;
 
     public DebugInfoGameModule(IUIManager uiManager,
         CoroutineManager coroutineManager,
         IStatsManager statsManager,
         IInputManager inputManager,
-        Engine engine)
+        Engine engine,
+        Managers.Effects.M2EffectsManager effects)
     {
+        this.effects = effects;
         this.uiManager = uiManager;
         this.coroutineManager = coroutineManager;
         this.statsManager = statsManager;
@@ -126,6 +129,7 @@ public class DebugInfoGameModule : IGameModule
             ImGui.Text($"Batches saved by instancing: " + stats.InstancedDrawSaved);
             ImGui.Text($"Tris: " + stats.TrianglesDrawn);
             ImGui.Text($"Set1 cache hits/misses: {stats.Set1CacheHits}/{stats.Set1CacheMisses}");
+            ImGui.Text($"Effects: {effects.InstanceCount} models, {effects.LastQuadCount} quads");
             ImGui.Text($"Texture size (MB): {statsManager.TextureBytes / 1024 / 1024:0.00}");
             ImGui.Text($"Entities (MB): {statsManager.EntitiesUnmanagedBytes / 1024 / 1024:0.00}");
             ImGui.Text($"Buffers (MB): {statsManager.BufferBytes / 1024 / 1024:0.00}");

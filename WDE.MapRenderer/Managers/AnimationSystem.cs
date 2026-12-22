@@ -25,53 +25,91 @@ public partial class AnimationSystem
     private readonly EmoteStore emoteStore;
     private readonly AnimationDataStore animationDataStore;
 
+    /// <summary>What a color slot of a model takes in the color buffer: the tint and the weights of the textures</summary>
+    public const int VectorsPerColorSlot = 2;
+
     // identity prefix sizes in the global buffers (static entities use offset 0)
     internal static readonly int IdentityBoneCount = MAX_BONES;
-    private const int IdentityColorCount = 256;
+    private const int IdentityColorCount = 2048;
     private const int IdentityTexTransformCount = 256;
 
-    // monotonically growing offsets into the global buffers (never reclaimed on entity destruction)
+    // end of the used part of the global buffers; ranges given back are reused by models of the same size
     private int _nextBoneOffset = IdentityBoneCount;
     private int _nextColorOffset = IdentityColorCount;
     private int _nextTexTransformOffset = IdentityTexTransformCount;
+
+    private readonly object _slotsLock = new();
+    private readonly Dictionary<int, Stack<int>> _freeBones = new();
+    private readonly Dictionary<int, Stack<int>> _freeColors = new();
+    private readonly Dictionary<int, Stack<int>> _freeTexTransforms = new();
 
     private readonly IGlobalBuffer<Matrix> _globalBoneBuffer;
     private readonly IGlobalBuffer<Vector4> _globalColorBuffer;
     private readonly IGlobalBuffer<Matrix> _globalTexTransformBuffer;
 
     private static Matrix[] staticIdentityBones = new Matrix[MAX_BONES];
-    private static Vector4[] staticIdentityColors = new Vector4[MAX_BONES];
+    private static Vector4[] staticIdentityColors = new Vector4[IdentityColorCount];
     static AnimationSystem()
     {
         for (int i = 0; i < MAX_BONES; ++i)
         {
             staticIdentityBones[i] = Matrix.Identity;
-            staticIdentityColors[i] = Vector4.One;
         }
+        Array.Fill(staticIdentityColors, Vector4.One);
     }
 
-    public static Memory<Vector4> IdentityColors(int count) => staticIdentityColors.AsMemory(0, count);
+    private static int GetColorCount(M2 model) => model.ColorSlotCount * VectorsPerColorSlot;
+
+    public static Memory<Vector4> IdentityColors(M2 model) => staticIdentityColors.AsMemory(0, GetColorCount(model));
 
     public static Memory<Matrix> IdentityMatrix(int count) => staticIdentityBones.AsMemory(0, count);
 
     /// <summary>
     /// Allocates a contiguous range in each global buffer for one M2 entity.
-    /// Thread-safe; call at entity creation time. Slots are never reclaimed.
+    /// Thread-safe; call at entity creation time, give it back with <see cref="FreeAnimationSlots"/>.
     /// Static entities (no call here) use BoneBase=0 (identity prefix).
     /// </summary>
     public (int boneBase, int colorBase, int texBase) AllocateAnimationSlots(M2 model)
     {
-        int boneCount = model.bones.Length;
-        int boneBase = boneCount == 0 ? 0 : Interlocked.Add(ref _nextBoneOffset, boneCount) - boneCount;
+        lock (_slotsLock)
+        {
+            // always 1 extra identity slot at the end of the tex-transform range
+            return (Take(_freeBones, model.bones.Length, ref _nextBoneOffset),
+                Take(_freeColors, GetColorCount(model), ref _nextColorOffset),
+                Take(_freeTexTransforms, model.texture_transforms.Length + 1, ref _nextTexTransformOffset));
+        }
 
-        int colorCount = model.colors.Length;
-        int colorBase = colorCount == 0 ? 0 : Interlocked.Add(ref _nextColorOffset, colorCount) - colorCount;
+        static int Take(Dictionary<int, Stack<int>> free, int count, ref int next)
+        {
+            if (count == 0)
+                return 0;
+            if (free.TryGetValue(count, out var ranges) && ranges.TryPop(out var range))
+                return range;
+            next += count;
+            return next - count;
+        }
+    }
 
-        // always 1 extra identity slot at the end of the tex-transform range
-        int texCount = model.texture_transforms.Length + 1;
-        int texBase = Interlocked.Add(ref _nextTexTransformOffset, texCount) - texCount;
+    /// <summary>Gives the ranges of a destroyed entity back. Frames in flight have their own copy of the buffers.</summary>
+    public void FreeAnimationSlots(M2AnimationComponentData animation)
+    {
+        lock (_slotsLock)
+        {
+            if (animation.BoneBase >= IdentityBoneCount)
+                Return(_freeBones, animation.Model.bones.Length, animation.BoneBase);
+            if (animation.ColorBase >= IdentityColorCount)
+                Return(_freeColors, GetColorCount(animation.Model), animation.ColorBase);
+            if (animation.TexTransformBase >= IdentityTexTransformCount)
+                Return(_freeTexTransforms, animation.Model.texture_transforms.Length + 1, animation.TexTransformBase);
+        }
+        animation.BoneBase = animation.ColorBase = animation.TexTransformBase = 0;
 
-        return (boneBase, colorBase, texBase);
+        static void Return(Dictionary<int, Stack<int>> free, int count, int range)
+        {
+            if (!free.TryGetValue(count, out var ranges))
+                free[count] = ranges = new Stack<int>();
+            ranges.Push(range);
+        }
     }
 
     public AnimationSystem(Archetypes archetypes,
@@ -96,8 +134,10 @@ public partial class AnimationSystem
 
     public static T Get<T>(int IDX, ref readonly M2Track<T> track, T @default, float t, Func<T, T, float, T> lerp)
     {
-        if (track.Length <= IDX)
+        if (track.Length == 0)
             return @default;
+        if (track.Length <= IDX)
+            IDX = 0;
         ref readonly var values = ref track.Values(IDX);
         if (values.Length == 0)
             return @default;
@@ -127,7 +167,7 @@ public partial class AnimationSystem
         if (track.Length <= IDX)
             IDX = 0;
         ref readonly var values = ref track.Values(IDX);
-        if (values.Length == 0)
+        if (values.Length == 0 || !values.IsLoaded)
             return def;
         if (values.Length == 1)
             return values[0];
@@ -184,12 +224,12 @@ public partial class AnimationSystem
         return st > array.Length - 1 ? array.Length - 1 : st; // or return end + 1
     }
 
-    private static Quaternion GetFirstOrDefaultQuaternion(int IDX, MutableM2Track<M2CompQuat> track, Quaternion def, float t)
+    internal static Quaternion GetFirstOrDefaultQuaternion(int IDX, MutableM2Track<M2CompQuat> track, Quaternion def, float t)
     {
         if (track.Length <= IDX)
             return def;
         ref readonly var values = ref track.Values(IDX);
-        if (values.Length == 0)
+        if (values.Length == 0 || !values.IsLoaded)
             return def;
         if (values.Length == 1)
             return values[0].Value;
@@ -210,256 +250,225 @@ public partial class AnimationSystem
         return Quaternion.Slerp(prev.Value, nextValue.Value, pct);
     }
 
-    private static Matrix GetBoneMatrixWithoutParent(M2 m2, int boneIndex, float t, int IDX, ref readonly LocalToWorld objectMatrix, ref readonly Matrix cameraViewMatrix)
+    private static bool AnimationTickTime(float delta, M2AnimationComponentData animation)
     {
-        Matrix boneMatrix;
-        ref readonly var boneData = ref m2.bones[boneIndex];
-
-        if ((boneData.flags & M2CompBoneFlag.transformed) != 0)// || true)
-        {
-            var position = GetFirstOrDefault(IDX, boneData.translation, Vector3.Zero, t, Vector3.Lerp);
-            var scaling = GetFirstOrDefault(IDX, boneData.scale, Vector3.One, t, Vector3.Lerp);
-            var rotation = GetFirstOrDefaultQuaternion(IDX, boneData.rotation, Quaternion.Identity, t);
-            boneMatrix = Matrix.CreateFromQuaternion(rotation);
-            if (scaling.X != 1 || scaling.Y != 1 || scaling.Z != 1)
-                boneMatrix *= Matrix.CreateScale(scaling);
-            if (position.X != 0 || position.Y != 0 || position.Z != 0)
-                boneMatrix *= Matrix.CreateTranslation(position);
-        }
-        else
-        {
-            boneMatrix = Matrix.Identity;
-        }
-        if ((boneData.flags & M2CompBoneFlag.spherical_billboard) != 0)
-        {
-            Matrix4x4.Invert(cameraViewMatrix, out var cam);
-            var cameraUp = Vector3.TransformNormal(new Vector3(-1, 0, 0), cam);
-            var cameraForward = Vector3.TransformNormal(new Vector3(0, 0, -1), cam);
-
-            boneMatrix = Matrix.CreateBillboard(objectMatrix.Position, cam.Translation, cameraUp, cameraForward);
-            // Extract the camera's orientation
-            //Vector3 forward = new Vector3(cam.M11, cam.M12, cam.M13);               // X
-            //Vector3 right   = -new Vector3(cam.M21, cam.M22, cam.M23);              // -Y
-            //Vector3 up      = new Vector3(cam.M31, cam.M32, cam.M33);               // Z
-
-// Optionally: Flip forward if needed (depends on winding order)
-// camForward = -camForward;
-
-// Build rotation matrix (camera-facing)
-            // boneMatrix = new Matrix4x4(
-            //     forward.X, right.X, up.X, 0,
-            //     forward.Y, right.Y, up.Y, 0,
-            //     forward.Z, right.Z, up.Z, 0,
-            //     0,         0,       0,    1
-            // );
-        }
-        else if ((boneData.flags & M2CompBoneFlag.cylindrical_billboard_lock_x) != 0)
-        {
-            // Lock X-axis, billboard around X (face camera in YZ plane)
-            var cameraForward = new Vector3(cameraViewMatrix.M13, cameraViewMatrix.M23, cameraViewMatrix.M33);
-            var projectedForward = new Vector3(0, cameraForward.Y, cameraForward.Z);
-            if (projectedForward.LengthSquared() > 0.001f)
-            {
-                projectedForward = Vector3.Normalize(projectedForward);
-                var angle = MathF.Atan2(projectedForward.Z, projectedForward.Y);
-                boneMatrix *= Matrix.CreateRotationX(angle);
-            }
-        }
-        else if ((boneData.flags & M2CompBoneFlag.cylindrical_billboard_lock_y) != 0)
-        {
-            // Lock Y-axis, billboard around Y (face camera in XZ plane)
-            var cameraForward = new Vector3(cameraViewMatrix.M13, cameraViewMatrix.M23, cameraViewMatrix.M33);
-            var projectedForward = new Vector3(cameraForward.X, 0, cameraForward.Z);
-            if (projectedForward.LengthSquared() > 0.001f)
-            {
-                projectedForward = Vector3.Normalize(projectedForward);
-                var angle = MathF.Atan2(-projectedForward.X, -projectedForward.Z);
-                boneMatrix *= Matrix.CreateRotationY(angle);
-            }
-        }
-        else if ((boneData.flags & M2CompBoneFlag.cylindrical_billboard_lock_z) != 0)
-        {
-            // Lock Z-axis, billboard around Z (face camera in XY plane)
-            var cameraForward = new Vector3(cameraViewMatrix.M13, cameraViewMatrix.M23, cameraViewMatrix.M33);
-            var projectedForward = new Vector3(cameraForward.X, cameraForward.Y, 0);
-            if (projectedForward.LengthSquared() > 0.001f)
-            {
-                projectedForward = Vector3.Normalize(projectedForward);
-                var angle = MathF.Atan2(projectedForward.Y, projectedForward.X);
-                boneMatrix *= Matrix.CreateRotationZ(angle);
-            }
-        }
-
-        if (boneData.pivot.X != 0 || boneData.pivot.Y != 0 || boneData.pivot.Z != 0)
-        {
-            var mPivot = Matrix.CreateTranslation(boneData.pivot);
-            var mInvPivot = Matrix.CreateTranslation(-boneData.pivot);
-            boneMatrix = mInvPivot * boneMatrix * mPivot;
-        }
-
-        return boneMatrix;
-    }
-    
-    private static Matrix GetBoneMatrix(M2 m2, Matrix[] calculatedBones, int boneIndex, float t, int IDX, ref readonly LocalToWorld objectMatrix, ref readonly Matrix cameraViewMatrix)
-    {
-        Matrix boneMatrix = GetBoneMatrixWithoutParent(m2, boneIndex, t, IDX, in objectMatrix, in cameraViewMatrix);
-        ref readonly var boneData = ref m2.bones[boneIndex];
-        
-        if (boneData.parent_bone >= 0)
-        {
-            if (boneData.parent_bone > boneIndex)
-            {
-                Console.WriteLine("boneData.parent_bone > boneIndex");
-                calculatedBones[boneData.parent_bone] = GetBoneMatrix(m2, calculatedBones, boneData.parent_bone, t, IDX, in objectMatrix, in cameraViewMatrix);
-            }
-
-            if ((boneData.flags & M2CompBoneFlag.ignoreParentTransformMask) == 0)
-            {
-                boneMatrix *= calculatedBones[boneData.parent_bone];
-            }
-            else
-            {
-                var parent = calculatedBones[boneData.parent_bone];
-                var translation = parent.Translation;
-                var rotation = parent.Rotation();
-                var scale = parent.ScaleVector();
-                parent = Utilities.TRS(
-                    boneData.flags.HasFlagFast(M2CompBoneFlag.ignoreParentTranslate) ? default : translation,
-                    boneData.flags.HasFlagFast(M2CompBoneFlag.ignoreParentRotation) ? default : rotation,
-                    boneData.flags.HasFlagFast(M2CompBoneFlag.ignoreParentScale) ? Vector3.One : scale);
-                boneMatrix *= parent;
-            }
-        }
-
-        return boneMatrix;
-    }
-    
-    // slower, but not additional array required
-    private static Matrix GetBoneMatrixRecursive(M2 m2, int boneIndex, float t, int IDX, ref readonly LocalToWorld objectMatrix, ref readonly Matrix cameraViewMatrix)
-    {
-        Matrix boneMatrix = GetBoneMatrixWithoutParent(m2, boneIndex, t, IDX, in objectMatrix, in cameraViewMatrix);
-        ref readonly var boneData = ref m2.bones[boneIndex];
-
-        if (boneData.parent_bone >= 0)
-        {
-            if ((boneData.flags & M2CompBoneFlag.ignoreParentTransformMask) == 0)
-            {
-                boneMatrix *= GetBoneMatrixRecursive(m2, boneData.parent_bone, t, IDX, in objectMatrix, in cameraViewMatrix);
-            }
-            else
-            {
-                var parent = GetBoneMatrixRecursive(m2, boneData.parent_bone, t, IDX, in objectMatrix, in cameraViewMatrix);
-                var translation = parent.Translation;
-                var rotation = parent.Rotation();
-                var scale = parent.ScaleVector();
-                parent = Utilities.TRS(
-                    boneData.flags.HasFlagFast(M2CompBoneFlag.ignoreParentTranslate) ? default : translation,
-                    boneData.flags.HasFlagFast(M2CompBoneFlag.ignoreParentRotation) ? default : rotation,
-                    boneData.flags.HasFlagFast(M2CompBoneFlag.ignoreParentScale) ? Vector3.One : scale);
-                boneMatrix *= parent;
-            }
-        }
-
-        return boneMatrix;
-    }
-    
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static bool AnimationTickTime(float delta, M2AnimationComponentData animationData)
-    {
-        if (animationData._currentAnimation == -1 || animationData._length == 0)
+        animation._globalTime += delta * MathF.Abs(animation.SpeedModifier);
+        if (animation._globalTime > 1e9f)
+            animation._globalTime = 0;
+        if (animation._currentAnimation == -1)
             return false;
 
-        if ((animationData.Flags & AnimationDataFlags.FallbackPlayBackwards) != 0)
-            animationData._time -= delta * animationData.SpeedModifier;
-        else
-            animationData._time += delta * animationData.SpeedModifier;
+        if (animation.Progress is { } progress)
+        {
+            animation._time = progress * animation._length;
+            return true;
+        }
 
-        if (animationData.SetNewOneShotAnimation != 0 && animationData._time < 0 ||
-            animationData._time > animationData._length)
+        var step = delta * animation.SpeedModifier;
+        animation._bodyFade.Tick(MathF.Abs(step));
+        animation._upperFade.Tick(MathF.Abs(step));
+
+        bool oneShot = animation.SetNewOneShotAnimation > 0;
+        bool oneShotOnUpperBody = oneShot && animation._currentUpper == animation.SetNewOneShotAnimation;
+        if (animation._upperIndex >= 0)
         {
-            // rethink
-            animationData.SetNewOneShotAnimation = 0;
+            animation._upperTime += step;
+            if (animation._upperTime > animation._upperLength || animation._upperTime < 0)
+            {
+                if (oneShotOnUpperBody)
+                {
+                    animation.SetNewOneShotAnimation = 0;
+                    animation._upperTime = Math.Clamp(animation._upperTime, 0, animation._upperLength);
+                }
+                else
+                    animation._upperTime = Wrap(animation._upperTime, animation._upperLength);
+            }
         }
-        if ((animationData.Flags & AnimationDataFlags.FallbackHoldsLastFrame) != 0)
+
+        if (animation._length == 0)
         {
-            if (animationData._time > animationData._length)
-                animationData._time = animationData._length;
-            else if (animationData._time < 0)
-                animationData._time = 0;
+            animation._time = 0;
+            // nothing to wait for
+            if (oneShot && !oneShotOnUpperBody)
+                animation.SetNewOneShotAnimation = 0;
+            return true;
         }
+
+        bool bodyOneShot = oneShot && animation._currentAnimation == animation.SetNewOneShotAnimation;
+        var flags = bodyOneShot ? animation.OneShotFlags : animation.Flags;
+        if ((flags & AnimationDataFlags.FallbackPlayBackwards) != 0)
+            step = -step;
+        animation._time += step;
+        if (animation._time >= 0 && animation._time <= animation._length)
+            return true;
+
+        if (bodyOneShot)
+        {
+            // stays on its last frame, which the next animation takes over from
+            animation.SetNewOneShotAnimation = 0;
+            animation._time = Math.Clamp(animation._time, 0, animation._length);
+        }
+        else if ((flags & AnimationDataFlags.FallbackHoldsLastFrame) != 0)
+            animation._time = Math.Clamp(animation._time, 0, animation._length);
         else
         {
-            while (animationData._time > animationData._length)
-                animationData._time -= animationData._length;
-            if (animationData._time < 0)
-                animationData._time = animationData._length;
+            animation._time = Wrap(animation._time, animation._length);
+            PlayNextVariation(animation);
         }
 
         return true;
     }
 
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static bool UpdateAnimationData(M2AnimationComponentData animationData)
+    private static float Wrap(float time, float length)
     {
-        int? switchAnimation = null;
-        if (animationData.SetNewOneShotAnimation > 0 && animationData._currentAnimation != animationData.SetNewOneShotAnimation)
+        if (length <= 0)
+            return 0;
+        time %= length;
+        return time < 0 ? time + length : time;
+    }
+
+    /// <summary>Sequence of the animation in the model, the first variation; its keys are loaded.</summary>
+    private static bool TryGetSequence(M2 model, int animationId, out int index)
+    {
+        index = model.GetAnimationIndexByAnimationId(animationId) ?? -1;
+        if (index < 0)
+            return false;
+        index = ResolveAlias(model, index);
+        model.bones.LoadAnimation(index);
+        return true;
+    }
+
+    private static int ResolveAlias(M2 model, int index)
+    {
+        for (int step = 0; step < model.sequences.Length; ++step)
         {
-            switchAnimation = animationData.SetNewOneShotAnimation;
+            ref readonly var sequence = ref model.sequences[index];
+            if (!sequence.flags.HasFlagFast(M2SequenceFlags.IsAlias) || sequence.aliasNext == index || sequence.aliasNext >= model.sequences.Length)
+                break;
+            index = sequence.aliasNext;
         }
-        if (animationData.SetNewOneShotAnimation == 0 && animationData._currentAnimation != animationData.SetNewAnimation)
+        return index;
+    }
+
+    // idle units look around, scratch and so on: every variation has its chance each time the loop ends
+    private static void PlayNextVariation(M2AnimationComponentData animation)
+    {
+        var model = animation.Model;
+        if (model.GetAnimationIndexByAnimationId(animation._currentAnimation) is not { } first ||
+            model.sequences[first].variationNext < 0)
+            return;
+
+        int chosen = first;
+        int roll = Random.Shared.Next(short.MaxValue);
+        for (int index = first, steps = 0; index >= 0 && index < model.sequences.Length && steps < model.sequences.Length; ++steps)
         {
-            switchAnimation = animationData.SetNewAnimation;
+            ref readonly var sequence = ref model.sequences[index];
+            roll -= sequence.frequency;
+            if (roll < 0)
+            {
+                chosen = index;
+                break;
+            }
+            index = sequence.variationNext;
         }
 
-        if (switchAnimation.HasValue)
+        chosen = ResolveAlias(model, chosen);
+        if (chosen == animation._animInternalIndex || model.sequences[chosen].duration == 0)
+            return;
+        model.bones.LoadAnimation(chosen);
+        animation._bodyFade.Start(animation._animInternalIndex, animation._time, animation._length, true, model.sequences[chosen].BlendTime);
+        animation._animInternalIndex = chosen;
+        animation._length = model.sequences[chosen].duration;
+        animation._time = 0;
+    }
+
+    /// <summary>Starts the animations which were asked for since the last time.</summary>
+    /// <returns>true when the animation of the body changed</returns>
+    private static bool UpdateAnimationData(M2AnimationComponentData animation)
+    {
+        int body = animation.SetNewAnimation;
+        int upper = animation.UpperBodyAnimation;
+        int oneShot = animation.SetNewOneShotAnimation;
+        if (oneShot > 0)
         {
-            int? lookup = animationData.Model.GetAnimationIndexByAnimationId(switchAnimation.Value);
-            if (!lookup.HasValue)
-            {
-                animationData._currentAnimation = -1;
-            }
+            if (animation.Model.GetAnimationIndexByAnimationId(oneShot) == null)
+                animation.SetNewOneShotAnimation = 0;
+            else if (animation.Model.HasUpperBody && (animation.OneShotOnUpperBody || AnimationSplit.IsSplit(body, oneShot)))
+                upper = oneShot;
             else
             {
-
-                var internalIndex = lookup.Value;
-                do
-                {
-                    bool isAlias = animationData.Model.sequences[internalIndex].flags.HasFlagFast(M2SequenceFlags.IsAlias);
-                    if (!isAlias || animationData.Model.sequences[internalIndex].aliasNext == internalIndex)
-                        break;
-                    internalIndex = animationData.Model.sequences[internalIndex].aliasNext;
-                } while (true);
-
-                animationData._animInternalIndex = internalIndex;
-                animationData._length = animationData.Model.sequences[internalIndex].duration;
-                animationData._currentAnimation = switchAnimation.Value;
-                animationData._time = 0;
-
-                animationData.Model.bones.LoadAnimation(animationData._animInternalIndex);
-                return true;
+                body = oneShot;
+                upper = -1;
             }
         }
 
-        return false;
+        if (animation._currentUpper != upper)
+            StartUpperBody(animation, upper);
+        if (animation._currentAnimation == body)
+            return false;
+
+        if (!TryGetSequence(animation.Model, body, out var index))
+        {
+            animation._currentAnimation = -1;
+            return false;
+        }
+
+        ref readonly var sequence = ref animation.Model.sequences[index];
+        if (animation._currentAnimation != -1 && animation._posed)
+        {
+            bool loops = animation._time < animation._length;
+            animation._bodyFade.Start(animation._animInternalIndex, animation._time, animation._length, loops, sequence.BlendTime);
+        }
+        var flags = body == oneShot ? animation.OneShotFlags : animation.Flags;
+        animation._animInternalIndex = index;
+        animation._length = sequence.duration;
+        animation._currentAnimation = body;
+        animation._time = (flags & AnimationDataFlags.FallbackPlayBackwards) != 0 ? sequence.duration : 0;
+        return true;
+    }
+
+    private static void StartUpperBody(M2AnimationComponentData animation, int upper)
+    {
+        var model = animation.Model;
+        int index = -1;
+        if (upper >= 0 && (!model.HasUpperBody || !TryGetSequence(model, upper, out index)))
+            index = -1;
+
+        float blendTime = index >= 0
+            ? model.sequences[index].BlendTime
+            : model.sequences.Length > animation._animInternalIndex ? model.sequences[animation._animInternalIndex].BlendTime : 0;
+        if (animation._upperIndex >= 0)
+            animation._upperFade.Start(animation._upperIndex, animation._upperTime, animation._upperLength,
+                animation._upperTime < animation._upperLength, blendTime);
+        else if (index >= 0)
+            animation._upperFade.Start(AnimationFade.Body, 0, 0, false, blendTime);
+
+        animation._currentUpper = upper;
+        animation._upperIndex = index;
+        animation._upperTime = 0;
+        animation._upperLength = index >= 0 ? model.sequences[index].duration : 0;
     }
 
     private static Vector3 pivotPoint = new(0.5f, 0.5f, 0);
 
     private static Matrix AnimationTextureTransform(
+        M2 model,
         int animationIndex,
         float time,
-        // ref M2Array<uint> globalLoops,
-        // ref List<AnimTime> globalSequenceTimes,
+        float globalTime,
         ref readonly M2TextureTransform textureTransform
     )
     {
         Matrix transformMat = Matrix.Identity;
         if (textureTransform.rotation.Length > 0)
         {
-            Quaternion quaternionResult = GetFirstOrDefault<Quaternion>(animationIndex,
+            int idx = animationIndex;
+            float t = time;
+            AnimationPose.ResolveTrackTime(model, textureTransform.rotation.global_sequence, globalTime, ref idx, ref t);
+            Quaternion quaternionResult = GetFirstOrDefault<Quaternion>(idx,
                 textureTransform.rotation,
                 Quaternion.Identity,
-                time,
+                t,
                 Quaternion.Slerp
             );
 
@@ -470,11 +479,14 @@ public partial class AnimationSystem
 
         if (textureTransform.scaling.Length > 0)
         {
+            int idx = animationIndex;
+            float t = time;
+            AnimationPose.ResolveTrackTime(model, textureTransform.scaling.global_sequence, globalTime, ref idx, ref t);
             Vector3 scaleResult = GetFirstOrDefault(
-                animationIndex,
+                idx,
                 textureTransform.scaling,
                 Vector3.One,
-                time,
+                t,
                 Vector3.Lerp
             );
 
@@ -485,11 +497,14 @@ public partial class AnimationSystem
 
         if (textureTransform.translation.Length > 0)
         {
+            int idx = animationIndex;
+            float t = time;
+            AnimationPose.ResolveTrackTime(model, textureTransform.translation.global_sequence, globalTime, ref idx, ref t);
             Vector3 transVec = GetFirstOrDefault(
-                animationIndex,
+                idx,
                 textureTransform.translation,
                 Vector3.Zero,
-                time,
+                t,
                 Vector3.Lerp
             );
 
@@ -498,63 +513,131 @@ public partial class AnimationSystem
         return transformMat;
     }
     
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void AnimationCalculateBones(int bonesLength, M2AnimationComponentData animationData, Matrix4x4[] localBones, ref readonly LocalToWorld objectMatrix, ref readonly Matrix cameraViewMatrix)
+    private static void CalculateBones(M2AnimationComponentData animation, in Matrix objectMatrix, in CameraAxes camera)
     {
-        for (int j = 0; j < bonesLength; ++j)
+        var bonesLength = animation.Model.bones.Length;
+        var bones = animation._boneCache;
+        if (bones == null || bones.Length < bonesLength)
+            animation._boneCache = bones = new Matrix[bonesLength];
+
+        Span<BoneTrack> tracks = stackalloc BoneTrack[AnimationPose.RegionCount];
+        bool attached = TryGetAttachmentMatrix(animation, tracks, in objectMatrix, in camera, out var attachment);
+        var modelToWorld = attached ? attachment * objectMatrix : objectMatrix;
+        var axes = camera.ToModelSpace(in modelToWorld);
+
+        if (animation.ClosedHands != M2Hands.None)
+            TryGetSequence(animation.Model, (int)M2AnimationType.HandsClosed, out _); // loads the keys
+        AnimationPose.GetTracks(animation, tracks);
+        var result = bones.AsSpan(0, bonesLength);
+        AnimationPose.CalculateBones(animation.Model, tracks, animation._globalTime, in axes, result);
+
+        if (attached)
         {
-            var boneMatrix = GetBoneMatrix(animationData.Model, localBones, j, animationData._time,
-                animationData._animInternalIndex, in objectMatrix, in cameraViewMatrix);
-            localBones[j] = boneMatrix;
-        }
-
-        if (animationData.AttachmentType.HasValue)
-        {
-            var attachedTo = animationData.AttachedTo;
-            var attachmentType = animationData.AttachmentType.Value;
-            while (attachedTo != null)
-            {
-                int attachedToBone = -1;
-                Vector3 offset = Vector3.Zero;
-                for (var index = 0; index < attachedTo.Model.attachments.Length; index++)
-                {
-                    ref readonly var attachment = ref attachedTo.Model.attachments[index];
-                    if (attachment.id == attachmentType)
-                    {
-                        attachedToBone = attachment.bone;
-                        offset = attachment.position;
-                        break;
-                    }
-                }
-
-                if (attachedToBone != -1)
-                {
-                    var parentMatrix = GetBoneMatrixRecursive(attachedTo.Model, attachedToBone, attachedTo._time,
-                        attachedTo._animInternalIndex, in objectMatrix, in cameraViewMatrix);
-                    for (int j = 0; j < bonesLength; ++j)
-                        localBones[j] *= Matrix.CreateTranslation(offset) * parentMatrix;
-                }
-
-                attachmentType = attachedTo.AttachmentType ?? M2AttachmentType.ItemVisual0;
-                attachedTo = attachedTo.AttachedTo;
-            }
+            for (int j = 0; j < result.Length; ++j)
+                result[j] *= attachment;
         }
     }
 
-    public static bool ManualAnimationStep(float delta, M2AnimationComponentData animationData, ref readonly LocalToWorld objectMatrix, ref readonly Matrix cameraViewMatrix)
+    /// <summary>Place of an item, a rider... on the model it is attached to, which can be attached to another one</summary>
+    private static bool TryGetAttachmentMatrix(M2AnimationComponentData animation, Span<BoneTrack> tracks, in Matrix objectMatrix,
+        in CameraAxes camera, out Matrix matrix)
+    {
+        matrix = Matrix.Identity;
+        if (!animation.AttachmentType.HasValue || animation.AttachedTo == null)
+            return false;
+
+        var attachmentType = animation.AttachmentType.Value;
+        var axes = camera.ToModelSpace(in objectMatrix);
+        for (var parent = animation.AttachedTo; parent != null; parent = parent.AttachedTo)
+        {
+            var attachments = parent.Model.attachments;
+            for (int index = 0; index < attachments.Length; ++index)
+            {
+                ref readonly var attachment = ref attachments[index];
+                if (attachment.id != attachmentType)
+                    continue;
+                if (attachment.bone < parent.Model.bones.Length)
+                {
+                    AnimationPose.GetTracks(parent, tracks);
+                    matrix *= Matrix.CreateTranslation(attachment.position) *
+                              AnimationPose.CalculateSingleBone(parent.Model, attachment.bone, tracks, parent._globalTime, in axes);
+                }
+                break;
+            }
+            attachmentType = parent.AttachmentType ?? M2AttachmentType.ItemVisual0;
+        }
+        return true;
+    }
+
+    // tints and opacities, then movement of the textures
+    private static void CalculateSurfaces(M2AnimationComponentData animation)
+    {
+        var model = animation.Model;
+        var slots = model.ColorSlots;
+        var colorCount = GetColorCount(model);
+        var colors = animation._colorCache;
+        if (colors == null || colors.Length < colorCount)
+            animation._colorCache = colors = new Vector4[colorCount];
+        for (int i = 0; i < slots.Length; ++i)
+        {
+            ref readonly var slot = ref slots[i];
+            var tint = Vector4.One;
+            if (slot.Color >= 0)
+            {
+                ref readonly var modelColor = ref model.colors[slot.Color];
+                int colorIdx = animation._animInternalIndex, alphaIdx = colorIdx;
+                float colorTime = animation._time, alphaTime = colorTime;
+                AnimationPose.ResolveTrackTime(model, modelColor.color.global_sequence, animation._globalTime, ref colorIdx, ref colorTime);
+                AnimationPose.ResolveTrackTime(model, modelColor.alpha.global_sequence, animation._globalTime, ref alphaIdx, ref alphaTime);
+                tint = new Vector4(Get(colorIdx, in modelColor.color, Vector3.One, colorTime, Vector3.Lerp),
+                    Get(alphaIdx, in modelColor.alpha, Fixed16.One, alphaTime, Fixed16.Lerp).Value);
+            }
+
+            var weights = new Vector4(GetWeight(animation, slot.Weight1), GetWeight(animation, slot.Weight2), GetWeight(animation, slot.Weight3), 1);
+            if (slot.WeightInAlpha)
+                tint.W *= weights.X;
+            tint.W *= animation.Opacity;
+            colors[i * VectorsPerColorSlot] = tint;
+            colors[i * VectorsPerColorSlot + 1] = weights;
+        }
+
+        var transformCount = model.texture_transforms.Length;
+        var transforms = animation._texTransformCache;
+        if (transforms == null || transforms.Length < transformCount + 1)
+            animation._texTransformCache = transforms = new Matrix[transformCount + 1];
+        for (int i = 0; i < transformCount; ++i)
+            transforms[i] = AnimationTextureTransform(model, animation._animInternalIndex, animation._time, animation._globalTime, in model.texture_transforms[i]);
+        transforms[transformCount] = Matrix.Identity;
+    }
+
+    private static float GetWeight(M2AnimationComponentData animation, short weight)
+    {
+        if (weight < 0)
+            return 1;
+        ref readonly var track = ref animation.Model.textureWeights[weight].weight;
+        int index = animation._animInternalIndex;
+        float time = animation._time;
+        AnimationPose.ResolveTrackTime(animation.Model, track.global_sequence, animation._globalTime, ref index, ref time);
+        return Get(index, in track, Fixed16.One, time, Fixed16.Lerp).Value;
+    }
+
+    /// <summary>For models which the regular update doesn't animate: they are not in the archetype or far away.</summary>
+    public static bool ManualAnimationStep(float delta, M2AnimationComponentData animationData, ref readonly LocalToWorld objectMatrix,
+        ref readonly Matrix cameraViewMatrix, bool bonesOnly = false)
     {
         UpdateAnimationData(animationData);
         if (!AnimationTickTime(delta, animationData))
             return false;
 
-        var bonesLength = animationData.Model.bones.Length;
-        var cache = animationData._boneCache;
-        if (cache == null || cache.Length < bonesLength)
-            animationData._boneCache = cache = new Matrix[bonesLength];
-
-        AnimationCalculateBones(bonesLength, animationData, cache, in objectMatrix, in cameraViewMatrix);
+        CalculateBones(animationData, objectMatrix.Matrix, CameraAxes.FromView(in cameraViewMatrix));
+        if (!bonesOnly)
+            CalculateSurfaces(animationData);
+        animationData._posed = true;
+        animationData._uploadedSlots = 0;
         return true;
     }
+
+    private const float AnimationDistance = 100;
 
     private float cachedDelta;
 
@@ -567,14 +650,22 @@ public partial class AnimationSystem
         {
             float delta = self.cachedDelta;
             var cameraPosition = self.cameraManager.MainCamera.Transform.Position;
-            var cameraViewMatrix = self.cameraManager.MainCamera.ViewMatrix;
+            var camera = CameraAxes.FromView(self.cameraManager.MainCamera.ViewMatrix);
 
             for (int i = start; i < end; ++i)
             {
-                if (!renderEnabledAccess[i] || Vector3.Distance(cameraPosition, localToWorldAccess[i].Position) > 100)
-                     continue;
+                if (!renderEnabledAccess[i])
+                    continue;
 
                 var animationData = animationAccess[i];
+                // far away nothing moves, but everything has the pose of what it does
+                bool far = Vector3.DistanceSquared(cameraPosition, localToWorldAccess[i].Position) > AnimationDistance * AnimationDistance;
+                if (far)
+                {
+                    animationData.SetNewOneShotAnimation = 0;
+                    if (animationData._posed && animationData._currentAnimation == animationData.SetNewAnimation)
+                        continue;
+                }
 
                 if (UpdateAnimationData(animationData))
                 {
@@ -591,38 +682,15 @@ public partial class AnimationSystem
                         dirtPositionAccess.Value[i].Enable();
                 }
 
+                if (far)
+                    animationData._bodyFade = animationData._upperFade = default;
                 if (!AnimationTickTime(delta, animationData))
                     continue;
 
-                ref var objectMatrix = ref localToWorldAccess[i];
-
-                // bones — write directly into per-entity cache
-                var bonesLength = animationData.Model.bones.Length;
-                var bonesCache = animationData._boneCache;
-                if (bonesCache == null || bonesCache.Length < bonesLength)
-                    animationData._boneCache = bonesCache = new Matrix[bonesLength];
-                AnimationCalculateBones(bonesLength, animationData, bonesCache, in objectMatrix, in cameraViewMatrix);
-
-                // colors — write directly into per-entity cache
-                var colorCount = animationData.Model.colors.Length;
-                var colorCache = animationData._colorCache;
-                if (colorCache == null || colorCache.Length < colorCount)
-                    animationData._colorCache = colorCache = new Vector4[colorCount];
-                for (int colorIndex = 0; colorIndex < colorCount; ++colorIndex)
-                {
-                    var color = Get(animationData._animInternalIndex, in animationData.Model.colors[colorIndex].color, Vector3.One, animationData._time, Vector3.Lerp);
-                    var alpha = Get(animationData._animInternalIndex, in animationData.Model.colors[colorIndex].alpha, Fixed16.One, animationData._time, Fixed16.Lerp);
-                    colorCache[colorIndex] = new Vector4(color.X, color.Y, color.Z, alpha.Value);
-                }
-
-                // tex transforms — write directly into per-entity cache
-                var texCount = animationData.Model.texture_transforms.Length + 1;
-                var texCache = animationData._texTransformCache;
-                if (texCache == null || texCache.Length < texCount)
-                    animationData._texTransformCache = texCache = new Matrix[texCount];
-                for (int transformIndex = 0; transformIndex < animationData.Model.texture_transforms.Length; ++transformIndex)
-                    texCache[transformIndex] = AnimationTextureTransform(animationData._animInternalIndex, animationData._time, in animationData.Model.texture_transforms[transformIndex]);
-                texCache[animationData.Model.texture_transforms.Length] = Matrix.Identity;
+                animationData._uploadedSlots = 0;
+                animationData._posed = true;
+                CalculateBones(animationData, localToWorldAccess[i].Matrix, in camera);
+                CalculateSurfaces(animationData);
             }
         });
         sw.Stop();
@@ -637,6 +705,8 @@ public partial class AnimationSystem
         public Span<Matrix> bonesSpan;
         public Span<Vector4> colorsSpan;
         public Span<Matrix> texSpan;
+        public uint slotBit;
+        public bool uploadAll;
 
         private IChunkDataIterator itr;
         private ManagedComponentDataAccess<M2AnimationComponentData> animations;
@@ -648,8 +718,9 @@ public partial class AnimationSystem
                 var a = animations[i];
                 // the managed component is null for entities whose model hasn't loaded yet (they're
                 // not render-enabled, so the Update pass skips them too); don't upload those.
-                if (a == null)
+                if (a == null || (a._uploadedSlots & slotBit) != 0 && !uploadAll)
                     continue;
+                a._uploadedSlots |= slotBit;
 
                 if (a._boneCache != null && a.BoneBase >= IdentityBoneCount)
                     a._boneCache.AsSpan().CopyTo(bonesSpan.Slice(a.BoneBase, a._boneCache.Length));
@@ -662,20 +733,27 @@ public partial class AnimationSystem
     }
     public void UploadToGpu()
     {
-        var bonesSpan = _globalBoneBuffer.BeginWrite(_nextBoneOffset);
-        var colorsSpan = _globalColorBuffer.BeginWrite(_nextColorOffset);
-        var texSpan = _globalTexTransformBuffer.BeginWrite(_nextTexTransformOffset);
+        // only the animations which changed since this frame slot was written the last time are copied
+        var bonesSpan = _globalBoneBuffer.BeginWrite(_nextBoneOffset, out int frameSlot, out bool bonesLost);
+        var colorsSpan = _globalColorBuffer.BeginWrite(_nextColorOffset, out _, out bool colorsLost);
+        var texSpan = _globalTexTransformBuffer.BeginWrite(_nextTexTransformOffset, out _, out bool texLost);
+        bool uploadAll = bonesLost || colorsLost || texLost;
 
-        // fill identity prefixes — static entities (BoneBase=0) read from here
-        for (int i = 0; i < IdentityBoneCount; i++) bonesSpan[i] = Matrix.Identity;
-        for (int i = 0; i < IdentityColorCount; i++) colorsSpan[i] = Vector4.One;
-        for (int i = 0; i < IdentityTexTransformCount; i++) texSpan[i] = Matrix.Identity;
+        if (uploadAll)
+        {
+            // fill identity prefixes — static entities (BoneBase=0) read from here
+            bonesSpan.Slice(0, IdentityBoneCount).Fill(Matrix.Identity);
+            colorsSpan.Slice(0, IdentityColorCount).Fill(Vector4.One);
+            texSpan.Slice(0, IdentityTexTransformCount).Fill(Matrix.Identity);
+        }
 
         var job = new UploadToGpuJob()
         {
             bonesSpan = bonesSpan,
             colorsSpan = colorsSpan,
-            texSpan = texSpan
+            texSpan = texSpan,
+            slotBit = 1u << frameSlot,
+            uploadAll = uploadAll
         };
 
         job.Run(archetypes.AnimatedEntityArchetype);

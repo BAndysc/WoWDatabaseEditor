@@ -5,12 +5,22 @@ using TheEngine.Entities;
 using TheEngine.Interfaces;
 using TheEngine.Utils;
 using TheMaths;
+using WDE.MapRenderer.Managers.Effects;
 using WDE.MapRenderer.Managers.Entities;
+using WDE.MapRenderer.Managers.Sky;
 using WDE.Module.Attributes;
 using WDE.MpqReader.DBC;
 using WDE.MpqReader.Structures;
 
 namespace WDE.MapRenderer.Managers;
+
+[Flags]
+public enum M2Hands
+{
+    None = 0,
+    Right = 1,
+    Left = 2
+}
 
 public class M2AnimationComponentData : IManagedComponentData
 {
@@ -23,11 +33,29 @@ public class M2AnimationComponentData : IManagedComponentData
     public int SetNewAnimation;
     public M2AttachmentType? AttachmentType;
     public float SpeedModifier = 1;
+    /// <summary>When set, how much of the animation has passed (0-1), instead of playing it</summary>
+    public float? Progress;
+    /// <summary>Of the whole model, on top of what its animation does</summary>
+    public float Opacity = 1;
+    /// <summary>Animation the upper body loops while the rest plays the other one, -1 = none</summary>
+    public int UpperBodyAnimation = -1;
+    /// <summary>The one shot animation never takes over the legs</summary>
+    public bool OneShotOnUpperBody;
+    /// <summary>Hands which hold something</summary>
+    public M2Hands ClosedHands;
     // don't touch those fields outside of animation system
     public int _currentAnimation;
     public uint _length;
     public int _animInternalIndex;
     public float _time;
+    public float _globalTime; // clock of the tracks bound to global sequences, ms
+    public AnimationFade _bodyFade;
+    public int _currentUpper = -1;
+    public int _upperIndex = -1;
+    public float _upperTime;
+    public uint _upperLength;
+    public AnimationFade _upperFade;
+    public bool _posed; // the caches hold a pose, not just the defaults
     // global buffer offsets (assigned once at entity creation via AnimationSystem.AllocateAnimationSlots)
     public int BoneBase;
     public int ColorBase;
@@ -36,6 +64,8 @@ public class M2AnimationComponentData : IManagedComponentData
     public Matrix[]? _boneCache;
     public Vector4[]? _colorCache;
     public Matrix[]? _texTransformCache;
+    // bit per frame slot of the global buffers which holds the current caches; 0 = the caches changed
+    public uint _uploadedSlots;
 
     public M2AnimationComponentData(M2 model, M2AnimationComponentData? attachedTo = null, M2AttachmentType? attachmentType = null)
     {
@@ -70,6 +100,10 @@ public class Archetypes
     public Archetype M2PointLightsArchetype;
 
     public Archetype LowLevelDetailArchetype;
+
+    public Archetype EffectsArchetype; // models with particles or ribbons
+    public Archetype SkyArchetype;
+    public Archetype SkyboxArchetype;
 
     public Archetype GroupArchetype; // purely organizational entity used as a hierarchy node (no transform/render data)
 
@@ -171,6 +205,18 @@ public class Archetypes
 
         LowLevelDetailArchetype = RenderEntityArchetype
             .WithComponentData<LowDetailData>();
+
+        EffectsArchetype = entityManager.NewArchetype()
+            .WithComponentData<RenderEnabledBit>()
+            .WithComponentData<LocalToWorld>()
+            .WithManagedComponentData<M2EffectInstance>();
+
+        SkyArchetype = entityManager.NewArchetype()
+            .WithComponentData<RenderEnabledBit>()
+            .WithComponentData<Sky.Sky>();
+
+        SkyboxArchetype = AnimatedEntityArchetype
+            .WithManagedComponentData<Skybox>();
 
         GroupArchetype = entityManager.NewArchetype();
     }
