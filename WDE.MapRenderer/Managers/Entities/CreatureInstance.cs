@@ -106,11 +106,19 @@ public class CreatureInstance : WorldObjectInstance
     public CreatureInstance(IGameContext gameContext,
         string playerName,
         uint displayId,
-        RenderLayer renderLayer) : base(gameContext, renderLayer)
+        RenderLayer renderLayer,
+        CharacterAppearance? characterAppearance = null) : base(gameContext, renderLayer)
     {
         unitName = playerName;
         CreatureDisplayId = displayId;
+        this.characterAppearance = characterAppearance;
     }
+
+    /// <summary>Size of the instance when it stands on its own (known once loaded)</summary>
+    public float BaseScale { get; private set; } = 1;
+
+    // set = a character model dressed this way instead of the model of the display id
+    private readonly CharacterAppearance? characterAppearance;
 
     public float Orientation
     {
@@ -167,6 +175,20 @@ public class CreatureInstance : WorldObjectInstance
         }
     }
 
+    private M2AnimationType? upperBodyAnimation;
+
+    /// <summary>What the arms do while the legs go on with <see cref="Animation"/>, null = the same.</summary>
+    public M2AnimationType? UpperBodyAnimation
+    {
+        set
+        {
+            if (upperBodyAnimation == value)
+                return;
+            upperBodyAnimation = value;
+            masterAnimation.UpperBodyAnimation = value.HasValue ? GetAnimId(value.Value).animId : -1;
+        }
+    }
+
     public M2AnimationType OneShotAnimation
     {
         set
@@ -177,6 +199,19 @@ public class CreatureInstance : WorldObjectInstance
             animData.SetNewOneShotAnimation = (int)animId;
             animData.OneShotFlags = flags;
         }
+    }
+
+    /// <summary>World speed (yards per second) the given movement animation is authored for; 0 = unknown.
+    /// Movement speed divided by this is the playback rate at which the feet don't slide.</summary>
+    public float GetAnimationMoveSpeed(M2AnimationType type)
+    {
+        if (Mdx == null)
+            return 0;
+        var (animId, _) = GetAnimId(type);
+        var index = Mdx.model.GetAnimationIndexByAnimationId(animId);
+        if (index == null)
+            return 0;
+        return Mdx.model.sequences[index.Value].movespeed * Mdx.scale * TemplateScale;
     }
 
     public float AnimationSpeed
@@ -196,6 +231,28 @@ public class CreatureInstance : WorldObjectInstance
         base.SetTranslucent(translucent); // body + equipment attachments (owned materials)
         if (mountData != null)
             ApplyTranslucent(mountData.materials, translucent);
+        foreach (ref var slot in heldSlots.AsSpan())
+        {
+            if (slot.Item is { } item)
+                ApplyTranslucent(item.Materials, translucent);
+        }
+    }
+
+    public override bool EnableRendering
+    {
+        set
+        {
+            base.EnableRendering = value;
+            var entityManager = gameContext.EntityManager;
+            mountData?.mountEntity.SetForceDisabledRendering(entityManager, !value);
+            foreach (var entity in wornItems)
+                entity.SetForceDisabledRendering(entityManager, !value);
+            foreach (ref var slot in heldSlots.AsSpan())
+            {
+                if (slot.Item is { } item)
+                    item.Entity.SetForceDisabledRendering(entityManager, !value || !item.IsPlaced);
+            }
+        }
     }
 
     public Material BaseMaterial { get; private set; } = null!;
@@ -204,6 +261,7 @@ public class CreatureInstance : WorldObjectInstance
     {
         public MdxManager.MdxInstance mdxInstance; // to keep reference to the mesh
         public Entity mountEntity;
+        public M2AnimationComponentData? animation;
         public List<Material> materials = new(); // per-instance clones (shorter life than the creature)
 
         public void Destroy(IEntityManager entityManager)
@@ -224,6 +282,8 @@ public class CreatureInstance : WorldObjectInstance
             if (this.mountData != null)
             {
                 this.mountData.Destroy(entityManager);
+                if (this.mountData.animation != null)
+                    gameContext.AnimationSystem.FreeAnimationSlots(this.mountData.animation);
                 DisposeMaterials(this.mountData.materials);
             }
             // todo: delete would be better?
@@ -231,7 +291,11 @@ public class CreatureInstance : WorldObjectInstance
             this.mountData = null;
 
             if (value == null)
+            {
+                masterAnimation.AttachedTo = null;
+                masterAnimation.AttachmentType = null;
                 return;
+            }
             mountData = new();
             mountData.mdxInstance = value;
 
@@ -251,9 +315,10 @@ public class CreatureInstance : WorldObjectInstance
                 ColorBase = mountColorBase,
                 TexTransformBase = mountTexBase,
                 _boneCache = AnimationSystem.IdentityMatrix(mountModel.bones.Length).ToArray(),
-                _colorCache = AnimationSystem.IdentityColors(mountModel.colors.Length).ToArray(),
+                _colorCache = AnimationSystem.IdentityColors(mountModel).ToArray(),
                 _texTransformCache = AnimationSystem.IdentityMatrix(mountModel.texture_transforms.Length + 1).ToArray(),
             });
+            mountData.animation = mountAnimationData;
             entityManager.AddComponent(mountData.mountEntity, new ShareRenderEnabledBit(){OtherEntity = WorldObjectEntity});
             entityManager.AddComponent(WorldObjectEntity, new ShareRenderEnabledBit(){OtherEntity = mountData.mountEntity});
             entityManager.AddManagedComponent(mountData.mountEntity, new MdxRenderer(value) { Owner = mountData.mountEntity });
@@ -271,7 +336,6 @@ public class CreatureInstance : WorldObjectInstance
             }
 
             masterAnimation.AttachedTo = mountAnimationData;
-            masterAnimation.AttachedTo = mountAnimationData;
             masterAnimation.AttachmentType = M2AttachmentType.MountMain;
             Animation = M2AnimationType.Mount;
         }
@@ -282,7 +346,10 @@ public class CreatureInstance : WorldObjectInstance
         var entityManager = gameContext.EntityManager;
         var archetypes = gameContext.Archetypes;
 
-        var instance = await gameContext.MdxManager.LoadCreatureModel(CreatureDisplayId);
+        MdxManager.MdxInstance? instance = null;
+        if (characterAppearance.HasValue)
+            instance = await gameContext.MdxManager.LoadCharacterModel(characterAppearance.Value);
+        instance ??= await gameContext.MdxManager.LoadCreatureModel(CreatureDisplayId);
 
         if (instance == null || instance.materials.Length <= 0)
         {
@@ -298,7 +365,8 @@ public class CreatureInstance : WorldObjectInstance
         Mdx = instance;
 
         objectEntity = entityManager.CreateEntity(archetypes.AnimatedWorldObjectArchetype, unitName);
-        objectEntity.SetTRS(entityManager, Vector3.Zero, Quaternion.Identity, instance.scale * TemplateScale * Vector3.One);
+        BaseScale = instance.scale * TemplateScale;
+        objectEntity.SetTRS(entityManager, Vector3.Zero, Quaternion.Identity, BaseScale * Vector3.One);
         objectEntity.SetDirtyPosition(entityManager);
         objectEntity.SetRenderLayer(entityManager, renderLayer);
 
@@ -313,15 +381,17 @@ public class CreatureInstance : WorldObjectInstance
             ColorBase = colorBase,
             TexTransformBase = texBase,
             _boneCache = AnimationSystem.IdentityMatrix(model.bones.Length).ToArray(),
-            _colorCache = AnimationSystem.IdentityColors(model.colors.Length).ToArray(),
+            _colorCache = AnimationSystem.IdentityColors(model).ToArray(),
             _texTransformCache = AnimationSystem.IdentityMatrix(model.texture_transforms.Length + 1).ToArray(),
         };
         entityManager.SetManagedComponent(objectEntity, masterAnimation);
+        OwnAnimation(masterAnimation);
+        AttachEffects(objectEntity, masterAnimation);
 
         if (instance.attachments != null)
         {
             foreach (var (attachmentType, itemModel) in instance.attachments)
-                AddAttachment(attachmentType, itemModel);
+                wornItems.Add(AddAttachment(attachmentType, itemModel).Entity);
         }
 
         var mdxRenderer = new MdxRenderer(instance) { Owner = objectEntity };
@@ -426,9 +496,16 @@ public class CreatureInstance : WorldObjectInstance
         }
     }
     
-    private void AddAttachment(M2AttachmentType attachmentType, MdxManager.MdxInstance itemModel)
+    // helm and shoulders, on the model for as long as it lives
+    private readonly List<Entity> wornItems = new();
+
+    private readonly record struct Attachment(Entity Entity, M2AnimationComponentData Animation, Effects.M2EffectInstance? Effects);
+
+    /// <param name="materialBucket">materials of an item which can be taken off before the creature is disposed</param>
+    private Attachment AddAttachment(M2AttachmentType attachmentType, MdxManager.MdxInstance itemModel, List<Material>? materialBucket = null)
     {
-        mdxInstances.Add(itemModel);
+        if (materialBucket == null)
+            mdxInstances.Add(itemModel);
         var entityManager = gameContext.EntityManager;
         var archetypes = gameContext.Archetypes;
         
@@ -441,16 +518,19 @@ public class CreatureInstance : WorldObjectInstance
         itemEntity.SetCopyParentTransform(entityManager, objectEntity);
         itemEntity.SetDirtyPosition(entityManager);
         itemEntity.SetRenderLayer(entityManager, renderLayer);
-        entityManager.SetManagedComponent(itemEntity, new M2AnimationComponentData(itemM, masterAnimation, attachmentType)
+        var itemAnimation = new M2AnimationComponentData(itemM, masterAnimation, attachmentType)
         {
             SetNewAnimation = 0,
             BoneBase = itemBoneBase,
             ColorBase = itemColorBase,
             TexTransformBase = itemTexBase,
             _boneCache = AnimationSystem.IdentityMatrix(itemM.bones.Length).ToArray(),
-            _colorCache = AnimationSystem.IdentityColors(itemM.colors.Length).ToArray(),
+            _colorCache = AnimationSystem.IdentityColors(itemM).ToArray(),
             _texTransformCache = AnimationSystem.IdentityMatrix(itemM.texture_transforms.Length + 1).ToArray(),
-        });
+        };
+        entityManager.SetManagedComponent(itemEntity, itemAnimation);
+        OwnAnimation(itemAnimation);
+        var itemEffects = AttachEffects(itemEntity, itemAnimation);
         if (!isRenderingEnabled)
             itemEntity.SetForceDisabledRendering(entityManager, true);
 
@@ -461,35 +541,170 @@ public class CreatureInstance : WorldObjectInstance
                 material.batch.textureTransformIndex < 0 ? -1 : itemTexBase + material.batch.textureTransformIndex,
                 material.batch.textureTransformIndex2 < 0 ? -1 : itemTexBase + material.batch.textureTransformIndex2,
                 itemBoneBase);
-            itemEntity.SetRenderer(entityManager, itemModel.mesh, material.submesh, OwnMaterial(material.material), instanceData);
+            itemEntity.SetRenderer(entityManager, itemModel.mesh, material.submesh, OwnMaterial(material.material, materialBucket), instanceData);
+        }
+        return new Attachment(itemEntity, itemAnimation, itemEffects);
+    }
+
+    private class HeldItem
+    {
+        public required MdxManager.MdxInstance Model; // to keep reference to the mesh
+        public required M2AnimationComponentData Animation;
+        public required Effects.M2EffectInstance? Effects;
+        public required List<Material> Materials;
+        public Entity Entity;
+        public bool IsPlaced; // false = put away where it can't be seen
+    }
+
+    private struct HeldSlot
+    {
+        public uint DisplayId;
+        public uint InventoryType;
+        public uint SheatheType;
+        public HeldItem? Item;
+    }
+
+    private readonly HeldSlot[] heldSlots = new HeldSlot[HeldItemPlacement.SlotCount];
+
+    private SheathState sheathState = SheathState.Melee;
+
+    public SheathState SheathState => sheathState;
+
+    /// <summary>Takes weapons out or puts them away.</summary>
+    /// <param name="animate">false = it is just so, e.g. after a jump in time</param>
+    public void SetSheathState(SheathState state, bool animate)
+    {
+        if (sheathState == state)
+            return;
+        var previous = sheathState;
+        sheathState = state;
+        UpdateHeldItems();
+
+        if (!animate)
+            return;
+        // the main weapon says how it is done
+        for (int slot = 0; slot < heldSlots.Length; ++slot)
+        {
+            ref readonly var held = ref heldSlots[slot];
+            if (held.Item == null || HeldItemPlacement.IsInHand(slot, previous) == HeldItemPlacement.IsInHand(slot, state))
+                continue;
+            OneShotAnimation = HeldItemPlacement.GetSheathAnimation(held.SheatheType);
+            break;
         }
     }
 
-    public async ValueTask SetVirtualItem(int slot, uint itemId, CancellationToken cancellationToken)
+    /// <summary>Combat stance which goes with what is in the hands.</summary>
+    public M2AnimationType ReadyAnimation => sheathState switch
     {
-        uint? itemDisplayInfo = null;
+        SheathState.Melee when heldSlots[HeldItemPlacement.MainHand].Item != null =>
+            HeldItemPlacement.GetReadyAnimation(heldSlots[HeldItemPlacement.MainHand].InventoryType),
+        SheathState.Ranged when heldSlots[HeldItemPlacement.Ranged].Item != null =>
+            HeldItemPlacement.GetReadyAnimation(heldSlots[HeldItemPlacement.Ranged].InventoryType),
+        _ => M2AnimationType.ReadyUnarmed
+    };
+
+    private void UpdateHeldItems()
+    {
+        var hands = M2Hands.None;
+        for (int slot = 0; slot < heldSlots.Length; ++slot)
+        {
+            ref readonly var held = ref heldSlots[slot];
+            if (held.Item is not { } item)
+                continue;
+            var place = HeldItemPlacement.Get(slot, sheathState, held.InventoryType, held.SheatheType);
+            // most creatures have no place for a weapon on their back
+            item.IsPlaced = place.HasValue && HasAttachment(place.Value);
+            if (item.IsPlaced)
+            {
+                item.Animation.AttachmentType = place;
+                hands |= HeldItemPlacement.GetClosedHand(place!.Value);
+            }
+            item.Entity.SetForceDisabledRendering(gameContext.EntityManager, !isRenderingEnabled || !item.IsPlaced);
+        }
+        masterAnimation.ClosedHands = hands;
+    }
+
+    private bool HasAttachment(M2AttachmentType type)
+    {
+        var attachments = masterAnimation.Model.attachments;
+        for (int i = 0; i < attachments.Length; ++i)
+        {
+            if (attachments[i].id == type)
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>Puts an item in a weapon slot, 0 empties it.</summary>
+    /// <param name="slot">0 - main hand, 1 - off hand, 2 - ranged</param>
+    public ValueTask SetVirtualItem(int slot, uint itemId, CancellationToken cancellationToken)
+    {
+        uint displayId = 0, inventoryType = 0, sheatheType = 0;
         unsafe
         {
             if (itemId != 0 &&
                 gameContext.DbcManager.ItemStore.TryGetValue(itemId, out var item))
             {
-                itemDisplayInfo = item->DisplayId;
+                displayId = item->DisplayId;
+                inventoryType = item->InventoryType;
+                sheatheType = item->SheatheType;
             }
         }
-        if (itemDisplayInfo.HasValue)
-            await SetVirtualItemDisplayId(slot, itemDisplayInfo.Value, cancellationToken);
+        return SetHeldItem(slot, displayId, inventoryType, sheatheType, cancellationToken);
     }
 
-    public async ValueTask SetVirtualItemDisplayId(int slot, uint itemDisplayInfo, CancellationToken cancellationToken)
+    public ValueTask SetVirtualItemDisplayId(int slot, uint itemDisplayInfo, CancellationToken cancellationToken)
+        => SetHeldItem(slot, itemDisplayInfo, 0, 0, cancellationToken);
+
+    private async ValueTask SetHeldItem(int slot, uint displayId, uint inventoryType, uint sheatheType, CancellationToken cancellationToken)
     {
-        var weaponModel = await gameContext.MdxManager.LoadItemMesh(itemDisplayInfo, false, 0, 0);
-
-        if (weaponModel == null)
+        if (disposed || (uint)slot >= heldSlots.Length)
             return;
+        if (heldSlots[slot].DisplayId == displayId && heldSlots[slot].InventoryType == inventoryType && heldSlots[slot].SheatheType == sheatheType)
+            return;
+        RemoveHeldItem(slot);
+        heldSlots[slot] = new HeldSlot { DisplayId = displayId, InventoryType = inventoryType, SheatheType = sheatheType };
+        if (displayId == 0)
+        {
+            UpdateHeldItems();
+            return;
+        }
 
+        var model = await gameContext.MdxManager.LoadItemMesh(displayId, false, 0, 0);
+
+        if (disposed || heldSlots[slot].DisplayId != displayId || heldSlots[slot].Item != null)
+            return; // the slot got something else in the meantime
         if (cancellationToken.IsCancellationRequested)
+        {
+            heldSlots[slot] = default; // not shown: the same item can be given again
             return;
-        AddAttachment(slot is 0 or 2 ? M2AttachmentType.ItemVisual1 : M2AttachmentType.ItemVisual0, weaponModel);
+        }
+
+        if (model != null)
+        {
+            var materials = new List<Material>();
+            var attachment = AddAttachment(HeldItemPlacement.GetHand(slot, inventoryType), model, materials);
+            heldSlots[slot].Item = new HeldItem
+            {
+                Model = model,
+                Entity = attachment.Entity,
+                Animation = attachment.Animation,
+                Effects = attachment.Effects,
+                Materials = materials
+            };
+        }
+        UpdateHeldItems();
+    }
+
+    private void RemoveHeldItem(int slot)
+    {
+        if (heldSlots[slot].Item is not { } item)
+            return;
+        heldSlots[slot].Item = null;
+        DetachEffects(item.Effects);
+        gameContext.EntityManager.DestroyEntity(item.Entity);
+        FreeAnimation(item.Animation);
+        DisposeMaterials(item.Materials);
     }
 
     private bool disposed;
@@ -513,14 +728,25 @@ public class CreatureInstance : WorldObjectInstance
         var entityManager = gameContext.EntityManager;
 
         gameContext.StatusIconsManager.Unregister(this);
+        DetachEffects();
 
         // mount, items, nametag and chat bubble are all parented to objectEntity, so destroying it cascades
         entityManager.DestroyEntity(objectEntity);
         objectEntity = Entity.Empty;
 
         DisposeOwnedMaterials();
+        FreeOwnedAnimations();
+        wornItems.Clear();
+        foreach (ref var slot in heldSlots.AsSpan())
+        {
+            if (slot.Item != null)
+                DisposeMaterials(slot.Item.Materials);
+            slot = default;
+        }
         if (mountData != null)
         {
+            if (mountData.animation != null)
+                gameContext.AnimationSystem.FreeAnimationSlots(mountData.animation);
             DisposeMaterials(mountData.materials);
             mountData = null;
         }

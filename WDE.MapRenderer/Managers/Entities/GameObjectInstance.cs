@@ -6,14 +6,19 @@ using TheEngine.Interfaces;
 using TheEngine.Structures;
 using TheMaths;
 using WDE.Common.Database;
+using WDE.MpqReader.DBC;
 using WDE.MpqReader.Structures;
 
 namespace WDE.MapRenderer.Managers.Entities;
 
 public class GameObjectInstance : WorldObjectInstance
 {
-    private readonly IGameObjectTemplate gameObjectTemplate;
+    private readonly IGameObjectTemplate? gameObjectTemplate;
     private readonly uint gameObjectDisplayId;
+    private readonly float? scaleOverride;
+    private M2AnimationComponentData? masterAnimation;
+    private float modelScale = 1;
+    private bool disposed;
 
     public GameObjectInstance(IGameContext gameContext,
         IGameObjectTemplate gameObjectTemplate,
@@ -22,6 +27,66 @@ public class GameObjectInstance : WorldObjectInstance
     {
         this.gameObjectTemplate = gameObjectTemplate;
         this.gameObjectDisplayId = gameObjectDisplayId ?? gameObjectTemplate.DisplayId;
+    }
+
+    /// <summary>A gameobject known only by its display id (e.g. sniffed, with no template in the database).</summary>
+    public GameObjectInstance(IGameContext gameContext,
+        IGameObjectTemplate? gameObjectTemplate,
+        uint gameObjectDisplayId,
+        float? scale,
+        RenderLayer renderLayer) : base(gameContext, renderLayer)
+    {
+        this.gameObjectTemplate = gameObjectTemplate;
+        this.gameObjectDisplayId = gameObjectDisplayId;
+        scaleOverride = scale;
+    }
+
+    public uint DisplayId => gameObjectDisplayId;
+
+    /// <summary>Object scale (the template size unless overridden); the model's own scale is applied on top.</summary>
+    public float Scale
+    {
+        set
+        {
+            if (objectEntity == Entity.Empty)
+                return;
+            gameContext.EntityManager.GetComponent<LocalToWorld>(objectEntity).Scale = modelScale * value * Vector3.One;
+            objectEntity.SetDirtyPosition(gameContext.EntityManager);
+        }
+    }
+
+    /// <summary>GO state as sent by the server: 0 = active (open/used), 1 = ready (closed), 2 = alternative.
+    /// Models without the matching animation keep their stand animation.</summary>
+    public void SetState(int state, bool playTransition)
+    {
+        if (masterAnimation == null)
+            return;
+        var model = masterAnimation.Model;
+        var loop = state switch
+        {
+            0 => M2AnimationType.Opened,
+            2 => M2AnimationType.Destroyed,
+            _ => M2AnimationType.Closed
+        };
+        var transition = state switch
+        {
+            0 => M2AnimationType.Open,
+            2 => M2AnimationType.Destroy,
+            _ => M2AnimationType.Close
+        };
+        bool hasLoop = model.GetAnimationIndexByAnimationId((int)loop) != null;
+        // an "open" door without an Opened loop holds the last frame of Open; everything else falls back to Stand
+        if (!hasLoop && state != 1 && model.GetAnimationIndexByAnimationId((int)transition) != null)
+        {
+            masterAnimation.SetNewAnimation = (int)transition;
+            masterAnimation.Flags = AnimationDataFlags.FallbackHoldsLastFrame;
+            masterAnimation.SetNewOneShotAnimation = 0;
+            return;
+        }
+        masterAnimation.SetNewAnimation = hasLoop ? (int)loop : (int)M2AnimationType.Stand;
+        masterAnimation.Flags = AnimationDataFlags.None;
+        masterAnimation.SetNewOneShotAnimation = playTransition && hasLoop &&
+            model.GetAnimationIndexByAnimationId((int)transition) != null ? (int)transition : 0;
     }
 
     public Quaternion Rotation
@@ -52,8 +117,13 @@ public class GameObjectInstance : WorldObjectInstance
             m2Instance = await gameContext.MdxManager.LoadM2Mesh("world\\arttest\\boxtest\\xyz.m2")!;
         }
 
+        if (disposed)
+            return; // disposed while the model was loading
+
         objectEntity = entityManager.CreateEntity(m2Instance == null ? archetypes.WorldObjectArchetype : archetypes.AnimatedWorldObjectArchetype, gameObjectTemplate?.Name);
-        objectEntity.SetTRS(entityManager, Vector3.Zero, Quaternion.Identity, (m2Instance?.scale ?? 1) * (gameObjectTemplate?.Size ?? 1) * Vector3.One);
+        modelScale = m2Instance?.scale ?? 1;
+        var objectScale = scaleOverride ?? (gameObjectTemplate is { Size: > 0 } t ? t.Size : 1);
+        objectEntity.SetTRS(entityManager, Vector3.Zero, Quaternion.Identity, modelScale * objectScale * Vector3.One);
         objectEntity.SetDirtyPosition(entityManager);
         objectEntity.SetRenderLayer(entityManager, renderLayer);
 
@@ -64,17 +134,19 @@ public class GameObjectInstance : WorldObjectInstance
             var m2Model = m2Instance.model;
             var (boneBase, colorBase, texBase) = animSystem.AllocateAnimationSlots(m2Model);
 
-            var masterAnimation = new M2AnimationComponentData(m2Model)
+            masterAnimation = new M2AnimationComponentData(m2Model)
             {
                 SetNewAnimation = 0,
                 BoneBase = boneBase,
                 ColorBase = colorBase,
                 TexTransformBase = texBase,
                 _boneCache = AnimationSystem.IdentityMatrix(m2Model.bones.Length).ToArray(),
-                _colorCache = AnimationSystem.IdentityColors(m2Model.colors.Length).ToArray(),
+                _colorCache = AnimationSystem.IdentityColors(m2Model).ToArray(),
                 _texTransformCache = AnimationSystem.IdentityMatrix(m2Model.texture_transforms.Length + 1).ToArray(),
             };
             entityManager.SetManagedComponent(objectEntity, masterAnimation);
+            OwnAnimation(masterAnimation);
+            AttachEffects(objectEntity, masterAnimation);
             entityManager.SetManagedComponent(objectEntity, new MdxRenderer(m2Instance) { Owner = objectEntity });
 
             foreach (var material in m2Instance.materials)
@@ -113,12 +185,16 @@ public class GameObjectInstance : WorldObjectInstance
 
     public override void Dispose()
     {
-        if (objectEntity == Entity.Empty)
-        {
+        if (disposed)
             throw new Exception("Double dispose!");
-        }
+        disposed = true;
+        masterAnimation = null;
+        if (objectEntity == Entity.Empty)
+            return; // not yet loaded; Load() bails out when it resumes
 
         var entityManager = gameContext.EntityManager;
+        DetachEffects();
+        FreeOwnedAnimations();
 
         // textEntity (and any other attachment) is parented to objectEntity, so destroying it cascades
         entityManager.DestroyEntity(objectEntity);

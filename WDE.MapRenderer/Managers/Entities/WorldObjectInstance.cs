@@ -43,7 +43,7 @@ public abstract class WorldObjectInstance : System.IDisposable
     }
     
     protected bool isRenderingEnabled = true;
-    public bool EnableRendering
+    public virtual bool EnableRendering
     {
         set
         {
@@ -87,6 +87,63 @@ public abstract class WorldObjectInstance : System.IDisposable
     }
 
     protected void DisposeOwnedMaterials() => DisposeMaterials(ownedMaterials);
+
+    // animations with ranges in the global animation buffers, given back on dispose
+    private List<M2AnimationComponentData>? ownedAnimations;
+
+    protected void OwnAnimation(M2AnimationComponentData animation) => (ownedAnimations ??= new()).Add(animation);
+
+    protected void FreeAnimation(M2AnimationComponentData animation)
+    {
+        if (ownedAnimations != null && ownedAnimations.Remove(animation))
+            gameContext.AnimationSystem.FreeAnimationSlots(animation);
+    }
+
+    protected void FreeOwnedAnimations()
+    {
+        if (ownedAnimations == null)
+            return;
+        foreach (var animation in ownedAnimations)
+            gameContext.AnimationSystem.FreeAnimationSlots(animation);
+        ownedAnimations.Clear();
+    }
+
+    // particle and ribbon emitters of the models this object is made of
+    private List<Effects.M2EffectInstance>? effects;
+
+    protected Effects.M2EffectInstance? AttachEffects(Entity entity, M2AnimationComponentData animation)
+    {
+        var instance = gameContext.EffectsManager.Attach(entity, animation);
+        if (instance != null)
+            (effects ??= new()).Add(instance);
+        return instance;
+    }
+
+    protected void DetachEffects(Effects.M2EffectInstance? instance)
+    {
+        if (instance == null)
+            return;
+        effects?.Remove(instance);
+        gameContext.EffectsManager.Detach(instance);
+    }
+
+    protected void DetachEffects()
+    {
+        if (effects == null)
+            return;
+        foreach (var effect in effects)
+            gameContext.EffectsManager.Detach(effect);
+        effects.Clear();
+    }
+
+    /// <summary>Drops live particles and trails of this object (it jumped to another place or time).</summary>
+    public void ClearEffects()
+    {
+        if (effects == null)
+            return;
+        for (int i = 0; i < effects.Count; ++i)
+            effects[i].Clear();
+    }
 
     /// <summary>
     /// Toggles the dithered "half transparent" look (used for pending-delete spawns and placement
