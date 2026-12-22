@@ -32,6 +32,9 @@ internal sealed unsafe class VulkanUploadQueue : IDisposable
         public int Height;
         public Rgba32[][] Mips = null!; // provided level(s); Mips[0] is the base. GenerateMips blit-fills the rest.
         public bool GenerateMips;
+        public byte[]? CompressedData; // instead of Mips: the levels one after another
+        public int CompressedLevels;
+        public VkFormat Format;
         public FilteringMode Filtering;
         public WrapMode Wrapping;
         public UploadCompletionSource Source = null!;
@@ -90,7 +93,7 @@ internal sealed unsafe class VulkanUploadQueue : IDisposable
     }
     private void ReturnSource(UploadCompletionSource s) => sourcePool.Push(s);
     private Request RentRequest() => requestPool.TryPop(out var r) ? r : new Request();
-    private void ReturnRequest(Request r) { r.Mips = null!; r.Source = null!; requestPool.Push(r); }
+    private void ReturnRequest(Request r) { r.Mips = null!; r.CompressedData = null; r.Source = null!; requestPool.Push(r); }
     private InFlight RentInFlight() => inFlightPool.TryPop(out var f) ? f : new InFlight();
     private void ReturnInFlight(InFlight f) { f.Texture = null!; f.Source = null!; inFlightPool.Push(f); }
 
@@ -149,7 +152,30 @@ internal sealed unsafe class VulkanUploadQueue : IDisposable
         req.Width = width;
         req.Height = height;
         req.Mips = mips;
+        req.Format = VkFormat.R8G8B8A8Unorm;
         req.GenerateMips = generateMips;
+        req.Filtering = filtering;
+        req.Wrapping = wrapping;
+        req.Source = src;
+        requests.Add(req);
+        return src.Task;
+    }
+
+    public ValueTask<INativeTexture> UploadCompressedTexture(int width, int height, byte[] data, int levels, VkFormat format, FilteringMode filtering, WrapMode wrapping)
+    {
+        var src = RentSource();
+        if (disposed)
+        {
+            src.Complete(null);
+            return src.Task;
+        }
+        var req = RentRequest();
+        req.Width = width;
+        req.Height = height;
+        req.CompressedData = data;
+        req.CompressedLevels = levels;
+        req.Format = format;
+        req.GenerateMips = false;
         req.Filtering = filtering;
         req.Wrapping = wrapping;
         req.Source = src;
@@ -198,12 +224,13 @@ internal sealed unsafe class VulkanUploadQueue : IDisposable
     {
         int width = req.Width, height = req.Height;
         var mips = req.Mips;
-        uint mipLevels = req.GenerateMips ? MipCount(width, height) : (uint)mips.Length;
+        var compressed = req.CompressedData;
+        uint mipLevels = compressed != null ? (uint)req.CompressedLevels : req.GenerateMips ? MipCount(width, height) : (uint)mips.Length;
         // vkCmdBlitImage needs a graphics-capable queue, which the transfer queue usually is not
         // (a blit there loses the device on NVIDIA): the missing levels are built on the CPU instead.
-        if (mipLevels > mips.Length)
+        if (compressed == null && mipLevels > mips.Length)
             mips = GenerateMipsOnCpu(mips, width, height, (int)mipLevels);
-        int provided = mips.Length;
+        int provided = compressed != null ? req.CompressedLevels : mips.Length;
         var usage = ImageUsageFlags.SampledBit | ImageUsageFlags.TransferSrcBit | ImageUsageFlags.TransferDstBit;
         // A separate transfer family writes the image and the graphics family samples it: concurrent
         // sharing avoids queue-family ownership transfers (same-family fallback needs none).
@@ -211,11 +238,11 @@ internal sealed unsafe class VulkanUploadQueue : IDisposable
         if (ctx.TransferQueueFamily != ctx.QueueFamily)
         {
             uint* fams = stackalloc uint[2] { ctx.QueueFamily, ctx.TransferQueueFamily };
-            texture = new VulkanTexture(ctx, width, height, VkFormat.R8G8B8A8Unorm, mipLevels, usage,
+            texture = new VulkanTexture(ctx, width, height, req.Format, mipLevels, usage,
                 ImageAspectFlags.ColorBit, 1, new ReadOnlySpan<uint>(fams, 2));
         }
         else
-            texture = new VulkanTexture(ctx, width, height, VkFormat.R8G8B8A8Unorm, mipLevels, usage,
+            texture = new VulkanTexture(ctx, width, height, req.Format, mipLevels, usage,
                 ImageAspectFlags.ColorBit);
         texture.SetFiltering(req.Filtering);
         texture.SetWrapping(req.Wrapping);
@@ -223,8 +250,10 @@ internal sealed unsafe class VulkanUploadQueue : IDisposable
         // One staging buffer holds the provided level(s); one copy command moves them.
         long total = 0;
         for (int m = 0; m < provided; m++)
-            total += (long)Math.Max(1, width >> m) * Math.Max(1, height >> m) * 4;
+            total += VulkanTexture.LevelSize(req.Format, Math.Max(1, width >> m), Math.Max(1, height >> m));
         var (staging, stagingMemory, mapped) = CreateStaging(total);
+        if (compressed != null)
+            compressed.AsSpan(0, (int)total).CopyTo(new Span<byte>((void*)mapped, (int)total));
 
         BufferImageCopy* regions = stackalloc BufferImageCopy[provided];
         long offset = 0;
@@ -232,9 +261,12 @@ internal sealed unsafe class VulkanUploadQueue : IDisposable
         {
             int w = Math.Max(1, width >> m);
             int h = Math.Max(1, height >> m);
-            int bytes = w * h * 4;
-            fixed (Rgba32* srcPix = mips[m])
-                Unsafe.CopyBlockUnaligned((byte*)mapped + offset, srcPix, (uint)bytes);
+            int bytes = (int)VulkanTexture.LevelSize(req.Format, w, h);
+            if (compressed == null)
+            {
+                fixed (Rgba32* srcPix = mips[m])
+                    Unsafe.CopyBlockUnaligned((byte*)mapped + offset, srcPix, (uint)bytes);
+            }
             regions[m] = new BufferImageCopy
             {
                 BufferOffset = (ulong)offset,

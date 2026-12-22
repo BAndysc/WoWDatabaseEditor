@@ -17,6 +17,13 @@ namespace TheEngine.Interfaces
         /// off the render thread. The returned ValueTask completes (on the render thread) once the texture
         /// is ready to sample. Safe to call from a worker thread.</summary>
         System.Threading.Tasks.ValueTask<ITexture> CreateTextureAsync(Rgba32[][] pixels, int width, int height, bool generateMips, FilteringMode filtering, WrapMode wrapping);
+
+        /// <summary>Whether the GPU reads BC1, BC2 and BC3.</summary>
+        bool SupportsCompressedTextures { get; }
+
+        /// <summary>Like <see cref="CreateTextureAsync"/>, for BC1, BC2 and BC3: <paramref name="data"/> has all the
+        /// levels one after another, from the biggest.</summary>
+        System.Threading.Tasks.ValueTask<ITexture> CreateCompressedTextureAsync(byte[] data, int levels, int width, int height, TextureFormat format, FilteringMode filtering, WrapMode wrapping);
         ITexture CreateTexture(uint[]? pixels, int width, int height, TextureFormat format = TextureFormat.R8G8B8A8);
         ITexture CreateTexture(float[] pixels, int width, int height);
         ITexture CreateTexture(Vector4[] pixels, int width, int height);

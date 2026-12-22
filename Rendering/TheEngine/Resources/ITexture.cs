@@ -5,7 +5,11 @@
         R8G8B8A8,
         R32f,
         R32ui,
-        DepthComponent
+        DepthComponent,
+        /// <summary>Compressed 4x4 blocks: DXT1, DXT3 and DXT5</summary>
+        BC1,
+        BC2,
+        BC3
     }
     
     public enum FilteringMode

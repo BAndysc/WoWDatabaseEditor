@@ -61,7 +61,7 @@ namespace WDE.MapRenderer.Managers
             BLP? blp = null;
             try
             {
-                blp = new BLP(bytes.AsArray(), 0, bytes.Length, maxSize);
+                blp = new BLP(bytes.AsArray(), 0, bytes.Length, maxSize, textureManager.SupportsCompressedTextures);
             }
             catch (Exception e)
             {
@@ -84,6 +84,17 @@ namespace WDE.MapRenderer.Managers
             }
 
             // GPU upload runs async on the transfer queue and the ValueTask completes on the render thread
+            if (blp.CompressedData != null)
+            {
+                var format = blp.CompressedFormat switch
+                {
+                    DXTDecompression.DXTFlags.DXT1 => TextureFormat.BC1,
+                    DXTDecompression.DXTFlags.DXT3 => TextureFormat.BC2,
+                    _ => TextureFormat.BC3
+                };
+                return await textureManager.CreateCompressedTextureAsync(blp.CompressedData, blp.CompressedLevels, (int)blp.RealWidth, (int)blp.RealHeight,
+                    format, FilteringMode.Linear, WrapMode.Repeat);
+            }
             var generateMips = blp.Header.Mips == BLP.MipmapLevelAndFlagType.MipsNone;
             return await textureManager.CreateTextureAsync(blp.Data, (int)blp.RealWidth, (int)blp.RealHeight, generateMips,
                 FilteringMode.Linear, WrapMode.Repeat);

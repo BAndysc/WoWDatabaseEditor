@@ -45,7 +45,7 @@ internal sealed unsafe class VulkanTexture : INativeTexture
         MipLevels = mipLevels;
         ArrayLayers = arrayLayers;
         Aspect = aspect;
-        SizeInBytes = width * height * FormatSize(format) * (mipLevels > 1 ? 4 : 3) / 3 * (int)arrayLayers;
+        SizeInBytes = (int)(LevelSize(format, width, height) * (mipLevels > 1 ? 4 : 3) / 3 * arrayLayers);
 
         var info = new ImageCreateInfo
         {
@@ -96,6 +96,14 @@ internal sealed unsafe class VulkanTexture : INativeTexture
         };
         VulkanContext.Check(ctx.vk.CreateImageView(ctx.Device, in viewInfo, null, out View), "image view");
     }
+
+    /// <summary>Bytes of one level when its rows are tightly packed.</summary>
+    public static long LevelSize(Format format, int width, int height) => format switch
+    {
+        Format.BC1RgbaUnormBlock => (width + 3L) / 4 * ((height + 3) / 4) * 8,
+        Format.BC2UnormBlock or Format.BC3UnormBlock => (width + 3L) / 4 * ((height + 3) / 4) * 16,
+        _ => (long)width * height * FormatSize(format)
+    };
 
     private static int FormatSize(Format format) => format switch
     {

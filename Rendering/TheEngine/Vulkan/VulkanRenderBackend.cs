@@ -1726,6 +1726,17 @@ internal sealed unsafe class VulkanRenderBackend : IRenderBackend
     public System.Threading.Tasks.ValueTask<INativeTexture> CreateTextureAsync(int width, int height, Rgba32[][] mips, bool generateMips, FilteringMode filtering, WrapMode wrapping)
         => UploadQueue.UploadTexture(width, height, mips, generateMips, filtering, wrapping);
 
+    public bool SupportsCompressedTextures => ctx.SupportsCompressedTextures;
+
+    public System.Threading.Tasks.ValueTask<INativeTexture> CreateCompressedTextureAsync(int width, int height, byte[] data, int levels, TextureFormat format, FilteringMode filtering, WrapMode wrapping)
+        => UploadQueue.UploadCompressedTexture(width, height, data, levels, format switch
+        {
+            TextureFormat.BC1 => VkFormat.BC1RgbaUnormBlock,
+            TextureFormat.BC2 => VkFormat.BC2UnormBlock,
+            TextureFormat.BC3 => VkFormat.BC3UnormBlock,
+            _ => throw new ArgumentOutOfRangeException(nameof(format), format, null)
+        }, filtering, wrapping);
+
     private VulkanTexture NewSampledTexture(int width, int height, VkFormat format, uint mips)
         => new(ctx, width, height, format, mips,
             ImageUsageFlags.SampledBit | ImageUsageFlags.TransferSrcBit | ImageUsageFlags.TransferDstBit,

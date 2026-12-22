@@ -37,6 +37,7 @@ internal unsafe class VulkanContext : IDisposable
     public bool HasDedicatedTransferQueue;
     // vkCmdDrawIndexedIndirect with drawCount > 1 (GPU-driven object draws; without it they fall back to CPU culling)
     public bool SupportsMultiDrawIndirect;
+    public bool SupportsCompressedTextures { get; private set; }
     // vkCmdDrawIndexedIndirectCount (Vulkan 1.2 drawIndirectCount): GPU-driven draws skip empty commands
     public bool SupportsDrawIndirectCount;
     /// <summary>Serializes queue submissions when the upload queue shares the graphics queue
@@ -402,7 +403,9 @@ internal unsafe class VulkanContext : IDisposable
             IndependentBlend = supported.IndependentBlend,
             DrawIndirectFirstInstance = true,
             MultiDrawIndirect = supported.MultiDrawIndirect,
+            TextureCompressionBC = supported.TextureCompressionBC,
         };
+        SupportsCompressedTextures = supported.TextureCompressionBC;
         SupportsMultiDrawIndirect = supported.MultiDrawIndirect;
         var features13 = new PhysicalDeviceVulkan13Features
         {

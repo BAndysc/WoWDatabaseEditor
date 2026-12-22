@@ -202,6 +202,15 @@ namespace TheEngine.Managers
             return native == null ? EmptyTexture : AddTexture(native);
         }
         
+        public bool SupportsCompressedTextures => engine.Backend.SupportsCompressedTextures;
+
+        [System.Runtime.CompilerServices.AsyncMethodBuilder(typeof(System.Runtime.CompilerServices.PoolingAsyncValueTaskMethodBuilder<>))]
+        public async System.Threading.Tasks.ValueTask<ITexture> CreateCompressedTextureAsync(byte[] data, int levels, int width, int height, TextureFormat format, FilteringMode filtering, WrapMode wrapping)
+        {
+            var native = await engine.Backend.CreateCompressedTextureAsync(width, height, data, levels, format, filtering, wrapping);
+            return native == null ? EmptyTexture : AddTexture(native);
+        }
+
         public unsafe ITexture CreateTexture(Rgba32* pixels, int width, int height, bool generateMips)
         {
             var texture = engine.Backend.CreateTexture(width, height, pixels, generateMips);

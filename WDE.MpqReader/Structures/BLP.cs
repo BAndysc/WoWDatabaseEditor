@@ -8,11 +8,17 @@ namespace WDE.MpqReader.Structures
     public class BLP
     {
         public BLPHeader Header { get; }
+        /// <summary>Pixels of the levels; empty when they are in <see cref="CompressedData"/></summary>
         public Rgba32[][] Data { get; }
+        /// <summary>All the levels one after another, as they are in the file</summary>
+        public byte[]? CompressedData { get; }
+        public int CompressedLevels { get; }
+        public DXTDecompression.DXTFlags CompressedFormat { get; }
         public uint RealWidth { get; }
         public uint RealHeight { get; }
     
-        public BLP(byte[] bytes, int start, int length, int maxSize = 0)
+        /// <param name="keepCompressed">Doesn't decompress DXT textures with prepared smaller levels, see <see cref="CompressedData"/></param>
+        public BLP(byte[] bytes, int start, int length, int maxSize = 0, bool keepCompressed = false)
         {
             var reader = new MemoryBinaryReader(bytes, start, length);
             Header = new BLPHeader(reader);
@@ -34,6 +40,26 @@ namespace WDE.MpqReader.Structures
 
             RealWidth = w;
             RealHeight = h;
+
+            if (keepCompressed && Header.ColorEncoding == ColorEncoding.Dxt && Header.Mips != MipmapLevelAndFlagType.MipsNone)
+            {
+                CompressedFormat = DxtFormat;
+                CompressedLevels = CountCompressedLevels(length, mipStart, mips, out int size);
+                if (CompressedLevels > 0)
+                {
+                    CompressedData = new byte[size];
+                    int offset = 0;
+                    for (int level = 0; level < CompressedLevels; ++level)
+                    {
+                        int levelSize = GetCompressedSize(level);
+                        bytes.AsSpan(start + (int)Header.GetMipOffset(level + mipStart), levelSize).CopyTo(CompressedData.AsSpan(offset));
+                        offset += levelSize;
+                    }
+                    Data = Array.Empty<Rgba32[]>();
+                    return;
+                }
+            }
+
             Data = new Rgba32[mips][];
 
             int mipLevel;
@@ -60,8 +86,7 @@ namespace WDE.MpqReader.Structures
                 }
                 else if (Header.ColorEncoding == ColorEncoding.Dxt)
                 {
-                    DXTDecompression.DXTFlags flag = (Header.AlphaDepth > 1) ? ((Header.Format == PixelFormat.Dxt5) ? DXTDecompression.DXTFlags.DXT5 : DXTDecompression.DXTFlags.DXT3) : DXTDecompression.DXTFlags.DXT1;
-                    Data[mipLevel] = DXTDecompression.DecompressImage((int)w, (int)h, bytes.AsSpan(reader.Offset, mipReader.Size), flag);
+                    Data[mipLevel] = DXTDecompression.DecompressImage((int)w, (int)h, bytes.AsSpan(reader.Offset, mipReader.Size), DxtFormat);
                 }
                 else if (Header.ColorEncoding == ColorEncoding.Argb8888)
                 {
@@ -91,6 +116,30 @@ namespace WDE.MpqReader.Structures
                 Array.Copy(Data, trimmed, mipLevel);
                 Data = trimmed;
             }
+        }
+
+        private DXTDecompression.DXTFlags DxtFormat => Header.AlphaDepth <= 1 ? DXTDecompression.DXTFlags.DXT1 :
+            Header.Format == PixelFormat.Dxt5 ? DXTDecompression.DXTFlags.DXT5 : DXTDecompression.DXTFlags.DXT3;
+
+        private int GetCompressedSize(int level)
+        {
+            int blocks = ((Math.Max(1, (int)RealWidth >> level) + 3) / 4) * ((Math.Max(1, (int)RealHeight >> level) + 3) / 4);
+            return blocks * (CompressedFormat == DXTDecompression.DXTFlags.DXT1 ? 8 : 16);
+        }
+
+        // only the levels which are whole in the file
+        private int CountCompressedLevels(int length, int firstLevel, int levels, out int totalSize)
+        {
+            totalSize = 0;
+            for (int level = 0; level < levels; ++level)
+            {
+                int size = GetCompressedSize(level);
+                bool isPossible = level == 0 || (RealWidth >> level) > 0 || (RealHeight >> level) > 0;
+                if (!isPossible || Header.GetMipSize(level + firstLevel) < size || Header.GetMipOffset(level + firstLevel) + (long)size > length)
+                    return level;
+                totalSize += size;
+            }
+            return levels;
         }
 
         private byte GetAlpha(IBinaryReader reader, int index, uint alphaStart)

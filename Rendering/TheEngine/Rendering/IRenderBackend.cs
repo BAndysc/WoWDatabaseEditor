@@ -74,6 +74,8 @@ internal interface IRenderBackend : IDisposable
     /// copied on the transfer queue off the render thread. The returned ValueTask completes on the render
     /// thread once the GPU copy is done. Vulkan only.</summary>
     System.Threading.Tasks.ValueTask<INativeTexture> CreateTextureAsync(int width, int height, Rgba32[][] mips, bool generateMips, FilteringMode filtering, WrapMode wrapping);
+    bool SupportsCompressedTextures { get; }
+    System.Threading.Tasks.ValueTask<INativeTexture> CreateCompressedTextureAsync(int width, int height, byte[] data, int levels, TextureFormat format, FilteringMode filtering, WrapMode wrapping);
 
     INativeTexture CreateRenderTexture(int width, int height, int colorAttachments = 1, INativeTexture? depthTexture = null);
     INativeTexture CreateRenderTexture(INativeTexture colorAttachment, INativeTexture? depthTexture, INativeTexture? colorAttachment1 = null);
