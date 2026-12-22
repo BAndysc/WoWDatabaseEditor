@@ -55,7 +55,8 @@ public class GamePhaseService : IGamePhaseService
         {
             foreach (var id in phaseIds.Value)
             {
-                if (id == 0)
+                // some databases (e.g. TCPP) store the default phase explicitly: same as no phase
+                if (id == 0 || id == DefaultPhase)
                     continue;
                 hasIds = true;
                 if (activePhases.Any(x => x.Entry == id))
