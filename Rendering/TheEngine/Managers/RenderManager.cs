@@ -85,6 +85,8 @@ namespace TheEngine.Managers
         private ITexture sceneViewDepthPrepassTexture;
         private ITexture[] backBuffers = new ITexture[2];
         private int currentBackBufferIndex = -1;
+        // the back buffer after the first swap, see RenderPostProcess
+        private int firstBackBufferIndex;
         internal ITexture CurrentBackBuffer
         {
             get
@@ -100,7 +102,7 @@ namespace TheEngine.Managers
             get
             {
                 if (currentBackBufferIndex == -1)
-                    return backBuffers[0];
+                    return backBuffers[firstBackBufferIndex];
                 return backBuffers[1 - currentBackBufferIndex];
             }
         }
@@ -109,7 +111,7 @@ namespace TheEngine.Managers
         {
             if (currentBackBufferIndex == -1)
             {
-                currentBackBufferIndex = 0;
+                currentBackBufferIndex = firstBackBufferIndex;
             }
             else
             {
@@ -1028,6 +1030,10 @@ namespace TheEngine.Managers
 
             commandList.InsertDebugMarker("  Rendering postprocesses");
             inCoreRenderingLoop = false;
+            // The gui picks the image to show before the frame is rendered, so the last swap has to end in the
+            // same buffer in every frame, also when the number of postprocesses changes (e.g. the hover outline).
+            int swaps = postProcesses.Count + (useDynamicScale ? 1 : 0);
+            firstBackBufferIndex = (swaps + 1) % 2;
             if (useDynamicScale)
             {
                 // upscale the dynamically-scaled image to a full resolution back buffer
