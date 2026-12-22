@@ -46,10 +46,10 @@ namespace WDE.MpqReader.DBC
             Flags = dbcIterator.GetUInt(i++);
             if (ver <= GameFilesVersion.Cataclysm_4_3_4)
             {
-                IntParams = new LightIntParam[17];
+                IntParams = new LightIntParam[18];
                 FloatParams = new LightFloatParam[6];
-                for (uint j = 0; j < 17; ++j)
-                    IntParams[j] = lightIntParamStore[j + Id * 18 - 17];
+                for (uint j = 0; j < 18; ++j)
+                    IntParams[j] = lightIntParamStore.TryGetValue(j + Id * 18 - 17, out var param) ? param : LightIntParam.Empty;
                 for (uint j = 0; j < 6; ++j)
                     FloatParams[j] = floatParamStore[j + Id * 6 - 5];                
             }
@@ -65,7 +65,7 @@ namespace WDE.MpqReader.DBC
         {
             Id = (uint)dbcIterator.Id;
             HighlightSky = dbcIterator.GetByte("HighlightSky");
-            LightSkyboxID = dbcIterator.GetByte("LightSkyboxID");
+            LightSkyboxID = dbcIterator.GetUShort("LightSkyboxID");
             CloudTypeId = dbcIterator.GetByte("CloudTypeID");
             Glow = dbcIterator.GetFloat("Glow");
             WaterShallowAlpha = dbcIterator.GetFloat("WaterShallowAlpha");
@@ -130,109 +130,6 @@ namespace WDE.MpqReader.DBC
         }
     }
 
-    public class CombinedLight
-    {
-        public readonly CombinedLightParams?[] LightParams;
-        public CombinedLightParams NormalWeather => LightParams[0];
-
-        public float Mix { get; set; }
-
-        public CombinedLight(DbcLight a, DbcLight b)
-        {
-            if (a.LightParams.Length != b.LightParams.Length)
-                throw new Exception("Light params count mismatch");
-            
-            LightParams = new CombinedLightParams?[a.LightParams.Length];
-            for (int i = 0; i < a.LightParams.Length; ++i)
-            {
-                if (a.LightParams[i] == null || b.LightParams[i] == null)
-                    continue;
-                
-                LightParams[i] = new CombinedLightParams(this, a.LightParams[i]!, b.LightParams[i]!);
-            }
-
-            Mix = 0;
-        }
-        
-        public class CombinedLightParams
-        {
-            public readonly CombinedLightIntParam[] IntParams;
-            public readonly CombinedLightFloatParam[] FloatParams;
-
-            public CombinedLightParams(CombinedLight parent, LightParam a, LightParam b)
-            {
-                IntParams = new CombinedLightIntParam[a.IntParams.Length];
-                FloatParams = new CombinedLightFloatParam[a.FloatParams.Length];
-                for (int i = 0; i < a.IntParams.Length; ++i)
-                    IntParams[i] = new CombinedLightIntParam(parent, a.IntParams[i], b.IntParams[i]);
-                for (int i = 0; i < a.FloatParams.Length; ++i)
-                    FloatParams[i] = new CombinedLightFloatParam(parent, a.FloatParams[i], b.FloatParams[i]);
-            }
-
-            public CombinedLightIntParam GetLightParameter(LightIntParamType type)
-            {
-                return IntParams[(int)type];
-            }
-        
-            public CombinedLightFloatParam GetLightParameter(LightFloatParamType type)
-            {
-                return FloatParams[(int)type];
-            }
-            
-            public abstract class CombinedLightParam<T> where T : unmanaged
-            {
-                private readonly CombinedLight parent;
-                private readonly LightParam<T>? a;
-                private readonly LightParam<T>? b;
-
-                public CombinedLightParam(CombinedLight parent, LightParam<T>? a, LightParam<T>? b)
-                {
-                    this.parent = parent;
-                    this.a = a;
-                    this.b = b;
-                }
-
-                protected abstract T Lerp(T a, T b, float t);
-
-                public T GetAtTime(Time time)
-                {
-                    var valA = a?.GetAtTime(time) ?? default;
-                    var valB = b?.GetAtTime(time) ?? default;
-                    return Lerp(valA, valB, parent.Mix);
-                }
-            }
-
-            public class CombinedLightIntParam : CombinedLightParam<CArgb>
-            {
-                public CombinedLightIntParam(CombinedLight parent, LightParam<CArgb>? a, LightParam<CArgb>? b) : base(parent, a, b)
-                {
-                }
-
-                protected override CArgb Lerp(CArgb colorLower, CArgb colorHigher, float t)
-                {
-                    var r = colorLower.r + (colorHigher.r - colorLower.r) * t;
-                    var g = colorLower.g + (colorHigher.g - colorLower.g) * t;
-                    var b = colorLower.b + (colorHigher.b - colorLower.b) * t;
-                    return new CArgb((byte)r, (byte)g, (byte)b, 255);
-                }
-
-                public CArgb GetColorAtTime(Time time) => GetAtTime(time);
-            }
-
-            public class CombinedLightFloatParam : CombinedLightParam<float>
-            {
-                public CombinedLightFloatParam(CombinedLight parent, LightParam<float>? a, LightParam<float>? b) : base(parent, a, b)
-                {
-                }
-
-                protected override float Lerp(float a, float b, float t)
-                {
-                    return a + (b - a) * t;
-                }
-            }
-        }
-    }
-    
     public class DbcLight
     {
         private static readonly float YardToInch = 36;
@@ -247,16 +144,19 @@ namespace WDE.MpqReader.DBC
         public readonly uint[] LightParamIds;
         public readonly LightParam?[] LightParams;
 
-        public LightParam NormalWeather => LightParams[0];
+        /// <summary>The light of the whole map, wherever there isn't another one</summary>
+        public readonly bool IsGlobal;
 
         public DbcLight(IDbcIterator row, LightParamStore lightParamStore)
         {
             int i = 0;
             Id = row.GetUInt(i++);
             Continent = row.GetUInt(i++);
-            Y = 17066.666f - row.GetFloat(i++) / YardToInch;
-            Z = row.GetFloat(i++) / YardToInch;
-            X = 17066.666f - row.GetFloat(i++) / YardToInch;
+            var (rawX, rawY, rawZ) = (row.GetFloat(i++), row.GetFloat(i++), row.GetFloat(i++));
+            IsGlobal = rawX == 0 && rawY == 0 && rawZ == 0;
+            Y = 17066.666f - rawX / YardToInch;
+            Z = rawY / YardToInch;
+            X = 17066.666f - rawZ / YardToInch;
             FalloffStart = row.GetFloat(i++) / YardToInch;
             FalloffEnd = row.GetFloat(i++) / YardToInch;
             LightParamIds = new uint[8];
@@ -278,8 +178,9 @@ namespace WDE.MpqReader.DBC
             X = row.GetFloat("GameCoords", 0); //17066.666f -  / YardToInch;
             Y = row.GetFloat("GameCoords", 1); //17066.666f -  / YardToInch;
             Z = row.GetFloat("GameCoords", 2);// / YardToInch;
-            FalloffStart = row.GetFloat("GameFalloffStart") / YardToInch;
-            FalloffEnd = row.GetFloat("GameFalloffEnd") / YardToInch;
+            IsGlobal = X == 0 && Y == 0 && Z == 0;
+            FalloffStart = row.GetFloat("GameFalloffStart");
+            FalloffEnd = row.GetFloat("GameFalloffEnd");
             LightParamIds = new uint[8];
             LightParams = new LightParam?[8];
             for (int j = 0; j < 8; j++)

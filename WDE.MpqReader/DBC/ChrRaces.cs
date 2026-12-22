@@ -6,7 +6,7 @@ namespace WDE.MpqReader.DBC;
 public ref struct ChrRaces
 {
     public readonly uint Id;
-    // public readonly int Flags;
+    public readonly int Flags;
     // public readonly int FactionID;
     // public readonly int ExplorationSoundID;
     public readonly int MaleDisplayId;
@@ -27,10 +27,13 @@ public ref struct ChrRaces
     // public readonly string HairCustomization;
     // public readonly int Required_Expansion;
 
+    /// <summary>Hooves, claws...: the feet show also in boots</summary>
+    public bool HasBareFeet => (Flags & 0x2) != 0;
+
     public ChrRaces(IDbcIterator dbcIterator, ref ArenaAllocator allocator)
     {
         Id = dbcIterator.GetUInt(0);
-        // Flags = dbcIterator.GetInt(1);
+        Flags = dbcIterator.GetInt(1);
         // FactionID = dbcIterator.GetInt(2);
         // ExplorationSoundID = dbcIterator.GetInt(3);
         MaleDisplayId = dbcIterator.GetInt(4);
@@ -55,6 +58,7 @@ public ref struct ChrRaces
     public ChrRaces(IWdcIterator dbcIterator, ref ArenaAllocator allocator)
     {
         Id = (uint)dbcIterator.Id;
+        Flags = dbcIterator.GetInt("Flags");
         ClientPrefix = ManagedString.Create(dbcIterator.GetString("ClientPrefix"));
         MaleDisplayId = dbcIterator.GetInt("MaleDisplayID");
         FemaleDisplayId = dbcIterator.GetInt("FemaleDisplayID");

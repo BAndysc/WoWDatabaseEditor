@@ -23,7 +23,7 @@ namespace WDE.MpqReader.Structures
         CHUNKED_ANIM_FILES_2 = 0x200000
     }
 
-    public class M2
+    public partial class M2
     {
         public uint magic { get; init; }                                       // "MD20". Legion uses a chunked file format starting with MD21.
         public uint version { get; init; }
@@ -61,8 +61,8 @@ namespace WDE.MpqReader.Structures
 /*0x108*/  public readonly M2Array<M2Light> lights;                               // Lights are mainly used in loginscreens but in wands and some doodads too.
 /*0x110*/  //public readonly M2Array<M2Camera> cameras;                             // The cameras are present in most models for having a model in the character tab. 
 /*0x118*/  //public readonly M2Array<ushort> cameraIndicesById;                   // (alt. name: camera_lookup_table)
-/*0x120*/  //public readonly M2Array<M2Ribbon> ribbon_emitters;                     // Things swirling around. See the CoT-entrance for light-trails.
-        ///*0x128*/  M2Array<M2Particleⁱ> particle_emitters { get; init; }
+/*0x120*/  public readonly M2RibbonEmitter[] ribbon_emitters;                     // Things swirling around. See the CoT-entrance for light-trails.
+/*0x128*/  public readonly M2ParticleEmitter[] particle_emitters;                 // empty when the layout is unknown or the data is broken
            public M2Array<ushort>? textureCombinerCombos { get; init; }
         public readonly FileId skinFileId;
 #if DEBUG
@@ -244,8 +244,8 @@ namespace WDE.MpqReader.Structures
             lights = reader.ReadArray(M2Light.Read);
             reader.SkipM2Array(); // cameras = reader.ReadArray(M2Camera.Read);
             reader.SkipM2Array(); // cameraIndicesById = reader.ReadArrayUInt16();
-            reader.SkipM2Array(); // ribbon_emitters = reader.ReadArray(M2Ribbon.Read);
-            reader.SkipM2Array(); // particles
+            ribbon_emitters = M2RibbonEmitter.ReadArray(reader, sequences, bones.Length, textures.Length);
+            particle_emitters = M2ParticleEmitter.ReadArray(reader, version, sequences, bones.Length, textures.Length, (uint)global_flags);
             textureCombinerCombos = (global_flags & M2Flags.FLAG_USE_TEXTURE_COMBINER_COMBOS) != 0 ? reader.ReadArrayUInt16() : null;
         }
 
@@ -906,6 +906,7 @@ namespace WDE.MpqReader.Structures
     [Flags]
     public enum M2SequenceFlags
     {
+        NonLooping = 0x1,
         HasEmbeddedAnimationData = 0x20,
         IsAlias = 0x40,
     }
@@ -920,7 +921,8 @@ namespace WDE.MpqReader.Structures
         public readonly short frequency;             // This is used to determine how often the animation is played. For all animations of the same type, this adds up to 0x7FFF (32767).
         public readonly ushort _padding;
         public readonly M2Range replay;                // May both be 0 to not repeat. Client will pick a random number of repetitions within bounds if given.
-        public readonly uint blendTime;
+        private readonly uint blendTime;            // newer models keep two values here: blend in (low 16 bits) and blend out
+        public uint BlendTime => blendTime > ushort.MaxValue ? blendTime & 0xFFFF : blendTime;
         public readonly M2Bounds bounds;
         public readonly short variationNext;         // id of the following animation of this AnimationID, points to an Index or is -1 if none.
         public readonly ushort aliasNext;            // id in the list of animations. Used to find actual animation if this sequence is an alias (flags & 0x40)

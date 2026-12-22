@@ -1,0 +1,275 @@
+using System.Buffers.Binary;
+using System.Text;
+using TheMaths;
+using WDE.Common.MPQ;
+
+namespace WDE.MpqReader.DBC;
+
+/// <summary>One model a spell visual kit shows, and where on the unit.</summary>
+public readonly struct SpellVisualKitEffect
+{
+    /// <summary>M2 attachment id; -1 = at the unit's position.</summary>
+    public readonly int Attachment;
+    public readonly uint EffectName;
+    public readonly Vector3 Offset;
+    public readonly float Yaw;
+
+    public SpellVisualKitEffect(int attachment, uint effectName, Vector3 offset = default, float yaw = 0)
+    {
+        Attachment = attachment;
+        EffectName = effectName;
+        Offset = offset;
+        Yaw = yaw;
+    }
+}
+
+public sealed class SpellVisualKit
+{
+    public int StartAnimation = -1;
+    public int Animation = -1;
+    public SpellVisualKitEffect[] Effects = Array.Empty<SpellVisualKitEffect>();
+}
+
+public sealed class SpellVisual
+{
+    public uint PrecastKit;
+    public uint CastKit;
+    public uint ImpactKit;
+    public uint StateKit;
+    public uint StateDoneKit;
+    public uint ChannelKit;
+    public uint MissileModel;
+    public int MissileAttachment = -1;
+    public int MissileDestinationAttachment = -1;
+    public uint CasterImpactKit;
+    public uint TargetImpactKit;
+}
+
+public readonly struct SpellVisualEffectName
+{
+    public readonly string FileName;
+    public readonly float Scale;
+
+    public SpellVisualEffectName(string fileName, float scale)
+    {
+        FileName = fileName;
+        Scale = scale;
+    }
+}
+
+/// <summary>
+/// The client tables behind spell visuals (Spell -> SpellVisual -> SpellVisualKit -> SpellVisualEffectName),
+/// read straight from the raw DBC files with the layout of the given client version. A table that is
+/// missing, in another format or with an unexpected field count is skipped: its spells then simply
+/// have no visual.
+/// </summary>
+public sealed class SpellVisualData
+{
+    // kit columns of the 3.x / 4.x SpellVisualKit, in file order, and the M2 attachment they hang on
+    private static readonly int[] KitColumnAttachments =
+    {
+        20, // head
+        34, // chest
+        19, // base
+        21, // left hand
+        22, // right hand
+        17, // breath
+        2,  // left weapon
+        1,  // right weapon
+        23, 24, 25, // special 1-3
+        -1  // world
+    };
+
+    private readonly Dictionary<uint, (uint Visual, float Speed)> spells = new();
+    private readonly Dictionary<uint, SpellVisual> visuals = new();
+    private readonly Dictionary<uint, SpellVisualKit> kits = new();
+    private readonly Dictionary<uint, SpellVisualEffectName> effectNames = new();
+
+    public int SpellCount => spells.Count;
+    public int VisualCount => visuals.Count;
+    public int KitCount => kits.Count;
+    public int EffectNameCount => effectNames.Count;
+
+    public bool TryGetSpell(uint spellId, out SpellVisual visual, out float speed)
+    {
+        visual = null!;
+        speed = 0;
+        if (!spells.TryGetValue(spellId, out var spell))
+            return false;
+        speed = spell.Speed;
+        return visuals.TryGetValue(spell.Visual, out visual!);
+    }
+
+    public bool TryGetKit(uint kitId, out SpellVisualKit kit)
+    {
+        kit = null!;
+        return kitId != 0 && kits.TryGetValue(kitId, out kit!);
+    }
+
+    public bool TryGetEffectName(uint id, out SpellVisualEffectName effectName)
+    {
+        effectName = default;
+        return id != 0 && effectNames.TryGetValue(id, out effectName);
+    }
+
+    /// <summary>true when this client version keeps the tables in a format read here.</summary>
+    public static bool IsSupported(GameFilesVersion version) =>
+        version is GameFilesVersion.Wrath_3_3_5a or GameFilesVersion.Cataclysm_4_3_4;
+
+    /// <param name="readFile">raw file content by DBC name (without path and extension), null when missing</param>
+    public static SpellVisualData Load(GameFilesVersion version, Func<string, byte[]?> readFile)
+    {
+        var data = new SpellVisualData();
+        if (!IsSupported(version))
+            return data;
+        bool cata = version == GameFilesVersion.Cataclysm_4_3_4;
+
+        if (RawDbc.TryOpen(readFile("SpellVisualEffectName"), cata ? 9 : 7, out var names))
+        {
+            for (int i = 0; i < names.RowCount; ++i)
+            {
+                var file = names.GetString(i, 2);
+                if (file.Length > 0)
+                    data.effectNames[names.GetUInt(i, 0)] = new SpellVisualEffectName(file, names.GetFloat(i, 4));
+            }
+        }
+
+        var kitEffects = new Dictionary<uint, List<SpellVisualKitEffect>>();
+        if (RawDbc.TryOpen(readFile("SpellVisualKit"), cata ? 39 : 38, out var kitRows))
+        {
+            // 4.x has one more column (an anim kit) before the effect columns
+            int firstEffect = cata ? 4 : 3;
+            for (int i = 0; i < kitRows.RowCount; ++i)
+            {
+                var id = kitRows.GetUInt(i, 0);
+                data.kits[id] = new SpellVisualKit
+                {
+                    StartAnimation = kitRows.GetInt(i, 1),
+                    Animation = kitRows.GetInt(i, 2)
+                };
+                for (int column = 0; column < KitColumnAttachments.Length; ++column)
+                {
+                    var effect = kitRows.GetUInt(i, firstEffect + column);
+                    if (effect == 0)
+                        continue;
+                    if (!kitEffects.TryGetValue(id, out var list))
+                        kitEffects[id] = list = new List<SpellVisualKitEffect>();
+                    list.Add(new SpellVisualKitEffect(KitColumnAttachments[column], effect));
+                }
+            }
+        }
+
+        // extra models of a kit: 3.x has (id, kit, effect, attachment, offset xyz, yaw, pitch, roll), 4.x adds 4 columns at the end
+        if (RawDbc.TryOpen(readFile("SpellVisualKitModelAttach"), cata ? 14 : 10, out var attach))
+        {
+            for (int i = 0; i < attach.RowCount; ++i)
+            {
+                var kit = attach.GetUInt(i, 1);
+                var effect = attach.GetUInt(i, 2);
+                if (effect == 0 || !data.kits.ContainsKey(kit))
+                    continue;
+                if (!kitEffects.TryGetValue(kit, out var list))
+                    kitEffects[kit] = list = new List<SpellVisualKitEffect>();
+                list.Add(new SpellVisualKitEffect(attach.GetInt(i, 3), effect,
+                    new Vector3(attach.GetFloat(i, 4), attach.GetFloat(i, 5), attach.GetFloat(i, 6)), attach.GetFloat(i, 7)));
+            }
+        }
+        foreach (var (kit, list) in kitEffects)
+            data.kits[kit].Effects = list.ToArray();
+
+        if (RawDbc.TryOpen(readFile("SpellVisual"), cata ? 33 : 32, out var visualRows))
+        {
+            for (int i = 0; i < visualRows.RowCount; ++i)
+            {
+                data.visuals[visualRows.GetUInt(i, 0)] = new SpellVisual
+                {
+                    PrecastKit = visualRows.GetUInt(i, 1),
+                    CastKit = visualRows.GetUInt(i, 2),
+                    ImpactKit = visualRows.GetUInt(i, 3),
+                    StateKit = visualRows.GetUInt(i, 4),
+                    StateDoneKit = visualRows.GetUInt(i, 5),
+                    ChannelKit = visualRows.GetUInt(i, 6),
+                    MissileModel = visualRows.GetInt(i, 7) != 0 ? visualRows.GetUInt(i, 8) : 0,
+                    MissileDestinationAttachment = visualRows.GetInt(i, 10),
+                    CasterImpactKit = visualRows.GetUInt(i, 14),
+                    TargetImpactKit = visualRows.GetUInt(i, 15),
+                    MissileAttachment = visualRows.GetInt(i, 16),
+                };
+            }
+        }
+
+        // Spell.dbc: 3.3.5 has 234 columns (speed 47, visual 131), 4.3.4 has 48 (speed 16, visual 17)
+        if (RawDbc.TryOpen(readFile("Spell"), cata ? 48 : 234, out var spellRows))
+        {
+            int speedColumn = cata ? 16 : 47;
+            int visualColumn = cata ? 17 : 131;
+            for (int i = 0; i < spellRows.RowCount; ++i)
+            {
+                var visual = spellRows.GetUInt(i, visualColumn);
+                if (visual != 0)
+                    data.spells[spellRows.GetUInt(i, 0)] = (visual, spellRows.GetFloat(i, speedColumn));
+            }
+        }
+
+        return data;
+    }
+
+    /// <summary>Minimal reader of a WDBC file with 4 byte columns.</summary>
+    public readonly struct RawDbc
+    {
+        private const int HeaderSize = 20;
+        private readonly byte[] bytes;
+        private readonly int recordSize;
+        private readonly int stringsOffset;
+        public readonly int RowCount;
+        public readonly int FieldCount;
+
+        private RawDbc(byte[] bytes, int rowCount, int fieldCount, int recordSize)
+        {
+            this.bytes = bytes;
+            RowCount = rowCount;
+            FieldCount = fieldCount;
+            this.recordSize = recordSize;
+            stringsOffset = HeaderSize + rowCount * recordSize;
+        }
+
+        /// <summary>false when the file is missing, not WDBC, truncated or has another column count.</summary>
+        public static bool TryOpen(byte[]? bytes, int expectedFields, out RawDbc dbc)
+        {
+            dbc = default;
+            if (bytes == null || bytes.Length < HeaderSize)
+                return false;
+            if (bytes[0] != 'W' || bytes[1] != 'D' || bytes[2] != 'B' || bytes[3] != 'C')
+                return false;
+            int rows = BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(4));
+            int fields = BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(8));
+            int recordSize = BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(12));
+            int stringSize = BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(16));
+            if (rows < 0 || fields != expectedFields || recordSize != fields * 4 || stringSize < 0)
+                return false;
+            if ((long)HeaderSize + (long)rows * recordSize + stringSize > bytes.Length)
+                return false;
+            dbc = new RawDbc(bytes, rows, fields, recordSize);
+            return true;
+        }
+
+        public int GetInt(int row, int field) =>
+            BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(HeaderSize + row * recordSize + field * 4));
+
+        public uint GetUInt(int row, int field) => (uint)GetInt(row, field);
+
+        public float GetFloat(int row, int field) => BitConverter.Int32BitsToSingle(GetInt(row, field));
+
+        public string GetString(int row, int field)
+        {
+            int offset = GetInt(row, field);
+            if (offset <= 0 || stringsOffset + offset >= bytes.Length)
+                return "";
+            int start = stringsOffset + offset;
+            int end = start;
+            while (end < bytes.Length && bytes[end] != 0)
+                end++;
+            return Encoding.UTF8.GetString(bytes, start, end - start);
+        }
+    }
+}

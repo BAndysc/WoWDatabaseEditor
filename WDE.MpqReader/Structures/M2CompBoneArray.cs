@@ -15,6 +15,17 @@ public class M2CompBoneArray
     {
         if (loadedAnims.Length <= animIndex || loadedAnims[animIndex])
             return;
+
+        // instances of the same model are animated on different threads
+        lock (loadedAnims)
+        {
+            if (!loadedAnims[animIndex])
+                LoadExternalAnimation(animIndex);
+        }
+    }
+
+    private void LoadExternalAnimation(int animIndex)
+    {
         
         var opener = externalAnimOpener(animIndex);
         if (opener == null)
