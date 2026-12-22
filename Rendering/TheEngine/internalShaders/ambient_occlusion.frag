@@ -31,11 +31,11 @@ const int STEPS = 5;
 const float MAX_RADIUS_PIXELS = 80.0;
 const int BLUR_RADIUS = 4;
 
-#define FETCH(idx, texel) texelFetch(sampler2D(bindlessTextures[nonuniformEXT(uint(idx) & 0xFFFFFu)], bindlessSamplers[nonuniformEXT(uint(idx) >> 20u)]), texel, 0).r
+#define FETCH(idx, texel) texelFetch(sampler2D(bindlessTextures[nonuniformEXT(uint(idx) & 0xFFFFFu)], bindlessSamplers[nonuniformEXT(uint(idx) >> 20u)]), texel, 0)
 
 float fetchDepth(ivec2 texel)
 {
-    return FETCH(depthIndex, clamp(texel, ivec2(0), fullSize - 1));
+    return FETCH(depthIndex, clamp(texel, ivec2(0), fullSize - 1)).r;
 }
 
 // one texel of the occlusion stands for 2x2 of the depth
@@ -70,8 +70,11 @@ vec3 viewNormal(ivec2 texel, vec3 center)
     vec3 right = viewPosition(texel + ivec2(1, 0)) - center;
     vec3 up = center - viewPosition(texel - ivec2(0, 1));
     vec3 down = viewPosition(texel + ivec2(0, 1)) - center;
-    vec3 dx = abs(left.z) < abs(right.z) ? left : right;
-    vec3 dy = abs(up.z) < abs(down.z) ? up : down;
+    // there is only one neighbour at the edge of the screen
+    bool useLeft = texel.x > 0 && (texel.x + 1 >= fullSize.x || abs(left.z) < abs(right.z));
+    bool useUp = texel.y > 0 && (texel.y + 1 >= fullSize.y || abs(up.z) < abs(down.z));
+    vec3 dx = useLeft ? left : right;
+    vec3 dy = useUp ? up : down;
     vec3 normal = normalize(cross(dx, dy));
     return dot(normal, center) > 0.0 ? -normal : normal;
 }
@@ -83,6 +86,8 @@ float interleavedGradientNoise(vec2 pixel)
 
 float horizon(ivec2 texel, vec3 center, vec3 viewDir, float lowest, float current)
 {
+    if (any(lessThan(texel, ivec2(0))) || any(greaterThanEqual(texel, fullSize)))
+        return current; // nobody knows what is there
     vec3 delta = viewPosition(texel) - center;
     float distanceToIt = length(delta);
     float cosine = dot(delta / max(distanceToIt, 1e-4), viewDir);
@@ -158,12 +163,29 @@ float sameSurface(float expected, float actual)
     return clamp(1.0 - abs(actual / expected - 1.0) * 60.0, 0.0, 1.0);
 }
 
-float blur(ivec2 direction)
+// How much of the surroundings is one surface. Between leaves and blades of grass it is next to none, and which of
+// them a pixel shows changes with every move of the camera: what is calculated there is noise, not a shape.
+float continuity(ivec2 texel, float depth)
+{
+    float center = inverseDistance(depth);
+    float sum = 0.0;
+    for (int i = 0; i < 4; ++i)
+    {
+        ivec2 offset = i == 0 ? ivec2(1, 0) : i == 1 ? ivec2(0, 1) : i == 2 ? ivec2(1, 1) : ivec2(1, -1);
+        // a flat surface has its center exactly between its sides
+        float sides = (inverseDistance(fetchHalfDepth(texel + offset * 2)) + inverseDistance(fetchHalfDepth(texel - offset * 2))) * 0.5;
+        sum += sameSurface(center, sides);
+    }
+    return sum * 0.25;
+}
+
+// x = occlusion, y = continuity
+vec2 blur(ivec2 direction)
 {
     ivec2 texel = ivec2(gl_FragCoord.xy);
     float depth = fetchHalfDepth(texel);
     if (depth >= 1.0)
-        return 1.0;
+        return FETCH(occlusionIndex, texel).rg;
     float center = inverseDistance(depth);
     float toNext = inverseDistance(fetchHalfDepth(texel + direction)) - center;
     float fromPrevious = center - inverseDistance(fetchHalfDepth(texel - direction));
@@ -171,37 +193,53 @@ float blur(ivec2 direction)
 
     float sum = 0.0;
     float weights = 0.0;
+    vec2 sumOfAll = vec2(0.0);
+    float weightsOfAll = 0.0;
     for (int i = -BLUR_RADIUS; i <= BLUR_RADIUS; ++i)
     {
         ivec2 other = clamp(texel + direction * i, ivec2(0), halfSize - 1);
-        float weight = exp(-float(i * i) / 10.0) * sameSurface(center + slope * float(i), inverseDistance(fetchHalfDepth(other)));
-        sum += FETCH(occlusionIndex, other) * weight;
+        float value = FETCH(occlusionIndex, other).r;
+        float weight = exp(-float(i * i) / 10.0);
+        sumOfAll += FETCH(occlusionIndex, clamp(texel + direction * i * 2, ivec2(0), halfSize - 1)).rg * weight;
+        weightsOfAll += weight;
+        weight *= sameSurface(center + slope * float(i), inverseDistance(fetchHalfDepth(other)));
+        sum += value * weight;
         weights += weight;
     }
-    return weights > 0.0 ? sum / weights : FETCH(occlusionIndex, texel);
+    sumOfAll /= weightsOfAll;
+    // too few neighbours on the same surface to get rid of the noise: everything around counts then,
+    // also twice as far
+    float same = smoothstep(0.25, 0.75, sumOfAll.y);
+    return vec2(mix(sumOfAll.x, sum / max(weights, 1e-4), same), sumOfAll.y);
 }
 
-float upscaled(ivec2 texel, float depth)
+vec2 upscaled(ivec2 texel, float depth)
 {
     float center = inverseDistance(depth);
     ivec2 base = texel / 2;
     vec2 between = vec2(texel - base * 2) * 0.5;
-    float sum = 0.0;
+    vec2 sum = vec2(0.0);
     float weights = 0.0;
+    vec2 sumOfAll = vec2(0.0);
     for (int y = 0; y <= 1; ++y)
     {
         for (int x = 0; x <= 1; ++x)
         {
             ivec2 other = clamp(base + ivec2(x, y), ivec2(0), halfSize - 1);
+            vec2 value = FETCH(occlusionIndex, other).rg;
             vec2 near = mix(1.0 - between, between, vec2(x, y));
-            float weight = near.x * near.y * (sameSurface(center, inverseDistance(fetchHalfDepth(other))) + 0.001);
-            sum += FETCH(occlusionIndex, other) * weight;
+            float weight = near.x * near.y;
+            sumOfAll += value * weight;
+            weight *= sameSurface(center, inverseDistance(fetchHalfDepth(other))) + 0.001;
+            sum += value * weight;
             weights += weight;
         }
     }
-    return sum / weights;
+    return mix(sumOfAll, sum / weights, smoothstep(0.25, 0.75, sumOfAll.y));
 }
 
+// how much of the effect is left where nothing is a surface
+const float FOLIAGE_INTENSITY = 0.5;
 const float DEEPEST = 0.3;
 
 float finalOcclusion()
@@ -210,7 +248,8 @@ float finalOcclusion()
     float depth = fetchDepth(texel);
     if (depth >= 1.0)
         return 1.0;
-    float result = pow(upscaled(texel, depth), intensity);
+    vec2 calculated = upscaled(texel, depth);
+    float result = pow(calculated.x, intensity * mix(FOLIAGE_INTENSITY, 1.0, smoothstep(0.25, 0.75, calculated.y)));
     // some light bounces into the deepest places too: never black
     result = sqrt((result * result + DEEPEST * DEEPEST) / (1.0 + DEEPEST * DEEPEST));
     // the fog is over it
@@ -220,8 +259,13 @@ float finalOcclusion()
 
 void main()
 {
-    float result = pass == PASS_OCCLUSION ? occlusion() :
-        pass == PASS_BLUR_HORIZONTAL ? blur(ivec2(1, 0)) :
-        pass == PASS_BLUR_VERTICAL ? blur(ivec2(0, 1)) : finalOcclusion();
-    FragColor = vec4(result, result, result, 1.0);
+    if (pass == PASS_OCCLUSION)
+    {
+        ivec2 texel = ivec2(gl_FragCoord.xy);
+        FragColor = vec4(occlusion(), continuity(texel, fetchHalfDepth(texel)), 0.0, 1.0);
+    }
+    else if (pass == PASS_APPLY)
+        FragColor = vec4(vec3(finalOcclusion()), 1.0);
+    else
+        FragColor = vec4(blur(pass == PASS_BLUR_HORIZONTAL ? ivec2(1, 0) : ivec2(0, 1)), 0.0, 1.0);
 }
