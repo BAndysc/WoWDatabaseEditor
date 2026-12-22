@@ -854,6 +854,11 @@ public class EntityInspector
         InspectorDrawers[typeof(T)] = drawer;
     }
 
+    public void RegisterInspectorDrawer<T>(IRefInspectorDrawer<T> drawer) where T : unmanaged, IComponentData
+    {
+        RefInspectorDrawers[typeof(T)] = drawer;
+    }
+
     public unsafe void DrawSceneInspector(RectangleF viewRect)
     {
         if (inspectEntity.HasValue && inspectEntity.Value != Entity.Empty && engine.entityManager.Exist(inspectEntity.Value))

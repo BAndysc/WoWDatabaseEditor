@@ -20,6 +20,7 @@ layout(std140, set = 1, binding = 0) uniform MaterialData
     float timeOfDayHalf;
     float cloudsDensity;
     int cloudsTexIndex; // bindless slot of the clouds noise texture
+    vec4 options; // x: 0 = only a flat color, behind the models of the sky
 };
 
 float remap(float value, float min1, float max1, float min2, float max2)
@@ -37,6 +38,13 @@ vec3 AddGradient(vec4 from, vec4 to, float start, float end, float t)
 
 void main()
 {
+    ObjectIndexOutputBuffer = uint(0);
+    if (options.x < 0.5)
+    {
+        FragColor = vec4(justAboveHorizon.rgb, 1.0);
+        return;
+    }
+
     // background gradient
     vec3 color = AddGradient(middle, top, 0.6, 1.0, TexCoord.y);
     color += AddGradient(towardsHorizon, middle, 0.5, 0.6, TexCoord.y);
@@ -69,5 +77,4 @@ void main()
     color = mix(color, cloudsColor1.rgb, cloudsDensity * isMidnight * pow(cloud, 3.0) * (smoothstep(0.52, 0.55, TexCoord.y)));
 
     FragColor = vec4(color.rgb, 1.0);
-    ObjectIndexOutputBuffer = uint(0);
 }

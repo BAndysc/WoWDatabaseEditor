@@ -39,6 +39,7 @@ namespace WDE.MapRenderer.Managers
         public LightFloatParamStore LightFloatParamStore { get; }
         public LightParamStore LightParamStore { get; }
         public LightStore LightStore { get; }
+        public LightSkyboxStore LightSkyboxStore { get; }
         public TextureFileDataStore TextureFileDataStore { get; }
         public ModelFileDataStore ModelFileDataStore { get; }
         public LiquidTypeStore LiquidTypeStore { get; }
@@ -140,6 +141,7 @@ namespace WDE.MapRenderer.Managers
             ItemDisplayInfoStore = new((dynamic)OpenDbc("ItemDisplayInfo"), gameFiles.WoWVersion, ModelFileDataStore, TextureFileDataStore);
             LightParamStore = new (gameFiles.WoWVersion, (dynamic)OpenDbc("LightParams"), LightIntParamStore, LightFloatParamStore, LightDataStore);
             LightStore = new ((dynamic)OpenDbc("Light"), LightParamStore);
+            LightSkyboxStore = new ((dynamic)OpenDbc("LightSkybox"));
             WorldMapAreaStore = new((dynamic)OpenDbc("WorldMapArea"), gameFiles.WoWVersion);
             if (gameFiles.WoWVersion >= GameFilesVersion.Wrath_3_3_5a)
             {

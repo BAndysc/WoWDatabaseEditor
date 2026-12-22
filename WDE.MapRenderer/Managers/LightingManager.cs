@@ -21,13 +21,10 @@ namespace WDE.MapRenderer.Managers
         public float _time;
     }
 
-    public class LightingManager : System.IDisposable
+    public class LightingManager
     {
         private readonly IGameContext gameContext;
         private readonly IGameProperties gameProperties;
-        private readonly IMeshManager meshManager;
-        private readonly ITextureManager textureManager;
-        private readonly IRenderManager renderManager;
         private readonly CameraManager cameraManager;
         private readonly LightStore lightStore;
         private readonly ILightManager lightManager;
@@ -38,122 +35,46 @@ namespace WDE.MapRenderer.Managers
         private Entity sunEntity;
         private Entity moonEntity;
         private Entity shadowConfigEntity;
-        private IMesh skySphereMesh;
-        private Material<material_data_t> skyMaterial;
-        private ITexture noiseTexture;
-
-        [StructLayout(LayoutKind.Sequential, Pack = 4)]
-        struct material_data_t
-        {
-            public Vector4 top;
-            public Vector4 middle;
-            public Vector4 towardsHorizon;
-            public Vector4 horizon;
-            public Vector4 justAboveHorizon;
-            public Vector4 sunColor;
-
-            public Vector4 cloudsColor1;
-            public float timeOfDay; // 0 - midnight, 0.5 - noon, 1 - midnight
-            public float timeOfDayHalf; // 0 - noon, 0.5 - midnight, 1 - noon
-            public float cloudsDensity;
-            public int cloudsTexIndex; // bindless slot of the clouds noise texture (was padding)
-        };
+        private readonly List<DbcLight> mapLights = new();
+        private int? mapLightsOf;
 
         public LightingManager(IGameContext gameContext,
             IGameProperties gameProperties,
-            IMeshManager meshManager, 
-            IMaterialManager materialManager,
-            ITextureManager textureManager,
-            IRenderManager renderManager,
             CameraManager cameraManager,
             LightStore lightStore,
             ILightManager lightManager,
             TimeManager timeManager,
-            IEntityManager entityManager,
-            IPipelineManager pipelineManager,
-            IShaderManager shaderManager)
+            IEntityManager entityManager)
         {
             this.gameContext = gameContext;
             this.gameProperties = gameProperties;
-            this.meshManager = meshManager;
-            this.textureManager = textureManager;
-            this.renderManager = renderManager;
             this.cameraManager = cameraManager;
             this.lightStore = lightStore;
             this.lightManager = lightManager;
             this.timeManager = timeManager;
             this.entityManager = entityManager;
-
-            skySphereMesh = meshManager.CreateMesh(ObjParser.LoadObj("meshes/skysphere.obj").MeshData);
-            var skyPipeline = pipelineManager.CreatePipeline(shaderManager.LoadShader("data/skybox.json"), PrimitiveTopology.TriangleList, new GraphicsPipelineDescription()
-            {
-                RasterizerState = RasterizerStateDescription.CullNone,
-                DepthStencilState = DepthStencilStateDescription.DepthOnlyLessEqualRead,
-                BlendState = BlendStateDescription.SingleDisabled
-            }, false);
-            skyMaterial = materialManager.CreateMaterial<material_data_t>(skyPipeline);
-            // noiseTexture is held by this field for its whole lifetime, so its bindless slot stays
-            // valid without a per-material texture binding (see cloudsTexIndex in material_data_t).
-            noiseTexture = textureManager.LoadTexture("textures/noise_512.png");
         }
 
-        public void Dispose()
-        {
-            meshManager.DisposeMesh(skySphereMesh);
-            textureManager.DisposeTexture(noiseTexture);
-        }
-
-        public CombinedLight? BestLight { get; private set; }
-        private DbcLight? destLight = null;
-        private DbcLight? previousLight = null;
-        private float t = 0;
+        /// <summary>Light at the camera now</summary>
+        public BlendedLight CurrentLight { get; } = new();
 
         private float cachedDelta;
 
         public void Update(float delta)
         {
             cachedDelta = delta;
-            var position = cameraManager.Position;
-            var bestDistance = float.MaxValue;
-            DbcLight? newLight = null;
-            foreach (var lightning in lightStore)
+            if (mapLightsOf != gameContext.CurrentMapId)
             {
-                if (lightning.Continent != gameContext.CurrentMapId)
-                    continue;
-                var pos = new Vector3(lightning.X, lightning.Y, lightning.Z);
-                var distance = (pos - position).Length();
-                //if (distance < lightning.FalloffEnd)
+                mapLightsOf = gameContext.CurrentMapId;
+                mapLights.Clear();
+                foreach (var light in lightStore)
                 {
-                    if (distance < bestDistance)
-                    {
-                        bestDistance = distance;
-                        newLight = lightning;
-                    }
+                    if (light.Continent == mapLightsOf)
+                        mapLights.Add(light);
                 }
             }
+            CurrentLight.Calculate(mapLights, cameraManager.Position, timeManager.Time);
 
-            if (newLight != null)
-            {
-                if (previousLight == null)
-                {
-                    previousLight = newLight;
-                    destLight = newLight;
-                    BestLight = new CombinedLight(previousLight, destLight);
-                }
-                else if (destLight != newLight)
-                {
-                    previousLight = destLight;
-                    destLight = newLight;
-                    t = 0;
-                    BestLight = new CombinedLight(previousLight, destLight);
-                }
-            }
-            if (BestLight != null)
-            {
-                t += delta / 1000;
-                BestLight.Mix = Math.Clamp(t, 0, 1);
-            }
-            
             EnsureDirectionalLights();
             // the toggle only flips Disabled, so the rest of the (inspector-editable) shadow
             // settings survive turning shadows off and on
@@ -168,23 +89,23 @@ namespace WDE.MapRenderer.Managers
 
                 moonLight.Color = Vector4.One;
             }
-            else if (BestLight != null)
+            else if (CurrentLight.HasLight)
             {
-                var lightColor = BestLight.NormalWeather.GetLightParameter(LightIntParamType.GeneralLightning).GetColorAtTime(timeManager.Time);
-                var ambientLight = BestLight.NormalWeather.GetLightParameter(LightIntParamType.AmbientLight).GetColorAtTime(timeManager.Time);
+                var lightColor = CurrentLight.GetColor(LightIntParamType.GeneralLightning);
+                var ambientLight = CurrentLight.GetColor(LightIntParamType.AmbientLight);
 
-                sunLight.Color = lightColor.ToRgbaVector();
-                sunLight.AmbientColor = ambientLight.ToRgbaVector();
+                sunLight.Color = lightColor;
+                sunLight.AmbientColor = ambientLight;
 
-                moonLight.Color = lightColor.ToRgbaVector();
+                moonLight.Color = lightColor;
 
                 // fog is now a per-camera property; drive the game view camera's fog from the sky.
-                var fogEnd = Math.Max(BestLight.NormalWeather.GetLightParameter(LightFloatParamType.FogDistance).GetAtTime(timeManager.Time) / 36, 1000);
-                var mult = Math.Max(BestLight.NormalWeather.GetLightParameter(LightFloatParamType.FogMultiplier).GetAtTime(timeManager.Time), 0.5f);
+                var fogEnd = Math.Max(CurrentLight.GetFloat(LightFloatParamType.FogDistance) / 36, 1000);
+                var mult = Math.Max(CurrentLight.GetFloat(LightFloatParamType.FogMultiplier), 0.5f);
                 gameContext.Engine.CameraManager.MainCamera.Fog = new FogSettings()
                 {
                     Enabled = true,
-                    Color = BestLight.NormalWeather.GetLightParameter(LightIntParamType.FogInTheBackground).GetColorAtTime(timeManager.Time).ToRgbaVector(),
+                    Color = CurrentLight.GetColor(LightIntParamType.FogInTheBackground),
                     End = fogEnd,
                     Start = fogEnd * mult,
                 };
@@ -260,50 +181,6 @@ namespace WDE.MapRenderer.Managers
         private static float Lerp(float value1, float value2, float amount)
         {
             return (value1 * (1.0f - amount)) + (value2 * amount);
-        }
-
-        public void Render()
-        {
-            Time time = timeManager.Time;
-
-            if (BestLight != null)
-            {
-                //-30, 225
-                float preciseMinutes = (timeManager.Time.TotalMinutes + timeManager.MinuteFraction);
-                float timeOfDay = preciseMinutes / 1440.0f;
-                float timeOfDayHalf = ((preciseMinutes + 1440/2.0f) % 1440) / 1440.0f;
-                
-                var top = BestLight.NormalWeather.GetLightParameter(LightIntParamType.SkyTopMost).GetColorAtTime(time);
-                var middle = BestLight.NormalWeather.GetLightParameter(LightIntParamType.SkyMiddle).GetColorAtTime(time);
-                var towardsHorizon = BestLight.NormalWeather.GetLightParameter(LightIntParamType.SkyToHorizon).GetColorAtTime(time);
-                var horizon = BestLight.NormalWeather.GetLightParameter(LightIntParamType.SkyHorizon).GetColorAtTime(time);
-                var justAboveHorizon = BestLight.NormalWeather.GetLightParameter(LightIntParamType.SkyJustAboveHorizon).GetColorAtTime(time);
-                var sunColor = BestLight.NormalWeather.GetLightParameter(LightIntParamType.SunColor).GetColorAtTime(time);
-                var cloudsColor1 = BestLight.NormalWeather.GetLightParameter(LightIntParamType.Clouds1).GetColorAtTime(time);
-                var cloudsDensity = BestLight.NormalWeather.GetLightParameter(LightFloatParamType.CloudDensity).GetAtTime(time);
-                material_data_t data = new material_data_t()
-                {
-                    top = top.ToRgbaVector(),
-                    middle = middle.ToRgbaVector(),
-                    horizon = horizon.ToRgbaVector(),
-                    towardsHorizon = towardsHorizon.ToRgbaVector(),
-                    justAboveHorizon = justAboveHorizon.ToRgbaVector(),
-                    sunColor = sunColor.ToRgbaVector(),
-                    cloudsColor1 = cloudsColor1.ToRgbaVector(),
-                    timeOfDay = timeOfDay,
-                    timeOfDayHalf = timeOfDayHalf,
-                    cloudsDensity = cloudsDensity,
-                    cloudsTexIndex = textureManager.GetBindlessIndex(noiseTexture),
-                };
-                skyMaterial.SetMaterialData(ref data);
-
-                var localToWorld = new LocalToWorld()
-                {
-                    Matrix = Utilities.TRS(Vector3.Zero, Quaternion.Identity,
-                        Vector3.One * gameContext.Engine.CameraManager.MainCamera.FarClip)
-                };
-                renderManager.Render(skySphereMesh, skyMaterial, ShaderPassType.Forward, 0, localToWorld.Matrix, localToWorld.Inverse);
-            }
         }
     }
 }

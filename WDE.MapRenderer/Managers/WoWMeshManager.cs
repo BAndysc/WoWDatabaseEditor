@@ -81,17 +81,15 @@ namespace WDE.MapRenderer.Managers
 
         public void Render()
         {
-            if (lightingManager.BestLight is { } light)
+            var light = lightingManager.CurrentLight;
+            if (light.HasLight)
             {
-                var time = timeManager.Time;
-                var oceanShallow = light.NormalWeather.GetLightParameter(LightIntParamType.OceanShallow).GetColorAtTime(time);
-                var oceanDeep = light.NormalWeather.GetLightParameter(LightIntParamType.OceanDeep).GetColorAtTime(time);
-                //var riverShallow = light.NormalWeather.GetLightParameter(LightIntParamType.RiverShallow).GetColorAtTime(time);
-                //var riverDeep = light.NormalWeather.GetLightParameter(LightIntParamType.RiverDeep).GetColorAtTime(time);
+                var oceanShallow = light.GetColor(LightIntParamType.OceanShallow);
+                var oceanDeep = light.GetColor(LightIntParamType.OceanDeep);
                 water_material_data_t data = default;
                 data.color = new Vector4(0.28f, 1, 0.95f, 0.4f);
-                data.deepColor = oceanDeep.ToRgbaVector() with { W = 0.55f };
-                data.shallowColor = oceanShallow.ToRgbaVector() with { W = 0.85f };
+                data.deepColor = oceanDeep with { W = 0.55f };
+                data.shallowColor = oceanShallow with { W = 0.85f };
                 data.waterTexIndex = textureManager.GetBindlessIndex(waterTexture);
                 data.sceneColorIndex = renderManager.OpaqueTextureBindlessIndex;
                 data.depthTexIndex = renderManager.DepthTextureBindlessIndex;
