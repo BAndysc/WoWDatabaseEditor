@@ -1,0 +1,146 @@
+using SixLabors.ImageSharp.PixelFormats;
+
+namespace WDE.MapRenderer.Managers;
+
+public enum CharacterTextureRegion
+{
+    ArmUpper,
+    ArmLower,
+    Hand,
+    TorsoUpper,
+    TorsoLower,
+    LegUpper,
+    LegLower,
+    Foot,
+    FaceUpper,
+    FaceLower,
+    Whole
+}
+
+public enum CharacterItemSlot
+{
+    Shirt,
+    Chest,
+    Belt,
+    Legs,
+    Boots,
+    Wrist,
+    Gloves,
+    Tabard
+}
+
+/// <summary>
+/// Paints the body texture of a character: skin, face, hair, underwear and the texture parts of the worn
+/// armor, each into its fixed region of one square texture (the layout of the original character models,
+/// described on wowdev.wiki DB/CharComponentTextureSections; newer layouts are tables in the client data).
+/// </summary>
+public static class CharacterTextureCompositor
+{
+    // the item texture regions in ItemDisplayInfo column order
+    public const int ItemRegionCount = 8;
+
+    private static readonly string[] itemFolders =
+    {
+        "ArmUpperTexture", "ArmLowerTexture", "HandTexture", "TorsoUpperTexture",
+        "TorsoLowerTexture", "LegUpperTexture", "LegLowerTexture", "FootTexture"
+    };
+
+    /// <summary>Folder (below Item\TextureComponents) of the item textures of the region.</summary>
+    public static string ItemFolder(CharacterTextureRegion region) => itemFolders[(int)region];
+
+    /// <summary>Order in which the items are painted over a region, lower first; -1 = the item is not painted there.</summary>
+    /// <param name="robeWorn">whether the chest item is a robe</param>
+    public static int GetItemLayer(CharacterItemSlot slot, CharacterTextureRegion region, in ItemGeosetGroups item, bool robeWorn)
+    {
+        return (region, slot) switch
+        {
+            (CharacterTextureRegion.ArmUpper, CharacterItemSlot.Shirt) => 0,
+            (CharacterTextureRegion.ArmUpper, CharacterItemSlot.Chest) => 1,
+
+            // wide sleeves hang over the bracers and tight gloves, wide gloves over all
+            (CharacterTextureRegion.ArmLower, CharacterItemSlot.Shirt) => 0,
+            (CharacterTextureRegion.ArmLower, CharacterItemSlot.Chest) => item.Group1 > 0 ? 5 : 1,
+            (CharacterTextureRegion.ArmLower, CharacterItemSlot.Wrist) => 2,
+            (CharacterTextureRegion.ArmLower, CharacterItemSlot.Gloves) => item.Group1 > 0 ? 6 : 3,
+
+            (CharacterTextureRegion.Hand, CharacterItemSlot.Gloves) => 0,
+
+            (CharacterTextureRegion.TorsoUpper or CharacterTextureRegion.TorsoLower, CharacterItemSlot.Shirt) => 0,
+            (CharacterTextureRegion.TorsoUpper or CharacterTextureRegion.TorsoLower, CharacterItemSlot.Chest) => 1,
+            (CharacterTextureRegion.TorsoUpper or CharacterTextureRegion.TorsoLower, CharacterItemSlot.Tabard) => 4,
+            (CharacterTextureRegion.TorsoLower, CharacterItemSlot.Belt) => 5,
+
+            (CharacterTextureRegion.LegUpper, CharacterItemSlot.Legs) => 0,
+            (CharacterTextureRegion.LegUpper, CharacterItemSlot.Chest) => 1,
+            (CharacterTextureRegion.LegUpper, CharacterItemSlot.Belt) => 2,
+
+            // robes and skirts hang over the boots
+            (CharacterTextureRegion.LegLower, CharacterItemSlot.Legs) => item.Group3 > 0 ? (robeWorn ? 3 : 4) : 0,
+            (CharacterTextureRegion.LegLower, CharacterItemSlot.Chest) => item.Group3 > 0 ? 4 : 1,
+            (CharacterTextureRegion.LegLower, CharacterItemSlot.Boots) => item.Group1 > 0 ? 3 : 2,
+
+            (CharacterTextureRegion.Foot, CharacterItemSlot.Boots) => 0,
+            _ => -1
+        };
+    }
+
+    /// <summary>The rectangle of the region in a texture of size x size pixels.</summary>
+    public static (int X, int Y, int Width, int Height) GetRegion(CharacterTextureRegion region, int size)
+    {
+        // in 1/256 of the texture
+        var (x, y, w, h) = region switch
+        {
+            CharacterTextureRegion.ArmUpper => (0, 0, 128, 64),
+            CharacterTextureRegion.ArmLower => (0, 64, 128, 64),
+            CharacterTextureRegion.Hand => (0, 128, 128, 32),
+            CharacterTextureRegion.FaceUpper => (0, 160, 128, 32),
+            CharacterTextureRegion.FaceLower => (0, 192, 128, 64),
+            CharacterTextureRegion.TorsoUpper => (128, 0, 128, 64),
+            CharacterTextureRegion.TorsoLower => (128, 64, 128, 32),
+            CharacterTextureRegion.LegUpper => (128, 96, 128, 64),
+            CharacterTextureRegion.LegLower => (128, 160, 128, 64),
+            CharacterTextureRegion.Foot => (128, 224, 128, 32),
+            _ => (0, 0, 256, 256)
+        };
+        return (x * size / 256, y * size / 256, w * size / 256, h * size / 256);
+    }
+
+    /// <summary>Blends the source image over the region of the target (size x size pixels), scaled to fit.
+    /// The skin itself goes in with <paramref name="ignoreAlpha"/>: it is the bottom layer.</summary>
+    public static void Blend(Span<Rgba32> target, int size, ReadOnlySpan<Rgba32> source, int sourceWidth, int sourceHeight,
+        CharacterTextureRegion region, bool ignoreAlpha = false)
+    {
+        if (sourceWidth <= 0 || sourceHeight <= 0 || source.Length < sourceWidth * sourceHeight)
+            return;
+        var (left, top, width, height) = GetRegion(region, size);
+        for (int y = 0; y < height; ++y)
+        {
+            int sourceRow = y * sourceHeight / height * sourceWidth;
+            int targetRow = (top + y) * size + left;
+            for (int x = 0; x < width; ++x)
+            {
+                var pixel = source[sourceRow + x * sourceWidth / width];
+                if (pixel.A == 0 && !ignoreAlpha)
+                    continue;
+                ref var dest = ref target[targetRow + x];
+                if (pixel.A == 255 || ignoreAlpha)
+                {
+                    dest = pixel;
+                    continue;
+                }
+                int a = pixel.A;
+                dest.R = (byte)((pixel.R * a + dest.R * (255 - a) + 127) / 255);
+                dest.G = (byte)((pixel.G * a + dest.G * (255 - a) + 127) / 255);
+                dest.B = (byte)((pixel.B * a + dest.B * (255 - a) + 127) / 255);
+                dest.A = (byte)Math.Max(dest.A, a);
+            }
+        }
+    }
+
+    /// <summary>The body is drawn opaque, whatever alpha the skin texture has.</summary>
+    public static void MakeOpaque(Span<Rgba32> target)
+    {
+        for (int i = 0; i < target.Length; ++i)
+            target[i].A = 255;
+    }
+}
