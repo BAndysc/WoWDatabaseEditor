@@ -155,4 +155,78 @@ public class QueryParserServiceTests
         Assert.AreEqual(new DatabaseKey(18675, 0), item.Entries[0].Key);
         Assert.AreEqual(false, item.Entries[0].ExistsInDatabase);
     }
+
+    private static readonly DatabaseTable GossipOptions = DatabaseTable.WorldTable("gossip_menu_option");
+
+    private static IQueryParserService CreateGossipParser(params long[] existingOptions)
+    {
+        var menu = new ColumnFullName(null, "MenuID");
+        var option = new ColumnFullName(null, "OptionID");
+        var definition = new DatabaseTableDefinitionJson()
+        {
+            TableName = "gossip_menu_option",
+            RecordMode = RecordMode.MultiRecord,
+            TablePrimaryKeyColumnName = menu,
+            PrimaryKey = new List<ColumnFullName>() { menu, option },
+            Condition = new DatabaseConditionReferenceJson()
+            {
+                SourceType = 15,
+                SourceGroupColumn = new DatabaseConditionColumn() { Name = menu },
+                SourceEntryColumn = option
+            }
+        };
+        var rows = new List<DatabaseEntity>();
+        foreach (var id in existingOptions)
+            rows.Add(new DatabaseEntity(true, new DatabaseKey(11635), new Dictionary<ColumnFullName, IDatabaseField>()
+            {
+                { menu, new DatabaseField<long>(menu, new ValueHolder<long>(11635, false)) },
+                { option, new DatabaseField<long>(option, new ValueHolder<long>(id, false)) }
+            }, null));
+
+        var definitions = Substitute.For<ITableDefinitionProvider>();
+        definitions.Definitions.Returns(new[] { definition });
+        definitions.GetDefinitionByTableName(GossipOptions).Returns(definition);
+        var loader = Substitute.For<IDatabaseTableDataProvider>();
+        loader.Load(default!, default, default, default, default)
+            .ReturnsForAnyArgs(Task.FromResult<IDatabaseTableData?>(new DatabaseTableData(definition, rows)));
+        var evaluator = new BaseQueryEvaluator("world", null, DataDatabaseType.World);
+        return new QueryParserService(evaluator, () => new QueryParserService.Context(evaluator,
+            new[] { new GenericTableQueryParserProvider(definitions, loader, Substitute.For<ISessionService>()) }));
+    }
+
+    private const string GossipConditionsSql =
+        "DELETE FROM `conditions` WHERE `SourceTypeOrReferenceId` = 15 AND `SourceGroup` = 11635 AND `SourceEntry` = 1;\n" +
+        "INSERT INTO `conditions` (`SourceTypeOrReferenceId`, `SourceGroup`, `SourceEntry`, `SourceId`, `ConditionTypeOrReference`) VALUES (15, 11635, 1, 0, 47);";
+
+    [Test]
+    public async Task TestConditionsBelongToTheItemOfTheirRow()
+    {
+        var result = await CreateGossipParser(0, 1).GenerateItemsForQuery(GossipConditionsSql);
+        Assert.AreEqual(0, result.errors.Count);
+        Assert.AreEqual(2, result.items.Count);
+        foreach (DatabaseTableSolutionItem item in result.items)
+        {
+            Assert.AreEqual(GossipOptions, item.TableName);
+            Assert.AreEqual(new DatabaseKey(11635), item.Entries[0].Key);
+        }
+    }
+
+    [Test]
+    public async Task TestConditionsWithoutTheirRowAreNotLost()
+    {
+        var result = await CreateGossipParser(0).GenerateItemsForQuery(GossipConditionsSql);
+        Assert.AreEqual(1, result.errors.Count);
+        Assert.AreEqual(0, result.items.Count);
+    }
+
+    [Test]
+    public async Task TestConditionsDeletedWithTheFirstInsertOfTheirRow()
+    {
+        var result = await CreateGossipParser().GenerateItemsForQuery(
+            "DELETE FROM `gossip_menu_option` WHERE `MenuID` = 11635;\n" +
+            "INSERT INTO `gossip_menu_option` (`MenuID`, `OptionID`) VALUES (11635, 1);\n" +
+            "DELETE FROM `conditions` WHERE `SourceTypeOrReferenceId` = 15 AND `SourceGroup` IN (11635);");
+        Assert.AreEqual(0, result.errors.Count);
+        Assert.IsTrue(result.items.Count > 0);
+    }
 }

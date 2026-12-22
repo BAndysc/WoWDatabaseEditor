@@ -12,6 +12,7 @@ using WDE.Common.Utils;
 using WDE.DatabaseEditors.Data.Interfaces;
 using WDE.DatabaseEditors.Data.Structs;
 using WDE.DatabaseEditors.Loaders;
+using WDE.DatabaseEditors.Models;
 using WDE.DatabaseEditors.Solution;
 using WDE.Module.Attributes;
 
@@ -26,6 +27,8 @@ public class GenericTableQueryParserProvider : IQueryParserProvider
 
     private Dictionary<DatabaseTable, DatabaseTableSolutionItem> byTable = new();
     private Dictionary<DatabaseTable, List<DatabaseKey>> byTableToDelete = new();
+    // multi record keys this query deletes or inserts: the item exports their conditions too
+    private readonly HashSet<(DatabaseTable table, DatabaseKey key)> multiRecordKeys = new();
     private Dictionary<(DatabaseTable, DatabaseKey), DatabaseTableSolutionItem> byTableKey = new();
     
     public GenericTableQueryParserProvider(ITableDefinitionProvider tableDefinitionProvider,
@@ -96,7 +99,7 @@ public class GenericTableQueryParserProvider : IQueryParserProvider
     public async Task<bool> ParseDelete(DeleteQuery deleteQuery, IQueryParsingContext context)
     {
         if (deleteQuery.TableName == DatabaseTable.WorldTable("conditions"))
-            return ParseDeleteConditions(deleteQuery, context);
+            return await ParseDeleteConditions(deleteQuery, context);
 
         var defi = tableDefinitionProvider.GetDefinitionByTableName(deleteQuery.TableName);
         if (defi == null)
@@ -141,6 +144,7 @@ public class GenericTableQueryParserProvider : IQueryParserProvider
                     continue;
                 if (key.Count != defi.GroupByKeys.Count)
                     continue;
+                multiRecordKeys.Add((defi.Id, key));
                 var item = new DatabaseTableSolutionItem(defi.Id, defi.IgnoreEquality);
                 item.Entries.Add(new SolutionItemDatabaseEntity(key, false, false));
                 context.ProduceItem(item);
@@ -150,74 +154,88 @@ public class GenericTableQueryParserProvider : IQueryParserProvider
         return true;
     }
 
-    private bool ParseDeleteConditions(DeleteQuery deleteConditions, IQueryParsingContext context)
+    private async Task<bool> ParseDeleteConditions(DeleteQuery deleteConditions, IQueryParsingContext context)
     {
         foreach (var where in deleteConditions.Where.Conditions)
         {
-            var sourceTypeColumn = where.Columns.IndexOf("SourceTypeOrReferenceId");
-            if (sourceTypeColumn == -1)
+            if (!await TryProduceConditionsOwner(where.Columns, where.Values, context))
                 return false;
-
-            if (!(where.Values[sourceTypeColumn] is long sourceType))
-                return false;
-
-            var defi = tableDefinitionProvider.Definitions.FirstOrDefault(d =>
-                d.IsOnlyConditionsTable == OnlyConditionMode.IgnoreTableCompletely &&
-                d.Condition?.SourceType == sourceType);
-
-            if (defi == null || defi.PrimaryKey.Count != 1)
-                return false;
-
-            var sourceEntryColumn = where.Columns.IndexOf("SourceEntry");
-            var sourceGroupColumn = where.Columns.IndexOf("SourceGroup");
-            var sourceIdColumn = where.Columns.IndexOf("SourceId");
-
-            DatabaseKey? key = null;
-
-            if (defi.Condition!.SourceEntryColumn.HasValue && defi.PrimaryKey[0] == defi.Condition!.SourceEntryColumn.Value)
-            {
-                if (sourceEntryColumn == -1)
-                    return false;
-
-                if (where.Values[sourceEntryColumn] is not long sourceEntry)
-                    return false;
-
-                key = new DatabaseKey(sourceEntry);
-            }
-            else if (defi.Condition!.SourceGroupColumn != null && defi.PrimaryKey[0] == defi.Condition!.SourceGroupColumn.Name)
-            {
-                if (sourceGroupColumn == -1)
-                    return false;
-
-                if (where.Values[sourceGroupColumn] is not long sourceGroup)
-                    return false;
-
-                key = new DatabaseKey(sourceGroup);
-            }
-            else if (defi.Condition!.SourceIdColumn.HasValue && defi.PrimaryKey[0] == defi.Condition!.SourceIdColumn.Value)
-            {
-                if (sourceIdColumn == -1)
-                    return false;
-
-                if (where.Values[sourceIdColumn] is not long sourceId)
-                    return false;
-
-                key = new DatabaseKey(sourceId);
-            }
-
-            if (!key.HasValue)
-                return false;
-
-            context.ProduceItem(new DatabaseTableSolutionItem(key.Value, false, true, new DatabaseTable(defi.DataDatabaseType, defi.TableName), false));
         }
 
         return true;
     }
 
+    // The item which exports the conditions of this source: the conditions-only table of the source type, or the table
+    // whose rows own the conditions (gossip_menu_option, phase_area...).
+    private async Task<bool> TryProduceConditionsOwner(IReadOnlyList<string> columns, IReadOnlyList<object?> values, IQueryParsingContext context)
+    {
+        long? Value(string column)
+        {
+            for (int i = 0; i < columns.Count; ++i)
+                if (columns[i].Equals(column, StringComparison.OrdinalIgnoreCase))
+                    return values[i] as long?;
+            return null;
+        }
+
+        if (Value("SourceTypeOrReferenceId") is not { } sourceType)
+            return false;
+
+        var sourceGroup = Value("SourceGroup");
+        var sourceEntry = Value("SourceEntry");
+        var sourceId = Value("SourceId");
+
+        long? SourceValueOf(DatabaseConditionReferenceJson condition, ColumnFullName column)
+        {
+            if (condition.SourceEntryColumn == column)
+                return sourceEntry;
+            if (condition.SourceGroupColumn is { IsAbs: false } group && group.Name == column)
+                return sourceGroup;
+            if (condition.SourceIdColumn == column)
+                return sourceId;
+            return null;
+        }
+
+        foreach (var defi in tableDefinitionProvider.Definitions)
+        {
+            if (defi.Condition is not { } condition || condition.SourceType != sourceType || defi.GroupByKeys.Count != 1)
+                continue;
+
+            if (SourceValueOf(condition, defi.GroupByKeys[0]) is not { } keyValue)
+                continue;
+
+            var key = new DatabaseKey(keyValue);
+            if (defi.IsOnlyConditionsTable == OnlyConditionMode.IgnoreTableCompletely)
+            {
+                context.ProduceItem(new DatabaseTableSolutionItem(key, false, true, defi.Id, false));
+                return true;
+            }
+
+            if (defi.RecordMode != RecordMode.MultiRecord)
+                continue;
+
+            if (multiRecordKeys.Contains((defi.Id, key)))
+                return true;
+
+            // conditions are exported with their row, so without the row the item would lose them
+            var rows = await loader.Load(defi.Id, null, null, null, new[] { key });
+            if (rows == null || !rows.Entities.Any(row => row.ExistInDatabase && defi.PrimaryKey.All(column =>
+                    SourceValueOf(condition, column) is not { } expected ||
+                    row.GetCell(column) is DatabaseField<long> cell && cell.Current.Value == expected)))
+                continue;
+
+            var item = new DatabaseTableSolutionItem(defi.Id, defi.IgnoreEquality);
+            item.Entries.Add(new SolutionItemDatabaseEntity(key, false, false));
+            context.ProduceItem(item);
+            return true;
+        }
+
+        return false;
+    }
+
     public async Task<bool> ParseInsert(InsertQuery query, IQueryParsingContext context)
     {
         if (query.TableName == DatabaseTable.WorldTable("conditions"))
-            return ParseInsertConditions(query, context);
+            return await ParseInsertConditions(query, context);
 
         var defi = tableDefinitionProvider.GetDefinitionByTableName(query.TableName);
         if (defi == null)
@@ -260,6 +278,7 @@ public class GenericTableQueryParserProvider : IQueryParserProvider
             {
                 if (line[keyIndices[0]] is not long lkey)
                     continue;
+                multiRecordKeys.Add((defi.Id, new DatabaseKey(lkey)));
                 var item = new DatabaseTableSolutionItem(defi.Id, defi.IgnoreEquality);
                 item.Entries.Add(new SolutionItemDatabaseEntity(new DatabaseKey(lkey), false, false));
                 context.ProduceItem(item);
@@ -269,68 +288,12 @@ public class GenericTableQueryParserProvider : IQueryParserProvider
         return true;
     }
 
-    private bool ParseInsertConditions(InsertQuery query, IQueryParsingContext context)
+    private async Task<bool> ParseInsertConditions(InsertQuery query, IQueryParsingContext context)
     {
-        var sourceTypeColumn = query.Columns.IndexOf("SourceTypeOrReferenceId");
-        if (sourceTypeColumn == -1)
-            return false;
-
-        var sourceEntryColumn = query.Columns.IndexOf("SourceEntry");
-        var sourceGroupColumn = query.Columns.IndexOf("SourceGroup");
-        var sourceIdColumn = query.Columns.IndexOf("SourceId");
-
-        if (sourceEntryColumn == -1 && sourceGroupColumn == -1 && sourceIdColumn == -1)
-            return false;
-
         foreach (var insert in query.Inserts)
         {
-            if (!(insert[sourceTypeColumn] is long sourceType))
+            if (!await TryProduceConditionsOwner(query.Columns, insert, context))
                 return false;
-
-            var defi = tableDefinitionProvider.Definitions.FirstOrDefault(d =>
-                d.IsOnlyConditionsTable == OnlyConditionMode.IgnoreTableCompletely &&
-                d.Condition?.SourceType == sourceType);
-
-            if (defi == null || defi.PrimaryKey.Count != 1)
-                return false;
-
-            DatabaseKey? key = null;
-
-            if (defi.Condition!.SourceEntryColumn.HasValue && defi.PrimaryKey[0] == defi.Condition!.SourceEntryColumn.Value)
-            {
-                if (sourceEntryColumn == -1)
-                    return false;
-
-                if (insert[sourceEntryColumn] is not long sourceEntry)
-                    return false;
-
-                key = new DatabaseKey(sourceEntry);
-            }
-            else if (defi.Condition!.SourceGroupColumn != null && defi.PrimaryKey[0] == defi.Condition!.SourceGroupColumn.Name)
-            {
-                if (sourceGroupColumn == -1)
-                    return false;
-
-                if (insert[sourceGroupColumn] is not long sourceGroup)
-                    return false;
-
-                key = new DatabaseKey(sourceGroup);
-            }
-            else if (defi.Condition!.SourceIdColumn.HasValue && defi.PrimaryKey[0] == defi.Condition!.SourceIdColumn.Value)
-            {
-                if (sourceIdColumn == -1)
-                    return false;
-
-                if (insert[sourceIdColumn] is not long sourceId)
-                    return false;
-
-                key = new DatabaseKey(sourceId);
-            }
-
-            if (!key.HasValue)
-                return false;
-
-            context.ProduceItem(new DatabaseTableSolutionItem(key.Value, false, true, new DatabaseTable(defi.DataDatabaseType, defi.TableName), false));
         }
 
         return true;

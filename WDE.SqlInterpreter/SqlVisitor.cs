@@ -65,11 +65,9 @@ namespace WDE.SqlInterpreter
                         if (subWhere.Conditions.Length != 1)
                             return false;
 
-                        if (subWhere.Conditions[0].Columns.Length != 1)
-                            return false;
-                        
-                        columns.Add(subWhere.Conditions[0].Columns[0]);
-                        values.Add(subWhere.Conditions[0].Values[0]);
+                        // a AND b AND c is (a AND b) AND c: the left side already has two columns
+                        columns.AddRange(subWhere.Conditions[0].Columns);
+                        values.AddRange(subWhere.Conditions[0].Values);
                     }
 
                     where = new WhereCondition(new EqualityWhereCondition(columns.ToArray(), values.ToArray(), GetOriginalText(logical)));
