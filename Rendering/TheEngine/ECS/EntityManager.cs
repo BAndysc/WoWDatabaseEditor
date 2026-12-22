@@ -494,8 +494,8 @@ namespace TheEngine.ECS
                 return typeData;
             if (!typeToIndexMapping.TryGetValue(t, out var index))
                 index = typeToIndexMapping[t] = typeToIndexMapping.Count;
-            if (index >= 32)
-                throw new Exception("Currently there is limit of 32 different component datas. If you need more, change BitVector32 to BitVector64 or BitArray");
+            if (index >= Archetype.MaxUnmanagedTypes)
+                throw new Exception($"There is a limit of {Archetype.MaxUnmanagedTypes} unmanaged component types, see {nameof(Archetype)}.{nameof(Archetype.Hash)}");
             return typeToTypeDataMapping[t] = (IComponentTypeData)Activator.CreateInstance(typeof(ComponentTypeData<>).MakeGenericType(t), index)!;
         }
 
@@ -504,8 +504,8 @@ namespace TheEngine.ECS
             if (!typeToIndexMapping.TryGetValue(t, out var index))
             {
                 index = typeToIndexMapping[t] = typeToIndexMapping.Count;
-                if (index >= 32)
-                    throw new Exception("Currently there is limit of 32 different component datas. If you need more, change BitVector32 to BitVector64 or BitArray");
+                if (index >= Archetype.MaxUnmanagedTypes)
+                    throw new Exception($"There is a limit of {Archetype.MaxUnmanagedTypes} unmanaged component types, see {nameof(Archetype)}.{nameof(Archetype.Hash)}");
             }
             return index;
         }
@@ -531,8 +531,8 @@ namespace TheEngine.ECS
                 return typeData;
             if (!typeToManagedIndexMapping.TryGetValue(t, out var index))
                 index = typeToManagedIndexMapping[t] = typeToManagedIndexMapping.Count;
-            if (index >= 32)
-                throw new Exception("Currently there is limit of 32 different component datas. If you need more, change BitVector32 to BitVector64 or BitArray");
+            if (index >= Archetype.MaxManagedTypes)
+                throw new Exception($"There is a limit of {Archetype.MaxManagedTypes} managed component types, see {nameof(Archetype)}.{nameof(Archetype.Hash)}");
             typeData = (IManagedComponentTypeData)Activator.CreateInstance(typeof(ManagedComponentTypeData<>).MakeGenericType(t), index)!;
             typeToManagedTypeDataMapping[t] = typeData;
             return typeData;

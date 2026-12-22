@@ -112,7 +112,7 @@ namespace TheEngine.ECS
         public int Index { get; }
         public Type DataType { get; }
         public ulong Hash => 1ul << Index;
-        public ulong GlobalHash => Hash << 32;
+        public ulong GlobalHash => Hash << Archetype.MaxUnmanagedTypes;
 
         public void AddDefault(IEntityManager em, Entity entity)
         {

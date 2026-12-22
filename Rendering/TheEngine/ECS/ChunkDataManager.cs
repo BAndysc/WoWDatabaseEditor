@@ -35,8 +35,8 @@ namespace TheEngine.ECS
         // global component-type index -> slot in this archetype (-1 = not present). Turns the
         // per-access "linear scan comparing System.Type" into a single array read; both index
         // spaces are hard-capped at 32 by EntityManager.
-        private readonly int[] slotByTypeIndex = new int[32];
-        private readonly int[] managedSlotByTypeIndex = new int[32];
+        private readonly int[] slotByTypeIndex = new int[Archetype.MaxUnmanagedTypes];
+        private readonly int[] managedSlotByTypeIndex = new int[Archetype.MaxManagedTypes];
 
         private Entity[] entityMapping;
         private int[] sparseReverseEntityMapping = new int[1];

@@ -1,23 +1,24 @@
 using System.Collections.Generic;
-using System.Collections.Specialized;
 using System.Text;
 
 namespace TheEngine.ECS
 {
     public class Archetype
     {
-        private BitVector32 usedComponents = new BitVector32();
-        private BitVector32 usedManagedComponents = new BitVector32();
+        private ulong usedComponents;
+        private ulong usedManagedComponents;
         private readonly List<IComponentTypeData> components = new();
         public List<IComponentTypeData> Components => components;
         private readonly List<IManagedComponentTypeData> managedComponents = new();
         public List<IManagedComponentTypeData> ManagedComponents => managedComponents;
         private EntityManager entityManager;
         public IEntityManager EntityManager => entityManager;
-        public uint ComponentBitMask => (uint)usedComponents.Data;
-        public uint ManagedComponentBitMask => (uint)usedManagedComponents.Data;
 
-        public ulong Hash => ComponentBitMask | (ulong)ManagedComponentBitMask << 32;
+        /// <summary>One bit per component type: unmanaged ones first, then <see cref="MaxManagedTypes"/> managed ones.</summary>
+        public ulong Hash => usedComponents | usedManagedComponents << MaxUnmanagedTypes;
+
+        internal const int MaxUnmanagedTypes = 48;
+        internal const int MaxManagedTypes = 64 - MaxUnmanagedTypes;
         
         internal Archetype(EntityManager entityManager)
         {
@@ -34,7 +35,7 @@ namespace TheEngine.ECS
             var typeData = EntityManager.ManagedTypeData<T>();
             n.managedComponents.Add(typeData);
             n.usedManagedComponents = usedManagedComponents;
-            n.usedManagedComponents[(int)typeData.Hash] = true;
+            n.usedManagedComponents |= typeData.Hash;
 
             EntityManager.InstallArchetype(n);
             
@@ -51,7 +52,7 @@ namespace TheEngine.ECS
             var typeData = entityManager.ManagedTypeData(t);
             n.managedComponents.Add(typeData);
             n.usedManagedComponents = usedManagedComponents;
-            n.usedManagedComponents[(int)typeData.Hash] = true;
+            n.usedManagedComponents |= typeData.Hash;
 
             EntityManager.InstallArchetype(n);
 
@@ -76,7 +77,7 @@ namespace TheEngine.ECS
             entityManager.RegisterTypeData(t, typeData);
             n.components.Add(typeData);
             n.usedComponents = usedComponents;
-            n.usedComponents[(int)typeData.Hash] = true;
+            n.usedComponents |= typeData.Hash;
             
             EntityManager.InstallArchetype(n);
             
@@ -93,19 +94,19 @@ namespace TheEngine.ECS
             
             foreach (var component in other.Components)
             {
-                if (!n.usedComponents[(int)component.Hash])
+                if ((n.usedComponents & component.Hash) == 0)
                 {
                     n.components.Add(component);
-                    n.usedComponents[(int)component.Hash] = true;   
+                    n.usedComponents |= component.Hash;   
                 }
             }
             
             foreach (var component in other.ManagedComponents)
             {
-                if (!n.usedManagedComponents[(int)component.Hash])
+                if ((n.usedManagedComponents & component.Hash) == 0)
                 {
                     n.managedComponents.Add(component);
-                    n.usedManagedComponents[(int)component.Hash] = true;   
+                    n.usedManagedComponents |= component.Hash;   
                 }
             }
             
@@ -115,8 +116,8 @@ namespace TheEngine.ECS
 
         public bool Contains(Archetype other)
         {
-            return (usedComponents.Data & other.usedComponents.Data) == other.usedComponents.Data &&
-                   (usedManagedComponents.Data & other.usedManagedComponents.Data) == other.usedManagedComponents.Data;
+            return (usedComponents & other.usedComponents) == other.usedComponents &&
+                   (usedManagedComponents & other.usedManagedComponents) == other.usedManagedComponents;
         }
 
         public override string ToString()
