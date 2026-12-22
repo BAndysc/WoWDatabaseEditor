@@ -63,6 +63,23 @@ internal unsafe class VulkanSwapchain : IDisposable
             ctx.SwapchainExt.DestroySwapchain(ctx.Device, old, null);
     }
 
+    /// <summary>Whether <see cref="Recreate"/> with this size would yield a different extent. The
+    /// surface dictates the extent on most platforms, so it can permanently differ from the
+    /// requested size (display scaling, window not resized yet) - recreating then changes nothing.</summary>
+    public bool WouldExtentChange(uint width, uint height)
+    {
+        ctx.SurfaceExt.GetPhysicalDeviceSurfaceCapabilities(ctx.PhysicalDevice, surface, out var caps);
+        var extent = ResolveExtent(in caps, width, height);
+        return extent.Width != Extent.Width || extent.Height != Extent.Height;
+    }
+
+    private static Extent2D ResolveExtent(in SurfaceCapabilitiesKHR caps, uint width, uint height)
+        => caps.CurrentExtent.Width != uint.MaxValue
+            ? caps.CurrentExtent
+            : new Extent2D(
+                Math.Clamp(width, caps.MinImageExtent.Width, caps.MaxImageExtent.Width),
+                Math.Clamp(height, caps.MinImageExtent.Height, caps.MaxImageExtent.Height));
+
     private void Create(uint width, uint height, SwapchainKHR oldSwapchain = default)
     {
         LastPresentId = 0;
@@ -85,11 +102,7 @@ internal unsafe class VulkanSwapchain : IDisposable
         }
         Format = surfaceFormat.Format;
 
-        Extent = caps.CurrentExtent.Width != uint.MaxValue
-            ? caps.CurrentExtent
-            : new Extent2D(
-                Math.Clamp(width, caps.MinImageExtent.Width, caps.MaxImageExtent.Width),
-                Math.Clamp(height, caps.MinImageExtent.Height, caps.MaxImageExtent.Height));
+        Extent = ResolveExtent(in caps, width, height);
 
         uint imageCount = Math.Max(3, caps.MinImageCount);
         if (caps.MaxImageCount > 0 && imageCount > caps.MaxImageCount)
@@ -177,7 +190,7 @@ internal unsafe class VulkanSwapchain : IDisposable
             VulkanContext.Check(ctx.SwapchainExt.CreateSwapchain(ctx.Device, in info, null, out Swapchain), "vkCreateSwapchainKHR");
         }
 
-        Console.WriteLine($"[vk] swapchain: {Extent.Width}x{Extent.Height} mode={presentMode} switchable=[{string.Join(",", SwitchableModes)}] vsyncWish={VSync} images={imageCount}");
+        Console.WriteLine($"[vk] swapchain: {Extent.Width}x{Extent.Height} (requested {width}x{height}) mode={presentMode} switchable=[{string.Join(",", SwitchableModes)}] vsyncWish={VSync} images={imageCount}");
 
         uint count = 0;
         ctx.SwapchainExt.GetSwapchainImages(ctx.Device, Swapchain, ref count, null);

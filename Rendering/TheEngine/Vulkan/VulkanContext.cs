@@ -753,6 +753,23 @@ internal unsafe class VulkanContext : IDisposable
             throw new Exception($"{what} failed: {result}");
     }
 
+    /// <summary>vkDestroyInstance makes the loader unload the driver, but Mesa's Venus driver leaves a
+    /// thread-local destructor registered on every thread that used it: when such a thread exits later,
+    /// glibc calls into the unmapped library and the process segfaults. Taking an extra reference to the
+    /// loaded drivers keeps them mapped until the process ends.</summary>
+    private static void KeepDriversLoaded()
+    {
+        if (!OperatingSystem.IsLinux())
+            return;
+        var drivers = System.IO.File.ReadLines("/proc/self/maps")
+            .Select(line => line.IndexOf('/') is var i and >= 0 ? line[i..] : "")
+            .Where(path => System.IO.Path.GetFileName(path).StartsWith("libvulkan_"))
+            .Distinct()
+            .ToList();
+        foreach (var driver in drivers)
+            System.Runtime.InteropServices.NativeLibrary.TryLoad(driver, out _);
+    }
+
     public void Dispose()
     {
         FlushAllPendingDestroys();
@@ -764,6 +781,7 @@ internal unsafe class VulkanContext : IDisposable
         vk.DestroyDevice(Device, null);
         if (debugMessenger.Handle != 0)
             DebugUtilsExt?.DestroyDebugUtilsMessenger(Instance, debugMessenger, null);
+        KeepDriversLoaded();
         vk.DestroyInstance(Instance, null);
         if (keepAliveDebugCallback.HasValue)
         {

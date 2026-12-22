@@ -86,12 +86,10 @@ public class EmbeddedX11VulkanWindow : IRenderingWindow
         if (!vk.TryGetInstanceExtension(instance, out KhrXlibSurface xlibSurfaceExt))
             throw new Exception("VK_KHR_xlib_surface not available");
 
-        var dpyHandle = display;
-        IntPtr* dpy = &dpyHandle;
         var createInfo = new XlibSurfaceCreateInfoKHR
         {
             SType = StructureType.XlibSurfaceCreateInfoKhr,
-            Dpy = dpy,
+            Dpy = (IntPtr*)display, // Display* itself, not a pointer to the handle
             Window = window,
         };
         var result = xlibSurfaceExt.CreateXlibSurface(instance, in createInfo, null, out var surface);

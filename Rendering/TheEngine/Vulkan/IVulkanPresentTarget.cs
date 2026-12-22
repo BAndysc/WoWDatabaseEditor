@@ -118,7 +118,8 @@ internal sealed unsafe class KhrSwapchainPresentTarget : IVulkanPresentTarget
     {
         desiredWidth = width;
         desiredHeight = height;
-        if (vsyncChanged || swapchain.Extent.Width != width || swapchain.Extent.Height != height)
+        bool sizeDiffers = swapchain.Extent.Width != width || swapchain.Extent.Height != height;
+        if (vsyncChanged || (sizeDiffers && swapchain.WouldExtentChange(width, height)))
         {
             vsyncChanged = false;
             swapchain.Recreate(width, height);
