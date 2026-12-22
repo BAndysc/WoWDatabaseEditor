@@ -66,11 +66,10 @@ namespace WDE.MpqReader.Structures
                 else if (Header.ColorEncoding == ColorEncoding.Argb8888)
                 {
                     Data[mipLevel] = new Rgba32[w * h];
-                    int j = 0;
-                    while (!mipReader.IsFinished())
+                    for (int j = 0; j < w * h; ++j)
                     {
-                        Data[mipLevel][j++] = new Rgba32(mipReader.ReadByte(), mipReader.ReadByte(), mipReader.ReadByte(),
-                            mipReader.ReadByte());
+                        byte blue = mipReader.ReadByte(), green = mipReader.ReadByte(), red = mipReader.ReadByte();
+                        Data[mipLevel][j] = new Rgba32(red, green, blue, mipReader.ReadByte());
                     }
                 }
                 else
@@ -80,7 +79,10 @@ namespace WDE.MpqReader.Structures
                 h /= 2;
 
                 if (w == 0 || h == 0)
+                {
+                    mipLevel++; // this level is done
                     break;
+                }
             }
 
             if ((w == 0 || h == 0) && mipLevel < mips)
