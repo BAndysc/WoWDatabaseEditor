@@ -1,0 +1,50 @@
+using WDE.Common.Database;
+
+namespace WDE.QueryGenerators.Models;
+
+/// <summary>Changes of a creature_addon (or creature_template_addon) row. Null = unchanged. Fields the core has no
+/// column for are skipped, see <see cref="Base.ICreatureAddonSchemaInfoProvider"/>.</summary>
+public class CreatureAddonUpdate
+{
+    /// <summary>The spawn guid, or the creature entry when <see cref="IsTemplate"/>.</summary>
+    public uint Key { get; init; }
+    public bool IsTemplate { get; init; }
+
+    /// <summary>False when the row has to be created first.</summary>
+    public bool RowExists { get; init; }
+
+    /// <summary>The values in effect now: the row itself, or for a new per-spawn row the template addon. A per-spawn row
+    /// replaces the whole template addon, so its values are copied to the new row.</summary>
+    public IBaseCreatureAddon? Current { get; init; }
+
+    public uint? Mount { get; init; }
+    public byte? StandState { get; init; }
+    public byte? AnimTier { get; init; }
+    public byte? VisFlags { get; init; }
+    public byte? Sheath { get; init; }
+    public byte? PvP { get; init; }
+    public uint? Emote { get; init; }
+    public string? Auras { get; init; }
+    public string? Comment { get; init; }
+}
+
+/// <summary>Default movement of a creature spawn.</summary>
+public class CreatureMovementUpdate
+{
+    public uint Guid { get; init; }
+    public MovementType MovementType { get; init; }
+    public float WanderDistance { get; init; }
+    public string? Comment { get; init; }
+}
+
+/// <summary>A spell_area row in terms every core has: the aura is given from the moment <see cref="QuestStart"/> is
+/// taken (or only when it is rewarded) until <see cref="QuestEnd"/> is rewarded.</summary>
+public class SpellAreaUpdate
+{
+    public uint Spell { get; init; }
+    public uint Area { get; init; }
+    public uint QuestStart { get; init; }
+    public bool QuestStartActive { get; init; }
+    public uint QuestEnd { get; init; }
+    public string? Comment { get; init; }
+}

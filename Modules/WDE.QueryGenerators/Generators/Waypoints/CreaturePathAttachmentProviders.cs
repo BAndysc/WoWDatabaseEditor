@@ -7,7 +7,7 @@ using WDE.SqlQueryGenerator;
 namespace WDE.QueryGenerators.Generators.Waypoints;
 
 // Creature-attached waypoint paths per core family:
-// - Trinity: creature_addon.path_id (PathId on master) points to waypoint_data (waypoint_path_node
+// - Trinity: creature_addon.path_id (waypointPathId on Cata, PathId on master) points to waypoint_data (waypoint_path_node
 //   on master); a per-guid creature_addon row overrides creature_template_addon. Path id convention
 //   is creature guid * 10. Waypoint movement = creature.MovementType 2.
 // - CMaNGOS: creature_movement is keyed directly by the creature guid, only MovementType matters.
@@ -60,10 +60,18 @@ internal abstract class BaseTrinityCreaturePathAttachmentProvider : ICreaturePat
 
 [AutoRegister]
 [SingleInstance]
-[RequiresCore("TrinityWrath", "Azeroth", "TrinityCata")]
+[RequiresCore("TrinityWrath", "Azeroth")]
 internal class TrinityCreaturePathAttachmentProvider : BaseTrinityCreaturePathAttachmentProvider
 {
     protected override string AddonPathColumn => "path_id";
+}
+
+[AutoRegister]
+[SingleInstance]
+[RequiresCore("TrinityCata")]
+internal class TrinityCataCreaturePathAttachmentProvider : BaseTrinityCreaturePathAttachmentProvider
+{
+    protected override string AddonPathColumn => "waypointPathId";
 }
 
 [AutoRegister]

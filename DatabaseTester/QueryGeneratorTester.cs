@@ -31,6 +31,10 @@ public class QueryGeneratorTester
     private readonly IQueryGenerator<IMangosCreatureMovementTemplate> mangosCreatureMovementTemplate;
     private readonly IQueryGenerator<IWaypointPathHeader> waypointPathHeader;
     private readonly IQueryGenerator<IMangosWaypointsPathName> mangosPathName;
+    private readonly IQueryGenerator<CreatureAddonUpdate> creatureAddon;
+    private readonly IQueryGenerator<CreatureMovementUpdate> creatureMovement;
+    private readonly IQueryGenerator<SpellAreaUpdate> spellArea;
+    private readonly IEnumerable<ICreaturePathAttachmentProvider> pathAttachments;
 
     public QueryGeneratorTester(IQueryGenerator<CreatureSpawnModelEssentials> creature,
         IQueryGenerator<GameObjectSpawnModelEssentials> gameobject,
@@ -54,7 +58,11 @@ public class QueryGeneratorTester
         IQueryGenerator<IMangosCreatureMovement> mangosCreatureMovement,
         IQueryGenerator<IMangosCreatureMovementTemplate> mangosCreatureMovementTemplate,
         IQueryGenerator<IWaypointPathHeader> waypointPathHeader,
-        IQueryGenerator<IMangosWaypointsPathName> mangosPathName)
+        IQueryGenerator<IMangosWaypointsPathName> mangosPathName,
+        IQueryGenerator<CreatureAddonUpdate> creatureAddon,
+        IQueryGenerator<CreatureMovementUpdate> creatureMovement,
+        IQueryGenerator<SpellAreaUpdate> spellArea,
+        IEnumerable<ICreaturePathAttachmentProvider> pathAttachments)
     {
         this.creature = creature;
         this.gameobject = gameobject;
@@ -79,6 +87,10 @@ public class QueryGeneratorTester
         this.mangosCreatureMovementTemplate = mangosCreatureMovementTemplate;
         this.waypointPathHeader = waypointPathHeader;
         this.mangosPathName = mangosPathName;
+        this.creatureAddon = creatureAddon;
+        this.creatureMovement = creatureMovement;
+        this.spellArea = spellArea;
+        this.pathAttachments = pathAttachments;
     }
 
     public IEnumerable<DatabaseTable?> Tables()
@@ -101,6 +113,9 @@ public class QueryGeneratorTester
         yield return mangosCreatureMovementTemplate.TableName;
         yield return waypointPathHeader.TableName;
         yield return mangosPathName.TableName;
+        yield return creatureAddon.TableName;
+        yield return creatureMovement.TableName;
+        yield return spellArea.TableName;
     }
 
     public IEnumerable<Func<IQuery>> Generate()
@@ -225,6 +240,47 @@ public class QueryGeneratorTester
         {
             Id = 0xFFFFFF - 10
         });
+        foreach (var isTemplate in new[] { false, true })
+        {
+            yield return () => creatureAddon.Update(new CreatureAddonUpdate()
+            {
+                Key = 0xFFFFFF - 1, IsTemplate = isTemplate,
+                Mount = 1, StandState = 1, AnimTier = 1, VisFlags = 1, Sheath = 1, PvP = 1, Emote = 1, Auras = "1 2"
+            });
+            // a new row takes over the values in effect
+            yield return () => creatureAddon.Update(new CreatureAddonUpdate()
+            {
+                Key = 0xFFFFFF - 1, IsTemplate = isTemplate, Current = new TestAddon(), Emote = 1
+            });
+        }
+        yield return () => creatureMovement.Update(new CreatureMovementUpdate()
+        {
+            Guid = 0xFFFFFF - 1, MovementType = MovementType.Random, WanderDistance = 5
+        });
+        yield return () => spellArea.Insert(new SpellAreaUpdate()
+        {
+            Spell = 0xFFFFFF - 1, Area = 1, QuestStart = 1, QuestStartActive = true, QuestEnd = 1
+        });
+        foreach (var attachment in pathAttachments)
+        {
+            yield return () => attachment.Attach(0xFFFFFF - 1, attachment.AllocatePathId(0xFFFFFF - 1));
+            yield return () => attachment.Detach(0xFFFFFF - 1, attachment.AllocatePathId(0xFFFFFF - 1));
+        }
+    }
+
+    private class TestAddon : IBaseCreatureAddon
+    {
+        public uint PathId => 1;
+        public uint Mount => 1;
+        public uint MountCreatureId => 1;
+        public byte StandState => 1;
+        public byte VisFlags => 1;
+        public byte AnimTier => 1;
+        public byte Sheath => 1;
+        public byte PvP => 1;
+        public uint Emote => 1;
+        public uint VisibilityDistanceType => 1;
+        public string? Auras => "1";
     }
 
     // ---- waypoint exporters -----------------------------------------------------------------------

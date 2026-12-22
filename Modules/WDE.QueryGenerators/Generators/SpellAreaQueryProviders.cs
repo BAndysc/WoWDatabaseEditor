@@ -1,0 +1,81 @@
+using WDE.Common.Database;
+using WDE.Module.Attributes;
+using WDE.QueryGenerators.Base;
+using WDE.QueryGenerators.Models;
+using WDE.SqlQueryGenerator;
+
+namespace WDE.QueryGenerators.Generators;
+
+// spell_area per core family: 3.3.5 Trinity/AzerothCore have `autocast`, newer Trinity `flags` (1 = autocast), both with
+// quest status masks; CMaNGOS has `autocast` and a `quest_start_active` switch
+internal static class TrinityQuestStatusMask
+{
+    // 1 << QuestStatus: complete = 1, incomplete = 3, rewarded = 6
+    private const int Complete = 1 << 1;
+    private const int Incomplete = 1 << 3;
+    private const int Rewarded = 1 << 6;
+    private const int None = 1;
+
+    public static int Start(SpellAreaUpdate area) => area.QuestStartActive ? Complete | Incomplete | Rewarded : Rewarded;
+    /// <summary>The states of the end quest in which the aura stays.</summary>
+    public static int End => None | Complete | Incomplete;
+}
+
+[AutoRegister]
+[SingleInstance]
+[RequiresCore("TrinityWrath", "Azeroth")]
+internal class TrinityWrathSpellAreaQueryProvider : BaseInsertQueryProvider<SpellAreaUpdate>
+{
+    protected override object Convert(SpellAreaUpdate area) => new
+    {
+        spell = area.Spell,
+        area = area.Area,
+        quest_start = area.QuestStart,
+        quest_end = area.QuestEnd,
+        autocast = 1,
+        quest_start_status = TrinityQuestStatusMask.Start(area),
+        quest_end_status = TrinityQuestStatusMask.End,
+        __comment = area.Comment
+    };
+
+    public override DatabaseTable TableName => DatabaseTable.WorldTable("spell_area");
+}
+
+[AutoRegister]
+[SingleInstance]
+[RequiresCore("TrinityCata", "TrinityMaster")]
+internal class TrinityCataSpellAreaQueryProvider : BaseInsertQueryProvider<SpellAreaUpdate>
+{
+    protected override object Convert(SpellAreaUpdate area) => new
+    {
+        spell = area.Spell,
+        area = area.Area,
+        quest_start = area.QuestStart,
+        quest_end = area.QuestEnd,
+        flags = 1,
+        quest_start_status = TrinityQuestStatusMask.Start(area),
+        quest_end_status = TrinityQuestStatusMask.End,
+        __comment = area.Comment
+    };
+
+    public override DatabaseTable TableName => DatabaseTable.WorldTable("spell_area");
+}
+
+[AutoRegister]
+[SingleInstance]
+[RequiresCore("CMaNGOS-WoTLK", "CMaNGOS-TBC", "CMaNGOS-Classic")]
+internal class MangosSpellAreaQueryProvider : BaseInsertQueryProvider<SpellAreaUpdate>
+{
+    protected override object Convert(SpellAreaUpdate area) => new
+    {
+        spell = area.Spell,
+        area = area.Area,
+        quest_start = area.QuestStart,
+        quest_start_active = area.QuestStartActive ? 1 : 0,
+        quest_end = area.QuestEnd,
+        autocast = 1,
+        __comment = area.Comment
+    };
+
+    public override DatabaseTable TableName => DatabaseTable.WorldTable("spell_area");
+}
