@@ -98,14 +98,15 @@ void main()
     }
 
     uint decalPickId;
-    diffuse = ApplyDecals(diffuse, Normal.xyz, WorldPos.xyz, decalPickId);
+    vec3 decalGlow;
+    diffuse = ApplyDecals(diffuse, Normal.xyz, WorldPos.xyz, false, decalGlow, decalPickId);
 
     vec3 lighted = lighting(diffuse, Normal.xyz, WorldPos.xyz);
     vec3 interiorLight = diffuse * max3(Color.rgb, vec3(0.3));
     vec3 finalColor = mix(lighted, interiorLight, float(M(interior)));
     finalColor = mix(finalColor, diffuse, float(orInt(M(brightAtNight), M(unlit))));
 
-    FragColor = ApplyFog(vec4(finalColor, 1.0), WorldPos.xyz);
+    FragColor = ApplyFog(vec4(finalColor + decalGlow, 1.0), WorldPos.xyz);
     ObjectIndexOutputBuffer = decalPickId != 0u ? decalPickId : objectIndex;
 }
 

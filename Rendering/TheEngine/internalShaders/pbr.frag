@@ -91,7 +91,8 @@ void main()
     float ao = clamp(M(ao), 0.0, 1.0);
 
     uint decalPickId;
-    albedo = ApplyDecals(albedo, N, WorldPos.xyz, decalPickId);
+    vec3 decalGlow;
+    albedo = ApplyDecals(albedo, N, WorldPos.xyz, true, decalGlow, decalPickId);
 
     // dielectrics get a fixed ~4% F0 (typical for non-metals); metals tint the reflectance by albedo
     vec3 F0 = mix(vec3(0.04), albedo, metallic);

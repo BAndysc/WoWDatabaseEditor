@@ -55,8 +55,11 @@ public sealed class ModelEntitySystem
                 batch.textureTransformIndex2 < 0 ? -1 : animation.TexTransformBase + batch.textureTransformIndex2,
                 animation.BoneBase);
             var rendererIndex = entity.SetRenderer(entityManager, instance.mesh, submesh, Own(resources, material), instanceData,
-                hidden: hideInactiveParts && !batch.activeByDefault);
-            renderer.Geosets.Add((batch.geoset, rendererIndex));
+                hidden: batch.groundPicture.HasValue || hideInactiveParts && !batch.activeByDefault);
+            if (batch.groundPicture.HasValue)
+                gameContext.GroundPictures.Add(entity, in batch);
+            else
+                renderer.Geosets.Add((batch.geoset, rendererIndex));
         }
 
         gameContext.EffectsManager.Attach(entity, animation);

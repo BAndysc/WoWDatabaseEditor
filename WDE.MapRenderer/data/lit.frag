@@ -96,7 +96,9 @@ void main()
     }
 
     uint decalPickId;
-    FragColor = vec4(lighting(ApplyDecals(FragColor.rgb, Normal.xyz, WorldPos.xyz, decalPickId), Normal.xyz, WorldPos.xyz), 1.0);
+    vec3 decalGlow;
+    vec3 painted = ApplyDecals(FragColor.rgb, Normal.xyz, WorldPos.xyz, false, decalGlow, decalPickId);
+    FragColor = vec4(lighting(painted, Normal.xyz, WorldPos.xyz) + decalGlow, 1.0);
 
     float dist = distance(WorldPos, cameraPos);
     float fogFactor = (clamp(dist, float(FOG_START), float(FOG_END)) - float(FOG_START)) / float(FOG_END - FOG_START);

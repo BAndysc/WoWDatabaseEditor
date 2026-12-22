@@ -125,6 +125,10 @@ namespace WDE.MapRenderer.Managers
         // order of the batches which are blended: lower planes are behind
         public int priorityPlane;
         public int layer;
+        public bool unlit;
+        /// <summary>Set when the batch is painted on the ground instead of being drawn</summary>
+        public Effects.GroundPictureShape? groundPicture;
+        public ITexture? groundTexture;
     }
 
     // where the texture coordinates of a batch's texture come from; same values as in m2.vert
@@ -745,7 +749,7 @@ namespace WDE.MapRenderer.Managers
 
                 var material = CreateMaterial(m2, in batch, textures);
 
-                var batchData = CreateBatchData(m2, in batch, sectionSkinSectionId, geosetActive);
+                var batchData = CreateBatchData(m2, in skin, in batch, textures, sectionSkinSectionId, geosetActive);
 
                 materials[j - 1] = (material, batch.skinSectionIndex, batchData);
             }
@@ -802,7 +806,7 @@ namespace WDE.MapRenderer.Managers
             return anyKey;
         }
 
-        private static MdxBatchData CreateBatchData(M2 m2, in M2Batch batch, int geoset, bool active)
+        private static MdxBatchData CreateBatchData(M2 m2, in M2Skin skin, in M2Batch batch, ITexture?[] textures, int geoset, bool active)
         {
             ref readonly var material = ref m2.materials[batch.materialIndex];
             return new MdxBatchData
@@ -817,7 +821,10 @@ namespace WDE.MapRenderer.Managers
                 blend = material.blending_mode,
                 twoSided = material.flags.HasFlagFast(M2MaterialFlags.TwoSided),
                 priorityPlane = batch.priorityPlane,
-                layer = batch.materialLayer
+                layer = batch.materialLayer,
+                unlit = material.flags.HasFlagFast(M2MaterialFlags.Unlit),
+                groundPicture = Effects.GroundPictureShape.TryCreate(m2, in skin, in batch),
+                groundTexture = textures[0]
             };
         }
 
@@ -1095,7 +1102,7 @@ namespace WDE.MapRenderer.Managers
                     }
                 }
 
-                var batchData = CreateBatchData(m2, in batch, -1, true);
+                var batchData = CreateBatchData(m2, in skin, in batch, textures, -1, true);
 
                 materials[j - 1] = (CreateMaterial(m2, in batch, textures), batch.skinSectionIndex, batchData);
             }
@@ -1269,7 +1276,7 @@ namespace WDE.MapRenderer.Managers
                     }
                 }
 
-                var batchData = CreateBatchData(m2, in batch, -1, true);
+                var batchData = CreateBatchData(m2, in skin, in batch, textures, -1, true);
                 materials[j - 1] = (CreateMaterial(m2, in batch, textures), batch.skinSectionIndex, batchData);
             }
 
@@ -1381,7 +1388,7 @@ namespace WDE.MapRenderer.Managers
                     }
                 }
 
-                var batchData = CreateBatchData(m2, in batch, -1, true);
+                var batchData = CreateBatchData(m2, in skin, in batch, textures, -1, true);
                 materials[j - 1] = (CreateMaterial(m2, in batch, textures), batch.skinSectionIndex, batchData);
             }
             

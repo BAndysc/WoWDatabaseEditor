@@ -235,6 +235,15 @@ struct LightGridEntry
 // match TheAvaloniaOpenGL.Constants.FORWARD_PLUS_MAX_DECALS*.
 #define FORWARD_PLUS_MAX_DECALS_PER_TILE 64
 
+// GpuDecal.flags, see DecalManager
+#define DECAL_BLEND_ADD 1
+#define DECAL_BLEND_MULTIPLY 2
+#define DECAL_BLEND_MULTIPLY2X 3
+#define DECAL_UNLIT 4
+#define DECAL_SKIP_MODELS 8
+#define DECAL_CLAMP_U 16
+#define DECAL_CLAMP_V 32
+
 struct GpuDecal
 {
 	mat4 worldToLocal;
@@ -242,8 +251,10 @@ struct GpuDecal
 	vec4 color;
 	int albedoTextureIndex;
 	float fadeAngleCos;
-	float sortBias;
+	int flags;
 	uint pickId;
+	vec4 u;
+	vec4 v;
 };
 
 struct DecalGridEntry
@@ -346,15 +357,18 @@ vec3 NormalBlend(vec3 A, vec3 B)
 	return normalize(vec3(A.rg + B.rg, A.b * B.b));
 }
 
-// Albedo-only Forward+ decal blending: looks up the current fragment's tile in DecalGrid and
+// Forward+ decal blending: looks up the current fragment's tile in DecalGrid and
 // alpha-blends every decal whose box actually contains worldPos (exact OBB test - the cull
 // compute pass only did a conservative sphere pre-test). `pickId` is the GPU-side half of decal
 // picking (see RenderManager.PickObject / DecalManager.PickIdBase): later entries paint over
 // earlier ones (same order the alpha blend composites in), so the last decal whose alpha clears
 // the threshold is both what's visually on top and what gets picked.
-vec3 ApplyDecals(vec3 albedo, vec3 normal, vec3 worldPos, out uint pickId)
+// `glow` is what has to be added after the lighting. isModel = the surface belongs to an object
+// which stands in the world, not to the world itself.
+vec3 ApplyDecals(vec3 albedo, vec3 normal, vec3 worldPos, bool isModel, out vec3 glow, out uint pickId)
 {
 	pickId = 0u;
+	glow = vec3(0.0);
 	if (tilesX <= 0 || tilesY <= 0)
 		return albedo;
 
@@ -368,6 +382,9 @@ vec3 ApplyDecals(vec3 albedo, vec3 normal, vec3 worldPos, out uint pickId)
 	{
 		GpuDecal decal = decals[decalIndices[entry.offset + i]];
 
+		if (isModel && (decal.flags & DECAL_SKIP_MODELS) != 0)
+			continue;
+
 		vec4 localPos = decal.worldToLocal * vec4(worldPos, 1.0);
 		if (any(greaterThan(abs(localPos.xyz), vec3(1.0))))
 			continue; // exact OBB test
@@ -377,11 +394,36 @@ vec3 ApplyDecals(vec3 albedo, vec3 normal, vec3 worldPos, out uint pickId)
 		if (facing < decal.fadeAngleCos)
 			continue; // near-perpendicular surface - avoid projection stretching
 
-		vec2 uv = localPos.xy * 0.5 + 0.5;
+		vec3 boxPos = vec3(localPos.xy, 1.0);
+		vec2 uv = vec2(dot(decal.u.xyz, boxPos), dot(decal.v.xyz, boxPos));
+		// not exactly to the edge: the filtering would mix in the other side
+		if ((decal.flags & DECAL_CLAMP_U) != 0)
+			uv.x = clamp(uv.x, 0.004, 0.996);
+		if ((decal.flags & DECAL_CLAMP_V) != 0)
+			uv.y = clamp(uv.y, 0.004, 0.996);
 		vec4 decalSample = SAMPLE_BINDLESS(decal.albedoTextureIndex, uv);
 		float edgeFade = smoothstep(decal.fadeAngleCos, 1.0, facing);
 		float alpha = clamp(decalSample.a * decal.color.a * edgeFade, 0.0, 1.0);
-		albedo = mix(albedo, decalSample.rgb * decal.color.rgb, alpha);
+		vec3 decalColor = decalSample.rgb * decal.color.rgb;
+		int blend = decal.flags & 3;
+		if (blend == DECAL_BLEND_ADD)
+			glow += decalColor * alpha;
+		else if (blend >= DECAL_BLEND_MULTIPLY)
+		{
+			vec3 factor = mix(vec3(1.0), blend == DECAL_BLEND_MULTIPLY2X ? decalColor * 2.0 : decalColor, decal.color.a * edgeFade);
+			albedo *= factor;
+			glow *= factor;
+		}
+		else if ((decal.flags & DECAL_UNLIT) != 0)
+		{
+			albedo *= 1.0 - alpha;
+			glow = mix(glow, decalColor, alpha);
+		}
+		else
+		{
+			albedo = mix(albedo, decalColor, alpha);
+			glow *= 1.0 - alpha;
+		}
 		if (alpha > 0.05)
 			pickId = decal.pickId;
 	}

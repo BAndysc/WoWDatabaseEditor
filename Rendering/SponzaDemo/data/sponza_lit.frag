@@ -43,7 +43,8 @@ void main()
     if (alpha < M(alphaCutoff))
         discard;
     uint decalPickId;
-    vec3 albedo = ApplyDecals(tex.rgb * M(diffuseColor).rgb, normalize(WorldNormal), WorldPos, decalPickId);
+    vec3 decalGlow;
+    vec3 albedo = ApplyDecals(tex.rgb * M(diffuseColor).rgb, normalize(WorldNormal), WorldPos, false, decalGlow, decalPickId);
     FragColor = vec4(lighting(albedo, normalize(WorldNormal), WorldPos), 1.0);
     ObjectIndexOutputBuffer = decalPickId != 0u ? decalPickId : objectIndex;
 }

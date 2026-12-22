@@ -56,6 +56,7 @@ namespace WDE.MapRenderer
         private M2EffectsManager effectsManager = null!;
         private SpellVisualManager spellVisualManager = null!;
         private SpellAreaSystem spellAreas = null!;
+        private GroundPictureSystem groundPictures = null!;
         private ModelEntitySystem modelEntities = null!;
         private HeldItemSystem heldItems = null!;
         private MountSystem mounts = null!;
@@ -87,6 +88,7 @@ namespace WDE.MapRenderer
         public M2EffectsManager EffectsManager => effectsManager;
         public SpellVisualManager SpellVisualManager => spellVisualManager;
         public SpellAreaSystem SpellAreas => spellAreas;
+        public GroundPictureSystem GroundPictures => groundPictures;
         public ModelEntitySystem ModelEntities => modelEntities;
         public HeldItemSystem HeldItems => heldItems;
         public MountSystem Mounts => mounts;
@@ -175,6 +177,7 @@ namespace WDE.MapRenderer
             lowDetailHeightMapManager = ResolveOrCreate<LowDetailHeightMapManager>();
             statusIconsManager = ResolveOrCreate<StatusIconsManager>();
             effectsManager = ResolveOrCreate<M2EffectsManager>();
+            groundPictures = ResolveOrCreate<GroundPictureSystem>();
             modelEntities = ResolveOrCreate<ModelEntitySystem>();
             heldItems = ResolveOrCreate<HeldItemSystem>();
             mounts = ResolveOrCreate<MountSystem>();
@@ -279,6 +282,7 @@ namespace WDE.MapRenderer
             spellAreas.Update(delta);
             spellVisualManager.Update(delta);
             effectsManager.Update(delta);
+            groundPictures.Update();
         }
 
         public void Render(float delta)

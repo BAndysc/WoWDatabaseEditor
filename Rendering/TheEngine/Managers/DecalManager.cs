@@ -18,6 +18,12 @@ namespace TheEngine.Managers
         // existing 1-based mesh pick-index scheme.
         internal const uint PickIdBase = 1u << 24;
 
+        // same values as in theengine.cginc
+        private const int FlagUnlit = 4;
+        private const int FlagSkipModels = 8;
+        private const int FlagClampU = 16;
+        private const int FlagClampV = 32;
+
         private GpuDecal[] gpuDecals = new GpuDecal[Constants.FORWARD_PLUS_MAX_DECALS];
         // Reverse lookup from this frame's PickId back to the source Entity. Fully repopulated
         // by GatherDecals every frame (before that frame renders), and the GPU can only ever
@@ -64,6 +70,7 @@ namespace TheEngine.Managers
                     if (decal.Disabled || decal.Albedo == null)
                         continue;
 
+                    bool fillsBox = decal.U == Vector3.Zero && decal.V == Vector3.Zero;
                     gpuDecals[count] = new GpuDecal
                     {
                         WorldToLocal = transform.Inverse,
@@ -71,8 +78,14 @@ namespace TheEngine.Managers
                         Color = decal.Color,
                         AlbedoTextureIndex = textureManager.GetBindlessIndex(decal.Albedo),
                         FadeAngleCos = decal.FadeAngleCos,
-                        SortBias = 0,
+                        Flags = (int)decal.Blend |
+                                (decal.Unlit ? FlagUnlit : 0) |
+                                (decal.SkipModels ? FlagSkipModels : 0) |
+                                (decal.ClampU ? FlagClampU : 0) |
+                                (decal.ClampV ? FlagClampV : 0),
                         PickId = PickIdBase + (uint)count,
+                        U = new Vector4(fillsBox ? new Vector3(0.5f, 0, 0.5f) : decal.U, 0),
+                        V = new Vector4(fillsBox ? new Vector3(0, 0.5f, 0.5f) : decal.V, 0),
                     };
                     decalEntitiesForPicking[count] = itr[i];
                     count++;

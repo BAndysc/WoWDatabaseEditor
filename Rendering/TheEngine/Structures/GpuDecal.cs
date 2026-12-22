@@ -15,7 +15,9 @@ namespace TheEngine.Structures
         public Vector4 Color;          // rgb tint, a = opacity
         public int AlbedoTextureIndex; // bindless index, resolved fresh every frame from Decal.Albedo
         public float FadeAngleCos;
-        public float SortBias;         // reserved, 0 in v1
+        public int Flags;              // bits 0-1 = DecalBlend, then the DECAL_ flags of theengine.cginc
         public uint PickId;            // DecalManager.PickIdBase + frame-local decal slot, see RenderManager.PickObject
+        public Vector4 U;              // xyz = Decal.U
+        public Vector4 V;
     }
 }

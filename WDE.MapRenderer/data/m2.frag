@@ -352,10 +352,11 @@ void main()
     }
 
     uint decalPickId;
-    col.rgb = ApplyDecals(col.rgb, Normal.xyz, WorldPos.xyz, decalPickId);
+    vec3 decalGlow;
+    col.rgb = ApplyDecals(col.rgb, Normal.xyz, WorldPos.xyz, true, decalGlow, decalPickId);
 
     vec3 lighted = lighting(col.rgb, Normal.xyz, WorldPos.xyz);
-    FragColor = vec4(mix(lighted, col.rgb, float(M(unlit))) + specular, col.a);
+    FragColor = vec4(mix(lighted, col.rgb, float(M(unlit))) + decalGlow + specular, col.a);
 
     vec4 highlighted = FragColor + vec4(0.1, 0.1, 0.1, 0.0);
     FragColor = mix(FragColor, highlighted, M(highlight));
