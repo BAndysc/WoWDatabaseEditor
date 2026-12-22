@@ -15,6 +15,8 @@ public interface IGameProperties
     bool DisableShadows { get; set; }
     bool DisableAmbientOcclusion { get; set; }
     bool DisableAntiAliasing { get; set; }
+    /// <summary>Grass, flowers and pebbles near the camera</summary>
+    bool DisableGroundClutter { get; set; }
     /// <summary>Skip loading WMO interior doodads (ADT M2 placements always load). ChunkManager
     /// snapshots this when a 3D view opens, so changing it requires reopening the view.</summary>
     bool DontLoadDoodads { get; set; }
@@ -53,6 +55,7 @@ public class GameProperties : IGameProperties
     private bool disableShadows;
     private bool disableAmbientOcclusion;
     private bool disableAntiAliasing;
+    private bool disableGroundClutter;
     private bool dontLoadDoodads;
     private bool disableTimeFlow;
     private int timeSpeedMultiplier;
@@ -75,6 +78,7 @@ public class GameProperties : IGameProperties
         disableShadows = settings.DisableShadows;
         disableAmbientOcclusion = settings.DisableAmbientOcclusion;
         disableAntiAliasing = settings.DisableAntiAliasing;
+        disableGroundClutter = settings.DisableGroundClutter;
         dontLoadDoodads = settings.DontLoadDoodads;
         disableTimeFlow = settings.DisableTimeFlow;
         timeSpeedMultiplier = settings.TimeSpeedMultiplier;
@@ -131,6 +135,16 @@ public class GameProperties : IGameProperties
         {
             disableAntiAliasing = value;
             Persist(() => settings.DisableAntiAliasing = value);
+        }
+    }
+
+    public bool DisableGroundClutter
+    {
+        get => disableGroundClutter;
+        set
+        {
+            disableGroundClutter = value;
+            Persist(() => settings.DisableGroundClutter = value);
         }
     }
 

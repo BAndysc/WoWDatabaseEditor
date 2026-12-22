@@ -11,6 +11,7 @@ using TheEngine.Utils;
 using TheMaths;
 using WDE.MapRenderer.Inspectors;
 using WDE.MapRenderer.Managers;
+using WDE.MapRenderer.Managers.Clutter;
 using WDE.MapRenderer.Managers.Sky;
 using WDE.MapRenderer.Managers.Effects;
 using WDE.MapRenderer.Managers.Entities;
@@ -43,6 +44,7 @@ namespace WDE.MapRenderer
         private DbcManager dbcManager = null!;
         private LightingManager lightingManager = null!;
         private SkyManager skyManager = null!;
+        private GroundClutterSystem groundClutter = null!;
         private AreaTriggerManager areaTriggerManager = null!;
         private UpdateManager updateLoop = null!;
         private WorldManager worldManager = null!;
@@ -178,6 +180,7 @@ namespace WDE.MapRenderer
             gameObjects = ResolveOrCreate<GameObjectSystem>();
             spellVisualManager = ResolveOrCreate<SpellVisualManager>();
             skyManager = ResolveOrCreate<SkyManager>();
+            groundClutter = ResolveOrCreate<GroundClutterSystem>();
 
             UiManager.OnMenuBarDraw += OnDrawMenuBar;
 
@@ -258,6 +261,8 @@ namespace WDE.MapRenderer
 
             if (enableChunkManager)
                 chunkManager.Update(delta);
+
+            groundClutter.Update();
 
             if (enableModuleManager)
                 moduleManager.Update(delta);

@@ -1,5 +1,6 @@
 ﻿using Silk.NET.Vulkan;
 using TheEngine.Handles;
+using TheEngine.Structures;
 using TheMaths;
 
 namespace TheEngine.Interfaces
@@ -9,6 +10,8 @@ namespace TheEngine.Interfaces
         void SetIndices(ReadOnlySpan<ushort> indices, int submesh);
         void SetSubmeshIndicesRange(int submesh, int start, int length);
         void RebuildIndices();
+        /// <summary>Replaces everything in a mesh without submeshes; frames being drawn keep the old contents.</summary>
+        void SetGeometry(ReadOnlySpan<UniversalVertex> vertices, ReadOnlySpan<ushort> indices);
 
         void SetSubmeshCount(int count);
         int IndexCount(int submesh);

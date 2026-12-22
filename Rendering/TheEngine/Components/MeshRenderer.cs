@@ -29,6 +29,8 @@ namespace TheEngine.Components
         public bool SkipDraw;
         // Persistent per-renderer visibility (e.g. geosets hidden by default), folded into SkipDraw by the culling pass
         public bool Hidden;
+        /// <summary>For small things whose shadows wouldn't be worth their price</summary>
+        public bool DontCastShadows;
         // 1 + this renderer's slot in the object stage's GPU-resident instance arrays (0 = none yet). Only
         // a hint: the slot is trusted only while its recorded owner is still this entity + renderer index
         // (see ResidentInstances), so a copied or moved struct simply gets a new slot.

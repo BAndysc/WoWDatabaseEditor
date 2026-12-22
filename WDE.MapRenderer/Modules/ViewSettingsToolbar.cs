@@ -196,6 +196,10 @@ public class ViewSettingsToolbar : IGameModule
         if (ImGui.Checkbox("Disable anti-aliasing"u8, ref disableAntiAliasing))
             properties.DisableAntiAliasing = disableAntiAliasing;
 
+        bool disableGroundClutter = properties.DisableGroundClutter;
+        if (ImGui.Checkbox("Disable grass"u8, ref disableGroundClutter))
+            properties.DisableGroundClutter = disableGroundClutter;
+
         ImGui.Spacing();
         ImGui.Separator();
         ImGui.TextDisabled("Display"u8);

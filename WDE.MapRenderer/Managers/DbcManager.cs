@@ -46,6 +46,10 @@ namespace WDE.MapRenderer.Managers
         public LiquidObjectStore LiquidObjectStore { get; }
         public LiquidMaterialStore LiquidMaterialStore { get; }
         public WorldMapAreaStore WorldMapAreaStore { get; }
+        /// <summary>Empty in Legion</summary>
+        public GroundEffectTextureStore GroundEffectTextureStore { get; }
+        /// <summary>Empty in Legion</summary>
+        public GroundEffectDoodadStore GroundEffectDoodadStore { get; }
         public VehicleStore VehicleStore { get; }
         public VehicleSeatStore VehicleSeatStore { get; }
         /// <summary>Empty in Legion</summary>
@@ -155,6 +159,8 @@ namespace WDE.MapRenderer.Managers
                 VehicleStore = new();
                 VehicleSeatStore = new();
             }
+            GroundEffectTextureStore = gameFiles.WoWVersion == GameFilesVersion.Legion_7_3_5 ? new() : new((dynamic)OpenDbc("GroundEffectTexture"));
+            GroundEffectDoodadStore = gameFiles.WoWVersion == GameFilesVersion.Legion_7_3_5 ? new() : new((dynamic)OpenDbc("GroundEffectDoodad"));
             FactionTemplateStore = gameFiles.WoWVersion == GameFilesVersion.Legion_7_3_5 ? new() : new((dynamic)OpenDbc("FactionTemplate"));
         }
 

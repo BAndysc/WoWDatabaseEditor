@@ -27,6 +27,7 @@ namespace TheEngine.Entities
         private BoundingBox bounds;
         private Vector3[]? positions = null;
         private ushort[]? shortIndices;
+        private bool ownsShortIndices;
         private uint[]? bigIndices;
         private int indicesCount = 0;
         private int verticesCount = 0;
@@ -280,6 +281,29 @@ namespace TheEngine.Entities
             }
         }
         
+        public void SetGeometry(ReadOnlySpan<UniversalVertex> vertices, ReadOnlySpan<ushort> indices)
+        {
+            if (submeshesRange != null || bigIndices != null)
+                throw new Exception("Can't replace the geometry of a mesh with submeshes or 32 bit indices");
+
+            if (positions == null || positions.Length < vertices.Length)
+                positions = new Vector3[vertices.Length + vertices.Length / 2];
+            verticesCount = vertices.Length;
+            for (int i = 0; i < vertices.Length; ++i)
+                positions[i] = vertices[i].position;
+
+            // the array given to the constructor belongs to the caller
+            if (!ownsShortIndices || shortIndices!.Length < indices.Length)
+                shortIndices = new ushort[indices.Length + indices.Length / 2];
+            ownsShortIndices = true;
+            indices.CopyTo(shortIndices);
+            indicesCount = indices.Length;
+
+            BuildBoundingBox();
+            VerticesBuffer?.UpdateBuffer(vertices);
+            IndicesBuffer?.UpdateBuffer(MemoryMarshal.AsBytes(indices));
+        }
+
         // no alloc method
         public void SetVertices(Vector3 v1, Vector3 v2)
         {

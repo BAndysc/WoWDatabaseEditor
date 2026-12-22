@@ -150,6 +150,11 @@ namespace WDE.MpqReader.Structures
         public ADTSplat[] Splats { get; } = new ADTSplat[4];
         public uint AreaId { get; }
     
+        // which layer decides what grows in each of 8x8 squares (2 bits each) and where nothing grows
+        private readonly ulong groundEffectLayersLow;
+        private readonly ulong groundEffectLayersHigh;
+        private readonly Bitset64 groundEffectDisabled;
+
         private readonly int chunkFlags;
         private int nLayers;
         
@@ -183,7 +188,11 @@ namespace WDE.MpqReader.Structures
             var nMapObjRefs = reader.ReadInt32();
             var holesLowRes = reader.ReadUInt16();
 
-            reader.Offset += 42; // skip rest of the header
+            reader.Offset += 2;
+            groundEffectLayersLow = reader.ReadUInt64();
+            groundEffectLayersHigh = reader.ReadUInt64();
+            groundEffectDisabled = new Bitset64(reader.ReadUInt64());
+            reader.Offset += 16; // skip rest of the header
             BasePosition = reader.ReadVector3();
             reader.Offset += 12; // skip rest of the header
             
@@ -275,6 +284,17 @@ namespace WDE.MpqReader.Structures
                 reader.Offset = offsMCSH;
                 LoadMCSH(new LimitedReader(reader, sizeMCSH));
             }
+        }
+
+        /// <summary>GroundEffectTexture of one of 8x8 squares, 0 = nothing grows there. Rows go along X, columns along Y.</summary>
+        public uint GetGroundEffect(int row, int column)
+        {
+            int index = row * 8 + column;
+            if (groundEffectDisabled[index] || Holes != null && Holes[column / 2, row / 2])
+                return 0;
+            int layer = (int)((index < 32 ? groundEffectLayersLow >> (index * 2) : groundEffectLayersHigh >> ((index - 32) * 2)) & 3);
+            uint effect = layer < nLayers ? Splats[layer].Effect : 0;
+            return effect == uint.MaxValue ? 0 : effect;
         }
 
         private void LoadMCSH(IBinaryReader reader)

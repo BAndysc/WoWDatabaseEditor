@@ -4,16 +4,16 @@ using TheMaths;
 namespace TheEngine.Structures
 {
     [StructLayout(LayoutKind.Sequential)]
-    internal struct UniversalVertex
+    public struct UniversalVertex
     {
-        internal Vector3 position;
-        internal Vector3 normal;
-        internal Vector2 uv1;
-        internal Vector2 uv2;
-        internal uint color;
-        internal uint color2;
+        public Vector3 position;
+        public Vector3 normal;
+        public Vector2 uv1;
+        public Vector2 uv2;
+        public uint color;
+        public uint color2;
 
-        internal UniversalVertex(UniversalVertex other)
+        public UniversalVertex(UniversalVertex other)
         {
             position = other.position;
             color = other.color;

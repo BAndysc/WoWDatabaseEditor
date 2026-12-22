@@ -29,4 +29,6 @@ public readonly unsafe struct Utf8NativeString
 
     // Utf8 string as span, excluding byte 0.
     public ReadOnlySpan<byte> AsSpan() => new ReadOnlySpan<byte>(ptr, length);
+
+    public override string ToString() => System.Text.Encoding.UTF8.GetString(AsSpan());
 }

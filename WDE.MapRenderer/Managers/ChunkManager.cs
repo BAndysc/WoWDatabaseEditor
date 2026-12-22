@@ -47,6 +47,9 @@ namespace WDE.MapRenderer.Managers
         public bool terrainLoaded;
         public CancellationTokenSource? loading = new CancellationTokenSource();
         public uint[,] areaIds = new uint[16,16];
+        // for the ground clutter, 128x128 squares: height of the middle and the GroundEffectTexture
+        public float[]? middleHeights;
+        public uint[]? groundEffects;
         public Task? chunkLoading;
 
         // Objects (M2/WMO) load only in the inner ring; the placements are retained so a chunk can be
@@ -65,6 +68,12 @@ namespace WDE.MapRenderer.Managers
         public List<IMesh> meshes = new();
         public List<M2Id> mdx = new();
         public List<WmoId> wmos = new();
+
+        public const int SquaresInRow = Constants.ChunksInBlockX * 8;
+
+        /// <summary>Height of a corner of one of 16x16 cells. Rows go along X, columns along Y, both 0-8.</summary>
+        public float GetCornerHeight(int cellRow, int cellColumn, int row, int column)
+            => heights[(15 - cellRow) * 9 + 8 - row, (15 - cellColumn) * 9 + 8 - column];
 
         public ChunkInstance(int x, int z)
         {
@@ -460,6 +469,8 @@ namespace WDE.MapRenderer.Managers
             await engine.EnterThreadPool;
 
             chunk.heights = new float[Constants.ChunksInBlockX * 9, Constants.ChunksInBlockY * 9];
+            var middleHeights = chunk.middleHeights = new float[ChunkInstance.SquaresInRow * ChunkInstance.SquaresInRow];
+            var groundEffects = chunk.groundEffects = new uint[ChunkInstance.SquaresInRow * ChunkInstance.SquaresInRow];
 
             // All ChunksInBlock sub-chunk splat/holes maps are merged into ONE 2D texture per tile
             // (a 16x16 grid of the per-chunk cells), sampled bindlessly with a sub-UV computed from
@@ -560,6 +571,15 @@ namespace WDE.MapRenderer.Managers
 
                     var c = adt.Chunks[i * Constants.ChunksInBlockX + j];
                     chunk.areaIds[i, j] = c.AreaId;
+                    for (int row = 0; row < 8; ++row)
+                    {
+                        for (int column = 0; column < 8; ++column)
+                        {
+                            int square = (i * 8 + row) * ChunkInstance.SquaresInRow + j * 8 + column;
+                            middleHeights[square] = c.BasePosition.Z + c.Heights[row * 17 + 9 + column];
+                            groundEffects[square] = c.GetGroundEffect(row, column);
+                        }
+                    }
                     var basePos = c.BasePosition;
                     int k_ = 0;
                     var verts = subVertices[i * Constants.ChunksInBlockX + j] = ArrayPool<Vector3>.Shared.Rent(145);
@@ -1433,8 +1453,12 @@ namespace WDE.MapRenderer.Managers
             }
         }
 
+        /// <summary>Its terrain is about to be destroyed</summary>
+        public event Action<ChunkInstance>? ChunkUnloading;
+
         private async ValueTask UnloadChunk(ChunkInstance chunk)
         {
+            ChunkUnloading?.Invoke(chunk);
             // also cancels the linked objectsCts; await both so nothing finalizes after teardown
             chunk.loading?.Cancel();
             if (chunk.chunkLoading != null)
@@ -1488,6 +1512,11 @@ namespace WDE.MapRenderer.Managers
         public bool IsLoaded(int y, int x)
         {
             return loadedChunks.Contains((y, x));
+        }
+
+        public ChunkInstance? GetLoadedTerrain(int x, int z)
+        {
+            return chunksXY.TryGetValue((x, z), out var chunk) && chunk.terrainLoaded ? chunk : null;
         }
 
         public bool IsTerrainLoaded(int y, int x)

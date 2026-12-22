@@ -363,7 +363,7 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
                 {
                     if (cameraEligible)
                         flags |= GpuDrivenScene.FlagCamera;
-                    if (shadowEligible && renderer.Opaque)
+                    if (shadowEligible && renderer.Opaque && !renderer.DontCastShadows)
                     {
                         flags |= GpuDrivenScene.FlagShadow;
                         if (thread != null)
@@ -680,7 +680,7 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
                 var span = meshRenderers[i];
                 for (int j = 0; j < span.Length; ++j)
                 {
-                    if (span[j].Hidden || !span[j].Opaque)
+                    if (span[j].Hidden || span[j].DontCastShadows || !span[j].Opaque)
                         continue;
                     // closest-point test: a large object (city WMO) whose bounds CENTER is beyond the
                     // shadow distance can still overlap the shadowed range and cast into it.
@@ -740,7 +740,7 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
                 for (int j = 0; j < span.Length; ++j)
                 {
                     ref var renderer = ref span[j];
-                    if (renderer.Hidden || !renderer.Opaque)
+                    if (renderer.Hidden || renderer.DontCastShadows || !renderer.Opaque)
                         continue;
                     ref readonly var box = ref renderer.WorldBounds.box;
                     float radius = box.Size.Length() * 0.5f;
