@@ -1352,7 +1352,7 @@ public class SniffGameModule : IGameModule
         bool replayOpen = true;
         var sniffName = sniffDocument.SniffName.StartsWith("Sniff ") ? sniffDocument.SniffName["Sniff ".Length..] : sniffDocument.SniffName;
         ImGui.Begin($"{TheEngine.Lucide.Play} Sniff replay - {sniffName}###SniffReplay", ref replayOpen,
-            ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.AlwaysAutoResize);
+            ImGuiWindowFlags.AlwaysAutoResize);
         if (!replayOpen && !closeRequested)
         {
             closeRequested = true; // closes the whole replay (it has no tab any more)
