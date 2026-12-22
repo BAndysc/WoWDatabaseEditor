@@ -1,3 +1,4 @@
+using TheEngine.ECS;
 using Hexa.NET.ImGui;
 using TheEngine.Managers;
 using TheEngine.Utils;
@@ -5,24 +6,38 @@ using TheMaths;
 
 namespace TheEngine.Inspectors;
 
-public class DrawTextDataInspector : IInspectorDrawer<UIManager.DrawTextData>
+public class DrawTextDataInspector : IRefInspectorDrawer<UIManager.DrawTextData>
 {
-    public void Draw(UIManager.DrawTextData component)
+    private readonly Engine engine;
+
+    public DrawTextDataInspector(Engine engine)
+    {
+        this.engine = engine;
+    }
+
+    public void Draw(Entity entity, ref UIManager.DrawTextData component)
     {
         ImGui.Columns(2, "drawtextdata_inspector"u8, false);
 
         ImGuiEx.TextUnformatted("Font\0"u8);
         ImGui.NextColumn();
-        var font = component.font ?? "";
-        if (ImGui.InputText("##font"u8, ref font, 256))
-            component.font = font;
+        var fonts = engine.fontManager.Names;
+        if (ImGui.BeginCombo("##font", fonts[component.font]))
+        {
+            for (int i = 0; i < fonts.Count; ++i)
+            {
+                if (ImGui.Selectable(fonts[i], i == component.font))
+                    component.font = i;
+            }
+            ImGui.EndCombo();
+        }
         ImGui.NextColumn();
 
         ImGuiEx.TextUnformatted("Text\0"u8);
         ImGui.NextColumn();
-        var text = component.text ?? "";
+        var text = component.text.ToString();
         if (ImGui.InputText("##text"u8, ref text, 1024))
-            component.text = text;
+            engine.Strings.Set(ref component.text, text);
         ImGui.NextColumn();
 
         ImGuiEx.TextUnformatted("Font Size\0"u8);

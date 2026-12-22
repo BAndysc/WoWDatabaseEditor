@@ -49,7 +49,7 @@ public class EntityInspector
         RefInspectorDrawers[typeof(PhysicsMaterial)] = new PhysicsMaterialInspector();
         RefInspectorDrawers[typeof(Trigger)] = new TriggerInspector();
         InspectorDrawers[typeof(Camera)] = new CameraInspector();
-        InspectorDrawers[typeof(UIManager.DrawTextData)] = new DrawTextDataInspector();
+        RefInspectorDrawers[typeof(UIManager.DrawTextData)] = new DrawTextDataInspector(engine);
     }
 
     /// <summary>Which transform the scene-view ImGuizmo manipulates (Translate / Rotate / Scale).

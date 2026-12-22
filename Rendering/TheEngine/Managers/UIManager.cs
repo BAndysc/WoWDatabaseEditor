@@ -81,16 +81,22 @@ namespace TheEngine.Managers
         private Resources.Pipeline worldPipeline;
         private Resources.Pipeline uiPipeline;
 
-        public class DrawTextData : IManagedComponentData
+        public struct DrawTextData : IComponentData
         {
-            public string font;
+            /// <summary>index of the font in the font manager</summary>
+            public int font;
             public Vector2 pivot;
-            public string text;
+            /// <summary>change it with <see cref="Utf8StringArena.Set"/> of <see cref="Engine.Strings"/></summary>
+            public Utf8String text;
             public float fontSize;
             public float visibilityDistanceSquare;
-            public Vector4 fontColor = Vector4.One;
-            public Vector4? backgroundColor = null;
+            public Vector4 fontColor;
+            public Vector4? backgroundColor;
+
+            public static void OnRemoved(Engine engine, Entity entity, ref DrawTextData data) => engine.Strings.Free(ref data.text);
         }
+
+        private char[] textBuffer = new char[256];
         
         private Archetype persistentTextArchetype;
 
@@ -110,7 +116,7 @@ namespace TheEngine.Managers
             entityManager = engine.EntityManager;
             cameraManager = engine.CameraManager;
             persistentTextArchetype = entityManager.NewArchetype()
-                .WithManagedComponentData<DrawTextData>()
+                .WithComponentData<DrawTextData>()
                 .WithComponentData<DisabledObjectBit>()
                 .WithComponentData<RenderEnabledBit>()
                 .WithComponentData<LocalToWorld>();
@@ -238,7 +244,7 @@ namespace TheEngine.Managers
             private ComponentDataAccess<LocalToWorld> matrices;
             private ComponentDataAccess<DisabledObjectBit> disabledAccess;
             private ComponentDataAccess<RenderEnabledBit> renderEnabledBit;
-            private ManagedComponentDataAccess<DrawTextData> datas;
+            private ComponentDataAccess<DrawTextData> datas;
 
             public UIManager owner;
             public Vector3 cameraPos;
@@ -252,13 +258,21 @@ namespace TheEngine.Managers
                     if (renderEnabledBit[i].Layer > 0 &&
                         !owner.engine.renderManager.IsRenderLayerEnabled(renderEnabledBit[i].Layer))
                         continue;
-                    var data = datas[i];
+                    ref var data = ref datas[i];
                     var matrix = matrices[i];
                     if ((matrix.Position - cameraPos).LengthSquared() < data.visibilityDistanceSquare)
-                        owner.DrawWorldText(data.font, data.pivot, data.text, data.fontSize, matrix, data.fontColor,
+                        owner.DrawWorldText(owner.engine.fontManager.Names[data.font], data.pivot, owner.Decode(data.text), data.fontSize, matrix, data.fontColor,
                             data.backgroundColor);
                 }
             }
+        }
+
+        // valid until the next call
+        private ReadOnlySpan<char> Decode(in Utf8String text)
+        {
+            if (textBuffer.Length < text.Length) // there are never more chars than bytes
+                textBuffer = new char[text.Length * 2];
+            return textBuffer.AsSpan(0, System.Text.Encoding.UTF8.GetChars(text.AsSpan(), textBuffer));
         }
 
         internal void Render3D()
@@ -340,16 +354,16 @@ namespace TheEngine.Managers
         {
             var entity = entityManager.CreateEntity(persistentTextArchetype, text);
 
-            entityManager.SetManagedComponent(entity, new DrawTextData()
+            entityManager.GetComponent<DrawTextData>(entity) = new DrawTextData()
             {
-                font = font,
+                font = engine.fontManager.GetIndex(font),
                 fontSize = fontSize,
                 pivot = pivot,
-                text = text,
+                text = engine.Strings.Allocate(text),
                 visibilityDistanceSquare = visibilityDistance * visibilityDistance,
                 fontColor = fontColor ?? Vector4.One,
                 backgroundColor = backgroundColor
-            });
+            };
             entityManager.GetComponent<LocalToWorld>(entity).Matrix = localToWorld;
             
             return entity;

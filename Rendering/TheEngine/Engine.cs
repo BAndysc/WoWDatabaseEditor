@@ -127,6 +127,9 @@ namespace TheEngine
         internal EntityManager entityManager { get; }
         public IEntityManager EntityManager => entityManager;
 
+        /// <summary>Memory for texts of unmanaged components</summary>
+        public Utf8StringArena Strings { get; } = new();
+
         internal PhysicsManager physicsManager { get; }
         public IPhysicsManager PhysicsManager => physicsManager;
 
@@ -263,6 +266,7 @@ namespace TheEngine
             textureManager.Dispose();
             shaderManager.Dispose();
             entityManager.Dispose();
+            Strings.Dispose();
             physicsManager.Dispose();
             Backend.Dispose();
         }

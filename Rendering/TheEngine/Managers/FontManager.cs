@@ -14,6 +14,7 @@ namespace TheEngine.Managers
         private readonly Engine engine;
         private readonly Dictionary<string, FontDefinition> fontDefinitions = new();
         private readonly Dictionary<string, ITexture> textures = new();
+        private readonly List<string> names = new();
 
         public FontManager(Engine engine)
         {
@@ -31,10 +32,19 @@ namespace TheEngine.Managers
                 textures[fontName] = engine.TextureManager.LoadTexture(texture);
                 engine.TextureManager.SetFiltering(textures[fontName], FilteringMode.Linear);
                 fontDefinitions[fontName] = new FontDefinition(font);
+                names.Add(fontName);
             }
         }
 
         internal FontDefinition GetFont(string font) => fontDefinitions[font];
+
+        internal IReadOnlyList<string> Names => names;
+
+        internal int GetIndex(string font)
+        {
+            var index = names.IndexOf(font);
+            return index >= 0 ? index : throw new KeyNotFoundException($"There is no font {font}");
+        }
         
         public void Dispose()
         {
