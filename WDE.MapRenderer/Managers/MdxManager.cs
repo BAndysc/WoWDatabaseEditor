@@ -584,7 +584,14 @@ namespace WDE.MapRenderer.Managers
             M2Skin skin = m2File.skin;
 
             CharacterModelData? character = null;
-            if (playerAppearance.HasValue)
+            if (!playerAppearance.HasValue && extendedDisplayInfoId == 0 && TryGetCharacterRace(displayid, out var race, out var sex))
+            {
+                // a playable model without a word about its look: its textures exist only as parts to paint together
+                character = await PrepareCharacter(new CharacterAppearance { Race = race, Sex = sex, HairStyle = 1 }, null);
+                if (character.Skin == null)
+                    character = null;
+            }
+            else if (playerAppearance.HasValue)
             {
                 character = await PrepareCharacter(playerAppearance.Value, null);
                 if (character.Skin == null)
