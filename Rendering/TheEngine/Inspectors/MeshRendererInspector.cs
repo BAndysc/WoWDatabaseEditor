@@ -127,6 +127,8 @@ public class MeshRendererInspector : IRefInspectorDrawer<MeshRenderer>
         // Display all uniforms
         if (material.thisUniformData != null)
         {
+            // the fields below are edited in place
+            material.MarkDataDirty();
             var bytes = material.MaterialDataBytes;
             foreach (var uniform in material.thisUniformData)
             {

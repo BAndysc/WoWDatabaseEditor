@@ -789,6 +789,8 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
         shadowCasterReach = 0;
 
         float shadowDist = renderManager.ShadowDistance;
+        if (shadowDist <= 0)
+            return; // shadows are off
 
         // count first (parallel), so the caster arrays can be sized once
         var cascadeSplits = renderManager.ShadowCascadeSplits;

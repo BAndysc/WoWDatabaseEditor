@@ -31,6 +31,7 @@ internal sealed unsafe class VulkanGlobalBuffer<T> : VulkanGlobalBufferBase, IGl
     private readonly VmaAllocation[] memories;
     private readonly T*[] mapped;
     private readonly int[] capacities;
+    private readonly bool[] contentLostInSlot;
     private int currentFrameSlot;
 
     internal VulkanGlobalBuffer(VulkanRenderBackend backend, VulkanContext ctx, uint binding, int initialCapacity, int framesInFlight)
@@ -42,6 +43,7 @@ internal sealed unsafe class VulkanGlobalBuffer<T> : VulkanGlobalBufferBase, IGl
         memories = new VmaAllocation[framesInFlight];
         mapped = new T*[framesInFlight];
         capacities = new int[framesInFlight];
+        contentLostInSlot = new bool[framesInFlight];
         for (int i = 0; i < framesInFlight; i++)
             AllocSlot(i, Math.Max(1, initialCapacity));
     }
@@ -53,6 +55,15 @@ internal sealed unsafe class VulkanGlobalBuffer<T> : VulkanGlobalBufferBase, IGl
         if (count > capacities[currentFrameSlot])
             GrowSlot(currentFrameSlot, count);
         return new Span<T>(mapped[currentFrameSlot], count);
+    }
+
+    public Span<T> BeginWrite(int count, out int frameSlot, out bool contentLost)
+    {
+        var span = BeginWrite(count);
+        frameSlot = currentFrameSlot;
+        contentLost = contentLostInSlot[frameSlot];
+        contentLostInSlot[frameSlot] = false;
+        return span;
     }
 
     private void GrowSlot(int slot, int newCount)
@@ -96,6 +107,7 @@ internal sealed unsafe class VulkanGlobalBuffer<T> : VulkanGlobalBufferBase, IGl
         memories[slot] = mem;
         mapped[slot] = (T*)info.pMappedData;
         capacities[slot] = capacity;
+        contentLostInSlot[slot] = true;
     }
 
     internal override void FillDescriptor(int frameSlot, out DescriptorBufferInfo info)

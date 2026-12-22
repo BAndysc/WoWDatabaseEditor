@@ -14,4 +14,11 @@ public interface IGlobalBuffer<T> where T : unmanaged
     /// rewrites the set-3 descriptors; capacity only ever increases.
     /// </summary>
     Span<T> BeginWrite(int count);
+
+    /// <summary>
+    /// As above, for callers which write only what changed: every frame slot keeps its content between frames.
+    /// <paramref name="frameSlot"/> is the slot being written, <paramref name="contentLost"/> tells that it has
+    /// a new backing buffer, so everything has to be written again.
+    /// </summary>
+    Span<T> BeginWrite(int count, out int frameSlot, out bool contentLost);
 }

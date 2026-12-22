@@ -18,6 +18,10 @@ namespace TheEngine.Managers
         private readonly int stride;
         private readonly INativeBuffer<byte> buffer;
         private byte[] scratch = Array.Empty<byte>();
+        // rows to look at in the next Repack; materials can be written on other threads
+        private readonly object dirtyLock = new();
+        private List<int> dirtyRows = new();
+        private List<int> repackedRows = new();
 
         public INativeBuffer Buffer => buffer;
 
@@ -30,12 +34,22 @@ namespace TheEngine.Managers
         public int Add(Material material)
         {
             if (freeSlots.TryPop(out var freeIndex))
-            {
                 materials[freeIndex] = material;
-                return freeIndex;
+            else
+            {
+                freeIndex = materials.Count;
+                materials.Add(material);
             }
-            materials.Add(material);
-            return materials.Count - 1;
+            MarkDirty(freeIndex);
+            return freeIndex;
+        }
+
+        public void MarkDirty(int index)
+        {
+            if (index < 0)
+                return;
+            lock (dirtyLock)
+                dirtyRows.Add(index);
         }
 
         public void Remove(Material material)
@@ -45,6 +59,7 @@ namespace TheEngine.Managers
                 return;
             materials[index] = null;
             freeSlots.Push(index);
+            MarkDirty(index);
         }
 
         public void Repack()
@@ -53,10 +68,15 @@ namespace TheEngine.Managers
             if (totalBytes == 0)
                 return;
 
-            // scratch mirrors what the GPU buffer holds; upload only when a row changed. Material bytes
-            // can change without notice (MaterialDataBytes is a writable span, e.g. the inspector edits
-            // it in place), so compare instead of tracking dirtiness: a memcmp of the rows is far cheaper
-            // than re-uploading the whole SSBO (a fresh backing + full copy) every frame.
+            lock (dirtyLock)
+            {
+                if (dirtyRows.Count == 0)
+                    return;
+                (dirtyRows, repackedRows) = (repackedRows, dirtyRows);
+            }
+
+            // scratch mirrors what the GPU buffer holds; some materials are set to the same data again and
+            // again, so upload only when a row is really different
             bool changed = false;
             if (scratch.Length != totalBytes)
             {
@@ -64,11 +84,12 @@ namespace TheEngine.Managers
                 changed = true;
             }
 
-            for (int i = 0; i < materials.Count; i++)
+            foreach (int i in repackedRows)
             {
                 var row = scratch.AsSpan(i * stride, stride);
                 if (materials[i] is { } material)
                 {
+                    material.DataDirty = false; // before the copy: a write during it marks the row again
                     var data = material.MaterialDataBytes;
                     if (!data.SequenceEqual(row))
                     {
@@ -83,6 +104,7 @@ namespace TheEngine.Managers
                 }
             }
 
+            repackedRows.Clear();
             if (changed)
                 buffer.UpdateBuffer(scratch);
         }
@@ -113,6 +135,7 @@ namespace TheEngine.Managers
             if (!typeArrays.TryGetValue(m.GetType(), out var typeArray))
                 typeArrays[m.GetType()] = typeArray = new MaterialTypeArray(engine, Unsafe.SizeOf<T>());
             m.MaterialArrayIndex = typeArray.Add(m);
+            m.TypeArray = typeArray;
             // bound directly at set 1 binding 0 (see VulkanCommandList.BindMaterialResources); no-op for
             // shaders that don't declare a MaterialDataArray SSBO (nothing resolves binding 0 then).
             // Lives on the pipeline (shared by all materials of this type); a pipeline never carries two
@@ -143,6 +166,7 @@ namespace TheEngine.Managers
             if (material.MaterialArrayIndex >= 0 && typeArrays.TryGetValue(material.GetType(), out var typeArray))
                 typeArray.Remove(material);
             material.MaterialArrayIndex = -1;
+            material.TypeArray = null;
         }
 
         /// <summary>Re-packs and re-uploads every per-type MaterialData SSBO from each material's current bytes.

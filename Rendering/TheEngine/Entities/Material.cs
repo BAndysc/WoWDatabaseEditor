@@ -52,6 +52,7 @@ namespace TheEngine.Entities
 
             bytesSpan.CopyTo(this.materialDataBytes);
             BumpResourceGeneration();
+            MarkDataDirty();
         }
 
         public ref readonly T MaterialData => ref MemoryMarshal.Cast<byte, T>(materialDataBytes)[0];
@@ -119,7 +120,21 @@ namespace TheEngine.Entities
         /// <summary>Row index of this material within its type's MaterialManager.MaterialTypeArray SSBO, or -1 if not registered.</summary>
         internal int MaterialArrayIndex = -1;
 
-        public Span<byte> MaterialDataBytes => materialDataBytes;
+        internal Managers.MaterialTypeArray? TypeArray;
+
+        /// <summary>Whoever writes into this span has to call <see cref="MarkDataDirty"/>, or the GPU won't see it.</summary>
+        internal Span<byte> MaterialDataBytes => materialDataBytes;
+
+        // true while the row of this material waits for the upload of the next frame
+        internal volatile bool DataDirty;
+
+        internal void MarkDataDirty()
+        {
+            if (DataDirty || TypeArray == null)
+                return;
+            DataDirty = true;
+            TypeArray.MarkDirty(MaterialArrayIndex);
+        }
 
         /// <summary>
         /// Monotonic counter bumped whenever this material's constant data, textures or structured
