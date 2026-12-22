@@ -1,0 +1,459 @@
+using TheEngine;
+using TheEngine.Components;
+using TheEngine.ECS;
+using TheEngine.Structures;
+using TheMaths;
+using WDE.Common.Utils;
+using WDE.MapRenderer.Managers.Entities;
+using WDE.MpqReader.DBC;
+using WDE.MpqReader.Structures;
+
+namespace WDE.MapRenderer.Managers.Effects;
+
+/// <summary>
+/// Plays spell visual kits on units (models attached to the kit's attachment points) and flies spell
+/// missiles from a caster to a target. The spell visual tables load in the background on first use;
+/// until then, and for client versions whose tables aren't supported, every call is a no-op.
+/// Effect models are pooled per file.
+/// </summary>
+public sealed class SpellVisualManager : System.IDisposable
+{
+    private const float MaxDistance = 100;
+    private const int MaxActive = 256;
+    private const int MaxPooledPerModel = 8;
+    private const float MinOneShotMs = 400;
+    private const float MaxOneShotMs = 6000;
+    private const float FadeMs = 2500;
+    private const float MaxMissileMs = 8000;
+
+    private sealed class ActiveEffect
+    {
+        public SpellEffectInstance Instance = null!;
+        public int Group;
+        public WorldObjectInstance? Owner;
+        public int Attachment;
+        public Vector3 Offset;
+        public float Yaw;
+        public float Scale;
+        public Matrix Placement;        // used when there is no owner (or it went away)
+        public float RemainingMs;       // PositiveInfinity = until the group is stopped
+        public bool DurationFromModel;  // one shot whose length comes from the model once it is loaded
+        public bool Fading;
+        public float FadeRemainingMs;
+        // missile
+        public bool IsMissile;
+        public Vector3 From;
+        public Vector3 To;
+        public WorldObjectInstance? Target;
+        public float TravelMs;
+        public float ElapsedMs;
+        public uint ImpactKit;
+    }
+
+    private readonly IGameContext gameContext;
+    private readonly Engine engine;
+    private readonly IGameFiles gameFiles;
+    private readonly List<ActiveEffect> active = new();
+    private readonly Stack<ActiveEffect> freeRecords = new();
+    private readonly Dictionary<string, Stack<SpellEffectInstance>> pool = new(StringComparer.OrdinalIgnoreCase);
+    private SpellVisualData? data;
+    private bool loadRequested;
+    private int nextGroup = 1;
+    private RenderLayer renderLayer;
+
+    public SpellVisualManager(IGameContext gameContext, Engine engine, IGameFiles gameFiles)
+    {
+        this.gameContext = gameContext;
+        this.engine = engine;
+        this.gameFiles = gameFiles;
+    }
+
+    /// <summary>The visual tables, null while they are still loading.</summary>
+    public SpellVisualData? Data
+    {
+        get
+        {
+            if (!loadRequested)
+            {
+                loadRequested = true;
+                LoadData().ListenErrors();
+            }
+            return data;
+        }
+    }
+
+    public int ActiveCount => active.Count;
+
+    /// <summary>Speed of effect time against real time: 0 freezes missiles and one shots (paused replay).</summary>
+    public float TimeScale { get; set; } = 1;
+
+    /// <summary>Render layer new effects are put on (the replay's layer, so they hide with it).</summary>
+    public RenderLayer RenderLayer
+    {
+        set => renderLayer = value;
+    }
+
+    private async Task LoadData()
+    {
+        if (!SpellVisualData.IsSupported(gameFiles.WoWVersion))
+        {
+            data = new SpellVisualData();
+            return;
+        }
+        var files = new Dictionary<string, byte[]?>();
+        foreach (var name in new[] { "Spell", "SpellVisual", "SpellVisualKit", "SpellVisualKitModelAttach", "SpellVisualEffectName" })
+        {
+            var bytes = await gameFiles.ReadFile($"DBFilesClient\\{name}.dbc");
+            if (bytes == null)
+            {
+                files[name] = null;
+                continue;
+            }
+            files[name] = bytes.AsArray().AsSpan(0, bytes.Length).ToArray();
+            bytes.Dispose();
+        }
+        var version = gameFiles.WoWVersion;
+        await engine.EnterThreadPool;
+        SpellVisualData loaded;
+        try
+        {
+            loaded = SpellVisualData.Load(version, name => files.GetValueOrDefault(name));
+        }
+        catch (Exception e)
+        {
+            Console.WriteLine("Couldn't load spell visuals: " + e.Message);
+            loaded = new SpellVisualData();
+        }
+        await engine.EnterGameLoop;
+        data = loaded;
+    }
+
+    /// <summary>Shows the models of a kit on a unit. A looping kit stays until <see cref="StopGroup"/>;
+    /// a one shot plays the models' animation once. Returns the group id (0 = nothing was started).</summary>
+    public int PlayKit(uint kitId, WorldObjectInstance unit, bool looping)
+    {
+        var tables = Data;
+        if (tables == null || !tables.TryGetKit(kitId, out var kit) || kit.Effects.Length == 0)
+            return 0;
+        if (unit.WorldObjectEntity == Entity.Empty || !IsNearCamera(unit.Position))
+            return 0;
+
+        int group = nextGroup++;
+        bool any = false;
+        for (int i = 0; i < kit.Effects.Length; ++i)
+        {
+            ref readonly var effect = ref kit.Effects[i];
+            if (!tables.TryGetEffectName(effect.EffectName, out var name))
+                continue;
+            var record = Start(name);
+            if (record == null)
+                break;
+            record.Group = group;
+            record.Owner = unit;
+            record.Attachment = effect.Attachment;
+            record.Offset = effect.Offset;
+            record.Yaw = effect.Yaw;
+            record.RemainingMs = looping ? float.PositiveInfinity : MaxOneShotMs;
+            record.DurationFromModel = !looping;
+            record.Placement = unit.LocalToWorld;
+            any = true;
+        }
+        return any ? group : 0;
+    }
+
+    /// <summary>Lets the effects of a group fade out.</summary>
+    public void StopGroup(int group)
+    {
+        if (group == 0)
+            return;
+        for (int i = 0; i < active.Count; ++i)
+        {
+            if (active[i].Group == group && !active[i].Fading)
+                BeginFade(active[i]);
+        }
+    }
+
+    /// <summary>Flies the visual's missile model from the caster to the target (or a position) and plays
+    /// the impact kit there on arrival. Without a missile model the impact plays at once.</summary>
+    public void LaunchMissile(SpellVisual visual, float speed, WorldObjectInstance caster, WorldObjectInstance? target, Vector3? destination)
+    {
+        var tables = Data;
+        if (tables == null)
+            return;
+        if (caster.WorldObjectEntity == Entity.Empty)
+            return;
+        var from = AttachmentPoint(caster, visual.MissileAttachment);
+        Vector3 to;
+        if (target != null && target.WorldObjectEntity != Entity.Empty)
+            to = AttachmentPoint(target, visual.MissileDestinationAttachment);
+        else if (destination.HasValue)
+        {
+            to = destination.Value;
+            target = null;
+        }
+        else
+            return;
+
+        float distance = Vector3.Distance(from, to);
+        if (visual.MissileModel == 0 || speed <= 0.01f || distance < 0.5f ||
+            !tables.TryGetEffectName(visual.MissileModel, out var name) || !IsNearCamera(from))
+        {
+            if (target != null)
+                PlayKit(visual.ImpactKit, target, false);
+            return;
+        }
+
+        var record = Start(name);
+        if (record == null)
+            return;
+        record.IsMissile = true;
+        record.Attachment = visual.MissileDestinationAttachment;
+        record.From = from;
+        record.To = to;
+        record.Target = target;
+        record.TravelMs = MathF.Min(distance / speed * 1000, MaxMissileMs);
+        record.ElapsedMs = 0;
+        record.ImpactKit = visual.ImpactKit;
+        record.RemainingMs = float.PositiveInfinity;
+        record.Placement = MissileMatrix(from, to, 0, record.Scale);
+    }
+
+    /// <summary>Removes everything at once (seek, map change, replay closed).</summary>
+    public void Clear()
+    {
+        for (int i = active.Count - 1; i >= 0; --i)
+            Release(i);
+    }
+
+    public void Update(float deltaMs)
+    {
+        if (active.Count == 0)
+            return;
+        deltaMs *= TimeScale;
+        for (int i = active.Count - 1; i >= 0; --i)
+        {
+            var record = active[i];
+            var instance = record.Instance;
+            if (instance.LoadFailed)
+            {
+                Release(i);
+                continue;
+            }
+            if (!instance.IsLoaded)
+                continue;
+
+            if (record.Fading)
+            {
+                record.FadeRemainingMs -= deltaMs;
+                if (record.FadeRemainingMs <= 0 || !instance.HasLiveParticles)
+                {
+                    Release(i);
+                    continue;
+                }
+            }
+            else if (record.IsMissile)
+            {
+                record.ElapsedMs += deltaMs;
+                if (record.Target != null && record.Target.WorldObjectEntity != Entity.Empty)
+                    record.To = AttachmentPoint(record.Target, record.Attachment);
+                if (record.ElapsedMs >= record.TravelMs)
+                {
+                    if (record.Target != null && record.Target.WorldObjectEntity != Entity.Empty)
+                        PlayKit(record.ImpactKit, record.Target, false);
+                    BeginFade(record);
+                    continue;
+                }
+                record.Placement = MissileMatrix(record.From, record.To, record.ElapsedMs / record.TravelMs, record.Scale);
+            }
+            else
+            {
+                if (record.DurationFromModel)
+                {
+                    record.DurationFromModel = false;
+                    var duration = instance.DurationMs;
+                    record.RemainingMs = Math.Clamp(duration <= 0 ? MinOneShotMs * 2 : duration, MinOneShotMs, MaxOneShotMs);
+                }
+                record.RemainingMs -= deltaMs;
+                if (record.RemainingMs <= 0)
+                {
+                    BeginFade(record);
+                    continue;
+                }
+                if (record.Owner != null)
+                {
+                    // the owner despawned or was disposed: nothing to hang on any more
+                    if (record.Owner.WorldObjectEntity == Entity.Empty)
+                    {
+                        Release(i);
+                        continue;
+                    }
+                    record.Placement = AttachmentMatrix(record.Owner, record.Attachment, record.Offset, record.Yaw, record.Scale);
+                }
+            }
+            instance.SetTransform(in record.Placement);
+        }
+    }
+
+    private void BeginFade(ActiveEffect record)
+    {
+        record.Fading = true;
+        record.FadeRemainingMs = FadeMs;
+        record.Instance.Emitting = false;
+        // a mesh can't fade: it goes at once and takes its particles with it
+        if (record.Instance.HasMesh)
+            record.FadeRemainingMs = 0;
+    }
+
+    private ActiveEffect? Start(SpellVisualEffectName name)
+    {
+        if (active.Count >= MaxActive)
+            return null;
+        SpellEffectInstance instance;
+        if (pool.TryGetValue(name.FileName, out var stack) && stack.Count > 0)
+        {
+            instance = stack.Pop();
+            instance.Restart();
+            instance.Visible = true;
+        }
+        else
+        {
+            instance = new SpellEffectInstance(gameContext, name.FileName, renderLayer);
+            instance.Load().AsTask().ListenErrors();
+        }
+        var record = freeRecords.Count > 0 ? freeRecords.Pop() : new ActiveEffect();
+        record.Instance = instance;
+        record.Group = 0;
+        record.Owner = null;
+        record.Target = null;
+        record.Attachment = -1;
+        record.Offset = default;
+        record.Yaw = 0;
+        record.Scale = name.Scale > 0 ? name.Scale : 1;
+        record.Placement = Matrix.Identity;
+        record.RemainingMs = float.PositiveInfinity;
+        record.DurationFromModel = false;
+        record.Fading = false;
+        record.IsMissile = false;
+        record.ImpactKit = 0;
+        active.Add(record);
+        return record;
+    }
+
+    private void Release(int index)
+    {
+        var record = active[index];
+        active[index] = active[^1];
+        active.RemoveAt(active.Count - 1);
+
+        var instance = record.Instance;
+        record.Instance = null!;
+        record.Owner = null;
+        record.Target = null;
+        freeRecords.Push(record);
+
+        if (!instance.IsLoaded || instance.LoadFailed)
+        {
+            instance.Dispose();
+            return;
+        }
+        string key = instance.Path.ToString();
+        if (!pool.TryGetValue(key, out var stack))
+            pool[key] = stack = new Stack<SpellEffectInstance>();
+        if (stack.Count >= MaxPooledPerModel)
+            instance.Dispose();
+        else
+        {
+            instance.Visible = false;
+            stack.Push(instance);
+        }
+    }
+
+    private bool IsNearCamera(Vector3 position)
+    {
+        var camera = engine.CameraManager.MainCamera.Transform.Position;
+        return Vector3.DistanceSquared(camera, position) <= MaxDistance * MaxDistance;
+    }
+
+    private static bool TryFindAttachment(M2 model, int attachmentId, out M2Attachment attachment)
+    {
+        if (attachmentId >= 0)
+        {
+            for (int i = 0; i < model.attachments.Length; ++i)
+            {
+                if ((int)model.attachments[i].id == attachmentId)
+                {
+                    attachment = model.attachments[i];
+                    return true;
+                }
+            }
+        }
+        attachment = default;
+        return false;
+    }
+
+    // chest (34) is missing on many old models: the blood/breath points are in the same area
+    private static bool TryFindAttachmentWithFallback(M2 model, int attachmentId, out M2Attachment attachment)
+    {
+        if (TryFindAttachment(model, attachmentId, out attachment))
+            return true;
+        return attachmentId == (int)M2AttachmentType.Chest &&
+               (TryFindAttachment(model, (int)M2AttachmentType.ChestBloodFront, out attachment) ||
+                TryFindAttachment(model, (int)M2AttachmentType.Breath, out attachment));
+    }
+
+    private Matrix AttachmentMatrix(WorldObjectInstance unit, int attachmentId, Vector3 offset, float yaw, float scale)
+    {
+        var objectMatrix = unit.LocalToWorld;
+        var local = Matrix.CreateScale(scale);
+        if (yaw != 0)
+            local *= Matrix.CreateRotationZ(yaw);
+        if (offset != default)
+            local *= Matrix.CreateTranslation(offset);
+
+        if (unit is CreatureInstance creature && creature.masterAnimation is { } animation &&
+            TryFindAttachmentWithFallback(animation.Model, attachmentId, out var attachment))
+        {
+            var bones = animation._boneCache;
+            if (bones != null && attachment.bone >= 0 && attachment.bone < bones.Length)
+                return local * Matrix.CreateTranslation(attachment.position) * bones[attachment.bone] * objectMatrix;
+        }
+        return local * objectMatrix;
+    }
+
+    private Vector3 AttachmentPoint(WorldObjectInstance unit, int attachmentId)
+    {
+        if (unit is CreatureInstance creature && creature.masterAnimation is { } animation)
+        {
+            if (TryFindAttachmentWithFallback(animation.Model, attachmentId < 0 ? (int)M2AttachmentType.Chest : attachmentId, out var attachment))
+            {
+                var bones = animation._boneCache;
+                if (bones != null && attachment.bone >= 0 && attachment.bone < bones.Length)
+                    return Vector3.Transform(attachment.position, bones[attachment.bone] * unit.LocalToWorld);
+            }
+            // no such point on the model: the middle of its body
+            var box = animation.Model.bounding_box;
+            return Vector3.Transform(new Vector3(0, 0, (box.min.Z + box.max.Z) * 0.5f), unit.LocalToWorld);
+        }
+        return unit.Position;
+    }
+
+    // missile models fly along their +X axis
+    private static Matrix MissileMatrix(Vector3 from, Vector3 to, float progress, float scale)
+    {
+        var direction = to - from;
+        var position = from + direction * Math.Clamp(progress, 0, 1);
+        float yaw = MathF.Atan2(direction.Y, direction.X);
+        float horizontal = MathF.Sqrt(direction.X * direction.X + direction.Y * direction.Y);
+        float pitch = MathF.Atan2(direction.Z, horizontal);
+        return Matrix.CreateScale(scale) * Matrix.CreateRotationY(-pitch) * Matrix.CreateRotationZ(yaw) * Matrix.CreateTranslation(position);
+    }
+
+    public void Dispose()
+    {
+        Clear();
+        foreach (var stack in pool.Values)
+            while (stack.Count > 0)
+                stack.Pop().Dispose();
+        pool.Clear();
+    }
+}

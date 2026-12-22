@@ -1,0 +1,430 @@
+using TheEngine;
+using TheEngine.Components;
+using TheEngine.ECS;
+using TheEngine.Entities;
+using TheEngine.Interfaces;
+using TheEngine.Rendering;
+using TheEngine.Resources;
+using TheEngine.Utils;
+using TheMaths;
+using WDE.Common.Utils;
+using WDE.MpqReader.Structures;
+
+namespace WDE.MapRenderer.Managers.Effects;
+
+/// <summary>Component of an entity with a model: its particle and ribbon emitters.</summary>
+public sealed class M2EffectInstance : IManagedComponentData
+{
+    internal readonly M2 Model;
+    internal readonly M2AnimationComponentData Animation;
+    internal readonly M2ParticleEmitterState[] Particles;
+    internal readonly M2RibbonEmitterState[] Ribbons;
+    // packed bindless index per emitter, -1 until its texture is loaded
+    internal readonly int[] ParticleTextures;
+    internal readonly int[] RibbonTextures;
+    internal readonly int[] RibbonBlend;
+    // strong references: a bindless index alone doesn't keep the texture alive
+    internal readonly ITexture?[] Textures;
+    internal bool Detached;
+    internal bool HasLiveEffects;
+    internal uint GlobalTime;
+    internal float GlobalTimeFraction;
+
+    /// <summary>false = no new particles or ribbon edges, what is alive fades out.</summary>
+    public bool Emitting = true;
+
+    /// <summary>The owner ticks the animation of this model itself (a model without a mesh is never
+    /// picked up by the animation system).</summary>
+    public bool ManualAnimation;
+
+    /// <summary>true while a particle or a ribbon edge is still alive.</summary>
+    public bool IsAlive => HasLiveEffects;
+
+    internal M2EffectInstance(M2 model, M2AnimationComponentData animation, Entity entity)
+    {
+        Model = model;
+        Animation = animation;
+        Particles = new M2ParticleEmitterState[model.particle_emitters.Length];
+        ParticleTextures = new int[Particles.Length];
+        for (int i = 0; i < Particles.Length; ++i)
+        {
+            Particles[i] = new M2ParticleEmitterState(model.particle_emitters[i], model.global_loops, (uint)(entity.GetHashCode() * 31 + i + 1));
+            ParticleTextures[i] = -1;
+        }
+        Ribbons = new M2RibbonEmitterState[model.ribbon_emitters.Length];
+        RibbonTextures = new int[Ribbons.Length];
+        RibbonBlend = new int[Ribbons.Length];
+        for (int i = 0; i < Ribbons.Length; ++i)
+        {
+            var ribbon = model.ribbon_emitters[i];
+            Ribbons[i] = new M2RibbonEmitterState(ribbon, model.global_loops);
+            RibbonTextures[i] = -1;
+            RibbonBlend[i] = ribbon.MaterialIndices.Length > 0 && ribbon.MaterialIndices[0] < model.materials.Length
+                ? (int)model.materials[ribbon.MaterialIndices[0]].blending_mode
+                : (int)M2Blend.M2BlendAdd;
+        }
+        Textures = new ITexture?[model.textures.Length];
+    }
+
+    /// <summary>Drops everything alive (seek, teleport, hide).</summary>
+    public void Clear()
+    {
+        for (int i = 0; i < Particles.Length; ++i)
+            Particles[i].Clear();
+        for (int i = 0; i < Ribbons.Length; ++i)
+            Ribbons[i].Clear();
+        HasLiveEffects = false;
+    }
+}
+
+/// <summary>
+/// Simulates and draws the particle and ribbon emitters of all entities with <see cref="M2EffectInstance"/>. Everything is
+/// expanded on the CPU into world space quads, grouped by blend mode and drawn with one vertex-pulled
+/// draw per blend mode.
+/// </summary>
+public sealed class M2EffectsManager : IRenderStage
+{
+    // same radius the animation system animates in
+    private const float SimulationDistance = 100;
+    private const int BlendModes = 8;
+
+    private readonly Engine engine;
+    private readonly IGameContext gameContext;
+    // what is alive this frame, collected from the entities by Update
+    private readonly List<M2EffectInstance> live = new();
+    private readonly EffectQuadBuffer[] buckets = new EffectQuadBuffer[BlendModes];
+    private readonly Material?[] materials = new Material?[BlendModes];
+    private static readonly Vector4[][] BlendParams = CreateBlendParams();
+    private IMesh? dummyMesh;
+    private bool registered;
+
+    public string Name => "M2 effects";
+    public RenderPoint RenderPoints => RenderPoint.Transparent;
+
+    /// <summary>Quads drawn in the last frame (debug statistics).</summary>
+    public int LastQuadCount { get; private set; }
+    public int InstanceCount { get; private set; }
+
+    /// <summary>Master switch: off = nothing is simulated or drawn.</summary>
+    public bool Enabled { get; set; } = true;
+
+    public M2EffectsManager(Engine engine, IGameContext gameContext, EntityInspector entityInspector)
+    {
+        this.engine = engine;
+        this.gameContext = gameContext;
+        for (int i = 0; i < BlendModes; ++i)
+            buckets[i] = new EffectQuadBuffer();
+        entityInspector.RegisterInspectorDrawer(new M2EffectsInspector());
+    }
+
+    private static Vector4[][] CreateBlendParams()
+    {
+        var result = new Vector4[BlendModes][];
+        for (int i = 0; i < BlendModes; ++i)
+        {
+            // x: how the shader folds alpha into colour for blend modes that don't use source alpha
+            float mode = (M2Blend)i switch
+            {
+                M2Blend.M2BlendNoAlphaAdd => 1,
+                M2Blend.M2BlendBlendAdd => 1,
+                M2Blend.M2BlendMod => 2,
+                M2Blend.M2BlendMod2X => 3,
+                _ => 0
+            };
+            result[i] = new[] { new Vector4(mode, 0, 0, 0) };
+        }
+        return result;
+    }
+
+    /// <summary>Adds the emitters of its model to the entity; null when the model has none.
+    /// Textures load in the background, an emitter draws once its texture is there.</summary>
+    public M2EffectInstance? Attach(Entity entity, M2AnimationComponentData animation)
+    {
+        var model = animation.Model;
+        if (model.particle_emitters.Length == 0 && model.ribbon_emitters.Length == 0)
+            return null;
+
+        var instance = new M2EffectInstance(model, animation, entity);
+        gameContext.EntityManager.AddManagedComponent(entity, instance);
+        if (!registered)
+        {
+            registered = true;
+            engine.RenderManager.RegisterRenderStage(this);
+        }
+        LoadTextures(instance).ListenErrors();
+        return instance;
+    }
+
+    /// <summary>For an entity which is about to be destroyed: nothing is emitted or loaded anymore.</summary>
+    public void Detach(M2EffectInstance? instance)
+    {
+        if (instance == null || instance.Detached)
+            return;
+        instance.Detached = true;
+        instance.Clear();
+        live.Remove(instance);
+    }
+
+    /// <summary>Drops all live particles and trails (e.g. the replay jumped in time).</summary>
+    public void ClearAll()
+    {
+        foreach (var instance in live)
+            instance.Clear();
+        live.Clear();
+    }
+
+    private async Task LoadTextures(M2EffectInstance instance)
+    {
+        var model = instance.Model;
+        for (int i = 0; i < instance.Particles.Length; ++i)
+        {
+            int textureIndex = model.particle_emitters[i].TextureIndex;
+            var texture = await LoadTexture(instance, textureIndex);
+            if (instance.Detached)
+                return;
+            if (texture != null)
+                instance.ParticleTextures[i] = engine.TextureManager.GetBindlessIndex(texture);
+        }
+        for (int i = 0; i < instance.Ribbons.Length; ++i)
+        {
+            var indices = model.ribbon_emitters[i].TextureIndices;
+            if (indices.Length == 0)
+                continue;
+            var texture = await LoadTexture(instance, indices[0]);
+            if (instance.Detached)
+                return;
+            if (texture != null)
+                instance.RibbonTextures[i] = engine.TextureManager.GetBindlessIndex(texture);
+        }
+    }
+
+    private async ValueTask<ITexture?> LoadTexture(M2EffectInstance instance, int textureIndex)
+    {
+        var model = instance.Model;
+        if (textureIndex < 0 || textureIndex >= model.textures.Length)
+            return null;
+        if (instance.Textures[textureIndex] is { } loaded)
+            return loaded;
+        ref readonly var definition = ref model.textures[textureIndex];
+        // replaceable textures (skins etc.) are not known here
+        if (definition.type != M2Texture.TextureType.None || definition.filename.Length <= 1)
+            return null;
+        var texture = await gameContext.TextureManager.GetTexture(definition.filename.AsString());
+        if (texture == gameContext.TextureManager.EmptyTexture)
+            return null;
+        instance.Textures[textureIndex] = texture;
+        return texture;
+    }
+
+    public void Update(float deltaMs)
+    {
+        if (!Enabled)
+        {
+            ClearAll();
+            return;
+        }
+
+        var entityManager = gameContext.EntityManager;
+        var renderManager = engine.RenderManager;
+        var camera = engine.CameraManager.MainCamera;
+        var cameraPosition = camera.Transform.Position;
+        var viewMatrix = camera.ViewMatrix;
+        float deltaSeconds = deltaMs / 1000.0f;
+        live.Clear();
+        InstanceCount = 0;
+
+        var chunks = entityManager.ArchetypeIterator(gameContext.Archetypes.EffectsArchetype);
+        while (chunks.MoveNext())
+        {
+            var chunk = chunks.Current;
+            var instances = chunk.ManagedDataAccess<M2EffectInstance>();
+            var renderBits = chunk.DataAccess<RenderEnabledBit>();
+            var matrices = chunk.DataAccess<LocalToWorld>();
+            for (int i = 0; i < chunk.Length; ++i)
+            {
+                var instance = instances[i];
+                if (instance.Detached)
+                    continue;
+                InstanceCount++;
+                ref var renderBit = ref renderBits[i];
+                bool active = !renderBit.IsForceDisabled() &&
+                              (renderBit.Layer == 0 || renderManager.IsRenderLayerEnabled(renderBit.Layer)) &&
+                              Vector3.DistanceSquared(matrices[i].Position, cameraPosition) <= SimulationDistance * SimulationDistance;
+                Update(instance, active, in matrices[i], in viewMatrix, deltaMs, deltaSeconds);
+                if (instance.HasLiveEffects)
+                    live.Add(instance);
+            }
+        }
+    }
+
+    private static void Update(M2EffectInstance instance, bool active, in LocalToWorld localToWorld, in Matrix viewMatrix, float deltaMs, float deltaSeconds)
+    {
+        if (!active)
+        {
+            if (instance.HasLiveEffects)
+                instance.Clear();
+            return;
+        }
+
+        var animation = instance.Animation;
+        if (instance.ManualAnimation)
+            AnimationSystem.ManualAnimationStep(deltaMs, animation, in localToWorld, in viewMatrix, bonesOnly: true);
+
+        instance.GlobalTimeFraction += deltaMs;
+        uint whole = (uint)instance.GlobalTimeFraction;
+        instance.GlobalTimeFraction -= whole;
+        instance.GlobalTime += whole;
+        var state = new EffectAnimationState(
+            animation._currentAnimation == -1 ? 0 : animation._animInternalIndex,
+            (uint)MathF.Max(animation._time, 0),
+            instance.GlobalTime);
+
+        var bones = animation._boneCache;
+        var objectMatrix = localToWorld.Matrix;
+        bool anyLive = false;
+        for (int e = 0; e < instance.Particles.Length; ++e)
+        {
+            var particles = instance.Particles[e];
+            int bone = particles.Emitter.Bone;
+            var matrix = bones != null && bone >= 0 && bone < bones.Length ? bones[bone] * objectMatrix : objectMatrix;
+            particles.Update(deltaSeconds, in matrix, in state, instance.Emitting && instance.ParticleTextures[e] >= 0);
+            anyLive |= particles.Count > 0;
+        }
+        for (int r = 0; r < instance.Ribbons.Length; ++r)
+        {
+            var ribbon = instance.Ribbons[r];
+            int bone = ribbon.Emitter.Bone;
+            var matrix = bones != null && bone >= 0 && bone < bones.Length ? bones[bone] * objectMatrix : objectMatrix;
+            ribbon.Update(deltaSeconds, in matrix, in state, instance.Emitting && instance.RibbonTextures[r] >= 0);
+            anyLive |= ribbon.Count > 1;
+        }
+        instance.HasLiveEffects = anyLive;
+    }
+
+    public void PrepareFrame(ICamera camera)
+    {
+        for (int i = 0; i < BlendModes; ++i)
+            buckets[i].Clear();
+        LastQuadCount = 0;
+        if (live.Count == 0 || !Enabled)
+            return;
+
+        var inverseView = camera.InverseViewMatrix;
+        var view = new EffectView(
+            Vector3.Normalize(Vector3.TransformNormal(Vector3.UnitX, inverseView)),
+            Vector3.Normalize(Vector3.TransformNormal(Vector3.UnitY, inverseView)),
+            camera.Transform.Position);
+
+        foreach (var instance in live)
+        {
+            for (int e = 0; e < instance.Particles.Length; ++e)
+            {
+                var particles = instance.Particles[e];
+                if (particles.Count == 0 || instance.ParticleTextures[e] < 0)
+                    continue;
+                int blend = particles.Emitter.BlendingType & 7;
+                particles.BuildQuads(buckets[blend], in view, instance.ParticleTextures[e], AlphaTestOf(blend));
+            }
+            for (int r = 0; r < instance.Ribbons.Length; ++r)
+            {
+                if (instance.Ribbons[r].Count < 2 || instance.RibbonTextures[r] < 0)
+                    continue;
+                int blend = instance.RibbonBlend[r] & 7;
+                instance.Ribbons[r].BuildQuads(buckets[blend], instance.RibbonTextures[r], AlphaTestOf(blend));
+            }
+        }
+        for (int i = 0; i < BlendModes; ++i)
+            LastQuadCount += buckets[i].QuadCount;
+    }
+
+    private static float AlphaTestOf(int blend) => (M2Blend)blend switch
+    {
+        M2Blend.M2BlendOpaque => 0.004f,
+        M2Blend.M2BlendAlphaKey => 0.5f,
+        _ => 0.004f
+    };
+
+    public void Render(RenderPoint point, EngineCommandList commandList, ICamera camera)
+    {
+        if (LastQuadCount == 0)
+            return;
+        dummyMesh ??= engine.MeshManager.CreateMesh(new Vector3[2], Array.Empty<ushort>());
+        for (int blend = 0; blend < BlendModes; ++blend)
+        {
+            var bucket = buckets[blend];
+            if (bucket.QuadCount == 0)
+                continue;
+            var material = materials[blend] ??= CreateMaterial((M2Blend)blend);
+            var quads = commandList.UploadTransientBuffer(bucket.Vertices);
+            commandList.SetBuffer("EffectQuads", quads);
+            commandList.SetBuffer("EffectParams", commandList.UploadTransientBuffer((ReadOnlySpan<Vector4>)BlendParams[blend]));
+            commandList.SetMaterial(material, ShaderPassType.Forward);
+            commandList.Draw(dummyMesh, bucket.QuadCount * 6);
+        }
+    }
+
+    private Material CreateMaterial(M2Blend blend)
+    {
+        var blending = new Veldrid.BlendAttachmentDescription { BlendEnabled = true, ColorFunction = Veldrid.BlendFunction.Add, AlphaFunction = Veldrid.BlendFunction.Add };
+        switch (blend)
+        {
+            case M2Blend.M2BlendNoAlphaAdd:
+                blending.SourceColorFactor = Veldrid.BlendFactor.One;
+                blending.DestinationColorFactor = Veldrid.BlendFactor.One;
+                break;
+            case M2Blend.M2BlendAdd:
+                blending.SourceColorFactor = Veldrid.BlendFactor.SourceAlpha;
+                blending.DestinationColorFactor = Veldrid.BlendFactor.One;
+                break;
+            case M2Blend.M2BlendMod:
+                blending.SourceColorFactor = Veldrid.BlendFactor.DestinationColor;
+                blending.DestinationColorFactor = Veldrid.BlendFactor.Zero;
+                break;
+            case M2Blend.M2BlendMod2X:
+                blending.SourceColorFactor = Veldrid.BlendFactor.DestinationColor;
+                blending.DestinationColorFactor = Veldrid.BlendFactor.SourceColor;
+                break;
+            case M2Blend.M2BlendBlendAdd:
+                blending.SourceColorFactor = Veldrid.BlendFactor.One;
+                blending.DestinationColorFactor = Veldrid.BlendFactor.InverseSourceAlpha;
+                break;
+            default:
+                blending.SourceColorFactor = Veldrid.BlendFactor.SourceAlpha;
+                blending.DestinationColorFactor = Veldrid.BlendFactor.InverseSourceAlpha;
+                break;
+        }
+        // effects never change the alpha of the view texture (it is composited with alpha blending)
+        blending.SourceAlphaFactor = Veldrid.BlendFactor.Zero;
+        blending.DestinationAlphaFactor = Veldrid.BlendFactor.One;
+
+        var shader = engine.ShaderManager.LoadShader("data/m2_effect.json");
+        var pipeline = engine.PipelineManager.CreatePipeline(shader, Veldrid.PrimitiveTopology.TriangleList,
+            new Veldrid.GraphicsPipelineDescription
+            {
+                BlendState = new Veldrid.BlendStateDescription { AttachmentStates = new[] { blending } },
+                RasterizerState = Veldrid.RasterizerStateDescription.CullNone,
+                // depth tested, never written: effects don't hide each other or the world
+                DepthStencilState = new Veldrid.DepthStencilStateDescription(true, false, Veldrid.ComparisonKind.LessEqual)
+            }, false);
+        return engine.MaterialManager.CreateMaterial(pipeline);
+    }
+
+    public void EndFrame()
+    {
+    }
+
+    public void Dispose()
+    {
+        if (registered)
+        {
+            engine.RenderManager.UnregisterRenderStage(this);
+            registered = false;
+        }
+        live.Clear();
+        if (dummyMesh != null)
+        {
+            engine.MeshManager.DisposeMesh(dummyMesh);
+            dummyMesh = null;
+        }
+    }
+}
