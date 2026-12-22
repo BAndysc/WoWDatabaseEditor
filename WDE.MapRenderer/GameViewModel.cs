@@ -62,6 +62,8 @@ namespace WDE.MapRenderer
     {
         private readonly Lazy<IDocumentManager> documentManager;
         private readonly IMainThread mainThread;
+        private readonly IMessageBoxService messageBoxService;
+        private readonly GameViewSettings gameViewSettings;
         private Func<Game> gameCreator { get; }
         /// <summary>Which host control GameView builds (settings "3D view" page).</summary>
         public bool UseCompositionEnginePanel { get; }
@@ -102,6 +104,28 @@ namespace WDE.MapRenderer
                     value.OnFailedInitialize += OnFailedGameInitialize;   
                 }
             }
+        }
+
+        /// <summary>The "Avalonia Synchronized" panel can't render on this system.</summary>
+        /// <param name="switchedToNative">the view already uses the "Multithreaded" panel instead; false when it is not
+        /// available either (Wayland)</param>
+        public void OnCompositionPanelFailed(string reason, bool switchedToNative)
+        {
+            if (switchedToNative)
+                gameViewSettings.UseCompositionPanel = false;
+
+            messageBoxService.ShowDialog(new MessageBoxFactory<bool>()
+                .SetTitle("3D view")
+                .SetIcon(MessageBoxIcon.Warning)
+                .SetMainInstruction(switchedToNative
+                    ? "3D view switched to Multithreaded mode"
+                    : "Can't display the 3D view")
+                .SetContent((switchedToNative
+                    ? "The Avalonia Synchronized mode doesn't work on this system, so the Multithreaded mode is used from now on. You can change it in the settings."
+                    : "The Avalonia Synchronized mode doesn't work on this system and it is the only one available on Wayland. Start the editor without --wayland to use the 3D view.")
+                    + "\n\nReason: " + reason)
+                .WithOkButton(true)
+                .Build()).ListenErrors();
         }
 
         private void OnFailedGameInitialize()
@@ -316,6 +340,8 @@ namespace WDE.MapRenderer
         {
             this.documentManager = documentManager;
             this.mainThread = mainThread;
+            this.messageBoxService = messageBoxService;
+            this.gameViewSettings = gameViewSettings;
             MapData = mapData;
             this.gameCreator = gameCreator;
             // latched at open: switching the host control requires reopening the 3D view

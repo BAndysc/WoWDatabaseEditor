@@ -94,11 +94,15 @@ public abstract class DrawingSurfaceDemoBase : Control
             var (res, info) = await DoInitialize(_compositor, Surface);
             OnInfo(info);
             _initialized = res;
+            if (!res)
+                OnInitializationFailed(info);
             QueueNextFrame();
         }
         catch (Exception e)
         {
             OnInfo(e.ToString());
+            if (!_initialized)
+                OnInitializationFailed(e.Message);
         }
     }
 
@@ -153,4 +157,7 @@ public abstract class DrawingSurfaceDemoBase : Control
 
     /// <summary>Called with the initialization status message (device name or error). Override to surface it.</summary>
     protected virtual void OnInfo(string info) { }
+
+    /// <summary>Called when the graphics can't be initialized, nothing will be rendered.</summary>
+    protected virtual void OnInitializationFailed(string reason) { }
 }

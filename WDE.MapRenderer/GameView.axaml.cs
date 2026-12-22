@@ -42,20 +42,49 @@ namespace WDE.MapRenderer
             if (enginePanel != null || DataContext is not GameViewModel vm)
                 return;
 
-            Control panel;
             if (vm.UseCompositionEnginePanel || !SupportsNativeChildWindows())
             {
                 var proper = new ProperTheEnginePanel();
-                proper.Bind(ProperTheEnginePanel.GameProperty, new Binding(nameof(GameViewModel.CurrentGame)));
-                panel = proper;
+                var gameBinding = proper.Bind(ProperTheEnginePanel.GameProperty, new Binding(nameof(GameViewModel.CurrentGame)));
+                proper.InitializationFailed += reason => OnCompositionPanelFailed(vm, proper, gameBinding, reason);
+                AddEnginePanel(proper);
             }
             else
-            {
-                var native = new NativeTheEnginePanel();
-                native.Bind(NativeTheEnginePanel.GameProperty, new Binding(nameof(GameViewModel.CurrentGame)));
-                panel = native;
-            }
+                AddEnginePanel(CreateNativePanel());
+        }
 
+        private static NativeTheEnginePanel CreateNativePanel()
+        {
+            var native = new NativeTheEnginePanel();
+            native.Bind(NativeTheEnginePanel.GameProperty, new Binding(nameof(GameViewModel.CurrentGame)));
+            return native;
+        }
+
+        private void OnCompositionPanelFailed(GameViewModel vm, ProperTheEnginePanel failed, IDisposable gameBinding, string reason)
+        {
+            if (enginePanel != failed)
+                return;
+
+            var canSwitch = SupportsNativeChildWindows();
+            if (canSwitch)
+            {
+                // the failed panel must let go of the game, otherwise both panels would dispose it
+                gameBinding.Dispose();
+                failed.Game = null;
+                failed.ContextMenu = null;
+                this.GetControl<Panel>("EnginePanelHost").Children.Remove(failed);
+                enginePanel = null;
+
+                var native = CreateNativePanel();
+                AddEnginePanel(native);
+                native.ContextMenu = new ContextMenu();
+                native.Focus();
+            }
+            vm.OnCompositionPanelFailed(reason, canSwitch);
+        }
+
+        private void AddEnginePanel(Control panel)
+        {
             panel.Name = "TheEnginePanel";
             panel.Focusable = true;
             panel.PointerPressed += TheEnginePanel_OnPointerPressed;

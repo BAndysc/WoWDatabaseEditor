@@ -239,6 +239,12 @@ public class ProperTheEnginePanel : DrawingSurfaceDemoBase, IWindowHost
 
     protected override void OnInfo(string info) => Console.WriteLine($"[ProperTheEnginePanel] {info}");
 
+    /// <summary>Raised with the reason (on the UI thread) when this panel can't render on this system,
+    /// e.g. the compositor can't share images with Vulkan. The game was not initialized then.</summary>
+    public event Action<string>? InitializationFailed;
+
+    protected override void OnInitializationFailed(string reason) => InitializationFailed?.Invoke(reason);
+
     // ------------------------------------------------------------- input
 
     private void SyncInputState()
