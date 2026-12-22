@@ -117,6 +117,7 @@ public class Game : IGame
         registry.RegisterSingleton<StatusIconsManager>();
         registry.RegisterSingleton<Managers.Effects.M2EffectsManager>();
         registry.RegisterSingleton<Managers.Effects.SpellVisualManager>();
+        registry.RegisterSingleton<Managers.Effects.SpellAreaSystem>();
         registry.RegisterSingleton<RaycastSystem>();
         registry.RegisterSingleton<ModuleManager>();
         registry.RegisterSingleton<CoroutineManager>();

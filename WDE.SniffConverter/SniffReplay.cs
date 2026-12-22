@@ -19,6 +19,8 @@ public class SniffReplay
     public TimedValue<SmallList<uint>> PlayerAuras { get; } = new();
     // every spell cast of the sniff, ordered by start time
     public List<SniffSpellCast> SpellCasts { get; set; } = new();
+    // every spell lying on the ground, ordered by start time
+    public List<SniffSpellArea> SpellAreas { get; set; } = new();
     // names of the players the client asked for
     public Dictionary<UniversalGuid, string> PlayerNames { get; } = new();
 

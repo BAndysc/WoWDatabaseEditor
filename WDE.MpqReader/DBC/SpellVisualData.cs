@@ -28,6 +28,10 @@ public sealed class SpellVisualKit
     public int StartAnimation = -1;
     public int Animation = -1;
     public SpellVisualKitEffect[] Effects = Array.Empty<SpellVisualKitEffect>();
+    /// <summary>What falls on the area of the spell, see <see cref="SpellVisualData.TryGetAreaModel"/></summary>
+    public uint AreaModel;
+    /// <summary>How many of them in a second, 0 = none.</summary>
+    public float AreaModelRate;
 }
 
 public sealed class SpellVisual
@@ -43,6 +47,8 @@ public sealed class SpellVisual
     public int MissileDestinationAttachment = -1;
     public uint CasterImpactKit;
     public uint TargetImpactKit;
+    /// <summary>Shown where a spell with an area lies, as long as it does.</summary>
+    public uint PersistentAreaKit;
 }
 
 public readonly struct SpellVisualEffectName
@@ -84,6 +90,11 @@ public sealed class SpellVisualData
     private readonly Dictionary<uint, SpellVisual> visuals = new();
     private readonly Dictionary<uint, SpellVisualKit> kits = new();
     private readonly Dictionary<uint, SpellVisualEffectName> effectNames = new();
+    private readonly Dictionary<uint, SpellVisualEffectName> areaModels = new();
+
+    // the kit procedure which drops models on an area
+    private const uint AreaModelProcedure = 9;
+    private const int KitProcedures = 4;
 
     public int SpellCount => spells.Count;
     public int VisualCount => visuals.Count;
@@ -112,6 +123,8 @@ public sealed class SpellVisualData
         return id != 0 && effectNames.TryGetValue(id, out effectName);
     }
 
+    public bool TryGetAreaModel(uint id, out SpellVisualEffectName model) => areaModels.TryGetValue(id, out model);
+
     /// <summary>true when this client version keeps the tables in a format read here.</summary>
     public static bool IsSupported(GameFilesVersion version) =>
         version is GameFilesVersion.Wrath_3_3_5a or GameFilesVersion.Cataclysm_4_3_4;
@@ -134,6 +147,17 @@ public sealed class SpellVisualData
             }
         }
 
+        // 3.x has (id, model, index) and the kits use the index, 4.x has more columns and the kits use the id
+        if (RawDbc.TryOpen(readFile("SpellVisualKitAreaModel"), cata ? 7 : 3, out var areaModelRows))
+        {
+            for (int i = 0; i < areaModelRows.RowCount; ++i)
+            {
+                var file = areaModelRows.GetString(i, 1);
+                if (file.Length > 0)
+                    data.areaModels[areaModelRows.GetUInt(i, cata ? 0 : 2)] = new SpellVisualEffectName(file, 1);
+            }
+        }
+
         var kitEffects = new Dictionary<uint, List<SpellVisualKitEffect>>();
         if (RawDbc.TryOpen(readFile("SpellVisualKit"), cata ? 39 : 38, out var kitRows))
         {
@@ -147,6 +171,16 @@ public sealed class SpellVisualData
                     StartAnimation = kitRows.GetInt(i, 1),
                     Animation = kitRows.GetInt(i, 2)
                 };
+                // four procedures, then the first parameters of all of them, then the second ones
+                int firstProcedure = cata ? 18 : 17;
+                for (int procedure = 0; procedure < KitProcedures; ++procedure)
+                {
+                    if (kitRows.GetUInt(i, firstProcedure + procedure) != AreaModelProcedure)
+                        continue;
+                    data.kits[id].AreaModel = (uint)Math.Max(0, kitRows.GetFloat(i, firstProcedure + KitProcedures + procedure));
+                    data.kits[id].AreaModelRate = kitRows.GetFloat(i, firstProcedure + 2 * KitProcedures + procedure);
+                    break;
+                }
                 for (int column = 0; column < KitColumnAttachments.Length; ++column)
                 {
                     var effect = kitRows.GetUInt(i, firstEffect + column);
@@ -194,6 +228,7 @@ public sealed class SpellVisualData
                     CasterImpactKit = visualRows.GetUInt(i, 14),
                     TargetImpactKit = visualRows.GetUInt(i, 15),
                     MissileAttachment = visualRows.GetInt(i, 16),
+                    PersistentAreaKit = visualRows.GetUInt(i, 25),
                 };
             }
         }

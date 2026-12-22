@@ -101,7 +101,7 @@ public sealed class SpellVisualManager : System.IDisposable
             return;
         }
         var files = new Dictionary<string, byte[]?>();
-        foreach (var name in new[] { "Spell", "SpellVisual", "SpellVisualKit", "SpellVisualKitModelAttach", "SpellVisualEffectName" })
+        foreach (var name in new[] { "Spell", "SpellVisual", "SpellVisualKit", "SpellVisualKitModelAttach", "SpellVisualKitAreaModel", "SpellVisualEffectName" })
         {
             var bytes = await gameFiles.ReadFile($"DBFilesClient\\{name}.dbc");
             if (bytes == null)
@@ -159,6 +159,36 @@ public sealed class SpellVisualManager : System.IDisposable
             any = true;
         }
         return any ? group : 0;
+    }
+
+    /// <summary>Shows the models of a kit in a place until <see cref="StopGroup"/>. Returns the group id (0 = nothing was started).</summary>
+    public int PlayKitAt(uint kitId, in Matrix place)
+    {
+        var tables = Data;
+        if (tables == null || !tables.TryGetKit(kitId, out var kit))
+            return 0;
+
+        int group = 0;
+        foreach (ref readonly var effect in kit.Effects.AsSpan())
+        {
+            if (!tables.TryGetEffectName(effect.EffectName, out var name) || Start(name) is not { } record)
+                continue;
+            if (group == 0)
+                group = nextGroup++;
+            record.Group = group;
+            record.Placement = PlaceMatrix(effect.Offset, effect.Yaw, record.Scale) * place;
+        }
+        return group;
+    }
+
+    /// <summary>Plays the animation of a model once in a place.</summary>
+    public void PlayModelAt(SpellVisualEffectName model, in Matrix place)
+    {
+        if (Start(model) is not { } record)
+            return;
+        record.RemainingMs = MaxOneShotMs;
+        record.DurationFromModel = true;
+        record.Placement = PlaceMatrix(default, 0, record.Scale) * place;
     }
 
     /// <summary>Lets the effects of a group fade out.</summary>
@@ -401,14 +431,20 @@ public sealed class SpellVisualManager : System.IDisposable
                 TryFindAttachment(model, (int)M2AttachmentType.Breath, out attachment));
     }
 
-    private Matrix AttachmentMatrix(WorldObjectInstance unit, int attachmentId, Vector3 offset, float yaw, float scale)
+    private static Matrix PlaceMatrix(Vector3 offset, float yaw, float scale)
     {
-        var objectMatrix = unit.LocalToWorld;
         var local = Matrix.CreateScale(scale);
         if (yaw != 0)
             local *= Matrix.CreateRotationZ(yaw);
         if (offset != default)
             local *= Matrix.CreateTranslation(offset);
+        return local;
+    }
+
+    private Matrix AttachmentMatrix(WorldObjectInstance unit, int attachmentId, Vector3 offset, float yaw, float scale)
+    {
+        var objectMatrix = unit.LocalToWorld;
+        var local = PlaceMatrix(offset, yaw, scale);
 
         if (unit is CreatureInstance creature && creature.masterAnimation is { } animation &&
             TryFindAttachmentWithFallback(animation.Model, attachmentId, out var attachment))

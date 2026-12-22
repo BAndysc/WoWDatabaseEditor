@@ -27,6 +27,7 @@ public class SniffReplayBuilder : PacketProcessor<bool>
     private SniffReplay reply = new();
     private UniversalGuid charmedGuid;
     private readonly SniffSpellCastBuilder spellCasts = new();
+    private readonly SniffSpellAreaBuilder spellAreas = new();
 
     public SniffReplayBuilder(IAuraSlotTracker auraSlotTracker,
         IDbcSpellService spellService,
@@ -47,6 +48,7 @@ public class SniffReplayBuilder : PacketProcessor<bool>
     {
         reply.Movements = waypointProcessor.State;
         reply.SpellCasts = spellCasts.Casts; // starts come in packet order, so already sorted
+        reply.SpellAreas = spellAreas.Areas;
         foreach (var guid in waypointProcessor.State.Keys)
             reply.MovementRandomness[guid] = waypointProcessor.RandomMovementPacketRatio(guid);
         return reply;
@@ -180,10 +182,14 @@ public class SniffReplayBuilder : PacketProcessor<bool>
                     ResetUnitState(time, create.Guid, obj, create.Values);
                 ProcessUpdates(time, create.Guid, obj, create.Values);
             }
+            else if (SniffSpellAreaBuilder.IsArea(create.Guid) && create.Stationary != null)
+                spellAreas.Create(time, create.Guid, create.Stationary->Position.ToVector3(), create.Stationary->Orientation, create.Values);
         }
 
         void ProcessRemove(UniversalGuid guid)
         {
+            if (SniffSpellAreaBuilder.IsArea(guid))
+                spellAreas.Remove(time, guid);
             if (guid.Type is UniversalHighGuid.Vehicle
                 or UniversalHighGuid.Creature
                 or UniversalHighGuid.Player

@@ -58,6 +58,9 @@ public class SniffGameModule : IGameModule
     // of time (seek, reverse) drops all effects and starts again from the new time
     private const long MaxEffectStepMs = 2000;
     private readonly SpellVisualManager spellVisuals;
+    private readonly SpellAreaSystem spellAreas;
+    // the entities of replay.SpellAreas
+    private readonly Entity[] spellAreaEntities;
     private readonly M2EffectsManager effectsManager;
     private readonly List<(SniffSpellCast Cast, int PrecastGroup)> castsInProgress = new();
     private int nextCastIndex;
@@ -120,6 +123,8 @@ public class SniffGameModule : IGameModule
         this.interaction = interaction;
         this.waypointEditorService = waypointEditorService;
         spellVisuals = gameContext.SpellVisualManager;
+        spellAreas = gameContext.SpellAreas;
+        spellAreaEntities = new Entity[replay.SpellAreas.Count];
         effectsManager = gameContext.EffectsManager;
         hoverPostProcess = new HighlightPostProcess(gameContext.Engine, Color.Aqua);
         selectionPostProcess = new HighlightPostProcess(gameContext.Engine, Color.Aqua);
@@ -208,6 +213,7 @@ public class SniffGameModule : IGameModule
         gameContext.Engine.RenderManager.RemovePostprocess(selectionPostProcess);
         hoverPostProcess.Dispose();
         selectionPostProcess.Dispose();
+        UpdateSpellAreas(false);
         spellVisuals.Clear();
         spellVisuals.TimeScale = 1;
         foreach (var renderable in renderables.Values)
@@ -838,6 +844,7 @@ public class SniffGameModule : IGameModule
             }
             if (onReplayMap)
                 UpdateSpellCasts(steadyStep);
+            UpdateSpellAreas(onReplayMap);
             previousTimeMs = timeMs;
         }
         PlaceRiders();
@@ -849,6 +856,7 @@ public class SniffGameModule : IGameModule
     private void ResetEffects()
     {
         spellVisuals.Clear();
+        spellAreas.Restart();
         effectsManager.ClearAll();
         castsInProgress.Clear();
         foreach (var renderable in renderables.Values)
@@ -902,6 +910,24 @@ public class SniffGameModule : IGameModule
                 caster.CastAnimation = -1;
             if (steadyStep && cast.Went && cast.GoTime <= timeMs)
                 SpellWent(cast);
+        }
+    }
+
+    private void UpdateSpellAreas(bool visible)
+    {
+        for (int i = 0; i < spellAreaEntities.Length; ++i)
+        {
+            var area = replay.SpellAreas[i];
+            bool exists = visible && area.ExistsAt(timeMs);
+            if (exists == (spellAreaEntities[i] != Entity.Empty))
+                continue;
+            if (exists)
+                spellAreaEntities[i] = spellAreas.Create(area.Spell, area.Position, area.Orientation, area.Radius);
+            else
+            {
+                spellAreas.Destroy(spellAreaEntities[i]);
+                spellAreaEntities[i] = Entity.Empty;
+            }
         }
     }
 

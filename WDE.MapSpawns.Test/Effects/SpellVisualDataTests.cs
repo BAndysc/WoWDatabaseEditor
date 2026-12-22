@@ -70,10 +70,14 @@ public class SpellVisualDataTests
         var files = new Dictionary<string, byte[]>
         {
             ["Spell"] = Dbc(cata ? 48 : 234, Row(cata ? 48 : 234, (0, 133), (cata ? 16 : 47, 24f), (cata ? 17 : 131, 67))),
-            ["SpellVisual"] = Dbc(cata ? 33 : 32, Row(cata ? 33 : 32, (0, 67), (1, 30), (2, 38), (3, 286), (4, 11), (7, 1), (8, 365), (10, 1), (16, 22))),
+            ["SpellVisual"] = Dbc(cata ? 33 : 32, Row(cata ? 33 : 32, (0, 67), (1, 30), (2, 38), (3, 286), (4, 11), (7, 1), (8, 365), (10, 1), (16, 22), (25, 9350))),
             ["SpellVisualKit"] = Dbc(kitFields,
                 Row(kitFields, (0, 30), (1, -1), (2, 51), (rightHandColumn, 287)),
-                Row(kitFields, (0, 286), (1, -1), (2, 9), (chestColumn, 321))),
+                Row(kitFields, (0, 286), (1, -1), (2, 9), (chestColumn, 321)),
+                Row(kitFields, (0, 9350), (cata ? 19 : 18, 9), (cata ? 23 : 22, 21f), (cata ? 27 : 26, 5f))),
+            ["SpellVisualKitAreaModel"] = cata
+                ? Dbc(7, Row(7, (0, 21), (1, "Spells\\DeathAndDecay.mdx")))
+                : Dbc(3, Row(3, (0, 40), (1, "Spells\\DeathAndDecay.mdx"), (2, 21))),
             ["SpellVisualKitModelAttach"] = Dbc(cata ? 14 : 10, Row(cata ? 14 : 10, (0, 1), (1, 286), (2, 365), (3, 19), (4, 1f), (5, 2f), (6, 3f), (7, 0.5f))),
             ["SpellVisualEffectName"] = Dbc(cata ? 9 : 7,
                 Row(cata ? 9 : 7, (0, 287), (1, "Fire Precast Hand"), (2, "Spells\\Fire_Precast_Hand.mdx"), (3, 1f), (4, 1f)),
@@ -119,6 +123,42 @@ public class SpellVisualDataTests
 
         Assert.IsFalse(data.TryGetSpell(1, out _, out _));
         Assert.IsFalse(data.TryGetKit(0, out _));
+    }
+
+    [TestCase(GameFilesVersion.Wrath_3_3_5a)]
+    [TestCase(GameFilesVersion.Cataclysm_4_3_4)]
+    public void ReadsWhatFallsOnTheAreaOfTheSpell(GameFilesVersion version)
+    {
+        var data = Load(version);
+        Assert.IsTrue(data.TryGetSpell(133, out var visual, out _));
+        Assert.IsTrue(data.TryGetKit(visual.PersistentAreaKit, out var kit));
+        Assert.AreEqual(5f, kit.AreaModelRate);
+        Assert.IsTrue(data.TryGetAreaModel(kit.AreaModel, out var model));
+        Assert.AreEqual("Spells\\DeathAndDecay.mdx", model.FileName);
+
+        Assert.IsTrue(data.TryGetKit(30, out var other));
+        Assert.AreEqual(0f, other.AreaModelRate);
+    }
+
+    [Test]
+    public void AreasLastFromCreateToRemove()
+    {
+        var builder = new SniffSpellAreaBuilder();
+        var guid = Guid(1);
+        builder.Create(1000, guid, 10, new System.Numerics.Vector3(1, 2, 3), 0.5f, 8);
+        builder.Remove(5000, guid);
+        builder.Remove(6000, guid); // out of range after destroy
+        builder.Create(7000, guid, 10, default, 0, float.NaN);
+        builder.Create(8000, guid, 10, default, 0, 8); // it was never seen going away
+
+        Assert.AreEqual(3, builder.Areas.Count);
+        var first = builder.Areas[0];
+        Assert.AreEqual((10u, 8f, 1000L, 5000L), (first.Spell, first.Radius, first.From, first.To));
+        Assert.IsFalse(first.ExistsAt(999));
+        Assert.IsTrue(first.ExistsAt(1000));
+        Assert.IsFalse(first.ExistsAt(5000));
+        Assert.AreEqual((0f, 8000L), (builder.Areas[1].Radius, builder.Areas[1].To));
+        Assert.IsTrue(builder.Areas[2].ExistsAt(long.MaxValue - 1));
     }
 
     [Test]

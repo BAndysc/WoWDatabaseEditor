@@ -65,6 +65,7 @@ namespace WDE.MapRenderer.Managers
         UnitTextSystem UnitTexts { get; }
         GameObjectSystem GameObjects { get; }
         Effects.SpellVisualManager SpellVisualManager { get; }
+        Effects.SpellAreaSystem SpellAreas { get; }
         IEntityManager EntityManager { get; }
         ITextureManager EngineTextureManager { get; }
         IMeshManager EngineMeshManager { get; }

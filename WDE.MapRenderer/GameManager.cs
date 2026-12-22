@@ -55,6 +55,7 @@ namespace WDE.MapRenderer
         private StatusIconsManager statusIconsManager = null!;
         private M2EffectsManager effectsManager = null!;
         private SpellVisualManager spellVisualManager = null!;
+        private SpellAreaSystem spellAreas = null!;
         private ModelEntitySystem modelEntities = null!;
         private HeldItemSystem heldItems = null!;
         private MountSystem mounts = null!;
@@ -85,6 +86,7 @@ namespace WDE.MapRenderer
         public StatusIconsManager StatusIconsManager => statusIconsManager;
         public M2EffectsManager EffectsManager => effectsManager;
         public SpellVisualManager SpellVisualManager => spellVisualManager;
+        public SpellAreaSystem SpellAreas => spellAreas;
         public ModelEntitySystem ModelEntities => modelEntities;
         public HeldItemSystem HeldItems => heldItems;
         public MountSystem Mounts => mounts;
@@ -179,6 +181,7 @@ namespace WDE.MapRenderer
             unitTexts = ResolveOrCreate<UnitTextSystem>();
             gameObjects = ResolveOrCreate<GameObjectSystem>();
             spellVisualManager = ResolveOrCreate<SpellVisualManager>();
+            spellAreas = ResolveOrCreate<SpellAreaSystem>();
             skyManager = ResolveOrCreate<SkyManager>();
             groundClutter = ResolveOrCreate<GroundClutterSystem>();
 
@@ -273,6 +276,7 @@ namespace WDE.MapRenderer
             statusIconsManager.Update(delta);
 
             // after the modules: they move and animate the objects the effects hang on
+            spellAreas.Update(delta);
             spellVisualManager.Update(delta);
             effectsManager.Update(delta);
         }
