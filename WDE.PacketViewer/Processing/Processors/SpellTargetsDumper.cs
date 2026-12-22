@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -16,12 +17,14 @@ public class SpellTargetsDumper : PacketProcessor<bool>, IPacketTextDumper, IUnf
     private const int ConditionSourceImplicitTarget = 13;
     private const int ConditionTypeEntryGuid = 31;
     private const int ConditionEntryGuidCreatureType = 3;
+    private const int ConditionEntryGuidPlayerType = 4;
 
     private readonly ISpellService spellService;
     private long lastMapId = -1;
 
     private Dictionary<uint, (long map, Vec3 position, float? orientation)> targets = new();
-    private Dictionary<uint, HashSet<uint>> hitEntries = new();
+    private Dictionary<uint, float> summonOrientations = new();
+    private Dictionary<uint, HashSet<(int type, uint entry)>> hitEntries = new();
 
     public SpellTargetsDumper(IDbcSpellService spellService)
     {
@@ -50,6 +53,8 @@ public class SpellTargetsDumper : PacketProcessor<bool>, IPacketTextDumper, IUnf
 
             if (validSpellEffects.Count > 0)
             {
+                trans.Comment($"{spellService.GetName(spell)} ({spell})");
+
                 trans.Table(DatabaseTable.WorldTable("spell_target_position"))
                     .Where(row => row.Column<uint>("ID") == spell)
                     .Delete();
@@ -63,8 +68,8 @@ public class SpellTargetsDumper : PacketProcessor<bool>, IPacketTextDumper, IUnf
                         PositionX = dest.position.X,
                         PositionY = dest.position.Y,
                         PositionZ = dest.position.Z,
-                        Orientation = dest.orientation,
-                        __comment = spellService.Exists(spell) ? spellService.GetName(spell) : null
+                        Orientation = summonOrientations.TryGetValue(spell, out var facing) ? facing : dest.orientation ?? 0,
+                        __comment = spellService.GetName(spell)
                     }));
 
                 trans.BlankLine();
@@ -75,6 +80,9 @@ public class SpellTargetsDumper : PacketProcessor<bool>, IPacketTextDumper, IUnf
 
         foreach (var (spell, entries) in hitEntries)
         {
+            if (!spellService.Exists(spell))
+                continue;
+
             var effectsCount = spellService.GetSpellEffectsCount(spell);
             int entryEffectsMask = Enumerable.Range(0, effectsCount)
                 .Select(idx => (idx, targets: spellService.GetSpellEffectTargetType(spell, idx)))
@@ -85,8 +93,7 @@ public class SpellTargetsDumper : PacketProcessor<bool>, IPacketTextDumper, IUnf
             if (entryEffectsMask == 0)
                 continue;
 
-            if (spellService.Exists(spell))
-                trans.Comment($"{spellService.GetName(spell)} ({spell})");
+            trans.Comment($"{spellService.GetName(spell)} ({spell})");
 
             trans.Table(DatabaseTable.WorldTable("conditions"))
                 .Where(row => row.Column<uint>("SourceTypeOrReferenceId") == ConditionSourceImplicitTarget && row.Column<uint>("SourceEntry") == spell)
@@ -100,9 +107,9 @@ public class SpellTargetsDumper : PacketProcessor<bool>, IPacketTextDumper, IUnf
                     SourceEntry = spell,
                     ElseGroup = index,
                     ConditionTypeOrReference = ConditionTypeEntryGuid,
-                    ConditionValue1 = ConditionEntryGuidCreatureType,
-                    ConditionValue2 = entry,
-                    Comment = $"Target of spell is creature {entry}"
+                    ConditionValue1 = entry.type,
+                    ConditionValue2 = entry.entry,
+                    Comment = entry.type == ConditionEntryGuidPlayerType ? "Target of spell is player" : $"Target of spell is creature {entry.entry}"
                 }));
             trans.BlankLine();
         }
@@ -132,7 +139,28 @@ public class SpellTargetsDumper : PacketProcessor<bool>, IPacketTextDumper, IUnf
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketUpdateObject packet)
     {
         lastMapId = packet.MapId;
+        TakeOrientationOfSummons(in packet);
         return base.Process(in basePacket, in packet);
+    }
+
+    // SMSG_SPELL_GO often lacks the orientation or has another one than the unit the spell summons there
+    private unsafe void TakeOrientationOfSummons(ref readonly PacketUpdateObject packet)
+    {
+        foreach (ref readonly var create in packet.Created.AsSpan())
+        {
+            if (create.CreateType != CreateObjectType.Spawn || create.Movement == null)
+                continue;
+
+            var position = create.Movement->Position;
+            foreach (var (spell, dest) in targets)
+            {
+                if (dest.map == packet.MapId &&
+                    Math.Abs(dest.position.X - position.X) <= 0.01f &&
+                    Math.Abs(dest.position.Y - position.Y) <= 0.01f &&
+                    Math.Abs(dest.position.Z - position.Z) <= 1f)
+                    summonOrientations[spell] = create.Movement->Orientation;
+            }
+        }
     }
 
     protected override unsafe bool Process(ref readonly PacketBase basePacket, ref readonly PacketSpellGo packet)
@@ -149,15 +177,19 @@ public class SpellTargetsDumper : PacketProcessor<bool>, IPacketTextDumper, IUnf
         foreach (var target in packet.Data->HitTargets.AsSpan())
         {
             if (target.Type is UniversalHighGuid.Creature or UniversalHighGuid.Vehicle && target.Entry > 0)
-            {
-                if (!hitEntries.TryGetValue(spell, out var entries))
-                    entries = hitEntries[spell] = new();
-                entries.Add(target.Entry);
-            }
+                AddHit(spell, (ConditionEntryGuidCreatureType, target.Entry));
+            else if (target.Type is UniversalHighGuid.Player)
+                AddHit(spell, (ConditionEntryGuidPlayerType, 0));
         }
 
-
         return base.Process(in basePacket, in packet);
+    }
+
+    private void AddHit(uint spell, (int type, uint entry) hit)
+    {
+        if (!hitEntries.TryGetValue(spell, out var entries))
+            entries = hitEntries[spell] = new();
+        entries.Add(hit);
     }
 
     public bool UnfilteredPreProcess(ref readonly PacketHolder packet)

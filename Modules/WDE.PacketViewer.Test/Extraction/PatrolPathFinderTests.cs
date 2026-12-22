@@ -1,0 +1,124 @@
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+using NUnit.Framework;
+using WDE.PacketViewer.Extraction.Movement;
+
+namespace WDE.PacketViewer.Test.Extraction;
+
+public class PatrolPathFinderTests
+{
+    private static readonly Vector3[] Square = { new(0, 0, 0), new(40, 0, 0), new(40, 40, 0), new(0, 40, 0) };
+    private static readonly Vector3[] Line = { new(0, 0, 0), new(30, 0, 0), new(60, 20, 0) };
+
+    private static MovementTrack Track(IEnumerable<TrackPoint> points)
+    {
+        var track = new MovementTrack();
+        track.Points.AddRange(points);
+        track.Points[^1] = track.Points[^1] with { WaitMs = null };
+        track.MoveSeconds = track.Length / 2.5f;
+        return track;
+    }
+
+    private static IEnumerable<TrackPoint> Walk(Vector3[] corners, int steps, int from = 0) =>
+        Enumerable.Range(from, steps).Select(i => new TrackPoint(corners[i % corners.Length]));
+
+    private static IEnumerable<TrackPoint> Bounce(int turns)
+    {
+        for (int i = 0; i < turns; ++i)
+            for (int j = 0; j < Line.Length - 1; ++j)
+                yield return new TrackPoint(i % 2 == 0 ? Line[j] : Line[Line.Length - 1 - j], i > 0 && j == 0 ? 5000u : 0);
+        yield return new TrackPoint(turns % 2 == 0 ? Line[0] : Line[^1]);
+    }
+
+    private static void AssertCorners(PatrolPath path, Vector3[] corners)
+    {
+        foreach (var corner in corners)
+            Assert.That(path.Points.Min(p => Vector3.Distance(p.Position, corner)), Is.LessThan(2), $"corner {corner} is missing");
+    }
+
+    [Test]
+    public void FindsLoopWalkedTwice()
+    {
+        var path = PatrolPathFinder.Find(new[] { Track(Walk(Square, 10)) });
+        Assert.That(path, Is.Not.Null);
+        Assert.That(path!.Shape, Is.EqualTo(PatrolShape.Loop));
+        Assert.That(path.Confidence, Is.EqualTo(ExtractionConfidence.High));
+        Assert.That(path.Length, Is.EqualTo(160).Within(5));
+        Assert.That(path.Points.Count, Is.LessThanOrEqualTo(6));
+        Assert.That(path.Speed, Is.EqualTo(2.5f).Within(0.1f));
+        AssertCorners(path, Square);
+    }
+
+    [Test]
+    public void FindsBackAndForthWithStops()
+    {
+        var path = PatrolPathFinder.Find(new[] { Track(Bounce(5)) });
+        Assert.That(path!.Shape, Is.EqualTo(PatrolShape.BackAndForth));
+        AssertCorners(path, Line);
+        var ends = path.Points.Where(p => p.WaitMs is > 0).ToList();
+        Assert.That(ends.Count, Is.EqualTo(2), string.Join("; ", path.Points));
+        Assert.That(ends.All(p => p.WaitMs == 5000));
+    }
+
+    [Test]
+    public void JoinsPartsSeenAtDifferentTimes()
+    {
+        var path = PatrolPathFinder.Find(new[] { Track(Walk(Square, 4)), Track(Walk(Square, 4, 2)), Track(Walk(Square, 3, 1)) });
+        Assert.That(path!.Shape, Is.EqualTo(PatrolShape.Loop));
+        AssertCorners(path, Square);
+    }
+
+    [Test]
+    public void StraightWalkIsPartial()
+    {
+        var path = PatrolPathFinder.Find(new[] { Track(Line.Select(p => new TrackPoint(p))) });
+        Assert.That(path!.Shape, Is.EqualTo(PatrolShape.Partial));
+        Assert.That(path.Confidence, Is.Not.EqualTo(ExtractionConfidence.High));
+    }
+
+    [Test]
+    public void CyclicSplineIsTheWholeLap()
+    {
+        var track = new MovementTrack { IsCyclic = true };
+        track.Points.AddRange(Square.Select(p => new TrackPoint(p)));
+        var path = PatrolPathFinder.Find(new[] { track });
+        Assert.That(path!.Shape, Is.EqualTo(PatrolShape.Loop));
+        Assert.That(path.Points.Count, Is.EqualTo(4));
+    }
+
+    [Test]
+    public void StandingUnitHasNoPath()
+    {
+        Assert.That(PatrolPathFinder.Find(new[] { Track(new[] { new TrackPoint(default), new TrackPoint(new Vector3(1, 0, 0)) }) }), Is.Null);
+        Assert.That(PatrolPathFinder.Find(new List<MovementTrack>()), Is.Null);
+    }
+
+    [Test]
+    public void WanderingIsNotAPatrol()
+    {
+        // every move goes from anywhere to anywhere in a circle of 10 yd, with the usual walk there and back by chance
+        var random = new System.Random(7);
+        for (int run = 0; run < 50; ++run)
+        {
+            var points = new List<TrackPoint> { new(default) };
+            for (int i = 0; i < 12; ++i)
+            {
+                var angle = random.NextSingle() * 6.28f;
+                var next = new Vector3(System.MathF.Cos(angle), System.MathF.Sin(angle), 0) * 10 * random.NextSingle();
+                points.Add(new TrackPoint(i % 4 == 3 ? points[^2].Position : next, 4000));
+            }
+            var path = PatrolPathFinder.Find(new[] { Track(points) });
+            Assert.That(path == null || path.Confidence != ExtractionConfidence.High, $"run {run}: {path?.Reason}");
+        }
+    }
+
+    [Test]
+    public void StartsAtTheSpawn()
+    {
+        var path = PatrolPathFinder.Find(new[] { Track(Walk(Square, 10)) })!;
+        var points = PatrolPathFinder.StartAt(path, new Vector3(41, 41, 0));
+        Assert.That(points.Count, Is.EqualTo(path.Points.Count));
+        Assert.That(Vector3.Distance(points[0].Position, new Vector3(40, 40, 0)), Is.LessThan(2));
+    }
+}

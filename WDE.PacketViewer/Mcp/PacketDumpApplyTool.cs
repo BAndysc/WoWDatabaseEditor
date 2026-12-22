@@ -76,7 +76,7 @@ namespace WDE.PacketViewer.Mcp
         }
 
         public override string Name => "packet_dump_apply";
-        public override string Description => "Runs a SQL-producing packet dumper ('Creature text (diff)', 'Gossip menus', 'Quest request items', ...) over the open sniff and applies the blocks of its output for the given ids (creature entries, gossip menu ids, quest ids) - like executing the dumper's SQL document in the editor: with execute=true each block runs and is recorded in the active editor session as the editors' items. Preview first (execute=false). Use this instead of writing creature_text/gossip/... rows by hand.";
+        public override string Description => "Runs a SQL-producing packet dumper ('Creature text (diff)', 'Gossip menus', 'Quest request items', 'Spell targets', ...) over the open sniff and applies the blocks of its output for the given ids (creature entries, gossip menu ids, quest ids, spell ids) - like executing the dumper's SQL document in the editor: with execute=true each block runs and is recorded in the active editor session as the editors' items. Preview first (execute=false). Use this instead of writing creature_text/gossip/... rows by hand.";
         public override bool Mutating => true;
 
         private static readonly Regex WhereRegex = new(@"\bWHERE\b(?<cond>[^;]*)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
@@ -242,7 +242,8 @@ namespace WDE.PacketViewer.Mcp
                 // ONE INSERT of all their rows - pairing its last DELETE with that INSERT deleted another menu
                 if (IsKind(lines, "DELETE") && i + 1 < items.Count && !items[i + 1].isComment &&
                     IsKind(items[i + 1].lines, "INSERT") && TableOf(items[i + 1].lines) == TableOf(lines) &&
-                    RowCount(items[i + 1].lines) == 1)
+                    // conditions: always DELETE + INSERT of one source, and the rows start with the source type
+                    (RowCount(items[i + 1].lines) == 1 || TableOf(lines) == "conditions"))
                 {
                     var insert = items[i + 1].lines;
                     if (WhereMatches(lines) || FilterRows(insert, ids.Contains) != null || InlineRowId(insert) is { } inline && ids.Contains(inline))

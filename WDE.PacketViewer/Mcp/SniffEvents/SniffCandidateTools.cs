@@ -1,0 +1,307 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using WDE.Common.Database;
+using WDE.Common.Managers;
+using WDE.Common.Services;
+using WDE.Common.Services.IdGenerator;
+using WDE.Common.Services.Mcp;
+using WDE.Module.Attributes;
+using WDE.PacketViewer.Extraction;
+using WDE.PacketViewer.Extraction.Drafts;
+using WDE.PacketViewer.Extraction.Movement;
+
+namespace WDE.PacketViewer.Mcp.SniffEvents;
+
+// ---- sniff_extract_candidates ------------------------------------------------------------------------
+
+public class SniffExtractCandidatesInput
+{
+    [Description("Packet viewer documents (packet_documents). Give all sniffs of the same content together: a path seen only in parts is joined")]
+    public required List<int> DocumentIndexes { get; init; }
+    [Description("Only these kinds: addon, combat, coverage, patrol, phase, spawn, wander. Omitted = all")]
+    public List<string>? Kinds { get; init; }
+    [Description("Only this creature/gameobject entry")]
+    public uint? Entry { get; init; }
+    [Description("Low, Medium or High (default Low = everything)")]
+    public ExtractionConfidence MinConfidence { get; init; }
+    [Description("Also report what the database has already (existing paths, scripts, spell_area), to compare or replace")]
+    public bool IncludeExisting { get; init; }
+    [Description("Add the SQL and the numbers (path points, cast timings) to every candidate - long, use it with 'entry' or a small limit")]
+    public bool Details { get; init; }
+    public int Offset { get; init; }
+    [Description("Max candidates to return (default 50)")]
+    public int Limit { get; init; } = 50;
+}
+
+public sealed class SniffCandidateDto
+{
+    [Description("For sniff_apply_candidates")]
+    public required string Id { get; init; }
+    public required string Kind { get; init; }
+    public required string Title { get; init; }
+    public required string Confidence { get; init; }
+    public uint? Entry { get; init; }
+    public uint? DatabaseGuid { get; init; }
+    public List<string>? SniffGuids { get; init; }
+    public List<int>? Packets { get; init; }
+    public List<string>? Notes { get; init; }
+    [Description("False = only a finding or a draft, sniff_apply_candidates can't apply it")]
+    public bool CanApply { get; init; }
+    public object? Details { get; init; }
+    public string? Sql { get; init; }
+    [Description("Input for the named script tool. A draft: review, merge with the existing script, then call the tool yourself")]
+    public SniffScriptDraft? Draft { get; init; }
+}
+
+public sealed class SniffExtractCandidatesOutput
+{
+    public required int Total { get; init; }
+    [Description("Number of candidates per kind and confidence")]
+    public required Dictionary<string, int> Counts { get; init; }
+    public required List<SniffCandidateDto> Candidates { get; init; }
+}
+
+[AutoRegister]
+[SingleInstance]
+public class SniffExtractCandidatesTool : McpTool<SniffExtractCandidatesInput, SniffExtractCandidatesOutput>
+{
+    private readonly IDocumentManager documentManager;
+    private readonly SniffEventIndexService index;
+    private readonly Lazy<SniffExtractionService> service;
+
+    public SniffExtractCandidatesTool(IDocumentManager documentManager, SniffEventIndexService index, Lazy<SniffExtractionService> service)
+    {
+        this.documentManager = documentManager;
+        this.index = index;
+        this.service = service;
+    }
+
+    public override string Name => "sniff_extract_candidates";
+    public override string Description => "Compares whole sniffs with the world database and proposes changes: patrol paths, random movement, creature addons, missing spawns, phase auras (spell_area), drafts of combat scripts, and creatures which act but have no script. Every candidate has a stable id, a confidence, the source packets and notes on what to check. Review them and apply the good ones with sniff_apply_candidates; scripts come as drafts for the script tool of the core.";
+
+    protected override async Task<SniffExtractCandidatesOutput> Execute(SniffExtractCandidatesInput input, CancellationToken token)
+    {
+        var all = (await SniffCandidateHelpers.Extract(documentManager, index, service.Value, input.DocumentIndexes, input.Kinds, input.Entry, input.IncludeExisting, token))
+            .Where(c => c.Confidence >= input.MinConfidence)
+            .OrderBy(c => c.Kind, StringComparer.Ordinal).ThenByDescending(c => c.Confidence).ThenBy(c => c.Entry).ThenBy(c => c.Id, StringComparer.Ordinal).ToList();
+        var page = new List<SniffCandidateDto>();
+        foreach (var candidate in all.Skip(input.Offset).Take(input.Limit))
+        {
+            var sql = input.Details && candidate.CreateQuery != null ? (await candidate.CreateQuery(false))?.QueryString : null;
+            page.Add(new SniffCandidateDto
+            {
+                Id = candidate.Id, Kind = candidate.Kind, Title = candidate.Title, Confidence = candidate.Confidence.ToString(), Entry = candidate.Entry,
+                DatabaseGuid = candidate.DatabaseGuid, SniffGuids = candidate.SniffGuids.Count > 0 ? candidate.SniffGuids.Take(input.Details ? 20 : 3).ToList() : null,
+                Packets = candidate.Packets.Count > 0 ? candidate.Packets : null, Notes = candidate.Notes.Count > 0 ? candidate.Notes : null,
+                CanApply = candidate.CreateQuery != null, Details = input.Details ? candidate.Details : null, Sql = sql,
+                Draft = input.Details ? candidate.Draft : null
+            });
+        }
+        return new SniffExtractCandidatesOutput
+        {
+            Total = all.Count,
+            Counts = all.GroupBy(c => $"{c.Kind} {c.Confidence}").ToDictionary(g => g.Key, g => g.Count()),
+            Candidates = page
+        };
+    }
+}
+
+// ---- sniff_apply_candidates --------------------------------------------------------------------------
+
+public class SniffApplyCandidatesInput
+{
+    [Description("The same documents as in sniff_extract_candidates")]
+    public required List<int> DocumentIndexes { get; init; }
+    [Description("Ids of the candidates to apply")]
+    public required List<string> Ids { get; init; }
+    [Description("True = execute (recorded in the active editor session as the editors' items); false (default) = only return the SQL for review")]
+    public bool Execute { get; init; }
+}
+
+public sealed class SniffAppliedCandidate
+{
+    public required string Id { get; init; }
+    public required string Title { get; init; }
+    public required string Sql { get; init; }
+    public List<string>? SessionWarnings { get; init; }
+}
+
+public sealed class SniffApplyCandidatesOutput
+{
+    public required bool Executed { get; init; }
+    public required List<SniffAppliedCandidate> Applied { get; init; }
+    [Description("Ids which were not applied and why")]
+    public Dictionary<string, string>? Skipped { get; init; }
+}
+
+[AutoRegister]
+[SingleInstance]
+public class SniffApplyCandidatesTool : McpTool<SniffApplyCandidatesInput, SniffApplyCandidatesOutput>
+{
+    private readonly IDocumentManager documentManager;
+    private readonly SniffEventIndexService index;
+    private readonly Lazy<SniffExtractionService> service;
+    private readonly Lazy<IMySqlExecutor> executor;
+    private readonly Lazy<IMcpWriteRecorder> writeRecorder;
+
+    public SniffApplyCandidatesTool(IDocumentManager documentManager, SniffEventIndexService index, Lazy<SniffExtractionService> service,
+        Lazy<IMySqlExecutor> executor, Lazy<IMcpWriteRecorder> writeRecorder)
+    {
+        this.documentManager = documentManager;
+        this.index = index;
+        this.service = service;
+        this.executor = executor;
+        this.writeRecorder = writeRecorder;
+    }
+
+    public override string Name => "sniff_apply_candidates";
+    public override string Description => "Applies chosen candidates of sniff_extract_candidates to the world database, in the order of the ids, recorded in the active editor session. Everything is computed again, so a candidate which is already in the database is reported as skipped (use sniff_extract_candidates with includeExisting to look at it).";
+    public override bool Mutating => true;
+
+    protected override async Task<SniffApplyCandidatesOutput> Execute(SniffApplyCandidatesInput input, CancellationToken token)
+    {
+        if (input.Ids.Count == 0)
+            throw new McpToolException("Give the ids of the candidates to apply");
+        var ids = input.Ids.Distinct().ToList();
+        var kinds = ids.Select(i => i.Split(':')[0]).Distinct().ToList();
+        // one spawn per id is written: the candidates are found in the whole sniff, so the ids are the same as in the review
+        var candidates = (await SniffCandidateHelpers.Extract(documentManager, index, service.Value, input.DocumentIndexes, kinds, null, false, token))
+            .ToDictionary(c => c.Id);
+
+        var applied = new List<SniffAppliedCandidate>();
+        var skipped = new Dictionary<string, string>();
+        foreach (var id in ids)
+        {
+            token.ThrowIfCancellationRequested();
+            if (!candidates.TryGetValue(id, out var candidate))
+            {
+                skipped[id] = "not found: a wrong id, or the database has it already";
+                continue;
+            }
+            if (candidate.CreateQuery == null)
+            {
+                skipped[id] = candidate.Draft != null ? $"a draft: use {candidate.Draft.Tool}" : "only a finding, there is nothing to write";
+                continue;
+            }
+            IReadOnlyList<string>? warnings = null;
+            string sql;
+            try
+            {
+                var query = await candidate.CreateQuery(input.Execute);
+                if (query == null || string.IsNullOrWhiteSpace(query.QueryString))
+                {
+                    skipped[id] = "not supported on this core";
+                    continue;
+                }
+                sql = query.QueryString;
+                if (input.Execute)
+                    warnings = await writeRecorder.Value.ExecuteAndRecord(candidate.Title, query, () => executor.Value.ExecuteSql(query));
+            }
+            catch (Exception e) when (e is IMySqlExecutor.DatabaseExecutorException or IdSourceNotConfiguredException or NoMoreIdsException)
+            {
+                throw new McpToolException($"'{id}' failed: {e.InnerException?.Message ?? e.Message}" +
+                                           (applied.Count > 0 && input.Execute ? $" (applied before it: {string.Join(", ", applied.Select(a => a.Id))})" : ""));
+            }
+            applied.Add(new SniffAppliedCandidate { Id = id, Title = candidate.Title, Sql = sql, SessionWarnings = warnings is { Count: > 0 } ? warnings.ToList() : null });
+        }
+        return new SniffApplyCandidatesOutput { Executed = input.Execute, Applied = applied, Skipped = skipped.Count > 0 ? skipped : null };
+    }
+}
+
+internal static class SniffCandidateHelpers
+{
+    public static async Task<List<SniffCandidate>> Extract(IDocumentManager documentManager, SniffEventIndexService index, SniffExtractionService service,
+        List<int> documentIndexes, List<string>? kinds, uint? entry, bool includeExisting, CancellationToken token)
+    {
+        if (documentIndexes.Count == 0)
+            throw new McpToolException("Give at least one packet document index");
+        if (kinds is { Count: 0 })
+            kinds = null;
+        if (kinds?.FirstOrDefault(k => !service.Extractors.Any(e => string.Equals(e.Kind, k, StringComparison.OrdinalIgnoreCase))) is { } unknown)
+            throw new McpToolException($"Unknown kind '{unknown}'. Kinds: " + string.Join("; ", service.Extractors.Select(e => $"{e.Kind} - {e.Description}")));
+        var sniffs = new List<SniffEventCollector>();
+        foreach (var documentIndex in documentIndexes.Distinct())
+            sniffs.Add((await SniffQueryHelpers.Load(documentManager, index, documentIndex, token)).Item2);
+        return await Task.Run(() => service.Extract(sniffs, kinds, entry, includeExisting, token), token);
+    }
+}
+
+// ---- sniff_scene_draft -------------------------------------------------------------------------------
+
+public class SniffSceneDraftInput
+{
+    [Description("Index of the packet viewer document (packet_documents)")]
+    public required int DocumentIndex { get; init; }
+    [Description("First packet of the scene")]
+    public required int FromPacket { get; init; }
+    [Description("Last packet of the scene")]
+    public required int ToPacket { get; init; }
+    [Description("The actors: full guids of sniff_objects or their last hex digits. Take one guid per actor. The first one is the main actor")]
+    public required List<string> Actors { get; init; }
+    [Description("Leave out steps of these kinds: Talk, Emote, Sound, Cast, Move, Jump, Despawn")]
+    public List<string>? Skip { get; init; }
+}
+
+public sealed class SniffSceneDraftOutput
+{
+    [Description("What happens, with milliseconds from the start of the scene")]
+    public required List<string> Timeline { get; init; }
+    [Description("Inputs for the named script tools. They are drafts: set the trigger, check the targets and add safety nets")]
+    public required IReadOnlyList<SniffScriptDraft> Drafts { get; init; }
+    public required List<string> Notes { get; init; }
+}
+
+[AutoRegister]
+[SingleInstance]
+public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraftOutput>
+{
+    private readonly IDocumentManager documentManager;
+    private readonly SniffEventIndexService index;
+    private readonly Lazy<IDbcSpellService> spells;
+    private readonly IReadOnlyList<ISniffScriptDraftWriter> writers;
+
+    public SniffSceneDraftTool(IDocumentManager documentManager, SniffEventIndexService index, Lazy<IDbcSpellService> spells, IEnumerable<ISniffScriptDraftWriter> writers)
+    {
+        this.documentManager = documentManager;
+        this.index = index;
+        this.spells = spells;
+        this.writers = writers.ToList();
+    }
+
+    public override string Name => "sniff_scene_draft";
+    public override string Description => "Turns a scene of the sniff (a packet range and its actors) into a script draft with the original pauses: an inline action list per actor for smart_script_update, or a relay for dbscript_update on CMaNGOS. Texts, emotes, sounds, casts, moves, jumps and despawns are taken over; the trigger and the targets need a review.";
+
+    protected override async Task<SniffSceneDraftOutput> Execute(SniffSceneDraftInput input, CancellationToken token)
+    {
+        if (writers.Count == 0)
+            throw new McpToolException("No script system for this core");
+        if (input.Actors.Count == 0)
+            throw new McpToolException("Give the guids of the actors");
+        var (_, sniff) = await SniffQueryHelpers.Load(documentManager, index, input.DocumentIndex, token);
+        var actors = input.Actors.Select(a => SniffQueryHelpers.ResolveGuid(sniff, a)).ToList();
+        var objects = sniff.Objects.Values.GroupBy(o => o.Guid).ToDictionary(g => g.Key, g => g.First());
+        if (actors.FirstOrDefault(a => !objects.ContainsKey(a)) is { } missing)
+            throw new McpToolException($"'{missing}' is not in the sniff");
+        if (actors.FirstOrDefault(a => objects[a].ObjectType is not ("Creature" or "Vehicle")) is { } other)
+            throw new McpToolException($"'{other}' is a {objects[other].ObjectType}, only creatures can be actors");
+
+        var notes = new List<string>();
+        if (actors.Select(a => objects[a].Entry).Distinct().Count() < actors.Count)
+            notes.Add("Several actors have the same entry: their steps are in one script, split them");
+        var steps = SceneBuilder.Build(sniff, actors.ToHashSet(), objects, input.FromPacket, input.ToPacket, spells.Value);
+        if (input.Skip is { Count: > 0 } skip)
+            steps.RemoveAll(s => skip.Contains(s.Kind.ToString(), StringComparer.OrdinalIgnoreCase));
+        if (steps.Count == 0)
+            throw new McpToolException("The actors do nothing in this packet range");
+
+        var timeline = steps.Select(s => $"{s.Time,7} ms  {s.Entry}: {s.Kind} {(s.Kind == SceneStepKind.Cast ? $"{s.Id} {spells.Value.GetName(s.Id)}" : s.Id != 0 ? s.Id : "")}" +
+                                         $"{s.Text}{(s.Position is { } p ? $" to {p[0]:0.##} {p[1]:0.##} {p[2]:0.##}" : "")}" +
+                                         (s.TargetsPlayer ? " on the player" : s.TargetEntry is { } t && !s.TargetsSelf ? $" on {t}" : "")).ToList();
+        var drafts = await writers[0].Scene(objects[actors[0]].Entry, steps, notes);
+        return new SniffSceneDraftOutput { Timeline = timeline, Drafts = drafts, Notes = notes };
+    }
+}

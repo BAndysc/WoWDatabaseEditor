@@ -1,0 +1,48 @@
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
+using WDE.Module.Attributes;
+using WDE.PacketViewer.Extraction.Movement;
+using WDE.SqlQueryGenerator;
+
+namespace WDE.PacketViewer.Extraction;
+
+/// <summary>One change of the world database a sniff suggests. The user (or an agent) decides which ones to apply.</summary>
+public sealed class SniffCandidate
+{
+    /// <summary>The same for the same finding in every run, so a candidate can be reviewed first and applied later.</summary>
+    public required string Id { get; init; }
+    public required string Kind { get; init; }
+    public required string Title { get; init; }
+    public required ExtractionConfidence Confidence { get; init; }
+    public uint? Entry { get; init; }
+    public uint? DatabaseGuid { get; init; }
+    public List<string> SniffGuids { get; init; } = new();
+    public List<int> Packets { get; init; } = new();
+    /// <summary>Why, and what to check.</summary>
+    public List<string> Notes { get; init; } = new();
+    /// <summary>What was seen, in numbers.</summary>
+    public object? Details { get; init; }
+    /// <summary>Makes the SQL for the current core. Null = nothing to write, only a finding. The argument is true when the
+    /// query is going to be executed: only then ids of the user's range are taken.</summary>
+    public Func<bool, Task<IQuery?>>? CreateQuery { get; init; }
+    /// <summary>A script to review and to finish, for the script tool of the core.</summary>
+    public SniffScriptDraft? Draft { get; init; }
+}
+
+public sealed class SniffScriptDraft
+{
+    /// <summary>The MCP tool which takes it.</summary>
+    public required string Tool { get; init; }
+    public required object Arguments { get; init; }
+}
+
+/// <summary>Finds candidates of one kind. Extractors do not know the cores: SQL comes from the query generators.</summary>
+[NonUniqueProvider]
+public interface ISniffCandidateExtractor
+{
+    string Kind { get; }
+    string Description { get; }
+    Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token);
+}

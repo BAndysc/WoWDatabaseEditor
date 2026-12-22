@@ -1,0 +1,65 @@
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using WDE.Common.Database;
+using WDE.Module.Attributes;
+using WDE.PacketViewer.Extraction.Movement;
+
+namespace WDE.PacketViewer.Extraction.Extractors;
+
+/// <summary>Creatures which do something in the sniff and have no script.</summary>
+[AutoRegister]
+[SingleInstance]
+public class CoverageExtractor : ISniffCandidateExtractor
+{
+    private static readonly string[] Interesting = { "chat", "spell_cast", "emote", "anim_kit_oneshot", "anim_kit_set", "object_sound", "jump", "vehicle_enter" };
+
+    private readonly ICachedDatabaseProvider database;
+
+    public CoverageExtractor(ICachedDatabaseProvider database)
+    {
+        this.database = database;
+    }
+
+    public string Kind => "coverage";
+    public string Description => "Creatures which talk, cast or play emotes in the sniff and have no script in the database (a to-do list, no SQL)";
+
+    public Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
+    {
+        foreach (var group in context.Creatures.GroupBy(c => c.Entry))
+        {
+            if (database.GetCachedCreatureTemplate(group.Key) is not { } template ||
+                !string.IsNullOrEmpty(template.AIName) || !string.IsNullOrEmpty(template.ScriptName))
+                continue;
+            var counts = new Dictionary<string, int>();
+            foreach (var (type, count) in group.SelectMany(c => c.Sightings).SelectMany(s => s.info.EventCounts))
+                if (Interesting.Contains(type))
+                    counts[type] = counts.GetValueOrDefault(type) + count;
+            if (counts.Count == 0)
+                continue;
+            var guids = group.Select(c => c.GuidString).ToHashSet();
+            result.Add(new SniffCandidate
+            {
+                Id = $"coverage:{group.Key}", Kind = Kind, Entry = group.Key, SniffGuids = guids.Take(20).ToList(), Details = counts,
+                Packets = context.Sniffs.SelectMany(s => s.Events).Where(e => e.Guid != null && guids.Contains(e.Guid) && Interesting.Contains(e.Type))
+                    .Take(5).Select(e => e.Packet).ToList(),
+                Confidence = counts.ContainsKey("chat") ? ExtractionConfidence.High : ExtractionConfidence.Medium,
+                Title = $"{template.Name} ({group.Key}) has no script: {string.Join(", ", counts.OrderByDescending(c => c.Value).Select(c => $"{c.Value}x {c.Key}"))}"
+            });
+        }
+        if (context.UnknownEntries.Count > 0)
+            result.Add(new SniffCandidate
+            {
+                Id = "coverage:templates", Kind = Kind, Confidence = ExtractionConfidence.High,
+                Title = $"{context.UnknownEntries.Count} sniffed entries have no template in the database, they are left out",
+                Notes = new List<string> { "Another expansion than the database, or missing templates" },
+                Details = new
+                {
+                    creatures = context.UnknownEntries.Where(e => !e.isGameObject).Select(e => e.entry).Order().ToList(),
+                    gameObjects = context.UnknownEntries.Where(e => e.isGameObject).Select(e => e.entry).Order().ToList()
+                }
+            });
+        return Task.CompletedTask;
+    }
+}

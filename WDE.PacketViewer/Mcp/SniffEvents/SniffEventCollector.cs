@@ -40,6 +40,8 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
     public List<SniffEvent> Events { get; } = new();
     public Dictionary<UniversalGuid, SniffObjectInfo> Objects { get; } = new();
     public UniversalGuid? PlayerGuid => playerGuidFollower.PlayerGuid;
+    /// <summary>The zones and areas the player was in (the area of the world states packet), in order.</summary>
+    public List<(int packet, int map, int zone, int area)> Areas { get; } = new();
     public IWaypointProcessor Waypoints => waypointProcessor;
     public IRandomMovementDetector RandomMovement => randomMovementDetector;
 
@@ -132,6 +134,7 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketInitWorldStates packet)
     {
         currentMap = packet.MapId;
+        Areas.Add((basePacket.Number, packet.MapId, packet.ZoneId, packet.AreaId));
         return base.Process(in basePacket, in packet);
     }
 
@@ -166,7 +169,62 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
         return base.Process(in basePacket, in packet);
     }
 
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketPlayObjectSound packet)
+    {
+        var e = Add(basePacket, "object_sound", packet.Source);
+        e.Sound = packet.Sound;
+        e.Target = Guid(packet.Target);
+        return base.Process(in basePacket, in packet);
+    }
+
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketOneShotAnimKit packet)
+    {
+        Add(basePacket, "anim_kit_oneshot", packet.Unit).Id = packet.AnimKit;
+        return base.Process(in basePacket, in packet);
+    }
+
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketSetAnimKit packet)
+    {
+        Add(basePacket, "anim_kit_set", packet.Unit).Id = packet.AnimKit;
+        return base.Process(in basePacket, in packet);
+    }
+
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketPlaySpellVisualKit packet)
+    {
+        var e = Add(basePacket, "spell_visual_kit", packet.Unit);
+        e.Id = (uint)packet.KitRecId;
+        e.DurationMs = packet.Duration;
+        return base.Process(in basePacket, in packet);
+    }
+
     // ---- auras / spells -----------------------------------------------------------------------
+
+    /// <summary>The auras a unit has when it comes in sight are sent right after it.</summary>
+    private const int InitialAurasMs = 500;
+
+    private void AuraApplied(PacketBase basePacket, UniversalGuid unit, in PacketAuraUpdateEntry update)
+    {
+        var e = Add(basePacket, "aura_applied", unit);
+        e.Spell = update.Spell;
+        uint? duration = update.MaxDuration is { } max && max > 0 ? (uint)max : update.Duration is { } left && left > 0 ? (uint)left : null;
+        e.DurationMs = duration;
+        UniversalGuid? caster = update.CasterUnit != null && !update.CasterUnit->IsEmpty() ? *update.CasterUnit : null;
+        if (caster.HasValue)
+            e.Target = Guid(caster.Value);
+
+        var info = GetObject(unit, basePacket);
+        if (info.State is { } state && !duration.HasValue && (caster == null || caster.Value.Equals(unit)) &&
+            basePacket.Time.ToDateTime() - state.Time <= TimeSpan.FromMilliseconds(InitialAurasMs) && !state.Auras.Contains(update.Spell))
+            state.Auras.Add(update.Spell);
+    }
+
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketAuraUpdateAll packet)
+    {
+        foreach (ref readonly var update in packet.Updates.AsSpan())
+            if (!update.Remove)
+                AuraApplied(basePacket, packet.Unit, in update);
+        return base.Process(in basePacket, in packet);
+    }
 
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketAuraUpdate packet)
     {
@@ -179,7 +237,7 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
                     Add(basePacket, "aura_removed", packet.Unit).Spell = spellId.Value;
             }
             else
-                Add(basePacket, "aura_applied", packet.Unit).Spell = update.Spell;
+                AuraApplied(basePacket, packet.Unit, in update);
         }
         return base.Process(in basePacket, in packet);
     }
@@ -364,6 +422,37 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
 
     // ---- spawns / despawns / deaths / combat -----------------------------------------------------
 
+    private static void TakeInitialState(PacketBase basePacket, ref readonly CreateObject created, SniffObjectInfo info, bool spawned)
+    {
+        if (created.Values.TryGetGuid("UNIT_FIELD_SUMMONEDBY", out var summoner) && !summoner.IsEmpty())
+            info.SummonedBy = summoner.ToHexString();
+        else if (created.Values.TryGetGuid("UNIT_FIELD_CREATEDBY", out var creator) && !creator.IsEmpty())
+            info.SummonedBy ??= creator.ToHexString();
+        if (created.Values.TryGetInt("UNIT_CREATED_BY_SPELL", out var spell) && spell > 0)
+            info.CreatedBySpell = (uint)spell;
+
+        if (info.State != null || spawned)
+            return;
+        // absent = 0 in a create packet, but a creature without health is a corpse
+        if (created.Values.GetIntOrDefault("UNIT_FIELD_HEALTH") <= 0 ||
+            (created.Values.GetIntOrDefault("UNIT_FIELD_FLAGS") & (long)GameDefines.UnitFlags.InCombat) != 0)
+            return;
+        var bytes1 = created.Values.GetIntOrDefault("UNIT_FIELD_BYTES_1");
+        var bytes2 = created.Values.GetIntOrDefault("UNIT_FIELD_BYTES_2");
+        info.State = new SniffCreatureState
+        {
+            Time = basePacket.Time.ToDateTime(),
+            Packet = basePacket.Number,
+            Emote = (uint)created.Values.GetIntOrDefault("UNIT_NPC_EMOTESTATE"),
+            Mount = (uint)created.Values.GetIntOrDefault("UNIT_FIELD_MOUNTDISPLAYID"),
+            StandState = (byte)(bytes1 & 0xFF),
+            VisFlags = (byte)((bytes1 >> 16) & 0xFF),
+            AnimTier = (byte)((bytes1 >> 24) & 0xFF),
+            Sheath = (byte)(bytes2 & 0xFF),
+            PvP = (byte)((bytes2 >> 8) & 0xFF)
+        };
+    }
+
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketUpdateObject packet)
     {
         if (packet.MapId != 0)
@@ -401,6 +490,22 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
 
             var info = GetObject(created.Guid, basePacket);
             info.Spawned |= spawned;
+            if (!spawned)
+                info.TimesInRange++;
+            if (created.Guid.Type == UniversalHighGuid.GameObject)
+            {
+                if (created.Rotation != null)
+                    info.Rotation ??= new[] { created.Rotation->X, created.Rotation->Y, created.Rotation->Z, created.Rotation->W };
+                if (created.Values.TryGetInt("GAMEOBJECT_BYTES_1", out var bytes))
+                    info.GameObjectState ??= (byte)(bytes & 0xFF);
+                if (created.Values.TryGetGuid("OBJECT_FIELD_CREATED_BY", out var owner) && !owner.IsEmpty() ||
+                    created.Values.TryGetGuid("GAMEOBJECT_FIELD_CREATED_BY", out owner) && !owner.IsEmpty())
+                    info.SummonedBy = owner.ToHexString();
+            }
+            if (created.Movement != null && created.Movement->Transport != null && !created.Movement->Transport->TransportGuid.IsEmpty())
+                info.IsPassenger = true;
+            if (created.Guid.Type is UniversalHighGuid.Creature or UniversalHighGuid.Vehicle)
+                TakeInitialState(basePacket, in created, info, spawned);
             if (info.FirstPosition == null && pos.HasValue)
             {
                 info.FirstPosition = Vec(pos.Value);
@@ -448,6 +553,21 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
         }
         return base.Process(in basePacket, in packet);
     }
+}
+
+/// <summary>What a creature looked like when it came in sight: the values which its template or addon can hold.</summary>
+public sealed class SniffCreatureState
+{
+    public DateTime Time { get; init; }
+    public int Packet { get; init; }
+    public uint Emote { get; init; }
+    public uint Mount { get; init; }
+    public byte StandState { get; init; }
+    public byte VisFlags { get; init; }
+    public byte AnimTier { get; init; }
+    public byte Sheath { get; init; }
+    public byte PvP { get; init; }
+    public List<uint> Auras { get; } = new();
 }
 
 /// <summary>One thing that happened in the sniff. Only the fields that matter for the event type are set.</summary>
@@ -501,4 +621,15 @@ public sealed class SniffObjectInfo
     public long? NpcFlags { get; set; }
     public long? DisplayId { get; set; }
     public Dictionary<string, int> EventCounts { get; } = new();
+    /// <summary>Set by a spell or by another unit: the creature is a summon.</summary>
+    public string? SummonedBy { get; set; }
+    public uint? CreatedBySpell { get; set; }
+    public float[]? Rotation { get; set; }
+    public byte? GameObjectState { get; set; }
+    /// <summary>It sat on a vehicle (or a transport) when it came in sight.</summary>
+    public bool IsPassenger { get; set; }
+    /// <summary>How many times it came in sight without being spawned at that moment.</summary>
+    public int TimesInRange { get; set; }
+    /// <summary>The first look of a creature which was alive, out of combat and already there. Null = never seen so.</summary>
+    public SniffCreatureState? State { get; set; }
 }

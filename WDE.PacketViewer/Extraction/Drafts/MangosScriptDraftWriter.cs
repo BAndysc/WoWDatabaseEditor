@@ -1,0 +1,112 @@
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using WDE.Common.Database;
+using WDE.Module.Attributes;
+
+namespace WDE.PacketViewer.Extraction.Drafts;
+
+/// <summary>Combat as EventAI, scenes as a relay dbscript.</summary>
+[AutoRegister]
+[SingleInstance]
+[RequiresCore("CMaNGOS-WoTLK", "CMaNGOS-TBC", "CMaNGOS-Classic")]
+public class MangosScriptDraftWriter : ISniffScriptDraftWriter
+{
+    private const int EventInCombat = 0, EventAggro = 4;
+    private const int FlagRepeatable = 1;
+    private const int MaxActions = 3;
+    private const int ActionCast = 11;
+    private const int TargetSelf = 0, TargetVictim = 1;
+    private const int CommandTalk = 0, CommandEmote = 1, CommandMove = 3, CommandCast = 15, CommandSound = 16, CommandDespawn = 18;
+    private const int SearchDistance = 50;
+
+    private readonly IDatabaseProvider database;
+
+    public MangosScriptDraftWriter(IDatabaseProvider database)
+    {
+        this.database = database;
+    }
+
+    private static object[] Params(params long[] values) => values.Select((value, index) => (object)new { index, value }).ToArray();
+
+    public SniffScriptDraft Combat(uint entry, IReadOnlyList<CombatSpell> spells)
+    {
+        object Cast(CombatSpell spell) => new { id = ActionCast, @params = Params(spell.Spell, spell.OnSelf ? TargetSelf : TargetVictim, 0) };
+
+        var events = new List<object>();
+        foreach (var onAggro in spells.Where(s => s.IsOnAggro).Select(Cast).Chunk(MaxActions))
+            events.Add(new { id = EventAggro, actions = onAggro });
+        foreach (var spell in spells.Where(s => !s.IsOnAggro))
+            events.Add(new
+            {
+                id = EventInCombat, flags = spell.RepeatMax > 0 ? FlagRepeatable : 0,
+                @params = Params(spell.FirstMin, spell.FirstMax, spell.RepeatMin, spell.RepeatMax), actions = new[] { Cast(spell) }
+            });
+        return new SniffScriptDraft { Tool = "eventai_update", Arguments = new { entryOrGuid = entry, script = new { events } } };
+    }
+
+    public async Task<IReadOnlyList<SniffScriptDraft>> Scene(uint mainEntry, IReadOnlyList<SceneStep> steps, List<string> notes)
+    {
+        notes.Add($"The source of the script is {mainEntry}. Choose a free relay id (dbscript_list_ids) and start the relay from the real trigger");
+        var rows = new List<object>();
+        long time = 0;
+        foreach (var step in steps)
+        {
+            if (step.Time > time)
+                rows.Add(new { kind = "Wait", milliseconds = step.Time - time });
+            time = step.Time;
+
+            // one buddy per step: the actor when it is not the source, else the target
+            bool isBuddy = step.Entry != mainEntry;
+            var buddyEntry = isBuddy ? step.Entry : step.Kind == SceneStepKind.Cast && !step.TargetsSelf ? step.TargetEntry : null;
+            object? buddy = buddyEntry is { } b ? new { mode = "NearestByEntry", entry = b, searchValue = SearchDistance } : null;
+            var source = isBuddy ? "Buddy" : "OriginalSource";
+            var target = buddy != null && !isBuddy ? "Buddy" : "OriginalTarget";
+            void Step(int command, params (string name, double value)[] parameters) => rows.Add(new
+            {
+                kind = "Step", command, source, target, buddy,
+                @params = parameters.Select(p => new { p.name, p.value }).ToList()
+            });
+
+            switch (step.Kind)
+            {
+                case SceneStepKind.Talk:
+                    if (string.IsNullOrEmpty(step.Text) || await database.GetBroadcastTextByTextAsync(step.Text) is not { } text)
+                    {
+                        rows.Add(new { kind = "Comment", text = $"{step.Entry} says: {step.Text}" });
+                        notes.Add($"broadcast_text has no '{step.Text}': add it and replace the comment by a Talk step");
+                    }
+                    else
+                        Step(CommandTalk, ("Text", text.Id));
+                    break;
+                case SceneStepKind.Emote:
+                    Step(CommandEmote, ("Emote", step.Id));
+                    break;
+                case SceneStepKind.Sound:
+                    Step(CommandSound, ("Sound", step.Id));
+                    break;
+                case SceneStepKind.Cast:
+                    if (isBuddy && !step.TargetsPlayer)
+                        notes.Add($"{step.Entry} casts {step.Id} on {(step.TargetsSelf || step.TargetEntry == null ? "itself" : step.TargetEntry)}: the draft casts it on the target of the script, fix the target");
+                    Step(CommandCast, ("Spell", step.Id));
+                    break;
+                case SceneStepKind.Move when step.Position is { } p:
+                    Step(CommandMove, ("X", p[0]), ("Y", p[1]), ("Z", p[2]));
+                    break;
+                case SceneStepKind.Jump when step.Position is { } p:
+                    rows.Add(new { kind = "Comment", text = $"{step.Entry} jumps to {p[0]:0.##} {p[1]:0.##} {p[2]:0.##}" });
+                    notes.Add("A jump has no dbscript command: it needs a spell");
+                    break;
+                case SceneStepKind.Despawn:
+                    // the command despawns its target
+                    rows.Add(new
+                    {
+                        kind = "Step", command = CommandDespawn, source = "OriginalSource", target = isBuddy ? "Buddy" : "OriginalSource", buddy,
+                        @params = new[] { new { name = "Despawn delay", value = 0 } }
+                    });
+                    break;
+            }
+        }
+        return new[] { new SniffScriptDraft { Tool = "dbscript_update", Arguments = new { type = "Relay", id = 0, rows } } };
+    }
+}

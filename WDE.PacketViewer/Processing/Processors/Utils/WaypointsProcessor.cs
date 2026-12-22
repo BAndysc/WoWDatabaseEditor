@@ -23,6 +23,8 @@ namespace WDE.PacketViewer.Processing.Processors
         {
             public bool JustSpawned { get; set; }
             public bool InCombat { get; set; }
+            /// <summary>The unit fought since its last recorded path.</summary>
+            public bool HadCombat { get; set; }
             public DateTime LastMovement { get; set; }
             public uint LastMoveTime { get; set; }
             public int LastDestroyed { get; set; }
@@ -41,6 +43,7 @@ namespace WDE.PacketViewer.Processing.Processors
             public bool IsContinuationAfterPause;
             public bool DestroysAfterPath;
             public bool IsFirstPathAfterSpawn;
+            public bool IsFirstPathAfterCombat;
             public uint TotalMoveTime => (uint)Segments.Sum(s => s.MoveTime);
         }
 
@@ -60,6 +63,7 @@ namespace WDE.PacketViewer.Processing.Processors
             public List<Vec3> Waypoints { get; } = new();
             public float OriginalDistance { get; }
             public float? JumpGravity { get; set; }
+            public UniversalSplineFlag Flags { get; set; }
             public TimeSpan? Wait { get; set; }
 
             public float FinalLength()
@@ -108,11 +112,18 @@ namespace WDE.PacketViewer.Processing.Processors
                 return;
             
             state.LastDestroyed = 0;
-            
+
+            // the unit came in sight in the middle of this spline. MovementUpdate.MoveTime is a timestamp, not a duration
+            var moveData = movement.SplineData->MoveData;
+            var moveTime = (uint)(moveData->Duration * (moveData->DurationModifier > 0 ? moveData->DurationModifier : 1));
+            var startTime = basePacket.Time.ToDateTime() - TimeSpan.FromMilliseconds(Math.Clamp(moveData->Elapsed, 0, moveTime));
+
             state.Paths.Add(new IWaypointProcessor.Path(){FirstPacketNumber = basePacket.Number,
                 IsContinuationAfterPause = false,
-                PathStartTime = basePacket.Time.ToDateTime()
+                IsFirstPathAfterCombat = state.HadCombat,
+                PathStartTime = startTime
             });
+            state.HadCombat = false;
             state.Paths[^1].IsFirstPathAfterSpawn = state.Paths.Count == 1 && state.JustSpawned;
             state.LastSegment = null;
 
@@ -121,8 +132,9 @@ namespace WDE.PacketViewer.Processing.Processors
             float? finalOrientation = movement.SplineData->MoveData->FacingCase == MovementSplineMoveData.FacingOneofCase.LookOrientation
                 ? movement.SplineData->MoveData->LookOrientation
                 : null;
-            state.Paths[^1].Segments.Add(new IWaypointProcessor.Segment(movement.MoveTime, distance, movement.SplineData->MoveData->Points[0], finalOrientation));
+            state.Paths[^1].Segments.Add(new IWaypointProcessor.Segment(moveTime, distance, movement.SplineData->MoveData->Points[0], finalOrientation));
             state.LastSegment = state.Paths[^1].Segments[^1];
+            state.LastSegment.Flags = moveData->Flags;
 
             if (movement.SplineData->MoveData->Points.Count >= 1)
             {
@@ -134,8 +146,8 @@ namespace WDE.PacketViewer.Processing.Processors
                 state.Paths[^1].Segments[^1].JumpGravity = movement.SplineData->MoveData->Jump->Gravity;
             }
 
-            state.LastMovement = basePacket.Time.ToDateTime();
-            state.LastMoveTime = movement.MoveTime;
+            state.LastMovement = startTime;
+            state.LastMoveTime = moveTime;
             state.LastMovementNumber = basePacket.Number;
         }
         
@@ -173,10 +185,12 @@ namespace WDE.PacketViewer.Processing.Processors
             {
                 state.Paths.Add(new IWaypointProcessor.Path(){FirstPacketNumber = basePacket.Number,
                     IsContinuationAfterPause = !firstMovementAfterSpawn && resumeAfterPause,
+                    IsFirstPathAfterCombat = state.HadCombat,
                     PathStartTime = basePacket.Time.ToDateTime()
                 });
                 state.Paths[^1].IsFirstPathAfterSpawn = state.Paths.Count == 1 && state.JustSpawned;
                 state.LastSegment = null;
+                state.HadCombat = false;
             }
             else if (state.Paths.Count > 0 && !resumeAfterPause && !waitAfterTheLast.HasValue)
             {
@@ -230,6 +244,7 @@ namespace WDE.PacketViewer.Processing.Processors
             state.Paths[^1].Segments.Add(new IWaypointProcessor.Segment(packet.MoveTime, distance, packet.Position, finalOrientation));
             state.LastSegment = state.Paths[^1].Segments[^1];
             state.LastSegment.Wait = waitAfterTheLast;
+            state.LastSegment.Flags = packet.Flags;
 
             if (packet.PackedPoints.Length > 0)
             {
@@ -287,7 +302,11 @@ namespace WDE.PacketViewer.Processing.Processors
             {
                 ref var update = ref packet.Updated[i];
                 if (update.Values.TryGetInt("UNIT_FIELD_FLAGS", out var flags))
-                    Get(update.Guid).InCombat = (flags & (uint)GameDefines.UnitFlags.InCombat) == (uint)GameDefines.UnitFlags.InCombat;
+                {
+                    var state = Get(update.Guid);
+                    state.InCombat = (flags & (uint)GameDefines.UnitFlags.InCombat) == (uint)GameDefines.UnitFlags.InCombat;
+                    state.HadCombat |= state.InCombat;
+                }
             }
 
             for (int i = 0; i < packet.Destroyed.Length; ++i)

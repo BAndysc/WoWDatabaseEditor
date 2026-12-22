@@ -1,0 +1,191 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+using System.Threading;
+using System.Threading.Tasks;
+using WDE.Common.Database;
+using WDE.PacketViewer.Extraction.Movement;
+using WDE.PacketViewer.Mcp.SniffEvents;
+using WDE.PacketViewer.Utils;
+using WowPacketParser.Proto;
+
+namespace WDE.PacketViewer.Extraction;
+
+/// <summary>A creature or a gameobject of the sniffs. One server object seen in several sniffs is one item.</summary>
+public sealed class SniffedObject
+{
+    public required UniversalGuid Guid { get; init; }
+    public required string GuidString { get; init; }
+    public uint Entry => Guid.Entry;
+    public bool IsGameObject => Guid.Type == UniversalHighGuid.GameObject;
+    public required int Map { get; init; }
+    public string? Name { get; init; }
+    /// <summary>The object in each sniff it was seen in: the index of the sniff and what is known about it there.</summary>
+    public List<(int sniff, SniffObjectInfo info)> Sightings { get; } = new();
+    public List<MovementTrack> Tracks { get; } = new();
+    public int Moves { get; set; }
+    /// <summary>1 = moves randomly for sure, 0 = follows a path.</summary>
+    public float RandomRatio { get; set; }
+
+    public ICreature? DatabaseCreature { get; set; }
+    public IGameObject? DatabaseGameObject { get; set; }
+    public uint? DatabaseGuid => DatabaseCreature?.Guid ?? DatabaseGameObject?.Guid;
+
+    /// <summary>Other database spawns of the entry at the same place, e.g. in another phase.</summary>
+    public List<uint> AlternativeSpawns { get; } = new();
+
+    public SniffObjectInfo First => Sightings[0].info;
+    /// <summary>Set by a unit or a spell, or only ever seen appearing: not a spawn of the database.</summary>
+    public bool IsSummon => Sightings.Any(s => s.info.SummonedBy != null || s.info.CreatedBySpell != null);
+    public bool IsPassenger => Sightings.Any(s => s.info.IsPassenger);
+    public bool WasAlreadyThere => Sightings.Any(s => s.info.TimesInRange > 0);
+    public Vector3? Position => First.FirstPosition is { } p ? new Vector3(p[0], p[1], p[2]) : null;
+}
+
+/// <summary>The sniffs joined with the world database: which sniffed object is which spawn.</summary>
+public sealed class SniffExtractionContext
+{
+    /// <summary>A sniffed object this close to a spawn of its entry is that spawn.</summary>
+    public const float MatchDistance = 5;
+
+    public required IReadOnlyList<SniffEventCollector> Sniffs { get; init; }
+    public required List<SniffedObject> Creatures { get; init; }
+    public required List<SniffedObject> GameObjects { get; init; }
+    /// <summary>Entries the database has no template for, e.g. of a newer expansion. Their objects are left out.</summary>
+    public required IReadOnlyCollection<(bool isGameObject, uint entry)> UnknownEntries { get; init; }
+    public required IReadOnlyDictionary<uint, IReadOnlyList<ICreature>> CreatureSpawns { get; init; }
+    public required IReadOnlyDictionary<uint, IReadOnlyList<IGameObject>> GameObjectSpawns { get; init; }
+    /// <summary>Also report what the database has already, to compare.</summary>
+    public bool IncludeExisting { get; init; }
+    public uint? OnlyEntry { get; init; }
+
+    public static async Task<SniffExtractionContext> Create(IReadOnlyList<SniffEventCollector> sniffs, ICachedDatabaseProvider database,
+        uint? onlyEntry, bool includeExisting, CancellationToken token)
+    {
+        var objects = new Dictionary<UniversalGuid, SniffedObject>();
+        var unknownEntries = new HashSet<(bool, uint)>();
+        for (int i = 0; i < sniffs.Count; ++i)
+        {
+            foreach (var (key, info) in sniffs[i].Objects)
+            {
+                var guid = key;
+                if (guid.Type is not (UniversalHighGuid.Creature or UniversalHighGuid.Vehicle or UniversalHighGuid.GameObject) ||
+                    guid.Entry == 0 || onlyEntry.HasValue && guid.Entry != onlyEntry || info.FirstPosition == null)
+                    continue;
+                bool isGameObject = guid.Type == UniversalHighGuid.GameObject;
+                if (isGameObject ? database.GetCachedGameObjectTemplate(guid.Entry) == null : database.GetCachedCreatureTemplate(guid.Entry) == null)
+                {
+                    unknownEntries.Add((isGameObject, guid.Entry));
+                    continue;
+                }
+                if (!objects.TryGetValue(guid, out var item))
+                {
+                    int map = info.Map ?? 0;
+                    if (guid.KindCase == UniversalGuid.KindOneofCase.Guid128)
+                        map = guid.GetMapId();
+                    item = objects[guid] = new SniffedObject
+                    {
+                        Guid = guid, GuidString = info.Guid, Map = map,
+                        Name = isGameObject
+                            ? database.GetCachedGameObjectTemplate(guid.Entry)?.Name
+                            : database.GetCachedCreatureTemplate(guid.Entry)?.Name
+                    };
+                }
+                item.Sightings.Add((i, info));
+                if (sniffs[i].Waypoints.State.TryGetValue(guid, out var movement) && movement.Paths.Count > 0)
+                {
+                    item.Tracks.AddRange(PatrolPathFinder.Split(movement));
+                    var moves = movement.Paths.Count;
+                    var ratio = Math.Clamp(sniffs[i].RandomMovement.RandomMovementPacketRatio(guid), 0, 1);
+                    item.RandomRatio = (item.RandomRatio * item.Moves + ratio * moves) / (item.Moves + moves);
+                    item.Moves += moves;
+                }
+            }
+        }
+
+        var creatures = objects.Values.Where(o => !o.IsGameObject).ToList();
+        var gameObjects = objects.Values.Where(o => o.IsGameObject).ToList();
+
+        var creatureSpawns = new Dictionary<uint, IReadOnlyList<ICreature>>();
+        foreach (var entry in creatures.Select(c => c.Entry).Distinct())
+        {
+            token.ThrowIfCancellationRequested();
+            creatureSpawns[entry] = await database.GetCreaturesByEntryAsync(entry);
+        }
+        var gameObjectSpawns = new Dictionary<uint, IReadOnlyList<IGameObject>>();
+        foreach (var entry in gameObjects.Select(c => c.Entry).Distinct())
+        {
+            token.ThrowIfCancellationRequested();
+            gameObjectSpawns[entry] = await database.GetGameObjectsByEntryAsync(entry);
+        }
+
+        Match(creatures, creatureSpawns, s => s.Guid, s => s.Map, s => new Vector3(s.X, s.Y, s.Z),
+            (o, s) => o.DatabaseCreature = s, s => s.MovementType == MovementType.Random ? s.WanderDistance : 0);
+        Match(gameObjects, gameObjectSpawns, s => s.Guid, s => s.Map, s => new Vector3(s.X, s.Y, s.Z),
+            (o, s) => o.DatabaseGameObject = s, _ => 0);
+
+        return new SniffExtractionContext
+        {
+            Sniffs = sniffs, UnknownEntries = unknownEntries, Creatures = creatures, GameObjects = gameObjects, CreatureSpawns = creatureSpawns,
+            GameObjectSpawns = gameObjectSpawns, IncludeExisting = includeExisting, OnlyEntry = onlyEntry
+        };
+    }
+
+    /// <summary>The closest pairs first. One spawn can be several sniffed objects only when they did not live at the same
+    /// time (a respawn).</summary>
+    private static void Match<T>(List<SniffedObject> objects, Dictionary<uint, IReadOnlyList<T>> spawns, Func<T, uint> guid,
+        Func<T, int> map, Func<T, Vector3> position, Action<SniffedObject, T> assign, Func<T, float> wander) where T : class
+    {
+        var pairs = new List<(float distance, SniffedObject item, T spawn)>();
+        foreach (var item in objects)
+        {
+            if (item.IsSummon || item.IsPassenger)
+                continue;
+            foreach (var spawn in spawns[item.Entry])
+            {
+                if (map(spawn) != item.Map)
+                    continue;
+                var at = position(spawn);
+                var distance = float.MaxValue;
+                foreach (var (_, info) in item.Sightings)
+                    if (info.FirstPosition is { } p)
+                        distance = Math.Min(distance, Vector3.Distance(at, new Vector3(p[0], p[1], p[2])));
+                // a patrol: the spawn is somewhere on its way
+                foreach (var track in item.Tracks)
+                    distance = Math.Min(distance, PatrolPathFinder.DistanceTo(track.Points, at));
+                if (distance <= MatchDistance + wander(spawn))
+                    pairs.Add((distance, item, spawn));
+            }
+        }
+
+        var taken = new Dictionary<uint, List<SniffedObject>>();
+        var assigned = new Dictionary<SniffedObject, float>();
+        foreach (var (distance, item, spawn) in pairs.OrderBy(p => p.distance).ThenBy(p => guid(p.spawn)))
+        {
+            if (assigned.TryGetValue(item, out var best))
+            {
+                if (distance - best < 0.5f)
+                    item.AlternativeSpawns.Add(guid(spawn));
+                continue;
+            }
+            if (!taken.TryGetValue(guid(spawn), out var owners))
+                owners = taken[guid(spawn)] = new List<SniffedObject>();
+            if (owners.Any(o => Overlap(o, item)))
+                continue;
+            owners.Add(item);
+            assigned[item] = distance;
+            assign(item, spawn);
+        }
+    }
+
+    private static bool Overlap(SniffedObject a, SniffedObject b)
+    {
+        foreach (var (sniffA, infoA) in a.Sightings)
+        foreach (var (sniffB, infoB) in b.Sightings)
+            if (sniffA == sniffB && infoA.FirstPacket <= (infoB.DespawnPacket ?? infoB.LastPacket) &&
+                infoB.FirstPacket <= (infoA.DespawnPacket ?? infoA.LastPacket))
+                return true;
+        return false;
+    }
+}

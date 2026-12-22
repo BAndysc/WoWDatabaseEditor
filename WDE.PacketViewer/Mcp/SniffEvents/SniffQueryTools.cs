@@ -213,7 +213,7 @@ public sealed class SniffEventsInput
     public string? Guid { get; init; }
     [Description("Only events of objects with this entry")]
     public uint? Entry { get; init; }
-    [Description("Only these event types: chat, emote, sound, spell_cast_start, spell_cast, spell_cast_failed, aura_applied, aura_removed, gossip_hello, gossip_menu, gossip_select, quest_accept, quest_objectives_complete, quest_reward, quest_failed, quest_kill_credit, player_use_gameobject, player_spell_click, player_use_item, player_enter_areatrigger, player_leave_areatrigger, phase_shift, move, move_random, jump, vehicle_enter, vehicle_exit, spawn, in_range, despawn, out_of_range, death, combat_enter, combat_exit, npc_flags_changed, faction_changed, display_changed")]
+    [Description("Only these event types: chat, emote, sound, object_sound, anim_kit_oneshot, anim_kit_set, spell_visual_kit, spell_cast_start, spell_cast, spell_cast_failed, aura_applied, aura_removed, gossip_hello, gossip_menu, gossip_select, quest_accept, quest_objectives_complete, quest_reward, quest_failed, quest_kill_credit, player_use_gameobject, player_spell_click, player_use_item, player_enter_areatrigger, player_leave_areatrigger, phase_shift, move, move_random, jump, vehicle_enter, vehicle_exit, spawn, in_range, despawn, out_of_range, death, combat_enter, combat_exit, npc_flags_changed, faction_changed, display_changed")]
     public List<string>? Types { get; init; }
     [Description("Drop path points from move events (only start/end), for a compact overview")]
     public bool NoPathPoints { get; init; }

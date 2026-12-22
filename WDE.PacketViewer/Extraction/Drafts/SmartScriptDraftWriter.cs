@@ -1,0 +1,120 @@
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using WDE.Common.Database;
+using WDE.Module.Attributes;
+
+namespace WDE.PacketViewer.Extraction.Drafts;
+
+[AutoRegister]
+[SingleInstance]
+[RequiresCore("TrinityWrath", "TrinityCata", "TrinityMaster", "Azeroth")]
+public class SmartScriptDraftWriter : ISniffScriptDraftWriter
+{
+    private const int EventInCombat = 0, EventAggro = 4, EventDataSet = 38;
+    private const int ActionTalk = 1, ActionSound = 4, ActionEmote = 5, ActionCast = 11, ActionDespawn = 41, ActionMove = 69, ActionJump = 97;
+    // the editor's own actions: an inline timed action list and the pauses in it
+    private const int ActionAfter = 9996, ActionBeginInline = 9997;
+    private const int TargetSelf = 1, TargetVictim = 2, TargetPosition = 8, TargetClosestCreature = 19, TargetClosestPlayer = 21;
+    private const int SearchDistance = 50;
+    private const int UpdateAlways = 2;
+
+    private readonly IDatabaseProvider database;
+
+    public SmartScriptDraftWriter(IDatabaseProvider database)
+    {
+        this.database = database;
+    }
+
+    private static object Target(int id, params long[] parameters) => new { id, @params = parameters };
+    // actions like talk are done by the source and accept no target at all
+    private static object Action(int id, object? target, params long[] parameters) => target == null
+        ? new { id, @params = parameters, source = Target(TargetSelf) }
+        : new { id, @params = parameters, source = Target(TargetSelf), target };
+
+    /// <summary>The actions which only exist in the editor have no source and no target.</summary>
+    private static object Meta(int id, params long[] parameters) => new { id, @params = parameters };
+
+    private static SniffScriptDraft Draft(uint entry, IEnumerable<object> events) => new()
+    {
+        Tool = "smart_script_update",
+        Arguments = new { entryOrGuid = entry, scriptType = "Creature", script = new { events = events.ToList() } }
+    };
+
+    public SniffScriptDraft Combat(uint entry, IReadOnlyList<CombatSpell> spells)
+    {
+        object Cast(CombatSpell spell) => Action(ActionCast, Target(spell.OnSelf ? TargetSelf : TargetVictim), spell.Spell);
+
+        var events = new List<object>();
+        var onAggro = spells.Where(s => s.IsOnAggro).Select(Cast).ToList();
+        if (onAggro.Count > 0)
+            events.Add(new { id = EventAggro, actions = onAggro });
+        foreach (var spell in spells.Where(s => !s.IsOnAggro))
+            events.Add(new
+            {
+                id = EventInCombat, @params = new long[] { spell.FirstMin, spell.FirstMax, spell.RepeatMin, spell.RepeatMax },
+                actions = new[] { Cast(spell) }
+            });
+        return Draft(entry, events);
+    }
+
+    // a script per actor: they all start at the same moment, so the pauses count from the start of the scene
+    public async Task<IReadOnlyList<SniffScriptDraft>> Scene(uint mainEntry, IReadOnlyList<SceneStep> steps, List<string> notes)
+    {
+        notes.Add("The scene starts with 'data set 1 1': replace the event by the real trigger" +
+                  (steps.Any(s => s.Entry != mainEntry) ? $", and let {mainEntry} set the data of the other actors" : ""));
+        var result = new List<SniffScriptDraft>();
+        foreach (var actor in steps.GroupBy(s => s.Entry).OrderBy(g => g.Key != mainEntry))
+        {
+            var texts = await database.GetCreatureTextsByEntryAsync(actor.Key);
+            var newGroups = new Dictionary<string, long>();
+            long nextGroup = texts.Count > 0 ? texts.Max(t => t.GroupId) + 1 : 0;
+            var actions = new List<object> { Meta(ActionBeginInline, UpdateAlways, 0) };
+            long time = 0;
+            int point = 1;
+            foreach (var step in actor)
+            {
+                if (step.Time > time)
+                    actions.Add(Meta(ActionAfter, step.Time - time, step.Time - time));
+                time = step.Time;
+                switch (step.Kind)
+                {
+                    case SceneStepKind.Talk:
+                        long group;
+                        if (texts.FirstOrDefault(t => SceneText.Same(t.Text, step.Text)) is { } known)
+                            group = known.GroupId;
+                        else if (!newGroups.TryGetValue(step.Text ?? "", out group))
+                        {
+                            group = newGroups[step.Text ?? ""] = nextGroup++;
+                            notes.Add($"creature_text of {actor.Key} has no '{step.Text}': add it as group {group} (packet_dump_apply, 'Creature text (diff)') and check the group");
+                        }
+                        actions.Add(Action(ActionTalk, null, group));
+                        break;
+                    case SceneStepKind.Emote:
+                        actions.Add(Action(ActionEmote, null, step.Id));
+                        break;
+                    case SceneStepKind.Sound:
+                        actions.Add(Action(ActionSound, null, step.Id));
+                        break;
+                    case SceneStepKind.Cast:
+                        actions.Add(Action(ActionCast, step.TargetsPlayer ? Target(TargetClosestPlayer, SearchDistance)
+                            : step.TargetEntry is { } target && !step.TargetsSelf ? Target(TargetClosestCreature, target, SearchDistance)
+                            : Target(TargetSelf), step.Id));
+                        break;
+                    case SceneStepKind.Move:
+                    case SceneStepKind.Jump:
+                        if (step.Position is not { } p)
+                            break;
+                        var position = new { id = TargetPosition, x = p[0], y = p[1], z = p[2], o = 0 };
+                        actions.Add(step.Kind == SceneStepKind.Move ? Action(ActionMove, position, point++) : Action(ActionJump, position, 10, 10));
+                        break;
+                    case SceneStepKind.Despawn:
+                        actions.Add(Action(ActionDespawn, null, 0));
+                        break;
+                }
+            }
+            result.Add(Draft(actor.Key, new object[] { new { id = EventDataSet, @params = new long[] { 1, 1 }, actions } }));
+        }
+        return result;
+    }
+}
