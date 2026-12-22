@@ -202,6 +202,8 @@ float upscaled(ivec2 texel, float depth)
     return sum / weights;
 }
 
+const float DEEPEST = 0.3;
+
 float finalOcclusion()
 {
     ivec2 texel = ivec2(gl_FragCoord.xy);
@@ -209,6 +211,8 @@ float finalOcclusion()
     if (depth >= 1.0)
         return 1.0;
     float result = pow(upscaled(texel, depth), intensity);
+    // some light bounces into the deepest places too: never black
+    result = sqrt((result * result + DEEPEST * DEEPEST) / (1.0 + DEEPEST * DEEPEST));
     // the fog is over it
     float fog = fogEnabled * clamp((length(viewPosition(texel, depth)) - fogStart) / (fogEnd - fogStart), 0.0, 1.0);
     return mix(result, 1.0, fog);
