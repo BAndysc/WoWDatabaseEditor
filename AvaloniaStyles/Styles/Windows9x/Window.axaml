@@ -81,6 +81,9 @@
                     <ClassicBorderDecorator Name="Bd"
                                             BorderStyle="AltRaised"
                                             IsHitTestVisible="False" />
+
+                    <!-- no system decorations, so the edges resize the window -->
+                    <WindowResizeGrips />
                 </Panel>
 
                 </VisualLayerManager>

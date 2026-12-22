@@ -190,7 +190,10 @@ namespace AvaloniaStyles.Controls
                     PseudoClasses.Add(":win11");
             }
             else if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
+            {
                 PseudoClasses.Add(":linux");
+                PseudoClasses.Set(":wayland", LinuxWindowing.IsWayland(this));
+            }
             SystemTheme.CustomScalingUpdated += SystemThemeOnCustomScalingUpdated;
         }
 

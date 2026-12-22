@@ -60,6 +60,7 @@
         <Setter Property="Foreground" Value="{DynamicResource SystemControlForegroundBaseHighBrush}"/>
         <Setter Property="Template">
             <ControlTemplate>
+                <Border Name="PART_frameClip">
                 <VisualLayerManager Name="PART_VisualLayerManager">
                 <Panel>
                     <Border Name="PART_TransparencyFallback" IsHitTestVisible="False" />
@@ -134,6 +135,7 @@
                     </Border>
                     </Panel>
                 </VisualLayerManager>
+                </Border>
             </ControlTemplate>
         </Setter>
     </Style>
@@ -245,10 +247,12 @@
         <Setter Property="MinHeight" Value="150" />
         <Setter Property="Template">
             <ControlTemplate>
+                <Border Name="PART_frameClip">
                 <Border BorderThickness="0.5" BorderBrush="{DynamicResource OuterWindowBorderColor}" Name="PART_windowBorder">
                     <Border BorderThickness="0.5" BorderBrush="{DynamicResource InnerWindowBorderColor}" Name="PART_windowBorder_inner">
                         <Panel>
-                            <Panel Background="{TemplateBinding Background}" IsHitTestVisible="{x:Static utils:OperatingSystemEx.IsWindows}"
+                            <Panel Name="PART_titlebarBorder"
+                                   Background="{TemplateBinding Background}" IsHitTestVisible="{x:Static utils:OperatingSystemEx.IsWindows}"
                                    WindowDecorationProperties.ElementRole="TitleBar" />
                             <VisualLayerManager Name="PART_VisualLayerManager">
                                 <DockPanel LastChildFill="True">
@@ -269,6 +273,7 @@
                         </Panel>
                         </Border>
                     </Border>
+                </Border>
             </ControlTemplate>
         </Setter>
     </Style>
@@ -299,4 +304,5 @@
     <Style Selector="BaseMessageBoxWindow Button">
         <Setter Property="FontSize" Value="14" />
     </Style>
+    <StyleInclude Source="avares://AvaloniaStyles/Styles/WaylandWindowFrame.axaml" />
 </Styles>

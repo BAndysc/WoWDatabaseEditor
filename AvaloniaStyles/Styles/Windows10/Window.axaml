@@ -52,6 +52,7 @@
         <Setter Property="Foreground" Value="{DynamicResource SystemControlForegroundBaseHighBrush}"/>
         <Setter Property="Template">
             <ControlTemplate>
+                <Border Name="PART_frameClip">
                 <Panel>
                     <Border Name="PART_TransparencyFallback" IsHitTestVisible="False" />
                     <Border Background="{TemplateBinding Background}" IsHitTestVisible="False" />
@@ -135,6 +136,7 @@
                         </Border>
                     </VisualLayerManager>
                 </Panel>
+                </Border>
             </ControlTemplate>
         </Setter>
     </Style>
@@ -185,4 +187,5 @@
         <Setter Property="Spacing" Value="5" />
         <Setter Property="Stretch" Value="False" />
     </Style>
+    <StyleInclude Source="avares://AvaloniaStyles/Styles/WaylandWindowFrame.axaml" />
 </Styles>

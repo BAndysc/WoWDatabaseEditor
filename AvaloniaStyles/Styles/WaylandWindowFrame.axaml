@@ -1,0 +1,50 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- On Wayland the window frame is up to the application: without this a window has no shadow, no rounded corners
+         and no edges to resize it by. The title bar and its buttons are part of our window templates, so only the
+         frame is drawn here. Used by the Windows 10 and 11 styles, their templates provide PART_frameClip -->
+    <Styles.Resources>
+        <ControlTheme x:Key="WaylandDrawnDecorations" TargetType="WindowDrawnDecorations">
+            <Setter Property="DefaultFrameThickness" Value="1" />
+            <!-- also the size of the resize area -->
+            <Setter Property="DefaultShadowThickness" Value="12" />
+            <Setter Property="Template">
+                <WindowDrawnDecorationsTemplate>
+                    <WindowDrawnDecorationsContent>
+                        <WindowDrawnDecorationsContent.Underlay>
+                            <Border Name="PART_WindowBorder"
+                                    IsHitTestVisible="False"
+                                    BorderThickness="{TemplateBinding FrameThickness}"
+                                    BorderBrush="#50808080" />
+                        </WindowDrawnDecorationsContent.Underlay>
+                    </WindowDrawnDecorationsContent>
+                </WindowDrawnDecorationsTemplate>
+            </Setter>
+            <Style Selector="^:has-shadow /template/ Border#PART_WindowBorder">
+                <Setter Property="Margin" Value="{TemplateBinding ShadowThickness}" />
+                <Setter Property="CornerRadius" Value="10" />
+                <Setter Property="BoxShadow" Value="0 2 10 1 #70000000" />
+            </Style>
+        </ControlTheme>
+    </Styles.Resources>
+
+    <Style Selector=":is(Window):wayland">
+        <!-- Full would add another title bar, drawn by the compositor (KDE) or by Avalonia -->
+        <Setter Property="WindowDecorations" Value="BorderOnly" />
+        <Setter Property="WindowDecorationsTheme" Value="{StaticResource WaylandDrawnDecorations}" />
+    </Style>
+    <Style Selector=":is(Window):wayland /template/ Border#PART_frameClip">
+        <Setter Property="Margin" Value="{TemplateBinding (Window.WindowDecorationMargin)}" />
+        <Setter Property="ClipToBounds" Value="True" />
+        <Setter Property="CornerRadius" Value="9" />
+    </Style>
+    <Style Selector=":is(Window):wayland:maximized /template/ Border#PART_frameClip">
+        <Setter Property="CornerRadius" Value="0" />
+    </Style>
+    <Style Selector=":is(Window):wayland:fullscreen /template/ Border#PART_frameClip">
+        <Setter Property="CornerRadius" Value="0" />
+    </Style>
+    <Style Selector=":is(Window):wayland /template/ :is(Control)#PART_titlebarBorder">
+        <Setter Property="IsHitTestVisible" Value="True" />
+    </Style>
+</Styles>

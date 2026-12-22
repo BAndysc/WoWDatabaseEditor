@@ -49,7 +49,10 @@ namespace AvaloniaStyles.Controls
             else if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
                 PseudoClasses.Add(":windows");
             else if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
+            {
                 PseudoClasses.Add(":linux");
+                PseudoClasses.Set(":wayland", LinuxWindowing.IsWayland(this));
+            }
 
             if (TryGetPlatformHandle() is { } handle)
                Win32.SetDarkMode(handle.Handle, SystemTheme.EffectiveThemeIsDark);

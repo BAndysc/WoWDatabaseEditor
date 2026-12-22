@@ -10,10 +10,13 @@
         <Setter Property="FontFamily" Value="{DynamicResource ContentControlThemeFontFamily}" />
         <Setter Property="Template">
             <ControlTemplate>
+                <Border Name="PART_frameClip">
                 <Panel>
                     <Border Name="PART_TransparencyFallback" IsHitTestVisible="False" />
                     <Border Background="{TemplateBinding Background}" IsHitTestVisible="False" />
-                    <Panel Background="Transparent" Margin="{TemplateBinding WindowDecorationMargin}" />
+                    <!-- lets the window be dragged by its empty area where it has no title bar (enabled on Wayland) -->
+                    <Panel Name="PART_titlebarBorder" Background="Transparent" IsHitTestVisible="False"
+                           WindowDecorationProperties.ElementRole="TitleBar" />
                     <VisualLayerManager Name="PART_VisualLayerManager">
                         <DockPanel LastChildFill="True">
                             <ContentPresenter DockPanel.Dock="Bottom" 
@@ -36,6 +39,7 @@
                         </DockPanel>
                     </VisualLayerManager>
                 </Panel>
+                </Border>
             </ControlTemplate>
         </Setter>
     </ControlTheme>
