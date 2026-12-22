@@ -87,6 +87,7 @@ message PacketHolder {
     PacketUpdateWorldState updateWorldState = 48;
     PacketQueryCreatureResponses queryCreatureResponses = 49;
     PacketDismount dismount = 50;
+    PacketAttackerStateUpdate attackerStateUpdate = 51;
   }
 }
 
@@ -940,4 +941,27 @@ message WorldState {
 
 message PacketDismount {
   UniversalGuid unit = 1;
+}
+
+enum MeleeVictimState {
+  MeleeVictimIntact = 0;
+  MeleeVictimHit = 1;
+  MeleeVictimDodge = 2;
+  MeleeVictimParry = 3;
+  MeleeVictimInterrupt = 4;
+  MeleeVictimBlock = 5;
+  MeleeVictimEvade = 6;
+  MeleeVictimImmune = 7;
+  MeleeVictimDeflect = 8;
+}
+
+message PacketAttackerStateUpdate {
+  UniversalGuid attacker = 1;
+  UniversalGuid victim = 2;
+  bool offHand = 3;
+  bool miss = 4;
+  bool critical = 5;
+  bool noAnimation = 6;
+  int32 damage = 7;
+  MeleeVictimState victimState = 8;
 }

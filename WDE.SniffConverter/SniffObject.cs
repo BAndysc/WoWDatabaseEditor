@@ -57,6 +57,9 @@ public class SniffObject
     public TimedValue<bool> IsCastingSpell { get; } = new();
     public TimedValue<int> EmoteState { get; } = new();
     public TimedValue<OneShotEmote> OneShotEmotes { get; } = new();
+    // swings the unit made and the ones made at it
+    public TimedValue<MeleeHit> Swings { get; } = new();
+    public TimedValue<MeleeHit> HitsTaken { get; } = new();
     public TimedValue<int> StandState { get; } = new();
     public TimedValue<bool> IsRunning { get; } = new();
     // speed of the current spline in yards per second (0 = unknown) and whether it is a flying one
@@ -84,6 +87,8 @@ public class SniffObject
         IsRunning.Add(0, false);
         StandState.Add(0, 0);
         OneShotEmotes.Add(0, default);
+        Swings.Add(0, default);
+        HitsTaken.Add(0, default);
         Auras.Add(0, default);
         Mount.Add(0, default);
         Vehicle.Add(0, default);

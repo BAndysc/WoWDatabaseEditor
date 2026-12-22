@@ -159,6 +159,25 @@ public class CreatureInstance : WorldObjectInstance
     /// <inheritdoc cref="HeldItems.ReadyAnimation"/>
     public M2AnimationType ReadyAnimation => gameContext.EntityManager.GetComponent<HeldItems>(objectEntity).ReadyAnimation;
 
+    /// <summary>Swings the weapon once.</summary>
+    public void Attack(bool offHand) => OneShotAnimation = gameContext.EntityManager.GetComponent<HeldItems>(objectEntity).GetAttackAnimation(offHand);
+
+    /// <summary>What the unit does about a blow, unless it is busy with its own.</summary>
+    public void Defend(MeleeDefense defense)
+    {
+        if (masterAnimation.SetNewOneShotAnimation > 0)
+            return;
+        ref readonly var items = ref gameContext.EntityManager.GetComponent<HeldItems>(objectEntity);
+        OneShotAnimation = defense switch
+        {
+            MeleeDefense.Dodge => M2AnimationType.Dodge,
+            MeleeDefense.Parry => items.ParryAnimation,
+            MeleeDefense.Block => items.HasShield ? M2AnimationType.ShieldBlock : items.ParryAnimation,
+            MeleeDefense.CriticallyWounded => M2AnimationType.CombatCritical,
+            _ => M2AnimationType.CombatWound
+        };
+    }
+
     /// <inheritdoc cref="HeldItemSystem.SetSheathState"/>
     public void SetSheathState(SheathState state, bool animate) => gameContext.HeldItems.SetSheathState(objectEntity, state, animate);
 

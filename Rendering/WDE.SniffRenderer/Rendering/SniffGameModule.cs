@@ -260,6 +260,8 @@ public class SniffGameModule : IGameModule
         // animation of the spell being cast (-1 = none), from the spell's precast kit
         public int CastAnimation = -1;
         public bool WasDead;
+        // the last swings which were played
+        public int SwingPacket, HitPacket;
         public (uint MainHand, uint OffHand, uint Ranged) CachedItems;
         public PlayerAppearance? Appearance;
         public (uint Creature, uint DisplayId) CachedMount;
@@ -268,6 +270,32 @@ public class SniffGameModule : IGameModule
     }
 
     private Dictionary<UniversalGuid, RenderableObject> renderables = new();
+
+    /// <summary>Starts the swings made since the last time; without play they are only remembered, e.g. after a jump in time.</summary>
+    private void PlayMelee(RenderableObject renderable, SniffObject obj, bool play)
+    {
+        var swing = obj.Swings.GetValueAt(timeMs);
+        bool swings = swing.PacketId != renderable.SwingPacket;
+        renderable.SwingPacket = swing.PacketId;
+        var hit = obj.HitsTaken.GetValueAt(timeMs);
+        bool isHit = hit.PacketId != renderable.HitPacket;
+        renderable.HitPacket = hit.PacketId;
+        if (!play)
+            return;
+
+        if (swings && !swing.IsEmpty && !swing.NoAnimation)
+            renderable.CreatureInstance!.Attack(swing.OffHand);
+        MeleeDefense? defense = hit.VictimState switch
+        {
+            MeleeVictimState.MeleeVictimDodge => MeleeDefense.Dodge,
+            MeleeVictimState.MeleeVictimParry => MeleeDefense.Parry,
+            MeleeVictimState.MeleeVictimBlock => MeleeDefense.Block,
+            _ when hit.Damage > 0 => hit.Critical ? MeleeDefense.CriticallyWounded : MeleeDefense.Wounded,
+            _ => null
+        };
+        if (isHit && !hit.IsEmpty && defense.HasValue)
+            renderable.CreatureInstance!.Defend(defense.Value);
+    }
 
     private static readonly Vector4 Unplaced = new(float.NaN);
 
@@ -667,7 +695,6 @@ public class SniffGameModule : IGameModule
                         }
                         else if (obj.IsInCombat.GetValueAt(timeMs))
                         {
-                            // combat stance; the swings themselves are not in the replay model
                             animation = renderable.CreatureInstance.ReadyAnimation;
                         }
                         else if (animTier != 0)
@@ -727,6 +754,8 @@ public class SniffGameModule : IGameModule
                 {
                     renderable.CreatureInstance.OneShotAnimation = (M2AnimationType)oneShotEmoteEmote->AnimId;
                 }
+
+                PlayMelee(renderable, obj, steadyStep && !dead && seat == null);
 
                 // movement animations play at the rate the unit really moves, so the feet don't slide
                 float animationRate = 1;

@@ -51,6 +51,20 @@ public class AnimationAndWeaponTests
         Assert.AreEqual(5, fade.Index);
     }
 
+    [TestCase(2u, 7u, 13u, false, M2AnimationType.Attack1H)] // sword
+    [TestCase(2u, 7u, 22u, true, M2AnimationType.AttackOff)]
+    [TestCase(2u, 8u, 17u, false, M2AnimationType.Attack2H)] // two handed sword
+    [TestCase(2u, 10u, 17u, false, M2AnimationType.Attack2HL)] // staff
+    [TestCase(2u, 6u, 17u, false, M2AnimationType.Attack2HL)] // polearm
+    [TestCase(2u, 15u, 13u, false, M2AnimationType.Attack1HPierce)] // dagger
+    [TestCase(2u, 15u, 22u, true, M2AnimationType.AttackOffPierce)]
+    [TestCase(4u, 6u, 14u, true, M2AnimationType.AttackOff)] // armor with the subclass of a polearm: a shield
+    public void Weapon_IsSwungTheWayItIsHeld(uint itemClass, uint itemSubclass, uint inventoryType, bool offHand, M2AnimationType expected)
+    {
+        var grip = HeldItemPlacement.GetGrip(itemClass, itemSubclass, inventoryType);
+        Assert.AreEqual(expected, HeldItemPlacement.GetAttackAnimation(grip, offHand));
+    }
+
     [TestCase(HeldItemPlacement.MainHand, SheathState.Melee, 13u, 3u, M2AttachmentType.HandRight)]
     [TestCase(HeldItemPlacement.OffHand, SheathState.Melee, 13u, 3u, M2AttachmentType.HandLeft)]
     [TestCase(HeldItemPlacement.OffHand, SheathState.Melee, 14u, 4u, M2AttachmentType.Shield)]

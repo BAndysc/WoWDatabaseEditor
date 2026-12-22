@@ -656,6 +656,18 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         return base.Process(in basePacket, in packet);
     }
 
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketAttackerStateUpdate packet)
+    {
+        var time = (long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds;
+        var hit = new MeleeHit(basePacket.Number, packet.OffHand, packet.NoAnimation, packet.Critical, packet.Damage,
+            packet.Miss ? MeleeVictimState.MeleeVictimIntact : packet.VictimState);
+        if (TryGetObject(packet.Attacker, out var attacker))
+            attacker.Swings.Add(time, hit);
+        if (TryGetObject(packet.Victim, out var victim))
+            victim.HitsTaken.Add(time, hit);
+        return base.Process(in basePacket, in packet);
+    }
+
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketDismount packet)
     {
         var time = (long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds;

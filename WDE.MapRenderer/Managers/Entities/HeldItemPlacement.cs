@@ -10,6 +10,15 @@ public enum SheathState
     Ranged = 2
 }
 
+public enum WeaponGrip
+{
+    OneHand,
+    TwoHand,
+    /// <summary>polearms and staves</summary>
+    Long,
+    Dagger
+}
+
 /// <summary>Where a unit has the item of a weapon slot.</summary>
 public static class HeldItemPlacement
 {
@@ -18,7 +27,7 @@ public static class HeldItemPlacement
     public const int Ranged = 2;
     public const int SlotCount = 3;
 
-    private const uint InventoryTypeShield = 14;
+    public const uint InventoryTypeShield = 14;
     private const uint InventoryTypeBow = 15;
     private const uint InventoryTypeTwoHand = 17;
     private const uint InventoryTypeThrown = 25;
@@ -75,8 +84,36 @@ public static class HeldItemPlacement
     public static M2AnimationType GetSheathAnimation(uint sheatheType)
         => sheatheType == 3 ? M2AnimationType.HipSheath : M2AnimationType.Sheath;
 
-    public static M2AnimationType GetReadyAnimation(uint inventoryType) => inventoryType switch
+    /// <summary>How a weapon is held and swung.</summary>
+    public static WeaponGrip GetGrip(uint itemClass, uint itemSubclass, uint inventoryType)
     {
+        const uint classWeapon = 2, polearm = 6, staff = 10, dagger = 15;
+        if (itemClass == classWeapon && itemSubclass is polearm or staff)
+            return WeaponGrip.Long;
+        if (itemClass == classWeapon && itemSubclass == dagger)
+            return WeaponGrip.Dagger;
+        return inventoryType == InventoryTypeTwoHand ? WeaponGrip.TwoHand : WeaponGrip.OneHand;
+    }
+
+    public static M2AnimationType GetAttackAnimation(WeaponGrip grip, bool offHand) => grip switch
+    {
+        WeaponGrip.Dagger => offHand ? M2AnimationType.AttackOffPierce : M2AnimationType.Attack1HPierce,
+        _ when offHand => M2AnimationType.AttackOff,
+        WeaponGrip.TwoHand => M2AnimationType.Attack2H,
+        WeaponGrip.Long => M2AnimationType.Attack2HL,
+        _ => M2AnimationType.Attack1H
+    };
+
+    public static M2AnimationType GetParryAnimation(WeaponGrip grip) => grip switch
+    {
+        WeaponGrip.TwoHand => M2AnimationType.Parry2H,
+        WeaponGrip.Long => M2AnimationType.Parry2HL,
+        _ => M2AnimationType.Parry1H
+    };
+
+    public static M2AnimationType GetReadyAnimation(uint inventoryType, WeaponGrip grip) => inventoryType switch
+    {
+        _ when grip == WeaponGrip.Long => M2AnimationType.Ready2HL,
         InventoryTypeTwoHand => M2AnimationType.Ready2H,
         InventoryTypeBow => M2AnimationType.ReadyBow,
         InventoryTypeRangedRight => M2AnimationType.ReadyRifle,

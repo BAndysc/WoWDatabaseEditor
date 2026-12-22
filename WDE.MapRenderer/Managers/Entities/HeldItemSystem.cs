@@ -16,6 +16,7 @@ public struct HeldItems : IComponentData
         public uint DisplayId;
         public uint InventoryType;
         public uint SheatheType;
+        public WeaponGrip Grip;
         /// <summary>empty while the model is being loaded</summary>
         public Entity Entity;
     }
@@ -33,11 +34,28 @@ public struct HeldItems : IComponentData
     public readonly M2AnimationType ReadyAnimation => Sheath switch
     {
         SheathState.Melee when Slots[HeldItemPlacement.MainHand].Entity != Entity.Empty =>
-            HeldItemPlacement.GetReadyAnimation(Slots[HeldItemPlacement.MainHand].InventoryType),
+            HeldItemPlacement.GetReadyAnimation(Slots[HeldItemPlacement.MainHand].InventoryType, Slots[HeldItemPlacement.MainHand].Grip),
         SheathState.Ranged when Slots[HeldItemPlacement.Ranged].Entity != Entity.Empty =>
-            HeldItemPlacement.GetReadyAnimation(Slots[HeldItemPlacement.Ranged].InventoryType),
+            HeldItemPlacement.GetReadyAnimation(Slots[HeldItemPlacement.Ranged].InventoryType, WeaponGrip.OneHand),
         _ => M2AnimationType.ReadyUnarmed
     };
+
+    /// <summary>Swing of the weapon in the given hand, or of the fist.</summary>
+    public readonly M2AnimationType GetAttackAnimation(bool offHand)
+    {
+        ref readonly var held = ref Slots[offHand ? HeldItemPlacement.OffHand : HeldItemPlacement.MainHand];
+        if (Sheath != SheathState.Melee || held.Entity == Entity.Empty)
+            return offHand ? M2AnimationType.AttackUnarmedOff : M2AnimationType.AttackUnarmed;
+        return HeldItemPlacement.GetAttackAnimation(held.Grip, offHand);
+    }
+
+    public readonly M2AnimationType ParryAnimation =>
+        Sheath == SheathState.Melee && Slots[HeldItemPlacement.MainHand].Entity != Entity.Empty
+            ? HeldItemPlacement.GetParryAnimation(Slots[HeldItemPlacement.MainHand].Grip)
+            : M2AnimationType.ParryUnarmed;
+
+    public readonly bool HasShield => Sheath == SheathState.Melee && Slots[HeldItemPlacement.OffHand].Entity != Entity.Empty &&
+                                      Slots[HeldItemPlacement.OffHand].InventoryType == HeldItemPlacement.InventoryTypeShield;
 }
 
 public sealed class HeldItemSystem
@@ -57,6 +75,7 @@ public sealed class HeldItemSystem
     public ValueTask SetItem(Entity unit, int slot, uint itemId, CancellationToken cancellationToken)
     {
         uint displayId = 0, inventoryType = 0, sheatheType = 0;
+        var grip = WeaponGrip.OneHand;
         unsafe
         {
             if (itemId != 0 && gameContext.DbcManager.ItemStore.TryGetValue(itemId, out var item))
@@ -64,20 +83,21 @@ public sealed class HeldItemSystem
                 displayId = item->DisplayId;
                 inventoryType = item->InventoryType;
                 sheatheType = item->SheatheType;
+                grip = HeldItemPlacement.GetGrip(item->ClassId, item->SubclassId, item->InventoryType);
             }
         }
-        return SetItem(unit, slot, displayId, inventoryType, sheatheType, cancellationToken);
+        return SetItem(unit, slot, displayId, inventoryType, sheatheType, grip, cancellationToken);
     }
 
-    public async ValueTask SetItem(Entity unit, int slot, uint displayId, uint inventoryType, uint sheatheType, CancellationToken cancellationToken)
+    private async ValueTask SetItem(Entity unit, int slot, uint displayId, uint inventoryType, uint sheatheType, WeaponGrip grip, CancellationToken cancellationToken)
     {
         if (!entityManager.Exist(unit) || (uint)slot >= HeldItemPlacement.SlotCount)
             return;
         var previous = GetSlot(unit, slot);
-        if (previous.DisplayId == displayId && previous.InventoryType == inventoryType && previous.SheatheType == sheatheType)
+        if (previous.DisplayId == displayId && previous.InventoryType == inventoryType && previous.SheatheType == sheatheType && previous.Grip == grip)
             return;
         entityManager.DestroyEntity(previous.Entity);
-        GetSlot(unit, slot) = new HeldItems.Slot { DisplayId = displayId, InventoryType = inventoryType, SheatheType = sheatheType };
+        GetSlot(unit, slot) = new HeldItems.Slot { DisplayId = displayId, InventoryType = inventoryType, SheatheType = sheatheType, Grip = grip };
         if (displayId != 0)
         {
             var model = await gameContext.MdxManager.LoadItemMesh(displayId, false, 0, 0);
