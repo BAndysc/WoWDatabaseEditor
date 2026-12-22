@@ -1882,12 +1882,12 @@ internal sealed unsafe class VulkanRenderBackend : IRenderBackend
         return new VulkanRenderTexture(colors, depth, ownsColors: true, ownsDepth: ownsDepth);
     }
 
-    public INativeTexture CreateRenderTexture(INativeTexture colorAttachment, INativeTexture depthTexture, INativeTexture? colorAttachment1 = null)
+    public INativeTexture CreateRenderTexture(INativeTexture colorAttachment, INativeTexture? depthTexture, INativeTexture? colorAttachment1 = null)
     {
         var colors = colorAttachment1 != null
             ? new[] { (VulkanTexture)colorAttachment, (VulkanTexture)colorAttachment1 }
             : new[] { (VulkanTexture)colorAttachment };
-        return new VulkanRenderTexture(colors, (VulkanTexture)depthTexture, ownsColors: false, ownsDepth: false);
+        return new VulkanRenderTexture(colors, (VulkanTexture?)depthTexture, ownsColors: false, ownsDepth: false);
     }
 
     // ---------------------------------------------------------------- misc

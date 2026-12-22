@@ -410,7 +410,7 @@ float SampleCascadeLit(int cascade, vec3 biasedPos, float constBias)
 	float ndcBias = constBias * length(vec3(vp[0][2], vp[1][2], vp[2][2]));
 	// the cascade depth map is rendered with the engine's negative-height viewport (stored
 	// top-down, row 0 == top), so sampling it from light-space NDC needs the same Y flip as
-	// every other render-target reconstruct: uv.y = 0.5 - 0.5*ndc.y (see ssao.frag). Without
+	// every other render-target reconstruct: uv.y = 0.5 - 0.5*ndc.y (see ambient_occlusion.frag). Without
 	// this the shadow lookup is mirrored vertically and the cast shadows land in the wrong place.
 	vec2 uv = vec2(proj.x * 0.5 + 0.5, 0.5 - proj.y * 0.5);
 	float fragDepth = proj.z;

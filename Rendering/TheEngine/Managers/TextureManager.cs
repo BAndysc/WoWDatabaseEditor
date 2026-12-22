@@ -244,6 +244,12 @@ namespace TheEngine.Managers
             return AddTexture(texture);
         }
 
+        /// <summary>Render texture with no depth, wrapping an existing color texture.</summary>
+        internal ITexture CreateColorOnlyRenderTexture(ITexture colorTexture)
+        {
+            return AddTexture(engine.Backend.CreateRenderTexture(GetTextureByHandle(colorTexture.Handle)!, null));
+        }
+
         public ITexture CreateRenderTexture(ITexture colorTexture, ITexture depthTexture, ITexture colorTexture1)
         {
             var color = ((Texture)colorTexture).NativeTexture ?? throw new ArgumentException("Color texture handle is invalid.");

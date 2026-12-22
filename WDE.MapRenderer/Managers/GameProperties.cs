@@ -13,6 +13,7 @@ public interface IGameProperties
     /// <summary>Turns off the directional-light cascaded shadow maps (LightingManager pushes this
     /// into the CascadeShadowMap entity's Disabled flag).</summary>
     bool DisableShadows { get; set; }
+    bool DisableAmbientOcclusion { get; set; }
     /// <summary>Skip loading WMO interior doodads (ADT M2 placements always load). ChunkManager
     /// snapshots this when a 3D view opens, so changing it requires reopening the view.</summary>
     bool DontLoadDoodads { get; set; }
@@ -49,6 +50,7 @@ public class GameProperties : IGameProperties
 
     private bool overrideLighting;
     private bool disableShadows;
+    private bool disableAmbientOcclusion;
     private bool dontLoadDoodads;
     private bool disableTimeFlow;
     private int timeSpeedMultiplier;
@@ -69,6 +71,7 @@ public class GameProperties : IGameProperties
         this.mainThread = mainThread;
         overrideLighting = settings.OverrideLighting;
         disableShadows = settings.DisableShadows;
+        disableAmbientOcclusion = settings.DisableAmbientOcclusion;
         dontLoadDoodads = settings.DontLoadDoodads;
         disableTimeFlow = settings.DisableTimeFlow;
         timeSpeedMultiplier = settings.TimeSpeedMultiplier;
@@ -105,6 +108,16 @@ public class GameProperties : IGameProperties
         {
             disableShadows = value;
             Persist(() => settings.DisableShadows = value);
+        }
+    }
+
+    public bool DisableAmbientOcclusion
+    {
+        get => disableAmbientOcclusion;
+        set
+        {
+            disableAmbientOcclusion = value;
+            Persist(() => settings.DisableAmbientOcclusion = value);
         }
     }
 

@@ -73,6 +73,8 @@ namespace TheEngine.Managers
         private ITexture opaqueRenderTexture;
         private ITexture mainObjectBuffer;
         private ITexture mainObjectDepthTexture;
+        // the color of mainObjectBuffer alone, to draw into it while its depth is sampled
+        private ITexture mainObjectColorOnlyBuffer;
         private ITexture depthPrepassTexture;
         private ITexture mainObjectColorTexture;
         private ITexture mainObjectColor1Texture;
@@ -126,6 +128,7 @@ namespace TheEngine.Managers
         // debug-view fullscreen pass (depth / shadow / Forward+ complexity); rendered into the
         // per-view debug textures when DebugView != FinalImage and displayed instead of the color.
         private Material<DebugMaterialData_t> debugMaterial = null!;
+        private AmbientOcclusionManager ambientOcclusion = null!;
         private ITexture gameDebugTexture = null!;
         private ITexture sceneDebugTexture = null!;
         internal ITexture GameDebugTexture => gameDebugTexture;
@@ -143,8 +146,8 @@ namespace TheEngine.Managers
         {
             public int mode;
             public BindlessTextureId depthIndex;
-            public int padding2;
-            public int padding3;
+            public BindlessTextureId occlusionIndex;
+            public int hasOcclusion;
         }
 
         // utils
@@ -270,6 +273,8 @@ namespace TheEngine.Managers
             }, false);
             debugMaterial = engine.MaterialManager.CreateMaterial<DebugMaterialData_t>(debugPipeline);
 
+            ambientOcclusion = new AmbientOcclusionManager(engine);
+
             // utils
             sphereMesh = engine.meshManager.CreateMesh(ObjParser.LoadObj("meshes/sphere.obj").MeshData);
 
@@ -296,6 +301,8 @@ namespace TheEngine.Managers
             linesStage.Dispose();
             engine.meshManager.DisposeMesh(sphereMesh);
             engine.meshManager.DisposeMesh(planeMesh);
+            ambientOcclusion.Dispose();
+            engine.textureManager.DisposeTexture(mainObjectColorOnlyBuffer);
             engine.textureManager.DisposeTexture(mainObjectDepthTexture);
             engine.textureManager.DisposeTexture(mainObjectColorTexture);
             engine.textureManager.DisposeTexture(mainObjectColor1Texture);
@@ -597,6 +604,7 @@ namespace TheEngine.Managers
                 engine.textureManager.DisposeTexture(mainObjectColorTexture);
                 engine.textureManager.DisposeTexture(mainObjectColor1Texture);
                 engine.textureManager.DisposeTexture(mainObjectBuffer);
+                engine.textureManager.DisposeTexture(mainObjectColorOnlyBuffer);
                 engine.textureManager.DisposeTexture(depthPrepassTexture);
                 engine.textureManager.DisposeTexture(opaqueRenderTexture);
                 engine.textureManager.DisposeTexture(opaqueTexture2D);
@@ -606,6 +614,7 @@ namespace TheEngine.Managers
                 mainObjectColorTexture = engine.textureManager.CreateTexture(null, currentBackBufferWidth, currentBackBufferHeight, TextureFormat.R8G8B8A8);
                 mainObjectColor1Texture = engine.textureManager.CreateTexture(null, currentBackBufferWidth, currentBackBufferHeight, TextureFormat.R32ui);
                 mainObjectBuffer = engine.textureManager.CreateRenderTexture(mainObjectColorTexture, mainObjectDepthTexture, mainObjectColor1Texture);
+                mainObjectColorOnlyBuffer = engine.textureManager.CreateColorOnlyRenderTexture(mainObjectColorTexture);
                 depthPrepassTexture = engine.textureManager.CreateDepthOnlyRenderTexture(mainObjectDepthTexture);
                 opaqueRenderTexture = engine.textureManager.CreateRenderTextureWithColorAndDepth(currentBackBufferWidth, currentBackBufferHeight, out opaqueTexture2D, out depthTexture2D);
                 // register the scene RTs bindless once at creation; the slots stay valid until the next
@@ -705,7 +714,7 @@ namespace TheEngine.Managers
                     // the depth prepass aliases mainObjectBuffer's depth image, so it must rasterize
                     // at the same scaled viewport - otherwise the opaque pass' Equal test (and the
                     // Forward+ tile cull, which reads the DynamicWidth×DynamicHeight region) breaks
-                    ViewportScale = inCoreRenderingLoop && (rt == mainObjectBuffer || rt == depthPrepassTexture) && useDynamicScale ? dynamicScale : 1,
+                    ViewportScale = inCoreRenderingLoop && (rt == mainObjectBuffer || rt == depthPrepassTexture || rt == mainObjectColorOnlyBuffer) && useDynamicScale ? dynamicScale : 1,
                 });
             }
         }
@@ -752,7 +761,7 @@ namespace TheEngine.Managers
 
         public void RenderFullscreenPlane(Material material)
         {
-            // blit/ssao/grid_plane never read `model` (their vert never calls
+            // blit/ambient_occlusion/grid_plane never read `model` (their vert never calls
             // VERTEX_SETUP_INSTANCING) - no instancing buffers to prepare.
             EnableMaterial(material, material.GetShaderPass(ShaderPassType.Forward)!);
             engineCommandList.DrawIndexed(planeMesh, 0);
@@ -809,6 +818,12 @@ namespace TheEngine.Managers
             commandList.Barrier(depthTexture, ResourceUsage.RenderTarget, ResourceUsage.ShaderRead);
 
             DebugMaterialData_t data = new() { mode = (int)DebugView, depthIndex = engine.textureManager.GetBindlessIndex(depthTexture) };
+            if (debugTarget == gameDebugTexture && ambientOcclusion.Result is { } occlusion)
+            {
+                data.hasOcclusion = 1;
+                data.occlusionIndex = engine.textureManager.GetBindlessIndex(occlusion);
+                commandList.Barrier(occlusion, ResourceUsage.RenderTarget, ResourceUsage.ShaderRead);
+            }
             debugMaterial.SetMaterialData(ref data);
 
             ActivateRenderTexture(debugTarget, Color4.Black);
@@ -947,8 +962,13 @@ namespace TheEngine.Managers
 
         internal void RenderTransparent(int dstFrameBuffer)
         {
-            // copy the opaque result aside, so transparent shaders can sample the opaque color/depth
             commandList.EndRenderingPass();
+            // before the transparent things, so that it doesn't darken water, particles and glows
+            if (engine.gameView.IsVisible)
+                ambientOcclusion.Render(mainObjectColorOnlyBuffer, mainObjectDepthTexture, DynamicWidth, DynamicHeight);
+            engineCommandList.GpuProfileMarker("ambientOcclusion");
+
+            // copy the opaque result aside, so transparent shaders can sample the opaque color/depth
             commandList.Barrier(mainObjectBuffer, ResourceUsage.RenderTarget, ResourceUsage.TransferSource);
             commandList.Barrier(opaqueRenderTexture, ResourceUsage.ShaderRead, ResourceUsage.TransferDestination);
             commandList.Blit(mainObjectBuffer, opaqueRenderTexture, 0, 0, currentBackBufferWidth, currentBackBufferHeight, 0, 0, currentBackBufferWidth, currentBackBufferHeight, BlitMask.Color | BlitMask.Depth, BlitFilter.Nearest);

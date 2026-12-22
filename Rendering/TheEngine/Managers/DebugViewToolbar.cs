@@ -116,6 +116,7 @@ internal class DebugViewToolbar
             Item(rm, DebugView.ShadowCascade, "Shadow map\0"u8);
             Item(rm, DebugView.LightComplexity, "Light complexity\0"u8);
             Item(rm, DebugView.DecalComplexity, "Decal complexity\0"u8);
+            Item(rm, DebugView.AmbientOcclusion, "Ambient occlusion\0"u8);
             ImGui.EndCombo();
         }
     }
@@ -134,6 +135,7 @@ internal class DebugViewToolbar
         DebugView.ShadowCascade => "Shadow map\0"u8,
         DebugView.LightComplexity => "Light complexity\0"u8,
         DebugView.DecalComplexity => "Decal complexity\0"u8,
+        DebugView.AmbientOcclusion => "Ambient occlusion\0"u8,
         _ => "Final image\0"u8,
     };
 }

@@ -1,10 +1,10 @@
 {
   "Pixel": {
-    "Path": "internalShaders/ssao.frag"
+    "Path": "internalShaders/ambient_occlusion.frag"
   },
   "ZWrite": false,
   "Vertex": {
-    "Path": "internalShaders/ssao.vert",
+    "Path": "internalShaders/ambient_occlusion.vert",
     "Input": [
       {"Type": "Float4"},
       {"Type": "Float4"},

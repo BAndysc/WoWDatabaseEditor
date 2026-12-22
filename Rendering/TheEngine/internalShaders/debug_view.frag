@@ -9,8 +9,8 @@ layout(std140, set = 1, binding = 0) uniform MaterialData
 {
     int mode;
     int depthIndex;
-    int debugPad2;
-    int debugPad3;
+    int occlusionIndex;
+    int hasOcclusion;
 };
 
 // 0..1 -> blue -> cyan -> green -> yellow -> red
@@ -52,6 +52,10 @@ void main()
         uint count = mode == 3 ? lightGrid[gridIdx].count : decalGrid[gridIdx].count;
         float maxPerTile = mode == 3 ? float(FORWARD_PLUS_MAX_LIGHTS_PER_TILE) : float(FORWARD_PLUS_MAX_DECALS_PER_TILE);
         FragColor = vec4(count > 0u ? heat(float(count) / maxPerTile) : vec3(0.0), 1.0);
+    }
+    else if (mode == 5) // ambient occlusion
+    {
+        FragColor = vec4(vec3(hasOcclusion != 0 ? SAMPLE_BINDLESS(occlusionIndex, TexCoords).r : 1.0), 1.0);
     }
     else
     {

@@ -76,7 +76,7 @@ internal interface IRenderBackend : IDisposable
     System.Threading.Tasks.ValueTask<INativeTexture> CreateTextureAsync(int width, int height, Rgba32[][] mips, bool generateMips, FilteringMode filtering, WrapMode wrapping);
 
     INativeTexture CreateRenderTexture(int width, int height, int colorAttachments = 1, INativeTexture? depthTexture = null);
-    INativeTexture CreateRenderTexture(INativeTexture colorAttachment, INativeTexture depthTexture, INativeTexture? colorAttachment1 = null);
+    INativeTexture CreateRenderTexture(INativeTexture colorAttachment, INativeTexture? depthTexture, INativeTexture? colorAttachment1 = null);
 
     IShader LoadShader(string jsonPath, string[] includePaths);
 

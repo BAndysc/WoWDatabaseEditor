@@ -46,6 +46,16 @@ namespace WDE.MapRenderer
             }
         }
 
+        public bool DisableAmbientOcclusion
+        {
+            get => current.DisableAmbientOcclusion;
+            set
+            {
+                current.DisableAmbientOcclusion = value;
+                settings.Update(current);
+            }
+        }
+
         public bool DontLoadDoodads
         {
             get => current.DontLoadDoodads;
@@ -192,6 +202,7 @@ namespace WDE.MapRenderer
         {
             public bool OverrideLighting;
             public bool DisableShadows;
+            public bool DisableAmbientOcclusion;
             // skip loading WMO interior doodads (applied when a 3D view opens)
             public bool DontLoadDoodads;
             public bool DisableTimeFlow;

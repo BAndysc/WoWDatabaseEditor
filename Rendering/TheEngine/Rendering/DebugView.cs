@@ -10,4 +10,5 @@ public enum DebugView
     ShadowCascade = 2,
     LightComplexity = 3,
     DecalComplexity = 4,
+    AmbientOcclusion = 5,
 }

@@ -35,6 +35,7 @@ namespace WDE.MapRenderer.Managers
         private Entity sunEntity;
         private Entity moonEntity;
         private Entity shadowConfigEntity;
+        private Entity ambientOcclusionEntity;
         private readonly List<DbcLight> mapLights = new();
         private int? mapLightsOf;
 
@@ -79,6 +80,7 @@ namespace WDE.MapRenderer.Managers
             // the toggle only flips Disabled, so the rest of the (inspector-editable) shadow
             // settings survive turning shadows off and on
             entityManager.GetComponent<CascadeShadowMap>(shadowConfigEntity).Disabled = gameProperties.DisableShadows;
+            entityManager.GetComponent<AmbientOcclusion>(ambientOcclusionEntity).Enabled = !gameProperties.DisableAmbientOcclusion;
             ref var sunLight = ref entityManager.GetComponent<Light>(sunEntity);
             ref var moonLight = ref entityManager.GetComponent<Light>(moonEntity);
 
@@ -174,6 +176,10 @@ namespace WDE.MapRenderer.Managers
             shadowConfigEntity = entityManager.CreateEntity(entityManager.NewArchetype()
                 .WithComponentData<CascadeShadowMap>(), "Shadow Config");
             entityManager.GetComponent<CascadeShadowMap>(shadowConfigEntity) = CascadeShadowMap.CreateDefault();
+
+            ambientOcclusionEntity = entityManager.CreateEntity(entityManager.NewArchetype()
+                .WithComponentData<AmbientOcclusion>(), "Ambient Occlusion");
+            entityManager.GetComponent<AmbientOcclusion>(ambientOcclusionEntity) = new AmbientOcclusion();
 
             directionalLightsCreated = true;
         }
