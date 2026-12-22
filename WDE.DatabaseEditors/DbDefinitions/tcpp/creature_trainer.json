@@ -1,0 +1,52 @@
+{
+  "id": "creature_trainer",
+  "compatibility": [
+    "TrinityCata"
+  ],
+  "name": "Creature trainer",
+  "single_solution_name": "Creature {name} trainer",
+  "multi_solution_name": "Creature trainers",
+  "description": "Assigns trainers to creatures. The menu and option ids tell which gossip option opens the trainer window (0 and 3: the default options)",
+  "table_name": "creature_trainer",
+  "table_index_name": "CreatureID",
+  "record_mode": "MultiRecord",
+  "skip_quick_load": true,
+  "group_name": "Creatures",
+  "picker": "CreatureParameter",
+  "primary_key": [
+    "CreatureID",
+    "MenuID",
+    "OptionID"
+  ],
+  "groups": [
+    {
+      "group_name": "group",
+      "fields": [
+        {
+          "name": "Creature",
+          "db_column_name": "CreatureID",
+          "value_type": "CreatureParameter",
+          "preferred_width": 245.0
+        },
+        {
+          "name": "Gossip menu",
+          "db_column_name": "MenuID",
+          "value_type": "uint",
+          "preferred_width": 145.0
+        },
+        {
+          "name": "Gossip option",
+          "db_column_name": "OptionID",
+          "value_type": "uint",
+          "preferred_width": 145.0
+        },
+        {
+          "name": "Trainer Id",
+          "db_column_name": "TrainerID",
+          "value_type": "uint",
+          "preferred_width": 145.0
+        }
+      ]
+    }
+  ]
+}

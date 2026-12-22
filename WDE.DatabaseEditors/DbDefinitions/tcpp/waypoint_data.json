@@ -1,0 +1,97 @@
+{
+  "id": "waypoint_data",
+  "compatibility": [
+    "TrinityCata"
+  ],
+  "name": "Waypoint data",
+  "single_solution_name": "Creature path {key}",
+  "multi_solution_name": "Creature paths (multiple paths)",
+  "description": "Paths of creatures with movement type 2 (creature_addon.waypointPathId)",
+  "table_name": "waypoint_data",
+  "table_index_name": "id",
+  "record_mode": "MultiRecord",
+  "skip_quick_load": true,
+  "group_name": "Waypoints",
+  "icon_path": "Icons/document_waypoints2.png",
+  "reload_command": "reload waypoint_data",
+  "picker": "",
+  "primary_key": [
+    "id",
+    "point"
+  ],
+  "groups": [
+    {
+      "group_name": "group",
+      "fields": [
+        {
+          "name": "Path id",
+          "db_column_name": "id",
+          "value_type": "uint"
+        },
+        {
+          "name": "Point",
+          "db_column_name": "point",
+          "value_type": "uint",
+          "preferred_width": 70.0
+        },
+        {
+          "name": "X",
+          "db_column_name": "position_x",
+          "value_type": "float"
+        },
+        {
+          "name": "Y",
+          "db_column_name": "position_y",
+          "value_type": "float"
+        },
+        {
+          "name": "Z",
+          "db_column_name": "position_z",
+          "value_type": "float"
+        },
+        {
+          "name": "Orientation",
+          "db_column_name": "orientation",
+          "value_type": "float",
+          "can_be_null": true
+        },
+        {
+          "name": "Velocity",
+          "db_column_name": "velocity",
+          "value_type": "float"
+        },
+        {
+          "name": "Delay",
+          "db_column_name": "delay",
+          "value_type": "uint"
+        },
+        {
+          "name": "Smooth Transition",
+          "db_column_name": "smoothTransition",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Move type",
+          "db_column_name": "move_type",
+          "value_type": "WaypointPathMoveTypeParameter"
+        },
+        {
+          "name": "Action",
+          "db_column_name": "action",
+          "value_type": "int"
+        },
+        {
+          "name": "Action chance",
+          "db_column_name": "action_chance",
+          "value_type": "int",
+          "default": 100
+        },
+        {
+          "name": "Waypoint spawn guid",
+          "db_column_name": "wpguid",
+          "value_type": "uint"
+        }
+      ]
+    }
+  ]
+}
