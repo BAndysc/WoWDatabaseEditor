@@ -419,7 +419,10 @@ public class SniffReplayBuilder : PacketProcessor<bool>
             return false;
 
         // relative to the vehicle when it gets on one: the place to remember is where it got on
-        bool entersVehicle = packet.Flags.HasFlagFast(UniversalSplineFlag.TransportEnter);
+        // (getting off can have the flag of getting on, but then there is no transport)
+        bool changesVehicle = packet.Flags.HasFlagFast(UniversalSplineFlag.TransportEnter);
+        bool entersVehicle = changesVehicle && !packet.TransportGuid.IsEmpty();
+        bool exitsVehicle = changesVehicle && !entersVehicle || packet.Flags.HasFlagFast(UniversalSplineFlag.TransportExit);
         obj.Position.Add(time, entersVehicle && obj.Position.FirstTimestamp.HasValue ? obj.Position.GetValueAt(time) : packet.Position.ToVector3());
 
         var points = packet.PackedPoints.Count > 0 ? packet.PackedPoints : packet.Points;
@@ -430,7 +433,7 @@ public class SniffReplayBuilder : PacketProcessor<bool>
                 obj.Vehicle.Add(time, (packet.TransportGuid, packet.VehicleSeat, packet.Points.Count > 0 ? new Vector4(packet.Points[0].ToVector3(), 0) : default));
             }
         }
-        else if (packet.Flags.HasFlagFast(UniversalSplineFlag.TransportExit))
+        else if (exitsVehicle)
         {
             obj.Vehicle.Add(time, default);
             if (packet.Points.Count > 0) // where it lands
