@@ -67,7 +67,7 @@ namespace WoWDatabaseEditorCore.Services.ConfigurationService
             this.settings = settings;
         }
 
-        private object? ShowSettings(Either<Type, IConfigurable> toOpen)
+        private object? ShowSettings(Either<Type, IConfigurable> toOpen, Func<IConfigurable, bool>? pageMatcher = null)
         {
             if (openedPanel == null)
             {
@@ -81,7 +81,7 @@ namespace WoWDatabaseEditorCore.Services.ConfigurationService
                 });
             }
 
-            Func<IConfigurable, bool> configMatcher = config =>
+            Func<IConfigurable, bool> configMatcher = pageMatcher ?? (config =>
             {
                 if (toOpen.TryGet<Type>(out var type))
                     return config.GetType() == type;
@@ -89,7 +89,7 @@ namespace WoWDatabaseEditorCore.Services.ConfigurationService
                     return config.GetType() == configToFind.GetType();
 
                 return false;
-            };
+            });
 
             object? configurablePanel = null;
             if (openedPanel.ContainerTabItems.FirstOrDefault(configMatcher) is { } configurable)
@@ -107,5 +107,7 @@ namespace WoWDatabaseEditorCore.Services.ConfigurationService
         public T? ShowSettings<T>() where T : IConfigurable => (T?)ShowSettings(new Either<Type, IConfigurable>(typeof(T)));
 
         public void ShowSettings(IConfigurable configurable) => ShowSettings(new Either<Type, IConfigurable>(configurable));
+
+        public void ShowSettings(Func<IConfigurable, bool> pageMatcher) => ShowSettings(new Either<Type, IConfigurable>(), pageMatcher);
     }
 }

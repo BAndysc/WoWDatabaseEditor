@@ -1,32 +1,116 @@
 <Styles xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:system="clr-namespace:System;assembly=System.Runtime"
-        xmlns:newItemService="clr-namespace:WoWDatabaseEditorCore.Services.NewItemService;assembly=WoWDatabaseEditorCore">
-    <Design.PreviewWith>
-        <Border Padding="20">
-            <!-- Add Controls for Previewer Here -->
-        </Border>
-    </Design.PreviewWith>
-
+        xmlns:views="clr-namespace:WoWDatabaseEditorCore.Avalonia.Views"
+        xmlns:system="clr-namespace:System;assembly=System.Runtime">
     <Styles.Resources>
         <system:Boolean x:Key="AlternativeTitle">False</system:Boolean>
         <system:Boolean x:Key="RegularTitle">True</system:Boolean>
+        <SolidColorBrush x:Key="QuickStartOkBrush" Color="#3FB950" />
+        <SolidColorBrush x:Key="QuickStartAttentionBrush" Color="#E3A008" />
     </Styles.Resources>
 
-    <Style Selector="Button.FlattyButton">
-        <Setter Property="Width" Value="100" />
-        <Setter Property="Height" Value="80" />
-        <Setter Property="Margin" Value="0,0,8,8" />
+    <Style Selector="TextBlock.pageTitle">
+        <Setter Property="FontSize" Value="28" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="TextBlock.sectionTitle">
+        <Setter Property="FontSize" Value="15" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="TextBlock.groupTitle">
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Opacity" Value="0.7" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.groupAccent">
+        <Setter Property="Width" Value="4" />
+        <Setter Property="Height" Value="14" />
+        <Setter Property="CornerRadius" Value="2" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="TextBlock.soft">
+        <Setter Property="Opacity" Value="0.65" />
+    </Style>
+
+    <!-- surfaces -->
+    <Style Selector="Border.card">
+        <Setter Property="Background" Value="{DynamicResource SettingItemBackground}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource SettingItemBorder}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="10" />
+        <Setter Property="Padding" Value="8,14,8,10" />
+    </Style>
+    <Style Selector="Border.banner">
+        <Setter Property="Background" Value="{DynamicResource SettingItemBackground}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentColorMedium}" />
+        <Setter Property="BorderThickness" Value="3,0,0,0" />
+        <Setter Property="CornerRadius" Value="6" />
+        <Setter Property="Padding" Value="14,10" />
+    </Style>
+
+    <!-- borderless buttons: header shortcuts -->
+    <Style Selector="Button.headerLink">
+        <Setter Property="Cursor" Value="Hand" />
         <Setter Property="Template">
             <ControlTemplate>
-                <Panel Background="Transparent" x:DataType="newItemService:NewItemPrototypeInfo">
-                    <Border Name="Bg" CornerRadius="3" />
-                    <Border Padding="3,3" Background="Transparent">
-                        <StackPanel Orientation="Vertical">
-                            <WdeImage Image="{CompiledBinding Image}" Width="48" Height="48" HorizontalAlignment="Center" VerticalAlignment="Top" />
-                            <AccessText TextWrapping="Wrap" TextTrimming="CharacterEllipsis" Text="{CompiledBinding Name}" VerticalAlignment="Center" HorizontalAlignment="Center" Opacity="0.8" TextAlignment="Center" />
-                        </StackPanel>
-                    </Border>
+                <Border Name="Bg" Background="Transparent" CornerRadius="6" Padding="10,6">
+                    <ContentPresenter Content="{TemplateBinding Content}" />
+                </Border>
+            </ControlTemplate>
+        </Setter>
+    </Style>
+    <Style Selector="Button.headerLink:pointerover /template/ Border#Bg">
+        <Setter Property="Background" Value="{DynamicResource SettingItemBackground}" />
+    </Style>
+    <Style Selector="Button.headerLink TextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource AccentColorMedium}" />
+    </Style>
+
+    <!-- status chips -->
+    <Style Selector="Button.chip">
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Margin" Value="0,0,8,6" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Border Name="Bg" CornerRadius="13" Padding="10,4,12,4" BorderThickness="1"
+                        Background="{DynamicResource SettingItemBackground}"
+                        BorderBrush="{DynamicResource SettingItemBorder}">
+                    <ContentPresenter Content="{TemplateBinding Content}" />
+                </Border>
+            </ControlTemplate>
+        </Setter>
+    </Style>
+    <Style Selector="Button.chip:pointerover /template/ Border#Bg">
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentColorMedium}" />
+    </Style>
+    <Style Selector="Button.chip Ellipse.dot">
+        <Setter Property="Fill" Value="{DynamicResource QuickStartAttentionBrush}" />
+    </Style>
+    <Style Selector="Button.chip.ok Ellipse.dot">
+        <Setter Property="Fill" Value="{DynamicResource QuickStartOkBrush}" />
+    </Style>
+
+    <!-- editor tiles -->
+    <Style Selector="WdeImage.tileIcon">
+        <Setter Property="Width" Value="40" />
+        <Setter Property="Height" Value="40" />
+    </Style>
+    <Style Selector="Button.tile">
+        <Setter Property="Width" Value="112" />
+        <Setter Property="Height" Value="94" />
+        <Setter Property="Margin" Value="0,0,8,8" />
+        <Setter Property="Padding" Value="5,11,5,5" />
+        <Setter Property="VerticalContentAlignment" Value="Top" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Panel>
+                    <Border Name="Bg" CornerRadius="8" BorderThickness="1"
+                            Background="{DynamicResource SettingItemBackground}"
+                            BorderBrush="{DynamicResource SettingItemBorder}" />
+                    <!-- a glow in the color of the tile's own icon -->
+                    <views:IconTint Name="Tint" CornerRadius="8" Image="{Binding Image}" />
+                    <ContentPresenter Content="{TemplateBinding Content}" Margin="{TemplateBinding Padding}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
                 </Panel>
             </ControlTemplate>
         </Setter>
@@ -37,19 +121,58 @@
             </Transitions>
         </Setter>
     </Style>
-    <Style Selector="Button.FlattyButton:pressed">
-        <Setter Property="RenderTransform" Value="scale(0.9)" />
-    </Style>
-    <Style Selector="Button.FlattyButton /template/ Border#Bg">
-        <Setter Property="Background" Value="Black" />
-        <Setter Property="Opacity" Value="0" />
+    <Style Selector="Button.tile /template/ Border#Bg">
         <Setter Property="Transitions">
             <Transitions>
-                <DoubleTransition Property="Opacity" Duration="0:0:.125" />
+                <BrushTransition Property="BorderBrush" Duration="0:0:.1" />
             </Transitions>
         </Setter>
     </Style>
-    <Style Selector="Button.FlattyButton:pointerover /template/ Border#Bg">
-        <Setter Property="Opacity" Value="0.2" />
+    <Style Selector="Button.tile /template/ views|IconTint#Tint">
+        <Setter Property="Opacity" Value="0.22" />
+        <Setter Property="Transitions">
+            <Transitions>
+                <DoubleTransition Property="Opacity" Duration="0:0:.12" />
+            </Transitions>
+        </Setter>
+    </Style>
+    <Style Selector="Button.tile:pointerover /template/ views|IconTint#Tint">
+        <Setter Property="Opacity" Value="0.5" />
+    </Style>
+    <Style Selector="Button.tile.wide">
+        <Setter Property="Width" Value="232" />
+        <Setter Property="Height" Value="72" />
+        <Setter Property="Padding" Value="12,8" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.tile:pointerover /template/ Border#Bg">
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentColorMedium}" />
+    </Style>
+    <Style Selector="Button.tile:focus-visible /template/ Border#Bg">
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentColorMedium}" />
+    </Style>
+    <Style Selector="Button.tile:pressed">
+        <Setter Property="RenderTransform" Value="scale(0.95)" />
+    </Style>
+
+    <!-- recent items -->
+    <Style Selector="Button.row">
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Panel>
+                    <Border Name="Bg" CornerRadius="6" Background="{DynamicResource AccentColorMedium}" Opacity="0" />
+                    <ContentPresenter Content="{TemplateBinding Content}" Margin="8,5" />
+                </Panel>
+            </ControlTemplate>
+        </Setter>
+    </Style>
+    <Style Selector="Button.row:pointerover /template/ Border#Bg">
+        <Setter Property="Opacity" Value="0.18" />
+    </Style>
+
+    <Style Selector="TextBox.search">
+        <Setter Property="MinWidth" Value="220" />
     </Style>
 </Styles>

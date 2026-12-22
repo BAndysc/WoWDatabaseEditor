@@ -46,10 +46,30 @@ namespace WoWDatabaseEditorCore.ViewModels
         private bool showGiveStarBox;
         private bool showAvalonia12Box;
         public AboutViewModel AboutViewModel { get; }
-        public ObservableCollection<NewItemPrototypeInfo> FlatItemPrototypes { get; } = new();
+        /// <summary>all the tiles, in the order of the quick load settings</summary>
+        public List<QuickLoadTileViewModel> Tiles { get; } = new();
+        /// <summary>the same tiles, split by the group of their editor</summary>
+        public ObservableCollection<QuickLoadGroupViewModel> TileGroups { get; } = new();
+        /// <summary>the editors the user opens most often from this page</summary>
+        public ObservableCollection<QuickLoadTileViewModel> FeaturedTiles { get; } = new();
+        private const int MaxFeaturedTiles = 4;
+        private readonly Dictionary<string, int> openCounts;
         public ObservableCollection<MostRecentlyUsedViewModel> MostRecentlyUsedItems { get; } = new();
         public ObservableCollection<IWizardProvider> Wizards { get; } = new();
         public bool HasWizards { get; }
+
+        /// <summary>filters the quick load tiles by name</summary>
+        [Notify] private string searchText = "";
+        [Notify] private bool isSearching;
+        [Notify] private bool noSearchResults;
+        [Notify] private bool hasRecentItems;
+        [Notify] private bool showFeatured;
+
+        public string? VersionText { get; }
+        public ICommand OpenWhatsNewCommand { get; }
+        public ICommand OpenQuickStartSettingsCommand { get; }
+        public ICommand OpenFirstMatchCommand { get; }
+        public ICommand ClearSearchCommand { get; }
 
         public ICommand DismissCommand { get; set; }
         public ICommand OpenGithubAndDismissCommand { get; set; }
@@ -102,6 +122,8 @@ namespace WoWDatabaseEditorCore.ViewModels
             IQuickLoadSettings quickLoadSettings,
             IMessageBoxService messageBoxService,
             AboutViewModel aboutViewModel,
+            IWhatsNewService whatsNewService,
+            Lazy<IConfigureService> configureService,
             IEnumerable<IQuickStartPanel> quickStartPanels)
         {
             this.iconRegistry = iconRegistry;
@@ -115,6 +137,25 @@ namespace WoWDatabaseEditorCore.ViewModels
             HasWizards = Wizards.Count > 0;
             AboutViewModel = aboutViewModel;
             QuickStartPanel = quickStartPanels.FirstOrDefault();
+            if (aboutViewModel.VersionKnown)
+                VersionText = $"build {aboutViewModel.BuildVersion} ({aboutViewModel.Branch})";
+
+            OpenWhatsNewCommand = new DelegateCommand(whatsNewService.Open);
+            OpenQuickStartSettingsCommand = new DelegateCommand(() => configureService.Value.ShowSettings<QuickLoadSettingsViewModel>());
+            ClearSearchCommand = new DelegateCommand(() => SearchText = "");
+            OpenFirstMatchCommand = new DelegateCommand(() =>
+            {
+                if (!isSearching)
+                    return;
+                foreach (var tile in Tiles)
+                {
+                    if (tile.IsVisible && tile.Info.IsEnabled)
+                    {
+                        LoadItemCommand!.Execute(tile.Info);
+                        return;
+                    }
+                }
+            });
 
             var all = solutionItemProvideService.All.ToList();
             quickLoadSettings.Sort(all);
@@ -142,14 +183,28 @@ namespace WoWDatabaseEditorCore.ViewModels
                 if (info.RequiresName)
                     continue;
                 
-                FlatItemPrototypes.Add(info);
+                var tile = new QuickLoadTileViewModel(info);
+                Tiles.Add(tile);
+
+                var group = TileGroups.FirstOrDefault(g => g.Name == info.GroupName);
+                if (group == null)
+                    TileGroups.Add(group = new QuickLoadGroupViewModel(info.GroupName, TileGroups.Count));
+                group.Tiles.Add(tile);
             }
+
+            openCounts = userSettings.Get<QuickStartUsage>().OpenCounts ?? new();
+            ReloadFeaturedTiles();
 
             LoadItemCommand = new AsyncAutoCommand<NewItemPrototypeInfo>(async prototype =>
             {
                 var item = await prototype.CreateSolutionItem("");
                 if (item != null)
+                {
                     eventAggregator.GetEvent<EventRequestOpenItem>().Publish(item);
+                    openCounts[prototype.Name] = openCounts.GetValueOrDefault(prototype.Name) + 1;
+                    userSettings.Update(new QuickStartUsage() { OpenCounts = openCounts });
+                    ReloadFeaturedTiles();
+                }
             }).WrapMessageBox<Exception, NewItemPrototypeInfo>(messageBoxService);
 
             OpenMostRecentlyUsedCommand = new AsyncAutoCommand<MostRecentlyUsedViewModel>(async item =>
@@ -225,6 +280,33 @@ namespace WoWDatabaseEditorCore.ViewModels
             });
         }
 
+        private void OnSearchTextChanged()
+        {
+            var search = searchText.Trim();
+            IsSearching = search.Length > 0;
+            bool any = false;
+            foreach (var tile in Tiles)
+            {
+                tile.IsVisible = search.Length == 0 || tile.Info.Name.Contains(search, StringComparison.OrdinalIgnoreCase);
+                any |= tile.IsVisible;
+            }
+            foreach (var group in TileGroups)
+                group.UpdateVisibility();
+            NoSearchResults = !any;
+            ShowFeatured = !IsSearching && FeaturedTiles.Count > 0;
+        }
+
+        private void ReloadFeaturedTiles()
+        {
+            FeaturedTiles.Clear();
+            foreach (var tile in Tiles
+                         .Where(t => t.Info.IsEnabled && openCounts.GetValueOrDefault(t.Info.Name) > 0)
+                         .OrderByDescending(t => openCounts[t.Info.Name])
+                         .Take(MaxFeaturedTiles))
+                FeaturedTiles.Add(tile);
+            ShowFeatured = !isSearching && FeaturedTiles.Count > 0;
+        }
+
         private void ReloadMruList()
         {
             MostRecentlyUsedItems.Clear();
@@ -237,6 +319,7 @@ namespace WoWDatabaseEditorCore.ViewModels
                 var vm = new MostRecentlyUsedViewModel(iconRegistry.GetIcon(mru), name, mru);
                 MostRecentlyUsedItems.Add(vm);
             }
+            HasRecentItems = MostRecentlyUsedItems.Count > 0;
         }
 
         public IAsyncCommand<NewItemPrototypeInfo> LoadItemCommand { get; }
@@ -261,6 +344,48 @@ namespace WoWDatabaseEditorCore.ViewModels
     {
         public bool DismissedLeaveStarBox { get; set; }
         public bool DismissedAvalonia12Box { get; set; }
+    }
+
+    /// <summary>how many times each editor was opened from the quick start page, by its name</summary>
+    public struct QuickStartUsage : ISettings
+    {
+        public Dictionary<string, int>? OpenCounts { get; set; }
+    }
+
+    public partial class QuickLoadGroupViewModel : ObservableBase
+    {
+        public string Name { get; }
+        /// <summary>position of the group on the page, the view picks the accent color by it</summary>
+        public int Index { get; }
+        public List<QuickLoadTileViewModel> Tiles { get; } = new();
+        /// <summary>false when no tile of the group matches the search text</summary>
+        [Notify] private bool isVisible = true;
+
+        public QuickLoadGroupViewModel(string name, int index)
+        {
+            Name = name;
+            Index = index;
+        }
+
+        public void UpdateVisibility()
+        {
+            bool any = false;
+            foreach (var tile in Tiles)
+                any |= tile.IsVisible;
+            IsVisible = any;
+        }
+    }
+
+    public partial class QuickLoadTileViewModel : ObservableBase
+    {
+        public NewItemPrototypeInfo Info { get; }
+        /// <summary>false when the tile doesn't match the search text</summary>
+        [Notify] private bool isVisible = true;
+
+        public QuickLoadTileViewModel(NewItemPrototypeInfo info)
+        {
+            Info = info;
+        }
     }
 
     public class MostRecentlyUsedViewModel

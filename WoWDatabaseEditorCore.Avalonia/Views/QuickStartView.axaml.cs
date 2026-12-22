@@ -13,9 +13,26 @@ namespace WoWDatabaseEditorCore.Avalonia.Views
     {
         private ImplicitAnimationCollection? _implicitAnimations;
 
+        // below this width the recent list no longer fits next to the tiles and goes under them
+        private const double TwoColumnsMinWidth = 820;
+        private bool? narrowLayout;
+
         public QuickStartView()
         {
             InitializeComponent();
+        }
+
+        protected override void OnSizeChanged(SizeChangedEventArgs e)
+        {
+            base.OnSizeChanged(e);
+            var narrow = e.NewSize.Width < TwoColumnsMinWidth;
+            if (narrow == narrowLayout)
+                return;
+            narrowLayout = narrow;
+            Body.ColumnDefinitions = new ColumnDefinitions(narrow ? "*" : "*,340");
+            Grid.SetColumn(SideColumn, narrow ? 0 : 1);
+            Grid.SetRow(SideColumn, narrow ? 1 : 0);
+            SideColumn.Margin = narrow ? new Thickness(0, 24, 0, 0) : new Thickness(24, 0, 0, 0);
         }
 
         private void EnsureImplicitAnimations()
@@ -24,57 +41,28 @@ namespace WoWDatabaseEditorCore.Avalonia.Views
             {
                 var compositor = ElementComposition.GetElementVisual(this)!.Compositor;
 
+                // tiles glide to their new place when the page is resized or filtered
                 var offsetAnimation = compositor.CreateVector3KeyFrameAnimation();
                 offsetAnimation.Target = "Offset";
                 offsetAnimation.InsertExpressionKeyFrame(1.0f, "this.FinalValue");
-                offsetAnimation.Duration = TimeSpan.FromMilliseconds(400);
-
-                var rotationAnimation = compositor.CreateScalarKeyFrameAnimation();
-                rotationAnimation.Target = "RotationAngle";
-                rotationAnimation.InsertKeyFrame(.5f, 0.160f);
-                rotationAnimation.InsertKeyFrame(1f, 0f);
-                rotationAnimation.Duration = TimeSpan.FromMilliseconds(400);
+                offsetAnimation.Duration = TimeSpan.FromMilliseconds(220);
 
                 var animationGroup = compositor.CreateAnimationGroup();
                 animationGroup.Add(offsetAnimation);
-                animationGroup.Add(rotationAnimation);
 
                 _implicitAnimations = compositor.CreateImplicitAnimationCollection();
                 _implicitAnimations["Offset"] = animationGroup;
             }
         }
 
-        private System.IDisposable? animationAttachTimer;
-
-        protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+        private void Tile_OnAttachedToVisualTree(object? sender, VisualTreeAttachmentEventArgs e)
         {
-            base.OnAttachedToVisualTree(e);
-            animationAttachTimer?.Dispose();
-            animationAttachTimer = DispatcherTimer.RunOnce(() =>
+            // the container is what the panel moves around, so it is the one to animate
+            if (sender is Visual tile && tile.GetVisualParent() is { } container &&
+                ElementComposition.GetElementVisual(container) is { } compositionVisual)
             {
                 EnsureImplicitAnimations();
-                foreach (var container in IconsControl.GetRealizedContainers())
-                {
-                    if (ElementComposition.GetElementVisual(container) is { } compositionVisual)
-                    {
-                        compositionVisual.ImplicitAnimations = _implicitAnimations;
-                    }
-                }
-                animationAttachTimer = null;
-            }, TimeSpan.FromMilliseconds(10));
-        }
-
-        protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
-        {
-            base.OnDetachedFromVisualTree(e);
-            animationAttachTimer?.Dispose();
-            animationAttachTimer = null;
-            foreach (var container in IconsControl.GetRealizedContainers())
-            {
-                if (ElementComposition.GetElementVisual(container) is {} compositionVisual)
-                {
-                    compositionVisual.ImplicitAnimations = null;
-                }
+                compositionVisual.ImplicitAnimations = _implicitAnimations;
             }
         }
     }

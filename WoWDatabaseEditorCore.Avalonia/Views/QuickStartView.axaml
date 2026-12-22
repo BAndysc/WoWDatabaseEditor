@@ -18,200 +18,260 @@
              x:DataType="viewModels:QuickStartViewModel"
              x:Class="WoWDatabaseEditorCore.Avalonia.Views.QuickStartView">
     <UserControl.Resources>
-        <converters:BoolToDoubleConverter x:Key="OpacityConverter" WhenTrue="1" WhenFalse="0.3" />
+        <views:GroupAccentConverter x:Key="GroupAccentConverter" />
+        <converters:BoolToDoubleConverter x:Key="OpacityConverter" WhenTrue="1" WhenFalse="0.35" />
         <converters:BoolToStringConverter x:Key="TipConverter" WhenTrue="{x:Null}" WhenFalse="Setup 'Core version' in the settings in order enable this item." />
-        <converters:InverseBoolConverter x:Key="InversedBoolConverter" />
     </UserControl.Resources>
     <UserControl.Styles>
+        <!-- the look of the page (cards, tiles, chips) is defined per theme in these files -->
         <styles:StyleIncludeColorAware Win9x="QuickStartView_9x.axaml" LightSource="QuickStartView_win1x.axaml" DarkSource="QuickStartView_win1x.axaml" />
-        <Style Selector="Button.LinkALike">
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="Template">
-                <ControlTemplate>
-                    <ContentPresenter Content="{TemplateBinding Content}" />
-                </ControlTemplate>
-            </Setter>
-        </Style>
-        <Style Selector="Button.LinkALike TextBlock">
-            <Setter Property="Foreground" Value="{DynamicResource AccentColorMedium}" />
-        </Style>
-        <Style Selector="Button.LinkALike:pointerover TextBlock">
-            <Setter Property="TextDecorations" Value="Underline" />
-        </Style>
-        <Style Selector="Border.infoBox">
-            <Setter Property="Background" Value="{DynamicResource TitleBarHalfButtonBackground}" />
-            <Setter Property="CornerRadius" Value="{DynamicResource ControlCornerRadius}" />
-            <Setter Property="Padding" Value="10" />
-            <Setter Property="BorderThickness" Value="{DynamicResource InfoBarBorderThickness}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource InfoBarBorderBrush}" />
-        </Style>
     </UserControl.Styles>
-    <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" Margin="20">
-        <StackPanel>
-            <Border BorderThickness="0,0,0,2" BorderBrush="{DynamicResource AccentColorMedium}">
-                <DockPanel VerticalAlignment="Bottom" LastChildFill="False">
-                    <Image Source="../Icon.png" Width="56" Height="56" />
-                    <TextBlock Text="WoW Database" FontFamily="Arial" FontSize="34" VerticalAlignment="Bottom" IsVisible="{DynamicResource AlternativeTitle}" />
-                    <TextBlock Text="Editor" FontFamily="Arial Black" Margin="6,0,6,0" FontSize="34" VerticalAlignment="Bottom"  IsVisible="{DynamicResource AlternativeTitle}"/>
-                    <TextBlock Text="97" FontFamily="Arial" FontWeight="Light" FontSize="54" VerticalAlignment="Bottom"  IsVisible="{DynamicResource AlternativeTitle}"/>
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="32,26,32,32" MaxWidth="1360" Spacing="18">
 
-                    <TextBlock VerticalAlignment="Bottom" FontSize="34" TextWrapping="WrapWithOverflow" Text="{CompiledBinding ProgramTitle}" IsVisible="{DynamicResource RegularTitle}" />
-                    <TextBlock VerticalAlignment="Bottom" FontSize="20" Opacity="0.7" Margin="10,0,0,0" TextWrapping="WrapWithOverflow" Text="{CompiledBinding ProgramSubtitle}" />
-                    
-                    <!-- <WdeImage Cursor="Hand" x:Name="Party2021" VerticalAlignment="Bottom" ImageUri="Icons/document_party_big.png" -->
-                    <!--           IsVisible="{CompiledBinding ShowAnniversaryBox, Converter={x:Static BoolConverters.Not}}" -->
-                    <!--           Width="32" Height="32" Margin="0,0,0,5" ToolTip.Tip="Open 2021 Summary"> -->
-                    <!--     <Interaction.Behaviors> -->
-                    <!--         <EventTriggerBehavior EventName="PointerPressed" SourceObject="{CompiledBinding #Party2021}"> -->
-                    <!--             <InvokeCommandAction Command="{Binding #Root.DataContext.OpenYearlySummary}" /> -->
-                    <!--         </EventTriggerBehavior> -->
-                    <!--     </Interaction.Behaviors> -->
-                    <!-- </WdeImage> -->
-                    
-                    <ContentControl DockPanel.Dock="Right" VerticalAlignment="Stretch" VerticalContentAlignment="Center" 
-                                    Content="{CompiledBinding QuickStartPanel}" />
+            <!-- header: name, version, shortcuts -->
+            <DockPanel>
+                <Image Source="../Icon.png" Width="52" Height="52" VerticalAlignment="Center" Margin="0,0,14,0" />
+
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Spacing="6">
+                    <ContentControl VerticalAlignment="Stretch" VerticalContentAlignment="Center" Content="{CompiledBinding QuickStartPanel}" />
+                    <Button Classes="headerLink" Command="{CompiledBinding OpenWhatsNewCommand}">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <components:WdeImage ImageUri="Icons/star_full.png" Width="16" Height="16" />
+                            <TextBlock VerticalAlignment="Center">What's new</TextBlock>
+                        </StackPanel>
+                    </Button>
+                    <Button Classes="headerLink" Command="{CompiledBinding AboutViewModel.OpenSettingsCommand}">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <components:WdeImage ImageUri="Icons/settings.png" Width="16" Height="16" />
+                            <TextBlock VerticalAlignment="Center">Settings</TextBlock>
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+
+                <StackPanel VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" IsVisible="{DynamicResource AlternativeTitle}">
+                        <TextBlock Text="WoW Database" FontFamily="Arial" FontSize="34" VerticalAlignment="Bottom" />
+                        <TextBlock Text="Editor" FontFamily="Arial Black" Margin="6,0,6,0" FontSize="34" VerticalAlignment="Bottom" />
+                        <TextBlock Text="97" FontFamily="Arial" FontWeight="Light" FontSize="54" VerticalAlignment="Bottom" />
+                    </StackPanel>
+                    <TextBlock Classes="pageTitle" Text="{CompiledBinding ProgramTitle}" TextTrimming="CharacterEllipsis" IsVisible="{DynamicResource RegularTitle}" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <TextBlock Classes="soft" Text="{CompiledBinding ProgramSubtitle}" IsVisible="{CompiledBinding ProgramSubtitle, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                        <TextBlock Classes="soft" Text="{CompiledBinding VersionText}" IsVisible="{CompiledBinding VersionText, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                    </StackPanel>
+                </StackPanel>
+            </DockPanel>
+
+            <!-- configuration at a glance: a chip per thing the editor can be connected to -->
+            <ItemsControl ItemsSource="{CompiledBinding AboutViewModel.ConfigurationChecks, Mode=OneTime}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <WrapPanel />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Button Classes="chip" Classes.ok="{CompiledBinding Fulfilled}"
+                                ToolTip.Tip="{CompiledBinding Description}"
+                                Command="{Binding #Root.DataContext.AboutViewModel.OpenCheckupSettingsCommand}"
+                                CommandParameter="{CompiledBinding}">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <Ellipse Classes="dot" Width="8" Height="8" VerticalAlignment="Center" />
+                                <TextBlock Text="{CompiledBinding ShortTitle}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                <TextBlock Text="{CompiledBinding State}" Opacity="0.7" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <Border Classes="banner" IsVisible="{CompiledBinding ShowAvalonia12Box}">
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0" Command="{CompiledBinding DismissAvalonia12Command}">Understood</Button>
+                    <StackPanel>
+                        <TextBlock FontWeight="SemiBold" TextWrapping="WrapWithOverflow">The editor uses a new UI framework version</TextBlock>
+                        <TextBlock Classes="soft" TextWrapping="WrapWithOverflow">The editor has been updated to Avalonia 12, a release with many breaking changes. In case you see some new UI bugs, please report them on GitHub.</TextBlock>
+                    </StackPanel>
                 </DockPanel>
             </Border>
 
-            <Border Classes="infoBox" Margin="0,10, 0,0" IsVisible="{CompiledBinding ShowAvalonia12Box}">
-                <StackPanel Orientation="Vertical">
-                    <TextBlock FontWeight="Bold" TextWrapping="WrapWithOverflow">The editor uses new UI framework version</TextBlock>
-                    <TextBlock TextWrapping="WrapWithOverflow">The editor has been updated to use a new version of the UI framework (Avalonia 12). This release had many game breaking changes. In case you see some new UI bugs, please report them on GitHub.</TextBlock>
-                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                        <Button Command="{CompiledBinding DismissAvalonia12Command}">Understood!</Button>
+            <Border Classes="banner" IsVisible="{CompiledBinding ShowGiveStarBox}">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0" Spacing="6">
+                        <Button Classes="primary" Command="{CompiledBinding OpenGithubAndDismissCommand}">Open GitHub</Button>
+                        <Button Command="{CompiledBinding DismissCommand}">No, thanks</Button>
                     </StackPanel>
-                </StackPanel>
+                    <StackPanel>
+                        <TextBlock FontWeight="SemiBold" TextWrapping="WrapWithOverflow">It looks like you have been using the editor for quite some time already.</TextBlock>
+                        <TextBlock Classes="soft" TextWrapping="WrapWithOverflow">How about leaving a star on GitHub for this project? It costs you nothing, but gives the authors power for further development. You need a GitHub account, the 'star' button is in the top right corner.</TextBlock>
+                    </StackPanel>
+                </DockPanel>
             </Border>
 
-            <Border Classes="infoBox" Margin="0,10, 0,0" IsVisible="{CompiledBinding ShowGiveStarBox}">
-                <StackPanel Orientation="Vertical">
-                    <TextBlock FontWeight="Bold" TextWrapping="WrapWithOverflow">It looks like you have been using the editor for quite some time already.</TextBlock>
-                    <TextBlock TextWrapping="WrapWithOverflow">How about leaving a star on GitHub for this project? It costs you nothing, but gives the authors of this app power for further development 💪! To leave a star, you need a GitHub account, the 'star' button is in the top right corner.</TextBlock>
-                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                        <Button Command="{CompiledBinding OpenGithubAndDismissCommand}" Margin="0,0,5,0">Sure 👍! (this will open the GitHub website)</Button>
-                        <Button Command="{CompiledBinding DismissCommand}">Nah, I don't wanna 🖕</Button>
-                    </StackPanel>
-                </StackPanel>
-            </Border>
+            <Grid x:Name="Body" ColumnDefinitions="*,340" RowDefinitions="Auto,Auto">
+                <StackPanel x:Name="MainColumn" Spacing="12">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Classes="headerLink" VerticalAlignment="Center" Command="{CompiledBinding OpenQuickStartSettingsCommand}"
+                                ToolTip.Tip="Choose which editors are shown here and in what order">Customize</Button>
+                        <TextBlock DockPanel.Dock="Left" Classes="sectionTitle" VerticalAlignment="Center" Margin="0,0,16,0">Open an editor</TextBlock>
+                        <TextBox x:Name="SearchBox" Classes="search" MaxWidth="360" HorizontalAlignment="Left"
+                                 Text="{CompiledBinding SearchText}" PlaceholderText="Filter editors by name">
+                            <TextBox.InnerLeftContent>
+                                <components:WdeImage ImageUri="Icons/icon_search_mono.png" Width="16" Height="16" Margin="8,0,0,0" Opacity="0.7" />
+                            </TextBox.InnerLeftContent>
+                            <TextBox.KeyBindings>
+                                <KeyBinding Gesture="Enter" Command="{CompiledBinding OpenFirstMatchCommand}" />
+                                <KeyBinding Gesture="Escape" Command="{CompiledBinding ClearSearchCommand}" />
+                            </TextBox.KeyBindings>
+                        </TextBox>
+                    </DockPanel>
 
-            <!-- <Border Classes="infoBox" Margin="0,0,10,0" IsVisible="{CompiledBinding ShowAnniversaryBox}"> -->
-            <!--     <DockPanel> -->
-            <!--         <WdeImage VerticalAlignment="Center" ImageUri="Icons/document_party_big.png" Width="32" Height="32" /> -->
-            <!--         <Button DockPanel.Dock="Right" Command="{CompiledBinding CloseAnniversaryBox}">Dismiss</Button> -->
-            <!--         <StackPanel Orientation="Vertical"> -->
-            <!--             <TextBlock FontWeight="Bold" TextWrapping="WrapWithOverflow">Year 2021 is over!</TextBlock> -->
-            <!--             <TextBlock Cursor="Hand" TextWrapping="WrapWithOverflow" x:Name="Text" -->
-            <!--                        Text="Click here to see the history of the editor (including old screenshots 🤩)"> -->
-            <!--                 <Interaction.Behaviors> -->
-            <!--                     <EventTriggerBehavior EventName="PointerPressed" SourceObject="{CompiledBinding #Text}"> -->
-            <!--                         <InvokeCommandAction Command="{Binding #Root.DataContext.OpenYearlySummary}" /> -->
-            <!--                     </EventTriggerBehavior> -->
-            <!--                 </Interaction.Behaviors> -->
-            <!--             </TextBlock> -->
-            <!--             <TextBlock Opacity="0.5" FontSize="11">(or use Help -> Open 2021 Summary)</TextBlock> -->
-            <!--         </StackPanel> -->
-            <!--     </DockPanel> -->
-            <!-- </Border> -->
-            
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="*" MaxWidth="420" MinWidth="100" />
-                </Grid.ColumnDefinitions>
-                
-                <StackPanel Margin="30,0,0,0">
-                    <TextBlock FontSize="24" Opacity="0.75" Margin="0,15,0,10">Quick load</TextBlock>
-                    <ItemsControl x:Name="IconsControl" Margin="20,0,0,0" ItemsSource="{CompiledBinding FlatItemPrototypes, Mode=OneTime}">
+                    <!-- the editors opened most often: wide tiles with a description -->
+                    <StackPanel Spacing="8" IsVisible="{CompiledBinding ShowFeatured}">
+                        <TextBlock Classes="groupTitle">Most used</TextBlock>
+                        <ItemsControl ItemsSource="{CompiledBinding FeaturedTiles}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Classes="tile wide" DataContext="{CompiledBinding Info}"
+                                            Command="{Binding #Root.DataContext.LoadItemCommand}"
+                                            CommandParameter="{CompiledBinding}">
+                                        <DockPanel>
+                                            <components:WdeImage Classes="tileIcon" Image="{CompiledBinding Image}" VerticalAlignment="Center" Margin="0,0,12,0" />
+                                            <StackPanel VerticalAlignment="Center" Spacing="2">
+                                                <TextBlock FontWeight="SemiBold" Text="{CompiledBinding Name}" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Classes="soft" Text="{CompiledBinding Description}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxLines="2" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+
+                    <!-- all the editors, by group -->
+                    <ItemsControl ItemsSource="{CompiledBinding TileGroups, Mode=OneTime}">
                         <ItemsControl.Styles>
-                            <Style Selector="ItemsControl > ContentPresenter">
-                                <Setter Property="(controls1:WrapPanelWithDivider.ForceNewLine)" Value="{Binding ForceNewLine}" />
+                            <Style Selector="ItemsControl > ContentPresenter" x:DataType="viewModels:QuickLoadGroupViewModel">
+                                <Setter Property="IsVisible" Value="{CompiledBinding IsVisible}" />
                             </Style>
                         </ItemsControl.Styles>
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
-                                <controls1:WrapPanelWithDivider></controls1:WrapPanelWithDivider>
+                                <!-- small groups share a row, a big one takes as many rows as it needs -->
+                                <WrapPanel />
                             </ItemsPanelTemplate>
                         </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Panel Background="Transparent"
-                                       ToolTip.Tip="{CompiledBinding IsEnabled, Converter={StaticResource TipConverter}}">
-                                    <Button Classes="FlattyButton" 
-                                            Width="100"
-                                            Height="80"
-                                            Margin="0,0,8,8"
-                                            IsEnabled="{CompiledBinding IsEnabled}" 
-                                            Opacity="{CompiledBinding IsEnabled, Converter={StaticResource OpacityConverter}}"
-                                            Command="{Binding #Root.DataContext.LoadItemCommand}"
-                                            CommandParameter="{CompiledBinding}">
-                                    </Button>
-                                </Panel>
+                                <StackPanel Spacing="8" Margin="0,0,16,10">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <Border Classes="groupAccent" Background="{CompiledBinding Index, Converter={StaticResource GroupAccentConverter}}" />
+                                        <TextBlock Classes="groupTitle" Text="{CompiledBinding Name}" />
+                                    </StackPanel>
+                                    <ItemsControl ItemsSource="{CompiledBinding Tiles, Mode=OneTime}">
+                                        <ItemsControl.Styles>
+                                            <Style Selector="ItemsControl > ContentPresenter" x:DataType="viewModels:QuickLoadTileViewModel">
+                                                <Setter Property="IsVisible" Value="{CompiledBinding IsVisible}" />
+                                            </Style>
+                                        </ItemsControl.Styles>
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <WrapPanel />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                            <Panel Background="Transparent" DataContext="{CompiledBinding Info}" AttachedToVisualTree="Tile_OnAttachedToVisualTree"
+                                                   ToolTip.Tip="{CompiledBinding IsEnabled, Converter={StaticResource TipConverter}}">
+                                                <Button Classes="tile"
+                                                        IsEnabled="{CompiledBinding IsEnabled}"
+                                                        Opacity="{CompiledBinding IsEnabled, Converter={StaticResource OpacityConverter}}"
+                                                        Command="{Binding #Root.DataContext.LoadItemCommand}"
+                                                        CommandParameter="{CompiledBinding}">
+                                                    <StackPanel Orientation="Vertical" Spacing="4">
+                                                        <components:WdeImage Classes="tileIcon" Image="{CompiledBinding Image}" HorizontalAlignment="Center" />
+                                                        <AccessText TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxLines="2" Text="{CompiledBinding Name}" HorizontalAlignment="Center" TextAlignment="Center" />
+                                                    </StackPanel>
+                                                </Button>
+                                            </Panel>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
-                    
-                    <TextBlock FontSize="24" Opacity="0.75" Margin="0,15,0,10" IsVisible="{CompiledBinding HasWizards}">Quick wizards</TextBlock>
-                    <ItemsControl Margin="20,0,0,0" ItemsSource="{CompiledBinding Wizards, Mode=OneTime}">
+                    <TextBlock Classes="soft" IsVisible="{CompiledBinding NoSearchResults}">No editor matches this name.</TextBlock>
+
+                    <TextBlock Classes="sectionTitle" Margin="0,8,0,0" IsVisible="{CompiledBinding HasWizards}">Tools</TextBlock>
+                    <ItemsControl ItemsSource="{CompiledBinding Wizards, Mode=OneTime}" IsVisible="{CompiledBinding HasWizards}">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
-                                <WrapPanel></WrapPanel>
+                                <WrapPanel />
                             </ItemsPanelTemplate>
                         </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Button Classes="FlattyButton"
+                                <Button Classes="tile"
                                         Command="{Binding #Root.DataContext.LoadWizard}"
                                         CommandParameter="{CompiledBinding}">
+                                    <StackPanel Orientation="Vertical" Spacing="4">
+                                        <components:WdeImage Classes="tileIcon" Image="{CompiledBinding Image}" HorizontalAlignment="Center" />
+                                        <AccessText TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxLines="2" Text="{CompiledBinding Name}" HorizontalAlignment="Center" TextAlignment="Center" />
+                                    </StackPanel>
                                 </Button>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
                 </StackPanel>
-                
-                <StackPanel Grid.Column="1" Margin="30,0,0,0">
-                    <TextBlock FontSize="24" Opacity="0.75" Margin="0,15,0,10">Recent</TextBlock>
-                    
-                    <ItemsControl Margin="20,0,0,0" ItemsSource="{CompiledBinding MostRecentlyUsedItems}">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <StackPanel></StackPanel>
-                            </ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Button Classes="LinkALike" 
-                                        Command="{Binding #Root.DataContext.OpenMostRecentlyUsedCommand}"
-                                        CommandParameter="{CompiledBinding}">
-                                    <Border Padding="0,3" Background="Transparent">
-                                        <StackPanel Orientation="Horizontal">
-                                            <components:WdeImage Image="{CompiledBinding Icon}" Width="16" Height="16" Margin="0,0,3,0" />
-                                            <TextBlock Text="{CompiledBinding Name}" VerticalAlignment="Center" />
+
+                <StackPanel x:Name="SideColumn" Grid.Column="1" Margin="24,0,0,0" Spacing="16">
+                    <Border Classes="card">
+                        <StackPanel Spacing="6">
+                            <TextBlock Classes="sectionTitle" Margin="8,0,0,4">Recent</TextBlock>
+                            <ItemsControl ItemsSource="{CompiledBinding MostRecentlyUsedItems}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Classes="row"
+                                                ToolTip.Tip="{CompiledBinding Name}"
+                                                Command="{Binding #Root.DataContext.OpenMostRecentlyUsedCommand}"
+                                                CommandParameter="{CompiledBinding}">
+                                            <DockPanel>
+                                                <components:WdeImage Image="{CompiledBinding Icon}" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center" />
+                                                <TextBlock Text="{CompiledBinding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                            </DockPanel>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock Classes="soft" Margin="8,0,8,4" TextWrapping="WrapWithOverflow"
+                                       IsVisible="{CompiledBinding !HasRecentItems}">Things you open will show up here, so you can get back to them quickly.</TextBlock>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Classes="card" DataContext="{CompiledBinding AboutViewModel}" IsVisible="{CompiledBinding !AllConfigured}">
+                        <StackPanel Margin="8,0" Spacing="10">
+                            <TextBlock Classes="sectionTitle">Finish the setup</TextBlock>
+                            <TextBlock Classes="soft" TextWrapping="WrapWithOverflow">Some features stay disabled until the editor is configured.</TextBlock>
+                            <ItemsControl ItemsSource="{CompiledBinding ConfigurationChecks, Mode=OneTime}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Margin="0,0,0,10" IsVisible="{CompiledBinding !Fulfilled}" Spacing="2">
+                                            <TextBlock FontWeight="SemiBold" Text="{CompiledBinding Title}" TextWrapping="WrapWithOverflow" />
+                                            <TextBlock Classes="soft" TextWrapping="WrapWithOverflow" Text="{CompiledBinding Description}" />
                                         </StackPanel>
-                                    </Border>
-                                </Button>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                    
-                    <StackPanel DataContext="{CompiledBinding AboutViewModel}" Margin="10,0,0,0" IsVisible="{CompiledBinding AllConfigured, Converter={StaticResource InversedBoolConverter}}">
-                        <TextBlock FontSize="24" Opacity="0.75" Margin="0,15,0,0">Settings overview</TextBlock>
-                        <TextBlock Margin="0,10,0,0" TextWrapping="WrapWithOverflow">In order to enable all features, you have to configure the editor first.</TextBlock>
-                        <TextBlock Margin="0,10,0,0" TextWrapping="WrapWithOverflow" IsVisible="{CompiledBinding AllConfigured}">Congratulations! You have everything configured properly!</TextBlock>
-                        <ItemsControl ItemsSource="{CompiledBinding ConfigurationChecks, Mode=OneTime}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <DockPanel LastChildFill="True" Margin="0,10,0,0">
-                                        <CheckBox MinWidth="0" Margin="0,0,10,0" VerticalAlignment="Center" IsChecked="{CompiledBinding Fulfilled, Mode=OneWay}" IsHitTestVisible="False" />
-                                        <StackPanel Orientation="Vertical">
-                                            <TextBlock FontWeight="Bold" Text="{CompiledBinding Title}"/>
-                                            <TextBlock TextWrapping="WrapWithOverflow" Text="{CompiledBinding Description}" />
-                                        </StackPanel>
-                                    </DockPanel>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                        <Button Margin="0,10,0,0" IsVisible="{CompiledBinding AllConfigured, Converter={StaticResource InversedBoolConverter}}" Command="{Binding OpenSettingsCommand}">Open settings to configure</Button>
-                    </StackPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <Button Classes="primary" HorizontalAlignment="Left" Command="{CompiledBinding OpenSettingsCommand}">Open settings</Button>
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
             </Grid>
         </StackPanel>

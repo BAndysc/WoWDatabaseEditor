@@ -1,42 +1,93 @@
 <Styles xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:system="clr-namespace:System;assembly=System.Runtime"
-        xmlns:newItemService="clr-namespace:WoWDatabaseEditorCore.Services.NewItemService;assembly=WoWDatabaseEditorCore">
-    <Design.PreviewWith>
-        <Border Padding="20">
-            <!-- Add Controls for Previewer Here -->
-        </Border>
-    </Design.PreviewWith>
-
+        xmlns:system="clr-namespace:System;assembly=System.Runtime">
     <Styles.Resources>
         <system:Boolean x:Key="AlternativeTitle">True</system:Boolean>
         <system:Boolean x:Key="RegularTitle">False</system:Boolean>
     </Styles.Resources>
-    <Style Selector="Button.FlattyButton">
-        <Setter Property="Width" Value="80" />
-        <Setter Property="Height" Value="64" />
+
+    <Style Selector="TextBlock.sectionTitle">
+        <Setter Property="FontWeight" Value="Bold" />
+    </Style>
+
+    <!-- surfaces: plain sunken/raised boxes, no rounding -->
+    <Style Selector="Border.card">
+        <Setter Property="BorderBrush" Value="Gray" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Padding" Value="4,8" />
+    </Style>
+    <Style Selector="Border.banner">
+        <Setter Property="BorderBrush" Value="Gray" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Padding" Value="8" />
+    </Style>
+
+    <Style Selector="Button.headerLink">
+        <Setter Property="Margin" Value="2,0" />
+    </Style>
+
+    <Style Selector="Button.chip">
+        <Setter Property="Margin" Value="0,0,6,6" />
+    </Style>
+    <Style Selector="Button.chip Ellipse.dot">
+        <Setter Property="Fill" Value="#808000" />
+    </Style>
+    <Style Selector="Button.chip.ok Ellipse.dot">
+        <Setter Property="Fill" Value="#008000" />
+    </Style>
+
+    <!-- editor tiles: flat icons with a caption, like a folder window -->
+    <Style Selector="WdeImage.tileIcon">
+        <Setter Property="Width" Value="32" />
+        <Setter Property="Height" Value="32" />
+    </Style>
+    <Style Selector="Button.tile">
+        <Setter Property="Width" Value="84" />
+        <Setter Property="Height" Value="68" />
         <Setter Property="Margin" Value="0,0,8,8" />
         <Setter Property="Template">
             <ControlTemplate>
-                <Panel Background="Transparent" x:DataType="newItemService:NewItemPrototypeInfo">
-                    <Border Name="Bg" CornerRadius="3" />
-                    <Border Padding="3,3" Background="Transparent">
-                        <StackPanel Orientation="Vertical">
-                            <WdeImage Name="Icon" Image="{CompiledBinding Image}" Width="32" Height="32" HorizontalAlignment="Center" VerticalAlignment="Top" />
-                            <AccessText TextWrapping="Wrap" TextTrimming="CharacterEllipsis" Text="{CompiledBinding Name}" VerticalAlignment="Center" HorizontalAlignment="Center" TextAlignment="Center" />
-                        </StackPanel>
-                    </Border>
-                </Panel>
+                <Border Background="Transparent" Padding="{TemplateBinding Padding}">
+                    <ContentPresenter Content="{TemplateBinding Content}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                </Border>
             </ControlTemplate>
         </Setter>
     </Style>
-    <Style Selector="Button.FlattyButton:pressed">
+    <Style Selector="Button.tile">
+        <Setter Property="Padding" Value="3" />
+        <Setter Property="VerticalContentAlignment" Value="Top" />
     </Style>
-    <Style Selector="Button.FlattyButton /template/ Border#Bg">
-        <Setter Property="Background" Value="Black" />
-        <Setter Property="Opacity" Value="0" />
+    <Style Selector="Button.tile.wide">
+        <Setter Property="Width" Value="210" />
+        <Setter Property="Height" Value="52" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
-    <Style Selector="Button.FlattyButton:pointerover /template/ WdeImage#Icon">
+    <Style Selector="TextBlock.groupTitle">
+        <Setter Property="FontWeight" Value="Bold" />
+    </Style>
+    <Style Selector="Border.groupAccent">
+        <Setter Property="Width" Value="8" />
+        <Setter Property="Height" Value="8" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.tile:pointerover WdeImage.tileIcon">
         <Setter Property="IconStyle" Value="SelectedItem" />
+    </Style>
+
+    <Style Selector="Button.row">
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <ContentPresenter Content="{TemplateBinding Content}" Margin="6,2" Background="Transparent" />
+            </ControlTemplate>
+        </Setter>
+    </Style>
+    <Style Selector="Button.row:pointerover TextBlock">
+        <Setter Property="TextDecorations" Value="Underline" />
+    </Style>
+
+    <Style Selector="TextBox.search">
+        <Setter Property="MinWidth" Value="200" />
     </Style>
 </Styles>

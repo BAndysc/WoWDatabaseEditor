@@ -23,6 +23,7 @@ namespace WoWDatabaseEditorCore.Services.NewItemService
             this.provider = provider;
             Name = provider.GetName();
             Description = provider.GetDescription();
+            GroupName = provider.GetGroupName();
             Image = provider.GetImage();
             IsContainer = provider.IsContainer;
             RequiresName = provider is INamedSolutionItemProvider;
@@ -32,6 +33,7 @@ namespace WoWDatabaseEditorCore.Services.NewItemService
 
         public string Name { get; }
         public string Description { get; }
+        public string GroupName { get; }
         public ImageUri Image { get; }
         public bool RequiresName { get; }
         public bool IsContainer { get; }
