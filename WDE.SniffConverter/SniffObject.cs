@@ -21,6 +21,37 @@ public class SniffObject
         return a + diff * t;
     }
     public TimedValue<int> Model { get; } = new();
+    // players only: race, sex, customization and visible items
+    public TimedValue<PlayerAppearance?> Appearance { get; } = new();
+    // gameobjects only: the full rotation of the create block (null = only Orientation is known), the GO state
+    // byte (0 active/open, 1 ready/closed, 2 alternative) and OBJECT_FIELD_SCALE_X (0 = not sent)
+    public TimedValue<Quaternion?> Rotation { get; } = new();
+    public TimedValue<int> GameObjectState { get; } = new();
+    public TimedValue<float> Scale { get; } = new();
+
+    /// <summary>Where a create block puts the object: units carry a movement block, gameobjects (and other
+    /// non moving objects) a stationary position and optionally a rotation. Without any of them nothing is
+    /// recorded and the object keeps its last known place.</summary>
+    public void SetCreatePlacement(long time, Vector3? movementPosition, float movementOrientation,
+        Vector3? stationaryPosition, float stationaryOrientation, Quaternion? rotation)
+    {
+        if (movementPosition.HasValue)
+        {
+            Position.Add(time, movementPosition.Value);
+            Orientation.Add(time, movementOrientation);
+        }
+        else if (stationaryPosition.HasValue)
+        {
+            Position.Add(time, stationaryPosition.Value);
+            Orientation.Add(time, stationaryOrientation);
+        }
+
+        // not a unit quaternion = "use the orientation" (same rule the cores apply)
+        if (rotation.HasValue && MathF.Abs(rotation.Value.LengthSquared() - 1) < 0.01f)
+            Rotation.Add(time, rotation);
+        else if (movementPosition.HasValue || stationaryPosition.HasValue)
+            Rotation.Add(time, null);
+    }
     public TimedValue<bool> IsDead { get; } = new();
     public TimedValue<bool> IsInCombat { get; } = new();
     public TimedValue<bool> IsCastingSpell { get; } = new();
@@ -28,6 +59,15 @@ public class SniffObject
     public TimedValue<OneShotEmote> OneShotEmotes { get; } = new();
     public TimedValue<int> StandState { get; } = new();
     public TimedValue<bool> IsRunning { get; } = new();
+    // speed of the current spline in yards per second (0 = unknown) and whether it is a flying one
+    public TimedValue<float> MoveSpeed { get; } = new();
+    public TimedValue<bool> IsFlying { get; } = new();
+    // UNIT_FIELD_BYTES_1 anim tier: 0 ground, 1 swim, 2 hover, 3 fly, 4 submerged
+    public TimedValue<int> AnimTier { get; } = new();
+    // UNIT_FIELD_BYTES_2 sheath state: 0 unarmed, 1 melee, 2 ranged
+    public TimedValue<int> SheathState { get; } = new();
+    // UNIT_VIRTUAL_ITEM_SLOT_ID (main hand, off hand, ranged)
+    public TimedValue<(uint MainHand, uint OffHand, uint Ranged)> VirtualItems { get; } = new();
     public TimedValue<ChatMessage> Chats { get; } = new();
     public TimedValue<SmallList<uint>> Auras { get; } = new();
     public TimedValue<(uint Creature, uint DisplayId)> Mount { get; } = new();
@@ -48,5 +88,12 @@ public class SniffObject
         Mount.Add(0, default);
         Vehicle.Add(0, default);
         VehicleId.Add(0, 0);
+        GameObjectState.Add(0, 1);
+        MoveSpeed.Add(0, 0);
+        IsFlying.Add(0, false);
+        AnimTier.Add(0, 0);
+        SheathState.Add(0, 0);
+        VirtualItems.Add(0, default);
+        Scale.Add(0, 0);
     }
 }

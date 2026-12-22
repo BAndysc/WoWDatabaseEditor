@@ -11,8 +11,10 @@ using TheEngine.Utils;
 using TheMaths;
 using WDE.Common.Database;
 using WDE.Common.Services;
+using WDE.Common.Utils;
 using WDE.MapRenderer;
 using WDE.MapRenderer.Managers;
+using WDE.MapRenderer.Managers.Effects;
 using WDE.MapRenderer.Managers.Entities;
 using WDE.MapRenderer.Utils;
 using WDE.MapSpawns.Models;
@@ -50,6 +52,15 @@ public class SniffGameModule : IGameModule
     public object? ViewModel { get; set; }
     private long timeMs = 0;
     private long previousTimeMs = -1;
+    private bool modelsStillLoading;
+
+    // spell visuals: casts are consumed in time order while the replay plays forward; any other change
+    // of time (seek, reverse) drops all effects and starts again from the new time
+    private const long MaxEffectStepMs = 2000;
+    private readonly SpellVisualManager spellVisuals;
+    private readonly M2EffectsManager effectsManager;
+    private readonly List<(SniffSpellCast Cast, int PrecastGroup)> castsInProgress = new();
+    private int nextCastIndex;
     private float speed = 1;
     private bool playing = false;
     private bool followPlayer = false;
@@ -108,6 +119,8 @@ public class SniffGameModule : IGameModule
         this.spawnEditService = spawnEditService;
         this.interaction = interaction;
         this.waypointEditorService = waypointEditorService;
+        spellVisuals = gameContext.SpellVisualManager;
+        effectsManager = gameContext.EffectsManager;
         hoverPostProcess = new HighlightPostProcess(gameContext.Engine, Color.Aqua);
         selectionPostProcess = new HighlightPostProcess(gameContext.Engine, Color.Aqua);
 
@@ -195,6 +208,8 @@ public class SniffGameModule : IGameModule
         gameContext.Engine.RenderManager.RemovePostprocess(selectionPostProcess);
         hoverPostProcess.Dispose();
         selectionPostProcess.Dispose();
+        spellVisuals.Clear();
+        spellVisuals.TimeScale = 1;
         foreach (var renderable in renderables.Values)
         {
             renderable.CreatureInstance?.Dispose();
@@ -209,6 +224,7 @@ public class SniffGameModule : IGameModule
         gameContext.Engine.RenderManager.AddPostprocess(hoverPostProcess);
         gameContext.Engine.RenderManager.AddPostprocess(selectionPostProcess);
         renderLayer = renderManager.RegisterRenderLayer(sniffDocument.SniffName);
+        spellVisuals.RenderLayer = renderLayer;
         phaseNames = databaseProvider.GetPhaseNames()
             ?.ToDictionary(x => x.Id, x=> x.Name) ?? [];
     }
@@ -218,12 +234,78 @@ public class SniffGameModule : IGameModule
         public CreatureInstance? CreatureInstance;
         public GameObjectInstance? GameObjectInstance;
         public int CachedGameObjectDisplayId;
+        public int CachedGameObjectState = -1;
+        public float CachedGameObjectScale;
+        public bool GameObjectHidden;
+        // what the instance was given last (NaN = nothing yet): placing it again would only redo its bounds
+        public Vector4 PlacedAt = Unplaced;
+        public Quaternion PlacedRotation;
+        // index in the riders list (-1 = not on a vehicle) and the last pass which placed it
+        public int RiderIndex = -1;
+        public int RiderPass;
+        public bool WasRiding;
+        // the last time it got on or off a vehicle and how far that is
+        public long RideChangeTime = -1;
+        public VehicleSeatTransition.Phase RidePhase, SeenRidePhase;
+        // animation of a vehicle with somebody on it, and the pass which asked for it
+        public int RiddenAnimation = -1;
+        public int RiddenPass;
+        // when the object went away (0 = it is there)
+        public long GoneSince;
+        public bool HasInstance => CreatureInstance != null || GameObjectInstance != null;
+        // spell state kits shown for the unit's auras (group 0 = that aura has no visual here)
+        public List<(uint Spell, int Group)>? AuraVisuals;
+        public bool AuraVisualsSynced;
+        public int AuraCountSynced;
+        // animation of the spell being cast (-1 = none), from the spell's precast kit
+        public int CastAnimation = -1;
+        public bool WasDead;
+        public (uint MainHand, uint OffHand, uint Ranged) CachedItems;
+        public PlayerAppearance? Appearance;
         public (uint Creature, uint DisplayId) CachedMount;
         public bool IsRendering;
         public M2AnimationType CachedAnimation { get; set; }
     }
 
     private Dictionary<UniversalGuid, RenderableObject> renderables = new();
+
+    private static readonly Vector4 Unplaced = new(float.NaN);
+
+    // objects which are gone for a while are unloaded, a few in a frame
+    private const long UnloadAfterMs = 15000;
+    private const int MaxUnloadsPerFrame = 4;
+
+    private readonly record struct ReplayObject(UniversalGuid Guid, SniffObject Object, RenderableObject Renderable, long From, long To);
+    private ReplayObject[]? replayObjects;
+
+    // most objects of a long sniff exist only for a short part of it
+    private ReplayObject[] BuildReplayObjects()
+    {
+        var result = new ReplayObject[replay.AllObjects.Count];
+        int i = 0;
+        foreach (var (guid, obj) in replay.AllObjects)
+            result[i++] = new ReplayObject(guid, obj, GetOrCreateRenderable(guid), obj.Exists.FirstTimestamp ?? long.MaxValue,
+                obj.Exists.LastValue ? long.MaxValue : obj.Exists.LastTimestamp ?? 0);
+        return result;
+    }
+
+    private void Unload(RenderableObject renderable)
+    {
+        StopAuraVisuals(renderable);
+        renderable.CreatureInstance?.Dispose();
+        renderable.CreatureInstance = null;
+        renderable.GameObjectInstance?.Dispose();
+        renderable.GameObjectInstance = null;
+        renderable.CachedGameObjectState = -1;
+        renderable.GameObjectHidden = false;
+        renderable.CachedItems = default;
+        renderable.CachedMount = default;
+        renderable.PlacedAt = Unplaced;
+        renderable.WasDead = false;
+        renderable.RideChangeTime = -1;
+        renderable.IsRendering = false;
+        renderable.GoneSince = 0;
+    }
 
     private RenderableObject GetOrCreateRenderable(UniversalGuid guid)
     {
@@ -347,8 +429,10 @@ public class SniffGameModule : IGameModule
             var playerPos = GetPositionAt(playerObject).XYZ();
             MoveCameraTo(playerPos + new Vector3(0, 0, 15));
         }
-        if (previousTimeMs != timeMs || lastRenderedMapId != gameContext.CurrentMapId)
+        // models load asynchronously: while paused nothing else would place them once they are ready
+        if (previousTimeMs != timeMs || lastRenderedMapId != gameContext.CurrentMapId || modelsStillLoading)
         {
+            modelsStillLoading = false;
             lastRenderedMapId = gameContext.CurrentMapId;
             // a jump back in time (the slider, a new start): the chat log must not keep lines from the "future";
             // reverse playback keeps its log
@@ -358,6 +442,11 @@ public class SniffGameModule : IGameModule
                 seenChats.Clear();
             }
             var onReplayMap = IsOnReplayMap;
+            // effects only follow a replay that plays forward; everything else starts them over
+            bool steadyStep = playing && speed > 0 && onReplayMap && timeMs >= previousTimeMs &&
+                              timeMs - previousTimeMs <= MaxEffectStepMs && previousTimeMs >= 0;
+            if (!steadyStep && timeMs != previousTimeMs)
+                ResetEffects();
 
             if (replay.PlayerUpdates.GetValueAt(timeMs) is { } update &&
                 update.UpdateKind != PlayerUpdateKind.None &&
@@ -398,20 +487,58 @@ public class SniffGameModule : IGameModule
                 }
             }
 
-            foreach (var (guid, obj) in replay.AllObjects)
+            replayObjects ??= BuildReplayObjects();
+            long now = Environment.TickCount64;
+            int unloadsLeft = MaxUnloadsPerFrame;
+            ClearRiders();
+            for (int objectIndex = 0; objectIndex < replayObjects.Length; ++objectIndex)
             {
-                var renderable = GetOrCreateRenderable(guid);
+                ref readonly var replayObject = ref replayObjects[objectIndex];
+                var renderable = replayObject.Renderable;
+                bool inLifetime = onReplayMap && timeMs >= replayObject.From && timeMs < replayObject.To;
+                if (!inLifetime && !renderable.HasInstance)
+                    continue;
 
-                var exists = onReplayMap && obj.Exists.GetValueAt(timeMs) && timeMs >= obj.Exists.FirstTimestamp;
+                var guid = replayObject.Guid;
+                var obj = replayObject.Object;
+                var exists = inLifetime && obj.Exists.GetValueAt(timeMs);
 
                 if (!exists)
                 {
+                    if (!renderable.HasInstance)
+                        continue;
+                    // still loading: it would show up at the map origin once it is ready
+                    if ((renderable.CreatureInstance?.WorldObjectEntity ?? renderable.GameObjectInstance!.WorldObjectEntity) == Entity.Empty)
+                    {
+                        Unload(renderable);
+                        continue;
+                    }
+                    if (renderable.GoneSince == 0)
+                    {
+                        renderable.GoneSince = now;
+                        renderable.IsRendering = true; // hidden below, also when it got ready only now
+                    }
+                    else if (now - renderable.GoneSince > UnloadAfterMs && unloadsLeft > 0)
+                    {
+                        unloadsLeft--;
+                        Unload(renderable);
+                        continue;
+                    }
+                    // a gameobject that went away while its model was still loading shows up once loaded
+                    if (renderable.GameObjectInstance is { } lateGo && lateGo.WorldObjectEntity != Entity.Empty &&
+                        !renderable.GameObjectHidden)
+                    {
+                        lateGo.EnableRendering = false;
+                        renderable.GameObjectHidden = true;
+                        renderable.IsRendering = false;
+                    }
                     if (renderable.IsRendering)
                     {
                         if (renderable.CreatureInstance is { } instance && instance.WorldObjectEntity != Entity.Empty)
                         {
                             instance.EnableRendering = false;
                             renderable.IsRendering = false;
+                            StopAuraVisuals(renderable);
                         }
                         if (renderable.GameObjectInstance is { } goInstance && goInstance.WorldObjectEntity != Entity.Empty)
                         {
@@ -422,6 +549,7 @@ public class SniffGameModule : IGameModule
                     continue;
                 }
 
+                renderable.GoneSince = 0;
                 if (guid.Type is UniversalHighGuid.GameObject)
                 {
                     UpdateGameObjectRenderable(guid, obj, renderable);
@@ -429,12 +557,12 @@ public class SniffGameModule : IGameModule
                 }
 
                 var model = obj.Model.GetValueAt(timeMs);
-                if (renderable.CreatureInstance == null || renderable.CreatureInstance.CreatureDisplayId != model)
+                var appearance = obj.Appearance.GetValueAt(timeMs); // players only; a new object when the look changed
+                if (renderable.CreatureInstance == null || renderable.CreatureInstance.CreatureDisplayId != model ||
+                    !ReferenceEquals(renderable.Appearance, appearance))
                 {
-                    if (renderable.CreatureInstance != null && renderable.CreatureInstance.WorldObjectEntity != Entity.Empty)
-                    {
-                        renderable.CreatureInstance.Dispose();
-                    }
+                    Unload(renderable);
+                    renderable.Appearance = appearance;
 
                     if (guid.Type is UniversalHighGuid.Vehicle or UniversalHighGuid.Creature)
                     {
@@ -447,7 +575,7 @@ public class SniffGameModule : IGameModule
                     }
                     else if (guid.Type is UniversalHighGuid.Player)
                     {
-                        var creatureInstance = new CreatureInstance(gameContext, "Player", (uint)model, renderLayer);
+                        var creatureInstance = SniffPlayerModels.Create(gameContext, replay.PlayerNames.GetValueOrDefault(guid), (uint)model, appearance, renderLayer);
                         creatureInstance.Load().FireAndForget();
                         renderable.CreatureInstance = creatureInstance;
                     }
@@ -458,7 +586,10 @@ public class SniffGameModule : IGameModule
                 }
 
                 if (renderable.CreatureInstance == null || renderable.CreatureInstance.WorldObjectEntity == Entity.Empty)
+                {
+                    modelsStillLoading |= renderable.CreatureInstance != null;
                     continue;
+                }
 
                 if (!entityManager.HasComponent<SniffGuidComponent>(renderable.CreatureInstance.WorldObjectEntity))
                 {
@@ -482,55 +613,68 @@ public class SniffGameModule : IGameModule
                 var newPos = GetPositionAt(obj);
                 var oldPos = renderable.CreatureInstance.Position;
                 M2AnimationType animation = M2AnimationType.Stand;
-
-
+                // a spline says how fast the unit moves; the player (client movement) only shows as a changing position
+                float moveSpeed = obj.MoveSpeed.GetValueAt(timeMs);
                 var vehicleState = obj.Vehicle.GetValueAt(timeMs);
-                if (vehicleState is { } veh2 && !veh2.Vehicle.IsEmpty() &&
-                    GetOrCreateRenderable(veh2.Vehicle) is { } vehicleRenderable &&
-                    vehicleRenderable.CreatureInstance != null &&
-                    vehicleRenderable.CreatureInstance.WorldObjectEntity != Entity.Empty)
-                {
-                    renderable.CreatureInstance.masterAnimation.AttachedTo =
-                        vehicleRenderable.CreatureInstance.masterAnimation;
-                    renderable.CreatureInstance.masterAnimation.AttachmentType =
-                        (M2AttachmentType.VehicleSeat1 + veh2.Seat);
-                }
-                else if (mount == default)
-                {
-                    renderable.CreatureInstance.masterAnimation.AttachedTo = null;
-                }
+                bool riding = !vehicleState.Vehicle.IsEmpty();
+                var seat = riding ? FindSeat(vehicleState.Vehicle, vehicleState.Seat, out _) : null;
+                var rideChange = FindRideChange(obj);
+                // the seat it gets on, or off when it goes to the ground
+                var changingSeat = rideChange.HasValue ? riding ? seat : FindSeat(rideChange.Value.From.Vehicle, rideChange.Value.From.Seat, out _) : null;
+                if (changingSeat == null)
+                    rideChange = null;
+                bool changingPlace = UpdateRideChange(renderable, rideChange);
+                // a passenger is carried, it does not walk
+                bool moving = !riding && !changingPlace && (moveSpeed > 0.1f || (newPos.XYZ() - oldPos).Length() > 0.01);
+                int animTier = obj.AnimTier.GetValueAt(timeMs);
+                if (animTier > 4)
+                    animTier = 0;
+                bool dead = obj.IsDead.GetValueAt(timeMs);
+                if (dead && !renderable.WasDead && steadyStep)
+                    renderable.CreatureInstance.OneShotAnimation = M2AnimationType.Death;
+                renderable.WasDead = dead;
 
-                if (vehicleState is { } veh && !veh.Vehicle.IsEmpty() &&
-                    replay.AllObjects.TryGetValue(veh.Vehicle, out var vehicleObj) &&
-                    vehicleObj.VehicleId.GetValueAt(timeMs) is { } vehicleId && vehicleId > 0 &&
-                    dbcManager.VehicleStore.TryGetValue((int)vehicleId, out var vehicleTemplate) &&
-                    vehicleTemplate->GetSeatId(veh.Seat) is { } seatId &&
-                    dbcManager.VehicleSeatStore.TryGetValue(seatId, out var vehicleSeatTemplate))
+
+                var changeAnimation = changingPlace ? GetRideChangeAnimation(renderable, in *changingSeat, riding) : -1;
+                if (changeAnimation >= 0)
                 {
-                    animation = (M2AnimationType)vehicleSeatTemplate->RideAnimationLoop;
+                    animation = (M2AnimationType)changeAnimation;
                 }
-                else if (renderable.CachedMount == default)
+                else if (seat != null && (!changingPlace || renderable.RidePhase != VehicleSeatTransition.Phase.Waiting) && seat->Flags.HasFlagFast(VehicleSeatFlags.HasRideAnimation) && seat->RideAnimationLoop >= 0)
                 {
-                    if (obj.IsDead.GetValueAt(timeMs))
+                    animation = (M2AnimationType)seat->RideAnimationLoop;
+                }
+                else if (renderable.CachedMount == default || renderable.CreatureInstance.Mount == null) // no mount, or one this client can't show
+                {
+                    if (dead)
                     {
                         animation = M2AnimationType.Dead;
                     }
                     else
                     {
-                        if ((newPos.XYZ() - oldPos).Length() > 0.01)
+                        if (moving)
                         {
-                            animation = obj.IsRunning.GetValueAt(timeMs) ? M2AnimationType.Run : M2AnimationType.Walk;
+                            animation = animTier == 1 ? M2AnimationType.Swim
+                                : obj.IsRunning.GetValueAt(timeMs) ? M2AnimationType.Run : M2AnimationType.Walk;
+                        }
+                        else if (renderable.CastAnimation >= 0)
+                        {
+                            animation = (M2AnimationType)renderable.CastAnimation;
                         }
                         else if (obj.IsCastingSpell.GetValueAt(timeMs))
                         {
-                            animation = M2AnimationType.SpellCastOmni;
+                            animation = M2AnimationType.ReadySpellOmni;
                         }
                         else if (obj.IsInCombat.GetValueAt(timeMs))
                         {
-                            animation = M2AnimationType.Attack1H;
+                            // combat stance; the swings themselves are not in the replay model
+                            animation = renderable.CreatureInstance.ReadyAnimation;
                         }
-                        else
+                        else if (animTier != 0)
                         {
+                            animation = animTier == 1
+                                ? M2AnimationType.SwimIdle
+                                : gameContext.AnimationSystem.GetAnimationType(renderable.CreatureInstance.Model, null, null, (AnimTier)animTier) ?? M2AnimationType.Stand;
                         }
                     }
 
@@ -565,6 +709,17 @@ public class SniffGameModule : IGameModule
                 {
                     animation = M2AnimationType.Mount;
                 }
+                if (animation == M2AnimationType.Stand && renderable.RiddenAnimation >= 0 && renderable.RiddenPass >= ridersPass)
+                    animation = (M2AnimationType)renderable.RiddenAnimation;
+
+                if (rideChange.HasValue)
+                    PlayRideChange(renderable, in *changingSeat, rideChange.Value, riding, steadyStep);
+                if (seat != null && seat->Flags.HasFlagFast(VehicleSeatFlags.HasVehicleRideAnimation) && seat->VehicleRideAnimationLoop >= 0)
+                {
+                    var ridden = GetOrCreateRenderable(vehicleState.Vehicle);
+                    ridden.RiddenAnimation = seat->VehicleRideAnimationLoop;
+                    ridden.RiddenPass = ridersPass + 1; // it can come earlier in the list: it is for the next pass too
+                }
 
                 if (obj.OneShotEmotes.GetValueAt(timeMs) is { } oneShotEmote && !oneShotEmote.IsEmpty &&
                     emoteStore.TryGetValue((uint)oneShotEmote.EmoteId, out var oneShotEmoteEmote) &&
@@ -573,15 +728,62 @@ public class SniffGameModule : IGameModule
                     renderable.CreatureInstance.OneShotAnimation = (M2AnimationType)oneShotEmoteEmote->AnimId;
                 }
 
+                // movement animations play at the rate the unit really moves, so the feet don't slide
+                float animationRate = 1;
+                if (moving && moveSpeed > 0.1f && animation is M2AnimationType.Walk or M2AnimationType.Run or M2AnimationType.Swim)
+                {
+                    var authoredSpeed = renderable.CreatureInstance.GetAnimationMoveSpeed(animation);
+                    if (authoredSpeed > 0.1f)
+                        animationRate = Math.Clamp(moveSpeed / authoredSpeed, 0.4f, 2.5f);
+                }
+
                 renderable.CachedAnimation = animation;
                 renderable.CreatureInstance.Animation = animation;
-                renderable.CreatureInstance.AnimationSpeed = speed;
-                renderable.CreatureInstance.Position = newPos.XYZ();
-                renderable.CreatureInstance.Orientation = newPos.W;
-                if (renderable.IsRendering != exists)
+                // the legs run, the arms cast
+                renderable.CreatureInstance.UpperBodyAnimation =
+                    renderable.CastAnimation >= 0 && AnimationSplit.IsSplit((int)animation, renderable.CastAnimation) ? (M2AnimationType)renderable.CastAnimation
+                    : seat != null && !changingPlace && seat->Flags.HasFlagFast(VehicleSeatFlags.HasRideUpperAnimation) && seat->RideUpperAnimationLoop >= 0 ? (M2AnimationType)seat->RideUpperAnimationLoop
+                    : null;
+                // paused: idle animations go on, but nobody runs on the spot
+                renderable.CreatureInstance.AnimationSpeed = playing ? speed * animationRate : moving ? 0 : 1;
+
+                SyncAuraVisuals(renderable, renderable.CreatureInstance, obj.Auras.GetValueAt(timeMs));
+
+                var items = obj.VirtualItems.GetValueAt(timeMs);
+                if (renderable.CachedItems != items)
                 {
-                    renderable.CreatureInstance.EnableRendering = exists;
-                    renderable.IsRendering = exists;
+                    renderable.CachedItems = items;
+                    renderable.CreatureInstance.SetVirtualItem(0, items.MainHand, CancellationToken.None).FireAndForget();
+                    renderable.CreatureInstance.SetVirtualItem(1, items.OffHand, CancellationToken.None).FireAndForget();
+                    renderable.CreatureInstance.SetVirtualItem(2, items.Ranged, CancellationToken.None).FireAndForget();
+                }
+                renderable.CreatureInstance.SetSheathState((SheathState)obj.SheathState.GetValueAt(timeMs), steadyStep);
+
+                if (riding || rideChange.HasValue)
+                {
+                    renderable.RiderIndex = riders.Count;
+                    riders.Add(new Rider(renderable, GetRiderPlace(vehicleState, newPos), rideChange, riding,
+                        rideChange is { } change ? GetRiderPlace(change.From, GetGroundPlace(obj, change.Time)) : default));
+                    renderable.PlacedAt = Unplaced;
+                    renderable.WasRiding = true;
+                }
+                else if (newPos != renderable.PlacedAt)
+                {
+                    if (renderable.WasRiding)
+                    {
+                        // the seat could have tilted it
+                        renderable.WasRiding = false;
+                        renderable.CreatureInstance.LocalToWorld = Matrix.CreateScale(renderable.CreatureInstance.BaseScale);
+                    }
+                    renderable.CreatureInstance.Position = newPos.XYZ();
+                    renderable.CreatureInstance.Orientation = newPos.W;
+                    renderable.PlacedAt = newPos;
+                }
+                bool visible = seat == null || changingPlace || !seat->Flags.HasFlagFast(VehicleSeatFlags.HidePassenger);
+                if (renderable.IsRendering != visible)
+                {
+                    renderable.CreatureInstance.EnableRendering = visible;
+                    renderable.IsRendering = visible;
                 }
 
                 if (obj.Chats.GetValueAt(timeMs) is { } chatMessage && (chatMessage.IsEmpty || seenChats.Add(chatMessage.PacketId)))
@@ -591,15 +793,202 @@ public class SniffGameModule : IGameModule
                     else
                     {
                         renderable.CreatureInstance.Say(chatMessage.TextType, chatMessage.Text);
-                        var template = databaseProvider.GetCachedCreatureTemplate(guid.Entry);
-                        if (template == null)
-                            continue;
-                        chat.AddMessage(chatMessage.TextType, $"{template.Name} ({template.Entry}): {chatMessage.Text}");
+                        if (guid.Type is UniversalHighGuid.Player)
+                            chat.AddMessage(chatMessage.TextType, $"{replay.PlayerNames.GetValueOrDefault(guid) ?? "Player"}: {chatMessage.Text}");
+                        else if (databaseProvider.GetCachedCreatureTemplate(guid.Entry) is { } speaker)
+                            chat.AddMessage(chatMessage.TextType, $"{speaker.Name} ({speaker.Entry}): {chatMessage.Text}");
                     }
                 }
             }
+            if (onReplayMap)
+                UpdateSpellCasts(steadyStep);
             previousTimeMs = timeMs;
         }
+        PlaceRiders();
+        spellVisuals.TimeScale = playing && speed > 0 ? speed : 0;
+    }
+
+    /// <summary>A jump in time: nothing of the old moment may stay (missiles in flight, impact effects,
+    /// particles). Aura and cast visuals of the new moment are put back by the next pass.</summary>
+    private void ResetEffects()
+    {
+        spellVisuals.Clear();
+        effectsManager.ClearAll();
+        castsInProgress.Clear();
+        foreach (var renderable in renderables.Values)
+        {
+            renderable.AuraVisuals?.Clear();
+            renderable.AuraVisualsSynced = false;
+            renderable.CastAnimation = -1;
+        }
+
+        // first cast that starts after the new time; the ones still casting at it get their precast visual back
+        var casts = replay.SpellCasts;
+        int lo = 0, hi = casts.Count;
+        while (lo < hi)
+        {
+            int mid = (lo + hi) / 2;
+            if (casts[mid].StartTime <= timeMs)
+                lo = mid + 1;
+            else
+                hi = mid;
+        }
+        nextCastIndex = lo;
+        for (int i = lo - 1; i >= 0 && i >= lo - 64; --i)
+        {
+            if (casts[i].IsCastingAt(timeMs))
+                BeginCast(casts[i]);
+        }
+    }
+
+    private void UpdateSpellCasts(bool steadyStep)
+    {
+        var casts = replay.SpellCasts;
+        while (nextCastIndex < casts.Count && casts[nextCastIndex].StartTime <= timeMs)
+        {
+            var cast = casts[nextCastIndex++];
+            if (!steadyStep)
+                continue;
+            if (cast.Went && cast.GoTime <= timeMs)
+                SpellWent(cast); // instant
+            else if (cast.IsCastingAt(timeMs))
+                BeginCast(cast);
+        }
+
+        for (int i = castsInProgress.Count - 1; i >= 0; --i)
+        {
+            var (cast, precastGroup) = castsInProgress[i];
+            if (cast.IsCastingAt(timeMs))
+                continue;
+            castsInProgress.RemoveAt(i);
+            spellVisuals.StopGroup(precastGroup);
+            if (renderables.TryGetValue(cast.Caster, out var caster))
+                caster.CastAnimation = -1;
+            if (steadyStep && cast.Went && cast.GoTime <= timeMs)
+                SpellWent(cast);
+        }
+    }
+
+    private CreatureInstance? LoadedCreature(UniversalGuid guid)
+    {
+        if (guid.IsEmpty() || !renderables.TryGetValue(guid, out var renderable) || !renderable.IsRendering)
+            return null;
+        var creature = renderable.CreatureInstance;
+        return creature == null || creature.WorldObjectEntity == Entity.Empty ? null : creature;
+    }
+
+    private void BeginCast(SniffSpellCast cast)
+    {
+        var data = spellVisuals.Data;
+        if (data == null || !renderables.TryGetValue(cast.Caster, out var renderable))
+            return;
+        int group = 0;
+        int animation = (int)(cast.Target.IsEmpty() ? M2AnimationType.ReadySpellOmni : M2AnimationType.ReadySpellDirected);
+        if (data.TryGetSpell(cast.Spell, out var visual, out _))
+        {
+            if (data.TryGetKit(visual.PrecastKit, out var kit) && kit.Animation >= 0)
+                animation = kit.Animation;
+            if (LoadedCreature(cast.Caster) is { } caster)
+                group = spellVisuals.PlayKit(visual.PrecastKit, caster, true);
+        }
+        renderable.CastAnimation = animation;
+        castsInProgress.Add((cast, group));
+    }
+
+    private void SpellWent(SniffSpellCast cast)
+    {
+        var data = spellVisuals.Data;
+        if (data == null || !data.TryGetSpell(cast.Spell, out var visual, out var missileSpeed))
+            return;
+        var caster = LoadedCreature(cast.Caster);
+        if (caster != null)
+        {
+            spellVisuals.PlayKit(visual.CastKit, caster, false);
+            spellVisuals.PlayKit(visual.CasterImpactKit, caster, false);
+            if (data.TryGetKit(visual.CastKit, out var castKit) && castKit.Animation > 0)
+                caster.OneShotAnimation = (M2AnimationType)castKit.Animation;
+        }
+
+        var mainTarget = !cast.Target.IsEmpty() ? cast.Target : cast.HitTargets.Length > 0 ? cast.HitTargets[0] : default;
+        if (caster != null && visual.MissileModel != 0 && missileSpeed > 0 && mainTarget != cast.Caster)
+        {
+            var target = LoadedCreature(mainTarget);
+            if (target != null || cast.TargetPosition.HasValue)
+            {
+                spellVisuals.LaunchMissile(visual, missileSpeed, caster, target, cast.TargetPosition);
+                return;
+            }
+        }
+
+        // no missile: the impact shows at once on everything hit
+        int shown = 0;
+        for (int i = 0; i < cast.HitTargets.Length && shown < 8; ++i)
+        {
+            if (LoadedCreature(cast.HitTargets[i]) is not { } hit)
+                continue;
+            spellVisuals.PlayKit(visual.ImpactKit, hit, false);
+            spellVisuals.PlayKit(visual.TargetImpactKit, hit, false);
+            shown++;
+        }
+        if (shown == 0 && LoadedCreature(mainTarget) is { } single)
+            spellVisuals.PlayKit(visual.ImpactKit, single, false);
+    }
+
+    /// <summary>Keeps the state kits of the unit's auras in step with the aura list of the current time.</summary>
+    private void SyncAuraVisuals(RenderableObject renderable, CreatureInstance creature, SmallList<uint> auras)
+    {
+        if (renderable.AuraVisualsSynced && renderable.AuraCountSynced == auras.Count && AurasMatch(renderable, auras))
+            return;
+        var data = spellVisuals.Data;
+        if (data == null)
+            return; // tables still loading, try again on the next pass
+
+        var visuals = renderable.AuraVisuals ??= new();
+        for (int i = visuals.Count - 1; i >= 0; --i)
+        {
+            bool still = false;
+            for (int a = 0; a < auras.Count; ++a)
+                still |= auras[a] == visuals[i].Spell;
+            if (still)
+                continue;
+            spellVisuals.StopGroup(visuals[i].Group);
+            visuals.RemoveAt(i);
+        }
+        for (int a = 0; a < auras.Count; ++a)
+        {
+            bool known = false;
+            for (int i = 0; i < visuals.Count; ++i)
+                known |= visuals[i].Spell == auras[a];
+            if (known)
+                continue;
+            int group = data.TryGetSpell(auras[a], out var visual, out _) ? spellVisuals.PlayKit(visual.StateKit, creature, true) : 0;
+            visuals.Add((auras[a], group));
+        }
+        renderable.AuraVisualsSynced = true;
+        renderable.AuraCountSynced = auras.Count;
+    }
+
+    private static bool AurasMatch(RenderableObject renderable, SmallList<uint> auras)
+    {
+        var visuals = renderable.AuraVisuals;
+        if (visuals == null || visuals.Count != auras.Count)
+            return false;
+        // same order as long as nothing changed: both lists are built from the same aura list
+        for (int i = 0; i < visuals.Count; ++i)
+            if (visuals[i].Spell != auras[i])
+                return false;
+        return true;
+    }
+
+    private void StopAuraVisuals(RenderableObject renderable)
+    {
+        if (renderable.AuraVisuals is { Count: > 0 } visuals)
+        {
+            for (int i = 0; i < visuals.Count; ++i)
+                spellVisuals.StopGroup(visuals[i].Group);
+            visuals.Clear();
+        }
+        renderable.AuraVisualsSynced = false;
     }
 
     /// <summary>Gameobjects have no animation/mount/vehicle logic - just (re)load on a display id
@@ -607,103 +996,247 @@ public class SniffGameModule : IGameModule
     private void UpdateGameObjectRenderable(UniversalGuid guid, SniffObject obj, RenderableObject renderable)
     {
         var displayId = obj.Model.GetValueAt(timeMs);
+        var scale = obj.Scale.GetValueAt(timeMs);
         if (renderable.GameObjectInstance == null || renderable.CachedGameObjectDisplayId != displayId)
         {
-            renderable.GameObjectInstance?.Dispose();
-            renderable.GameObjectInstance = null;
+            Unload(renderable);
+            renderable.CachedGameObjectDisplayId = displayId;
+            // the sniffed display id is enough to draw it; the template only adds the name and the default size
             var template = databaseProvider.GetCachedGameObjectTemplate(guid.Entry);
-            if (template == null)
+            var modelId = displayId > 0 ? (uint)displayId : template?.DisplayId ?? 0;
+            if (modelId == 0)
                 return;
-            var instance = new GameObjectInstance(gameContext, template, displayId > 0 ? (uint)displayId : null, renderLayer);
+            var instance = new GameObjectInstance(gameContext, template, modelId, scale > 0 ? scale : null, renderLayer);
             instance.Load().FireAndForget();
             renderable.GameObjectInstance = instance;
-            renderable.CachedGameObjectDisplayId = displayId;
+            renderable.CachedGameObjectState = -1;
+            renderable.CachedGameObjectScale = scale;
+            renderable.GameObjectHidden = false;
             renderable.IsRendering = true; // instances render by default once loaded
         }
 
         var go = renderable.GameObjectInstance;
         if (go == null || go.WorldObjectEntity == Entity.Empty)
+        {
+            modelsStillLoading |= go != null;
             return; // still loading
+        }
 
         if (!entityManager.HasComponent<SniffGuidComponent>(go.WorldObjectEntity))
             entityManager.AddComponent(go.WorldObjectEntity, new SniffGuidComponent { Guid = guid });
 
-        go.Position = obj.Position.GetValueAt(timeMs);
-        go.Rotation = Quaternion.CreateFromAxisAngle(Vectors.Up, obj.Orientation.GetValueAt(timeMs));
-        if (!renderable.IsRendering)
+        var placement = new Vector4(obj.Position.GetValueAt(timeMs), 0);
+        var rotation = obj.Rotation.GetValueAt(timeMs) ?? Quaternion.CreateFromAxisAngle(Vectors.Up, obj.Orientation.GetValueAt(timeMs));
+        if (placement != renderable.PlacedAt || rotation != renderable.PlacedRotation)
+        {
+            go.Position = placement.XYZ();
+            go.Rotation = rotation;
+            renderable.PlacedAt = placement;
+            renderable.PlacedRotation = rotation;
+        }
+        if (scale > 0 && scale != renderable.CachedGameObjectScale)
+        {
+            go.Scale = scale;
+            renderable.CachedGameObjectScale = scale;
+        }
+        var state = obj.GameObjectState.GetValueAt(timeMs);
+        if (state != renderable.CachedGameObjectState)
+        {
+            // animate only a change seen while playing, not the first frame or a seek
+            go.SetState(state, renderable.CachedGameObjectState >= 0 && playing && Math.Abs(timeMs - previousTimeMs) < 1000);
+            renderable.CachedGameObjectState = state;
+        }
+        if (!renderable.IsRendering || renderable.GameObjectHidden)
         {
             go.EnableRendering = true;
             renderable.IsRendering = true;
+            renderable.GameObjectHidden = false;
         }
     }
 
-    private unsafe Vector4 GetPositionAt(SniffObject obj)
+    private Vector4 GetPositionAt(SniffObject obj, int depth = 0)
     {
-        Vector3 newPos = obj.Position.GetValueAt(timeMs);
-        float orientation = obj.Orientation.GetValueAt(timeMs);
-        var vehicle = obj.Vehicle.GetValueAt(timeMs);
-        Vector3 offset = default;
-        while (!vehicle.Vehicle.IsEmpty() &&
-               replay.AllObjects.TryGetValue(vehicle.Vehicle, out var vehicleObj_) &&
-               vehicleObj_.Vehicle.GetValueAt(timeMs) is { } evenParentVehicle &&
-               !evenParentVehicle.Vehicle.IsEmpty())
-        {
-            var vehicleId = vehicleObj_.VehicleId.GetValueAt(timeMs);
-            if (dbcManager.VehicleStore.TryGetValue((int)vehicleId, out var vehicleTemplate))
-            {
-                if (dbcManager.VehicleSeatStore.TryGetValue(vehicleTemplate->GetSeatId(vehicle.Seat), out var vehicleSeatTemplate))
-                {
-                    offset += vehicleSeatTemplate->AttachmentOffset;
-                }
-            }
-            vehicle = evenParentVehicle;
-            offset += vehicle.offset.XYZ();
-        }
-        if (!vehicle.Vehicle.IsEmpty() &&
-            replay.AllObjects.TryGetValue(vehicle.Vehicle, out var vehicleObj))
-        {
-            var vehicleId = vehicleObj.VehicleId.GetValueAt(timeMs);
-            if (dbcManager.VehicleStore.TryGetValue((int)vehicleId, out var vehicleTemplate))
-            {
-                if (dbcManager.VehicleSeatStore.TryGetValue(vehicleTemplate->GetSeatId(vehicle.Seat), out var vehicleSeatTemplate))
-                {
-                    offset += vehicleSeatTemplate->AttachmentOffset;
-                }
-            }
-            offset += vehicle.offset.XYZ();
+        var ride = obj.Vehicle.GetValueAt(timeMs);
+        if (ride.Vehicle.IsEmpty() || depth > 4 || !replay.AllObjects.TryGetValue(ride.Vehicle, out var vehicle))
+            return new Vector4(obj.Position.GetValueAt(timeMs), obj.Orientation.GetValueAt(timeMs));
 
-            orientation = vehicleObj.Orientation.GetValueAt(timeMs);// + vehicle.SeatOffset.Orientation;
-            var rotatedOffset = Rotate(offset.XY(), orientation);
-            newPos = vehicleObj.Position.GetValueAt(timeMs) + new Vector3(rotatedOffset.X, rotatedOffset.Y, offset.Z);
-        }
-
-        Vector2 Rotate(Vector2 vec, float orientation)
-        {
-            orientation += orientationOffset;
-            if (swapXY)
-            {
-                vec = new Vector2(vec.Y, vec.X);
-            }
-
-            if (minusOrientation)
-            {
-                orientation = -orientation;
-            }
-            float cos = (float)Math.Cos(orientation);
-            float sin = (float)Math.Sin(orientation);
-            return new Vector2(
-                vec.X * cos - vec.Y * sin,
-                vec.X * sin + vec.Y * cos
-            );
-        }
-
-        return new Vector4(newPos, orientation);
+        // on a vehicle the sniffed place is relative to it. This is where the server has the passenger,
+        // it is drawn on its seat (see PlaceRiders)
+        var vehiclePosition = GetPositionAt(vehicle, depth + 1);
+        var (sin, cos) = MathF.SinCos(vehiclePosition.W);
+        return new Vector4(
+            vehiclePosition.X + ride.offset.X * cos - ride.offset.Y * sin,
+            vehiclePosition.Y + ride.offset.X * sin + ride.offset.Y * cos,
+            vehiclePosition.Z + ride.offset.Z,
+            vehiclePosition.W + ride.offset.W);
     }
 
-    // vehicle-offset debugging leftovers, all default (the Rotate helper still honors them)
-    public bool swapXY;
-    public float orientationOffset;
-    public bool minusOrientation;
+    /// <summary>A seat, or a place on the ground when there is no vehicle.</summary>
+    private readonly record struct RiderPlace(RenderableObject? Vehicle, int SeatId, float Facing, Vector4 Fallback);
+
+    private readonly record struct Rider(RenderableObject Passenger, RiderPlace Place, VehicleRideChange? Change, bool Entering, RiderPlace From);
+
+    private unsafe VehicleSeat* FindSeat(UniversalGuid vehicle, int seat, out int seatId)
+    {
+        seatId = -1;
+        if (!vehicle.IsEmpty() && replay.AllObjects.TryGetValue(vehicle, out var vehicleObject) &&
+            dbcManager.VehicleStore.TryGetValue((int)vehicleObject.VehicleId.GetValueAt(timeMs), out var template))
+        {
+            seatId = template->GetSeatId(seat);
+            if (dbcManager.VehicleSeatStore.TryGetValue(seatId, out var result))
+                return result;
+        }
+        return null;
+    }
+
+    private unsafe RiderPlace GetRiderPlace((UniversalGuid Vehicle, int Seat, Vector4 Offset) ride, Vector4 fallback)
+    {
+        if (ride.Vehicle.IsEmpty())
+            return new RiderPlace(null, -1, 0, fallback);
+        FindSeat(ride.Vehicle, ride.Seat, out var seatId);
+        return new RiderPlace(GetOrCreateRenderable(ride.Vehicle), seatId, ride.Offset.W, fallback);
+    }
+
+    private static Vector4 GetGroundPlace(SniffObject obj, long time)
+    {
+        int index = obj.Position.GetIndexAt(time);
+        return new Vector4(index < 0 ? default : obj.Position.GetEntry(index).Value, obj.Orientation.GetValueAt(time));
+    }
+
+    private VehicleRideChange? FindRideChange(SniffObject obj)
+    {
+        if (obj.Vehicle.Count < 2)
+            return null;
+        if (VehicleRideChange.Find(obj, timeMs, (long)(VehicleSeatTransition.LongestTransition * 1000)) is not { } change)
+            return null;
+        // off a vehicle which is gone: there is nothing to jump from
+        if (!change.From.Vehicle.IsEmpty() && !(replay.AllObjects.TryGetValue(change.From.Vehicle, out var vehicle) && vehicle.Exists.GetValueAt(timeMs)))
+            return null;
+        return change;
+    }
+
+    /// <summary>true while the unit is on its way</summary>
+    private static bool UpdateRideChange(RenderableObject renderable, VehicleRideChange? change)
+    {
+        var time = change?.Time ?? -1;
+        if (renderable.RideChangeTime != time)
+        {
+            renderable.RideChangeTime = time;
+            // PlaceRider says how far it is
+            renderable.RidePhase = VehicleSeatTransition.Phase.Waiting;
+            renderable.SeenRidePhase = VehicleSeatTransition.Phase.Waiting;
+        }
+        return change.HasValue && renderable.RidePhase != VehicleSeatTransition.Phase.Done;
+    }
+
+    private static int GetRideChangeAnimation(RenderableObject renderable, in VehicleSeat seat, bool entering)
+    {
+        if (renderable.RidePhase == VehicleSeatTransition.Phase.Waiting)
+            return !entering && seat.Flags.HasFlagFast(VehicleSeatFlags.HasRideAnimation) ? seat.RideAnimationLoop : -1;
+        if (entering)
+            return seat.Flags.HasFlagFast(VehicleSeatFlags.HasEnterAnimation) ? seat.EnterAnimationLoop : -1;
+        return seat.Flags.HasFlagFast(VehicleSeatFlags.HasExitAnimation) ? seat.ExitAnimationLoop : -1;
+    }
+
+    /// <summary>Animations which are played once at the turning points of the way to or off a seat.</summary>
+    private void PlayRideChange(RenderableObject renderable, in VehicleSeat seat, VehicleRideChange change, bool entering, bool steadyStep)
+    {
+        if (steadyStep && entering && previousTimeMs < change.Time && timeMs >= change.Time &&
+            seat.Flags.HasFlagFast(VehicleSeatFlags.HasVehicleEnterAnimation) && seat.VehicleEnterAnimation > 0 &&
+            LoadedCreature(change.To.Vehicle) is { } vehicle)
+            vehicle.OneShotAnimation = (M2AnimationType)seat.VehicleEnterAnimation;
+
+        if (renderable.SeenRidePhase == renderable.RidePhase)
+            return;
+        renderable.SeenRidePhase = renderable.RidePhase;
+        if (!steadyStep)
+            return;
+        bool moving = renderable.RidePhase == VehicleSeatTransition.Phase.Moving;
+        int once = -1;
+        if (entering && moving && seat.Flags.HasFlagFast(VehicleSeatFlags.HasEnterAnimation))
+            once = seat.EnterAnimationStart;
+        else if (entering && !moving && seat.Flags.HasFlagFast(VehicleSeatFlags.HasRideAnimation))
+            once = seat.RideAnimationStart;
+        else if (!entering && seat.Flags.HasFlagFast(VehicleSeatFlags.HasExitAnimation))
+            once = moving ? seat.ExitAnimationStart : seat.ExitAnimationEnd;
+        if (once > 0)
+            renderable.CreatureInstance!.OneShotAnimation = (M2AnimationType)once;
+    }
+
+    private readonly List<Rider> riders = new();
+
+    private void ClearRiders()
+    {
+        foreach (var rider in riders)
+            rider.Passenger.RiderIndex = -1;
+        riders.Clear();
+    }
+
+    /// <summary>Every frame, also when paused: passengers follow the animation of their vehicle.</summary>
+    private void PlaceRiders()
+    {
+        ridersPass++;
+        for (int i = 0; i < riders.Count; ++i)
+            PlaceRider(i);
+    }
+
+    private int ridersPass;
+
+    private unsafe void PlaceRider(int index)
+    {
+        var rider = riders[index];
+        if (rider.Passenger.RiderPass == ridersPass)
+            return;
+        rider.Passenger.RiderPass = ridersPass;
+        if (rider.Passenger.CreatureInstance is not { } passenger || passenger.WorldObjectEntity == Entity.Empty)
+            return;
+
+        TryGetPlace(rider.Place, passenger, out var place);
+        if (rider.Change is { } change)
+        {
+            // the seat which is got off does not matter to somebody who changes to another one
+            var seatPlace = rider.Entering ? rider.Place : rider.From;
+            var phase = VehicleSeatTransition.Phase.Done;
+            if (TryGetPlace(rider.From, passenger, out var from) &&
+                dbcManager.VehicleSeatStore.TryGetValue(seatPlace.SeatId, out var seat))
+            {
+                var distance = Vector3.Distance(from.Translation, place.Translation);
+                if (distance < VehicleSeatTransition.MaxDistance)
+                {
+                    var jump = rider.Entering ? seat->Enter : seat->Exit;
+                    var time = (timeMs - change.Time) / 1000f;
+                    phase = VehicleSeatTransition.GetPhase(in jump, distance, time);
+                    place = VehicleSeatTransition.Compute(in jump,
+                        seat->Flags.HasFlagFast(rider.Entering ? VehicleSeatFlags.EnterEaseIn : VehicleSeatFlags.ExitEaseIn),
+                        seat->Flags.HasFlagFast(rider.Entering ? VehicleSeatFlags.EnterEaseOut : VehicleSeatFlags.ExitEaseOut),
+                        in from, in place, time);
+                }
+            }
+            rider.Passenger.RidePhase = phase;
+        }
+        passenger.LocalToWorld = place;
+    }
+
+    /// <returns>false when the seat can't be found and the fallback is used instead</returns>
+    private unsafe bool TryGetPlace(in RiderPlace place, CreatureInstance passenger, out Matrix result)
+    {
+        if (place.Vehicle != null)
+        {
+            // a vehicle can ride another one
+            if (place.Vehicle.RiderIndex >= 0)
+                PlaceRider(place.Vehicle.RiderIndex);
+
+            if (place.Vehicle.GoneSince == 0 &&
+                place.Vehicle.CreatureInstance is { } vehicle && vehicle.WorldObjectEntity != Entity.Empty &&
+                dbcManager.VehicleSeatStore.TryGetValue(place.SeatId, out var seat))
+            {
+                result = VehicleSeatPlacement.Compute(in *seat, vehicle, passenger, place.Facing);
+                return true;
+            }
+        }
+        result = Utilities.TRS(place.Fallback.XYZ(), Quaternion.CreateFromAxisAngle(Vector3.UnitZ, place.Fallback.W), passenger.BaseScale * Vector3.One);
+        return place.Vehicle == null;
+    }
 
     private HashSet<int> seenChats = new();
 
@@ -918,7 +1451,9 @@ public class SniffGameModule : IGameModule
             var entry = hoveredGuid.Value.Entry;
             var template = databaseProvider.GetCachedCreatureTemplate(entry);
             if (hoveredGuid.Value == replay.PlayerGuid)
-                ImGui.TextUnformatted("Player (the sniffing character)"u8);
+                ImGui.TextUnformatted(replay.PlayerNames.TryGetValue(replay.PlayerGuid, out var ownName) ? $"{ownName} (the sniffing character)" : "Player (the sniffing character)");
+            else if (hoveredGuid.Value.Type is UniversalHighGuid.Player)
+                ImGui.TextUnformatted($"Player: {replay.PlayerNames.GetValueOrDefault(hoveredGuid.Value) ?? UnknownName}");
             else
                 ImGui.TextUnformatted($"Unit: {template?.Name ?? "Unknown"} ({entry})");
             if (replay.AllObjects.TryGetValue(hoveredGuid.Value, out var hoveredObj))

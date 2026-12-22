@@ -14,6 +14,7 @@ public sealed class GameViewInfo
 {
     public required int MapId { get; init; }
     public required Vector3 CameraPosition { get; init; }
+    public required FrameTimesDto FrameTimes { get; init; }
 }
 
 public sealed class GameViewInfoRequest

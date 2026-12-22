@@ -15,6 +15,7 @@ public class TimedValue<T>
     }
 
     public long? FirstTimestamp => timestamps.Count == 0 ? null : timestamps[0];
+    public long? LastTimestamp => timestamps.Count == 0 ? null : timestamps[^1];
     public T? LastValue => values.Count == 0 ? default(T?) : values[^1];
 
     public void Add(long timestamp, T value, bool interpolateLastIfNeeded = false)
@@ -87,6 +88,18 @@ public class TimedValue<T>
         }
         return lerpFunc(values[i], values[i + 1], t);
     }
+
+    /// <summary>Index of the entry which counts at the time, -1 before the first one.</summary>
+    public int GetIndexAt(long timestamp)
+    {
+        int i = timestamps.BinarySearch(timestamp);
+        return i >= 0 ? i : ~i - 1;
+    }
+
+    public int Count => values.Count;
+
+    /// <summary>A recorded value and its time, not interpolated.</summary>
+    public (long Time, T Value) GetEntry(int index) => (timestamps[index], values[index]);
 
     public bool TryAdd(long timestamp, T value)
     {

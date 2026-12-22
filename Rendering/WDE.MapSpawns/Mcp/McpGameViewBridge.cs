@@ -70,7 +70,8 @@ public class McpGameViewBridge : IGameModule
             info.Result.TrySetResult(new GameViewInfo
             {
                 MapId = gameContext.CurrentMapId,
-                CameraPosition = gameContext.CameraManager.Position
+                CameraPosition = gameContext.CameraManager.Position,
+                FrameTimes = ReadFrameTimes()
             });
         }
 
@@ -190,5 +191,20 @@ public class McpGameViewBridge : IGameModule
             selection.Result.TrySetCanceled();
         while (screenshotRequests.TryDequeue(out var screenshot))
             screenshot.Done.TrySetCanceled();
+    }
+
+    private FrameTimesDto ReadFrameTimes()
+    {
+        ref var counters = ref gameContext.Engine.StatsManager.Counters;
+        ref var stats = ref gameContext.Engine.StatsManager.RenderStats;
+        var wait = counters.GpuFenceWait.Average + counters.GpuAcquire.Average + counters.GpuPresentWait.Average;
+        return new FrameTimesDto
+        {
+            FrameMs = (float)counters.FrameTime.Average,
+            UpdateMs = (float)counters.UpdateTime.Average,
+            RenderMs = (float)(counters.TotalRender.Average - wait),
+            WaitMs = (float)wait,
+            DrawCalls = stats.InstancedDraws + stats.NonInstancedDraws
+        };
     }
 }

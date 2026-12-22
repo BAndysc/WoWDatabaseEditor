@@ -26,6 +26,7 @@ public class SniffReplayBuilder : PacketProcessor<bool>
     private DateTime startTime;
     private SniffReplay reply = new();
     private UniversalGuid charmedGuid;
+    private readonly SniffSpellCastBuilder spellCasts = new();
 
     public SniffReplayBuilder(IAuraSlotTracker auraSlotTracker,
         IDbcSpellService spellService,
@@ -45,6 +46,7 @@ public class SniffReplayBuilder : PacketProcessor<bool>
     public SniffReplay BuildReplay()
     {
         reply.Movements = waypointProcessor.State;
+        reply.SpellCasts = spellCasts.Casts; // starts come in packet order, so already sorted
         foreach (var guid in waypointProcessor.State.Keys)
             reply.MovementRandomness[guid] = waypointProcessor.RandomMovementPacketRatio(guid);
         return reply;
@@ -153,22 +155,29 @@ public class SniffReplayBuilder : PacketProcessor<bool>
             {
                 var obj = GetOrCreateObject(create.Guid);
                 obj.Exists.Add(time, true);
-                if (create.Movement != null)
+                // units come with a movement block, gameobjects only with a stationary position (+ rotation)
+                obj.SetCreatePlacement(time,
+                    create.Movement != null ? create.Movement->Position.ToVector3() : null,
+                    create.Movement != null ? create.Movement->Orientation : 0,
+                    create.Stationary != null ? create.Stationary->Position.ToVector3() : null,
+                    create.Stationary != null ? create.Stationary->Orientation : 0,
+                    create.Rotation != null ? new Quaternion(create.Rotation->X, create.Rotation->Y, create.Rotation->Z, create.Rotation->W) : null);
+                if (create.Movement != null && create.Movement->Transport != null &&
+                    create.Movement->Transport->TransportGuid.Type is UniversalHighGuid.Vehicle)
                 {
-                    obj.Position.Add(time, new Vector3(create.Movement->Position.X, create.Movement->Position.Y, create.Movement->Position.Z));
-                    obj.Orientation.Add(time, create.Movement->Orientation);
-                    if (create.Movement->Transport != null &&
-                        create.Movement->Transport->TransportGuid.Type is UniversalHighGuid.Vehicle)
-                    {
-                        obj.Vehicle.Add(time, (create.Movement->Transport->TransportGuid, (int)create.Movement->Transport->Seat, create.Movement->Transport->Position.ToVector4()));
-                    }
+                    obj.Vehicle.Add(time, (create.Movement->Transport->TransportGuid, (int)create.Movement->Transport->Seat, create.Movement->Transport->Position.ToVector4()));
                 }
+                else
+                    obj.Vehicle.Add(time, default);
 
                 if (create.Vehicle != null && create.Vehicle->VehicleId != 0)
                 {
                     obj.VehicleId.Add(time, (uint)create.Vehicle->VehicleId);
                 }
 
+                // a create block carries only what is not zero
+                if (create.Guid.Type != UniversalHighGuid.GameObject)
+                    ResetUnitState(time, create.Guid, obj, create.Values);
                 ProcessUpdates(time, create.Guid, obj, create.Values);
             }
         }
@@ -223,22 +232,63 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         return base.Process(in basePacket, in packet);
     }
 
-    private void ProcessUpdates(long time, UniversalGuid unitGuid, SniffObject obj, UpdateValues values)
+    // what a create block says about a unit by leaving it out
+    private static void ResetUnitState(long time, UniversalGuid guid, SniffObject obj, UpdateValues values)
+    {
+        obj.EmoteState.Add(time, 0);
+        obj.StandState.Add(time, 0);
+        obj.AnimTier.Add(time, 0);
+        obj.SheathState.Add(time, 0);
+        obj.Mount.Add(time, default);
+        obj.IsInCombat.Add(time, false);
+        obj.IsCastingSpell.Add(time, false);
+        obj.MoveSpeed.Add(time, 0);
+        if (guid.Type != UniversalHighGuid.Player) // theirs come from the appearance, which is kept
+            obj.VirtualItems.Add(time, default);
+        obj.IsDead.Add(time, !values.TryGetInt("UNIT_FIELD_HEALTH", out _) && values.TryGetInt("UNIT_FIELD_MAXHEALTH", out _));
+    }
+
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketQueryPlayerNameResponseWrapper packet)
+    {
+        foreach (ref var response in packet.Responses.AsSpan())
+        {
+            if (response.HasData && response.PlayerName.ToString() is { Length: > 0 } name)
+                reply.PlayerNames[response.PlayerGuid] = name;
+        }
+        return base.Process(in basePacket, in packet);
+    }
+
+    private unsafe void ProcessUpdates(long time, UniversalGuid unitGuid, SniffObject obj, UpdateValues values)
     {
         if (values.TryGetInt("GAMEOBJECT_DISPLAYID", out var goDisplayId))
         {
             obj.Model.Add(time, (int)goDisplayId);
         }
+        // sniffs with structured update fields have no named GAMEOBJECT_DISPLAYID
+        else if (values.ValuesCase == UpdateValues.ValuesOneofCase.Fields &&
+                 values.Fields.Gameobject != null && values.Fields.Gameobject->DisplayID != null)
+        {
+            obj.Model.Add(time, values.Fields.Gameobject->DisplayID->Value);
+        }
+        if (unitGuid.Type == UniversalHighGuid.GameObject)
+        {
+            if (values.ValuesCase == UpdateValues.ValuesOneofCase.Fields)
+            {
+                // read the field itself: the packed GAMEOBJECT_BYTES_1 of structured fields is 0 when absent
+                if (values.Fields.Gameobject != null && values.Fields.Gameobject->State != null)
+                    obj.GameObjectState.Add(time, values.Fields.Gameobject->State->Value & 0xFF);
+            }
+            else if (values.TryGetInt("GAMEOBJECT_BYTES_1", out var goBytes1))
+                obj.GameObjectState.Add(time, (int)(goBytes1 & 0xFF));
+            if (values.TryGetFloat("OBJECT_FIELD_SCALE_X", out var scale) && scale > 0)
+                obj.Scale.Add(time, scale);
+        }
         if (values.TryGetInt("UNIT_FIELD_DISPLAYID", out var displayId))
         {
-            if (unitGuid.Type == UniversalHighGuid.Player)
-            {
-                // I can't render real player models, so let's use a fake one
-                obj.Model.Add(time, 6074);
-            }
-            else
-                obj.Model.Add(time, (int)displayId);
+            obj.Model.Add(time, (int)displayId);
         }
+        if (unitGuid.Type == UniversalHighGuid.Player)
+            ProcessPlayerAppearance(time, obj, values);
         if (values.TryGetInt("UNIT_FIELD_HEALTH", out var health))
         {
             obj.IsDead.Add(time, health == 0);
@@ -255,6 +305,23 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         {
             var bytes1 = bytes1Value.SplitBytes1();
             obj.StandState.Add(time, bytes1.standState);
+            obj.AnimTier.Add(time, (int)((bytes1Value >> 24) & 0xFF));
+        }
+        if (values.TryGetInt("UNIT_FIELD_BYTES_2", out var bytes2Value))
+        {
+            obj.SheathState.Add(time, (int)(bytes2Value & 0xFF));
+        }
+        bool hasMainHand = values.TryGetInt("UNIT_VIRTUAL_ITEM_SLOT_ID", out var mainHand);
+        // the item id is followed by its look on newer clients
+        bool pairs = values.ValuesCase != UpdateValues.ValuesOneofCase.Fields && PlayerFieldLayout.HasItemPairs(GameBuild);
+        bool hasOffHand = values.TryGetInt(pairs ? "UNIT_VIRTUAL_ITEM_SLOT_ID + 2" : "UNIT_VIRTUAL_ITEM_SLOT_ID + 1", out var offHand);
+        bool hasRanged = values.TryGetInt(pairs ? "UNIT_VIRTUAL_ITEM_SLOT_ID + 4" : "UNIT_VIRTUAL_ITEM_SLOT_ID + 2", out var ranged);
+        if (hasMainHand || hasOffHand || hasRanged)
+        {
+            var items = obj.VirtualItems.LastValue;
+            obj.VirtualItems.Add(time, (hasMainHand ? (uint)mainHand : items.MainHand,
+                hasOffHand ? (uint)offHand : items.OffHand,
+                hasRanged ? (uint)ranged : items.Ranged));
         }
         if (values.TryGetInt("UNIT_FIELD_MOUNTDISPLAYID", out var mountDisplayId))
         {
@@ -271,6 +338,21 @@ public class SniffReplayBuilder : PacketProcessor<bool>
                 charmedGuid = default;
             }
         }
+    }
+
+    private void ProcessPlayerAppearance(long time, SniffObject obj, UpdateValues values)
+    {
+        var previous = obj.Appearance.LastValue;
+        var appearance = PlayerAppearanceDecoder.Apply(previous, GameBuild, values);
+        if (appearance == null || ReferenceEquals(appearance, previous))
+            return;
+        obj.Appearance.Add(time, appearance);
+
+        // players hold what is in their weapon slots
+        var weapons = (appearance.GetItem(PlayerAppearance.SlotMainHand), appearance.GetItem(PlayerAppearance.SlotOffHand),
+            appearance.GetItem(PlayerAppearance.SlotRanged));
+        if (weapons != obj.VirtualItems.LastValue)
+            obj.VirtualItems.Add(time, weapons);
     }
 
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketPlayerLogin packet)
@@ -294,6 +376,8 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         var time = (long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds;
         if (packet.Data == null || !TryGetObject(packet.Data->Caster, out var obj))
             return false;
+        spellCasts.Start(time, packet.Data->Caster, packet.Data->Spell, packet.Data->CastTime, packet.Data->TargetUnit,
+            packet.Data->DstLocation != null ? packet.Data->DstLocation->ToVector3() : null);
         if (!spellService.Exists(packet.Data->Spell))
         {
             // if a spell doesn't exist in DBC, then the server will not send a spell go packet
@@ -310,6 +394,9 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         var time = (long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds;
         if (packet.Data == null || !TryGetObject(packet.Data->Caster, out var obj))
             return false;
+        var hitTargets = packet.Data->HitTargets.Count == 0 ? Array.Empty<UniversalGuid>() : packet.Data->HitTargets.AsSpan().ToArray();
+        spellCasts.Go(time, packet.Data->Caster, packet.Data->Spell, packet.Data->TargetUnit,
+            packet.Data->DstLocation != null ? packet.Data->DstLocation->ToVector3() : null, hitTargets);
         obj.IsCastingSpell.Add(time, false);
         return base.Process(in basePacket, in packet);
     }
@@ -319,6 +406,7 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         var time = (long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds;
         if (!TryGetObject(packet.Caster, out var obj))
             return false;
+        spellCasts.Fail(time, packet.Caster, packet.Spell);
         obj.IsCastingSpell.Add(time, false);
         return base.Process(in basePacket, in packet);
     }
@@ -330,10 +418,12 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         if (!TryGetObject(packet.Mover, out var obj))
             return false;
 
-        obj.Position.Add(time, packet.Position.ToVector3());
+        // relative to the vehicle when it gets on one: the place to remember is where it got on
+        bool entersVehicle = packet.Flags.HasFlagFast(UniversalSplineFlag.TransportEnter);
+        obj.Position.Add(time, entersVehicle && obj.Position.FirstTimestamp.HasValue ? obj.Position.GetValueAt(time) : packet.Position.ToVector3());
 
         var points = packet.PackedPoints.Count > 0 ? packet.PackedPoints : packet.Points;
-        if (packet.Flags.HasFlagFast(UniversalSplineFlag.TransportEnter))
+        if (entersVehicle)
         {
             if (packet.TransportGuid.Type is UniversalHighGuid.Vehicle)
             {
@@ -343,13 +433,19 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         else if (packet.Flags.HasFlagFast(UniversalSplineFlag.TransportExit))
         {
             obj.Vehicle.Add(time, default);
+            if (packet.Points.Count > 0) // where it lands
+                obj.Position.Add(time, packet.Points[^1].ToVector3());
         }
         else if (points.Count > 0 && packet.MoveTime > 0)
         {
             float totalDistance = packet.Position.TotalDistance(points, packet.Points[^1]);
             float moveTime = packet.MoveTime;
             var yardPerSecond = totalDistance / (moveTime / 1000.0f);
-            obj.IsRunning.Add(time, yardPerSecond > 7.0f);
+            // walk is 2.5 yd/s, run 7 (creatures often 8): anything clearly above a walk plays the run animation
+            obj.IsRunning.Add(time, yardPerSecond > 4.5f);
+            obj.MoveSpeed.Add(time, yardPerSecond);
+            obj.MoveSpeed.Add(time + packet.MoveTime, 0);
+            obj.IsFlying.Add(time, packet.Flags.HasFlagFast(UniversalSplineFlag.Flying));
 
             if (totalDistance > 0)
             {

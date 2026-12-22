@@ -67,6 +67,19 @@ public sealed class PendingSpawnDto
     public required float Z { get; init; }
 }
 
+public sealed class FrameTimesDto
+{
+    [Description("Whole frame, waiting included: capped by vsync and the background fps limit.")]
+    public required float FrameMs { get; init; }
+    [Description("CPU time of the game logic (modules, animations, replay).")]
+    public required float UpdateMs { get; init; }
+    [Description("CPU time of rendering, without the waits.")]
+    public required float RenderMs { get; init; }
+    [Description("Time spent waiting for the GPU and the display.")]
+    public required float WaitMs { get; init; }
+    public required int DrawCalls { get; init; }
+}
+
 // ---- game_view_status ----------------------------------------------------------------------------
 
 public sealed class GameViewStatusOutput
@@ -77,6 +90,8 @@ public sealed class GameViewStatusOutput
     public int? MapId { get; init; }
     [Description("Current camera position (WoW world coordinates), null when the 3D view is not running.")]
     public PositionDto? CameraPosition { get; init; }
+    [Description("Average times of the last frames, null when the 3D view is not running.")]
+    public FrameTimesDto? FrameTimes { get; init; }
     [Description("True when the spawn-edit bridge answers, i.e. the spawn_* editing tools are usable.")]
     public required bool SpawnEditingAvailable { get; init; }
     [Description("Pending spawn-edit state, null when spawn editing is unavailable.")]
@@ -97,7 +112,7 @@ public class GameViewStatusTool : McpTool<EmptyInput, GameViewStatusOutput>
     }
 
     public override string Name => "game_view_status";
-    public override string Description => "Reports the state of the editor's 3D game view: whether it is running, the loaded map id, the camera position and the pending spawn-edit state (unsaved changes, undo/redo, pending deletes, new spawns). Call this before other game_view/spawn tools to know what is possible.";
+    public override string Description => "Reports the state of the editor's 3D game view: whether it is running, the loaded map id, the camera position, the frame times and the pending spawn-edit state (unsaved changes, undo/redo, pending deletes, new spawns). Call this before other game_view/spawn tools to know what is possible.";
 
     protected override async Task<GameViewStatusOutput> Execute(EmptyInput input, CancellationToken token)
     {
@@ -112,6 +127,7 @@ public class GameViewStatusTool : McpTool<EmptyInput, GameViewStatusOutput>
             IsRunning = running,
             MapId = info?.MapId,
             CameraPosition = info == null ? null : PositionDto.From(info.CameraPosition),
+            FrameTimes = info?.FrameTimes,
             SpawnEditingAvailable = available,
             EditState = available ? SpawnEditStateDto.From(service) : null
         };

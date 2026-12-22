@@ -17,6 +17,10 @@ public class SniffReplay
     public bool HasMapInfo => MapId.FirstTimestamp.HasValue;
     public TimedValue<PlayerUpdate> PlayerUpdates { get; } = new();
     public TimedValue<SmallList<uint>> PlayerAuras { get; } = new();
+    // every spell cast of the sniff, ordered by start time
+    public List<SniffSpellCast> SpellCasts { get; set; } = new();
+    // names of the players the client asked for
+    public Dictionary<UniversalGuid, string> PlayerNames { get; } = new();
 
     // per-guid movement history from the shared WaypointsProcessor (the same segmentation the 2D
     // "sniff paths" exporter uses: combat-filtered Paths -> Segments -> exact spline points + waits).
