@@ -828,6 +828,9 @@ namespace WDE.MapRenderer.Managers
                     continue;
                 }
 
+                if (IsBatchAlwaysInvisible(m2, in batch))
+                    continue;
+
                 var sectionSkinSectionId = skin.SubMeshes[batch.skinSectionIndex].skinSectionId;
                 var sectionIndexCount = skin.SubMeshes[batch.skinSectionIndex].indexCount;
                 var sectionIndexStart = skin.SubMeshes[batch.skinSectionIndex].indexStart;
@@ -1106,6 +1109,40 @@ namespace WDE.MapRenderer.Managers
             return mdx;
         }
 
+        /// <summary>Whether the batch's texture weight (opacity) is zero in every animation. The game never
+        /// draws such batches, regardless of the blend mode - e.g. particle-only models contain a dummy
+        /// opaque box hidden this way.</summary>
+        private static bool IsBatchAlwaysInvisible(M2 m2, in M2Batch batch)
+        {
+            if (batch.textureTransparencyLookupId < 0 || batch.textureTransparencyLookupId >= m2.transparency_lookup_table.Length)
+                return false;
+
+            var weightIndex = m2.transparency_lookup_table[batch.textureTransparencyLookupId];
+            if (weightIndex < 0 || weightIndex >= m2.textureWeights.Length)
+                return false;
+
+            ref readonly var weight = ref m2.textureWeights[weightIndex].weight;
+            bool usesGlobalSequence = weight.global_sequence != ushort.MaxValue;
+            bool anyKey = false;
+            for (int i = 0; i < weight.Length; ++i)
+            {
+                // keys stored in an external .anim file are not loaded here, so the batch may become visible
+                if (!usesGlobalSequence && i < m2.sequences.Length &&
+                    !m2.sequences[i].flags.HasFlagFast(M2SequenceFlags.HasEmbeddedAnimationData))
+                    return false;
+
+                ref readonly var keys = ref weight.Values(i);
+                for (int k = 0; k < keys.Length; ++k)
+                {
+                    if (keys[k].Value > 0)
+                        return false;
+                    anyKey = true;
+                }
+            }
+
+            return anyKey;
+        }
+
         private Material<MdxMaterialData> CreateMaterial(M2 m2, in M2Batch batch, ITexture? textureHandle1, ITexture? textureHandle2, ITexture? textureHandle3)
         {
             ref readonly var materialDef = ref m2.materials[batch.materialIndex];
@@ -1324,6 +1361,9 @@ namespace WDE.MapRenderer.Managers
                     continue;
                 }
 
+                if (IsBatchAlwaysInvisible(m2, in batch))
+                    continue;
+
                 var sectionIndexCount = skin.SubMeshes[batch.skinSectionIndex].indexCount;
                 var sectionIndexStart = skin.SubMeshes[batch.skinSectionIndex].indexStart;
                 
@@ -1530,6 +1570,9 @@ namespace WDE.MapRenderer.Managers
                     continue;
                 }
 
+                if (IsBatchAlwaysInvisible(m2, in batch))
+                    continue;
+
                 var sectionIndexCount = skin.SubMeshes[batch.skinSectionIndex].indexCount;
                 var sectionIndexStart = skin.SubMeshes[batch.skinSectionIndex].indexStart;
                 
@@ -1663,6 +1706,9 @@ namespace WDE.MapRenderer.Managers
                     Console.WriteLine("Sth wrong with batch " + j + " in model " + path);
                     continue;
                 }
+
+                if (IsBatchAlwaysInvisible(m2, in batch))
+                    continue;
 
                 var sectionIndexCount = skin.SubMeshes[batch.skinSectionIndex].indexCount;
                 var sectionIndexStart = skin.SubMeshes[batch.skinSectionIndex].indexStart;
