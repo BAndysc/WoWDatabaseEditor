@@ -506,6 +506,8 @@ namespace TheEngine.ECS
             for (int i = 0; i < managedComponentsCount; i++)
             {
                 var array = managedComponentData[i];
+                if (isDestroyed && array[index] is IManagedComponentRemoved removed)
+                    removed.OnRemoved(entity);
                 array[index] = array[swapWith];
                 array[swapWith] = null; // free the reference to let GC collect it
             }
