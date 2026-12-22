@@ -10,7 +10,7 @@ namespace WDE.DbcStore.Spells.Tbc
     public class TbcSpellService : IDbcSpellService, IDbcSpellLoader
     {
         private Dictionary<uint, TbcSpellCastTime> spellCastTimes = new();
-        private TbcSpellStructure[] spells = null!;
+        private TbcSpellStructure[] spells = Array.Empty<TbcSpellStructure>();
         private Dictionary<uint, int> spellIndices = new();
         private readonly DatabaseClientFileOpener opener;
 
