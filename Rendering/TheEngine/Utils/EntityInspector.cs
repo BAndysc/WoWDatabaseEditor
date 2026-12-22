@@ -38,6 +38,7 @@ public class EntityInspector
         RefInspectorDrawers[typeof(LocalToWorld)] = new LocalToWorldInspector(engine);
         RefInspectorDrawers[typeof(MeshRenderer)] = new MeshRendererInspector(engine);
         RefInspectorDrawers[typeof(AmbientOcclusion)] = new AmbientOcclusionInspector();
+        RefInspectorDrawers[typeof(AntiAliasing)] = new AntiAliasingInspector();
         RefInspectorDrawers[typeof(Light)] = new LightInspector(engine);
         RefInspectorDrawers[typeof(CascadeShadowMap)] = new CascadeShadowMapInspector(engine);
         RefInspectorDrawers[typeof(Decal)] = new DecalInspector(engine);

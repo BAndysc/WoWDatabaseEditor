@@ -56,6 +56,16 @@ namespace WDE.MapRenderer
             }
         }
 
+        public bool DisableAntiAliasing
+        {
+            get => current.DisableAntiAliasing;
+            set
+            {
+                current.DisableAntiAliasing = value;
+                settings.Update(current);
+            }
+        }
+
         public bool DontLoadDoodads
         {
             get => current.DontLoadDoodads;
@@ -203,6 +213,7 @@ namespace WDE.MapRenderer
             public bool OverrideLighting;
             public bool DisableShadows;
             public bool DisableAmbientOcclusion;
+            public bool DisableAntiAliasing;
             // skip loading WMO interior doodads (applied when a 3D view opens)
             public bool DontLoadDoodads;
             public bool DisableTimeFlow;

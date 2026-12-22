@@ -36,6 +36,7 @@ namespace WDE.MapRenderer.Managers
         private Entity moonEntity;
         private Entity shadowConfigEntity;
         private Entity ambientOcclusionEntity;
+        private Entity antiAliasingEntity;
         private readonly List<DbcLight> mapLights = new();
         private int? mapLightsOf;
 
@@ -81,6 +82,7 @@ namespace WDE.MapRenderer.Managers
             // settings survive turning shadows off and on
             entityManager.GetComponent<CascadeShadowMap>(shadowConfigEntity).Disabled = gameProperties.DisableShadows;
             entityManager.GetComponent<AmbientOcclusion>(ambientOcclusionEntity).Enabled = !gameProperties.DisableAmbientOcclusion;
+            entityManager.GetComponent<AntiAliasing>(antiAliasingEntity).Enabled = !gameProperties.DisableAntiAliasing;
             ref var sunLight = ref entityManager.GetComponent<Light>(sunEntity);
             ref var moonLight = ref entityManager.GetComponent<Light>(moonEntity);
 
@@ -180,6 +182,9 @@ namespace WDE.MapRenderer.Managers
             ambientOcclusionEntity = entityManager.CreateEntity(entityManager.NewArchetype()
                 .WithComponentData<AmbientOcclusion>(), "Ambient Occlusion");
             entityManager.GetComponent<AmbientOcclusion>(ambientOcclusionEntity) = new AmbientOcclusion();
+            antiAliasingEntity = entityManager.CreateEntity(entityManager.NewArchetype()
+                .WithComponentData<AntiAliasing>(), "Anti-aliasing");
+            entityManager.GetComponent<AntiAliasing>(antiAliasingEntity) = new AntiAliasing();
 
             directionalLightsCreated = true;
         }

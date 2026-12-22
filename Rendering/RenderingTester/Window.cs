@@ -98,6 +98,7 @@ public class DummyGameProperties : IGameProperties
     public bool DontLoadDoodads { get; set; } = false;
     public bool DisableShadows { get; set; } = false;
     public bool DisableAmbientOcclusion { get; set; } = false;
+    public bool DisableAntiAliasing { get; set; } = false;
     public int UnfocusedFpsLimit { get; set; } = 0;
     public TheEngine.ObjectCullingMode ObjectCulling { get; set; }
     public float DynamicResolution { get; set; } = 1;

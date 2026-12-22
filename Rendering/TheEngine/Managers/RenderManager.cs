@@ -129,6 +129,7 @@ namespace TheEngine.Managers
         // per-view debug textures when DebugView != FinalImage and displayed instead of the color.
         private Material<DebugMaterialData_t> debugMaterial = null!;
         private AmbientOcclusionManager ambientOcclusion = null!;
+        private AntiAliasingManager antiAliasing = null!;
         private ITexture gameDebugTexture = null!;
         private ITexture sceneDebugTexture = null!;
         internal ITexture GameDebugTexture => gameDebugTexture;
@@ -274,6 +275,7 @@ namespace TheEngine.Managers
             debugMaterial = engine.MaterialManager.CreateMaterial<DebugMaterialData_t>(debugPipeline);
 
             ambientOcclusion = new AmbientOcclusionManager(engine);
+            antiAliasing = new AntiAliasingManager(engine);
 
             // utils
             sphereMesh = engine.meshManager.CreateMesh(ObjParser.LoadObj("meshes/sphere.obj").MeshData);
@@ -397,9 +399,10 @@ namespace TheEngine.Managers
             cameraManager.SceneViewCamera.Aspect = engine.sceneView.Aspect;
         }
 
-        public void ScreenshotCurrentBuffer(string filename, int colorAttachment = 0)
+        /// <summary>Saves the main view with all the postprocesses, without the gui.</summary>
+        public void ScreenshotCurrentBuffer(string filename)
         {
-            engine.textureManager.ScreenshotRenderTexture(mainObjectBuffer, filename, colorAttachment);
+            engine.textureManager.ScreenshotRenderTexture(CurrentBackBuffer, filename);
         }
 
         /// <summary>Saves the whole window of the last completed frame: the views with all the gui.</summary>
@@ -1063,7 +1066,8 @@ namespace TheEngine.Managers
             inCoreRenderingLoop = false;
             // The gui picks the image to show before the frame is rendered, so the last swap has to end in the
             // same buffer in every frame, also when the number of postprocesses changes (e.g. the hover outline).
-            int swaps = postProcesses.Count + (useDynamicScale ? 1 : 0);
+            bool smoothEdges = engine.gameView.IsVisible && antiAliasing.Prepare();
+            int swaps = postProcesses.Count + (useDynamicScale ? 1 : 0) + (smoothEdges ? 1 : 0);
             firstBackBufferIndex = (swaps + 1) % 2;
             if (useDynamicScale)
             {
@@ -1080,19 +1084,24 @@ namespace TheEngine.Managers
             }
 
             foreach (var post in postProcesses)
-            {
-                commandList.InsertDebugMarker("  Rendering postprocess");
-                if (commandList.InRenderingPass)
-                    commandList.EndRenderingPass();
-                // the previous back buffer is sampled by the postprocess while the other one is rendered to
-                commandList.Barrier(CurrentBackBuffer, ResourceUsage.RenderTarget, ResourceUsage.ShaderRead);
-                commandList.Barrier(OtherBackBuffer, ResourceUsage.ShaderRead, ResourceUsage.RenderTarget);
-                ActivateRenderTexture(OtherBackBuffer, Color4.White);
-                post.RenderPostprocess(this, CurrentBackBuffer);
-                engineCommandList.GpuProfileMarker(post.GetType().Name);
-                SwapBackBuffers();
-            }
+                RenderPostProcess(post);
+            if (smoothEdges)
+                RenderPostProcess(antiAliasing);
             commandList.InsertDebugMarker("  Finished rendering postprocesses");
+        }
+
+        private void RenderPostProcess(IPostProcess post)
+        {
+            commandList.InsertDebugMarker("  Rendering postprocess");
+            if (commandList.InRenderingPass)
+                commandList.EndRenderingPass();
+            // the previous back buffer is sampled by the postprocess while the other one is rendered to
+            commandList.Barrier(CurrentBackBuffer, ResourceUsage.RenderTarget, ResourceUsage.ShaderRead);
+            commandList.Barrier(OtherBackBuffer, ResourceUsage.ShaderRead, ResourceUsage.RenderTarget);
+            ActivateRenderTexture(OtherBackBuffer, Color4.White);
+            post.RenderPostprocess(this, CurrentBackBuffer);
+            engineCommandList.GpuProfileMarker(post.GetType().Name);
+            SwapBackBuffers();
         }
 
         internal struct CachedComponentDataAccess<T> where T : unmanaged, IComponentData

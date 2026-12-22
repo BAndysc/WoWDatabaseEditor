@@ -192,6 +192,10 @@ public class ViewSettingsToolbar : IGameModule
         if (ImGui.Checkbox("Disable ambient occlusion"u8, ref disableAmbientOcclusion))
             properties.DisableAmbientOcclusion = disableAmbientOcclusion;
 
+        bool disableAntiAliasing = properties.DisableAntiAliasing;
+        if (ImGui.Checkbox("Disable anti-aliasing"u8, ref disableAntiAliasing))
+            properties.DisableAntiAliasing = disableAntiAliasing;
+
         ImGui.Spacing();
         ImGui.Separator();
         ImGui.TextDisabled("Display"u8);
