@@ -4,6 +4,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.LogicalTree;
 using Avalonia.Rendering.Composition;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 
 namespace GpuInterop;
@@ -21,6 +22,7 @@ public abstract class DrawingSurfaceDemoBase : Control
     private CompositionSurfaceVisual? _visual;
     private Compositor? _compositor;
     private readonly Action _update;
+    private readonly Action _queueNextFrame;
     private bool _updateQueued;
     private bool _initialized;
 
@@ -29,6 +31,7 @@ public abstract class DrawingSurfaceDemoBase : Control
     public DrawingSurfaceDemoBase()
     {
         _update = UpdateFrame;
+        _queueNextFrame = QueueNextFrame;
     }
 
     /// <summary>
@@ -109,8 +112,11 @@ public abstract class DrawingSurfaceDemoBase : Control
         _visual!.Size = new(Bounds.Width, Bounds.Height);
         var size = PixelSize.FromSize(Bounds.Size, source.RenderScaling);
         RenderFrame(size);
-        // continuous rendering: always request the next compositor update
-        QueueNextFrame();
+        // continuous rendering: always request the next compositor update, but behind the input that is already
+        // waiting. Composition updates run at Render priority, above Input, so requesting the next one right
+        // away starves the input of the whole app when a frame takes longer than the display refresh
+        // (Avalonia then lets it through only about once a second)
+        Dispatcher.UIThread.Post(_queueNextFrame, DispatcherPriority.Input);
     }
 
     protected void QueueNextFrame()

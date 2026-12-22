@@ -49,6 +49,11 @@ public unsafe class VulkanImage : IDisposable
         public uint CurrentLayout => (uint) _currentLayout;
 
         private bool _hasIOSurface;
+        private readonly bool _isDmaBuf;
+        private readonly ulong _dmaBufOffset, _dmaBufStride;
+        private const ulong DrmFormatModLinear = 0;
+        // DRM_FORMAT_ABGR8888, the DRM name of R8G8B8A8Unorm
+        private const uint DrmFormatAbgr8888 = 'A' | ('B' << 8) | ('2' << 16) | ('4' << 24);
 
         public VulkanImage(VulkanContext vk, uint format, PixelSize size,
             bool exportable, IReadOnlyList<string> supportedHandleTypes)
@@ -62,9 +67,12 @@ public unsafe class VulkanImage : IDisposable
             Api = vk.Api;
             Size = size;
             MipLevels = 1;//mipLevels;
-            _imageUsageFlags =
-                ImageUsageFlags.ColorAttachmentBit | ImageUsageFlags.TransferDstBit |
-                ImageUsageFlags.TransferSrcBit | ImageUsageFlags.SampledBit;
+            _isDmaBuf = exportable && vk.UseDmaBuf;
+            // linear dma-buf images may support rendering but not transfers (e.g. Mesa Venus)
+            _imageUsageFlags = _isDmaBuf
+                ? ImageUsageFlags.ColorAttachmentBit | ImageUsageFlags.SampledBit
+                : ImageUsageFlags.ColorAttachmentBit | ImageUsageFlags.TransferDstBit |
+                  ImageUsageFlags.TransferSrcBit | ImageUsageFlags.SampledBit;
             
             //MipLevels = MipLevels != 0 ? MipLevels : (uint)Math.Floor(Math.Log(Math.Max(Size.Width, Size.Height), 2));
 
@@ -73,11 +81,22 @@ public unsafe class VulkanImage : IDisposable
                  && !supportedHandleTypes.Contains(KnownPlatformGraphicsExternalImageHandleTypes.VulkanOpaqueNtHandle) ?
                     ExternalMemoryHandleTypeFlags.D3D11TextureBit :
                     ExternalMemoryHandleTypeFlags.OpaqueWin32Bit) :
+                _isDmaBuf ? ExternalMemoryHandleTypeFlags.DmaBufBitExt :
                 ExternalMemoryHandleTypeFlags.OpaqueFDBit;
-            
+
+            // the linear layout is the one every importer understands
+            var linearModifier = DrmFormatModLinear;
+            var modifierListCreateInfo = new ImageDrmFormatModifierListCreateInfoEXT
+            {
+                SType = StructureType.ImageDrmFormatModifierListCreateInfoExt,
+                DrmFormatModifierCount = 1,
+                PDrmFormatModifiers = &linearModifier
+            };
+
             var externalMemoryCreateInfo = new ExternalMemoryImageCreateInfo
             {
                 SType = StructureType.ExternalMemoryImageCreateInfo,
+                PNext = _isDmaBuf ? &modifierListCreateInfo : null,
                 HandleTypes = handleType
             };
 
@@ -109,7 +128,7 @@ public unsafe class VulkanImage : IDisposable
                 Usage = _imageUsageFlags,
                 SharingMode = SharingMode.Exclusive,
                 InitialLayout = ImageLayout.Undefined,
-                Flags = ImageCreateFlags.CreateMutableFormatBit
+                Flags = _isDmaBuf ? ImageCreateFlags.None : ImageCreateFlags.CreateMutableFormatBit
             };
 
             Api
@@ -173,6 +192,14 @@ public unsafe class VulkanImage : IDisposable
                 Api.BindImageMemory(_device, InternalHandle, _imageMemory, 0).ThrowOnError();
             }
 
+            if (_isDmaBuf)
+            {
+                var plane = new ImageSubresource { AspectMask = ImageAspectFlags.MemoryPlane0BitExt };
+                Api.GetImageSubresourceLayout(_device, InternalHandle, in plane, out var layout);
+                _dmaBufOffset = layout.Offset;
+                _dmaBufStride = layout.RowPitch;
+            }
+
             var componentMapping = new ComponentMapping(
                 ComponentSwizzle.Identity,
                 ComponentSwizzle.Identity,
@@ -226,7 +253,7 @@ public unsafe class VulkanImage : IDisposable
             {
                 Memory = _imageMemory,
                 SType = StructureType.MemoryGetFDInfoKhr,
-                HandleType = ExternalMemoryHandleTypeFlags.OpaqueFDBit
+                HandleType = _isDmaBuf ? ExternalMemoryHandleTypeFlags.DmaBufBitExt : ExternalMemoryHandleTypeFlags.OpaqueFDBit
             };
             ext.GetMemoryF(_device, in info, out var fd).ThrowOnError();
             return fd;
@@ -266,6 +293,18 @@ public unsafe class VulkanImage : IDisposable
             return surfaceExport.IoSurface;
         }
         
+        /// <summary>The layout the importer needs to read an exported dma-buf; null for other handle types.</summary>
+        public PlatformGraphicsExternalImageDmaBufProperties? DmaBufProperties => !_isDmaBuf
+            ? null
+            : new PlatformGraphicsExternalImageDmaBufProperties
+            {
+                DrmFormat = DrmFormatAbgr8888,
+                DrmModifier = DrmFormatModLinear,
+                PlaneCount = 1,
+                PlaneOffsets = new[] { (uint)_dmaBufOffset },
+                PlaneStrides = new[] { (uint)_dmaBufStride }
+            };
+
         public IPlatformHandle Export()
         {
             if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
@@ -284,11 +323,12 @@ public unsafe class VulkanImage : IDisposable
                 return new PlatformHandle(ExportIOSurface(),
                     KnownPlatformGraphicsExternalImageHandleTypes.IOSurfaceRef);
             else
-                return new PlatformHandle(new IntPtr(ExportFd()),
-                    KnownPlatformGraphicsExternalImageHandleTypes.VulkanOpaquePosixFileDescriptor);
+                return new PlatformHandle(new IntPtr(ExportFd()), _isDmaBuf
+                    ? KnownPlatformGraphicsExternalImageHandleTypes.DmaBufFileDescriptor
+                    : KnownPlatformGraphicsExternalImageHandleTypes.VulkanOpaquePosixFileDescriptor);
         }
 
-        public ImageTiling Tiling => ImageTiling.Optimal;
+        public ImageTiling Tiling => _isDmaBuf ? ImageTiling.DrmFormatModifierExt : ImageTiling.Optimal;
 
         public bool IsDirectXBacked => _d3dTexture2D.Handle != null;
         

@@ -7,6 +7,7 @@ using Avalonia.Rendering;
 using Avalonia.Rendering.Composition;
 using Avalonia.Vulkan;
 using Silk.NET.Vulkan;
+using SilkNetDemo;
 
 namespace GpuInterop.VulkanDemo;
 
@@ -58,7 +59,7 @@ class VulkanSwapchainImage : ISwapchainImage
         _image = new VulkanImage(vk, (uint)format, size, true, interop.SupportedImageHandleTypes);
         if (RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
             _timelineSemaphore = new(vk);
-        else
+        else if (!vk.UseDmaBuf)
             _semaphorePair = new VulkanSemaphorePair(vk, true);
     }
 
@@ -76,6 +77,34 @@ class VulkanSwapchainImage : ISwapchainImage
         _semaphorePair?.Dispose();
         _timelineSemaphore?.Dispose();
         _image.Dispose();
+    }
+
+    /// <summary>There are no semaphores shared with the compositor for dma-bufs, so the frame must be
+    /// completely rendered before it is handed over.</summary>
+    private void PresentDmaBuf()
+    {
+        var buffer = _vk.Pool.CreateCommandBuffer();
+        buffer.BeginRecording();
+        _image.TransitionLayout(buffer.InternalHandle, ImageLayout.General, AccessFlags.None);
+        buffer.Submit();
+        _vk.Api.QueueWaitIdle(_vk.Queue).ThrowOnError();
+
+        if (_importedImage == null)
+        {
+            var handle = _image.Export();
+            _importedImage = _interop.ImportImage(handle, new PlatformGraphicsExternalImageProperties
+            {
+                Format = PlatformGraphicsExternalImageFormat.R8G8B8A8UNorm,
+                Width = Size.Width,
+                Height = Size.Height,
+                MemorySize = _image.MemorySize,
+                DmaBufProperties = _image.DmaBufProperties
+            });
+            // unlike opaque fds, the importer does not take ownership of dma-buf fds
+            _importedImage.ImportCompleted.ContinueWith(_ => NativeMethods.CloseFd(handle.Handle.ToInt32()));
+        }
+
+        _lastPresent = _target.UpdateAsync(_importedImage);
     }
 
     public PixelSize Size { get; }
@@ -115,6 +144,9 @@ class VulkanSwapchainImage : ISwapchainImage
                 buffer.Submit(waitSemaphores, new[] { PipelineStageFlags.AllCommandsBit }, pNext: (IntPtr)(&submitInfo));
             }
         }
+        else if (_vk.UseDmaBuf)
+            // nothing to wait for: the image is reused only once the compositor is done with it
+            buffer.Submit();
         else if (_initial)
         {
             _initial = false;
@@ -132,6 +164,12 @@ class VulkanSwapchainImage : ISwapchainImage
     
     public void Present()
     {
+        if (_vk.UseDmaBuf)
+        {
+            PresentDmaBuf();
+            return;
+        }
+
         var buffer = _vk.Pool.CreateCommandBuffer();
         buffer.BeginRecording();
         _image.TransitionLayout(buffer.InternalHandle, ImageLayout.TransferSrcOptimal, AccessFlags.TransferWriteBit);

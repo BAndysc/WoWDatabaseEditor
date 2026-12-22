@@ -31,6 +31,9 @@ public unsafe class VulkanContext : IDisposable
     public required VulkanCommandBufferPool Pool { get; init; }
     public required DescriptorPool DescriptorPool { get; init; }
     public required ComPtr<ID3D11Device> D3DDevice { get; init; }
+    /// <summary>Linux only: images are shared with the compositor as dma-bufs instead of opaque fds.
+    /// Used when the compositor's GL driver can't import opaque fds (no GL_EXT_memory_object_fd).</summary>
+    public required bool UseDmaBuf { get; init; }
 
     public static (VulkanContext? result, string info) TryCreate(ICompositionGpuInterop gpuInterop)
     {
@@ -71,6 +74,7 @@ public unsafe class VulkanContext : IDisposable
             enabledLayers.Add("VK_LAYER_KHRONOS_validation");
 
 
+        bool useDmaBuf = false;
         Device device = default;
         DescriptorPool descriptorPool = default;
         VulkanCommandBufferPool? pool = null;
@@ -148,17 +152,24 @@ public unsafe class VulkanContext : IDisposable
                 // MoltenVK is a portability driver: VK_KHR_portability_subset must be enabled if advertised.
                 requireDeviceExtensions.Add("VK_KHR_portability_subset");
             }
-            else
+            else if (gpuInterop.SupportedImageHandleTypes.Contains(KnownPlatformGraphicsExternalImageHandleTypes
+                         .VulkanOpaquePosixFileDescriptor)
+                     && gpuInterop.SupportedSemaphoreTypes.Contains(KnownPlatformGraphicsExternalSemaphoreHandleTypes
+                         .VulkanOpaquePosixFileDescriptor))
             {
-                if (!gpuInterop.SupportedImageHandleTypes.Contains(KnownPlatformGraphicsExternalImageHandleTypes
-                        .VulkanOpaquePosixFileDescriptor)
-                    || !gpuInterop.SupportedSemaphoreTypes.Contains(KnownPlatformGraphicsExternalSemaphoreHandleTypes
-                        .VulkanOpaquePosixFileDescriptor)
-                   )
-                    return (null, "Image sharing is not supported by the current backend");
                 requireDeviceExtensions.Add(KhrExternalMemoryFd.ExtensionName);
                 requireDeviceExtensions.Add(KhrExternalSemaphoreFd.ExtensionName);
             }
+            else if (gpuInterop.SupportedImageHandleTypes.Contains(KnownPlatformGraphicsExternalImageHandleTypes
+                         .DmaBufFileDescriptor))
+            {
+                useDmaBuf = true;
+                requireDeviceExtensions.Add(KhrExternalMemoryFd.ExtensionName);
+                requireDeviceExtensions.Add("VK_EXT_external_memory_dma_buf");
+                requireDeviceExtensions.Add(ExtImageDrmFormatModifier.ExtensionName);
+            }
+            else
+                return (null, "Image sharing is not supported by the current backend");
 
             uint count = 0;
             api.EnumeratePhysicalDevices(vkInstance, ref count, null).ThrowOnError();
@@ -314,7 +325,8 @@ public unsafe class VulkanContext : IDisposable
                         QueueFamilyIndex = queueFamilyIndex,
                         Pool = pool,
                         DescriptorPool = descriptorPool,
-                        D3DDevice = d3dDevice
+                        D3DDevice = d3dDevice,
+                        UseDmaBuf = useDmaBuf
                     }, name);
                 }
                 return (null, "No suitable device queue found");

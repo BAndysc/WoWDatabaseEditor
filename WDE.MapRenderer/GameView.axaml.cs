@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Data;
 using Avalonia.Input;
 using Avalonia.Markup.Xaml;
@@ -28,13 +29,21 @@ namespace WDE.MapRenderer
         // The engine host control is built in code: the "3D view" settings page picks between the
         // native child window panel and the composition-surface panel. Both expose the same
         // Game property and input surface.
+        private static bool SupportsNativeChildWindows()
+        {
+            // Avalonia's Wayland backend can't embed native child windows (and exposes no window handle)
+            return !OperatingSystem.IsLinux() ||
+                   Application.Current?.ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime { MainWindow: { } window } ||
+                   window.TryGetPlatformHandle() != null;
+        }
+
         private void EnsureEnginePanel()
         {
             if (enginePanel != null || DataContext is not GameViewModel vm)
                 return;
 
             Control panel;
-            if (vm.UseCompositionEnginePanel)
+            if (vm.UseCompositionEnginePanel || !SupportsNativeChildWindows())
             {
                 var proper = new ProperTheEnginePanel();
                 proper.Bind(ProperTheEnginePanel.GameProperty, new Binding(nameof(GameViewModel.CurrentGame)));

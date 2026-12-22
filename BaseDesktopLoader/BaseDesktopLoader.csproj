@@ -21,6 +21,7 @@
 
     <ItemGroup>
         <PackageReference Include="Avalonia.Desktop" Version="$(AvaloniaVersion)" />
+        <PackageReference Include="Avalonia.Wayland" Version="$(AvaloniaVersion)" />
     </ItemGroup>
 
     <ItemGroup>

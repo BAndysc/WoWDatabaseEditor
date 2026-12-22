@@ -39,4 +39,7 @@ static class NativeMethods
 
     [DllImport("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation")]
     public static extern nint CFGetRetainCount(IntPtr cf);
+
+    [DllImport("libc", EntryPoint = "close")]
+    public static extern int CloseFd(int fd);
 }

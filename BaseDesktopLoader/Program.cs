@@ -124,6 +124,10 @@ namespace BaseDesktopLoader
                 .UseReactiveUI(_ => { })
                 .LogToTrace();
 
+            // opt-in: native Wayland instead of XWayland; stays on X11 when there is no usable compositor
+            if (OperatingSystem.IsLinux() && GlobalApplication.Arguments.IsArgumentSet("wayland"))
+                configuration = configuration.UseWaylandWithFallback();
+
             return configuration;
         }
     }
