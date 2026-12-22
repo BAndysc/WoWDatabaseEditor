@@ -228,7 +228,7 @@ public sealed class GameViewScreenshotInput
 {
     [Description("Directory to save the png files into; omitted = the system temp directory.")]
     public string? Directory { get; set; }
-    [Description("True (default) = also save the in-view gui layer (toolbars, inspector, gizmo labels) as a second, transparent png.")]
+    [Description("True (default) = also save the whole 3D window (the scene with toolbars, inspector, names and docked panels) as a second png.")]
     public bool IncludeGui { get; set; } = true;
 }
 
@@ -244,9 +244,9 @@ public sealed class GameViewScreenshotOutput
 {
     [Description("Png with the 3D scene of the last rendered frame (without the in-view gui).")]
     public required string SceneFile { get; init; }
-    [Description("Transparent png with the in-view gui layer of the same frame, null when not requested. It covers the whole 3D window (docked panels included) and is larger than the scene: place the scene at sceneRectInGui (scaled to that size) under the gui layer to get the whole picture.")]
+    [Description("Png with the whole 3D window of the same frame: the scene and all gui drawn over and around it. Null when not requested. Look at this one to see what the user sees.")]
     public string? GuiFile { get; init; }
-    [Description("Where the scene image belongs inside the gui image, in gui pixels. Without it the two files (of different sizes) could not be lined up.")]
+    [Description("Where the scene is inside the gui image, in gui pixels.")]
     public McpRect? SceneRectInGui { get; init; }
 }
 
@@ -262,7 +262,7 @@ public class GameViewScreenshotTool : McpTool<GameViewScreenshotInput, GameViewS
     }
 
     public override string Name => "game_view_screenshot";
-    public override string Description => "Saves what the 3D game view currently shows to png files (the 3D scene and, separately, the in-view gui layer) and returns their paths. Requires the 3D game view to be open. Use it to SEE the result of camera_fly_to or of the spawn_* tools.";
+    public override string Description => "Saves what the 3D game view currently shows to png files (the 3D scene alone and the whole 3D window with its gui) and returns their paths. Requires the 3D game view to be open. Use it to SEE the result of camera_fly_to or of the spawn_* tools.";
 
     protected override async Task<GameViewScreenshotOutput> Execute(GameViewScreenshotInput input, CancellationToken token)
     {
