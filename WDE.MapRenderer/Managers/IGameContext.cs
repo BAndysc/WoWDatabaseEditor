@@ -6,6 +6,7 @@ using TheEngine.Interfaces;
 using TheEngine.PhysicsSystem;
 using TheMaths;
 using WDE.Common.MPQ;
+using WDE.MapRenderer.Managers.Entities;
 using WDE.MpqReader;
 using WDE.MpqReader.DBC;
 using WDE.MpqReader.Structures;
@@ -58,6 +59,11 @@ namespace WDE.MapRenderer.Managers
         AnimationSystem AnimationSystem { get; }
         StatusIconsManager StatusIconsManager { get; }
         Effects.M2EffectsManager EffectsManager { get; }
+        ModelEntitySystem ModelEntities { get; }
+        HeldItemSystem HeldItems { get; }
+        MountSystem Mounts { get; }
+        UnitTextSystem UnitTexts { get; }
+        GameObjectSystem GameObjects { get; }
         Effects.SpellVisualManager SpellVisualManager { get; }
         IEntityManager EntityManager { get; }
         ITextureManager EngineTextureManager { get; }

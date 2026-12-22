@@ -13,7 +13,7 @@ using WDE.MpqReader.Structures;
 namespace WDE.MapRenderer.Managers.Effects;
 
 /// <summary>Component of an entity with a model: its particle and ribbon emitters.</summary>
-public sealed class M2EffectInstance : IManagedComponentData
+public sealed class M2EffectInstance : IManagedComponentRemoved
 {
     internal readonly M2 Model;
     internal readonly M2AnimationComponentData Animation;
@@ -64,6 +64,13 @@ public sealed class M2EffectInstance : IManagedComponentData
                 : (int)M2Blend.M2BlendAdd;
         }
         Textures = new ITexture?[model.textures.Length];
+    }
+
+    /// <summary>Nothing is emitted or loaded anymore.</summary>
+    public void OnRemoved(Entity entity)
+    {
+        Detached = true;
+        Clear();
     }
 
     /// <summary>Drops everything alive (seek, teleport, hide).</summary>
@@ -153,16 +160,6 @@ public sealed class M2EffectsManager : IRenderStage
         }
         LoadTextures(instance).ListenErrors();
         return instance;
-    }
-
-    /// <summary>For an entity which is about to be destroyed: nothing is emitted or loaded anymore.</summary>
-    public void Detach(M2EffectInstance? instance)
-    {
-        if (instance == null || instance.Detached)
-            return;
-        instance.Detached = true;
-        instance.Clear();
-        live.Remove(instance);
     }
 
     /// <summary>Drops all live particles and trails (e.g. the replay jumped in time).</summary>

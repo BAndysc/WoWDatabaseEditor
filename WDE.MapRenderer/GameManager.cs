@@ -53,6 +53,11 @@ namespace WDE.MapRenderer
         private StatusIconsManager statusIconsManager = null!;
         private M2EffectsManager effectsManager = null!;
         private SpellVisualManager spellVisualManager = null!;
+        private ModelEntitySystem modelEntities = null!;
+        private HeldItemSystem heldItems = null!;
+        private MountSystem mounts = null!;
+        private UnitTextSystem unitTexts = null!;
+        private GameObjectSystem gameObjects = null!;
 
         public CoroutineManager CoroutineManager => coroutineManager;
         public NotificationsCenter NotificationsCenter => notificationsCenter;
@@ -78,6 +83,11 @@ namespace WDE.MapRenderer
         public StatusIconsManager StatusIconsManager => statusIconsManager;
         public M2EffectsManager EffectsManager => effectsManager;
         public SpellVisualManager SpellVisualManager => spellVisualManager;
+        public ModelEntitySystem ModelEntities => modelEntities;
+        public HeldItemSystem HeldItems => heldItems;
+        public MountSystem Mounts => mounts;
+        public UnitTextSystem UnitTexts => unitTexts;
+        public GameObjectSystem GameObjects => gameObjects;
         public Engine Engine { get; }
         public IEntityManager EntityManager { get; }
         public ITextureManager EngineTextureManager { get; }
@@ -120,6 +130,7 @@ namespace WDE.MapRenderer
 
             entityInspector.RegisterInspectorDrawer(containerProvider.Resolve<MdxRendererInspector>());
             entityInspector.RegisterInspectorDrawer(containerProvider.Resolve<M2Inspector>());
+            entityInspector.RegisterInspectorDrawer(new UnitInspector());
         }
         
         public bool Initialize()
@@ -160,6 +171,11 @@ namespace WDE.MapRenderer
             lowDetailHeightMapManager = ResolveOrCreate<LowDetailHeightMapManager>();
             statusIconsManager = ResolveOrCreate<StatusIconsManager>();
             effectsManager = ResolveOrCreate<M2EffectsManager>();
+            modelEntities = ResolveOrCreate<ModelEntitySystem>();
+            heldItems = ResolveOrCreate<HeldItemSystem>();
+            mounts = ResolveOrCreate<MountSystem>();
+            unitTexts = ResolveOrCreate<UnitTextSystem>();
+            gameObjects = ResolveOrCreate<GameObjectSystem>();
             spellVisualManager = ResolveOrCreate<SpellVisualManager>();
             skyManager = ResolveOrCreate<SkyManager>();
 

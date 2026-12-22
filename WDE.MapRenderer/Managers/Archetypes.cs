@@ -93,6 +93,9 @@ public class Archetypes
 
     public Archetype AnimatedWorldObjectArchetype;
     public Archetype WorldObjectArchetype;
+    public Archetype CreatureArchetype;
+    public Archetype GameObjectArchetype;
+    public Archetype AnimatedGameObjectArchetype;
     public Archetype AttachmentArchetype;
     public Archetype WorldObjectMeshRendererArchetype;
 
@@ -174,8 +177,22 @@ public class Archetypes
 
         AnimatedWorldObjectArchetype = WorldObjectArchetype
             .WithManagedComponentData<M2AnimationComponentData>()
+            .WithManagedComponentData<ModelResources>()
             .WithManagedComponentData<MdxRenderer>();
-        
+
+        CreatureArchetype = AnimatedWorldObjectArchetype
+            .WithComponentData<Unit>()
+            .WithComponentData<UnitText>()
+            .WithComponentData<HeldItems>()
+            .WithComponentData<Rider>();
+
+        GameObjectArchetype = WorldObjectArchetype
+            .WithManagedComponentData<ModelResources>()
+            .WithComponentData<GameObject>();
+
+        AnimatedGameObjectArchetype = AnimatedWorldObjectArchetype
+            .WithComponentData<GameObject>();
+
         AttachmentArchetype = entityManager.NewArchetype()
             .Includes(CullingArchetype)
             .Includes(DynamicObjectArchetype)
@@ -183,6 +200,8 @@ public class Archetypes
             .WithComponentData<LocalToWorld>()
             .WithComponentData<CopyParentTransform>()
             .WithComponentData<MeshBounds>()
+            .WithManagedComponentData<ModelResources>()
+            .WithManagedComponentData<MdxRenderer>()
             .WithManagedComponentData<M2AnimationComponentData>();
 
         // Creature/attachment per-renderer child entities no longer use this archetype (renderers are array

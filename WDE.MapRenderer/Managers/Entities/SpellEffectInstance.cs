@@ -18,7 +18,6 @@ public sealed class SpellEffectInstance : WorldObjectInstance
     private readonly FileId path;
     private M2AnimationComponentData? animation;
     private M2EffectInstance? effects;
-    private bool disposed;
     private bool visible = true;
 
     public FileId Path => path;
@@ -68,41 +67,18 @@ public sealed class SpellEffectInstance : WorldObjectInstance
 
         var entityManager = gameContext.EntityManager;
         var archetypes = gameContext.Archetypes;
-        objectEntity = entityManager.CreateEntity(mesh != null ? archetypes.AnimatedWorldObjectArchetype : archetypes.WorldObjectArchetype, "Spell effect"u8);
-        objectEntity.SetTRS(entityManager, Vector3.Zero, Quaternion.Identity, Vector3.One);
-        objectEntity.SetDirtyPosition(entityManager);
-        objectEntity.SetRenderLayer(entityManager, renderLayer);
+        CreateEntity(mesh != null ? archetypes.AnimatedWorldObjectArchetype : archetypes.WorldObjectArchetype, "Spell effect", 1);
 
-        animation = new M2AnimationComponentData(model)
-        {
-            SetNewAnimation = 0,
-            _boneCache = AnimationSystem.IdentityMatrix(model.bones.Length).ToArray(),
-            _colorCache = AnimationSystem.IdentityColors(model).ToArray(),
-            _texTransformCache = AnimationSystem.IdentityMatrix(model.texture_transforms.Length + 1).ToArray(),
-        };
+        HasMesh = mesh != null;
         if (mesh != null)
+            animation = gameContext.ModelEntities.AddModel(objectEntity, mesh);
+        else
         {
-            mdxInstances.Add(mesh);
-            HasMesh = true;
-            var (boneBase, colorBase, texBase) = gameContext.AnimationSystem.AllocateAnimationSlots(model);
-            animation.BoneBase = boneBase;
-            animation.ColorBase = colorBase;
-            animation.TexTransformBase = texBase;
-            OwnAnimation(animation);
-            entityManager.SetManagedComponent(objectEntity, animation);
-            entityManager.SetManagedComponent(objectEntity, new MdxRenderer(mesh) { Owner = objectEntity });
-            foreach (var material in mesh.materials)
-            {
-                objectEntity.SetRenderer(entityManager, mesh.mesh, material.submesh, OwnMaterial(material.material),
-                    new Int4(
-                        material.batch.colorIndex < 0 ? -1 : colorBase + material.batch.colorIndex,
-                        material.batch.textureTransformIndex < 0 ? -1 : texBase + material.batch.textureTransformIndex,
-                        material.batch.textureTransformIndex2 < 0 ? -1 : texBase + material.batch.textureTransformIndex2,
-                        boneBase));
-            }
+            animation = ModelEntitySystem.CreateAnimation(model);
+            gameContext.EffectsManager.Attach(objectEntity, animation);
         }
-
-        effects = AttachEffects(objectEntity, animation);
+        if (entityManager.HasManagedComponent<M2EffectInstance>(objectEntity))
+            effects = entityManager.GetManagedComponent<M2EffectInstance>(objectEntity);
         // without a mesh the entity is not in the animation system: the effects manager ticks the bones
         if (effects != null && mesh == null)
             effects.ManualAnimation = true;
@@ -165,15 +141,8 @@ public sealed class SpellEffectInstance : WorldObjectInstance
     {
         if (disposed)
             return;
-        disposed = true;
-        DetachEffects();
+        base.Dispose();
         effects = null;
         animation = null;
-        if (objectEntity == Entity.Empty)
-            return;
-        gameContext.EntityManager.DestroyEntity(objectEntity);
-        objectEntity = Entity.Empty;
-        DisposeOwnedMaterials();
-        FreeOwnedAnimations();
     }
 }
