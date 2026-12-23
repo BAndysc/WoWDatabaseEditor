@@ -816,7 +816,7 @@ namespace WDE.MapRenderer.Managers
                 colorIndex = m2.GetColorSlotIndex(in batch) * AnimationSystem.VectorsPerColorSlot,
                 geoset = geoset,
                 textureTransformIndex = GetTextureTransform(m2, in batch, 0),
-                textureTransformIndex2 = GetTextureTransform(m2, in batch, 1),
+                textureTransformIndex2 = GetTextureTransform(m2, in batch, batch.textureCount == 4 ? 3 : 1), // the 4th one is a mask with its own movement
                 model = m2,
                 blend = material.blending_mode,
                 twoSided = material.flags.HasFlagFast(M2MaterialFlags.TwoSided),
