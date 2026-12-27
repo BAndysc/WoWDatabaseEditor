@@ -49,11 +49,24 @@ public class ScenePlaysTests
         var plays = SceneBuilder.FindPlays(scene, other, "actor");
         Assert.That(plays, Has.Count.EqualTo(2));
         foreach (var play in plays)
-            SceneBuilder.AddUnheardLines(steps, 1000, play, other, new HashSet<uint> { 7 });
+            SceneBuilder.AddUnheardLines(steps, 1000, play, other, new HashSet<uint> { 7 }, 7);
         Assert.That(steps.Select(s => (s.Kind, s.Time, s.Text)), Is.EqualTo(new[]
         {
             (SceneStepKind.Emote, 0L, (string?)null), (SceneStepKind.Talk, 10000L, "Oy!"), (SceneStepKind.Emote, 12000L, null), (SceneStepKind.Talk, 13000L, "%s grumbles")
         }));
         Assert.That(steps[1].OtherTexts, Is.EqualTo(new[] { "Hey!" }));
+    }
+
+    [Test]
+    public void LinesOfAnotherCreatureOfTheEntryAreNotOfTheScene()
+    {
+        var events = Play(10, 1000).Concat(Play(20, 200000)).ToList();
+        events.Insert(5, new SniffEvent { Packet = 19, TimeMs = 200000, Type = SniffEventType.Chat, Text = "Oy!", Entry = 7, Guid = "neighbour" });
+        foreach (var e in events)
+            e.Entry = 7;
+        var scene = SceneBuilder.SceneOf(events, "actor", 10, 13);
+        var steps = scene.Select(e => new SceneStep { Kind = SceneStepKind.Emote, Entry = 7, Id = (uint)e.Emote!.Value, Time = e.TimeMs - 1000 }).ToList();
+        foreach (var play in SceneBuilder.FindPlays(scene, events, "actor"))
+            Assert.That(SceneBuilder.AddUnheardLines(steps, 1000, play, events, new HashSet<uint> { 7 }, 7), Is.Empty);
     }
 }

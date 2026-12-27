@@ -72,7 +72,7 @@ public static class SceneBuilder
             if (kind == SceneStepKind.Cast)
             {
                 var spell = e.Spell ?? 0;
-                if (spell == CombatObserver.SpellDazed)
+                if (spell == CombatObserver.SpellDazed || e.ByPlayer == true)
                     continue;
                 // casted by the spell before it, or the end of a cast which is in the scene already
                 if (triggered.Contains((e.Guid, spell)) || e.Type == SniffEventType.SpellCast && steps.Any(s => s.Kind == SceneStepKind.Cast && s.Actor == e.Guid && s.Id == spell &&
@@ -184,6 +184,9 @@ public static class SceneBuilder
     /// <summary>One play of a scene. Anchors: the times of the same step in the scene and in the play.</summary>
     public sealed record ScenePlay(string Actor, int Packet, long TimeMs, List<(long scene, long play)> Anchors)
     {
+        /// <summary>It is the scene itself: all its lines are known.</summary>
+        public bool IsScene => Anchors[0].scene == Anchors[0].play;
+
         /// <summary>The time in the scene of a moment of the play, by the closest step which both have.</summary>
         public long ToSceneTime(long playTime)
         {
@@ -264,16 +267,16 @@ public static class SceneBuilder
     }
 
     /// <summary>Adds the lines which are only in other plays: a text is sent to near players only, emotes and moves are
-    /// seen from far away. Returns the lines which were added.</summary>
-    public static List<SceneStep> AddUnheardLines(List<SceneStep> steps, long sceneStart, ScenePlay play, IReadOnlyList<SniffEvent> events, IReadOnlySet<uint> entries)
+    /// seen from far away. Returns the lines which were added. The entries are the ones of the actors, the main one is the actor of the play.</summary>
+    public static List<SceneStep> AddUnheardLines(List<SceneStep> steps, long sceneStart, ScenePlay play, IReadOnlyList<SniffEvent> events, IReadOnlySet<uint> entries, uint mainEntry)
     {
         var added = new List<SceneStep>();
-        if (steps.Count == 0)
+        if (steps.Count == 0 || play.IsScene)
             return added;
         var end = steps[^1].Time;
         foreach (var e in events)
         {
-            if (e.Type != SniffEventType.Chat || e.Entry is not { } entry || !entries.Contains(entry) || string.IsNullOrEmpty(e.Text))
+            if (e.Type != SniffEventType.Chat || e.Entry is not { } entry || !entries.Contains(entry) || string.IsNullOrEmpty(e.Text) || entry == mainEntry && e.Guid != play.Actor)
                 continue;
             var time = play.ToSceneTime(e.TimeMs) - sceneStart;
             if (time < -SameLineMs || time > end + RepeatToleranceMs ||

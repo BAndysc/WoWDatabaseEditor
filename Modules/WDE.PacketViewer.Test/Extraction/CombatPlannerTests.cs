@@ -34,6 +34,13 @@ public class CombatPlannerTests
     }
 
     [Test]
+    public void AnAuraOnItselfIsNotRepeatedTooSoon()
+    {
+        var plan = Plan(new CombatObservation { Spell = 1, First = { 2000 }, OnSelf = 1, IsAroundCaster = true, DurationMs = 90000 }, Other(5, CombatCast.Timed, CombatTarget.Self));
+        Assert.That(plan.RepeatMin, Is.EqualTo(90000));
+    }
+
+    [Test]
     public void SeenOnceRepeatsWithAGuess()
     {
         var plan = Plan(new CombatObservation { Spell = 1, First = { 4000 }, OnOthers = 1, LongestWithout = 12000 });

@@ -82,6 +82,24 @@ public class SceneRouteTests
     }
 
     [Test]
+    public void ThePlacesOfTheWayHaveAnOrder()
+    {
+        ScenePosition a = new(0, 0, 0), b = new(0, 40, 0), c = new(40, 40, 0), d = new(40, 0, 0);
+        var route = new SceneRoute(a, [a, b, c, d], 40, 7, true);
+        Assert.That(route.DistanceFrom([a, b, c, d]), Is.LessThan(0.1f));
+        Assert.That(route.DistanceFrom([new(-40, 0, 0), a, b, c, d, new(80, 0, 0)]), Is.LessThan(0.1f), "it is a part of the other");
+        Assert.That(route.DistanceFrom([a, c, b, d]), Is.GreaterThan(15));
+    }
+
+    [Test]
+    public void ThePartsOfTheRangeEventAreReadBack([ValueSource(nameof(Dialects))] ISmartScriptDialect dialect)
+    {
+        var spell = new CombatSpell { Spell = 1, Cast = CombatCast.Range, RangeMin = 5, RangeMax = 30, RepeatMin = 2000, RepeatMax = 3000 };
+        Assert.That(dialect.ReadRange(dialect.Range(spell)), Is.EqualTo(new RangeEvent(5, 30, 2000, 3000)));
+        Assert.That(dialect.Range(spell)[2], Is.EqualTo(2000), "the repeat time is at the same place on all cores");
+    }
+
+    [Test]
     public void AStraightMoveInsteadOfThePathDiffers()
     {
         var script = new ScriptedScene { Name = "script", Origin = ScriptOrigin.Draft };

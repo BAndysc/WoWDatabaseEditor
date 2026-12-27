@@ -46,6 +46,8 @@ public sealed class CombatRecord
     /// <summary>What it casts in the moment of its death.</summary>
     public IReadOnlyDictionary<uint, DeathSpell> DeathSpells { get; internal set; } = new Dictionary<uint, DeathSpell>();
     public IReadOnlyList<CombatLine> Lines { get; internal set; } = [];
+    /// <summary>All lines of these moments, also the ones which it says at any time.</summary>
+    public IReadOnlyList<(CombatCast When, string Text)> SaidAt { get; internal set; } = [];
     public IReadOnlyList<string> LineNotes { get; internal set; } = [];
     /// <summary>What it says in the middle of fights.</summary>
     public SpellLines SpellLines { get; internal set; } = SpellLines.None;
@@ -90,6 +92,8 @@ public sealed class CombatObserver
     /// <summary>What it does so long before the client is told that it fights belongs to the fight.</summary>
     private const int OpeningMs = 500;
     private const int MinInPeace = 3;
+    /// <summary>So many deaths with the same spell of many creatures are worth a note.</summary>
+    private const int MinOfMany = 3;
     private const int ShownLines = 5;
     /// <summary>Every creature dazes a target it hits from behind.</summary>
     public const uint SpellDazed = 1604;
@@ -223,6 +227,13 @@ public sealed class CombatObserver
                     foreach (var cast in opening)
                         Cast(fight, entry, cast);
                     break;
+                // killed at once: the client was never told that it fights
+                case SniffEventType.Death when fight == null && openings.Remove(e.Guid, out var only) && OpeningOf(only, e.TimeMs) is { Count: > 0 } last && last.Any(IsCastOnOther):
+                    fight = Begin(e.Guid, entry, e, last[0].TimeMs);
+                    foreach (var cast in last)
+                        Cast(fight, entry, cast);
+                    current.Remove(e.Guid);
+                    break;
                 case SniffEventType.CombatExit or SniffEventType.Death or SniffEventType.Despawn or SniffEventType.OutOfRange:
                     current.Remove(e.Guid);
                     openings.Remove(e.Guid);
@@ -244,6 +255,8 @@ public sealed class CombatObserver
         var first = before.FindIndex(e => fightMs - e.TimeMs <= OpeningMs && (e.Type == SniffEventType.AiReaction || !IsOnSelf(e)));
         return first == -1 ? [] : before.GetRange(first, before.Count - first);
     }
+
+    private static bool IsCastOnOther(SniffEvent e) => e.Type is SniffEventType.SpellCastStart or SniffEventType.SpellCast && !IsOnSelf(e);
 
     private static bool IsOnSelf(SniffEvent cast) => cast.Target == null ? cast.Targets is not { Count: > 0 } targets || targets is [var only] && only == cast.Guid : cast.Target == cast.Guid;
 
@@ -287,6 +300,7 @@ public sealed class CombatObserver
         record.UnclearDeathSpells = ownDeathSpells.Where(d => d.Death.IsUnclear).ToDictionary(d => d.Spell, d => d.Death);
         var notes = new List<string>();
         record.Lines = talk.LinesOf(record.Entry, notes);
+        record.SaidAt = talk.SaidAt(record.Entry);
         record.Spawns = talk.SpawnsOf(record.Entry);
         record.SpellLines = SpellLines.Find(record.Entry, record.Fights, record.Spells.Keys.ToList(), record.Lines.SelectMany(l => l.Line.Texts).ToHashSet());
         foreach (var lines in record.SpellLines.OfSpells)
@@ -295,7 +309,10 @@ public sealed class CombatObserver
             notes.Add($"Says in the middle of fights, nothing tells why: {string.Join(", ", record.SpellLines.Others.OrderByDescending(l => l.Value).Take(ShownLines).Select(l => $"'{l.Key}' ({l.Value})"))}. See sniff_events: health, a timer, a scene?");
         notes.AddRange(FightEmotes.Describe(record.Fights, spells));
         foreach (var (spell, death) in record.UnclearDeathSpells)
-            notes.Add($"{spells.Named(spell)} was cast only in the moment of a death (packet {death.Packets[0]}), too few times to tell if the death makes it: it is not drafted");
+            notes.Add($"{spells.Named(spell)} was cast only in the moment of a death (packet {death.Packets[0]}), too few times or too early in the fight to tell if the death makes it: it is not drafted");
+        foreach (var ((entry, spell), death) in deathSpells)
+            if (entry == record.Entry && death is { OfPlayer: true, Deaths: >= MinOfMany } && death.Deaths * 2 >= record.Deaths)
+                notes.Add($"{spells.Named(spell)} was cast in {death.Deaths} of {record.Deaths} deaths (packet {death.Packets[0]}), but also in the deaths of other creatures: from the class of the player, or all of them have it in their scripts. It is not drafted");
         record.LineNotes = notes;
     }
 

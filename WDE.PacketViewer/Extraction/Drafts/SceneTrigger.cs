@@ -49,7 +49,7 @@ public sealed record SceneTrigger
             if (Of(e) is not { } found)
             {
                 if (action is { Kind: SceneTriggerKind.UseItem } item && e.Spell == item.Id && e.Type is SniffEventType.SpellCast && (e.Target == mainActor || e.Targets?.Contains(mainActor) == true))
-                    action = item with { HitsMainActor = true };
+                    action = item with { HitsMainActor = true, TimeMs = e.TimeMs }; // the event of the script comes with the hit
             }
             else if (found.Kind != SceneTriggerKind.Spawn)
                 action = found;

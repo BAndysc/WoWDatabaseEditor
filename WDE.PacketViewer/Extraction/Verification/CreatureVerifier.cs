@@ -179,6 +179,11 @@ public sealed class CreatureVerifier
     {
         if (fights.DeathSpells.TryGetValue(cast.Spell, out var death))
         {
+            if (cast.Chance is > 0 and < Always && TimerComparison.IsTooOften(death.Deaths, fights.Deaths, cast.Chance))
+            {
+                Check(cast.Place, what, VerificationResult.Differs, $"It was cast in {death.Deaths} of {fights.Deaths} deaths, the script does it in {cast.Chance}%", packets: death.Packets);
+                return;
+            }
             var isTwice = script.Casts.Count(c => c.Spell == cast.Spell && c.Chance == Always && c.How is { Cast: CombatCast.Death }) > 1;
             Check(cast.Place, what, isTwice ? VerificationResult.Differs : VerificationResult.Confirmed, isTwice ? "Several events cast it at the death, it was cast once" : null, packets: death.Packets);
         }
@@ -218,9 +223,11 @@ public sealed class CreatureVerifier
         // several events share the casts
         if (cast.How is not { } how || !isOnlyOne)
             yield break;
+        if (TooOften(cast, how) is { } often)
+            yield return often;
         switch (how.Cast)
         {
-            case CombatCast.Timed when TimerComparison.Compare(seen.First, new TimeRange(how.FirstMin, how.FirstMax)) is { } first:
+            case CombatCast.Timed when CompareTimes(seen.First, new TimeRange(how.FirstMin, how.FirstMax)) is { } first:
                 yield return $"The first cast: {first}";
                 break;
             case CombatCast.Aggro when seen.First.Count(f => f > AggroMs) is > 0 and var late && late * 2 >= seen.First.Count:
@@ -232,8 +239,10 @@ public sealed class CreatureVerifier
         }
         if (how.RepeatMax > 0)
         {
-            if (TimerComparison.Compare(seen.Repeat, new TimeRange(how.RepeatMin, how.RepeatMax)) is { } repeat)
+            if (CompareTimes(seen.Repeat, new TimeRange(how.RepeatMin, how.RepeatMax)) is { } repeat)
                 yield return $"The next casts: {repeat}";
+            else if (cast.Chance == Always && TimerComparison.IsAlwaysMissed(seen.Repeat, how.RepeatMax))
+                yield return $"The next casts: all {seen.Repeat.Count} came much later, after {TimeRange.Of(seen.Repeat)}";
             else if (seen.Repeat.Count == 0 && cast.Chance == Always && TimerComparison.IsNeverRepeated(seen.LongestWithout, how.RepeatMax))
                 yield return $"No fight had a second cast, one went on for {seen.LongestWithout / 1000f:0.#} s without it";
         }
@@ -247,6 +256,28 @@ public sealed class CreatureVerifier
             if (silent >= EnoughOccasions && silent > withCast)
                 yield return $"{silent} fights were long enough for it and had no cast (or no next one), {withCast} fights had one";
         }
+    }
+
+    private static string? CompareTimes(IReadOnlyCollection<int> seen, TimeRange timer) => TimerComparison.Compare(seen, timer) ?? TimerComparison.CompareWidth(seen, timer);
+
+    /// <returns>null = it can be the chance of the script</returns>
+    private string? TooOften(ScriptedCast cast, CombatSpell how)
+    {
+        if (cast.Chance is <= 0 or >= Always || how.Cast is not (CombatCast.Timed or CombatCast.Aggro))
+            return null;
+        var until = how.Cast == CombatCast.Aggro ? AggroMs : how.FirstMax + TimerComparison.LateMs;
+        var (times, occasions) = (0, 0);
+        foreach (var fight in fights.Fights)
+        {
+            if (fight.StartMs is not { } start)
+                continue;
+            var isCast = fight.Casts.Any(c => c.Spell == cast.Spell && c.TimeMs - start <= until);
+            if (isCast)
+                times++;
+            if (isCast || fight.EndMs - start > until)
+                occasions++;
+        }
+        return TimerComparison.IsTooOften(times, occasions, cast.Chance) ? $"{times} of {occasions} fights had it at that time, the script casts it in {cast.Chance}%" : null;
     }
 
     private static bool IsSilent(Fight fight, CombatSpell how)
@@ -287,6 +318,8 @@ public sealed class CreatureVerifier
                 else
                     Check(line.Place, what, VerificationResult.Confirmed);
             }
+            else if (line.When is { } then && fights.SaidAt.Any(s => s.When == then && IsOneOf(line.Texts, s.Text)))
+                Check(line.Place, what, VerificationResult.CantTell, "It was said then, but at other moments as often");
             else if (fights.Said.Where(s => IsOneOf(line.Texts, s.Key)).Sum(s => s.Value) is > 0 and var times)
                 Check(line.Place, what, line.When == null ? VerificationResult.Confirmed : VerificationResult.Differs, line.When == null ? $"Said {times} times. When it is said is not compared, see sniff_events" : $"Said {times} times, but at other moments");
             else if (line.When is { } at)

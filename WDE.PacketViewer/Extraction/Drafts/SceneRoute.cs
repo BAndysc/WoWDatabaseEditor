@@ -18,6 +18,8 @@ public sealed record SceneRoute(ScenePosition From, IReadOnlyList<ScenePosition>
     private const float MinDeviation = 10, MinSmoothDeviation = 3;
     /// <summary>A point so close to the way without it is left out.</summary>
     private const float SamePlaceYards = 0.5f;
+    private const float SampleYards = 2;
+    private const int MaxSamples = 500;
 
     /// <returns>null = it goes straight, or nearly so</returns>
     public static SceneRoute? Of(SniffEvent move)
@@ -45,15 +47,45 @@ public sealed record SceneRoute(ScenePosition From, IReadOnlyList<ScenePosition>
         return length / (move.DurationMs.Value / 1000f);
     }
 
-    /// <summary>The farthest place of the points from the route.</summary>
-    public float DistanceFrom(IReadOnlyList<ScenePosition> route) => Points.Max(point => DistanceTo(point, route));
-
-    public static float DistanceTo(ScenePosition point, IReadOnlyList<ScenePosition> route)
+    /// <summary>How far the two are from each other when both are followed at the same time, each at its own speed and never
+    /// back. This one can be a part of the other.</summary>
+    public float DistanceFrom(IReadOnlyList<ScenePosition> route)
     {
-        var closest = route.Count == 1 ? point.DistanceTo(route[0]) : float.MaxValue;
-        for (int i = 1; i < route.Count; ++i)
-            closest = Math.Min(closest, point.DistanceTo(route[i - 1], route[i]));
-        return closest;
+        var (way, other) = (Sample(Points), Sample(route));
+        // the shortest leash with which one can come to each place of the other, for the last place of the way
+        var leash = new float[other.Count];
+        for (int i = 0; i < other.Count; ++i)
+            leash[i] = way[0].DistanceTo(other[i]);
+        foreach (var place in way.Skip(1))
+        {
+            var before = leash[0];
+            leash[0] = Math.Max(before, place.DistanceTo(other[0]));
+            for (int i = 1; i < leash.Length; ++i)
+            {
+                var shortest = Math.Min(Math.Min(before, leash[i]), leash[i - 1]);
+                before = leash[i];
+                leash[i] = Math.Max(shortest, place.DistanceTo(other[i]));
+            }
+        }
+        return leash.Min();
+    }
+
+    /// <summary>Places on the way, close to each other.</summary>
+    private static List<ScenePosition> Sample(IReadOnlyList<ScenePosition> way)
+    {
+        float length = 0;
+        for (int i = 1; i < way.Count; ++i)
+            length += way[i - 1].DistanceTo(way[i]);
+        var step = Math.Max(SampleYards, length / MaxSamples);
+        var places = new List<ScenePosition> { way[0] };
+        for (int i = 1; i < way.Count; ++i)
+        {
+            var (from, to) = (way[i - 1], way[i]);
+            var parts = Math.Max(1, (int)MathF.Ceiling(from.DistanceTo(to) / step));
+            for (int part = 1; part <= parts; ++part)
+                places.Add(from.Towards(to, (float)part / parts));
+        }
+        return places;
     }
 
     /// <summary>Without the points on the straight lines between the others.</summary>

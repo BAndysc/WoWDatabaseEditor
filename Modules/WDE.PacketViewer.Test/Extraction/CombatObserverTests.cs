@@ -41,6 +41,22 @@ public class CombatObserverTests
     }
 
     [Test]
+    public void ACreatureWhichIsKilledAtOnceFought()
+    {
+        for (int i = 0; i < 2; ++i)
+        {
+            Add(SniffEventType.AiReaction, i * 10000, guid: $"c{i}");
+            Add(SniffEventType.SpellCastStart, i * 10000 + 5, Rush, 1500, $"c{i}");
+            sniff.Events[^1].Target = "player";
+            Add(SniffEventType.Death, i * 10000 + 200, guid: $"c{i}");
+        }
+        var record = Observe();
+        Assert.That(record.Fights, Has.Count.EqualTo(2));
+        Assert.That(record.Spells[Rush].First, Is.EqualTo(new[] { 5, 5 }));
+        Assert.That(record.DeathSpells, Is.Empty);
+    }
+
+    [Test]
     public void ASpellOfAnotherSpellIsLeftOut()
     {
         foreach (var guid in new[] { "a", "b", "c" })

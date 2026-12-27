@@ -14,9 +14,13 @@ public sealed class DeathSpell
     private const int FewCreatures = 3;
     /// <summary>So many times it was no accident.</summary>
     private const int ManyDeaths = 3;
+    /// <summary>A fight which began so shortly before: the creature can have cast because of its enemy.</summary>
+    private const int OpeningMs = 500;
 
     private int others;
     private bool isAlwaysTriggered = true;
+    /// <summary>How many of the casts are on somebody else, in a fight which had just begun.</summary>
+    private int openings;
     /// <summary>The creatures in whose death it was cast.</summary>
     private readonly HashSet<string> dead = new();
 
@@ -30,7 +34,7 @@ public sealed class DeathSpell
     /// <summary>It comes only with some deaths, so the death doesn't make it: rather it kills the creature, or despawns it.</summary>
     public bool KillsCreature { get; private set; }
 
-    /// <summary>Every cast was in the moment of a death, but too few to tell why: the fight can have ended just then.</summary>
+    /// <summary>Every cast was in the moment of a death, but nothing tells why: they are too few, or the fight had just begun, too.</summary>
     public bool IsUnclear { get; private set; }
 
     public static Dictionary<(uint Entry, uint Spell), DeathSpell> Find(IEnumerable<IReadOnlyList<SniffEvent>> sniffs, Func<uint, bool> isSuicide)
@@ -40,19 +44,25 @@ public sealed class DeathSpell
         foreach (var events in sniffs)
         {
             var deaths = events.Where(e => e.Type == SniffEventType.Death && e.Guid != null).ToLookup(e => e.Guid!, e => e.TimeMs);
+            var reactions = new Dictionary<string, long>();
             foreach (var e in events)
             {
                 if (e.Guid == null || e.Entry is not { } entry || !e.IsOfCreature)
                     continue;
                 if (e.Type == SniffEventType.Death)
                     deathsOfEntry[entry] = deathsOfEntry.GetValueOrDefault(entry) + 1;
+                else if (e.Type is SniffEventType.AiReaction or SniffEventType.CombatEnter)
+                    reactions[e.Guid] = e.TimeMs;
                 else if (e is { Type: SniffEventType.SpellCastStart or SniffEventType.SpellCast, Spell: { } spell })
                 {
                     if (!result.TryGetValue((entry, spell), out var found))
                         found = result[(entry, spell)] = new DeathSpell();
-                    if (deaths[e.Guid].Any(time => Math.Abs(time - e.TimeMs) <= DeathMs))
+                    // the dead have no cast bar
+                    if (e.CastTimeMs is not > 0 && deaths[e.Guid].Any(time => Math.Abs(time - e.TimeMs) <= DeathMs))
                     {
                         found.Packets.Add(e.Packet);
+                        if (e.Target != null && e.Target != e.Guid && reactions.TryGetValue(e.Guid, out var reaction) && e.TimeMs - reaction <= OpeningMs)
+                            found.openings++;
                         found.dead.Add(e.Guid);
                         found.isAlwaysTriggered &= e.Triggered == true;
                         found.OnSelf = e.Target == e.Guid || e.Target == null && e.Targets is null or { Count: 0 };
@@ -69,6 +79,11 @@ public sealed class DeathSpell
         var ofDeaths = result.Where(r => r.Value.others == 0).ToDictionary(r => r.Key, r => r.Value);
         foreach (var (key, death) in ofDeaths)
         {
+            if (!death.OfPlayer && death.openings == death.Packets.Count)
+            {
+                death.IsUnclear = true;
+                continue;
+            }
             var isInMostDeaths = death.Deaths > 1 && death.Deaths * 2 >= deathsOfEntry[key.Entry];
             death.KillsCreature = !death.OfPlayer && !isInMostDeaths && death.Deaths >= ManyDeaths;
             death.IsUnclear = !death.OfPlayer && !isInMostDeaths && !death.KillsCreature;

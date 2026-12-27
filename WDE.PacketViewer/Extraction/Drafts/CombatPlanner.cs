@@ -102,6 +102,8 @@ public static class CombatPlanner
     private const int UsualRepeatMin = 9000, UsualRepeatMax = 20000;
     /// <summary>A fight which went on so long without another cast: the spell is cast once.</summary>
     private const int SurelyOnce = 60000;
+    /// <summary>A longer aura is rather there all the time.</summary>
+    private const int LongestAura = 120000;
     private const int AggroMs = 1000;
     private const int ShortestRepeat = 1000;
     private const int LowHealthPct = 55;
@@ -195,6 +197,8 @@ public static class CombatPlanner
         var (min, max) = seen.Repeat.Count > 0 ? Range(seen.Repeat) : (0, 0);
         if (seen.Repeat.Count >= EnoughSamples)
             return (min, max);
+        // on itself it is not cast again while the aura is still there
+        var aura = seen.OnSelf > seen.OnOthers ? Math.Min(seen.DurationMs, LongestAura) : 0;
         if (likeThis != null)
         {
             var (likeMin, likeMax) = (Median(likeThis.Select(p => p.RepeatMin)), Median(likeThis.Select(p => p.RepeatMax)));
@@ -203,7 +207,7 @@ public static class CombatPlanner
             if (seen.Repeat.Count > 0)
                 return (Math.Min(min, likeMin), Math.Max(max, likeMax));
             // the others cast it more often than this creature
-            if (!TimerComparison.IsNeverRepeated(seen.LongestWithout, likeMax))
+            if (likeMax >= aura && !TimerComparison.IsNeverRepeated(seen.LongestWithout, likeMax))
             {
                 notes.Add($"{name}: no second cast in a fight was seen, the repeat time is the one of the other scripts");
                 return (likeMin, likeMax);
@@ -215,7 +219,7 @@ public static class CombatPlanner
             return (0, 0);
         notes.Add($"{name}: no second cast in a fight was seen, the repeat time is a guess");
         // not before what was seen without it, and not while its aura is still there
-        var from = Round(Math.Max(Math.Max(UsualRepeatMin, seen.LongestWithout), Math.Min(seen.DurationMs, SurelyOnce)), true);
+        var from = Round(Math.Max(Math.Max(UsualRepeatMin, seen.LongestWithout), Math.Max(aura, Math.Min(seen.DurationMs, SurelyOnce))), true);
         return (from, Math.Max(UsualRepeatMax, from * 3 / 2));
     }
 

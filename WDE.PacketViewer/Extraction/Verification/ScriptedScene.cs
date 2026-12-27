@@ -43,6 +43,9 @@ public readonly record struct ScenePosition(float X, float Y, float Z)
 
     public float DistanceTo(ScenePosition other) => System.Numerics.Vector3.Distance(new(X, Y, Z), new(other.X, other.Y, other.Z));
 
+    /// <summary>The place at this part of the way to the other, 1 = the other.</summary>
+    public ScenePosition Towards(ScenePosition other, float part) => new(float.Lerp(X, other.X, part), float.Lerp(Y, other.Y, part), float.Lerp(Z, other.Z, part));
+
     /// <summary>The distance to the closest place of the line.</summary>
     public float DistanceTo(ScenePosition from, ScenePosition to)
     {

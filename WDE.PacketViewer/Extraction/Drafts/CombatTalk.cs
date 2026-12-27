@@ -136,6 +136,9 @@ public sealed class CombatTalk
         elsewhere[line.Text!] = elsewhere.GetValueOrDefault(line.Text!) + 1;
     }
 
+    /// <summary>What was said at these moments, no matter if it was said at others, too.</summary>
+    public IReadOnlyList<(CombatCast When, string Text)> SaidAt(uint entry) => entries.TryGetValue(entry, out var data) ? [.. data.Lines.SelectMany(l => l.Value.Keys.Select(text => (l.Key, text)))] : [];
+
     public int SpawnsOf(uint entry) => entries.TryGetValue(entry, out var data) ? data.Spawns : 0;
 
     public List<CombatLine> LinesOf(uint entry, List<string> notes)

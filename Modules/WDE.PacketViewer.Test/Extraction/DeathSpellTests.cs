@@ -33,6 +33,20 @@ public class DeathSpellTests
     }
 
     [Test]
+    public void ACastOnTheEnemyInAFightWhichJustBeganTellsNothing()
+    {
+        var events = Enumerable.Range(0, 4).SelectMany(i =>
+        {
+            SniffEvent Event(SniffEventType type, int after) => new() { Type = type, TimeMs = i * 10000 + after, Guid = $"c{i}", Entry = 1, ObjectType = UniversalHighGuid.Creature };
+            var cast = Event(SniffEventType.SpellCast, 10);
+            (cast.Spell, cast.Target) = (20, "player");
+            return new[] { Event(SniffEventType.AiReaction, 0), cast, Event(SniffEventType.Death, 100) };
+        }).ToList();
+
+        Assert.That(DeathSpell.Find([events], _ => false)[(1, 20)] is { IsUnclear: true, KillsCreature: false });
+    }
+
+    [Test]
     public void SpellInFewDeathsKillsTheCreature()
     {
         var events = Enumerable.Range(0, 10).SelectMany(i => Fight(1, $"c{i}", i * 10000, 10, i < 4 ? 20 : null)).ToList();

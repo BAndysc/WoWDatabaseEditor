@@ -41,6 +41,40 @@ public static class TimerComparison
         return late >= EnoughLate && late * 2 > seen.Count ? $"{late} of {seen.Count} came later, after up to {seen.Max() / 1000f:0.#} s" : null;
     }
 
+    /// <summary>Less than this is no accident.</summary>
+    private const double Unlikely = 0.01;
+    /// <summary>The range of a timer which says nearly nothing about when it comes.</summary>
+    private const int WideMs = 15000;
+
+    /// <summary>The server takes a random time of the range: many times never come so close to each other in a much wider one.</summary>
+    /// <returns>what is wrong, null = the times can be random ones of the timer</returns>
+    public static string? CompareWidth(IReadOnlyCollection<int> seen, TimeRange timer)
+    {
+        if (seen.Count < EnoughLate || timer.Max - timer.Min < WideMs || TimeRange.Of(seen) is not { } times)
+            return null;
+        var share = (times.Max - times.Min + EarlyMs) / (double)(timer.Max - timer.Min);
+        // the chance that so many random numbers lie in a part of their range
+        return share < 1 && seen.Count * Math.Pow(share, seen.Count - 1) - (seen.Count - 1) * Math.Pow(share, seen.Count) < Unlikely
+            ? $"all {seen.Count} came after {times}, the range of the timer is much wider" : null;
+    }
+
+    /// <summary>It never came when it had to, nor the time after that: one longer pause can be a creature which was stunned.</summary>
+    public static bool IsAlwaysMissed(IReadOnlyCollection<int> pauses, int repeatMax) => pauses.Count > 0 && pauses.All(p => IsNeverRepeated(p, repeatMax));
+
+    /// <summary>It happened too often for the chance.</summary>
+    public static bool IsTooOften(int times, int occasions, int chancePct)
+    {
+        var chance = chancePct / 100.0;
+        double none = Math.Pow(1 - chance, occasions), less = 0;
+        // the chances for 0, 1, 2... times
+        for (int i = 0; i < times; ++i)
+        {
+            less += none;
+            none *= (occasions - i) / (i + 1.0) * chance / (1 - chance);
+        }
+        return 1 - less < Unlikely;
+    }
+
     /// <summary>One missed cast can be a creature which was stunned, two are another timer.</summary>
     public static bool IsNeverRepeated(long longestWithout, int repeatMax) => IsOver(longestWithout, 2 * repeatMax);
 

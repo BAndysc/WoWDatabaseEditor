@@ -192,6 +192,45 @@ public class CreatureVerifierTests
     }
 
     [Test]
+    public void AChanceMustFitHowOftenItWasCast()
+    {
+        Fought(Bolt, [3000], [3100], [3200], [3300], [3400], [3500]);
+        Casts(Timed(3000, 4000, 40000, 40000), 10);
+        Assert.That(Verify().Checks.Single().Why, Does.Contain("6 of 6 fights"));
+        script.Casts.Clear();
+        Casts(Timed(3000, 4000, 40000, 40000), 80);
+        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(VerificationResult.Confirmed));
+    }
+
+    [Test]
+    public void ATimerMuchShorterThanAllPausesDiffers()
+    {
+        Fought(Bolt, [3000, 28300]);
+        Casts(Timed(3000, 4000, 3000, 5000));
+        Assert.That(Verify().Checks.Single().Why, Does.Contain("came much later"));
+    }
+
+    [Test]
+    public void AVeryWideTimerDiffers()
+    {
+        Fought(Bolt, [3000, 13000, 23000], [3000, 13100, 23000], [3000, 13000, 23200]);
+        Casts(Timed(3000, 4000, 1000, 60000));
+        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(VerificationResult.Differs));
+        script.Casts.Clear();
+        Casts(Timed(3000, 4000, 9000, 12000));
+        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(VerificationResult.Confirmed));
+    }
+
+    [Test]
+    public void ALineSaidAtOtherMomentsTooTellsNothing()
+    {
+        fights.Said["Die!"] = 2;
+        fights.SaidAt = [(CombatCast.Spawn, "Die!")];
+        script.Lines.Add(new ScriptedLine(new ScriptPlace(ScriptPart.Event, 0), 100, CombatCast.Spawn, ["Die!"]));
+        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(VerificationResult.CantTell));
+    }
+
+    [Test]
     public void ALowHealthEventIsNotConfirmedByTheCastsOfATimer()
     {
         Fought(Bolt, [1000, 11000]);

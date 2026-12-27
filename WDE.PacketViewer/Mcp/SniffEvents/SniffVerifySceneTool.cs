@@ -121,6 +121,6 @@ public class SniffVerifySceneTool : McpTool<SniffVerifySceneInput, SniffVerifySc
         var start = SceneBuilder.StartOf(sniff.Events, scene.Actors.ToHashSet(), input.FromPacket, input.ToPacket);
         var entries = scene.Actors.Select(a => scene.Objects[a].Entry).ToHashSet();
         foreach (var play in SceneBuilder.FindPlays(events, sniff.Events, scene.Actors[0]))
-            SceneBuilder.AddUnheardLines(scene.Steps, start, play, sniff.Events, entries);
+            SceneBuilder.AddUnheardLines(scene.Steps, start, play, sniff.Events, entries, scene.MainEntry);
     }
 }

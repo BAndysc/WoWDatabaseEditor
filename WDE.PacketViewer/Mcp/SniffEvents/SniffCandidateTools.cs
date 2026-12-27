@@ -400,7 +400,8 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
             foreach (var (entry, count) in kept)
                 notes.Add($"The draft of {entry} begins with the {count} events which it has already: an update replaces the whole script");
         }
-        foreach (var entry in steps.Select(s => s.Entry).Distinct())
+        // the creature which starts the scene gets a script, too
+        foreach (var entry in steps.Select(s => s.Entry).Concat(trigger is { Entry: { } starter, IsGameObject: false } ? [starter] : []).Distinct())
             if (ServerScript.NoteOf(await database.GetCreatureTemplate(entry)) is { } note)
                 notes.Insert(0, note);
         var existing = await FindExisting(content, notes);
@@ -446,7 +447,7 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
         if (scene.Count == 0)
             return;
         foreach (var play in plays)
-            foreach (var line in SceneBuilder.AddUnheardLines(steps, sceneStart, play, sniff.Events, entries))
+            foreach (var line in SceneBuilder.AddUnheardLines(steps, sceneStart, play, sniff.Events, entries, scene[0].Entry!.Value))
                 notes.Add($"'{line.OtherTexts?[^1] ?? line.Text}' is from the play at packet {play.Packet}");
         foreach (var other in input.OtherDocumentIndexes ?? new())
         {
@@ -458,7 +459,7 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
                 foreach (var play in SceneBuilder.FindPlays(scene, otherSniff.Events, guid))
                 {
                     playsThere++;
-                    foreach (var line in SceneBuilder.AddUnheardLines(steps, sceneStart, play, otherSniff.Events, entries))
+                    foreach (var line in SceneBuilder.AddUnheardLines(steps, sceneStart, play, otherSniff.Events, entries, scene[0].Entry!.Value))
                         notes.Add($"'{line.OtherTexts?[^1] ?? line.Text}' is from the play at packet {play.Packet} of document {other}");
                 }
             notes.Add($"Document {other} has the scene {playsThere} times");
