@@ -32,9 +32,12 @@ public static class PathTravel
     /// <summary>0 = the one of its model.</summary>
     private static float FactorOf(float? template) => template is > 0 and var factor ? factor : 1;
 
-    /// <returns>null = the creature has no spawn, or many: nothing tells where it comes from</returns>
-    public static async Task<ScenePosition?> SpawnOf(IDatabaseProvider database, uint entry) =>
-        await database.GetCreaturesByEntryAsync(entry) is { Count: 1 } spawns ? new ScenePosition(spawns[0].X, spawns[0].Y, spawns[0].Z) : null;
+    /// <summary>A creature which is so far away from its path does not come from its spawn: something summons it.</summary>
+    private const float MaxSpawnYards = 150;
+
+    /// <returns>null = the creature has no spawn near the path, or many: nothing tells where it comes from</returns>
+    public static async Task<ScenePosition?> SpawnOf(IDatabaseProvider database, uint entry, ScenePosition firstPoint) =>
+        await database.GetCreaturesByEntryAsync(entry) is { Count: 1 } spawns && new ScenePosition(spawns[0].X, spawns[0].Y, spawns[0].Z) is var spawn && spawn.DistanceTo(firstPoint) <= MaxSpawnYards ? spawn : null;
 }
 
 /// <summary>A path of the creatures of an entry, or without one a path of waypoint_path, which all can use (CMaNGOS).</summary>

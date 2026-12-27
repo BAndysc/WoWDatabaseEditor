@@ -227,7 +227,7 @@ public class DbScriptSceneReader : ISniffSceneReader
             var template = await reader.database.GetCreatureTemplate(actor.Entry);
             if (!places.ContainsKey(actor))
             {
-                if (await PathTravel.SpawnOf(reader.database, actor.Entry) is { } spawn)
+                if (await PathTravel.SpawnOf(reader.database, actor.Entry, points[0].Position) is { } spawn)
                     places[actor] = spawn;
                 else
                     scene.Notes.Add($"Where {actor.Entry} comes from is not known, it starts at the first point of the path");

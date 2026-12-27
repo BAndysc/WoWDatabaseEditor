@@ -52,6 +52,23 @@ public class SmartScriptSceneReaderTests
     }
 
     [Test]
+    public async Task AWalkDoesNotKnowWhatComesAfterIt()
+    {
+        var script = new SmartScript([On(SmartEventType.AcceptedQuest, [1],
+            Do(SmartActionType.WaypointStart, 1, Path), Do(SmartActionType.After, 60000, 60000), Do(SmartActionType.SetRun, 0),
+            Do(SmartActionType.MoveToPosition, 1) with { Target = SmartTarget.At(500, 0, 0, 0) })]);
+        var dialect = Substitute.For<ISmartScriptDialect>();
+        dialect.PathOf(Arg.Any<IDatabaseProvider>(), Path).Returns([new(1, new(0, 0, 0), 0), new(2, new(70, 0, 0), 0)]);
+        var drafts = ScriptDrafts.Of([new SniffScriptDraft { Tool = ScriptTools.SmartScriptUpdate, Arguments = new SmartScriptDraft(Entry, SmartScriptType.Creature, script) }]);
+
+        var scenes = await new SmartScriptSceneReader(Substitute.For<IDatabaseProvider>(), new NoScripts(), dialect)
+            .Read(new SceneScripts(null, null, drafts), new SceneContent(Entry, [Entry], []));
+
+        var walk = scenes.Single().Steps.Single(s => s.Route != null);
+        Assert.That((walk.Runs, walk.Route![0]), Is.EqualTo(((bool?)true, new ScenePosition(0, 0, 0))));
+    }
+
+    [Test]
     public async Task APathOfTheMovementHasItsOwnEventsAndSpeed()
     {
         var script = new SmartScript([

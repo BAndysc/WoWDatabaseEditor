@@ -104,7 +104,7 @@ public class SmartScriptSceneReader : ISniffSceneReader
             reader.dialect.PathOf(drafts, path) is { Count: > 0 } drafted ? drafted : await reader.dialect.PathOf(reader.database, path);
         public async Task<IReadOnlyList<SmartPathPoint>> MovementPathOf(uint path) =>
             reader.dialect.MovementPathOf(drafts, path) is { Count: > 0 } drafted ? drafted : await reader.dialect.MovementPathOf(reader.database, path);
-        public Task<ScenePosition?> SpawnOf(uint entry) => PathTravel.SpawnOf(reader.database, entry);
+        public Task<ScenePosition?> SpawnOf(uint entry, ScenePosition firstPoint) => PathTravel.SpawnOf(reader.database, entry, firstPoint);
         public Task<ICreatureTemplate?> TemplateOf(uint entry) => reader.database.GetCreatureTemplate(entry);
 
         public async Task<IReadOnlyList<string>> TextsOf(uint entry, long group)
@@ -128,14 +128,22 @@ public class SmartScriptSceneReader : ISniffSceneReader
             /// <summary>Whose path it is, the ones of the movement tell in each point if the creature runs.</summary>
             public required SmartPathSource Source { get; init; }
             public required bool IsOptional { get; init; }
+            /// <summary>Where it starts, null = where the walk before it ends.</summary>
+            public ScenePosition? From { get; init; }
+            /// <summary>What the script does after the start is no part of it.</summary>
+            public required bool Runs { get; set; }
             /// <summary>When it goes on: a script can make a pause.</summary>
             public TimeRange GoesAt { get; set; }
         }
 
         private readonly Dictionary<uint, bool> runs = new();
+        /// <summary>Where they are, as far as it is known without the walks which are not followed yet.</summary>
         private readonly Dictionary<uint, ScenePosition> places = new();
+        private readonly Dictionary<uint, ScenePosition> endsOfWalks = new();
         private readonly Dictionary<uint, Walk> walks = new();
         private readonly Queue<Walk> newWalks = new();
+        /// <summary>The one whose points are visited now.</summary>
+        private Walk? current;
 
         /// <summary>The events which came at the points of paths, by the creature.</summary>
         public Dictionary<uint, HashSet<int>> EventsOfPaths { get; } = new();
@@ -144,7 +152,8 @@ public class SmartScriptSceneReader : ISniffSceneReader
         public async Task FollowPaths()
         {
             for (int i = 0; i < MaxPaths && newWalks.TryDequeue(out var walk); ++i)
-                await Follow(walk);
+                await Follow(current = walk);
+            current = null;
         }
 
         private async Task Follow(Walk walk)
@@ -161,7 +170,7 @@ public class SmartScriptSceneReader : ISniffSceneReader
             }
             scene.Notes.Add($"The times on the {name} are computed from the distances and the speed");
             var template = await library.TemplateOf(walk.Entry);
-            var from = places.TryGetValue(walk.Entry, out var known) ? known : await library.SpawnOf(walk.Entry) ?? points[0].Position;
+            var from = walk.From ?? (endsOfWalks.TryGetValue(walk.Entry, out var end) ? (ScenePosition?)end : null) ?? await library.SpawnOf(walk.Entry, points[0].Position) ?? points[0].Position;
             var (reached, ended) = walk.IsEscort ? (SmartEventType.WaypointReached, SmartEventType.WaypointEnded) : (SmartEventType.MovementPathReached, SmartEventType.MovementPathEnded);
             var leaves = walk.GoesAt;
             var time = leaves;
@@ -169,9 +178,9 @@ public class SmartScriptSceneReader : ISniffSceneReader
             for (int i = 0; i < points.Count; ++i)
             {
                 var point = points[i];
-                var isRunning = point.Runs ?? runs.GetValueOrDefault(walk.Entry);
+                var isRunning = point.Runs ?? walk.Runs;
                 time = time.Later(PathTravel.TimeOf(from.DistanceTo(point.Position), isRunning, template));
-                from = places[walk.Entry] = point.Position;
+                from = places[walk.Entry] = endsOfWalks[walk.Entry] = point.Position;
                 route.Add(from);
                 walk.GoesAt = time;
                 bool IsHere(SmartEvent e) => (e.Params[0] == 0 || e.Params[0] == point.Id) && (e.Params[1] == 0 || e.Params[1] == walk.Path);
@@ -191,11 +200,22 @@ public class SmartScriptSceneReader : ISniffSceneReader
                     leaves = goes;
                 }
                 time = goes;
-                // another path instead of the rest
-                if (walks[walk.Entry] != walk)
+                // another path instead of the rest: the clients were told about all of this one
+                if (walks[walk.Entry] is var next && next != walk && next.GoesAt.Min <= time.Min)
+                {
+                    if (route.Count > 1)
+                        scene.Steps.Add(new ScriptedStep
+                        {
+                            Place = new ScriptRow(name, i), Kind = SceneStepKind.Move, Entry = walk.Entry, Time = leaves, Position = points[^1].Position, Runs = isRunning, IsOptional = walk.IsOptional,
+                            Route = [.. route, .. points.Skip(i + 1).Select(p => p.Position)], Arrival = time
+                        });
                     return;
+                }
             }
         }
+
+        /// <summary>It goes away: where it is then tells only the walk.</summary>
+        private ScenePosition? Leave(uint actor) => places.Remove(actor, out var place) ? place : null;
 
         private async Task StartOfPath(Walk walk, SmartEventType id, Func<SmartEvent, bool> isIt, TimeRange time)
         {
@@ -254,12 +274,12 @@ public class SmartScriptSceneReader : ISniffSceneReader
                     return;
                 case SmartActionType.WaypointStart when actor != 0:
                     runs[actor] = action.Params[0] != 0;
-                    newWalks.Enqueue(walks[actor] = new Walk { Entry = actor, Path = (uint)action.Params[1], IsEscort = true, Source = SmartPathSource.SmartAi, IsOptional = isOptional, GoesAt = time });
+                    newWalks.Enqueue(walks[actor] = new Walk { Entry = actor, Path = (uint)action.Params[1], IsEscort = true, Source = SmartPathSource.SmartAi, IsOptional = isOptional, Runs = runs[actor], From = Leave(actor), GoesAt = time });
                     return;
                 case SmartActionType.MovementPathStart when actor != 0:
                     newWalks.Enqueue(walks[actor] = new Walk
                     {
-                        Entry = actor, Path = (uint)action.Params[0], IsEscort = false, Source = (SmartPathSource)action.Params[2], IsOptional = isOptional, GoesAt = time
+                        Entry = actor, Path = (uint)action.Params[0], IsEscort = false, Source = (SmartPathSource)action.Params[2], IsOptional = isOptional, Runs = runs.GetValueOrDefault(actor), From = Leave(actor), GoesAt = time
                     });
                     return;
                 case SmartActionType.WaypointPause when walks.TryGetValue(actor, out var walk):
@@ -267,6 +287,8 @@ public class SmartScriptSceneReader : ISniffSceneReader
                     return;
                 case SmartActionType.SetRun:
                     runs[actor] = action.Params[0] != 0;
+                    if (current?.Entry == actor)
+                        current.Runs = runs[actor];
                     return;
             }
             // the source is the one who gets it
