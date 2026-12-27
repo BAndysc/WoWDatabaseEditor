@@ -34,6 +34,8 @@ public sealed record ScriptedCast(ScriptPlace Place, int Chance, uint Spell, Com
 {
     /// <summary>The script chooses only players.</summary>
     public bool IsOnPlayers { get; init; }
+    /// <summary>The script names the entry of its target.</summary>
+    public uint? OnCreature { get; init; }
     /// <summary>How it is cast in a phase of the fight. Nobody knows when that is, but the timer can't be faster in it.</summary>
     public CombatSpell? InPhase { get; init; }
 }

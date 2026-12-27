@@ -67,7 +67,10 @@ public sealed class CreatureVerifier
         foreach (var (index, modes) in script.EventModes)
             if (!script.EventsWhichNeverRun.ContainsKey(index))
                 if (new ScriptPlace(ScriptPart.Event, index) is var place && !script.RunsIn(place, fights.Modes))
-                    Check(place, "the event", VerificationResult.CantTell, $"It runs only in {modes.Describe()}, the fights were in {fights.Modes!.Value.Describe()}");
+                    if (fights.Modes == DungeonModes.Outside)
+                        Check(place, "the event", VerificationResult.Differs, $"It runs only in {modes.Describe()}, but the creature fights in places which are no dungeons: it never runs there");
+                    else
+                        Check(place, "the event", VerificationResult.CantTell, $"It runs only in {modes.Describe()}, the fights were in {fights.Modes!.Value.Describe()}");
                 else if (fights.Modes == null)
                     script.Notes.Add($"Event {index} runs only in {modes.Describe()}: the difficulty of the fights is not known, check on your own that it is right");
     }
@@ -84,13 +87,18 @@ public sealed class CreatureVerifier
                              "Find out which one belongs to the easier dungeon (spell_info), and limit the event when it is another one");
     }
 
+    private const int ShownTargets = 3;
+
     private CreatureVerification Result()
     {
         var confirmed = checks.Count(c => c.Result == VerificationResult.Confirmed);
-        var compared = checks.Count(c => c.Result != VerificationResult.CantTell) + missing.Count;
+        var notCompared = checks.Count(c => c.Result == VerificationResult.CantTell);
+        var compared = checks.Count - notCompared + missing.Count;
+        if (compared > 0 && notCompared >= compared)
+            script.Notes.Add($"Only {compared} things could be compared, {notCompared} not (CantTell, each tells why): the score is only about the compared ones");
         return new CreatureVerification
         {
-            Confirmed = confirmed, NotCompared = checks.Count(c => c.Result == VerificationResult.CantTell),
+            Confirmed = confirmed, NotCompared = notCompared,
             Origin = script.Origin, Events = script.Events, Fights = fights.Fights.Count, Deaths = fights.Deaths, Score = compared == 0 ? null : confirmed * 100 / compared,
             Checks = checks.OrderBy(c => c.Place.Part).ThenBy(c => c.Place.Index).ToList(), Missing = missing, Notes = script.Notes.Concat(fights.LineNotes).Distinct().ToList()
         };
@@ -330,6 +338,8 @@ public sealed class CreatureVerifier
             yield break;
         if (WrongTarget(cast, seen) is { } wrong)
             yield return new CastProblem(ScriptFaults.Target, wrong);
+        if (cast.OnCreature is > 0 and var named && seen.OnCreatures * 2 > seen.OnSelf + seen.OnOthers && fights.TargetEntries.TryGetValue(cast.Spell, out var hit) && !hit.Contains(named))
+            yield return new CastProblem(ScriptFaults.Target, $"The script casts it on {named}, it was cast on {string.Join(", ", hit.Take(ShownTargets))}");
         if (cast.How is not { } how)
             yield break;
         if (cast.IsOnPlayers && seen.OnCreatures * 2 > seen.OnSelf + seen.OnOthers)

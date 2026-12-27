@@ -325,6 +325,8 @@ public static class CombatPlanner
         if (cast == CombatCast.LowHealth || seen.LongestWithout >= SurelyOnce)
             return (0, 0);
         notes.Add($"{name}: no second cast in a fight was seen, the repeat time is a guess");
+        if (cast == CombatCast.Timed && seen.Health.Count > 0 && seen.Health.Max() <= LowHealthPct)
+            notes.Add($"{name}: cast only at {(seen.Health.Min() == seen.Health.Max() ? "" : $"{seen.Health.Min():0.#} - ")}{seen.Health.Max():0.#}% health. The draft has a timer, but perhaps the health starts it: a health event, or a scene");
         // not before what was seen without it, and not while its aura is still there
         var from = Round(Math.Max(Math.Max(UsualRepeatMin, seen.LongestWithout), Math.Max(aura, Math.Min(seen.DurationMs, SurelyOnce))), true);
         return (from, Math.Max(UsualRepeatMax, from * 3 / 2));

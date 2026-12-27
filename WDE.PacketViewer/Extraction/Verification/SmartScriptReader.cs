@@ -201,6 +201,7 @@ public class SmartScriptReader : ISniffScriptReader
                         on is SmartTargetType.Self or SmartTargetType.Victim or SmartTargetType.Random or SmartTargetType.RandomNotTop or SmartTargetType.Invoker or SmartTargetType.ClosestFriend) 
                     {
                         IsOnPlayers = on == SmartTargetType.ClosestPlayer,
+                        OnCreature = on is SmartTargetType.ClosestCreature or SmartTargetType.CreatureRange or SmartTargetType.CreatureDistance or SmartTargetType.CreatureGuid ? action.Target.CreatureOf(0) : null,
                         InPhase = isInPhase && !isInList && action.Id != SmartActionType.InvokerCast ? ScriptedSpells.Read(e.Id, e.Flags ?? SmartEventFlags.None, e.Params, action.Params, on, dialect) : null
                     });
                     break;

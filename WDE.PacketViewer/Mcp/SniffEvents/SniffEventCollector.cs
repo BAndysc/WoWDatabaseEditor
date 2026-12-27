@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using WDE.Common.Database;
 using WDE.Common.DBC;
+using WDE.Common.DBC.Structs;
 using WDE.Common.Services;
 using WDE.Module.Attributes;
 using WDE.PacketViewer.Extraction;
@@ -29,6 +30,7 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
 {
     private const int SpellRideVehicleHardcoded = 46598;
 
+    private readonly IMapAreaStore maps;
     private readonly IWaypointProcessor waypointProcessor;
     private readonly IChatEmoteSoundProcessor chatProcessor;
     private readonly IRandomMovementDetector randomMovementDetector;
@@ -83,9 +85,11 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
         ISpellCastProcessor spellCastProcessor,
         IAuraSlotTracker auraSlotTracker,
         IUpdateObjectFollower updateObjectFollower,
-        IPlayerGuidFollower playerGuidFollower)
+        IPlayerGuidFollower playerGuidFollower,
+        IMapAreaStore maps)
         : base(waypointProcessor, chatProcessor, randomMovementDetector, despawnDetector, spellCastProcessor, auraSlotTracker)
     {
+        this.maps = maps;
         this.waypointProcessor = waypointProcessor;
         this.chatProcessor = chatProcessor;
         this.randomMovementDetector = randomMovementDetector;
@@ -665,7 +669,10 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
     private readonly List<(int Packet, DungeonModes? Mode)> modes = new();
 
     /// <returns>null = not known: the client is not told, or it is a difficulty which old clients don't have</returns>
-    public DungeonModes? ModeAt(int packet)
+    public DungeonModes? ModeOf(SniffEvent e) =>
+        e.Map is { } map && maps.GetMapById((uint)map) is { Type: InstanceType.RegularMap } ? DungeonModes.Outside : ModeAt(e.Packet);
+
+    private DungeonModes? ModeAt(int packet)
     {
         for (int i = modes.Count - 1; i >= 0; --i)
             if (modes[i].Packet <= packet)

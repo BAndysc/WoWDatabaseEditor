@@ -206,7 +206,7 @@ public sealed class CombatObserver
             foreach (var cast in started.Keys.Where(s => s.guid == guid).ToList())
                 started.Remove(cast);
             record.Units.Add(guid);
-            var fight = current[guid] = new Fight { Guid = guid, FirstPacket = e.Packet, StartMs = start, SeenFromMs = start ?? e.TimeMs, EndMs = e.TimeMs, DeathsInSniff = deaths, Mode = sniff.ModeAt(e.Packet) };
+            var fight = current[guid] = new Fight { Guid = guid, FirstPacket = e.Packet, StartMs = start, SeenFromMs = start ?? e.TimeMs, EndMs = e.TimeMs, DeathsInSniff = deaths, Mode = sniff.ModeOf(e) };
             record.Fights.Add(fight);
             return fight;
         }

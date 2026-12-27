@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using WDE.Common.DBC;
 using WDE.Common.Types;
 using WDE.Module.Attributes;
 using WDE.PacketViewer.Mcp.SniffEvents;
@@ -25,8 +26,8 @@ public class SniffCandidateDumper : SniffEventCollector, IPacketTextDumper
 
     public SniffCandidateDumper(SniffExtractionService service, IWaypointProcessor waypointProcessor, IChatEmoteSoundProcessor chatProcessor,
         IRandomMovementDetector randomMovementDetector, IDespawnDetector despawnDetector, ISpellCastProcessor spellCastProcessor,
-        IAuraSlotTracker auraSlotTracker, IUpdateObjectFollower updateObjectFollower, IPlayerGuidFollower playerGuidFollower)
-        : base(waypointProcessor, chatProcessor, randomMovementDetector, despawnDetector, spellCastProcessor, auraSlotTracker, updateObjectFollower, playerGuidFollower)
+        IAuraSlotTracker auraSlotTracker, IUpdateObjectFollower updateObjectFollower, IPlayerGuidFollower playerGuidFollower, IMapAreaStore maps)
+        : base(waypointProcessor, chatProcessor, randomMovementDetector, despawnDetector, spellCastProcessor, auraSlotTracker, updateObjectFollower, playerGuidFollower, maps)
     {
         this.service = service;
     }

@@ -20,6 +20,7 @@ public class AmbientExtractor : ISniffCandidateExtractor
 {
     private const int MinIntervals = 3;
     private const int GoodIntervals = 8;
+    private const int MaxTargetsTold = 5;
     /// <summary>A timer is not that irregular: something else starts the action.</summary>
     private const int MaxSpread = AmbientObservation.MaxSpread;
     private readonly ICachedDatabaseProvider database;
@@ -106,6 +107,8 @@ public class AmbientExtractor : ISniffCandidateExtractor
                     notes.Add($"{what}: only {item.Units.Count} of {record.UnitsWithTimeFor(item)} creatures did it. Check if they have something in common, with the draft all of them do it");
                 notes.Add($"{what}: {item.Count} times by {item.Units.Count} creature(s), every {item.Intervals.Min() / 1000f:0.#} - {item.Intervals.Max() / 1000f:0.#} s" +
                           (target.HasValue ? $", on {target} {database.GetCachedCreatureTemplate(target.Value)?.Name}" : ""));
+                if (item.TargetEntries.Count > 1)
+                    notes.Add($"{what}: the draft casts it on {target?.ToString() ?? "itself"}, but the targets were {string.Join(", ", item.TargetEntries.OrderByDescending(t => t.Value).Take(MaxTargetsTold).Select(t => $"{t.Key} {database.GetCachedCreatureTemplate(t.Key)?.Name} ({t.Value} times)"))}");
             }
             if (things.ContainsKey(AmbientKey.Emotes))
                 notes.Add("Emotes can belong to a talk of two creatures or to the stops of a path: check with sniff_events if they come at the same places or as answers");

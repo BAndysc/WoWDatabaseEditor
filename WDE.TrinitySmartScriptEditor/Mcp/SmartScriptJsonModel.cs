@@ -597,6 +597,9 @@ internal static class SmartScriptMcpModel
             ev.Flags.Value = input.Flags.Value;
         if (input.Phases.HasValue)
             ev.Phases.Value = input.Phases.Value;
+        // (what was read comes back with 0)
+        if (!script.EditorFeatures.SupportsEventCooldown && (input.CooldownMin is > 0 || input.CooldownMax is > 0))
+            throw new McpToolException($"{context}: events have no cooldownMin and cooldownMax on this core, they would be lost. Events with a cooldown have it in their params");
         if (input.CooldownMin.HasValue)
             ev.CooldownMin.Value = input.CooldownMin.Value;
         if (input.CooldownMax.HasValue)

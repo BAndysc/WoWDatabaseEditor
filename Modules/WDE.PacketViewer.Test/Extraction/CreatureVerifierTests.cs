@@ -158,6 +158,18 @@ public class CreatureVerifierTests
         Assert.That(Verify().Checks.Single().Result, Is.EqualTo(VerificationResult.Differs));
     }
 
+    [TestCase(20, VerificationResult.CantTell)]
+    [TestCase(21, VerificationResult.Differs)]
+    public void TheNamedTargetIsCompared(int named, VerificationResult result)
+    {
+        const uint Hit = 20;
+        Fought(Bolt, [3000, 13000]);
+        fights.Spells[Bolt].OnCreatures = fights.Spells[Bolt].OnOthers;
+        fights.TargetEntries[Bolt] = [Hit];
+        script.Casts.Add(new ScriptedCast(new ScriptPlace(ScriptPart.Event, 0), 100, Bolt, null, false) { OnCreature = (uint)named });
+        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result));
+    }
+
     [Test]
     public void TwoTimersOfOneSpellAreTooMany()
     {

@@ -13,7 +13,7 @@ public enum InstanceType
     RegularMap = 0,
     Dungeon = 1,
     Raid = 2,
-    PvP_Battlefield = 2,
-    Arena = 3,
+    PvP_Battlefield = 3,
+    Arena = 4,
     Scenario = 5
 }
