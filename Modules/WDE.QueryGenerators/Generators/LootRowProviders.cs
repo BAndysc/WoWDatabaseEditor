@@ -22,6 +22,9 @@ internal abstract class BaseLootRowProvider : ILootRowProvider
     public virtual bool KnowsQuestItems => true;
 
     protected abstract object Convert(uint lootId, LootRow row);
+    protected virtual string[] RowKey => ["Entry", "Reference", "Item"];
+    /// <summary>A reference to other loot can have the number of an item: that row is something else and has to stay.</summary>
+    protected virtual IWhere NotReference(IWhere where) => where;
     protected abstract string LootIdColumn(LootSourceType type);
 
     // an item which starts a quest is of the same class, but everybody gets it
@@ -50,7 +53,10 @@ internal abstract class BaseLootRowProvider : ILootRowProvider
     public IQuery Insert(LootSourceType type, uint lootId, IReadOnlyList<LootRow> rows)
     {
         var transaction = Queries.BeginTransaction(DataDatabaseType.World);
-        transaction.Table(TableOf(type)).BulkInsert(rows.Select(r => Convert(lootId, r)), QueryInsertMode.InsertIgnore);
+        var inserted = rows.Select(r => Convert(lootId, r)).ToList();
+        foreach (var where in transaction.Table(TableOf(type)).WhereRows(inserted, RowKey))
+            NotReference(where).Delete();
+        transaction.Table(TableOf(type)).BulkInsert(inserted);
         return transaction.Close();
     }
 
@@ -141,6 +147,8 @@ internal class TrinityMasterLootRowProvider : BaseLootRowProvider
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, null)
     };
 
+    protected override string[] RowKey => ["Entry", "ItemType", "Item"];
+
     // every difficulty is written: it is only done when none of them has loot
     protected override DatabaseTable CreatureTable => DatabaseTable.WorldTable("creature_template_difficulty");
     protected override (string Min, string Max) MoneyColumns => ("GoldMin", "GoldMax");
@@ -160,6 +168,8 @@ internal class MangosLootRowProvider : BaseLootRowProvider
     public MangosLootRowProvider(IMySqlExecutor executor) : base(executor) { }
 
     protected override (string Min, string Max) MoneyColumns => ("MinLootGold", "MaxLootGold");
+    protected override string[] RowKey => ["entry", "item"];
+    protected override IWhere NotReference(IWhere where) => where.Where(row => row.Column<int>("mincountOrRef") > 0);
 
     protected override string LootIdColumn(LootSourceType type) => type switch
     {

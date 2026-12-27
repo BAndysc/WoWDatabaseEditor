@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Linq.Expressions;
 using NUnit.Framework;
 using WDE.Common.Database;
@@ -16,6 +17,19 @@ namespace WDE.SqlQueryGenerator.Test
                 Assert.AreEqual($"DELETE FROM `abc` WHERE {condition};", query);
         }
         
+        [Test]
+        public void TestDeleteOfRowsWhichAreInsertedNext()
+        {
+            var rows = new[] { new { entry = 1, item = 5, cost = 0 }, new { entry = 1, item = 6, cost = 0 }, new { entry = 1, item = 5, cost = 7 } };
+            var queries = Queries.Table(DatabaseTable.WorldTable("abc")).WhereRows(rows, "entry", "cost", "item").Select(w => w.Delete().QueryString);
+            CollectionAssert.AreEqual(new[]
+            {
+                "DELETE FROM `abc` WHERE `entry` = 1 AND `cost` = 0 AND `item` IN (5, 6);",
+                "DELETE FROM `abc` WHERE `entry` = 1 AND `cost` = 7 AND `item` = 5;"
+            }, queries);
+            Assert.AreEqual("DELETE FROM `abc` WHERE `item` = 5;", Queries.Table(DatabaseTable.WorldTable("abc")).WhereRows(rows.Take(1), "item").Single().Delete().QueryString);
+        }
+
         [Test]
         public void TestDeleteNoCondition()
         {

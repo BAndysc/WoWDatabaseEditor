@@ -18,7 +18,7 @@ public interface ILootRowProvider
     bool KnowsQuestItems { get; }
     /// <summary>Which of the items are dropped only for those who have the quest.</summary>
     Task<IReadOnlySet<int>> GetQuestItems(IReadOnlyCollection<int> items);
-    /// <summary>Adds rows, those which exist are left as they are. Only for creature, skinning, pickpocketing and gameobject.</summary>
+    /// <summary>Adds rows, the same ones are replaced. Only for creature, skinning, pickpocketing and gameobject.</summary>
     IQuery Insert(LootSourceType type, uint lootId, IReadOnlyList<LootRow> rows);
     /// <summary>Gives a creature which has no loot of this type a loot id.</summary>
     IQuery SetCreatureLootId(LootSourceType type, uint entry, uint lootId);

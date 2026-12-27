@@ -30,6 +30,9 @@ internal static class TrinityQuestStatusMask
 [RequiresCore("TrinityWrath", "Azeroth")]
 internal class TrinityWrathSpellAreaQueryProvider : BaseInsertQueryProvider<SpellAreaUpdate>
 {
+    // (the rest of the key are conditions which these rows do not have)
+    protected override string[] RowKey => ["spell", "quest_start", "area"];
+
     protected override object Convert(SpellAreaUpdate area) => new
     {
         spell = area.Spell,
@@ -50,6 +53,9 @@ internal class TrinityWrathSpellAreaQueryProvider : BaseInsertQueryProvider<Spel
 [RequiresCore("TrinityCata", "TrinityMaster")]
 internal class TrinityCataSpellAreaQueryProvider : BaseInsertQueryProvider<SpellAreaUpdate>
 {
+    // (the rest of the key are conditions which these rows do not have)
+    protected override string[] RowKey => ["spell", "quest_start", "area"];
+
     protected override object Convert(SpellAreaUpdate area) => new
     {
         spell = area.Spell,
@@ -70,6 +76,9 @@ internal class TrinityCataSpellAreaQueryProvider : BaseInsertQueryProvider<Spell
 [RequiresCore("CMaNGOS-WoTLK", "CMaNGOS-TBC", "CMaNGOS-Classic")]
 internal class MangosSpellAreaQueryProvider : BaseInsertQueryProvider<SpellAreaUpdate>
 {
+    // (the rest of the key are conditions which these rows do not have)
+    protected override string[] RowKey => ["spell", "quest_start", "quest_start_active", "area"];
+
     protected override object Convert(SpellAreaUpdate area) => new
     {
         spell = area.Spell,

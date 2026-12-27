@@ -172,6 +172,26 @@ namespace WDE.SqlQueryGenerator
             return new Query(table, sb.ToString());
         }
         
+        /// <summary>The rows which <paramref name="rows"/> (objects as for <see cref="BulkInsert(ITable, IEnumerable{object}, QueryInsertMode)"/>)
+        /// would replace: those with the same values in the key columns. The last key column is the one which differs, a condition for each
+        /// set of the others.</summary>
+        public static IEnumerable<IWhere> WhereRows(this ITable table, IEnumerable<object> rows, params string[] key)
+        {
+            var others = key[..^1];
+            string? ValueOf(object row, string column)
+            {
+                var property = row.GetType().GetProperty(column) ?? throw new ArgumentException($"The row has no column {column}");
+                return property.GetValue(row).ToSql();
+            }
+
+            foreach (var group in rows.GroupBy(row => string.Join(" AND ", others.Select(column => $"`{column}` = {ValueOf(row, column)}"))))
+            {
+                var values = group.Select(row => ValueOf(row, key[^1])).Distinct().ToList();
+                var last = values.Count == 1 ? $"`{key[^1]}` = {values[0]}" : $"`{key[^1]}` IN ({string.Join(", ", values)})";
+                yield return new Where(table, group.Key.Length == 0 ? last : $"{group.Key} AND {last}");
+            }
+        }
+
         public static IWhere Where(this ITable table, Expression<Func<IRow, bool>> predicate)
         {
             var condition = new ToSqlExpression().Visit(new SimplifyExpression().Visit(predicate.Body));

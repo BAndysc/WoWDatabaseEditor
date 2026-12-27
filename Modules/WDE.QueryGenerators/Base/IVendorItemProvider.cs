@@ -16,6 +16,6 @@ public interface IVendorItemProvider
     bool HasExtendedCost { get; }
     /// <summary>All the creature sells, also through lists shared with others.</summary>
     Task<IReadOnlyList<VendorItemRow>> GetItems(uint entry);
-    /// <summary>Adds the items, rows which exist are left as they are.</summary>
+    /// <summary>Adds the items, the same rows are replaced.</summary>
     IQuery Insert(uint entry, IReadOnlyList<VendorItemRow> items);
 }

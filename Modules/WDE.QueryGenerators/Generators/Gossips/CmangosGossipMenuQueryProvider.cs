@@ -10,6 +10,8 @@ namespace WDE.QueryGenerators.Generators.Gossips;
 [RequiresCore( "CMaNGOS-WoTLK", "CMaNGOS-TBC", "CMaNGOS-Classic")]
 public class CmangosGossipMenuQueryProvider : BaseInsertQueryProvider<IGossipMenuLine>, IDeleteQueryProvider<IGossipMenuLine>
 {
+    protected override string[] RowKey => ["entry", "text_id"];
+
     protected override object Convert(IGossipMenuLine menu)
     {
         return new

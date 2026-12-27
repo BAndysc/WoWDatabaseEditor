@@ -214,7 +214,7 @@ public class GossipExtractor : ISniffCandidateExtractor
             transaction.Add(textGenerator.BulkInsert(rows));
         }
         if (texts.Count > 0)
-            transaction.Add(menuGenerator.BulkInsert(texts.Select(t => (IGossipMenuLine)new AbstractGossipMenuLine { MenuId = menu.Id, TextId = t, __comment = names }).ToList()));
+            transaction.Add(menuGenerator.TryBulkReplace(texts.Select(t => (IGossipMenuLine)new AbstractGossipMenuLine { MenuId = menu.Id, TextId = t, __comment = names }).ToList()));
         if (options.Count > 0)
         {
             var rows = new List<IGossipMenuOption>();
@@ -231,7 +231,7 @@ public class GossipExtractor : ISniffCandidateExtractor
                     BoxBroadcastTextId = option.BoxText == null ? 0 : await FindBroadcastText(option.BoxText)
                 });
             }
-            transaction.Add(optionGenerator.BulkInsert(rows));
+            transaction.Add(optionGenerator.TryBulkReplace(rows));
         }
         foreach (var (option, opened) in links)
             transaction.Add(linkGenerator.Update(new GossipOptionLinkUpdate { MenuId = menu.Id, OptionIndex = option, ActionMenuId = opened }));

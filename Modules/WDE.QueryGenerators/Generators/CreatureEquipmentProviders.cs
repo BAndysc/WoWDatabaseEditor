@@ -38,10 +38,13 @@ internal class TrinityCreatureEquipmentProvider : ICreatureEquipmentProvider
         var known = await GetSets(entry);
         uint next = known.Count == 0 ? 1 : known[^1].Id + 1;
         var transaction = Queries.BeginTransaction(DataDatabaseType.World);
-        transaction.Table(Table).BulkInsert(sets.Select((set, index) => new
+        var rows = sets.Select((set, index) => new
         {
             CreatureID = entry, ID = next + (uint)index, ItemID1 = set.MainHand, ItemID2 = set.OffHand, ItemID3 = set.Ranged, __comment = comment
-        }));
+        }).ToList();
+        foreach (var where in transaction.Table(Table).WhereRows(rows, "CreatureID", "ID"))
+            where.Delete();
+        transaction.Table(Table).BulkInsert(rows);
         return transaction.Close();
     }
 }
@@ -82,6 +85,7 @@ internal class MangosCreatureEquipmentProvider : ICreatureEquipmentProvider
             id = await SelectId($"SELECT `entry` FROM `creature_equip_template` WHERE `entry` = {entry}") == 0
                 ? entry
                 : await SelectId("SELECT MAX(`entry`) + 1 FROM `creature_equip_template`");
+            transaction.Table(Table).Where(row => row.Column<uint>("entry") == id).Delete();
             transaction.Table(Table).Insert(new { entry = id, equipentry1 = set.MainHand, equipentry2 = set.OffHand, equipentry3 = set.Ranged, __comment = comment });
         }
         transaction.Table(DatabaseTable.WorldTable("creature_template"))

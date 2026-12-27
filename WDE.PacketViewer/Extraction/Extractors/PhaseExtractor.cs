@@ -139,7 +139,7 @@ public class PhaseExtractor : ISniffCandidateExtractor
                         (aura.Start != 0 ? $", from quest {aura.Start} {(aura.StartActive ? "taken" : "rewarded")}" : "") +
                         (aura.End != 0 ? $", until quest {aura.End} rewarded" : ""),
                 Details = new { zone = aura.Zone, questStart = aura.Start, questStartActive = aura.StartActive, questEnd = aura.End, applied = aura.Applied, removed = aura.Removed },
-                CreateQuery = aura.Zone == 0 ? null : _ => Task.FromResult<IQuery?>(spellAreas.TryInsert(update))
+                CreateQuery = aura.Zone == 0 ? null : _ => Task.FromResult<IQuery?>(spellAreas.TryBulkReplace(new[] { update }))
             });
         }
     }

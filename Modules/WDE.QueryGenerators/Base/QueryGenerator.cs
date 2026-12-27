@@ -34,6 +34,8 @@ internal class QueryGenerator<R> : IQueryGenerator<R>
     public IQuery? TryInsert(R element) => insertProvider?.Insert(element);
     public IQuery? TryBulkInsert(IReadOnlyCollection<R> elements) => insertProvider?.BulkInsert(elements);
 
+    public IQuery? TryBulkReplace(IReadOnlyCollection<R> elements) => insertProvider?.BulkReplace(elements);
+
     public IQuery? TryDelete(R element) => deleteProvider?.Delete(element);
     public IQuery? TryDeleteAll(R element) => deleteAllProvider?.DeleteAll(element);
     public IQuery? TryUpdate(R element) => updateProvider?.Update(element);

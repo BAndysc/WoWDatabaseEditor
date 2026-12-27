@@ -22,6 +22,8 @@ internal abstract class BaseVendorItemProvider : IVendorItemProvider
 
     public virtual bool HasExtendedCost => true;
     protected virtual bool HasType => false;
+    /// <summary>The primary key: a vendor can sell the same item for something else too, in a row of its own.</summary>
+    protected virtual string[] RowKey => HasType ? ["entry", "ExtendedCost", "type", "item"] : ["entry", "ExtendedCost", "item"];
 
     public abstract Task<IReadOnlyList<VendorItemRow>> GetItems(uint entry);
     protected abstract object Convert(uint entry, VendorItemRow item);
@@ -29,7 +31,10 @@ internal abstract class BaseVendorItemProvider : IVendorItemProvider
     public IQuery Insert(uint entry, IReadOnlyList<VendorItemRow> items)
     {
         var transaction = Queries.BeginTransaction(DataDatabaseType.World);
-        transaction.Table(Table).BulkInsert(items.Select(i => Convert(entry, i)), QueryInsertMode.InsertIgnore);
+        var rows = items.Select(i => Convert(entry, i)).ToList();
+        foreach (var where in transaction.Table(Table).WhereRows(rows, RowKey))
+            where.Delete();
+        transaction.Table(Table).BulkInsert(rows);
         return transaction.Close();
     }
 
@@ -114,7 +119,7 @@ internal class TrinityMasterVendorItemProvider : TrinityVendorItemProvider
 
 [AutoRegister]
 [SingleInstance]
-[RequiresCore("CMaNGOS-WoTLK", "CMaNGOS-TBC")]
+[RequiresCore("CMaNGOS-WoTLK")]
 internal class MangosVendorItemProvider : BaseVendorItemProvider
 {
     public MangosVendorItemProvider(IMySqlExecutor executor) : base(executor) { }
@@ -136,12 +141,23 @@ internal class MangosVendorItemProvider : BaseVendorItemProvider
 
 [AutoRegister]
 [SingleInstance]
+[RequiresCore("CMaNGOS-TBC")]
+internal class MangosTbcVendorItemProvider : MangosVendorItemProvider
+{
+    public MangosTbcVendorItemProvider(IMySqlExecutor executor) : base(executor) { }
+
+    protected override string[] RowKey => ["entry", "item"];
+}
+
+[AutoRegister]
+[SingleInstance]
 [RequiresCore("CMaNGOS-Classic")]
 internal class MangosClassicVendorItemProvider : MangosVendorItemProvider
 {
     public MangosClassicVendorItemProvider(IMySqlExecutor executor) : base(executor) { }
 
     public override bool HasExtendedCost => false;
+    protected override string[] RowKey => ["entry", "item"];
 
     protected override object Convert(uint entry, VendorItemRow item) => new
     {

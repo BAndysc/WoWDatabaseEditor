@@ -165,15 +165,18 @@ public class SpawnExtractor : ISniffCandidateExtractor
                 Rotation2 = rotation?[2] ?? MathF.Sin(orientation / 2), Rotation3 = rotation?[3] ?? MathF.Cos(orientation / 2),
                 State = item.First.GameObjectState ?? 1, AnimProgress = 100, __comment = item.Name
             };
+            query.Add(gameObjects.TryDelete(spawn));
             query.Add(gameObjects.TryInsert(spawn));
         }
         else
         {
-            query.Add(creatures.TryInsert(new CreatureSpawnModelEssentials
+            var spawn = new CreatureSpawnModelEssentials
             {
                 Guid = guid, Entry = item.Entry, Map = item.Map, SpawnMask = 1, PhaseMask = 1, PhaseId = phaseId,
                 X = position.X, Y = position.Y, Z = position.Z, O = item.First.FirstOrientation ?? 0, __comment = item.Name
-            }));
+            };
+            query.Add(creatures.TryDelete(spawn));
+            query.Add(creatures.TryInsert(spawn));
         }
         return query.Close();
     }

@@ -10,6 +10,8 @@ namespace WDE.QueryGenerators.Generators.Gossips;
 [RequiresCore("TrinityMaster", "TrinityCata", "TrinityWrath", "Azeroth")]
 public class GossipMenuQueryProvider : BaseInsertQueryProvider<IGossipMenuLine>, IDeleteQueryProvider<IGossipMenuLine>
 {
+    protected override string[] RowKey => ["MenuID", "TextID"];
+
     protected override object Convert(IGossipMenuLine menu)
     {
         return new
