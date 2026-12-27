@@ -370,7 +370,7 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
     private async Task ShowDetails(SniffSuggestionRow? row)
     {
         var version = ++previewVersion;
-        Notes = row == null ? Array.Empty<string>() : row.Items.SelectMany(i => i.Candidate.Notes).Distinct().Take(MaxNotes).ToList();
+        Notes = row == null ? Array.Empty<string>() : SniffSuggestionGroup.MergeNotes(row.Items.SelectMany(i => i.Candidate.Notes)).Take(MaxNotes).ToList();
         var text = new StringBuilder();
         foreach (var item in row?.Items.Take(MaxPreviews) ?? Array.Empty<SniffSuggestionViewModel>())
         {

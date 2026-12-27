@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using WDE.Common.Types;
 using WDE.MVVM;
 using WDE.PacketViewer.Extraction;
@@ -134,7 +135,7 @@ public class SniffSuggestionViewModel : SniffSuggestionRow
 }
 
 /// <summary>Suggestions of one kind for one creature or object.</summary>
-public class SniffSuggestionGroup : SniffSuggestionRow
+public partial class SniffSuggestionGroup : SniffSuggestionRow
 {
     private const int MaxFindings = 3;
 
@@ -145,6 +146,13 @@ public class SniffSuggestionGroup : SniffSuggestionRow
         Detail = Summary(items.Select(i => i.Finding).Distinct().ToList());
         Confidence = items.Max(i => i.Confidence);
     }
+
+    /// <summary>Notes which differ only in numbers ("It runs (12.6 yd/s)" of every spawn) are one note.</summary>
+    internal static IEnumerable<string> MergeNotes(IEnumerable<string> notes) =>
+        notes.Distinct().GroupBy(note => Numbers().Replace(note, "#")).Select(same => same.Count() == 1 ? same.First() : $"{same.First()}, {same.Count() - 1} more like this");
+
+    [GeneratedRegex(@"\d+(\.\d+)?")]
+    private static partial Regex Numbers();
 
     public override string Name { get; }
     public override string Detail { get; }

@@ -43,6 +43,11 @@ public class SniffSuggestionRowTests
     }
 
     [Test]
+    public void NotesWhichDifferInNumbersAreOne() =>
+        Assert.That(SniffSuggestionGroup.MergeNotes(new[] { "It runs (12.6 yd/s)", "Check it", "It runs (9 yd/s)", "Check it", "It runs (11 yd/s)" }),
+            Is.EqualTo(new[] { "It runs (12.6 yd/s), 2 more like this", "Check it" }));
+
+    [Test]
     public void InAGroupOnlyTheSpawnIsLeft()
     {
         var items = new[] { Row("Kobold (6) guid 5: emote 10", 6, 5), Row("Kobold (6) guid 8: emote 10", 6, 8) };
