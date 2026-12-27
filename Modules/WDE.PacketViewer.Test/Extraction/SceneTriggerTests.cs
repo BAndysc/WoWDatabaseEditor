@@ -24,6 +24,25 @@ public class SceneTriggerTests
         Assert.That(SceneTrigger.Find(events, "boss", new HashSet<string>(), 4000)!.Kind, Is.EqualTo(kind));
     }
 
+    [TestCase(9f, 0.4f, 1)]
+    [TestCase(60f, 12f, 15)]
+    [TestCase(9f, null, 1, Description = "the last hit came later")]
+    [TestCase(60f, 55f, null, Description = "it is not beaten")]
+    [TestCase(60f, null, null)]
+    public void WhoChangesTheFactionWithoutHealthGivesUp(float before, float? after, int? healthPct)
+    {
+        const string bandit = "bandit";
+        List<SniffEvent> events =
+        [
+            new SniffEvent { TimeMs = 1000, Type = SniffEventType.CombatEnter, Guid = bandit },
+            new SniffEvent { TimeMs = 5000, Type = SniffEventType.SpellCast, Guid = bandit, HealthPct = before },
+            new SniffEvent { TimeMs = 20000, Type = SniffEventType.FactionChanged, Guid = bandit, Entry = 8 },
+            new SniffEvent { TimeMs = 20110, Type = SniffEventType.Chat, Guid = bandit, Text = "You got me!", HealthPct = after }
+        ];
+        var trigger = SceneTrigger.Find(events, bandit, new HashSet<string>(), 20110);
+        Assert.That((trigger?.Kind, trigger?.HealthPct), Is.EqualTo((healthPct == null ? (SceneTriggerKind?)null : SceneTriggerKind.LowHealth, healthPct)));
+    }
+
     [TestCase(true, SceneTriggerKind.AreaTrigger)]
     [TestCase(false, SceneTriggerKind.UseGameObject)]
     public void WhatHappensBeforeEachPlayStartsTheScene(bool entersAgain, SceneTriggerKind kind)

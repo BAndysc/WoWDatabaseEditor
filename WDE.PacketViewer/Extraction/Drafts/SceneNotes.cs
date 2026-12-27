@@ -13,6 +13,7 @@ public static class SceneNotes
     /// <summary>What an actor does that long after the player can be the answer.</summary>
     private const int AnswerMs = 1500;
 
+    public const string PreventsDeath = "The draft has an event of the spawn which prevents the death, so the creature is still there to give up. Test on a server that the fight ends with the new faction";
     public static string NoAnimKit(SceneStep step) => $"{step.Entry} plays the animation kit {step.Id} at {step.Time} ms (packet {step.Packet}): the scripts of this core can't do it, it is left out";
 
     /// <summary>Actors which came together with the main one: no step of the draft summons them.</summary>

@@ -93,6 +93,15 @@ public class MangosScriptDraftWriterTests
     }
 
     [Test]
+    public async Task WhoGivesUpMustNotDieBefore()
+    {
+        var trigger = new SceneTrigger { Kind = SceneTriggerKind.LowHealth, Id = 0, Entry = 7, HealthPct = 1, TimeMs = 0, Description = "" };
+        var drafts = await Writer(new OpenRelays()).Scene(7, [new SceneStep { Kind = SceneStepKind.Emote, Entry = 7, Time = 0, Id = 5 }], null, trigger, new List<string>());
+        Assert.That(Events(drafts[^1]), Is.EqualTo("11 0 [] 42(1); 2 0 [1 0] 53(700 1)"));
+        Assert.That(Json(drafts[0]).SelectToken("rows[0].source")!.ToString(), Is.EqualTo("OriginalTarget"));
+    }
+
+    [Test]
     public async Task AnotherActorGoesOnWhenTheSourceLeaves()
     {
         static SceneStep Step(uint entry, long time, SceneStepKind kind) => new() { Kind = kind, Entry = entry, Time = time, Id = 5 };

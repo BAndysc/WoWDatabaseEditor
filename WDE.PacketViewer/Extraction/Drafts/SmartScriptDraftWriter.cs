@@ -319,10 +319,13 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
         SceneTriggerKind.SpellClick => (SmartEventType.SpellClick, default),
         SceneTriggerKind.UseItem when trigger.HitsMainActor => (SmartEventType.SpellHit, [trigger.Id]),
         SceneTriggerKind.AreaTrigger => (SmartEventType.AreaTrigger, [0]),
+        SceneTriggerKind.LowHealth => (SmartEventType.Health, [0, trigger.HealthPct]),
         _ => null
     };
 
     private const int MaxShownSpawns = 5;
+    /// <summary>In points: it does not die.</summary>
+    private const int LeastHealth = 1;
 
     private async Task NoteExistingScript(uint entry, SmartScriptType type, List<string> notes)
     {
@@ -359,7 +362,7 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
         SmartEvent? MainEvent(List<SmartAction> actions)
         {
             if (trigger != null && EventOf(trigger) is var (id, parameters) && (trigger.Kind == SceneTriggerKind.UseItem || trigger.Entry == mainEntry && !trigger.IsGameObject))
-                return new SmartEvent { Id = id, Params = parameters, Actions = actions };
+                return new SmartEvent { Id = id, Flags = trigger.Kind == SceneTriggerKind.LowHealth ? SmartEventFlags.NotRepeatable : null, Params = parameters, Actions = actions };
             return null;
         }
 
@@ -405,7 +408,7 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
                 // the player who started the scene, not another one who stands closer
                 var player = trigger switch
                 {
-                    { Kind: not SceneTriggerKind.Spawn } when isMain && MainEvent([]) != null => new SmartTarget(SmartTargetType.Invoker),
+                    { Kind: not (SceneTriggerKind.Spawn or SceneTriggerKind.LowHealth) } when isMain && MainEvent([]) != null => new SmartTarget(SmartTargetType.Invoker),
                     { Kind: SceneTriggerKind.Spawn, SummonedByPlayer: true } when isMain => new SmartTarget(SmartTargetType.OwnerOrSummoner),
                     _ => new SmartTarget(SmartTargetType.ClosestPlayer, [SceneStep.UsualSearch])
                 };
@@ -516,7 +519,14 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
                 }
                 StartOthers(long.MaxValue);
                 if (isMain && MainEvent(actions) is { } mainEvent)
+                {
+                    if (trigger!.Kind == SceneTriggerKind.LowHealth)
+                    {
+                        events.Add(new SmartEvent { Id = SmartEventType.Respawn, Actions = [Action(SmartActionType.SetInvincibilityHealth, null, [LeastHealth])] });
+                        notes.Add(SceneNotes.PreventsDeath);
+                    }
                     events.Add(mainEvent);
+                }
                 else
                     events.Add(trigger == null && repeat != null && isMain
                         ? new SmartEvent { Id = SmartEventType.UpdateOutOfCombat, Params = [repeat.Min, repeat.Max, repeat.Min, repeat.Max], Actions = actions }

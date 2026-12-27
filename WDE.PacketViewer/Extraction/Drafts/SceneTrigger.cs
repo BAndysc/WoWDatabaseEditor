@@ -23,7 +23,9 @@ public enum SceneTriggerKind
     /// <summary>Only of scripts.</summary>
     Death,
     /// <summary>Only of scripts: the player begins to talk to it.</summary>
-    GossipHello
+    GossipHello,
+    /// <summary>It has little health. In a scene: it gives up in a fight instead of dying.</summary>
+    LowHealth
 }
 
 /// <summary>What happened right before a scene, so what probably starts it.</summary>
@@ -48,16 +50,18 @@ public sealed record SceneTrigger
     public long DelayMs { get; init; }
     /// <summary>The spell of the item was cast on the main actor.</summary>
     public bool HitsMainActor { get; init; }
+    /// <summary>In percent, the most health it has at such a start.</summary>
+    public int HealthPct { get; init; }
     /// <summary>The main actor is a summon of the player.</summary>
     public bool SummonedByPlayer { get; init; }
 
     /// <summary>An event of the creature starts the scene, and the player made it happen.</summary>
-    public bool IsPlayerTheSource(uint mainEntry) => Kind == SceneTriggerKind.Spawn && Entry == mainEntry && SummonedByPlayer || Kind == SceneTriggerKind.UseItem && HitsMainActor;
+    public bool IsPlayerTheSource(uint mainEntry) => Kind == SceneTriggerKind.Spawn && Entry == mainEntry && SummonedByPlayer || Kind == SceneTriggerKind.UseItem && HitsMainActor || Kind == SceneTriggerKind.LowHealth;
 
     /// <summary>It is clear that it has to do with the creatures. Otherwise it can be a coincidence: the player does something all the time.</summary>
     public async Task<bool> IsAbout(IReadOnlyCollection<uint> entries, IDatabaseProvider database)
     {
-        if (Kind == SceneTriggerKind.Spawn || HitsMainActor || !IsGameObject && Entry is { } entry && entries.Contains(entry))
+        if (Kind is SceneTriggerKind.Spawn or SceneTriggerKind.LowHealth || HitsMainActor || !IsGameObject && Entry is { } entry && entries.Contains(entry))
             return true;
         // the packet has no quest giver
         return Entry == null && Kind switch
@@ -73,6 +77,8 @@ public sealed record SceneTrigger
     /// <summary>The last thing the player did before the start, or the spawn of the main actor. The events are in the order of time.</summary>
     public static SceneTrigger? Find(IReadOnlyList<SniffEvent> events, string mainActor, IReadOnlySet<string> actors, long start)
     {
+        if (FindSurrender(events, mainActor, start) is { } surrender)
+            return surrender;
         SceneTrigger? spawn = null, otherSpawn = null, action = null, beforeObject = null;
         string? usedObject = null;
         for (int i = LowerBound(events, start - MaxDelay); i < events.Count && events[i].TimeMs <= start; ++i)
@@ -102,6 +108,49 @@ public sealed record SceneTrigger
         if (spawn != null && action != null)
             return spawn with { Description = $"{spawn.Description} ({action.Description})" };
         return spawn ?? action ?? otherSpawn ?? FindSpell(events, mainActor, start);
+    }
+
+    /// <summary>With more health it does not give up, it changes its faction for another reason.</summary>
+    private const int BeatenHealth = 20;
+    private const int HealthStep = 5;
+
+    /// <summary>The main actor changes its faction in a fight, with hardly any health left.</summary>
+    private static SceneTrigger? FindSurrender(IReadOnlyList<SniffEvent> events, string mainActor, long start)
+    {
+        SniffEvent? change = null;
+        float? health = null;
+        var fights = false;
+        foreach (var e in events)
+        {
+            if (e.TimeMs > start + MaxAnswerMs)
+                break;
+            if (e.Guid != mainActor)
+                continue;
+            health = e.HealthPct ?? health;
+            // the health is told only with the next thing it does
+            if (change != null && e.HealthPct != null)
+                return Surrender(change, health!.Value, health <= 1 ? 1 : (int)MathF.Ceiling(health.Value / HealthStep) * HealthStep);
+            switch (e.Type)
+            {
+                case SniffEventType.CombatEnter:
+                    fights = true;
+                    break;
+                case SniffEventType.CombatExit or SniffEventType.Death or SniffEventType.Spawn:
+                    fights = false;
+                    break;
+                case SniffEventType.FactionChanged when fights && e.TimeMs >= start - MaxAnswerMs:
+                    change ??= e;
+                    break;
+            }
+        }
+        // the last hit came after what is known
+        return change != null && health is { } before ? Surrender(change, before, 1) : null;
+
+        static SceneTrigger? Surrender(SniffEvent change, float health, int limit) => health > BeatenHealth ? null : new SceneTrigger
+        {
+            Kind = SceneTriggerKind.LowHealth, Id = 0, Entry = change.Entry, TimeMs = change.TimeMs, HealthPct = limit,
+            Description = $"{change.Entry} gives up in a fight, its health was {health:0.#}%"
+        };
     }
 
     /// <summary>The first line of the scene is said once more, and the player entered the area trigger before that, too.</summary>

@@ -122,7 +122,7 @@ public sealed class ScriptPlays(ISniffSceneReader reader, ISniffScriptReader cre
 
     /// <summary>The lines and the spells of a spawn, of a fight and of a death are compared with all fights.</summary>
     private static bool IsMoreThanFights(ScriptedScene scene, ScriptedTrigger trigger) =>
-        trigger.Kind is not (SceneTriggerKind.Spawn or SceneTriggerKind.Aggro or SceneTriggerKind.Death) ||
+        trigger.Kind is not (SceneTriggerKind.Spawn or SceneTriggerKind.Aggro or SceneTriggerKind.Death or SceneTriggerKind.LowHealth) ||
         scene.Steps.Any(s => s.Place.Script != scene.Name || s.Kind is not (SceneStepKind.Talk or SceneStepKind.Cast));
 
     /// <summary>The same creature begins again with the next start.</summary>

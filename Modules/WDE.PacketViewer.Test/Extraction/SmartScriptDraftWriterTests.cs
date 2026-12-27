@@ -134,6 +134,14 @@ public class SmartScriptDraftWriterTests
     }
 
     [Test]
+    public async Task WhoGivesUpMustNotDieBefore()
+    {
+        var trigger = new SceneTrigger { Kind = SceneTriggerKind.LowHealth, Id = 0, Entry = 1, HealthPct = 1, TimeMs = 0, Description = "" };
+        var drafts = await Writer.Scene(1, new[] { new SceneStep { Kind = SceneStepKind.Faction, Entry = 1, Time = 0, Id = 35 } }, null, trigger, new List<string>());
+        Assert.That(string.Join("; ", Json(drafts.Single()).SelectToken("script.events")!.Select(e => $"{e["id"]} {e["actions"]!.Last!["id"]}")), Is.EqualTo("11 42; 2 2"));
+    }
+
+    [Test]
     public async Task VoiceIsAPartOfTheNewText()
     {
         var say = new SceneStep { Kind = SceneStepKind.Talk, Entry = 1, Time = 0, Text = "a", Voice = 5, Others = [new SpokenLine("b"), new SpokenLine("c", 3, 6)] };

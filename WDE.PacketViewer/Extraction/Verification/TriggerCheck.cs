@@ -22,6 +22,9 @@ public sealed record ScriptedTrigger(SceneTriggerKind Kind, uint Id = 0, uint Op
     /// <summary>Only the giver of the quest, or the owner of the gossip menu, gets the event: it must be this creature. null = it does not matter.</summary>
     public uint? Giver { get; init; }
 
+    /// <summary>It has at most so much health, in percent.</summary>
+    public int HealthPct { get; init; }
+
     /// <summary>What the player does, and the packet tells the moment.</summary>
     public bool StartsAtOnce => Kind is SceneTriggerKind.QuestAccept or SceneTriggerKind.QuestReward or SceneTriggerKind.GossipSelect or SceneTriggerKind.SpellClick or SceneTriggerKind.UseGameObject;
 
@@ -48,6 +51,7 @@ public sealed record ScriptedTrigger(SceneTriggerKind Kind, uint Id = 0, uint Op
         (SmartScriptType.Creature, SmartEventType.JustSummoned or SmartEventType.Respawn) => new ScriptedTrigger(SceneTriggerKind.Spawn) { OnlySummons = e.Id == SmartEventType.JustSummoned },
         (SmartScriptType.Creature, SmartEventType.Aggro) => new ScriptedTrigger(SceneTriggerKind.Aggro),
         (SmartScriptType.Creature, SmartEventType.Death) => new ScriptedTrigger(SceneTriggerKind.Death),
+        (SmartScriptType.Creature, SmartEventType.Health) => new ScriptedTrigger(SceneTriggerKind.LowHealth) { HealthPct = (int)e.Params[1] },
         _ => null
     };
 
@@ -59,6 +63,7 @@ public sealed record ScriptedTrigger(SceneTriggerKind Kind, uint Id = 0, uint Op
         EventAiEventType.Spawned => new ScriptedTrigger(SceneTriggerKind.Spawn),
         EventAiEventType.Aggro => new ScriptedTrigger(SceneTriggerKind.Aggro),
         EventAiEventType.Death => new ScriptedTrigger(SceneTriggerKind.Death),
+        EventAiEventType.Health => new ScriptedTrigger(SceneTriggerKind.LowHealth) { HealthPct = (int)e.Params[0] },
         EventAiEventType.SpellHit => new ScriptedTrigger(SceneTriggerKind.UseItem, (uint)e.Params[0])
         {
             RestMs = e.Flags?.HasFlag(EventAiEventFlags.Repeatable) == true ? (long)Math.Max(e.Params[2], e.Params[3]) : Once
@@ -85,6 +90,7 @@ public sealed record ScriptedTrigger(SceneTriggerKind Kind, uint Id = 0, uint Op
         SceneTriggerKind.AreaTrigger => $"the player enters areatrigger {Id}",
         SceneTriggerKind.Aggro => "it begins to fight",
         SceneTriggerKind.Death => "it dies",
+        SceneTriggerKind.LowHealth => $"it has at most {HealthPct}% health",
         SceneTriggerKind.GossipHello => "the player begins to talk to it",
         _ => "it spawns"
     };
@@ -106,6 +112,8 @@ public sealed record TriggerCheck
     private const int NearMs = 5000;
     /// <summary>Later than this it is no matter of the network.</summary>
     private const int LateMs = 1500;
+    /// <summary>In percent: what is seen is rounded, and told later.</summary>
+    private const int HealthTolerance = 1;
 
     /// <param name="trigger">of the script</param>
     /// <param name="events">of the sniff, in the order of time</param>
@@ -140,7 +148,7 @@ public sealed record TriggerCheck
         {
             Script = trigger.ToString(), Why = found == null ? $"Nothing happened in the {NearMs / 1000} s before and after the start of the script" : null, Packet = found?.Packet, Sniff = same != null || found == null ? null : SceneTrigger.Of(found)?.Description,
             // it was there before, or the player did something else: a sniff has all what the player does
-            Result = same != null ? VerificationResult.Confirmed : sameKind != null || trigger.Kind is not (SceneTriggerKind.UseItem or SceneTriggerKind.AreaTrigger) ? VerificationResult.Differs : VerificationResult.CantTell
+            Result = same != null ? VerificationResult.Confirmed : sameKind != null || trigger.Kind is not (SceneTriggerKind.UseItem or SceneTriggerKind.AreaTrigger or SceneTriggerKind.LowHealth) ? VerificationResult.Differs : VerificationResult.CantTell
         };
     }
 
@@ -201,6 +209,7 @@ public sealed record TriggerCheck
         SceneTriggerKind.Aggro => e.Type is SniffEventType.CombatEnter or SniffEventType.AiReaction && e.Guid == mainActor,
         SceneTriggerKind.Death => e.Type == SniffEventType.Death && e.Guid == mainActor,
         SceneTriggerKind.GossipHello => e.Type == SniffEventType.GossipHello && e.Guid == mainActor,
+        SceneTriggerKind.LowHealth => e.HealthPct <= trigger.HealthPct + HealthTolerance && e.Guid == mainActor,
         _ => false
     };
 

@@ -72,6 +72,7 @@ public enum SmartActionType
     CallKilledMonster = 33,
     Die = 37,
     Despawn = 41,
+    SetInvincibilityHealth = 42,
     SetData = 45,
     WaypointStart = 53,
     WaypointPause = 54,

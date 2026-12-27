@@ -563,6 +563,13 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
         {
             case SceneTriggerKind.Spawn when trigger.Entry == mainEntry:
                 return [EventStartsRelay(mainEntry, relay, EventAiEventType.Spawned, EventAiEventFlags.None, [0, 0], trigger.SummonedByPlayer ? EventAiTarget.Spawner : EventAiTarget.Self)];
+            case SceneTriggerKind.LowHealth:
+                notes.Add(SceneNotes.PreventsDeath);
+                return [EventAi(mainEntry,
+                [
+                    new EventAiEvent { Id = EventAiEventType.Spawned, Actions = [new EventAiAction(EventAiActionType.PreventDeath, [1])] },
+                    new EventAiEvent { Id = EventAiEventType.Health, Params = [trigger.HealthPct, 0], Actions = [StartRelayAction(relay, EventAiTarget.Victim)] }
+                ])];
             case SceneTriggerKind.UseItem when trigger.HitsMainActor:
                 return [EventStartsRelay(mainEntry, relay, EventAiEventType.SpellHit, EventAiEventFlags.Repeatable, [trigger.Id, AnySchool, 0, 0], EventAiTarget.Invoker)];
             case SceneTriggerKind.QuestAccept:
