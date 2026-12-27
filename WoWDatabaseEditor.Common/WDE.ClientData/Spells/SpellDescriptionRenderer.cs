@@ -369,13 +369,7 @@ public sealed class SpellDescriptionRenderer
         };
     }
 
-    private long DurationMs(int spellId)
-    {
-        var index = schema.GetLong(spellId, SpellFields.DurationIndex);
-        if (index == 0 || schema.Database["SpellDuration"] is not { } table || !table.TryGetRow((int)index, out var row))
-            return 0;
-        return table.TryGetColumn("Duration", out var column) ? row.GetLong(column) : 0;
-    }
+    private long DurationMs(int spellId) => schema.DurationMs(spellId);
 
     private double Period(int spellId, int index)
     {
@@ -402,13 +396,7 @@ public sealed class SpellDescriptionRenderer
         return row.GetFloat(radius);
     }
 
-    private double Range(int spellId, int element)
-    {
-        var index = schema.GetLong(spellId, SpellFields.RangeIndex);
-        if (schema.Database["SpellRange"] is not { } table || !table.TryGetRow((int)index, out var row) || !table.TryGetColumn("RangeMax", out var max))
-            return 0;
-        return row.GetFloat(max, Math.Min(element, max.ArrayLength - 1));
-    }
+    private double Range(int spellId, int element) => schema.RangeOf(spellId, element)?.max ?? 0;
 
     /// <summary>The value of a token letter (s, o, d...) of a spell; null for an unknown letter.</summary>
     private Value? TokenValue(int spellId, char letter, int effect)

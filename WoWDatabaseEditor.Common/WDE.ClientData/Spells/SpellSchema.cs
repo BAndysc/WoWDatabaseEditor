@@ -303,6 +303,26 @@ public sealed class SpellSchema
         return true;
     }
 
+    /// <summary>In milliseconds. 0 = it has none, negative = until it is cancelled.</summary>
+    public long DurationMs(int spellId)
+    {
+        var index = GetLong(spellId, SpellFields.DurationIndex);
+        if (index == 0 || Database["SpellDuration"] is not { } table || !table.TryGetRow((int)index, out var row))
+            return 0;
+        return table.TryGetColumn("Duration", out var column) ? row.GetLong(column) : 0;
+    }
+
+    /// <summary>In yards, for enemies (element 0) or for friends (1).</summary>
+    /// <returns>null = not known</returns>
+    public (float min, float max)? RangeOf(int spellId, int element = 0)
+    {
+        var index = GetLong(spellId, SpellFields.RangeIndex);
+        if (Database["SpellRange"] is not { } table || !table.TryGetRow((int)index, out var row) || !table.TryGetColumn("RangeMax", out var max))
+            return null;
+        float Element(ClientColumn column) => row.GetFloat(column, Math.Min(element, column.ArrayLength - 1));
+        return (table.TryGetColumn("RangeMin", out var min) ? Element(min) : 0, Element(max));
+    }
+
     public long GetLong(int spellId, SpellField field, int element = 0) => TryGetLong(spellId, field, element, out var value) ? value : 0;
 
     public double GetDouble(int spellId, SpellField field, int element = 0)

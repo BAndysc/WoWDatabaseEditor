@@ -890,6 +890,9 @@ namespace WDE.Common.Services
         event Action<ISpellService>? Changed;
     }
     
+    /// <summary>How far away an enemy has to be, in yards.</summary>
+    public readonly record struct SpellRange(float Min, float Max);
+
     [UniqueProvider]
     public interface IDbcSpellService : ISpellService
     {
@@ -898,6 +901,8 @@ namespace WDE.Common.Services
         uint? GetSpellFocus(uint spellId);
         TimeSpan? GetSpellCastingTime(uint spellId);
         TimeSpan? GetSpellDuration(uint spellId);
+        /// <summary>Null = not known. The loaders of the client versions don't read it, the service itself does.</summary>
+        SpellRange? GetSpellRange(uint spellId) => null;
         TimeSpan? GetSpellCategoryRecoveryTime(uint spellId);
         string? GetDescription(uint spellId);
         uint GetSpellEffectMiscValueA(uint spellId, int index);

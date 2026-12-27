@@ -38,6 +38,9 @@ public class SpellSchemaTests
         }
         Assert.That(schema.Effects(688).Count(), Is.EqualTo(1));
         Assert.That(schema.Exists(999), Is.False);
+        Assert.That((schema.DurationMs(133), schema.DurationMs(688)), Is.EqualTo((4000L, 0L)));
+        // this client has no ranges
+        Assert.That(schema.RangeOf(133), Is.Null);
     }
 
     [Test]

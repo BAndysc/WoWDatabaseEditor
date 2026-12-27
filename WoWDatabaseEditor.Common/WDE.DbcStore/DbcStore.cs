@@ -76,6 +76,7 @@ namespace WDE.DbcStore
         private readonly IDatabaseRowsCountProvider databaseRowsCountProvider;
         private readonly Lazy<IRaceProviderService> raceProviderService;
         private readonly NullSpellService nullSpellService;
+        private readonly SpellSchemaReader spellSchema;
         private readonly IParameterFactory parameterFactory;
         private readonly ITaskRunner taskRunner;
         private readonly DBCD.DBCD dbcd;
@@ -93,6 +94,7 @@ namespace WDE.DbcStore
             IDatabaseRowsCountProvider databaseRowsCountProvider,
             Lazy<IRaceProviderService> raceProviderService,
             NullSpellService nullSpellService,
+            SpellSchemaReader spellSchema,
             DBCD.DBCD dbcd,
             IEnumerable<IDbcLoader> dbcLoaders,
             IEnumerable<IDbcSpellLoader> spellLoaders)
@@ -108,6 +110,7 @@ namespace WDE.DbcStore
             this.databaseRowsCountProvider = databaseRowsCountProvider;
             this.raceProviderService = raceProviderService;
             this.nullSpellService = nullSpellService;
+            this.spellSchema = spellSchema;
             this.dbcd = dbcd;
             this.dbcLoaders = dbcLoaders;
             this.spellLoaders = spellLoaders;
@@ -585,7 +588,8 @@ namespace WDE.DbcStore
         public uint? GetSkillLine(uint spellId) => spellServiceImpl.GetSkillLine(spellId);
         public uint? GetSpellFocus(uint spellId) => spellServiceImpl.GetSpellFocus(spellId);
         public TimeSpan? GetSpellCastingTime(uint spellId) => spellServiceImpl.GetSpellCastingTime(spellId);
-        public TimeSpan? GetSpellDuration(uint spellId) => spellServiceImpl.GetSpellDuration(spellId);
+        public TimeSpan? GetSpellDuration(uint spellId) => spellServiceImpl.GetSpellDuration(spellId) ?? spellSchema.DurationOf(spellId);
+        public SpellRange? GetSpellRange(uint spellId) => spellServiceImpl.GetSpellRange(spellId) ?? spellSchema.RangeOf(spellId);
         public TimeSpan? GetSpellCategoryRecoveryTime(uint spellId) => spellServiceImpl.GetSpellCategoryRecoveryTime(spellId);
         public string GetName(uint spellId) => spellServiceImpl.GetName(spellId);
         public event Action<ISpellService>? Changed;
