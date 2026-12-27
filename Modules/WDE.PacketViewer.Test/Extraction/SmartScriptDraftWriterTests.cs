@@ -36,7 +36,7 @@ public class SmartScriptDraftWriterTests
         public Dictionary<uint, string> Events { get; } = new();
         public bool Has(string tool) => tool == "smart_script_get";
         public Task<string> Call(string tool, object arguments, System.Threading.CancellationToken token = default) =>
-            Events.TryGetValue((uint)((SmartScriptReference)arguments).EntryOrGuid, out var events) ? Task.FromResult("{\"events\": " + events + "}") : throw new McpToolException("no script");
+            Events.TryGetValue((uint)((SmartScriptReference)arguments).EntryOrGuid, out var events) ? Task.FromResult("{\"events\": " + events + "}") : throw new McpNotFoundException("no script");
     }
 
     [Test]

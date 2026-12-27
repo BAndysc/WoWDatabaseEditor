@@ -294,7 +294,7 @@ internal static class SmartScriptMcpModel
         var script = new SmartScript(item, smartFactory, smartDataManager, McpEmptyMessageBoxService.Instance, editorFeatures, importer);
         var lines = (await database.GetScriptFor(item.Entry ?? 0, item.EntryOrGuid, item.SmartType)).ToList();
         if (throwIfEmpty && lines.Count == 0)
-            throw new McpToolException($"No SmartScript found for {DescribeEntry(entryOrGuid, type)}");
+            throw new McpNotFoundException($"No SmartScript found for {DescribeEntry(entryOrGuid, type)}");
         var conditions = (await database.GetConditionsForScript(item.Entry, item.EntryOrGuid, item.SmartType)).ToList();
         await importer.Import(script, true, lines, conditions, null);
         return (item, script);

@@ -26,6 +26,9 @@ public interface IMcpToolRegistry
 [SingleInstance]
 public class McpToolRegistry : IMcpToolRegistry
 {
+    /// <summary>In the metadata of an error: see <see cref="McpNotFoundException"/>.</summary>
+    public const string NotFoundMeta = "wde/notFound";
+
     // a tool which waits for the user longer than this answers with the question instead
     private static readonly TimeSpan MessageBoxPatience = TimeSpan.FromSeconds(5);
     // the box was there before the tool and the tool asked nothing: it only works long, or waits for something else which
@@ -130,7 +133,7 @@ public class McpToolRegistry : IMcpToolRegistry
         }
         catch (McpToolException e)
         {
-            return Error(e.Message);
+            return Error(e);
         }
         catch (Exception e)
         {
@@ -138,7 +141,7 @@ public class McpToolRegistry : IMcpToolRegistry
             // "One or more errors occurred. (the real message)" from a Task.Wait/Result: report the real one
             var inner = e is AggregateException aggregate ? aggregate.Flatten().InnerExceptions.FirstOrDefault() ?? e : e;
             if (inner is McpToolException toolException)
-                return Error(toolException.Message);
+                return Error(toolException);
             return Error($"Tool failed: {inner.Message}");
         }
     }
@@ -267,6 +270,14 @@ public class McpToolRegistry : IMcpToolRegistry
             .Select(p => JsonNamingPolicy.CamelCase.ConvertName(p.Name))
             .ToList();
         return fields is { Count: > 0 } ? $"an object {{{string.Join(", ", fields)}}} (see the tool's input schema)" : "an object (see the tool's input schema)";
+    }
+
+    private static CallToolResult Error(McpToolException e)
+    {
+        var result = Error(e.Message);
+        if (e is McpNotFoundException)
+            result.Meta = new JsonObject { [NotFoundMeta] = true };
+        return result;
     }
 
     private static CallToolResult Error(string message)

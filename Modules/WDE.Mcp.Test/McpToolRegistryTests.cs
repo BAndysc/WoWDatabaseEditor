@@ -96,6 +96,14 @@ public class BackgroundThrowingTool : McpTool<EmptyInput, string>
         => throw new McpToolException("clean error");
 }
 
+public class NothingFoundTool : McpTool<EmptyInput, string>
+{
+    public override string Name => "nothing_found";
+    public override string Description => "finds nothing";
+    protected override Task<string> Execute(EmptyInput input, CancellationToken token)
+        => throw new McpNotFoundException("no such thing");
+}
+
 public class DuplicateNameTool : McpTool<EmptyInput, string>
 {
     public override string Name => "test_tool";
@@ -303,6 +311,15 @@ public class McpToolRegistryTests
         var result = await registry.CallTool("throwing_tool", null, CancellationToken.None);
         Assert.That(result.IsError, Is.True);
         Assert.That(Text(result), Is.EqualTo("clean error"));
+    }
+
+    [Test]
+    public void ToolCaller_TellsNotFoundFromOtherErrors()
+    {
+        registry = new McpToolRegistry(new IMcpTool[] { new NothingFoundTool(), new BackgroundThrowingTool() }, mainThread, messageBoxes);
+        var caller = new McpToolCaller(new Lazy<IMcpToolRegistry>(registry));
+        Assert.That(async () => await caller.Call("nothing_found", EmptyInput.Instance), Throws.TypeOf<McpNotFoundException>().With.Message.EqualTo("no such thing"));
+        Assert.That(async () => await caller.Call("throwing_tool", EmptyInput.Instance), Throws.TypeOf<McpToolException>());
     }
 
     [Test]

@@ -59,7 +59,7 @@ public static class ScriptToolCalls
         {
             return DraftJson.Read<T>(await tools.Call(tool, arguments));
         }
-        catch (McpToolException) // it does not exist
+        catch (McpNotFoundException) // it does not exist
         {
             return null;
         }

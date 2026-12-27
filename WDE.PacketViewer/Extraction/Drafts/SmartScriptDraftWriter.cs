@@ -48,7 +48,7 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
         {
             script = DraftJson.Read<SmartScript>(await tools.Call(ScriptTools.SmartScriptGet, new SmartScriptReference(entry, SmartScriptType.Creature)));
         }
-        catch (McpToolException) // it has no script
+        catch (McpNotFoundException) // it has no script
         {
             return (0, 0);
         }

@@ -63,7 +63,7 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
         {
             return DraftJson.Read<DbScriptContent>(await tools.Call(ScriptTools.DbScriptGet, new DbScriptReference(DbScriptTable.Relay, relay))).Rows is { Count: > 0 };
         }
-        catch (McpToolException) // there is no such script
+        catch (McpNotFoundException) // there is no such script
         {
             return false;
         }

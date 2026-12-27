@@ -29,6 +29,8 @@ public class McpToolCaller : IMcpToolCaller
         var json = JsonSerializer.SerializeToElement(arguments, arguments.GetType(), McpToolSerialization.Options);
         var result = await registry.Value.CallTool(tool, json.EnumerateObject().ToDictionary(p => p.Name, p => p.Value), token);
         var text = result.Content.OfType<TextContentBlock>().FirstOrDefault()?.Text ?? "";
-        return result.IsError == true ? throw new McpToolException(text) : text;
+        if (result.IsError != true)
+            return text;
+        throw result.Meta?.ContainsKey(McpToolRegistry.NotFoundMeta) == true ? new McpNotFoundException(text) : new McpToolException(text);
     }
 }

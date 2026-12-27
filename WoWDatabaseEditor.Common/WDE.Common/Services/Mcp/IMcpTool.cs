@@ -69,3 +69,6 @@ public class McpToolException : Exception
 {
     public McpToolException(string userMessage) : base(userMessage) { }
 }
+
+/// <summary>What the client asked for does not exist, while the tool works.</summary>
+public class McpNotFoundException(string userMessage) : McpToolException(userMessage);

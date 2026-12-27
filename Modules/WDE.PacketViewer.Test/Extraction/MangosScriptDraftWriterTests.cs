@@ -25,7 +25,7 @@ public class MangosScriptDraftWriterTests
         public Dictionary<long, string> Rows { get; } = new();
         public bool Has(string tool) => tool == "dbscript_get";
         public Task<string> Call(string tool, object arguments, CancellationToken token = default) =>
-            Rows.TryGetValue(((DbScriptReference)arguments).Id, out var rows) ? Task.FromResult("{\"rows\": " + rows + "}") : throw new McpToolException("no script");
+            Rows.TryGetValue(((DbScriptReference)arguments).Id, out var rows) ? Task.FromResult("{\"rows\": " + rows + "}") : throw new McpNotFoundException("no script");
     }
 
     private static MangosScriptDraftWriter Writer(IMcpToolCaller tools) =>

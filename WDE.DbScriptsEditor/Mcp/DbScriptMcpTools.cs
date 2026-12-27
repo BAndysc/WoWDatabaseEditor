@@ -677,7 +677,7 @@ public class DbScriptGetTool : DbScriptModelToolBase<DbScriptGetInput, DbScriptG
     {
         var (script, fromOpenDocument) = await LoadScript(input.Type, input.Id);
         if (!fromOpenDocument && script.Rows.Count == 0)
-            throw new McpToolException($"No script {input.Id} in {DbScriptTypes.TableName(input.Type)}");
+            throw new McpNotFoundException($"No script {input.Id} in {DbScriptTypes.TableName(input.Type)}");
         var info = DbScriptTypes.GetInfo(input.Type);
         return new DbScriptGetOutput
         {
