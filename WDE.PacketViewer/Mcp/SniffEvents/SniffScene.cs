@@ -97,6 +97,8 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
             notes.Add($"Left out: the jump of {jump.Entry} (packet {jump.Packet}), {spells.Named(jump.Spell)} makes it");
         await FindSummons(objects[actors[0]].Entry, steps, objects, spells, database);
         var places = new ActorPlaces(sniff.Events, actors, objects, start);
+        foreach (var step in steps.Where(s => s is { TargetEntry: not null, TargetsSelf: false }))
+            step.ToTarget = places.DistanceOf(step.Entry, step.TargetEntry!.Value, step.Time);
         foreach (var step in steps)
             if (step.Actor != actors[0])
                 step.FromMain = places.FarthestOf(objects[actors[0]].Entry, step.Entry, Math.Max(0, places.SpawnOf(step.Entry) ?? 0), step.Time);

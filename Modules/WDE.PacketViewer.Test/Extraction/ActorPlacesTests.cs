@@ -124,5 +124,6 @@ public class ActorPlacesTests
         Assert.That(Step(null).SearchDistance, Is.EqualTo(50));
         Assert.That(Step(12).SearchDistance, Is.EqualTo(50));
         Assert.That(Step(71).SearchDistance, Is.EqualTo(90));
+        Assert.That(new SceneStep { Kind = SceneStepKind.Cast, Entry = 7, Time = 0, ToTarget = 68 }.TargetSearchDistance, Is.EqualTo(80));
     }
 }

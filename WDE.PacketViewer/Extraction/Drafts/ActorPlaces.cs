@@ -28,6 +28,8 @@ public sealed class ActorPlaces
     private readonly Dictionary<string, long> deaths = new();
     /// <summary>When each guid was seen first, and if it had just spawned.</summary>
     private readonly Dictionary<string, (long TimeMs, bool Spawned)> appeared = new();
+    /// <summary>The last thing each guid did.</summary>
+    private readonly Dictionary<string, long> lastSeen = new();
     /// <summary>When they got on a vehicle.</summary>
     private readonly List<ActorRide> rides = new();
     private readonly ILookup<uint, string> guidsOf;
@@ -55,6 +57,8 @@ public sealed class ActorPlaces
         {
             if (e.Guid is not { } moved)
                 continue;
+            if (ways.ContainsKey(moved) && e.Type is not (SniffEventType.Despawn or SniffEventType.OutOfRange))
+                lastSeen[moved] = e.TimeMs;
             if (ways.ContainsKey(moved))
                 switch (e.Type)
                 {
@@ -82,6 +86,10 @@ public sealed class ActorPlaces
                     ways[rider].Add(way);
         }
     }
+
+    /// <summary>When the only one of the entry did something the last time, also after the scene.</summary>
+    /// <returns>null = there are several, or none</returns>
+    public long? LastSeenOf(uint entry) => guidsOf[entry].Take(2).ToList() is [var only] && lastSeen.TryGetValue(only, out var last) ? last - start : null;
 
     /// <summary>When the ones of the entry got on a vehicle.</summary>
     public IEnumerable<ActorRide> RidesOf(uint entry) => rides.Where(r => r.Entry == entry);

@@ -310,8 +310,9 @@ public sealed class SceneVerifier
     private string? LeavesTooEarly(ScriptedStep summon, SceneStep seenSummon)
     {
         foreach (var scriptedSummon in summons[seenSummon.Id])
-            if (scriptedSummon.StaysMs is { } stays && scriptedSummon.Time == summon.Time && FindLater(seenSummon.Id, seenSummon.Time + stays + TimeTolerance) is { } later)
-                return $"The script lets {seenSummon.Id} go after {stays / 1000f:0.#} s, in the sniff it is still there {(later.Time - seenSummon.Time) / 1000f:0.#} s later: {Describe(later)}";
+            if (scriptedSummon.StaysMs is { } stays && scriptedSummon.Time == summon.Time && seenSummon.Time + stays + TimeTolerance is var gone &&
+                (FindLater(seenSummon.Id, gone)?.Time ?? places?.LastSeenOf(seenSummon.Id)) is { } later && later > gone)
+                return $"The script lets {seenSummon.Id} go after {stays / 1000f:0.#} s, in the sniff it is still there {(later - seenSummon.Time) / 1000f:0.#} s later";
         return null;
     }
 

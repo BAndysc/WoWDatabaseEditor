@@ -134,7 +134,13 @@ public sealed class SceneStep
     public float? FromMain { get; set; }
 
     /// <summary>A usual one, or a longer one when the actor was farther away.</summary>
-    public int SearchDistance => FromMain is { } yards ? Math.Max(UsualSearch, (int)MathF.Ceiling(yards / SearchStep + 1) * SearchStep) : UsualSearch;
+    public int SearchDistance => SearchFor(FromMain);
+    /// <summary>How far away its target is, in yards. null = not known, or it has none.</summary>
+    public float? ToTarget { get; set; }
+    /// <summary>The same as <see cref="SearchDistance"/>, for the actor who looks for its target.</summary>
+    public int TargetSearchDistance => SearchFor(ToTarget);
+
+    private static int SearchFor(float? distance) => distance is { } yards ? Math.Max(UsualSearch, (int)MathF.Ceiling(yards / SearchStep + 1) * SearchStep) : UsualSearch;
     public const int UsualSearch = 50;
     private const int SearchStep = 10;
 }

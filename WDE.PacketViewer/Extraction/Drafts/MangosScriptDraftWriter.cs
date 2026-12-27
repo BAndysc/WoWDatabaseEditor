@@ -305,7 +305,7 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
             bool isBuddy = step.Entry != leader || step.Number != leaderNumber;
             bool hasTarget = step.Kind is SceneStepKind.Cast or SceneStepKind.Turn && !step.TargetsSelf;
             var buddyEntry = isBuddy ? step.Entry : hasTarget ? step.TargetEntry : null;
-            var buddy = isBuddy ? BuddyOf(step) : buddyEntry is { } b ? Nearest(b) : null;
+            var buddy = isBuddy ? BuddyOf(step) : buddyEntry is { } b ? Nearest(b, step.TargetSearchDistance) : null;
             var source = isBuddy ? DbScriptObject.Buddy : DbScriptObject.OriginalSource;
             bool castsOnSelf = step.Kind == SceneStepKind.Cast && step.TargetsSelf;
             bool castsOnMain = hasTarget && isBuddy && step.TargetEntry == leader;

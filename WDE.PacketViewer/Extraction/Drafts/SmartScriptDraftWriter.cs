@@ -397,7 +397,7 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
                         case SceneStepKind.Cast:
                             actions.Add(Action(SmartActionType.Cast, step.TargetsPlayer ? player
                                 : step.TargetsSelf ? Self
-                                : step.TargetEntry is { } target ? Closest(target) : new SmartTarget(SmartTargetType.Victim), [step.Id])); // (the pet of a player)
+                                : step.TargetEntry is { } target ? Closest(target, step.TargetSearchDistance) : new SmartTarget(SmartTargetType.Victim), [step.Id])); // (the pet of a player)
                             break;
                         case SceneStepKind.Move when step.Route is { } route:
                             var same = pathOf.FindIndex(p => p.Runs == step.Runs && p.Route.Points.SequenceEqual(route.Points));
@@ -424,7 +424,7 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
                             break;
                         case SceneStepKind.Turn:
                             if (step.TargetsPlayer || step is { TargetEntry: not null, TargetsSelf: false })
-                                actions.Add(Action(SmartActionType.SetOrientation, step.TargetsPlayer ? player : Closest(step.TargetEntry!.Value), default));
+                                actions.Add(Action(SmartActionType.SetOrientation, step.TargetsPlayer ? player : Closest(step.TargetEntry!.Value, step.TargetSearchDistance), default));
                             else if (step.Orientation is { } facing)
                                 actions.Add(Action(SmartActionType.SetOrientation, SmartTarget.At(0, 0, 0, facing), default));
                             break;
