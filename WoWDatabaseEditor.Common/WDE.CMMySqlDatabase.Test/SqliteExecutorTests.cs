@@ -41,7 +41,11 @@ public class SqliteExecutorTests
     }
 
     [TearDown]
-    public void TearDown() => File.Delete(file);
+    public void TearDown()
+    {
+        SqliteConnection.ClearAllPools();
+        File.Delete(file);
+    }
 
     private static SqliteExecutor CreateExecutor(string path)
     {

@@ -15,6 +15,12 @@ public class SqliteWorkerThreadInterceptor : CommandInterceptor
 {
     public static readonly SqliteWorkerThreadInterceptor Instance = new();
 
+    public override DbCommand CommandInitialized(CommandEventData eventData, DbCommand command)
+    {
+        SqliteConnectionPool.KeepOpen();
+        return command;
+    }
+
     public override Task<Option<DbDataReader>> ExecuteReaderAsync(CommandEventData eventData, DbCommand command,
         CommandBehavior commandBehavior, Option<DbDataReader> result, CancellationToken cancellationToken) =>
         Task.Run(() => Option<DbDataReader>.Some(command.ExecuteReader(commandBehavior)), cancellationToken);

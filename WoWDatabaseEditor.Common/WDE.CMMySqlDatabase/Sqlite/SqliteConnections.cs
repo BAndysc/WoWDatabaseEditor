@@ -24,8 +24,7 @@ public static class SqliteConnections
         DataSource = file ?? "",
         Mode = SqliteOpenMode.ReadWrite,
         DefaultTimeout = BusyTimeoutSeconds,
-        // a pooled connection would keep the file open (and locked for deleting on Windows) after the last query
-        Pooling = false
+        Pooling = true
     }.ConnectionString;
 
     /// <summary>What SQLite itself says about a wrong path is not very helpful</summary>
@@ -44,6 +43,7 @@ public static class SqliteConnections
     public static async Task<SqliteConnection> Open(string connectionString)
     {
         ThrowIfMissing(new SqliteConnectionStringBuilder(connectionString).DataSource);
+        SqliteConnectionPool.KeepOpen();
         var connection = new SqliteConnection(connectionString);
         try
         {
