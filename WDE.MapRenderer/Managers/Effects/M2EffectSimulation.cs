@@ -278,15 +278,20 @@ public sealed class M2ParticleEmitterState
 
             position += e.Position;
             var velocity = direction * particleSpeed;
+            // "Up in the world": whichever way the emitter is turned. An emitter on a bone which faces the camera
+            // (the lights which rise around a portal) sent them at the camera instead, a streak along the ground.
+            bool upInWorld = (e.Flags & M2ParticleFlags.TravelUpInWorldSpace) != 0 && zSource <= 0.001f;
             if (FollowsEmitter)
             {
                 p.Position = position;
-                p.Velocity = velocity;
+                p.Velocity = upInWorld && Matrix.Invert(emitterToWorld, out var worldToEmitter)
+                    ? Vector3.TransformNormal(Vector3.UnitZ * (particleSpeed * worldScale), worldToEmitter)
+                    : velocity;
             }
             else
             {
                 p.Position = Vector3.Transform(position, emitterToWorld);
-                p.Velocity = Vector3.TransformNormal(velocity, emitterToWorld);
+                p.Velocity = upInWorld ? Vector3.UnitZ * (particleSpeed * worldScale) : Vector3.TransformNormal(velocity, emitterToWorld);
             }
             p.Position += p.Velocity * p.Age;
 
