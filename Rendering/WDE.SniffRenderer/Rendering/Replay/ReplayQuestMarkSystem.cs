@@ -1,5 +1,6 @@
 using TheEngine.ECS;
 using WDE.MapRenderer.Managers;
+using WDE.MapRenderer.Managers.Entities;
 using WowPacketParser.Proto;
 using StatusIcon = WDE.MapRenderer.Managers.StatusIconsManager.StatusIcon;
 using QuestMarkColor = WDE.MapRenderer.Managers.StatusIconsManager.QuestMarkColor;
@@ -14,7 +15,7 @@ public struct ReplayQuestMark : IComponentData
     public static ReplayQuestMark Create() => new() { Shown = -1 };
 }
 
-/// <summary>Shows the marks of quests above the units as the player had them. Who the server said nothing about keeps
+/// <summary>Shows the marks of quests above the units and gameobjects as the player had them. Who the server said nothing about keeps
 /// what the database knows.</summary>
 public sealed class ReplayQuestMarkSystem
 {
@@ -36,19 +37,24 @@ public sealed class ReplayQuestMarkSystem
     public void Update(in ReplayClock clock)
     {
         foreach (var index in scene.Units)
-        {
-            var marks = scene.GetObject(index).QuestMark;
-            if (marks.Count == 0)
-                continue;
-            ref var mark = ref scene.Get<ReplayQuestMark>(index);
-            // before the server said it the first time: the client asked a moment after it saw the unit
-            int current = Math.Max(0, marks.GetIndexAt(clock.Time));
-            if (current == mark.Shown)
-                continue;
-            mark.Shown = current;
-            var (icon, color) = GetLook(marks.GetEntry(current).Value);
-            icons.SetQuestMark(scene.GetUnit(index), icon, color);
-        }
+            Update(index, scene.GetUnit(index), clock.Time);
+        foreach (var index in scene.GameObjects)
+            Update(index, scene.GetGameObject(index), clock.Time);
+    }
+
+    private void Update(int index, WorldObjectInstance instance, long time)
+    {
+        var marks = scene.GetObject(index).QuestMark;
+        if (marks.Count == 0)
+            return;
+        ref var mark = ref scene.Get<ReplayQuestMark>(index);
+        // before the server said it the first time: the client asked a moment after it saw the object
+        int current = Math.Max(0, marks.GetIndexAt(time));
+        if (current == mark.Shown)
+            return;
+        mark.Shown = current;
+        var (icon, color) = GetLook(marks.GetEntry(current).Value);
+        icons.SetQuestMark(instance, icon, color);
     }
 
     private static (StatusIcon? Icon, QuestMarkColor Color) GetLook(QuestGiverMark mark) => mark switch

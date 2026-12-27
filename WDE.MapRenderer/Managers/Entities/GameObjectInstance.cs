@@ -75,8 +75,20 @@ public class GameObjectInstance : WorldObjectInstance
             LoadDoodads(wmoInstance).AsTask().ListenErrors();
         }
 
-        gameContext.UnitTexts.Attach(entity, gameObjectTemplate?.Name ?? "",
-            m2Instance == null ? 1 : UnitTextSystem.GetHeight(m2Instance), new WorldTextStyle { FontSize = 0.22f });
+        NameEntity = gameContext.UnitTexts.Attach(entity, gameObjectTemplate?.Name ?? "",
+            m2Instance == null ? 1 : UnitTextSystem.GetHeight(m2Instance), new WorldTextStyle { FontSize = UnitTextSystem.GameObjectNameSize });
+        if (gameObjectTemplate != null)
+            gameContext.StatusIconsManager.Register(this, gameObjectTemplate);
+    }
+
+    /// <summary>The text over it</summary>
+    public Entity NameEntity { get; private set; }
+
+    public override void Dispose()
+    {
+        if (objectEntity != Entity.Empty)
+            gameContext.StatusIconsManager.Unregister(this);
+        base.Dispose();
     }
 
     // a building which is a gameobject is a small one: more than that would be a city

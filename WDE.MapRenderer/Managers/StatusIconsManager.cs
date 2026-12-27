@@ -15,7 +15,8 @@ using WDE.MapRenderer.Managers.Entities;
 namespace WDE.MapRenderer.Managers;
 
 /// <summary>
-/// WoW-style status icons floating above NPC heads (quest !, quest ?, gossip bubble, AI gear...).
+/// WoW-style status icons floating above NPC heads (quest !, quest ?, gossip bubble, AI gear...), and the marks of
+/// quests above gameobjects.
 ///
 /// Built for zero steady-state cost: each creature registers ONCE when it spawns (the icon mask is
 /// computed from its template + the bulk-loaded quest relations - no lookups ever happen again) and
@@ -76,7 +77,9 @@ public class StatusIconsManager : System.IDisposable
     private struct Entry
     {
         public Entity Entity;
-        public uint CreatureEntry;
+        public Entity Label;    // the name of a gameobject; a unit has its texts in UnitText
+        public QuestRelationObjectType Type;
+        public uint TemplateEntry; // 0 = no template in the database
         public uint StaticMask; // gossip/AI bits from the template - never change
         public uint Mask;       // StaticMask | quest bits (re-stamped when relations arrive)
         public bool QuestTold;  // the quest bits are of a sniff, not of the database
@@ -86,8 +89,8 @@ public class StatusIconsManager : System.IDisposable
 
     private sealed class QuestSets
     {
-        public required HashSet<uint> Starters;
-        public required HashSet<uint> Enders;
+        public required HashSet<(QuestRelationObjectType, uint)> Starters;
+        public required HashSet<(QuestRelationObjectType, uint)> Enders;
     }
 
     /// <summary>The marks of <see cref="SetQuestMark"/> are shown also when the other icons are not</summary>
@@ -99,14 +102,14 @@ public class StatusIconsManager : System.IDisposable
     private readonly IGameProperties properties;
     private readonly IDatabaseProvider? databaseProvider;
 
-    private readonly Dictionary<CreatureInstance, int> indexOf = new();
+    private readonly Dictionary<WorldObjectInstance, int> indexOf = new();
     private readonly List<Entry> entries = new();
-    private readonly List<CreatureInstance> owners = new(); // parallel to entries, for O(1) swap-remove
+    private readonly List<WorldObjectInstance> owners = new(); // parallel to entries, for O(1) swap-remove
 
     private bool questsRequested;
     private volatile QuestSets? pendingQuestSets;
-    private HashSet<uint>? questStarters;
-    private HashSet<uint>? questEnders;
+    private HashSet<(QuestRelationObjectType, uint)>? questStarters;
+    private HashSet<(QuestRelationObjectType, uint)>? questEnders;
 
     private bool resourcesRequested;
     private IMesh? quad;
@@ -141,12 +144,12 @@ public class StatusIconsManager : System.IDisposable
         return mask;
     }
 
-    private uint QuestMaskOf(uint entry)
+    private uint QuestMaskOf(QuestRelationObjectType type, uint entry)
     {
         uint mask = 0;
-        if (questStarters != null && questStarters.Contains(entry))
+        if (questStarters != null && questStarters.Contains((type, entry)))
             mask |= BitOf(StatusIcon.QuestGiver);
-        if (questEnders != null && questEnders.Contains(entry))
+        if (questEnders != null && questEnders.Contains((type, entry)))
             mask |= BitOf(StatusIcon.QuestEnder);
         return mask;
     }
@@ -154,23 +157,38 @@ public class StatusIconsManager : System.IDisposable
     /// <summary>Called once per creature when its 3D entity is built (CreatureInstance.Load).</summary>
     public void Register(CreatureInstance creature, ICreatureTemplate template)
     {
-        if (indexOf.ContainsKey(creature))
-            return;
-        var staticMask = StaticMaskOf(template);
-        indexOf[creature] = entries.Count;
-        owners.Add(creature);
-        entries.Add(new Entry
-        {
-            Entity = creature.WorldObjectEntity,
-            CreatureEntry = template.Entry,
-            StaticMask = staticMask,
-            Mask = staticMask | QuestMaskOf(template.Entry),
-        });
+        if (!indexOf.ContainsKey(creature))
+            Add(creature, template.Entry, StaticMaskOf(template));
     }
 
-    public void Unregister(CreatureInstance creature)
+    /// <summary>Called once per gameobject when its 3D entity is built (GameObjectInstance.Load).</summary>
+    public void Register(GameObjectInstance gameObject, IGameObjectTemplate template)
     {
-        if (!indexOf.Remove(creature, out var index))
+        if (!indexOf.ContainsKey(gameObject))
+            Add(gameObject, template.Entry, 0);
+    }
+
+    private int Add(WorldObjectInstance owner, uint templateEntry, uint staticMask)
+    {
+        var gameObject = owner as GameObjectInstance;
+        var type = gameObject == null ? QuestRelationObjectType.Creature : QuestRelationObjectType.GameObject;
+        int index = indexOf[owner] = entries.Count;
+        owners.Add(owner);
+        entries.Add(new Entry
+        {
+            Entity = owner.WorldObjectEntity,
+            Label = gameObject?.NameEntity ?? Entity.Empty,
+            Type = type,
+            TemplateEntry = templateEntry,
+            StaticMask = staticMask,
+            Mask = staticMask | QuestMaskOf(type, templateEntry),
+        });
+        return index;
+    }
+
+    public void Unregister(WorldObjectInstance owner)
+    {
+        if (!indexOf.Remove(owner, out var index))
             return;
         int last = entries.Count - 1;
         if (index != last)
@@ -183,17 +201,12 @@ public class StatusIconsManager : System.IDisposable
         owners.RemoveAt(last);
     }
 
-    /// <summary>Shows the mark of quests which a creature had for a player (null = none) in place of what the database
-    /// knows of its quests, until the creature goes away.</summary>
-    public void SetQuestMark(CreatureInstance creature, StatusIcon? icon, QuestMarkColor color)
+    /// <summary>Shows the mark of quests which a creature or a gameobject had for a player (null = none) in place of what the database
+    /// knows of its quests, until it goes away.</summary>
+    public void SetQuestMark(WorldObjectInstance owner, StatusIcon? icon, QuestMarkColor color)
     {
-        if (!indexOf.TryGetValue(creature, out var index))
-        {
-            // the database doesn't have it
-            indexOf[creature] = index = entries.Count;
-            owners.Add(creature);
-            entries.Add(new Entry { Entity = creature.WorldObjectEntity });
-        }
+        if (!indexOf.TryGetValue(owner, out var index))
+            index = Add(owner, 0, 0); // the database doesn't have it
         ref var entry = ref CollectionsMarshal.AsSpan(entries)[index];
         entry.QuestTold = true;
         entry.QuestColor = color;
@@ -235,7 +248,7 @@ public class StatusIconsManager : System.IDisposable
             var span = CollectionsMarshal.AsSpan(entries);
             for (int i = 0; i < span.Length; ++i)
                 if (!span[i].QuestTold)
-                    span[i].Mask = span[i].StaticMask | QuestMaskOf(span[i].CreatureEntry);
+                    span[i].Mask = span[i].StaticMask | QuestMaskOf(span[i].Type, span[i].TemplateEntry);
         }
     }
 
@@ -246,15 +259,13 @@ public class StatusIconsManager : System.IDisposable
         if (starters == null && enders == null)
             return;
 
-        QuestSets sets = new() { Starters = new HashSet<uint>(), Enders = new HashSet<uint>() };
+        QuestSets sets = new() { Starters = new(), Enders = new() };
         if (starters != null)
             foreach (var relation in starters)
-                if (relation.Type == QuestRelationObjectType.Creature)
-                    sets.Starters.Add(relation.Entry);
+                sets.Starters.Add((relation.Type, relation.Entry));
         if (enders != null)
             foreach (var relation in enders)
-                if (relation.Type == QuestRelationObjectType.Creature)
-                    sets.Enders.Add(relation.Entry);
+                sets.Enders.Add((relation.Type, relation.Entry));
         pendingQuestSets = sets; // picked up by Update on the game thread
     }
 
@@ -297,12 +308,19 @@ public class StatusIconsManager : System.IDisposable
             if (renderBit.Layer > 0 && !renderManager.IsRenderLayerEnabled(renderBit.Layer))
                 continue;
 
-            ref readonly var texts = ref entityManager.GetComponent<UnitText>(e.Entity);
-            if (texts.Speech != Entity.Empty)
-                continue; // the speech bubble is there
+            var label = e.Label;
+            float namesHeight = UnitTextSystem.GameObjectNameHeight;
+            if (label == Entity.Empty)
+            {
+                ref readonly var texts = ref entityManager.GetComponent<UnitText>(e.Entity);
+                if (texts.Speech != Entity.Empty)
+                    continue; // the speech bubble is there
+                label = texts.Name;
+                namesHeight = UnitTextSystem.GetNamesHeight(in texts);
+            }
 
-            var model = Matrix.CreateTranslation(entityManager.GetComponent<LocalToWorld>(texts.Name).Position);
-            var lift = BitConverter.SingleToInt32Bits(UnitTextSystem.GetNamesHeight(in texts));
+            var model = Matrix.CreateTranslation(entityManager.GetComponent<LocalToWorld>(label).Position);
+            var lift = BitConverter.SingleToInt32Bits(namesHeight);
             int count = System.Numerics.BitOperations.PopCount(mask);
             int slot = 0;
             uint bits = mask;

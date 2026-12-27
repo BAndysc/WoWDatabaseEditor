@@ -124,7 +124,8 @@ public sealed class ReplayScene : IDisposable
             .WithComponentData<ReplayQuestMark>();
         gameObjectArchetype = entityManager.NewArchetype()
             .WithComponentData<ReplayObject>()
-            .WithComponentData<ReplayGameObject>();
+            .WithComponentData<ReplayGameObject>()
+            .WithComponentData<ReplayQuestMark>();
 
         slots = new Slot[replay.AllObjects.Count];
         indices = new Dictionary<UniversalGuid, int>(slots.Length);
@@ -455,8 +456,8 @@ public sealed class ReplayScene : IDisposable
             Get<ReplayGear>(index) = default;
             Get<ReplayAuras>(index) = ReplayAuras.Create();
             Get<ReplaySpeech>(index) = ReplaySpeech.Create();
-            Get<ReplayQuestMark>(index) = ReplayQuestMark.Create();
         }
+        Get<ReplayQuestMark>(index) = ReplayQuestMark.Create();
         return true;
     }
 

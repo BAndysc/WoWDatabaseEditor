@@ -31,6 +31,9 @@ public sealed class UnitTextSystem
     private const float TitleSize = 0.22f;
     private const float LineHeight = 1.18f; // of the size of the font
     private const float Gap = 0.05f;
+    public const float GameObjectNameSize = 0.22f;
+    /// <summary>The same as <see cref="GetNamesHeight"/>, of a gameobject</summary>
+    public const float GameObjectNameHeight = GameObjectNameSize * LineHeight + Gap;
 
     public static readonly Vector4 PlayerColor = new(0.55f, 0.75f, 1, 1);
     private static readonly Vector4 FriendlyColor = new(0.4f, 0.95f, 0.4f, 1);
