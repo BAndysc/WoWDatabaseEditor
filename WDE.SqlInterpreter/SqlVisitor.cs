@@ -55,22 +55,20 @@ namespace WDE.SqlInterpreter
                 }
                 else if (logical.logicalOperator().GetText() == "AND")
                 {
-                    List<string> columns = new();
-                    List<object?> values = new();
+                    // a = 1 AND b IN (2, 3) is a = 1 AND b = 2 OR a = 1 AND b = 3
+                    var alternatives = new List<(List<string> columns, List<object?> values)> { (new(), new()) };
                     foreach (var expr in logical.expression())
                     {
                         if (!TryParseSimpleCondition(expr, out var subWhere))
                             return false;
 
-                        if (subWhere.Conditions.Length != 1)
-                            return false;
-
                         // a AND b AND c is (a AND b) AND c: the left side already has two columns
-                        columns.AddRange(subWhere.Conditions[0].Columns);
-                        values.AddRange(subWhere.Conditions[0].Values);
+                        alternatives = alternatives.SelectMany(_ => subWhere.Conditions, (left, right) =>
+                            (left.columns.Concat(right.Columns).ToList(), left.values.Concat(right.Values).ToList())).ToList();
                     }
 
-                    where = new WhereCondition(new EqualityWhereCondition(columns.ToArray(), values.ToArray(), GetOriginalText(logical)));
+                    where = new WhereCondition(alternatives.Select(a =>
+                        new EqualityWhereCondition(a.columns.ToArray(), a.values.ToArray(), GetOriginalText(logical))).ToArray());
                     return true;
                 }
             }
@@ -142,6 +140,13 @@ namespace WDE.SqlInterpreter
         
         public override bool VisitDeleteStatement(MySqlParser.DeleteStatementContext context)
         {
+            if (!ReadDelete(context))
+                NotUnderstood.Add(GetOriginalText(context));
+            return base.VisitDeleteStatement(context);
+        }
+
+        private bool ReadDelete(MySqlParser.DeleteStatementContext context)
+        {
             if (context.singleDeleteStatement() == null)
                 return false;
 
@@ -154,11 +159,17 @@ namespace WDE.SqlInterpreter
                 return false;
             
             Queries.Add(new DeleteQuery(tableName, where));
-            
-            return base.VisitDeleteStatement(context);
+            return true;
         }
 
         public override bool VisitUpdateStatement(MySqlParser.UpdateStatementContext context)
+        {
+            if (!ReadUpdate(context))
+                NotUnderstood.Add(GetOriginalText(context));
+            return base.VisitUpdateStatement(context);
+        }
+
+        private bool ReadUpdate(MySqlParser.UpdateStatementContext context)
         {
             if (context.singleUpdateStatement() == null)
                 return false;
@@ -180,31 +191,43 @@ namespace WDE.SqlInterpreter
                 .ToList();
             
             Queries.Add(new UpdateQuery(tableName, updates, where));
-            
-            return base.VisitUpdateStatement(context);
+            return true;
         }
         
         public override bool VisitInsertStatement(MySqlParser.InsertStatementContext context)
         {
-            var identifiers = context.tableName().fullId().uid();
-            
-            if (!ParseDatabaseTable(identifiers, out var tableName))
-                return false;
-            
-            if (context.columns == null)
-                return false;
-            
-            var columns = context.columns.uid().Select(col => col.GetText().DropQuotes()!).ToList();
-
-            var inserts = context.insertStatementValue().expressionsWithDefaults()
-                .Where(line => line.expressionOrDefault().Length == columns.Count)
-                .Select(line =>
-            {
-                return (IReadOnlyList<object>)line.expressionOrDefault().Select(val => val.GetText().ToType(variables)).ToList();
-            }).ToList();
-            if (inserts.Count > 0)
-                Queries.Add(new InsertQuery(tableName, columns, inserts));
+            if (!ReadInsert(context.tableName(), context.columns, context.insertStatementValue()))
+                NotUnderstood.Add(GetOriginalText(context));
             return base.VisitInsertStatement(context);
+        }
+
+        public override bool VisitReplaceStatement(MySqlParser.ReplaceStatementContext context)
+        {
+            if (!ReadInsert(context.tableName(), context.columns, context.insertStatementValue()))
+                NotUnderstood.Add(GetOriginalText(context));
+            return base.VisitReplaceStatement(context);
+        }
+
+        private bool ReadInsert(MySqlParser.TableNameContext table, MySqlParser.UidListContext? columnList, MySqlParser.InsertStatementValueContext? values)
+        {
+            if (!ParseDatabaseTable(table.fullId().uid(), out var tableName))
+                return false;
+
+            if (columnList == null || values == null)
+                return false;
+
+            var columns = columnList.uid().Select(col => col.GetText().DropQuotes()!).ToList();
+
+            // INSERT ... SELECT has none
+            var lines = values.expressionsWithDefaults();
+            if (lines.Length == 0 || lines.Any(line => line.expressionOrDefault().Length != columns.Count))
+                return false;
+
+            var inserts = lines
+                .Select(line => (IReadOnlyList<object>)line.expressionOrDefault().Select(val => val.GetText().ToType(variables)).ToList())
+                .ToList();
+            Queries.Add(new InsertQuery(tableName, columns, inserts));
+            return true;
         }
 
         public override bool VisitSetVariable(MySqlParser.SetVariableContext context)
@@ -222,6 +245,7 @@ namespace WDE.SqlInterpreter
         public IEnumerable<InsertQuery> Inserts => Queries.Where(q => q is InsertQuery).Cast<InsertQuery>();
         public IEnumerable<UpdateQuery> Updates => Queries.Where(q => q is UpdateQuery).Cast<UpdateQuery>();
         public IEnumerable<DeleteQuery> Deletes => Queries.Where(q => q is DeleteQuery).Cast<DeleteQuery>();
+        public List<string> NotUnderstood { get; } = new List<string>();
         public List<IBaseQuery> Queries { get; } = new List<IBaseQuery>();
     }
 }

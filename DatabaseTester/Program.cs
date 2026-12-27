@@ -6,6 +6,7 @@ using Prism.Ioc;
 using Unity;
 using WDE.AzerothCore;
 using WDE.CMaNGOS;
+using WDE.Common;
 using WDE.Common.CoreVersion;
 using WDE.Common.Database;
 using WDE.Conditions.Exporter;
@@ -13,6 +14,8 @@ using WDE.Common.Managers;
 using WDE.Common.Parameters;
 using WDE.Common.Services;
 using WDE.Common.Services.MessageBox;
+using WDE.Common.Services.QueryParser;
+using WDE.Common.Sessions;
 using WDE.Common.Tasks;
 using WDE.Common.Utils;
 using WDE.DatabaseEditors.Data;
@@ -189,7 +192,7 @@ public class Program
         ioc.RegisterInstance<IRuntimeDataService>(new FileRuntimeDataService());
         ioc.RegisterInstance<IMainThread>(new SyncMainThread());
         ioc.RegisterSingleton<DatabaseLogger>();
-        ioc.RegisterInstance<IQueryEvaluator>(Substitute.For<IQueryEvaluator>());
+        ioc.RegisterInstance<IQueryEvaluator>(new BaseQueryEvaluator(databaseName, null, DataDatabaseType.World));
         
         if (sqlite)
             ioc.RegisterSingleton<IMySqlExecutor, WDE.CMMySqlDatabase.Sqlite.SqliteExecutor>();
@@ -206,6 +209,12 @@ public class Program
         ioc.RegisterSingleton<ITableDefinitionProvider, TableDefinitionProvider>();
 
         ioc.RegisterSingleton<IConditionQueryGenerator, ConditionQueryGenerator>();
+
+        var sessionService = Substitute.For<ISessionService>();
+        sessionService.CurrentSession.ReturnsForAnyArgs((IEditorSession?)null);
+        sessionService.Find(default!).ReturnsForAnyArgs((ISolutionItem?)null);
+        ioc.RegisterInstance<ISessionService>(sessionService);
+        ioc.RegisterType<IQueryParserProvider, GenericTableQueryParserProvider>("table");
 
         var queryGeneratorModule = new QueryGeneratorModule();
         queryGeneratorModule.InitializeCore(core.Tag);
@@ -293,6 +302,18 @@ public class Program
 
         var tester = ioc.Resolve<QueryGeneratorTester>();
         var executor = ioc.Resolve<IMySqlExecutor>();
+        var sessionErrors = new SortedSet<string>();
+
+        // what the editor generates has to be understood by the session, before it is executed
+        async Task CheckSession(IQuery query)
+        {
+            var context = new QueryParserService.Context(ioc.Resolve<IQueryEvaluator>(), new[] { ioc.Resolve<IQueryParserProvider>("table") });
+            var (_, errors) = await context.GenerateItemsForQuery(query.QueryString);
+            // the test uses rows which do not have to exist
+            foreach (var error in errors.Where(e => !e.EndsWith("not found, no update")))
+                sessionErrors.Add(error);
+        }
+
         // a transaction can be rolled back only in InnoDB
         foreach (var tableName in tester.Tables().Where(x => x != null && !sqlite))
         {
@@ -316,6 +337,7 @@ public class Program
                 continue;
             }
 
+            await CheckSession(query);
             try
             {
                 await executor.ExecuteSql(query, true);
@@ -354,6 +376,7 @@ public class Program
                 continue;
             }
 
+            await CheckSession(query);
             try
             {
                 await executor.ExecuteSql(query, true);
@@ -366,6 +389,9 @@ public class Program
             }
         }
         
+        foreach (var error in sessionErrors)
+            Console.WriteLine(" [ ERROR ] Session: " + error);
+
         var allMethods = typeof(T).GetMethods();
         HashSet<string> methodsHandledManually = new HashSet<string>()
         {

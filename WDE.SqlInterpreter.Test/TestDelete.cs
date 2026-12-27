@@ -68,5 +68,28 @@ namespace WDE.SqlInterpreter.Test
             Assert.AreEqual(3L, result[0].Where.Conditions[1].Values[0]);
             Assert.AreEqual(9L, result[0].Where.Conditions[1].Values[1]);
         }
+
+        [Test]
+        public void OneKeyFixedOthersIn()
+        {
+            var result = evaluator.ExtractDeletes("DELETE FROM `abc` WHERE `b` = 5 AND `c` IN (4, 6);").ToList();
+            Assert.AreEqual(1, result.Count);
+            CollectionAssert.AreEqual(new[] { "b", "c" }, result[0].Where.Conditions[1].Columns);
+            CollectionAssert.AreEqual(new object?[] { 5L, 4L }, result[0].Where.Conditions[0].Values);
+            CollectionAssert.AreEqual(new object?[] { 5L, 6L }, result[0].Where.Conditions[1].Values);
+        }
+
+        [TestCase("DELETE FROM `abc` WHERE `b` > 5;")]
+        [TestCase("UPDATE `abc` SET `a` = 1 WHERE `b` LIKE '5';")]
+        [TestCase("INSERT INTO `abc` VALUES (1);")]
+        [TestCase("INSERT INTO `abc` (`a`, `b`) VALUES (1);")]
+        [TestCase("INSERT INTO `abc` (`a`) SELECT `a` FROM `b`;")]
+        public void NotUnderstoodIsReported(string query)
+        {
+            Assert.IsEmpty(evaluator.Extract(query, out var notUnderstood));
+            Assert.AreEqual(1, notUnderstood.Count);
+            evaluator.Extract("DELETE FROM `abc` WHERE `b` = 5; INSERT INTO `abc` (`b`) VALUES (5); REPLACE INTO `abc` (`b`) VALUES (5); UPDATE `abc` SET `a` = 1 WHERE `b` = 5;", out notUnderstood);
+            Assert.IsEmpty(notUnderstood);
+        }
     }
 }

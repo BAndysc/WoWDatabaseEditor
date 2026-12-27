@@ -315,6 +315,12 @@ public class DummyQueryEvaluator : IQueryEvaluator
     public IEnumerable<UpdateQuery> ExtractUpdates(string query) => Enumerable.Empty<UpdateQuery>();
 
     public IReadOnlyList<IBaseQuery> Extract(string query) => Array.Empty<IBaseQuery>();
+
+    public IReadOnlyList<IBaseQuery> Extract(string query, out IReadOnlyList<string> notUnderstood)
+    {
+        notUnderstood = Array.Empty<string>();
+        return Array.Empty<IBaseQuery>();
+    }
 }
 
 public class DummyRemoteConnectorService : IRemoteConnectorService

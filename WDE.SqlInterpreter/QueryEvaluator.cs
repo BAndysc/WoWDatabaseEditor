@@ -28,6 +28,13 @@ namespace WDE.SqlInterpreter
             return visitor?.Queries ?? new List<IBaseQuery>();
         }
 
+        public IReadOnlyList<IBaseQuery> Extract(string query, out IReadOnlyList<string> notUnderstood)
+        {
+            var visitor = CreateVisitor(query);
+            notUnderstood = visitor?.NotUnderstood ?? new List<string> { query };
+            return visitor?.Queries ?? new List<IBaseQuery>();
+        }
+
         public IEnumerable<InsertQuery> ExtractInserts(string query)
         {
             var visitor = CreateVisitor(query);

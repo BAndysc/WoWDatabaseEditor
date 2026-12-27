@@ -44,6 +44,7 @@ namespace WDE.DatabaseEditors.Services
         [AutoRegister]
         public class Context : IQueryParsingContext
         {
+            private const int MaxStatementLength = 200;
             private readonly IQueryEvaluator queryEvaluator;
             private readonly IList<IQueryParserProvider> parsers;
             private HashSet<DatabaseTable> missingTables = new();
@@ -59,7 +60,8 @@ namespace WDE.DatabaseEditors.Services
 
             public async Task<(IList<ISolutionItem> items, IList<string> errors)> GenerateItemsForQuery(string query)
             {
-                foreach (var q in queryEvaluator.Extract(query))
+                var queries = queryEvaluator.Extract(query, out var notUnderstood);
+                foreach (var q in queries)
                 {
                     bool parsed = false;
                     foreach (var parser in parsers)
@@ -103,7 +105,10 @@ namespace WDE.DatabaseEditors.Services
 
                 foreach (var missing in missingTables)
                     errors.Add($"Table `{missing}` is not supported in WDE, no item added to the session.");
-        
+
+                foreach (var statement in notUnderstood)
+                    errors.Add($"Not understood, no item added to the session: {(statement.Length > MaxStatementLength ? statement[..MaxStatementLength] + "..." : statement)}");
+
                 return (found, errors);
             }
             
