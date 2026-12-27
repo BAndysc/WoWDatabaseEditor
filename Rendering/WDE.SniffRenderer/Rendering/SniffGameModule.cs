@@ -176,6 +176,8 @@ public class SniffGameModule : IGameModule
                 clock.SetPlaying(playing);
             if (request.FollowPlayer is { } follow)
                 camera.FollowsPlayer = follow;
+            if (request.SniffDayTime is { } sniffDayTime)
+                dayTime.Enabled = sniffDayTime;
 
             var player = camera.PlayerPlace;
             if (player.HasValue && (request.GoToPlayer || request.FollowPlayer == true))
@@ -202,7 +204,8 @@ public class SniffGameModule : IGameModule
                 SelectedGuid = selected.HasValue ? selectedGuid.ToHexString() : null,
                 SelectedEntry = selected.HasValue ? selectedGuid.Entry : null,
                 SelectedName = selected.HasValue ? window.GetName(selectedGuid) : null,
-                SelectedPosition = selected is { } at ? [at.X, at.Y, at.Z] : null
+                SelectedPosition = selected is { } at ? [at.X, at.Y, at.Z] : null,
+                SniffDayTime = dayTime.Enabled && dayTime.IsKnown
             });
         }
     }

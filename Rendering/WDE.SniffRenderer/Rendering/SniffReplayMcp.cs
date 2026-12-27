@@ -18,6 +18,7 @@ public sealed class SniffReplayControlRequest
     public bool ToPreviousEvent { get; init; }
     public uint? SelectEntry { get; init; }
     public bool GoToSelected { get; init; }
+    public bool? SniffDayTime { get; init; }
     public TaskCompletionSource<SniffReplayControlOutput> Done { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 }
 
@@ -61,6 +62,9 @@ public sealed class SniffReplayControlInput
 
     [Description("Move the camera to the selected unit or gameobject")]
     public bool GoToSelected { get; init; }
+
+    [Description("true = the 3D view has the time of the day which it was in the sniff, false = the time of the view stays as it is set there")]
+    public bool? SniffDayTime { get; init; }
 }
 
 public sealed class SniffReplayControlOutput
@@ -78,6 +82,7 @@ public sealed class SniffReplayControlOutput
     public uint? SelectedEntry { get; init; }
     public string? SelectedName { get; init; }
     public float[]? SelectedPosition { get; init; }
+    public bool SniffDayTime { get; init; }
 }
 
 [AutoRegister]
@@ -107,7 +112,8 @@ public class SniffReplayControlTool : McpTool<SniffReplayControlInput, SniffRepl
             ToNextEvent = input.ToNextEvent,
             ToPreviousEvent = input.ToPreviousEvent,
             SelectEntry = input.SelectEntry,
-            GoToSelected = input.GoToSelected
+            GoToSelected = input.GoToSelected,
+            SniffDayTime = input.SniffDayTime
         };
         broker.Enqueue(request);
         var winner = await Task.WhenAny(request.Done.Task, Task.Delay(5000, token));
