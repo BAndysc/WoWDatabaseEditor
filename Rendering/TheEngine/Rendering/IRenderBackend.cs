@@ -89,7 +89,7 @@ internal interface IRenderBackend : IDisposable
     void CollectDisposedResources();
 
     /// <summary>Registers (or returns the existing) bindless texture-array slot for a texture (Vulkan only).</summary>
-    int GetBindlessTextureSlot(INativeTexture texture);
+    int GetBindlessTextureSlot(INativeTexture texture, WrapMode? wrapU = null, WrapMode? wrapV = null);
 
     long TotalBufferBytes { get; }
 }

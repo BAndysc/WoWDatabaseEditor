@@ -180,7 +180,7 @@ public sealed class M2EffectsManager : IRenderStage
             if (instance.Detached)
                 return;
             if (texture != null)
-                instance.ParticleTextures[i] = engine.TextureManager.GetBindlessIndex(texture);
+                instance.ParticleTextures[i] = gameContext.TextureManager.GetBindlessIndex(texture, model.textures[textureIndex].flags);
         }
         for (int i = 0; i < instance.Ribbons.Length; ++i)
         {
@@ -191,7 +191,7 @@ public sealed class M2EffectsManager : IRenderStage
             if (instance.Detached)
                 return;
             if (texture != null)
-                instance.RibbonTextures[i] = engine.TextureManager.GetBindlessIndex(texture);
+                instance.RibbonTextures[i] = gameContext.TextureManager.GetBindlessIndex(texture, model.textures[indices[0]].flags);
         }
     }
 

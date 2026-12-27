@@ -232,42 +232,43 @@ internal sealed class VulkanRenderTexture : INativeTexture
 internal sealed unsafe class VulkanSamplerCache : IDisposable
 {
     private readonly VulkanContext ctx;
-    private readonly Dictionary<(FilteringMode, WrapMode, bool mips), VkSampler> samplers = new();
+    private readonly Dictionary<(FilteringMode, WrapMode u, WrapMode v, bool mips), VkSampler> samplers = new();
 
     public VulkanSamplerCache(VulkanContext ctx)
     {
         this.ctx = ctx;
     }
 
-    public VkSampler Get(FilteringMode filtering, WrapMode wrapping, bool mips)
+    public VkSampler Get(FilteringMode filtering, WrapMode wrapU, WrapMode wrapV, bool mips)
     {
-        if (samplers.TryGetValue((filtering, wrapping, mips), out var sampler))
+        if (samplers.TryGetValue((filtering, wrapU, wrapV, mips), out var sampler))
             return sampler;
         var filter = filtering == FilteringMode.Linear ? Filter.Linear : Filter.Nearest;
-        var address = wrapping switch
-        {
-            WrapMode.ClampToEdge => SamplerAddressMode.ClampToEdge,
-            WrapMode.ClampToBorder => SamplerAddressMode.ClampToBorder,
-            WrapMode.MirroredRepeat => SamplerAddressMode.MirroredRepeat,
-            _ => SamplerAddressMode.Repeat,
-        };
         var info = new SamplerCreateInfo
         {
             SType = StructureType.SamplerCreateInfo,
             MagFilter = filter,
             MinFilter = filter,
             MipmapMode = filtering == FilteringMode.Linear ? SamplerMipmapMode.Linear : SamplerMipmapMode.Nearest,
-            AddressModeU = address,
-            AddressModeV = address,
-            AddressModeW = address,
+            AddressModeU = ToAddressMode(wrapU),
+            AddressModeV = ToAddressMode(wrapV),
+            AddressModeW = ToAddressMode(wrapV),
             MinLod = 0,
             MaxLod = mips ? Vk.LodClampNone : 0.25f,
             BorderColor = BorderColor.FloatOpaqueBlack,
         };
         VulkanContext.Check(ctx.vk.CreateSampler(ctx.Device, in info, null, out sampler), "sampler");
-        samplers[(filtering, wrapping, mips)] = sampler;
+        samplers[(filtering, wrapU, wrapV, mips)] = sampler;
         return sampler;
     }
+
+    private static SamplerAddressMode ToAddressMode(WrapMode wrapping) => wrapping switch
+    {
+        WrapMode.ClampToEdge => SamplerAddressMode.ClampToEdge,
+        WrapMode.ClampToBorder => SamplerAddressMode.ClampToBorder,
+        WrapMode.MirroredRepeat => SamplerAddressMode.MirroredRepeat,
+        _ => SamplerAddressMode.Repeat,
+    };
 
     public void Dispose()
     {

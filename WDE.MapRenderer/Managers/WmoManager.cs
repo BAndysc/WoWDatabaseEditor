@@ -5,6 +5,7 @@ using TheEngine.Data;
 using TheEngine.Entities;
 using TheEngine.Handles;
 using TheEngine.Interfaces;
+using TheEngine.Resources;
 using Veldrid;
 using WDE.MpqReader.Readers;
 using WDE.MpqReader.Structures;
@@ -266,18 +267,21 @@ namespace WDE.MapRenderer.Managers
                     wmoMesh.SetSubmeshIndicesRange(j++, (int)batch.startIndex, batch.count);
                     var mat = CreateMaterial(wmo, group, batch.material_id, out var tex1, out var tex2, out var tex3);
                     var data = mat.MaterialData;
+                    var flags = wmo.Materials[batch.material_id].flags;
+                    var wrapU = flags.HasFlagFast(WorldMapObjectMaterial.Flags.clamp_s) ? WrapMode.ClampToEdge : WrapMode.Repeat;
+                    var wrapV = flags.HasFlagFast(WorldMapObjectMaterial.Flags.clamp_t) ? WrapMode.ClampToEdge : WrapMode.Repeat;
 
                     if (tex1 != null)
                     {
                         var tex = await textureManager.GetTexture(tex1);
                         mat.KeepAlive(tex); // sampled bindlessly via texture1Index
-                        data.texture1Index = engine.TextureManager.GetBindlessIndex(tex);
+                        data.texture1Index = engine.TextureManager.GetBindlessIndex(tex, wrapU, wrapV);
                     }
                     if (tex2 != null)
                     {
                         var tex = await textureManager.GetTexture(tex2);
                         mat.KeepAlive(tex); // sampled bindlessly via texture2Index
-                        data.texture2Index = engine.TextureManager.GetBindlessIndex(tex);
+                        data.texture2Index = engine.TextureManager.GetBindlessIndex(tex, wrapU, wrapV);
                     }
                     mat.SetMaterialData(ref data);
 

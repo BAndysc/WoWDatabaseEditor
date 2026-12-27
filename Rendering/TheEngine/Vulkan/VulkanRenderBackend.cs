@@ -94,7 +94,7 @@ internal sealed unsafe class VulkanRenderBackend : IRenderBackend
     // descriptor array never references a freed image (which GPU-faults on MoltenVK's
     // resident argument buffers). Created in the constructor, freed only at shutdown.
     private VulkanTexture bindlessFallback = null!;
-    private readonly Dictionary<(FilteringMode, WrapMode, bool mips), int> bindlessSamplerSlots = new();
+    private readonly Dictionary<(FilteringMode, WrapMode u, WrapMode v, bool mips), int> bindlessSamplerSlots = new();
     private readonly List<(int slot, VkSampler sampler)> pendingBindlessSamplerWrites = new();
     private int nextBindlessSamplerSlot;
 
@@ -295,7 +295,7 @@ internal sealed unsafe class VulkanRenderBackend : IRenderBackend
         // is only queued (pendingBindlessSamplerWrites) and isn't applied until the next
         // FlushBindlessTextures, so any slot used in the same frame it's first allocated would
         // otherwise be read uninitialized.
-        FillBindlessSamplerSlots(0, BindlessSamplerCapacity, SamplerCache.Get(FilteringMode.Linear, WrapMode.Repeat, false));
+        FillBindlessSamplerSlots(0, BindlessSamplerCapacity, SamplerCache.Get(FilteringMode.Linear, WrapMode.Repeat, WrapMode.Repeat, false));
 
         UploadQueue = new VulkanUploadQueue(ctx);
     }
@@ -529,7 +529,7 @@ internal sealed unsafe class VulkanRenderBackend : IRenderBackend
     /// <see cref="FlushBindlessTextures"/>, since textures are often registered outside
     /// frame recording. The sampler slot is resolved eagerly from the texture's current
     /// filtering/wrapping, so SetFiltering/SetWrapping must be called before this.</summary>
-    public int GetBindlessTextureSlot(INativeTexture texture)
+    public int GetBindlessTextureSlot(INativeTexture texture, WrapMode? wrapU = null, WrapMode? wrapV = null)
     {
         var tex = texture switch
         {
@@ -538,7 +538,7 @@ internal sealed unsafe class VulkanRenderBackend : IRenderBackend
             _ => throw new ArgumentException("not a vulkan texture"),
         };
         int slot = ReserveBindlessSlot(tex);
-        int samplerSlot = GetBindlessSamplerSlot(tex.Filtering, tex.Wrapping, tex.MipLevels > 1);
+        int samplerSlot = GetBindlessSamplerSlot(tex.Filtering, wrapU ?? tex.Wrapping, wrapV ?? tex.Wrapping, tex.MipLevels > 1);
         return (samplerSlot << TextureIndexBits) | slot;
     }
 
@@ -566,16 +566,16 @@ internal sealed unsafe class VulkanRenderBackend : IRenderBackend
     /// <summary>Assigns (or returns the existing) bindless sampler array index for a
     /// given filtering/wrapping/mips combination. The descriptor write is deferred to
     /// <see cref="FlushBindlessTextures"/>.</summary>
-    private int GetBindlessSamplerSlot(FilteringMode filtering, WrapMode wrapping, bool mips)
+    private int GetBindlessSamplerSlot(FilteringMode filtering, WrapMode wrapU, WrapMode wrapV, bool mips)
     {
-        var key = (filtering, wrapping, mips);
+        var key = (filtering, wrapU, wrapV, mips);
         if (bindlessSamplerSlots.TryGetValue(key, out var slot))
             return slot;
         slot = nextBindlessSamplerSlot++;
         if ((uint)slot >= BindlessSamplerCapacity)
             throw new Exception("Bindless sampler capacity exceeded");
         bindlessSamplerSlots[key] = slot;
-        pendingBindlessSamplerWrites.Add((slot, SamplerCache.Get(filtering, wrapping, mips)));
+        pendingBindlessSamplerWrites.Add((slot, SamplerCache.Get(filtering, wrapU, wrapV, mips)));
         return slot;
     }
 

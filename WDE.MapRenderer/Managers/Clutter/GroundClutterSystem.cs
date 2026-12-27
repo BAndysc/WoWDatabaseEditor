@@ -321,7 +321,7 @@ public sealed class GroundClutterSystem : IDisposable
                 return;
             var (m2, skin) = file;
             var texture = await textureManager.GetTexture(m2.textures[0].filename.AsString());
-            uint textureIndex = (uint)(int)engine.TextureManager.GetBindlessIndex(texture);
+            uint textureIndex = (uint)textureManager.GetBindlessIndex(texture, m2.textures[0].flags);
 
             var modelVertices = new UniversalVertex[skin.Vertices.Length];
             for (int i = 0; i < modelVertices.Length; ++i)

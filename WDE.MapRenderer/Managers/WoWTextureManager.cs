@@ -51,6 +51,14 @@ namespace WDE.MapRenderer.Managers
             return text;
         }
 
+        /// <summary>Models say for each of their textures if it repeats or ends at its edges</summary>
+        public int GetBindlessIndex(ITexture texture, M2Texture.Flags flags)
+        {
+            return textureManager.GetBindlessIndex(texture,
+                (flags & M2Texture.Flags.TextureWrapX) != 0 ? WrapMode.Repeat : WrapMode.ClampToEdge,
+                (flags & M2Texture.Flags.TextureWrapY) != 0 ? WrapMode.Repeat : WrapMode.ClampToEdge);
+        }
+
         private async ValueTask<ITexture?> InternalLoadTexture(FileId texturePath)
         {
             var bytes = await gameFiles.ReadFile(texturePath);

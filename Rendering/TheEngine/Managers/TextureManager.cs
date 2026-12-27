@@ -293,9 +293,9 @@ namespace TheEngine.Managers
             ((Texture)texture).NativeTexture.SetWrapping(mode);
         }
 
-        public int GetBindlessIndex(ITexture texture)
+        public int GetBindlessIndex(ITexture texture, WrapMode? wrapU = null, WrapMode? wrapV = null)
         {
-            var slot = engine.Backend.GetBindlessTextureSlot(((Texture)texture).NativeTexture);
+            var slot = engine.Backend.GetBindlessTextureSlot(((Texture)texture).NativeTexture, wrapU, wrapV);
             // Remember slot -> managed texture so tooling (e.g. the material inspector, which only sees
             // an opaque BindlessTextureId in the material data) can resolve a slot back to a previewable
             // texture. Weak so we never keep a texture alive; steady state is a hit with no allocation.

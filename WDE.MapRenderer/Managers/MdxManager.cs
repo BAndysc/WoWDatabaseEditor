@@ -836,6 +836,15 @@ namespace WDE.MapRenderer.Managers
             return m2.texture_transforms_lookup_table[index];
         }
 
+        private int GetTextureIndex(M2 m2, in M2Batch batch, int texture, ITexture loaded)
+        {
+            int lookup = batch.textureLookupId + texture;
+            int index = texture < batch.textureCount && lookup < m2.texture_lookup_table.Length ? m2.texture_lookup_table[lookup] : -1;
+            return index >= 0 && index < m2.textures.Length
+                ? textureManager.GetBindlessIndex(loaded, m2.textures[index].flags)
+                : engine.TextureManager.GetBindlessIndex(loaded);
+        }
+
         private Material<MdxMaterialData> CreateMaterial(M2 m2, in M2Batch batch, ITexture?[] textures)
         {
             ref readonly var materialDef = ref m2.materials[batch.materialIndex];
@@ -858,10 +867,10 @@ namespace WDE.MapRenderer.Managers
             MdxMaterialData data = default;
 
             data.mesh_color = Vector4.One;
-            data.texture1Index = engine.TextureManager.GetBindlessIndex(tex1);
-            data.texture2Index = engine.TextureManager.GetBindlessIndex(tex2);
-            data.texture3Index = engine.TextureManager.GetBindlessIndex(tex3);
-            data.texture4Index = engine.TextureManager.GetBindlessIndex(tex4);
+            data.texture1Index = GetTextureIndex(m2, in batch, 0, tex1);
+            data.texture2Index = GetTextureIndex(m2, in batch, 1, tex2);
+            data.texture3Index = GetTextureIndex(m2, in batch, 2, tex3);
+            data.texture4Index = GetTextureIndex(m2, in batch, 3, tex4);
             data.translucent = 0;
             bool edgeFade = false;
             if (gameFiles.WoWVersion == GameFilesVersion.Wrath_3_3_5a)

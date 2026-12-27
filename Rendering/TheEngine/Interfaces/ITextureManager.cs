@@ -37,8 +37,10 @@ namespace TheEngine.Interfaces
         void SetFiltering(ITexture texture, FilteringMode mode);
         void SetWrapping(ITexture texture, WrapMode mode);
 
-        /// <summary>Registers (or returns the existing) bindless texture-array slot, for use as a texture index in material data.</summary>
-        int GetBindlessIndex(ITexture texture);
+        /// <summary>Registers (or returns the existing) bindless texture-array slot, for use as a texture index in material data.
+        /// The index says how the texture repeats too: without <paramref name="wrapU"/> and <paramref name="wrapV"/> like
+        /// the texture itself, with them the same texture can be used in different ways.</summary>
+        int GetBindlessIndex(ITexture texture, WrapMode? wrapU = null, WrapMode? wrapV = null);
     }
 
     public interface ITexture
