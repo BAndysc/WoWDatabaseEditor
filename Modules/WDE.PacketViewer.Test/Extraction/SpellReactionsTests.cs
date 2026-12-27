@@ -26,6 +26,19 @@ public class SpellReactionsTests
         Assert.That(record.Find().Count(r => r.Spell == Answer && r.To == Hit), Is.EqualTo(reactions));
     }
 
+    [Test]
+    public void WhatItCastsAllTheTimeAnswersToNothing()
+    {
+        var record = new SpellReactions();
+        for (int time = 0; time < 60000; time += 1200)
+        {
+            if (time % 12000 == 0)
+                record.AddHit("a", Hit, time);
+            record.AddCast("a", Answer, time + 500);
+        }
+        Assert.That(record.Find(), Is.Empty);
+    }
+
     [TestCase(1000, 1000, 7000, 1, Description = "the casts after the first belong to it")]
     [TestCase(1000, 1000, 20000, 0, Description = "too late for that")]
     [TestCase(100, 2900, 5000, 0, Description = "a timer comes at any time")]

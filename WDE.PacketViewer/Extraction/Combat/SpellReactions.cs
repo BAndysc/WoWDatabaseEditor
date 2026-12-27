@@ -32,6 +32,8 @@ internal sealed class SpellReactions
     {
         public readonly Dictionary<uint, long> Hits = new();
         public readonly List<Chain> Chains = new();
+        /// <summary>When it cast each spell the last time.</summary>
+        public readonly Dictionary<uint, long> Casts = new();
     }
 
     private sealed class Answers
@@ -62,7 +64,10 @@ internal sealed class SpellReactions
     {
         casts[spell] = casts.GetValueOrDefault(spell) + 1;
         if (!creatures.TryGetValue(guid, out var creature))
-            return;
+            creature = creatures[guid] = new Creature();
+        // what it does all the time comes after every hit, too
+        var isGoingOn = creature.Casts.TryGetValue(spell, out var lastMs) && timeMs - lastMs <= AgainMs;
+        creature.Casts[spell] = timeMs;
         foreach (var (to, hitMs) in creature.Hits)
         {
             var pair = new Pair(spell, to);
@@ -76,7 +81,8 @@ internal sealed class SpellReactions
                 creature.Chains[index] = new Chain(pair, timeMs);
             else
             {
-                known.FirstMs.Add((int)(timeMs - hitMs));
+                if (!isGoingOn)
+                    known.FirstMs.Add((int)(timeMs - hitMs));
                 creature.Chains.Add(new Chain(pair, timeMs));
             }
         }
