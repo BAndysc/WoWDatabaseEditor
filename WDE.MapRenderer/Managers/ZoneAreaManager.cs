@@ -234,7 +234,7 @@ public class ZoneAreaManager : IDisposable
                 foreach (var clone in archives.Values)
                     clone.Dispose();
             });
-            var builder = new WmoFloorsBuilder(file => archives.Value!.ReadFilePool(file), wmoAreas, cancel);
+            var builder = new WmoFloorsBuilder(file => TryRead(archives.Value!, file), wmoAreas, cancel);
             progress.Total = maps.Count * 2;
             foreach (var (id, directory) in maps)
             {
@@ -250,6 +250,19 @@ public class ZoneAreaManager : IDisposable
         {
             if (File.Exists(temp))
                 File.Delete(temp);
+        }
+    }
+
+    // a client which was not downloaded whole knows files it doesn't have
+    private static PooledArray<byte>? TryRead(IMpqArchive archive, string file)
+    {
+        try
+        {
+            return archive.ReadFilePool(file);
+        }
+        catch (Exception)
+        {
+            return null;
         }
     }
 
