@@ -52,6 +52,8 @@ public sealed class VerifiedCreatureDto
 
 public sealed class SniffVerifyCreatureOutput
 {
+    [Description("What the script editor finds wrong in the drafts: a reference which does not exist, a missing parameter, an argument which the update tool refuses, and texts whose type, sound or emote is another one in the sniff. The score does not count them. Omitted = nothing")]
+    public IReadOnlyList<DraftProblem>? DraftProblems { get; init; }
     [Description("How many creatures were checked")]
     public required int Checked { get; init; }
     [Description("In how many of them something is wrong or missing")]
@@ -59,8 +61,6 @@ public sealed class SniffVerifyCreatureOutput
     [Description("What makes all results less reliable. Omitted = nothing")]
     public string? Warning { get; init; }
     public required IReadOnlyList<VerifiedCreatureDto> Creatures { get; init; }
-    [Description("What the script editor finds wrong in the drafts: a reference which does not exist, a missing parameter, an argument which the update tool refuses. Omitted = nothing")]
-    public IReadOnlyList<DraftProblem>? DraftProblems { get; init; }
 }
 
 [AutoRegister]

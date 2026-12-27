@@ -35,6 +35,17 @@ public sealed class AmbientObservation
 
     /// <summary>The first event of each line, and how many times it was said.</summary>
     public Dictionary<string, (SniffEvent First, int Count)> Lines { get; } = new();
+    /// <summary>What each creature says, by its guid.</summary>
+    private readonly Dictionary<string, HashSet<string>> linesOf = new();
+
+    /// <summary>The creatures which have other lines than the rest of their entry: not one line of several of them is said by two.</summary>
+    /// <returns>their guids, empty = they share lines, or nobody can tell yet</returns>
+    public IReadOnlyCollection<string> UnitsWithOwnLines()
+    {
+        var talkative = linesOf.Where(l => l.Value.Count >= FewLines).ToList();
+        return talkative.Count > 1 && talkative.Sum(l => l.Value.Count) == talkative.SelectMany(l => l.Value).Distinct().Count() ? [.. talkative.Select(l => l.Key)] : [];
+    }
+
     /// <summary>How many lines were said while others spoke next to it.</summary>
     public int InTalk { get; set; }
 
@@ -46,6 +57,9 @@ public sealed class AmbientObservation
     public void AddLine(SniffEvent e, string? before)
     {
         Lines[e.Text!] = Lines.TryGetValue(e.Text!, out var said) ? (said.First, said.Count + 1) : (e, 1);
+        if (!linesOf.TryGetValue(e.Guid ?? "", out var own))
+            own = linesOf[e.Guid ?? ""] = new HashSet<string>();
+        own.Add(e.Text!);
         if (before != null)
             followedBy[(before, e.Text!)] = followedBy.GetValueOrDefault((before, e.Text!)) + 1;
     }

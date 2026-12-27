@@ -59,13 +59,13 @@ public sealed class OtherSceneScript
 
 public sealed class SniffVerifySceneOutput
 {
+    [Description("What the script editor finds wrong in the drafts: a reference which does not exist, a missing parameter, an argument which the update tool refuses, and texts whose type, sound or emote is another one in the sniff. The score does not count them. Omitted = nothing")]
+    public IReadOnlyList<DraftProblem>? DraftProblems { get; init; }
     [Description("The script which is the most like the scene. Omitted = there is no script to compare")]
     public SceneVerification? Verification { get; init; }
     [Description("Other scripts which were compared, too")]
     public IReadOnlyList<OtherSceneScript>? Others { get; init; }
     public required IReadOnlyList<string> Notes { get; init; }
-    [Description("What the script editor finds wrong in the drafts: a reference which does not exist, a missing parameter, an argument which the update tool refuses. Omitted = nothing")]
-    public IReadOnlyList<DraftProblem>? DraftProblems { get; init; }
 }
 
 [AutoRegister]

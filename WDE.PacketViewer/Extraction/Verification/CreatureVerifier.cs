@@ -119,6 +119,8 @@ public sealed partial class CreatureVerifier
     private CreatureVerification Result()
     {
         TellOtherCasts();
+        if (fights.SurrenderNote is { } surrender)
+            script.Notes.Add(surrender);
         var confirmed = checks.Count(c => c.Result == VerificationResult.Confirmed);
         var notCompared = checks.Count(c => c.Result == VerificationResult.CantTell);
         var compared = checks.Count - notCompared + missing.Count;

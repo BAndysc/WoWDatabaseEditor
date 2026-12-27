@@ -94,7 +94,7 @@ public sealed class SceneVerifier
         var compared = checks.Count(c => c.Result != VerificationResult.CantTell) + missing.Count(m => m.DoneBy == null);
         return new SceneVerification
         {
-            Script = script.Name, Origin = script.Origin, StartedBy = script.Trigger, StartEvent = script.Start, Summoned = [.. verifier.summons.Select(s => s.Key)], NeverStarts = script.NeverStarts, Compared = compared, Confirmed = confirmed, StartsAt = start, StartSlackMs = SlackOf(script.Steps), Steps = checks, Missing = missing, Notes = [.. script.Notes, .. verifier.LinesOfOtherTypes()]
+            Script = script.Name, Origin = script.Origin, StartedBy = script.Trigger, StartEvent = script.Start, Summoned = [.. verifier.summons.Select(s => s.Key)], NeverStarts = script.NeverStarts, Compared = compared, Confirmed = confirmed, StartsAt = start, StartSlackMs = SlackOf(script.Steps), Steps = checks, Missing = missing, Notes = [.. script.Notes, .. verifier.LinesOfOtherTypes(), .. verifier.WideWaits()]
         };
     }
 
@@ -107,6 +107,26 @@ public sealed class SceneVerifier
         for (int i = 0; i < scripted.Count; ++i)
             if (matches[i] != -1 && scripted[i].LineType is { } type && seen[matches[i]] is { ChatType: { } heard, Text: { } text } && (CreatureTextType)heard != type)
                 yield return $"'{Shorten(text)}' is a {(CreatureTextType)heard} in the sniff, but a {type} in the database";
+    }
+
+    /// <summary>A random time so long that nearly every sniff fits it, in milliseconds.</summary>
+    private const int WideWaitMs = 5000;
+
+    /// <summary>The steps are in time with every random wait which is long enough.</summary>
+    private IEnumerable<string> WideWaits()
+    {
+        var widths = new Dictionary<string, int>();
+        for (int i = 0; i < scripted.Count; ++i)
+        {
+            if (matches[i] == -1)
+                continue;
+            var step = scripted[i];
+            var width = step.Time.Max - step.Time.Min;
+            var before = widths.GetValueOrDefault(step.Place.Script);
+            widths[step.Place.Script] = Math.Max(before, width);
+            if (width - before >= WideWaitMs)
+                yield return $"{step.Place.Script}, row {step.Place.Row} waits a random time of up to {(width - before) / 1000f:0.#} s more: it comes {seen[matches[i]].Time} ms after the beginning of this scene, but nearly every time would be right. Compare the wait with other plays";
+        }
     }
 
     private static IEnumerable<SceneStepCheck> FailedSearches(IEnumerable<ScriptedSearch> searches, ActorPlaces places, long start)
@@ -445,7 +465,7 @@ public sealed class SceneVerifier
             if (IsMuchMore(jump.Height, seenJump.Height))
                 yield return $"It jumps {seenJump.Height:0.#} yd high in the sniff, with the script {jump.Height:0.#} yd (a vertical speed of {seenJump.Vertical:0.#} is right)";
         }
-        if (step.Kind == SceneStepKind.Turn && step.Orientation is { } a && match.Orientation is { } b && MathF.Abs(MathF.IEEERemainder(a - b, MathF.Tau)) > FacingTolerance)
+        if (step.Kind is SceneStepKind.Turn or SceneStepKind.Summon && step.Orientation is { } a && match.Orientation is { } b && MathF.Abs(MathF.IEEERemainder(a - b, MathF.Tau)) > FacingTolerance)
             yield return $"It faces {b:0.##} in the sniff";
     }
 

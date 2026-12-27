@@ -20,6 +20,18 @@ public class AmbientObservationTests
         return seen;
     }
 
+    [TestCase("d e f", 2)]
+    [TestCase("d e a", 0, Description = "they share a line")]
+    [TestCase("d e", 0, Description = "too few lines to tell")]
+    public void CreaturesWithLinesOfTheirOwn(string lines, int units)
+    {
+        var seen = new AmbientObservation();
+        foreach (var (guid, said) in new[] { ("1", "a b c"), ("2", lines) })
+            foreach (var line in said.Split(' '))
+                seen.AddLine(new SniffEvent { Type = SniffEventType.Chat, Guid = guid, Text = line }, null);
+        Assert.That(seen.UnitsWithOwnLines(), Has.Count.EqualTo(units));
+    }
+
     [Test]
     public void RandomLinesAreNoScene() => Assert.That(Said("a", "b", "a", "c", "c", "b", "c", "a", "a", "b").IsScene, Is.False);
 

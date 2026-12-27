@@ -51,6 +51,27 @@ public class SceneVerifierTests
 
     private SceneVerification Verify(params ScriptedScene[] others) => SceneVerifier.Verify(script, others, seen, [Actor], spells);
 
+    [TestCase(2f, VerificationResult.Confirmed)]
+    [TestCase(0.5f, VerificationResult.Differs)]
+    public void ASummonLooksWhereItDoesInTheSniff(float orientation, VerificationResult expected)
+    {
+        const uint summon = Actor + 1;
+        script.Steps.Add(Step(script, 0, SceneStepKind.Summon) with { Ids = [summon], Orientation = orientation });
+        seen.Add(new SceneStep { Kind = SceneStepKind.Summon, Entry = Actor, Time = 0, Id = summon, Orientation = 2.1f });
+        Assert.That(Verify().Steps.Single().Result, Is.EqualTo(expected));
+    }
+
+    [TestCase(2000, 0)]
+    [TestCase(20000, 1)]
+    public void AWaitWhichFitsEverythingIsTold(int longest, int notes)
+    {
+        ScriptSays(0, "a");
+        script.Steps.Add(Step(script, 0, SceneStepKind.Talk) with { Texts = ["b"], Time = new TimeRange(0, longest) });
+        Says(0, "a");
+        Says(1000, "b");
+        Assert.That(Verify().Notes, Has.Count.EqualTo(notes));
+    }
+
     [TestCase(3000, VerificationResult.Differs)]
     [TestCase(30000, VerificationResult.Confirmed)]
     public void ASummonWhichActsLongerThanTheScriptLetsIt(int staysMs, VerificationResult expected)

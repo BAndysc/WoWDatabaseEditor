@@ -11,7 +11,7 @@ namespace WDE.PacketViewer.Test.Extraction;
 
 public class KillCreditsTests
 {
-    private const uint Crusader = 28090, Speaker = 28000, CreditSpell = 100, OtherSpell = 101;
+    private const uint Crusader = 28090, Speaker = 28000, Stranger = 28050, CreditSpell = 100, OtherSpell = 101;
     private const long Start = 5000;
 
     private readonly List<string> notes = new();
@@ -27,7 +27,15 @@ public class KillCreditsTests
         spells.GetSpellEffectMiscValueA(CreditSpell, 0).Returns(Crusader);
     }
 
-    private static SceneStep Say(uint entry, long time) => new() { Kind = SceneStepKind.Talk, Entry = entry, Actor = $"guid of {entry}", Time = time, Text = "We can win this war!" };
+    private static string ActorOf(uint entry) => $"guid of {entry}";
+
+    private readonly Dictionary<string, SniffObjectInfo> objects = new[] { Speaker, Crusader, Stranger }.ToDictionary(ActorOf,
+        entry => new SniffObjectInfo { Guid = ActorOf(entry), ObjectType = UniversalHighGuid.Creature, Entry = entry });
+
+    private static SniffEvent SpellOfPlayer(long time, uint target) => new()
+        { Type = SniffEventType.SpellCast, TimeMs = Start + time, Spell = OtherSpell, ObjectType = UniversalHighGuid.Player, Guid = "player", Target = ActorOf(target) };
+
+    private static SceneStep Say(uint entry, long time) => new() { Kind = SceneStepKind.Talk, Entry = entry, Actor = ActorOf(entry), Time = time, Text = "We can win this war!" };
 
     private static SniffEvent Credit(long time, string? victim = null) =>
         new() { Type = SniffEventType.QuestKillCredit, Packet = 10, TimeMs = Start + time, Id = Crusader, Quest = 12509, Guid = victim, ObjectType = victim != null ? UniversalHighGuid.Creature : null };
@@ -35,7 +43,7 @@ public class KillCreditsTests
     private List<SceneStep> Add(params SniffEvent[] events)
     {
         List<SceneStep> steps = [Say(Speaker, 0), Say(Crusader, 2000), Say(Speaker, 2500), Say(Speaker, 9000)];
-        KillCredits.Add(steps, Start, events, 1, 20, spells, notes);
+        KillCredits.Add(steps, Start, [ActorOf(Speaker), ActorOf(Crusader)], objects, events, 1, 20, spells, notes);
         return steps;
     }
 
@@ -59,6 +67,26 @@ public class KillCreditsTests
         Assert.That(Add(Credit(2000), new SniffEvent { Type = SniffEventType.SpellCast, TimeMs = Start + 1900, Spell = CreditSpell }), Has.Count.EqualTo(4));
         Assert.That(notes, Is.Empty);
         Assert.That(Add(Credit(2000), new SniffEvent { Type = SniffEventType.SpellCast, TimeMs = Start + 1900, Spell = OtherSpell }), Has.Count.EqualTo(5));
+    }
+
+    [TestCase(Speaker, true)]
+    [TestCase(Stranger, false, Description = "it is of another script")]
+    public void WhoIsHitByThePlayerGivesIt(uint hit, bool isInScene)
+    {
+        var credits = Add(SpellOfPlayer(2500, hit), Credit(2600)).Where(s => s.Kind == SceneStepKind.KillCredit).Select(s => s.Entry);
+        Assert.That(credits, Is.EqualTo(isInScene ? new[] { hit } : []));
+        Assert.That(notes.Single(), Does.Contain($"player hit {hit}").Or.Contain($"script of {hit}"));
+    }
+
+    [Test]
+    public void ACreditRightBeforeTheAnswerIsOfTheScene()
+    {
+        var credit = Credit(-100);
+        credit.Packet = 0;
+        Assert.That(Add(SpellOfPlayer(-150, Speaker), credit)[0], Has.Property(nameof(SceneStep.Kind)).EqualTo(SceneStepKind.KillCredit).Or.Property(nameof(SceneStep.Time)).EqualTo(0L));
+        Assert.That(notes, Has.Count.EqualTo(1));
+        notes.Clear();
+        Assert.That(Add(credit), Has.Count.EqualTo(4));
     }
 
     [Test]

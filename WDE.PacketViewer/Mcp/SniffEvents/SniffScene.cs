@@ -117,7 +117,7 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
                 notes.Add($"Left out: {spells.Named(reward.Spell)} on the player (packet {reward.Packet}) comes with the reward of the quest {reward.Quest}. The server casts it when it is the RewardSpell of the quest, a script must not");
         var start = steps.Count > 0 ? SceneBuilder.StartOf(sniff.Events, actors.ToHashSet(), fromPacket, toPacket) : 0;
         if (steps.Count > 0)
-            KillCredits.Add(steps, start, sniff.Events, fromPacket, toPacket, spells, notes);
+            KillCredits.Add(steps, start, actors, objects, sniff.Events, fromPacket, toPacket, spells, notes);
         foreach (var left in SceneFights.RemoveMoves(steps, sniff.Events, start))
             notes.Add($"Left out: {left.Count} moves of {left.Entry} in its fight (from packet {left.FirstPacket}), it goes to its enemy");
         foreach (var jump in SceneJumps.RemoveOfSpells(steps, sniff.Events, start, spells))

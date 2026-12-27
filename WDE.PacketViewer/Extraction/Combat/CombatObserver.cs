@@ -104,6 +104,13 @@ public sealed class CombatRecord
     public Dictionary<uint, uint> Causes { get; } = new();
     /// <summary>All auras which were on it, of anybody.</summary>
     public HashSet<uint> Auras { get; } = new();
+    public List<Surrender> Surrenders { get; } = new();
+    /// <summary>What nothing here compares nor drafts: the scene tools do. null = it never gives up.</summary>
+    public string? SurrenderNote => Surrenders is [var first, ..]
+        ? $"Gives up in {Surrenders.Count} of {Fights.Count} fights instead of dying: it takes the faction {first.Faction} (packets {string.Join(", ", Surrenders.Take(MaxShownSurrenders).Select(s => s.Packet))}). " +
+          $"That is not in this draft, nor checked here: sniff_scene_draft of the packets {first.Packet} - {first.LastPacket} with the actor {first.Guid} drafts what it does then, start it from an event of low health"
+        : null;
+    private const int MaxShownSurrenders = 3;
     /// <summary>In which moments each spell was cast.</summary>
     internal Dictionary<uint, CastMoments> Moments { get; } = new();
     /// <summary>What it casts only when it spawns: an aura which it always has, or an event of its spawn, and not of a fight.</summary>
@@ -147,6 +154,13 @@ public sealed class CombatRecord
 
     public IEnumerable<int> PacketsOf(uint spell) => Fights.SelectMany(f => f.Casts).Where(c => c.Spell == spell).Select(c => c.Packet);
 }
+
+/// <summary>A creature gave up in a fight: it changed its faction and did not die.</summary>
+/// <param name="Packet">of the change</param>
+/// <param name="LastPacket">of its despawn, or the one of the change when it stayed</param>
+/// <param name="Faction">the new one</param>
+/// <param name="Guid">the creature</param>
+public readonly record struct Surrender(int Packet, int LastPacket, uint Faction, string Guid);
 
 /// <summary>What a creature casts only when it spawns.</summary>
 /// <param name="Spell">the spell</param>
@@ -275,6 +289,8 @@ public sealed class CombatObserver
         var lastFights = new Dictionary<string, Fight>();
         // when a player chose an option of theirs
         var answered = new Dictionary<string, long>();
+        // who changed its faction in a fight
+        var surrendered = new Dictionary<string, Surrender>();
         // when they saw an enemy the last time
         var reactedAt = new Dictionary<string, long>();
         // what they cast lately: some of it can be the end
@@ -346,6 +362,10 @@ public sealed class CombatObserver
                 fight = Begin(e.Guid, entry, e, null);
             if (e.Type == SniffEventType.Death)
                 RecordOf(entry).Deaths++;
+            if (e is { Type: SniffEventType.FactionChanged, Id: { } faction } && fight is { StartMs: { } fightStart } && e.TimeMs - fightStart > OpeningMs)
+                surrendered.TryAdd(e.Guid, new Surrender(e.Packet, e.Packet, faction, e.Guid));
+            else if (e.Type is SniffEventType.Death or SniffEventType.Despawn && surrendered.Remove(e.Guid, out var gaveUp) && e.Type == SniffEventType.Despawn)
+                RecordOf(entry).Surrenders.Add(gaveUp with { LastPacket = e.Packet });
             var begunAt = e.TimeMs;
             if (e is { Type: SniffEventType.SpellCastStart, Spell: { } beginning })
                 begun[(e.Guid, beginning)] = e.TimeMs;
@@ -457,6 +477,8 @@ public sealed class CombatObserver
                     break;
             }
         }
+        foreach (var gaveUp in surrendered.Values)
+            RecordOf(entryOf[gaveUp.Guid]).Surrenders.Add(gaveUp);
         foreach (var done in ofSniff)
             AddAims(done);
     }

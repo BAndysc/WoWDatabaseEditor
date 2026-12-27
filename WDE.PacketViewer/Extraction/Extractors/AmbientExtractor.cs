@@ -145,6 +145,8 @@ public class AmbientExtractor : ISniffCandidateExtractor
                     notes.Add($"{what}: only {item.Units.Count} of {record.UnitsWithTimeFor(item)} creatures did it. Check if they have something in common, with the draft all of them do it");
                 notes.Add($"{what}: {item.Count} times by {item.Units.Count} creature(s), every {item.Intervals.Min() / 1000f:0.#} - {item.Intervals.Max() / 1000f:0.#} s" +
                           (target.HasValue ? $", on {target} {database.GetCachedCreatureTemplate(target.Value)?.Name}" : ""));
+                if (item.UnitsWithOwnLines() is { Count: > 0 } different)
+                    notes.Add($"{what}: the creatures {string.Join(", ", different.Take(MaxTargetsTold))} have no line in common, with the draft each of them says all. Give each spawn a script with its own lines, or keep them apart with a condition");
                 if (item.TargetEntries.Count > 1)
                     notes.Add($"{what}: the draft casts it on {target?.ToString() ?? "itself"}, but the targets were {string.Join(", ", item.TargetEntries.OrderByDescending(t => t.Value).Take(MaxTargetsTold).Select(t => $"{t.Key} {database.GetCachedCreatureTemplate(t.Key)?.Name} ({t.Value} times)"))}");
             }

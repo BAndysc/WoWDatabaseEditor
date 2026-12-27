@@ -542,7 +542,7 @@ public class SmartScriptSceneReader : ISniffSceneReader
                         OnSelf = action.Id == SmartActionType.SelfCast || action.Id == SmartActionType.Cast && action.Source is null or { Id: SmartTargetType.None or SmartTargetType.Self } && action.Target is { Id: SmartTargetType.Self } ? true : null
                     };
                 case SmartActionType.Summon when position.HasValue:
-                    return step with { Kind = SceneStepKind.Summon, Ids = [id], Position = position };
+                    return step with { Kind = SceneStepKind.Summon, Ids = [id], Position = position, Orientation = at!.O is not (null or 0) and var facing ? (float)facing : null };
                 case SmartActionType.MoveToPosition when position.HasValue:
                     return step with { Kind = SceneStepKind.Move, Position = position, Runs = runs.TryGetValue(actor, out var run) ? run : null, Orientation = at!.O is not (null or 0) ? (float)at.O : null };
                 case SmartActionType.Jump when position.HasValue:

@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using System.Linq;
+using NSubstitute;
 using NUnit.Framework;
+using WDE.Common.Services;
 using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Mcp.SniffEvents;
 using WowPacketParser.Proto;
@@ -53,6 +55,20 @@ public class SceneNotesTests
         Assert.That(NotesOf(Of(1, 0, SniffEventType.Chat), Cast(2, 5000, "b"), Of(3, 5100, SniffEventType.Chat)), Is.Empty);
         Assert.That(NotesOf(Of(1, 0, SniffEventType.Chat), Cast(2, 5000, "a"), Of(3, 5100, SniffEventType.CombatEnter), Of(4, 5200, SniffEventType.Chat)), Is.Empty);
     }
+
+    [TestCase(5, 0, Description = "the scene has the whole cast")]
+    [TestCase(6, 1)]
+    public void ACastWhichBeganBeforeTheSceneIsTold(int fromPacket, int notes)
+    {
+        var (start, end) = (Of(5, 0, SniffEventType.SpellCastStart), Of(8, 12000, SniffEventType.SpellCast));
+        (start.Spell, start.CastTimeMs, end.Spell) = (Spell, 12000, Spell);
+        Assert.That(SceneNotes.OfCastsBefore([start, end], new HashSet<string> { "a" }, fromPacket, 10, Substitute.For<IDbcSpellService>()).Count(), Is.EqualTo(notes));
+    }
+
+    [TestCase(9000, 1)]
+    [TestCase(60000, 0, Description = "it has nothing to do with the scene")]
+    public void ADespawnRightAfterTheSceneIsTold(long time, int notes) =>
+        Assert.That(SceneNotes.OfLaterDespawns([Of(1, 0, SniffEventType.Chat), Of(12, time, SniffEventType.Despawn)], [], new HashSet<string> { "a" }, 10).Count(), Is.EqualTo(notes));
 
     [TestCase(0, 0)]
     [TestCase(5000, 1)]

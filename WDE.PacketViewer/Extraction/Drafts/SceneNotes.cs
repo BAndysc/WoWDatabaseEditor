@@ -166,10 +166,56 @@ public static class SceneNotes
     {
         if (SceneTrigger.IsSpellOfPlayer(e))
             return e.InCombat != true && (e.Target ?? e.Targets?.FirstOrDefault(actors.Contains)) is { } target && actors.Contains(target) ? $"The player casts {e.Spell} on an actor" : null;
-        if (e.Guid == null || !actors.Contains(e.Guid) || SceneTrigger.Of(e) is not { Kind: not SceneTriggerKind.Spawn } action)
+        // (the packet does not tell who gives the quest)
+        var isOfQuest = e is { Guid: null, Type: SniffEventType.QuestAccept or SniffEventType.QuestReward };
+        if (!isOfQuest && (e.Guid == null || !actors.Contains(e.Guid)) || SceneTrigger.Of(e) is not { Kind: not SceneTriggerKind.Spawn } action)
             return null;
         return char.ToUpperInvariant(action.Description[0]) + action.Description[1..];
     }
+
+    /// <summary>Casts of which the scene has only the end: they began before its first packet.</summary>
+    /// <param name="events">of the sniff</param>
+    /// <param name="actors">the guids</param>
+    /// <param name="fromPacket">the first packet of the scene</param>
+    /// <param name="toPacket">the last packet of the scene</param>
+    /// <param name="spells">for the names</param>
+    public static IEnumerable<string> OfCastsBefore(IReadOnlyList<SniffEvent> events, IReadOnlySet<string> actors, int fromPacket, int toPacket, IDbcSpellService spells)
+    {
+        var begun = new Dictionary<(string Guid, uint Spell), SniffEvent>();
+        foreach (var e in events)
+        {
+            if (e.Packet > toPacket)
+                yield break;
+            if (e is not { Guid: { } guid, Spell: { } spell } || !actors.Contains(guid))
+                continue;
+            if (e.Type == SniffEventType.SpellCastStart)
+                begun[(guid, spell)] = e;
+            else if (e.Type is SniffEventType.SpellCast or SniffEventType.SpellCastFailed && begun.Remove((guid, spell), out var start) && start.Packet < fromPacket && e.Packet >= fromPacket &&
+                     e.Type == SniffEventType.SpellCast && e.TimeMs - start.TimeMs is >= LongCastMs and var took && took <= (start.CastTimeMs ?? 0) + AnswerMs)
+                yield return $"{e.Entry} began to cast {spells.Named(spell)} already {took} ms before packet {e.Packet}, outside of the packets of this scene: a script which casts it here is {took} ms late. Begin the scene with packet {start.Packet}";
+        }
+    }
+
+    private const int LongCastMs = 1000;
+
+    /// <summary>Actors which disappear soon after the scene: the draft leaves them there.</summary>
+    /// <param name="events">of the sniff</param>
+    /// <param name="steps">of the scene</param>
+    /// <param name="actors">the guids</param>
+    /// <param name="toPacket">the last packet of the scene</param>
+    public static IEnumerable<string> OfLaterDespawns(IReadOnlyList<SniffEvent> events, IReadOnlyList<SceneStep> steps, IReadOnlySet<string> actors, int toPacket)
+    {
+        long? end = null;
+        foreach (var e in events)
+            if (e.Packet <= toPacket)
+                end = e.TimeMs;
+            else if (e.TimeMs - end > SoonAfterMs)
+                yield break;
+            else if (e is { Type: SniffEventType.Despawn, Guid: { } guid } && actors.Contains(guid) && !steps.Any(s => s.Kind == SceneStepKind.Despawn && s.Actor == guid))
+                yield return $"{e.Entry} despawns {e.TimeMs - end} ms after the last packet of the scene (packet {e.Packet}): it is not in the draft. Take packets up to {e.Packet} when it belongs to the scene";
+    }
+
+    private const int SoonAfterMs = 10000;
 
     /// <summary>A fight has no fixed times: what the actors do in one, and after somebody dies, must not wait for the steps before it.</summary>
     /// <param name="events">of the sniff</param>

@@ -137,6 +137,18 @@ public class CombatObserverTests
         Assert.That(Observe().FollowingSpells.Keys, Is.EqualTo(following));
     }
 
+    [TestCase(SniffEventType.Despawn, 1)]
+    [TestCase(SniffEventType.Death, 0)]
+    public void WhoChangesItsFactionAndLivesGivesUp(SniffEventType end, int surrenders)
+    {
+        const uint friendly = 35;
+        Add(SniffEventType.CombatEnter, 0);
+        Add(SniffEventType.FactionChanged, 20000);
+        sniff.Events[^1].Id = friendly;
+        Add(end, 26000);
+        Assert.That(Observe().Surrenders, Is.EqualTo(Enumerable.Repeat(new Surrender(1, 2, friendly, "a"), surrenders)));
+    }
+
     [TestCase(4, true)]
     [TestCase(2, false, Description = "only some of them do it")]
     public void ASpellOfEverySpawnIsAnEventOfIt(int casts, bool isOfScript)
