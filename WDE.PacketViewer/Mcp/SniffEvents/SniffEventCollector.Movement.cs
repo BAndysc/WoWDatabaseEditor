@@ -1,0 +1,131 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using WDE.PacketViewer.Processing.Processors;
+using WDE.PacketViewer.Utils;
+using WowPacketParser.Proto;
+
+namespace WDE.PacketViewer.Mcp.SniffEvents;
+
+/// <content>The moves of the creatures.</content>
+public unsafe partial class SniffEventCollector
+{
+    private const float MinRandomRatio = 0.65f;
+    /// <summary>Fewer moves don't tell on their own that they are random.</summary>
+    private const int MovesToTellRandom = 6;
+    /// <summary>In yards per second, a walk is 2.5.</summary>
+    private const float FastestWalk = 4.5f;
+
+    /// <summary>Who wanders walks, and never comes back to exactly the same place: a creature which ran, or came back in one of its few moves, was sent there.</summary>
+    public static bool CanWander(IReadOnlyList<IWaypointProcessor.Path> paths) => paths.Count >= MovesToTellRandom || !paths.Any(IsRun) && !ComesBack(paths);
+
+    private const float SamePlaceYards = 0.1f;
+
+    private static bool ComesBack(IReadOnlyList<IWaypointProcessor.Path> paths)
+    {
+        for (int i = 1; i < paths.Count; ++i)
+            if (paths[i].Segments is [.., { Waypoints: [.., var end] }])
+                for (int j = 0; j < i; ++j)
+                    if (paths[j].Segments is [var first, ..] && Vector3.Distance(ToVector(first.InitialNpcPosition), ToVector(end)) <= SamePlaceYards)
+                        return true;
+        return false;
+
+        static Vector3 ToVector(Vec3 v) => new(v.X, v.Y, v.Z);
+    }
+
+    private static bool IsRun(IWaypointProcessor.Path path) => path.TotalMoveTime is > 0 and var time && path.Segments.Sum(s => s.OriginalDistance) * 1000 / time > FastestWalk;
+
+    /// <summary>A jump can have a short run before it.</summary>
+    private const int MinPartInTheAir = 3;
+
+    private static bool IsMostlyInTheAir(ref readonly PacketMonsterMove packet) =>
+        packet.Jump != null && packet.Jump->StartTime < packet.MoveTime && (packet.MoveTime - packet.Jump->StartTime) * MinPartInTheAir >= packet.MoveTime;
+
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketMonsterMove packet)
+    {
+        if (packet.Flags.HasFlagFast(UniversalSplineFlag.TransportEnter))
+        {
+            var e = Add(basePacket, packet.TransportGuid.IsEmpty() ? SniffEventType.VehicleExit : SniffEventType.VehicleEnter, packet.Mover);
+            e.Target = Guid(packet.TransportGuid);
+            e.Id = (uint)packet.VehicleSeat;
+            return base.Process(in basePacket, in packet);
+        }
+        if (packet.Flags.HasFlagFast(UniversalSplineFlag.Parabolic) && packet.Points.Count == 1 && (packet.PackedPoints.Count == 0 || IsMostlyInTheAir(in packet)))
+        {
+            var jump = Add(basePacket, SniffEventType.Jump, packet.Mover);
+            jump.Position = Vec(packet.Points[0]);
+            jump.Points = new List<float[]> { Vec(packet.Position), jump.Position };
+            jump.DurationMs = packet.MoveTime;
+            if (packet.Jump != null)
+                jump.Value = packet.Jump->Gravity;
+            return base.Process(in basePacket, in packet);
+        }
+        if (packet.Points.Count == 0)
+        {
+            // it only turns; in combat it turns to its victim all the time
+            if (packet.FacingCase is PacketMonsterMove.FacingOneofCase.LookOrientation or PacketMonsterMove.FacingOneofCase.LookTarget && IsInCombat(packet.Mover) != true)
+            {
+                var turn = Add(basePacket, SniffEventType.Turn, packet.Mover);
+                if (packet.FacingCase == PacketMonsterMove.FacingOneofCase.LookOrientation)
+                    turn.Orientation = packet.LookOrientation;
+                else
+                {
+                    turn.Orientation = packet.LookTarget.Orientation;
+                    turn.Target = packet.LookTarget.Target.IsEmpty() ? null : Guid(packet.LookTarget.Target);
+                }
+            }
+            return base.Process(in basePacket, in packet);
+        }
+
+        AddMove(basePacket, packet.Mover);
+        return base.Process(in basePacket, in packet);
+    }
+
+    private const float MinRise = 2;
+
+    /// <summary>It rises or lands: nobody wanders like that.</summary>
+    private static bool IsMostlyVertical(IWaypointProcessor.Path path)
+    {
+        if (path.Segments is not [{ InitialNpcPosition: var from }, ..] || path.Segments[^1].Waypoints is not [.., var to])
+            return false;
+        var (x, y, z) = (to.X - from.X, to.Y - from.Y, MathF.Abs(to.Z - from.Z));
+        return z >= MinRise && z * z > x * x + y * y;
+    }
+
+    /// <summary>The path which begins with the packet.</summary>
+    private void AddMove(PacketBase basePacket, UniversalGuid mover)
+    {
+        if (!waypointProcessor.State.TryGetValue(mover, out var state))
+            return;
+        bool random = randomMovementDetector.RandomMovementPacketRatio(mover) > MinRandomRatio && CanWander(state.Paths);
+        var number = basePacket.Number;
+        var path = state.Paths.FirstOrDefault(p => p.FirstPacketNumber == number);
+        if (path == null)
+            return;
+        random &= !IsMostlyVertical(path);
+
+        var move = Add(basePacket, random ? SniffEventType.MoveRandom : SniffEventType.Move, mover);
+        move.DurationMs = path.TotalMoveTime;
+        if (path.Segments.Count > 0)
+        {
+            // the facing at the end
+            move.Orientation = path.Segments[^1].FinalOrientation;
+            move.From = Vec(path.Segments[0].InitialNpcPosition);
+            move.Smooth = path.Segments.Any(s => (s.Flags & (UniversalSplineFlag.Flying | UniversalSplineFlag.CatmullRom)) != 0) ? true : null;
+            move.Falls = path.Segments.All(s => (s.Flags & UniversalSplineFlag.Falling) != 0) ? true : null;
+            move.Target = path.Segments[^1].FinalTarget is { } facing ? Guid(facing) : null;
+        }
+        var points = new List<float[]>();
+        foreach (var segment in path.Segments)
+            foreach (var p in segment.Waypoints)
+                points.Add(Vec(p));
+        if (points.Count > 0)
+        {
+            move.Position = points[^1];
+            if (!random)
+                move.Points = points;
+        }
+        move.Waits = path.Segments.Where(s => s.Wait.HasValue).Select(s => (uint)s.Wait!.Value.TotalMilliseconds).ToList() is { Count: > 0 } waits ? waits : null;
+    }
+
+}

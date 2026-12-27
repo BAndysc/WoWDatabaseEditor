@@ -1,0 +1,168 @@
+using System;
+using System.Collections.Generic;
+using WDE.QueryGenerators.Base;
+using WowPacketParser.Proto;
+
+namespace WDE.PacketViewer.Mcp.SniffEvents;
+
+/// <summary>What a creature looked like when it came in sight: the values which its template or addon can hold.</summary>
+public sealed class SniffCreatureState
+{
+    public DateTime Time { get; init; }
+    public int Packet { get; init; }
+    public uint Emote { get; init; }
+    public uint Mount { get; init; }
+    public byte StandState { get; init; }
+    public byte VisFlags { get; init; }
+    public byte AnimTier { get; init; }
+    public byte Sheath { get; init; }
+    public byte PvP { get; init; }
+    public List<uint> Auras { get; } = new();
+}
+
+/// <summary>One thing that happened in the sniff. Only the fields that matter for the event type are set.</summary>
+public sealed class SniffEvent
+{
+    /// <summary>It tells that a creature of the entry fights.</summary>
+    public bool IsFightOf(uint entry) => Entry == entry && Type is SniffEventType.CombatEnter or SniffEventType.AiReaction;
+
+    public int Packet { get; set; }
+    public long TimeMs { get; set; }
+    public required SniffEventType Type { get; set; }
+    public int? Map { get; set; }
+    public string? Guid { get; set; }
+    public uint? Entry { get; set; }
+    public UniversalHighGuid? ObjectType { get; set; }
+    public SniffEvent WithPoints(List<float[]> points)
+    {
+        var copy = (SniffEvent)MemberwiseClone();
+        copy.Points = points;
+        return copy;
+    }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    [Newtonsoft.Json.JsonIgnore]
+    public bool IsOfCreature => ObjectType is UniversalHighGuid.Creature or UniversalHighGuid.Vehicle;
+    public string? Text { get; set; }
+    /// <summary>Said in the language of the other faction: the client got random words, not the text.</summary>
+    public string? UnclearText { get; set; }
+    public int? ChatType { get; set; }
+    public int? Language { get; set; }
+    public int? Emote { get; set; }
+    public uint? Sound { get; set; }
+    public uint? Spell { get; set; }
+    public uint? CastTimeMs { get; set; }
+    /// <summary>true = an aura or another spell made the creature cast, not its script.</summary>
+    public bool? Triggered { get; set; }
+    /// <summary>The spell in the sniff which made it cast this one. Only new clients (since 7.x) are told.</summary>
+    public uint? TriggeredBy { get; set; }
+    /// <summary>true = the creature was in combat when it did it.</summary>
+    public bool? InCombat { get; set; }
+    /// <summary>true = the player controls the creature, e.g. drives the vehicle.</summary>
+    public bool? ByPlayer { get; set; }
+    /// <summary>The health of the creature when it cast or spoke.</summary>
+    public float? HealthPct { get; set; }
+    public string? Target { get; set; }
+    public List<string>? Targets { get; set; }
+    /// <summary>true = the cast missed its target, or was resisted.</summary>
+    public bool? HitNobody { get; set; }
+    public float[]? Position { get; set; }
+    public float? Orientation { get; set; }
+    /// <summary>Of a move: where it starts, the points go on from there.</summary>
+    public float[]? From { get; set; }
+    public List<float[]>? Points { get; set; }
+    /// <summary>true = the move is a flight or a curve.</summary>
+    public bool? Smooth { get; set; }
+    /// <summary>The move is a fall: the server makes it when nothing carries the creature any more.</summary>
+    public bool? Falls { get; set; }
+    public List<uint>? Waits { get; set; }
+    public uint? DurationMs { get; set; }
+    public uint? Quest { get; set; }
+    public List<uint>? Quests { get; set; }
+    public uint? Id { get; set; }
+    public uint? TextId { get; set; }
+    public uint? OptionId { get; set; }
+    public List<string>? Options { get; set; }
+    public uint? Count { get; set; }
+    public uint? Required { get; set; }
+    /// <summary>Of a jump: the gravity.</summary>
+    public double? Value { get; set; }
+    public double? OldValue { get; set; }
+    /// <summary>All phases of the player from now on.</summary>
+    public List<uint>? Phases { get; set; }
+    public List<uint>? PhasesAdded { get; set; }
+    public List<uint>? PhasesRemoved { get; set; }
+}
+
+/// <param name="Faction">0 = the sniff doesn't tell</param>
+/// <param name="NpcFlags">the flags which the player was shown: the server leaves some of them out, e.g. of trainers of other classes</param>
+/// <param name="Equipment">what it holds</param>
+/// <param name="SpeedWalk">1 = 2.5 yards per second, 0 = the sniff doesn't tell</param>
+/// <param name="SpeedRun">1 = 7 yards per second, 0 = the sniff doesn't tell</param>
+public sealed record SniffCreatureLook(uint Faction, uint NpcFlags, EquipmentItems Equipment, float SpeedWalk, float SpeedRun);
+
+public static class SniffObjectExtensions
+{
+    /// <summary>The creature which summoned the ones of the entry.</summary>
+    /// <returns>null = nobody, a player, or the sniff does not tell</returns>
+    public static uint? SummonerOf(this IReadOnlyDictionary<string, SniffObjectInfo> objects, uint entry)
+    {
+        foreach (var info in objects.Values)
+            if (info.Entry == entry && info.SummonedBy is { } by && objects.TryGetValue(by, out var summoner) && summoner is { IsCreature: true, Entry: not 0 })
+                return summoner.Entry;
+        return null;
+    }
+}
+
+public sealed class SniffObjectInfo
+{
+    public string Guid { get; set; } = "";
+    public uint Entry { get; set; }
+    public UniversalHighGuid ObjectType { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    [Newtonsoft.Json.JsonIgnore]
+    public bool IsCreature => ObjectType is UniversalHighGuid.Creature or UniversalHighGuid.Vehicle;
+    public int? Map { get; set; }
+    public int FirstPacket { get; set; }
+    public int LastPacket { get; set; }
+    public int? DespawnPacket { get; set; }
+    /// <summary>true = created by a spawn (summon, respawn) while in sight, false = was already there (came in range)</summary>
+    public bool Spawned { get; set; }
+    public float[]? FirstPosition { get; set; }
+    public float? FirstOrientation { get; set; }
+    public long? Faction { get; set; }
+    public long? NpcFlags { get; set; }
+    public long? DisplayId { get; set; }
+    public SniffEventCounts EventCounts { get; } = new();
+    /// <summary>The phases it can be in: it appeared or disappeared together with them. Null = nothing tells that it is phased.</summary>
+    public List<uint>? Phases { get; set; }
+    /// <summary>Set by a spell or by another unit: the creature is a summon.</summary>
+    public string? SummonedBy { get; set; }
+    public bool SummonedByPlayer { get; set; }
+    public bool IsSummon => SummonedBy != null || CreatedBySpell > 0;
+    public uint? CreatedBySpell { get; set; }
+    public float[]? Rotation { get; set; }
+    public byte? GameObjectState { get; set; }
+    /// <summary>It sat on a vehicle (or a transport) when it came in sight.</summary>
+    public bool IsPassenger { get; set; }
+    /// <summary>The creature it sat on when it came in sight, null = none.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    [Newtonsoft.Json.JsonIgnore]
+    public UniversalGuid? RidesOn { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    [Newtonsoft.Json.JsonIgnore]
+    public int RideSeat { get; set; }
+    /// <summary>How many times it came in sight without being spawned at that moment.</summary>
+    public int TimesInRange { get; set; }
+    /// <summary>How far from the player (along the ground) it was each time it came in sight so, with the map; only
+    /// the times when the place of the player was known just then.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    [Newtonsoft.Json.JsonIgnore]
+    public List<(int Map, float Distance)>? SeenFrom { get; set; }
+    /// <summary>What its template gives a creature, as it was when it was created the first time.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    [Newtonsoft.Json.JsonIgnore]
+    public SniffCreatureLook? Look { get; set; }
+    /// <summary>The first look of a creature which was alive, out of combat and already there. Null = never seen so.</summary>
+    public SniffCreatureState? State { get; set; }
+}

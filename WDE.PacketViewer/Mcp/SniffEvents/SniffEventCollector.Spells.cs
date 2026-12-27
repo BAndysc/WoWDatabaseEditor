@@ -1,0 +1,161 @@
+using System;
+using System.Collections.Generic;
+using WDE.Common.Database;
+using WDE.PacketViewer.Processing.Processors.Utils;
+using WDE.PacketViewer.Utils;
+using WowPacketParser.Proto;
+
+namespace WDE.PacketViewer.Mcp.SniffEvents;
+
+/// <content>Casts and auras.</content>
+public unsafe partial class SniffEventCollector
+{
+    /// <summary>The auras a unit has when it comes in sight are sent right after it.</summary>
+    private const int InitialAurasMs = 500;
+
+    private void AuraApplied(PacketBase basePacket, UniversalGuid unit, in PacketAuraUpdateEntry update)
+    {
+        var e = Add(basePacket, SniffEventType.AuraApplied, unit);
+        e.Spell = update.Spell;
+        uint? duration = update.MaxDuration is { } max && max > 0 ? (uint)max : update.Duration is { } left && left > 0 ? (uint)left : null;
+        e.DurationMs = duration;
+        UniversalGuid? caster = update.CasterUnit != null && !update.CasterUnit->IsEmpty() ? *update.CasterUnit : null;
+        if (caster.HasValue)
+            e.Target = Guid(caster.Value);
+
+        var info = GetObject(unit, basePacket);
+        if (info.State is { } state && !duration.HasValue && (caster == null || caster.Value.Equals(unit)) &&
+            basePacket.Time.ToDateTime() - state.Time <= TimeSpan.FromMilliseconds(InitialAurasMs) && !state.Auras.Contains(update.Spell))
+            state.Auras.Add(update.Spell);
+    }
+
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketAuraUpdateAll packet)
+    {
+        foreach (ref readonly var update in packet.Updates.AsSpan())
+            if (!update.Remove)
+                AuraApplied(basePacket, packet.Unit, in update);
+        return base.Process(in basePacket, in packet);
+    }
+
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketAuraUpdate packet)
+    {
+        foreach (ref readonly var update in packet.Updates.AsSpan())
+        {
+            if (update.Remove)
+            {
+                var spellId = auraSlotTracker.GetSpellForAuraSlot(packet.Unit, update.Slot);
+                if (spellId.HasValue)
+                    Add(basePacket, SniffEventType.AuraRemoved, packet.Unit).Spell = spellId.Value;
+            }
+            else
+                AuraApplied(basePacket, packet.Unit, in update);
+        }
+        return base.Process(in basePacket, in packet);
+    }
+
+    private readonly HashSet<UniversalGuid> castsWithBar = new();
+
+    /// <summary>The server sets these for casts which an aura or another spell made.</summary>
+    private const uint TriggeredCastFlags = 0x1 | 0x4;
+
+    private void AddChange(PacketBase basePacket, SniffEventType type, UniversalGuid guid, long value, long? before)
+    {
+        var e = Add(basePacket, type, guid);
+        e.Id = (uint)value;
+        e.OldValue = before;
+    }
+
+    private bool? IsInCombat(UniversalGuid guid) => (updateObjectFollower.GetIntOrDefault(guid, "UNIT_FIELD_FLAGS", 0) & (long)GameDefines.UnitFlags.InCombat) != 0 ? true : null;
+
+    /// <summary>What anybody cast until now.</summary>
+    private readonly HashSet<uint> castSpells = new();
+
+    /// <summary>A spell which the client never sees does not count: the server alone knows it, so a script has to cast the visible one.
+    /// Nor does the one which summoned the caster: what it does when it appears has that one as its origin, too.</summary>
+    private bool IsEffectOf(uint parent, uint spell, UniversalGuid caster) =>
+        parent != 0 && parent != spell && castSpells.Contains(parent) && !(Objects.TryGetValue(caster, out var info) && info.CreatedBySpell == parent);
+
+    private void AddStateOfCaster(SniffEvent e, PacketSpellData* data)
+    {
+        var caster = data->Caster;
+        if (caster.Type is not (UniversalHighGuid.Creature or UniversalHighGuid.Vehicle))
+            return;
+        e.InCombat = IsInCombat(caster);
+        if (IsEffectOf(data->TriggeredBySpell, data->Spell, caster))
+            e.TriggeredBy = data->TriggeredBySpell;
+        if ((data->Flags & TriggeredCastFlags) != 0 || e.TriggeredBy != null)
+            e.Triggered = true;
+        if ((updateObjectFollower.GetIntOrDefault(caster, "UNIT_FIELD_FLAGS", 0) & (long)GameDefines.UnitFlags.PlayerControlled) != 0 ||
+            updateObjectFollower.TryGetGuid(caster, "UNIT_FIELD_CHARMEDBY", out var charmer) && charmer.Type == UniversalHighGuid.Player)
+            e.ByPlayer = true;
+        e.HealthPct = HealthOf(caster);
+    }
+
+    /// <summary>In milliseconds: the server sends the health together with the next updates.</summary>
+    private const int HealthDelay = 10;
+
+    /// <summary>The loss of health which made the creature cast is told only after the cast.</summary>
+    private void CorrectHealth(PacketBase basePacket, UniversalGuid guid, long health, long maxHealth)
+    {
+        if (maxHealth <= 0 || guid.Type is not (UniversalHighGuid.Creature or UniversalHighGuid.Vehicle))
+            return;
+        var pct = MathF.Round(health * 100f / maxHealth, 1);
+        var time = (long)(basePacket.Time.ToDateTime() - startTime!.Value).TotalMilliseconds;
+        string? name = null;
+        for (int i = Events.Count - 1; i >= 0 && time - Events[i].TimeMs <= HealthDelay; --i)
+            if (Events[i].HealthPct > pct && Events[i].Guid == (name ??= guid.ToHexString()))
+                Events[i].HealthPct = pct;
+    }
+
+    private float? HealthOf(UniversalGuid guid) => guid.Type is UniversalHighGuid.Creature or UniversalHighGuid.Vehicle &&
+        updateObjectFollower.TryGetInt(guid, "UNIT_FIELD_HEALTH", out var health) && updateObjectFollower.TryGetInt(guid, "UNIT_FIELD_MAXHEALTH", out var maxHealth) && maxHealth > 0
+        ? MathF.Round(health * 100f / maxHealth, 1) : null;
+
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketSpellStart packet)
+    {
+        if (packet.Data == null || packet.Data->Spell == SpellRideVehicleHardcoded)
+            return false;
+        UniversalGuid? castGuid = packet.Data->IdKindCase == PacketSpellData.IdKindOneofCase.CastGuid ? packet.Data->CastGuid : null;
+        // instant casts come as start + go in the same moment: only the go is reported
+        if (spellCastProcessor.HasFinishedCastingAt(castGuid, basePacket))
+            return false;
+        var e = Add(basePacket, spellCastProcessor.HasFailedCastingAt(castGuid, basePacket) ? SniffEventType.SpellCastFailed : SniffEventType.SpellCastStart, packet.Data->Caster);
+        e.Spell = packet.Data->Spell;
+        e.Target = Guid(packet.Data->TargetUnit);
+        e.CastTimeMs = packet.Data->CastTime;
+        AddStateOfCaster(e, packet.Data);
+        // what an aura or another spell casts has no cast bar, unless the client is told that it comes from one
+        if (packet.Data->CastTime > 0 && e is { Triggered: true, TriggeredBy: null })
+        {
+            e.Triggered = null;
+            if (castGuid is { } own)
+                castsWithBar.Add(own);
+        }
+        return base.Process(in basePacket, in packet);
+    }
+
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketSpellGo packet)
+    {
+        if (packet.Data == null || packet.Data->Spell == SpellRideVehicleHardcoded)
+            return false;
+        castSpells.Add(packet.Data->Spell);
+        var e = Add(basePacket, SniffEventType.SpellCast, packet.Data->Caster);
+        e.Spell = packet.Data->Spell;
+        if (packet.Data->HitTargets.Count > 0)
+        {
+            e.Targets = new List<string>();
+            foreach (ref readonly var guid in packet.Data->HitTargets.AsSpan())
+                e.Targets.Add(guid.ToHexString());
+        }
+        e.Target = Guid(packet.Data->TargetUnit);
+        if (e is { Target: not null, Targets: null })
+            e.HitNobody = true;
+        if (packet.Data->DstLocation != null)
+            e.Position = Vec(*packet.Data->DstLocation);
+        AddStateOfCaster(e, packet.Data);
+        if (packet.Data->IdKindCase == PacketSpellData.IdKindOneofCase.CastGuid && castsWithBar.Remove(packet.Data->CastGuid) && e.TriggeredBy == null)
+            e.Triggered = null;
+        return base.Process(in basePacket, in packet);
+    }
+
+}
