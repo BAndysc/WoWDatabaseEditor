@@ -52,6 +52,8 @@ public enum EventAiEventFlags
 {
     None = 0,
     Repeatable = 0x1,
+    /// <summary>One of its actions, not all.</summary>
+    RandomAction = 0x20,
     /// <summary>The event waits until the cast succeeds.</summary>
     CombatAction = 0x400
 }

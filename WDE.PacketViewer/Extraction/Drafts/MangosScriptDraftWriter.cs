@@ -174,33 +174,11 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
         return result.ToLookup(p => p.Cast.Spell);
     }
 
-    private static CombatSpell? ToPrecedent(IEventAiLine line, int action)
+    private static CombatSpell? ToPrecedent(IEventAiLine line, int action) => ScriptedSpells.Read(new EventAiEvent
     {
-        var cast = new CombatSpell
-        {
-            Spell = (uint)line.GetActionParameter(action, 0), CastFlags = line.GetActionParameter(action, 2) & ~(int)EventAiCastFlags.MainSpell,
-            IsMainSpell = ((EventAiCastFlags)line.GetActionParameter(action, 2) & EventAiCastFlags.MainSpell) != 0, Target = (EventAiTarget)line.GetActionParameter(action, 1) switch
-            {
-                EventAiTarget.Self or EventAiTarget.None => CombatTarget.Self,
-                EventAiTarget.Random => CombatTarget.RandomEnemy,
-                EventAiTarget.RandomNotTop => CombatTarget.RandomEnemyButVictim,
-                EventAiTarget.EventTarget => CombatTarget.Friend,
-                _ => CombatTarget.Victim
-            }
-        };
-        var repeats = ((EventAiEventFlags)line.EventFlags & EventAiEventFlags.Repeatable) != 0;
-        var (repeatMin, repeatMax) = repeats ? (line.EventParam3, line.EventParam4) : (0, 0);
-        return (EventAiEventType)line.EventType switch
-        {
-            EventAiEventType.TimerInCombat => cast with { Cast = CombatCast.Timed, FirstMin = line.EventParam1, FirstMax = line.EventParam2, RepeatMin = repeatMin, RepeatMax = repeatMax },
-            EventAiEventType.Health => cast with { Cast = CombatCast.LowHealth, HealthPct = line.EventParam1, RepeatMin = repeatMin, RepeatMax = repeatMax },
-            EventAiEventType.Aggro => cast with { Cast = CombatCast.Aggro },
-            EventAiEventType.Range => cast with { Cast = CombatCast.Range, RangeMin = line.EventParam1, RangeMax = line.EventParam2, RepeatMin = repeatMin, RepeatMax = repeatMax },
-            EventAiEventType.FriendlyHealth => cast with { Cast = CombatCast.HurtFriend, HealthPct = line.EventParam5 != 0 ? 100 - line.EventParam1 : 0, RepeatMin = repeatMin, RepeatMax = repeatMax },
-            EventAiEventType.FriendlyMissingBuff => cast with { Cast = CombatCast.FriendWithoutBuff, RepeatMin = repeatMin, RepeatMax = repeatMax },
-            _ => null
-        };
-    }
+        Id = (EventAiEventType)line.EventType, Flags = (EventAiEventFlags)line.EventFlags,
+        Params = [line.EventParam1, line.EventParam2, line.EventParam3, line.EventParam4, line.EventParam5]
+    }, new EventAiAction(EventAiActionType.Cast, [line.GetActionParameter(action, 0), line.GetActionParameter(action, 1), line.GetActionParameter(action, 2)]));
 
     // EventAI finds no creature by its entry: the spell finds its target (spell_script_target), or a relay does
     public async Task<IReadOnlyList<SniffScriptDraft>> Ambient(uint entry, IReadOnlyList<AmbientAction> actions)

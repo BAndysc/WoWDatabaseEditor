@@ -11,7 +11,7 @@ namespace WDE.PacketViewer.Extraction.Drafts;
 
 [AutoRegister]
 [SingleInstance]
-[RequiresCore("TrinityWrath")]
+[RequiresCore("TrinityWrath", "TrinityMaster", "TrinityCata", "Azeroth")]
 public class SmartScriptDraftWriter : ISniffScriptDraftWriter
 {
     private const int SummonedFor = 300000;
@@ -19,7 +19,7 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
     /// <summary>Of the flee action: it says that it runs away.</summary>
     private const int WithEmote = 1;
     private const int MaxRandomEmotes = 6;
-    protected const int FriendDistance = 40;
+    private const int FriendDistance = 40;
     /// <summary>How many spells one query asks for.</summary>
     private const int SpellsAtOnce = 50;
 
@@ -28,9 +28,11 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
 
     private readonly IDatabaseProvider database;
     private readonly IMcpToolCaller tools;
+    private readonly ISmartScriptDialect dialect;
 
-    public SmartScriptDraftWriter(IDatabaseProvider database, IMcpToolCaller tools)
+    public SmartScriptDraftWriter(IDatabaseProvider database, IMcpToolCaller tools, ISmartScriptDialect dialect)
     {
+        this.dialect = dialect;
         this.database = database;
         this.tools = tools;
     }
@@ -66,25 +68,14 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
 
     private static SmartTarget Closest(uint entry) => new(SmartTargetType.ClosestCreature, [entry, SearchDistance]);
 
-    protected static SmartTarget Position(float x, float y, float z, float o) => new(SmartTargetType.Position) { X = x, Y = y, Z = z, O = o };
-
     // actions like talk are done by the source and accept no target at all
-    protected static SmartAction Action(SmartActionType id, SmartTarget? target, ScriptParameters parameters) => new(id, parameters) { Source = Self, Target = target };
+    private static SmartAction Action(SmartActionType id, SmartTarget? target, ScriptParameters parameters) => new(id, parameters) { Source = Self, Target = target };
 
     /// <summary>The actions which only exist in the editor have no source and no target.</summary>
     private static SmartAction Meta(SmartActionType id, ScriptParameters parameters) => new(id, parameters);
 
     private static SniffScriptDraft Draft(uint entry, IEnumerable<SmartEvent> events, SmartScriptType type = SmartScriptType.Creature) =>
         new() { Tool = ScriptTools.SmartScriptUpdate, Arguments = new SmartScriptDraft(entry, type, new SmartScript(events.ToList())) };
-
-    /// <summary>The target jumps, to its own coordinates.</summary>
-    protected virtual SmartAction JumpTo(float[] to, JumpSpeed speed) =>
-        new(SmartActionType.Jump, [Yards(speed.Horizontal), Yards(speed.Vertical)]) { Source = Self with { X = to[0], Y = to[1], Z = to[2] } };
-
-    protected static long Yards(float value) => Math.Max(1, (long)MathF.Round(value));
-    /// <summary>The parameters of the event for a hurt friend, the cores have their own.</summary>
-    protected virtual ScriptParameters FriendlyHealth(CombatSpell spell) => [0, spell.HealthPct, spell.RepeatMin, spell.RepeatMax, FriendDistance];
-    protected virtual (long healthPct, long repeatMin, long repeatMax) ReadFriendlyHealth(ScriptParameters e) => (e[1], e[2], e[3]);
 
     /// <summary>The texts of a creature: a line gets the group which has it already, or a new one.</summary>
     private sealed class Texts
@@ -176,7 +167,7 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
     {
         CombatCast.LowHealth => (SmartEventType.Health, [0, spell.HealthPct, spell.RepeatMin, spell.RepeatMax]),
         CombatCast.Range => (SmartEventType.Range, [spell.RangeMin, spell.RangeMax, spell.RepeatMin, spell.RepeatMax]),
-        CombatCast.HurtFriend => (SmartEventType.FriendlyHealth, FriendlyHealth(spell)),
+        CombatCast.HurtFriend => (SmartEventType.FriendlyHealth, dialect.FriendlyHealth(spell)),
         CombatCast.FriendWithoutBuff => (SmartEventType.FriendlyMissingBuff, [spell.Spell, FriendDistance, spell.RepeatMin, spell.RepeatMax]),
         _ => (SmartEventType.UpdateInCombat, [spell.FirstMin, spell.FirstMax, spell.RepeatMin, spell.RepeatMax])
     };
@@ -203,44 +194,7 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
     private CombatSpell? ToPrecedent(ISmartScriptLine line)
     {
         ScriptParameters e = [line.EventParam1, line.EventParam2, line.EventParam3, line.EventParam4, line.EventParam5];
-        return ToCombatSpell((SmartEventType)line.EventType, (SmartEventFlags)line.EventFlags, e, [line.ActionParam1, line.ActionParam2], (SmartTargetType)line.TargetType);
-    }
-
-    /// <returns>null = no cast of a fight</returns>
-    private CombatSpell? ToCombatSpell(SmartEventType id, SmartEventFlags flags, ScriptParameters e, ScriptParameters action, SmartTargetType target)
-    {
-        var cast = new CombatSpell
-        {
-            Spell = (uint)action[0], CastFlags = (int)action[1] & ~(int)SmartCastFlags.CombatMove, IsMainSpell = ((SmartCastFlags)action[1] & SmartCastFlags.CombatMove) != 0,
-            Target = target switch
-            {
-                SmartTargetType.Self => CombatTarget.Self,
-                SmartTargetType.Random => CombatTarget.RandomEnemy,
-                SmartTargetType.RandomNotTop => CombatTarget.RandomEnemyButVictim,
-                _ => CombatTarget.Victim
-            }
-        };
-        (int, int) Repeat(long min, long max) => (flags & SmartEventFlags.NotRepeatable) != 0 ? (0, 0) : ((int)min, (int)max);
-        var (repeatMin, repeatMax) = Repeat(e[2], e[3]);
-        switch (id)
-        {
-            case SmartEventType.UpdateInCombat:
-                return cast with { Cast = CombatCast.Timed, FirstMin = (int)e[0], FirstMax = (int)e[1], RepeatMin = repeatMin, RepeatMax = repeatMax };
-            case SmartEventType.Health:
-                return cast with { Cast = CombatCast.LowHealth, HealthPct = (int)e[1], RepeatMin = repeatMin, RepeatMax = repeatMax };
-            case SmartEventType.Aggro:
-                return cast with { Cast = CombatCast.Aggro };
-            case SmartEventType.Range:
-                return cast with { Cast = CombatCast.Range, RangeMin = (int)e[0], RangeMax = (int)e[1], RepeatMin = repeatMin, RepeatMax = repeatMax };
-            case SmartEventType.FriendlyMissingBuff:
-                return cast with { Cast = CombatCast.FriendWithoutBuff, RepeatMin = repeatMin, RepeatMax = repeatMax };
-            case SmartEventType.FriendlyHealth:
-                var (healthPct, min, max) = ReadFriendlyHealth(e);
-                (repeatMin, repeatMax) = Repeat(min, max);
-                return cast with { Cast = CombatCast.HurtFriend, HealthPct = (int)healthPct, RepeatMin = repeatMin, RepeatMax = repeatMax };
-            default:
-                return null;
-        }
+        return ScriptedSpells.Read((SmartEventType)line.EventType, (SmartEventFlags)line.EventFlags, e, [line.ActionParam1, line.ActionParam2], (SmartTargetType)line.TargetType, dialect);
     }
 
     public Task<IReadOnlyList<SniffScriptDraft>> Ambient(uint entry, IReadOnlyList<AmbientAction> actions)
@@ -394,14 +348,14 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
                             if (step.Kind == SceneStepKind.Move)
                                 runs = step.Runs;
                             actions.Add(step.Kind == SceneStepKind.Move
-                                ? Action(SmartActionType.MoveToPosition, Position(p[0], p[1], p[2], step.Orientation ?? 0), [point++])
-                                : JumpTo(p, step.Jump ?? JumpSpeed.Default));
+                                ? Action(SmartActionType.MoveToPosition, SmartTarget.At(p[0], p[1], p[2], step.Orientation ?? 0), [point++])
+                                : dialect.JumpTo(p, step.Jump ?? JumpSpeed.Default));
                             break;
                         case SceneStepKind.Turn:
                             if (step.TargetsPlayer || step is { TargetEntry: not null, TargetsSelf: false })
                                 actions.Add(Action(SmartActionType.SetOrientation, step.TargetsPlayer ? player : Closest(step.TargetEntry!.Value), default));
                             else if (step.Orientation is { } facing)
-                                actions.Add(Action(SmartActionType.SetOrientation, Position(0, 0, 0, facing), default));
+                                actions.Add(Action(SmartActionType.SetOrientation, SmartTarget.At(0, 0, 0, facing), default));
                             break;
                         case SceneStepKind.StandState:
                             // some cores add and remove the bits of the state
@@ -423,7 +377,7 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
                         case SceneStepKind.Summon:
                             if (step.Position is not { } place)
                                 break;
-                            actions.Add(Action(SmartActionType.Summon, Position(place[0], place[1], place[2], step.Orientation ?? 0), [step.Id, (long)SmartSummonType.TimedOrDeadDespawn, SummonedFor]));
+                            actions.Add(Action(SmartActionType.Summon, SmartTarget.At(place[0], place[1], place[2], step.Orientation ?? 0), [step.Id, (long)SmartSummonType.TimedOrDeadDespawn, SummonedFor]));
                             if (others.Any(o => o.Entry == step.Id && o.Number == step.SummonedNumber))
                                 actions.Add(SetData(step.Id, signals + step.SummonedNumber));
                             break;
@@ -453,43 +407,4 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
             result.Insert(0, InsertTexts(newTexts, notes));
         return result;
     }
-}
-
-[AutoRegister]
-[SingleInstance]
-[RequiresCore("TrinityMaster")]
-public class MasterSmartScriptDraftWriter : SmartScriptDraftWriter
-{
-    public MasterSmartScriptDraftWriter(IDatabaseProvider database, IMcpToolCaller tools) : base(database, tools)
-    {
-    }
-
-    protected override SmartAction JumpTo(float[] to, JumpSpeed speed) =>
-        Action(SmartActionType.Jump, Position(to[0], to[1], to[2], 0), [Yards(speed.Horizontal), Yards(speed.Height), Yards(speed.Height)]);
-}
-
-[AutoRegister]
-[SingleInstance]
-[RequiresCore("TrinityCata")]
-public class CataSmartScriptDraftWriter : SmartScriptDraftWriter
-{
-    public CataSmartScriptDraftWriter(IDatabaseProvider database, IMcpToolCaller tools) : base(database, tools)
-    {
-    }
-
-    protected override ScriptParameters FriendlyHealth(CombatSpell spell) => [0, spell.HealthPct, FriendDistance, spell.RepeatMin, spell.RepeatMax];
-    protected override (long healthPct, long repeatMin, long repeatMax) ReadFriendlyHealth(ScriptParameters e) => (e[1], e[3], e[4]);
-}
-
-[AutoRegister]
-[SingleInstance]
-[RequiresCore("Azeroth")]
-public class AzerothSmartScriptDraftWriter : SmartScriptDraftWriter
-{
-    public AzerothSmartScriptDraftWriter(IDatabaseProvider database, IMcpToolCaller tools) : base(database, tools)
-    {
-    }
-
-    protected override ScriptParameters FriendlyHealth(CombatSpell spell) => [0, 0, spell.RepeatMin, spell.RepeatMax, spell.HealthPct, FriendDistance];
-    protected override (long healthPct, long repeatMin, long repeatMax) ReadFriendlyHealth(ScriptParameters e) => (e[4], e[2], e[3]);
 }

@@ -28,7 +28,7 @@ public class SmartScriptDraftWriterTests
         }
     }
 
-    private static readonly SmartScriptDraftWriter Writer = new(DispatchProxy.Create<IDatabaseProvider, EmptyDatabase>(), new NoMcpToolCaller());
+    private static readonly SmartScriptDraftWriter Writer = new(DispatchProxy.Create<IDatabaseProvider, EmptyDatabase>(), new NoMcpToolCaller(), new WrathSmartScriptDialect());
 
     /// <summary>The scripts which are open in the editor.</summary>
     private class OpenScripts : IMcpToolCaller
@@ -69,7 +69,7 @@ public class SmartScriptDraftWriterTests
             """;
         SceneStep Say(uint entry) => new() { Kind = SceneStepKind.Talk, Entry = entry, Time = 0, Text = "a" };
 
-        var writer = new SmartScriptDraftWriter(DispatchProxy.Create<IDatabaseProvider, EmptyDatabase>(), open);
+        var writer = new SmartScriptDraftWriter(DispatchProxy.Create<IDatabaseProvider, EmptyDatabase>(), open, new WrathSmartScriptDialect());
         var notes = new List<string>();
         var drafts = (await writer.Scene(1, new[] { Say(1), Say(2) }, null, null, notes)).Select(d => Json(d)).ToList();
 
@@ -178,7 +178,7 @@ public class SmartScriptDraftWriterTests
             new CombatSpell { Spell = 11, Cast = CombatCast.HurtFriend, Target = CombatTarget.Friend, HealthPct = 50, RepeatMin = 9000, RepeatMax = 12000 }
         }, System.Array.Empty<CombatLine>(), new List<string>()).Result.Single()).SelectToken("script.events[0].params")!);
 
-        Assert.That(Event(new CataSmartScriptDraftWriter(database, new NoMcpToolCaller())), Is.EqualTo("0 50 40 9000 12000"));
-        Assert.That(Event(new AzerothSmartScriptDraftWriter(database, new NoMcpToolCaller())), Is.EqualTo("0 0 9000 12000 50 40"));
+        Assert.That(Event(new SmartScriptDraftWriter(database, new NoMcpToolCaller(), new CataSmartScriptDialect())), Is.EqualTo("0 50 40 9000 12000"));
+        Assert.That(Event(new SmartScriptDraftWriter(database, new NoMcpToolCaller(), new AzerothSmartScriptDialect())), Is.EqualTo("0 0 9000 12000 50 40"));
     }
 }

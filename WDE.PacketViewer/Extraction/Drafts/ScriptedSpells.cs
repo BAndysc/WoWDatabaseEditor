@@ -1,0 +1,77 @@
+using WDE.PacketViewer.Extraction.Drafts.Models;
+
+namespace WDE.PacketViewer.Extraction.Drafts;
+
+/// <summary>Reads how scripts cast spells in fights.</summary>
+public static class ScriptedSpells
+{
+    /// <returns>null = the event is none of a fight, or one which a sniff tells nothing about</returns>
+    public static CombatSpell? Read(EventAiEvent e, EventAiAction action)
+    {
+        var flags = (EventAiCastFlags)action.Params[2];
+        var cast = new CombatSpell
+        {
+            Spell = (uint)action.Params[0], CastFlags = (int)(flags & ~EventAiCastFlags.MainSpell), IsMainSpell = flags.HasFlag(EventAiCastFlags.MainSpell),
+            Target = (EventAiTarget)action.Params[1] switch
+            {
+                EventAiTarget.Self or EventAiTarget.None => CombatTarget.Self,
+                EventAiTarget.Random => CombatTarget.RandomEnemy,
+                EventAiTarget.RandomNotTop => CombatTarget.RandomEnemyButVictim,
+                EventAiTarget.EventTarget => CombatTarget.Friend,
+                _ => CombatTarget.Victim
+            }
+        };
+        if (e.Flags?.HasFlag(EventAiEventFlags.Repeatable) == true)
+            cast = cast with { RepeatMin = (int)e.Params[2], RepeatMax = (int)e.Params[3] };
+        return e.Id switch
+        {
+            EventAiEventType.TimerInCombat => cast with { Cast = CombatCast.Timed, FirstMin = (int)e.Params[0], FirstMax = (int)e.Params[1] },
+            EventAiEventType.Health => cast with { Cast = CombatCast.LowHealth, HealthPct = (int)e.Params[0] },
+            EventAiEventType.Aggro => cast with { Cast = CombatCast.Aggro, RepeatMin = 0, RepeatMax = 0 },
+            EventAiEventType.Range => cast with { Cast = CombatCast.Range, RangeMin = (int)e.Params[0], RangeMax = (int)e.Params[1] },
+            // the health it lost, in percent or in points
+            EventAiEventType.FriendlyHealth => cast with { Cast = CombatCast.HurtFriend, HealthPct = e.Params[4] != 0 ? 100 - (int)e.Params[0] : 0 },
+            EventAiEventType.FriendlyMissingBuff => cast with { Cast = CombatCast.FriendWithoutBuff },
+            _ => null
+        };
+    }
+
+    /// <returns>null = the event is none of a fight, or one which a sniff tells nothing about</returns>
+    public static CombatSpell? Read(SmartEventType id, SmartEventFlags flags, ScriptParameters e, ScriptParameters action, SmartTargetType target, ISmartScriptDialect dialect)
+    {
+        var castFlags = (SmartCastFlags)action[1];
+        var cast = new CombatSpell
+        {
+            Spell = (uint)action[0], CastFlags = (int)(castFlags & ~SmartCastFlags.CombatMove), IsMainSpell = castFlags.HasFlag(SmartCastFlags.CombatMove),
+            Target = target switch
+            {
+                SmartTargetType.Self => CombatTarget.Self,
+                SmartTargetType.Random => CombatTarget.RandomEnemy,
+                SmartTargetType.RandomNotTop => CombatTarget.RandomEnemyButVictim,
+                SmartTargetType.Invoker when id is SmartEventType.FriendlyHealth or SmartEventType.FriendlyMissingBuff => CombatTarget.Friend,
+                _ => CombatTarget.Victim
+            }
+        };
+        if (!flags.HasFlag(SmartEventFlags.NotRepeatable))
+            cast = cast with { RepeatMin = (int)e[2], RepeatMax = (int)e[3] };
+        switch (id)
+        {
+            case SmartEventType.UpdateInCombat:
+                return cast with { Cast = CombatCast.Timed, FirstMin = (int)e[0], FirstMax = (int)e[1] };
+            case SmartEventType.Health:
+                return cast with { Cast = CombatCast.LowHealth, HealthPct = (int)e[1] };
+            case SmartEventType.Aggro:
+                return cast with { Cast = CombatCast.Aggro, RepeatMin = 0, RepeatMax = 0 };
+            case SmartEventType.Range:
+                return cast with { Cast = CombatCast.Range, RangeMin = (int)e[0], RangeMax = (int)e[1] };
+            case SmartEventType.FriendlyMissingBuff:
+                return cast with { Cast = CombatCast.FriendWithoutBuff };
+            case SmartEventType.FriendlyHealth:
+                var friend = dialect.ReadFriendlyHealth(e);
+                cast = cast with { Cast = CombatCast.HurtFriend, HealthPct = friend.HealthPct };
+                return flags.HasFlag(SmartEventFlags.NotRepeatable) ? cast : cast with { RepeatMin = friend.RepeatMin, RepeatMax = friend.RepeatMax };
+            default:
+                return null;
+        }
+    }
+}

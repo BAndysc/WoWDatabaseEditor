@@ -46,9 +46,13 @@ public enum SmartActionType
     MoveToPosition = 69,
     AddNpcFlags = 82,
     RemoveNpcFlags = 83,
+    SimpleTalk = 84,
+    SelfCast = 85,
+    CrossCast = 86,
     SetUnitBytes1 = 90,
     RemoveUnitBytes1 = 91,
     Jump = 97,
+    InvokerCast = 134,
     /// <summary>Only in the editor: a pause in an inline list.</summary>
     After = 9996,
     /// <summary>Only in the editor: the actions after it are a timed action list.</summary>
@@ -106,6 +110,8 @@ public sealed record SmartTarget(SmartTargetType Id, [property: JsonIgnore(Condi
     public double? Y { get; init; }
     public double? Z { get; init; }
     public double? O { get; init; }
+
+    public static SmartTarget At(float x, float y, float z, float o) => new(SmartTargetType.Position) { X = x, Y = y, Z = z, O = o };
 }
 
 public sealed record SmartAction(SmartActionType Id, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] ScriptParameters Params = default)
