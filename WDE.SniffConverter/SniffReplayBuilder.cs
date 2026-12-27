@@ -1209,7 +1209,7 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         var time = (long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds;
         if (lastGossipOptions.TryGetValue(packet.OptionId, out var text))
         {
-            reply.PlayerUpdates.Add(time, PlayerUpdate.GossipSelected(basePacket.Number, text));
+            reply.PlayerUpdates.AddEvent(time, PlayerUpdate.GossipSelected(basePacket.Number, text));
         }
         return base.Process(in basePacket, in packet);
     }
@@ -1223,28 +1223,28 @@ public class SniffReplayBuilder : PacketProcessor<bool>
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketQuestGiverAcceptQuest packet)
     {
         var time = (long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds;
-        reply.PlayerUpdates.Add(time, PlayerUpdate.QuestAccepted(basePacket.Number, packet.QuestId));
+        reply.PlayerUpdates.AddEvent(time, PlayerUpdate.QuestAccepted(basePacket.Number, packet.QuestId));
         return base.Process(in basePacket, in packet);
     }
 
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketQuestGiverQuestComplete packet)
     {
         var time = (long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds;
-        reply.PlayerUpdates.Add(time, PlayerUpdate.QuestRewarded(basePacket.Number, packet.QuestId));
+        reply.PlayerUpdates.AddEvent(time, PlayerUpdate.QuestRewarded(basePacket.Number, packet.QuestId));
         return base.Process(in basePacket, in packet);
     }
 
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketQuestComplete packet)
     {
         var time = (long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds;
-        reply.PlayerUpdates.Add(time, PlayerUpdate.QuestCompleted(basePacket.Number, packet.QuestId));
+        reply.PlayerUpdates.AddEvent(time, PlayerUpdate.QuestCompleted(basePacket.Number, packet.QuestId));
         return base.Process(in basePacket, in packet);
     }
 
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketQuestFailed packet)
     {
         var time = (long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds;
-        reply.PlayerUpdates.Add(time, PlayerUpdate.QuestFailed(basePacket.Number, packet.QuestId));
+        reply.PlayerUpdates.AddEvent(time, PlayerUpdate.QuestFailed(basePacket.Number, packet.QuestId));
         return base.Process(in basePacket, in packet);
     }
 
@@ -1257,7 +1257,7 @@ public class SniffReplayBuilder : PacketProcessor<bool>
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketClientUseItem packet)
     {
         var time = (long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds;
-        reply.PlayerUpdates.Add(time, PlayerUpdate.UseItem(basePacket.Number, packet.SpellId));
+        reply.PlayerUpdates.AddEvent(time, PlayerUpdate.UseItem(basePacket.Number, packet.SpellId));
         return base.Process(in basePacket, in packet);
     }
 
@@ -1266,7 +1266,7 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         if (packet.GameObject.IsEmpty())
             return base.Process(in basePacket, in packet); // not a use: older parsers gave this for what the server says of a gameobject
         var time = (long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds;
-        reply.PlayerUpdates.Add(time, PlayerUpdate.UseGameObject(basePacket.Number, packet.GameObject));
+        reply.PlayerUpdates.AddEvent(time, PlayerUpdate.UseGameObject(basePacket.Number, packet.GameObject));
         return base.Process(in basePacket, in packet);
     }
 
@@ -1276,9 +1276,22 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         var hit = new MeleeHit(basePacket.Number, packet.OffHand, packet.NoAnimation, packet.Critical, packet.Damage,
             packet.Miss ? MeleeVictimState.MeleeVictimIntact : packet.VictimState);
         if (TryGetObject(packet.Attacker, out var attacker))
-            attacker.Swings.Add(time, hit);
+            attacker.Swings.AddEvent(time, hit);
         if (TryGetObject(packet.Victim, out var victim))
-            victim.HitsTaken.Add(time, hit);
+            victim.HitsTaken.AddEvent(time, hit);
+        return base.Process(in basePacket, in packet);
+    }
+
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketSpellCombatLog packet)
+    {
+        if (!TryGetObject(packet.Target, out var target))
+            return base.Process(in basePacket, in packet);
+        var time = (long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds;
+        foreach (ref readonly var entry in packet.Entries.AsSpan())
+        {
+            if (entry.Amount > 0 || entry.Absorbed > 0)
+                target.SpellHitsTaken.AddEvent(time, new SpellHit(basePacket.Number, packet.Spell, entry.Amount, entry.Absorbed, entry.Heal, entry.Critical, packet.Periodic));
+        }
         return base.Process(in basePacket, in packet);
     }
 

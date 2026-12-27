@@ -30,6 +30,10 @@ public class TimedValue<T>
         values.Add(value);
     }
 
+    /// <summary>Adds one more event of many: when the time is taken already, it comes a moment later instead of replacing the one before.</summary>
+    public void AddEvent(long timestamp, T value)
+        => Add(timestamps.Count > 0 ? Math.Max(timestamp, timestamps[^1] + 1) : timestamp, value);
+
     // last segment index handed out - replay time moves almost monotonically, so the next query
     // nearly always lands on the same or the following segment (single render-thread access)
     private int cursor;

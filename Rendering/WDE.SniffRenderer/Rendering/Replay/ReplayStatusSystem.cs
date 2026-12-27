@@ -30,7 +30,9 @@ public sealed class ReplayStatusSystem
     private static readonly Vector4 CastColor = new(1, 0.85f, 0.4f, 1);
     private static readonly Vector4 BackgroundColor = new(0.03f, 0.03f, 0.04f, 0.7f);
     private static readonly Vector4 HitColor = new(1, 1, 1, 1);
-    private static readonly Vector4 CriticalHitColor = new(1, 0.9f, 0.2f, 1);
+    private static readonly Vector4 CriticalHitColor = new(1, 0.45f, 0.3f, 1);
+    private static readonly Vector4 SpellHitColor = new(1, 0.82f, 0.25f, 1);
+    private static readonly Vector4 HealColor = new(0.35f, 1, 0.35f, 1);
     private static readonly Vector4 NoHitColor = new(0.75f, 0.75f, 0.78f, 1);
     /// <summary>For how long a hit is written above the one who took it</summary>
     public const long HitTextMs = 1300;
@@ -211,6 +213,9 @@ public sealed class ReplayStatusSystem
             int lastHit = ShowHits && obj.HitsTaken.Count > 0 ? obj.HitsTaken.GetIndexAt(time) : -1;
             if (lastHit >= 0 && time - obj.HitsTaken.GetEntry(lastHit).Time >= HitTextMs)
                 lastHit = -1;
+            int lastSpellHit = ShowHits && obj.SpellHitsTaken.Count > 0 ? obj.SpellHitsTaken.GetIndexAt(time) : -1;
+            if (lastSpellHit >= 0 && time - obj.SpellHitsTaken.GetEntry(lastSpellHit).Time >= HitTextMs)
+                lastSpellHit = -1;
             List<SniffSpellCast>? wentOff = null;
             int lastWent = -1;
             if (ShowCasts && went.TryGetValue(index, out wentOff))
@@ -219,7 +224,7 @@ public sealed class ReplayStatusSystem
                 if (lastWent >= 0 && time - wentOff[lastWent].GoTime >= CastTextMs)
                     lastWent = -1;
             }
-            if (!hurt && cast == null && channel == 0 && lastHit < 0 && lastWent < 0 || scene.GetShownUnit(index) is not { } unit)
+            if (!hurt && cast == null && channel == 0 && lastHit < 0 && lastSpellHit < 0 && lastWent < 0 || scene.GetShownUnit(index) is not { } unit)
                 continue;
 
             var texts = entityManager.GetComponent<UnitText>(unit.WorldObjectEntity);
@@ -307,6 +312,29 @@ public sealed class ReplayStatusSystem
                     Lift = lift + HitRise * age / HitTextMs
                 });
             }
+
+            for (int i = lastSpellHit; i >= 0 && i > lastSpellHit - MaxHitsShown; --i)
+            {
+                var (hitTime, hit) = obj.SpellHitsTaken.GetEntry(i);
+                long age = time - hitTime;
+                if (age >= HitTextMs)
+                    break;
+                if (hit.IsEmpty)
+                    continue;
+                int length = WriteSpellHitText(in hit, text);
+                bool counts = hit.Amount > 0;
+                var color = !counts ? NoHitColor : hit.Heal ? HealColor : SpellHitColor;
+                color.W = HitOpacity(age);
+                ui.DrawWorldText(text[..length], place, new WorldTextStyle
+                {
+                    FontSize = counts && hit.Critical ? CriticalHitSize : counts && !hit.Periodic ? HitSize : TextSize,
+                    Color = color,
+                    BorderColor = new Vector4(0, 0, 0, color.W),
+                    // further from the middle than what weapons do, many often come at once
+                    Pivot = new Vector2((i & 3) switch { 0 => -0.15f, 1 => 1.15f, 2 => -1.4f, _ => 2.4f }, 1),
+                    Lift = lift + HitRise * age / HitTextMs
+                });
+            }
         }
     }
 
@@ -331,6 +359,21 @@ public sealed class ReplayStatusSystem
         };
         word.CopyTo(text);
         return word.Length;
+    }
+
+    /// <summary>What is written for a hit of a spell: how much it took, how much it gave (+), or that it was absorbed.</summary>
+    public static int WriteSpellHitText(in SpellHit hit, Span<char> text)
+    {
+        if (hit.Amount <= 0)
+        {
+            "Absorb".CopyTo(text);
+            return "Absorb".Length;
+        }
+        int sign = 0;
+        if (hit.Heal)
+            text[sign++] = '+';
+        hit.Amount.TryFormat(text[sign..], out int length);
+        return sign + length;
     }
 
     public static float CastOpacity(long age)

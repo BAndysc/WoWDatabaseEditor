@@ -427,4 +427,24 @@ public class SniffReplayBuilderTests
         var obj = replay.AllObjects.Single().Value;
         Assert.That((obj.AiAnimKit.GetValueAt(100), obj.AiAnimKit.GetValueAt(5000)), Is.EqualTo((1320u, 0u)));
     }
+
+    [Test]
+    public void HitsOfTheSameMomentAreAllKept()
+    {
+        var unit = SniffPackets.Player(2);
+        Written.PacketSpellCombatLog Log(int amount, bool heal) => new() { Target = unit, Caster = SniffPackets.Player(3), Spell = 133, Entries = { new Written.SpellCombatLogEntry { Amount = amount, Heal = heal } } };
+        var replay = new SniffPackets()
+            .Create(0, unit, 100, 100, 10)
+            .Add(1000, p => p.SpellCombatLog = Log(50, false))
+            .Add(1000, p => p.SpellCombatLog = Log(70, true))
+            .Add(1000, p => p.SpellCombatLog = Log(0, false)) // nothing taken and nothing absorbed: nothing to show
+            .Add(1000, p => p.AttackerStateUpdate = new() { Attacker = SniffPackets.Player(3), Victim = unit, Damage = 5 })
+            .Add(1000, p => p.AttackerStateUpdate = new() { Attacker = SniffPackets.Player(4), Victim = unit, Damage = 6 })
+            .Build();
+
+        var obj = replay.AllObjects.Single().Value;
+        int spells = obj.SpellHitsTaken.GetIndexAt(1500), swings = obj.HitsTaken.GetIndexAt(1500);
+        Assert.That((obj.SpellHitsTaken.GetEntry(spells - 1).Item2.Amount, obj.SpellHitsTaken.GetEntry(spells).Item2.Amount, obj.SpellHitsTaken.GetEntry(spells).Item2.Heal), Is.EqualTo((50, 70, true)));
+        Assert.That((obj.HitsTaken.GetEntry(swings - 1).Item2.Damage, obj.HitsTaken.GetEntry(swings).Item2.Damage), Is.EqualTo((5, 6)));
+    }
 }

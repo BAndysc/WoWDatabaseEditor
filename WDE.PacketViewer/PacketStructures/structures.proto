@@ -90,6 +90,7 @@ message PacketHolder {
     PacketAttackerStateUpdate attackerStateUpdate = 51;
     PacketQueryQuestResponse queryQuestResponse = 52;
     PacketUnitMove unitMove = 53;
+    PacketSpellCombatLog spellCombatLog = 54;
   }
 }
 
@@ -998,4 +999,22 @@ message PacketAttackerStateUpdate {
   bool noAnimation = 6;
   int32 damage = 7;
   MeleeVictimState victimState = 8;
+}
+
+message SpellCombatLogEntry {
+  int32 amount = 1;
+  bool heal = 2;
+  bool critical = 3;
+  // how much more it was than what the target had or could take
+  int32 over = 4;
+  int32 absorbed = 5;
+}
+
+// what a spell or an aura did to the health of its target
+message PacketSpellCombatLog {
+  UniversalGuid caster = 1;
+  UniversalGuid target = 2;
+  uint32 spell = 3;
+  bool periodic = 4;
+  repeated SpellCombatLogEntry entries = 5;
 }
