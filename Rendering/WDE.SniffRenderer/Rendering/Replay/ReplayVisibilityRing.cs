@@ -27,6 +27,9 @@ public sealed class ReplayVisibilityRing
     private readonly float[] lifts = new float[Points];
     private readonly WaypointPreviewPath path;
     private int frame, next;
+    private Vector3 lastCenter;
+    private float lastRange;
+    private const float MaxStep = 30;
     private bool shown;
 
     /// <summary>Off = no circle is drawn</summary>
@@ -64,6 +67,12 @@ public sealed class ReplayVisibilityRing
         }
 
         var center = new Vector3(place.X, place.Y, place.Z);
+        // somewhere else all at once (a teleport, another map, another range): the ground which was found is not
+        // the ground there
+        if (Vector3.DistanceSquared(center, lastCenter) > MaxStep * MaxStep || Range != lastRange)
+            Array.Clear(lifts);
+        lastCenter = center;
+        lastRange = Range;
         if (++frame >= FramesBetweenLooks)
         {
             frame = 0;

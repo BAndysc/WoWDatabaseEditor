@@ -76,7 +76,9 @@ public class VisibilityExtractor : ISniffCandidateExtractor
             var entry = entryGroup.Key;
             var template = await database.GetCreatureTemplateAddon(entry);
             uint current = template?.VisibilityDistanceType ?? Normal;
-            if (Reach(current) >= Reach(sniffed) && !context.IncludeExisting)
+            // (seen from 180 yards says nothing against a range which is longer than that)
+            bool hasAlready = Reach(current) >= Reach(sniffed);
+            if (hasAlready && !context.IncludeExisting)
                 continue;
 
             var unit = units[0];
@@ -85,6 +87,8 @@ public class VisibilityExtractor : ISniffCandidateExtractor
                 $"Came into the range of the player from {usual:0} yards, {far.Count} of {sightings.Count} times from further away than the rest",
                 $"The database has {Name(current)}"
             };
+            if (!hasAlready)
+                notes.Add("Spawns with a creature_addon row of their own keep what that row says");
             if (sniffed == Infinite)
                 notes.Add("Further than any range of the cores: it may also be shown by a script, or be part of a scene");
             var update = new CreatureAddonUpdate
@@ -101,7 +105,8 @@ public class VisibilityExtractor : ISniffCandidateExtractor
                     : far.Count >= SightingsToBeSure ? ExtractionConfidence.High : ExtractionConfidence.Medium,
                 Title = $"{unit.Name} ({entry}): seen from {usual:0} yards, visibility distance {Name(sniffed)}",
                 Details = new { seenFrom = MathF.Round(usual), farSightings = far.Count, sightings = sightings.Count, visibilityDistanceType = sniffed, current },
-                CreateQuery = _ => Task.FromResult<IQuery?>(addons.TryUpdate(update))
+                // nothing to change where the database lets it be seen from as far already, or further
+                CreateQuery = hasAlready ? null : _ => Task.FromResult<IQuery?>(addons.TryUpdate(update))
             });
         }
     }

@@ -397,6 +397,7 @@ public class SniffReplayBuilder : PacketProcessor<bool>
     }
 
     private const long MaxTransportGapMs = 60000;
+    private const long MaxLiftGapMs = 2000;
     private const float MaxStepOnTransport = 80;
 
     /// <summary>Somebody on a ship says where in the world they are and where on the ship: that tells where the ship
@@ -407,10 +408,12 @@ public class SniffReplayBuilder : PacketProcessor<bool>
     {
         if (!TryGetObject(transport, out var obj) || !SniffObject.IsPlace(inWorld) || inWorld == default)
             return;
-        // nobody said where it was for long: it didn't go straight from there to here
-        if (obj.Position.LastTimestamp is { } last && time - last > MaxTransportGapMs)
+        // nobody said where it was for long: it didn't go straight from there to here. (A lift is back and forth in
+        // seconds, and where it was made is not where it was just before.)
+        if (obj.Position.LastTimestamp is { } last && time - last > (obj.FollowsPath ? MaxTransportGapMs : MaxLiftGapMs))
             obj.BreakPlacement(time);
-        float facing = facingInWorld - onTransport.O;
+        // a lift doesn't turn: the way it was made is the way it is, and the one its riders are shown with
+        float facing = obj.FollowsPath || obj.Orientation.Count == 0 ? facingInWorld - onTransport.O : obj.Orientation.LastValue;
         var (sin, cos) = MathF.SinCos(facing);
         obj.AddPosition(time, new Vector3(
             inWorld.X - (onTransport.X * cos - onTransport.Y * sin),

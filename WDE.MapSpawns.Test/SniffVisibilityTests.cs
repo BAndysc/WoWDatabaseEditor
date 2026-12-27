@@ -51,6 +51,19 @@ public class SniffVisibilityTests
     }
 
     [Test]
+    public void StraySightingsFarAwayAreNoSecondPile()
+    {
+        var seen = new SniffVisibility();
+        for (int i = 0; i < 4000; ++i)
+            seen.Add(60 + i % 40);
+        // now and then the server moves the player and tells of what is around its new place
+        for (int i = 0; i < 40; ++i)
+            seen.Add(200 + i * 14);
+        Assert.That(seen.Range, Is.EqualTo(100));
+        Assert.That(seen.FarRange, Is.EqualTo(0));
+    }
+
+    [Test]
     public void AFewSightingsSayNothing()
     {
         var seen = new SniffVisibility();

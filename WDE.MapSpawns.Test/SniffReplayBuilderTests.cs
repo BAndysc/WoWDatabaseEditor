@@ -1,4 +1,5 @@
 extern alias parser;
+using System;
 using System.Linq;
 using System.Numerics;
 using NUnit.Framework;
@@ -331,12 +332,14 @@ public class SniffReplayBuilderTests
         made.Created.Add(new Written.CreateObject
         {
             Guid = lift, Values = new Written.UpdateValues { Legacy = new Written.UpdateValuesLegacy() },
-            Stationary = new Written.StationaryPositionData { Position = SniffPackets.Point(1757, -4397, 60), Orientation = 0 }
+            // turned a quarter: what is one yard ahead on it is one yard to the left in the world
+            Stationary = new Written.StationaryPositionData { Position = SniffPackets.Point(1757, -4397, 60), Orientation = MathF.PI / 2 }
         });
+        // (the rider looks another way than the lift is turned, and says so: that is not how the lift is turned)
         Written.PacketClientMove Riding(float height) => new()
         {
-            Mover = player, Position = SniffPackets.Place(1758, -4396, height + 0.4f),
-            TransportGuid = lift, TransportPosition = SniffPackets.Place(1, 1, 0.4f)
+            Mover = player, Position = SniffPackets.Place(1756, -4396, height + 0.4f, 2.5f),
+            TransportGuid = lift, TransportPosition = SniffPackets.Place(1, 1, 0.4f, 0.3f)
         };
         var replay = new SniffPackets()
             .Add(0, p => p.UpdateObject = made)
@@ -348,7 +351,10 @@ public class SniffReplayBuilderTests
         Assert.That(obj.FollowsPath, Is.False);
         // where it was made until somebody tells where it is, then where they tell
         Assert.That(obj.Position.GetValueAt(50000).Z, Is.EqualTo(60).Within(0.01f));
-        Assert.That(obj.Position.GetValueAt(100000), Is.EqualTo(new Vector3(1757, -4397, 79)));
+        var at = obj.Position.GetValueAt(100000);
+        Assert.That(Vector3.Distance(at, new Vector3(1757, -4397, 79)), Is.LessThan(0.001f));
+        // not on its way up from where it was made all the time before somebody got on
+        Assert.That(obj.Position.GetValueAt(99000).Z, Is.EqualTo(60).Within(0.01f));
         Assert.That(obj.Position.GetValueAt(100500).Z, Is.EqualTo(82).Within(0.01f));
         var rider = replay.AllObjects[replay.PlayerGuid];
         Assert.That(rider.Position.GetValueAt(100500), Is.EqualTo(new Vector3(1, 1, 0.4f)));

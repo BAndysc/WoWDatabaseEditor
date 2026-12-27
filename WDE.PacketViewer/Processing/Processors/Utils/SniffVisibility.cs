@@ -74,9 +74,21 @@ public sealed class SniffVisibility
     public float Range => EndOfPileIn(0, sightings.Length);
 
     /// <summary>From how far the things which are seen from far away are seen; 0 when the sniff has none</summary>
-    public float FarRange => Range is > 0 and var range ? EndOfPileIn((int)((range + GapToFar) / Step), sightings.Length) : 0;
+    public float FarRange => Range is > 0 and var range ? EndOfPileIn((int)((range + GapToFar) / Step), sightings.Length, TopOf(0, sightings.Length) * SmallestFarPile) : 0;
 
-    private float EndOfPileIn(int from, int to)
+    // a second pile is one only when its top is at least this much of the top of the first: a few stray sightings
+    // spread over hundreds of yards are none
+    private const float SmallestFarPile = 0.05f;
+
+    private int TopOf(int from, int to)
+    {
+        int top = 0;
+        for (int i = from; i < to; ++i)
+            top = System.Math.Max(top, sightings[i]);
+        return top;
+    }
+
+    private float EndOfPileIn(int from, int to, float smallestTop = 0)
     {
         int top = from, count = 0;
         for (int i = from; i < to; ++i)
@@ -85,7 +97,7 @@ public sealed class SniffVisibility
             if (sightings[i] > sightings[top])
                 top = i;
         }
-        if (count < FewestSightings)
+        if (count < FewestSightings || from >= to || sightings[top] < smallestTop)
             return 0;
         int end = top;
         while (end + 1 < to && sightings[end + 1] >= sightings[top] * EndOfPile)

@@ -510,7 +510,8 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
                 info.TimesInRange++;
                 // (who stands on a ship is told from that; a place which is not fresh says nothing)
                 bool onTransport = created.Movement != null ? created.Movement->Transport != null : created.Transport != null;
-                if (pos.HasValue && !onTransport && (basePacket.Time.ToDateTime() - playerAtTime).TotalMilliseconds <= FreshPlaceMs)
+                if (pos.HasValue && !onTransport && (pos.Value.X != 0 || pos.Value.Y != 0 || pos.Value.Z != 0) &&
+                    (basePacket.Time.ToDateTime() - playerAtTime).TotalMilliseconds <= FreshPlaceMs)
                 {
                     float distance = System.Numerics.Vector2.Distance(new System.Numerics.Vector2(pos.Value.X, pos.Value.Y),
                         new System.Numerics.Vector2(playerAt.X, playerAt.Y));
