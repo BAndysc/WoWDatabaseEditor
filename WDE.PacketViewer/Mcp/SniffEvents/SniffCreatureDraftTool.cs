@@ -12,6 +12,7 @@ using WDE.Module.Attributes;
 using WDE.PacketViewer.Extraction;
 using WDE.PacketViewer.Extraction.Combat;
 using WDE.PacketViewer.Extraction.Drafts;
+using WDE.PacketViewer.Extraction.Drafts.Models;
 using WDE.PacketViewer.Extraction.Extractors;
 using WDE.PacketViewer.Extraction.Movement;
 using WDE.PacketViewer.Extraction.Verification;
@@ -139,13 +140,19 @@ public class SniffCreatureDraftTool : McpTool<SniffCreatureDraftInput, SniffCrea
         if (!ignoreExisting && !existing.IsEmpty)
         {
             var drafted = await checker.Read(entry, null, ScriptDrafts.Of(drafts));
-            var plan = CreatureScriptMerger.Plan(checker.OfSeenDifficulties(entry, existing), before, drafted);
+            // new texts of a group which the script says already: it needs no change to say them
+            var texts = drafts.Where(d => d.Tool == ScriptTools.TableChange).ToList();
+            var withTexts = texts.Count > 0 ? await checker.Read(entry, null, ScriptDrafts.Of(texts)) : existing;
+            var better = texts.Count > 0 ? checker.Verify(entry, withTexts) : before;
+            var saidNow = before.Missing.Where(m => m.Text != null && !better.Missing.Any(b => b.Text == m.Text)).Select(m => m.Text!).Distinct().ToList();
+            var (known, check) = saidNow.Count > 0 ? (withTexts, better) : (existing, before);
+            var plan = CreatureScriptMerger.Plan(checker.OfSeenDifficulties(entry, known), check, drafted);
             if (plan.IsEmpty && !before.HasProblems)
                 return null;
-            drafts = plan.IsEmpty ? [] : await composer.Merge(CreatureChecker.ScriptIdOf(entry, null), drafts, plan);
+            drafts = plan.IsEmpty ? saidNow.Count > 0 ? texts : [] : await composer.Merge(CreatureChecker.ScriptIdOf(entry, null), drafts, plan);
             var added = existing.Events;
             var merged = plan.IsEmpty ? drafted : await checker.Read(entry, null, ScriptDrafts.Of(drafts));
-            changes = [.. plan.Lines.Select(l => $"Event {l.Event} now says {string.Join(" or ", l.Texts.Select(t => $"'{t}'"))}, too"), .. plan.Taken.Select(t => t.InsteadOf is { } old ? $"Event {old} corrected, now it {Describe(merged, old, t.Subjects)}. It was {t.Why}" : $"Event {added} added: {Describe(merged, added++, t.Subjects)}")];
+            changes = [.. saidNow.Select(t => $"New text of a group which the script says already: '{t}'"), .. plan.Lines.Select(l => $"Event {l.Event} now says {string.Join(" or ", l.Texts.Select(t => $"'{t}'"))}, too"), .. plan.Taken.Select(t => t.InsteadOf is { } old ? $"Event {old} corrected, now it {Describe(merged, old, t.Subjects)}. It was {t.Why}" : $"Event {added} added: {Describe(merged, added++, t.Subjects)}")];
             planNotes = plan.Notes;
         }
         else
