@@ -42,6 +42,7 @@ public class SniffGameModule : IGameModule
     private ReplaySpellSystem spells = null!;
     private ReplayCamera camera = null!;
     private ReplayDayTime dayTime = null!;
+    private ReplayTimeline timeline = null!;
     private ReplaySelection selection = null!;
     private ReplayWindow window = null!;
 
@@ -92,7 +93,8 @@ public class SniffGameModule : IGameModule
         camera = new ReplayCamera(scene, gameContext);
         dayTime = new ReplayDayTime(scene, gameContext.TimeManager);
         selection = new ReplaySelection(scene, gameContext, inputManager, interaction, spawnEditService, databaseProvider);
-        window = new ReplayWindow(sniffDocument, scene, camera, dayTime, gameContext, databaseProvider, spellService);
+        timeline = new ReplayTimeline(scene.Replay);
+        window = new ReplayWindow(sniffDocument, scene, camera, dayTime, timeline, gameContext, databaseProvider, spellService);
     }
 
     public void Update(float delta)
@@ -142,6 +144,10 @@ public class SniffGameModule : IGameModule
             ref var clock = ref scene.Clock;
             if (request.SeekSeconds is { } seconds)
                 clock.Seek((long)(seconds * 1000), scene.Replay.MaxMilliseconds);
+            if (request.ToNextEvent && timeline.FindNext(clock.Time) is { } next)
+                clock.Seek(next, scene.Replay.MaxMilliseconds);
+            if (request.ToPreviousEvent && timeline.FindPrevious(clock.Time) is { } previous)
+                clock.Seek(previous, scene.Replay.MaxMilliseconds);
             if (request.Speed is { } speed && speed != 0)
                 clock.SetSpeed(speed);
             if (request.Playing is { } playing)

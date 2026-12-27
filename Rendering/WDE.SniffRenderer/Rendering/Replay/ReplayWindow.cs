@@ -30,7 +30,7 @@ public sealed class ReplayWindow
     private readonly Dictionary<uint, string> phaseNames;
     private bool closeRequested;
 
-    public ReplayWindow(FakeSniffDocumentViewModel sniffDocument, ReplayScene scene, ReplayCamera camera, ReplayDayTime dayTime, IGameContext gameContext,
+    public ReplayWindow(FakeSniffDocumentViewModel sniffDocument, ReplayScene scene, ReplayCamera camera, ReplayDayTime dayTime, ReplayTimeline timeline, IGameContext gameContext,
         ICachedDatabaseProvider databaseProvider, ISpellService spellService)
     {
         this.sniffDocument = sniffDocument;
@@ -41,7 +41,7 @@ public sealed class ReplayWindow
         this.databaseProvider = databaseProvider;
         this.spellService = spellService;
         replay = scene.Replay;
-        timeline = new ReplayTimeline(replay);
+        this.timeline = timeline;
         phaseNames = databaseProvider.GetPhaseNames()?.ToDictionary(x => x.Id, x => x.Name) ?? [];
     }
 

@@ -14,6 +14,8 @@ public sealed class SniffReplayControlRequest
     public float? Speed { get; init; }
     public bool? FollowPlayer { get; init; }
     public bool GoToPlayer { get; init; }
+    public bool ToNextEvent { get; init; }
+    public bool ToPreviousEvent { get; init; }
     public TaskCompletionSource<SniffReplayControlOutput> Done { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 }
 
@@ -45,6 +47,12 @@ public sealed class SniffReplayControlInput
 
     [Description("Move the camera to the sniffing player now (switching the 3D view to the sniff's map if needed)")]
     public bool GoToPlayer { get; init; }
+
+    [Description("Jump to the next moment when the player accepted, completed, turned in or failed a quest, or somebody said something")]
+    public bool ToNextEvent { get; init; }
+
+    [Description("Like ToNextEvent, to the previous such moment")]
+    public bool ToPreviousEvent { get; init; }
 }
 
 public sealed class SniffReplayControlOutput
@@ -72,7 +80,7 @@ public class SniffReplayControlTool : McpTool<SniffReplayControlInput, SniffRepl
     }
 
     public override string Name => "sniff_replay_control";
-    public override string Description => "Controls the sniff replay shown in the 3D view (start one with packet_dump and the 'Sniff Replay' dumper): seek, play/pause, speed, follow or go to the sniffing player. All arguments are optional - with none it only returns the replay state.";
+    public override string Description => "Controls the sniff replay shown in the 3D view (start one with packet_dump and the 'Sniff Replay' dumper): seek, jump to the next or previous quest event or text, play/pause, speed, follow or go to the sniffing player. All arguments are optional - with none it only returns the replay state.";
     public override bool Mutating => true;
 
     protected override async Task<SniffReplayControlOutput> Execute(SniffReplayControlInput input, CancellationToken token)
@@ -83,7 +91,9 @@ public class SniffReplayControlTool : McpTool<SniffReplayControlInput, SniffRepl
             Playing = input.Playing,
             Speed = input.Speed,
             FollowPlayer = input.FollowPlayer,
-            GoToPlayer = input.GoToPlayer
+            GoToPlayer = input.GoToPlayer,
+            ToNextEvent = input.ToNextEvent,
+            ToPreviousEvent = input.ToPreviousEvent
         };
         broker.Enqueue(request);
         var winner = await Task.WhenAny(request.Done.Task, Task.Delay(5000, token));
