@@ -47,7 +47,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
     {
         var matched = context.Creatures.Concat(context.GameObjects).Where(o => o.DatabaseGuid.HasValue)
             .Select(o => (o.IsGameObject, o.DatabaseGuid!.Value)).ToHashSet();
-        var added = new Dictionary<(bool, uint, int), List<Vector3>>();
+        var added = new Dictionary<(bool, uint, int), List<(Vector3 position, List<SniffedObject> units)>>();
         var shifts = context.Sniffs.Select(s => s.Events.Where(e => e.Type == "phase_shift").ToList()).ToList();
 
         foreach (var item in context.Creatures.Concat(context.GameObjects))
@@ -56,11 +56,14 @@ public class SpawnExtractor : ISniffCandidateExtractor
             if (item.DatabaseGuid.HasValue || item.IsSummon || item.IsPassenger || !item.WasAlreadyThere || item.Position is not { } position)
                 continue;
             // a respawn, or the same unit seen again with another guid
-            if (!added.TryGetValue((item.IsGameObject, item.Entry, item.Map), out var positions))
-                positions = added[(item.IsGameObject, item.Entry, item.Map)] = new List<Vector3>();
-            if (positions.Any(p => Vector3.Distance(p, position) <= SniffExtractionContext.MatchDistance))
+            if (!added.TryGetValue((item.IsGameObject, item.Entry, item.Map), out var places))
+                places = added[(item.IsGameObject, item.Entry, item.Map)] = new();
+            if (SamePlace(places, item, position) is { } same)
+            {
+                same.Add(item);
                 continue;
-            positions.Add(position);
+            }
+            places.Add((position, new List<SniffedObject> { item }));
 
             var notes = new List<string>();
             var confidence = ExtractionConfidence.High;
@@ -103,6 +106,23 @@ public class SpawnExtractor : ISniffCandidateExtractor
             });
         }
         return Task.CompletedTask;
+    }
+
+    /// <summary>The closest place whose creature this one can be. The ones of a pack stand close together, but they are
+    /// there at the same time.</summary>
+    public static List<SniffedObject>? SamePlace(List<(Vector3 position, List<SniffedObject> units)> places, SniffedObject item, Vector3 position)
+    {
+        List<SniffedObject>? best = null;
+        var bestDistance = SniffExtractionContext.MatchDistance;
+        foreach (var (at, units) in places)
+        {
+            var distance = Vector3.Distance(at, position);
+            if (distance > bestDistance || units.Any(u => SniffExtractionContext.Overlap(u, item)))
+                continue;
+            best = units;
+            bestDistance = distance;
+        }
+        return best;
     }
 
     private static (uint guid, float distance)? NearestFreeSpawn(SniffExtractionContext context, SniffedObject item, Vector3 position, HashSet<(bool, uint)> matched)

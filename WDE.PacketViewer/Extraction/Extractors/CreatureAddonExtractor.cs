@@ -41,7 +41,7 @@ public class CreatureAddonExtractor : ISniffCandidateExtractor
     public string Kind => "addon";
     public string Description => "Emote state, stand state, mount and permanent auras missing in creature_addon / creature_template_addon";
 
-    private sealed record Difference(uint? Mount, byte? StandState, byte? AnimTier, byte? VisFlags, byte? Sheath, uint? Emote, string Auras)
+    public sealed record Difference(uint? Mount, byte? StandState, byte? AnimTier, byte? VisFlags, byte? Sheath, uint? Emote, string Auras)
     {
         public bool Any => Mount.HasValue || StandState.HasValue || AnimTier.HasValue || VisFlags.HasValue || Sheath.HasValue || Emote.HasValue || Auras.Length > 0;
     }
@@ -81,11 +81,17 @@ public class CreatureAddonExtractor : ISniffCandidateExtractor
             if (differences.Select(d => d.state.AnimTier).Distinct().Count() > 1)
                 differences = differences.Select(d => (d.unit, d.state, d.own, d.diff with { AnimTier = null })).ToList();
 
-            foreach (var (unit, state, own, diff) in differences.Where(d => d.diff.Any && d.unit.DatabaseCreature != null)
-                         .DistinctBy(d => d.unit.DatabaseCreature!.Guid))
+            foreach (var respawns in differences.Where(d => d.unit.DatabaseCreature != null).GroupBy(d => d.unit.DatabaseCreature!.Guid))
+            {
+                // a script gives random looks to some creatures: only what the spawn had each time belongs to it
+                var diff = respawns.Select(d => d.diff).Aggregate(Common);
+                if (!diff.Any)
+                    continue;
+                var (unit, state, own, _) = respawns.First();
                 Add(unit.DatabaseCreature!.Guid, false, own != null, (IBaseCreatureAddon?)own ?? template, state, diff,
                     new List<SniffedObject> { unit }, ExtractionConfidence.Medium,
                     differences.Count > 1 ? "Other spawns of the entry look different" : $"Only 1 of {spawnCount} spawns was seen");
+            }
         }
 
         void Add(uint key, bool isTemplate, bool rowExists, IBaseCreatureAddon? current, SniffCreatureState state, Difference diff,
@@ -117,6 +123,14 @@ public class CreatureAddonExtractor : ISniffCandidateExtractor
                 CreateQuery = _ => Task.FromResult<IQuery?>(addons.TryUpdate(update))
             });
         }
+    }
+
+    public static Difference Common(Difference a, Difference b)
+    {
+        T? Same<T>(T? x, T? y) where T : struct, IEquatable<T> => x.HasValue && y.HasValue && x.Value.Equals(y.Value) ? x : null;
+
+        return new Difference(Same(a.Mount, b.Mount), Same(a.StandState, b.StandState), Same(a.AnimTier, b.AnimTier), Same(a.VisFlags, b.VisFlags),
+            Same(a.Sheath, b.Sheath), Same(a.Emote, b.Emote), string.Join(' ', a.Auras.Split(' ').Intersect(b.Auras.Split(' '))));
     }
 
     private Difference Compare(SniffCreatureState state, IBaseCreatureAddon? addon)

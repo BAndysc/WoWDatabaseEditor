@@ -203,7 +203,8 @@ public sealed class SniffExtractionContext
         }
     }
 
-    private static bool Overlap(SniffedObject a, SniffedObject b)
+    /// <summary>Both were there at the same time, so they are two creatures and not one seen again.</summary>
+    public static bool Overlap(SniffedObject a, SniffedObject b)
     {
         foreach (var (sniffA, infoA) in a.Sightings)
         foreach (var (sniffB, infoB) in b.Sightings)
