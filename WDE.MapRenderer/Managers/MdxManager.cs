@@ -653,6 +653,7 @@ namespace WDE.MapRenderer.Managers
         {
             var materials = new (Material, int, MdxBatchData)[skin.Batches.Length];
             int count = 0;
+            int invisible = 0;
             foreach (var batch in skin.Batches)
             {
                 if (batch.skinSectionIndex == ushort.MaxValue ||
@@ -664,7 +665,10 @@ namespace WDE.MapRenderer.Managers
                 }
 
                 if (IsBatchAlwaysInvisible(m2, in batch))
+                {
+                    invisible++;
                     continue;
+                }
 
                 int geoset = keepGeosets ? skin.SubMeshes[batch.skinSectionIndex].skinSectionId : -1;
                 if (character != null && !CharacterGeosets.IsActive(character.Geosets, geoset))
@@ -702,7 +706,10 @@ namespace WDE.MapRenderer.Managers
 
             if (count == 0)
             {
-                Console.WriteLine("Model " + name + " has 0 materials");
+                // a model of only smoke, sparks or the like has nothing to draw as a mesh, or only parts which are
+                // never seen: that is not worth a line
+                if (skin.Batches.Length > invisible)
+                    Console.WriteLine("Model " + name + " has 0 materials");
                 return null;
             }
             return materials.AsSpan(0, count).ToArray();
