@@ -10,7 +10,6 @@ using WDE.Common.Managers;
 using WDE.Common.Services;
 using WDE.Common.Services.Mcp;
 using WDE.Module.Attributes;
-using WDE.PacketViewer.Extraction.Combat;
 using WDE.PacketViewer.Extraction.Verification;
 
 namespace WDE.PacketViewer.Mcp.SniffEvents;
@@ -93,17 +92,13 @@ public class SniffVerifyCreatureTool : McpTool<SniffVerifyCreatureInput, SniffVe
         foreach (var document in input.DocumentIndexes.Distinct())
             sniffs.Add((await SniffQueryHelpers.Load(documentManager, index, document, token)).Item2);
         await database.WaitForCache();
-        var only = entries is [var single] ? single : (uint?)null;
-        var (fights, ambient) = await Task.Run(() => (
-            new CombatObserver(database, spells.Value).Observe(sniffs, only, token).ToDictionary(r => r.Entry),
-            new AmbientObserver(spells.Value).Observe(sniffs, only).ToDictionary(r => r.Entry)), token);
-
-        if (entries?.FirstOrDefault(e => !ambient.ContainsKey(e)) is { } absent and not 0)
+        var checker = await CreatureChecker.Create(sniffs, entries is [var single] ? single : null, database, spells.Value, reader, token);
+        if (entries?.FirstOrDefault(e => !checker.WasSeen(e)) is { } absent and not 0)
             throw new McpToolException($"The creature {absent} is not in the sniffs");
 
         var drafts = ScriptDraftInput.Read(input.Drafts);
         var creatures = new List<VerifiedCreatureDto>();
-        foreach (var entry in entries ?? fights.Keys.Order().ToList())
+        foreach (var entry in entries ?? checker.Entries)
         {
             token.ThrowIfCancellationRequested();
             if (database.GetCachedCreatureTemplate(entry) is not { } template)
@@ -112,14 +107,10 @@ public class SniffVerifyCreatureTool : McpTool<SniffVerifyCreatureInput, SniffVe
                     throw new McpToolException($"The database has no creature {entry}");
                 continue;
             }
-            var script = await reader.ReadCreature(input.SpawnGuid is { } guid ? -(long)guid : entry, entry, drafts);
+            var script = await checker.Read(entry, input.SpawnGuid, drafts);
             if (entries == null && !input.IncludeWithoutScript && script.IsEmpty)
                 continue;
-            creatures.Add(new VerifiedCreatureDto
-            {
-                Entry = entry, Name = template.Name,
-                Verification = CreatureVerifier.Verify(script, fights.GetValueOrDefault(entry) ?? new CombatRecord { Entry = entry }, ambient.GetValueOrDefault(entry), spells.Value)
-            });
+            creatures.Add(new VerifiedCreatureDto { Entry = entry, Name = template.Name, Verification = checker.Verify(entry, script) });
         }
 
         var wrong = creatures.Where(c => c.Verification.HasProblems).ToList();

@@ -298,8 +298,13 @@ public sealed class CreatureVerifier
                 Unseen(scripted.Place, what, scripted.IsRegular ? Always : 0, ambient?.SeenFor.Count(time => TimerComparison.IsOver(time, action.RepeatMax)) ?? 0, "times it was in sight for long enough");
         }
 
-        foreach (var (spell, seen) in ambient?.Actions ?? [])
+        if (ambient == null)
+            return;
+        var triggered = ambient.Actions.Keys.SelectMany(spells.TriggeredSpells).ToHashSet();
+        foreach (var (spell, seen) in ambient.Actions)
         {
+            if (triggered.Contains(spell))
+                continue;
             var isSpell = spell != AmbientRecord.Emotes;
             if (seen.Intervals.Count < RegularIntervals || script.Ambient.Any(a => a.Action.Spell == spell) || isSpell && (!spells.Exists(spell) || script.Casts.Any(c => c.Spell == spell)))
                 continue;

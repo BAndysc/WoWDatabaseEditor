@@ -24,6 +24,9 @@ public sealed class SniffCandidate
     public uint? DatabaseGuid { get; init; }
     public List<string> SniffGuids { get; init; } = new();
     public List<int> Packets { get; init; } = new();
+    /// <summary>The end of the note about a script which is there already.</summary>
+    public const string MergeHint = "the draft would replace the whole script, sniff_creature_draft merges them";
+
     /// <summary>Why, and what to check.</summary>
     public List<string> Notes { get; init; } = new();
     /// <summary>What was seen, in numbers.</summary>

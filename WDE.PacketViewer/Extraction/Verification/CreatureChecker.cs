@@ -1,0 +1,45 @@
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using WDE.Common.Database;
+using WDE.Common.Services;
+using WDE.PacketViewer.Extraction.Combat;
+using WDE.PacketViewer.Mcp.SniffEvents;
+
+namespace WDE.PacketViewer.Extraction.Verification;
+
+/// <summary>What the creatures of some sniffs did, to check scripts with it.</summary>
+public sealed class CreatureChecker
+{
+    private readonly IReadOnlyDictionary<uint, CombatRecord> fights;
+    private readonly IReadOnlyDictionary<uint, AmbientRecord> ambient;
+    private readonly ISniffScriptReader reader;
+    private readonly IDbcSpellService spells;
+
+    private CreatureChecker(IReadOnlyDictionary<uint, CombatRecord> fights, IReadOnlyDictionary<uint, AmbientRecord> ambient, ISniffScriptReader reader, IDbcSpellService spells)
+    {
+        this.fights = fights;
+        this.ambient = ambient;
+        this.reader = reader;
+        this.spells = spells;
+    }
+
+    public static Task<CreatureChecker> Create(IReadOnlyList<SniffEventCollector> sniffs, uint? onlyEntry, ICachedDatabaseProvider database, IDbcSpellService spells, ISniffScriptReader reader, CancellationToken token) =>
+        Task.Run(() => new CreatureChecker(
+            new CombatObserver(database, spells).Observe(sniffs, onlyEntry, token).ToDictionary(r => r.Entry),
+            new AmbientObserver(spells).Observe(sniffs, onlyEntry).ToDictionary(r => r.Entry), reader, spells), token);
+
+    /// <summary>The ones which fought, spoke or died.</summary>
+    public IEnumerable<uint> Entries => fights.Keys.Order();
+
+    public bool WasSeen(uint entry) => ambient.ContainsKey(entry);
+
+    public Task<ScriptedCreature> Read(uint entry, uint? spawnGuid, ScriptDrafts drafts) => reader.ReadCreature(ScriptIdOf(entry, spawnGuid), entry, drafts);
+
+    public CreatureVerification Verify(uint entry, ScriptedCreature script) =>
+        CreatureVerifier.Verify(script, fights.GetValueOrDefault(entry) ?? new CombatRecord { Entry = entry }, ambient.GetValueOrDefault(entry), spells);
+
+    /// <summary>The scripts of spawns have negative ids.</summary>
+    public static long ScriptIdOf(uint entry, uint? spawnGuid) => spawnGuid is { } guid ? -(long)guid : entry;
+}

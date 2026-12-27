@@ -1,0 +1,145 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using WDE.Common.Database;
+using WDE.Common.Managers;
+using WDE.Common.Services;
+using WDE.Common.Services.Mcp;
+using WDE.Module.Attributes;
+using WDE.PacketViewer.Extraction;
+using WDE.PacketViewer.Extraction.Extractors;
+using WDE.PacketViewer.Extraction.Movement;
+using WDE.PacketViewer.Extraction.Verification;
+
+namespace WDE.PacketViewer.Mcp.SniffEvents;
+
+public class SniffCreatureDraftInput
+{
+    [Description("Packet viewer documents (packet_documents). More sniffs with the creature = more fights to learn from")]
+    public required List<int> DocumentIndexes { get; init; }
+    [Description("Creature entries. Omitted = all creatures of the sniffs whose scripts can be made better")]
+    public List<uint>? Entries { get; init; }
+    [Description("True = a new script only from the sniffs, false (default) = the script which is there is kept, only what the sniffs show in another way is replaced and what is missing is added")]
+    public bool IgnoreExisting { get; init; }
+    [Description("Low, Medium or High (default Low = everything)")]
+    public ExtractionConfidence MinConfidence { get; init; }
+    public int Offset { get; init; }
+    [Description("Max creatures to return (default 10)")]
+    public int Limit { get; init; } = 10;
+}
+
+public sealed class CreatureDraftDto
+{
+    public required uint Entry { get; init; }
+    public string? Name { get; init; }
+    public required ExtractionConfidence Confidence { get; init; }
+    [Description("Where the script is from which was changed. None = the script is new")]
+    public required ScriptOrigin Existing { get; init; }
+    [Description("The score of the script which is there, see sniff_verify_creature")]
+    public int? ScoreBefore { get; init; }
+    [Description("What was changed: events are counted from 0")]
+    public required IReadOnlyList<string> Changes { get; init; }
+    [Description("Whole scripts for the named tools, in this order")]
+    public required IReadOnlyList<SniffScriptDraft> Drafts { get; init; }
+    [Description("The check of the draft: only what is still wrong or missing")]
+    public required CreatureVerification Verification { get; init; }
+    public required IReadOnlyList<string> Notes { get; init; }
+}
+
+public sealed class SniffCreatureDraftOutput
+{
+    public required int Total { get; init; }
+    public required IReadOnlyList<CreatureDraftDto> Creatures { get; init; }
+}
+
+[AutoRegister]
+[SingleInstance]
+public class SniffCreatureDraftTool : McpTool<SniffCreatureDraftInput, SniffCreatureDraftOutput>
+{
+    private static readonly string[] Kinds = ["combat", "ambient"];
+
+    private readonly ICachedDatabaseProvider database;
+    private readonly IDocumentManager documentManager;
+    private readonly SniffEventIndexService index;
+    private readonly Lazy<SniffExtractionService> service;
+    private readonly Lazy<IDbcSpellService> spells;
+    private readonly ISniffScriptReader? reader;
+    private readonly ISniffScriptComposer? composer;
+
+    public SniffCreatureDraftTool(ICachedDatabaseProvider database, IDocumentManager documentManager, SniffEventIndexService index, Lazy<SniffExtractionService> service, Lazy<IDbcSpellService> spells,
+        IEnumerable<ISniffScriptReader> readers, IEnumerable<ISniffScriptComposer> composers)
+    {
+        this.database = database;
+        this.documentManager = documentManager;
+        this.index = index;
+        this.service = service;
+        this.spells = spells;
+        reader = readers.FirstOrDefault();
+        composer = composers.FirstOrDefault();
+    }
+
+    public override string Name => "sniff_creature_draft";
+    public override string Description => "Writes the script of creatures from the sniffs in one step: spells and lines of fights, running for help, and what they repeat outside of combat (SmartScript or EventAI). A script which is there already is checked against the sniffs first (sniff_verify_creature): what is confirmed, or can't be seen in a sniff, stays; what differs is replaced and what is missing is added. The result is checked again. Give the drafts to the named script tools, first with execute=false; when you change one, check it with sniff_verify_creature (drafts). Read the notes: what makes a creature cast can't be seen in a sniff, only guessed. Scenes are drafted with sniff_scene_draft.";
+
+    protected override async Task<SniffCreatureDraftOutput> Execute(SniffCreatureDraftInput input, CancellationToken token)
+    {
+        if (reader == null || composer == null)
+            throw new McpToolException("No script system for this core");
+        if (input.DocumentIndexes.Count == 0)
+            throw new McpToolException("Give at least one packet document index");
+        var entries = input.Entries is { Count: > 0 } ? input.Entries.ToHashSet() : null;
+        var only = entries is { Count: 1 } ? entries.First() : (uint?)null;
+        var sniffs = new List<SniffEventCollector>();
+        foreach (var document in input.DocumentIndexes.Distinct())
+            sniffs.Add((await SniffQueryHelpers.Load(documentManager, index, document, token)).Item2);
+        var candidates = await Task.Run(() => service.Value.Extract(sniffs, Kinds, only, true, token), token);
+        var checker = await CreatureChecker.Create(sniffs, only, database, spells.Value, reader, token);
+
+        var creatures = new List<CreatureDraftDto>();
+        foreach (var candidate in candidates.Where(c => c.Drafts.Count > 0 && c.Confidence >= input.MinConfidence && (entries == null || entries.Contains(c.Entry!.Value))).GroupBy(c => c.Entry!.Value).OrderBy(c => c.Key))
+        {
+            token.ThrowIfCancellationRequested();
+            if (await Draft(candidate.Key, candidate.ToList(), checker, input.IgnoreExisting) is { } creature)
+                creatures.Add(creature);
+        }
+        return new SniffCreatureDraftOutput { Total = creatures.Count, Creatures = creatures.Skip(input.Offset).Take(input.Limit).ToList() };
+    }
+
+    /// <returns>null = the script is good already</returns>
+    private async Task<CreatureDraftDto?> Draft(uint entry, IReadOnlyList<SniffCandidate> candidates, CreatureChecker checker, bool ignoreExisting)
+    {
+        var drafts = composer!.Join([.. candidates.SelectMany(c => c.Drafts)]);
+        var existing = await checker.Read(entry, null, ScriptDrafts.None);
+        var before = checker.Verify(entry, existing);
+        IReadOnlyList<string> changes = [], planNotes = [];
+        if (!ignoreExisting && !existing.IsEmpty)
+        {
+            var plan = CreatureScriptMerger.Plan(existing, before, await checker.Read(entry, null, ScriptDrafts.Of(drafts)));
+            if (plan.IsEmpty)
+                return null;
+            drafts = await composer.Merge(CreatureChecker.ScriptIdOf(entry, null), drafts, plan);
+            var added = existing.Events;
+            changes = [.. plan.Taken.Select(t => t.InsteadOf is { } old ? $"Event {old} replaced: {t.Why}" : $"Event {added++} added: {string.Join(", ", t.Subjects.Select(Describe))}")];
+            planNotes = plan.Notes;
+        }
+        return new CreatureDraftDto
+        {
+            Entry = entry, Name = database.GetCachedCreatureTemplate(entry)?.Name, Confidence = candidates.Min(c => c.Confidence), Existing = existing.Origin, ScoreBefore = existing.IsEmpty ? null : before.Score,
+            Changes = changes, Drafts = drafts, Verification = checker.Verify(entry, await checker.Read(entry, null, ScriptDrafts.Of(drafts))).OnlyProblems(),
+            Notes = [.. planNotes, .. candidates.SelectMany(c => c.Notes).Where(n => !n.EndsWith(SniffCandidate.MergeHint)).Distinct()]
+        };
+    }
+
+    private string Describe(ScriptSubject subject) => subject.Kind switch
+    {
+        ScriptSubjectKind.Spell => $"casts {spells.Value.Named(subject.Id)}",
+        ScriptSubjectKind.AmbientSpell => $"casts {spells.Value.Named(subject.Id)} outside of fights",
+        ScriptSubjectKind.AmbientEmotes => "emotes outside of fights",
+        ScriptSubjectKind.AggroLine => "a line at the beginning of a fight",
+        ScriptSubjectKind.DeathLine => "a line when it dies",
+        _ => "runs for help"
+    };
+}

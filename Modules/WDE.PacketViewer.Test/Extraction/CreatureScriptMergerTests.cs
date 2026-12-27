@@ -1,0 +1,83 @@
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using NUnit.Framework;
+using WDE.Common.Services.Mcp;
+using WDE.PacketViewer.Extraction;
+using WDE.PacketViewer.Extraction.Drafts;
+using WDE.PacketViewer.Extraction.Drafts.Models;
+using WDE.PacketViewer.Extraction.Verification;
+
+namespace WDE.PacketViewer.Test.Extraction;
+
+public class CreatureScriptMergerTests
+{
+    private const uint Entry = 7, Bolt = 100, Shield = 200, Heal = 300;
+
+    private static ScriptedCreature Script(params (int e, uint spell)[] casts)
+    {
+        var script = new ScriptedCreature { Origin = ScriptOrigin.Database, Events = casts.Length == 0 ? 0 : casts.Max(c => c.e) + 1 };
+        foreach (var (e, spell) in casts)
+            script.Casts.Add(new ScriptedCast(new ScriptPlace(ScriptPart.Event, e), 100, spell, null));
+        return script;
+    }
+
+    private static CreatureVerification Check(params (ScriptPlace place, VerificationResult result)[] checks) => new()
+    {
+        Origin = ScriptOrigin.Database, Events = 1, Fights = 5, Deaths = 0, Score = 0, Missing = [], Notes = [],
+        Checks = [.. checks.Select(c => new ScriptCheck { Place = c.place, What = "casts", Result = c.result, Why = "why" })]
+    };
+
+    private static ScriptPlace Event(int index) => new(ScriptPart.Event, index);
+
+    private static string Taken(MergePlan plan) => string.Join(" ", plan.Taken.Select(t => $"{t.Draft}->{t.InsteadOf?.ToString() ?? "new"}"));
+
+    [Test]
+    public void OnlyWhatIsWrongOrMissingIsTaken()
+    {
+        var plan = CreatureScriptMerger.Plan(Script((0, Bolt), (1, Shield)), Check((Event(0), VerificationResult.Confirmed), (Event(1), VerificationResult.Differs)), Script((0, Bolt), (1, Shield), (2, Heal)));
+        Assert.That(Taken(plan), Is.EqualTo("1->1 2->new"));
+        Assert.That(plan.Notes, Is.Empty);
+    }
+
+    [Test]
+    public void AnEventWithSeveralSpellsIsLeftToTheAuthor()
+    {
+        var plan = CreatureScriptMerger.Plan(Script((0, Bolt), (0, Shield)), Check((Event(0), VerificationResult.Differs)), Script((0, Bolt), (1, Shield)));
+        Assert.That(plan.IsEmpty);
+        Assert.That(plan.Notes.Single(), Does.Contain("by hand"));
+    }
+
+    [Test]
+    public void TheSpellListIsNotRepeatedInTheScript()
+    {
+        var script = new ScriptedCreature { Origin = ScriptOrigin.None };
+        script.Casts.Add(new ScriptedCast(new ScriptPlace(ScriptPart.SpellList, 1), 100, Bolt, null));
+        var plan = CreatureScriptMerger.Plan(script, Check((new ScriptPlace(ScriptPart.SpellList, 1), VerificationResult.Differs)), Script((0, Bolt)));
+        Assert.That(plan.IsEmpty);
+        Assert.That(plan.Notes.Single(), Does.Contain("creature_spell_list"));
+    }
+
+    private sealed class OneScript : IMcpToolCaller
+    {
+        public bool Has(string tool) => true;
+
+        public Task<string> Call(string tool, object arguments, CancellationToken token = default) => Task.FromResult(
+            """{"entryOrGuid": 7, "fromOpenDocument": false, "events": [{"id": 0, "line": 1, "readable": "a", "conditions": [{"type": 5}], "actions": [{"id": 11, "readable": "b"}]}, {"id": 4}]}""");
+    }
+
+    [Test]
+    public async Task TheKeptEventsAreNotChanged()
+    {
+        var composer = new SmartScriptComposer(new OneScript());
+        SniffScriptDraft Draft(SmartEventType id) => new()
+        {
+            Tool = ScriptTools.SmartScriptUpdate, Arguments = new SmartScriptDraft(Entry, WDE.Common.Database.SmartScriptType.Creature, new SmartScript([new SmartEvent { Id = id }]))
+        };
+        var joined = composer.Join([Draft(SmartEventType.Death), Draft(SmartEventType.Health)]);
+        Assert.That(joined, Has.Count.EqualTo(1));
+        var merged = await composer.Merge(Entry, joined, new MergePlan([new TakenEvent(0, 1, []), new TakenEvent(1, null, [])], []));
+        Assert.That(merged.Single().ToJson()["script"]!["events"]!.ToJsonString(),
+            Is.EqualTo("""[{"id":0,"conditions":[{"type":5}],"actions":[{"id":11}]},{"id":6},{"id":2}]"""));
+    }
+}

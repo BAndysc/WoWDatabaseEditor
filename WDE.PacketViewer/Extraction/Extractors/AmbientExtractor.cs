@@ -84,7 +84,7 @@ public class AmbientExtractor : ISniffCandidateExtractor
             if (things.ContainsKey(AmbientRecord.Emotes))
                 notes.Add("Emotes can belong to a talk of two creatures or to the stops of a path: check with sniff_events if they come at the same places or as answers");
             if (existing != null)
-                notes.Add($"The creature acts by a script already ({existing}): merge, the tool replaces the whole script");
+                notes.Add($"The creature acts by a script already ({existing}): {SniffCandidate.MergeHint}");
 
             if (context.PlayerSummons.NoteOf(entry, out var ofClass) is { } summon)
                 notes.Insert(0, summon);

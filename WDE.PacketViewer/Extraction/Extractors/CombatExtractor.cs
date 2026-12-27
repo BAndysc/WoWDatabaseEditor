@@ -70,7 +70,7 @@ public class CombatExtractor : ISniffCandidateExtractor
                 })).ToList();
             AddNotes(record, combat, notes);
             if (hasScript)
-                notes.Add("The creature has a script already: merge, the tool replaces the whole script");
+                notes.Add($"The creature has a script already: {SniffCandidate.MergeHint}");
             if (context.PlayerSummons.NoteOf(entry, out var ofClass) is { } summon)
                 notes.Insert(0, summon);
 

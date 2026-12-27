@@ -89,6 +89,8 @@ public static class CombatPlanner
     private const int EnoughSamples = 3;
     /// <summary>With so many samples the extreme ones are left out.</summary>
     private const int ManySamples = 5;
+    /// <summary>The part of the shortest time which can be guessed to be too long.</summary>
+    private const int MaxUnseen = 3;
     /// <summary>One of so many can be wrong.</summary>
     private const int OutliersOf = 10;
     /// <summary>Of a spell which was seen once per fight: half of the spells in curated scripts repeat within these.</summary>
@@ -96,6 +98,7 @@ public static class CombatPlanner
     /// <summary>A fight which went on so long without another cast: the spell is cast once.</summary>
     private const int SurelyOnce = 60000;
     private const int AggroMs = 1000;
+    private const int ShortestRepeat = 1000;
     private const int LowHealthPct = 55;
     private const int UsualHurtPct = 50;
     /// <summary>A caster which repeats a spell so soon does nothing else.</summary>
@@ -118,6 +121,8 @@ public static class CombatPlanner
 
         var (firstMin, firstMax) = cast is CombatCast.Timed ? First(seen, likeThis) : (0, 0);
         var (repeatMin, repeatMax) = cast is CombatCast.Aggro or CombatCast.Death ? (0, 0) : Repeats(seen, likeThis, cast, notes, name);
+        if (repeatMax > 0) // 0 = only once
+            repeatMin = Math.Max(repeatMin, ShortestRepeat);
         if (likeThis != null)
             notes.Add($"{name}: cast like in the scripts of {groups[0].Select(p => p.Entry).Distinct().Count()} other creature(s)");
 
@@ -205,7 +210,10 @@ public static class CombatPlanner
         // a busy creature casts later, but never earlier than its timer
         var tooEarly = sorted.Count / OutliersOf;
         var tooLate = sorted.Count >= ManySamples ? Math.Max(1, tooEarly) : 0;
-        return (Round(sorted[tooEarly], false), Round(sorted[^(1 + tooLate)], true));
+        var (min, max) = (sorted[tooEarly], sorted[^(1 + tooLate)]);
+        // the shortest one of a few is not the shortest there is: evenly spread times go on that far on average
+        var unseen = sorted.Count > 1 ? Math.Min((max - min) / (sorted.Count - 1), min / MaxUnseen) : 0;
+        return (Round(min - unseen, false), Round(max, true));
     }
 
     private static int Round(int ms, bool up) => (up ? (ms + 499) / 500 : ms / 500) * 500;

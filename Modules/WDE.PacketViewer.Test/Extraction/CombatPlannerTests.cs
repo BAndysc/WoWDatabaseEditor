@@ -36,10 +36,10 @@ public class CombatPlannerTests
     }
 
     [Test]
-    public void ManySamplesAreUsedAsTheyAre()
+    public void ManySamplesAreUsedWithALittleBefore()
     {
         var plan = Plan(new CombatObservation { Spell = 1, First = { 2000, 3000, 2600 }, Repeat = { 8100, 9000, 8700, 8400, 60000 }, OnOthers = 8 }, Other(5, CombatCast.Timed));
-        Assert.That((plan.FirstMin, plan.FirstMax, plan.RepeatMin, plan.RepeatMax), Is.EqualTo((2000, 3000, 8000, 9000)), "the one long pause is left out");
+        Assert.That((plan.FirstMin, plan.FirstMax, plan.RepeatMin, plan.RepeatMax), Is.EqualTo((1500, 3000, 7500, 9000)), "the one long pause is left out, and the shortest one can be shorter");
     }
 
     [Test]

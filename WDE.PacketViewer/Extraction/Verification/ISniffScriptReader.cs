@@ -30,6 +30,8 @@ public sealed class ScriptDrafts
         this.drafts = drafts;
     }
 
+    public static ScriptDrafts Of(IEnumerable<SniffScriptDraft> drafts) => new([.. drafts.Select(d => (d.Tool, JsonSerializer.SerializeToElement(d.ToJson())))]);
+
     /// <summary>The arguments for the tool, read as its type.</summary>
     /// <exception cref="McpToolException">they have another shape</exception>
     public IEnumerable<T> Of<T>(string tool) => drafts.Where(d => d.tool == tool).Select(d =>
