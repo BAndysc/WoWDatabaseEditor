@@ -1323,7 +1323,7 @@ namespace WDE.MapRenderer.Managers
             if (file == null)
                 return null;
             var materials = await CreateMaterials(file.m2, file.skin, path.ToString(), null, false,
-                type => type == M2Texture.TextureType.TEX_COMPONENT_OBJECT_SKIN ? (FileId)objectSkin : null);
+                type => type == M2Texture.TextureType.TEX_COMPONENT_OBJECT_SKIN ? (FileId)objectSkin : (FileId?)null);
             if (materials == null)
                 return null;
             instance = new MdxInstance { mesh = file.mesh, materials = materials, model = file.m2, fileId = path, displayId = 0 };

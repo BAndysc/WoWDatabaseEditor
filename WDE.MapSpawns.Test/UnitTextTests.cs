@@ -1,3 +1,4 @@
+using TheEngine.Components;
 using System.Linq;
 using NUnit.Framework;
 using WDE.MapRenderer.Managers.Entities;
@@ -50,5 +51,16 @@ public class UnitTextTests
         Assert.Greater(hostile.X, hostile.Y);
         Assert.AreNotEqual(neutral, friendly);
         Assert.AreNotEqual(neutral, hostile);
+    }
+
+    [Test]
+    public void NameOfAnEntityIsCutBetweenLetters()
+    {
+        Assert.AreEqual(new string('a', EntityName.MaxLength), EntityName.FromString(new string('a', 50)).DebugToString());
+        // 3 bytes each
+        Assert.AreEqual(new string('獸', EntityName.MaxLength / 3), EntityName.FromString(new string('獸', 50)).DebugToString());
+        // 2 bytes each, after a letter of one: the last byte stays free
+        Assert.AreEqual("a" + new string('ж', 14), EntityName.FromString("a" + new string('ж', 50)).DebugToString());
+        Assert.AreEqual("", EntityName.FromString(null!).DebugToString());
     }
 }

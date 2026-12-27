@@ -44,7 +44,7 @@ namespace WDE.MapRenderer.Managers
                     case M2Texture.TextureType.TEX_COMPONENT_CHAR_FACIAL_HAIR:
                         return (Hair, null);
                     default:
-                        return ((uint)type < LookTextureKinds && LookTextures[(int)type] != 0 ? new FileId(LookTextures[(int)type]) : null, null);
+                        return ((uint)type < LookTextureKinds && LookTextures[(int)type] != 0 ? new FileId(LookTextures[(int)type]) : (FileId?)null, null);
                 }
             }
         }
