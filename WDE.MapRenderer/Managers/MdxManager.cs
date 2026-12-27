@@ -1116,7 +1116,9 @@ namespace WDE.MapRenderer.Managers
             {
                 if (!gameObjectDisplayInfoStore.TryGetValue(gameObjectDisplayId, out var displayInfo))
                 {
-                    Console.WriteLine("Cannot find model " + gameObjectDisplayId);
+                    // 0 = a gameobject which is not to be seen, by design
+                    if (gameObjectDisplayId != 0)
+                        Console.WriteLine("Cannot find the display of a gameobject " + gameObjectDisplayId);
                     gameObjectmeshes[gameObjectDisplayId] = null;
                     completion.SetResult(null);
                     gameObjectMeshesCurrentlyLoaded.Remove(gameObjectDisplayId);
