@@ -108,6 +108,14 @@ namespace WDE.PacketViewer.Processing.Processors
                 : databaseProvider.GetCachedCreatureTemplate(what.Entry)?.Name) ?? "?";
         }
 
+        // what comes into range is seen a bit inside of its range, never outside of it
+        private static string KindOfRange(float seenFrom) => seenFrom switch
+        {
+            <= 205 => "large",
+            <= 410 => "gigantic",
+            _ => "infinite"
+        };
+
         public Task<string> Generate()
         {
             var text = new StringBuilder();
@@ -148,11 +156,13 @@ namespace WDE.PacketViewer.Processing.Processors
             text.AppendLine("Only what was so at least half of the times it came into range. One sighting can still be a chance");
             text.AppendLine("(the player was moved by the server, the object was only then shown); several from the same distance are not.");
             text.AppendLine();
-            text.AppendLine("kind         entry    from (yd)  farthest   sightings from far / all  name");
+            text.AppendLine("The servers know a few ranges only: the kind is the one which fits how far away it was seen.");
+            text.AppendLine();
+            text.AppendLine("kind         entry    from (yd)  farthest   range     sightings from far / all  name");
             foreach (var entry in far)
             {
                 text.AppendLine($"{(entry.What.GameObject ? "gameobject" : "creature"),-12} {entry.What.Entry,-8} {entry.Usual,-10:0} {entry.Farthest,-10:0} " +
-                                $"{entry.Far + " / " + entry.All,-25} {NameOf(entry.What)}");
+                                $"{KindOfRange(entry.Usual),-9} {entry.Far + " / " + entry.All,-25} {NameOf(entry.What)}");
             }
             return Task.FromResult(text.ToString());
         }
