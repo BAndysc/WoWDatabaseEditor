@@ -58,18 +58,6 @@ namespace WDE.MapRenderer.Managers
         public VehicleSeatStore VehicleSeatStore { get; }
         public FactionTemplateStore FactionTemplateStore { get; }
 
-        // the tables which are slow to open, of the clients whose tables are: they are opened at once, each on
-        // a thread of its own, while the ones before them are taken in
-        private static readonly string[] TablesOpenedAhead =
-        {
-            "AreaTable", "WMOAreaTable", "CreatureDisplayInfo", "CreatureDisplayInfoExtra", "CreatureModelData", "AnimKitSegment",
-            "AnimationData", "GameObjectDisplayInfo", "ItemAppearance", "ItemModifiedAppearance", "LightData", "TextureFileData",
-            "ModelFileData", "ItemDisplayInfoMaterialRes", "ComponentTextureFileData", "ComponentModelFileData", "NPCModelItemSlotDisplayInfo", "Item",
-            "CharSections", "ItemDisplayInfo", "LightParams", "Light", "VehicleSeat", "Map", "Emotes"
-        };
-
-        private Dictionary<string, Task<IWDC>>? openedAhead;
-
         // every table which is taken in here: their files are read at once, side by side. The archives of some
         // clients give a table only after its patches are worked into it, and that is most of the time it takes.
         private static readonly string[] Tables =
@@ -110,31 +98,8 @@ namespace WDE.MapRenderer.Managers
             return read($"DBFilesClient\\{name}.dbc") ?? read($"DBFilesClient\\{name}.db2");
         }
 
-        private void OpenAhead()
-        {
-            openedAhead = new();
-            foreach (var name in TablesOpenedAhead)
-            {
-                // only the reading of what is in the files is spread here: the files are read already
-                if (readAhead.Remove(name, out var bytes))
-                    openedAhead[name] = Task.Run(() => opener.OpenWdc(name, bytes));
-            }
-        }
-
         private IEnumerable<object> OpenDbc(string name)
         {
-            if (openedAhead != null && openedAhead.Remove(name, out var ahead))
-            {
-                try
-                {
-                    return ahead.GetAwaiter().GetResult();
-                }
-                catch (Exception e)
-                {
-                    throw new Exception("An exception occured while opening file " + name + " (" + e.Message + ")", e);
-                }
-            }
-
             if (!readAhead.Remove(name, out var bytes))
                 bytes = ReadTable(name, file => gameFiles.ReadFileSync(file, true));
 
@@ -145,7 +110,8 @@ namespace WDE.MapRenderer.Managers
             {
                 try
                 {
-                    return opener.OpenWdc(name, bytes);
+                    // in place: an object for every row of these tables is more than a gigabyte of them
+                    return opener.OpenWdcInPlace(name, bytes);
                 }
                 catch (Exception e)
                 {
@@ -218,8 +184,6 @@ namespace WDE.MapRenderer.Managers
             this.gameFiles = gameFiles;
             this.opener = opener;
             ReadAhead();
-            if (gameFiles.WoWVersion == GameFilesVersion.Legion_7_3_5)
-                OpenAhead();
             AreaTableStore = new((dynamic)OpenDbc("AreaTable"), gameFiles.WoWVersion);
             WmoAreaTableStore = new((dynamic)OpenDbc("WMOAreaTable"));
             AreaTriggerStore = new((dynamic)OpenDbc("AreaTrigger"), gameFiles.WoWVersion);
@@ -308,7 +272,6 @@ namespace WDE.MapRenderer.Managers
             FactionTemplateStore = new((dynamic)OpenDbc("FactionTemplate"));
             // what was read ahead and not asked for (a table which this client has but which is not used with it)
             readAhead.Clear();
-            openedAhead = null;
         }
 
         public IEnumerable<(System.Type, object)> Stores()

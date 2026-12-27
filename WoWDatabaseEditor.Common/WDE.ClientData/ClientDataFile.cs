@@ -146,9 +146,13 @@ public abstract class ClientDataFile : IDisposable
     public void Dispose() => Data.Dispose();
 
     /// <summary>Opens a file of any supported format, picked by its magic.</summary>
-    public static ClientDataFile Open(string path)
+    public static ClientDataFile Open(string path) => Open(new MappedFile(path), path);
+
+    /// <summary>The same for a file which is already in memory; <paramref name="name"/> is only for messages.</summary>
+    public static ClientDataFile Open(byte[] content, string name) => Open(new MappedFile(content), name);
+
+    private static ClientDataFile Open(MappedFile data, string path)
     {
-        var data = new MappedFile(path);
         try
         {
             if (data.Length < 4)

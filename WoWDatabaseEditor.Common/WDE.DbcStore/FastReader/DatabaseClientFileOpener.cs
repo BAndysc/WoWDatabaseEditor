@@ -11,10 +11,27 @@ namespace WDE.DbcStore.FastReader
     public class DatabaseClientFileOpener : IDatabaseClientFileOpener
     {
         private readonly DBCD.DBCD dbcd;
+        private readonly DBCD.Providers.IDBDProvider definitions;
 
-        public DatabaseClientFileOpener(DBCD.DBCD dbcd)
+        public DatabaseClientFileOpener(DBCD.DBCD dbcd, DBCD.Providers.IDBDProvider definitions)
         {
             this.dbcd = dbcd;
+            this.definitions = definitions;
+        }
+
+        public IWDC OpenWdcInPlace(string table, byte[] data)
+        {
+            try
+            {
+                using var definition = definitions.StreamForTableName(table);
+                if (definition != null)
+                    return new ClientTableWdc(WDE.ClientData.ClientTable.Open(table, data, definition));
+            }
+            catch (Exception)
+            {
+                // a layout which only the other reader knows
+            }
+            return OpenWdc(table, data);
         }
         
         public IDBC Open(byte[] data)

@@ -105,6 +105,28 @@ public sealed class ClientTable : IDisposable
         }
     }
 
+    /// <summary>A table out of a file which is already in memory (read from an archive of the game), bound to its
+    /// definition by the layout which the file says it has. Throws when the definition doesn't know the layout.</summary>
+    public static ClientTable Open(string name, byte[] content, Stream dbd)
+    {
+        var file = ClientDataFile.Open(content, name);
+        try
+        {
+            var definition = new DBDefsLib.DBDReader().Read(dbd, false);
+            Structs.VersionDefinitions? version = null;
+            if (file.LayoutHash != 0)
+                DBDefsLib.Utils.GetVersionDefinitionByLayoutHash(definition, file.LayoutHash.ToString("X8"), out version);
+            if (version == null)
+                throw new InvalidDataException($"no definition of {name} for layout {file.LayoutHash:X8}");
+            return new ClientTable(name, file, definition, version.Value, 1, 0);
+        }
+        catch
+        {
+            file.Dispose();
+            throw;
+        }
+    }
+
     public int Count => File.RecordCount;
     public IReadOnlyList<ClientColumn> Columns => columns;
 

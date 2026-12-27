@@ -16,6 +16,19 @@ internal sealed unsafe class MappedFile : IDisposable
     public readonly long Length;
     public byte* Data => pointer;
 
+    private System.Runtime.InteropServices.GCHandle bytes;
+
+    /// <summary>The same view of a file which is already in memory (read from an archive): the bytes are held in place
+    /// for as long as this lives.</summary>
+    public MappedFile(byte[] content)
+    {
+        Length = content.Length;
+        if (Length == 0)
+            return;
+        bytes = System.Runtime.InteropServices.GCHandle.Alloc(content, System.Runtime.InteropServices.GCHandleType.Pinned);
+        pointer = (byte*)bytes.AddrOfPinnedObject();
+    }
+
     public MappedFile(string path)
     {
         Length = new FileInfo(path).Length;
@@ -96,6 +109,11 @@ internal sealed unsafe class MappedFile : IDisposable
 
     public void Dispose()
     {
+        if (bytes.IsAllocated)
+        {
+            bytes.Free();
+            pointer = null;
+        }
         if (view != null && pointer != null)
         {
             view.SafeMemoryMappedViewHandle.ReleasePointer();
