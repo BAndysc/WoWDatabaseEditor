@@ -129,7 +129,7 @@ namespace WDE.MapRenderer.Managers
                 var fogEnd = Math.Max(CurrentLight.GetFloat(LightFloatParamType.FogDistance) / 36, 1000);
                 var mult = Math.Max(CurrentLight.GetFloat(LightFloatParamType.FogMultiplier), 0.5f);
                 var eye = cameraManager.Position;
-                if (gameContext.ChunkManager.LiquidLevelAt(eye) is { } level && eye.Z < level - UnderwaterMargin)
+                if (gameContext.ChunkManager.LiquidLevelOver(eye) is { } level && eye.Z < level - UnderwaterMargin)
                 {
                     // under water nobody sees far, and all is of its color
                     gameContext.Engine.CameraManager.MainCamera.Fog = new FogSettings()

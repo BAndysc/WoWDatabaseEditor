@@ -51,8 +51,8 @@ namespace WDE.MapRenderer.Managers
         // for the ground clutter, 128x128 squares: height of the middle and the GroundEffectTexture
         public float[]? middleHeights;
         public uint[]? groundEffects;
-        // how high the liquid of each of the 16x16 chunks of the tile stands, NaN = there is none
-        public float[]? liquidLevels;
+        // the liquids of each of the 16x16 chunks of the tile
+        public MH2OLiquidChunk[]? liquids;
         public Task? chunkLoading;
         // the folder of the map laid over the open one from which the tile is, null = of the open map itself
         public string? swappedFrom;
@@ -301,18 +301,35 @@ namespace WDE.MapRenderer.Managers
             // return null;
         }
         
-        /// <summary>How high the liquid of the ground stands at a place (the sea, a lake, lava), null where there is
-        /// none or the ground is not loaded. Not that of buildings.</summary>
-        public float? LiquidLevelAt(Vector3 position)
+        /// <summary>How high the liquid of the ground (the sea, a lake, lava) stands over a place, null when the place is
+        /// not under any or the ground is not loaded. Not that of buildings.</summary>
+        public float? LiquidLevelOver(Vector3 position)
         {
             var tile = position.WoWPositionToChunk();
-            if (!chunksXY.TryGetValue(tile, out var chunk) || chunk.liquidLevels is not { } levels)
+            if (!chunksXY.TryGetValue(tile, out var chunk) || chunk.liquids is not { } liquids)
                 return null;
             var relative = tile.ChunkToWoWPosition() - position;
-            int x = Math.Clamp((int)(relative.X / Constants.ChunkSize), 0, Constants.ChunksInBlockY - 1);
-            int y = Math.Clamp((int)(relative.Y / Constants.ChunkSize), 0, Constants.ChunksInBlockX - 1);
-            float level = levels[x * Constants.ChunksInBlockX + y];
-            return float.IsNaN(level) ? null : level;
+            int chunkY = Math.Clamp((int)(relative.X / Constants.ChunkSize), 0, Constants.ChunksInBlockY - 1);
+            int chunkX = Math.Clamp((int)(relative.Y / Constants.ChunkSize), 0, Constants.ChunksInBlockX - 1);
+            var instances = liquids[chunkY * Constants.ChunksInBlockX + chunkX].LiquidInstances;
+            if (instances == null)
+                return null;
+            // which of the 8x8 squares of the chunk
+            int squareY = (int)((relative.X - chunkY * Constants.ChunkSize) / Constants.UnitSize);
+            int squareX = (int)((relative.Y - chunkX * Constants.ChunkSize) / Constants.UnitSize);
+            float? lowest = null;
+            for (int i = 0; i < instances.Length; ++i)
+            {
+                ref readonly var liquid = ref instances[i];
+                int x = squareX - liquid.X_Offset;
+                int y = squareY - liquid.Y_Offset;
+                if (x < 0 || y < 0 || x >= liquid.Width || y >= liquid.Height || !liquid.RenderBitArray[y * liquid.Width + x])
+                    continue;
+                float level = liquid.HeightMap is { } heights && !liquid.IsSingleHeight ? heights[y * (liquid.Width + 1) + x] : liquid.MinHeightLevel;
+                if (level > position.Z && (lowest == null || level < lowest))
+                    lowest = level;
+            }
+            return lowest;
         }
 
         private float? FastHeightAtPosition(float x, float y)
@@ -942,15 +959,7 @@ namespace WDE.MapRenderer.Managers
         {
             var tilePosition = GetTilePosition(adt);
 
-            var levels = new float[Constants.ChunksInBlock];
-            for (int i = 0; i < levels.Length; ++i)
-            {
-                var liquids = adt.MH2OLiquidChunks[i].LiquidInstances;
-                levels[i] = float.NaN;
-                for (int j = 0; liquids != null && j < liquids.Length; ++j)
-                    levels[i] = float.IsNaN(levels[i]) ? liquids[j].MaxHeightLevel : MathF.Max(levels[i], liquids[j].MaxHeightLevel);
-            }
-            chunk.liquidLevels = levels;
+            chunk.liquids = adt.MH2OLiquidChunks;
 
             // a tile which is all under one sheet of water, e.g. of the sea: one big square will do
             bool isOneSheet = true;
