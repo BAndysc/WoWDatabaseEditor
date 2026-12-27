@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using Prism.Events;
 using WDE.Common.Services.Mcp;
 using WDE.MapSpawns.Models;
 using WDE.Module.Attributes;
@@ -51,6 +52,15 @@ internal static class SpawnEditHelpers
         if (problems.Count > 0)
             throw new McpToolException("No field was changed: " + string.Join("; ", problems) +
                                        ". Column names are the spawn table's (as the 3D inspector shows them), foreign ones as 'creature_addon.auras'.");
+    }
+
+    /// <summary>The spawn on the map which the 3D view shows, null = there is none.</summary>
+    public static async Task<SelectedSpawnInfo?> FindSpawn(IEventAggregator eventAggregator, bool isCreature, uint guid, CancellationToken token)
+    {
+        var request = new SpawnSelectRequest { IsCreature = isCreature, Guid = guid, OnlyFind = true };
+        eventAggregator.GetEvent<SpawnSelectRequestedEvent>().Publish(request);
+        var (completed, spawn) = await McpAwait.WaitFor(request.Result.Task, 5000, token);
+        return completed ? spawn : null;
     }
 
     /// <summary>The guid of the pending new spawn that was not in <paramref name="known"/> before the
@@ -204,8 +214,8 @@ public sealed class SpawnMoveInput
     public required float X { get; set; }
     public required float Y { get; set; }
     public required float Z { get; set; }
-    [Description("New facing in radians. Note: for gameobjects this rewrites the full rotation quaternion from the yaw, so any tilt stored in rotation0-3 is flattened.")]
-    public required float Orientation { get; set; }
+    [Description("New facing in radians. Note: for gameobjects this rewrites the full rotation quaternion from the yaw, so any tilt stored in rotation0-3 is flattened. Omitted = the facing stays")]
+    public float? Orientation { get; set; }
 }
 
 [AutoRegister]
@@ -213,7 +223,12 @@ public sealed class SpawnMoveInput
 public class SpawnMoveTool : McpTool<SpawnMoveInput, SpawnEditOpOutput>
 {
     private readonly Lazy<McpSpawnEditGateway> gateway;
-    public SpawnMoveTool(Lazy<McpSpawnEditGateway> gateway) => this.gateway = gateway;
+    private readonly Lazy<IEventAggregator> eventAggregator;
+    public SpawnMoveTool(Lazy<McpSpawnEditGateway> gateway, Lazy<IEventAggregator> eventAggregator)
+    {
+        this.gateway = gateway;
+        this.eventAggregator = eventAggregator;
+    }
 
     public override string Name => "spawn_move";
     public override string Description => "Moves an existing spawn to a new position/orientation as a pending, undoable edit (persisted on spawn_save). Requires the 3D game view to be open.";
@@ -223,7 +238,9 @@ public class SpawnMoveTool : McpTool<SpawnMoveInput, SpawnEditOpOutput>
     {
         var service = await gateway.Value.RequireAvailable(token);
         var revision = service.Revision;
-        service.MoveSpawn(input.IsCreature, input.Guid, new Vector3(input.X, input.Y, input.Z), input.Orientation);
+        var orientation = input.Orientation ?? (await SpawnEditHelpers.FindSpawn(eventAggregator.Value, input.IsCreature, input.Guid, token))?.Orientation ??
+            throw new McpToolException($"No {(input.IsCreature ? "creature" : "gameobject")} {input.Guid} on the map shown in the 3D view. Give the orientation to move a spawn of another map.");
+        service.MoveSpawn(input.IsCreature, input.Guid, new Vector3(input.X, input.Y, input.Z), orientation);
         var confirmed = await McpAwait.WaitForRevisionChange(service, revision, 3000, token);
         return new SpawnEditOpOutput
         {
@@ -243,10 +260,10 @@ public sealed class SpawnToggleDeleteInput
     public required bool IsCreature { get; set; }
     [Description("Guid of the spawn whose pending-delete state to toggle.")]
     public required uint Guid { get; set; }
-    [Description("Entry of the spawn (creature/gameobject table entry column) - required to locate its row.")]
-    public required uint Entry { get; set; }
-    [Description("Map id the spawn lives on.")]
-    public required int Map { get; set; }
+    [Description("Entry of the spawn. Only needed for a spawn of another map than the 3D view shows")]
+    public uint? Entry { get; set; }
+    [Description("Map id the spawn lives on. Only needed for a spawn of another map than the 3D view shows")]
+    public int? Map { get; set; }
 }
 
 [AutoRegister]
@@ -254,7 +271,12 @@ public sealed class SpawnToggleDeleteInput
 public class SpawnToggleDeleteTool : McpTool<SpawnToggleDeleteInput, SpawnEditOpOutput>
 {
     private readonly Lazy<McpSpawnEditGateway> gateway;
-    public SpawnToggleDeleteTool(Lazy<McpSpawnEditGateway> gateway) => this.gateway = gateway;
+    private readonly Lazy<IEventAggregator> eventAggregator;
+    public SpawnToggleDeleteTool(Lazy<McpSpawnEditGateway> gateway, Lazy<IEventAggregator> eventAggregator)
+    {
+        this.gateway = gateway;
+        this.eventAggregator = eventAggregator;
+    }
 
     public override string Name => "spawn_toggle_delete";
     public override string Description => "Toggles a spawn's pending-delete flag: first call queues the spawn for DELETE on the next spawn_save, calling again un-queues it. A pending, undoable edit; nothing is deleted until spawn_save. Requires the 3D game view to be open.";
@@ -265,7 +287,15 @@ public class SpawnToggleDeleteTool : McpTool<SpawnToggleDeleteInput, SpawnEditOp
         var service = await gateway.Value.RequireAvailable(token);
         var revision = service.Revision;
         var wasPending = service.IsPendingDelete(input.IsCreature, input.Guid);
-        service.ToggleDelete(input.IsCreature, input.Entry, input.Guid, input.Map);
+        var (entry, map) = (input.Entry, input.Map);
+        if (entry == null || map == null)
+        {
+            if (await SpawnEditHelpers.FindSpawn(eventAggregator.Value, input.IsCreature, input.Guid, token) is { } spawn)
+                (entry, map) = (entry ?? spawn.Entry, map ?? spawn.MapId);
+            else if (!wasPending)
+                throw new McpToolException($"No {(input.IsCreature ? "creature" : "gameobject")} {input.Guid} on the map shown in the 3D view. Give entry and map to delete a spawn of another map.");
+        }
+        service.ToggleDelete(input.IsCreature, entry ?? 0, input.Guid, map ?? 0);
         var confirmed = await McpAwait.WaitForRevisionChange(service, revision, 3000, token);
         var isPending = service.IsPendingDelete(input.IsCreature, input.Guid);
         return new SpawnEditOpOutput

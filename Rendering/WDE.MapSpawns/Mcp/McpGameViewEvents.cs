@@ -90,6 +90,8 @@ public sealed class SpawnSelectRequest
     public bool FlyTo { get; init; }
     public SpawnEditorTool? Tool { get; init; }
     public bool EditWaypoints { get; init; }
+    /// <summary>Only tell where the spawn is, nothing is selected.</summary>
+    public bool OnlyFind { get; init; }
     /// <summary>null = not found among the spawns loaded on the current map</summary>
     public TaskCompletionSource<SelectedSpawnInfo?> Result { get; } =
         new(TaskCreationOptions.RunContinuationsAsynchronously);

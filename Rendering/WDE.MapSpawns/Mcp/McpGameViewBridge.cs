@@ -102,6 +102,11 @@ public class McpGameViewBridge : IGameModule
                 select.Result.TrySetResult(null);
                 continue;
             }
+            if (select.OnlyFind)
+            {
+                select.Result.TrySetResult(ToInfo(spawn));
+                continue;
+            }
             if (select.Tool is { } tool)
                 toolService.ActiveTool = tool;
             spawnSelectionService.SelectedSpawn.Value = spawn;
@@ -149,9 +154,10 @@ public class McpGameViewBridge : IGameModule
         return null;
     }
 
-    private SelectedSpawnInfo? ExtractSelection()
+    private SelectedSpawnInfo? ExtractSelection() => ToInfo(spawnSelectionService.SelectedSpawn.Value);
+
+    private SelectedSpawnInfo? ToInfo(SpawnInstance? spawn)
     {
-        var spawn = spawnSelectionService.SelectedSpawn.Value;
         return spawn switch
         {
             CreatureSpawnInstance c => new SelectedSpawnInfo
