@@ -25,6 +25,7 @@ public class GossipExtractor : ISniffCandidateExtractor
     private readonly IQueryGenerator<IGossipMenuLine> menuGenerator;
     private readonly IQueryGenerator<IGossipMenuOption> optionGenerator;
     private readonly IQueryGenerator<INpcTextFull> textGenerator;
+    private readonly IQueryGenerator<INpcText> textDeleteGenerator;
     private readonly IQueryGenerator<CreatureGossipUpdate> creatureGenerator;
     private readonly IQueryGenerator<GossipOptionLinkUpdate> linkGenerator;
     private readonly ICreatureGossipMenusProvider? creatureMenus;
@@ -33,6 +34,7 @@ public class GossipExtractor : ISniffCandidateExtractor
         IQueryGenerator<IGossipMenuLine> menuGenerator,
         IQueryGenerator<IGossipMenuOption> optionGenerator,
         IQueryGenerator<INpcTextFull> textGenerator,
+        IQueryGenerator<INpcText> textDeleteGenerator,
         IQueryGenerator<CreatureGossipUpdate> creatureGenerator,
         IQueryGenerator<GossipOptionLinkUpdate> linkGenerator,
         IEnumerable<ICreatureGossipMenusProvider> creatureMenus)
@@ -41,6 +43,7 @@ public class GossipExtractor : ISniffCandidateExtractor
         this.menuGenerator = menuGenerator;
         this.optionGenerator = optionGenerator;
         this.textGenerator = textGenerator;
+        this.textDeleteGenerator = textDeleteGenerator;
         this.creatureGenerator = creatureGenerator;
         this.linkGenerator = linkGenerator;
         this.creatureMenus = creatureMenus.FirstOrDefault();
@@ -203,7 +206,11 @@ public class GossipExtractor : ISniffCandidateExtractor
         {
             var rows = new List<INpcTextFull>();
             foreach (var text in newNpcTexts)
+            {
+                // several menus can have the same new text and all of them can be applied together
+                transaction.Add(textDeleteGenerator.Delete(new AbstractNpcText { Id = text }));
                 rows.Add(await SniffNpcText.Create(text, npcTexts[text], id => GetBroadcastText(context, id)));
+            }
             transaction.Add(textGenerator.BulkInsert(rows));
         }
         if (texts.Count > 0)
