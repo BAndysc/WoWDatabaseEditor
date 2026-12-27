@@ -76,7 +76,17 @@ public class SmartScriptComposerTests
     /// <summary>A range event of EventAI: from 0 to 40 yd every 1 - 2 s, the main spell with a rare flag.</summary>
     private const string OfUser = """{"script": {"events": [{"id": 9, "chance": 80, "flags": 1027, "phaseMask": 2, "params": [{"index": 0, "value": 0}, {"index": 1, "value": 40}, {"index": 2, "value": 1000}, {"index": 3, "value": 2000}], "actions": [{"id": 11, "params": [{"index": 0, "value": 100}, {"index": 1, "value": 4}, {"index": 2, "value": 1312}]}]}]}}""";
 
-    private async Task<EventAiEvent> Corrected(ScriptFaults faults)
+    /// <summary>The user has 1 - 2 s, the draft 7 - 9 s.</summary>
+    [TestCase(4300, 4300, 1, 1000, 4500)]
+    [TestCase(7500, 8800, 5, 7000, 9000)]
+    [TestCase(1200, 2300, 5, 1000, 2500)]
+    public async Task FewTimesOnlyMakeTheRangeWider(int seenMin, int seenMax, int count, int min, int max)
+    {
+        var e = await Corrected(ScriptFaults.Repeat, new SeenTimes { Count = count + 1, Repeat = new TimeRange(seenMin, seenMax), RepeatCount = count });
+        Assert.That(e.Params, Is.EqualTo(new long[] { 0, 40, min, max }));
+    }
+
+    private async Task<EventAiEvent> Corrected(ScriptFaults faults, SeenTimes? seen = null)
     {
         tools.Call(default!, default!).ReturnsForAnyArgs(OfUser);
         var draft = new SniffScriptDraft
@@ -86,7 +96,7 @@ public class SmartScriptComposerTests
                 Id = EventAiEventType.Range, Flags = EventAiEventFlags.CombatAction | EventAiEventFlags.Repeatable, Params = [5, 30, 7000, 9000], Actions = [new EventAiAction(EventAiActionType.Cast, [Bolt, 1, 0])]
             }]))
         };
-        var e = EventsOf((await new EventAiComposer(tools).Merge(1, [draft], new MergePlan([new TakenEvent(0, 0, [], "why", faults)], []))).Single()).Single()!;
+        var e = EventsOf((await new EventAiComposer(tools).Merge(1, [draft], new MergePlan([new TakenEvent(0, 0, [], "why", faults) { Seen = seen }], []))).Single()).Single()!;
         Assert.That((int)e["phaseMask"]!, Is.EqualTo(2));
         return DraftJson.Read<EventAiEvent>(e.ToJsonString());
     }

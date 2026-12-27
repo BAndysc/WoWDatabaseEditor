@@ -27,12 +27,14 @@ public class SniffCreatureDraftInput
     public bool IgnoreExisting { get; init; }
     [Description("Low, Medium or High (default Low = everything)")]
     public ExtractionConfidence MinConfidence { get; init; }
+    [Description("True = without the scripts themselves: what the drafts do and change, their checks and notes. Good for an overview of many creatures, then ask for the ones you want")]
+    public bool OnlySummary { get; init; }
     public int Offset { get; init; }
     [Description("Max creatures to return (default 10)")]
     public int Limit { get; init; } = 10;
 }
 
-public sealed class CreatureDraftDto
+public sealed record CreatureDraftDto
 {
     public required uint Entry { get; init; }
     public string? Name { get; init; }
@@ -41,10 +43,10 @@ public sealed class CreatureDraftDto
     public required ScriptOrigin Existing { get; init; }
     [Description("The score of the script which is there, see sniff_verify_creature")]
     public int? ScoreBefore { get; init; }
-    [Description("What was changed: events are counted from 0")]
+    [Description("What was changed, or what the events of a new script do: events are counted from 0")]
     public required IReadOnlyList<string> Changes { get; init; }
-    [Description("Whole scripts for the named tools, in this order. Empty = the script which is there has problems, but they have to be changed by hand: see the notes")]
-    public required IReadOnlyList<SniffScriptDraft> Drafts { get; init; }
+    [Description("Whole scripts for the named tools, in this order. Empty = the script which is there has problems, but they have to be changed by hand: see the notes. Omitted with onlySummary")]
+    public required IReadOnlyList<SniffScriptDraft>? Drafts { get; init; }
     [Description("The check of the draft: only what is still wrong or missing")]
     public required CreatureVerification Verification { get; init; }
     public required IReadOnlyList<string> Notes { get; init; }
@@ -55,6 +57,8 @@ public sealed class SniffCreatureDraftOutput
     public required int Total { get; init; }
     [Description("What makes all drafts less reliable. Omitted = nothing")]
     public string? Warning { get; init; }
+    [Description("What is true for all drafts")]
+    public required string Note { get; init; }
     public required IReadOnlyList<CreatureDraftDto> Creatures { get; init; }
     [Description("The entries which were asked for and have no draft")]
     public IReadOnlyList<CreatureWithoutDraft>? WithoutDraft { get; init; }
@@ -119,7 +123,8 @@ public class SniffCreatureDraftTool : McpTool<SniffCreatureDraftInput, SniffCrea
             .Select(entry => new CreatureWithoutDraft(entry, found.Contains(entry) ? "The sniffs show nothing which its script does in another way, or only with less confidence" : "The sniffs show nothing that a script does: no spells, lines or repeated actions of its own")).ToList();
         return new SniffCreatureDraftOutput
         {
-            Total = creatures.Count, Warning = spells.Value.WarningOfMissingData(), Creatures = creatures.Skip(input.Offset).Take(input.Limit).ToList(), WithoutDraft = without is { Count: > 0 } ? without : null
+            Total = creatures.Count, Warning = spells.Value.WarningOfMissingData(), Note = CombatExtractor.MomentsAreGuesses,
+            Creatures = [.. creatures.Skip(input.Offset).Take(input.Limit).Select(c => input.OnlySummary ? c with { Drafts = null } : c)], WithoutDraft = without is { Count: > 0 } ? without : null
         };
     }
 
@@ -129,7 +134,7 @@ public class SniffCreatureDraftTool : McpTool<SniffCreatureDraftInput, SniffCrea
         var drafts = composer!.Join([.. candidates.SelectMany(c => c.Drafts)]);
         var existing = await checker.Read(entry, null, ScriptDrafts.None);
         var before = checker.Verify(entry, existing);
-        IReadOnlyList<string> changes = [], planNotes = [];
+        IReadOnlyList<string> changes, planNotes = [];
         if (!ignoreExisting && !existing.IsEmpty)
         {
             var drafted = await checker.Read(entry, null, ScriptDrafts.Of(drafts));
@@ -142,11 +147,16 @@ public class SniffCreatureDraftTool : McpTool<SniffCreatureDraftInput, SniffCrea
             changes = [.. plan.Lines.Select(l => $"Event {l.Event} now says {string.Join(" or ", l.Texts.Select(t => $"'{t}'"))}, too"), .. plan.Taken.Select(t => t.InsteadOf is { } old ? $"Event {old} corrected, now it {Describe(merged, old, t.Subjects)}. It was {t.Why}" : $"Event {added} added: {Describe(merged, added++, t.Subjects)}")];
             planNotes = plan.Notes;
         }
+        else
+        {
+            var script = await checker.Read(entry, null, ScriptDrafts.Of(drafts));
+            changes = [.. Enumerable.Range(0, script.Events).Select(i => (Index: i, Does: Describe(script, i, []))).Where(e => e.Does.Length > 0).Select(e => $"Event {e.Index}: {e.Does}")];
+        }
         return new CreatureDraftDto
         {
             Entry = entry, Name = database.GetCachedCreatureTemplate(entry)?.Name, Confidence = candidates.Min(c => c.Confidence), Existing = existing.Origin, ScoreBefore = existing.IsEmpty ? null : before.Score,
             Changes = changes, Drafts = drafts, Verification = checker.Verify(entry, await checker.Read(entry, null, ScriptDrafts.Of(drafts))).OnlyProblems(),
-            Notes = [.. planNotes, .. candidates.SelectMany(c => c.Notes).Where(n => !n.EndsWith(SniffCandidate.MergeHint)).Distinct()]
+            Notes = [.. planNotes, .. candidates.SelectMany(c => c.Notes).Where(n => !n.EndsWith(SniffCandidate.MergeHint) && n != CombatExtractor.MomentsAreGuesses).Distinct()]
         };
     }
 
@@ -155,11 +165,14 @@ public class SniffCreatureDraftTool : McpTool<SniffCreatureDraftInput, SniffCrea
     {
         var place = new ScriptPlace(ScriptPart.Event, index);
         var casts = script.Casts.Where(c => c.Place == place).ToList();
+        var ambient = script.Ambient.Where(a => a.Place == place).Select(a => CreatureVerifier.Describe(a.Action, spells.Value)).ToList();
         var does = casts.Select(c => $"{CreatureVerifier.Describe(c)} {spells.Value.Named(c.Spell)}")
-            .Concat(subjects.Where(s => s.Kind != ScriptSubjectKind.Spell).Select(Describe)).Distinct();
+            .Concat(ambient).Concat(subjects.Where(s => s.Kind != ScriptSubjectKind.Spell && !(ambient.Count > 0 && IsAmbient(s.Kind))).Select(Describe)).Distinct();
         var texts = script.Lines.Where(l => l.Place == place).SelectMany(l => l.Texts).Distinct().Select(t => $"'{t}'").ToList();
         return string.Join(", ", does) + (texts.Count > 0 ? $": {string.Join(" or ", texts)}" : "");
     }
+
+    private static bool IsAmbient(ScriptSubjectKind kind) => kind is ScriptSubjectKind.AmbientSpell or ScriptSubjectKind.AmbientEmotes or ScriptSubjectKind.AmbientLines;
 
     private string Describe(ScriptSubject subject) => subject.Kind switch
     {

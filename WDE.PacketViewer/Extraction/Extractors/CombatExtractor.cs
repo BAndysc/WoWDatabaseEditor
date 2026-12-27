@@ -104,6 +104,11 @@ public class CombatExtractor : ISniffCandidateExtractor
             yield return "runs for help";
     }
 
+    /// <summary>A note of all candidates with spells.</summary>
+    public const string MomentsAreGuesses = "What made the creature cast is a guess: check the event, the health and the target of every spell";
+
+    private static int TimesOf(CombatObservation seen) => seen.First.Count + seen.Repeat.Count;
+
     private void AddNotes(CombatRecord record, IReadOnlyList<CombatSpell> combat, List<string> notes)
     {
         if (record.NoCombatSpells.Count > 0)
@@ -114,10 +119,10 @@ public class CombatExtractor : ISniffCandidateExtractor
             notes.Add($"Left out, cast by the player who controls it: {string.Join(", ", record.CastByPlayer.Select(s => spells.Named(s)))}");
         foreach (var (spell, creatures) in record.TargetEntries.Where(c => record.Spells.ContainsKey(c.Key)))
             notes.Add($"{spells.Named(spell)}: cast on {string.Join(", ", creatures.Take(5).Select(c => $"{database.GetCachedCreatureTemplate(c)!.Name} ({c})"))}");
-        foreach (var (spell, samples) in record.Spells.Where(c => c.Value.First.Count + c.Value.Repeat.Count < GoodSampleCount))
-            notes.Add($"{spells.Named(spell)}: only {samples.First.Count + samples.Repeat.Count} timing(s) seen, the times are wider than that");
+        if (record.Spells.Where(c => TimesOf(c.Value) < GoodSampleCount).Select(c => $"{spells.Named(c.Key)} {TimesOf(c.Value)}").ToList() is { Count: > 0 } rare)
+            notes.Add($"Seen only a few times, so the times in the script are wider than that: {string.Join(", ", rare)}");
         if (combat.Count > 0)
-            notes.Add("What made the creature cast is a guess: check the event, the health and the target of every spell");
+            notes.Add(MomentsAreGuesses);
         foreach (var (spell, first) in record.FollowingSpells)
             notes.Add($"Left out, {spells.Named(first)} casts it: {spells.Named(spell)}. It always comes at the same time");
         foreach (var death in record.DeathSpells.Because(DeathSpellReason.KillsCreature))

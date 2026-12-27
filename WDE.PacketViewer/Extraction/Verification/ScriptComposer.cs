@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
@@ -154,7 +155,7 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
         {
             var e = drafted[taken.Draft]!.DeepClone().AsObject();
             if (taken.InsteadOf is { } old)
-                events[old] = Corrected(events[old]!.AsObject(), e, taken.Faults);
+                events[old] = Corrected(events[old]!.AsObject(), e, taken.Faults, taken.Seen);
             else
                 events.Add(e);
         }
@@ -166,14 +167,16 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
     private const string Name = "name";
     private const ScriptFaults Times = ScriptFaults.FirstTime | ScriptFaults.Repeat;
     /// <summary>The slots of all events which are compared.</summary>
-    private const int FirstMin = 0, FirstMax = 1, RepeatMin = 2, RepeatMax = 3;
+    private const int FirstMin = 0, RepeatMin = 2;
+    /// <summary>So few of them tell only that the times of the user are too narrow.</summary>
+    private const int FewTimes = 3;
     /// <summary>In the flags of an event: whether it repeats.</summary>
     private const int RepeatFlag = 0x1;
     /// <summary>The parameter of a cast action.</summary>
     protected const int CastSpell = 0;
 
     /// <summary>The event of the user, with what the sniff has something against from the draft.</summary>
-    private JsonObject Corrected(JsonObject old, JsonObject draft, ScriptFaults faults)
+    private JsonObject Corrected(JsonObject old, JsonObject draft, ScriptFaults faults, SeenTimes? seen)
     {
         if ((int)old[Id]! != (int)draft[Id]!)
             faults |= ScriptFaults.Moment;
@@ -189,9 +192,9 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
         {
             var (values, better) = (ParametersOf(old), ParametersOf(draft));
             if ((faults & ScriptFaults.FirstTime) != 0)
-                values = values.With(FirstMin, better[FirstMin]).With(FirstMax, better[FirstMax]);
+                values = WithRange(values, FirstMin, BetterOf(RangeAt(values, FirstMin), RangeAt(better, FirstMin), seen?.First, seen?.FirstCount ?? 0));
             if ((faults & ScriptFaults.Repeat) != 0)
-                values = values.With(RepeatMin, better[RepeatMin]).With(RepeatMax, better[RepeatMax]);
+                values = WithRange(values, RepeatMin, BetterOf(RangeAt(values, RepeatMin), RangeAt(better, RepeatMin), seen?.Repeat, seen?.RepeatCount ?? 0));
             result[Params] = values.ToIndexedJson();
         }
         if (!isSameMoment || (faults & ScriptFaults.Repeat) != 0)
@@ -203,6 +206,20 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
         foreach (var name in OnlyWithValue.Where(name => result[name] == null))
             result.Remove(name);
         return result;
+    }
+
+    /// <summary>The highest value is in the next slot.</summary>
+    private static TimeRange RangeAt(ScriptParameters values, int slot) => new((int)values[slot], (int)Math.Max(values[slot], values[slot + 1]));
+
+    private static ScriptParameters WithRange(ScriptParameters values, int slot, TimeRange range) => values.With(slot, range.Min).With(slot + 1, range.Max);
+
+    /// <summary>The times of the user, only wider so that they have what was seen, or the ones of the draft: the draft knows only the sniff.</summary>
+    private static TimeRange BetterOf(TimeRange old, TimeRange draft, TimeRange? seen, int count)
+    {
+        if (seen is not { } times || times.Min >= old.Min && times.Max <= old.Max)
+            return draft;
+        var wider = new TimeRange(Math.Min(old.Min, TimeRounding.Down(times.Min)), Math.Max(old.Max, TimeRounding.Up(times.Max)));
+        return count < FewTimes || wider.Max - wider.Min < draft.Max - draft.Min ? wider : draft;
     }
 
     private JsonArray? CorrectedActions(JsonObject old, JsonObject draft, ScriptFaults faults)

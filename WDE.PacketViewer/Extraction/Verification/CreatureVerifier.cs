@@ -81,7 +81,7 @@ public sealed class CreatureVerifier
 
     private static SeenTimes TimesOf(CombatObservation seen) => new()
     {
-        Count = seen.OnSelf + seen.OnOthers, First = TimeRange.Of(seen.First), Repeat = TimeRange.Of(seen.Repeat),
+        Count = seen.OnSelf + seen.OnOthers, First = TimeRange.Of(seen.First), Repeat = TimeRange.Of(seen.Repeat), FirstCount = seen.First.Count, RepeatCount = seen.Repeat.Count,
         HealthPct = seen.Health.Count > 0 ? seen.Health.Take(ShownHealth).Select(h => (int)MathF.Round(h)).ToList() : null
     };
 
@@ -529,7 +529,7 @@ public sealed class CreatureVerifier
             var action = scripted.Action;
             var key = new AmbientKey(action.Kind, action.Spell);
             var timer = new TimeRange(action.RepeatMin, action.RepeatMax);
-            var what = $"outside of fights every {timer} {Describe(action)}";
+            var what = Describe(action, spells);
             if (ambient?.Actions.TryGetValue(key, out var seen) == true && DoesOneOf(action, seen))
             {
                 var problems = new List<string>();
@@ -593,7 +593,7 @@ public sealed class CreatureVerifier
         return seen.MostFrequentTarget != null && spells.NeedsTarget(action.Spell) ? $"The script casts it on itself, {others}" : null;
     }
 
-    private string Describe(AmbientAction action) => action.Kind switch
+    public static string Describe(AmbientAction action, IDbcSpellService spells) => $"outside of fights every {new TimeRange(action.RepeatMin, action.RepeatMax)} " + action.Kind switch
     {
         AmbientKind.Spell => $"casts {spells.Named(action.Spell)}",
         AmbientKind.Emotes => $"plays the emotes {string.Join(", ", action.Emotes)}",

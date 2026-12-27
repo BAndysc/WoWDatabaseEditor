@@ -26,7 +26,11 @@ public readonly record struct ScriptSubject(ScriptSubjectKind Kind, uint Id = 0)
 /// <param name="Subjects">what it is about</param>
 /// <param name="Why">what was wrong with the replaced one</param>
 /// <param name="Faults">of the replaced one. The rest of it stays: the sniff has nothing against it, and the draft is only a guess there. None = all of it is right, but the draft does more</param>
-public readonly record struct TakenEvent(int Draft, int? InsteadOf, IReadOnlyList<ScriptSubject> Subjects, string? Why = null, ScriptFaults Faults = ScriptFaults.None);
+public readonly record struct TakenEvent(int Draft, int? InsteadOf, IReadOnlyList<ScriptSubject> Subjects, string? Why = null, ScriptFaults Faults = ScriptFaults.None)
+{
+    /// <summary>The times in the sniff, null = not known.</summary>
+    public SeenTimes? Seen { get; init; }
+}
 
 /// <summary>What an event of the draft says is added to one of the script, which casts the spell already. From 0.</summary>
 /// <param name="Draft">the index in the draft</param>
@@ -71,7 +75,7 @@ public static class CreatureScriptMerger
             var right = differing.Select(d => d.RightSpell).OfType<uint>().Select(spell => new ScriptSubject(ScriptSubjectKind.Spell, spell)).ToList();
             var better = drafted.Where(d => d.Count() == 1 && (subjects.Contains(d.First()) || right.Contains(d.First()))).Select(d => (int?)d.Key).FirstOrDefault();
             if (better is { } draftEvent && subjects.Count == 1 && known[subjects[0]].Count() == 1 && !script.EventsWithMore.Contains(index))
-                taken.Add(new TakenEvent(draftEvent, index, subjects, why, differing.Aggregate(ScriptFaults.None, (all, check) => all | check.Faults)));
+                taken.Add(new TakenEvent(draftEvent, index, subjects, why, differing.Aggregate(ScriptFaults.None, (all, check) => all | check.Faults)) { Seen = differing.Select(d => d.Seen).FirstOrDefault(s => s != null) });
             else
                 notes.Add($"Event {index} differs, but it does several things, or shares them with other events. Change it by hand: {why}");
         }

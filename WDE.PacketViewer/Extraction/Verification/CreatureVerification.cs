@@ -41,6 +41,11 @@ public sealed record SeenTimes
     public TimeRange? First { get; init; }
     [Description("Between two times, in ms")]
     public TimeRange? Repeat { get; init; }
+    /// <summary>How many first times and pauses there are.</summary>
+    [JsonIgnore]
+    public int FirstCount { get; init; }
+    [JsonIgnore]
+    public int RepeatCount { get; init; }
     [Description("The health of the creature then, in percent")]
     public IReadOnlyList<int>? HealthPct { get; init; }
 }
