@@ -219,7 +219,10 @@ public class CameraFlyToTool : McpTool<CameraFlyToInput, CameraFlyToOutput>
         {
             // nobody answered: the 3D view is closed - open it like the menu does and ask again until the started
             // view takes the request (right after start it is not listening yet)
-            await gameView.Value.Open();
+            if (await gameView.Value.Open() is not { } game)
+                throw new McpToolException("The 3D game view can't be opened: the editor told the user why (most likely the WoW folder is not set in the settings).");
+            if (!await game.WaitForInitialized)
+                throw new McpToolException("The 3D game view failed to start: the editor told the user why.");
             opened = true;
             var deadline = DateTime.UtcNow.AddSeconds(60);
             while (!completed && DateTime.UtcNow < deadline)

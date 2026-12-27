@@ -361,8 +361,7 @@ namespace WDE.MapRenderer
             }
         }
         
-        public GameViewModel(IMpqService mpqService,
-            IMapDataProvider mapData,
+        public GameViewModel(IMapDataProvider mapData,
             IMessageBoxService messageBoxService,
             IGameView gameView,
             Func<Game> gameCreator,
@@ -397,26 +396,21 @@ namespace WDE.MapRenderer
             {
                 if (@is && CurrentGame == null)
                 {
+                    gameDisposed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                    disposeRequested = false;
                     CurrentGame = gameCreator();
-                    state = 1;
-                    if (!mpqService.IsConfigured())
-                    {
-                        messageBoxService.ShowDialog(new MessageBoxFactory<bool>()
-                            .SetTitle("Missing settings")
-                            .SetMainInstruction("Missing WoW folder configuration")
-                            .SetContent(
-                                "In order to use the game view, you need to configure WoW 3.3.5 or 4.3.4 folder path in the settings -> 3D world renderer")
-                            .WithOkButton(true)
-                            .Build()).ListenErrors();
-                    }
                 }
             });
 
             CloseCommand = new AsyncCommand(async () =>
             {
-                gameDisposedTask = new();
-                CanCloseTool();
-                await gameDisposedTask.Task;
+                // (a game which failed to start is gone already, or goes on its own)
+                if (currentGame is { } game && !disposeRequested && !gameDisposed.Task.IsCompleted)
+                {
+                    disposeRequested = true;
+                    game.DoDispose();
+                }
+                await gameDisposed.Task;
             });
 
             Save = new AsyncAutoCommand(() =>
@@ -458,25 +452,13 @@ namespace WDE.MapRenderer
             mainThread.Dispatch(() => RaisePropertyChanged(nameof(Maps)));
         }
 
-        private int state = 0;
-        private TaskCompletionSource<bool>? gameDisposedTask;
-
-        public bool CanCloseTool()
-        {
-            if (state == 1)
-            {
-                currentGame?.DoDispose();
-                state = 2;
-                return false;
-            }
-
-            state = 0;
-            return true;
-        }
+        /// <summary>Done when the current game is gone, whoever asked for it: closing waits for it.</summary>
+        private TaskCompletionSource gameDisposed = new();
+        private bool disposeRequested;
 
         private void CurrentGameOnOnAfterDisposed(Game game)
         {
-            gameDisposedTask?.SetResult(true);
+            gameDisposed.TrySetResult();
             game.OnAfterDisposed -= CurrentGameOnOnAfterDisposed;
             mainThread.Schedule(async () =>
             {

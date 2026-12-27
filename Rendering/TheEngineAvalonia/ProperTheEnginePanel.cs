@@ -99,8 +99,9 @@ public class ProperTheEnginePanel : DrawingSurfaceDemoBase, IWindowHost
             game.RequestDispose -= GameOnRequestDispose;
         gameDisposeRequested = true;
         // the render loop is paused while detached, so nothing would consume the flag; the request
-        // comes from the UI thread (document close), so it is safe to tear down inline here
-        if (VisualRoot == null)
+        // comes from the UI thread (document close), so it is safe to tear down inline here.
+        // Without graphics there are no frames at all.
+        if (VisualRoot == null || initializationFailed)
             DisposeGameAndGraphics();
     }
 
@@ -267,7 +268,13 @@ public class ProperTheEnginePanel : DrawingSurfaceDemoBase, IWindowHost
     /// e.g. the compositor can't share images with Vulkan. The game was not initialized then.</summary>
     public event Action<string>? InitializationFailed;
 
-    protected override void OnInitializationFailed(string reason) => InitializationFailed?.Invoke(reason);
+    private bool initializationFailed;
+
+    protected override void OnInitializationFailed(string reason)
+    {
+        initializationFailed = true;
+        InitializationFailed?.Invoke(reason);
+    }
 
     // ------------------------------------------------------------- input
 

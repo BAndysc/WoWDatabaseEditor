@@ -67,7 +67,9 @@ public class WorldPositionPickerService : IWorldPositionPickerService
         {
             try
             {
-                await gameView.Open();
+                // without a view nobody would ever answer the pick
+                if (await gameView.Open() is not { } game || !await game.WaitForInitialized)
+                    return null;
             }
             catch (Exception e)
             {

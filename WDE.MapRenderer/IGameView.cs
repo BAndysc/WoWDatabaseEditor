@@ -12,7 +12,7 @@ namespace WDE.MapRenderer
         public event Action<Func<IContainerProvider,IGameModule>> ModuleRegistered;
         public event Action<Func<IContainerProvider,IGameModule>> ModuleRemoved; 
         public System.IDisposable RegisterGameModule(Func<IContainerProvider, IGameModule> gameModule);
-        public Task<Game> Open();
+        public Task<Game?> Open();
     }
 
     /// <summary>

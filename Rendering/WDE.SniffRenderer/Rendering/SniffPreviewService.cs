@@ -55,8 +55,7 @@ public class SniffPreviewService : ISniffPreviewService
         if (paths.Count == 0 && radius > MaxSpawnsRadius)
             (center, radius) = (places[0], 0);
 
-        await gameView.Value.Open();
-        if (!await FlyTo(previews[0].Map, center, radius))
+        if (await gameView.Value.Open() == null || !await FlyTo(previews[0].Map, center, radius))
             return;
 
         if (paths.Count > 0)

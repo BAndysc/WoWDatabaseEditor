@@ -34,11 +34,13 @@ public class Game : IGame
     private GameManager? manager;
     public GameManager? Manager => manager; 
         
-    private TaskCompletionSource<bool> waitForInitialized = new();
+    private readonly TaskCompletionSource<bool> waitForInitialized = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    /// <summary>false = it failed, or was closed before it started</summary>
     public Task<bool> WaitForInitialized => waitForInitialized.Task;
     public event Action? OnInitialized;
     public event Action? OnFailedInitialize;
-    private IScopedContainer gameScope;
+    /// <summary>null = not started, or gone</summary>
+    private IScopedContainer? gameScope;
     
     public Game(IMpqService mpqService, 
         IGameView gameView,
@@ -145,7 +147,7 @@ public class Game : IGame
         catch (Exception e)
         {
             Console.WriteLine(e);
-            var details = "Details: " + e.InnerException?.InnerException?.Message ?? e.Message + "\n\nPlease report to the developer.";
+            var details = $"Details: {e.GetBaseException().Message}\n\nPlease report to the developer.";
             // Initialize runs on the game thread, dialogs must be created on the UI thread
             mainThread.Dispatch(() => messageBoxService.SimpleDialog("Error", "Couldn't initialize the 3D view", details).ListenErrors());
             success = false;
@@ -155,13 +157,12 @@ public class Game : IGame
             manager.DisposeGame();
             manager = null;
             OnFailedInitialize?.Invoke();
-            waitForInitialized.SetResult(false);
-            waitForInitialized = new();
+            waitForInitialized.TrySetResult(false);
             return false;
         }
 
         OnInitialized?.Invoke();
-        waitForInitialized.SetResult(true);
+        waitForInitialized.TrySetResult(true);
 
         return success;
     }
@@ -191,7 +192,10 @@ public class Game : IGame
         
     public void DoDispose()
     {
-        RequestDispose?.Invoke();
+        if (RequestDispose is { } request)
+            request();
+        else
+            DisposeGame(); // no panel shows it (yet)
     }
         
     public void DisposeGame()
@@ -199,7 +203,7 @@ public class Game : IGame
         try
         {
             manager?.DisposeGame();
-            gameScope.Dispose();
+            gameScope?.Dispose();
         }
 
         finally
@@ -207,10 +211,10 @@ public class Game : IGame
             // whoever still holds this object (a binding, a view model for a moment longer) must not hold through
             // it all that the view had loaded: the manager, and the container with everything which was made in it
             manager = null;
-            gameScope = null!;
+            gameScope = null;
             // also when the end itself fails (after a frame which failed): the document waits for this to close
             OnAfterDisposed?.Invoke(this);
-            waitForInitialized = new();
+            waitForInitialized.TrySetResult(false);
         }
     }
 
