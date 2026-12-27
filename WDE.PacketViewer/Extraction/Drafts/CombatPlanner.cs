@@ -108,6 +108,10 @@ public sealed class CombatObservation
     public int FightsWithLessHealthBefore(int pct) => HealthBefore.Count(h => h < pct - HealthInaccuracy) is var count && count * 2 > HealthBefore.Count ? count : 0;
     public int OnSelf { get; set; }
     public int OnOthers { get; set; }
+    /// <summary>The ones of the others which have no target at all: the spell needs none, so nothing tells on whom the script casts it.</summary>
+    public int WithoutTarget { get; set; }
+    /// <summary>The casts which surely were not on the creature itself.</summary>
+    public int SurelyOnOthers => OnOthers - WithoutTarget;
     /// <summary>The ones of the others which are no players.</summary>
     public int OnCreatures { get; set; }
     /// <summary>Of the casts whose target is known, and the one which the creature hits with its weapon then.</summary>
@@ -208,7 +212,7 @@ public static class CombatPlanner
         var target = cast switch
         {
             CombatCast.HurtFriend or CombatCast.FriendWithoutBuff => CombatTarget.Friend,
-            _ when seen.IsAroundCaster || seen.OnSelf > seen.OnOthers => CombatTarget.Self,
+            _ when seen.IsAroundCaster || seen.OnSelf + seen.WithoutTarget > seen.SurelyOnOthers => CombatTarget.Self,
             _ when seen.IsOnRandomEnemy => seen.IsNeverOnVictim ? CombatTarget.RandomEnemyButVictim : CombatTarget.RandomEnemy,
             _ when seen.IsOnlyOnVictim => CombatTarget.Victim,
             _ when likeThis != null && MostFrequent(likeThis.Select(p => p.Target)) is var like && (like != CombatTarget.Self || seen.OnOthers == 0) => like,

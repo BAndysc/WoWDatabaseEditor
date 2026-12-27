@@ -38,6 +38,10 @@ public sealed class CreatureChecker
 
     public bool WasSeen(uint entry) => ambient.ContainsKey(entry);
 
+    /// <summary>What the creatures say in fights.</summary>
+    public IReadOnlyCollection<string> LinesOf(IEnumerable<uint> entries) =>
+        entries.Select(e => fights.GetValueOrDefault(e)).OfType<CombatRecord>().SelectMany(r => r.Said.Keys).ToHashSet();
+
     public async Task<ScriptedCreature> Read(uint entry, uint? spawnGuid, ScriptDrafts drafts)
     {
         var script = await reader.ReadCreature(ScriptIdOf(entry, spawnGuid), entry, drafts);

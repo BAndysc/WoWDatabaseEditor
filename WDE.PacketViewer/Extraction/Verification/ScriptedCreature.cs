@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using WDE.PacketViewer.Extraction.Combat;
 using WDE.PacketViewer.Extraction.Drafts;
+using WDE.PacketViewer.Mcp.SniffEvents;
 
 namespace WDE.PacketViewer.Extraction.Verification;
 
@@ -138,6 +139,8 @@ public sealed class ScriptedCreature
     public Dictionary<int, DeadEventReason> EventsWhichNeverRun { get; } = new();
     /// <summary>The events which run only under conditions or in some difficulties: two of them can do the same.</summary>
     public HashSet<int> LimitedEvents { get; } = new();
+    /// <summary>The ones of them with conditions.</summary>
+    public HashSet<int> ConditionalEvents { get; } = new();
     /// <summary>The events which run only in these difficulties of dungeons. The others run everywhere.</summary>
     public Dictionary<int, DungeonModes> EventModes { get; } = new();
     /// <summary>The events which do something that is not compared. They must not be replaced as a whole.</summary>
@@ -148,6 +151,15 @@ public sealed class ScriptedCreature
     public bool IsEmpty => Events == 0 && Casts.Count == 0;
     /// <summary>The script, or one which it starts, says the line of a sniff at some time.</summary>
     public bool Says(string sniffed) => Lines.SelectMany(l => l.Texts).Concat(Started.Values.SelectMany(s => s.Lines)).Any(text => SceneText.Same(text, sniffed));
+    /// <summary>Lines which scripts say that no event of the creature starts, e.g. the one of its death.</summary>
+    public Dictionary<string, SniffScriptUse> LinesOfOthers { get; } = new();
+
+    /// <summary>Whenever one of the events runs, the other one runs too, as far as conditions and difficulties go.</summary>
+    public bool AlwaysRunTogether(ScriptPlace a, ScriptPlace b) =>
+        a.Part == b.Part && (a.Part != ScriptPart.Event || !ConditionalEvents.Contains(a.Index) && !ConditionalEvents.Contains(b.Index) && ModesOf(a) == ModesOf(b));
+
+    private DungeonModes? ModesOf(ScriptPlace place) => EventModes.TryGetValue(place.Index, out var modes) ? modes : null;
+
     /// <summary>Another event with the same cast makes a second one.</summary>
     public bool IsAlwaysCast(ScriptedCast cast) => cast.Place.Part != ScriptPart.Event || !LimitedEvents.Contains(cast.Place.Index);
     /// <summary>The event can run in one of the difficulties, null = nobody knows in which one.</summary>
@@ -173,6 +185,9 @@ public sealed class ScriptedCreature
             part.EventModes[index] = own;
         part.Auras.UnionWith(Auras);
         part.LimitedEvents.UnionWith(LimitedEvents);
+        part.ConditionalEvents.UnionWith(ConditionalEvents);
+        foreach (var (text, other) in LinesOfOthers)
+            part.LinesOfOthers[text] = other;
         part.EventsWithMore.UnionWith(EventsWithMore);
         part.EventsWithoutRoom.UnionWith(EventsWithoutRoom);
         part.Notes.AddRange(Notes);

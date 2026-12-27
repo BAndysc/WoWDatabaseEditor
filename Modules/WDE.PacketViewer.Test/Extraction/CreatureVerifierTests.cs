@@ -273,6 +273,64 @@ public class CreatureVerifierTests
         Assert.That(CreatureVerifier.Verify(script, fights, record, spells).Checks.Single().Result, Is.EqualTo(expected));
     }
 
+    [TestCase(70000, VerificationResult.CantTell, Description = "one fight tells too little, but it is told")]
+    [TestCase(21000, VerificationResult.Confirmed)]
+    public void OneMuchLaterCastIsNotConfirmed(int first, VerificationResult expected)
+    {
+        Fought(Bolt, [first]);
+        CastsOf(0, Timed(20000, 25000, 200000, 250000));
+        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(expected));
+    }
+
+    [TestCase(true, VerificationResult.Differs)]
+    [TestCase(false, VerificationResult.Confirmed, Description = "one for each difficulty")]
+    public void TheSameEventTwiceInOneDifficultyDiffers(bool isSame, VerificationResult expected)
+    {
+        Fought(Bolt, [3000, 13000, 24000]);
+        CastsOf(0, Timed(3000, 4000, 10000, 11000));
+        CastsOf(1, Timed(3000, 4000, 10000, 11000));
+        script.LimitedEvents.UnionWith([0, 1]);
+        (script.EventModes[0], script.EventModes[1]) = (DungeonModes.Normal, isSame ? DungeonModes.Normal : DungeonModes.Heroic);
+        Assert.That(Verify().Checks[1].Result, Is.EqualTo(expected));
+    }
+
+    [TestCase(3, VerificationResult.Confirmed)]
+    [TestCase(0, VerificationResult.Differs)]
+    public void ACastWithoutATargetCanBeOnItself(int withoutTarget, VerificationResult expected)
+    {
+        Fought(Bolt, [3000, 13000, 24000]);
+        fights.Spells[Bolt].WithoutTarget = withoutTarget;
+        CastsOf(0, Timed(3000, 4000, 10000, 11000) with { Target = CombatTarget.Self });
+        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(expected));
+    }
+
+    [TestCase(true, VerificationResult.Confirmed)]
+    [TestCase(false, VerificationResult.Differs)]
+    public void ANewEnemyIsANewAggro(bool sees, VerificationResult expected)
+    {
+        Fought(Bolt, [500, 9000]);
+        if (sees)
+            fights.Fights[0].Reactions.Add(8800);
+        CastsOf(0, new CombatSpell { Spell = Bolt, Cast = CombatCast.Aggro, Target = CombatTarget.Victim });
+        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void ALineOfAnotherScriptIsNotMissing()
+    {
+        fights.Lines = [new CombatLine(CombatCast.Death, 100, 0, new SceneStep { Kind = SceneStepKind.Talk, Entry = Entry, Time = 0, Text = "Argh!" })];
+        Assert.That(Verify().Missing, Has.Count.EqualTo(1));
+        script.LinesOfOthers["Argh!"] = new SniffScriptUse(null, 5);
+        var result = Verify();
+        Assert.That(result.Missing, Is.Empty);
+        Assert.That(result.Notes, Has.Some.Contains("Argh!"));
+    }
+
+    [TestCase(1, 9, 50, true, Description = "4 of 13 were killed at once, nothing tells what they said")]
+    [TestCase(1, 0, 50, false)]
+    public void LinesOfTheKilledOnesLeaveTheChanceOpen(int times, int unclear, int chance, bool fits) =>
+        Assert.That(new CombatLine(CombatCast.Aggro, 5, 0, new SceneStep { Kind = SceneStepKind.Talk, Entry = Entry, Time = 0 }) { Occasions = 15, Times = times, UnclearTimes = unclear }.CanHaveChance(chance, 20), Is.EqualTo(fits));
+
     [Test]
     public void AnEffectOfAnAuraOutsideOfFightsIsNotUnseen()
     {

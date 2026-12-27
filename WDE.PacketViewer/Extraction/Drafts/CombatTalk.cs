@@ -16,6 +16,20 @@ public sealed record CombatLine(CombatCast When, int Chance, int HealthPct, Scen
 {
     /// <summary>Only when it is timed.</summary>
     public LineTimer? Timer { get; init; }
+    /// <summary>How many times it could say the line, 0 = not counted.</summary>
+    public int Occasions { get; init; }
+    /// <summary>How many times it said one of the lines then.</summary>
+    public int Times { get; init; }
+    /// <summary>Lines of creatures which were killed at once: they can be of the aggro or of the death.</summary>
+    public int UnclearTimes { get; init; }
+
+    /// <summary>The chance of a script fits what was seen.</summary>
+    /// <param name="chance">in percent</param>
+    /// <param name="tolerance">in percent</param>
+    public bool CanHaveChance(int chance, int tolerance) => Occasions == 0 || UnclearTimes == 0 ? Math.Abs(chance - Chance) <= tolerance
+        : chance >= PercentOf(Times - UnclearTimes) - tolerance && chance <= PercentOf(Times + UnclearTimes) + tolerance;
+
+    private float PercentOf(int times) => Math.Clamp(times, 0, Occasions) * 100f / Occasions;
 
     /// <summary>The moment of a line.</summary>
     public static string NameOf(CombatCast when) => when switch
@@ -40,7 +54,7 @@ public sealed class CombatTalk
 
     private sealed class OfEntry
     {
-        public int Fights, Deaths, Spawns, Fled, KilledAtOnce;
+        public int Fights, Deaths, Spawns, Fled, KilledAtOnce, UnclearLines;
         public float FleeHealth;
         public Dictionary<CombatCast, Dictionary<string, (SniffEvent first, int count)>> Lines { get; } = new() { [CombatCast.Aggro] = new(), [CombatCast.Death] = new(), [CombatCast.Spawn] = new() };
         /// <summary>What was said right after a spawn, also when a fight began then.</summary>
@@ -188,6 +202,7 @@ public sealed class CombatTalk
             }
             Count(data.Lines[when ?? (isAfterDeath ? CombatCast.Death : CombatCast.Aggro)], line);
         }
+        data.UnclearLines += data.Unclear.Count;
         data.Unclear.Clear();
     }
 
@@ -235,7 +250,10 @@ public sealed class CombatTalk
             }
             var count = Math.Min(said.Sum(l => l.Value.count), times);
             var chance = times >= FightsToTellChance ? Math.Clamp((int)MathF.Round(count * 20f / times) * 5, 5, 100) : 100;
-            result.Add(new CombatLine(when, chance, 0, SceneStep.Saying(entry, said.Select(l => l.Value.first))));
+            result.Add(new CombatLine(when, chance, 0, SceneStep.Saying(entry, said.Select(l => l.Value.first)))
+            {
+                Occasions = times, Times = count, UnclearTimes = when == CombatCast.Spawn ? 0 : data.UnclearLines
+            });
             notes.Add($"Speaks at {count} of {times} {what}{(times < FightsToTellChance ? ", too few to tell the chance" : "")}: {string.Join(", ", said.Select(l => $"'{l.Key}'"))}");
         }
         if (data.Answers.Count > 0)

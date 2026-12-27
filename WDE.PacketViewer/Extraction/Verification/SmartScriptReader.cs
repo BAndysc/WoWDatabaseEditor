@@ -50,6 +50,7 @@ public class SmartScriptReader : ISniffScriptReader
         if (events.Index().Where(e => e.Item.Conditions is { Count: > 0 }).Select(e => e.Index).ToList() is { Count: > 0 } conditional)
         {
             creature.LimitedEvents.UnionWith(conditional);
+            creature.ConditionalEvents.UnionWith(conditional);
             creature.Notes.Add($"Event {string.Join(", ", conditional)}: {OnlyUnderConditions}");
         }
         foreach (var (index, e) in events.Index())

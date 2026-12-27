@@ -22,8 +22,9 @@ namespace WDE.PacketViewer.Extraction.Combat;
 /// <param name="HasBar">it takes time, this is only its start</param>
 /// <param name="HitNobody">it missed: the target has no aura of it</param>
 /// <param name="Aim">whom it was cast on, next to the one the creature hits with its weapon</param>
+/// <param name="HasNoTarget">neither a unit nor a place, and it hit nobody</param>
 /// <param name="IsTwice">two events cast it in the same moment</param>
-public readonly record struct FightCast(uint Spell, long TimeMs, int Packet, float? HealthPct, bool OnSelf, bool HasStart = true, string? Target = null, bool OnCreature = false, bool HasBar = false, bool HitNobody = false, CastAim Aim = CastAim.Unknown, bool IsTwice = false);
+public readonly record struct FightCast(uint Spell, long TimeMs, int Packet, float? HealthPct, bool OnSelf, bool HasStart = true, string? Target = null, bool OnCreature = false, bool HasBar = false, bool HitNobody = false, CastAim Aim = CastAim.Unknown, bool IsTwice = false, bool HasNoTarget = false);
 
 public enum CastAim : byte
 {
@@ -58,6 +59,8 @@ public sealed class Fight
     public List<FightEmote> Emotes { get; } = new();
     /// <summary>Every time the player saw that it has less health than before.</summary>
     public List<FightHealth> Health { get; } = new();
+    /// <summary>When it saw a new enemy during the fight, the event of the aggro comes again then.</summary>
+    public List<long> Reactions { get; } = new();
     /// <summary>The times of all deaths in the sniff of the fight, in order.</summary>
     internal IReadOnlyList<long> DeathsInSniff { get; init; } = [];
 }
@@ -379,7 +382,10 @@ public sealed class CombatObserver
                 case SniffEventType.Spawn:
                     spawnedAt[e.Guid] = e.TimeMs;
                     break;
-                case SniffEventType.AiReaction when fight == null:
+                case SniffEventType.AiReaction when fight != null:
+                    fight.Reactions.Add(e.TimeMs);
+                    break;
+                case SniffEventType.AiReaction:
                     AddToOpening(e);
                     break;
                 case SniffEventType.CombatEnter:
@@ -437,13 +443,16 @@ public sealed class CombatObserver
                 return;
             }
         var target = TargetOf(record, e, spell, entryOf);
-        fight.Casts.Add(new FightCast(spell, e.TimeMs, e.Packet, e.HealthPct, target.IsSelf, e.Type != SniffEventType.SpellCast, target.Guid, target.IsCreature, e.CastTimeMs > 0, e.HitNobody == true));
+        fight.Casts.Add(new FightCast(spell, e.TimeMs, e.Packet, e.HealthPct, target.IsSelf, e.Type != SniffEventType.SpellCast, target.Guid, target.IsCreature, e.CastTimeMs > 0, e.HitNobody == true, HasNoTarget: IsWithoutTarget(e)));
     }
+
+    /// <summary>Only the end of a cast tells it.</summary>
+    private static bool IsWithoutTarget(SniffEvent e) => e is { Type: SniffEventType.SpellCast, Target: null, Targets: not { Count: > 0 }, Position: null };
 
     /// <summary>With old clients only the end of a cast tells whom it hits.</summary>
     private FightCast WithEnd(CombatRecord record, FightCast cast, SniffEvent end, uint spell, IReadOnlyDictionary<string, uint> entryOf)
     {
-        cast = cast with { HitNobody = cast.HitNobody || end.HitNobody == true };
+        cast = cast with { HitNobody = cast.HitNobody || end.HitNobody == true, HasNoTarget = cast.Target == null && !cast.OnSelf && IsWithoutTarget(end) };
         if (cast.Target != null || cast.OnSelf)
             return cast;
         var target = TargetOf(record, end, spell, entryOf);
@@ -633,6 +642,8 @@ public sealed class CombatObserver
                     seen.OnSelf++;
                 else
                     seen.OnOthers++;
+                if (cast.HasNoTarget)
+                    seen.WithoutTarget++;
                 if (cast.OnCreature)
                     seen.OnCreatures++;
                 if (cast.HasBar)
