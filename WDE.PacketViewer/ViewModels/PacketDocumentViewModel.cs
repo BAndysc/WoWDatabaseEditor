@@ -1119,6 +1119,9 @@ namespace WDE.PacketViewer.ViewModels
             mainThread.Dispatch(() => FilteringProgress = value * 100f);
         }
         
+        /// <summary>Why the sniff couldn't be loaded, null when it could (or is still being loaded)</summary>
+        public string? LoadError { get; private set; }
+
         private async Task LoadSniff()
         {
             using var _ = memoryAllocator.Increment();
@@ -1161,6 +1164,11 @@ namespace WDE.PacketViewer.ViewModels
             }
             catch (ParserException e)
             {
+                // nothing is being loaded any more: who waits for the sniff (e.g. an MCP client) must not wait
+                // for somebody to close the box
+                LoadError = e.Message;
+                LoadingInProgress = false;
+                FilteringInProgress = false;
                 await messageBoxService.ShowDialog(new MessageBoxFactory<bool>()
                     .SetIcon(MessageBoxIcon.Error)
                     .SetTitle("Error with parser")

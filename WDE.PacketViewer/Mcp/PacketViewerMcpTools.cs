@@ -66,6 +66,8 @@ namespace WDE.PacketViewer.Mcp
         public required bool SplitUpdateEnabled { get; init; }
         [Description("True while the document is still loading the sniff or filtering; other packet tools wait for this automatically")]
         public required bool Busy { get; init; }
+        [Description("Set when the sniff couldn't be parsed: the message of the parser. The document has no packets and closes when the user dismisses the error box.")]
+        public string? Error { get; init; }
     }
 
     [AutoRegister]
@@ -97,7 +99,8 @@ namespace WDE.PacketViewer.Mcp
                     FilteredPackets = packetDocument.FilteredPackets.Count,
                     FilterText = packetDocument.FilterText.ToString(),
                     SplitUpdateEnabled = packetDocument.SplitUpdate,
-                    Busy = packetDocument.LoadingInProgress || packetDocument.FilteringInProgress
+                    Busy = packetDocument.LoadingInProgress || packetDocument.FilteringInProgress,
+                    Error = packetDocument.LoadError
                 });
             }
             return Task.FromResult(result);
