@@ -112,8 +112,13 @@ namespace WDE.MpqReader.Structures
         public float FollowScale2;
         public M2Track<byte> EnabledIn;
 
-        /// <summary>Index into M2.textures (multi-textured emitters pack three 5 bit indices, the first is used).</summary>
+        /// <summary>Index into M2.textures (multi-textured emitters pack three 5 bit indices, this is the first).</summary>
         public int TextureIndex => (Flags & M2ParticleFlags.MultiTexture) != 0 ? Texture & 0x1F : Texture;
+
+        /// <summary>The second and the third texture of a multi-textured emitter (they are laid over the whole
+        /// particle and multiplied with the first), -1 = it has only one.</summary>
+        public int SecondTextureIndex => (Flags & M2ParticleFlags.MultiTexture) != 0 ? (Texture >> 5) & 0x1F : -1;
+        public int ThirdTextureIndex => (Flags & M2ParticleFlags.MultiTexture) != 0 ? (Texture >> 10) & 0x1F : -1;
 
         /// <summary>The longer emitter with multi-texture params: every model newer than version 271 (4.x+),
         /// and older ones that ask for it with global flag 0x200.</summary>

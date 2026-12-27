@@ -21,6 +21,9 @@ public sealed class M2EffectInstance : IManagedComponentRemoved
     internal readonly M2RibbonEmitterState[] Ribbons;
     // packed bindless index per emitter, -1 until its texture is loaded
     internal readonly int[] ParticleTextures;
+    // of multi-textured emitters: -1 = none (or not loaded yet)
+    internal readonly int[] ParticleTextures2;
+    internal readonly int[] ParticleTextures3;
     internal readonly int[] RibbonTextures;
     internal readonly int[] RibbonBlend;
     // strong references: a bindless index alone doesn't keep the texture alive
@@ -46,10 +49,14 @@ public sealed class M2EffectInstance : IManagedComponentRemoved
         Animation = animation;
         Particles = new M2ParticleEmitterState[model.particle_emitters.Length];
         ParticleTextures = new int[Particles.Length];
+        ParticleTextures2 = new int[Particles.Length];
+        ParticleTextures3 = new int[Particles.Length];
         for (int i = 0; i < Particles.Length; ++i)
         {
             Particles[i] = new M2ParticleEmitterState(model.particle_emitters[i], model.global_loops, (uint)(entity.GetHashCode() * 31 + i + 1));
             ParticleTextures[i] = -1;
+            ParticleTextures2[i] = -1;
+            ParticleTextures3[i] = -1;
         }
         Ribbons = new M2RibbonEmitterState[model.ribbon_emitters.Length];
         RibbonTextures = new int[Ribbons.Length];
@@ -176,6 +183,18 @@ public sealed class M2EffectsManager : IRenderStage
         for (int i = 0; i < instance.Particles.Length; ++i)
         {
             int textureIndex = model.particle_emitters[i].TextureIndex;
+            // the others first: the emitter draws once it has its first
+            for (int more = 0; more < 2; ++more)
+            {
+                int moreIndex = more == 0 ? model.particle_emitters[i].SecondTextureIndex : model.particle_emitters[i].ThirdTextureIndex;
+                if (moreIndex < 0 || moreIndex >= model.textures.Length)
+                    continue;
+                var moreTexture = await LoadTexture(instance, moreIndex);
+                if (instance.Detached)
+                    return;
+                if (moreTexture != null)
+                    (more == 0 ? instance.ParticleTextures2 : instance.ParticleTextures3)[i] = gameContext.TextureManager.GetBindlessIndex(moreTexture, model.textures[moreIndex].flags);
+            }
             var texture = await LoadTexture(instance, textureIndex);
             if (instance.Detached)
                 return;
@@ -380,7 +399,10 @@ public sealed class M2EffectsManager : IRenderStage
                 if (particles.Count == 0 || instance.ParticleTextures[e] < 0)
                     continue;
                 int blend = particles.Emitter.BlendingType & 7;
+                int firstQuad = buckets[blend].QuadCount;
                 particles.BuildQuads(buckets[blend], in view, instance.ParticleTextures[e], AlphaTestOf(blend));
+                if (instance.ParticleTextures2[e] >= 0 || instance.ParticleTextures3[e] >= 0)
+                    buckets[blend].SetMoreTextures(firstQuad, instance.ParticleTextures2[e], instance.ParticleTextures3[e]);
             }
             for (int r = 0; r < instance.Ribbons.Length; ++r)
             {

@@ -16,6 +16,11 @@ public struct EffectVertex
     public int Texture;         // packed bindless index
     public float AlphaTest;     // fragments below are discarded
     public float Padding;
+    // packed bindless index + 1 of the textures which are multiplied with the first over the whole quad, 0 = none
+    public int Texture2;
+    public int Texture3;
+    public float Padding2;
+    public float Padding3;
 }
 
 /// <summary>Growable list of effect quads (4 vertices each), reused between frames.</summary>
@@ -28,6 +33,16 @@ public sealed class EffectQuadBuffer
     public ReadOnlySpan<EffectVertex> Vertices => vertices.AsSpan(0, QuadCount * 4);
 
     public void Clear() => QuadCount = 0;
+
+    /// <summary>Gives the quads from one on two more textures (packed bindless indices, -1 = none).</summary>
+    public void SetMoreTextures(int fromQuad, int texture2, int texture3)
+    {
+        for (int i = fromQuad * 4; i < QuadCount * 4; ++i)
+        {
+            vertices[i].Texture2 = texture2 + 1;
+            vertices[i].Texture3 = texture3 + 1;
+        }
+    }
 
     /// <summary>Reserves one quad; false when the cap is reached (the quad is dropped).</summary>
     public bool TryAdd(out Span<EffectVertex> quad)

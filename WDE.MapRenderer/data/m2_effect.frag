@@ -9,11 +9,18 @@ layout(location = 0) in vec4 vColor;
 layout(location = 1) in vec2 vUV;
 layout(location = 2) flat in int vTexture;
 layout(location = 3) flat in float vAlphaTest;
+layout(location = 4) flat in ivec2 vMoreTextures;
+layout(location = 5) in vec2 vWholeUV;
 layout(location = 0) out vec4 FragColor;
 
 void main()
 {
     vec4 color = SAMPLE_BINDLESS(vTexture, vUV) * vColor;
+    // a multi-textured particle is its textures multiplied
+    if (vMoreTextures.x >= 0)
+        color *= SAMPLE_BINDLESS(vMoreTextures.x, vWholeUV);
+    if (vMoreTextures.y >= 0)
+        color *= SAMPLE_BINDLESS(vMoreTextures.y, vWholeUV);
     if (color.a < vAlphaTest)
         discard;
     if (effectParams.x == 1.0)
