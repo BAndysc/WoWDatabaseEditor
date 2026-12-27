@@ -205,7 +205,7 @@ public class SniffGameModule : IGameModule
         var all = new List<(float Distance, UniversalGuid Guid, SniffObject Object, Vector4 Place)>();
         foreach (var (guid, obj) in scene.Replay.AllObjects)
         {
-            if (guid == scene.Replay.PlayerGuid || !obj.ExistsAt(time))
+            if (guid == scene.Replay.PlayerGuid || !obj.ExistsAt(time) || obj.Transport.Count > 1 && !scene.IsPlaced(obj, time))
                 continue;
             var place = scene.GetPlaceAt(obj, time);
             all.Add((Vector3.Distance(place.XYZ(), from), guid, obj, place));

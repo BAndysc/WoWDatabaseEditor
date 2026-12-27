@@ -65,7 +65,8 @@ public sealed class ReplayCamera
     }
 
     /// <summary>null when the sniff doesn't have the player</summary>
-    public Vector4? PlayerPlace => scene.Replay.AllObjects.TryGetValue(scene.Replay.PlayerGuid, out var player)
+    public Vector4? PlayerPlace => scene.Replay.AllObjects.TryGetValue(scene.Replay.PlayerGuid, out var player) &&
+                                   (player.Transport.Count <= 1 || scene.IsPlaced(player, scene.Clock.Time))
         ? scene.GetPlaceAt(player, scene.Clock.Time)
         : null;
 
@@ -83,7 +84,7 @@ public sealed class ReplayCamera
         foreach (var (guid, unit) in scene.Replay.AllObjects)
         {
             if (guid.Type is not (UniversalHighGuid.Creature or UniversalHighGuid.Vehicle or UniversalHighGuid.Pet) ||
-                unit.Position.Count == 0 || !unit.ExistsAt(time))
+                unit.Position.Count == 0 || !unit.ExistsAt(time) || unit.Transport.Count > 1 && !scene.IsPlaced(unit, time))
                 continue;
             var place = scene.GetPlaceAt(unit, time);
             if (place.XYZ() == Vector3.Zero)

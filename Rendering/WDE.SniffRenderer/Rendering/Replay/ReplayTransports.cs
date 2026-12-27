@@ -23,7 +23,7 @@ public static class ReplayTransports
         Dictionary<(int, float, float), TransportPath>? paths = null;
         foreach (var (guid, obj) in replay.AllObjects)
         {
-            if (guid.Type != UniversalHighGuid.Transport || obj.PathTimes.Count == 0)
+            if (guid.Type != UniversalHighGuid.Transport || !obj.FollowsPath || obj.PathTimes.Count == 0)
                 continue;
             uint entry = obj.Entry != 0 ? obj.Entry : guid.Entry;
             if (!TryGetPath(replay, databaseProvider, entry, out int pathId, out float speed, out float acceleration))
@@ -90,7 +90,8 @@ public static class ReplayTransports
         if (apart)
             obj.BreakPlacement(time);
         obj.Position.Add(time, position);
-        obj.Orientation.Add(time, orientation);
+        // a transport is turned with its back to where it goes: its models are made that way
+        obj.Orientation.Add(time, orientation + MathF.PI);
         return true;
     }
 }

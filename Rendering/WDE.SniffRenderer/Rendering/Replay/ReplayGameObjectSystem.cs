@@ -41,7 +41,7 @@ public sealed class ReplayGameObjectSystem
 
             Vector3 position;
             Quaternion rotation;
-            bool isTransport = scene.GetGuid(index).Type is UniversalHighGuid.Transport;
+            bool isTransport = obj.FollowsPath;
             if (isTransport || !obj.Transport.GetValueAt(clock.Time).IsEmpty())
             {
                 // a ship turns as it goes, and what stands on it with it: the rotation of when it was created is old

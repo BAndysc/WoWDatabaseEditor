@@ -119,6 +119,9 @@ public class SniffObject
     public TimedValue<UniversalGuid> Transport { get; } = new();
     /// <summary>The entry which the object was created with (the guids of some clients don't have it), 0 = not told</summary>
     public uint Entry;
+    /// <summary>A transport which goes along a path (a ship, a zeppelin): the server tells it at the origin of the
+    /// map, where it is has to be worked out. Not a lift: that stays where it was made.</summary>
+    public bool FollowsPath;
     /// <summary>Of a transport which follows a path: how long its round takes and how far on the path it was, in
     /// milliseconds. A round of 0 = not told.</summary>
     public TimedValue<(uint Period, uint PathTime)> PathTimes { get; } = new();

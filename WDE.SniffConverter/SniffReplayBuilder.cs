@@ -209,6 +209,8 @@ public class SniffReplayBuilder : PacketProcessor<bool>
                     // a ship is told at the origin, its place is its path
                     bool hasPlace = create.Stationary != null &&
                         (create.Guid.Type != UniversalHighGuid.Transport || create.Stationary->Position.ToVector3() != default);
+                    if (create.Guid.Type is UniversalHighGuid.Transport && create.Stationary != null && !hasPlace)
+                        obj.FollowsPath = true;
                     obj.SetCreatePlacement(time,
                         create.Movement != null ? create.Movement->Position.ToVector3() : null,
                         create.Movement != null ? create.Movement->Orientation : 0,
@@ -291,12 +293,18 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         return base.Process(in basePacket, in packet);
     }
 
+    private const long MaxTransportGapMs = 60000;
+    private const float MaxStepOnTransport = 80;
+
     /// <summary>Somebody on a ship says where in the world they are and where on the ship: that tells where the ship
     /// is. Its path tells it better, but the path of a ship is not always known.</summary>
     private void AddTransportPlace(long time, UniversalGuid transport, Vector3 inWorld, float facingInWorld, Vec4 onTransport)
     {
-        if (!TryGetObject(transport, out var obj) || !SniffObject.IsPlace(inWorld) || inWorld == default)
+        if (!TryGetObject(transport, out var obj) || !obj.FollowsPath || !SniffObject.IsPlace(inWorld) || inWorld == default)
             return;
+        // nobody said where it was for long: it didn't go straight from there to here
+        if (obj.Position.LastTimestamp is { } last && time - last > MaxTransportGapMs)
+            obj.BreakPlacement(time);
         float facing = facingInWorld - onTransport.O;
         var (sin, cos) = MathF.SinCos(facing);
         obj.AddPosition(time, new Vector3(
@@ -324,7 +332,12 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         if (pathTimer.HasValue)
             obj.PathTimes.Add(time, (period, pathTimer.Value % period));
         else if (values.TryGetInt("OBJECT_DYNAMIC_FLAGS", out var flags) || values.TryGetInt("GAMEOBJECT_DYNAMIC", out flags))
-            obj.PathTimes.Add(time, (period, (uint)(((ulong)flags >> 16 & 0xFFFF) * period / 65535)));
+        {
+            // nothing or all of the round: not every client tells the round there
+            ulong part = (ulong)flags >> 16 & 0xFFFF;
+            if (part is > 0 and < 0xFFFF)
+                obj.PathTimes.Add(time, (period, (uint)(part * period / 65535)));
+        }
     }
 
     // what a create block says about a unit by leaving it out
@@ -587,7 +600,15 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         bool entersVehicle = changesVehicle && !packet.TransportGuid.IsEmpty();
         bool exitsVehicle = changesVehicle && !entersVehicle || packet.Flags.HasFlagFast(UniversalSplineFlag.TransportExit);
         // who walks on a ship or a zeppelin has all the places of its way told from that
-        obj.SetTransport(time, packet.TransportGuid.Type is UniversalHighGuid.Transport ? packet.TransportGuid : default);
+        if (packet.TransportGuid.Type is UniversalHighGuid.Transport)
+            obj.SetTransport(time, packet.TransportGuid);
+        else if (!obj.Transport.LastValue.IsEmpty() &&
+                 (obj.Position.Count == 0 || Vector3.Distance(packet.Position.ToVector3(), obj.Position.LastValue) > MaxStepOnTransport))
+        {
+            // Off it: a place far from where it stood on the ship is a place of the world. (The packets of some
+            // clients are read without what the mover stands on: nearby is still on the ship.)
+            obj.SetTransport(time, default);
+        }
         obj.AddPosition(time, entersVehicle && obj.Position.FirstTimestamp.HasValue ? obj.Position.GetValueAt(time) : packet.Position.ToVector3());
 
         var points = packet.PackedPoints.Count > 0 ? packet.PackedPoints : packet.Points;
