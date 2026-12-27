@@ -260,6 +260,16 @@ namespace TheEngine
         /// </summary>
         public static void CollectWhatIsLeft()
         {
+            Collect();
+            // Who calls this still holds the engine while it does (the panel which closes, the document of the view):
+            // most of what was loaded is free only when they have let go, a moment later. Without the second time
+            // half a gigabyte and more stayed until the runtime collected by itself.
+            System.Threading.Tasks.Task.Delay(TimeSpan.FromSeconds(1))
+                .ContinueWith(static _ => Collect(), System.Threading.Tasks.TaskScheduler.Default);
+        }
+
+        private static void Collect()
+        {
             System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
             GC.Collect();
             // what had a finalizer (textures, meshes, materials) is free only after it ran
