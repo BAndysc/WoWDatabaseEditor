@@ -26,6 +26,8 @@ internal sealed class CreatureComparison(ScriptedCreature script, CombatRecord f
 
     public void Add(ScriptCheck check, IEnumerable<int>? packets)
     {
+        if (check is { Result: VerificationResult.NotSeen, Place.Part: ScriptPart.Event } && Script.ConditionalEvents.Contains(check.Place.Index))
+            check = check with { Result = VerificationResult.CantTell, Why = $"{check.Why}. But the event has conditions, they can have been false" };
         // (all of the event is told once)
         if (check.Place.Part != ScriptPart.Event || !Script.EventsWhichNeverRun.ContainsKey(check.Place.Index))
             checks.Add(check with { Packets = Shown(packets) });

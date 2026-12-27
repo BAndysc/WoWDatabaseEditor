@@ -178,6 +178,9 @@ internal sealed class CastVerifier(CreatureComparison comparison)
             part.Differ($"{ofDeaths}, about {chance}%, the others had another spell instead of it", death.Packets, faults: ScriptFaults.Chance);
         else if (script.Casts.Count(c => c.Spell == cast.Spell && c.Chance == Always && c.How is { Cast: CombatCast.Death } && script.IsAlwaysCast(c)) > 1)
             part.Differ("Several events cast it at the death, it was cast once", death.Packets);
+        else if (cast.How is { Target: CombatTarget.Self } && death.IsNeverOnSelf && !spells.IsAroundCaster(cast.Spell))
+            part.Differ($"{ofDeaths}, never on itself" + (fights.TargetEntries.TryGetValue(cast.Spell, out var creatures) ? $", but on {string.Join(", ", creatures)}" : ""),
+                death.Packets, faults: ScriptFaults.Target);
         else
             part.Confirm(packets: death.Packets);
     }
@@ -200,7 +203,9 @@ internal sealed class CastVerifier(CreatureComparison comparison)
             else
                 part.Differ("It was cast only when it killed the creature", killing.Packets);
         else if (fights.FarewellSpells.Contains(spell))
-            part.Differ("It was cast only right before the creature despawned or died", fights.PacketsOf(spell));
+            part.Differ("It was cast only right before the creature despawned, died or stopped to fight", fights.PacketsOf(spell));
+        else if (fights.StepSpells.Contains(spell))
+            part.CantTell("It was cast once, in the same moment as other spells: rather a step of a scene than a timer", fights.PacketsOf(spell));
         else if (fights.Reactions.TryGetValue(spell, out var reaction))
             part.Differ($"It always comes {reaction.Describe(spells.Named(reaction.To))} ({reaction.Count} times): an event of that hit casts it", fights.PacketsOf(spell));
         else if (fights.SpawnSpells.ContainsKey(spell))

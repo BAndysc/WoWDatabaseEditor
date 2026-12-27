@@ -75,6 +75,28 @@ public class CreatureVerifierTests
         Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result));
     }
 
+    [TestCase(23000, 100, VerificationResult.Differs)]
+    [TestCase(23000, 30, VerificationResult.Confirmed, Description = "the timer can have had no luck")]
+    [TestCase(6000, 100, VerificationResult.CantTell, Description = "it can have been busy")]
+    public void OneCastFarTooLateIsNotOfTheTimer(int first, int chance, VerificationResult result)
+    {
+        Fought(Bolt, [first]);
+        Casts(Timed(0, 1000, 60000, 60000), chance);
+        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result));
+    }
+
+    [TestCase(false, VerificationResult.NotSeen)]
+    [TestCase(true, VerificationResult.CantTell)]
+    public void AnEventWithConditionsCanBeOff(bool isConditional, VerificationResult result)
+    {
+        for (int i = 0; i < 4; ++i)
+            fights.Fights.Add(new Fight { Guid = "c", FirstPacket = 1, StartMs = 0, SeenFromMs = 0, EndMs = FightLength });
+        Casts(new CombatSpell { Spell = Bolt, Cast = CombatCast.Aggro, Target = CombatTarget.Self });
+        if (isConditional)
+            script.ConditionalEvents.Add(0);
+        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result));
+    }
+
     [TestCase(2000, VerificationResult.NotSeen)]
     [TestCase(100, VerificationResult.CantTell, Description = "it died at once")]
     public void AShortFightIsEnoughForItsOpening(int length, VerificationResult result)

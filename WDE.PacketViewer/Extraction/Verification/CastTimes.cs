@@ -22,6 +22,8 @@ internal sealed class CastTimes(CreatureComparison comparison)
     private const int EnoughHealth = 2;
     /// <summary>So many casts, all at less than half of the health: hard hits don't explain that.</summary>
     private const int ManyHealth = 5;
+    /// <summary>Longer than a creature is stunned, or on its way to the enemy.</summary>
+    private const int FarLaterMs = 10000, FarLaterTimes = 3;
     /// <summary>A fight also goes on without a cast when the creature is stunned, or can't reach its enemy.</summary>
     private const int ClearlyMore = 2;
 
@@ -58,6 +60,12 @@ internal sealed class CastTimes(CreatureComparison comparison)
         if (Compare(seen.First, new TimeRange(how.FirstMin, how.FirstMax)) is { } first)
         {
             yield return new CastProblem(ScriptFaults.FirstTime, $"The first cast: {first}");
+            yield break;
+        }
+        if (cast.Chance == Always && seen.First.Count > 0 && seen.First.Min() > Math.Max(how.FirstMax * FarLaterTimes, how.FirstMax + FarLaterMs))
+        {
+            yield return new CastProblem(ScriptFaults.FirstTime, $"The first cast came only after {TimeRange.Of(seen.First)} ({seen.First.Count} seen), " +
+                                                                 $"the timer says {new TimeRange(how.FirstMin, how.FirstMax)}: much too late, unless its enemy was out of reach all the time");
             yield break;
         }
         // (a few late ones alone can be a creature which was stunned)
