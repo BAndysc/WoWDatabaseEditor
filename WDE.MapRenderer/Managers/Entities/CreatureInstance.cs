@@ -20,6 +20,10 @@ public class CreatureInstance : WorldObjectInstance
 
     public M2AnimationComponentData masterAnimation = null!;
 
+    /// <summary>A creature whose model has nothing to draw (a trigger) gets a marker instead, so that it can be seen and
+    /// clicked. Without it only its particles and name are shown, like in the game.</summary>
+    public bool ShowPlaceholder { get; init; } = true;
+
     public CreatureInstance(IGameContext gameContext,
         ICreatureTemplate creatureTemplate,
         uint? creatureDisplayId,
@@ -49,7 +53,7 @@ public class CreatureInstance : WorldObjectInstance
             instance = await mdxManager.LoadCharacterModel(characterAppearance.Value);
         instance ??= await mdxManager.LoadCreatureModel(CreatureDisplayId);
 
-        if (instance == null || instance.materials.Length <= 0)
+        if (instance == null || instance.materials.Length <= 0 && ShowPlaceholder)
         {
             // lets find some better "placeholder" model
             instance = await mdxManager.LoadM2Mesh("world\\arttest\\boxtest\\xyz.m2");

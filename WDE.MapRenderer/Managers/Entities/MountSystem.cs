@@ -39,6 +39,8 @@ public sealed class MountSystem
     {
         entityManager.GetComponent<Rider>(unit).WantedDisplayId = displayId;
         var model = displayId == 0 ? null : await gameContext.MdxManager.LoadCreatureModel(displayId);
+        if (model is { materials.Length: 0 })
+            model = null; // nobody rides something which can't be seen
         if (entityManager.Exist(unit) && entityManager.GetComponent<Rider>(unit).WantedDisplayId == displayId)
             SetMount(unit, model);
     }

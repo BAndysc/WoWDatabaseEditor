@@ -112,7 +112,8 @@ public sealed class ModelEntitySystem
     {
         if (entityManager.HasManagedComponent<ModelResources>(entity))
         {
-            visible &= !entityManager.GetManagedComponent<ModelResources>(entity).Hidden;
+            // null: an object which has nothing to draw
+            visible &= entityManager.GetManagedComponent<ModelResources>(entity)?.Hidden != true;
             entity.SetForceDisabledRendering(entityManager, !visible);
         }
         else if (entityManager.HasComponent<UIManager.DrawTextData>(entity))
@@ -132,9 +133,9 @@ public sealed class ModelEntitySystem
     /// <summary>The dithered "half transparent" look (pending-delete spawns, placement phantoms).</summary>
     public void SetTranslucent(Entity entity, bool translucent)
     {
-        if (entityManager.HasManagedComponent<ModelResources>(entity))
+        if (entityManager.HasManagedComponent<ModelResources>(entity) && entityManager.GetManagedComponent<ModelResources>(entity) is { } resources)
         {
-            foreach (var material in entityManager.GetManagedComponent<ModelResources>(entity).Materials)
+            foreach (var material in resources.Materials)
             {
                 if (material is Material<MdxManager.MdxMaterialData> m2)
                 {

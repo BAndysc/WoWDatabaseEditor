@@ -626,8 +626,8 @@ namespace WDE.MapRenderer.Managers
 
             var materials = await CreateMaterials(m2, skin, m2FilePath.ToString(), character, true,
                 type => GetCreatureSkin(displayid, m2FilePath, type));
-            if (materials == null)
-                return null;
+            // nothing to draw, e.g. an invisible trigger: it can still have particles, and who shows it decides what to show instead
+            materials ??= [];
 
             return new MdxInstance
             {

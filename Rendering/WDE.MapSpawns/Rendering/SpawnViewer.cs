@@ -1119,7 +1119,7 @@ public class SpawnViewer : IGameModule
                 if (addon.Mount != 0)
                 {
                     var mountModel = await mdxManager.LoadCreatureModel(addon.Mount);
-                    if (mountModel != null && !cancellationToken.IsCancellationRequested && creatureSpawnInstance.Creature == creatureInstance)
+                    if (mountModel is { materials.Length: > 0 } && !cancellationToken.IsCancellationRequested && creatureSpawnInstance.Creature == creatureInstance)
                         creatureInstance.Mount = mountModel;
                 }
             }

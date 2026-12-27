@@ -34,6 +34,10 @@ public class GameObjectInstance : WorldObjectInstance
 
     public uint DisplayId { get; }
 
+    /// <summary>An object which has nothing to draw (a trap, a trigger) gets a marker instead, so that it can be seen and
+    /// clicked. Without it only its name is shown.</summary>
+    public bool ShowPlaceholder { get; init; } = true;
+
     public async ValueTask Load()
     {
         var model = await gameContext.MdxManager.LoadGameObjectModel(DisplayId);
@@ -41,7 +45,7 @@ public class GameObjectInstance : WorldObjectInstance
         var m2Instance = model?.Item1;
         var wmoInstance = model?.Item2;
 
-        if ((m2Instance == null || m2Instance.materials.Length <= 0) && (wmoInstance == null || wmoInstance.meshes.Count == 0))
+        if (ShowPlaceholder && (m2Instance == null || m2Instance.materials.Length <= 0) && (wmoInstance == null || wmoInstance.meshes.Count == 0))
         {
             // lets find some better "placeholder" model
             m2Instance = await gameContext.MdxManager.LoadM2Mesh("world\\arttest\\boxtest\\xyz.m2")!;
