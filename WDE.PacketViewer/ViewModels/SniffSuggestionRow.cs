@@ -110,8 +110,8 @@ public class SniffSuggestionViewModel : SniffSuggestionRow
             if (title.StartsWith(prefix, StringComparison.Ordinal))
                 title = title[prefix.Length..];
 
-        int end = -1;
-        if (candidate.Entry is { } entry && title.IndexOf($" ({entry})", StringComparison.Ordinal) is var at and > 0)
+        int end = candidate.Subject is { } subject && title.StartsWith(subject, StringComparison.Ordinal) ? subject.Length : -1;
+        if (end < 0 && candidate.Entry is { } entry && title.IndexOf($" ({entry})", StringComparison.Ordinal) is var at and > 0)
         {
             end = at + $" ({entry})".Length;
             if (end < title.Length && title[end] == ',')

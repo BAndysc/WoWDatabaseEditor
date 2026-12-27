@@ -33,6 +33,16 @@ public class SniffSuggestionRowTests
     }
 
     [Test]
+    public void TheSubjectCanHaveAColon()
+    {
+        var row = new SniffSuggestionViewModel(new SniffCandidate
+        {
+            Id = "", Kind = "addon", Subject = "Detect: Zone 4 (91070)", Title = "Detect: Zone 4 (91070) in zone 1", Confidence = ExtractionConfidence.Low
+        }, Category);
+        Assert.That((row.Name, row.Detail), Is.EqualTo(("Detect: Zone 4 (91070)", "in zone 1")));
+    }
+
+    [Test]
     public void InAGroupOnlyTheSpawnIsLeft()
     {
         var items = new[] { Row("Kobold (6) guid 5: emote 10", 6, 5), Row("Kobold (6) guid 8: emote 10", 6, 8) };

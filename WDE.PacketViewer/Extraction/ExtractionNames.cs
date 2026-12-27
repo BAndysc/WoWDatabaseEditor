@@ -1,3 +1,5 @@
+using System.Threading.Tasks;
+using WDE.Common.Database;
 using WDE.Common.Parameters;
 using WDE.Common.Services;
 
@@ -12,4 +14,8 @@ public static class ExtractionNames
     /// <returns>e.g. "ONESHOT_TALK (1)", without the name only the number</returns>
     public static string Named(this IParameterFactory parameters, string parameter, uint value) =>
         parameters.Factory(parameter).Items is { } options && options.TryGetValue(value, out var option) && option.Name.Length > 0 ? $"{option.Name} ({value})" : value.ToString();
+
+    /// <returns>e.g. "quest Kobold Camp Cleanup (7)", without the name "quest 7"</returns>
+    public static async Task<string> NamedQuest(this IDatabaseProvider database, uint quest) =>
+        await database.GetQuestTemplate(quest) is { Name: { Length: > 0 } name } ? $"quest {name} ({quest})" : $"quest {quest}";
 }

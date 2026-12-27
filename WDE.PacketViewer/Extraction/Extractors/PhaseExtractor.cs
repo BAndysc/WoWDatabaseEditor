@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using WDE.Common.Database;
+using WDE.Common.Parameters;
 using WDE.Common.Services;
 using WDE.Module.Attributes;
 using WDE.PacketViewer.Extraction.Movement;
@@ -26,12 +27,17 @@ public class PhaseExtractor : ISniffCandidateExtractor
     private readonly IDbcSpellService spells;
     private readonly IMySqlExecutor sql;
     private readonly IQueryGenerator<SpellAreaUpdate> spellAreas;
+    private readonly IDatabaseProvider database;
+    private readonly IParameterFactory parameters;
 
-    public PhaseExtractor(IDbcSpellService spells, IMySqlExecutor sql, IQueryGenerator<SpellAreaUpdate> spellAreas)
+    public PhaseExtractor(IDbcSpellService spells, IMySqlExecutor sql, IQueryGenerator<SpellAreaUpdate> spellAreas,
+        IDatabaseProvider database, IParameterFactory parameters)
     {
         this.spells = spells;
         this.sql = sql;
         this.spellAreas = spellAreas;
+        this.database = database;
+        this.parameters = parameters;
     }
 
     public string Kind => "phase";
@@ -135,9 +141,10 @@ public class PhaseExtractor : ISniffCandidateExtractor
             result.Add(new SniffCandidate
             {
                 Id = $"phase:{spell}", Kind = Kind, Confidence = confidence, Notes = notes, Packets = aura.Packets.Take(10).ToList(),
-                Title = $"{spells.GetName(spell)} ({spell}) in zone {aura.Zone}" +
-                        (aura.Start != 0 ? $", from quest {aura.Start} {(aura.StartActive ? "taken" : "rewarded")}" : "") +
-                        (aura.End != 0 ? $", until quest {aura.End} rewarded" : ""),
+                Subject = spells.Named(spell),
+                Title = $"{spells.Named(spell)} in zone {parameters.Named("ZoneAreaParameter", (uint)aura.Zone)}" +
+                        (aura.Start != 0 ? $", from {await database.NamedQuest(aura.Start)} {(aura.StartActive ? "taken" : "rewarded")}" : "") +
+                        (aura.End != 0 ? $", until {await database.NamedQuest(aura.End)} rewarded" : ""),
                 Details = new { zone = aura.Zone, questStart = aura.Start, questStartActive = aura.StartActive, questEnd = aura.End, applied = aura.Applied, removed = aura.Removed },
                 CreateQuery = aura.Zone == 0 ? null : _ => Task.FromResult<IQuery?>(spellAreas.TryBulkReplace(new[] { update }))
             });

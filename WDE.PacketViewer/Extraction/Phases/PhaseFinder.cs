@@ -17,12 +17,14 @@ public enum PhaseStepKind
 /// <summary>What a quest did when a phase changed. Credit = the object of a finished objective.</summary>
 public readonly record struct PhaseStep(uint Quest, PhaseStepKind Kind, uint Credit)
 {
-    public override string ToString() => Kind switch
+    public override string ToString() => Describe($"quest {Quest}");
+
+    public string Describe(string quest) => Kind switch
     {
-        PhaseStepKind.Accept => $"quest {Quest} taken",
-        PhaseStepKind.Objective => $"objective {Credit} of quest {Quest} done",
-        PhaseStepKind.Complete => $"quest {Quest} complete" + (Credit != 0 ? $" (objective {Credit}, the last one seen)" : ""),
-        _ => $"quest {Quest} rewarded"
+        PhaseStepKind.Accept => $"{quest} taken",
+        PhaseStepKind.Objective => $"objective {Credit} of {quest} done",
+        PhaseStepKind.Complete => $"{quest} complete" + (Credit != 0 ? $" (objective {Credit}, the last one seen)" : ""),
+        _ => $"{quest} rewarded"
     };
 }
 
