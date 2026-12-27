@@ -356,7 +356,103 @@ public sealed class ReplayWindow
                 ImGuiEx.Text($" - {auraName} ({auras[i]})");
             else
                 ImGuiEx.Text($" - {auras[i]} (unknown spell)");
+            SpellClick(auras[i]);
         }
+    }
+
+    /// <summary>What the user asked to see in the page of spells since the last call, 0 = nothing.</summary>
+    public uint TakeRequestedSpell()
+    {
+        uint spell = requestedSpell;
+        requestedSpell = 0;
+        return spell;
+    }
+
+    private uint requestedSpell;
+
+    // the line before is a spell: a click on it opens its page
+    private void SpellClick(uint spell)
+    {
+        if (!ImGui.IsItemHovered())
+            return;
+        ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+        if (ImGui.IsItemClicked())
+            requestedSpell = spell;
+    }
+
+    private readonly List<(int Index, int Depth, int Seat)> vehicleTree = new();
+    private readonly List<string> vehicleTreeLabels = new();
+    private long vehicleTreeMadeAt = long.MinValue / 2;
+    private int vehicleTreeOf = -1;
+    private const long VehicleTreeRefreshMs = 300;
+    private const int MaxVehicleDepth = 6;
+
+    /// <summary>Who rides whom around an object: the same tree for a rider and for what it rides, from the one at
+    /// the bottom which nothing carries. Nothing is drawn for an object which neither rides nor is ridden.</summary>
+    private void DrawVehicleTree(int selected, long time)
+    {
+        long now = Environment.TickCount64;
+        if (vehicleTreeOf != selected || now - vehicleTreeMadeAt >= VehicleTreeRefreshMs)
+        {
+            vehicleTreeOf = selected;
+            vehicleTreeMadeAt = now;
+            vehicleTree.Clear();
+            vehicleTreeLabels.Clear();
+            int root = selected;
+            for (int depth = 0; depth < MaxVehicleDepth; ++depth)
+            {
+                var carrier = scene.GetObject(root).Vehicle.GetValueAt(time).Vehicle;
+                if (carrier.IsEmpty() || scene.IndexOf(carrier) is not (>= 0 and var up))
+                    break;
+                root = up;
+            }
+            AddToVehicleTree(root, 0, -1, time);
+            if (vehicleTree.Count < 2)
+                vehicleTree.Clear();
+        }
+        if (vehicleTree.Count == 0)
+            return;
+
+        ImGui.TextUnformatted("Vehicles:"u8);
+        for (int i = 0; i < vehicleTree.Count; ++i)
+        {
+            var (index, depth, _) = vehicleTree[i];
+            ImGui.Indent(12 * (depth + 1));
+            if (ImGui.Selectable(vehicleTreeLabels[i], index == selected))
+                requestedSelection = index;
+            ImGui.Unindent(12 * (depth + 1));
+        }
+    }
+
+    private void AddToVehicleTree(int index, int depth, int seat, long time)
+    {
+        var guid = scene.GetGuid(index);
+        var obj = scene.GetObject(index);
+        uint vehicleId = obj.VehicleId.GetValueAt(time);
+        string label = seat < 0 ? $"{GetName(guid)} ({guid.Entry})" : $"seat {seat}: {GetName(guid)} ({guid.Entry})";
+        if (vehicleId != 0)
+            label += $"  [vehicle {vehicleId}]";
+        vehicleTree.Add((index, depth, seat));
+        vehicleTreeLabels.Add(label + "##vehicle" + index);
+        if (depth >= MaxVehicleDepth)
+            return;
+        // all of the sniff: a passenger can be too far to be shown
+        int first = vehicleTree.Count;
+        foreach (var (otherGuid, other) in replay.AllObjects)
+        {
+            if (other.Vehicle.Count == 0 || !other.Exists.GetValueAt(time))
+                continue;
+            var ride = other.Vehicle.GetValueAt(time);
+            if (ride.Vehicle == guid && scene.IndexOf(otherGuid) is >= 0 and var passenger && passenger != index)
+                vehicleTree.Add((passenger, -1, ride.Seat)); // to be put in order below
+        }
+        if (vehicleTree.Count == first)
+            return;
+        var passengers = vehicleTree.GetRange(first, vehicleTree.Count - first);
+        vehicleTree.RemoveRange(first, vehicleTree.Count - first);
+        passengers.Sort(static (a, b) => a.Seat.CompareTo(b.Seat));
+        foreach (var (passenger, _, passengerSeat) in passengers)
+            AddToVehicleTree(passenger, depth + 1, passengerSeat, time);
     }
 
     /// <summary>The name of a player of the sniff, or of the creature or the gameobject in the database</summary>
@@ -439,9 +535,15 @@ public sealed class ReplayWindow
         if (!target.IsEmpty())
             ImGuiEx.Text($"Target: {GetName(target)}");
         if (obj.ChannelSpell.GetValueAt(time) is var channel && channel != 0)
+        {
             ImGuiEx.Text($"Keeps up: {GetSpellName(channel)} ({channel})");
+            SpellClick(channel);
+        }
         else if (status.GetCastAt(index, time) is { } cast)
+        {
             ImGuiEx.Text($"Casts: {GetSpellName(cast.Spell)} ({cast.Spell})");
+            SpellClick(cast.Spell);
+        }
         else if (obj.IsCastingSpell.GetValueAt(time))
             ImGui.TextUnformatted("Casts a spell"u8);
         if (obj.EmoteState.GetValueAt(time) is var emoteState && emoteState != 0)
@@ -461,6 +563,7 @@ public sealed class ReplayWindow
             ImGuiEx.Text($"Rides: {GetName(vehicle.Vehicle)} ({vehicle.Vehicle.Entry}), seat {vehicle.Seat}");
         if (obj.VehicleId.GetValueAt(time) is var vehicleId && vehicleId != 0)
             ImGuiEx.Text($"Is a vehicle: {vehicleId}");
+        DrawVehicleTree(index, time);
 
         var auras = obj.Auras.GetValueAt(time);
         if (auras.Count > 0)

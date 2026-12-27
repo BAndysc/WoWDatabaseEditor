@@ -47,6 +47,7 @@ public class SniffGameModule : IGameModule
     private ReplayDayTime dayTime = null!;
     private ReplayStatusSystem status = null!;
     private ReplayDatabaseSpawns databaseSpawns = null!;
+    private readonly Prism.Events.IEventAggregator eventAggregator;
     private ReplayTimeline timeline = null!;
     private ReplaySelection selection = null!;
     private ReplayWindow window = null!;
@@ -63,8 +64,10 @@ public class SniffGameModule : IGameModule
         IWorldSpawnEditService spawnEditService,
         IWorldInteractionService interaction,
         IWaypointEditorService waypointEditorService,
-        SniffReplayMcpBroker mcpBroker)
+        SniffReplayMcpBroker mcpBroker,
+        Prism.Events.IEventAggregator eventAggregator)
     {
+        this.eventAggregator = eventAggregator;
         this.sniffDocument = sniffDocument;
         this.gameContext = gameContext;
         this.databaseProvider = databaseProvider;
@@ -90,7 +93,7 @@ public class SniffGameModule : IGameModule
         scene = new ReplayScene(sniffDocument.Replay, gameContext, databaseProvider, renderLayer);
         gameObjects = new ReplayGameObjectSystem(scene);
         vehicles = new ReplayVehicleSystem(scene, dbcManager);
-        movement = new ReplayMovementSystem(scene);
+        movement = new ReplayMovementSystem(scene, gameContext);
         gear = new ReplayGearSystem(scene, databaseProvider);
         animations = new ReplayAnimationSystem(scene, vehicles, gameContext.AnimationSystem, emoteStore, dbcManager.AnimKitStore);
         speech = new ReplaySpeechSystem(scene, chat, databaseProvider, spellService);
@@ -299,6 +302,8 @@ public class SniffGameModule : IGameModule
     public void RenderGUI()
     {
         window.RenderGUI(selection.Selected);
+        if (window.TakeRequestedSpell() is var spellToShow && spellToShow != 0)
+            eventAggregator.GetEvent<WDE.Common.Events.ShowSpellInfoEvent>().Publish(spellToShow);
         if (window.TakeRequestedSelection() is >= 0 and var requested)
             selection.Select(requested);
         if (selection.Hovered >= 0)
