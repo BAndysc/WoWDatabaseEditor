@@ -1474,25 +1474,26 @@ namespace WDE.MapRenderer.Managers
             if (doodads == null || doodads.Length == 0)
                 return;
 
+            // Prepare all doodad meshes concurrently, then finalize under the shared frame budget.
+            var pending = new List<(uint d, ValueTask<MdxManager.MdxInstance?> task)>();
             var sets = wmoInstance.wmoData.DoodadSets;
-            uint setStart = 0;
-            uint setCount = (uint)doodads.Length;
-            if (sets != null && sets.Length > 0)
+            if (sets == null || sets.Length == 0)
+                AddDoodads(0, (uint)doodads.Length);
+            else
             {
-                setStart = sets[0].FirstInstanceIndex;
-                setCount = sets[0].Count;
+                // every building has its first set, and the one which was chosen where it was placed
+                AddDoodads(sets[0].FirstInstanceIndex, sets[0].Count);
+                if (wmoReference.DoodadSet > 0 && wmoReference.DoodadSet < sets.Length)
+                    AddDoodads(sets[wmoReference.DoodadSet].FirstInstanceIndex, sets[wmoReference.DoodadSet].Count);
             }
-            uint setEnd = Math.Min(setStart + setCount, (uint)doodads.Length);
-            if (setEnd <= setStart)
+            if (cancellationToken.IsCancellationRequested)
                 return;
 
-            // Prepare all doodad meshes concurrently, then finalize under the shared frame budget.
-            var pending = new List<(uint d, ValueTask<MdxManager.MdxInstance?> task)>((int)(setEnd - setStart));
-            for (uint d = setStart; d < setEnd; ++d)
+            void AddDoodads(uint first, uint count)
             {
-                if (cancellationToken.IsCancellationRequested)
-                    return;
-                pending.Add((d, PrepareM2(doodads[d].M2Path)));
+                uint end = Math.Min(first + count, (uint)doodads.Length);
+                for (uint d = first; d < end && !cancellationToken.IsCancellationRequested; ++d)
+                    pending.Add((d, PrepareM2(doodads[d].M2Path)));
             }
 
             foreach (var (d, task) in pending)

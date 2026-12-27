@@ -35,6 +35,10 @@ namespace WDE.MpqReader.Structures
         public readonly Vector3 Rotation;
         public readonly CAaBox Bounds;
         public readonly WmoId Id;
+        /// <summary>Which of the sets of doodads of the building this one has, on top of the first set which every one has</summary>
+        public readonly ushort DoodadSet;
+        /// <summary>Which of the sets of names of areas of the building this one uses</summary>
+        public readonly ushort NameSet;
 
         public WorldMapObjectPlacementData(IBinaryReader reader, string[] names)
         {
@@ -43,7 +47,10 @@ namespace WDE.MpqReader.Structures
             AbsolutePosition = reader.ReadVector3();
             Rotation = reader.ReadVector3();
             Bounds = CAaBox.Read(reader);
-            reader.Offset += 8; // unused
+            reader.Offset += 2; // flags
+            DoodadSet = reader.ReadUInt16();
+            NameSet = reader.ReadUInt16();
+            reader.Offset += 2; // scale, in newer clients
         }
     }
     
