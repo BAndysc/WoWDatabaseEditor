@@ -9,6 +9,7 @@ using WDE.Common.Managers;
 using WDE.Common.Services;
 using WDE.Common.Services.Mcp;
 using WDE.Module.Attributes;
+using WDE.PacketViewer.Extraction;
 using WDE.PacketViewer.Extraction.Drafts;
 using WowPacketParser.Proto;
 
@@ -44,6 +45,9 @@ public sealed class SummaryCount
 {
     public required string What { get; init; }
     public required int Count { get; init; }
+
+    /// <summary>Each once, in the order of the first ones.</summary>
+    internal static List<SummaryCount> Of(IEnumerable<string> all) => [.. all.GroupBy(what => what).Select(same => new SummaryCount { What = same.Key, Count = same.Count() })];
 }
 
 public sealed class SummaryStep
@@ -125,168 +129,59 @@ public class SniffQuestSummaryTool : McpTool<SniffQuestSummaryInput, SniffQuestS
         "died or showed gossip - with what the database has for it (AI, ScriptName, creature_text) and what it seems to lack (lines not in creature_text or, " +
         "on CMaNGOS, not said by any script, an NPC that talks or casts without any AI). The first call when scripting a quest from a sniff.";
 
-    private static readonly HashSet<SniffEventType> ActiveTypes = new()
-    {
-        SniffEventType.Chat, SniffEventType.Emote, SniffEventType.SpellCast, SniffEventType.SpellCastStart, SniffEventType.Spawn, SniffEventType.Despawn,
-        SniffEventType.Death, SniffEventType.GossipHello, SniffEventType.GossipMenu,
-        SniffEventType.QuestAccept, SniffEventType.VehicleEnter, SniffEventType.VehicleExit, SniffEventType.AuraApplied, SniffEventType.NpcFlagsChanged,
-        SniffEventType.FactionChanged, SniffEventType.DisplayChanged, SniffEventType.Jump
-    };
-
     protected override async Task<SniffQuestSummaryOutput> Execute(SniffQuestSummaryInput input, CancellationToken token)
     {
         var (_, collector) = await SniffQueryHelpers.Load(documentManager, index, input.DocumentIndex, token);
-        var events = collector.Events;
-
-        int from = input.FromPacket ?? 0, to = input.ToPacket ?? int.MaxValue;
-        string? acceptedFrom = null;
-        int? completed = null, rewarded = null;
-        if (input.Quest is { } quest)
-        {
-            var accept = events.FirstOrDefault(e => e.Type == SniffEventType.QuestAccept && e.Quest == quest && e.Packet >= from);
-            if (accept == null && input.FromPacket == null)
-                throw new McpToolException($"Quest {quest} is not accepted in this sniff - give fromPacket/toPacket (e.g. from the 'Quest packet ranges' dumper)");
-            if (accept != null)
-            {
-                from = input.FromPacket ?? accept.Packet;
-                if (accept.Entry is { } giver)
-                    acceptedFrom = $"{accept.ObjectType} {giver} {NameOf(collector, accept.ObjectType, giver)}".Trim();
-            }
-            completed = events.FirstOrDefault(e => e.Type == SniffEventType.QuestObjectivesComplete && e.Quest == quest && e.Packet >= from)?.Packet;
-            rewarded = events.FirstOrDefault(e => e.Type == SniffEventType.QuestReward && e.Quest == quest && e.Packet >= from)?.Packet;
-            to = input.ToPacket ?? rewarded ?? events.LastOrDefault()?.Packet ?? from;
-        }
-        else if (input.FromPacket == null || input.ToPacket == null)
-            throw new McpToolException("Give a quest or fromPacket + toPacket");
-
-        var window = events.Where(e => e.Packet >= from && e.Packet <= to).ToList();
-        var playerGuid = collector.PlayerGuid is { } pg ? Utils.GuidExtensions.ToHexString(ref pg) : null;
-
-        string SpellName(uint? spell) => spell is { } id && spellService.Exists(id) ? $"{id} {spellService.GetName(id)}" : spell?.ToString() ?? "?";
-
-        // the player
-        var player = new List<string>();
-        var routine = RoutineCasts(events, playerGuid, from, to);
-        var routineCasts = new List<string>();
-        foreach (var e in window)
-        {
-            switch (e.Type)
-            {
-                case SniffEventType.PlayerUseItem: player.Add($"use item -> spell {SpellName(e.Spell)}"); break;
-                case SniffEventType.PlayerUseGameobject: player.Add($"use gameobject {e.Entry} {NameOf(collector, UniversalHighGuid.GameObject, e.Entry ?? 0)}".TrimEnd()); break;
-                case SniffEventType.PlayerSpellClick: player.Add($"spell click on {e.Entry} {NameOf(collector, UniversalHighGuid.Creature, e.Entry ?? 0)}".TrimEnd()); break;
-                case SniffEventType.PlayerEnterAreatrigger: player.Add($"enter areatrigger {e.Id}"); break;
-                case SniffEventType.PlayerLeaveAreatrigger: break;
-                case SniffEventType.GossipSelect: player.Add($"gossip option \"{e.Text}\" (menu {e.Id}) on {e.Entry} {NameOf(collector, e.ObjectType, e.Entry ?? 0)}".TrimEnd()); break;
-                case SniffEventType.SpellCast when e.Guid != null && e.Guid == playerGuid: (routine.Contains(e.Spell ?? 0) ? routineCasts : player).Add($"cast {SpellName(e.Spell)}"); break;
-            }
-        }
+        var range = QuestRange.Find(input, collector.Events);
+        var window = collector.Events.Where(e => e.Packet >= range.From && e.Packet <= range.To).ToList();
+        var playerGuid = collector.PlayerGuid is { } guid ? Utils.GuidExtensions.ToHexString(ref guid) : null;
+        var (player, routine) = PlayerActions(collector, window, playerGuid, range);
 
         await databaseProvider.WaitForCache();
-        var usages = scriptUsage == null ? null : await scriptUsage.FindTexts(window.Where(e => e.Type == SniffEventType.Chat && e.Text != null).Select(e => e.Text!).Distinct().ToList());
-
-        var otherScripts = scriptUsage == null ? null
-            : await scriptUsage.FindScripts(window.Where(e => e.ObjectType == UniversalHighGuid.Creature && e.Entry is > 0).Select(e => e.Entry!.Value).Distinct().ToList());
-
         var (steps, missingScenes) = await FindSteps(window, input.Quest);
-
-        // creatures / gameobjects that did something
-        var objects = new List<SummaryObject>();
-        foreach (var group in window.Where(e => e.Entry is not null && e.Guid != playerGuid && e.ObjectType is UniversalHighGuid.Creature
-            or UniversalHighGuid.GameObject && ActiveTypes.Contains(e.Type))
-                     .GroupBy(e => (e.ObjectType!.Value, e.Entry!.Value)))
-        {
-            var (objectType, entry) = group.Key;
-            var list = group.ToList();
-            var isCreature = objectType == UniversalHighGuid.Creature;
-            var texts = isCreature && usages == null ? await databaseProvider.GetCreatureTextsByEntryAsync(entry) : Array.Empty<ICreatureText>();
-
-            var lines = list.Where(e => e.Type == SniffEventType.Chat && e.Text != null)
-                .GroupBy(e => e.Text!)
-                .Select(g =>
-                {
-                    var usage = usages?.Of(g.Key);
-                    return new SummaryLine
-                    {
-                        Text = g.Key, ChatType = g.First().ChatType, Emote = g.First().Emote, Count = g.Count(),
-                        InDatabase = usages != null ? usage?.Scripts.Count > 0 : texts.Any(t => SceneText.Same(t.Text, g.Key)),
-                        BroadcastTextId = usage?.BroadcastTextId, SaidBy = usage?.Scripts is { Count: > 0 } scripts ? [.. scripts.Select(s => s.ToString())] : null
-                    };
-                }).ToList();
-            var spells = list.Where(e => e.Type == SniffEventType.SpellCast)
-                .GroupBy(e => e.Spell)
-                .Select(g => new SummaryCount { What = SpellName(g.Key) + (g.Any(e => e.Target == playerGuid || (e.Targets?.Contains(playerGuid!) ?? false))
-                    ? " (on the player)" : ""), Count = g.Count() })
-                .ToList();
-            var other = list.Where(e => e.Type is SniffEventType.GossipMenu or SniffEventType.Emote or SniffEventType.VehicleEnter or SniffEventType.VehicleExit
-                or SniffEventType.NpcFlagsChanged or SniffEventType.FactionChanged or SniffEventType.DisplayChanged or SniffEventType.Jump
-                or SniffEventType.QuestAccept)
-                .GroupBy(e => e.Type.ToName() + (e.Type == SniffEventType.GossipMenu ? $" {e.Id}/text {e.TextId}" : e.Type == SniffEventType.Emote
-                    ? $" {e.Emote}" : e.Type == SniffEventType.QuestAccept ? $" {e.Quest}" : ""))
-                .Select(g => new SummaryCount { What = g.Key, Count = g.Count() }).ToList();
-
-            string? database = null;
-            var missing = new List<string>();
-            if (isCreature)
-            {
-                var template = databaseProvider.GetCachedCreatureTemplate(entry);
-                database = template == null
-                    ? "no creature_template"
-                    : $"AIName '{template.AIName}', ScriptName '{template.ScriptName}'" + (usages == null ? $", {texts.Count} creature_text rows" : "") +
-                      (otherScripts?.Of(entry) is { Count: > 0 } scripts ? ", " + string.Join(", ", scripts) : "");
-                var unknownLines = lines.Where(l => !l.InDatabase && l.Text != "%s attempts to run away in fear!").ToList();
-                if (usages == null)
-                {
-                    if (unknownLines.Count > 0)
-                        missing.Add($"{unknownLines.Count} line(s) not in creature_text (packet_dump_apply 'Creature text (diff)')");
-                }
-                else
-                {
-                    if (unknownLines.Count(l => l.BroadcastTextId == null) is > 0 and var noText)
-                        missing.Add($"{noText} line(s) not in broadcast_text");
-                    // the texts of a C++ script can't be seen here
-                    if (string.IsNullOrEmpty(template?.ScriptName) && unknownLines.Count(l => l.BroadcastTextId != null) is > 0 and var unused)
-                        missing.Add($"{unused} line(s) which no EventAI script and no dbscript says (sniff_scene_draft, eventai_update, dbscript_update)");
-                }
-                if (template != null && string.IsNullOrEmpty(template.AIName) && string.IsNullOrEmpty(template.ScriptName) &&
-                    otherScripts?.Of(entry) is not { Count: > 0 } && (lines.Count > 0 || spells.Count > 0))
-                    missing.Add("talks/casts but has no AIName/ScriptName (a spawn ScriptName may still drive it - spawn_search)");
-            }
-
-            objects.Add(new SummaryObject
-            {
-                ObjectType = objectType,
-                Entry = entry,
-                Name = NameOf(collector, objectType, entry),
-                Guids = list.Select(e => e.Guid).Distinct().Count(),
-                Spawned = list.Count(e => e.Type == SniffEventType.Spawn),
-                Despawned = list.Count(e => e.Type == SniffEventType.Despawn),
-                Deaths = list.Count(e => e.Type == SniffEventType.Death),
-                Lines = lines.Count > 0 ? lines : null,
-                SpellsCast = spells.Count > 0 ? spells : null,
-                Other = other.Count > 0 ? other : null,
-                Database = database,
-                Missing = missing.Count > 0 ? missing : null
-            });
-        }
+        var objects = await SummaryObjects.Load(window, databaseProvider, scriptUsage, spellService);
 
         return new SniffQuestSummaryOutput
         {
             Quest = input.Quest,
-            FromPacket = from,
-            ToPacket = to,
+            FromPacket = range.From,
+            ToPacket = range.To,
             DurationMs = window.Count > 0 ? window[^1].TimeMs - window[0].TimeMs : 0,
-            AcceptedFrom = acceptedFrom,
-            CompletedPacket = completed,
-            RewardedPacket = rewarded,
-            Player = player.GroupBy(p => p).Select(g => new SummaryCount { What = g.Key, Count = g.Count() }).ToList(),
-            PlayerRoutine = routineCasts.Count == 0 ? null : string.Join(", ", routineCasts.GroupBy(p => p).Select(g => $"{g.Key["cast ".Length..]} x{g.Count()}")),
+            AcceptedFrom = range.Accept is { Entry: { } giver } accept ? $"{accept.ObjectType} {giver} {NameOf(collector, accept.ObjectType, giver)}".Trim() : null,
+            CompletedPacket = range.Completed,
+            RewardedPacket = range.Rewarded,
+            Player = SummaryCount.Of(player),
+            PlayerRoutine = routine.Count == 0 ? null : string.Join(", ", SummaryCount.Of(routine).Select(r => $"{r.What} x{r.Count}")),
             Steps = steps,
             MissingScenes = missingScenes.Count > 0 ? missingScenes : null,
-            Objects = objects
-                .OrderByDescending(o => (o.Missing?.Count ?? 0) * 1000 + (o.Lines?.Sum(l => l.Count) ?? 0) + (o.SpellsCast?.Sum(s => s.Count) ?? 0) + o.Spawned + o.Deaths)
-                .ToList()
+            Objects = await objects.Summarize(collector, playerGuid)
         };
+    }
+
+    /// <returns>what the player did, and apart from it the spells which it casts all the time</returns>
+    private (List<string> Actions, List<string> Routine) PlayerActions(SniffEventCollector collector, IReadOnlyList<SniffEvent> window, string? playerGuid, QuestRange range)
+    {
+        var routine = RoutineCasts(collector.Events, playerGuid, range.From, range.To);
+        List<string> actions = [], routineCasts = [];
+        foreach (var e in window)
+            if (e.Type == SniffEventType.SpellCast && e.Guid != null && e.Guid == playerGuid)
+            {
+                if (routine.Contains(e.Spell ?? 0))
+                    routineCasts.Add(spellService.NumberAndName(e.Spell));
+                else
+                    actions.Add($"cast {spellService.NumberAndName(e.Spell)}");
+            }
+            else if (e.Type switch
+                     {
+                         SniffEventType.PlayerUseItem => $"use item -> spell {spellService.NumberAndName(e.Spell)}",
+                         SniffEventType.PlayerUseGameobject => $"use gameobject {e.Entry} {NameOf(collector, UniversalHighGuid.GameObject, e.Entry ?? 0)}".TrimEnd(),
+                         SniffEventType.PlayerSpellClick => $"spell click on {e.Entry} {NameOf(collector, UniversalHighGuid.Creature, e.Entry ?? 0)}".TrimEnd(),
+                         SniffEventType.PlayerEnterAreatrigger => $"enter areatrigger {e.Id}",
+                         SniffEventType.GossipSelect => $"gossip option \"{e.Text}\" (menu {e.Id}) on {e.Entry} {NameOf(collector, e.ObjectType, e.Entry ?? 0)}".TrimEnd(),
+                         _ => null
+                     } is { } action)
+                actions.Add(action);
+        return (actions, routineCasts);
     }
 
     /// <summary>What the player casts all the time (fights, mounts, own auras) says nothing about the quest: the spells

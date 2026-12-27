@@ -18,4 +18,10 @@ public static class ExtractionNames
     /// <returns>e.g. "quest Kobold Camp Cleanup (7)", without the name "quest 7"</returns>
     public static async Task<string> NamedQuest(this IDatabaseProvider database, uint quest) =>
         await database.GetQuestTemplate(quest) is { Name: { Length: > 0 } name } ? $"quest {name} ({quest})" : $"quest {quest}";
+
+    /// <summary>The number first, e.g. "133 Fireball".</summary>
+    /// <param name="spells">has the names</param>
+    /// <param name="spell">null = not known</param>
+    public static string NumberAndName(this ISpellService spells, uint? spell) =>
+        spell is not { } id ? "?" : spells.Exists(id) ? $"{id} {spells.GetName(id)}" : id.ToString();
 }
