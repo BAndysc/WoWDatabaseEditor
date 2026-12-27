@@ -28,8 +28,9 @@ public class McpToolRegistry : IMcpToolRegistry
 {
     // a tool which waits for the user longer than this answers with the question instead
     private static readonly TimeSpan MessageBoxPatience = TimeSpan.FromSeconds(5);
-    // the box was there before the tool and the tool asked nothing: it only works long, or a window it opens waits
-    private static readonly TimeSpan OldMessageBoxPatience = TimeSpan.FromMinutes(5);
+    // the box was there before the tool and the tool asked nothing: it only works long, or waits for something else which
+    // waits for the user (a window, a sniff which loads)
+    private static readonly TimeSpan OldMessageBoxPatience = TimeSpan.FromSeconds(90);
 
     private readonly IMainThread mainThread;
     private readonly IOpenMessageBoxService messageBoxes;
@@ -108,7 +109,7 @@ public class McpToolRegistry : IMcpToolRegistry
             if (waits != ToolWait.Done)
                 return Error((waits == ToolWait.ForTheUser
                     ? "The tool is still running, but it can't finish before the user answers. "
-                    : "The tool is still running after 5 minutes. Maybe it is only slow, maybe it waits until the user answers. ") + DescribeOpenMessageBox());
+                    : "The tool is still running after 90 seconds. Maybe it is only slow (then call it again later), maybe it waits until the user answers. ") + DescribeOpenMessageBox());
             var result = await execution;
 
             var text = result switch
