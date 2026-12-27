@@ -20,6 +20,8 @@ public class WorldManager : System.IDisposable
     private readonly IGameProperties gameProperties;
     private AdtChunkType[,] presentChunks = new AdtChunkType[64, 64];
     private Vector3? teleportPosition;
+    // the placements of the camera when the map which loads now became the map of the view
+    private int placementsWhenMapWasSet;
     private int teleportMapId = -1;
     
     public WorldManager(IGameFiles gameFiles,
@@ -130,9 +132,11 @@ public class WorldManager : System.IDisposable
             cameraManager.Relocate(teleportPosition.Value);
             teleportPosition = null;
         }
-        else if (Vector3.Distance(cameraManager.Position, cameraAtLoadStart) > 0.01f)
+        else if (Vector3.Distance(cameraManager.Position, cameraAtLoadStart) > 0.01f ||
+                 cameraManager.Placements != placementsWhenMapWasSet)
         {
-            // moved during loading - keep it
+            // moved during loading, or put somewhere since this map was chosen (also before the loading began: a
+            // request which came with the opening of the view) - keep it
         }
         else if (chunks > 0)
         {
@@ -188,5 +192,6 @@ public class WorldManager : System.IDisposable
     {
         this.teleportPosition = teleportPosition;
         teleportMapId = gameContext.CurrentMapId; // SetMap sets the new map first
+        placementsWhenMapWasSet = cameraManager.Placements;
     }
 }

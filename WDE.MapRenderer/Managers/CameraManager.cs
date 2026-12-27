@@ -29,6 +29,10 @@ namespace WDE.MapRenderer.Managers
         private SimpleBox coordNotificationBox;
 
         public Vector3 Position { get; private set; }
+        /// <summary>How many times the camera was put somewhere (not moved by its controls). Who would put it at a
+        /// place of its own choice can see that somebody else already chose one.</summary>
+        public int Placements => placements;
+        private volatile int placements;
         public Quaternion Rotation { get; private set; }
 
         private float currentSpeed = 0;
@@ -161,6 +165,7 @@ namespace WDE.MapRenderer.Managers
         /// instantly. Game thread only (MCP camera_fly_to with a look-at point).</summary>
         public void LookAt(Vector3 position, Vector3 target)
         {
+            Interlocked.Increment(ref placements);
             flyActive = false;
             Position = position;
             FaceDirection(target - position);
@@ -183,6 +188,7 @@ namespace WDE.MapRenderer.Managers
         /// drag - keeps the old land-exactly-here, instant behaviour.</summary>
         public void Relocate(Vector3 pos, bool flyHere = false)
         {
+            Interlocked.Increment(ref placements); // the map which is drawn beside the view calls this from its own thread
             // NB: FrameFor reads Rotation, so it must only run on the game thread; flyHere is only ever
             // passed by the on-thread SetMap path, never by the off-thread minimap drag.
             if (flyHere)
