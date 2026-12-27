@@ -30,6 +30,8 @@ public enum SmartEventType
     /// <summary>The time of a line is over.</summary>
     TextOver = 52,
     TimedEventTriggered = 59,
+    /// <summary>A timer in and out of combat.</summary>
+    Update = 60,
     AcceptedQuest = 19,
     RewardQuest = 20,
     DataSet = 38,

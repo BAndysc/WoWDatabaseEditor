@@ -740,6 +740,20 @@ public sealed class CreatureVerifier
 
     // ---- outside of combat -------------------------------------------------------------------------------
 
+    /// <returns>null = it can go on in fights, or none was long enough</returns>
+    private string? WhyNotInFights(AmbientAction action)
+    {
+        var longEnough = 0;
+        foreach (var fight in fights.Fights)
+        {
+            if (fight.Casts.Any(c => action.Kind == AmbientKind.Spell && c.Spell == action.Spell) || fight.Emotes.Any(e => action.Emotes.Contains(e.Emote)))
+                return null;
+            if (TimerComparison.IsOver(fight.EndMs - fight.SeenFromMs, action.RepeatMax))
+                longEnough++;
+        }
+        return longEnough >= EnoughOccasions ? $"The timer of the event runs in fights, too, but it never came in the {longEnough} fights which were long enough for it: use the timer outside of combat" : null;
+    }
+
     private void VerifyAmbient()
     {
         foreach (var scripted in script.Ambient)
@@ -747,7 +761,12 @@ public sealed class CreatureVerifier
             var action = scripted.Action;
             var key = new AmbientKey(action.Kind, action.Spell);
             var timer = new TimeRange(action.RepeatMin, action.RepeatMax);
-            var what = Describe(action, spells);
+            var what = Describe(action, spells, scripted.AlsoInFights);
+            if (scripted.AlsoInFights && action.Kind == AmbientKind.Spell && fights.Spells.TryGetValue(action.Spell, out var inFight))
+            {
+                Check(scripted.Place, what, VerificationResult.CantTell, "It was cast in fights. The timer of the event runs in and out of them, so its times are not compared", TimesOf(inFight), fights.PacketsOf(action.Spell));
+                continue;
+            }
             if (ambient?.Actions.TryGetValue(key, out var seen) == true && DoesOneOf(action, seen))
             {
                 var problems = new List<string>();
@@ -763,6 +782,11 @@ public sealed class CreatureVerifier
                 {
                     problems.Add($"It never played {string.Join(", ", never)}");
                     faults |= ScriptFaults.Action;
+                }
+                if (scripted is { AlsoInFights: true, IsRegular: true } && WhyNotInFights(action) is { } onlyInPeace)
+                {
+                    problems.Add(onlyInPeace);
+                    faults |= ScriptFaults.Moment;
                 }
                 if (scripted.KnowsTarget && AmbientTargetProblem(action, seen) is { } wrongTarget)
                 {
@@ -818,7 +842,7 @@ public sealed class CreatureVerifier
         return seen.MostFrequentTarget != null && spells.NeedsTarget(action.Spell) ? $"The script casts it on itself, {others}" : null;
     }
 
-    public static string Describe(AmbientAction action, IDbcSpellService spells) => $"outside of fights every {new TimeRange(action.RepeatMin, action.RepeatMax)} " + action.Kind switch
+    public static string Describe(AmbientAction action, IDbcSpellService spells, bool alsoInFights = false) => $"{(alsoInFights ? "in and out of fights" : "outside of fights")} every {new TimeRange(action.RepeatMin, action.RepeatMax)} " + action.Kind switch
     {
         AmbientKind.Spell => $"casts {spells.Named(action.Spell)}",
         AmbientKind.Emotes => $"plays the emotes {string.Join(", ", action.Emotes)}",

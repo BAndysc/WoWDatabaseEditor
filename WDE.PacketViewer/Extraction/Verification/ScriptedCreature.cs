@@ -63,6 +63,8 @@ public sealed record ScriptedAmbient(ScriptPlace Place, AmbientAction Action, bo
 {
     /// <summary>The target is the one of the action. Otherwise only the server can find it.</summary>
     public bool KnowsTarget { get; init; }
+    /// <summary>The timer does not stop in combat.</summary>
+    public bool AlsoInFights { get; init; }
 
     public static AmbientAction Saying(IReadOnlyList<string> texts, int repeatMin, int repeatMax) => new()
     {

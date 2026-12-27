@@ -18,6 +18,9 @@ public class SmartScriptReader : ISniffScriptReader
 {
     private const int Always = 100;
 
+    /// <summary>A timer in and out of combat. Without a repeat time it comes only once.</summary>
+    private static bool RepeatsAlways(SmartEvent e) => e.Id == SmartEventType.Update && e.Params[3] > 0;
+
     private readonly IDatabaseProvider database;
     private readonly IMcpToolCaller tools;
     private readonly ISmartScriptDialect dialect;
@@ -180,7 +183,7 @@ public class SmartScriptReader : ISniffScriptReader
                     creature.Notes.Add($"Event {place.Index} has a timed list: compare it with sniff_verify_scene");
                     break;
                 // (a list is repeated with its event, all of it)
-                case SmartActionType.Cast or SmartActionType.Emote or SmartActionType.RandomEmote when e.Id == SmartEventType.UpdateOutOfCombat:
+                case SmartActionType.Cast or SmartActionType.Emote or SmartActionType.RandomEmote when e.Id == SmartEventType.UpdateOutOfCombat || RepeatsAlways(e):
                     if (e.Flags?.HasFlag(SmartEventFlags.NotRepeatable) != true)
                         creature.Ambient.Add(new ScriptedAmbient(place, new AmbientAction
                         {
@@ -188,7 +191,7 @@ public class SmartScriptReader : ISniffScriptReader
                             Emotes = action.Id == SmartActionType.Cast ? [] : [.. action.Params.Where(p => p != 0).Select(p => (uint)p).Distinct()],
                             TargetEntry = action.Target is { Id: SmartTargetType.ClosestCreature } target ? (uint)target.Params[0] : null,
                             RepeatMin = (int)e.Params[2], RepeatMax = (int)e.Params[3]
-                        }, !isInPhase && chance == Always) { KnowsTarget = action.Target is null or { Id: SmartTargetType.None or SmartTargetType.Self or SmartTargetType.ClosestCreature } });
+                        }, !isInPhase && chance == Always) { AlsoInFights = RepeatsAlways(e), KnowsTarget = action.Target is null or { Id: SmartTargetType.None or SmartTargetType.Self or SmartTargetType.ClosestCreature } });
                     else
                         AddElsewhere(creature.StartedBy(place), action, texts);
                     break;

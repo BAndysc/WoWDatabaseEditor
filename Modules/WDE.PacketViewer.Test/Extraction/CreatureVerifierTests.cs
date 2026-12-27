@@ -273,6 +273,20 @@ public class CreatureVerifierTests
         Assert.That(CreatureVerifier.Verify(script, fights, record, spells).Checks.Single().Result, Is.EqualTo(expected));
     }
 
+    [TestCase(3, true, VerificationResult.Differs)]
+    [TestCase(3, false, VerificationResult.Confirmed)]
+    [TestCase(2, true, VerificationResult.Confirmed, Description = "too few to tell")]
+    public void ATimerWhichRunsInFightsHasToComeInThem(int fightCount, bool alsoInFights, VerificationResult expected)
+    {
+        for (int i = 0; i < fightCount; ++i)
+            fights.Fights.Add(new Fight { Guid = "c", FirstPacket = 1, StartMs = 0, SeenFromMs = 0, EndMs = FightLength });
+        var seen = new AmbientObservation { Count = 4 };
+        seen.Intervals.AddRange([5000, 6000, 5500]);
+        var record = new AmbientRecord { Entry = Entry, Actions = { [AmbientKey.Of(Bolt)] = seen } };
+        script.Ambient.Add(new ScriptedAmbient(new ScriptPlace(ScriptPart.Event, 0), new AmbientAction { Kind = AmbientKind.Spell, Spell = Bolt, RepeatMin = 5000, RepeatMax = 6000 }, true) { AlsoInFights = alsoInFights });
+        Assert.That(CreatureVerifier.Verify(script, fights, record, spells).Checks.Single().Result, Is.EqualTo(expected));
+    }
+
     private void CastsOf(int index, CombatSpell how) => script.Casts.Add(new ScriptedCast(new ScriptPlace(ScriptPart.Event, index), 100, how.Spell, how));
 
     [Test]

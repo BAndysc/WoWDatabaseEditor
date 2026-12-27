@@ -100,15 +100,14 @@ public class EventAiScriptReader : ISniffScriptReader
         {
             switch (action.Id)
             {
-                case EventAiActionType.Cast when e.Id == EventAiEventType.TimerOutOfCombat:
-                case EventAiActionType.Emote or EventAiActionType.RandomEmote when e.Id == EventAiEventType.TimerOutOfCombat:
+                case EventAiActionType.Cast or EventAiActionType.Emote or EventAiActionType.RandomEmote when e.Id is EventAiEventType.TimerOutOfCombat or EventAiEventType.Timer:
                     if (e.Flags?.HasFlag(EventAiEventFlags.Repeatable) == true)
                         creature.Ambient.Add(new ScriptedAmbient(place, new AmbientAction
                         {
                             Kind = action.Id == EventAiActionType.Cast ? AmbientKind.Spell : AmbientKind.Emotes, Spell = action.Id == EventAiActionType.Cast ? (uint)action.Params[0] : 0,
                             Emotes = action.Id == EventAiActionType.Cast ? [] : [.. action.Params.Where(p => p != 0).Select(p => (uint)p).Distinct()],
                             RepeatMin = (int)e.Params[2], RepeatMax = (int)e.Params[3]
-                        }, !isInPhase && !isRandom && chance == EventAiEvent.Always) { KnowsTarget = (EventAiTarget)action.Params[1] == EventAiTarget.Self });
+                        }, !isInPhase && !isRandom && chance == EventAiEvent.Always) { AlsoInFights = e.Id == EventAiEventType.Timer, KnowsTarget = (EventAiTarget)action.Params[1] == EventAiTarget.Self });
                     break;
                 case EventAiActionType.Cast:
                     var how = isInPhase || isRandom ? null : e.Id == EventAiEventType.Death
