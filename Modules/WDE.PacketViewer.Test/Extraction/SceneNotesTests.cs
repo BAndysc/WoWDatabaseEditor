@@ -48,6 +48,11 @@ public class SceneNotesTests
         Assert.That(notes.Single(), Does.Contain("5000 ms (packet 2), 9000 ms (packet 4)"));
     }
 
+    [TestCase(17500, 1, Description = "the one who gave it waits before it talks")]
+    [TestCase(30000, 0)]
+    public void AQuestTakenInTheMiddleIsTold(long line, int notes) => Assert.That(NotesOf(Of(1, 0, SniffEventType.Chat),
+        new SniffEvent { Packet = 2, TimeMs = 15000, Type = SniffEventType.QuestAccept, Quest = 24744 }, Of(3, line, SniffEventType.Chat)), Has.Count.EqualTo(notes));
+
     [Test]
     public void WhatHasNoAnswerOrBelongsToAFightIsNotTold()
     {

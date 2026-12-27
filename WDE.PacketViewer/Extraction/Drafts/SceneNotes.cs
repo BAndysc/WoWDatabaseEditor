@@ -14,6 +14,8 @@ public static class SceneNotes
     private const int MaxShown = 5;
     /// <summary>What an actor does that long after the player can be the answer.</summary>
     private const int AnswerMs = 1500;
+    /// <summary>Who gave a quest or took it often waits a moment before it talks.</summary>
+    private const int AnswerToQuestMs = 4000;
 
     public const string PreventsDeath = "The draft has an event of the spawn which prevents the death, so the creature is still there to give up. " +
         "Test on a server that the fight ends with the new faction";
@@ -172,12 +174,14 @@ public static class SceneNotes
 
         bool HasAnswer(int index)
         {
-            for (int i = index + 1; i < events.Count && events[i].TimeMs - events[index].TimeMs <= AnswerMs; ++i)
+            for (int i = index + 1; i < events.Count && events[i].TimeMs - events[index].TimeMs <= (IsOfQuest(events[index]) ? AnswerToQuestMs : AnswerMs); ++i)
                 if (events[i] is { Guid: { } guid } e && actors.Contains(guid) && SceneBuilder.IsStep(e))
                     return true;
             return false;
         }
     }
+
+    private static bool IsOfQuest(SniffEvent e) => e.Type is SniffEventType.QuestAccept or SniffEventType.QuestReward;
 
     /// <returns>null = it has nothing to do with the actors</returns>
     internal static string? DescribeOfPlayer(SniffEvent e, IReadOnlySet<string> actors)
@@ -185,8 +189,7 @@ public static class SceneNotes
         if (SceneTrigger.IsSpellOfPlayer(e))
             return e.InCombat != true && (e.Target ?? e.Targets?.FirstOrDefault(actors.Contains)) is { } target && actors.Contains(target) ? $"The player casts {e.Spell} on an actor" : null;
         // (the packet does not tell who gives the quest)
-        var isOfQuest = e is { Guid: null, Type: SniffEventType.QuestAccept or SniffEventType.QuestReward };
-        if (!isOfQuest && (e.Guid == null || !actors.Contains(e.Guid)) || SceneTrigger.Of(e) is not { Kind: not SceneTriggerKind.Spawn } action)
+        if (!(IsOfQuest(e) && e.Guid == null) && (e.Guid == null || !actors.Contains(e.Guid)) || SceneTrigger.Of(e) is not { Kind: not SceneTriggerKind.Spawn } action)
             return null;
         return char.ToUpperInvariant(action.Description[0]) + action.Description[1..];
     }
