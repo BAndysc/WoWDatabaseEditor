@@ -142,7 +142,7 @@ internal sealed class CastVerifier(CreatureComparison comparison)
     private void VerifySpawnCast(CheckedPart part, ScriptedCast cast)
     {
         if (fights.SpawnAuras.Contains(cast.Spell))
-            part.Confirm("It has the aura right after its spawn", fights.PacketsOf(cast.Spell));
+            part.Confirm(packets: fights.PacketsOf(cast.Spell));
         else if (!fights.AllCasts.TryGet(cast.Spell, out var casts))
             part.Unseen(cast.Chance, fights.Spawns, "spawns");
         else if (fights.SpawnsWith(cast.Spell) > 0)

@@ -88,7 +88,7 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
             Timeline = [.. seen.Select(s => s.Describe(severalActors.Contains(s.Entry), spells.Value))],
             Drafts = drafts,
             Notes = [.. scene.Notes.Distinct()],
-            Verification = verification == null ? null : scene.Content.WithTrigger(verification).OnlyProblems(),
+            Verification = verification == null ? null : scene.Content.WithTrigger(verification).OnlyDoubts(),
             DraftProblems = problems.Count > 0 ? problems : null
         };
     }

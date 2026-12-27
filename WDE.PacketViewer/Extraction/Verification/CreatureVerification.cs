@@ -108,5 +108,9 @@ public sealed record CreatureVerification
     [JsonIgnore]
     public bool HasProblems => Score is < Perfect;
 
+    /// <summary>What is wrong, what nobody knows, and what is right with a reservation.</summary>
+    public CreatureVerification OnlyDoubts() => this with { Checks = [.. Checks.Where(c => c.Result != VerificationResult.Confirmed || c.Why != null)] };
+
+    /// <summary>For an overview of many creatures.</summary>
     public CreatureVerification OnlyProblems() => this with { Checks = [.. Checks.Where(c => c.Result is VerificationResult.Differs or VerificationResult.NotSeen)] };
 }

@@ -67,6 +67,9 @@ public sealed record SceneVerification
     public SceneVerification OnlyProblems() => this with { Steps = [.. Steps.Where(s => s.Result is VerificationResult.Differs or VerificationResult.NotSeen
         || s is { Result: VerificationResult.Confirmed, Why: not null })] };
 
+    /// <summary>What is wrong, what nobody knows, and what is right with a reservation.</summary>
+    public SceneVerification OnlyDoubts() => this with { Steps = [.. Steps.Where(s => s.Result != VerificationResult.Confirmed || s.Why != null)] };
+
     /// <summary>The guid of the actor who has the script, null = the main one.</summary>
     [JsonIgnore]
     public string? Leader { get; init; }

@@ -85,6 +85,17 @@ public class CreatureVerifierTests
         Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result));
     }
 
+    [Test]
+    public void ADraftTellsWhatNobodyKnows()
+    {
+        Fought(Bolt, [3000]);
+        Casts(Timed(3000, 4000, 9000, 60000));
+        script.Casts.Add(new ScriptedCast(new ScriptPlace(ScriptPart.Event, 1), 100, Shield, Timed(0, 60000, 0, 0) with { Spell = Shield }));
+        var doubts = Verify().OnlyDoubts().Checks;
+        Assert.That(doubts.Select(c => c.Result), Is.EqualTo(new[] { VerificationResult.Confirmed, VerificationResult.CantTell }));
+        Assert.That(doubts.Select(c => c.Why), Is.All.Not.Null);
+    }
+
     [TestCase(false, VerificationResult.NotSeen)]
     [TestCase(true, VerificationResult.CantTell)]
     public void AnEventWithConditionsCanBeOff(bool isConditional, VerificationResult result)

@@ -49,7 +49,7 @@ public sealed record CreatureDraftDto
     public required IReadOnlyList<string> Changes { get; init; }
     [Description("Whole scripts for the named tools, in this order. Empty = the script which is there has problems, but they have to be changed by hand: see the notes. Omitted with onlySummary")]
     public required IReadOnlyList<SniffScriptDraft>? Drafts { get; init; }
-    [Description("The check of the draft: only what is still wrong or missing")]
+    [Description("The check of the draft against the sniffs it was made from: what is still wrong or missing, and what they can't prove (CantTell, or Confirmed with a why). Look these parts up before you use the draft, the score does not count them")]
     public required CreatureVerification Verification { get; init; }
     public required IReadOnlyList<string> Notes { get; init; }
 }
@@ -190,7 +190,7 @@ public class SniffCreatureDraftTool : McpTool<SniffCreatureDraftInput, SniffCrea
         {
             Entry = entry, Name = database.GetCachedCreatureTemplate(entry)?.Name, Confidence = candidates.Where(c => c.Drafts.Count > 0).Min(c => c.Confidence),
             Existing = existing.Origin, ScoreBefore = existing.IsEmpty ? null : before.Score,
-            Changes = changes, Drafts = drafts, Verification = checker.Verify(entry, final).OnlyProblems(),
+            Changes = changes, Drafts = drafts, Verification = checker.Verify(entry, final).OnlyDoubts(),
             Notes = [.. ServerScript.NoteOf(await database.GetCreatureTemplate(entry)) is { } onServer ? [onServer] : Array.Empty<string>(), .. planNotes,
                 .. targetNotes, .. candidates.SelectMany(c => c.Notes).Where(n => !n.EndsWith(SniffCandidate.MergeHint) && n != CombatExtractor.MomentsAreGuesses)
                 .Distinct()]
