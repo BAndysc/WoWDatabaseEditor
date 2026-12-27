@@ -104,9 +104,9 @@ internal class CataDbcLoader : BaseDbcLoader
             var item = new ItemSparse()
             {
                 Id = row.GetInt(0),
-                Name = row.GetString(96),
-                RandomSelect = row.GetUShort(108),
-                ItemRandomSuffixGroupId = row.GetUShort(109),
+                Name = row.GetString(99),
+                RandomSelect = row.GetUShort(111),
+                ItemRandomSuffixGroupId = row.GetUShort(112),
             };
             data.ItemSparses.Add(item);
         });
