@@ -273,6 +273,15 @@ public class CreatureVerifierTests
         Assert.That(CreatureVerifier.Verify(script, fights, record, spells).Checks.Single().Result, Is.EqualTo(expected));
     }
 
+    [TestCase(1, VerificationResult.CantTell)]
+    [TestCase(3, VerificationResult.Differs)]
+    public void ALineAtAnotherMomentHasToBeSaidOften(int times, VerificationResult expected)
+    {
+        fights.Said["For the Alliance!"] = times;
+        script.Lines.Add(new ScriptedLine(new ScriptPlace(ScriptPart.Event, 0), 100, CombatCast.Aggro, ["For the Alliance!"]));
+        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(expected));
+    }
+
     [TestCase(0, VerificationResult.NotSeen)]
     [TestCase(1, VerificationResult.CantTell)]
     public void ALineInAnotherLanguageIsNotMissing(int unclearLines, VerificationResult expected)

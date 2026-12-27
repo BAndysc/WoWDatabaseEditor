@@ -99,15 +99,15 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
             throw new McpToolException($"'{other}' is a {objects[other].ObjectType}, only creatures can be actors");
         if (SceneBuilder.RemoveRepeatingActors(actors, sniff.Events, fromPacket, toPacket) is > 0 and var removed)
             notes.Add($"{removed} other creatures of the same entry do the same later in this range (a reaction of each of them): only the first one is taken");
-        var spawnLines = SpawnLines.Find(sniff.Events, actors[0], objects[actors[0]].Entry);
-        if (spawnLines != null)
-            actors.RemoveAll(spawnLines.Actors.Contains);
+        var startLines = StartLines.Find(sniff.Events, actors[0], objects[actors[0]].Entry);
+        if (startLines != null)
+            actors.RemoveAll(startLines.Actors.Contains);
         var steps = SceneBuilder.Build(sniff, actors.ToHashSet(), objects, fromPacket, toPacket, spells, actors[0]);
-        if (spawnLines is { Lines.Count: > 0 } && steps.Find(s => s.Kind == SceneStepKind.Talk && s.Actor == actors[0]) is { } line)
+        if (startLines is { Lines.Count: > 0 } && steps.Find(s => s.Kind == SceneStepKind.Talk && s.Actor == actors[0]) is { } line)
         {
             var known = line.Texts.ToHashSet();
-            line.Others.AddRange(spawnLines.Lines.Where(l => known.Add(l.Text!)).Select(SpokenLine.Of));
-            notes.Add($"{spawnLines.Actors.Count} other creatures {line.Entry} say one line right after their spawn, too, but not always the same one: the draft says a random one of the {line.Others.Count + 1} lines");
+            line.Others.AddRange(startLines.Lines.Where(l => known.Add(l.Text!)).Select(SpokenLine.Of));
+            notes.Add($"{startLines.Actors.Count} other creatures {line.Entry} say one line {startLines.What}, too, but not always the same one: the draft says a random one of the {line.Others.Count + 1} lines");
         }
         foreach (var cast in sniff.Events.Where(e => e is { ByPlayer: true, Triggered: not true, Type: SniffEventType.SpellCast, Spell: > 0 } && e.Packet >= fromPacket && e.Packet <= toPacket && actors.Contains(e.Guid!)).DistinctBy(e => e.Spell))
             notes.Add($"Left out: {spells.Named(cast.Spell!.Value)} (packet {cast.Packet}) is cast by the player who controls {cast.Entry}");

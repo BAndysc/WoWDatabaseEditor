@@ -634,8 +634,10 @@ public sealed class CreatureVerifier
             else if (fights.Said.Where(s => IsOneOf(line.Texts, s.Key)).Sum(s => s.Value) is > 0 and var times)
                 if (line.When == null)
                     VerifyMoment(line, what, times);
-                else
+                else if (Math.Max(times, OccasionsOf(line.When.Value)) >= EnoughOccasions)
                     Check(line.Place, what, VerificationResult.Differs, $"Said {times} times, but at other moments");
+                else
+                    Check(line.Place, what, VerificationResult.CantTell, $"Said {times} times at another moment, too few to tell: see sniff_events");
             else if (line.When is { } at)
                 Unseen(line.Place, what, line.Chance, OccasionsOf(at), at switch { CombatCast.Death => "deaths", CombatCast.Spawn => "spawns", _ => "fights" });
             else

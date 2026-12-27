@@ -140,10 +140,19 @@ public class SceneExtractorTests
             Peon(1, 0, "p1"), Peon(2, 1000, "p1", "Tanks!"), Peon(3, 9000, "p2"), Peon(4, 11000, "p2", "Me go"), Peon(5, 12000, "late"), Peon(6, 20000, "late", "Hm"),
             Peon(7, 30000, "talks"), Peon(8, 31000, "talks", "One"), Peon(9, 33000, "talks", "Two")
         };
-        var lines = SpawnLines.Find(events, "p1", 5)!;
+        var lines = StartLines.Find(events, "p1", 5)!;
         Assert.That(lines.Actors, Is.EqualTo(new[] { "p2" }));
         Assert.That(lines.Lines.Select(l => l.Text), Is.EqualTo(new[] { "Me go" }));
-        Assert.That(SpawnLines.Find(events, "talks", 5), Is.Null);
+        Assert.That(StartLines.Find(events, "talks", 5), Is.Null);
+    }
+
+    [TestCase(SniffEventType.PlayerSpellClick, 1)]
+    [TestCase(SniffEventType.Turn, null, Description = "nothing starts the lines")]
+    public void LinesAfterAClickAreRandomOnes(SniffEventType start, int? others)
+    {
+        SniffEvent Civilian(int packet, long time, string guid, string? text = null) => new() { Packet = packet, TimeMs = time, Type = text == null ? start : SniffEventType.Chat, Guid = guid, Entry = 5, Text = text };
+        var events = new List<SniffEvent> { Civilian(1, 0, "p1"), Civilian(2, 500, "p1", "Is it true?"), Civilian(3, 9000, "p2"), Civilian(4, 9600, "p2", "Madness!") };
+        Assert.That(StartLines.Find(events, "p1", 5)?.Lines.Count, Is.EqualTo(others));
     }
 
     [Test]
