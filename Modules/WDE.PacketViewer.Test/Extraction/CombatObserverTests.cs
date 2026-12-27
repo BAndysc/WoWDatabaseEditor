@@ -57,6 +57,22 @@ public class CombatObserverTests
     }
 
     [Test]
+    public void ASpellBeforeTheDespawnIsNotOfTheFight()
+    {
+        foreach (var guid in new[] { "a", "b" })
+        {
+            Add(SniffEventType.CombatEnter, 0, guid: guid);
+            Add(SniffEventType.SpellCast, 2000, Rush, guid: guid);
+            Add(SniffEventType.SpellCastStart, 20000, Charge, 500, guid);
+            Add(SniffEventType.SpellCast, 20500, Charge, guid: guid);
+            Add(SniffEventType.Despawn, 21700, guid: guid);
+        }
+        var record = Observe();
+        Assert.That(record.Spells.Keys, Is.EqualTo(new[] { Rush }));
+        Assert.That(record.FarewellSpells, Is.EqualTo(new[] { Charge }));
+    }
+
+    [Test]
     public void ASpellOfAnotherSpellIsLeftOut()
     {
         foreach (var guid in new[] { "a", "b", "c" })

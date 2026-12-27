@@ -123,6 +123,8 @@ public sealed class CreatureVerifier
                 Check(cast.Place, what, VerificationResult.Confirmed, packets: casts);
             else if (fights.KillingSpells.TryGetValue(cast.Spell, out var killing))
                 Check(cast.Place, what, cast.How == null ? VerificationResult.Confirmed : VerificationResult.Differs, cast.How == null ? null : "It was cast only when it killed the creature", packets: killing.Packets);
+            else if (fights.FarewellSpells.Contains(cast.Spell))
+                Check(cast.Place, what, VerificationResult.Differs, "It was cast only right before the creature despawned", packets: fights.PacketsOf(cast.Spell));
             else if (fights.SpellsOfAnyTime.Contains(cast.Spell))
                 Check(cast.Place, what, VerificationResult.CantTell, "It was cast outside of fights as often as in them, so rather something else makes it cast", packets: fights.AllCasts[cast.Spell]);
             else if (fights.CastByPlayer.Contains(cast.Spell))

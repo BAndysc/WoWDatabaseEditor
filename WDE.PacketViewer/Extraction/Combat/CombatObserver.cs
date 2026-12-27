@@ -23,6 +23,8 @@ public sealed class Fight
     /// <summary>Since when the player saw it.</summary>
     public required long SeenFromMs { get; init; }
     public long EndMs { get; set; }
+    /// <summary>It left without a death.</summary>
+    public bool EndsWithDespawn { get; set; }
     public List<FightCast> Casts { get; } = new();
     /// <summary>What it says to all.</summary>
     public List<SniffEvent> Lines { get; } = new();
@@ -60,6 +62,8 @@ public sealed class CombatRecord
     private const int MinOfMany = 3;
     /// <summary>Cast once or twice, just when it died.</summary>
     public IReadOnlyDictionary<uint, DeathSpell> UnclearDeathSpells { get; internal set; } = new Dictionary<uint, DeathSpell>();
+    /// <summary>What it casts only right before it despawns: the end of its event, and not of a fight.</summary>
+    public IReadOnlyList<uint> FarewellSpells { get; internal set; } = [];
     /// <summary>The spells which always follow another one at once, with that one: it casts them.</summary>
     public IReadOnlyDictionary<uint, uint> FollowingSpells { get; internal set; } = new Dictionary<uint, uint>();
     /// <summary>The packets of all casts on its own, in fights and outside of them.</summary>
@@ -97,6 +101,9 @@ public sealed class CombatObserver
     /// <summary>What it does so long before the client is told that it fights belongs to the fight.</summary>
     private const int OpeningMs = 500;
     private const int MinInPeace = 3;
+    /// <summary>From the start of such a cast to the despawn.</summary>
+    private const int FarewellMs = 3000;
+    private const int MinFarewells = 2;
     private const int ShownLines = 5;
     /// <summary>Every creature dazes a target it hits from behind.</summary>
     public const uint SpellDazed = 1604;
@@ -190,7 +197,10 @@ public sealed class CombatObserver
                 continue;
             talk.Add(e);
             if (current.TryGetValue(e.Guid, out var fight))
+            {
                 fight.EndMs = e.TimeMs;
+                fight.EndsWithDespawn = e.Type == SniffEventType.Despawn;
+            }
             else if (e.InCombat == true)
                 fight = Begin(e.Guid, entry, e, null);
             if (e.Type == SniffEventType.Death)
@@ -292,6 +302,8 @@ public sealed class CombatObserver
         record.SpellsOfAnyTime = cast.Where(s => record.CastsInPeace.GetValueOrDefault(s) is >= MinInPeace and var inPeace && inPeace >= record.PacketsOf(s).Count()).ToList();
         cast.ExceptWith(record.SpellsOfAnyTime);
         cast.ExceptWith(record.NoCombatSpells);
+        record.FarewellSpells = cast.Where(s => IsFarewell(record, s)).ToList();
+        cast.ExceptWith(record.FarewellSpells);
         record.UnknownSpells = spells.SpellCount > 0 ? cast.Where(s => !spells.Exists(s)).ToList() : [];
         cast.ExceptWith(record.UnknownSpells);
         record.Spells = cast.ToDictionary(spell => spell, spell => Observe(record.Fights, spell));
@@ -311,10 +323,26 @@ public sealed class CombatObserver
             notes.Add($"Says {string.Join(" and ", lines.Select(line => string.Join(" or ", line.Texts.Select(t => $"'{t}'"))))} when it casts {spells.Named(lines.Key)}");
         if (record.SpellLines.Others.Count > 0)
             notes.Add($"Says in the middle of fights, nothing tells why: {string.Join(", ", record.SpellLines.Others.OrderByDescending(l => l.Value).Take(ShownLines).Select(l => $"'{l.Key}' ({l.Value})"))}. See sniff_events: health, a timer, a scene?");
+        foreach (var spell in record.FarewellSpells)
+            notes.Add($"{spells.Named(spell)} is cast only right before it despawns (packet {record.PacketsOf(spell).First()}): it belongs to what makes the creature leave, and not to the fight");
         notes.AddRange(FightEmotes.Describe(record.Fights, spells));
         foreach (var (spell, death) in record.UnclearDeathSpells)
             notes.Add($"{spells.Named(spell)} was cast only in the moment of a death (packet {death.Packets[0]}), too few times or too early in the fight to tell if the death makes it: it is not drafted");
         record.LineNotes = notes;
+    }
+
+    private static bool IsFarewell(CombatRecord record, uint spell)
+    {
+        int casts = 0;
+        foreach (var fight in record.Fights)
+            foreach (var cast in fight.Casts)
+                if (cast.Spell != spell)
+                    continue;
+                else if (fight.EndsWithDespawn && fight.EndMs - cast.TimeMs <= FarewellMs)
+                    casts++;
+                else
+                    return false;
+        return casts >= MinFarewells;
     }
 
     private static Dictionary<uint, uint> FindFollowing(IReadOnlyList<Fight> fights)
