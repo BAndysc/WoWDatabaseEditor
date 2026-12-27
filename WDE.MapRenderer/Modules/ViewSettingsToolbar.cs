@@ -45,10 +45,62 @@ public class ViewSettingsToolbar : IGameModule
     private static readonly string[] backgroundFpsLabels = { "Off", "1 fps", "5 fps", "10 fps", "15 fps", "30 fps" };
     private static readonly string[] cullingLabels = { "Auto", "CPU", "GPU" };
 
-    public ViewSettingsToolbar(Engine engine, IGameProperties properties)
+    private readonly IGameContext gameContext;
+    // the maps which can be laid over the open one, found once for a map
+    private readonly List<(uint Id, string Name)> terrainSwaps = new();
+    private readonly List<uint> chosenTerrainSwaps = new();
+    private int terrainSwapsOfMap = -1;
+
+    public ViewSettingsToolbar(Engine engine, IGameProperties properties, IGameContext gameContext)
     {
         this.engine = engine;
         this.properties = properties;
+        this.gameContext = gameContext;
+    }
+
+    private unsafe void FindTerrainSwaps()
+    {
+        if (terrainSwapsOfMap == gameContext.CurrentMapId)
+            return;
+        terrainSwapsOfMap = gameContext.CurrentMapId;
+        terrainSwaps.Clear();
+        foreach (var map in gameContext.DbcManager.MapStore)
+        {
+            if (map->ParentMapId == terrainSwapsOfMap && map->Id != terrainSwapsOfMap)
+                terrainSwaps.Add(((uint)map->Id, map->Directory.ToString()));
+        }
+    }
+
+    /// <summary>The same place in another state of the world ("terrain swap"): which of them is shown</summary>
+    private void DrawTerrainSwaps()
+    {
+        FindTerrainSwaps();
+        if (terrainSwaps.Count == 0)
+            return;
+        ImGui.Spacing();
+        ImGui.Separator();
+        ImGui.TextDisabled("Ground of another state of the world"u8);
+        var world = gameContext.WorldManager;
+        foreach (var (id, name) in terrainSwaps)
+        {
+            bool shown = false;
+            foreach (var chosen in world.TerrainSwaps)
+                shown |= chosen == id;
+            ImGui.PushID((int)id);
+            if (ImGui.Checkbox(name, ref shown))
+            {
+                chosenTerrainSwaps.Clear();
+                foreach (var chosen in world.TerrainSwaps)
+                {
+                    if (chosen != id)
+                        chosenTerrainSwaps.Add(chosen);
+                }
+                if (shown)
+                    chosenTerrainSwaps.Add(id);
+                world.SetTerrainSwaps(chosenTerrainSwaps);
+            }
+            ImGui.PopID();
+        }
     }
 
     public void Dispose()
@@ -203,6 +255,8 @@ public class ViewSettingsToolbar : IGameModule
         bool disableGroundClutter = properties.DisableGroundClutter;
         if (ImGui.Checkbox("Disable grass"u8, ref disableGroundClutter))
             properties.DisableGroundClutter = disableGroundClutter;
+
+        DrawTerrainSwaps();
 
         ImGui.Spacing();
         ImGui.Separator();
