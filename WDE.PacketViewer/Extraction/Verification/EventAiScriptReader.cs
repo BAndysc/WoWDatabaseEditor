@@ -38,9 +38,6 @@ public class EventAiScriptReader : ISniffScriptReader
         this.tools = tools;
     }
 
-    private sealed record EventAiContent(EventAiScript Script, bool FromOpenDocument);
-    private sealed record EventAiReference(long EntryOrGuid);
-
     public async Task<ScriptedCreature> ReadCreature(long entryOrGuid, uint entry, ScriptDrafts drafts)
     {
         var draft = drafts.Of<EventAiDraft>(ScriptTools.EventAiUpdate).FirstOrDefault(d => d.EntryOrGuid == entryOrGuid);

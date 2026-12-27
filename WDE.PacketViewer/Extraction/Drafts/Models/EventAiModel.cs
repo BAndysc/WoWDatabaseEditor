@@ -66,6 +66,12 @@ public enum EventAiCastFlags
     MainSpell = 0x100
 }
 
+/// <summary>What eventai_get returns.</summary>
+public sealed record EventAiContent(EventAiScript Script, bool FromOpenDocument);
+
+/// <summary>The arguments of eventai_get.</summary>
+public sealed record EventAiReference(long EntryOrGuid);
+
 public sealed record EventAiAction(EventAiActionType Id, [property: JsonConverter(typeof(ScriptParametersConverter.Indexed)), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] ScriptParameters Params = default);
 
 public sealed record EventAiEvent

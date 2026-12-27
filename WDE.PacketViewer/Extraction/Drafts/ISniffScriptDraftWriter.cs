@@ -72,6 +72,8 @@ public sealed class SceneStep
     public uint? SpawnGuid { get; set; }
     /// <summary>Milliseconds from the start of the scene.</summary>
     public required long Time { get; init; }
+    /// <summary>0 = it is from another play.</summary>
+    public int Packet { get; init; }
     /// <summary>The spell, the sound, the emote (of a line too: 0 = none), the state, the flags, the faction, the summoned entry.</summary>
     public uint Id { get; init; }
     public string? Text { get; init; }

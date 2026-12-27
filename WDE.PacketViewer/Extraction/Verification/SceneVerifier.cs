@@ -1,0 +1,217 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using WDE.Common.Services;
+using WDE.PacketViewer.Extraction.Drafts;
+using WDE.PacketViewer.Extraction.Movement;
+
+namespace WDE.PacketViewer.Extraction.Verification;
+
+/// <summary>Compares a script with a scene of a sniff: finds which steps are the same ones, then compares their times,
+/// places and the rest.</summary>
+public sealed class SceneVerifier
+{
+    /// <summary>The timers of the servers are not exact, and the packets come late.</summary>
+    private const int TimeTolerance = 1000;
+    /// <summary>A move to somewhere else is another move.</summary>
+    private const float SameMoveYards = 10;
+    private const float PositionTolerance = 2;
+    /// <summary>Radians.</summary>
+    private const float FacingTolerance = 0.35f;
+    /// <summary>One yard away counts as much as so many milliseconds when the steps are paired.</summary>
+    private const int YardMs = 300;
+    private const int ShownText = 80;
+
+    private readonly record struct Pair(int Scripted, int Seen, float Cost);
+
+    private readonly IReadOnlyList<ScriptedStep> scripted;
+    private readonly IReadOnlyList<SceneStep> seen;
+    private readonly IDbcSpellService spells;
+    /// <summary>The index of the step of the sniff for each step of the script, -1 = none.</summary>
+    private readonly int[] matches;
+    private readonly bool[] isTaken;
+
+    private SceneVerifier(IReadOnlyList<ScriptedStep> scripted, IReadOnlyList<SceneStep> seen, IDbcSpellService spells)
+    {
+        this.scripted = scripted;
+        this.seen = seen;
+        this.spells = spells;
+        matches = new int[scripted.Count];
+        Array.Fill(matches, -1);
+        isTaken = new bool[seen.Count];
+    }
+
+    /// <param name="script">the script to check</param>
+    /// <param name="others">scripts which can do the rest of the scene</param>
+    /// <param name="seen">the steps of the scene in the sniff</param>
+    /// <param name="spells">for the names</param>
+    public static SceneVerification Verify(ScriptedScene script, IReadOnlyList<ScriptedScene> others, IReadOnlyList<SceneStep> seen, IDbcSpellService spells)
+    {
+        var verifier = new SceneVerifier(script.Steps.OrderBy(s => s.Time.Min).ToList(), seen, spells);
+        var start = verifier.FindStart();
+        verifier.Match(start);
+        var checks = verifier.Check(start);
+        var missing = verifier.Missing(others);
+        var confirmed = checks.Count(c => c.Result == VerificationResult.Confirmed);
+        var compared = checks.Count(c => c.Result != VerificationResult.CantTell) + missing.Count(m => m.DoneBy == null);
+        return new SceneVerification
+        {
+            Script = script.Name, Origin = script.Origin, Score = compared == 0 ? null : confirmed * 100 / compared, StartsLater = start, Steps = checks, Missing = missing, Notes = script.Notes
+        };
+    }
+
+    private static long MiddleOf(TimeRange time) => ((long)time.Min + time.Max) / 2;
+
+    /// <summary>There is no other one like it: it tells which moment of the script it is.</summary>
+    private static bool IsDistinctive(SceneStepKind kind) => kind is SceneStepKind.Talk or SceneStepKind.Cast or SceneStepKind.Summon or SceneStepKind.Jump or SceneStepKind.Faction or SceneStepKind.Despawn;
+
+    private static bool IsEmote(SceneStepKind kind) => kind is SceneStepKind.Emote or SceneStepKind.EmoteState;
+
+    private static bool IsState(SceneStepKind kind) => kind is SceneStepKind.StandState or SceneStepKind.EmoteState or SceneStepKind.AddNpcFlags or SceneStepKind.RemoveNpcFlags or SceneStepKind.Faction;
+
+    private static bool IsSame(ScriptedStep script, SceneStep step)
+    {
+        if (script.Entry != step.Entry || script.Kind != step.Kind && !(IsEmote(script.Kind) && IsEmote(step.Kind)))
+            return false;
+        return script.Kind switch
+        {
+            SceneStepKind.Talk => script.Texts.Any(t => SceneText.Same(t, step.Text) || step.OtherTexts?.Any(other => SceneText.Same(t, other)) == true),
+            SceneStepKind.Move or SceneStepKind.Jump => DistanceOf(script, step) <= SameMoveYards,
+            SceneStepKind.AddNpcFlags or SceneStepKind.RemoveNpcFlags => script.Ids.Any(id => (id & step.Id) != 0),
+            SceneStepKind.Turn or SceneStepKind.Despawn => true,
+            _ => script.Ids.Contains(step.Id)
+        };
+    }
+
+    private static float DistanceOf(ScriptedStep script, SceneStep step) => script.Position is { } a && ScenePosition.Of(step.Position) is { } b ? a.DistanceTo(b) : 0;
+
+    /// <summary>The scene can start before or after the script: most of the steps tell when.</summary>
+    private long FindStart()
+    {
+        var offsets = new List<long>();
+        foreach (var onlyDistinctive in new[] { true, false })
+        {
+            foreach (var script in scripted)
+                if (!onlyDistinctive || IsDistinctive(script.Kind))
+                    offsets.AddRange(seen.Where(s => IsSame(script, s)).Select(s => s.Time - MiddleOf(script.Time)));
+            if (offsets.Count > 0)
+                break;
+        }
+        if (offsets.Count == 0)
+            return 0;
+        // the one with the most others around it, the closest ones count more; then the closest to the start
+        return offsets.Distinct().OrderByDescending(o => offsets.Sum(other => Math.Max(0, TimeTolerance - Math.Abs(other - o)))).ThenBy(Math.Abs).First();
+    }
+
+    private void Match(long start)
+    {
+        MatchThose(IsDistinctive, step => start);
+        // the rest goes with the closest step which is known already: the times before it can be wrong
+        var anchors = Enumerable.Range(0, scripted.Count).Where(i => matches[i] != -1).Select(i => (at: MiddleOf(scripted[i].Time), offset: seen[matches[i]].Time - MiddleOf(scripted[i].Time))).ToList();
+        MatchThose(kind => !IsDistinctive(kind), step => anchors.Count == 0 ? start : anchors.MinBy(a => Math.Abs(a.at - MiddleOf(step.Time))).offset);
+    }
+
+    private void MatchThose(Func<SceneStepKind, bool> isIt, Func<ScriptedStep, long> offsetOf)
+    {
+        var pairs = new List<Pair>();
+        for (int i = 0; i < scripted.Count; ++i)
+        {
+            if (!isIt(scripted[i].Kind))
+                continue;
+            var expected = MiddleOf(scripted[i].Time) + offsetOf(scripted[i]);
+            for (int j = 0; j < seen.Count; ++j)
+                if (IsSame(scripted[i], seen[j]))
+                    pairs.Add(new Pair(i, j, Math.Abs(seen[j].Time - expected) + DistanceOf(scripted[i], seen[j]) * YardMs));
+        }
+        foreach (var pair in pairs.OrderBy(p => p.Cost))
+        {
+            if (matches[pair.Scripted] != -1 || isTaken[pair.Seen])
+                continue;
+            matches[pair.Scripted] = pair.Seen;
+            isTaken[pair.Seen] = true;
+        }
+    }
+
+    private List<SceneStepCheck> Check(long start)
+    {
+        var checks = new List<SceneStepCheck>(scripted.Count);
+        var offset = start;
+        for (int i = 0; i < scripted.Count; ++i)
+        {
+            var step = scripted[i];
+            var check = new SceneStepCheck { Place = step.Place, What = Describe(step), At = step.Time, Result = VerificationResult.Confirmed };
+            if (matches[i] == -1)
+            {
+                checks.Add(Unmatched(check, step, offset));
+                continue;
+            }
+            var match = seen[matches[i]];
+            var problems = Differences(step, match).ToList();
+            if (!IsInTime(step, match, offset))
+            {
+                problems.Insert(0, $"It comes {Math.Abs(match.Time - offset - MiddleOf(step.Time)) / 1000f:0.#} s {(match.Time - offset > MiddleOf(step.Time) ? "later" : "earlier")} in the sniff");
+                // the steps after it are late as well: they are right, when this one is
+                var next = Enumerable.Range(i + 1, scripted.Count - i - 1).Where(n => matches[n] != -1).Cast<int?>().FirstOrDefault();
+                var moved = match.Time - MiddleOf(step.Time);
+                if (next is { } n && IsInTime(scripted[n], seen[matches[n]], moved) && !IsInTime(scripted[n], seen[matches[n]], offset))
+                    offset = moved;
+            }
+            checks.Add(check with
+            {
+                Result = problems.Count == 0 ? VerificationResult.Confirmed : VerificationResult.Differs, Why = problems.Count == 0 ? null : string.Join("; ", problems),
+                SeenAt = match.Time, Packet = match.Packet != 0 ? match.Packet : null
+            });
+        }
+        return checks;
+    }
+
+    private static bool IsInTime(ScriptedStep step, SceneStep match, long offset) => match.Time >= step.Time.Min + offset - TimeTolerance && match.Time <= step.Time.Max + offset + TimeTolerance;
+
+    private static IEnumerable<string> Differences(ScriptedStep step, SceneStep match)
+    {
+        if (DistanceOf(step, match) is > PositionTolerance and var distance)
+            yield return $"It is {distance:0.#} yd away in the sniff, at {ScenePosition.Of(match.Position)}";
+        if (step.Kind == SceneStepKind.Move && step.Runs is { } runs && runs != match.Runs)
+            yield return match.Runs ? "It runs in the sniff" : "It walks in the sniff";
+        if (step.Kind == SceneStepKind.Turn && step.Orientation is { } a && match.Orientation is { } b && MathF.Abs(MathF.IEEERemainder(a - b, MathF.Tau)) > FacingTolerance)
+            yield return $"It faces {b:0.##} in the sniff";
+    }
+
+    private SceneStepCheck Unmatched(SceneStepCheck check, ScriptedStep step, long offset)
+    {
+        // an emote or a voice can be a part of the line
+        if (seen.FirstOrDefault(s => s.Kind == SceneStepKind.Talk && s.Entry == step.Entry && IsInTime(step, s, offset) &&
+                                     (IsEmote(step.Kind) && step.Ids.Contains(s.Id) || step.Kind == SceneStepKind.Sound && step.Ids.Contains(s.Voice))) is { } line)
+            return check with { SeenAt = line.Time, Packet = line.Packet != 0 ? line.Packet : null };
+        if (step.IsOptional)
+            return check with { Result = VerificationResult.CantTell, Why = "Not in this play of the scene, but the script does it only sometimes" };
+        if (step.Time.Max + offset < -TimeTolerance || seen.Count == 0 || step.Time.Min + offset > seen[^1].Time + TimeTolerance)
+            return check with { Result = VerificationResult.CantTell, Why = "Before or after the packet range" };
+        if (IsState(step.Kind))
+            return check with { Result = VerificationResult.CantTell, Why = "The sniff shows only changes: it can have been so already" };
+        return check with { Result = VerificationResult.NotSeen, Why = "It did not happen in the sniff, or it was something else (see 'missing')" };
+    }
+
+    private List<MissingSceneStep> Missing(IReadOnlyList<ScriptedScene> others)
+    {
+        var missing = new List<MissingSceneStep>();
+        for (int i = 0; i < seen.Count; ++i)
+            if (!isTaken[i])
+                missing.Add(new MissingSceneStep
+                {
+                    What = Describe(seen[i]), SeenAt = seen[i].Time, Packet = seen[i].Packet != 0 ? seen[i].Packet : null,
+                    // (every script turns and despawns somebody)
+                    DoneBy = seen[i].Kind is SceneStepKind.Turn or SceneStepKind.Despawn ? null : others.SelectMany(o => o.Steps).FirstOrDefault(s => IsSame(s, seen[i]))?.Place
+                });
+        return missing;
+    }
+
+    private string Describe(ScriptedStep step) => Describe(step.Entry, step.Kind, step.Ids, step.Texts, step.Position) + step.Runs switch { true => ", runs", false => ", walks", _ => "" };
+
+    private string Describe(SceneStep step) => Describe(step.Entry, step.Kind, step.Kind is SceneStepKind.Talk or SceneStepKind.Move or SceneStepKind.Jump or SceneStepKind.Turn or SceneStepKind.Despawn ? [] : [step.Id],
+        step.Text != null ? [.. (step.OtherTexts ?? []).Prepend(step.Text)] : [], ScenePosition.Of(step.Position)) + (step.Kind != SceneStepKind.Move ? "" : step.Runs ? ", runs" : ", walks");
+
+    private string Describe(uint entry, SceneStepKind kind, IReadOnlyList<uint> ids, IReadOnlyList<string> texts, ScenePosition? position) =>
+        $"{entry}: {kind}" + (ids.Count > 0 ? " " + string.Join(" or ", ids.Select(id => kind == SceneStepKind.Cast ? spells.Named(id) : id.ToString())) : "") +
+        (texts.Count > 0 ? " " + string.Join(" or ", texts.Select(t => $"'{(t.Length > ShownText ? t[..ShownText] + "..." : t)}'")) : "") + (position is { } p ? $" to {p}" : "");
+}

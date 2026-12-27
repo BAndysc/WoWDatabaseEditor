@@ -1,0 +1,26 @@
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using WDE.Common.Database;
+using WDE.Module.Attributes;
+using WDE.PacketViewer.Extraction.Drafts.Models;
+
+namespace WDE.PacketViewer.Extraction.Verification;
+
+/// <summary>An event of a SmartScript, null = each of them.</summary>
+public sealed record SmartSceneReference(long EntryOrGuid, SmartScriptType ScriptType, int? Event = null);
+
+/// <summary>Which scripts to read. Neither = the ones of the drafts, or the ones which can be the scene.</summary>
+public sealed record SceneScripts(DbScriptReference? DbScript, SmartSceneReference? SmartScript, ScriptDrafts Drafts);
+
+/// <summary>The scene of the sniff.</summary>
+/// <param name="MainEntry">who the script belongs to</param>
+/// <param name="Entries">all actors</param>
+/// <param name="Texts">what they say</param>
+public sealed record SceneContent(uint MainEntry, IReadOnlyCollection<uint> Entries, IReadOnlyCollection<string> Texts);
+
+/// <summary>Reads the scripts of the core as scenes: with the scripts which they start, and the times of all steps.</summary>
+[NonUniqueProvider]
+public interface ISniffSceneReader
+{
+    Task<IReadOnlyList<ScriptedScene>> Read(SceneScripts scripts, SceneContent content);
+}

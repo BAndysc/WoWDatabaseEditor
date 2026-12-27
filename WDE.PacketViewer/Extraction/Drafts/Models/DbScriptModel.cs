@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json.Serialization;
@@ -17,6 +18,24 @@ public enum DbScriptTable
     QuestEnd,
     Spell,
     Relay
+}
+
+public static class DbScriptTableExtensions
+{
+    public static string TableName(this DbScriptTable table) => table switch
+    {
+        DbScriptTable.CreatureDeath => "dbscripts_on_creature_death",
+        DbScriptTable.CreatureMovement => "dbscripts_on_creature_movement",
+        DbScriptTable.Event => "dbscripts_on_event",
+        DbScriptTable.GoUse => "dbscripts_on_go_use",
+        DbScriptTable.GoTemplateUse => "dbscripts_on_go_template_use",
+        DbScriptTable.Gossip => "dbscripts_on_gossip",
+        DbScriptTable.QuestStart => "dbscripts_on_quest_start",
+        DbScriptTable.QuestEnd => "dbscripts_on_quest_end",
+        DbScriptTable.Spell => "dbscripts_on_spell",
+        DbScriptTable.Relay => "dbscripts_on_relay",
+        _ => throw new ArgumentOutOfRangeException(nameof(table), table, null)
+    };
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<DbScriptRowKind>))]
@@ -44,7 +63,8 @@ public enum DbScriptCommand
     StandState = 28,
     NpcFlags = 29,
     Face = 36,
-    StartRelay = 45
+    StartRelay = 45,
+    CastWithValues = 46
 }
 
 /// <summary>Who does the step, and to whom.</summary>
@@ -84,7 +104,13 @@ public static class DbScriptParameters
     public static string RandomText(int number) => $"Random text {number}";
     public const int MaxTexts = 4;
 
-    public const string JumpVariant = "Movement: Jump";
+    /// <param name="number">from 1</param>
+    public static string RandomSpell(int number) => $"Random spell {number}";
+    /// <param name="number">from 1</param>
+    public static string RandomEmote(int number) => $"Random emote {number}";
+    public const int MaxRandom = 4;
+
+    public const string JumpVariant = "Movement: Jump", TeleportVariant = "Teleport to position", ResetFacingVariant = "Reset facing";
 }
 
 public readonly record struct DbScriptParameter(string Name, double Value);
@@ -101,6 +127,8 @@ public sealed record DbScriptRow
     public long? Milliseconds { get; init; }
     public string? Text { get; init; }
     public DbScriptCommand? Command { get; init; }
+    /// <summary>Only when it is read.</summary>
+    public string? CommandName { get; init; }
     public string? Variant { get; init; }
     public DbScriptObject? Source { get; init; }
     public DbScriptObject? Target { get; init; }

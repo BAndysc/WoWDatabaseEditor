@@ -1,0 +1,48 @@
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Linq;
+using System.Text.Json.Serialization;
+
+namespace WDE.PacketViewer.Extraction.Verification;
+
+public sealed record SceneStepCheck
+{
+    [Description("Where it is in the script, from 0: rows[row] of a dbscript, or events[row].actions[action] of a SmartScript")]
+    public required ScriptRow Place { get; init; }
+    public required string What { get; init; }
+    public required VerificationResult Result { get; init; }
+    public string? Why { get; init; }
+    [Description("When the script does it, in ms from its start")]
+    public required TimeRange At { get; init; }
+    [Description("When it was seen, in ms from the start of the scene in the sniff")]
+    public long? SeenAt { get; init; }
+    public int? Packet { get; init; }
+}
+
+public sealed record MissingSceneStep
+{
+    public required string What { get; init; }
+    [Description("In ms from the start of the scene in the sniff")]
+    public required long SeenAt { get; init; }
+    public int? Packet { get; init; }
+    [Description("Another script which does it: the scene is made of several scripts")]
+    public ScriptRow? DoneBy { get; init; }
+}
+
+public sealed record SceneVerification
+{
+    public required string Script { get; init; }
+    public required ScriptOrigin Origin { get; init; }
+    [Description("How much of the script and the scene is the same, in percent. Omitted = nothing could be compared")]
+    public required int? Score { get; init; }
+    [Description("How much later the scene of the sniff starts than the script, in ms")]
+    public required long StartsLater { get; init; }
+    public required IReadOnlyList<SceneStepCheck> Steps { get; init; }
+    [Description("What happened in the sniff and the script does not do")]
+    public required IReadOnlyList<MissingSceneStep> Missing { get; init; }
+    public required IReadOnlyCollection<string> Notes { get; init; }
+
+    /// <summary>How many steps of the script are in the scene.</summary>
+    [JsonIgnore]
+    public int Matched => Steps.Count(s => s.SeenAt.HasValue);
+}

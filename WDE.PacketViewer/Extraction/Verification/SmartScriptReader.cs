@@ -27,8 +27,6 @@ public class SmartScriptReader : ISniffScriptReader
         this.dialect = dialect;
     }
 
-    private sealed record SmartScriptContent(IReadOnlyList<SmartEvent> Events, bool FromOpenDocument);
-
     public async Task<ScriptedCreature> ReadCreature(long entryOrGuid, uint entry, ScriptDrafts drafts)
     {
         var draft = drafts.Of<SmartScriptDraft>(ScriptTools.SmartScriptUpdate).FirstOrDefault(d => d.EntryOrGuid == entryOrGuid && d.ScriptType == SmartScriptType.Creature);
@@ -39,18 +37,10 @@ public class SmartScriptReader : ISniffScriptReader
             Events = events.Count,
             Origin = draft != null ? ScriptOrigin.Draft : events.Count == 0 ? ScriptOrigin.None : current!.FromOpenDocument ? ScriptOrigin.OpenDocument : ScriptOrigin.Database
         };
-        var texts = await TextsOf(entry, drafts);
+        var texts = await SmartTexts.Of(database, entry, drafts);
         for (int i = 0; i < events.Count; ++i)
             Read(creature, events[i], new ScriptPlace(ScriptPart.Event, i), texts);
         return creature;
-    }
-
-    /// <summary>The texts of the creature by their groups, with the ones which a draft adds.</summary>
-    private async Task<ILookup<long, string>> TextsOf(uint entry, ScriptDrafts drafts)
-    {
-        var known = (await database.GetCreatureTextsByEntryAsync(entry)).Select(t => (group: (long)t.GroupId, text: t.Text));
-        var added = drafts.Of<CreatureTextsDraft>(ScriptTools.TableChange).Where(d => d.Rows != null).SelectMany(d => d.Rows).Where(r => r.Entry == entry).Select(r => (group: r.Group, text: (string?)r.Text));
-        return known.Concat(added).Where(t => !string.IsNullOrEmpty(t.text)).ToLookup(t => t.group, t => t.text!);
     }
 
     private void Read(ScriptedCreature creature, SmartEvent e, ScriptPlace place, ILookup<long, string> texts)

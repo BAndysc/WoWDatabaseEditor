@@ -44,11 +44,14 @@ public enum SmartActionType
     SetRun = 59,
     SetOrientation = 66,
     MoveToPosition = 69,
+    CallTimedActionList = 80,
     AddNpcFlags = 82,
     RemoveNpcFlags = 83,
     SimpleTalk = 84,
     SelfCast = 85,
     CrossCast = 86,
+    CallRandomTimedActionList = 87,
+    CallRandomRangeTimedActionList = 88,
     SetUnitBytes1 = 90,
     RemoveUnitBytes1 = 91,
     Jump = 97,
@@ -69,7 +72,9 @@ public enum SmartTargetType
     RandomNotTop = 6,
     Invoker = 7,
     Position = 8,
+    CreatureRange = 9,
     CreatureGuid = 10,
+    CreatureDistance = 11,
     ClosestCreature = 19,
     ClosestPlayer = 21
 }
@@ -116,6 +121,9 @@ public sealed record SmartTarget(SmartTargetType Id, [property: JsonIgnore(Condi
 
 public sealed record SmartAction(SmartActionType Id, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] ScriptParameters Params = default)
 {
+    /// <summary>Only when it is read.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Name { get; init; }
     public SmartTarget? Source { get; init; }
     public SmartTarget? Target { get; init; }
 }
@@ -131,8 +139,10 @@ public sealed record SmartEvent
     public IReadOnlyList<SmartAction>? Actions { get; init; }
 }
 
-/// <summary>Also what smart_script_get returns.</summary>
 public sealed record SmartScript(IReadOnlyList<SmartEvent> Events);
+
+/// <summary>What smart_script_get returns.</summary>
+public sealed record SmartScriptContent(IReadOnlyList<SmartEvent> Events, bool FromOpenDocument);
 
 /// <summary>The arguments of smart_script_update.</summary>
 public sealed record SmartScriptDraft(long EntryOrGuid, [property: JsonConverter(typeof(JsonStringEnumConverter<SmartScriptType>))] SmartScriptType ScriptType, SmartScript Script);

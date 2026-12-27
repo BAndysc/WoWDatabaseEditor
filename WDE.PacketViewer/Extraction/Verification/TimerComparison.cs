@@ -9,6 +9,9 @@ public readonly record struct TimeRange(int Min, int Max)
 {
     public static TimeRange? Of(IReadOnlyCollection<int> samples) => samples.Count == 0 ? null : new TimeRange(samples.Min(), samples.Max());
 
+    public TimeRange Later(TimeRange by) => new(Min + by.Min, Max + Math.Max(by.Min, by.Max));
+    public TimeRange Later(int milliseconds) => Later(new TimeRange(milliseconds, milliseconds));
+
     public override string ToString() => Min == Max ? $"{Min / 1000f:0.#} s" : $"{Min / 1000f:0.#} - {Max / 1000f:0.#} s";
 }
 

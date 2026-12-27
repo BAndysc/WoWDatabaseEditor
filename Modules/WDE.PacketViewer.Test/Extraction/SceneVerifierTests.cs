@@ -1,0 +1,138 @@
+using System.Collections.Generic;
+using System.Linq;
+using NSubstitute;
+using NUnit.Framework;
+using WDE.Common.Services;
+using WDE.PacketViewer.Extraction.Drafts;
+using WDE.PacketViewer.Extraction.Verification;
+
+namespace WDE.PacketViewer.Test.Extraction;
+
+public class SceneVerifierTests
+{
+    private const uint Actor = 7;
+    private const uint Bow = 2;
+
+    private readonly IDbcSpellService spells = Substitute.For<IDbcSpellService>();
+    private List<SceneStep> seen = null!;
+    private ScriptedScene script = null!;
+
+    [SetUp]
+    public void Clear()
+    {
+        seen = new();
+        script = NewScript("script");
+    }
+
+    private static ScriptedScene NewScript(string name) => new() { Name = name, Origin = ScriptOrigin.Draft };
+
+    private void Says(long time, string text) => seen.Add(new SceneStep { Kind = SceneStepKind.Talk, Entry = Actor, Time = time, Text = text });
+    private void Emotes(long time, uint emote) => seen.Add(new SceneStep { Kind = SceneStepKind.Emote, Entry = Actor, Time = time, Id = emote });
+    private void Moves(long time, float x, bool runs = false) => seen.Add(new SceneStep { Kind = SceneStepKind.Move, Entry = Actor, Time = time, Position = [x, 0, 0], Runs = runs });
+
+    private static ScriptedStep Step(ScriptedScene scene, int time, SceneStepKind kind) =>
+        new() { Place = new ScriptRow(scene.Name, scene.Steps.Count), Kind = kind, Entry = Actor, Time = new TimeRange(time, time) };
+
+    private void ScriptSays(int time, params string[] texts) => script.Steps.Add(Step(script, time, SceneStepKind.Talk) with { Texts = texts });
+    private void ScriptEmotes(int time, uint emote) => script.Steps.Add(Step(script, time, SceneStepKind.Emote) with { Ids = [emote] });
+    private void ScriptMoves(int time, float x, bool? runs = null) => script.Steps.Add(Step(script, time, SceneStepKind.Move) with { Position = new ScenePosition(x, 0, 0), Runs = runs });
+
+    private SceneVerification Verify(params ScriptedScene[] others) => SceneVerifier.Verify(script, others, seen, spells);
+
+    private static string Results(SceneVerification result) => string.Join(" ", result.Steps.Select(s => s.Result));
+
+    [Test]
+    public void TheScriptCanStartAtAnotherTime()
+    {
+        Says(0, "One");
+        Says(5000, "Two for $n");
+        ScriptSays(3000, "One", "Another one");
+        ScriptSays(8200, "Two for Bob");
+        // (the sniff has the name of the player)
+        seen[1] = new SceneStep { Kind = SceneStepKind.Talk, Entry = Actor, Time = 5000, Text = "Two for Bob" };
+        var result = Verify();
+        Assert.That(Results(result), Is.EqualTo("Confirmed Confirmed"));
+        Assert.That(result.Score, Is.EqualTo(100));
+        Assert.That(result.StartsLater, Is.EqualTo(-3000).Within(200));
+    }
+
+    [Test]
+    public void AWrongPauseIsReportedOnce()
+    {
+        Says(0, "One");
+        Says(5000, "Two");
+        Says(15000, "Three");
+        Says(20000, "Four");
+        ScriptSays(0, "One");
+        ScriptSays(5000, "Two");
+        ScriptSays(10000, "Three");
+        ScriptSays(15000, "Four");
+        var result = Verify();
+        Assert.That(result.Steps.Count(s => s.Result == VerificationResult.Differs), Is.EqualTo(1));
+        Assert.That(result.Steps[2].Why, Does.Contain("5 s later"));
+    }
+
+    [Test]
+    public void OneStepAtTheWrongTime()
+    {
+        Says(0, "One");
+        Emotes(4000, Bow);
+        Says(8000, "Two");
+        ScriptSays(0, "One");
+        ScriptEmotes(1000, Bow);
+        ScriptSays(8000, "Two");
+        Assert.That(Results(Verify()), Is.EqualTo("Confirmed Differs Confirmed"));
+    }
+
+    [Test]
+    public void PlacesAndRunningAreCompared()
+    {
+        Moves(0, 100);
+        Moves(5000, 200, true);
+        Moves(9000, 300);
+        ScriptMoves(0, 101, false);
+        ScriptMoves(5000, 200, false);
+        ScriptMoves(9000, 305);
+        var result = Verify();
+        Assert.That(Results(result), Is.EqualTo("Confirmed Differs Differs"));
+        Assert.That(result.Steps[1].Why, Does.Contain("runs"));
+        Assert.That(result.Steps[2].Why, Does.Contain("5 yd away"));
+    }
+
+    [Test]
+    public void WhatOnlyOneOfThemDoes()
+    {
+        Says(0, "One");
+        Emotes(2000, Bow);
+        Says(4000, "Two");
+        ScriptSays(0, "One");
+        ScriptSays(2000, "Something else");
+        ScriptSays(4000, "Two");
+        var result = Verify();
+        Assert.That(Results(result), Is.EqualTo("Confirmed NotSeen Confirmed"));
+        Assert.That(result.Missing.Single().SeenAt, Is.EqualTo(2000));
+        Assert.That(result.Missing.Single().DoneBy, Is.Null);
+    }
+
+    [Test]
+    public void AnotherScriptDoesTheRest()
+    {
+        Says(0, "One");
+        Says(4000, "Two");
+        ScriptSays(0, "One");
+        var other = NewScript("other");
+        other.Steps.Add(Step(other, 0, SceneStepKind.Talk) with { Texts = ["Two"] });
+        var result = Verify(other);
+        Assert.That(result.Missing.Single().DoneBy, Is.EqualTo(new ScriptRow("other", 0)));
+        Assert.That(result.Score, Is.EqualTo(100));
+    }
+
+    [Test]
+    public void AfterTheEndOfThePacketRange()
+    {
+        Says(0, "One");
+        ScriptSays(0, "One");
+        ScriptSays(60000, "Much later");
+        Assert.That(Results(Verify()), Is.EqualTo("Confirmed CantTell"));
+    }
+}

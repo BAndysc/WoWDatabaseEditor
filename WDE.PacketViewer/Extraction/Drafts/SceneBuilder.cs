@@ -41,7 +41,7 @@ public static class SceneBuilder
                 var by = actors.Contains(summoner) && objects.ContainsKey(summoner) ? summoner : mainActor;
                 steps.Add(new SceneStep
                 {
-                    Kind = SceneStepKind.Summon, Entry = objects[by].Entry, Actor = by, Time = lastTime = TimeOf(e), Id = entry, SummonedActor = e.Guid,
+                    Kind = SceneStepKind.Summon, Entry = objects[by].Entry, Actor = by, Time = lastTime = TimeOf(e), Packet = e.Packet, Id = entry, SummonedActor = e.Guid,
                     Position = e.Position, Orientation = e.Orientation ?? summoned.FirstOrientation, TargetsSelf = true
                 });
                 continue;
@@ -65,7 +65,7 @@ public static class SceneBuilder
                 var (added, removed) = ((e.Id ?? 0) & ~(uint)oldFlags, (uint)oldFlags & ~(e.Id ?? 0));
                 foreach (var (change, flags) in new[] { (SceneStepKind.RemoveNpcFlags, removed), (SceneStepKind.AddNpcFlags, added) })
                     if (flags != 0)
-                        steps.Add(new SceneStep { Kind = change, Entry = entry, Actor = e.Guid, Time = lastTime = TimeOf(e), Id = flags, TargetsSelf = true });
+                        steps.Add(new SceneStep { Kind = change, Entry = entry, Actor = e.Guid, Time = lastTime = TimeOf(e), Packet = e.Packet, Id = flags, TargetsSelf = true });
                 continue;
             }
             if (kind == SceneStepKind.Cast)
@@ -85,7 +85,7 @@ public static class SceneBuilder
             var targetInfo = e.Target != null ? objects.GetValueOrDefault(e.Target) : null;
             steps.Add(new SceneStep
             {
-                Kind = kind.Value, Entry = entry, Actor = e.Guid, Time = time, Text = e.Text, Voice = kind == SceneStepKind.Talk ? e.Sound ?? 0 : 0, ChatType = e.ChatType, Language = e.Language, Position = e.Position,
+                Kind = kind.Value, Entry = entry, Actor = e.Guid, Time = time, Packet = e.Packet, Text = e.Text, Voice = kind == SceneStepKind.Talk ? e.Sound ?? 0 : 0, ChatType = e.ChatType, Language = e.Language, Position = e.Position,
                 Orientation = kind == SceneStepKind.Move ? FacingAfter(e, targetInfo) : kind == SceneStepKind.Turn ? e.Orientation : null, Previous = kind == SceneStepKind.StandState ? (uint)(e.OldValue ?? 0) : 0,
                 Runs = kind == SceneStepKind.Move && SpeedOf(e) > WalkMaxSpeed,
                 Jump = kind == SceneStepKind.Jump && e.DurationMs is { } inAir && e.Value is { } gravity ? JumpSpeed.Of(SpeedOf(e) * inAir / 1000, inAir / 1000f, (float)gravity) : null,

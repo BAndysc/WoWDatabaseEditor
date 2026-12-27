@@ -203,7 +203,7 @@ public class SniffQuestSummaryTool : McpTool<SniffQuestSummaryInput, SniffQuestS
                     {
                         Text = g.Key, ChatType = g.First().ChatType, Emote = g.First().Emote, Count = g.Count(),
                         InDatabase = usages != null ? usage?.Scripts.Count > 0 : texts.Any(t => SceneText.Same(t.Text, g.Key)),
-                        BroadcastTextId = usage?.BroadcastTextId, SaidBy = usage?.Scripts is { Count: > 0 } scripts ? scripts : null
+                        BroadcastTextId = usage?.BroadcastTextId, SaidBy = usage?.Scripts is { Count: > 0 } scripts ? [.. scripts.Select(s => s.ToString())] : null
                     };
                 }).ToList();
             var spells = list.Where(e => e.Type == SniffEventType.SpellCast)

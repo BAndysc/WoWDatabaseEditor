@@ -1,0 +1,127 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using WDE.Common.Database;
+using WDE.Common.Managers;
+using WDE.Common.Services;
+using WDE.Common.Services.Mcp;
+using WDE.Module.Attributes;
+using WDE.PacketViewer.Extraction.Drafts;
+using WDE.PacketViewer.Extraction.Drafts.Models;
+using WDE.PacketViewer.Extraction.Verification;
+
+namespace WDE.PacketViewer.Mcp.SniffEvents;
+
+public sealed class DbScriptInput
+{
+    public required DbScriptTable Type { get; init; }
+    public required long Id { get; init; }
+}
+
+public sealed class SmartScriptEventInput
+{
+    [Description("Negative = the guid of a spawn")]
+    public required long EntryOrGuid { get; init; }
+    public SmartScriptType ScriptType { get; init; } = SmartScriptType.Creature;
+    [Description("Index in 'events' of smart_script_get, from 0. Omitted = each of them is compared, the best one is returned")]
+    public int? Event { get; init; }
+}
+
+public class SniffVerifySceneInput
+{
+    [Description("Index of the packet viewer document (packet_documents)")]
+    public required int DocumentIndex { get; init; }
+    [Description("First packet of the scene")]
+    public required int FromPacket { get; init; }
+    [Description("Last packet of the scene")]
+    public required int ToPacket { get; init; }
+    [Description("The actors, the same as in sniff_scene_draft: the first one is the main actor")]
+    public required List<string> Actors { get; init; }
+    [Description("CMaNGOS: the script to compare. Omitted = the drafts, or the scripts with the lines of the scene and the ones which the main actor starts")]
+    public DbScriptInput? DbScript { get; init; }
+    [Description("Cores with SmartScript: the script to compare. Omitted = the script of the main actor, in the drafts or in the editor")]
+    public SmartScriptEventInput? SmartScript { get; init; }
+    [Description("Scripts which are not saved yet, they come before the ones of the editor: the 'drafts' of sniff_scene_draft, or your changed version of them")]
+    public List<ScriptDraftInput>? Drafts { get; init; }
+}
+
+public sealed class OtherSceneScript
+{
+    public required string Script { get; init; }
+    public required int? Score { get; init; }
+}
+
+public sealed class SniffVerifySceneOutput
+{
+    [Description("The script which is the most like the scene. Omitted = there is no script to compare")]
+    public SceneVerification? Verification { get; init; }
+    [Description("Other scripts which were compared, too")]
+    public IReadOnlyList<OtherSceneScript>? Others { get; init; }
+    public required IReadOnlyList<string> Notes { get; init; }
+}
+
+[AutoRegister]
+[SingleInstance]
+public class SniffVerifySceneTool : McpTool<SniffVerifySceneInput, SniffVerifySceneOutput>
+{
+    private const int MaxOthers = 5;
+
+    private readonly IDocumentManager documentManager;
+    private readonly SniffEventIndexService index;
+    private readonly Lazy<IDbcSpellService> spells;
+    private readonly ISniffSceneReader? reader;
+
+    public SniffVerifySceneTool(IDocumentManager documentManager, SniffEventIndexService index, Lazy<IDbcSpellService> spells, IEnumerable<ISniffSceneReader> readers)
+    {
+        this.documentManager = documentManager;
+        this.index = index;
+        this.spells = spells;
+        reader = readers.FirstOrDefault();
+    }
+
+    public override string Name => "sniff_verify_scene";
+    public override string Description => "Checks a scripted scene (a dbscript with its relays, or an event of a SmartScript with its timed lists and the scripts it starts by data or by summoning) against a scene of the sniff: a packet range and its actors. The steps are paired, and each step of the script is Confirmed, Differs (another time, place, run or walk, facing), NotSeen or CantTell; 'missing' is what happened in the sniff and the script does not do. Times are compared after the starts of both are laid over each other, and a wrong pause is reported only at the step after it. Use it after sniff_scene_draft to check a draft or your changed version of it, and to find out how an existing script differs from the sniff.";
+
+    protected override async Task<SniffVerifySceneOutput> Execute(SniffVerifySceneInput input, CancellationToken token)
+    {
+        if (reader == null)
+            throw new McpToolException("No script system for this core");
+        var (_, sniff) = await SniffQueryHelpers.Load(documentManager, index, input.DocumentIndex, token);
+        var notes = new List<string>();
+        var scene = SniffScene.Load(sniff, input.Actors, input.FromPacket, input.ToPacket, spells.Value, notes);
+        if (scene.Steps.Count == 0)
+            throw new McpToolException("The actors do nothing in this packet range");
+        AddLinesOfOtherPlays(input, sniff, scene);
+
+        var scripts = await reader.Read(
+            new SceneScripts(input.DbScript is { } db ? new DbScriptReference(db.Type, db.Id) : null,
+                input.SmartScript is { } smart ? new SmartSceneReference(smart.EntryOrGuid, smart.ScriptType, smart.Event) : null, ScriptDraftInput.Read(input.Drafts)),
+            new SceneContent(scene.MainEntry, scene.Steps.Select(s => s.Entry).Distinct().ToList(), scene.Steps.Where(s => !string.IsNullOrEmpty(s.Text)).Select(s => s.Text!).Distinct().ToList()));
+        var results = scripts.Select(s => SceneVerifier.Verify(s, scripts.Where(other => other != s).ToList(), scene.Steps, spells.Value))
+            .OrderByDescending(r => r.Matched).ThenByDescending(r => r.Score).ToList();
+        // a script which was only found by one of its lines
+        if (input.DbScript == null && input.SmartScript == null && results.All(r => r.Origin != ScriptOrigin.Draft))
+            results.RemoveAll(r => r.Matched == 0);
+        if (results.Count == 0)
+            notes.Add("No script was found: draft one with sniff_scene_draft, or give the script");
+        return new SniffVerifySceneOutput
+        {
+            Verification = results.FirstOrDefault(), Others = results.Count > 1 ? results.Skip(1).Take(MaxOthers).Select(r => new OtherSceneScript { Script = r.Script, Score = r.Score }).ToList() : null, Notes = notes
+        };
+    }
+
+    /// <summary>A random line is another one in other plays, and one play can have lines which the player did not hear.</summary>
+    private static void AddLinesOfOtherPlays(SniffVerifySceneInput input, SniffEventCollector sniff, SniffScene scene)
+    {
+        var events = SceneBuilder.SceneOf(sniff.Events, scene.Actors[0], input.FromPacket, input.ToPacket);
+        if (events.Count == 0)
+            return;
+        var start = SceneBuilder.StartOf(sniff.Events, scene.Actors.ToHashSet(), input.FromPacket, input.ToPacket);
+        var entries = scene.Actors.Select(a => scene.Objects[a].Entry).ToHashSet();
+        foreach (var play in SceneBuilder.FindPlays(events, sniff.Events, scene.Actors[0]))
+            SceneBuilder.AddUnheardLines(scene.Steps, start, play, sniff.Events, entries);
+    }
+}

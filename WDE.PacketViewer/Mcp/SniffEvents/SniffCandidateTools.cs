@@ -303,20 +303,9 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
     {
         if (writers.Count == 0)
             throw new McpToolException("No script system for this core");
-        if (input.Actors.Count == 0)
-            throw new McpToolException("Give the guids of the actors");
         var (_, sniff) = await SniffQueryHelpers.Load(documentManager, index, input.DocumentIndex, token);
-        var actors = input.Actors.Select(a => SniffQueryHelpers.ResolveGuid(sniff, a)).ToList();
-        var objects = sniff.Objects.Values.GroupBy(o => o.Guid).ToDictionary(g => g.Key, g => g.First());
-        if (actors.FirstOrDefault(a => !objects.ContainsKey(a)) is { } missing)
-            throw new McpToolException($"'{missing}' is not in the sniff");
-        if (actors.FirstOrDefault(a => objects[a].ObjectType is not (UniversalHighGuid.Creature or UniversalHighGuid.Vehicle)) is { } other)
-            throw new McpToolException($"'{other}' is a {objects[other].ObjectType}, only creatures can be actors");
-
         var notes = new List<string>();
-        if (SceneBuilder.RemoveRepeatingActors(actors, sniff.Events, input.FromPacket, input.ToPacket) is > 0 and var removed)
-            notes.Add($"{removed} other creatures of the same entry do the same later in this range (a reaction of each of them): only the first one is in the draft");
-        var steps = SceneBuilder.Build(sniff, actors.ToHashSet(), objects, input.FromPacket, input.ToPacket, spells.Value, actors[0]);
+        var (actors, objects, steps) = SniffScene.Load(sniff, input.Actors, input.FromPacket, input.ToPacket, spells.Value, notes);
         if (input.Skip is { Count: > 0 } skip)
             steps.RemoveAll(s => skip.Contains(s.Kind.ToString(), StringComparer.OrdinalIgnoreCase));
         if (steps.Count == 0)
@@ -342,7 +331,7 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
                 notes.Add($"{entry} acts in {string.Join(", ", scripts)}: check that the scene is not there already (dbscript_get)");
             var texts = steps.Where(s => !string.IsNullOrEmpty(s.Text)).Select(s => s.Text!).Distinct().ToList();
             var usages = await scriptUsage.FindTexts(texts);
-            var common = texts.Count > 0 && texts.All(usages.ContainsKey) ? texts.Select(t => usages[t].Scripts).Aggregate((a, b) => a.Intersect(b).ToList()) : new List<string>();
+            var common = texts.Count > 0 && texts.All(usages.ContainsKey) ? texts.Select(t => usages[t].Scripts).Aggregate((a, b) => a.Intersect(b).ToList()) : [];
             if (common.Count > 0)
                 notes.Add($"All lines are said by {string.Join(", ", common)} already: compare it with this draft");
             else
