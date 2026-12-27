@@ -58,20 +58,20 @@ internal abstract class BaseTrinityPhaseAreaProvider : IPhaseAreaProvider
             .Where(row => row.Column<uint>("AreaId") == update.Area && row.Column<uint>("PhaseId") == update.Phase)
             .Delete();
         transaction.Table(Table).Insert(new { AreaId = update.Area, PhaseId = update.Phase, Comment = update.Comment ?? "" });
-        // 0 = in all areas of the phase
-        transaction.Add(conditions.BuildDeleteQuery(new IDatabaseProvider.ConditionKey(ConditionSourcePhase, update.Phase, 0, 0)));
+        transaction.Add(conditions.BuildDeleteQuery(new IDatabaseProvider.ConditionKey(ConditionSourcePhase, update.Phase, (int)update.Area, 0)));
         if (update.Conditions.Count > 0)
-            transaction.Add(conditions.BuildInsertQuery(update.Conditions.Select(c => ToLine(update.Phase, c)).ToList()));
+            transaction.Add(conditions.BuildInsertQuery(update.Conditions.Select(c => ToLine(update, c)).ToList()));
         return transaction.Close();
     }
 
-    private static IConditionLine ToLine(uint phase, PhaseCondition condition)
+    private static IConditionLine ToLine(PhaseAreaUpdate update, PhaseCondition condition)
     {
         bool objective = condition.Objective != 0;
         return new AbstractConditionLine
         {
             SourceType = ConditionSourcePhase,
-            SourceGroup = phase,
+            SourceGroup = update.Phase,
+            SourceEntry = (int)update.Area,
             ConditionType = objective ? ConditionObjectiveProgress : ConditionQuestState,
             ConditionValue1 = objective ? condition.Objective : condition.Quest,
             ConditionValue2 = objective ? 0 : TrinityQuestStatusMask.Of(condition.States),

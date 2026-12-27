@@ -19,6 +19,6 @@ public interface IPhaseAreaProvider
 
     Task<IReadOnlyList<IConditionLine>> GetConditions(uint phase);
 
-    /// <summary>Writes the area and replaces the conditions which the phase has in all areas.</summary>
+    /// <summary>Writes the area and replaces the conditions which the phase has only in this area.</summary>
     IQuery Insert(PhaseAreaUpdate update);
 }
