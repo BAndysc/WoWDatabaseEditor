@@ -157,6 +157,8 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
 
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketChat packet)
     {
+        if (packet.IsAddonMessage())
+            return false;
         var e = Add(basePacket, "chat", packet.Sender);
         e.Text = chatProcessor.GetTextForChar(basePacket);
         e.ChatType = packet.Type;

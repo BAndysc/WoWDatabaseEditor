@@ -253,6 +253,8 @@ namespace WDE.PacketViewer.Processing.Processors
         
         protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketChat packet)
         {
+            if (packet.IsAddonMessage())
+                return false;
             var emote = chatProcessor.GetEmoteForChat(basePacket);
             var sound = chatProcessor.GetSoundForChat(basePacket);
             var text = chatProcessor.GetTextForChar(basePacket);

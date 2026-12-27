@@ -650,7 +650,7 @@ public class SniffReplayBuilder : PacketProcessor<bool>
             else if (packet.Sender.Type is UniversalHighGuid.Creature or UniversalHighGuid.Vehicle)
                 reply.CreatureNames.TryAdd(packet.Sender.Entry, name);
         }
-        if (!TryGetObject(packet.Sender, out var obj))
+        if (packet.IsAddonMessage() || !TryGetObject(packet.Sender, out var obj))
             return false;
         var text = packet.Text.ToString() ?? "";
         obj.Chats.Add(time, new ChatMessage(basePacket.Number, text, (CreatureTextType)packet.Type));
