@@ -89,6 +89,7 @@ public class CreatureVerifierTests
     [TestCase(CombatTarget.Victim, 9, 1, VerificationResult.Confirmed)]
     [TestCase(CombatTarget.RandomEnemy, 1, 3, VerificationResult.Confirmed)]
     [TestCase(CombatTarget.RandomEnemy, 6, 0, VerificationResult.Differs)]
+    [TestCase(CombatTarget.RandomEnemy, 40, 1, VerificationResult.Differs, Description = "one new victim")]
     [TestCase(CombatTarget.RandomEnemyButVictim, 3, 0, VerificationResult.Differs)]
     public void AnotherEnemyThanTheVictimIsARandomOne(CombatTarget target, int onVictim, int onOther, VerificationResult result)
     {

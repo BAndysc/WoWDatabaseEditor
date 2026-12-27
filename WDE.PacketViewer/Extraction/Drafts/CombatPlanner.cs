@@ -126,13 +126,15 @@ public sealed class CombatObservation
     private const int EnoughAims = 3;
     /// <summary>By chance a random one of two is so often the same one in one of 64 times.</summary>
     private const int EnoughOfSeveral = 6;
+    /// <summary>One of so many casts on somebody else is a new victim, and not a random target.</summary>
+    private const int SeldomOnOthers = 20;
 
     /// <summary>It is cast on others than the victim, more than a mistake or two.</summary>
     public bool IsOnRandomEnemy => !IsForFriends && !IsAroundCaster && OnOtherEnemy >= EnoughAims && OnOtherEnemy * 3 >= OnOtherEnemy + OnVictim;
     /// <summary>Never on the victim.</summary>
     public bool IsNeverOnVictim => IsOnRandomEnemy && OnVictim == 0;
     /// <summary>There were others, but it was never cast on them.</summary>
-    public bool IsOnlyOnVictim => OnOtherEnemy == 0 && OnVictimOfSeveral >= EnoughOfSeveral;
+    public bool IsOnlyOnVictim => OnOtherEnemy * SeldomOnOthers <= OnVictimOfSeveral && OnVictimOfSeveral >= EnoughOfSeveral;
 
     /// <summary>The casts on a target which still had to have the aura of the one before.</summary>
     public int OverOwnAura { get; set; }
