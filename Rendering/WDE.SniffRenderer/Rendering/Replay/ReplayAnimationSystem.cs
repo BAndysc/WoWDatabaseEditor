@@ -31,6 +31,8 @@ public sealed unsafe class ReplayAnimationSystem
     private const long MaxEventAgeMs = 1000;
     private const float MinRate = 0.4f, MaxRate = 2.5f;
     private const float MinSpeed = 0.1f;
+    // faster than this nothing walks, whatever its flags say
+    private const float WalkSpeedLimit = 4;
 
     private readonly ReplayScene scene;
     private readonly ReplayVehicleSystem vehicles;
@@ -89,6 +91,19 @@ public sealed unsafe class ReplayAnimationSystem
 
             // paused: idle animations go on, but nobody runs on the spot
             unit.AnimationSpeed = clock.Playing ? clock.Speed * GetRate(unit, current, in placement) : placement.Moving ? 0 : 1;
+
+            // the rider sits, the mount is the one which runs
+            if (current == M2AnimationType.Mount)
+            {
+                var tier = obj.AnimTier.GetValueAt(clock.Time) is >= 0 and <= 4 and var known ? (AnimTier)known : AnimTier.Ground;
+                var ofMount = !placement.Moving ? M2AnimationType.Stand
+                    : tier == AnimTier.Swim ? M2AnimationType.Swim
+                    : obj.IsRunning.GetValueAt(clock.Time) || placement.Speed > WalkSpeedLimit ? M2AnimationType.Run : M2AnimationType.Walk;
+                float rate = 1;
+                if (placement.Moving && placement.Speed > MinSpeed && unit.GetMountMoveSpeed(ofMount) is > MinSpeed and var authored)
+                    rate = Math.Clamp(placement.Speed / authored, MinRate, MaxRate);
+                unit.SetMountAnimation(ofMount, clock.Playing ? clock.Speed * rate : placement.Moving ? 0 : 1);
+            }
         }
     }
 

@@ -168,6 +168,19 @@ public class CreatureInstance : WorldObjectInstance
         set => gameContext.Mounts.SetMount(objectEntity, value);
     }
 
+    /// <summary>What the mount does under its rider (who sits whatever it does), and how fast. Nothing without a mount.</summary>
+    public void SetMountAnimation(M2AnimationType type, float speed)
+    {
+        if (Mount == null || masterAnimation.AttachedTo is not { } mount)
+            return;
+        gameContext.AnimationSystem.Play(mount, type);
+        mount.SpeedModifier = speed;
+    }
+
+    /// <summary>As <see cref="GetAnimationMoveSpeed"/>, of the mount; 0 without one.</summary>
+    public float GetMountMoveSpeed(M2AnimationType type) =>
+        Mount is { } mount ? gameContext.AnimationSystem.GetMoveSpeed(mount.model, type) : 0;
+
     public ValueTask LoadMount(uint mountDisplayId) => gameContext.Mounts.SetMount(objectEntity, mountDisplayId);
 
     /// <summary>Its model has nothing which is drawn, the way of triggers and other helpers of scripts</summary>
