@@ -22,6 +22,7 @@
 
     <ItemGroup>
       <ProjectReference Include="..\WoWDatabaseEditor.Common\WDE.Common\WDE.Common.csproj" />
+      <ProjectReference Include="..\WDE.Casc\WDE.Casc.csproj" />
     </ItemGroup>
 
 </Project>

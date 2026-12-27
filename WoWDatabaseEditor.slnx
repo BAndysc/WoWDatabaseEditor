@@ -6,6 +6,7 @@
   </Configurations>
   <Folder Name="/Common/">
     <Project Path="WDE.Common.Avalonia/WDE.Common.Avalonia.csproj" />
+    <Project Path="WDE.Casc.Test/WDE.Casc.Test.csproj" />
     <Project Path="WDE.Common.Test/WDE.Common.Test.csproj" />
     <Project Path="WDE.CommonViews.Avalonia/WDE.CommonViews.Avalonia.csproj" />
     <Project Path="WDE.MVVM.Test/WDE.MVVM.Test.csproj" />
@@ -183,6 +184,7 @@
   <Project Path="WDE.Mcp/WDE.Mcp.csproj" />
   <Project Path="WDE.PacketViewer.Avalonia/WDE.PacketViewer.Avalonia.csproj" />
   <Project Path="WDE.PacketViewer/WDE.PacketViewer.csproj" />
+  <Project Path="WDE.Casc/WDE.Casc.csproj" />
   <Project Path="WDE.SniffConverter/WDE.SniffConverter.csproj" />
   <Project Path="WoWDatabaseEditor/WoWDatabaseEditorCore.csproj" />
   <Project Path="WoWDatabaseEditorCore.Avalonia/WoWDatabaseEditorCore.Avalonia.csproj" />

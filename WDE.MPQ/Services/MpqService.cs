@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -26,6 +27,21 @@ namespace WDE.MPQ.Services
             return !string.IsNullOrEmpty(settings.Path);
         }
         
+        // The reader of the editor itself; the native library only where it can't open the storage (a layout
+        // it doesn't know yet).
+        private static IMpqArchive OpenCasc(string path)
+        {
+            try
+            {
+                return new ManagedCascArchive(path);
+            }
+            catch (Exception e) when (e is not OutOfMemoryException)
+            {
+                Console.WriteLine("The game files are read with CascLib: " + e.Message);
+                return new CascArchive(path);
+            }
+        }
+
         public IMpqArchive Open()
         {
             if (settings.Path == null)
@@ -38,14 +54,14 @@ namespace WDE.MPQ.Services
             if (CaseInsensitivePath.FileExists(dataPath, "config", "3b", "05", "3b0517b51edbe0b96f6ac5ea7eaaed38"))
             {
                 Version = GameFilesVersion.Legion_7_3_5;
-                return new CascArchive(settings.Path);
+                return OpenCasc(settings.Path);
             }
             
             // the clients after it: what the launcher wrote says which
             if (CascBuildInfo.GetMajorVersion(settings.Path) >= 8)
             {
                 Version = GameFilesVersion.Retail;
-                return new CascArchive(settings.Path);
+                return OpenCasc(settings.Path);
             }
 
             var files = Directory.EnumerateFiles(dataPath, "*.mpq", new EnumerationOptions { RecurseSubdirectories = true, MatchType = MatchType.Win32, AttributesToSkip = 0, IgnoreInaccessible = true, MatchCasing = MatchCasing.CaseInsensitive})
