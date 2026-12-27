@@ -30,8 +30,15 @@ internal class MangosSpellClickProvider : ISpellClickProvider
         return rows.Select(row => (Convert.ToUInt32(rows.Value(row, 0)), (NpcSpellClickFlags)Convert.ToInt32(rows.Value(row, 1)))).ToList();
     }
 
-    public virtual IQuery Add(uint entry, uint spell, NpcSpellClickFlags flags, string? comment) =>
-        Queries.Table(Table).Insert(new { npc_entry = entry, spell_id = spell, cast_flags = (uint)flags, __comment = comment });
+    public virtual IQuery Add(uint entry, uint spell, NpcSpellClickFlags flags, string? comment)
+    {
+        var transaction = Queries.BeginTransaction(DataDatabaseType.World);
+        transaction.Table(Table)
+            .Where(row => row.Column<uint>("npc_entry") == entry && row.Column<uint>("spell_id") == spell)
+            .Delete();
+        transaction.Table(Table).Insert(new { npc_entry = entry, spell_id = spell, cast_flags = (uint)flags, __comment = comment });
+        return transaction.Close();
+    }
 }
 
 [AutoRegister]
