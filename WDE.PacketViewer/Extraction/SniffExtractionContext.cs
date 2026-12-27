@@ -79,6 +79,17 @@ public sealed class SniffExtractionContext
     {
         // right after the start the templates are still loading: every creature would look like it has none
         await database.WaitForCache();
+        // while the templates are loaded again after a change, this updates the cached ones the extractors look at
+        foreach (var (isGameObject, entry) in sniffs.SelectMany(s => s.Objects.Keys).Where(g => g.Entry != 0)
+                     .Select(g => (g.Type == UniversalHighGuid.GameObject, g.Entry)).Distinct())
+        {
+            token.ThrowIfCancellationRequested();
+            // (one which is not in the cache would be a query each time)
+            if (isGameObject && database.GetCachedGameObjectTemplate(entry) != null)
+                await database.GetGameObjectTemplate(entry);
+            else if (!isGameObject && database.GetCachedCreatureTemplate(entry) != null)
+                await database.GetCreatureTemplate(entry);
+        }
         var objects = new Dictionary<UniversalGuid, SniffedObject>();
         var unknownEntries = new HashSet<(bool, uint)>();
         for (int i = 0; i < sniffs.Count; ++i)

@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -23,10 +24,10 @@ namespace WDE.MySqlDatabaseCommon.Database.World
         private Dictionary<(uint entry, uint guid), IGameObject> gameObjectsByGuid = new();
 
         private IReadOnlyList<ICreatureTemplate>? creatureTemplateCache;
-        private Dictionary<uint, ICreatureTemplate> creatureTemplateByEntry = new();
+        private ConcurrentDictionary<uint, ICreatureTemplate> creatureTemplateByEntry = new();
         
         private IReadOnlyList<IGameObjectTemplate>? gameObjectTemplateCache;
-        private Dictionary<uint, IGameObjectTemplate> gameObjectTemplateByEntry = new();
+        private ConcurrentDictionary<uint, IGameObjectTemplate> gameObjectTemplateByEntry = new();
 
         // changes of the tables which are not in the caches yet: names are still read from the old data (without it they
         // all vanished until the templates were loaded again), but whoever can wait gets the row from the database
@@ -148,7 +149,7 @@ namespace WDE.MySqlDatabaseCommon.Database.World
         private async Task<Type> RefreshCreatureTemplate()
         {
             var templates = await nonCachedDatabase.GetCreatureTemplatesAsync().ConfigureAwait(false);
-            Dictionary<uint, ICreatureTemplate> tempDict = templates.ToDictionary(t => t.Entry);
+            ConcurrentDictionary<uint, ICreatureTemplate> tempDict = new(templates.Select(t => new KeyValuePair<uint, ICreatureTemplate>(t.Entry, t)));
             creatureTemplateCache = templates;
             creatureTemplateByEntry = tempDict;
             Interlocked.Decrement(ref pendingCreatureTemplateChanges);
@@ -158,7 +159,7 @@ namespace WDE.MySqlDatabaseCommon.Database.World
         private async Task<Type> RefreshGameObjectTemplate()
         {
             var templates = await nonCachedDatabase.GetGameObjectTemplatesAsync().ConfigureAwait(false);
-            Dictionary<uint, IGameObjectTemplate> tempDict = templates.ToDictionary(t => t.Entry);
+            ConcurrentDictionary<uint, IGameObjectTemplate> tempDict = new(templates.Select(t => new KeyValuePair<uint, IGameObjectTemplate>(t.Entry, t)));
             gameObjectTemplateCache = templates;
             gameObjectTemplateByEntry = tempDict;
             Interlocked.Decrement(ref pendingGameObjectTemplateChanges);
@@ -769,8 +770,8 @@ namespace WDE.MySqlDatabaseCommon.Database.World
                     progress.Report(13, steps, "Loading scene templates");
                     var sceneTemplates = await cache.nonCachedDatabase.GetSceneTemplatesAsync();
 
-                    Dictionary<uint, ICreatureTemplate> creatureTemplateByEntry = new();
-                    Dictionary<uint, IGameObjectTemplate> gameObjectTemplateByEntry = new();
+                    ConcurrentDictionary<uint, ICreatureTemplate> creatureTemplateByEntry = new();
+                    ConcurrentDictionary<uint, IGameObjectTemplate> gameObjectTemplateByEntry = new();
                     Dictionary<uint, IQuestTemplate> questTemplateByEntry = new();
                     Dictionary<uint, ICreatureModelInfo> creatureModelInfos = new();
                     Dictionary<(uint, uint), ICreature> creaturesByGuid = new();
