@@ -126,7 +126,7 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
             onAggro = onAggro.Prepend(new EventAiAction(EventAiActionType.SetRangedMode, [RangedModeCaster, RangedModeDistance]));
         foreach (var actions in onAggro.Chunk(EventAiEvent.MaxActions))
             events.Add(new EventAiEvent { Id = EventAiEventType.Aggro, Actions = actions });
-        var texts = await SceneBroadcastTexts.Find(database, lines.Select(l => l.Line));
+        var texts = await SceneBroadcastTexts.Find(database, lines.Select(l => l.Line).Concat(spells.SelectMany(s => s.Lines)));
         void Speak(CombatCast when, EventAiEventType id)
         {
             foreach (var line in lines.Where(l => l.When == when))
@@ -139,7 +139,14 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
             {
                 Id = EventAiEventType.Health, Params = [flee.HealthPct, 0, 0, 0], Actions = [new EventAiAction(EventAiActionType.Flee), new EventAiAction(EventAiActionType.Text, [TextFlee])]
             });
-        events.AddRange(spells.Select(EventOf).OfType<EventAiEvent>());
+        foreach (var spell in spells)
+        {
+            var said = spell.Lines.Select(line => Say(line, texts, notes)).OfType<EventAiAction>().Take(EventAiEvent.MaxActions - 1).ToList();
+            if (EventOf(spell) is { } cast)
+                events.Add(said.Count > 0 ? cast with { Actions = [.. cast.Actions ?? [], .. said] } : cast);
+            else if (spell.Cast == CombatCast.Aggro && said.Count > 0)
+                events.Add(new EventAiEvent { Id = EventAiEventType.Aggro, Actions = said });
+        }
         // the dead cast only what is triggered, and have no victim
         foreach (var onDeath in spells.Where(s => s.Cast == CombatCast.Death)
                      .Select(s => Cast(s.Spell, s.Target == CombatTarget.Self ? EventAiTarget.Self : EventAiTarget.Invoker, (int)EventAiCastFlags.Triggered)).Chunk(EventAiEvent.MaxActions))

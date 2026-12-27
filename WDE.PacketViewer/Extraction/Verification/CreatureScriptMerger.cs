@@ -72,7 +72,14 @@ public static class CreatureScriptMerger
         }
 
         foreach (var line in check.Missing.Where(m => m.Text != null))
-            if (script.Lines.Count > 0)
+            if (line.Spell is { } spell)
+            {
+                // (the event of the draft has the line already)
+                var subject = new ScriptSubject(ScriptSubjectKind.Spell, spell);
+                if (!taken.Any(t => t.Subjects.Contains(subject)))
+                    notes.Add($"The script lacks {line.What}: '{line.Text}'. Add it to {(known[subject].FirstOrDefault(e => e.HasValue) is { } index ? $"event {index}" : "an event with the spell, instead of the one of its spell list")}");
+            }
+            else if (script.Lines.Count > 0)
                 notes.Add($"The script lacks {line.What}: '{line.Text}'. Add it to the event with the other lines");
         foreach (var unseen in check.Checks.Where(c => c.Result == VerificationResult.NotSeen))
             notes.Add($"{(unseen.Place.Part == ScriptPart.Event ? "Event" : "Spell list position")} {unseen.Place.Index} is kept, but {unseen.What}: {unseen.Why}");

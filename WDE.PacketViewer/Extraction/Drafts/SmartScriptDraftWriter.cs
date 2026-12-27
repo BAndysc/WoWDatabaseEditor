@@ -129,14 +129,13 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
     public async Task<IReadOnlyList<SniffScriptDraft>> Combat(uint entry, IReadOnlyList<CombatSpell> spells, IReadOnlyList<CombatLine> lines, List<string> notes)
     {
         var events = new List<SmartEvent>();
-        var onAggro = spells.Where(s => s.Cast == CombatCast.Aggro).Select(Cast).ToList();
-        if (onAggro.Count > 0)
-            events.Add(new SmartEvent { Id = SmartEventType.Aggro, Actions = onAggro });
         var newTexts = new List<CreatureTextRow>();
-        if (lines.Count > 0)
+        var spellLines = spells.SelectMany(s => s.Lines).ToList();
+        Texts? texts = null;
+        if (lines.Count > 0 || spellLines.Count > 0)
         {
             var spoken = lines.Where(l => l.Line.Text != null).ToList();
-            var texts = new Texts(entry, await database.GetCreatureTextsByEntryAsync(entry), (await UsedBy(entry)).nextGroup, await SceneBroadcastTexts.Find(database, spoken.Select(l => l.Line)), newTexts);
+            texts = new Texts(entry, await database.GetCreatureTextsByEntryAsync(entry), (await UsedBy(entry)).nextGroup, await SceneBroadcastTexts.Find(database, spoken.Select(l => l.Line).Concat(spellLines)), newTexts);
             foreach (var line in spoken)
                 events.Add(new SmartEvent
                 {
@@ -149,14 +148,18 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
                     Id = SmartEventType.Health, Flags = SmartEventFlags.NotRepeatable, Params = [0, flee.HealthPct, 0, 0], Actions = [Action(SmartActionType.FleeForAssist, null, [WithEmote])]
                 });
         }
+        IEnumerable<SmartAction> LinesOf(IEnumerable<CombatSpell> cast) => cast.SelectMany(s => s.Lines).Select(line => Action(SmartActionType.Talk, null, [texts!.GroupOf(line, out _)]));
+        var onAggro = spells.Where(s => s.Cast == CombatCast.Aggro).ToList();
+        if (onAggro.Count > 0)
+            events.Insert(0, new SmartEvent { Id = SmartEventType.Aggro, Actions = [.. onAggro.Select(Cast), .. LinesOf(onAggro)] });
         // the same event = cast together
         foreach (var together in spells.Where(s => s.Cast is not (CombatCast.Aggro or CombatCast.Death))
-                     .GroupBy(s => s with { Spell = s.Cast == CombatCast.FriendWithoutBuff ? s.Spell : 0, Target = default, CastFlags = 0, IsMainSpell = false }))
+                     .GroupBy(s => s with { Spell = s.Cast == CombatCast.FriendWithoutBuff ? s.Spell : 0, Target = default, CastFlags = 0, IsMainSpell = false, Lines = [] }))
         {
             var spell = together.Key;
             var (id, parameters) = EventOf(spell);
             // no time to the next one means again at once
-            events.Add(new SmartEvent { Id = id, Flags = spell.RepeatMax > 0 ? SmartEventFlags.None : SmartEventFlags.NotRepeatable, Params = parameters, Actions = together.Select(Cast).ToList() });
+            events.Add(new SmartEvent { Id = id, Flags = spell.RepeatMax > 0 ? SmartEventFlags.None : SmartEventFlags.NotRepeatable, Params = parameters, Actions = [.. together.Select(Cast), .. LinesOf(together)] });
         }
         // the dead cast only what is triggered, and have no victim
         var onDeath = spells.Where(s => s.Cast == CombatCast.Death)

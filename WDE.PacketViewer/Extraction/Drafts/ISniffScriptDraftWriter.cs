@@ -86,6 +86,8 @@ public sealed class SceneStep
     public int? Language { get; init; }
     /// <summary>What was said instead of the text in other plays: a random one is said.</summary>
     public List<string>? OtherTexts { get; set; }
+    /// <summary>All texts of the line, the most frequent one first.</summary>
+    public IEnumerable<string> Texts => Text == null ? [] : (OtherTexts ?? []).Prepend(Text);
     public float[]? Position { get; init; }
     /// <summary>The stand state before.</summary>
     public uint Previous { get; init; }

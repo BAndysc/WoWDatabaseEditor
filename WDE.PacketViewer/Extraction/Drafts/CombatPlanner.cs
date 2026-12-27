@@ -50,6 +50,8 @@ public sealed record CombatSpell
     public bool IsMainSpell { get; init; }
     /// <summary>The cast flags of the script system of the core.</summary>
     public int CastFlags { get; init; }
+    /// <summary>What the creature says with it.</summary>
+    public IReadOnlyList<SceneStep> Lines { get; init; } = [];
 }
 
 /// <summary>How a script of the database casts a spell.</summary>

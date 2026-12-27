@@ -104,6 +104,18 @@ public class MangosScriptDraftWriterTests
     }
 
     [Test]
+    public async Task SpeaksWithASpell()
+    {
+        var writer = new MangosScriptDraftWriter(DispatchProxy.Create<IDatabaseProvider, OneText>(), DispatchProxy.Create<IMySqlExecutor, NoRows>(), new OpenRelays());
+        var spell = new CombatSpell
+        {
+            Spell = 1, Cast = CombatCast.Timed, FirstMin = 1000, FirstMax = 2000, RepeatMin = 3000, RepeatMax = 4000, Lines = [new SceneStep { Kind = SceneStepKind.Talk, Entry = 7, Time = 0, Text = "Die!" }]
+        };
+        var draft = (await writer.Combat(7, [spell], [], new List<string>())).Single();
+        Assert.That(Events(draft), Is.EqualTo("0 1025 [1000 2000 3000 4000] 11(1 1 0), 1(5)"));
+    }
+
+    [Test]
     public async Task SceneTurnsAndChangesStates()
     {
         SceneStep Step(SceneStepKind kind, uint entry = 7, uint id = 0, uint? target = null, bool onPlayer = false, float? facing = null) =>

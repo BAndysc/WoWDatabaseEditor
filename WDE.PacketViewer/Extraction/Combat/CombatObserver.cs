@@ -21,6 +21,8 @@ public sealed class Fight
     public required long? StartMs { get; init; }
     public long EndMs { get; set; }
     public List<FightCast> Casts { get; } = new();
+    /// <summary>What it says to all.</summary>
+    public List<SniffEvent> Lines { get; } = new();
 }
 
 /// <summary>What the creatures of one entry did in their fights.</summary>
@@ -38,6 +40,8 @@ public sealed class CombatRecord
     public IReadOnlyDictionary<uint, DeathSpell> DeathSpells { get; internal set; } = new Dictionary<uint, DeathSpell>();
     public IReadOnlyList<CombatLine> Lines { get; internal set; } = [];
     public IReadOnlyList<string> LineNotes { get; internal set; } = [];
+    /// <summary>What it says in the middle of fights.</summary>
+    public SpellLines SpellLines { get; internal set; } = SpellLines.None;
     /// <summary>What it cast only when it died, but not in most deaths: these spells kill it, and something else makes it cast them.</summary>
     public IReadOnlyDictionary<uint, DeathSpell> KillingSpells { get; internal set; } = new Dictionary<uint, DeathSpell>();
     /// <summary>The spells which always follow another one at once, with that one: it casts them.</summary>
@@ -75,6 +79,7 @@ public sealed class CombatObserver
     /// <summary>A cast can begin the fight.</summary>
     private const int OpensFightMs = 5000;
     private const int MinInPeace = 3;
+    private const int ShownLines = 5;
     /// <summary>Every creature dazes a target it hits from behind.</summary>
     public const uint SpellDazed = 1604;
 
@@ -160,6 +165,8 @@ public sealed class CombatObserver
                 case SniffEventType.Chat when !string.IsNullOrEmpty(e.Text):
                     var said = RecordOf(entry).Said;
                     said[e.Text] = said.GetValueOrDefault(e.Text) + 1;
+                    if (SpellLines.IsForAll(e) && e.Text != CombatTalk.FleeText)
+                        fight?.Lines.Add(e);
                     break;
                 case SniffEventType.CombatEnter:
                     Begin(e.Guid, entry, e, e.TimeMs);
@@ -226,6 +233,11 @@ public sealed class CombatObserver
         record.KillingSpells = ownDeathSpells[true].ToDictionary(d => d.Spell, d => d.Death);
         var notes = new List<string>();
         record.Lines = talk.LinesOf(record.Entry, notes);
+        record.SpellLines = SpellLines.Find(record.Entry, record.Fights, record.Spells.Keys.ToList(), record.Lines.SelectMany(l => l.Line.Texts).ToHashSet());
+        foreach (var lines in record.SpellLines.OfSpells)
+            notes.Add($"Says {string.Join(" and ", lines.Select(line => string.Join(" or ", line.Texts.Select(t => $"'{t}'"))))} when it casts {spells.Named(lines.Key)}");
+        if (record.SpellLines.Others.Count > 0)
+            notes.Add($"Says in the middle of fights, nothing tells why: {string.Join(", ", record.SpellLines.Others.OrderByDescending(l => l.Value).Take(ShownLines).Select(l => $"'{l.Key}' ({l.Value})"))}. See sniff_events: health, a timer, a scene?");
         record.LineNotes = notes;
     }
 

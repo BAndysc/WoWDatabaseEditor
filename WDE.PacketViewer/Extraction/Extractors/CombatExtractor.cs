@@ -63,7 +63,7 @@ public class CombatExtractor : ISniffCandidateExtractor
 
             var notes = new List<string> { $"{record.Fights.Count} fights of {record.Units.Count} creatures" };
             var combat = casts.OrderBy(c => c.Value.First.DefaultIfEmpty(int.MaxValue).Min())
-                .Select(c => CombatPlanner.Plan(c.Value, precedents?[c.Key].Where(p => p.Entry != entry).ToList() ?? new(), notes, spells.Named(c.Key)))
+                .Select(c => CombatPlanner.Plan(c.Value, precedents?[c.Key].Where(p => p.Entry != entry).ToList() ?? new(), notes, spells.Named(c.Key)) with { Lines = record.SpellLines.OfSpells[c.Key].ToList() })
                 .Concat(record.DeathSpells.Select(d => new CombatSpell
                 {
                     Spell = d.Key, Cast = CombatCast.Death, Target = d.Value.OnSelf || spells.IsAroundCaster(d.Key) ? CombatTarget.Self : CombatTarget.Victim

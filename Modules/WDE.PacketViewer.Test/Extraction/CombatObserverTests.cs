@@ -78,4 +78,33 @@ public class CombatObserverTests
         Add(SniffEventType.SpellCastStart, 23000, Rush, 1500);
         Assert.That(Observe().Spells[Rush].Repeat, Is.EqualTo(new[] { 20000 }));
     }
+
+    private void Say(string text, long time)
+    {
+        Add(SniffEventType.Chat, time);
+        sniff.Events[^1].Text = text;
+    }
+
+    [Test]
+    public void ALineWithACastBelongsToTheSpell()
+    {
+        Add(SniffEventType.CombatEnter, 0);
+        foreach (var time in new[] { 10000, 30000, 50000 })
+        {
+            Say("The ground will shake!", time);
+            Say("It shakes the ground", time);
+            sniff.Events[^1].ChatType = (int)CreatureTextType.BossEmote;
+            Add(SniffEventType.SpellCastStart, time + 100, Rush, 2000);
+            Add(SniffEventType.SpellCast, time + 2100, Rush);
+            Add(SniffEventType.SpellCast, time + 5000, Cleave);
+        }
+        // by accident at the same time as a spell which is cast mostly without it
+        Say("Is it over?", 55010);
+        Add(SniffEventType.Death, 60000);
+        Say("At last...", 60000);
+        var lines = Observe().SpellLines;
+        Assert.That(lines.OfSpells.Select(l => l.Key), Is.EqualTo(new[] { Rush }));
+        Assert.That(lines.OfSpells[Rush].Select(l => l.Text), Is.EqualTo(new[] { "The ground will shake!", "It shakes the ground" }));
+        Assert.That(lines.Others, Is.EqualTo(new Dictionary<string, int> { ["Is it over?"] = 1 }));
+    }
 }

@@ -263,9 +263,12 @@ public sealed class CreatureVerifier
         foreach (var line in fights.Lines.Where(l => l.Line.Text != null))
             foreach (var text in TextsOf(line).Where(t => !script.Lines.Any(l => IsOneOf(l.Texts, t))))
                 missing.Add(new MissingInScript { What = line.When == CombatCast.Death ? "a line when it dies" : "a line at the beginning of a fight", Text = text });
+        foreach (var (spell, texts) in fights.SpellLines.OfSpells.Select(l => (l.Key, l.SelectMany(line => line.Texts))))
+            foreach (var text in texts.Where(t => !script.Lines.Any(l => IsOneOf(l.Texts, t))))
+                missing.Add(new MissingInScript { What = $"a line when it casts {spells.Named(spell)}", Spell = spell, Text = text, Packets = Shown(fights.PacketsOf(spell)) });
     }
 
-    private static IEnumerable<string> TextsOf(CombatLine line) => line.Line.Text == null ? [] : (line.Line.OtherTexts ?? []).Prepend(line.Line.Text);
+    private static IEnumerable<string> TextsOf(CombatLine line) => line.Line.Texts;
 
     private static bool IsOneOf(IReadOnlyList<string> texts, string sniffed) => texts.Any(t => SceneText.Same(t, sniffed));
 
