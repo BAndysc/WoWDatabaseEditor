@@ -634,6 +634,8 @@ namespace WDE.MapRenderer.Managers
                     if (hasDisplayInfoExtra)
                     {
                         appearance = AppearanceOf(extra);
+                        if (!gameContext.DbcManager.CharacterLookStore.IsEmpty)
+                            appearance.Look = (uint)extendedDisplayInfoId;
                         bakedSkin = extra->Texture.FileType == FileId.Type.FileName
                             ? "textures\\BakedNpcTextures\\" + extra->Texture.FileName.ToString()
                             : textureFileDataStore.TryGetValue((int)extra->Texture.FileDataId, out var data) ? data->FileData : default(FileId);

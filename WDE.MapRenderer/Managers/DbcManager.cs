@@ -46,6 +46,7 @@ namespace WDE.MapRenderer.Managers
         public TextureFileDataStore TextureFileDataStore { get; }
         public ItemComponentTextureStore ItemComponentTextureStore { get; } = new();
         public NpcItemDisplayStore NpcItemDisplayStore { get; } = new();
+        public CharacterLookStore CharacterLookStore { get; } = new();
         public ItemModelFileStore ItemModelFileStore { get; } = new();
         public ModelFileDataStore ModelFileDataStore { get; }
         public LiquidTypeStore LiquidTypeStore { get; }
@@ -195,6 +196,25 @@ namespace WDE.MapRenderer.Managers
             }
         }
 
+        private CharacterLookStore OpenCharacterLooks()
+        {
+            const string elements = "ChrCustomizationElement";
+            if (!HasDbc(elements))
+                return new CharacterLookStore();
+            try
+            {
+                return new CharacterLookStore((dynamic)OpenDbc("CreatureDisplayInfoOption"), (dynamic)OpenDbc(elements),
+                    (dynamic)OpenDbc("ChrCustomizationGeoset"), (dynamic)OpenDbc("ChrCustomizationMaterial"),
+                    (dynamic)OpenDbc("ChrModelTextureLayer"), (dynamic)OpenDbc("ChrRaceXChrModel"), (dynamic)OpenDbc("ChrModel"),
+                    TextureFileDataStore);
+            }
+            catch (Exception e)
+            {
+                Console.WriteLine("The looks of the creatures which are characters can't be read: " + e.Message);
+                return new CharacterLookStore();
+            }
+        }
+
         private NpcItemDisplayStore OpenNpcItems()
         {
             try
@@ -317,6 +337,7 @@ namespace WDE.MapRenderer.Managers
                 ItemModelFileStore = OpenItemModelFiles(modelFiles);
                 ItemComponentTextureStore = OpenItemComponentTextures(textureFiles);
                 NpcItemDisplayStore = OpenNpcItems();
+                CharacterLookStore = OpenCharacterLooks();
                 LiquidObjectStore = new((dynamic)OpenDbc("LiquidObject"));
             }
             ItemStore = new((dynamic)OpenDbc("Item"), ItemModifiedAppearanceStore, ItemAppearanceStore);

@@ -63,7 +63,10 @@ public struct CharacterGeosetInput
 /// </summary>
 public static class CharacterGeosets
 {
-    public const int GroupCount = 29;
+    /// <summary>The groups up to <see cref="FirstNewerGroup"/> are those of all the clients; the newer clients have
+    /// more (the face, the eyes, tusks, horns...) which only the look of the character decides.</summary>
+    public const int GroupCount = 64;
+    public const int FirstNewerGroup = 29;
 
     public const int Hair = 0;
     public const int Facial1 = 1;
@@ -128,6 +131,9 @@ public static class CharacterGeosets
         groups[Shoulders] = 2600;
         groups[Helm] = 2701;
         groups[ArmUpper] = 2801;
+        // of the newer groups the first variant, e.g. the face: a look says which one when it has another
+        for (int group = FirstNewerGroup; group < GroupCount; ++group)
+            groups[group] = group * 100 + 1;
 
         if (input.FacialKnown)
         {

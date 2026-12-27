@@ -15,6 +15,8 @@ namespace WDE.MapRenderer.Managers
         private Dictionary<CharacterAppearance, Task<MdxInstance?>> characterMeshesCurrentlyLoaded = new();
 
         /// <summary>Everything of one character model that is not in the model file.</summary>
+        private const int LookTextureKinds = 32;
+
         private sealed class CharacterModelData
         {
             public readonly int[] Geosets = new int[CharacterGeosets.GroupCount];
@@ -25,6 +27,8 @@ namespace WDE.MapRenderer.Managers
             public FileId? SkinExtra;
             public FileId? Hair;
             public FileId? Cape;
+            // by the kind of texture of the model: the file which the look of the character gives it, 0 = none
+            public readonly uint[] LookTextures = new uint[LookTextureKinds];
 
             public (FileId? file, ITexture? texture) GetTexture(M2Texture.TextureType type, int geoset)
             {
@@ -40,7 +44,7 @@ namespace WDE.MapRenderer.Managers
                     case M2Texture.TextureType.TEX_COMPONENT_CHAR_FACIAL_HAIR:
                         return (Hair, null);
                     default:
-                        return (null, null);
+                        return ((uint)type < LookTextureKinds && LookTextures[(int)type] != 0 ? new FileId(LookTextures[(int)type]) : null, null);
                 }
             }
         }
@@ -351,6 +355,12 @@ namespace WDE.MapRenderer.Managers
             var input = GetGeosetInput(in appearance);
             CharacterGeosets.Compute(in input, data.Geosets);
             FindCharacterTextures(in appearance, data);
+            if (appearance.Look != 0 && gameContext.DbcManager.CharacterLookStore.Apply(appearance.Look, appearance.Race, appearance.Sex, data.Geosets, data.LookTextures))
+            {
+                const int hair = (int)M2Texture.TextureType.TEX_COMPONENT_CHAR_HAIR;
+                if (data.LookTextures[hair] != 0)
+                    data.Hair = new FileId(data.LookTextures[hair]);
+            }
 
             if (bakedSkin.HasValue)
                 data.SkinFile = bakedSkin;

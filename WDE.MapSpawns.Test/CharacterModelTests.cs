@@ -28,7 +28,9 @@ public class CharacterModelTests
         Assert.IsTrue(CharacterGeosets.IsActive(groups, 1301));
         Assert.IsFalse(CharacterGeosets.IsActive(groups, 1502), "no cloak");
         Assert.IsFalse(CharacterGeosets.IsActive(groups, 1202), "no tabard");
-        Assert.IsFalse(CharacterGeosets.IsActive(groups, 5001), "geosets of newer models stay off");
+        Assert.IsTrue(CharacterGeosets.IsActive(groups, 3201), "the face of the newer models");
+        Assert.IsFalse(CharacterGeosets.IsActive(groups, 3202), "another face");
+        Assert.IsFalse(CharacterGeosets.IsActive(groups, 6401), "groups nobody knows stay off");
     }
 
     [Test]

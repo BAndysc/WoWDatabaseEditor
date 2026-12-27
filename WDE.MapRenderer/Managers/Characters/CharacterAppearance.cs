@@ -27,6 +27,9 @@ public struct CharacterAppearance : IEquatable<CharacterAppearance>
     public uint Gloves;
     public uint Tabard;
     public uint Cape;
+    /// <summary>In the clients where the look of a creature is a list of choices: the row of CreatureDisplayInfoExtra
+    /// whose choices these are, 0 = none</summary>
+    public uint Look;
 
     public readonly bool Equals(CharacterAppearance other)
     {
@@ -34,7 +37,7 @@ public struct CharacterAppearance : IEquatable<CharacterAppearance>
                HairStyle == other.HairStyle && HairColor == other.HairColor && FacialHair == other.FacialHair &&
                Helm == other.Helm && Shoulder == other.Shoulder && Shirt == other.Shirt && Chest == other.Chest &&
                Belt == other.Belt && Legs == other.Legs && Boots == other.Boots && Wrist == other.Wrist &&
-               Gloves == other.Gloves && Tabard == other.Tabard && Cape == other.Cape &&
+               Gloves == other.Gloves && Tabard == other.Tabard && Cape == other.Cape && Look == other.Look &&
                CustomDisplay0 == other.CustomDisplay0 && CustomDisplay1 == other.CustomDisplay1 && CustomDisplay2 == other.CustomDisplay2;
     }
 
@@ -57,6 +60,7 @@ public struct CharacterAppearance : IEquatable<CharacterAppearance>
         hash.Add(Gloves);
         hash.Add(Tabard);
         hash.Add(Cape);
+        hash.Add(Look);
         return hash.ToHashCode();
     }
 
