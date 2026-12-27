@@ -119,6 +119,9 @@ public class SniffObject
     /// <summary>What the object stands on (a ship, a zeppelin), empty = the ground. While it stands on something its
     /// position and orientation are told from that, not from the world.</summary>
     public TimedValue<UniversalGuid> Transport { get; } = new();
+    /// <summary>How far from the player (along the ground) the object was each time it came into the range of the
+    /// player, by when that was; empty when the sniff doesn't tell.</summary>
+    public TimedValue<float> SeenFrom { get; } = new();
     /// <summary>The entry which the object was created with (the guids of some clients don't have it), 0 = not told</summary>
     public uint Entry;
     /// <summary>A transport which goes along a path (a ship, a zeppelin): the server tells it at the origin of the

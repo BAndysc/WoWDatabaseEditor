@@ -246,7 +246,7 @@ public class SniffReplayBuilder : PacketProcessor<bool>
     private const long FreshPlaceMs = 700;
 
     /// <summary>Somebody came into the range of the player: how far away they are says from how far the player sees.</summary>
-    private unsafe void AddSighting(long time, ref readonly CreateObject create)
+    private unsafe void AddSighting(long time, SniffObject obj, ref readonly CreateObject create)
     {
         if (create.CreateType != CreateObjectType.InRange || create.Guid == reply.PlayerGuid || time - playerSeenTime > FreshPlaceMs)
             return;
@@ -259,7 +259,9 @@ public class SniffReplayBuilder : PacketProcessor<bool>
             return; // on a ship: its place is told from that
         if (!SniffObject.IsPlace(place) || place == default)
             return;
-        reply.Visibility.Add(Vector2.Distance(new Vector2(place.X, place.Y), new Vector2(playerSeenAt.X, playerSeenAt.Y)));
+        float distance = Vector2.Distance(new Vector2(place.X, place.Y), new Vector2(playerSeenAt.X, playerSeenAt.Y));
+        reply.Visibility.Add(distance);
+        obj.SeenFrom.Add(time, distance);
     }
 
     protected override unsafe bool Process(ref readonly PacketBase basePacket, ref readonly PacketUpdateObject packet)
@@ -276,7 +278,7 @@ public class SniffReplayBuilder : PacketProcessor<bool>
                 var obj = GetOrCreateObject(create.Guid);
                 EndRounds(obj, time);
                 obj.Exists.Add(time, true);
-                AddSighting(time, in create);
+                AddSighting(time, obj, in create);
                 if (create.Guid == reply.PlayerGuid)
                     lastPlayerCreate = time;
                 // what it is on: a unit says it with its movement, a gameobject apart from its place

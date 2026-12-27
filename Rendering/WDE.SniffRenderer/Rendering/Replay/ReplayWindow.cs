@@ -567,6 +567,9 @@ public sealed class ReplayWindow
             long health = obj.Health.GetValueAt(time);
             ImGuiEx.Text($"Health: {health * 100 / maxHealth}% ({health} / {maxHealth})");
         }
+        // (the last time it came into the range of the player before now)
+        if (obj.SeenFrom.GetIndexAt(time) is >= 0 and var sighting)
+            ImGuiEx.Text($"Came into sight {obj.SeenFrom.GetEntry(sighting).Value:0} yd from the player");
         var target = obj.Target.GetValueAt(time);
         if (!target.IsEmpty())
             ImGuiEx.Text($"Target: {GetName(target)}");
