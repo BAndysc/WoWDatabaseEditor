@@ -160,6 +160,7 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
         var e = Add(basePacket, "chat", packet.Sender);
         e.Text = chatProcessor.GetTextForChar(basePacket);
         e.ChatType = packet.Type;
+        e.Language = packet.Language != 0 ? packet.Language : null;
         e.Emote = chatProcessor.GetEmoteForChat(basePacket);
         e.Sound = chatProcessor.GetSoundForChat(basePacket);
         e.Target = Guid(packet.Target);
@@ -617,6 +618,7 @@ public sealed class SniffEvent
     public string? ObjectType { get; set; }
     public string? Text { get; set; }
     public int? ChatType { get; set; }
+    public int? Language { get; set; }
     public int? Emote { get; set; }
     public uint? Sound { get; set; }
     public uint? Spell { get; set; }

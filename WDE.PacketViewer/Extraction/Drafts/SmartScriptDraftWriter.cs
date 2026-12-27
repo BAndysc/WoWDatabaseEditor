@@ -74,6 +74,19 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
         }));
     }
 
+    private async Task<SniffScriptDraft> NewText(uint entry, long group, long id, string text, SceneStep step) => new()
+    {
+        Tool = "table_change",
+        Arguments = new
+        {
+            table = "creature_text", operation = "Insert", fields = new
+            {
+                CreatureID = entry, GroupID = group, ID = id, Text = text, Type = step.ChatType ?? (int)CreatureTextType.Say, Language = step.Language ?? 0, Probability = 100, Emote = step.Id,
+                BroadcastTextId = (await database.GetBroadcastTextByTextAsync(text))?.Id ?? 0
+            }
+        }
+    };
+
     // a script per actor: they all start at the same moment, so the pauses count from the start of the scene
     public async Task<IReadOnlyList<SniffScriptDraft>> Scene(uint mainEntry, IReadOnlyList<SceneStep> steps, SceneRepeat? repeat, List<string> notes)
     {
@@ -86,6 +99,7 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
         {
             var texts = await database.GetCreatureTextsByEntryAsync(actor.Key);
             var newGroups = new Dictionary<string, long>();
+            var addedTexts = new HashSet<string>();
             long nextGroup = texts.Count > 0 ? texts.Max(t => t.GroupId) + 1 : 0;
             var actions = new List<object> { Meta(ActionBeginInline, UpdateAlways, 0) };
             // the timer of the main actor starts the others
@@ -107,10 +121,11 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
                         var known = texts.FirstOrDefault(t => variants.Any(v => SceneText.Same(t.Text, v)));
                         if (!newGroups.TryGetValue(variants[0], out var group))
                             group = newGroups[variants[0]] = known?.GroupId ?? nextGroup++;
+                        // the texts of a group are said at random
+                        long nextId = texts.Where(t => t.GroupId == group).Select(t => t.Id + 1L).DefaultIfEmpty(0).Max();
                         foreach (var variant in variants)
-                            if (!texts.Any(t => t.GroupId == group && SceneText.Same(t.Text, variant)))
-                                notes.Add($"creature_text of {actor.Key} has no '{variant}' in group {group}: add it (packet_dump_apply, 'Creature text (diff)') and check the group" +
-                                          (variants.Count > 1 ? $". One of {variants.Count} texts is said at random: they belong to one group" : ""));
+                            if (!texts.Any(t => t.GroupId == group && SceneText.Same(t.Text, variant)) && addedTexts.Add(variant))
+                                result.Add(await NewText(actor.Key, group, nextId++, variant, step));
                         actions.Add(Action(ActionTalk, null, group));
                         // a new text gets the emote with it
                         if (step.Id != 0 && known is { Emote: 0 })
@@ -150,6 +165,9 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
                     : new { id = EventDataSet, @params = new long[] { 1, 1 }, actions }
             }));
         }
-        return result;
+        if (result.Any(d => d.Tool == "table_change"))
+            notes.Add("Add the new texts before the scripts, the scripts use their groups");
+        // OrderBy is stable
+        return result.OrderBy(d => d.Tool != "table_change").ToList();
     }
 }

@@ -54,7 +54,7 @@ public static class SceneBuilder
             var targetInfo = e.Target != null ? objects.GetValueOrDefault(e.Target) : null;
             steps.Add(new SceneStep
             {
-                Kind = kind.Value, Entry = entry, Time = time, Text = e.Text, Position = e.Position,
+                Kind = kind.Value, Entry = entry, Time = time, Text = e.Text, ChatType = e.ChatType, Language = e.Language, Position = e.Position,
                 Orientation = kind == SceneStepKind.Move ? FacingAfter(e, targetInfo) : null, Runs = kind == SceneStepKind.Move && SpeedOf(e) > WalkMaxSpeed,
                 Id = kind switch
                 {
@@ -190,7 +190,8 @@ public static class SceneBuilder
                 continue;
             }
             // the gesture is a part of the line
-            var step = new SceneStep { Kind = SceneStepKind.Talk, Entry = entry, Time = at != -1 ? steps[at].Time : Math.Max(time, 0), Id = emote, Text = e.Text, TargetsSelf = true };
+            var step = new SceneStep { Kind = SceneStepKind.Talk, Entry = entry, Time = at != -1 ? steps[at].Time : Math.Max(time, 0), Id = emote, Text = e.Text,
+                ChatType = e.ChatType, Language = e.Language, TargetsSelf = true };
             if (at != -1)
                 steps[at] = step;
             else
