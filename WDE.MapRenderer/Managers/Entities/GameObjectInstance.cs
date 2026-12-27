@@ -50,7 +50,7 @@ public class GameObjectInstance : WorldObjectInstance
         if (ShowPlaceholder && (m2Instance == null || m2Instance.materials.Length <= 0) && (wmoInstance == null || wmoInstance.meshes.Count == 0))
         {
             // lets find some better "placeholder" model
-            m2Instance = await gameContext.MdxManager.LoadM2Mesh("world\\arttest\\boxtest\\xyz.m2")!;
+            m2Instance = await gameContext.MdxManager.LoadM2Mesh(gameContext.MdxManager.PlaceholderModel)!;
         }
 
         if (disposed)

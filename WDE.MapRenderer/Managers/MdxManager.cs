@@ -355,6 +355,12 @@ namespace WDE.MapRenderer.Managers
         /// others asked for before.</summary>
         public void ReadAheadOfOthers() => gameFiles.ReadAheadOfOthers();
 
+        /// <summary>What is shown in place of a model which can't be shown: a small box of the client. The clients
+        /// whose files have no names know it by its number.</summary>
+        public FileId PlaceholderModel => gameFiles.WoWVersion >= GameFilesVersion.Retail
+            ? new FileId(189077)
+            : new FileId("world\\arttest\\boxtest\\xyz.m2");
+
         public MdxManager(IGameFiles gameFiles, 
             IMeshManager meshManager, 
             IMaterialManager materialManager,

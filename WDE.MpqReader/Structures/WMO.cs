@@ -320,6 +320,9 @@ namespace WDE.MpqReader.Structures
         public readonly uint flags_2;
         //public readonly uint[] runTimeData { get; init; }                 // This data is explicitly nulled upon loading. Contains textures or similar stuff.
 
+        /// <summary>The shader of a material which is made of several layers</summary>
+        public const uint LayeredShader = 23;
+
         public FileId? texture1Name { get; init; }
         public FileId? texture2Name { get; init; }
         public FileId? texture3Name { get; init; }
@@ -355,6 +358,14 @@ namespace WDE.MpqReader.Structures
                     texture2Name = new FileId(texture_2);
                 if (texture_3 != 0)
                     texture3Name = new FileId(texture_3);
+                // The materials of several layers (since Dragonflight) have no first texture: their layers are
+                // in the places after it. Shown with their first layer until the layers are laid over each other.
+                if (shader == LayeredShader && texture_1 == 0)
+                {
+                    texture1Name = texture2Name;
+                    texture2Name = texture3Name;
+                    texture3Name = default(FileId?);
+                }
                 return;
             }
             texture1Name = textures[(int)texture_1];

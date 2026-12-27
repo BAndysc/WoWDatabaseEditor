@@ -62,7 +62,7 @@ public class CreatureInstance : WorldObjectInstance
         if (instance == null || instance.materials.Length <= 0 && ShowPlaceholder)
         {
             // lets find some better "placeholder" model
-            instance = await mdxManager.LoadM2Mesh("world\\arttest\\boxtest\\xyz.m2");
+            instance = await mdxManager.LoadM2Mesh(mdxManager.PlaceholderModel);
         }
 
         if (disposed)
