@@ -14,7 +14,9 @@ public enum LostReason
     /// <summary>The script needs a creature which is gone by then.</summary>
     SourceIsGone,
     /// <summary>The script ends before.</summary>
-    Terminated
+    Terminated,
+    /// <summary>It is under a condition which does not exist: the server skips it.</summary>
+    NoCondition
 }
 
 /// <summary>A creature which a script summons, itself or with a spell.</summary>

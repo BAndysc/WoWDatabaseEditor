@@ -28,6 +28,7 @@ public class DbScriptSceneReaderTests
     private static IDatabaseSelectResult Table(params object[][] rows)
     {
         var result = Substitute.For<IDatabaseSelectResult>();
+        result.Rows.Returns(rows.Length);
         result.GetEnumerator().Returns(_ => Enumerable.Range(0, rows.Length).GetEnumerator());
         result.Value(Arg.Any<int>(), Arg.Any<int>()).Returns(call => rows[call.ArgAt<int>(0)][call.ArgAt<int>(1)]);
         return result;
@@ -105,6 +106,18 @@ public class DbScriptSceneReaderTests
         var script = new DbScriptReference(DbScriptTable.Event, 1);
         var scene = await ReadOne(new Scripts { Rows = { [script] = $$"""{{Emote}}, {"kind": "Step", "command": 31, "params": [{{search}}]}, {{Emote}}""" } }, script);
         Assert.That(scene.Steps.Select(s => (s.Lost, s.IsOptional)), Is.EqualTo(new[] { (LostReason.None, false), (lost, isOptional) }));
+    }
+
+    [TestCase(true, LostReason.None)]
+    [TestCase(false, LostReason.NoCondition)]
+    public async Task AStepUnderAMissingConditionIsSkipped(bool exists, LostReason lost)
+    {
+        var script = new DbScriptReference(DbScriptTable.Event, 1);
+        var executor = Substitute.For<IMySqlExecutor>();
+        var conditions = exists ? Table([9]) : Table();
+        executor.ExecuteSelectSql(Arg.Is<string>(q => q.Contains("`conditions`") && q.EndsWith("= 9"))).Returns(conditions);
+        var scene = await ReadOne(new Scripts { Rows = { [script] = """{"kind": "If", "conditionId": 9}, {"kind": "Step", "inIf": true, "command": 1, "source": "OriginalSource", "params": [{"name": "Emote", "value": 5}]}, """ + Emote } }, script, executor);
+        Assert.That(scene.Steps.Select(s => s.Lost), Is.EqualTo(new[] { lost, LostReason.None }));
     }
 
     [Test]

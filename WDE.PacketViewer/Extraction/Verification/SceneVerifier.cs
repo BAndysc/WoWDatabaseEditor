@@ -195,6 +195,7 @@ public sealed class SceneVerifier
         LostReason.None when LeavesAt(step.Entry) is { } leaves && step.Time.Min > leaves + TimeTolerance =>
             $"The script does not do it: the summon {step.Entry} despawns {(step.Time.Min - leaves) / 1000f:0.#} s before it, unless it fights",
         LostReason.SourceIsGone => "The script does not do it: its source has despawned before",
+        LostReason.NoCondition => "The script does not do it: its condition does not exist, the server skips the step",
         LostReason.Terminated => "The script does not do it: it is terminated before",
         _ => null
     };

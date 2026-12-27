@@ -23,6 +23,9 @@ public static class DbScriptRandomTemplates
         return rows.Select(row => Convert.ToInt64(rows.Value(row, 0))).ToList();
     }
 
+    public static async Task<bool> ExistsCondition(this IMySqlExecutor executor, long condition) =>
+        (await executor.ExecuteSelectSql($"SELECT `condition_entry` FROM `conditions` WHERE `condition_entry` = {condition}")).Rows > 0;
+
     /// <summary>The texts of a text action of EventAI, one of them is said.</summary>
     public static async Task<IReadOnlyList<long>> TextIdsOf(this IMySqlExecutor executor, EventAiAction action)
     {

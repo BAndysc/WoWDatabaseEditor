@@ -79,6 +79,8 @@ public class DbScriptSceneReader : ISniffSceneReader
             }
         }
         var lostNotes = new HashSet<string>();
+        var notStarted = new HashSet<ScriptedScene>();
+        var notFound = new HashSet<DbScriptReference>();
         foreach (var root in roots.Where(r => r.Script == null || !startedAtSpawn.Contains(r.Script)).Take(MaxScripts))
         {
             var isDraft = root.Script is { } script ? drafts.ContainsKey(script) : drafts.Count > 0;
@@ -93,6 +95,10 @@ public class DbScriptSceneReader : ISniffSceneReader
                 await expansion.Follow(path, actor, default, false, 0);
             else
                 await expansion.Add(root.Script!, root.Script is { Type: DbScriptTable.Relay, Id: var relay } && onSelf.Contains(relay) ? Actors.Alone(actor) : new Actors(actor, new Actor(0), false), default, false, 0);
+            if (!expansion.IsStarted)
+                notStarted.Add(scene);
+            if (isDraft)
+                notFound.UnionWith(expansion.NotFound);
             if (scene.Steps.Count > 0)
                 scenes.Add(scene);
             else if (isDraft && scripts.DbScript == null)
@@ -102,7 +108,11 @@ public class DbScriptSceneReader : ISniffSceneReader
         }
         // e.g. the draft which has to start the scene starts another relay
         foreach (var scene in scenes.Where(s => s.Origin == ScriptOrigin.Draft))
+        {
             scene.Notes.UnionWith(lostNotes);
+            if (notFound.Count > 0 && notStarted.Contains(scene))
+                scene.NeverStarts ??= $"None of the drafts starts {scene.Name}, and they start what does not exist: {string.Join(", ", notFound.Select(NameOf))}";
+        }
         return scenes;
     }
 
@@ -223,6 +233,11 @@ public class DbScriptSceneReader : ISniffSceneReader
 
         public HashSet<DbScriptReference> Started { get; } = new();
 
+        public HashSet<DbScriptReference> NotFound { get; } = new();
+
+        /// <summary>False = there are other drafts which should start it, but do not.</summary>
+        public bool IsStarted { get; private set; } = true;
+
         /// <summary>The events of the spawn and the first run of the timers, one after another.</summary>
         public async Task AddSpawn(IReadOnlyList<EventAiEvent> events, IReadOnlyDictionary<int, DeadEventReason> dead, Actor actor)
         {
@@ -282,7 +297,10 @@ public class DbScriptSceneReader : ISniffSceneReader
                         break;
                     }
             if (starting.Count == 0 && hasOtherDrafts)
+            {
+                IsStarted = false;
                 scene.Notes.Add($"None of the drafts starts {scene.Name}");
+            }
             if (starting.Count == 0)
                 return;
             if (starting.All(dead.ContainsKey))
@@ -386,20 +404,27 @@ public class DbScriptSceneReader : ISniffSceneReader
             var rows = drafts.GetValueOrDefault(script) ?? (await reader.tools.TryRead<DbScriptContent>(ScriptTools.DbScriptGet, script))?.Rows;
             if (rows == null)
             {
+                NotFound.Add(script);
                 scene.Notes.Add($"{name} does not exist");
                 return;
             }
             Scripts++;
             Started.Add(script);
             var isTerminated = false;
+            var isRefused = false;
             var time = start;
             for (int i = 0; i < rows.Count; ++i)
             {
                 var row = rows[i];
                 if (row.Kind == DbScriptRowKind.Wait)
                     time = time.Later((int)(row.Milliseconds ?? 0));
+                else if (row.Kind == DbScriptRowKind.If && row.ConditionId is { } condition && !await reader.executor.ExistsCondition(condition))
+                    isRefused = true;
                 else if (row.Kind == DbScriptRowKind.If)
+                {
+                    isRefused = false;
                     scene.Notes.Add($"{name} has steps which run only under the condition {row.ConditionId}: the sniff can't tell if it is right, check that it holds in the scene");
+                }
                 else if (row.Command == DbScriptCommand.TerminateScript && !isTerminated)
                 {
                     var hasSearch = row[DbScriptParameters.SearchCreature] != 0 || row[DbScriptParameters.PoolId] != 0 || row.Buddy != null;
@@ -412,11 +437,11 @@ public class DbScriptSceneReader : ISniffSceneReader
                         isTerminated = row[DbScriptParameters.SearchCondition] == 0;
                 }
                 else if (row.Kind == DbScriptRowKind.Step)
-                    await AddStep(row, new ScriptRow(name, i), actors, time, isOptional || row.InIf == true, isTerminated, depth);
+                    await AddStep(row, new ScriptRow(name, i), actors, time, isOptional || row.InIf == true, isTerminated ? LostReason.Terminated : row.InIf == true && isRefused ? LostReason.NoCondition : LostReason.None, depth);
             }
         }
 
-        private async Task AddStep(DbScriptRow row, ScriptRow place, Actors actors, TimeRange time, bool isOptional, bool isTerminated, int depth)
+        private async Task AddStep(DbScriptRow row, ScriptRow place, Actors actors, TimeRange time, bool isOptional, LostReason lost, int depth)
         {
             var source = Resolve(row.Source ?? DbScriptObject.OriginalSource, row, actors);
             var target = Resolve(row.Target ?? DbScriptObject.OriginalTarget, row, actors);
@@ -425,7 +450,7 @@ public class DbScriptSceneReader : ISniffSceneReader
                 scene.Searches.Add(new ScriptedSearch(place, actors.Source.Entry, (uint)buddy.Entry, (int)buddy.SearchValue, time));
             if (row.Command == DbScriptCommand.StartRelay)
             {
-                if (isTerminated)
+                if (lost != LostReason.None)
                     return;
                 var template = (long)row[DbScriptParameters.RandomTemplate];
                 var relays = template != 0 ? await reader.executor.TargetsOf(RandomTemplate.Relay, template) : [(long)row[DbScriptParameters.Relay]];
@@ -456,7 +481,8 @@ public class DbScriptSceneReader : ISniffSceneReader
                 scene.Notes.Add($"Not compared: {row.CommandName ?? row.Command?.ToString()}{(row.Variant != null ? $" ({row.Variant})" : "")}");
                 return;
             }
-            var lost = isTerminated ? LostReason.Terminated : IsLost(row, actors, time) ? LostReason.SourceIsGone : LostReason.None;
+            if (lost == LostReason.None && IsLost(row, actors, time))
+                lost = LostReason.SourceIsGone;
             // (a buddy can be another creature of the entry)
             if (step.Kind == SceneStepKind.Despawn && !isOptional && lost == LostReason.None && row.Target != DbScriptObject.Buddy)
                 gone.TryAdd(actor, time.Max + (long)row[DbScriptParameters.DespawnDelay]);
