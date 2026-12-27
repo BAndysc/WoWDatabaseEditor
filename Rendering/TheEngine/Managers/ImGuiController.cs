@@ -149,6 +149,8 @@ public class ImGuiController : IDisposable
         ImGuiKey.RightAlt, // 121
     };
     
+    /// <summary>In the packed texture index of a draw: the image covers what is under it, whatever its alpha.</summary>
+    private const int OpaqueImageBit = 1 << 30;
     private readonly Engine engine;
     private readonly ImGuiContextPtr imGuiContext;
     private readonly Material<ImGuiMaterialData_t> material;
@@ -531,7 +533,10 @@ public class ImGuiController : IDisposable
                             var texture = engine.textureManager[handle] ?? engine.textureManager.EmptyTexture;
                             // bindless: just point the shader at this texture's slot via a push
                             // constant - set 1 (the projection UBO) stays bound from before the loop.
-                            commandList.SetBindlessTextureIndex(engine.textureManager.GetBindlessIndex(texture));
+                            var packed = engine.textureManager.GetBindlessIndex(texture);
+                            if (texId == engine.gameView.ShownImage || texId == engine.sceneView.ShownImage)
+                                packed |= OpaqueImageBit;
+                            commandList.SetBindlessTextureIndex(packed);
                             prevHandle = handle;
                         }
                     }

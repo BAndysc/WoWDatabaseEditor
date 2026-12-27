@@ -34,8 +34,13 @@ public abstract class BaseBaseView : IEngineView
         }
     }
 
+    /// <summary>The image of the view in this frame. What is left in its alpha by the layers of the scene (sky, glows)
+    /// says nothing about how much of the window is seen through it - the gui draws it as it is.</summary>
+    internal IntPtr ShownImage { get; private set; }
+
     protected unsafe void BeginWindow(ReadOnlySpan<byte> title, IntPtr imageId, bool fullScreen)
     {
+        ShownImage = imageId;
         (prevOverlayRects, overlayRects) = (overlayRects, prevOverlayRects);
         overlayRects.Clear();
 

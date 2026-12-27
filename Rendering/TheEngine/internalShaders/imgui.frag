@@ -14,7 +14,10 @@ layout (location = 0) out vec4 outputColor;
 
 void main()
 {
-    // packed index = (samplerSlot << 20) | textureSlot
-    vec4 sampled = texture(sampler2D(bindlessTextures[nonuniformEXT(textureIndex & 0xFFFFF)], bindlessSamplers[nonuniformEXT(textureIndex >> 20)]), texCoord);
+    // packed index = (samplerSlot << 20) | textureSlot, bit 30 = an image which covers what is under it
+    // (a rendered view: the alpha which its layers left in it is not how much of it is seen)
+    vec4 sampled = texture(sampler2D(bindlessTextures[nonuniformEXT(textureIndex & 0xFFFFF)], bindlessSamplers[nonuniformEXT((textureIndex >> 20) & 0x3FF)]), texCoord);
+    if ((textureIndex & 0x40000000) != 0)
+        sampled.a = 1.0;
     outputColor = color * sampled;
 }
