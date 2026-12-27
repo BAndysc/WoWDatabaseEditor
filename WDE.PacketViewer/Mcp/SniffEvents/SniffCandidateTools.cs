@@ -48,6 +48,8 @@ public sealed class SniffCandidateDto
     public uint? DatabaseGuid { get; init; }
     public List<string>? SniffGuids { get; init; }
     public List<int>? Packets { get; init; }
+    [Description("Only when several documents are compared: where to look, since the numbers in 'packets' are of any of them. Omitted = it can't be told")]
+    public SniffPacketPlace? PacketIn { get; init; }
     public List<string>? Notes { get; init; }
     [Description("False = only a finding or a draft, sniff_apply_candidates can't apply it")]
     public bool CanApply { get; init; }
@@ -55,6 +57,12 @@ public sealed class SniffCandidateDto
     public string? Sql { get; init; }
     [Description("Input for the named script tool. A draft: review, merge with the existing script, then call the tool yourself")]
     public SniffScriptDraft? Draft { get; init; }
+}
+
+public sealed class SniffPacketPlace
+{
+    public required int DocumentIndex { get; init; }
+    public required int Packet { get; init; }
 }
 
 public sealed class SniffExtractCandidatesOutput
@@ -88,15 +96,23 @@ public class SniffExtractCandidatesTool : McpTool<SniffExtractCandidatesInput, S
         var all = (await SniffCandidateHelpers.Extract(documentManager, index, service.Value, input.DocumentIndexes, input.Kinds, input.Entry, input.IncludeExisting, token))
             .Where(c => c.Confidence >= input.MinConfidence)
             .OrderBy(c => c.Kind, StringComparer.Ordinal).ThenByDescending(c => c.Confidence).ThenBy(c => c.Entry).ThenBy(c => c.Id, StringComparer.Ordinal).ToList();
+        var documents = input.DocumentIndexes.Distinct().ToList();
+        var sniffs = new List<IReadOnlyList<SniffEvent>>();
+        if (documents.Count > 1)
+            foreach (var document in documents)
+                sniffs.Add((await SniffQueryHelpers.Load(documentManager, index, document, token)).Item2.Events);
         var page = new List<SniffCandidateDto>();
         foreach (var candidate in all.Skip(input.Offset).Take(input.Limit))
         {
             var sql = input.Details && candidate.CreateQuery != null ? (await candidate.CreateQuery(false))?.QueryString : null;
+            SniffPacketPlace? place = null;
+            if (documents.Count > 1 && candidate.Packets.Count > 0 && SniffCandidatePackets.Find(sniffs, candidate) is ({ } sniff, var packet))
+                place = new SniffPacketPlace { DocumentIndex = documents[sniff], Packet = packet };
             page.Add(new SniffCandidateDto
             {
                 Id = candidate.Id, Kind = candidate.Kind, Title = candidate.Title, Confidence = candidate.Confidence.ToString(), Entry = candidate.Entry,
                 DatabaseGuid = candidate.DatabaseGuid, SniffGuids = candidate.SniffGuids.Count > 0 ? candidate.SniffGuids.Take(input.Details ? 20 : 3).ToList() : null,
-                Packets = candidate.Packets.Count > 0 ? candidate.Packets : null, Notes = candidate.Notes.Count > 0 ? candidate.Notes : null,
+                Packets = candidate.Packets.Count > 0 ? candidate.Packets : null, PacketIn = place, Notes = candidate.Notes.Count > 0 ? candidate.Notes : null,
                 CanApply = candidate.CreateQuery != null, Details = input.Details ? candidate.Details : null, Sql = sql,
                 Draft = input.Details ? candidate.Draft : null
             });

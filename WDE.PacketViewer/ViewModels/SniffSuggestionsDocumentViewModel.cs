@@ -239,20 +239,10 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, IDocume
         documentManager.ActiveDocument = document;
     }
 
-    /// <summary>The numbers are not unique when several sniffs were compared: it is the one where this packet is about the same creature.</summary>
     private (WeakReference<PacketDocumentViewModel>? Document, int Packet) FindPacket(SniffCandidate candidate)
     {
-        if (compared.Count == 1)
-            return (compared[0].Document, candidate.Packets[0]);
-        foreach (var packet in candidate.Packets)
-            foreach (var (document, sniff) in compared)
-                if (sniff.Events.Any(e => e.Packet == packet && (e.Guid != null && candidate.SniffGuids.Contains(e.Guid) || candidate.Entry != null && e.Entry == candidate.Entry)))
-                    return (document, packet);
-        // not about a creature, e.g. a phase: enough when only one of them has something in this packet
-        foreach (var packet in candidate.Packets)
-            if (compared.Where(c => c.Sniff.Events.Any(e => e.Packet == packet)).ToList() is { Count: 1 } only)
-                return (only[0].Document, packet);
-        return (null, candidate.Packets[0]);
+        var (sniff, packet) = SniffCandidatePackets.Find(compared.Select(c => c.Sniff.Events).ToList(), candidate);
+        return (sniff is { } i ? compared[i].Document : null, packet);
     }
 
     public override void Dispose()
