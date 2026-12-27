@@ -454,11 +454,13 @@ public class ImGuiController : IDisposable
         if (drawData.TotalVtxCount <= 0 || drawData.TotalIdxCount <= 0)
             return;
         
-        if (verts.Length <= drawData.TotalVtxCount)
-            verts = new ImDrawVert[drawData.TotalVtxCount];
-        
-        if (indices.Length <= drawData.TotalIdxCount)
-            indices = new ushort[drawData.TotalIdxCount];
+        // with room to spare: arrays of the exact size were made again in every frame in which the GUI was
+        // as big as it had ever been, which is most of them
+        if (verts.Length < drawData.TotalVtxCount)
+            verts = new ImDrawVert[drawData.TotalVtxCount + drawData.TotalVtxCount / 2];
+
+        if (indices.Length < drawData.TotalIdxCount)
+            indices = new ushort[drawData.TotalIdxCount + drawData.TotalIdxCount / 2];
 
         for (int i = 0; i < drawData.CmdListsCount; i++)
         {
