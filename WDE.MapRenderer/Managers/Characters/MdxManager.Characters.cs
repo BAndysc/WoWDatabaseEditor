@@ -133,6 +133,9 @@ namespace WDE.MapRenderer.Managers
                 highResModels![(uint)old->ModelId] = (uint)newer->ModelId;
         }
 
+        // the rows of what is painted on the skin of some classes: of the old models, then of the newer ones
+        private const int TattooSections = 10;
+
         // skin, face, facial hair, hair and underwear of the newer models follow those of the old ones
         private const int HighResSections = 5;
 
@@ -532,6 +535,11 @@ namespace WDE.MapRenderer.Managers
 
             var layers = new List<(FileId file, FileId alternative, CharacterTextureRegion region)>();
             AddLayer(layers, skin, CharacterTextureRegion.Whole);
+            // the first of the looks which only some classes have is painted on the skin (the tattoos of demon hunters)
+            if (a.CustomDisplay0 != 0 &&
+                (TryFindCharSection(a.Race, a.Sex, TattooSections + (wide ? 1 : 0), a.CustomDisplay0, skinColor, out var tattoo, out _, out _) && !IsEmpty(tattoo) ||
+                 TryFindCharSection(a.Race, a.Sex, TattooSections + (wide ? 1 : 0), a.CustomDisplay0, 0, out tattoo, out _, out _)))
+                AddLayer(layers, tattoo, CharacterTextureRegion.Whole);
             if (TryFindCharSection(a.Race, a.Sex, sections + 1, a.Face, skinColor, out var faceLower, out var faceUpper, out _))
             {
                 AddLayer(layers, faceLower, CharacterTextureRegion.FaceLower);
