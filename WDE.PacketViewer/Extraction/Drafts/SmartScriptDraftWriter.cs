@@ -11,16 +11,17 @@ namespace WDE.PacketViewer.Extraction.Drafts;
 [RequiresCore("TrinityWrath", "TrinityCata", "TrinityMaster", "Azeroth")]
 public class SmartScriptDraftWriter : ISniffScriptDraftWriter
 {
-    private const int EventInCombat = 0, EventOutOfCombat = 1, EventAggro = 4, EventSpellHit = 8, EventAcceptedQuest = 19, EventRewardQuest = 20, EventDataSet = 38,
+    private const int EventInCombat = 0, EventOutOfCombat = 1, EventAggro = 4, EventDeath = 6, EventSpellHit = 8, EventAcceptedQuest = 19, EventRewardQuest = 20, EventDataSet = 38,
         EventAreaTrigger = 46, EventJustSummoned = 54, EventGossipSelect = 62, EventGossipHello = 64, EventSpellClick = 73;
     private const int ActionSetData = 45, ActionSetRun = 59;
     private const int ActionTalk = 1, ActionSound = 4, ActionEmote = 5, ActionRandomEmote = 10, ActionCast = 11, ActionDespawn = 41, ActionMove = 69, ActionJump = 97;
     // the editor's own actions: an inline timed action list and the pauses in it
     private const int ActionAfter = 9996, ActionBeginInline = 9997;
-    private const int TargetSelf = 1, TargetVictim = 2, TargetPosition = 8, TargetClosestCreature = 19, TargetClosestPlayer = 21;
+    private const int TargetSelf = 1, TargetVictim = 2, TargetInvoker = 7, TargetPosition = 8, TargetClosestCreature = 19, TargetClosestPlayer = 21;
     private const int SearchDistance = 50;
     private const int MaxRandomEmotes = 6;
     private const int UpdateAlways = 2;
+    private const int CastTriggered = 2;
 
     private readonly IDatabaseProvider database;
 
@@ -53,12 +54,16 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
         if (onAggro.Count > 0)
             events.Add(new { id = EventAggro, actions = onAggro });
         // the same times = cast together, in one event
-        foreach (var together in spells.Where(s => !s.IsOnAggro).GroupBy(s => (s.FirstMin, s.FirstMax, s.RepeatMin, s.RepeatMax)))
+        foreach (var together in spells.Where(s => s.IsTimed).GroupBy(s => (s.FirstMin, s.FirstMax, s.RepeatMin, s.RepeatMax)))
             events.Add(new
             {
                 id = EventInCombat, @params = new long[] { together.Key.FirstMin, together.Key.FirstMax, together.Key.RepeatMin, together.Key.RepeatMax },
                 actions = together.Select(Cast).ToArray()
             });
+        // the dead cast only what is triggered, and have no victim
+        var onDeath = spells.Where(s => s.IsOnDeath).Select(s => Action(ActionCast, Target(s.OnSelf ? TargetSelf : TargetInvoker), s.Spell, CastTriggered)).ToList();
+        if (onDeath.Count > 0)
+            events.Add(new { id = EventDeath, actions = onDeath });
         return Draft(entry, events);
     }
 
@@ -149,6 +154,9 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
                 foreach (var other in others)
                     actions.Add(SetData(other));
             long time = -(trigger?.DelayMs ?? 0);
+            // the player who started the scene, not another one who stands closer
+            var player = actor.Key == mainEntry && trigger is { Kind: not SceneTriggerKind.Spawn } && MainEvent(new()) != null
+                ? Target(TargetInvoker) : Target(TargetClosestPlayer, SearchDistance);
             int point = 1;
             bool? runs = null;
             foreach (var step in actor)
@@ -182,7 +190,7 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
                         actions.Add(Action(ActionSound, null, step.Id));
                         break;
                     case SceneStepKind.Cast:
-                        actions.Add(Action(ActionCast, step.TargetsPlayer ? Target(TargetClosestPlayer, SearchDistance)
+                        actions.Add(Action(ActionCast, step.TargetsPlayer ? player
                             : step.TargetEntry is { } target && !step.TargetsSelf ? Target(TargetClosestCreature, target, SearchDistance)
                             : Target(TargetSelf), step.Id));
                         break;

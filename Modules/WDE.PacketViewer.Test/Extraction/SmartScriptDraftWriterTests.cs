@@ -37,6 +37,18 @@ public class SmartScriptDraftWriterTests
         Assert.That(texts, Is.EqualTo(new[] { (0, 0, "a"), (0, 1, "b"), (1, 0, "other"), (0, 2, "c") }));
     }
 
+    [TestCase(SceneTriggerKind.GossipSelect, 7)]
+    [TestCase(SceneTriggerKind.Spawn, 21)]
+    public async Task SpellForThePlayerGoesToTheOneWhoStartedTheScene(SceneTriggerKind kind, int target)
+    {
+        var cast = new SceneStep { Kind = SceneStepKind.Cast, Entry = 1, Time = 0, Id = 5, TargetsPlayer = true };
+        var trigger = new SceneTrigger { Kind = kind, Id = 3, Entry = 1, TimeMs = 0, Description = "" };
+
+        var drafts = await Writer.Scene(1, new[] { cast }, null, trigger, new List<string>());
+
+        Assert.That((int)JObject.FromObject(drafts.Single().Arguments).SelectToken("$..actions[1].target.id")!, Is.EqualTo(target));
+    }
+
     [Test]
     public void SpellsCastTogetherAreOneEvent()
     {

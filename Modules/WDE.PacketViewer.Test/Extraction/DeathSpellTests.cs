@@ -1,0 +1,43 @@
+using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
+using WDE.PacketViewer.Extraction.Extractors;
+using WDE.PacketViewer.Mcp.SniffEvents;
+
+namespace WDE.PacketViewer.Test.Extraction;
+
+public class DeathSpellTests
+{
+    private static IEnumerable<SniffEvent> Fight(uint entry, string guid, long time, uint combatSpell, uint? deathSpell)
+    {
+        SniffEvent Event(string type, long at, uint? spell = null) => new() { Type = type, TimeMs = at, Guid = guid, Entry = entry, ObjectType = "Creature", Spell = spell };
+        yield return Event("spell_cast", time, combatSpell);
+        yield return Event("death", time + 5000);
+        if (deathSpell != null)
+            yield return Event("spell_cast", time + 5100, deathSpell);
+    }
+
+    [Test]
+    public void OnlySpellsOfTheMomentOfDeath()
+    {
+        var events = Fight(1, "a", 0, 10, 20).Concat(Fight(1, "b", 10000, 10, 20))
+            .Concat(Fight(2, "c", 20000, 10, 30)) // once says nothing
+            .Concat(Fight(3, "d", 30000, 40, 40)).Concat(Fight(3, "e", 40000, 40, 40)).ToList(); // it is cast in the fight too
+
+        var found = DeathSpell.Find(new[] { events });
+
+        Assert.That(found.Keys, Is.EqualTo(new[] { (1u, 20u) }));
+        Assert.That(found.Values.Single().OfPlayer, Is.False);
+    }
+
+    [Test]
+    public void SpellInTheDeathOfManyCreaturesIsOfThePlayer()
+    {
+        var events = Fight(1, "a", 0, 10, 20).Concat(Fight(2, "b", 10000, 10, 20)).Concat(Fight(3, "c", 20000, 10, 20)).ToList();
+
+        var found = DeathSpell.Find(new[] { events });
+
+        Assert.That(found.Keys, Is.EquivalentTo(new[] { (1u, 20u), (2u, 20u), (3u, 20u) }));
+        Assert.That(found.Values.All(d => d.OfPlayer), Is.True);
+    }
+}

@@ -13,12 +13,13 @@ namespace WDE.PacketViewer.Extraction.Drafts;
 [RequiresCore("CMaNGOS-WoTLK", "CMaNGOS-TBC", "CMaNGOS-Classic")]
 public class MangosScriptDraftWriter : ISniffScriptDraftWriter
 {
-    private const int EventInCombat = 0, EventOutOfCombat = 1, EventAggro = 4, EventSpellHit = 8, EventSpawned = 11;
+    private const int EventInCombat = 0, EventOutOfCombat = 1, EventAggro = 4, EventDeath = 6, EventSpellHit = 8, EventSpawned = 11;
     private const int FlagRepeatable = 1;
     private const int MaxActions = 3;
     private const int ActionEmote = 5, ActionRandomEmote = 10, ActionCast = 11, ActionStartRelay = 53;
     private const int MaxRandomEmotes = 3;
-    private const int TargetSelf = 0, TargetVictim = 1;
+    private const int TargetSelf = 0, TargetVictim = 1, TargetInvoker = 6;
+    private const int CastTriggered = 2;
     private const int MaxRandomTexts = 4;
     private const int CommandTalk = 0, CommandEmote = 1, CommandMove = 3, CommandCast = 15, CommandSound = 16, CommandDespawn = 18, CommandSetRun = 25, CommandStartRelay = 45;
     private const int SearchDistance = 50;
@@ -56,12 +57,16 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
         var events = new List<object>();
         foreach (var onAggro in spells.Where(s => s.IsOnAggro).Select(Cast).Chunk(MaxActions))
             events.Add(new { id = EventAggro, actions = onAggro });
-        foreach (var spell in spells.Where(s => !s.IsOnAggro))
+        foreach (var spell in spells.Where(s => s.IsTimed))
             events.Add(new
             {
                 id = EventInCombat, flags = spell.RepeatMax > 0 ? FlagRepeatable : 0,
                 @params = Params(spell.FirstMin, spell.FirstMax, spell.RepeatMin, spell.RepeatMax), actions = new[] { Cast(spell) }
             });
+        // the dead cast only what is triggered, and have no victim
+        foreach (var onDeath in spells.Where(s => s.IsOnDeath)
+                     .Select(s => (object)new { id = ActionCast, @params = Params(s.Spell, s.OnSelf ? TargetSelf : TargetInvoker, CastTriggered) }).Chunk(MaxActions))
+            events.Add(new { id = EventDeath, actions = onDeath });
         return new SniffScriptDraft { Tool = "eventai_update", Arguments = new { entryOrGuid = entry, script = new { events } } };
     }
 

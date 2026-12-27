@@ -17,7 +17,8 @@ public static class SceneBuilder
     /// <summary>A line and its gesture in another play.</summary>
     private const int SameLineMs = 1500;
     /// <summary>Steps this close are the same moment.</summary>
-    private const int SameMomentMs = 100;
+    /// <summary>Less than it is only how the packets came.</summary>
+    public const int SameMomentMs = 100;
 
     public static List<SceneStep> Build(SniffEventCollector sniff, HashSet<string> actors, IReadOnlyDictionary<string, SniffObjectInfo> objects,
         int fromPacket, int toPacket, IDbcSpellService spells)

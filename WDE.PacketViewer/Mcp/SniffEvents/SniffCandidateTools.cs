@@ -361,7 +361,10 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
                 trigger = trigger with { Entry = giver.Entry, IsGameObject = giver.Type == QuestRelationObjectType.GameObject };
         }
         if (trigger != null)
-            trigger = trigger with { DelayMs = Math.Max(0, SceneBuilder.StartOf(sniff.Events, actorSet, input.FromPacket, input.ToPacket) - trigger.TimeMs) };
+        {
+            var delay = SceneBuilder.StartOf(sniff.Events, actorSet, input.FromPacket, input.ToPacket) - trigger.TimeMs;
+            trigger = trigger with { DelayMs = delay < SceneBuilder.SameMomentMs ? 0 : delay };
+        }
         SceneRepeat? repeat = null;
         if (plays.Count > 1)
         {

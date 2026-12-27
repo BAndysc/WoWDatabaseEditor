@@ -100,7 +100,7 @@
         
         <Border Width="15" />
         
-        <ButtonImage Text="Suggest" ToolTip.Tip="Compares the sniff with the database and suggests what to add: spawns, paths, addons, phases, quest givers, vendors, texts, scripts"
+        <ButtonImage Text="Suggest" ToolTip.Tip="Compares the sniff with the database and suggests what to add: spawns, paths, addons, phases, quest givers, vendors, loot, texts, scripts"
                      Image="Icons/icon_wand.png"
                      Command="{CompiledBinding OpenSuggestionsCommand}" />
 

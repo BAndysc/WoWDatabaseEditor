@@ -1,0 +1,58 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using WDE.PacketViewer.Mcp.SniffEvents;
+
+namespace WDE.PacketViewer.Extraction.Extractors;
+
+/// <summary>A spell which a creature casts only in the moment it dies.</summary>
+public sealed class DeathSpell
+{
+    /// <summary>From the cast to the death which made it.</summary>
+    private const int DeathMs = 250;
+    /// <summary>Different creatures which cast the same in their death: it comes from the class of the player.</summary>
+    private const int FewCreatures = 3;
+
+    private int others;
+
+    public List<int> Packets { get; } = new();
+    public bool OnSelf { get; private set; }
+    /// <summary>Not of the creature: many different ones cast it, e.g. what a demon hunter gets from the dead.</summary>
+    public bool OfPlayer { get; private set; }
+
+    public static Dictionary<(uint Entry, uint Spell), DeathSpell> Find(IEnumerable<IReadOnlyList<SniffEvent>> sniffs)
+    {
+        var result = new Dictionary<(uint Entry, uint Spell), DeathSpell>();
+        var deathsOfEntry = new Dictionary<uint, int>();
+        foreach (var events in sniffs)
+        {
+            var deaths = events.Where(e => e.Type == "death" && e.Guid != null).ToLookup(e => e.Guid!, e => e.TimeMs);
+            foreach (var e in events)
+            {
+                if (e.Guid == null || e.Entry is not { } entry || e.ObjectType is not ("Creature" or "Vehicle"))
+                    continue;
+                if (e.Type == "death")
+                    deathsOfEntry[entry] = deathsOfEntry.GetValueOrDefault(entry) + 1;
+                else if (e is { Type: "spell_cast_start" or "spell_cast", Spell: { } spell })
+                {
+                    if (!result.TryGetValue((entry, spell), out var found))
+                        found = result[(entry, spell)] = new DeathSpell();
+                    if (deaths[e.Guid].Any(time => Math.Abs(time - e.TimeMs) <= DeathMs))
+                    {
+                        found.Packets.Add(e.Packet);
+                        found.OnSelf = e.Target == e.Guid || e.Target == null && e.Targets is null or { Count: 0 };
+                    }
+                    else
+                        found.others++;
+                }
+            }
+        }
+
+        foreach (var bySpell in result.Where(r => r.Value.others == 0).GroupBy(r => r.Key.Spell).Where(g => g.Count() >= FewCreatures))
+            foreach (var (_, death) in bySpell)
+                death.OfPlayer = true;
+        // once can be a fight which ended in the middle of a cast
+        return result.Where(r => r.Value.others == 0 && (r.Value.OfPlayer || r.Value.Packets.Count > 1 && r.Value.Packets.Count * 2 >= deathsOfEntry[r.Key.Entry]))
+            .ToDictionary(r => r.Key, r => r.Value);
+    }
+}

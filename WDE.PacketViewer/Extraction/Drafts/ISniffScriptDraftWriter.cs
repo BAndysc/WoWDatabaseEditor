@@ -15,7 +15,11 @@ public sealed class CombatSpell
     public required int RepeatMin { get; init; }
     public required int RepeatMax { get; init; }
 
-    public bool IsOnAggro => FirstMax <= 1000 && RepeatMax == 0;
+    /// <summary>Cast in the moment the creature dies, the times say nothing.</summary>
+    public bool IsOnDeath { get; init; }
+
+    public bool IsOnAggro => !IsOnDeath && FirstMax <= 1000 && RepeatMax == 0;
+    public bool IsTimed => !IsOnDeath && !IsOnAggro;
 }
 
 /// <summary>Something a creature repeats outside of combat. Times in milliseconds.</summary>
