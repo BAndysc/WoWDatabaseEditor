@@ -567,18 +567,18 @@ internal static class SmartScriptMcpModel
         ISmartDataManager smartDataManager)
     {
         var events = new List<SmartEvent>();
-        int eventIndex = 0;
-        foreach (var eventInput in inputScript.Events)
+        var errors = new McpErrors();
+        for (int i = 0; i < inputScript.Events.Count; ++i)
         {
-            eventIndex++;
-            events.Add(BuildEvent(script, eventInput, eventIndex, smartFactory, smartDataManager));
+            var index = i;
+            errors.Try(() => events.Add(BuildEvent(script, inputScript.Events[index], $"events[{index}]", smartFactory, smartDataManager, errors)));
         }
+        errors.ThrowIfAny();
         return events;
     }
 
-    private static SmartEvent BuildEvent(SmartScript script, McpEventInput input, int eventIndex, ISmartFactory smartFactory, ISmartDataManager smartDataManager)
+    private static SmartEvent BuildEvent(SmartScript script, McpEventInput input, string context, ISmartFactory smartFactory, ISmartDataManager smartDataManager, McpErrors errors)
     {
-        var context = $"event #{eventIndex}";
         int id = ResolveId(input.Id, input.Name, SmartType.SmartEvent, smartDataManager, context);
 
         SmartEvent ev;
@@ -647,11 +647,10 @@ internal static class SmartScriptMcpModel
 
         if (input.Actions != null)
         {
-            int actionIndex = 0;
-            foreach (var actionInput in input.Actions)
+            for (int i = 0; i < input.Actions.Count; ++i)
             {
-                actionIndex++;
-                ev.AddAction(BuildAction(actionInput, $"{context} action #{actionIndex}", smartFactory, smartDataManager));
+                var index = i;
+                errors.Try(() => ev.AddAction(BuildAction(input.Actions[index], $"{context}.actions[{index}]", smartFactory, smartDataManager)));
             }
         }
 

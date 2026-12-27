@@ -420,7 +420,20 @@ public abstract class DbScriptModelToolBase<TInput, TOutput> : McpTool<TInput, T
 
     protected void BuildRows(EditableDbScript script, List<DbScriptRowJson> rows)
     {
-        foreach (var row in rows)
+        var errors = new McpErrors();
+        for (int i = 0; i < rows.Count; ++i)
+        {
+            var index = i;
+            errors.Try(() => BuildRow(script, rows[index], $"rows[{index}]"));
+        }
+        errors.ThrowIfAny();
+        script.NormalizeIfMembership();
+        script.SyncDerived();
+    }
+
+    private void BuildRow(EditableDbScript script, DbScriptRowJson row, string context)
+    {
+        try
         {
             DbScriptRow built = row.Kind switch
             {
@@ -433,8 +446,10 @@ public abstract class DbScriptModelToolBase<TInput, TOutput> : McpTool<TInput, T
             built.InIf = row.Kind != DbScriptRowKind.If && row.InIf;
             script.Rows.Add(built);
         }
-        script.NormalizeIfMembership();
-        script.SyncDerived();
+        catch (McpToolException e)
+        {
+            throw new McpToolException($"{context}: {e.Message}");
+        }
     }
 
     private EditableDbScriptStep BuildStep(EditableDbScript script, DbScriptRowJson row)
@@ -800,6 +815,8 @@ public class DbScriptUpdateTool : DbScriptModelToolBase<DbScriptUpdateInput, DbS
             if (input.Execute)
                 throw new McpToolException("This script's document is open in the editor - changes were NOT applied. Call again with execute=false to edit the open document, then save it with document_save.");
 
+            // a mistake must not leave the document empty
+            BuildRows(new EditableDbScript(input.Type, input.Id, DataManager.Value, ParameterFactory.Value), input.Rows);
             using (open.script.BulkEdit("MCP edit"))
             {
                 while (open.script.Rows.Count > 0)

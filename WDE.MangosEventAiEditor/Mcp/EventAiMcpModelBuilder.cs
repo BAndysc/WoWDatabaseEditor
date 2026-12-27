@@ -165,6 +165,8 @@ namespace WDE.MangosEventAiEditor.Mcp
             }
         }
 
+        private const int MaxActions = 3;
+
         /// <summary>Builds detached model events from the JSON representation, validating ids and parameters.</summary>
         internal static List<EventAiEvent> BuildEvents(EventAiScriptJson json, IEventAiFactory factory)
         {
@@ -172,55 +174,61 @@ namespace WDE.MangosEventAiEditor.Mcp
                 throw new McpToolException("The script object must contain an 'events' array.");
 
             var result = new List<EventAiEvent>();
-            int eventIndex = 0;
-            foreach (var eventJson in json.Events)
+            var errors = new McpErrors();
+            for (int i = 0; i < json.Events.Count; ++i)
             {
-                eventIndex++;
-                EventAiEvent ev;
-                try
-                {
-                    ev = factory.EventFactory(eventJson.Id);
-                }
-                catch (Exception)
-                {
-                    throw new McpToolException($"Event #{eventIndex}: unknown event type id {eventJson.Id}. Use eventai_data_search with type=Event to list valid ids.");
-                }
+                var index = i;
+                errors.Try(() => result.Add(BuildEvent(json.Events[index], $"events[{index}]", factory, errors)));
+            }
+            errors.ThrowIfAny();
+            return result;
+        }
 
-                ev.Chance.Value = eventJson.Chance ?? 100;
-                ev.Phases.Value = eventJson.PhaseMask ?? 0;
-                ev.Flags.Value = eventJson.Flags ?? 0;
-                ApplyParams(ev, eventJson.Params, EventAiEvent.EventParamsCount, $"event #{eventIndex} ({eventJson.Id})");
-
-                if (eventJson.Actions != null)
-                {
-                    if (eventJson.Actions.Count > 3)
-                        throw new McpToolException($"Event #{eventIndex}: EventAI supports at most 3 actions per event, got {eventJson.Actions.Count}.");
-
-                    int actionIndex = 0;
-                    foreach (var actionJson in eventJson.Actions)
-                    {
-                        actionIndex++;
-                        EventAiAction action;
-                        try
-                        {
-                            action = factory.ActionFactory(actionJson.Id);
-                        }
-                        catch (Exception)
-                        {
-                            throw new McpToolException($"Event #{eventIndex}, action #{actionIndex}: unknown action type id {actionJson.Id}. Use eventai_data_search with type=Action to list valid ids.");
-                        }
-
-                        if (actionJson.Comment != null)
-                            action.Comment = actionJson.Comment;
-                        ApplyParams(action, actionJson.Params, EventAiAction.ActionParametersCount, $"event #{eventIndex}, action #{actionIndex} ({actionJson.Id})");
-                        ev.AddAction(action);
-                    }
-                }
-
-                result.Add(ev);
+        private static EventAiEvent BuildEvent(EventAiEventJson json, string context, IEventAiFactory factory, McpErrors errors)
+        {
+            EventAiEvent ev;
+            try
+            {
+                ev = factory.EventFactory(json.Id);
+            }
+            catch (Exception)
+            {
+                throw new McpToolException($"{context}: unknown event type id {json.Id}. Use eventai_data_search with type=Event to list valid ids.");
             }
 
-            return result;
+            ev.Chance.Value = json.Chance ?? 100;
+            ev.Phases.Value = json.PhaseMask ?? 0;
+            ev.Flags.Value = json.Flags ?? 0;
+            errors.Try(() => ApplyParams(ev, json.Params, EventAiEvent.EventParamsCount, $"{context} ({json.Id})"));
+            if (json.Actions == null)
+                return ev;
+
+            if (json.Actions.Count > MaxActions)
+                errors.Try(() => throw new McpToolException($"{context}: EventAI supports at most {MaxActions} actions per event, got {json.Actions.Count}."));
+            for (int i = 0; i < json.Actions.Count; ++i)
+            {
+                var index = i;
+                errors.Try(() => ev.AddAction(BuildAction(json.Actions[index], $"{context}.actions[{index}]", factory)));
+            }
+            return ev;
+        }
+
+        private static EventAiAction BuildAction(EventAiActionJson json, string context, IEventAiFactory factory)
+        {
+            EventAiAction action;
+            try
+            {
+                action = factory.ActionFactory(json.Id);
+            }
+            catch (Exception)
+            {
+                throw new McpToolException($"{context}: unknown action type id {json.Id}. Use eventai_data_search with type=Action to list valid ids.");
+            }
+
+            if (json.Comment != null)
+                action.Comment = json.Comment;
+            ApplyParams(action, json.Params, EventAiAction.ActionParametersCount, $"{context} ({json.Id})");
+            return action;
         }
 
         private static void ApplyParams(EventAiBaseElement element, List<EventAiParamJson>? prams, int count, string context)
