@@ -289,13 +289,14 @@ public class SpellVisualDataTests
         {
             ["SpellVisualEffectName"] = [new LegionRow(10, ("ModelFileDataID", 5000), ("Scale", 2f)), new LegionRow(11, ("ModelFileDataID", 5001), ("Scale", 1f))],
             ["SpellVisualKitModelAttach"] = [new LegionRow(100, ("SpellVisualEffectNameID", 10), ("AttachmentID", 19), ("Offset", new[] { 1f, 2f, 3f }), ("Scale", 0.5f))],
-            ["SpellVisualAnim"] = [new LegionRow(200, ("InitialAnimID", -1), ("LoopAnimID", 51))],
+            ["SpellVisualAnim"] = [new LegionRow(200, ("InitialAnimID", -1), ("LoopAnimID", 51)), new LegionRow(201, ("InitialAnimID", -1), ("LoopAnimID", -1), ("AnimKitID", 2085))],
             ["SpellVisualKitEffect"] =
             [
                 new LegionRow(1, ("ParentSpellVisualKitID", 300), ("EffectType", 2), ("Effect", 100)),
                 new LegionRow(2, ("ParentSpellVisualKitID", 300), ("EffectType", 6), ("Effect", 200)),
                 new LegionRow(3, ("ParentSpellVisualKitID", 300), ("EffectType", 5), ("Effect", 100)), // a sound
-                new LegionRow(4, ("ParentSpellVisualKitID", 301), ("EffectType", 2), ("Effect", 100))
+                new LegionRow(4, ("ParentSpellVisualKitID", 301), ("EffectType", 2), ("Effect", 100)),
+                new LegionRow(5, ("ParentSpellVisualKitID", 301), ("EffectType", 6), ("Effect", 201))
             ],
             ["SpellVisualMissile"] = [new LegionRow(1, ("SpellVisualMissileSetID", 7), ("SpellVisualEffectNameID", 11), ("Attachment", -1), ("DestinationAttachment", 34))],
             ["SpellVisual"] = [new LegionRow(400, ("SpellVisualMissileSetID", 7)), new LegionRow(401)],
@@ -339,6 +340,9 @@ public class SpellVisualDataTests
         Assert.IsTrue(data.TryGetKit(300, out var kit));
         Assert.IsTrue(kit.LoopsStand); // flag 0x20 of the kit
         Assert.AreEqual(51, kit.Animation);
+        Assert.IsTrue(data.TryGetKit(301, out var withAnimKit));
+        Assert.AreEqual(-1, withAnimKit.Animation);
+        Assert.AreEqual(2085u, withAnimKit.AnimKit);
         Assert.AreEqual(1, kit.Effects.Length);
         Assert.AreEqual(19, kit.Effects[0].Attachment);
         Assert.AreEqual(0.5f, kit.Effects[0].Scale);

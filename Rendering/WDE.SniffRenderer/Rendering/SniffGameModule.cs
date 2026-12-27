@@ -134,7 +134,7 @@ public class SniffGameModule : IGameModule
         visibilityRing.Update();
         dayTime.Update();
         // models load asynchronously: while paused nothing else would place them once they are ready
-        if (scene.Clock.TimeChanged || scene.Clock.Refresh || scene.IsLoading || shownMap != gameContext.CurrentMapId)
+        if (scene.Clock.TimeChanged || scene.Clock.Refresh || scene.IsLoading || spells.HasTables != hadSpellTables || shownMap != gameContext.CurrentMapId)
             UpdateObjects();
         UpdateTerrainSwaps();
         vehicles.PlaceRiders(scene.Clock.Time);
@@ -167,8 +167,14 @@ public class SniffGameModule : IGameModule
         terrainSwapsForgotten = world.TerrainSwapsForgotten;
     }
 
+    private bool hadSpellTables;
+
     private void UpdateObjects()
     {
+        // The auras are known only after the animations were chosen, and they can change them (one who sits because of
+        // an aura). While the time goes the next update comes anyway, a paused replay needs one more.
+        bool isNew = scene.Clock.TimeChanged || scene.IsLoading || spells.HasTables != hadSpellTables;
+        hadSpellTables = spells.HasTables;
         shownMap = gameContext.CurrentMapId;
         bool isOnMap = scene.IsOnMap;
         scene.Clock.BeginUpdate(isOnMap);
@@ -186,6 +192,7 @@ public class SniffGameModule : IGameModule
         speech.Update(in clock);
         spells.Update(in clock, isOnMap);
         scene.Clock.EndUpdate();
+        scene.Clock.Refresh = isNew && !scene.Clock.Playing;
     }
 
     /// <summary>The unit or gameobject of an entry which is there at a time, the nearest to a place; -1 when there is none.</summary>

@@ -1,3 +1,4 @@
+using WDE.MpqReader.DBC;
 using System.Runtime.CompilerServices;
 using TheEngine.ECS;
 using WDE.Common.Database;
@@ -64,6 +65,7 @@ public sealed class ReplaySpellSystem : IDisposable
     private readonly ReplayChatWindow chat;
     private readonly ICachedDatabaseProvider databaseProvider;
     private readonly ISpellService spellService;
+    private readonly AnimKitStore animKits;
     // casts are taken in time order while the replay plays forward
     private readonly List<CastInProgress> castsInProgress = new();
     private int nextCast;
@@ -78,12 +80,16 @@ public sealed class ReplaySpellSystem : IDisposable
         this.chat = chat;
         this.databaseProvider = databaseProvider;
         this.spellService = spellService;
+        animKits = gameContext.DbcManager.AnimKitStore;
         visuals = gameContext.SpellVisualManager;
         areas = gameContext.SpellAreas;
         effects = gameContext.EffectsManager;
         areaEntities = new Entity[scene.Replay.SpellAreas.Count];
         scene.Leaving += StopAuras;
     }
+
+    /// <summary>The tables of the client which say how spells look are read in the background</summary>
+    public bool HasTables => visuals.Data != null;
 
     /// <summary>A jump in time: nothing of the old moment may stay (missiles in flight, impact effects,
     /// particles). Aura and cast visuals of the new moment are put back by the next update.</summary>
@@ -279,6 +285,14 @@ public sealed class ReplaySpellSystem : IDisposable
         chat.AddCast($"{caster} ({cast.Caster.Entry}) casts {spell ?? "spell"} ({cast.Spell})", cast.Spell);
     }
 
+    /// <summary>What who casts does as long as the kit is on them, -1 = the kit doesn't say</summary>
+    private int GetLastingAnimation(SpellVisualKit kit)
+    {
+        if (kit.Animation >= 0 || kit.AnimKit == 0 || !animKits.TryGetState(kit.AnimKit, out var state))
+            return kit.Animation;
+        return state.Body > 0 ? state.Body : state.UpperBody > 0 ? state.UpperBody : -1;
+    }
+
     private void BeginCast(SniffSpellCast cast)
     {
         var caster = scene.IndexOf(cast.Caster);
@@ -288,8 +302,8 @@ public sealed class ReplaySpellSystem : IDisposable
         int animation = (int)(cast.Target.IsEmpty() ? M2AnimationType.ReadySpellOmni : M2AnimationType.ReadySpellDirected);
         if (data.TryGetSpell(cast.Spell, out var visual, out _))
         {
-            if (data.TryGetKit(visual.PrecastKit, out var kit) && kit.Animation >= 0)
-                animation = kit.Animation;
+            if (data.TryGetKit(visual.PrecastKit, out var kit) && GetLastingAnimation(kit) is >= 0 and var ofKit)
+                animation = ofKit;
             if (scene.GetShownUnit(caster) is { } unit)
                 group = visuals.PlayKit(visual.PrecastKit, unit, true);
         }
@@ -307,8 +321,13 @@ public sealed class ReplaySpellSystem : IDisposable
         {
             visuals.PlayKit(visual.CastKit, caster, false);
             visuals.PlayKit(visual.CasterImpactKit, caster, false);
-            if (data.TryGetKit(visual.CastKit, out var castKit) && castKit.Animation > 0)
-                caster.OneShotAnimation = (M2AnimationType)castKit.Animation;
+            if (data.TryGetKit(visual.CastKit, out var castKit))
+            {
+                if (castKit.Animation > 0)
+                    caster.OneShotAnimation = (M2AnimationType)castKit.Animation;
+                else if (castKit.AnimKit != 0 && animKits.TryGetAnimation(castKit.AnimKit, out var first) && first > 0)
+                    caster.OneShotAnimation = (M2AnimationType)first;
+            }
         }
 
         var mainTarget = !cast.Target.IsEmpty() ? cast.Target : cast.HitTargets.Length > 0 ? cast.HitTargets[0] : default;
@@ -401,8 +420,9 @@ public sealed class ReplaySpellSystem : IDisposable
             return;
         // every time: the end of the cast took the animation away
         int animation = (int)M2AnimationType.ChannelCastOmni;
-        if (tables.TryGetSpell(shown.ChannelSpell, out var channel, out _) && tables.TryGetKit(channel.ChannelKit, out var kit) && kit.Animation >= 0)
-            animation = kit.Animation;
+        if (tables.TryGetSpell(shown.ChannelSpell, out var channel, out _) && tables.TryGetKit(channel.ChannelKit, out var kit) &&
+            GetLastingAnimation(kit) is >= 0 and var ofKit)
+            animation = ofKit;
         scene.Get<ReplayAnimation>(index).Cast = animation;
     }
 

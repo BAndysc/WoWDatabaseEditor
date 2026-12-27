@@ -318,7 +318,9 @@ namespace WDE.MapRenderer.Managers
                 return new AnimKitStore();
             try
             {
-                return new AnimKitStore((dynamic)OpenDbc("AnimKitSegment"));
+                if (gameFiles.WoWVersion < GameFilesVersion.Legion_7_3_5)
+                    return new AnimKitStore((dynamic)OpenDbc("AnimKitSegment"));
+                return new AnimKitStore((dynamic)OpenDbc("AnimKitSegment"), (dynamic)OpenDbc("AnimKitConfigBoneSet"));
             }
             catch (Exception e)
             {

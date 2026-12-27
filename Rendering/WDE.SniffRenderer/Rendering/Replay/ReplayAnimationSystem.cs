@@ -143,8 +143,8 @@ public sealed unsafe class ReplayAnimationSystem
             if (loop == (int)M2AnimationType.Stand)
             {
                 ref readonly var auras = ref scene.Get<ReplayAuras>(index);
-                if (auras.StateAnimKit != 0 && animKits.TryGetAnimation(auras.StateAnimKit, out var ofAura) && ofAura > 0)
-                    loop = ofAura;
+                if (auras.StateAnimKit != 0 && animKits.TryGetState(auras.StateAnimKit, out var ofAura) && ofAura.Body > 0)
+                    loop = ofAura.Body;
                 else if (auras.StateAnimation > 0)
                     loop = auras.StateAnimation;
                 else if (placement.Turning != 0 && !obj.IsFlying.GetValueAt(clock.Time) && obj.AnimTier.GetValueAt(clock.Time) == 0)
@@ -163,7 +163,7 @@ public sealed unsafe class ReplayAnimationSystem
             unit.UpperBodyAnimation =
                 animation.Cast >= 0 && AnimationSplit.IsSplit(loop, animation.Cast) ? (M2AnimationType)animation.Cast
                 : seat != null && !ride.Changing && seat->Flags.HasFlagFast(VehicleSeatFlags.HasRideUpperAnimation) && seat->RideUpperAnimationLoop >= 0 ? (M2AnimationType)seat->RideUpperAnimationLoop
-                : null;
+                : dead ? null : GetUpperBodyOfKits(obj, index, clock.Time);
 
             // paused: idle animations go on, but nobody runs on the spot
             unit.AnimationSpeed = clock.Playing ? clock.Speed * GetRate(unit, current, moving, speed) : moving ? 0 : 1;
@@ -203,6 +203,16 @@ public sealed unsafe class ReplayAnimationSystem
                 unit.SetMountAnimation(ofMount, clock.Playing ? clock.Speed * rate : placement.Moving ? 0 : 1);
             }
         }
+    }
+
+    /// <summary>What the arms do because of an aura or of the server, whatever the legs do, e.g. hold something</summary>
+    private M2AnimationType? GetUpperBodyOfKits(SniffObject obj, int index, long time)
+    {
+        if (scene.Get<ReplayAuras>(index).StateAnimKit is var ofAura and not 0 && animKits.TryGetState(ofAura, out var state) && state.UpperBody > 0)
+            return (M2AnimationType)state.UpperBody;
+        if (obj.AiAnimKit.GetValueAt(time) is var kit and not 0 && animKits.TryGetState(kit, out state) && state.UpperBody > 0)
+            return (M2AnimationType)state.UpperBody;
+        return null;
     }
 
     /// <summary>Movement animations play at the rate the unit really moves, so the feet don't slide.</summary>
@@ -298,8 +308,8 @@ public sealed unsafe class ReplayAnimationSystem
             return emoteStore.TryGetValue((uint)emoteState, out var emote) ? (M2AnimationType)emote->AnimId : M2AnimationType.Stand;
 
         // what the server made it do, e.g. in a scripted scene
-        if (obj.AiAnimKit.GetValueAt(time) is var kit && kit != 0 && animKits.TryGetAnimation(kit, out var kitAnimation) && kitAnimation != (int)M2AnimationType.Stand)
-            return (M2AnimationType)kitAnimation;
+        if (obj.AiAnimKit.GetValueAt(time) is var kit && kit != 0 && animKits.TryGetState(kit, out var ofKit) && ofKit.Body > 0)
+            return (M2AnimationType)ofKit.Body;
 
         return obj.StandState.GetValueAt(time) switch
         {

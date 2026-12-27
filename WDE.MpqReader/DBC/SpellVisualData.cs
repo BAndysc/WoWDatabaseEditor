@@ -209,9 +209,9 @@ public sealed class SpellVisualData
                 new Vector3(row.GetFloat("Offset", 0), row.GetFloat("Offset", 1), row.GetFloat("Offset", 2)), row.GetFloat("Yaw"), row.GetFloat("Scale"));
         }
 
-        var animations = new Dictionary<int, (int Start, int Loop)>();
+        var animations = new Dictionary<int, (int Start, int Loop, uint Kit)>();
         foreach (var row in open("SpellVisualAnim") ?? [])
-            animations[row.Id] = (row.GetInt("InitialAnimID"), row.GetInt("LoopAnimID"));
+            animations[row.Id] = (row.GetInt("InitialAnimID"), row.GetInt("LoopAnimID"), (uint)Math.Max(0, row.GetInt("AnimKitID")));
 
         var kitModels = new Dictionary<uint, List<SpellVisualKitEffect>>();
         foreach (var row in open("SpellVisualKitEffect") ?? [])
@@ -226,7 +226,7 @@ public sealed class SpellVisualData
             if (type == KitEffectAnimation)
             {
                 if (animations.TryGetValue(effect, out var animation))
-                    (kit.StartAnimation, kit.Animation) = animation;
+                    (kit.StartAnimation, kit.Animation, kit.AnimKit) = animation;
             }
             else if (models.TryGetValue(effect, out var model) && model.EffectName != 0)
             {
