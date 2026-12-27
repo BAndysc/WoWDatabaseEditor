@@ -172,7 +172,11 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         // long without a word of them: they didn't go straight from there to here all that time
         if (obj.Position.LastTimestamp is { } last && time - last > MaxUnitMoveGapMs)
             obj.BreakPlacement(time);
-        obj.Orientation.Add(time, place.O);
+        // (some clients are read without where the mover looks: it then looks where it goes)
+        if (place.O != 0)
+            obj.Orientation.Add(time, place.O);
+        else if (obj.Position.LastValue is var before && Vector3.Distance(before, newPos) > 0.01f)
+            obj.Orientation.Add(time, MathF.Atan2(newPos.Y - before.Y, newPos.X - before.X));
         obj.AddPosition(time, newPos);
         obj.IsFlying.Add(time, packet.Flying);
         obj.IsSwimming.Add(time, packet.Swimming);
