@@ -339,6 +339,8 @@ namespace WDE.DbcStore.Spells.Wrath
 
         public SpellAuraType GetSpellAuraType(uint spellId, int effectIndex)
         {
+            if (spellIndices.TryGetValue(spellId, out var spellIndex))
+                return (SpellAuraType)spells[spellIndex].EffectAura[effectIndex];
             return SpellAuraType.None;
         }
 
