@@ -343,6 +343,8 @@ public sealed class ReplaySpellSystem : IDisposable
             visuals.StopGroup(shown.Visuals[i].Group);
         visuals.StopGroup(shown.ChannelGroup);
         shown = ReplayAuras.Create();
+        // it can come back at another time, when it casts nothing
+        scene.Get<ReplayAnimation>(index).Cast = -1;
     }
 
     private void UpdateAreas(long time, bool visible)
