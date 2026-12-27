@@ -261,7 +261,7 @@ public sealed class ReplayScene : IDisposable
                 var template = databaseProvider.GetCachedCreatureTemplate(slot.Guid.Entry);
                 if (template == null)
                     return false;
-                var unit = new CreatureInstance(gameContext, template, (uint)model, renderLayer) { ShowPlaceholder = false };
+                var unit = new CreatureInstance(gameContext, template, (uint)model, renderLayer);
                 unit.Load().FireAndForget();
                 slot.Instance = unit;
                 name = template.Name;
@@ -283,7 +283,7 @@ public sealed class ReplayScene : IDisposable
                 if (displayId == 0)
                     return false;
                 scale = slot.Object.Scale.GetValueAt(Clock.Time);
-                var gameObject = new GameObjectInstance(gameContext, template, displayId, scale > 0 ? scale : null, renderLayer) { ShowPlaceholder = false };
+                var gameObject = new GameObjectInstance(gameContext, template, displayId, scale > 0 ? scale : null, renderLayer);
                 gameObject.Load().FireAndForget();
                 slot.Instance = gameObject;
                 name = template?.Name ?? "Gameobject";
