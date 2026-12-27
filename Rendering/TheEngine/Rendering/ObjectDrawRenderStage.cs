@@ -138,6 +138,22 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
     /// no collected caster is ever clipped (see CascadedShadowMapManager.ComputeCascades).</summary>
     internal float ShadowCasterReach => shadowCasterReach;
 
+    // The shadow camera is pulled back to have every caster before it. What is further from the camera than the
+    // shadows go and this much more casts no shadow which can be seen, so it doesn't have to be covered - and one
+    // object with bounds which are not true (infinite, or of the size of a continent) can't stretch the shadow
+    // camera so far that no shadow is left of anything.
+    private const float MaxCasterReachBeyond = 2000;
+    // bounds which reach this far are not of anything real: they are said in the log, once for an object
+    private const float BrokenCasterReach = 100000;
+    private Entity saidBrokenCaster;
+
+    internal static float LimitCasterReach(float reach, float shadowDistance)
+    {
+        float limit = shadowDistance + MaxCasterReachBeyond;
+        // not a number is not below the limit either
+        return reach < limit ? reach : limit;
+    }
+
     // The picking attachment holds the drawn instance's resident slot + 1 (ResidentInstances), so both
     // views resolve a pick through the slot owners, whichever set produced the image.
 
@@ -277,6 +293,7 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
         {
             t.Slow = 0;
             t.ShadowReach = 0;
+            t.BrokenCaster = Entity.Empty;
         }
         syncNextPiece = -1;
         if (syncPieces.Count > 1)
@@ -290,6 +307,13 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
         {
             reach = MathF.Max(reach, t.ShadowReach);
             slow += t.Slow;
+            if (t.BrokenCaster != Entity.Empty && t.BrokenCaster != saidBrokenCaster)
+            {
+                saidBrokenCaster = t.BrokenCaster;
+                var name = engine.entityManager.HasComponent<EntityName>(t.BrokenCaster)
+                    ? System.Text.Encoding.UTF8.GetString(engine.entityManager.GetComponent<EntityName>(t.BrokenCaster).AsSpan()).TrimEnd('\0') : "";
+                Console.WriteLine($"[shadows] the bounds of {t.BrokenCaster} '{name}' are broken: the shadow camera is not stretched to have all of it");
+            }
             gpu.MergeThread(t);
         }
 
@@ -372,7 +396,11 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
                             float radius = (box.Maximum - box.Minimum).Length() * 0.5f;
                             float dist = (center - cameraPosition).Length();
                             if (dist - radius <= shadowDist)
-                                reach = MathF.Max(reach, dist + radius);
+                            {
+                                reach = MathF.Max(reach, LimitCasterReach(dist + radius, shadowDist));
+                                if (!(dist + radius < BrokenCasterReach))
+                                    thread.BrokenCaster = entity;
+                            }
                         }
                     }
                 }
@@ -753,7 +781,7 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
                         continue;
                     if (casterIndex >= shadowCasterCount)
                         continue; // a renderer toggled on between the count and fill passes - drop it
-                    casterReach = MathF.Max(casterReach, dist + radius);
+                    casterReach = MathF.Max(casterReach, LimitCasterReach(dist + radius, shadowDist));
                     resident.Ensure(ref renderer, itr[i], j, in localToWorld[i], materials.GetMaterialByHandle(renderer.MaterialHandle).MaterialArrayIndex);
                     shadowCasters[casterIndex++] = renderer;
                 }

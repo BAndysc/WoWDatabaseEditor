@@ -208,6 +208,8 @@ internal sealed unsafe class GpuDrivenScene : IDisposable
         public readonly List<int> CullDirty = new();
         public int Slow;
         public float ShadowReach;
+        /// <summary>A caster whose bounds can't be true (see ObjectDrawRenderStage.MaxCasterReachBeyond), if there was one</summary>
+        public Entity BrokenCaster;
     }
 
     // per slot: the material handle whose MaterialArrayIndex was cached, and that index
