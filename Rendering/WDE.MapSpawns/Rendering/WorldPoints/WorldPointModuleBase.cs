@@ -210,7 +210,7 @@ public abstract class WorldPointModuleBase : IGameModule
 
         if (toolService.ShowGizmoHandles && GizmoManipulateSelected())
             return;
-        if (ImGuizmo.IsUsing())
+        if (ImGuizmo.IsUsingAny()) // IsUsing() knows only the gizmo of the current id, which is not ours here
             return;
 
         UpdatePlacementPreview();

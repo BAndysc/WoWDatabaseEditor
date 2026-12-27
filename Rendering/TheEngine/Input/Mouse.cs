@@ -170,7 +170,7 @@ namespace TheEngine.Input
         }
 
         // IsPointerOverOverlay: UI drawn inside the game view (the in-view toolbar) claims clicks
-        public bool HasJustClicked(MouseButton button) => RawHasJustClicked(button) && engine.gameView.IsHovered && !engine.gameView.IsPointerOverOverlay && !ImGuizmo.IsUsing() && !ImGuizmo.IsViewManipulateHovered();
+        public bool HasJustClicked(MouseButton button) => RawHasJustClicked(button) && engine.gameView.IsHovered && !engine.gameView.IsPointerOverOverlay && !ImGuizmo.IsUsingAny() && !ImGuizmo.IsViewManipulateHovered();
 
         public bool RawHasJustClicked(MouseButton button)
         {

@@ -234,7 +234,7 @@ public class WaypointEditorModule : IGameModule
 
         if (dragPath == null && toolService.ShowGizmoHandles && GizmoMoveSelectedPoint())
             return;
-        if (ImGuizmo.IsUsing())
+        if (ImGuizmo.IsUsingAny()) // IsUsing() knows only the gizmo of the current id, which is not ours here
             return;
 
         if (dragPath != null)
