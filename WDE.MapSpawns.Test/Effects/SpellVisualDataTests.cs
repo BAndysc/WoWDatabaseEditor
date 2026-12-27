@@ -1,3 +1,4 @@
+using WDE.MpqReader.Structures;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -296,7 +297,9 @@ public class SpellVisualDataTests
                 new LegionRow(2, ("ParentSpellVisualKitID", 300), ("EffectType", 6), ("Effect", 200)),
                 new LegionRow(3, ("ParentSpellVisualKitID", 300), ("EffectType", 5), ("Effect", 100)), // a sound
                 new LegionRow(4, ("ParentSpellVisualKitID", 301), ("EffectType", 2), ("Effect", 100)),
-                new LegionRow(5, ("ParentSpellVisualKitID", 301), ("EffectType", 6), ("Effect", 201))
+                new LegionRow(5, ("ParentSpellVisualKitID", 301), ("EffectType", 6), ("Effect", 201)),
+                new LegionRow(6, ("ParentSpellVisualKitID", 304), ("EffectType", 13), ("Effect", 500)),
+                new LegionRow(7, ("ParentSpellVisualKitID", 305), ("EffectType", 1), ("Effect", 600))
             ],
             ["SpellVisualMissile"] = [new LegionRow(1, ("SpellVisualMissileSetID", 7), ("SpellVisualEffectNameID", 11), ("Attachment", -1), ("DestinationAttachment", 34))],
             ["SpellVisual"] = [new LegionRow(400, ("SpellVisualMissileSetID", 7)), new LegionRow(401)],
@@ -306,13 +309,21 @@ public class SpellVisualDataTests
                 new LegionRow(1, ("SpellVisualID", 400), ("StartEvent", 1), ("TargetType", 1), ("SpellVisualKitID", 300)),
                 new LegionRow(2, ("SpellVisualID", 400), ("StartEvent", 6), ("TargetType", 1), ("SpellVisualKitID", 302)),
                 new LegionRow(3, ("SpellVisualID", 400), ("StartEvent", 6), ("TargetType", 2), ("SpellVisualKitID", 301)),
-                new LegionRow(4, ("SpellVisualID", 400), ("StartEvent", 7), ("TargetType", 2), ("SpellVisualKitID", 303))
+                new LegionRow(4, ("SpellVisualID", 400), ("StartEvent", 7), ("TargetType", 2), ("SpellVisualKitID", 303)),
+                new LegionRow(5, ("SpellVisualID", 401), ("StartEvent", 7), ("TargetType", 2), ("SpellVisualKitID", 300)),
+                new LegionRow(6, ("SpellVisualID", 401), ("StartEvent", 7), ("TargetType", 2), ("SpellVisualKitID", 304)),
+                new LegionRow(7, ("SpellVisualID", 401), ("StartEvent", 7), ("TargetType", 1), ("SpellVisualKitID", 301)),
+                new LegionRow(8, ("SpellVisualID", 401), ("StartEvent", 11), ("TargetType", 2), ("SpellVisualKitID", 305))
             ],
+            ["SpellChainEffects"] = [new LegionRow(700, ("TextureFileDataID", new[] { 9000, 0, 0 }), ("StartWidth", 3f), ("BlendMode", 3), ("Red", 255), ("Alpha", 255))],
+            ["BeamEffect"] = [new LegionRow(500, ("BeamID", 700), ("SourceAttachID", 22), ("DestAttachID", 34))],
+            ["SpellProceduralEffect"] = [new LegionRow(600, ("Type", 0), ("Value", new[] { 700f, 0f, 0f, 0f }))],
             ["SpellMisc"] = [new LegionRow(1, ("SpellID", 133), ("Speed", 45f)), new LegionRow(2, ("SpellID", 133), ("Speed", 1f), ("DifficultyID", 14))],
             ["SpellXSpellVisual"] =
             [
                 new LegionRow(1, ("SpellID", 133), ("SpellVisualID", 401), ("CasterPlayerConditionID", 9)), // only for some players
                 new LegionRow(2, ("SpellID", 133), ("SpellVisualID", 400)),
+                new LegionRow(4, ("SpellID", 134), ("SpellVisualID", 401)),
                 new LegionRow(3, ("SpellID", 133), ("SpellVisualID", 401), ("DifficultyID", 14))
             ]
         };
@@ -350,6 +361,21 @@ public class SpellVisualDataTests
         Assert.IsTrue(data.TryGetEffectName(kit.Effects[0].EffectName, out var model));
         Assert.AreEqual(5000u, model.File.FileDataId);
         Assert.AreEqual(2f, model.Scale);
+    }
+
+    [Test]
+    public void LegionKitsOfOneMomentAreOneKit()
+    {
+        var data = LoadLegion();
+        Assert.IsTrue(data.TryGetSpell(134, out var visual, out _));
+        Assert.IsTrue(data.TryGetKit(visual.StateKit, out var state));
+        Assert.AreEqual(51, state.Animation);
+        Assert.AreEqual(1, state.Effects.Length);
+        Assert.AreEqual((700u, 22, 34), (state.Chain, state.ChainFrom, state.ChainTo));
+        Assert.IsTrue(data.TryGetKit(visual.ChannelKit, out var channel)); // only on the target
+        Assert.AreEqual(700u, channel.Chain);
+        Assert.IsTrue(data.TryGetChain(700, out var chain));
+        Assert.AreEqual((3f, M2Blend.M2BlendAdd), (chain.Width, chain.Blend));
     }
 
     [Test]

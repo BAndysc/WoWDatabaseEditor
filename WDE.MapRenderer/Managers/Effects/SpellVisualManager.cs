@@ -626,7 +626,7 @@ public sealed class SpellVisualManager : System.IDisposable
         if (texture.Index < 0)
             return;
         gameContext.EffectsManager.DrawBeam(AttachmentPoint(from, fromAttachment), AttachmentPoint(to, toAttachment), chain.Width, texture.Index,
-            M2Blend.M2BlendAlphaKey, Vector4.One);
+            chain.Blend, chain.Color);
     }
 
     private async Task LoadChainTexture(uint chainId, FileId file)

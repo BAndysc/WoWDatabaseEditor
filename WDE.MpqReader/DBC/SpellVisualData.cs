@@ -39,6 +39,9 @@ public sealed class SpellVisualKit
     public bool LoopsStand;
     /// <summary>A chain or a beam from the one who cast to the one who has the kit, see <see cref="SpellVisualData.TryGetChain"/>; 0 = none</summary>
     public uint Chain;
+    /// <summary>The attachments the chain is tied to, -1 = the visual says it or the chest</summary>
+    public int ChainFrom = -1;
+    public int ChainTo = -1;
     public SpellVisualKitEffect[] Effects = Array.Empty<SpellVisualKitEffect>();
     /// <summary>What falls on the area of the spell, see <see cref="SpellVisualData.TryGetAreaModel"/></summary>
     public uint AreaModel;
@@ -68,11 +71,19 @@ public readonly struct SpellChainEffect
 {
     public readonly FileId Texture;
     public readonly float Width;
+    public readonly M2Blend Blend;
+    public readonly Vector4 Color;
 
-    public SpellChainEffect(FileId texture, float width)
+    public SpellChainEffect(FileId texture, float width) : this(texture, width, M2Blend.M2BlendAlphaKey, Vector4.One)
+    {
+    }
+
+    public SpellChainEffect(FileId texture, float width, M2Blend blend, Vector4 color)
     {
         Texture = texture;
         Width = width > 0 ? width : 0.2f;
+        Blend = blend;
+        Color = color;
     }
 }
 
@@ -171,12 +182,15 @@ public sealed class SpellVisualData
     public static readonly string[] LegionTables =
     {
         "SpellVisualEffectName", "SpellVisualKitModelAttach", "SpellVisualAnim", "SpellVisualKitEffect", "SpellVisualMissile",
-        "SpellVisual", "SpellVisualEvent", "SpellXSpellVisual", "SpellMisc", "SpellVisualKit"
+        "SpellVisual", "SpellVisualEvent", "SpellXSpellVisual", "SpellMisc", "SpellVisualKit",
+        "SpellProceduralEffect", "BeamEffect", "SpellChainEffects"
     };
 
     // SpellVisualKitEffect.EffectType
+    private const int KitEffectProcedure = 1;
     private const int KitEffectModel = 2;
     private const int KitEffectAnimation = 6;
+    private const int KitEffectBeam = 13;
 
     // SpellVisualEvent.StartEvent: what makes a kit start
     private const int EventPrecast = 1;
@@ -213,13 +227,32 @@ public sealed class SpellVisualData
         foreach (var row in open("SpellVisualAnim") ?? [])
             animations[row.Id] = (row.GetInt("InitialAnimID"), row.GetInt("LoopAnimID"), (uint)Math.Max(0, row.GetInt("AnimKitID")));
 
+        foreach (var row in open("SpellChainEffects") ?? [])
+        {
+            var texture = row.GetInt("TextureFileDataID", 0);
+            if (texture > 0)
+                data.chains[(uint)row.Id] = new SpellChainEffect((uint)texture, row.GetFloat("StartWidth"), ChainBlend(row.GetByte("BlendMode")),
+                    new Vector4(row.GetByte("Red"), row.GetByte("Green"), row.GetByte("Blue"), row.GetByte("Alpha")) / 255f);
+        }
+
+        var procedures = new Dictionary<int, uint>();
+        foreach (var row in open("SpellProceduralEffect") ?? [])
+        {
+            if (row.GetByte("Type") == ChainProcedure)
+                procedures[row.Id] = (uint)Math.Max(0, row.GetFloat("Value", 0));
+        }
+
+        var beams = new Dictionary<int, (uint Chain, int From, int To)>();
+        foreach (var row in open("BeamEffect") ?? [])
+            beams[row.Id] = ((uint)Math.Max(0, row.GetInt("BeamID")), row.GetInt("SourceAttachID"), row.GetInt("DestAttachID"));
+
         var kitModels = new Dictionary<uint, List<SpellVisualKitEffect>>();
         foreach (var row in open("SpellVisualKitEffect") ?? [])
         {
             var kitId = row.GetUInt("ParentSpellVisualKitID");
             int type = row.GetInt("EffectType");
             int effect = row.GetInt("Effect");
-            if (type != KitEffectModel && type != KitEffectAnimation)
+            if (type is not (KitEffectModel or KitEffectAnimation or KitEffectProcedure or KitEffectBeam))
                 continue;
             if (!data.kits.TryGetValue(kitId, out var kit))
                 data.kits[kitId] = kit = new SpellVisualKit();
@@ -227,6 +260,16 @@ public sealed class SpellVisualData
             {
                 if (animations.TryGetValue(effect, out var animation))
                     (kit.StartAnimation, kit.Animation, kit.AnimKit) = animation;
+            }
+            else if (type == KitEffectProcedure)
+            {
+                if (procedures.TryGetValue(effect, out var chain) && data.chains.ContainsKey(chain))
+                    kit.Chain = chain;
+            }
+            else if (type == KitEffectBeam)
+            {
+                if (beams.TryGetValue(effect, out var beam) && data.chains.ContainsKey(beam.Chain))
+                    (kit.Chain, kit.ChainFrom, kit.ChainTo) = beam;
             }
             else if (models.TryGetValue(effect, out var model) && model.EffectName != 0)
             {
@@ -263,6 +306,9 @@ public sealed class SpellVisualData
             }
         }
 
+        // the kit of an aura is on the one who has it and the kit of a channel on the one who casts, unless there is only the other one
+        var aurasOnCaster = new Dictionary<SpellVisual, uint>();
+        var channelsOnTarget = new Dictionary<SpellVisual, uint>();
         foreach (var row in open("SpellVisualEvent") ?? [])
         {
             if (!data.visuals.TryGetValue(row.GetUInt("SpellVisualID"), out var visual))
@@ -272,28 +318,40 @@ public sealed class SpellVisualData
             switch (row.GetInt("StartEvent"))
             {
                 case EventPrecast when onCaster:
-                    visual.PrecastKit = kit;
+                    visual.PrecastKit = data.Join(visual.PrecastKit, kit);
                     break;
                 case EventCast when onCaster:
-                    visual.CastKit = kit;
+                    visual.CastKit = data.Join(visual.CastKit, kit);
                     break;
                 case EventImpact when onCaster:
-                    visual.CasterImpactKit = kit;
+                    visual.CasterImpactKit = data.Join(visual.CasterImpactKit, kit);
                     break;
                 case EventImpact:
-                    visual.ImpactKit = kit;
+                    visual.ImpactKit = data.Join(visual.ImpactKit, kit);
+                    break;
+                case EventAura when onCaster:
+                    aurasOnCaster[visual] = data.Join(aurasOnCaster.GetValueOrDefault(visual), kit);
                     break;
                 case EventAura:
-                    visual.StateKit = kit;
+                    visual.StateKit = data.Join(visual.StateKit, kit);
+                    break;
+                case EventChannel when !onCaster:
+                    channelsOnTarget[visual] = data.Join(channelsOnTarget.GetValueOrDefault(visual), kit);
                     break;
                 case EventChannel:
-                    visual.ChannelKit = kit;
+                    visual.ChannelKit = data.Join(visual.ChannelKit, kit);
                     break;
                 case EventAreaTrigger:
-                    visual.PersistentAreaKit = kit;
+                    visual.PersistentAreaKit = data.Join(visual.PersistentAreaKit, kit);
                     break;
             }
         }
+        foreach (var (visual, kit) in aurasOnCaster)
+            if (visual.StateKit == 0)
+                visual.StateKit = kit;
+        foreach (var (visual, kit) in channelsOnTarget)
+            if (visual.ChannelKit == 0)
+                visual.ChannelKit = kit;
 
         var speeds = new Dictionary<uint, float>();
         foreach (var row in open("SpellMisc") ?? [])
@@ -318,6 +376,42 @@ public sealed class SpellVisualData
 
         return data;
     }
+
+    // the ids of the kits which are put together here, from the other end than the ones of the tables
+    private uint lastJoinedKit = uint.MaxValue;
+    private readonly Dictionary<(uint, uint), uint> joinedKits = new();
+
+    /// <summary>One moment of a visual can start several kits (a model by one, an animation by another): they are shown as one.</summary>
+    private uint Join(uint first, uint second)
+    {
+        if (first == second || !kits.TryGetValue(second, out var b))
+            return first != 0 ? first : second;
+        if (!kits.TryGetValue(first, out var a))
+            return second;
+        if (joinedKits.TryGetValue((first, second), out var id))
+            return id;
+        id = joinedKits[(first, second)] = lastJoinedKit--;
+        var chain = a.Chain != 0 ? a : b;
+        kits[id] = new SpellVisualKit
+        {
+            StartAnimation = a.StartAnimation >= 0 ? a.StartAnimation : b.StartAnimation,
+            Animation = a.Animation >= 0 ? a.Animation : b.Animation,
+            AnimKit = a.AnimKit != 0 ? a.AnimKit : b.AnimKit,
+            LoopsStand = a.LoopsStand || b.LoopsStand,
+            Chain = chain.Chain, ChainFrom = chain.ChainFrom, ChainTo = chain.ChainTo,
+            AreaModel = a.AreaModel != 0 ? a.AreaModel : b.AreaModel,
+            AreaModelRate = a.AreaModel != 0 ? a.AreaModelRate : b.AreaModelRate,
+            Effects = a.Effects.Concat(b.Effects).ToArray()
+        };
+        return id;
+    }
+
+    private static M2Blend ChainBlend(byte mode) => mode switch
+    {
+        0 or 1 => M2Blend.M2BlendAlphaKey,
+        2 => M2Blend.M2BlendAlpha,
+        _ => M2Blend.M2BlendAdd
+    };
 
     /// <param name="readFile">raw file content by DBC name (without path and extension), null when missing</param>
     /// <param name="version">the client the files are from</param>

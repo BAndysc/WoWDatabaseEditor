@@ -211,9 +211,9 @@ public sealed class ReplaySpellSystem : IDisposable
     }
 
     // the casts whose spell ties two units with a chain or a beam, null until the tables of visuals are there
-    private List<(SniffSpellCast Cast, uint Chain, bool Channel)>? chainCasts;
+    private List<(SniffSpellCast Cast, SpellVisualKit Kit, SpellVisual Visual, bool Channel)>? chainCasts;
     // the auras of somebody else which tie their unit to the one who put them on
-    private readonly List<(SniffAuraLink Link, uint Chain, int FromAttachment, int ToAttachment)> chainAuras = new();
+    private readonly List<(SniffAuraLink Link, SpellVisualKit Kit, SpellVisual Visual)> chainAuras = new();
     private readonly HashSet<(UniversalGuid, UniversalGuid, uint)> chainsDrawn = new();
 
     private bool HasAura(UniversalGuid guid, uint spell, long time) =>
@@ -233,31 +233,31 @@ public sealed class ReplaySpellSystem : IDisposable
                 if (!cast.Went || !data.TryGetSpell(cast.Spell, out var visual, out _))
                     continue;
                 if (data.TryGetKit(visual.StateKit, out var state) && state.Chain != 0)
-                    chainCasts.Add((cast, state.Chain, false));
+                    chainCasts.Add((cast, state, visual, false));
                 else if (data.TryGetKit(visual.ChannelKit, out var channel) && channel.Chain != 0)
-                    chainCasts.Add((cast, channel.Chain, true));
+                    chainCasts.Add((cast, channel, visual, true));
             }
             // what was already on when the sniff began, or was put on without a cast, is known from the aura itself
             foreach (var link in scene.Replay.AuraLinks)
             {
                 if (data.TryGetSpell(link.Spell, out var visual, out _) && data.TryGetKit(visual.StateKit, out var state) && state.Chain != 0)
-                    chainAuras.Add((link, state.Chain, visual.MissileAttachment, visual.MissileDestinationAttachment));
+                    chainAuras.Add((link, state, visual));
             }
         }
         if (chainCasts.Count == 0 && chainAuras.Count == 0)
             return;
 
         chainsDrawn.Clear();
-        foreach (var (link, chain, fromAttachment, toAttachment) in chainAuras)
+        foreach (var (link, kit, visual) in chainAuras)
         {
             if (link.From > time)
                 break; // they are in the order of their start
             if (!link.IsOnAt(time) || !chainsDrawn.Add((link.Caster, link.Owner, link.Spell)))
                 continue;
             if (scene.GetShownUnit(link.Caster) is { } from && scene.GetShownUnit(link.Owner) is { } to)
-                visuals.DrawChain(chain, from, to, fromAttachment, toAttachment);
+                DrawChain(kit, visual, from, to);
         }
-        foreach (var (cast, chain, channel) in chainCasts)
+        foreach (var (cast, kit, visual, channel) in chainCasts)
         {
             if (cast.GoTime > time)
                 continue;
@@ -270,9 +270,12 @@ public sealed class ReplaySpellSystem : IDisposable
             if (!on || !chainsDrawn.Add((cast.Caster, target, cast.Spell)))
                 continue;
             if (scene.GetShownUnit(cast.Caster) is { } from && scene.GetShownUnit(target) is { } to)
-                visuals.DrawChain(chain, from, to);
+                DrawChain(kit, visual, from, to);
         }
     }
+
+    private void DrawChain(SpellVisualKit kit, SpellVisual visual, WorldObjectInstance from, WorldObjectInstance to) =>
+        visuals.DrawChain(kit.Chain, from, to, kit.ChainFrom >= 0 ? kit.ChainFrom : visual.MissileAttachment, kit.ChainTo >= 0 ? kit.ChainTo : visual.MissileDestinationAttachment);
 
     /// <summary>A line in the chat window about a spell which a creature starts to cast</summary>
     private void WriteCast(SniffSpellCast cast)
@@ -333,6 +336,17 @@ public sealed class ReplaySpellSystem : IDisposable
         var mainTarget = !cast.Target.IsEmpty() ? cast.Target : cast.HitTargets.Length > 0 ? cast.HitTargets[0] : default;
         if (caster != null && visual.MissileModel != 0 && missileSpeed > 0 && mainTarget != cast.Caster)
         {
+            // each one who is hit has a missile of its own
+            int launched = 0;
+            for (int i = 0; i < cast.HitTargets.Length && launched < MaxImpacts; ++i)
+            {
+                if (cast.HitTargets[i] == cast.Caster || scene.GetShownUnit(cast.HitTargets[i]) is not { } hit)
+                    continue;
+                visuals.LaunchMissile(visual, missileSpeed, caster, hit, null);
+                launched++;
+            }
+            if (launched > 0)
+                return;
             var target = scene.GetShownUnit(mainTarget);
             if (target != null || cast.TargetPosition.HasValue)
             {
