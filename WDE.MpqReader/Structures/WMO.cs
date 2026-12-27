@@ -45,7 +45,7 @@ namespace WDE.MpqReader.Structures
         public readonly string[] Textures;
         public readonly string[] ModelNames;
         public readonly string[] GroupNames;
-        public readonly SmoDoodadDef[] DoodadsDefinition;
+        public readonly SmoDoodadDef[] DoodadsDefinition = Array.Empty<SmoDoodadDef>();
         public readonly SmoDoodadSet[] DoodadSets;
         public readonly WorldMapObjectMaterial[] Materials;
         public readonly Vector3[] PortalVertices;
@@ -57,6 +57,7 @@ namespace WDE.MpqReader.Structures
         {
             Dictionary<int, string> offsets = null!;
             Dictionary<int, string> textureOffsets = null!;
+            uint[]? modelFiles = null;
 
             while (!reader.IsFinished())
             {
@@ -89,8 +90,26 @@ namespace WDE.MpqReader.Structures
                     GroupFileDataIdsPerLods = ReadGroupFileIds(partialReader);
                 else if (chunkName == "MOLT")
                     Lights = ReadLights(partialReader);
+                else if (chunkName == "MODI")
+                {
+                    // the models of the doodads by the numbers of their files (the clients whose files have no
+                    // names): it comes after the doodads which point into it
+                    modelFiles = new uint[size / 4];
+                    for (int i = 0; i < modelFiles.Length; ++i)
+                        modelFiles[i] = partialReader.ReadUInt32();
+                }
             
                 reader.Offset = offset + size;
+            }
+
+            if (modelFiles != null)
+            {
+                for (int i = 0; i < DoodadsDefinition.Length; ++i)
+                {
+                    uint index = DoodadsDefinition[i].NameIndex;
+                    DoodadsDefinition[i] = new SmoDoodadDef(in DoodadsDefinition[i],
+                        index < modelFiles.Length && modelFiles[index] != 0 ? new FileId(modelFiles[index]) : new FileId(""));
+                }
             }
         }
 
@@ -156,7 +175,6 @@ namespace WDE.MpqReader.Structures
         {
             var materials = new WorldMapObjectMaterial[size / 64];
             int i = 0;
-            Debug.Assert(textureOffsets != null);
             while (!reader.IsFinished())
             {
                 materials[i++] = new WorldMapObjectMaterial(reader, textureOffsets);
@@ -302,11 +320,13 @@ namespace WDE.MpqReader.Structures
         public readonly uint flags_2;
         //public readonly uint[] runTimeData { get; init; }                 // This data is explicitly nulled upon loading. Contains textures or similar stuff.
 
-        public string? texture1Name { get; init; }
-        public string? texture2Name { get; init; }
-        public string? texture3Name { get; init; }
+        public FileId? texture1Name { get; init; }
+        public FileId? texture2Name { get; init; }
+        public FileId? texture3Name { get; init; }
     
-        public WorldMapObjectMaterial(IBinaryReader reader, Dictionary<int, string> textures)
+        /// <param name="textures">the names of the textures by where they are in the list of names; null in the
+        /// clients whose files have no names: there a texture is the number of its file</param>
+        public WorldMapObjectMaterial(IBinaryReader reader, Dictionary<int, string>? textures)
         {
             flags = (Flags)reader.ReadUInt32();
             shader = reader.ReadUInt32();
@@ -323,8 +343,20 @@ namespace WDE.MpqReader.Structures
             reader.Offset += 4 * 4;
             //runTimeData = new uint[] { reader.ReadUInt32(), reader.ReadUInt32(), reader.ReadUInt32(), reader.ReadUInt32() };
 
-            texture2Name = null;
-            texture3Name = null;
+            // (a bare null would be taken for a name which is null)
+            texture1Name = default(FileId?);
+            texture2Name = default(FileId?);
+            texture3Name = default(FileId?);
+            if (textures == null)
+            {
+                if (texture_1 != 0)
+                    texture1Name = new FileId(texture_1);
+                if (texture_2 != 0)
+                    texture2Name = new FileId(texture_2);
+                if (texture_3 != 0)
+                    texture3Name = new FileId(texture_3);
+                return;
+            }
             texture1Name = textures[(int)texture_1];
             if (textures.TryGetValue((int)texture_2, out var texname))
                 texture2Name = texname;
@@ -432,18 +464,25 @@ namespace WDE.MpqReader.Structures
         }
     
         public readonly uint NameIndex;          // reference offset into MODN, or MODI, depending on version and presence.
-        public readonly string M2Path;
+        public readonly FileId M2Path;
         public readonly DoodadFlags Flags;
         public readonly Vector3 Position;               // (X,Z,-Y)
         public readonly Quaternion Rotation;        // (X, Y, Z, W)
         public readonly float Scale;                      // scale factor
         public readonly uint Color;                 // (B,G,R,A) overrides pc_sunColor
 
-        public SmoDoodadDef(Dictionary<int, string> nameOffsets, IBinaryReader reader)
+        /// <summary>The same doodad with another model</summary>
+        public SmoDoodadDef(in SmoDoodadDef other, FileId model)
         {
-            Debug.Assert(nameOffsets != null);
+            this = other;
+            M2Path = model;
+        }
+
+        /// <param name="nameOffsets">null in the clients whose files have no names: the model is given afterwards</param>
+        public SmoDoodadDef(Dictionary<int, string>? nameOffsets, IBinaryReader reader)
+        {
             NameIndex = reader.ReadUint24();
-            M2Path = nameOffsets[(int)NameIndex];
+            M2Path = nameOffsets != null ? nameOffsets[(int)NameIndex] : new FileId("");
             Flags = (DoodadFlags)reader.ReadByte();
             Position = reader.ReadVector3();
             Rotation = reader.ReadQuaternion();

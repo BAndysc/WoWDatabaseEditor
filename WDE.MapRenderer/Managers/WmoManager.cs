@@ -276,19 +276,19 @@ namespace WDE.MapRenderer.Managers
 
                     if (tex1 != null)
                     {
-                        var tex = await textureManager.GetTexture(tex1);
+                        var tex = await textureManager.GetTexture(tex1.Value);
                         mat.KeepAlive(tex); // sampled bindlessly via texture1Index
                         data.texture1Index = engine.TextureManager.GetBindlessIndex(tex, wrapU, wrapV);
                     }
                     if (tex2 != null)
                     {
-                        var tex = await textureManager.GetTexture(tex2);
+                        var tex = await textureManager.GetTexture(tex2.Value);
                         mat.KeepAlive(tex); // sampled bindlessly via texture2Index
                         data.texture2Index = engine.TextureManager.GetBindlessIndex(tex, wrapU, wrapV);
                     }
                     if (tex3 != null && WmoShaders.UsesThirdTexture(data.shader_id))
                     {
-                        var tex = await textureManager.GetTexture(tex3);
+                        var tex = await textureManager.GetTexture(tex3.Value);
                         mat.KeepAlive(tex); // sampled bindlessly via texture3Index
                         data.texture3Index = engine.TextureManager.GetBindlessIndex(tex, wrapU, wrapV);
                     }
@@ -321,7 +321,7 @@ namespace WDE.MapRenderer.Managers
             return wmoInstance;
         }
 
-        private Material<WmoMaterialData> CreateMaterial(WMO wmo, WorldMapObjectGroup group, int materialId, out string? tex1, out string? tex2, out string? tex3)
+        private Material<WmoMaterialData> CreateMaterial(WMO wmo, WorldMapObjectGroup group, int materialId, out FileId? tex1, out FileId? tex2, out FileId? tex3)
         {
             ref readonly var materialDef = ref wmo.Materials[materialId];
             var pipeline = GetPipeline(materialDef.blendMode,materialDef.flags.HasFlagFast(WorldMapObjectMaterial.Flags.unculled));
