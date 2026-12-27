@@ -416,7 +416,7 @@ public sealed class ReplaySpellSystem : IDisposable
 
     private void StopAuras(int index)
     {
-        if (scene.GetGuid(index).Type == UniversalHighGuid.GameObject)
+        if (ReplayScene.IsGameObject(scene.GetGuid(index)))
             return;
         ref var shown = ref scene.Get<ReplayAuras>(index);
         for (int i = 0; i < shown.VisualsCount; ++i)

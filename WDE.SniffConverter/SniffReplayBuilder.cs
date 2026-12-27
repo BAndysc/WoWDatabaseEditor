@@ -98,7 +98,10 @@ public class SniffReplayBuilder : PacketProcessor<bool>
     {
         var time = (long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds;
         reply.PlayerGuid = packet.Mover;
-        var newPos = new Vector3(packet.Position.X, packet.Position.Y, packet.Position.Z);
+        // on a ship or a zeppelin the place which counts is the one on it: the world goes by
+        bool onTransport = packet.TransportGuid.Type is UniversalHighGuid.Transport;
+        var place = onTransport ? packet.TransportPosition : packet.Position;
+        var newPos = new Vector3(place.X, place.Y, place.Z);
         if (!SniffObject.IsPlace(newPos))
             return base.Process(in basePacket, in packet); // a packet which was read wrongly: the player stays where they were
         if (!TryGetObject(reply.PlayerGuid, out var obj))
@@ -108,16 +111,21 @@ public class SniffReplayBuilder : PacketProcessor<bool>
             obj.Exists.Add(time, true);
             obj.Model.Add(time, 6074 /* the most basic human model lol */);
         }
+        var transport = onTransport ? packet.TransportGuid : default;
+        bool changedTransport = obj.Transport.LastValue != transport;
+        obj.SetTransport(time, transport);
         var oldPos = obj.Position.LastValue;
         var dirVector = newPos - oldPos;
-        if (dirVector.Length() > 0.01f)
+        if (changedTransport)
+            obj.Orientation.Add(time, place.O); // the place before was told from something else
+        else if (dirVector.Length() > 0.01f)
         {
             dirVector /= dirVector.Length();
             obj.Orientation.Add(time, (float)Math.Atan2(dirVector.Y, dirVector.X));
         }
         obj.AddPosition(time, newPos);
 
-        if (charmedGuid != default && TryGetObject(charmedGuid, out var charmedUnit))
+        if (!onTransport && charmedGuid != default && TryGetObject(charmedGuid, out var charmedUnit))
         {
             if (charmedUnit.Position.LastValue is { } charmedOldPos)
             {
@@ -135,14 +143,29 @@ public class SniffReplayBuilder : PacketProcessor<bool>
 
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketInitWorldStates packet)
     {
-        SetMap((long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds, packet.MapId);
+        // the world states come after the first objects of the new map
+        SetMap((long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds, packet.MapId, NewMapObjectsMs);
         return base.Process(in basePacket, in packet);
     }
 
-    private void SetMap(long time, int mapId)
+    // how long before the word of a new map its first objects can come
+    private const long NewMapObjectsMs = 10000;
+
+    // newObjectsMs: objects which are not older than this are of the new map already
+    private void SetMap(long time, int mapId, long newObjectsMs = 0)
     {
-        if (!reply.HasMapInfo || reply.MapId.LastValue != mapId)
-            reply.MapId.Add(time, mapId);
+        if (reply.HasMapInfo && reply.MapId.LastValue == mapId)
+            return;
+        // On another map nothing of the old one is left: the client drops all it knew, the server doesn't say it
+        if (reply.HasMapInfo)
+        {
+            foreach (var (guid, obj) in reply.AllObjects)
+            {
+                if (guid != reply.PlayerGuid && obj.Exists.LastValue && obj.Exists.LastTimestamp < time - newObjectsMs)
+                    obj.Exists.Add(time, false);
+            }
+        }
+        reply.MapId.Add(time, mapId);
     }
 
     protected override unsafe bool Process(ref readonly PacketBase basePacket, ref readonly PacketUpdateObject packet)
@@ -154,20 +177,30 @@ public class SniffReplayBuilder : PacketProcessor<bool>
             SetMap(time, (int)packet.MapId);
         foreach (ref var create in packet.Created.AsSpan())
         {
-            if (create.Guid.Type is UniversalHighGuid.Vehicle
-                or UniversalHighGuid.Creature
-                or UniversalHighGuid.Player
-                or UniversalHighGuid.GameObject)
+            if (IsShown(create.Guid.Type))
             {
                 var obj = GetOrCreateObject(create.Guid);
                 obj.Exists.Add(time, true);
-                // units come with a movement block, gameobjects only with a stationary position (+ rotation)
-                obj.SetCreatePlacement(time,
-                    create.Movement != null ? create.Movement->Position.ToVector3() : null,
-                    create.Movement != null ? create.Movement->Orientation : 0,
-                    create.Stationary != null ? create.Stationary->Position.ToVector3() : null,
-                    create.Stationary != null ? create.Stationary->Orientation : 0,
-                    create.Rotation != null ? new Quaternion(create.Rotation->X, create.Rotation->Y, create.Rotation->Z, create.Rotation->W) : null);
+                // what it is on: a unit says it with its movement, a gameobject apart from its place
+                var carrier = create.Movement != null && create.Movement->Transport != null ? create.Movement->Transport : create.Transport;
+                bool onTransport = carrier != null && carrier->TransportGuid.Type is UniversalHighGuid.Transport;
+                obj.SetTransport(time, onTransport ? carrier->TransportGuid : default);
+                if (onTransport)
+                {
+                    // its place is told from the transport
+                    obj.SetCreatePlacement(time, new Vector3(carrier->Position.X, carrier->Position.Y, carrier->Position.Z), carrier->Position.O, null, 0,
+                        create.Rotation != null ? new Quaternion(create.Rotation->X, create.Rotation->Y, create.Rotation->Z, create.Rotation->W) : null);
+                }
+                else
+                {
+                    // units come with a movement block, gameobjects only with a stationary position (+ rotation)
+                    obj.SetCreatePlacement(time,
+                        create.Movement != null ? create.Movement->Position.ToVector3() : null,
+                        create.Movement != null ? create.Movement->Orientation : 0,
+                        create.Stationary != null ? create.Stationary->Position.ToVector3() : null,
+                        create.Stationary != null ? create.Stationary->Orientation : 0,
+                        create.Rotation != null ? new Quaternion(create.Rotation->X, create.Rotation->Y, create.Rotation->Z, create.Rotation->W) : null);
+                }
                 if (create.Movement != null && create.Movement->Transport != null &&
                     create.Movement->Transport->TransportGuid.Type is UniversalHighGuid.Vehicle)
                 {
@@ -176,13 +209,18 @@ public class SniffReplayBuilder : PacketProcessor<bool>
                 else
                     obj.Vehicle.Add(time, default);
 
+                if (create.Values.TryGetInt("OBJECT_FIELD_ENTRY", out var entry))
+                    obj.Entry = (uint)entry;
+                if (create.Guid.Type is UniversalHighGuid.Transport)
+                    SetPathTime(time, obj, create.Values, create.PathTimer);
+
                 if (create.Vehicle != null && create.Vehicle->VehicleId != 0)
                 {
                     obj.VehicleId.Add(time, (uint)create.Vehicle->VehicleId);
                 }
 
                 // a create block carries only what is not zero
-                if (create.Guid.Type != UniversalHighGuid.GameObject)
+                if (!IsGameObject(create.Guid.Type))
                     ResetUnitState(time, create.Guid, obj, create.Values);
                 ProcessUpdates(time, create.Guid, obj, create.Values);
             }
@@ -194,10 +232,7 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         {
             if (SniffSpellAreaBuilder.IsArea(guid))
                 spellAreas.Remove(time, guid);
-            if (guid.Type is UniversalHighGuid.Vehicle
-                or UniversalHighGuid.Creature
-                or UniversalHighGuid.Player
-                or UniversalHighGuid.GameObject)
+            if (IsShown(guid.Type))
             {
                 if (!TryGetObject(guid, out var obj))
                     return;
@@ -229,17 +264,37 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         }
         foreach (ref var update in packet.Updated.AsSpan())
         {
-            if (update.Guid.Type is UniversalHighGuid.Vehicle
-                or UniversalHighGuid.Creature
-                or UniversalHighGuid.Player
-                or UniversalHighGuid.GameObject)
+            if (IsShown(update.Guid.Type))
             {
                 if (!TryGetObject(update.Guid, out var obj))
                     continue;
                 ProcessUpdates(time, update.Guid, obj, update.Values);
+                if (update.Guid.Type is UniversalHighGuid.Transport)
+                    SetPathTime(time, obj, update.Values, null);
             }
         }
         return base.Process(in basePacket, in packet);
+    }
+
+    // what the replay shows
+    private static bool IsShown(UniversalHighGuid type) => type is UniversalHighGuid.Vehicle or UniversalHighGuid.Creature
+        or UniversalHighGuid.Player or UniversalHighGuid.GameObject or UniversalHighGuid.Transport;
+
+    private static bool IsGameObject(UniversalHighGuid type) => type is UniversalHighGuid.GameObject or UniversalHighGuid.Transport;
+
+    /// <summary>How far a transport is on its path. A create block says the time itself; after it the newer clients are
+    /// told how much of the round is done, as a part of 65535, in the upper half of the dynamic flags.</summary>
+    private static void SetPathTime(long time, SniffObject obj, UpdateValues values, uint? pathTimer)
+    {
+        uint period = obj.PathTimes.LastValue.Period;
+        if (values.TryGetInt("GAMEOBJECT_LEVEL", out var level) && level > 0)
+            period = (uint)level;
+        if (period == 0)
+            return;
+        if (pathTimer.HasValue)
+            obj.PathTimes.Add(time, (period, pathTimer.Value % period));
+        else if (values.TryGetInt("OBJECT_DYNAMIC_FLAGS", out var flags) || values.TryGetInt("GAMEOBJECT_DYNAMIC", out flags))
+            obj.PathTimes.Add(time, (period, (uint)(((ulong)flags >> 16 & 0xFFFF) * period / 65535)));
     }
 
     // what a create block says about a unit by leaving it out
@@ -292,6 +347,13 @@ public class SniffReplayBuilder : PacketProcessor<bool>
     {
         if (packet.HasData && packet.Name.ToString() is { Length: > 0 } name)
             reply.GameObjectNames[packet.Entry] = name;
+        if (packet.HasData && packet.Data.Count > 0)
+        {
+            var data = new int[packet.Data.Count];
+            for (int i = 0; i < data.Length; ++i)
+                data[i] = packet.Data[i];
+            reply.GameObjectData[packet.Entry] = (packet.Type, data);
+        }
         return base.Process(in basePacket, in packet);
     }
 
@@ -321,7 +383,7 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         {
             obj.Model.Add(time, values.Fields.Gameobject->DisplayID->Value);
         }
-        if (unitGuid.Type == UniversalHighGuid.GameObject)
+        if (IsGameObject(unitGuid.Type))
         {
             if (values.ValuesCase == UpdateValues.ValuesOneofCase.Fields)
             {
@@ -486,6 +548,8 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         bool changesVehicle = packet.Flags.HasFlagFast(UniversalSplineFlag.TransportEnter);
         bool entersVehicle = changesVehicle && !packet.TransportGuid.IsEmpty();
         bool exitsVehicle = changesVehicle && !entersVehicle || packet.Flags.HasFlagFast(UniversalSplineFlag.TransportExit);
+        // who walks on a ship or a zeppelin has all the places of its way told from that
+        obj.SetTransport(time, packet.TransportGuid.Type is UniversalHighGuid.Transport ? packet.TransportGuid : default);
         obj.AddPosition(time, entersVehicle && obj.Position.FirstTimestamp.HasValue ? obj.Position.GetValueAt(time) : packet.Position.ToVector3());
 
         var points = packet.PackedPoints.Count > 0 ? packet.PackedPoints : packet.Points;

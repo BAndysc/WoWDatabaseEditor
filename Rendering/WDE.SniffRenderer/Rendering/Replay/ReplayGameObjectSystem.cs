@@ -1,5 +1,7 @@
 using TheEngine.ECS;
 using TheMaths;
+using WDE.PacketViewer.Utils;
+using WowPacketParser.Proto;
 
 namespace WDE.SniffRenderer.Rendering;
 
@@ -37,8 +39,26 @@ public sealed class ReplayGameObjectSystem
             var gameObject = scene.GetGameObject(index);
             ref var shown = ref scene.Get<ReplayGameObject>(index);
 
-            var position = obj.Position.GetValueAt(clock.Time);
-            var rotation = obj.Rotation.GetValueAt(clock.Time) ?? Quaternion.CreateFromAxisAngle(Vectors.Up, obj.Orientation.GetValueAt(clock.Time));
+            Vector3 position;
+            Quaternion rotation;
+            bool isTransport = scene.GetGuid(index).Type is UniversalHighGuid.Transport;
+            if (isTransport || !obj.Transport.GetValueAt(clock.Time).IsEmpty())
+            {
+                // a ship turns as it goes, and what stands on it with it: the rotation of when it was created is old
+                var place = scene.GetPlaceAt(obj, clock.Time);
+                position = place.XYZ();
+                rotation = Quaternion.CreateFromAxisAngle(Vectors.Up, place.W);
+                if (isTransport ? position == default : !scene.IsPlaced(obj, clock.Time))
+                {
+                    scene.Show(index, false); // nobody knows where it is: the path of the ship is not known
+                    continue;
+                }
+            }
+            else
+            {
+                position = obj.Position.GetValueAt(clock.Time);
+                rotation = obj.Rotation.GetValueAt(clock.Time) ?? Quaternion.CreateFromAxisAngle(Vectors.Up, obj.Orientation.GetValueAt(clock.Time));
+            }
             if (position != shown.Position || rotation != shown.Rotation)
             {
                 gameObject.Position = position;

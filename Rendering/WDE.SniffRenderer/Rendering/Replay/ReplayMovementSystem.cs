@@ -121,7 +121,10 @@ public sealed class ReplayMovementSystem
                 // mount) has its place from their packets, a few in a second, and between two frames it often
                 // doesn't change - it "stopped" and "went" many times a second and its wheels never turned.
                 long since = Math.Min(LookBackMs, clock.Time);
-                float moved = since > 0 ? Vector3.Distance(place.XYZ(), obj.Position.GetValueAt(clock.Time - since)) : 0;
+                // where it is told from: on a ship which sails somebody who stands doesn't move
+                float moved = since > 0 && obj.Transport.GetValueAt(clock.Time) == obj.Transport.GetValueAt(clock.Time - since)
+                    ? Vector3.Distance(obj.Position.GetValueAt(clock.Time), obj.Position.GetValueAt(clock.Time - since))
+                    : 0;
                 placement.Moving = moved > MinDistance;
                 if (placement.Moving)
                     placement.Speed = moved * 1000 / since;
@@ -155,7 +158,8 @@ public sealed class ReplayMovementSystem
             }
 
             var seat = ride.Changing ? null : vehicles.GetSeat(ride.Seat);
-            scene.Show(index, seat == null || !seat->Flags.HasFlagFast(VehicleSeatFlags.HidePassenger));
+            scene.Show(index, (seat == null || !seat->Flags.HasFlagFast(VehicleSeatFlags.HidePassenger)) &&
+                              (obj.Transport.Count <= 1 || scene.IsPlaced(obj, clock.Time)));
         }
     }
 }

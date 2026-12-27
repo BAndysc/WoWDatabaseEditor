@@ -56,6 +56,30 @@ namespace WDE.MapRenderer.Managers
         public GroundEffectDoodadStore GroundEffectDoodadStore { get; }
         public VehicleStore VehicleStore { get; }
         public VehicleSeatStore VehicleSeatStore { get; }
+
+        private TaxiPathNodeStore? taxiPathNodeStore;
+
+        /// <summary>The places of the paths of flights and transports. Read when it is asked for the first time: only
+        /// what shows transports needs it.</summary>
+        public TaxiPathNodeStore TaxiPathNodeStore
+        {
+            get
+            {
+                if (taxiPathNodeStore == null)
+                {
+                    try
+                    {
+                        taxiPathNodeStore = new((dynamic)OpenDbc("TaxiPathNode"));
+                    }
+                    catch (Exception e)
+                    {
+                        Console.WriteLine("The paths of transports can't be read: " + e.Message);
+                        taxiPathNodeStore = new();
+                    }
+                }
+                return taxiPathNodeStore;
+            }
+        }
         public FactionTemplateStore FactionTemplateStore { get; }
 
         // every table which is taken in here: their files are read at once, side by side. The archives of some

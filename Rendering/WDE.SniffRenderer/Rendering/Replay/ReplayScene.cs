@@ -126,6 +126,9 @@ public sealed class ReplayScene : IDisposable
 
     public UniversalGuid GetGuid(int index) => slots[index].Guid;
 
+    /// <summary>A gameobject, also one which carries others (a ship): it has no life, no auras, no gear</summary>
+    public static bool IsGameObject(UniversalGuid guid) => guid.Type is UniversalHighGuid.GameObject or UniversalHighGuid.Transport;
+
     /// <summary>Component of an object which is in the replay now</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ref T Get<T>(int index) where T : unmanaged, IComponentData => ref entityManager.GetComponent<T>(slots[index].Entity);
@@ -168,16 +171,39 @@ public sealed class ReplayScene : IDisposable
     {
         var ride = obj.Vehicle.GetValueAt(time);
         if (ride.Vehicle.IsEmpty() || depth > 4 || !Replay.AllObjects.TryGetValue(ride.Vehicle, out var vehicle))
-            return new Vector4(obj.Position.GetValueAt(time), obj.Orientation.GetValueAt(time));
+        {
+            var own = new Vector4(obj.Position.GetValueAt(time), obj.Orientation.GetValueAt(time));
+            // on a ship or a zeppelin the sniffed place is told from it
+            var transport = obj.Transport.GetValueAt(time);
+            if (transport.IsEmpty() || depth > 4 || !Replay.AllObjects.TryGetValue(transport, out var carrier))
+                return own;
+            return Carry(GetPlaceAt(carrier, time, depth + 1), own);
+        }
 
         // on a vehicle the sniffed place is relative to it
-        var place = GetPlaceAt(vehicle, time, depth + 1);
-        var (sin, cos) = MathF.SinCos(place.W);
+        return Carry(GetPlaceAt(vehicle, time, depth + 1), ride.offset);
+    }
+
+    /// <summary>Is it known where the object is? Not when it stands on a ship which is not there, or whose path nobody
+    /// knows: its own place is then only a place on that ship.</summary>
+    public bool IsPlaced(SniffObject obj, long time)
+    {
+        var transport = obj.Transport.GetValueAt(time);
+        if (transport.IsEmpty())
+            return obj.Position.Count > 0 || !obj.Vehicle.GetValueAt(time).Vehicle.IsEmpty();
+        return Replay.AllObjects.TryGetValue(transport, out var carrier) && carrier.Exists.GetValueAt(time) &&
+               carrier.Position.Count > 0 && carrier.Position.GetValueAt(time) != default;
+    }
+
+    /// <summary>A place which is told from another one (what carries it), in the world</summary>
+    public static Vector4 Carry(Vector4 carrier, Vector4 place)
+    {
+        var (sin, cos) = MathF.SinCos(carrier.W);
         return new Vector4(
-            place.X + ride.offset.X * cos - ride.offset.Y * sin,
-            place.Y + ride.offset.X * sin + ride.offset.Y * cos,
-            place.Z + ride.offset.Z,
-            place.W + ride.offset.W);
+            carrier.X + place.X * cos - place.Y * sin,
+            carrier.Y + place.X * sin + place.Y * cos,
+            carrier.Z + place.Z,
+            carrier.W + place.W);
     }
 
     /// <summary>Loads what appeared, hides what went away and finds which objects are to be updated</summary>
@@ -276,10 +302,11 @@ public sealed class ReplayScene : IDisposable
                 slot.Instance = unit;
                 break;
             }
-            case UniversalHighGuid.GameObject:
+            case UniversalHighGuid.GameObject or UniversalHighGuid.Transport:
             {
                 // the sniffed display id is enough to draw it; the template only adds the name and the default size
-                var template = databaseProvider.GetCachedGameObjectTemplate(slot.Guid.Entry);
+                uint entry = slot.Object.Entry != 0 ? slot.Object.Entry : slot.Guid.Entry;
+                var template = databaseProvider.GetCachedGameObjectTemplate(entry);
                 var displayId = model > 0 ? (uint)model : template?.DisplayId ?? 0;
                 if (displayId == 0)
                     return false;
@@ -287,12 +314,12 @@ public sealed class ReplayScene : IDisposable
                 var gameObject = new GameObjectInstance(gameContext, template, displayId, scale > 0 ? scale : null, renderLayer);
                 gameObject.Load().FireAndForget();
                 slot.Instance = gameObject;
-                name = template?.Name ?? Replay.GameObjectNames.GetValueOrDefault(slot.Guid.Entry) ?? "Gameobject";
+                name = template?.Name ?? Replay.GameObjectNames.GetValueOrDefault(entry) ?? "Gameobject";
                 isGameObject = true;
                 break;
             }
             default:
-                return false; // transports and other guid types have no renderer (yet)
+                return false; // other guid types have no renderer
         }
 
         slot.Appearance = appearance;

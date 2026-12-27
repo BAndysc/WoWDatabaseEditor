@@ -90,6 +90,7 @@ public class SniffGameModule : IGameModule
 
         renderLayer = gameContext.Engine.RenderManager.RegisterRenderLayer(sniffDocument.SniffName);
         gameContext.SpellVisualManager.RenderLayer = renderLayer;
+        ReplayTransports.Place(sniffDocument.Replay, dbcManager, databaseProvider);
         scene = new ReplayScene(sniffDocument.Replay, gameContext, databaseProvider, renderLayer);
         gameObjects = new ReplayGameObjectSystem(scene);
         vehicles = new ReplayVehicleSystem(scene, dbcManager);
@@ -215,7 +216,7 @@ public class SniffGameModule : IGameModule
                 Guid = guid.ToHexString(),
                 Entry = guid.Entry,
                 Name = window.GetName(guid),
-                IsGameObject = guid.Type is UniversalHighGuid.GameObject,
+                IsGameObject = ReplayScene.IsGameObject(guid),
                 Distance = distance,
                 Position = [place.X, place.Y, place.Z],
                 HealthPercent = maxHealth > 0 ? (int)(obj.Health.GetValueAt(time) * 100 / maxHealth) : null,

@@ -52,6 +52,12 @@ public class SniffReplay
     /// can be of a world which the database doesn't know</summary>
     public Dictionary<uint, string> CreatureNames { get; } = new();
     public Dictionary<uint, string> GameObjectNames { get; } = new();
+    /// <summary>What the server told of the gameobjects (by entry): their kind and the numbers which say how the kind
+    /// behaves, e.g. which path a ship follows</summary>
+    public Dictionary<uint, (uint Type, int[] Data)> GameObjectData { get; } = new();
+    /// <summary>The places of the ships and zeppelins were worked out already: who shows the replay does it once,
+    /// with the paths of the client</summary>
+    public bool TransportsPlaced { get; set; }
     /// <summary>Titles of the quests which the server told the client (asked for, or shown in a gossip)</summary>
     public Dictionary<uint, string> QuestNames { get; } = new();
 

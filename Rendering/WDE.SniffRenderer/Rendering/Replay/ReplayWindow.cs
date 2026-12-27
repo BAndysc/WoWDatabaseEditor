@@ -340,7 +340,7 @@ public sealed class ReplayWindow
             ImGuiEx.Text($"{GetName(guid)} (the sniffing character)");
         else if (guid.Type is UniversalHighGuid.Player)
             ImGuiEx.Text($"Player: {GetName(guid)}");
-        else if (guid.Type is UniversalHighGuid.GameObject)
+        else if (ReplayScene.IsGameObject(guid))
             ImGuiEx.Text($"Gameobject: {GetName(guid)} ({guid.Entry})");
         else
             ImGuiEx.Text($"Unit: {GetName(guid)} ({guid.Entry})");
@@ -476,8 +476,12 @@ public sealed class ReplayWindow
     {
         if (guid.Type is UniversalHighGuid.Player)
             return replay.PlayerNames.GetValueOrDefault(guid) ?? "Player";
-        if (guid.Type is UniversalHighGuid.GameObject)
-            return databaseProvider.GetCachedGameObjectTemplate(guid.Entry)?.Name ?? replay.GameObjectNames.GetValueOrDefault(guid.Entry) ?? UnknownName;
+        if (ReplayScene.IsGameObject(guid))
+        {
+            // the guid of a ship doesn't always have its entry
+            uint entry = guid.Entry == 0 && replay.AllObjects.TryGetValue(guid, out var obj) ? obj.Entry : guid.Entry;
+            return databaseProvider.GetCachedGameObjectTemplate(entry)?.Name ?? replay.GameObjectNames.GetValueOrDefault(entry) ?? UnknownName;
+        }
         return databaseProvider.GetCachedCreatureTemplate(guid.Entry)?.Name ?? replay.CreatureNames.GetValueOrDefault(guid.Entry) ?? UnknownName;
     }
 
@@ -496,7 +500,7 @@ public sealed class ReplayWindow
         var time = scene.Clock.Time;
         var obj = scene.GetObject(index);
         var guid = scene.GetGuid(index);
-        bool isGameObject = guid.Type is UniversalHighGuid.GameObject;
+        bool isGameObject = ReplayScene.IsGameObject(guid);
 
         if (guid.Type is UniversalHighGuid.Player)
             ImGui.TextUnformatted(GetName(guid));

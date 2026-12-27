@@ -36,6 +36,9 @@ namespace WDE.TrinityMySqlDatabase.Models
         [Column(Name = "Data1")]
         public int Data1 { get; set; }
 
+        [Column(Name = "Data2")]
+        public int Data2 { get; set; }
+
         public uint this[int dataIndex]
         {
             get
@@ -44,11 +47,13 @@ namespace WDE.TrinityMySqlDatabase.Models
                     return Data0 < 0 ? 0 : (uint)Data0;
                 if (dataIndex == 1)
                     return Data1 < 0 ? 0 : (uint)Data1;
+                if (dataIndex == 2)
+                    return Data2 < 0 ? 0 : (uint)Data2;
                 return 0;
             }
         }
         
-        public uint DataCount => 2;
+        public uint DataCount => 3;
         public ushort Faction => 0;
     }
 }

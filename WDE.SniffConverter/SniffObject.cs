@@ -110,6 +110,34 @@ public class SniffObject
     public TimedValue<(uint Creature, uint DisplayId)> Mount { get; } = new();
     public TimedValue<(UniversalGuid Vehicle, int Seat, Vector4 offset)> Vehicle { get; } = new();
     public TimedValue<uint> VehicleId { get; } = new();
+    /// <summary>What the object stands on (a ship, a zeppelin), empty = the ground. While it stands on something its
+    /// position and orientation are told from that, not from the world.</summary>
+    public TimedValue<UniversalGuid> Transport { get; } = new();
+    /// <summary>The entry which the object was created with (the guids of some clients don't have it), 0 = not told</summary>
+    public uint Entry;
+    /// <summary>Of a transport which follows a path: how long its round takes and how far on the path it was, in
+    /// milliseconds. A round of 0 = not told.</summary>
+    public TimedValue<(uint Period, uint PathTime)> PathTimes { get; } = new();
+
+    /// <summary>The object got on or off a transport: where it was before is not blended with where it is told now,
+    /// the two places are told from different things.</summary>
+    public void SetTransport(long time, UniversalGuid transport)
+    {
+        if (Transport.LastValue == transport)
+            return;
+        BreakPlacement(time);
+        Transport.Add(time, transport);
+    }
+
+    /// <summary>What is recorded from now on is not blended with where the object was before: it stays there until
+    /// now and is at its new place at once.</summary>
+    public void BreakPlacement(long time)
+    {
+        if (Position.LastTimestamp is { } moved && moved < time - 1)
+            Position.Add(time - 1, Position.LastValue);
+        if (Orientation.LastTimestamp is { } turned && turned < time - 1)
+            Orientation.Add(time - 1, Orientation.LastValue);
+    }
 
     public SniffObject()
     {
@@ -130,6 +158,7 @@ public class SniffObject
         Mount.Add(0, default);
         Vehicle.Add(0, default);
         VehicleId.Add(0, 0);
+        Transport.Add(0, default);
         GameObjectState.Add(0, 1);
         GameObjectAnimations.Add(0, default);
         MoveSpeed.Add(0, 0);
