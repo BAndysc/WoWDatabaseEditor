@@ -60,33 +60,37 @@ public class AmbientExtractor : ISniffCandidateExtractor
             var (entry, things) = (record.Entry, record.Actions);
             token.ThrowIfCancellationRequested();
             var triggered = things.Keys.Where(t => t.Kind == AmbientKind.Spell).SelectMany(t => spells.TriggeredSpells(t.Spell)).ToHashSet();
-            var repeated = things.Where(t => (t.Value.Intervals.Count >= MinIntervals || BuffDurationOf(t.Key, t.Value) != null) && t.Key.Kind switch
+            var repeated = things.Where(t => (t.Value.Intervals.Count >= MinIntervals || BuffDurationOf(record, t.Key, t.Value) != null) && t.Key.Kind switch
                 {
                     AmbientKind.Spell => !triggered.Contains(t.Key.Spell) && (spells.SpellCount == 0 || spells.Exists(t.Key.Spell)),
                     AmbientKind.Lines => !t.Value.IsScene,
                     _ => true
                 })
                 .OrderByDescending(t => t.Key.Kind).ThenBy(t => t.Key.Spell).ToList();
-            if (repeated.Count == 0 || database.GetCachedCreatureTemplate(entry) is not { } template)
+            if (repeated.Count == 0 && record.Reactions.Count == 0 || database.GetCachedCreatureTemplate(entry) is not { } template)
                 continue;
             var existing = context.ScriptsOf(template);
             if (existing != null && !context.IncludeExisting)
                 continue;
 
             var actions = new List<AmbientAction>();
-            var isDrafted = repeated.Where(r => record.IsOfEntry(r.Key, r.Value) && BuffDurationOf(r.Key, r.Value) == null).ToDictionary(r => r.Key, r => r.Value);
+            var isDrafted = repeated.Where(r => record.IsOfEntry(r.Key, r.Value) && BuffDurationOf(record, r.Key, r.Value) == null).ToDictionary(r => r.Key, r => r.Value);
             var next = record.Follows.Where(f => isDrafted.ContainsKey(AmbientKey.Of(f.Key)) && isDrafted.ContainsKey(AmbientKey.Of(f.Value.First))).ToLookup(f => f.Value.First, f => (Spell: f.Key, f.Value.DelayMs, f.Value.Times));
             var follows = next.SelectMany(n => n).Select(n => AmbientKey.Of(n.Spell)).ToHashSet();
-            var notes = new List<string>();
+            // the others are cast instead of the first one
+            var choices = record.Choices.Where(c => c.Spells.All(s => isDrafted.ContainsKey(AmbientKey.Of(s)) && !follows.Contains(AmbientKey.Of(s)) && !next.Contains(s))).ToDictionary(c => c.Spells[0]);
+            var others = choices.Values.SelectMany(c => c.Spells.Skip(1)).Select(AmbientKey.Of).ToHashSet();
+            var notes = record.Reactions.Values.Select(r => $"Not in the draft: {spells.Named(r.Spell)}. It comes {r.After} after {spells.Named(r.To)} of {r.Caster} hits it ({r.Count} times): an event of that hit casts it, and no timer").ToList();
             foreach (var (key, item) in repeated)
             {
-                if (BuffDurationOf(key, item) is { } duration)
+                if (BuffDurationOf(record, key, item) is { } duration)
                 {
                     actions.Add(new AmbientAction { Kind = key.Kind, Spell = key.Spell, FirstMs = BuffAfterMs, RepeatMin = duration, RepeatMax = duration });
                     notes.Add($"{NameOf(key, item)}: {item.Units.Count} creatures cast it on themselves, once each. It is a buff of {duration / MsPerMinute} minutes, the draft casts it at once and again when it is over");
                     continue;
                 }
-                var (min, max) = Range(item.Intervals);
+                var choice = key.Kind == AmbientKind.Spell ? choices.GetValueOrDefault(key.Spell) : null;
+                var (min, max) = Range(choice?.Pauses ?? item.Intervals);
                 var target = item.MostFrequentTarget;
                 if (!record.IsOfEntry(key, item))
                 {
@@ -98,8 +102,15 @@ public class AmbientExtractor : ISniffCandidateExtractor
                     notes.Add($"Not in the draft: {NameOf(key, item)}. {item.Count} times with pauses of {item.Intervals.Min() / 1000f:0.#} - {item.Intervals.Max() / 1000f:0.#} s: rather gestures of a talk (sniff_scene_draft) or a reaction to something, no timer");
                     continue;
                 }
-                if (follows.Contains(key))
+                if (choice == null && !others.Contains(key) && item.Stops)
+                {
+                    notes.Add($"Not in the draft: {NameOf(key, item)}. {item.Count} times by {item.Units.Count} creature(s) with pauses of {item.Intervals.Min() / 1000f:0.#} - {item.Intervals.Max() / 1000f:0.#} s, but then nothing for up to {item.LongestSilence / 1000f:0.#} s: something starts it, and no timer. See sniff_events for what comes before");
                     continue;
+                }
+                if (follows.Contains(key) || others.Contains(key))
+                    continue;
+                if (choice != null)
+                    notes.Add($"{string.Join(" or ", choice.Spells.Select(s => spells.Named(s)))}: one of them comes every {min / 1000f:0.#} - {max / 1000f:0.#} s, each alone has no regular pauses. So one timer casts a random one");
                 var after = key.Kind == AmbientKind.Spell ? next[key.Spell].OrderBy(n => n.DelayMs).ToList() : [];
                 foreach (var (spell, delay, times) in after)
                     notes.Add($"{spells.Named(spell)} always comes {delay / 1000f:0.#} s after {spells.Named(key.Spell)} ({times} times): one event does both");
@@ -107,9 +118,10 @@ public class AmbientExtractor : ISniffCandidateExtractor
                 {
                     Kind = key.Kind, Spell = key.Spell, Line = key.Kind == AmbientKind.Lines ? LineOf(entry, item) : null, Emotes = item.Emotes.OrderByDescending(e => e.Value).Select(e => e.Key).ToList(),
                     TargetEntry = target, NeedsTarget = key.Kind == AmbientKind.Spell && spells.NeedsTarget(key.Spell), RepeatMin = min, RepeatMax = max,
+                    OrElse = choice == null ? [] : [.. choice.Spells.Skip(1).Select(s => new AmbientSpell(s, isDrafted[AmbientKey.Of(s)].MostFrequentTarget, spells.NeedsTarget(s)))],
                     Then = [.. after.Select(n => new AmbientFollower(n.Spell, n.DelayMs, isDrafted[AmbientKey.Of(n.Spell)].MostFrequentTarget, spells.NeedsTarget(n.Spell)))]
                 });
-                if (max > min * MaxSpread)
+                if (max > min * MaxSpread && choice == null)
                     notes.Add("The pauses are too different for a timer: rather a scene (sniff_scene_draft), or a reaction to something");
                 var what = NameOf(key, item);
                 if (item.Units.Count * 2 < record.UnitsWithTimeFor(item))
@@ -132,8 +144,8 @@ public class AmbientExtractor : ISniffCandidateExtractor
                 Id = $"ambient:{entry}", Kind = Kind, Entry = entry, Notes = notes,
                 SniffGuids = repeated.SelectMany(r => r.Value.Units).Distinct().Take(20).ToList(),
                 Packets = repeated.SelectMany(r => r.Value.Packets).Order().Take(5).ToList(),
-                Confidence = !ofClass && repeated.All(r => record.ShareOf(r.Value) == AmbientShare.Most && r.Value.Intervals.Count >= GoodIntervals) && actions.All(a => a.RepeatMax <= a.RepeatMin * MaxSpread) ? ExtractionConfidence.Medium : ExtractionConfidence.Low,
-                Title = $"{template.Name} ({entry}): repeats {string.Join(", ", repeated.Select(r => NameOf(r.Key, r.Value)))}",
+                Confidence = !ofClass && repeated.Count > 0 && repeated.All(r => record.ShareOf(r.Value) == AmbientShare.Most && r.Value.Intervals.Count >= GoodIntervals) && actions.All(a => a.RepeatMax <= a.RepeatMin * MaxSpread) ? ExtractionConfidence.Medium : ExtractionConfidence.Low,
+                Title = $"{template.Name} ({entry}): " + (repeated.Count > 0 ? $"repeats {string.Join(", ", repeated.Select(r => NameOf(r.Key, r.Value)))}" : $"answers to spells with {string.Join(", ", record.Reactions.Keys.Select(s => spells.Named(s)))}"),
                 Details = repeated.Select(r => SeenAction.Of(r.Key, r.Value)).ToList(),
                 Drafts = writers.Count > 0 && actions.Count > 0 ? await writers[0].Ambient(entry, actions, notes) : []
             });
@@ -141,7 +153,7 @@ public class AmbientExtractor : ISniffCandidateExtractor
     }
 
     /// <returns>null = it is no buff which the creatures cast on themselves</returns>
-    private int? BuffDurationOf(AmbientKey key, AmbientObservation seen) => key.Kind == AmbientKind.Spell && spells.BuffDurationOf(key.Spell) is { } duration && seen.IsOwnBuff(duration) ? duration : null;
+    private int? BuffDurationOf(AmbientRecord record, AmbientKey key, AmbientObservation seen) => key.Kind == AmbientKind.Spell && spells.BuffDurationOf(key.Spell) is { } duration && record.IsOwnBuff(seen, duration) ? duration : null;
 
     private string NameOf(AmbientKey key, AmbientObservation seen) => key.Kind switch
     {
@@ -154,7 +166,7 @@ public class AmbientExtractor : ISniffCandidateExtractor
     private static SceneStep LineOf(uint entry, AmbientObservation seen) => SceneStep.Saying(entry, seen.Lines.Values.OrderByDescending(l => l.Count).Select(l => l.First));
 
     /// <summary>Without the rare extremes: an action which was not seen makes one interval twice as long.</summary>
-    public static (int min, int max) Range(List<int> intervals)
+    public static (int min, int max) Range(IReadOnlyCollection<int> intervals)
     {
         var sorted = intervals.Order().ToList();
         var cut = sorted.Count / 10;

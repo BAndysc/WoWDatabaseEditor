@@ -104,6 +104,8 @@ public sealed class CreatureVerifier
         known.UnionWith(fights.DeathSpells.Select(d => d.Spell));
         known.UnionWith(fights.FollowingSpells.Keys);
         known.UnionWith(fights.Reactions.Keys);
+        if (ambient != null)
+            known.UnionWith(ambient.Reactions.Keys);
         known.UnionWith(fights.FarewellSpells);
         known.UnionWith(fights.SpawnSpells);
         known.UnionWith(fights.UnknownSpells);
@@ -158,7 +160,7 @@ public sealed class CreatureVerifier
                 else
                     VerifyCast(casts[i], casts.Count == 1);
 
-        var scripted = script.Casts.Select(c => c.Spell).Concat(script.CastsElsewhere).ToHashSet();
+        var scripted = script.Casts.Select(c => c.Spell).Concat(script.CastsElsewhere).Concat(script.Ambient.Where(a => a.AlsoInFights).Select(a => a.Action.Spell)).ToHashSet();
         // a spell which a scripted one casts
         scripted.UnionWith(scripted.SelectMany(spells.TriggeredSpells).ToList());
         foreach (var (spell, seen) in fights.Spells)
@@ -273,7 +275,7 @@ public sealed class CreatureVerifier
             problems.Add(new CastProblem(ScriptFaults.Moment, tooMany));
         if (problems.Count == 0 && cast is { Chance: Always, How: { RepeatMax: > 0 } timer } && seen.Repeat.Count == 0 && TimerComparison.IsOver(seen.LongestWithout, timer.RepeatMax))
         {
-            Check(cast.Place, what, VerificationResult.CantTell, $"The first cast is right, but the next one had to come after {timer.RepeatMax / 1000f:0.#} s, and a fight went on for {seen.LongestWithout / 1000f:0.#} s without it: rather the repeat time is longer",
+            Check(cast.Place, what, VerificationResult.CantTell, $"{(seen.First.Count > 0 ? "The first cast is right" : "The beginnings of the fights with the cast were not seen")}, but the next one had to come after {timer.RepeatMax / 1000f:0.#} s, and a fight went on for {seen.LongestWithout / 1000f:0.#} s without it: rather the repeat time is longer",
                 TimesOf(seen), fights.PacketsOf(cast.Spell));
             return;
         }
@@ -285,6 +287,11 @@ public sealed class CreatureVerifier
         if (problems.Count == 0 && cast is { Chance: Always, How: { RepeatMax: > 0 } endless } && seen.Stops(endless.RepeatMax))
         {
             Check(cast.Place, what, VerificationResult.Confirmed, $"But it stopped: a fight went on for {seen.LongestWithout / 1000f:0.#} s after its last cast. Rather it belongs to a phase of the fight, or to a condition", TimesOf(seen), fights.PacketsOf(cast.Spell));
+            return;
+        }
+        if (problems.Count == 0 && cast is { Chance: Always, InPhase: null, How.Cast: CombatCast.Timed } && seen.First.Count == 0 && seen.Repeat.Count == 0)
+        {
+            Check(cast.Place, what, VerificationResult.CantTell, "It was cast in fights, but no fight showed how long after its beginning, or two casts: the times are not compared", TimesOf(seen), fights.PacketsOf(cast.Spell));
             return;
         }
         var guess = cast.InPhase != null ? "It was cast in fights. The event has a phase: only the target and the shortest pauses are compared, not when the phase begins" : cast.How == null ? "It was cast in fights, but when the script casts it is not compared" : problems.Count == 0 && cast.How is { RepeatMax: > 0 } && seen.Repeat.Count == 0 ? "The first cast. No fight had a second one, so nothing tells if the repeat time is right" : null;
@@ -515,7 +522,7 @@ public sealed class CreatureVerifier
                                        seen.WholeWithoutMs.Count(ms => TimerComparison.IsOver(ms, how.FirstMax)) is var never && tooLate + never >= EnoughOccasions && tooLate + never > ClearlyMore * (seen.First.Count - tooLate):
                 yield return new CastProblem(ScriptFaults.FirstTime, $"{tooLate} of {seen.First.Count} first casts came later, after up to {seen.First.Max() / 1000f:0.#} s, and {never} fights went on long enough without one");
                 break;
-            case CombatCast.Aggro when seen.First.Count(f => f > AggroMs) is > 0 and var late && late * 2 >= seen.First.Count:
+            case CombatCast.Aggro when seen.FirstSinceEnemy.Count(f => f > AggroMs) is > 0 and var late && late * 2 >= seen.First.Count:
                 yield return new CastProblem(ScriptFaults.Moment, $"{late} of {seen.First.Count} first casts came later in the fight, after up to {seen.First.Max() / 1000f:0.#} s: rather a timer");
                 break;
             case CombatCast.LowHealth when seen.Health.Count(h => h > how.HealthPct + HealthTolerance) is > 0 and var healthy && healthy * 3 > seen.Health.Count:
@@ -834,12 +841,22 @@ public sealed class CreatureVerifier
             {
                 var problems = new List<string>();
                 var faults = ScriptFaults.None;
-                // its other lines have pauses of their own
-                var isAll = action.Kind != AmbientKind.Lines || seen.Lines.Keys.All(line => TextsOf(action).Any(t => SceneText.Same(t, line)));
+                // its other lines and emotes have pauses of their own
+                var isAll = action.Kind switch
+                {
+                    AmbientKind.Lines => seen.Lines.Keys.All(line => TextsOf(action).Any(t => SceneText.Same(t, line))),
+                    AmbientKind.Emotes => seen.Emotes.Keys.All(action.Emotes.Contains),
+                    _ => true
+                };
                 if (scripted.IsRegular && isAll && script.Ambient.Count(a => a.Action.Kind == action.Kind && a.Action.Spell == action.Spell) == 1 && TimerComparison.Compare(seen.Intervals, timer) is { } wrong)
                 {
                     problems.Add($"The pauses: {wrong}");
                     faults |= ScriptFaults.FirstTime | ScriptFaults.Repeat;
+                }
+                else if (scripted.IsRegular && isAll && seen.Stops)
+                {
+                    problems.Add($"After it creatures were in sight for up to {seen.LongestSilence / 1000f:0.#} s without it: something starts it, and no timer");
+                    faults |= ScriptFaults.Moment;
                 }
                 if (action.Emotes.Where(e => !seen.Emotes.ContainsKey(e)).ToList() is { Count: > 0 } never && seen.Count >= EnoughOccasions * action.Emotes.Count)
                 {
@@ -856,9 +873,11 @@ public sealed class CreatureVerifier
                     problems.Add(wrongTarget);
                     faults |= ScriptFaults.Target;
                 }
-                Check(scripted.Place, what, problems.Count == 0 ? VerificationResult.Confirmed : VerificationResult.Differs, problems.Count == 0 ? isAll ? null : "It says other lines as well, so the pauses are not compared" : string.Join("; ", problems),
+                Check(scripted.Place, what, problems.Count == 0 ? VerificationResult.Confirmed : VerificationResult.Differs, problems.Count == 0 ? isAll ? null : $"It {(action.Kind == AmbientKind.Lines ? "says other lines" : "plays other emotes")} as well, so the pauses are not compared" : string.Join("; ", problems),
                     new SeenTimes { Count = seen.Count, Repeat = TimeRange.Of(seen.Intervals) }, seen.Packets, faults);
             }
+            else if (action.Kind == AmbientKind.Spell && ambient?.Reactions.TryGetValue(action.Spell, out var reaction) == true)
+                Check(scripted.Place, what, VerificationResult.Differs, $"It came {reaction.After} after {spells.Named(reaction.To)} of {reaction.Caster} hit it ({reaction.Count} times): an event of that hit casts it", packets: fights.AllCasts.Of(action.Spell));
             // a spell which only triggers something is not observed as an action of its own
             else if (action.Kind == AmbientKind.Spell && fights.AllCasts.TryGet(action.Spell, out var casts))
             {
@@ -878,8 +897,8 @@ public sealed class CreatureVerifier
         foreach (var (key, seen) in ambient.Actions)
         {
             var isSpell = key.Kind == AmbientKind.Spell;
-            var isBuff = isSpell && spells.BuffDurationOf(key.Spell) is { } duration && seen.IsOwnBuff(duration);
-            if (seen.Intervals.Count < RegularIntervals && !isBuff || script.Ambient.Any(a => a.Action.Kind == key.Kind && a.Action.Spell == key.Spell) || key.Kind == AmbientKind.Lines && seen.IsScene ||
+            var isBuff = isSpell && spells.BuffDurationOf(key.Spell) is { } duration && ambient.IsOwnBuff(seen, duration);
+            if ((seen.Intervals.Count < RegularIntervals || seen.Stops) && !isBuff || script.Ambient.Any(a => a.Action.Kind == key.Kind && a.Action.Spell == key.Spell) || key.Kind == AmbientKind.Lines && seen.IsScene ||
                 key.Kind == AmbientKind.Emotes && (seen.IsIrregular || seen.Emotes.Keys.Any(script.EmotesElsewhere.Contains)) || !isBuff && !ambient.IsOfEntry(key, seen) ||
                 isSpell && (triggered.Contains(key.Spell) || !spells.Exists(key.Spell) || (script.Casts.Any(c => c.Spell == key.Spell) || script.CastsElsewhere.Contains(key.Spell))))
                 continue;

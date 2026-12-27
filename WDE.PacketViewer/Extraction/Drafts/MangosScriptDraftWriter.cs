@@ -223,18 +223,30 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
         is { } cast ? cast with { OnlyIn = DungeonModesExtensions.FromEventFlags((int)line.EventFlags) } : null;
 
     // EventAI finds no creature by its entry: the spell finds its target (spell_script_target), or a relay does
+    private const long NoRelay = -1;
+
     public async Task<IReadOnlyList<SniffScriptDraft>> Ambient(uint entry, IReadOnlyList<AmbientAction> actions, List<string> notes)
     {
         var relays = new List<SniffScriptDraft>();
         var relayOf = new Dictionary<AmbientAction, long>();
+        long lastRelay = NoRelay;
         static DbScriptRow CastRow(uint spell, uint? target) => new()
         {
             Kind = DbScriptRowKind.Step, Command = DbScriptCommand.Cast, Source = DbScriptObject.OriginalSource, Target = target.HasValue ? DbScriptObject.Buddy : DbScriptObject.OriginalSource,
             Buddy = target is { } buddy ? Nearest(buddy) : null, Params = [new DbScriptParameter(DbScriptParameters.Spell, spell)]
         };
-        foreach (var action in actions.Where(a => a is { Kind: AmbientKind.Spell, NeedsTarget: true, TargetEntry: not null } or { Kind: AmbientKind.Spell, Then.Count: > 0 }))
+        async Task<EventAiAction> CastOn(AmbientSpell spell)
         {
-            var relay = relayOf[action] = await FindFreeRelay(entry, relayOf.Count > 0 ? relayOf.Values.Max() + 1 : 0);
+            if (spell is not { NeedsTarget: true, TargetEntry: not null })
+                return Cast(spell.Spell, EventAiTarget.Self);
+            var relay = await FindFreeRelay(entry, lastRelay + 1);
+            lastRelay = relay;
+            relays.Add(DbScript(DbScriptTable.Relay, relay, [CastRow(spell.Spell, spell.TargetEntry)]));
+            return StartRelayAction(relay);
+        }
+        foreach (var action in actions.Where(a => a.OrElse.Count == 0 && a is { Kind: AmbientKind.Spell, NeedsTarget: true, TargetEntry: not null } or { Kind: AmbientKind.Spell, Then.Count: > 0 }))
+        {
+            var relay = relayOf[action] = lastRelay = await FindFreeRelay(entry, lastRelay + 1);
             var rows = new List<DbScriptRow> { CastRow(action.Spell, action.NeedsTarget ? action.TargetEntry : null) };
             var time = 0;
             foreach (var next in action.Then)
@@ -258,11 +270,23 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
 
         var events = new List<EventAiEvent>();
         foreach (var action in actions)
-            if (ToAction(action) is { } does)
+        {
+            var does = new List<EventAiAction>();
+            if (action.OrElse.Count == 0)
+            {
+                if (ToAction(action) is { } only)
+                    does.Add(only);
+            }
+            else
+                foreach (var one in action.OrElse.Prepend(new AmbientSpell(action.Spell, action.TargetEntry, action.NeedsTarget)).Take(EventAiEvent.MaxActions))
+                    does.Add(await CastOn(one));
+            if (does.Count > 0)
                 events.Add(new EventAiEvent
                 {
-                    Id = EventAiEventType.TimerOutOfCombat, Flags = EventAiEventFlags.Repeatable, Params = [action.FirstMs ?? action.RepeatMin, action.FirstMs ?? action.RepeatMax, action.RepeatMin, action.RepeatMax], Actions = [does]
+                    Id = EventAiEventType.TimerOutOfCombat, Flags = EventAiEventFlags.Repeatable | (does.Count > 1 ? EventAiEventFlags.RandomAction : 0),
+                    Params = [action.FirstMs ?? action.RepeatMin, action.FirstMs ?? action.RepeatMax, action.RepeatMin, action.RepeatMax], Actions = does
                 });
+        }
         if (events.Count > 0)
             relays.Add(EventAi(entry, events));
         return relays;

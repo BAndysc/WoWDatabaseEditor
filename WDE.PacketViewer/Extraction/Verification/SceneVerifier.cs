@@ -484,6 +484,8 @@ public sealed class SceneVerifier
             return check with { Result = VerificationResult.Differs, Why = lost };
         if (step.Kind == SceneStepKind.Despawn && !step.IsOptional && FindLater(step.Entry, step.Time.Max + offset + TimeTolerance) is { } later)
             return check with { Result = VerificationResult.Differs, Why = $"It is still there in the sniff: {Describe(later)}{(later.Packet != 0 ? $" (packet {later.Packet})" : "")}" };
+        if (step.Kind == SceneStepKind.Summon && AppearsInstead(step, offset) is { } instead)
+            return check with { Result = VerificationResult.Differs, Why = $"In the sniff {instead.Id} appears there, not {step.Ids[0]}", SeenAt = instead.Time, Packet = instead.Packet != 0 ? instead.Packet : null };
         if (step.Kind == SceneStepKind.Summon && !step.Ids.Any(actors.Contains))
             return check with { Result = VerificationResult.CantTell, Why = $"{step.Ids[0]} is not one of the actors: add it to compare when it comes" };
         if (!actors.Contains(step.Entry))
@@ -507,6 +509,15 @@ public sealed class SceneVerifier
         for (int i = 0; i < seen.Count; ++i)
             if (!isTaken[i] && seen[i].Kind == step.Kind && seen[i].Entry == step.Entry && IsInTime(step, seen[i], offset))
                 return seen[i];
+        return null;
+    }
+
+    /// <returns>another creature which appears then at the place of the summon, null = none</returns>
+    private SceneStep? AppearsInstead(ScriptedStep summon, long offset)
+    {
+        for (int i = 0; i < seen.Count; ++i)
+            if (!isTaken[i] && seen[i] is { Kind: SceneStepKind.Summon, Position: not null } appears && summon.Position != null && IsInTime(summon, appears, offset) && DistanceOf(summon, appears) <= SameMoveYards)
+                return appears;
         return null;
     }
 
@@ -548,6 +559,7 @@ public sealed class SceneVerifier
             if (!isTaken[i] && (!seen[i].IsSummonerUnknown || notSummoned.Contains(seen[i].Id)) && !IsEndOfSummon(seen[i], start))
                 missing.Add(new MissingSceneStep
                 {
+                    Kind = seen[i].Kind,
                     What = notSummoned.Contains(seen[i].Id) && seen[i].Kind == SceneStepKind.Summon ? $"{seen[i].Id} appears{(ScenePosition.Of(seen[i].Position) is { } place ? $" at {place}" : "")}. The database has no spawn there and nothing in the scripts summons it" : Describe(seen[i]), SeenAt = seen[i].Time, Packet = seen[i].Packet != 0 ? seen[i].Packet : null,
                     // (every script turns and despawns somebody)
                     DoneBy = seen[i].Kind is SceneStepKind.Turn or SceneStepKind.Despawn ? null : others.Where(s => IsSame(s, seen[i])).MinBy(s => DistanceOf(s, seen[i]))?.Place

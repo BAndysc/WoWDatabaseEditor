@@ -27,7 +27,15 @@ public sealed class AmbientAction
     public required int RepeatMax { get; init; }
     /// <summary>The spells which come after it, in the order of time.</summary>
     public IReadOnlyList<AmbientFollower> Then { get; init; } = [];
+    /// <summary>The spells one of which is cast instead of it, the most frequent first.</summary>
+    public IReadOnlyList<AmbientSpell> OrElse { get; init; } = [];
 }
+
+/// <summary>A spell with its target.</summary>
+/// <param name="Spell">the spell</param>
+/// <param name="TargetEntry">null = the spell is cast on itself</param>
+/// <param name="NeedsTarget">the spell does not find the target on its own</param>
+public readonly record struct AmbientSpell(uint Spell, uint? TargetEntry, bool NeedsTarget);
 
 /// <summary>A spell which comes some time after another action.</summary>
 /// <param name="Spell">the spell</param>

@@ -127,7 +127,7 @@ public class CombatExtractor : ISniffCandidateExtractor
             notes.Add($"Left out, cast by the player who controls it: {string.Join(", ", record.CastByPlayer.Select(s => spells.Named(s)))}");
         foreach (var (spell, creatures) in record.TargetEntries.Where(c => record.Spells.ContainsKey(c.Key)))
             notes.Add($"{spells.Named(spell)}: cast on {string.Join(", ", creatures.Take(5).Select(c => $"{database.GetCachedCreatureTemplate(c)!.Name} ({c})"))}");
-        if (record.Spells.Where(c => TimesOf(c.Value) < GoodSampleCount).Select(c => $"{spells.Named(c.Key)} {TimesOf(c.Value)}").ToList() is { Count: > 0 } rare)
+        if (record.Spells.Where(c => TimesOf(c.Value) < GoodSampleCount).Select(c => TimesOf(c.Value) is > 0 and var times ? $"{spells.Named(c.Key)} {times}" : $"{spells.Named(c.Key)} (its fights were not seen from the beginning)").ToList() is { Count: > 0 } rare)
             notes.Add($"Seen only a few times, so the times in the script are wider than that: {string.Join(", ", rare)}");
         if (combat.Count > 0)
             notes.Add(MomentsAreGuesses);

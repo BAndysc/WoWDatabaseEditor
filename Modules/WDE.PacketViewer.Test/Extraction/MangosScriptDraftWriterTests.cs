@@ -52,6 +52,15 @@ public class MangosScriptDraftWriterTests
     }
 
     [Test]
+    public async Task ARandomSpellIsOneOfTheActions()
+    {
+        var action = new AmbientAction { Kind = AmbientKind.Spell, Spell = 10, RepeatMin = 1000, RepeatMax = 2000, OrElse = [new AmbientSpell(11, 9, true)] };
+        var drafts = await Writer(new OpenRelays()).Ambient(7, [action], new List<string>());
+        Assert.That(drafts.Select(d => d.Tool), Is.EqualTo(new[] { "dbscript_update", "eventai_update" }));
+        Assert.That(Events(drafts[1]), Is.EqualTo("1 33 [1000 2000 1000 2000] 11(10 0 0), 53(700 0)"));
+    }
+
+    [Test]
     public async Task SpellsAfterAnotherOneAreInItsRelay()
     {
         var action = new AmbientAction { Kind = AmbientKind.Spell, Spell = 10, RepeatMin = 1000, RepeatMax = 2000, Then = [new AmbientFollower(11, 500, null, false), new AmbientFollower(12, 5000, 9, true)] };

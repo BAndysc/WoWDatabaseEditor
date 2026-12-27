@@ -72,6 +72,46 @@ public class CombatObserverTests
     }
 
     [Test]
+    public void AFightWhichBeginsAgainAtOnceIsTheSame()
+    {
+        Add(SniffEventType.CombatEnter, 0);
+        Add(SniffEventType.SpellCastStart, 500, Rush, 0);
+        Add(SniffEventType.CombatExit, 2000);
+        Add(SniffEventType.CombatEnter, 3000);
+        Add(SniffEventType.CombatExit, 20000);
+        Add(SniffEventType.CombatEnter, 40000);
+        var fights = Observe().Fights;
+        Assert.That(fights.Select(f => (f.StartMs, f.EndMs)), Is.EqualTo(new (long?, long)[] { (0, 20000), (40000, 40000) }));
+    }
+
+    [Test]
+    public void AFightWithoutACastBeginsWhenItSeesTheEnemy()
+    {
+        for (int i = 0; i < 3; ++i)
+        {
+            Add(SniffEventType.CombatEnter, i * 100000);
+            Add(SniffEventType.AiReaction, i * 100000 + 9000);
+            Add(SniffEventType.SpellCastStart, i * 100000 + 9000, Rush, 0);
+            Add(SniffEventType.AiReaction, i * 100000 + 15000);
+            Add(SniffEventType.CombatExit, i * 100000 + 20000);
+        }
+        var record = Observe();
+        Assert.That(record.Spells[Rush].First, Is.EqualTo(new[] { 0, 0, 0 }));
+        Assert.That(record.Fights[0].Reactions, Is.EqualTo(new[] { 15000L }));
+    }
+
+    [Test]
+    public void AnAnswerToAPlayerIsNotOfTheFight()
+    {
+        Add(SniffEventType.GossipSelect, 0);
+        Add(SniffEventType.SpellCastStart, 50, Rush, 0);
+        sniff.Events[^1].Target = "player";
+        Add(SniffEventType.CombatEnter, 500);
+        Add(SniffEventType.SpellCastStart, 3000, Cleave, 0);
+        Assert.That(Observe().Spells.Keys, Is.EqualTo(new[] { Cleave }));
+    }
+
+    [Test]
     public void WhatItCastsWhenItSpawnsOrGoesIsNotOfTheFight()
     {
         for (int i = 0; i < 2; ++i)

@@ -1,0 +1,85 @@
+using System.Collections.Generic;
+using System.Linq;
+using WDE.PacketViewer.Extraction.Verification;
+
+namespace WDE.PacketViewer.Extraction.Combat;
+
+/// <summary>One cast of a creature on its own.</summary>
+public readonly record struct TimedCast(uint Spell, long TimeMs);
+
+/// <summary>One timer casts one of the spells each time.</summary>
+/// <param name="Spells">the most frequent first</param>
+/// <param name="Pauses">from any of them to the next one, in milliseconds</param>
+public sealed record SpellChoice(IReadOnlyList<uint> Spells, IReadOnlyList<int> Pauses);
+
+/// <summary>Finds the spells which share one timer: together they come regularly, each alone does not.</summary>
+internal static class SpellChoices
+{
+    private const int MinPauses = 8;
+    private const int MinCasts = 3;
+    /// <summary>The longest pause of the shared timer is so many times the shortest one. Two timers make short pauses, too.</summary>
+    private const int MaxSpread = 2;
+    /// <summary>In percent of the shared pauses: the ones of one spell alone are longer.</summary>
+    private const int AloneIsLonger = 150;
+    /// <summary>In percent: the same spell twice in a row. Without it they take turns, and nothing is random.</summary>
+    private const int MinSameTwice = 10;
+    /// <summary>One of so many pauses at each end is no pause of the timer: something was not seen.</summary>
+    private const int Outliers = 10;
+
+    /// <param name="runs">the casts of one creature without a break, in the order of time</param>
+    public static IReadOnlyList<SpellChoice> Find(IReadOnlyList<IReadOnlyList<TimedCast>> runs)
+    {
+        var spells = runs.SelectMany(run => run).CountBy(cast => cast.Spell).Where(s => s.Value >= MinCasts).OrderByDescending(s => s.Value).ThenBy(s => s.Key).Select(s => s.Key).ToList();
+        if (spells.Count < 2)
+            return [];
+        if (ChoiceOf(runs, spells) is { } all)
+            return [all];
+        var found = new List<SpellChoice>();
+        for (int i = 0; i < spells.Count; ++i)
+            for (int j = i + 1; j < spells.Count; ++j)
+                if (!found.Any(f => f.Spells.Contains(spells[i]) || f.Spells.Contains(spells[j])) && ChoiceOf(runs, [spells[i], spells[j]]) is { } pair)
+                    found.Add(pair);
+        return found;
+    }
+
+    private static SpellChoice? ChoiceOf(IReadOnlyList<IReadOnlyList<TimedCast>> runs, IReadOnlyList<uint> spells)
+    {
+        var together = new List<int>();
+        var alone = spells.ToDictionary(spell => spell, _ => new List<int>());
+        var last = new Dictionary<uint, long>();
+        int sameTwice = 0;
+        foreach (var run in runs)
+        {
+            last.Clear();
+            TimedCast? before = null;
+            foreach (var cast in run)
+            {
+                if (!alone.TryGetValue(cast.Spell, out var pauses))
+                    continue;
+                if (before is { } previous)
+                {
+                    together.Add((int)(cast.TimeMs - previous.TimeMs));
+                    if (previous.Spell == cast.Spell)
+                        sameTwice++;
+                }
+                if (last.TryGetValue(cast.Spell, out var own))
+                    pauses.Add((int)(cast.TimeMs - own));
+                last[cast.Spell] = cast.TimeMs;
+                before = cast;
+            }
+        }
+        if (together.Count < MinPauses || sameTwice * 100 < together.Count * MinSameTwice || sameTwice == together.Count)
+            return null;
+        var shared = WithoutOutliers(together);
+        if (shared.Max > shared.Min * MaxSpread || alone.Values.Any(pauses => pauses.Count == 0 || WithoutOutliers(pauses).Max * 100 < shared.Max * AloneIsLonger))
+            return null;
+        return new SpellChoice(spells, together);
+    }
+
+    private static TimeRange WithoutOutliers(List<int> pauses)
+    {
+        var sorted = pauses.Order().ToList();
+        var cut = sorted.Count / Outliers;
+        return new TimeRange(sorted[cut], sorted[^(1 + cut)]);
+    }
+}

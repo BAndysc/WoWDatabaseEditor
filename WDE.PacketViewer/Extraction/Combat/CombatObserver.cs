@@ -45,7 +45,9 @@ public sealed class Fight
     public required string Guid { get; init; }
     public required int FirstPacket { get; init; }
     /// <summary>null = it was fighting already when the player came.</summary>
-    public required long? StartMs { get; init; }
+    public required long? StartMs { get; set; }
+    /// <summary>It saw its enemy: it can be in a fight of its friends before.</summary>
+    internal bool HasReacted { get; set; }
     /// <summary>Since when the player saw it.</summary>
     public required long SeenFromMs { get; init; }
     public long EndMs { get; set; }
@@ -163,8 +165,6 @@ public sealed class CombatObserver
     private const int SameUpdateMs = 10;
     /// <summary>In it a creature has no time for all of its spells.</summary>
     private const int ShortFightMs = 5000;
-    /// <summary>From the click of a player to the spell which it casts.</summary>
-    private const int ClickMs = 1000;
     /// <summary>A spell which another one casts starts with it.</summary>
     private const int FollowsMs = 100;
     private const int MinFollowing = 3;
@@ -178,6 +178,10 @@ public sealed class CombatObserver
     private const int OpeningMs = 500;
     /// <summary>What it does so soon after a fight belongs to its end, also when the next one begins with it.</summary>
     private const int AfterFightMs = 2000;
+    /// <summary>A fight which begins again that soon went on: for a moment there was no enemy.</summary>
+    private const int SameFightMs = 3000;
+    /// <summary>What it does so soon after a player chose an option is the answer to it, and not of the fight which begins with it.</summary>
+    private const int AnswerMs = 1000;
     private const int MinInPeace = 2;
     /// <summary>From the start of such a cast to the despawn.</summary>
     private const int FarewellMs = 5000;
@@ -250,6 +254,11 @@ public sealed class CombatObserver
 
         var spawnedAt = new Dictionary<string, long>();
         var foughtUntil = new Dictionary<string, long>();
+        var lastFights = new Dictionary<string, Fight>();
+        // when a player chose an option of theirs
+        var answered = new Dictionary<string, long>();
+        // when they saw an enemy the last time
+        var reactedAt = new Dictionary<string, long>();
         // what they cast lately: some of it can be the end
         var lastCasts = new Dictionary<string, List<(uint Spell, long TimeMs)>>();
 
@@ -292,27 +301,12 @@ public sealed class CombatObserver
                     fight.Casts[i] = cast with { Aim = target != victim ? CastAim.SomebodyElse : sniff.Melee.HasSeveralEnemies(fight.Guid, time) ? CastAim.VictimOfSeveral : CastAim.Victim };
         }
 
-        // when a player clicked them, the click casts a spell on them
-        var clicked = new Dictionary<string, long>();
-        void AddClick(SniffEvent cast, uint spell)
-        {
-            if (cast.Target is { } target && clicked.Remove(target, out var time) && cast.TimeMs - time <= ClickMs && entryOf.TryGetValue(target, out var entry) && (onlyEntry == null || entry == onlyEntry))
-                RecordOf(entry).Hits.AddClick(target, spell, cast.TimeMs);
-        }
-
-        void AddHits(SniffEvent e, uint spell)
-        {
-            foreach (var target in e.Targets ?? (e.Target != null ? [e.Target] : []))
-                if (target != e.Guid && entryOf.TryGetValue(target, out var hit) && (onlyEntry == null || hit == onlyEntry))
-                    RecordOf(hit).Hits.AddHit(target, spell, e.TimeMs);
-        }
+        var hits = new SpellHits(entryOf, entry => onlyEntry == null || entry == onlyEntry ? RecordOf(entry).Hits : null);
+        bool IsAtReaction(SniffEvent e) => e.Type is SniffEventType.SpellCastStart or SniffEventType.SpellCast && reactedAt.TryGetValue(e.Guid!, out var reacted) && e.TimeMs - reacted <= SameUpdateMs;
 
         foreach (var e in sniff.Events)
         {
-            if (e is { Type: SniffEventType.SpellCast, IsOfCreature: true, Spell: { } hitting, ByPlayer: not true })
-                AddHits(e, hitting);
-            else if (e is { Type: SniffEventType.SpellCast, IsOfCreature: false, Spell: { } ofPlayer } && clicked.Count > 0)
-                AddClick(e, ofPlayer);
+            hits.Add(e);
             if (e.Guid == null || e.Entry is not { } entry || !e.IsOfCreature || onlyEntry.HasValue && entry != onlyEntry)
                 continue;
             talk.Add(e);
@@ -339,7 +333,7 @@ public sealed class CombatObserver
                     if (!ofEntry.Moments.TryGetValue(any, out var moments))
                         moments = ofEntry.Moments[any] = new();
                     moments.All++;
-                    if (fight == null && (foughtUntil.TryGetValue(e.Guid, out var until) && e.TimeMs - until <= AfterFightMs && IsOnSelf(e) || !fightsOf[e.Guid].Any(start => start >= e.TimeMs && start - e.TimeMs <= OpensFightMs)))
+                    if (fight == null && !IsAtReaction(e) && (foughtUntil.TryGetValue(e.Guid, out var until) && e.TimeMs - until <= AfterFightMs && IsOnSelf(e) || !fightsOf[e.Guid].Any(start => start >= e.TimeMs && start - e.TimeMs <= OpensFightMs)))
                         moments.InPeace++;
                     if (spawnedAt.TryGetValue(e.Guid, out var spawned) && e.TimeMs - spawned <= FollowsMs)
                         moments.AtSpawn++;
@@ -376,34 +370,46 @@ public sealed class CombatObserver
                 case SniffEventType.AuraApplied when e.Spell is { } aura:
                     RecordOf(entry).Auras.Add(aura);
                     break;
-                case SniffEventType.PlayerSpellClick:
-                    clicked[e.Guid] = e.TimeMs;
-                    break;
                 case SniffEventType.Spawn:
                     spawnedAt[e.Guid] = e.TimeMs;
                     break;
+                // the aggro comes only now
+                case SniffEventType.AiReaction when fight is { HasReacted: false, StartMs: not null, Casts.Count: 0 }:
+                    reactedAt[e.Guid] = e.TimeMs;
+                    fight.HasReacted = true;
+                    fight.StartMs = e.TimeMs;
+                    break;
                 case SniffEventType.AiReaction when fight != null:
+                    reactedAt[e.Guid] = e.TimeMs;
+                    fight.HasReacted = true;
                     fight.Reactions.Add(e.TimeMs);
                     break;
                 case SniffEventType.AiReaction:
+                    reactedAt[e.Guid] = e.TimeMs;
                     AddToOpening(e);
                     break;
                 case SniffEventType.CombatEnter:
                     var opening = openings.Remove(e.Guid, out var before) ? OpeningOf(before, e.TimeMs) : [];
-                    fight = Begin(e.Guid, entry, e, opening.Count > 0 ? opening[0].TimeMs : e.TimeMs);
+                    if (lastFights.Remove(e.Guid, out var previous) && e.TimeMs - foughtUntil[e.Guid] <= SameFightMs)
+                        fight = current[e.Guid] = previous;
+                    else
+                        fight = Begin(e.Guid, entry, e, opening.Count > 0 ? opening[0].TimeMs : e.TimeMs);
+                    fight.HasReacted |= opening.Any(o => o.Type == SniffEventType.AiReaction);
                     foreach (var cast in opening)
                         Cast(fight, entry, cast);
                     break;
                 // killed at once: the client was never told that it fights
-                case SniffEventType.Death when fight == null && openings.Remove(e.Guid, out var only) && OpeningOf(only, e.TimeMs) is { Count: > 0 } last && last.Any(IsCastOnOther):
+                case SniffEventType.Death when fight == null && openings.Remove(e.Guid, out var only) && OpeningOf(only, e.TimeMs) is { Count: > 0 } last && (last.Any(IsCastOnOther) || last.Any(IsAtReaction)):
                     fight = Begin(e.Guid, entry, e, last[0].TimeMs);
                     foreach (var cast in last)
                         Cast(fight, entry, cast);
                     current.Remove(e.Guid);
                     break;
                 case SniffEventType.CombatExit or SniffEventType.Death or SniffEventType.Despawn or SniffEventType.OutOfRange:
-                    if (e.Type == SniffEventType.CombatExit)
-                        foughtUntil[e.Guid] = e.TimeMs;
+                    if (e.Type == SniffEventType.CombatExit && fight != null)
+                        (foughtUntil[e.Guid], lastFights[e.Guid]) = (e.TimeMs, fight);
+                    else
+                        lastFights.Remove(e.Guid);
                     current.Remove(e.Guid);
                     openings.Remove(e.Guid);
                     break;
@@ -411,8 +417,11 @@ public sealed class CombatObserver
                 case SniffEventType.SpellCastStart or SniffEventType.SpellCast or SniffEventType.SpellCastFailed:
                     if (fight != null)
                         Cast(fight, entry, e);
-                    else
+                    else if (!answered.TryGetValue(e.Guid, out var answer) || e.TimeMs - answer > AnswerMs)
                         AddToOpening(e);
+                    break;
+                case SniffEventType.GossipSelect:
+                    answered[e.Guid] = e.TimeMs;
                     break;
             }
         }
@@ -630,7 +639,7 @@ public sealed class CombatObserver
                 else
                 {
                     if (fight.StartMs is { } start)
-                        seen.First.Add((int)(cast.TimeMs - start));
+                        seen.AddFirst((int)(cast.TimeMs - start), (int)(cast.TimeMs - fight.Reactions.Where(reacted => reacted <= cast.TimeMs).Append(start).Max()));
                     // it goes down only, so the last one is the lowest
                     if (fight.Health.FindLastIndex(h => cast.TimeMs - h.TimeMs >= SurelyFreeMs) is >= 0 and var known)
                         seen.HealthBefore.Add(fight.Health[known].Pct);

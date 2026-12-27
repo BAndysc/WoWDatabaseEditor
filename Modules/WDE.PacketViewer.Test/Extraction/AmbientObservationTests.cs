@@ -63,6 +63,29 @@ public class AmbientObservationTests
         Assert.That(seen.IsIrregular, Is.EqualTo(isIrregular));
     }
 
+    [TestCase(60000, 60000, true)]
+    [TestCase(1000, 60000, false)]
+    public void WhatStopsForLongHasNoTimer(int before, int after, bool stops)
+    {
+        var seen = new AmbientObservation { Runs = 3 };
+        for (int i = 0; i < seen.Runs; ++i)
+        {
+            seen.Intervals.Add(2400);
+            seen.SilentBefore.Add(before);
+            seen.SilentAfter.Add(i == 0 ? 1000 : after);
+        }
+        Assert.That(seen.Stops, Is.EqualTo(stops));
+    }
+
+    [Test]
+    public void ABuffWhichWasNotThereForLongIsNoBuffOfTheScript()
+    {
+        var seen = new AmbientObservation { Count = 3, OnSelf = 3 };
+        seen.Units.UnionWith(["a", "b", "c"]);
+        seen.SilentBefore.AddRange([1_200_000, 1_200_000, 100]);
+        Assert.That((seen.IsOwnBuff(60_000), seen.IsOwnBuff(1_800_000)), Is.EqualTo((false, true)));
+    }
+
     [TestCase(3, 3, true)]
     [TestCase(2, 2, false)]
     [TestCase(3, 2, false)]

@@ -1,0 +1,28 @@
+using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
+using WDE.PacketViewer.Extraction.Combat;
+
+namespace WDE.PacketViewer.Test.Extraction;
+
+public class SpellChoicesTests
+{
+    private const int Pause = 3600;
+
+    private static IReadOnlyList<SpellChoice> Find(IEnumerable<(uint Spell, int Time)> casts) => SpellChoices.Find([casts.OrderBy(c => c.Time).Select(c => new TimedCast(c.Spell, c.Time)).ToList()]);
+
+    [Test]
+    public void ARandomSpellOfOneTimerIsAChoice()
+    {
+        var found = Find(new uint[] { 1, 1, 2, 1, 2, 2, 2, 1, 1, 2, 1, 1 }.Select((spell, i) => (spell, i * Pause)));
+        Assert.That(found.Single().Spells, Is.EqualTo(new[] { 1u, 2u }));
+        Assert.That(found.Single().Pauses, Is.All.EqualTo(Pause));
+    }
+
+    [Test]
+    public void SpellsWhichTakeTurnsAreNoChoice() => Assert.That(Find(Enumerable.Range(0, 20).Select(i => ((uint)(i % 2 + 1), i * Pause))), Is.Empty);
+
+    [Test]
+    public void TwoTimersAreNoChoice() =>
+        Assert.That(Find(Enumerable.Range(0, 20).Select(i => (1u, i * Pause)).Concat(Enumerable.Range(0, 15).Select(i => (2u, i * 5000 + 700)))), Is.Empty);
+}

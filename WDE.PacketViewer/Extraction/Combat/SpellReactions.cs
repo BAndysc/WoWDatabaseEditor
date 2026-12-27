@@ -19,13 +19,23 @@ public readonly record struct SpellReaction(uint Spell, uint To, TimeRange After
 internal sealed class SpellReactions
 {
     /// <summary>From the hit to the answer.</summary>
-    private const int AnswerMs = 3000;
+    private const int AnswerMs = 5000;
+    /// <summary>Of the answers which always take about the same time.</summary>
+    private const int ExactAnswerMs = 3000;
     /// <summary>An event of a script takes always about the same time, a timer of a fight does not.</summary>
     private const int MaxSpreadMs = 1000;
     /// <summary>It can do it more than once, e.g. while it eats.</summary>
     private const int AgainMs = 8000;
     /// <summary>Two times can be an accident.</summary>
     private const int MinCount = 3;
+    /// <summary>With so many answers the time can be any: a script waits for a random time.</summary>
+    private const int ManyAnswers = 10;
+    /// <summary>In percent of the casts: the hit before the others was not seen.</summary>
+    private const int MostAnswers = 95;
+    /// <summary>When the hits come more often, everything comes soon after one.</summary>
+    private const int MaxHitsOfAnswer = 3;
+    /// <summary>The same spell again so soon is one hit of many.</summary>
+    private const int SameHitMs = 500;
 
     /// <summary>A player rarely clicks a creature, so what follows is no accident.</summary>
     private const int MinCountOfClicks = 1;
@@ -69,6 +79,8 @@ internal sealed class SpellReactions
     {
         if (!creatures.TryGetValue(guid, out var creature))
             creature = creatures[guid] = new Creature();
+        if (creature.Hits.TryGetValue(spell, out var lastMs) && timeMs - lastMs <= SameHitMs)
+            return;
         creature.Hits[spell] = timeMs;
         creature.Chains.RemoveAll(c => c.Pair.To == spell);
         hits[spell] = hits.GetValueOrDefault(spell) + 1;
@@ -106,15 +118,19 @@ internal sealed class SpellReactions
     /// <summary>The spells which are never cast without such a hit before, and which most of these hits make it cast.</summary>
     public IEnumerable<SpellReaction> Find()
     {
-        foreach (var ofSpell in answers.Where(a => a.Value.Casts == casts[a.Key.Spell]).GroupBy(a => a.Key.Spell))
+        foreach (var ofSpell in answers.Where(a => a.Value.Casts * 100 >= casts[a.Key.Spell] * MostAnswers).GroupBy(a => a.Key.Spell))
         {
             SpellReaction? best = null;
             foreach (var (pair, known) in ofSpell)
-                if (known.FirstMs.Count >= (ofClicks.Contains(pair.To) ? MinCountOfClicks : MinCount) && known.FirstMs.Count * 3 >= hits[pair.To] * 2 && TimeRange.Of(known.FirstMs) is { } after &&
-                    after.Max - after.Min <= MaxSpreadMs && (best == null || after.Max < best.Value.After.Max))
+                if (IsAfterMost(pair, known) && TimeRange.Of(known.FirstMs) is { } anyTime && (best == null || anyTime.Max < best.Value.After.Max))
+                    best = new SpellReaction(pair.Spell, pair.To, anyTime, known.FirstMs.Count, ofClicks.Contains(pair.To));
+                else if (known.Casts == casts[pair.Spell] && known.FirstMs.Count >= (ofClicks.Contains(pair.To) ? MinCountOfClicks : MinCount) && known.FirstMs.Count * 3 >= hits[pair.To] * 2 && TimeRange.Of(known.FirstMs) is { } after &&
+                    after.Max <= ExactAnswerMs && after.Max - after.Min <= MaxSpreadMs && (best == null || after.Max < best.Value.After.Max))
                     best = new SpellReaction(pair.Spell, pair.To, after, known.FirstMs.Count, ofClicks.Contains(pair.To));
             if (best is { } reaction)
                 yield return reaction;
         }
     }
+
+    private bool IsAfterMost(Pair pair, Answers known) => known.FirstMs.Count >= ManyAnswers && known.FirstMs.Count * MaxHitsOfAnswer >= hits[pair.To];
 }

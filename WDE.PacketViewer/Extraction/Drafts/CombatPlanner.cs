@@ -163,6 +163,21 @@ public sealed class CombatObservation
     /// <summary>The creature has it once, and until the end of the fight.</summary>
     public bool IsEndlessAura { get; init; }
 
+    /// <summary>One of so many can be an accident: the creature was busy.</summary>
+    private const int OutliersOf = 10;
+    private readonly List<int> sinceEnemy = new();
+    /// <summary>From the last time it saw a new enemy to the first cast: that is not always the beginning of the fight.</summary>
+    public IReadOnlyList<int> FirstSinceEnemy => sinceEnemy.Count == First.Count ? sinceEnemy : First;
+
+    public void AddFirst(int sinceStart, int sinceNewEnemy)
+    {
+        First.Add(sinceStart);
+        sinceEnemy.Add(sinceNewEnemy);
+    }
+
+    /// <summary>Never cast twice, and always when the creature sees its enemy.</summary>
+    public bool BeginsFights(int withinMs) => Repeat.Count == 0 && First.Count > 0 && FirstSinceEnemy.Count(ms => ms > withinMs) * OutliersOf <= First.Count;
+
     /// <summary>It was cast again and again, but then a fight went on much longer without it.</summary>
     public bool Stops(int repeatMax) => Repeat.Count > 0 && TimerComparison.IsNeverRepeated(LongestWithout, Math.Max(repeatMax, Repeat.Max()));
 
@@ -286,7 +301,7 @@ public static class CombatPlanner
     private static bool Fits(CombatCast cast, List<CombatPrecedent> precedents, CombatObservation seen) => cast switch
     {
         CombatCast.Death => false,
-        CombatCast.Aggro => seen.Repeat.Count == 0 && seen.First.All(f => f <= 2 * AggroMs),
+        CombatCast.Aggro => seen.Repeat.Count == 0 && (seen.First.Count == 0 || seen.BeginsFights(2 * AggroMs)),
         CombatCast.LowHealth => seen.Health.Count == 0 || seen.Health.Max() <= Median(precedents.Select(p => p.Cast.HealthPct)) + 5,
         CombatCast.HurtFriend or CombatCast.FriendWithoutBuff => !seen.IsAroundCaster,
         // it would cast as soon as the enemy is there, not only later
@@ -321,7 +336,7 @@ public static class CombatPlanner
             return CombatCast.LowHealth;
         if (seen.IsOncePerFight && seen.First.Count > 0 && seen.First.Max() <= 2 * AggroMs)
             return CombatCast.Aggro;
-        if (seen.Repeat.Count == 0 && seen.First.Count > 0 && seen.First.Max() <= AggroMs && (seen.First.Count >= EnoughSamples || seen.LongestWithout >= UsualRepeatMin))
+        if (seen.BeginsFights(AggroMs) && (seen.First.Count >= EnoughSamples || seen.LongestWithout >= UsualRepeatMin))
             return CombatCast.Aggro;
         return CombatCast.Timed;
     }

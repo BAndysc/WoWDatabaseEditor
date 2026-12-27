@@ -8,6 +8,7 @@ using NUnit.Framework;
 using WDE.Common.Database;
 using WDE.Common.Services.Mcp;
 using WDE.PacketViewer.Extraction;
+using WDE.PacketViewer.Extraction.Combat;
 using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Drafts.Models;
 
@@ -37,6 +38,15 @@ public class SmartScriptDraftWriterTests
         public bool Has(string tool) => tool == "smart_script_get";
         public Task<string> Call(string tool, object arguments, System.Threading.CancellationToken token = default) =>
             Events.TryGetValue((uint)((SmartScriptReference)arguments).EntryOrGuid, out var events) ? Task.FromResult("{\"events\": " + events + "}") : throw new McpNotFoundException("no script");
+    }
+
+    [Test]
+    public async Task ARandomSpellIsAListOfItsOwn()
+    {
+        var action = new AmbientAction { Kind = AmbientKind.Spell, Spell = 10, RepeatMin = 1000, RepeatMax = 2000, OrElse = [new AmbientSpell(11, 9, true)] };
+        var drafts = await Writer.Ambient(7, [action], new List<string>());
+        Assert.That(drafts.Select(d => (int)Json(d)["entryOrGuid"]!), Is.EqualTo(new[] { 700, 701, 7 }));
+        Assert.That(Json(drafts[2]).SelectToken("script.events[0].actions[0].params")!.Select(p => (int)p), Is.EqualTo(new[] { 700, 701 }));
     }
 
     [Test]

@@ -63,10 +63,27 @@ public sealed class AmbientObservation
     /// <summary>Gestures of a talk, a dance of many steps, reactions: no timer makes such pauses.</summary>
     public bool IsIrregular => Intervals.Count > 0 && Intervals.Max() > Intervals.Min() * MaxSpread;
 
+    /// <summary>How many times creatures began with it: in sight and outside of fights, without a break.</summary>
+    internal int Runs { get; set; }
+    /// <summary>How long the creatures which did it were in sight, all the time.</summary>
+    internal List<long> SeenFor { get; } = new();
+    /// <summary>How long the creatures were in sight before they did it the first time.</summary>
+    internal List<int> SilentBefore { get; } = new();
+    /// <summary>How long they were in sight after the last time.</summary>
+    internal List<int> SilentAfter { get; } = new();
+
+    private const int MinStops = 3;
+    /// <summary>A silence of so many of its longest pauses is no pause of the timer.</summary>
+    private const int LongSilence = 3;
+    /// <summary>Creatures in sight for long do it a few times, and not before nor after: something starts it, and no timer.</summary>
+    public bool Stops => Intervals.Count > 0 && Intervals.Max() * LongSilence is var longest && SilentBefore.Count(ms => ms > longest) + SilentAfter.Count(ms => ms > longest) is >= MinStops and var silences && silences >= Runs;
+    public int LongestSilence => SilentBefore.Concat(SilentAfter).DefaultIfEmpty().Max();
+
     /// <summary>With fewer creatures it can be a part of a scene.</summary>
     private const int BuffedUnits = 3;
-    /// <summary>Each of them casts a long buff on itself, and not again before it is over.</summary>
-    public bool IsOwnBuff(int durationMs) => Units.Count >= BuffedUnits && OnSelf == Count && Intervals.All(pause => pause >= durationMs / 2);
+    /// <summary>Each of them casts a long buff on itself, and not again before it is over. Nor were they without it for long.</summary>
+    public bool IsOwnBuff(int durationMs) => Units.Count >= BuffedUnits && OnSelf == Count && Intervals.All(pause => pause >= durationMs / 2) &&
+        SilentBefore.Count(ms => ms > durationMs) * 2 <= Units.Count;
 
     /// <summary>null = itself</summary>
     public uint? MostFrequentTarget => TargetEntries.Count > 0 && TargetEntries.Values.Sum() > OnSelf ? TargetEntries.MaxBy(t => t.Value).Key : null;
@@ -124,6 +141,16 @@ public sealed class AmbientRecord
         _ => false
     };
 
+    /// <summary>What they cast because a spell of somebody else hit them: no timer does it, so it is no action.</summary>
+    public IReadOnlyDictionary<uint, SpellReaction> Reactions { get; internal set; } = new Dictionary<uint, SpellReaction>();
+    internal SpellReactions Hits { get; } = new();
+
+    /// <summary>The casts of each creature without a break.</summary>
+    internal List<List<TimedCast>> Runs { get; } = new();
+    /// <summary>The spells which share one timer.</summary>
+    public IReadOnlyList<SpellChoice> Choices => choices ??= SpellChoices.Find(Runs);
+    private IReadOnlyList<SpellChoice>? choices;
+
     /// <summary>The pauses from the last cast of a spell to the next one of another.</summary>
     internal Dictionary<(uint First, uint Then), List<int>> Pauses { get; } = new();
 
@@ -149,6 +176,10 @@ public sealed class AmbientRecord
         return result;
     }
 
+    /// <summary>A buff which each casts on itself. The most creatures which could do it in the time of the buff did.</summary>
+    public bool IsOwnBuff(AmbientObservation seen, int durationMs) =>
+        seen.IsOwnBuff(durationMs) && seen.SeenFor.Count(ms => ms > durationMs) is var with && SeenFor.Count(ms => ms > durationMs) <= with * 2;
+
     /// <summary>How long each creature was seen outside of combat, in milliseconds.</summary>
     public List<long> SeenFor { get; } = new();
 }
@@ -164,6 +195,8 @@ public sealed class AmbientObserver
     private const int TalkTime = 8000;
     /// <summary>The line at the beginning of a fight can come before it.</summary>
     private const int BeforeAggro = 1500;
+    /// <summary>The events of a script which are due run in one update of the creature.</summary>
+    private const int SameUpdateMs = 10;
     /// <summary>A script waits rarely longer than that for its next step.</summary>
     private const int MaxFollow = 10000;
 
@@ -182,8 +215,12 @@ public sealed class AmbientObserver
         public long? PeaceSince;
         public long LastSeen;
         public long AnswersUntil;
+        /// <summary>When it saw an enemy: what it does then is of the fight, though the client is not told yet that it fights.</summary>
+        public long? ReactedAt;
         public Dictionary<AmbientKey, long> Last { get; } = new();
         public string? LastLine;
+        /// <summary>What it cast since then, a part of the record.</summary>
+        public List<TimedCast>? Run;
     }
 
     public IReadOnlyList<AmbientRecord> Observe(IReadOnlyList<SniffEventCollector> sniffs, uint? onlyEntry)
@@ -192,8 +229,13 @@ public sealed class AmbientObserver
         foreach (var sniff in sniffs)
             Observe(sniff, onlyEntry, records);
         foreach (var record in records.Values)
+        {
+            record.Reactions = record.Hits.Find().Where(r => record.Actions.Remove(AmbientKey.Of(r.Spell))).ToDictionary(r => r.Spell);
+            foreach (var run in record.Runs)
+                run.RemoveAll(cast => record.Reactions.ContainsKey(cast.Spell));
             if (record.Actions.TryGetValue(AmbientKey.Emotes, out var emotes) && emotes.Emotes.Keys.All(record.EmotesOfLines.Contains))
                 record.Actions.Remove(AmbientKey.Emotes);
+        }
         return records.Values.ToList();
     }
 
@@ -203,18 +245,23 @@ public sealed class AmbientObserver
         var units = new Dictionary<string, Unit>();
         var spoken = sniff.Events.Where(IsLine).ToList();
         var fightsOf = sniff.Events.Where(e => e is { Type: SniffEventType.CombatEnter, Guid: not null }).ToLookup(e => e.Guid!, e => e.TimeMs);
+        var hits = new SpellHits(entryOf, entry => onlyEntry.HasValue && entry != onlyEntry ? null : RecordOf(entry).Hits);
+        AmbientRecord RecordOf(uint entry) => records.TryGetValue(entry, out var record) ? record : records[entry] = new AmbientRecord { Entry = entry };
+
         foreach (var e in sniff.Events)
         {
+            hits.Add(e);
             if (e.Guid == null || e.Entry is not { } entry || !e.IsOfCreature || onlyEntry.HasValue && entry != onlyEntry)
                 continue;
-            if (!records.TryGetValue(entry, out var record))
-                record = records[entry] = new AmbientRecord { Entry = entry };
+            var record = RecordOf(entry);
             if (!units.TryGetValue(e.Guid, out var unit))
                 unit = units[e.Guid] = new Unit { Guid = e.Guid, Record = record, PeaceSince = e.InCombat == true ? null : e.TimeMs };
             unit.LastSeen = e.TimeMs;
             var inPeace = unit.PeaceSince.HasValue && e.InCombat != true;
             if (e is { Type: SniffEventType.Chat, Emote: > 0 and var gesture })
                 record.EmotesOfLines.Add((uint)gesture);
+            if (e is { Type: SniffEventType.SpellCast, Spell: { } own, ByPlayer: not true } && e.Triggered != true)
+                record.Hits.AddCast(e.Guid, own, e.TimeMs);
             switch (e.Type)
             {
                 case SniffEventType.CombatEnter:
@@ -222,6 +269,9 @@ public sealed class AmbientObserver
                     unit.PeaceSince = null;
                     unit.Last.Clear();
                     unit.LastLine = null;
+                    break;
+                case SniffEventType.AiReaction:
+                    unit.ReactedAt = e.TimeMs;
                     break;
                 case SniffEventType.CombatExit:
                     unit.PeaceSince = e.TimeMs;
@@ -236,10 +286,13 @@ public sealed class AmbientObserver
                         seen.Emotes[(uint)emote] = seen.Emotes.GetValueOrDefault((uint)emote) + 1;
                     break;
                 }
-                case SniffEventType.SpellCast when e.Spell is { } spell and not CombatObserver.SpellDazed && inPeace && e.Triggered != true && e.ByPlayer != true && !spells.IsNoCombatSpell(spell):
+                case SniffEventType.SpellCast when e.Spell is { } spell and not CombatObserver.SpellDazed && inPeace && e.TimeMs >= unit.AnswersUntil && !(e.TimeMs - unit.ReactedAt <= SameUpdateMs) && e.Triggered != true && e.ByPlayer != true && !spells.IsNoCombatSpell(spell):
                 {
                     if (Add(record, unit, e, AmbientKey.Of(spell)) is not { } seen)
                         break;
+                    if (unit.Run == null)
+                        record.Runs.Add(unit.Run = []);
+                    unit.Run.Add(new TimedCast(spell, e.TimeMs));
                     foreach (var (before, time) in unit.Last)
                         if (before.Kind == AmbientKind.Spell && before.Spell != spell && e.TimeMs - time <= MaxFollow)
                             if (record.Pauses.TryGetValue((before.Spell, spell), out var pauses))
@@ -294,6 +347,14 @@ public sealed class AmbientObserver
 
     private static void EndPeace(Unit unit)
     {
+        unit.Run = null;
+        foreach (var (what, last) in unit.Last)
+        {
+            var seen = unit.Record.Actions[what];
+            seen.SilentAfter.Add((int)(unit.LastSeen - last));
+            if (unit.PeaceSince is { } begin && unit.LastSeen > begin)
+                seen.SeenFor.Add(unit.LastSeen - begin);
+        }
         if (unit.PeaceSince is { } since && unit.LastSeen > since)
         {
             unit.Record.SeenFor.Add(unit.LastSeen - since);
@@ -311,6 +372,12 @@ public sealed class AmbientObserver
             seen = record.Actions[what] = new AmbientObservation();
         if (again)
             seen.Intervals.Add((int)(e.TimeMs - before));
+        else
+        {
+            seen.Runs++;
+            if (unit.PeaceSince is { } since)
+                seen.SilentBefore.Add((int)(e.TimeMs - since));
+        }
         seen.Count++;
         seen.Units.Add(e.Guid!);
         seen.Packets.Add(e.Packet);

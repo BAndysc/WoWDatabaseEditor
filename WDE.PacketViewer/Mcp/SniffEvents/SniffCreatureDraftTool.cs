@@ -66,7 +66,10 @@ public sealed class SniffCreatureDraftOutput
     public IReadOnlyList<CreatureWithoutDraft>? WithoutDraft { get; init; }
 }
 
-public sealed record CreatureWithoutDraft(uint Entry, string Why);
+/// <param name="Entry">of the creature</param>
+/// <param name="Why">it has no draft</param>
+/// <param name="Notes">what was seen, null = nothing to tell</param>
+public sealed record CreatureWithoutDraft(uint Entry, string Why, IReadOnlyList<string>? Notes);
 
 [AutoRegister]
 [SingleInstance]
@@ -123,12 +126,19 @@ public class SniffCreatureDraftTool : McpTool<SniffCreatureDraftInput, SniffCrea
                 creatures.Add(creature);
         }
         var found = candidates.Select(c => c.Entry!.Value).ToHashSet();
-        var without = entries?.Except(creatures.Select(c => c.Entry)).Order()
-            .Select(entry => new CreatureWithoutDraft(entry, found.Contains(entry) ? "The sniffs show nothing which its script does in another way, or only with less confidence" : "The sniffs show nothing that a script does: no spells, lines or repeated actions of its own")).ToList();
+        var without = new List<CreatureWithoutDraft>();
+        foreach (var entry in entries?.Except(creatures.Select(c => c.Entry)).Order() ?? Enumerable.Empty<uint>())
+        {
+            var checkedNotes = checker.Verify(entry, await checker.Read(entry, null, ScriptDrafts.None)).Notes;
+            var notes = candidates.Where(c => c.Entry == entry).SelectMany(c => c.Notes).Concat(checkedNotes).Where(n => !n.EndsWith(SniffCandidate.MergeHint, StringComparison.Ordinal)).Distinct().ToList();
+            var why = !found.Contains(entry) ? "The sniffs show no spells or lines of fights, and nothing which it repeats"
+                : candidates.Any(c => c.Entry == entry && c.Drafts.Count > 0) ? "The sniffs show nothing which its script does in another way, or only with less confidence" : "It does something, but nothing which can be drafted: the notes tell why";
+            without.Add(new CreatureWithoutDraft(entry, why, notes.Count > 0 ? notes : null));
+        }
         return new SniffCreatureDraftOutput
         {
             Total = creatures.Count, Warning = spells.Value.WarningOfMissingData(), Note = CombatExtractor.MomentsAreGuesses,
-            Creatures = [.. creatures.Skip(input.Offset).Take(input.Limit).Select(c => input.OnlySummary ? c with { Drafts = null } : c)], WithoutDraft = without is { Count: > 0 } ? without : null
+            Creatures = [.. creatures.Skip(input.Offset).Take(input.Limit).Select(c => input.OnlySummary ? c with { Drafts = null } : c)], WithoutDraft = without.Count > 0 ? without : null
         };
     }
 

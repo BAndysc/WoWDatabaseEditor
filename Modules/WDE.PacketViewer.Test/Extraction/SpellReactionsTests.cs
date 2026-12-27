@@ -42,6 +42,23 @@ public class SpellReactionsTests
         Assert.That(record.Find().Count(r => r.ByClick), Is.EqualTo(reactions));
     }
 
+    [TestCase(20, 1, 1)]
+    [TestCase(20, 3, 0)]
+    [TestCase(5, 0, 0)]
+    public void ManyAnswersCanComeAfterAnyTime(int answered, int alone, int reactions)
+    {
+        var record = new SpellReactions();
+        for (int i = 0; i < answered; ++i)
+        {
+            record.AddHit("a", Hit, i * 60000);
+            record.AddHit("a", Hit, i * 60000 + 100);
+            record.AddCast("a", Answer, i * 60000 + 900 + i % 5 * 800);
+        }
+        for (int i = 0; i < alone; ++i)
+            record.AddCast("b", Answer, i);
+        Assert.That(record.Find().Count(r => r.Spell == Answer && r.To == Hit), Is.EqualTo(reactions));
+    }
+
     [Test]
     public void WhatItCastsAllTheTimeAnswersToNothing()
     {

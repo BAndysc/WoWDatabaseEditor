@@ -223,22 +223,42 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
             : null;
         SmartAction ToAction(AmbientAction action) => action.Kind switch
         {
-            AmbientKind.Spell => Action(SmartActionType.Cast, action.TargetEntry is { } target ? Closest(target) : Self, [action.Spell]),
+            AmbientKind.Spell => CastOn(action.Spell, action.TargetEntry),
             AmbientKind.Lines => Action(SmartActionType.Talk, null, [texts!.GroupOf(action.Line!, out _)]),
             _ => action.Emotes.Count == 1 ? Action(SmartActionType.Emote, null, [action.Emotes[0]])
                 : Action(SmartActionType.RandomEmote, null, [.. action.Emotes.Take(MaxRandomEmotes)])
         };
 
+        static SmartAction CastOn(uint spell, uint? target) => Action(SmartActionType.Cast, target is { } entry ? Closest(entry) : Self, [spell]);
+
+        var lists = new List<SniffScriptDraft>();
+        var actionOf = new Dictionary<AmbientAction, SmartAction>();
+        foreach (var action in actions)
+            actionOf[action] = action.OrElse.Count == 0 ? ToAction(action) : await OneOf([new AmbientSpell(action.Spell, action.TargetEntry, action.NeedsTarget), .. action.OrElse]);
+
+        // a random action exists only for lists
+        async Task<SmartAction> OneOf(IReadOnlyList<AmbientSpell> choice)
+        {
+            var ids = new List<long>();
+            foreach (var one in choice.Take(MaxRandomLists))
+            {
+                var id = await FindFreeList(entry, lists.Count);
+                ids.Add(id);
+                lists.Add(Draft((uint)id, [new SmartEvent { Id = SmartEventType.UpdateInCombat, Params = [0, 0, 0, 0], Actions = [CastOn(one.Spell, one.TargetEntry)] }], SmartScriptType.TimedActionList));
+            }
+            return Action(SmartActionType.CallRandomTimedActionList, null, [.. ids]);
+        }
+
         IReadOnlyList<SmartAction> WithNext(AmbientAction action)
         {
-            var list = new List<SmartAction> { Meta(SmartActionType.BeginInlineActionList, [(long)SmartActionListTimer.Always, 0]), ToAction(action) };
+            var list = new List<SmartAction> { Meta(SmartActionType.BeginInlineActionList, [(long)SmartActionListTimer.Always, 0]), actionOf[action] };
             var time = 0;
             foreach (var next in action.Then)
             {
                 if (next.DelayMs > time)
                     list.Add(Meta(SmartActionType.After, [next.DelayMs - time, next.DelayMs - time]));
                 time = next.DelayMs;
-                list.Add(Action(SmartActionType.Cast, next.TargetEntry is { } target ? Closest(target) : Self, [next.Spell]));
+                list.Add(CastOn(next.Spell, next.TargetEntry));
             }
             return list;
         }
@@ -247,9 +267,24 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
         var script = Draft(entry, actions.GroupBy(a => (First: a.FirstMs, a.RepeatMin, a.RepeatMax, List: a.Then.Count > 0 ? a.Spell : 0)).Select(together => new SmartEvent
         {
             Id = SmartEventType.UpdateOutOfCombat, Params = [together.Key.First ?? together.Key.RepeatMin, together.Key.First ?? together.Key.RepeatMax, together.Key.RepeatMin, together.Key.RepeatMax],
-            Actions = together.Key.List != 0 ? WithNext(together.Single()) : together.Select(ToAction).ToList()
+            Actions = together.Key.List != 0 ? WithNext(together.Single()) : together.Select(action => actionOf[action]).ToList()
         }));
-        return newTexts.Count > 0 ? [InsertTexts(newTexts, notes), script] : [script];
+        return newTexts.Count > 0 ? [InsertTexts(newTexts, notes), .. lists, script] : [.. lists, script];
+    }
+
+    /// <summary>So many lists have the action.</summary>
+    private const int MaxRandomLists = 6;
+    /// <summary>The numbers of the timed lists of a creature begin with its entry.</summary>
+    private const int ListsOfEntry = 100;
+
+    /// <param name="entry">of the creature</param>
+    /// <param name="skip">so many free ones are taken by other drafts</param>
+    private async Task<long> FindFreeList(uint entry, int skip)
+    {
+        var id = (long)entry * ListsOfEntry;
+        while ((await database.GetScriptForAsync(0, (int)id, SmartScriptType.TimedActionList)).Count > 0 || skip-- > 0)
+            id++;
+        return id;
     }
 
     private static CreatureTextRow NewText(uint entry, long group, long id, SpokenLine line, IBroadcastText? broadcastText) => new()
