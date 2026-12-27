@@ -3,6 +3,8 @@ using TheEngine.Components;
 using TheEngine.ECS;
 using TheEngine.Structures;
 using TheMaths;
+using WDE.Common.DBC;
+using WDE.Common.MPQ;
 using WDE.Common.Utils;
 using WDE.MapRenderer.Managers.Entities;
 using WDE.MpqReader.DBC;
@@ -57,15 +59,17 @@ public sealed class SpellVisualManager : System.IDisposable
     private readonly Stack<ActiveEffect> freeRecords = new();
     private readonly Dictionary<string, Stack<SpellEffectInstance>> pool = new(StringComparer.OrdinalIgnoreCase);
     private SpellVisualData? data;
+    private readonly IDatabaseClientFileOpener opener;
     private bool loadRequested;
     private int nextGroup = 1;
     private RenderLayer renderLayer;
 
-    public SpellVisualManager(IGameContext gameContext, Engine engine, IGameFiles gameFiles)
+    public SpellVisualManager(IGameContext gameContext, Engine engine, IGameFiles gameFiles, IDatabaseClientFileOpener opener)
     {
         this.gameContext = gameContext;
         this.engine = engine;
         this.gameFiles = gameFiles;
+        this.opener = opener;
     }
 
     /// <summary>The visual tables, null while they are still loading.</summary>
@@ -93,6 +97,8 @@ public sealed class SpellVisualManager : System.IDisposable
         set => renderLayer = value;
     }
 
+    private static readonly string[] ClassicTables = { "Spell", "SpellVisual", "SpellVisualKit", "SpellVisualKitModelAttach", "SpellVisualKitAreaModel", "SpellVisualEffectName" };
+
     private async Task LoadData()
     {
         if (!SpellVisualData.IsSupported(gameFiles.WoWVersion))
@@ -100,10 +106,11 @@ public sealed class SpellVisualManager : System.IDisposable
             data = new SpellVisualData();
             return;
         }
+        bool legion = gameFiles.WoWVersion == GameFilesVersion.Legion_7_3_5;
         var files = new Dictionary<string, byte[]?>();
-        foreach (var name in new[] { "Spell", "SpellVisual", "SpellVisualKit", "SpellVisualKitModelAttach", "SpellVisualKitAreaModel", "SpellVisualEffectName" })
+        foreach (var name in legion ? SpellVisualData.LegionTables : ClassicTables)
         {
-            var bytes = await gameFiles.ReadFile($"DBFilesClient\\{name}.dbc");
+            var bytes = await gameFiles.ReadFile($"DBFilesClient\\{name}.{(legion ? "db2" : "dbc")}");
             if (bytes == null)
             {
                 files[name] = null;
@@ -117,7 +124,9 @@ public sealed class SpellVisualManager : System.IDisposable
         SpellVisualData loaded;
         try
         {
-            loaded = SpellVisualData.Load(version, name => files.GetValueOrDefault(name));
+            loaded = legion
+                ? SpellVisualData.LoadLegion(name => files.GetValueOrDefault(name) is { } bytes ? opener.OpenWdc(name, bytes) : null)
+                : SpellVisualData.Load(version, name => files.GetValueOrDefault(name));
         }
         catch (Exception e)
         {
@@ -153,6 +162,7 @@ public sealed class SpellVisualManager : System.IDisposable
             record.Attachment = effect.Attachment;
             record.Offset = effect.Offset;
             record.Yaw = effect.Yaw;
+            record.Scale *= effect.Scale;
             record.RemainingMs = looping ? float.PositiveInfinity : MaxOneShotMs;
             record.DurationFromModel = !looping;
             record.Placement = unit.LocalToWorld;
@@ -176,6 +186,7 @@ public sealed class SpellVisualManager : System.IDisposable
             if (group == 0)
                 group = nextGroup++;
             record.Group = group;
+            record.Scale *= effect.Scale;
             record.Placement = PlaceMatrix(effect.Offset, effect.Yaw, record.Scale) * place;
         }
         return group;
@@ -339,7 +350,7 @@ public sealed class SpellVisualManager : System.IDisposable
         if (active.Count >= MaxActive)
             return null;
         SpellEffectInstance instance;
-        if (pool.TryGetValue(name.FileName, out var stack) && stack.Count > 0)
+        if (pool.TryGetValue(name.File.ToString(), out var stack) && stack.Count > 0)
         {
             instance = stack.Pop();
             instance.Restart();
@@ -347,7 +358,7 @@ public sealed class SpellVisualManager : System.IDisposable
         }
         else
         {
-            instance = new SpellEffectInstance(gameContext, name.FileName, renderLayer);
+            instance = new SpellEffectInstance(gameContext, name.File, renderLayer);
             instance.Load().AsTask().ListenErrors();
         }
         var record = freeRecords.Count > 0 ? freeRecords.Pop() : new ActiveEffect();

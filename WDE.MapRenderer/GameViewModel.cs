@@ -107,6 +107,7 @@ namespace WDE.MapRenderer
         }
 
         /// <summary>The "Avalonia Synchronized" panel can't render on this system.</summary>
+        /// <param name="reason">why, to show to the user</param>
         /// <param name="switchedToNative">the view already uses the "Multithreaded" panel instead; false when it is not
         /// available either (Wayland)</param>
         public void OnCompositionPanelFailed(string reason, bool switchedToNative)

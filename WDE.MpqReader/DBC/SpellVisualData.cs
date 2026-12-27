@@ -1,7 +1,9 @@
 using System.Buffers.Binary;
 using System.Text;
 using TheMaths;
+using WDE.Common.DBC;
 using WDE.Common.MPQ;
+using WDE.MpqReader.Structures;
 
 namespace WDE.MpqReader.DBC;
 
@@ -13,13 +15,16 @@ public readonly struct SpellVisualKitEffect
     public readonly uint EffectName;
     public readonly Vector3 Offset;
     public readonly float Yaw;
+    /// <summary>On top of the size of the model itself</summary>
+    public readonly float Scale;
 
-    public SpellVisualKitEffect(int attachment, uint effectName, Vector3 offset = default, float yaw = 0)
+    public SpellVisualKitEffect(int attachment, uint effectName, Vector3 offset = default, float yaw = 0, float scale = 1)
     {
         Attachment = attachment;
         EffectName = effectName;
         Offset = offset;
         Yaw = yaw;
+        Scale = scale > 0 ? scale : 1;
     }
 }
 
@@ -53,12 +58,12 @@ public sealed class SpellVisual
 
 public readonly struct SpellVisualEffectName
 {
-    public readonly string FileName;
+    public readonly FileId File;
     public readonly float Scale;
 
-    public SpellVisualEffectName(string fileName, float scale)
+    public SpellVisualEffectName(FileId file, float scale)
     {
-        FileName = fileName;
+        File = file;
         Scale = scale;
     }
 }
@@ -127,13 +132,160 @@ public sealed class SpellVisualData
 
     /// <summary>true when this client version keeps the tables in a format read here.</summary>
     public static bool IsSupported(GameFilesVersion version) =>
-        version is GameFilesVersion.Wrath_3_3_5a or GameFilesVersion.Cataclysm_4_3_4;
+        version is GameFilesVersion.Wrath_3_3_5a or GameFilesVersion.Cataclysm_4_3_4 or GameFilesVersion.Legion_7_3_5;
+
+    /// <summary>Tables which <see cref="LoadLegion"/> reads.</summary>
+    public static readonly string[] LegionTables =
+    {
+        "SpellVisualEffectName", "SpellVisualKitModelAttach", "SpellVisualAnim", "SpellVisualKitEffect", "SpellVisualMissile",
+        "SpellVisual", "SpellVisualEvent", "SpellXSpellVisual", "SpellMisc"
+    };
+
+    // SpellVisualKitEffect.EffectType
+    private const int KitEffectModel = 2;
+    private const int KitEffectAnimation = 6;
+
+    // SpellVisualEvent.StartEvent: what makes a kit start
+    private const int EventPrecast = 1;
+    private const int EventCast = 3;
+    private const int EventImpact = 6;
+    private const int EventAura = 7;
+    private const int EventAreaTrigger = 9;
+    private const int EventChannel = 11;
+
+    // SpellVisualEvent.TargetType: where it shows
+    private const int EventOnCaster = 1;
+
+    /// <summary>The tables of Legion: there a visual is a list of events (the cast, the impact, an aura...), each of which
+    /// starts a kit, and a kit is a list of effects (a model, an animation...).</summary>
+    /// <param name="open">rows of a table by its name, null when it is missing. The rows are read once, in order.</param>
+    public static SpellVisualData LoadLegion(Func<string, IEnumerable<IWdcIterator>?> open)
+    {
+        var data = new SpellVisualData();
+        foreach (var row in open("SpellVisualEffectName") ?? [])
+        {
+            var file = row.GetInt("ModelFileDataID");
+            if (file > 0)
+                data.effectNames[(uint)row.Id] = new SpellVisualEffectName((uint)file, row.GetFloat("Scale"));
+        }
+
+        var models = new Dictionary<int, SpellVisualKitEffect>();
+        foreach (var row in open("SpellVisualKitModelAttach") ?? [])
+        {
+            models[row.Id] = new SpellVisualKitEffect(row.GetSByte("AttachmentID"), row.GetUShort("SpellVisualEffectNameID"),
+                new Vector3(row.GetFloat("Offset", 0), row.GetFloat("Offset", 1), row.GetFloat("Offset", 2)), row.GetFloat("Yaw"), row.GetFloat("Scale"));
+        }
+
+        var animations = new Dictionary<int, (int Start, int Loop)>();
+        foreach (var row in open("SpellVisualAnim") ?? [])
+            animations[row.Id] = (row.GetInt("InitialAnimID"), row.GetInt("LoopAnimID"));
+
+        var kitModels = new Dictionary<uint, List<SpellVisualKitEffect>>();
+        foreach (var row in open("SpellVisualKitEffect") ?? [])
+        {
+            var kitId = row.GetUInt("ParentSpellVisualKitID");
+            int type = row.GetInt("EffectType");
+            int effect = row.GetInt("Effect");
+            if (type != KitEffectModel && type != KitEffectAnimation)
+                continue;
+            if (!data.kits.TryGetValue(kitId, out var kit))
+                data.kits[kitId] = kit = new SpellVisualKit();
+            if (type == KitEffectAnimation)
+            {
+                if (animations.TryGetValue(effect, out var animation))
+                    (kit.StartAnimation, kit.Animation) = animation;
+            }
+            else if (models.TryGetValue(effect, out var model) && model.EffectName != 0)
+            {
+                if (!kitModels.TryGetValue(kitId, out var list))
+                    kitModels[kitId] = list = new List<SpellVisualKitEffect>();
+                list.Add(model);
+            }
+        }
+        foreach (var (kit, list) in kitModels)
+            data.kits[kit].Effects = list.ToArray();
+
+        // the first missile of a set
+        var missiles = new Dictionary<uint, (uint Model, int Attachment, int DestinationAttachment)>();
+        foreach (var row in open("SpellVisualMissile") ?? [])
+        {
+            missiles.TryAdd(row.GetUShort("SpellVisualMissileSetID"),
+                (row.GetUShort("SpellVisualEffectNameID"), row.GetSByte("Attachment"), row.GetSByte("DestinationAttachment")));
+        }
+
+        foreach (var row in open("SpellVisual") ?? [])
+        {
+            var visual = data.visuals[(uint)row.Id] = new SpellVisual();
+            if (missiles.TryGetValue(row.GetUShort("SpellVisualMissileSetID"), out var missile))
+            {
+                visual.MissileModel = missile.Model;
+                visual.MissileAttachment = missile.Attachment;
+                visual.MissileDestinationAttachment = missile.DestinationAttachment;
+            }
+        }
+
+        foreach (var row in open("SpellVisualEvent") ?? [])
+        {
+            if (!data.visuals.TryGetValue(row.GetUInt("SpellVisualID"), out var visual))
+                continue;
+            var kit = row.GetUInt("SpellVisualKitID");
+            bool onCaster = row.GetInt("TargetType") == EventOnCaster;
+            switch (row.GetInt("StartEvent"))
+            {
+                case EventPrecast when onCaster:
+                    visual.PrecastKit = kit;
+                    break;
+                case EventCast when onCaster:
+                    visual.CastKit = kit;
+                    break;
+                case EventImpact when onCaster:
+                    visual.CasterImpactKit = kit;
+                    break;
+                case EventImpact:
+                    visual.ImpactKit = kit;
+                    break;
+                case EventAura:
+                    visual.StateKit = kit;
+                    break;
+                case EventChannel:
+                    visual.ChannelKit = kit;
+                    break;
+                case EventAreaTrigger:
+                    visual.PersistentAreaKit = kit;
+                    break;
+            }
+        }
+
+        var speeds = new Dictionary<uint, float>();
+        foreach (var row in open("SpellMisc") ?? [])
+        {
+            if (row.GetByte("DifficultyID") == 0)
+                speeds[row.GetUInt("SpellID")] = row.GetFloat("Speed");
+        }
+
+        // a spell can have other visuals for some players and difficulties: the usual one has no conditions
+        var priorities = new Dictionary<uint, int>();
+        foreach (var row in open("SpellXSpellVisual") ?? [])
+        {
+            if (row.GetByte("DifficultyID") != 0)
+                continue;
+            var spell = row.GetUInt("SpellID");
+            int priority = (row.GetUShort("CasterPlayerConditionID") == 0 && row.GetUShort("CasterUnitConditionID") == 0 ? 1000 : 0) - row.GetByte("Priority");
+            if (priorities.TryGetValue(spell, out var known) && known >= priority)
+                continue;
+            priorities[spell] = priority;
+            data.spells[spell] = (row.GetUInt("SpellVisualID"), speeds.GetValueOrDefault(spell));
+        }
+
+        return data;
+    }
 
     /// <param name="readFile">raw file content by DBC name (without path and extension), null when missing</param>
     public static SpellVisualData Load(GameFilesVersion version, Func<string, byte[]?> readFile)
     {
         var data = new SpellVisualData();
-        if (!IsSupported(version))
+        // later clients have other tables, see LoadLegion
+        if (version is not (GameFilesVersion.Wrath_3_3_5a or GameFilesVersion.Cataclysm_4_3_4))
             return data;
         bool cata = version == GameFilesVersion.Cataclysm_4_3_4;
 
@@ -143,7 +295,7 @@ public sealed class SpellVisualData
             {
                 var file = names.GetString(i, 2);
                 if (file.Length > 0)
-                    data.effectNames[names.GetUInt(i, 0)] = new SpellVisualEffectName(file, names.GetFloat(i, 4));
+                    data.effectNames[names.GetUInt(i, 0)] = new SpellVisualEffectName((FileId)file, names.GetFloat(i, 4));
             }
         }
 
@@ -154,7 +306,7 @@ public sealed class SpellVisualData
             {
                 var file = areaModelRows.GetString(i, 1);
                 if (file.Length > 0)
-                    data.areaModels[areaModelRows.GetUInt(i, cata ? 0 : 2)] = new SpellVisualEffectName(file, 1);
+                    data.areaModels[areaModelRows.GetUInt(i, cata ? 0 : 2)] = new SpellVisualEffectName((FileId)file, 1);
             }
         }
 

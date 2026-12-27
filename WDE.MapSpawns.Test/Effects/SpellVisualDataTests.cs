@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using NUnit.Framework;
+using WDE.Common.DBC;
 using WDE.Common.MPQ;
 using WDE.MpqReader.DBC;
 using WDE.SniffRenderer.Rendering;
@@ -118,7 +119,7 @@ public class SpellVisualDataTests
         Assert.AreEqual(0.5f, impact.Effects[1].Yaw);
 
         Assert.IsTrue(data.TryGetEffectName(321, out var name));
-        Assert.AreEqual("Spells\\Fireball_Impact_Chest.mdx", name.FileName);
+        Assert.AreEqual("Spells\\Fireball_Impact_Chest.mdx", name.File.ToString());
         Assert.AreEqual(2f, name.Scale);
 
         Assert.IsFalse(data.TryGetSpell(1, out _, out _));
@@ -134,7 +135,7 @@ public class SpellVisualDataTests
         Assert.IsTrue(data.TryGetKit(visual.PersistentAreaKit, out var kit));
         Assert.AreEqual(5f, kit.AreaModelRate);
         Assert.IsTrue(data.TryGetAreaModel(kit.AreaModel, out var model));
-        Assert.AreEqual("Spells\\DeathAndDecay.mdx", model.FileName);
+        Assert.AreEqual("Spells\\DeathAndDecay.mdx", model.File.ToString());
 
         Assert.IsTrue(data.TryGetKit(30, out var other));
         Assert.AreEqual(0f, other.AreaModelRate);
@@ -184,7 +185,7 @@ public class SpellVisualDataTests
         var truncated = Dbc(32, Row(32, (0, 67)));
         BitConverter.GetBytes(1000).CopyTo(truncated, 4);
         Assert.AreEqual(0, SpellVisualData.Load(GameFilesVersion.Wrath_3_3_5a, name => name == "SpellVisual" ? truncated : null).VisualCount);
-        Assert.IsFalse(SpellVisualData.IsSupported(GameFilesVersion.Legion_7_3_5));
+        Assert.IsFalse(SpellVisualData.IsSupported(GameFilesVersion.Mop_5_4_8));
         Assert.AreEqual(0, SpellVisualData.Load(GameFilesVersion.Legion_7_3_5, _ => throw new InvalidOperationException("not read")).SpellCount);
     }
 
@@ -245,5 +246,107 @@ public class SpellVisualDataTests
         // without go or failure the cast bar ends by itself
         Assert.IsFalse(second.IsCastingAt(7600));
         Assert.AreEqual(3, builder.Casts.Count);
+    }
+
+    // a row of a Legion table
+    private sealed class LegionRow : IWdcIterator
+    {
+        private readonly Dictionary<string, object> values = new();
+
+        public LegionRow(int id, params (string Field, object Value)[] fields)
+        {
+            Id = id;
+            foreach (var (field, value) in fields)
+                values[field] = value;
+        }
+
+        public int Id { get; }
+        private object Get(string field, int index = 0) => values.TryGetValue(field, out var value) ? value is Array array ? array.GetValue(index)! : value : 0;
+        public byte GetByte(string field) => Convert.ToByte(Get(field));
+        public byte GetByte(string field, int arrayIndex) => Convert.ToByte(Get(field, arrayIndex));
+        public sbyte GetSByte(string field) => Convert.ToSByte(Get(field));
+        public sbyte GetSByte(string field, int arrayIndex) => Convert.ToSByte(Get(field, arrayIndex));
+        public int GetInt(string field) => Convert.ToInt32(Get(field));
+        public int GetInt(string field, int arrayIndex) => Convert.ToInt32(Get(field, arrayIndex));
+        public uint GetUInt(string field) => Convert.ToUInt32(Get(field));
+        public uint GetUInt(string field, int arrayIndex) => Convert.ToUInt32(Get(field, arrayIndex));
+        public short GetShort(string field) => Convert.ToInt16(Get(field));
+        public short GetShort(string field, int arrayIndex) => Convert.ToInt16(Get(field, arrayIndex));
+        public ushort GetUShort(string field) => Convert.ToUInt16(Get(field));
+        public ushort GetUShort(string field, int arrayIndex) => Convert.ToUInt16(Get(field, arrayIndex));
+        public string GetString(string field) => Convert.ToString(Get(field))!;
+        public string GetString(string field, int arrayIndex) => Convert.ToString(Get(field, arrayIndex))!;
+        public float GetFloat(string field) => Convert.ToSingle(Get(field));
+        public float GetFloat(string field, int arrayIndex) => Convert.ToSingle(Get(field, arrayIndex));
+    }
+
+    private static SpellVisualData LoadLegion()
+    {
+        var tables = new Dictionary<string, LegionRow[]>
+        {
+            ["SpellVisualEffectName"] = [new LegionRow(10, ("ModelFileDataID", 5000), ("Scale", 2f)), new LegionRow(11, ("ModelFileDataID", 5001), ("Scale", 1f))],
+            ["SpellVisualKitModelAttach"] = [new LegionRow(100, ("SpellVisualEffectNameID", 10), ("AttachmentID", 19), ("Offset", new[] { 1f, 2f, 3f }), ("Scale", 0.5f))],
+            ["SpellVisualAnim"] = [new LegionRow(200, ("InitialAnimID", -1), ("LoopAnimID", 51))],
+            ["SpellVisualKitEffect"] =
+            [
+                new LegionRow(1, ("ParentSpellVisualKitID", 300), ("EffectType", 2), ("Effect", 100)),
+                new LegionRow(2, ("ParentSpellVisualKitID", 300), ("EffectType", 6), ("Effect", 200)),
+                new LegionRow(3, ("ParentSpellVisualKitID", 300), ("EffectType", 5), ("Effect", 100)), // a sound
+                new LegionRow(4, ("ParentSpellVisualKitID", 301), ("EffectType", 2), ("Effect", 100))
+            ],
+            ["SpellVisualMissile"] = [new LegionRow(1, ("SpellVisualMissileSetID", 7), ("SpellVisualEffectNameID", 11), ("Attachment", -1), ("DestinationAttachment", 34))],
+            ["SpellVisual"] = [new LegionRow(400, ("SpellVisualMissileSetID", 7)), new LegionRow(401)],
+            ["SpellVisualEvent"] =
+            [
+                new LegionRow(1, ("SpellVisualID", 400), ("StartEvent", 1), ("TargetType", 1), ("SpellVisualKitID", 300)),
+                new LegionRow(2, ("SpellVisualID", 400), ("StartEvent", 6), ("TargetType", 1), ("SpellVisualKitID", 302)),
+                new LegionRow(3, ("SpellVisualID", 400), ("StartEvent", 6), ("TargetType", 2), ("SpellVisualKitID", 301)),
+                new LegionRow(4, ("SpellVisualID", 400), ("StartEvent", 7), ("TargetType", 2), ("SpellVisualKitID", 303))
+            ],
+            ["SpellMisc"] = [new LegionRow(1, ("SpellID", 133), ("Speed", 45f)), new LegionRow(2, ("SpellID", 133), ("Speed", 1f), ("DifficultyID", 14))],
+            ["SpellXSpellVisual"] =
+            [
+                new LegionRow(1, ("SpellID", 133), ("SpellVisualID", 401), ("CasterPlayerConditionID", 9)), // only for some players
+                new LegionRow(2, ("SpellID", 133), ("SpellVisualID", 400)),
+                new LegionRow(3, ("SpellID", 133), ("SpellVisualID", 401), ("DifficultyID", 14))
+            ]
+        };
+        return SpellVisualData.LoadLegion(name => tables.GetValueOrDefault(name));
+    }
+
+    [Test]
+    public void LegionSpellHasTheVisualWithoutConditions()
+    {
+        var data = LoadLegion();
+        Assert.IsTrue(data.TryGetSpell(133, out var visual, out var speed));
+        Assert.AreEqual(45f, speed);
+        Assert.AreEqual(300u, visual.PrecastKit);
+        Assert.AreEqual(302u, visual.CasterImpactKit);
+        Assert.AreEqual(301u, visual.ImpactKit);
+        Assert.AreEqual(303u, visual.StateKit);
+        Assert.AreEqual(11u, visual.MissileModel);
+        Assert.AreEqual(34, visual.MissileDestinationAttachment);
+    }
+
+    [Test]
+    public void LegionKitHasItsModelsAndAnimation()
+    {
+        var data = LoadLegion();
+        Assert.IsTrue(data.TryGetKit(300, out var kit));
+        Assert.AreEqual(51, kit.Animation);
+        Assert.AreEqual(1, kit.Effects.Length);
+        Assert.AreEqual(19, kit.Effects[0].Attachment);
+        Assert.AreEqual(0.5f, kit.Effects[0].Scale);
+        Assert.AreEqual(new System.Numerics.Vector3(1, 2, 3), kit.Effects[0].Offset);
+        Assert.IsTrue(data.TryGetEffectName(kit.Effects[0].EffectName, out var model));
+        Assert.AreEqual(5000u, model.File.FileDataId);
+        Assert.AreEqual(2f, model.Scale);
+    }
+
+    [Test]
+    public void LegionTablesCanBeMissing()
+    {
+        var data = SpellVisualData.LoadLegion(_ => null);
+        Assert.IsFalse(data.TryGetSpell(133, out _, out _));
     }
 }
