@@ -55,7 +55,7 @@ namespace WDE.DatabaseEditors.Services
                 IEnumerable<IQueryParserProvider> parsers)
             {
                 this.queryEvaluator = queryEvaluator;
-                this.parsers = parsers.ToList();
+                this.parsers = parsers.OrderBy(p => p.IsFallback).ToList();
             }
 
             public async Task<(IList<ISolutionItem> items, IList<string> errors)> GenerateItemsForQuery(string query)

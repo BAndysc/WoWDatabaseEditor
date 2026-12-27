@@ -30,6 +30,8 @@ public class GenericTableQueryParserProvider : IQueryParserProvider
     // multi record keys this query deletes or inserts: the item exports their conditions too
     private readonly HashSet<(DatabaseTable table, DatabaseKey key)> multiRecordKeys = new();
     private Dictionary<(DatabaseTable, DatabaseKey), DatabaseTableSolutionItem> byTableKey = new();
+    // whole rows of these are in the session, a later UPDATE adds nothing
+    private readonly HashSet<(DatabaseTable table, DatabaseKey key)> insertedKeys = new();
     
     public GenericTableQueryParserProvider(ITableDefinitionProvider tableDefinitionProvider,
         IDatabaseTableDataProvider loader,
@@ -265,6 +267,7 @@ public class GenericTableQueryParserProvider : IQueryParserProvider
             foreach (var line in query.Inserts)
             {
                 var key = new DatabaseKey(keyIndices.Select(index => line[index]).Select(x => (long)x));
+                insertedKeys.Add((defi.Id, key));
                 if (existing.Entries.All(x => x.Key != key))
                     existing.Entries.Add(new SolutionItemDatabaseEntity(key, false, false));
                 if (byTableToDelete.TryGetValue(defi.Id, out var toDelete))
@@ -279,6 +282,7 @@ public class GenericTableQueryParserProvider : IQueryParserProvider
                 if (line[keyIndices[0]] is not long lkey)
                     continue;
                 multiRecordKeys.Add((defi.Id, new DatabaseKey(lkey)));
+                insertedKeys.Add((defi.Id, new DatabaseKey(lkey)));
                 var item = new DatabaseTableSolutionItem(defi.Id, defi.IgnoreEquality);
                 item.Entries.Add(new SolutionItemDatabaseEntity(new DatabaseKey(lkey), false, false));
                 context.ProduceItem(item);
@@ -318,6 +322,9 @@ public class GenericTableQueryParserProvider : IQueryParserProvider
             var keys = await TryEvaluateKeys(defi, null, condition, context);
             foreach (var key in keys)
             {
+                if (foreignTable == null && insertedKeys.Contains((defi.Id, key)))
+                    continue;
+
                 var old = await loader.Load(defi.Id, null,null,null, new[]{key});
                 if (old == null || old.Entities.Count != 1 || !old.Entities[0].ExistInDatabase)
                 {

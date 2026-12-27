@@ -24,4 +24,6 @@ public interface IQueryParserProvider
     public Task<bool> ParseInsert(InsertQuery query, IQueryParsingContext context);
     public Task<bool> ParseUpdate(UpdateQuery query, IQueryParsingContext context);
     public void Finish(IQueryParsingContext context);
+    /// <summary>True: asked only when no other parser understands the query.</summary>
+    public bool IsFallback => false;
 }
