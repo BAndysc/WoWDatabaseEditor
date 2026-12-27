@@ -152,6 +152,36 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         return base.Process(in basePacket, in packet);
     }
 
+    // The server tells where somebody else is while they move: another player, or what a player steers. (Creatures
+    // of the server go along the ways it tells of them.)
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketUnitMove packet)
+    {
+        var time = (long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds;
+        // of the player the client says it itself, and more often
+        if (packet.Mover == reply.PlayerGuid || !TryGetObject(packet.Mover, out var obj))
+            return base.Process(in basePacket, in packet);
+        bool onTransport = packet.TransportGuid.Type is UniversalHighGuid.Transport;
+        var place = onTransport ? packet.TransportPosition : packet.Position;
+        var newPos = new Vector3(place.X, place.Y, place.Z);
+        if (!SniffObject.IsPlace(newPos))
+            return base.Process(in basePacket, in packet);
+        EndRounds(obj, time);
+        if (onTransport)
+            AddTransportPlace(time, packet.TransportGuid, new Vector3(packet.Position.X, packet.Position.Y, packet.Position.Z), packet.Position.O, packet.TransportPosition);
+        obj.SetTransport(time, onTransport ? packet.TransportGuid : default);
+        // long without a word of them: they didn't go straight from there to here all that time
+        if (obj.Position.LastTimestamp is { } last && time - last > MaxUnitMoveGapMs)
+            obj.BreakPlacement(time);
+        obj.Orientation.Add(time, place.O);
+        obj.AddPosition(time, newPos);
+        obj.IsFlying.Add(time, packet.Flying);
+        obj.IsSwimming.Add(time, packet.Swimming);
+        return base.Process(in basePacket, in packet);
+    }
+
+    // while somebody moves the server tells of them twice a second
+    private const long MaxUnitMoveGapMs = 2000;
+
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketInitWorldStates packet)
     {
         // the world states come after the first objects of the new map

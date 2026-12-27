@@ -89,6 +89,7 @@ message PacketHolder {
     PacketDismount dismount = 50;
     PacketAttackerStateUpdate attackerStateUpdate = 51;
     PacketQueryQuestResponse queryQuestResponse = 52;
+    PacketUnitMove unitMove = 53;
   }
 }
 
@@ -860,6 +861,16 @@ message PacketClientMove {
   UniversalGuid transportGuid = 3;
   Vec4 transportPosition = 4;
   // from the movement flags, which are not the same numbers in all the clients
+  bool flying = 5;
+  bool swimming = 6;
+}
+
+// what the server says of the movement of somebody else (another player, what a player steers)
+message PacketUnitMove {
+  UniversalGuid mover = 1;
+  Vec4 position = 2;
+  UniversalGuid transportGuid = 3;
+  Vec4 transportPosition = 4;
   bool flying = 5;
   bool swimming = 6;
 }
