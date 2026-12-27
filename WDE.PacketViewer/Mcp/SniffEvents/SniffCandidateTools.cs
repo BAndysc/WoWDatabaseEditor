@@ -22,7 +22,7 @@ public class SniffExtractCandidatesInput
 {
     [Description("Packet viewer documents (packet_documents). Give all sniffs of the same content together: a path seen only in parts is joined")]
     public required List<int> DocumentIndexes { get; init; }
-    [Description("Only these kinds: addon, combat, coverage, patrol, phase, spawn, wander. Omitted = all")]
+    [Description("Only these kinds: addon, combat, coverage, patrol, phase, spawn, visibility, wander. Omitted = all")]
     public List<string>? Kinds { get; init; }
     [Description("Only this creature/gameobject entry")]
     public uint? Entry { get; init; }

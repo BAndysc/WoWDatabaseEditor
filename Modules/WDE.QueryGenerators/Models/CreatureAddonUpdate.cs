@@ -24,6 +24,8 @@ public class CreatureAddonUpdate
     public byte? Sheath { get; init; }
     public byte? PvP { get; init; }
     public uint? Emote { get; init; }
+    /// <summary>From how far the creature is seen: 0 normal, 1 tiny, 2 small, 3 large, 4 gigantic, 5 infinite</summary>
+    public uint? VisibilityDistanceType { get; init; }
     public string? Auras { get; init; }
     public string? Comment { get; init; }
 }

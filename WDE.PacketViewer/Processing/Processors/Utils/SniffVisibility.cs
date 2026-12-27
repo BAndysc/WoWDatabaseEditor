@@ -53,6 +53,16 @@ public sealed class SniffVisibility
         }
     }
 
+    /// <summary>The sightings of another sniff are counted in</summary>
+    public void Add(SniffVisibility other)
+    {
+        for (int i = 0; i < sightings.Length; ++i)
+        {
+            sightings[i] += other.sightings[i];
+            leavings[i] += other.leavings[i];
+        }
+    }
+
     /// <summary>Somebody came into the range of the player, this far from it (along the ground)</summary>
     public void Add(float distance)
     {

@@ -9,7 +9,8 @@ public enum CreatureAddonColumns
     None = 0,
     AnimTier = 1,
     VisFlags = 2,
-    PvP = 4
+    PvP = 4,
+    VisibilityDistance = 8
 }
 
 [NonUniqueProvider]

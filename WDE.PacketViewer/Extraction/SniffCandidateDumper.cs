@@ -98,3 +98,13 @@ public class CreatureAddonDumperProvider : SniffCandidateDumperProvider
     public override string Description => "Emote states, stand states, mounts and permanent auras missing in creature_addon and creature_template_addon";
     public override ImageUri? Image { get; } = new ImageUri("Icons/document_creature_template_big.png");
 }
+
+[AutoRegister]
+public class VisibilityDistanceDumperProvider : SniffCandidateDumperProvider
+{
+    public VisibilityDistanceDumperProvider(Func<SniffCandidateDumper> creator) : base(creator) { }
+    protected override string Kind => "visibility";
+    public override string Name => "Visibility distance (diff)";
+    public override string Description => "Creatures which were seen from further away than their visibility distance in the database lets them be seen";
+    public override ImageUri? Image { get; } = new ImageUri("Icons/document_creature_template_big.png");
+}

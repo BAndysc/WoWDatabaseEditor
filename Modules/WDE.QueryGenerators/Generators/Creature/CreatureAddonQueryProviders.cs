@@ -60,7 +60,7 @@ internal abstract class BaseTrinityCreatureAddonQueryProvider : BaseCreatureAddo
     protected abstract string PathColumn { get; }
     protected virtual bool HasMountCreature => true;
 
-    public override CreatureAddonColumns Columns => CreatureAddonColumns.AnimTier | CreatureAddonColumns.VisFlags | CreatureAddonColumns.PvP;
+    public override CreatureAddonColumns Columns => CreatureAddonColumns.AnimTier | CreatureAddonColumns.VisFlags | CreatureAddonColumns.PvP | CreatureAddonColumns.VisibilityDistance;
 
     protected override IUpdateQuery Set(IUpdateQuery update, CreatureAddonUpdate diff, bool all)
     {
@@ -75,7 +75,7 @@ internal abstract class BaseTrinityCreatureAddonQueryProvider : BaseCreatureAddo
         update = SetNumber(update, "SheathState", diff.Sheath, current?.Sheath, all);
         update = SetNumber(update, "PvPFlags", diff.PvP, current?.PvP, all);
         update = SetNumber(update, "emote", diff.Emote, current?.Emote, all);
-        update = SetNumber(update, "visibilityDistanceType", null, current?.VisibilityDistanceType, all);
+        update = SetNumber(update, "visibilityDistanceType", diff.VisibilityDistanceType, current?.VisibilityDistanceType, all);
         return SetAuras(update, diff, all);
     }
 }
@@ -110,7 +110,7 @@ internal class TrinityMasterCreatureAddonQueryProvider : BaseTrinityCreatureAddo
 [RequiresCore("Azeroth")]
 internal class AzerothCreatureAddonQueryProvider : BaseCreatureAddonQueryProvider
 {
-    public override CreatureAddonColumns Columns => CreatureAddonColumns.AnimTier | CreatureAddonColumns.VisFlags | CreatureAddonColumns.PvP;
+    public override CreatureAddonColumns Columns => CreatureAddonColumns.AnimTier | CreatureAddonColumns.VisFlags | CreatureAddonColumns.PvP | CreatureAddonColumns.VisibilityDistance;
 
     protected override IUpdateQuery Set(IUpdateQuery update, CreatureAddonUpdate diff, bool all)
     {
@@ -127,7 +127,7 @@ internal class AzerothCreatureAddonQueryProvider : BaseCreatureAddonQueryProvide
         update = SetNumber(update, "bytes2", bytes2Changed ? bytes2 : null, bytes2, all);
 
         update = SetNumber(update, "emote", diff.Emote, current?.Emote, all);
-        update = SetNumber(update, "visibilityDistanceType", null, current?.VisibilityDistanceType, all);
+        update = SetNumber(update, "visibilityDistanceType", diff.VisibilityDistanceType, current?.VisibilityDistanceType, all);
         return SetAuras(update, diff, all);
     }
 

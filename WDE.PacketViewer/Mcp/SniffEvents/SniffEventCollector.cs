@@ -37,6 +37,21 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
     private DateTime? startTime;
     private int currentMap = -1;
 
+    // where the client said the player is the last time: how far from it others are when they come into its
+    // range says how far it sees
+    private System.Numerics.Vector3 playerAt;
+    private DateTime playerAtTime;
+    private const double FreshPlaceMs = 700;
+    /// <summary>From how far the player saw others, on each map (-1 = a map which was not told)</summary>
+    public Dictionary<int, Processing.Processors.Utils.SniffVisibility> VisibilityOfMaps { get; } = new();
+
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketClientMove packet)
+    {
+        playerAt = new System.Numerics.Vector3(packet.Position.X, packet.Position.Y, packet.Position.Z);
+        playerAtTime = basePacket.Time.ToDateTime();
+        return base.Process(in basePacket, in packet);
+    }
+
     public List<SniffEvent> Events { get; } = new();
     public Dictionary<UniversalGuid, SniffObjectInfo> Objects { get; } = new();
     public UniversalGuid? PlayerGuid => playerGuidFollower.PlayerGuid;
@@ -491,7 +506,20 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
             var info = GetObject(created.Guid, basePacket);
             info.Spawned |= spawned;
             if (!spawned)
+            {
                 info.TimesInRange++;
+                // (who stands on a ship is told from that; a place which is not fresh says nothing)
+                bool onTransport = created.Movement != null ? created.Movement->Transport != null : created.Transport != null;
+                if (pos.HasValue && !onTransport && (basePacket.Time.ToDateTime() - playerAtTime).TotalMilliseconds <= FreshPlaceMs)
+                {
+                    float distance = System.Numerics.Vector2.Distance(new System.Numerics.Vector2(pos.Value.X, pos.Value.Y),
+                        new System.Numerics.Vector2(playerAt.X, playerAt.Y));
+                    if (!VisibilityOfMaps.TryGetValue(currentMap, out var ofMap))
+                        VisibilityOfMaps[currentMap] = ofMap = new Processing.Processors.Utils.SniffVisibility();
+                    ofMap.Add(distance);
+                    (info.SeenFrom ??= new()).Add((currentMap, distance));
+                }
+            }
             if (created.Guid.Type == UniversalHighGuid.GameObject)
             {
                 if (created.Rotation != null)
@@ -630,6 +658,11 @@ public sealed class SniffObjectInfo
     public bool IsPassenger { get; set; }
     /// <summary>How many times it came in sight without being spawned at that moment.</summary>
     public int TimesInRange { get; set; }
+    /// <summary>How far from the player (along the ground) it was each time it came in sight so, with the map; only
+    /// the times when the place of the player was known just then.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    [Newtonsoft.Json.JsonIgnore]
+    public List<(int Map, float Distance)>? SeenFrom { get; set; }
     /// <summary>The first look of a creature which was alive, out of combat and already there. Null = never seen so.</summary>
     public SniffCreatureState? State { get; set; }
 }
