@@ -271,7 +271,7 @@
         {
           "db_column_name": "Data1",
           "name": "Loot id",
-          "value_type": "GameObjectLootParameter"
+          "value_type": "LootGameObjectParameter"
         },
         {
           "db_column_name": "Data2",

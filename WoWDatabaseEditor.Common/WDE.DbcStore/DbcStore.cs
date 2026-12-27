@@ -375,6 +375,8 @@ namespace WDE.DbcStore
                 parameterFactory.Register("SoundParameter", new DbcParameter(data.SoundStore), QuickAccessMode.Limited);
                 parameterFactory.Register("MapParameter", new DbcParameter(data.MapStore), QuickAccessMode.Limited);
                 parameterFactory.Register("DbcPhaseParameter", new DbcParameter(data.PhaseStore), QuickAccessMode.Limited);
+                parameterFactory.Register("PhaseGroupParameter", new DbcParameter(store.PhaseXPhaseGroups.ToDictionary(group => (long)group.PhaseGroupId,
+                    group => string.Join(", ", group.Phases.Select(phase => data.PhaseStore.TryGetValue(phase, out var name) && !string.IsNullOrEmpty(name) ? $"{name} ({phase})" : $"phase {phase}")))));
                 parameterFactory.Register("SpellFocusObjectParameter", new DbcParameter(data.SpellFocusObjectStore), QuickAccessMode.Limited);
                 parameterFactory.Register("QuestInfoParameter", new DbcParameter(data.QuestInfoStore));
                 parameterFactory.Register("CharTitleParameter", new DbcParameter(data.CharTitleStore));
