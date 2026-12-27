@@ -280,7 +280,7 @@ public class DocumentSaveTool : DocumentToolBase<string>
     {
         var document = GetDocument(input);
         await document.Save.ExecuteAsync();
-        if (document is ISolutionItemDocument solutionItemDocument)
+        if (document is ISolutionItemDocument solutionItemDocument and not ISolutionItemManualUpdateSessionOnSave)
             await sessionService.UpdateQuery(solutionItemDocument);
         return $"Saved '{document.Title}'";
     }
