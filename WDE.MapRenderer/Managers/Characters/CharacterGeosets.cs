@@ -1,3 +1,5 @@
+using WDE.MpqReader.Structures;
+
 namespace WDE.MapRenderer.Managers;
 
 /// <summary>The geoset group values of a worn item (ItemDisplayInfo geosetGroup columns).</summary>
@@ -97,6 +99,13 @@ public static class CharacterGeosets
     public const int Shoulders = 26;
     public const int Helm = 27;
     public const int ArmUpper = 28;
+    public const int Face = 32;
+
+    // the first variant of the face is only what is left of it under a helmet
+    private const int CoveredFace = Face * 100 + 1;
+    private const int WholeFace = Face * 100 + 2;
+    // the head of the races which came later is whole without a hair style, and their part 1 is a hair style
+    private const int FirstRaceWithWholeHead = 52;
 
     /// <summary>Fills <paramref name="groups"/> (<see cref="GroupCount"/> entries) with the geoset id shown per group.</summary>
     public static void Compute(in CharacterGeosetInput input, Span<int> groups)
@@ -131,9 +140,10 @@ public static class CharacterGeosets
         groups[Shoulders] = 2600;
         groups[Helm] = 2701;
         groups[ArmUpper] = 2801;
-        // of the newer groups the first variant, e.g. the face: a look says which one when it has another
+        // of the newer groups the first variant, e.g. the eyes: a look says which one when it has another
         for (int group = FirstNewerGroup; group < GroupCount; ++group)
             groups[group] = group * 100 + 1;
+        groups[Face] = WholeFace;
 
         if (input.FacialKnown)
         {
@@ -234,6 +244,26 @@ public static class CharacterGeosets
         }
     }
 
+    /// <summary>A look without hair says 0, but the top of the head is a part as well: the one of the bald.</summary>
+    public static void CoverBaldHead(Span<int> groups, int race)
+    {
+        if (groups[Hair] == 0 && race < FirstRaceWithWholeHead)
+            groups[Hair] = 1;
+    }
+
+    /// <summary>For a model which has only one face and nothing for under a helmet.</summary>
+    /// <param name="groups">the part shown of every group</param>
+    /// <param name="skin">the parts which the model has</param>
+    public static void FitFace(Span<int> groups, M2Skin skin)
+    {
+        if (groups[Face] is not (CoveredFace or WholeFace))
+            return;
+        for (int i = 0; i < skin.SubMeshes.Length; ++i)
+            if (skin.SubMeshes[i].skinSectionId == WholeFace)
+                return;
+        groups[Face]--;
+    }
+
     /// <summary>Takes away what is not seen under a helmet.</summary>
     /// <param name="groups">the part shown of every group</param>
     /// <param name="hidden">a bit for every group which is hidden</param>
@@ -243,8 +273,8 @@ public static class CharacterGeosets
         {
             if ((hidden >> group & 1) == 0)
                 continue;
-            // under the hair is the bare head, the other groups of old have a variant with nothing in it
-            groups[group] = group < FirstNewerGroup ? group * 100 + 1 : group * 100;
+            // under the hair is the bare head, of the face its edge is left, the other groups of old have a variant with nothing in it
+            groups[group] = group is < FirstNewerGroup or Face ? group * 100 + 1 : group * 100;
         }
     }
 

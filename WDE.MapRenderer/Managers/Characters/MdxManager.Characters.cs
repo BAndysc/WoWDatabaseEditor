@@ -394,6 +394,7 @@ namespace WDE.MapRenderer.Managers
                     appearance.CustomDisplay0, appearance.CustomDisplay1, appearance.CustomDisplay2];
                 var choices = appearance.Look != 0 ? characterLooks.GetChoices(appearance.Look) : characterLooks.GetChoices(appearance.Race, appearance.Sex, numbers);
                 characterLooks.Apply(choices, appearance.Race, appearance.Sex, data.Geosets, data.LookTextures, skin);
+                CharacterGeosets.CoverBaldHead(data.Geosets, appearance.Race);
                 const int hair = (int)M2Texture.TextureType.TEX_COMPONENT_CHAR_HAIR;
                 if (data.LookTextures[hair] != 0)
                     data.Hair = new FileId(data.LookTextures[hair]);

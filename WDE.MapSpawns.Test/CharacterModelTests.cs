@@ -28,8 +28,8 @@ public class CharacterModelTests
         Assert.IsTrue(CharacterGeosets.IsActive(groups, 1301));
         Assert.IsFalse(CharacterGeosets.IsActive(groups, 1502), "no cloak");
         Assert.IsFalse(CharacterGeosets.IsActive(groups, 1202), "no tabard");
-        Assert.IsTrue(CharacterGeosets.IsActive(groups, 3201), "the face of the newer models");
-        Assert.IsFalse(CharacterGeosets.IsActive(groups, 3202), "another face");
+        Assert.IsTrue(CharacterGeosets.IsActive(groups, 3202), "the face of the newer models");
+        Assert.IsFalse(CharacterGeosets.IsActive(groups, 3201), "what is left of the face under a helmet");
         Assert.IsFalse(CharacterGeosets.IsActive(groups, 6401), "groups nobody knows stay off");
     }
 
@@ -38,6 +38,25 @@ public class CharacterModelTests
     {
         Assert.AreEqual(1, Compute(new CharacterGeosetInput())[CharacterGeosets.Hair]);
         Assert.AreEqual(1, Compute(new CharacterGeosetInput { HairKnown = true, HairGeoset = 0, HairShowsScalp = true })[CharacterGeosets.Hair]);
+    }
+
+    [TestCase(2, 0, 1)] // a bald orc
+    [TestCase(2, 5, 5)]
+    [TestCase(52, 0, 0)] // a dragon without a crest
+    public void LookWithoutHairHasTheTopOfTheHead(int race, int hair, int expected)
+    {
+        var groups = new int[CharacterGeosets.GroupCount];
+        groups[CharacterGeosets.Hair] = hair;
+        CharacterGeosets.CoverBaldHead(groups, race);
+        Assert.AreEqual(expected, groups[CharacterGeosets.Hair]);
+    }
+
+    [Test]
+    public void OfAFaceUnderAHelmetTheEdgeIsLeft()
+    {
+        var groups = Compute(new CharacterGeosetInput());
+        CharacterGeosets.Hide(groups, 1UL << CharacterGeosets.Face);
+        Assert.AreEqual(3201, groups[CharacterGeosets.Face]);
     }
 
     [Test]
