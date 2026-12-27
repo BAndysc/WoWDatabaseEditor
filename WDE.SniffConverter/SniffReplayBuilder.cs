@@ -111,6 +111,8 @@ public class SniffReplayBuilder : PacketProcessor<bool>
             obj.Exists.Add(time, true);
             obj.Model.Add(time, 6074 /* the most basic human model lol */);
         }
+        if (onTransport)
+            AddTransportPlace(time, packet.TransportGuid, new Vector3(packet.Position.X, packet.Position.Y, packet.Position.Z), packet.Position.O, packet.TransportPosition);
         var transport = onTransport ? packet.TransportGuid : default;
         bool changedTransport = obj.Transport.LastValue != transport;
         obj.SetTransport(time, transport);
@@ -195,17 +197,22 @@ public class SniffReplayBuilder : PacketProcessor<bool>
                 obj.SetTransport(time, onTransport ? carrier->TransportGuid : default);
                 if (onTransport)
                 {
+                    if (create.Movement != null)
+                        AddTransportPlace(time, carrier->TransportGuid, create.Movement->Position.ToVector3(), create.Movement->Orientation, carrier->Position);
                     // its place is told from the transport
                     obj.SetCreatePlacement(time, new Vector3(carrier->Position.X, carrier->Position.Y, carrier->Position.Z), carrier->Position.O, null, 0,
                         create.Rotation != null ? new Quaternion(create.Rotation->X, create.Rotation->Y, create.Rotation->Z, create.Rotation->W) : null);
                 }
                 else
                 {
-                    // units come with a movement block, gameobjects only with a stationary position (+ rotation)
+                    // units come with a movement block, gameobjects only with a stationary position (+ rotation);
+                    // a ship is told at the origin, its place is its path
+                    bool hasPlace = create.Stationary != null &&
+                        (create.Guid.Type != UniversalHighGuid.Transport || create.Stationary->Position.ToVector3() != default);
                     obj.SetCreatePlacement(time,
                         create.Movement != null ? create.Movement->Position.ToVector3() : null,
                         create.Movement != null ? create.Movement->Orientation : 0,
-                        create.Stationary != null ? create.Stationary->Position.ToVector3() : null,
+                        hasPlace ? create.Stationary->Position.ToVector3() : null,
                         create.Stationary != null ? create.Stationary->Orientation : 0,
                         create.Rotation != null ? new Quaternion(create.Rotation->X, create.Rotation->Y, create.Rotation->Z, create.Rotation->W) : null);
                 }
@@ -282,6 +289,21 @@ public class SniffReplayBuilder : PacketProcessor<bool>
             }
         }
         return base.Process(in basePacket, in packet);
+    }
+
+    /// <summary>Somebody on a ship says where in the world they are and where on the ship: that tells where the ship
+    /// is. Its path tells it better, but the path of a ship is not always known.</summary>
+    private void AddTransportPlace(long time, UniversalGuid transport, Vector3 inWorld, float facingInWorld, Vec4 onTransport)
+    {
+        if (!TryGetObject(transport, out var obj) || !SniffObject.IsPlace(inWorld) || inWorld == default)
+            return;
+        float facing = facingInWorld - onTransport.O;
+        var (sin, cos) = MathF.SinCos(facing);
+        obj.AddPosition(time, new Vector3(
+            inWorld.X - (onTransport.X * cos - onTransport.Y * sin),
+            inWorld.Y - (onTransport.X * sin + onTransport.Y * cos),
+            inWorld.Z - onTransport.Z));
+        obj.Orientation.Add(time, facing);
     }
 
     // what the replay shows
