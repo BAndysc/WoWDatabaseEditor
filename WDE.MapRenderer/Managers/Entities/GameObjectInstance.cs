@@ -92,6 +92,13 @@ public class GameObjectInstance : WorldObjectInstance
             gameContext.GameObjects.SetState(objectEntity, state, playTransition);
     }
 
+    /// <inheritdoc cref="GameObjectSystem.PlayCustomAnimation"/>
+    public void PlayCustomAnimation(int index)
+    {
+        if (objectEntity != Entity.Empty)
+            gameContext.GameObjects.PlayCustomAnimation(objectEntity, index);
+    }
+
     public Quaternion Rotation
     {
         get => Transform.Rotation;

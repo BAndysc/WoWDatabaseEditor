@@ -28,6 +28,21 @@ public sealed class GameObjectSystem
         entityInspector.RegisterInspectorDrawer(new GameObjectInspector(this));
     }
 
+    // how many animations of its own an object can have
+    private const int CustomAnimations = 4;
+
+    /// <summary>Plays once one of the animations which the object has for its own use, e.g. a lever being pulled.
+    /// Nothing happens when the model doesn't have it.</summary>
+    public void PlayCustomAnimation(Entity gameObject, int index)
+    {
+        if (index < 0 || index >= CustomAnimations || !entityManager.HasManagedComponent<M2AnimationComponentData>(gameObject))
+            return;
+        var animation = entityManager.GetManagedComponent<M2AnimationComponentData>(gameObject);
+        int id = (int)M2AnimationType.Custom0 + index;
+        if (animation.Model.GetAnimationIndexByAnimationId(id) != null)
+            animation.SetNewOneShotAnimation = id;
+    }
+
     /// <summary>Models without the matching animation keep their stand animation.</summary>
     public void SetState(Entity gameObject, int state, bool playTransition)
     {

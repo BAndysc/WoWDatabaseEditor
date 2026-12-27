@@ -10,8 +10,9 @@ public struct ReplayGameObject : IComponentData
     public Quaternion Rotation;
     public float Scale;
     public int State; // -1 = none yet
+    public int Animation; // which of the recorded animations was looked at last, -1 = none yet
 
-    public static ReplayGameObject Create(float scale) => new() { Position = new Vector3(float.NaN), Scale = scale, State = -1 };
+    public static ReplayGameObject Create(float scale) => new() { Position = new Vector3(float.NaN), Scale = scale, State = -1, Animation = -1 };
 }
 
 /// <summary>Places the gameobjects, opens and closes them.</summary>
@@ -58,6 +59,15 @@ public sealed class ReplayGameObjectSystem
             {
                 gameObject.SetState(state, animate && shown.State >= 0);
                 shown.State = state;
+            }
+
+            int animation = Math.Max(0, obj.GameObjectAnimations.GetIndexAt(clock.Time));
+            if (animation != shown.Animation)
+            {
+                shown.Animation = animation;
+                var played = obj.GameObjectAnimations.GetEntry(animation).Value;
+                if (animate && !played.IsEmpty)
+                    gameObject.PlayCustomAnimation(played.Animation);
             }
             scene.Show(index, true);
         }

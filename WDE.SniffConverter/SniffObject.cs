@@ -27,6 +27,7 @@ public class SniffObject
     // byte (0 active/open, 1 ready/closed, 2 alternative) and OBJECT_FIELD_SCALE_X (0 = not sent)
     public TimedValue<Quaternion?> Rotation { get; } = new();
     public TimedValue<int> GameObjectState { get; } = new();
+    public TimedValue<GameObjectAnimation> GameObjectAnimations { get; } = new();
     public TimedValue<float> Scale { get; } = new();
 
     /// <summary>Where a create block puts the object: units carry a movement block, gameobjects (and other
@@ -99,6 +100,7 @@ public class SniffObject
         Vehicle.Add(0, default);
         VehicleId.Add(0, 0);
         GameObjectState.Add(0, 1);
+        GameObjectAnimations.Add(0, default);
         MoveSpeed.Add(0, 0);
         IsFlying.Add(0, false);
         AnimTier.Add(0, 0);
