@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Numerics;
 using WDE.Common.Services;
 using WDE.PacketViewer.Extraction.Combat;
 using WDE.PacketViewer.Extraction.Verification;
@@ -91,14 +90,15 @@ public static class SceneBuilder
             {
                 Kind = kind.Value, Entry = entry, Actor = e.Guid, Time = time, Packet = e.Packet, Text = e.Text, Voice = kind == SceneStepKind.Talk ? e.Sound ?? 0 : 0, ChatType = e.ChatType, Language = e.Language, Position = e.Position,
                 Orientation = kind == SceneStepKind.Move ? FacingAfter(e, targetInfo) : kind == SceneStepKind.Turn ? e.Orientation : null, Previous = kind == SceneStepKind.StandState ? (uint)(e.OldValue ?? 0) : 0,
-                Runs = kind == SceneStepKind.Move && SpeedOf(e) > FastestWalkOf(objects.GetValueOrDefault(e.Guid)),
-                Jump = kind == SceneStepKind.Jump && e.DurationMs is { } inAir && e.Value is { } gravity ? JumpSpeed.Of(SpeedOf(e) * inAir / 1000, inAir / 1000f, (float)gravity) : null,
+                Route = kind == SceneStepKind.Move ? SceneRoute.Of(e) : null,
+                Runs = kind == SceneStepKind.Move && SceneRoute.SpeedOf(e) > FastestWalkOf(objects.GetValueOrDefault(e.Guid)),
+                Jump = kind == SceneStepKind.Jump && e.DurationMs is { } inAir && e.Value is { } gravity ? JumpSpeed.Of(SceneRoute.SpeedOf(e) * inAir / 1000, inAir / 1000f, (float)gravity) : null,
                 Id = kind switch
                 {
                     SceneStepKind.Cast => e.Spell ?? 0,
                     SceneStepKind.Emote or SceneStepKind.Talk => (uint)(e.Emote ?? 0),
                     SceneStepKind.Sound => e.Sound ?? 0,
-                    SceneStepKind.StandState or SceneStepKind.EmoteState => e.Id ?? 0,
+                    SceneStepKind.StandState or SceneStepKind.EmoteState or SceneStepKind.AnimKit or SceneStepKind.AnimKitState => e.Id ?? 0,
                     SceneStepKind.Faction => objects.GetValueOrDefault(e.Guid)?.Faction == e.Id ? 0 : e.Id ?? 0,
                     _ => 0
                 },
@@ -160,6 +160,8 @@ public static class SceneBuilder
         SniffEventType.Turn => SceneStepKind.Turn,
         SniffEventType.StandState => SceneStepKind.StandState,
         SniffEventType.EmoteState => SceneStepKind.EmoteState,
+        SniffEventType.AnimKitOneshot => SceneStepKind.AnimKit,
+        SniffEventType.AnimKitSet => SceneStepKind.AnimKitState,
         SniffEventType.NpcFlagsChanged => SceneStepKind.AddNpcFlags,
         SniffEventType.FactionChanged => SceneStepKind.Faction,
         _ => null
@@ -168,16 +170,6 @@ public static class SceneBuilder
     /// <summary>In the middle between the walk and the run of the creature, when the sniff has its speeds.</summary>
     private static float FastestWalkOf(SniffObjectInfo? creature) =>
         creature?.Look is { SpeedWalk: > 0, SpeedRun: > 0 } look && PathTravel.WalkSpeed * look.SpeedWalk is var walk && PathTravel.RunSpeed * look.SpeedRun is var run && run > walk ? (walk + run) / 2 : WalkMaxSpeed;
-
-    private static float SpeedOf(SniffEvent e)
-    {
-        if (e.Points is not { Count: > 1 } points || e.DurationMs is not > 0)
-            return 0;
-        float length = 0;
-        for (int i = 1; i < points.Count; ++i)
-            length += Vector3.Distance(new Vector3(points[i - 1]), new Vector3(points[i]));
-        return length / (e.DurationMs.Value / 1000f);
-    }
 
     private static float? FacingAfter(SniffEvent e, SniffObjectInfo? target)
     {

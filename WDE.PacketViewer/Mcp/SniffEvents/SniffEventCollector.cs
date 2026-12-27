@@ -792,6 +792,8 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
         {
             // the facing at the end
             move.Orientation = path.Segments[^1].FinalOrientation;
+            move.From = Vec(path.Segments[0].InitialNpcPosition);
+            move.Smooth = path.Segments.Any(s => (s.Flags & (UniversalSplineFlag.Flying | UniversalSplineFlag.CatmullRom)) != 0) ? true : null;
             move.Target = path.Segments[^1].FinalTarget is { } facing ? Guid(facing) : null;
         }
         var points = new List<float[]>();
@@ -1062,7 +1064,11 @@ public sealed class SniffEvent
     public List<string>? Targets { get; set; }
     public float[]? Position { get; set; }
     public float? Orientation { get; set; }
+    /// <summary>Of a move: where it starts, the points go on from there.</summary>
+    public float[]? From { get; set; }
     public List<float[]>? Points { get; set; }
+    /// <summary>true = the move is a flight or a curve.</summary>
+    public bool? Smooth { get; set; }
     public List<uint>? Waits { get; set; }
     public uint? DurationMs { get; set; }
     public uint? Quest { get; set; }

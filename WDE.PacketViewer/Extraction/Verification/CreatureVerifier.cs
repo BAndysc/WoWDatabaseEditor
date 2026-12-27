@@ -15,6 +15,10 @@ public sealed class CreatureVerifier
 {
     /// <summary>With less occasions nothing can be told.</summary>
     private const int EnoughOccasions = 3;
+    /// <summary>One long fight alone is not enough: in it the creature can be unable to cast.</summary>
+    private const int MaxOccasionsInFight = EnoughOccasions - 1;
+    /// <summary>A creature which casts from there is always in the range.</summary>
+    private const int LongRange = 30;
     /// <summary>What happens at the beginning of a fight comes in this time.</summary>
     private const int AggroMs = 2500;
     private const int HealthTolerance = 5;
@@ -128,7 +132,7 @@ public sealed class CreatureVerifier
             else if (cast.How is { Target: CombatTarget.RandomEnemyButVictim })
                 Check(cast.Place, what, VerificationResult.CantTell, "Not seen, but it needs a second enemy, and nothing tells if there was one");
             else if (Occasions(cast) is var occasions and >= EnoughOccasions && cast.Chance == Always)
-                Check(cast.Place, what, VerificationResult.NotSeen, $"It had to be cast in {occasions} fights, but never was");
+                Check(cast.Place, what, VerificationResult.NotSeen, $"It had to be cast at least {occasions} times in {fights.Fights.Count(f => Occasions(cast, f) > 0)} fights, but never was");
             else
                 Check(cast.Place, what, VerificationResult.CantTell, (cast.How == null ? "Not seen, and nothing tells if it had to be" : "Not seen, the fights were too short or too few for it") +
                     (fights.AllCasts.ContainsKey(cast.Spell) ? ". It was cast outside of fights" : ""));
@@ -184,13 +188,20 @@ public sealed class CreatureVerifier
             Unseen(cast.Place, what, cast.Chance, fights.Deaths, "deaths");
     }
 
-    /// <summary>In how many fights the spell had to be cast.</summary>
-    private int Occasions(ScriptedCast cast) => cast.How switch
+    /// <summary>How many times the spell had to be cast, a few of each fight.</summary>
+    private int Occasions(ScriptedCast cast) => fights.Fights.Sum(f => Math.Min(MaxOccasionsInFight, Occasions(cast, f)));
+
+    private static int Occasions(ScriptedCast cast, Fight fight) => cast.How switch
     {
-        { Cast: CombatCast.Timed } how => fights.Fights.Count(f => f.StartMs is { } start && TimerComparison.IsOver(f.EndMs - start, how.FirstMax)),
-        { Cast: CombatCast.Aggro } => fights.Fights.Count(f => f.StartMs is { } start && f.EndMs - start > AggroMs),
+        { Cast: CombatCast.Timed } how when FirstMaxOf(how, fight) is { } first => TimerComparison.CountOf(fight.EndMs - fight.SeenFromMs, first, how.RepeatMax),
+        { Cast: CombatCast.Range, RangeMin: 0, RangeMax: >= LongRange, RepeatMax: > 0 } how => TimerComparison.CountOf(fight.EndMs - fight.SeenFromMs, how.RepeatMax, how.RepeatMax),
+        { Cast: CombatCast.Aggro } => fight.StartMs is { } start && fight.EndMs - start > AggroMs ? 1 : 0,
         _ => 0
     };
+
+    /// <summary>Until the first cast which had to be seen. In a fight which was seen from the middle it is any of them.</summary>
+    /// <returns>null = it can be over already</returns>
+    private static int? FirstMaxOf(CombatSpell how, Fight fight) => fight.StartMs != null ? how.FirstMax : how.RepeatMax > 0 ? Math.Max(how.FirstMax, how.RepeatMax) : null;
 
     /// <returns>null = nothing is wrong with it</returns>
     private static string? WrongTarget(ScriptedCast cast, CombatObservation seen)
@@ -245,7 +256,7 @@ public sealed class CreatureVerifier
             if (cast.Spell == how.Spell)
                 last = cast.TimeMs;
         return last is { } time ? how.RepeatMax > 0 && TimerComparison.IsOver(fight.EndMs - time, how.RepeatMax)
-            : fight.StartMs is { } start && TimerComparison.IsOver(fight.EndMs - start, how.FirstMax);
+            : FirstMaxOf(how, fight) is { } first && TimerComparison.IsOver(fight.EndMs - fight.SeenFromMs, first);
     }
 
     /// <summary>It was not seen: whether it had to be depends on its chance and the occasions.</summary>

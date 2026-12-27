@@ -10,7 +10,8 @@ using WDE.PacketViewer.Mcp.SniffEvents;
 
 namespace WDE.PacketViewer.Extraction.Combat;
 
-public readonly record struct FightCast(uint Spell, long TimeMs, int Packet, float? HealthPct, bool OnSelf);
+/// <summary>HasStart = the client was told that the cast begins, not only that it is done. A spell which another one casts has no start.</summary>
+public readonly record struct FightCast(uint Spell, long TimeMs, int Packet, float? HealthPct, bool OnSelf, bool HasStart = true);
 
 /// <summary>One fight of one creature, as far as the player saw it.</summary>
 public sealed class Fight
@@ -19,6 +20,8 @@ public sealed class Fight
     public required int FirstPacket { get; init; }
     /// <summary>null = it was fighting already when the player came.</summary>
     public required long? StartMs { get; init; }
+    /// <summary>Since when the player saw it.</summary>
+    public required long SeenFromMs { get; init; }
     public long EndMs { get; set; }
     public List<FightCast> Casts { get; } = new();
     /// <summary>What it says to all.</summary>
@@ -84,6 +87,8 @@ public sealed class CombatObserver
     private const int RestartMs = 8000;
     /// <summary>A cast can begin the fight.</summary>
     private const int OpensFightMs = 5000;
+    /// <summary>What it does so long before the client is told that it fights belongs to the fight.</summary>
+    private const int OpeningMs = 500;
     private const int MinInPeace = 3;
     private const int ShownLines = 5;
     /// <summary>Every creature dazes a target it hits from behind.</summary>
@@ -137,13 +142,21 @@ public sealed class CombatObserver
             foreach (var cast in started.Keys.Where(s => s.guid == guid).ToList())
                 started.Remove(cast);
             record.Units.Add(guid);
-            var fight = current[guid] = new Fight { Guid = guid, FirstPacket = e.Packet, StartMs = start, EndMs = e.TimeMs, DeathsInSniff = deaths };
+            var fight = current[guid] = new Fight { Guid = guid, FirstPacket = e.Packet, StartMs = start, SeenFromMs = start ?? e.TimeMs, EndMs = e.TimeMs, DeathsInSniff = deaths };
             record.Fights.Add(fight);
             return fight;
         }
 
-        // what they do after they saw an enemy, until the client is told that they fight
+        // when they saw an enemy and what they cast outside of fights: the last of it can begin the next fight
         var openings = new Dictionary<string, List<SniffEvent>>();
+        void AddToOpening(SniffEvent e)
+        {
+            if (!openings.TryGetValue(e.Guid!, out var opening))
+                opening = openings[e.Guid!] = [];
+            if (opening.Count > 0 && e.TimeMs - opening[^1].TimeMs > OpeningMs)
+                opening.Clear();
+            opening.Add(e);
+        }
 
         // an aura or another spell casts them too, a script must not
         void Cast(Fight fight, uint entry, SniffEvent e)
@@ -202,10 +215,10 @@ public sealed class CombatObserver
                     fight?.Emotes.Add(new FightEmote((uint)emote, e.TimeMs, e.Packet));
                     break;
                 case SniffEventType.AiReaction when fight == null:
-                    openings[e.Guid] = [e];
+                    AddToOpening(e);
                     break;
                 case SniffEventType.CombatEnter:
-                    var opening = openings.Remove(e.Guid, out var before) && e.TimeMs - before[0].TimeMs <= SameCastMs ? before : [];
+                    var opening = openings.Remove(e.Guid, out var before) ? OpeningOf(before, e.TimeMs) : [];
                     fight = Begin(e.Guid, entry, e, opening.Count > 0 ? opening[0].TimeMs : e.TimeMs);
                     foreach (var cast in opening)
                         Cast(fight, entry, cast);
@@ -218,12 +231,21 @@ public sealed class CombatObserver
                 case SniffEventType.SpellCastStart or SniffEventType.SpellCast or SniffEventType.SpellCastFailed:
                     if (fight != null)
                         Cast(fight, entry, e);
-                    else if (openings.TryGetValue(e.Guid, out var sinceAggro))
-                        sinceAggro.Add(e);
+                    else
+                        AddToOpening(e);
                     break;
             }
         }
     }
+
+    /// <summary>What belongs to the fight: it begins when the creature sees the enemy, or with a cast on somebody.</summary>
+    private static List<SniffEvent> OpeningOf(List<SniffEvent> before, long fightMs)
+    {
+        var first = before.FindIndex(e => fightMs - e.TimeMs <= OpeningMs && (e.Type == SniffEventType.AiReaction || !IsOnSelf(e)));
+        return first == -1 ? [] : before.GetRange(first, before.Count - first);
+    }
+
+    private static bool IsOnSelf(SniffEvent cast) => cast.Target == null ? cast.Targets is not { Count: > 0 } targets || targets is [var only] && only == cast.Guid : cast.Target == cast.Guid;
 
     private void AddCast(CombatRecord record, Fight fight, SniffEvent e, uint spell, IReadOnlyDictionary<string, uint> entryOf)
     {
@@ -231,7 +253,7 @@ public sealed class CombatObserver
             if (fight.Casts[i].Spell == spell)
                 return;
         var onSelf = e.Target == null ? e.Targets is { Count: 1 } targets && targets[0] == e.Guid : e.Target == e.Guid;
-        fight.Casts.Add(new FightCast(spell, e.TimeMs, e.Packet, e.HealthPct, onSelf));
+        fight.Casts.Add(new FightCast(spell, e.TimeMs, e.Packet, e.HealthPct, onSelf, e.Type != SniffEventType.SpellCast));
         if (onSelf)
             return;
         foreach (var target in e.Target != null ? [e.Target] : e.Targets ?? [])
@@ -293,7 +315,40 @@ public sealed class CombatObserver
         foreach (var ((spell, first), times) in after.OrderByDescending(a => a.Value))
             if (times >= MinFollowing && times * 100 >= count[spell] * MostlyFollows && !result.ContainsKey(first))
                 result.TryAdd(spell, first);
+        AddWithoutStart(fights, result);
         return result;
+    }
+
+    /// <summary>Never told to begin, and always in the moment in which another cast begins: that spell casts it, no matter
+    /// which of them comes first. Once is enough to know it.</summary>
+    private static void AddWithoutStart(IReadOnlyList<Fight> fights, Dictionary<uint, uint> following)
+    {
+        var parents = new Dictionary<uint, uint>();
+        var others = new HashSet<uint>();
+        foreach (var casts in fights.Select(f => f.Casts))
+            for (int i = 0; i < casts.Count; ++i)
+                if (others.Contains(casts[i].Spell))
+                    continue;
+                else if (!casts[i].HasStart && FindStarted(casts, i) is { } parent && parents.GetValueOrDefault(casts[i].Spell, parent) == parent)
+                    parents[casts[i].Spell] = parent;
+                else
+                    others.Add(casts[i].Spell);
+        foreach (var (spell, parent) in parents)
+            if (!others.Contains(spell) && !following.ContainsKey(parent))
+                following.TryAdd(spell, parent);
+    }
+
+    /// <returns>the spell which begins in the moment of the cast</returns>
+    private static uint? FindStarted(List<FightCast> casts, int index)
+    {
+        var time = casts[index].TimeMs;
+        for (int i = index - 1; i >= 0 && time - casts[i].TimeMs <= FollowsMs; --i)
+            if (casts[i].HasStart)
+                return casts[i].Spell;
+        for (int i = index + 1; i < casts.Count && casts[i].TimeMs - time <= FollowsMs; ++i)
+            if (casts[i].HasStart)
+                return casts[i].Spell;
+        return null;
     }
 
     private CombatObservation Observe(IReadOnlyList<Fight> fights, uint spell)

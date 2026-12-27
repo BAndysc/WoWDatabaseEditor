@@ -31,6 +31,8 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
     private const int AnySchool = -1;
     /// <summary>The scripts of a creature have ids from its entry * 100</summary>
     private const int RelaysOfCreature = 100;
+    /// <summary>So have its paths.</summary>
+    private const int PathsOfCreature = 100;
 
     private readonly IDatabaseProvider database;
     private readonly IMySqlExecutor executor;
@@ -70,10 +72,12 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
         }
     }
 
-    private async Task<long> FindFree(string table, long free)
+    private Task<long> FindFree(string table, long free) => FindFree(table, "id", free);
+
+    private async Task<long> FindFree(string table, string column, long free)
     {
         var rows = await executor.ExecuteSelectSql(
-            $"SELECT DISTINCT `id` FROM `{table}` WHERE `id` BETWEEN {free} AND {free + RelaysOfCreature - 1} ORDER BY `id`");
+            $"SELECT DISTINCT `{column}` FROM `{table}` WHERE `{column}` BETWEEN {free} AND {free + RelaysOfCreature - 1} ORDER BY `{column}`");
         foreach (var row in rows)
             if (Convert.ToInt64(rows.Value(row, 0)) == free)
                 free++;
@@ -248,6 +252,8 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
         var texts = await SceneBroadcastTexts.Find(database, steps);
         var runs = new Dictionary<(uint, int), bool>();
         var rows = new List<DbScriptRow>();
+        var paths = new List<SniffScriptDraft>();
+        long path = 0;
         long time = -(trigger?.DelayMs ?? 0);
         foreach (var step in steps)
         {
@@ -310,6 +316,14 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
                         notes.Add($"{step.Entry} casts {step.Id} on {step.TargetEntry?.ToString() ?? "something unknown"}: the draft casts it on the target of the script, fix the target");
                     Step(DbScriptCommand.Cast, (DbScriptParameters.Spell, step.Id));
                     break;
+                case SceneStepKind.Move when step.Route is { } route:
+                    path = await FindFree(MangosWaypointRow.Table, nameof(MangosWaypointRow.PathId), Math.Max(path + 1, (long)step.Entry * PathsOfCreature));
+                    paths.Add(SniffScriptDraft.Insert(MangosWaypointRow.Table, route.Points.Select((point, i) => new MangosWaypointRow { PathId = path, Point = i + 1, X = point.X, Y = point.Y, Z = point.Z }).ToList()));
+                    runs[(step.Entry, step.Number)] = step.Runs;
+                    StepOf(DbScriptCommand.SetMovement, DbScriptParameters.SplineVariant, (DbScriptParameters.PathId, path), (DbScriptParameters.Flags, (int)DbScriptMovementFlags.WaypointPath),
+                        (DbScriptParameters.ForcedMovement, (int)(step.Runs ? DbScriptForcedMovement.Run : DbScriptForcedMovement.Walk)), (DbScriptParameters.Speed, route.IsSmooth ? Math.Round(route.Speed, 2) : 0));
+                    notes.Add($"{step.Entry} goes on a path of {route.Points.Count} points (packet {step.Packet}), up to {route.Deviation:0} yd away from the straight line: the draft adds it as the {MangosWaypointRow.Table} {path}");
+                    break;
                 case SceneStepKind.Move when step.Position is { } p:
                     if (!runs.TryGetValue((step.Entry, step.Number), out var running) || running != step.Runs)
                         Step(DbScriptCommand.SetRun, (DbScriptParameters.Run, step.Runs ? 1 : 0));
@@ -341,6 +355,9 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
                 case SceneStepKind.EmoteState:
                     Step(DbScriptCommand.Emote, (DbScriptParameters.Emote, step.Id));
                     break;
+                case SceneStepKind.AnimKit or SceneStepKind.AnimKitState:
+                    notes.Add(SceneNotes.NoAnimKit(step));
+                    break;
                 case SceneStepKind.AddNpcFlags:
                 case SceneStepKind.RemoveNpcFlags:
                     Step(DbScriptCommand.NpcFlags, (DbScriptParameters.NpcFlags, step.Id), (DbScriptParameters.Mode, (int)(step.Kind == SceneStepKind.AddNpcFlags ? DbScriptNpcFlagsMode.Add : DbScriptNpcFlagsMode.Remove)));
@@ -359,7 +376,7 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
                     break;
             }
         }
-        var result = new List<SniffScriptDraft> { DbScript(DbScriptTable.Relay, relay, rows) };
+        var result = new List<SniffScriptDraft>(paths) { DbScript(DbScriptTable.Relay, relay, rows) };
         result.AddRange(start);
         if (trigger == null && repeat != null)
             result.Add(EventStartsRelay(mainEntry, relay, EventAiEventType.TimerOutOfCombat, EventAiEventFlags.Repeatable, [repeat.Min, repeat.Max, repeat.Min, repeat.Max]));

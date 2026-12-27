@@ -134,6 +134,8 @@ public readonly record struct DbScriptParameter(string Name, double Value);
 public sealed record DbScriptBuddy(DbScriptBuddyMode Mode, long Entry, long SearchValue)
 {
     public bool? IsGameObject { get; init; }
+    /// <summary>Not only the nearest one.</summary>
+    public bool? AllEligible { get; init; }
 }
 
 public sealed record DbScriptRow

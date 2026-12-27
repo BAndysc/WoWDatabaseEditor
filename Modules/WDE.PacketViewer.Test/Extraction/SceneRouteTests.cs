@@ -1,0 +1,93 @@
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using System.Threading.Tasks;
+using NSubstitute;
+using NUnit.Framework;
+using WDE.Common.Database;
+using WDE.Common.Services;
+using WDE.Common.Services.Mcp;
+using WDE.PacketViewer.Extraction;
+using WDE.PacketViewer.Extraction.Drafts;
+using WDE.PacketViewer.Extraction.Drafts.Models;
+using WDE.PacketViewer.Extraction.Verification;
+using WDE.PacketViewer.Mcp.SniffEvents;
+
+namespace WDE.PacketViewer.Test.Extraction;
+
+public class SceneRouteTests
+{
+    private const uint Entry = 7;
+
+    private static SniffEvent Move(bool isSmooth, uint durationMs, params float[][] points) =>
+        new() { Type = SniffEventType.Move, From = [0, 0, 0], Points = points.ToList(), Position = points[^1], Smooth = isSmooth ? true : null, DurationMs = durationMs };
+
+    private static SceneStep Flight() => new()
+    {
+        Kind = SceneStepKind.Move, Entry = Entry, Actor = "a", Time = 0, Position = [100, 0, 0], Runs = true, Route = SceneRoute.Of(Move(true, 10000, [50, 30, 0], [100, 0, 0]))
+    };
+
+    [Test]
+    public void TheSpeedCountsFromTheStart()
+    {
+        Assert.That(SceneRoute.SpeedOf(Move(false, 1000, [7, 0, 0])), Is.EqualTo(7));
+        Assert.That(SceneRoute.SpeedOf(Move(false, 2000, [7, 0, 0], [7, 7, 0])), Is.EqualTo(7));
+    }
+
+    [Test]
+    public void AWayAroundAnObstacleIsNoRoute()
+    {
+        Assert.That(SceneRoute.Of(Move(false, 1000, [10, 5, 0], [20, 0, 0])), Is.Null);
+        Assert.That(SceneRoute.Of(Move(true, 1000, [10, 5, 0], [20, 0, 0])), Is.Not.Null);
+        Assert.That(SceneRoute.Of(Move(true, 1000, [20, 0, 0])), Is.Null);
+    }
+
+    [Test]
+    public void PointsOnALineAreLeftOut()
+    {
+        var route = SceneRoute.Of(Move(false, 1000, [10, 0, 0], [20, 0, 0], [20, 15, 0], [20, 30, 0], [0, 30, 0]))!;
+        Assert.That(route.Points, Is.EqualTo(new ScenePosition[] { new(20, 0, 0), new(20, 30, 0), new(0, 30, 0) }));
+    }
+
+    private static IEnumerable<ISmartScriptDialect> Dialects() => [new WrathSmartScriptDialect(), new MasterSmartScriptDialect(), new CataSmartScriptDialect(), new AzerothSmartScriptDialect()];
+
+    /// <summary>The draft of a flight, checked with the same flight.</summary>
+    [TestCaseSource(nameof(Dialects))]
+    public async Task ADraftedPathIsConfirmed(ISmartScriptDialect dialect)
+    {
+        var database = DispatchProxy.Create<IDatabaseProvider, SmartScriptDraftWriterTests.EmptyDatabase>();
+        var notes = new List<string>();
+        var drafts = await new SmartScriptDraftWriter(database, new NoMcpToolCaller(), dialect).Scene(Entry, [Flight()], null, null, notes);
+        Assert.That(notes, Has.Some.Contains("a path of 2 points"));
+        Assert.That(drafts[0].Tool, Is.EqualTo(ScriptTools.TableChange), "the path is there before the script starts it");
+
+        await Confirm(new SmartScriptSceneReader(database, new NoMcpToolCaller(), dialect), drafts);
+    }
+
+    [Test]
+    public async Task ADraftedPathOfADbScriptIsConfirmed()
+    {
+        var database = DispatchProxy.Create<IDatabaseProvider, SmartScriptDraftWriterTests.EmptyDatabase>();
+        var executor = DispatchProxy.Create<IMySqlExecutor, MangosScriptDraftWriterTests.NoRows>();
+        var tools = new NoMcpToolCaller();
+        var drafts = await new MangosScriptDraftWriter(database, executor, tools).Scene(Entry, [Flight()], null, null, []);
+        await Confirm(new DbScriptSceneReader(database, executor, tools, []), drafts);
+    }
+
+    private static async Task Confirm(ISniffSceneReader reader, IReadOnlyList<SniffScriptDraft> drafts)
+    {
+        var scene = (await reader.Read(new SceneScripts(null, null, ScriptDrafts.Of(drafts)), new SceneContent(Entry, [Entry], []))).Single();
+        var result = SceneVerifier.Verify(scene, [], [Flight()], [Entry], Substitute.For<IDbcSpellService>());
+        Assert.That(result.Score, Is.EqualTo(100), string.Join("; ", result.Steps.Select(s => s.Why)));
+    }
+
+    [Test]
+    public void AStraightMoveInsteadOfThePathDiffers()
+    {
+        var script = new ScriptedScene { Name = "script", Origin = ScriptOrigin.Draft };
+        script.Steps.Add(new ScriptedStep { Place = new ScriptRow(script.Name, 0), Kind = SceneStepKind.Move, Entry = Entry, Time = default, Position = new ScenePosition(100, 0, 0) });
+        var step = SceneVerifier.Verify(script, [], [Flight()], [Entry], Substitute.For<IDbcSpellService>()).Steps.Single();
+        Assert.That(step.Result, Is.EqualTo(VerificationResult.Differs));
+        Assert.That(step.Why, Does.Contain("not go straight"));
+    }
+}

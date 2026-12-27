@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using WDE.Common.Database;
+using WDE.PacketViewer.Extraction.Drafts.Models;
 
 namespace WDE.PacketViewer.Extraction.Verification;
 
@@ -40,6 +41,15 @@ public static class PathTravel
 public readonly record struct CreaturePath(uint? Entry, long Id)
 {
     public override string ToString() => Entry is { } entry ? $"creature_movement_template {entry} path {Id}" : $"waypoint_path {Id}";
+
+    /// <summary>Its points, when a draft adds it.</summary>
+    public IReadOnlyList<PathPoint> Read(ScriptDrafts drafts)
+    {
+        if (Entry != null)
+            return [];
+        var id = Id;
+        return [.. drafts.RowsOf<MangosWaypointRow>(MangosWaypointRow.Table).Where(r => r.PathId == id).OrderBy(r => r.Point).Select(r => new PathPoint(new ScenePosition(r.X, r.Y, r.Z), 0, 0))];
+    }
 
     public async Task<IReadOnlyList<PathPoint>> Read(IMySqlExecutor executor)
     {

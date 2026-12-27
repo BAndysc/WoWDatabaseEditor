@@ -28,6 +28,8 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
     private const int StartData = 1;
     /// <summary>The draft of the fights can add texts of its own, both are joined later.</summary>
     private const int GroupsOfCombat = 3;
+    /// <summary>The paths of a creature have ids from its entry * 100</summary>
+    private const int PathsOfCreature = 100;
 
     private readonly IDatabaseProvider database;
     private readonly IMcpToolCaller tools;
@@ -123,7 +125,7 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
     private static SniffScriptDraft InsertTexts(List<CreatureTextRow> texts, List<string> notes)
     {
         notes.Add("Add the new texts before the scripts, the scripts use their groups");
-        return new SniffScriptDraft { Tool = ScriptTools.TableChange, Arguments = new CreatureTextsDraft(texts) };
+        return SniffScriptDraft.Insert(CreatureTextRow.Table, texts);
     }
 
     public async Task<IReadOnlyList<SniffScriptDraft>> Combat(uint entry, IReadOnlyList<CombatSpell> spells, IReadOnlyList<CombatLine> lines, List<string> notes)
@@ -298,6 +300,8 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
             notes.Add($"The scene starts with 'data set {StartData} {signals + 1}': set it from the real trigger, or replace the event");
         var result = new List<SniffScriptDraft>();
         var newTexts = new List<CreatureTextRow>();
+        var paths = new List<SniffScriptDraft>();
+        var lastPaths = new Dictionary<uint, uint>();
         var broadcastTexts = await SceneBroadcastTexts.Find(database, steps);
         foreach (var entrySteps in steps.GroupBy(s => s.Entry).OrderBy(g => g.Key != mainEntry))
         {
@@ -356,6 +360,13 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
                             actions.Add(Action(SmartActionType.Cast, step.TargetsPlayer ? player
                                 : step.TargetEntry is { } target && !step.TargetsSelf ? Closest(target) : Self, [step.Id]));
                             break;
+                        case SceneStepKind.Move when step.Route is { } route:
+                            var path = lastPaths[step.Entry] = await FindFreePath(step.Entry, lastPaths.TryGetValue(step.Entry, out var lastPath) ? lastPath + 1 : 0);
+                            paths.AddRange(dialect.DraftPath(path, route, step.Runs));
+                            actions.Add(dialect.StartPath(path, step.Runs) with { Source = Self });
+                            runs = step.Runs;
+                            notes.Add($"{step.Entry} goes on a path of {route.Points.Count} points (packet {step.Packet}), up to {route.Deviation:0} yd away from the straight line: the draft adds it as the path {path}");
+                            break;
                         case SceneStepKind.Move:
                         case SceneStepKind.Jump:
                             if (step.Position is not { } p)
@@ -383,6 +394,13 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
                             break;
                         case SceneStepKind.EmoteState:
                             actions.Add(Action(SmartActionType.SetEmoteState, null, [step.Id]));
+                            break;
+                        case SceneStepKind.AnimKit when dialect.HasAnimKits:
+                        case SceneStepKind.AnimKitState when dialect.HasAnimKits:
+                            actions.Add(Action(SmartActionType.PlayAnimKit, null, [step.Id, (long)(step.Kind == SceneStepKind.AnimKit ? SmartAnimKitType.OneShot : SmartAnimKitType.Ai)]));
+                            break;
+                        case SceneStepKind.AnimKit or SceneStepKind.AnimKitState:
+                            notes.Add(SceneNotes.NoAnimKit(step));
                             break;
                         case SceneStepKind.AddNpcFlags:
                         case SceneStepKind.RemoveNpcFlags:
@@ -422,6 +440,15 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
         }
         if (newTexts.Count > 0)
             result.Insert(0, InsertTexts(newTexts, notes));
+        result.InsertRange(0, paths);
         return result;
+    }
+
+    private async Task<uint> FindFreePath(uint entry, uint from)
+    {
+        var path = Math.Max(from, entry * PathsOfCreature);
+        while ((await dialect.PathOf(database, path)).Count > 0)
+            path++;
+        return path;
     }
 }

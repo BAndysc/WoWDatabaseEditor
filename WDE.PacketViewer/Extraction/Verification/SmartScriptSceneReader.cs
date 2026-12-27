@@ -100,7 +100,8 @@ public class SmartScriptSceneReader : ISniffSceneReader
             return ((await EventsOf(new SmartScriptReference(entry, SmartScriptType.Creature))).events, entry);
         }
 
-        public Task<IReadOnlyList<SmartPathPoint>> PathOf(long path) => reader.dialect.PathOf(reader.database, (uint)path);
+        public async Task<IReadOnlyList<SmartPathPoint>> PathOf(long path) =>
+            reader.dialect.PathOf(drafts, (uint)path) is { Count: > 0 } drafted ? drafted : await reader.dialect.PathOf(reader.database, (uint)path);
         public Task<ScenePosition?> SpawnOf(uint entry) => PathTravel.SpawnOf(reader.database, entry);
         public Task<ICreatureTemplate?> TemplateOf(uint entry) => reader.database.GetCreatureTemplate(entry);
 
@@ -266,7 +267,7 @@ public class SmartScriptSceneReader : ISniffSceneReader
                 places[actor] = position;
             if (step.Kind == SceneStepKind.Despawn)
                 time = time.Later((int)action.Params[0]);
-            scene.Steps.Add(step with { Place = place, Time = time, IsOptional = isOptional || step.IsOptional });
+            scene.Steps.Add(step with { Place = place, Time = time, IsOptional = isOptional || step.IsOptional, IsOfAll = action.Source.IsAllCreatures() });
             if (step is { Kind: SceneStepKind.Summon, Position: { } spawnedAt })
                 places[step.Ids[0]] = spawnedAt;
             if (step.Kind == SceneStepKind.Summon)
@@ -312,6 +313,8 @@ public class SmartScriptSceneReader : ISniffSceneReader
                     return step with { Kind = SceneStepKind.EmoteState, Ids = [id] };
                 case SmartActionType.Sound:
                     return step with { Kind = SceneStepKind.Sound, Ids = [id] };
+                case SmartActionType.PlayAnimKit when (SmartAnimKitType)action.Params[1] is SmartAnimKitType.OneShot or SmartAnimKitType.Ai:
+                    return step with { Kind = (SmartAnimKitType)action.Params[1] == SmartAnimKitType.OneShot ? SceneStepKind.AnimKit : SceneStepKind.AnimKitState, Ids = [id] };
                 case SmartActionType.Cast or SmartActionType.SelfCast or SmartActionType.CrossCast or SmartActionType.InvokerCast:
                     return step with { Kind = SceneStepKind.Cast, Ids = [id] };
                 case SmartActionType.Summon when position.HasValue:

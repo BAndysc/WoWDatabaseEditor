@@ -64,7 +64,7 @@ public class DbScriptSceneReader : ISniffSceneReader
         if (scripts.DbScript == null && (drafts.Count == 0 || ai.Origin == ScriptOrigin.Draft))
         {
             var scene = new ScriptedScene { Name = $"{SmartScriptType.Creature} {content.MainEntry}", Origin = ai.Origin };
-            var expansion = new Expansion(this, scene, drafts);
+            var expansion = new Expansion(this, scene, drafts, scripts.Drafts);
             await expansion.AddSpawn(ai.Events, new Actor(content.MainEntry));
             if (scene.Steps.Count > 0)
             {
@@ -76,7 +76,7 @@ public class DbScriptSceneReader : ISniffSceneReader
         {
             var isDraft = root.Script is { } script ? drafts.ContainsKey(script) : drafts.Count > 0;
             var scene = new ScriptedScene { Name = root.Path?.ToString() ?? NameOf(root.Script!), Origin = isDraft ? ScriptOrigin.Draft : ScriptOrigin.Database };
-            var expansion = new Expansion(this, scene, drafts);
+            var expansion = new Expansion(this, scene, drafts, scripts.Drafts);
             var actor = new Actor(content.MainEntry);
             if (root.Path is { } path)
                 await expansion.Follow(path, actor, default, false, 0);
@@ -154,7 +154,7 @@ public class DbScriptSceneReader : ISniffSceneReader
     }
 
     /// <summary>Writes the rows of a script and of the relays it starts on one line of time.</summary>
-    private sealed class Expansion(DbScriptSceneReader reader, ScriptedScene scene, IReadOnlyDictionary<DbScriptReference, IReadOnlyList<DbScriptRow>> drafts)
+    private sealed class Expansion(DbScriptSceneReader reader, ScriptedScene scene, IReadOnlyDictionary<DbScriptReference, IReadOnlyList<DbScriptRow>> drafts, ScriptDrafts allDrafts)
     {
         /// <summary>It is there already.</summary>
         private const float SamePlaceYards = 1;
@@ -212,7 +212,7 @@ public class DbScriptSceneReader : ISniffSceneReader
         /// <summary>Goes along a path once, with the scripts and the pauses of its points. Speed 0 = the one of the creature.</summary>
         public async Task Follow(CreaturePath path, Actor actor, TimeRange start, bool isOptional, int depth, float speed = 0)
         {
-            var points = await path.Read(reader.executor);
+            var points = path.Read(allDrafts) is { Count: > 0 } drafted ? drafted : await path.Read(reader.executor);
             if (points.Count == 0)
             {
                 scene.Notes.Add($"{path} does not exist");
@@ -328,7 +328,7 @@ public class DbScriptSceneReader : ISniffSceneReader
                 places[actor] = position;
             scene.Steps.Add(step with
             {
-                Place = place, Entry = actor.Entry, IsOptional = isOptional, OnSelf = step.Kind == SceneStepKind.Cast && areSame ? true : null,
+                Place = place, Entry = actor.Entry, IsOptional = isOptional, IsOfAll = row.Buddy?.AllEligible == true && (row.Command == DbScriptCommand.Despawn ? row.Target : row.Source) == DbScriptObject.Buddy, OnSelf = step.Kind == SceneStepKind.Cast && areSame ? true : null,
                 Time = step.Kind == SceneStepKind.Despawn ? time.Later((int)row[DbScriptParameters.DespawnDelay]) : time
             });
         }

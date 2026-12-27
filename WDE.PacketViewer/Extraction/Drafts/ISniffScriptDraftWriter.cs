@@ -38,6 +38,10 @@ public enum SceneStepKind
     StandState,
     /// <summary>The emote stays until it is reset.</summary>
     EmoteState,
+    /// <summary>An animation of newer clients.</summary>
+    AnimKit,
+    /// <summary>It stays until it is reset, 0 = none.</summary>
+    AnimKitState,
     AddNpcFlags,
     RemoveNpcFlags,
     /// <summary>0 = back to its own.</summary>
@@ -101,6 +105,8 @@ public sealed class SceneStep
     public float? Orientation { get; init; }
     /// <summary>Of a jump, null = the sniff doesn't tell.</summary>
     public JumpSpeed? Jump { get; init; }
+    /// <summary>Of a move which does not go straight to the position, null = it does.</summary>
+    public SceneRoute? Route { get; init; }
     /// <summary>A move faster than a walk.</summary>
     public bool Runs { get; init; }
     public bool TargetsSelf { get; init; }

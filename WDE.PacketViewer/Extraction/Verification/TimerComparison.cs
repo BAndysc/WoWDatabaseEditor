@@ -44,6 +44,13 @@ public static class TimerComparison
     /// <summary>One missed cast can be a creature which was stunned, two are another timer.</summary>
     public static bool IsNeverRepeated(long longestWithout, int repeatMax) => IsOver(longestWithout, 2 * repeatMax);
 
+    /// <summary>How many times a timer had to elapse in this time.</summary>
+    /// <param name="milliseconds">how long it was in sight</param>
+    /// <param name="firstMax">until the first time</param>
+    /// <param name="repeatMax">until each next one, 0 = only once</param>
+    public static int CountOf(long milliseconds, int firstMax, int repeatMax) =>
+        !IsOver(milliseconds, firstMax) ? 0 : repeatMax <= 0 ? 1 : 1 + (int)((milliseconds - firstMax - LateMs - 1) / (repeatMax + LateMs));
+
     /// <summary>The timer had to elapse in this time.</summary>
     public static bool IsOver(long milliseconds, int timerMax) => milliseconds > (long)timerMax + LateMs;
 }

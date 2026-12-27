@@ -150,6 +150,34 @@ public class CombatObserverTests
     }
 
     [Test]
+    public void ASpellWithoutItsOwnStartIsCastByTheOneWhichBegins()
+    {
+        Add(SniffEventType.CombatEnter, 0);
+        Add(SniffEventType.SpellCast, 3000, Charge);
+        Add(SniffEventType.SpellCastStart, 3000, Rush, 0);
+        Add(SniffEventType.SpellCast, 3000, Rush);
+        // this one comes alone, too
+        Add(SniffEventType.SpellCast, 9000, Cleave);
+        Add(SniffEventType.SpellCastStart, 9000, Rush, 0);
+        Add(SniffEventType.SpellCast, 20000, Cleave);
+        var record = Observe();
+        Assert.That(record.FollowingSpells, Is.EqualTo(new Dictionary<uint, uint> { [Charge] = Rush }));
+        Assert.That(record.Spells.Keys, Is.EquivalentTo(new[] { Rush, Cleave }));
+    }
+
+    [Test]
+    public void ACastOnAnEnemyBeginsTheFight()
+    {
+        Add(SniffEventType.AiReaction, 0);
+        Add(SniffEventType.SpellCastStart, 2000, Cleave, 0);
+        Add(SniffEventType.SpellCastStart, 2010, Rush, 0);
+        sniff.Events[^1].Target = "player";
+        Add(SniffEventType.CombatEnter, 2400);
+        // (nobody is hit by the first one)
+        Assert.That(Observe().Spells.Select(s => (s.Key, s.Value.First.Single())), Is.EqualTo(new[] { (Rush, 0) }));
+    }
+
+    [Test]
     public void ACastBeforeTheClientKnowsOfTheFightBelongsToIt()
     {
         Add(SniffEventType.AiReaction, 1000);

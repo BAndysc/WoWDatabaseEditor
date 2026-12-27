@@ -31,7 +31,7 @@ public class CreatureVerifierTests
         var seen = new CombatObservation { Spell = spell };
         foreach (var times in casts)
         {
-            var fight = new Fight { Guid = "c", FirstPacket = 1, StartMs = 0, EndMs = FightLength };
+            var fight = new Fight { Guid = "c", FirstPacket = 1, StartMs = 0, SeenFromMs = 0, EndMs = FightLength };
             fight.Casts.AddRange(times.Select(t => new FightCast(spell, t, t, 100, false)));
             fights.Fights.Add(fight);
             seen.First.AddRange(times.Take(1));
@@ -87,6 +87,21 @@ public class CreatureVerifierTests
         Fought(Bolt, [], [], []);
         Casts(Timed(3000, 4000, 10000, 11000));
         Assert.That(Verify().Checks.Single().Result, Is.EqualTo(VerificationResult.NotSeen));
+    }
+
+    [Test]
+    public void FightsSeenFromTheMiddleCountToo()
+    {
+        for (int i = 0; i < 2; ++i)
+            fights.Fights.Add(new Fight { Guid = "c", FirstPacket = 1, StartMs = null, SeenFromMs = 5000, EndMs = 85000 });
+        Casts(Timed(3000, 4000, 10000, 11000));
+        var check = Verify().Checks.Single();
+        Assert.That(check.Result, Is.EqualTo(VerificationResult.NotSeen));
+        Assert.That(check.Why, Does.Contain("4 times in 2 fights"));
+        // nothing tells if the only cast was before
+        script.Casts.Clear();
+        Casts(Timed(3000, 4000, 0, 0));
+        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(VerificationResult.CantTell));
     }
 
     [Test]

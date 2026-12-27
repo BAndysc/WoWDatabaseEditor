@@ -317,7 +317,7 @@ public class SniffEventsTool : McpTool<SniffEventsInput, SniffEventsOutput>
     private static SniffEvent Clone(SniffEvent e, List<float[]> points) => new()
     {
         Packet = e.Packet, TimeMs = e.TimeMs, Type = e.Type, Map = e.Map, Guid = e.Guid, Entry = e.Entry,
-        ObjectType = e.ObjectType, Position = e.Position, DurationMs = e.DurationMs, Waits = e.Waits, Points = points
+        ObjectType = e.ObjectType, Position = e.Position, DurationMs = e.DurationMs, Waits = e.Waits, Points = points, From = e.From, Smooth = e.Smooth
     };
 }
 

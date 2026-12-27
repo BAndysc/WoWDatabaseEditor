@@ -31,7 +31,7 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
         if (creatures != null && scenes.Count > 0)
             foreach (var entry in entries)
                 own.Add(ScriptedScene.OfCreature(entry, await creatures.ReadCreature(entry, entry, scripts.Drafts)));
-        return scenes.Select(s => SceneVerifier.Verify(s, [.. scenes.Where(other => other != s), .. own], [.. Steps.Concat(Appeared).OrderBy(s => s.Time)], spells))
+        return scenes.Select(s => SceneVerifier.Verify(s, [.. scenes.Where(other => other != s), .. own], [.. Steps.Concat(Appeared).OrderBy(s => s.Time)], Actors.Select(a => Objects[a].Entry), spells))
             .OrderByDescending(r => r.Matched).ThenByDescending(r => r.Score).ToList();
     }
 

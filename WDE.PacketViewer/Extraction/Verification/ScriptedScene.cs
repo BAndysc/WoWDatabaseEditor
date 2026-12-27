@@ -33,6 +33,8 @@ public sealed record ScriptedStep
     public bool? Runs { get; init; }
     /// <summary>It is done only sometimes: under a condition or with a chance.</summary>
     public bool IsOptional { get; init; }
+    /// <summary>All creatures of the entry around do it, not one of them.</summary>
+    public bool IsOfAll { get; init; }
 }
 
 public readonly record struct ScenePosition(float X, float Y, float Z)

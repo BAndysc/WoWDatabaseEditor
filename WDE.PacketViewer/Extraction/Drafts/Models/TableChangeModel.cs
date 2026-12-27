@@ -16,15 +16,16 @@ public sealed record TableUpdateDraft(string Table, IReadOnlyList<long> Key, IRe
     public TableOperation Operation => TableOperation.Update;
 }
 
-/// <summary>The arguments of table_change for new creature texts.</summary>
-public sealed record CreatureTextsDraft(IReadOnlyList<CreatureTextRow> Rows)
+/// <summary>The arguments of table_change for new rows.</summary>
+public sealed record TableInsertDraft<TRow>(string Table, IReadOnlyList<TRow> Rows)
 {
-    public string Table => "creature_text";
     public TableOperation Operation => TableOperation.Insert;
 }
 
 public sealed record CreatureTextRow
 {
+    public const string Table = "creature_text";
+
     [JsonPropertyName("CreatureID")]
     public required uint Entry { get; init; }
     [JsonPropertyName("GroupID")]

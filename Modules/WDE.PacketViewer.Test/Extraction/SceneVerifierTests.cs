@@ -37,7 +37,7 @@ public class SceneVerifierTests
     private void ScriptEmotes(int time, uint emote) => script.Steps.Add(Step(script, time, SceneStepKind.Emote) with { Ids = [emote] });
     private void ScriptMoves(int time, float x, bool? runs = null) => script.Steps.Add(Step(script, time, SceneStepKind.Move) with { Position = new ScenePosition(x, 0, 0), Runs = runs });
 
-    private SceneVerification Verify(params ScriptedScene[] others) => SceneVerifier.Verify(script, others, seen, spells);
+    private SceneVerification Verify(params ScriptedScene[] others) => SceneVerifier.Verify(script, others, seen, [Actor], spells);
 
     private static string Results(SceneVerification result) => string.Join(" ", result.Steps.Select(s => s.Result));
 
@@ -54,6 +54,24 @@ public class SceneVerifierTests
         Assert.That(Results(result), Is.EqualTo("Confirmed Confirmed"));
         Assert.That(result.Score, Is.EqualTo(100));
         Assert.That(result.StartsLater, Is.EqualTo(-3000).Within(200));
+    }
+
+    [Test]
+    public void OneActionCanBeOfAllCreaturesAround()
+    {
+        SceneStep Salute(string actor, long time) => new() { Kind = SceneStepKind.Emote, Entry = Actor, Actor = actor, Time = time, Id = Bow };
+        seen.AddRange([Salute("a", 0), Salute("b", 100), Salute("c", 300), Salute("a", 600)]);
+        script.Steps.Add(Step(script, 0, SceneStepKind.Emote) with { Ids = [Bow], IsOfAll = true });
+        Assert.That(Verify().Missing.Select(m => m.SeenAt), Is.EqualTo(new[] { 600 }));
+    }
+
+    [Test]
+    public void ACreatureWhichIsNoActorIsNotCompared()
+    {
+        Says(0, "One");
+        ScriptSays(0, "One");
+        script.Steps.Add(Step(script, 0, SceneStepKind.Emote) with { Entry = Actor + 1, Ids = [Bow] });
+        Assert.That(Results(Verify()), Is.EqualTo("Confirmed CantTell"));
     }
 
     [Test]

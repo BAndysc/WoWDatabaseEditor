@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using WDE.Common.Database;
 using WDE.Module.Attributes;
+using WDE.PacketViewer.Extraction.Drafts.Models;
 using WDE.PacketViewer.Extraction.Movement;
 using WDE.SqlQueryGenerator;
 
@@ -69,6 +70,9 @@ public sealed class SniffScriptDraft
     /// <summary>The MCP tool which takes it.</summary>
     public required string Tool { get; init; }
     public required object Arguments { get; init; }
+
+    /// <summary>New rows of a table.</summary>
+    public static SniffScriptDraft Insert<TRow>(string table, IReadOnlyList<TRow> rows) => new() { Tool = ScriptTools.TableChange, Arguments = new TableInsertDraft<TRow>(table, rows) };
 }
 
 /// <summary>Finds candidates of one kind. Extractors do not know the cores: SQL comes from the query generators.</summary>

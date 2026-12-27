@@ -62,6 +62,8 @@ public enum SmartActionType
     SetUnitBytes1 = 90,
     RemoveUnitBytes1 = 91,
     Jump = 97,
+    /// <summary>Only from Cataclysm on.</summary>
+    PlayAnimKit = 128,
     InvokerCast = 134,
     /// <summary>Only in the editor: a pause in an inline list.</summary>
     After = 9996,
@@ -112,6 +114,14 @@ public enum SmartActionListTimer
     Always = 2
 }
 
+/// <summary>How long an animation kit is played.</summary>
+public enum SmartAnimKitType
+{
+    OneShot = 0,
+    /// <summary>Until another one is set.</summary>
+    Ai = 1
+}
+
 public enum SmartSummonType
 {
     TimedOrDeadDespawn = 1
@@ -155,6 +165,8 @@ public static class SmartTargetExtensions
 
     /// <returns>the guid in the database, when it is one spawn</returns>
     public static uint? SpawnOf(this SmartTarget? target) => target is { Id: SmartTargetType.CreatureGuid } ? (uint)target.Params[0] : null;
+
+    public static bool IsAllCreatures(this SmartTarget? target) => target is { Id: SmartTargetType.CreatureRange or SmartTargetType.CreatureDistance };
 
     /// <summary>With a player there the creature itself speaks, to the player.</summary>
     public static uint SpeakerOf(this SmartTarget? target, uint self) => target.CreatureOf(self) is not 0 and var creature ? creature : self;

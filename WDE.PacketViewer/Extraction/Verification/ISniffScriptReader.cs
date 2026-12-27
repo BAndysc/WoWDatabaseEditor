@@ -34,17 +34,26 @@ public sealed class ScriptDrafts
 
     /// <summary>The arguments for the tool, read as its type.</summary>
     /// <exception cref="McpToolException">they have another shape</exception>
-    public IEnumerable<T> Of<T>(string tool) => drafts.Where(d => d.tool == tool).Select(d =>
+    public IEnumerable<T> Of<T>(string tool) => drafts.Where(d => d.tool == tool).Select(d => Read<T>(d.arguments, tool));
+
+    /// <summary>The rows which the drafts add to the table.</summary>
+    /// <exception cref="McpToolException">they have another shape</exception>
+    public IEnumerable<TRow> RowsOf<TRow>(string table) => drafts.Where(d => d.tool == ScriptTools.TableChange && Read<TableName>(d.arguments, d.tool).Table == table)
+        .SelectMany(d => Read<TableInsertDraft<TRow>>(d.arguments, d.tool).Rows ?? []);
+
+    private readonly record struct TableName(string? Table);
+
+    private static T Read<T>(JsonElement arguments, string tool)
     {
         try
         {
-            return DraftJson.Read<T>(d.arguments);
+            return DraftJson.Read<T>(arguments);
         }
         catch (JsonException e)
         {
             throw new McpToolException($"The draft for {tool} can't be read: {e.Message}");
         }
-    });
+    }
 }
 
 /// <summary>The answers of the tools which return scripts.</summary>

@@ -34,9 +34,11 @@ public sealed class SceneVerifier
     private readonly bool[] isTaken;
     /// <summary>The lines whose emote or voice is one of the steps.</summary>
     private readonly HashSet<(SceneStep Line, bool IsVoice)> partsTaken = new();
+    private readonly HashSet<uint> actors;
 
-    private SceneVerifier(IReadOnlyList<ScriptedStep> scripted, IReadOnlyList<SceneStep> seen, IDbcSpellService spells)
+    private SceneVerifier(IReadOnlyList<ScriptedStep> scripted, IReadOnlyList<SceneStep> seen, IEnumerable<uint> actors, IDbcSpellService spells)
     {
+        this.actors = [.. actors, .. seen.Select(s => s.Entry)];
         this.scripted = scripted;
         this.seen = seen;
         this.spells = spells;
@@ -48,10 +50,11 @@ public sealed class SceneVerifier
     /// <param name="script">the script to check</param>
     /// <param name="others">scripts which can do the rest of the scene</param>
     /// <param name="seen">the steps of the scene in the sniff</param>
+    /// <param name="actors">the entries whose steps were taken from the sniff, also the ones which did nothing</param>
     /// <param name="spells">for the names</param>
-    public static SceneVerification Verify(ScriptedScene script, IReadOnlyList<ScriptedScene> others, IReadOnlyList<SceneStep> seen, IDbcSpellService spells)
+    public static SceneVerification Verify(ScriptedScene script, IReadOnlyList<ScriptedScene> others, IReadOnlyList<SceneStep> seen, IEnumerable<uint> actors, IDbcSpellService spells)
     {
-        var verifier = new SceneVerifier(script.Steps.OrderBy(s => s.Time.Min).ToList(), seen, spells);
+        var verifier = new SceneVerifier(script.Steps.OrderBy(s => s.Time.Min).ToList(), seen, actors, spells);
         var start = verifier.FindStart();
         verifier.Match(start);
         var checks = verifier.Check(start);
@@ -73,7 +76,7 @@ public sealed class SceneVerifier
 
     private static bool IsEmote(SceneStepKind kind) => kind is SceneStepKind.Emote or SceneStepKind.EmoteState;
 
-    private static bool IsState(SceneStepKind kind) => kind is SceneStepKind.StandState or SceneStepKind.EmoteState or SceneStepKind.AddNpcFlags or SceneStepKind.RemoveNpcFlags or SceneStepKind.Faction;
+    private static bool IsState(SceneStepKind kind) => kind is SceneStepKind.StandState or SceneStepKind.EmoteState or SceneStepKind.AnimKitState or SceneStepKind.AddNpcFlags or SceneStepKind.RemoveNpcFlags or SceneStepKind.Faction;
 
     private static bool IsSame(ScriptedStep script, SceneStep step)
     {
@@ -117,6 +120,18 @@ public sealed class SceneVerifier
         // the rest goes with the closest step which is known already: the times before it can be wrong
         var anchors = Enumerable.Range(0, scripted.Count).Where(i => matches[i] != -1).Select(i => (at: MiddleOf(scripted[i].Time), offset: seen[matches[i]].Time - MiddleOf(scripted[i].Time))).ToList();
         MatchThose(kind => !IsDistinctive(kind), step => anchors.Count == 0 ? start : anchors.MinBy(a => Math.Abs(a.at - MiddleOf(step.Time))).offset);
+        for (int i = 0; i < scripted.Count; ++i)
+            if (scripted[i].IsOfAll && matches[i] != -1)
+                TakeSame(scripted[i], seen[matches[i]]);
+    }
+
+    /// <summary>The others do the same in this moment, each once.</summary>
+    private void TakeSame(ScriptedStep script, SceneStep first)
+    {
+        var done = new HashSet<string?> { first.Actor };
+        for (int i = 0; i < seen.Count; ++i)
+            if (!isTaken[i] && Math.Abs(seen[i].Time - first.Time) <= TimeTolerance && IsSame(script, seen[i]) && done.Add(seen[i].Actor))
+                isTaken[i] = true;
     }
 
     private void MatchThose(Func<SceneStepKind, bool> isIt, Func<ScriptedStep, long> offsetOf)
@@ -193,10 +208,11 @@ public sealed class SceneVerifier
         }
         if (first == null)
             return Unmatched(check, step, offset);
-        var wrongSpeed = step.Runs is { } runs && runs != first.Runs;
+        var why = first.Route is { } way && way.DistanceFrom(route) is > SameMoveYards and var away ? $"It goes another way in the sniff, up to {away:0} yd from this one"
+            : step.Runs is { } runs && runs != first.Runs ? first.Runs ? "It runs in the sniff" : "It walks in the sniff" : null;
         return check with
         {
-            Result = wrongSpeed ? VerificationResult.Differs : VerificationResult.Confirmed, Why = wrongSpeed ? first.Runs ? "It runs in the sniff" : "It walks in the sniff" : null,
+            Result = why != null ? VerificationResult.Differs : VerificationResult.Confirmed, Why = why,
             SeenAt = first.Time, Packet = first.Packet != 0 ? first.Packet : null
         };
     }
@@ -209,6 +225,8 @@ public sealed class SceneVerifier
             yield return $"It is {distance:0.#} yd away in the sniff, at {ScenePosition.Of(match.Position)}";
         if (step.Kind == SceneStepKind.Move && step.Runs is { } runs && runs != match.Runs)
             yield return match.Runs ? "It runs in the sniff" : "It walks in the sniff";
+        if (step.Kind == SceneStepKind.Move && match.Route is { } route)
+            yield return $"It does not go straight in the sniff: on a path of {route.Points.Count} points, up to {route.Deviation:0} yd away from the straight line";
         if (step is { Kind: SceneStepKind.Cast, OnSelf: true } && !match.TargetsSelf)
             yield return $"It is cast on {(match.TargetsPlayer ? "the player" : match.TargetEntry?.ToString() ?? "something else")} in the sniff, the script casts it on the caster";
         if (step.Kind == SceneStepKind.Turn && step.Orientation is { } a && match.Orientation is { } b && MathF.Abs(MathF.IEEERemainder(a - b, MathF.Tau)) > FacingTolerance)
@@ -224,6 +242,8 @@ public sealed class SceneVerifier
             return check with { SeenAt = line.Time, Packet = line.Packet != 0 ? line.Packet : null };
         if (step.Kind == SceneStepKind.Cast && Enumerable.Range(0, scripted.Count).Any(i => matches[i] != -1 && scripted[i].Kind == SceneStepKind.Cast && scripted[i].Entry == step.Entry && scripted[i].Time == step.Time && scripted[i].Ids.Any(step.Ids.Contains)))
             return check with { Result = VerificationResult.CantTell, Why = "The same cast several times in one moment is compared once" };
+        if (!actors.Contains(step.Entry))
+            return check with { Result = VerificationResult.CantTell, Why = $"{step.Entry} is not one of the actors: add it to compare what it does" };
         if (step.IsOptional)
             return check with { Result = VerificationResult.CantTell, Why = "Not in this play of the scene, but the script does it only sometimes" };
         if (step.Time.Max + offset < -TimeTolerance || seen.Count == 0 || step.Time.Max + offset > seen[^1].Time + TimeTolerance)

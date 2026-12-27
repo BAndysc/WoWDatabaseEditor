@@ -365,8 +365,10 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
                     notes.Add($"{script.Key} says {(script.Count() == 1 ? $"'{script.First()}'" : $"{script.Count()} of the {texts.Count} lines")} already");
         }
         var actorSet = actors.ToHashSet();
+        var startMs = SceneBuilder.StartOf(sniff.Events, actorSet, input.FromPacket, input.ToPacket);
+        notes.AddRange(SceneNotes.OfFights(sniff.Events, actorSet, input.FromPacket, input.ToPacket, startMs));
         var firstLine = sniff.Events.FirstOrDefault(e => e.Packet >= input.FromPacket && e.Packet <= input.ToPacket && e.Type == SniffEventType.Chat && e.Guid != null && actorSet.Contains(e.Guid));
-        var trigger = SceneTrigger.Find(sniff.Events, actors[0], actorSet, firstLine?.TimeMs ?? SceneBuilder.StartOf(sniff.Events, actorSet, input.FromPacket, input.ToPacket));
+        var trigger = SceneTrigger.Find(sniff.Events, actors[0], actorSet, firstLine?.TimeMs ?? startMs);
         // the player does something all the time: what starts a scene is there in most of the plays
         if (trigger != null && plays.Count > 1 &&
             plays.Count(p => SceneTrigger.Find(sniff.Events, actors[0], actorSet, p.TimeMs)?.Description == trigger.Description) * 2 <= plays.Count)
@@ -380,7 +382,7 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
         }
         if (trigger != null)
         {
-            var delay = SceneBuilder.StartOf(sniff.Events, actorSet, input.FromPacket, input.ToPacket) - trigger.TimeMs;
+            var delay = startMs - trigger.TimeMs;
             trigger = trigger with { DelayMs = delay < SceneBuilder.SameMomentMs ? 0 : delay, SummonedByPlayer = SceneTrigger.IsSummonOfPlayer(objects[actors[0]], sniff.Events, trigger.TimeMs) };
         }
         SceneRepeat? repeat = null;
