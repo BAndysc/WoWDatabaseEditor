@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using KTrie;
 using Prism.Events;
@@ -26,6 +27,11 @@ namespace WDE.MySqlDatabaseCommon.Database.World
         
         private IReadOnlyList<IGameObjectTemplate>? gameObjectTemplateCache;
         private Dictionary<uint, IGameObjectTemplate> gameObjectTemplateByEntry = new();
+
+        // changes of the tables which are not in the caches yet: names are still read from the old data (without it they
+        // all vanished until the templates were loaded again), but whoever can wait gets the row from the database
+        private int pendingCreatureTemplateChanges;
+        private int pendingGameObjectTemplateChanges;
 
         private IReadOnlyList<IQuestTemplate>? questTemplateCache;
         private Dictionary<uint, IQuestTemplate> questTemplateByEntry = new();
@@ -74,9 +80,15 @@ namespace WDE.MySqlDatabaseCommon.Database.World
             eventAggregator.GetEvent<DatabaseTableChanged>().Subscribe(tableName =>
             {
                 if (tableName == DatabaseTable.WorldTable("creature_template"))
+                {
+                    Interlocked.Increment(ref pendingCreatureTemplateChanges);
                     Refresh(RefreshCreatureTemplate);
+                }
                 else if (tableName == DatabaseTable.WorldTable("gameobject_template"))
+                {
+                    Interlocked.Increment(ref pendingGameObjectTemplateChanges);
                     Refresh(RefreshGameObjectTemplate);
+                }
                 //if (tableName == "creature")
                 //    Refresh(RefreshCreature);
                 else if (tableName == DatabaseTable.WorldTable("gossip_menu"))
@@ -135,23 +147,21 @@ namespace WDE.MySqlDatabaseCommon.Database.World
 
         private async Task<Type> RefreshCreatureTemplate()
         {
-            creatureTemplateCache = null;
-            creatureTemplateByEntry.Clear();
             var templates = await nonCachedDatabase.GetCreatureTemplatesAsync().ConfigureAwait(false);
             Dictionary<uint, ICreatureTemplate> tempDict = templates.ToDictionary(t => t.Entry);
             creatureTemplateCache = templates;
             creatureTemplateByEntry = tempDict;
+            Interlocked.Decrement(ref pendingCreatureTemplateChanges);
             return typeof(ICreatureTemplate);
         }
 
         private async Task<Type> RefreshGameObjectTemplate()
         {
-            gameObjectTemplateCache = null;
-            gameObjectTemplateByEntry.Clear();
             var templates = await nonCachedDatabase.GetGameObjectTemplatesAsync().ConfigureAwait(false);
             Dictionary<uint, IGameObjectTemplate> tempDict = templates.ToDictionary(t => t.Entry);
             gameObjectTemplateCache = templates;
             gameObjectTemplateByEntry = tempDict;
+            Interlocked.Decrement(ref pendingGameObjectTemplateChanges);
             return typeof(ICreatureTemplate);
         }
         
@@ -183,7 +193,7 @@ namespace WDE.MySqlDatabaseCommon.Database.World
         public bool IsConnected => nonCachedDatabase.IsConnected;
         public async Task<IReadOnlyList<ICreatureTemplate>> GetCreatureTemplatesAsync()
         {
-            if (creatureTemplateCache != null)
+            if (creatureTemplateCache != null && pendingCreatureTemplateChanges == 0)
                 return creatureTemplateCache;
             return await nonCachedDatabase.GetCreatureTemplatesAsync();
         }
@@ -204,7 +214,7 @@ namespace WDE.MySqlDatabaseCommon.Database.World
 
         public async Task<IReadOnlyList<IGameObjectTemplate>> GetGameObjectTemplatesAsync()
         {
-            if (gameObjectTemplateCache != null)
+            if (gameObjectTemplateCache != null && pendingGameObjectTemplateChanges == 0)
                 return gameObjectTemplateCache;
             return await nonCachedDatabase.GetGameObjectTemplatesAsync();
         }
@@ -244,7 +254,7 @@ namespace WDE.MySqlDatabaseCommon.Database.World
             if (entry == 0)
                 return null;
 
-            if (creatureTemplateByEntry.TryGetValue(entry, out var template))
+            if (pendingCreatureTemplateChanges == 0 && creatureTemplateByEntry.TryGetValue(entry, out var template))
                 return template;
 
             template = await nonCachedDatabase.GetCreatureTemplate(entry);
@@ -300,7 +310,7 @@ namespace WDE.MySqlDatabaseCommon.Database.World
             if (entry == 0)
                 return null;
             
-            if (gameObjectTemplateByEntry.TryGetValue(entry, out var template))
+            if (pendingGameObjectTemplateChanges == 0 && gameObjectTemplateByEntry.TryGetValue(entry, out var template))
                 return template;
 
             template = await nonCachedDatabase.GetGameObjectTemplate(entry);
