@@ -73,13 +73,15 @@ public class SniffVerifySceneTool : McpTool<SniffVerifySceneInput, SniffVerifySc
     private readonly SniffEventIndexService index;
     private readonly Lazy<IDbcSpellService> spells;
     private readonly ISniffSceneReader? reader;
+    private readonly ISniffScriptReader? creatureReader;
 
-    public SniffVerifySceneTool(IDocumentManager documentManager, SniffEventIndexService index, Lazy<IDbcSpellService> spells, IEnumerable<ISniffSceneReader> readers)
+    public SniffVerifySceneTool(IDocumentManager documentManager, SniffEventIndexService index, Lazy<IDbcSpellService> spells, IEnumerable<ISniffSceneReader> readers, IEnumerable<ISniffScriptReader> creatureReaders)
     {
         this.documentManager = documentManager;
         this.index = index;
         this.spells = spells;
         reader = readers.FirstOrDefault();
+        creatureReader = creatureReaders.FirstOrDefault();
     }
 
     public override string Name => "sniff_verify_scene";
@@ -96,7 +98,7 @@ public class SniffVerifySceneTool : McpTool<SniffVerifySceneInput, SniffVerifySc
             throw new McpToolException("The actors do nothing in this packet range");
         AddLinesOfOtherPlays(input, sniff, scene);
 
-        var results = (await scene.Compare(reader,
+        var results = (await scene.Compare(reader, creatureReader,
             new SceneScripts(input.DbScript is { } db ? new DbScriptReference(db.Type, db.Id) : null,
                 input.SmartScript is { } smart ? new SmartSceneReference(smart.EntryOrGuid, smart.ScriptType, smart.Event) : null, ScriptDraftInput.Read(input.Drafts)), spells.Value)).ToList();
         // a script which was only found by one of its lines

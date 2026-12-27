@@ -11,6 +11,7 @@ public enum ScriptSubjectKind
     Spell,
     AggroLine,
     DeathLine,
+    SpawnLine,
     Flight,
     AmbientSpell,
     AmbientEmotes,
@@ -65,6 +66,10 @@ public static class CreatureScriptMerger
             var subjects = drafted[i].ToList();
             if (taken.Any(t => t.Draft == i) || subjects.Count > 0 && subjects.All(known.Contains))
                 continue;
+            // only lines, and another event says them already
+            var lines = draft.Lines.Where(l => l.Place == new ScriptPlace(ScriptPart.Event, i)).ToList();
+            if (lines.Count > 0 && subjects.All(s => s.Kind is ScriptSubjectKind.AggroLine or ScriptSubjectKind.DeathLine or ScriptSubjectKind.SpawnLine) && lines.All(l => l.Texts.All(script.Says)))
+                continue;
             // the mode of a caster and such: only together with a whole new script
             if (subjects.Count == 0 && script.Events > 0)
                 continue;
@@ -97,8 +102,8 @@ public static class CreatureScriptMerger
         foreach (var spell in script.CastsElsewhere)
             yield return new EventSubject(null, new ScriptSubject(ScriptSubjectKind.Spell, spell));
         foreach (var line in script.Lines)
-            if (line.When is CombatCast.Aggro or CombatCast.Death)
-                yield return Of(line.Place, line.When == CombatCast.Aggro ? ScriptSubjectKind.AggroLine : ScriptSubjectKind.DeathLine);
+            if (line.When is { } when)
+                yield return Of(line.Place, when switch { CombatCast.Aggro => ScriptSubjectKind.AggroLine, CombatCast.Spawn => ScriptSubjectKind.SpawnLine, _ => ScriptSubjectKind.DeathLine });
         foreach (var flight in script.Flights)
             yield return Of(flight.Place, ScriptSubjectKind.Flight);
         foreach (var ambient in script.Ambient)

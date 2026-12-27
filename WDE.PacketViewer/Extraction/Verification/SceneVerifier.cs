@@ -53,7 +53,9 @@ public sealed class SceneVerifier
         var start = verifier.FindStart();
         verifier.Match(start);
         var checks = verifier.Check(start);
-        var missing = verifier.Missing(others);
+        // a script does not explain what it does too rarely itself
+        var own = script.Steps.Select(s => (s.Place.Script, s.Place.Row)).ToHashSet();
+        var missing = verifier.Missing(others.SelectMany(o => o.Steps).Where(s => !own.Contains((s.Place.Script, s.Place.Row))).ToList());
         var confirmed = checks.Count(c => c.Result == VerificationResult.Confirmed);
         var compared = checks.Count(c => c.Result != VerificationResult.CantTell) + missing.Count(m => m.DoneBy == null);
         return new SceneVerification
@@ -224,7 +226,7 @@ public sealed class SceneVerifier
         return check with { Result = VerificationResult.NotSeen, Why = "It did not happen in the sniff, or it was something else (see 'missing')" };
     }
 
-    private List<MissingSceneStep> Missing(IReadOnlyList<ScriptedScene> others)
+    private List<MissingSceneStep> Missing(IReadOnlyList<ScriptedStep> others)
     {
         var missing = new List<MissingSceneStep>();
         for (int i = 0; i < seen.Count; ++i)
@@ -233,7 +235,7 @@ public sealed class SceneVerifier
                 {
                     What = Describe(seen[i]), SeenAt = seen[i].Time, Packet = seen[i].Packet != 0 ? seen[i].Packet : null,
                     // (every script turns and despawns somebody)
-                    DoneBy = seen[i].Kind is SceneStepKind.Turn or SceneStepKind.Despawn ? null : others.SelectMany(o => o.Steps).Where(s => IsSame(s, seen[i])).MinBy(s => DistanceOf(s, seen[i]))?.Place
+                    DoneBy = seen[i].Kind is SceneStepKind.Turn or SceneStepKind.Despawn ? null : others.Where(s => IsSame(s, seen[i])).MinBy(s => DistanceOf(s, seen[i]))?.Place
                 });
         return missing;
     }

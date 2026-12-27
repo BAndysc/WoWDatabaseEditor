@@ -32,6 +32,7 @@ public sealed class CombatRecord
     public List<Fight> Fights { get; } = new();
     public HashSet<string> Units { get; } = new();
     public int Deaths { get; internal set; }
+    public int Spawns { get; internal set; }
     /// <summary>All its lines, with how many times it said them.</summary>
     public Dictionary<string, int> Said { get; } = new();
     /// <summary>What a script can cast in a fight.</summary>
@@ -233,6 +234,7 @@ public sealed class CombatObserver
         record.KillingSpells = ownDeathSpells[true].ToDictionary(d => d.Spell, d => d.Death);
         var notes = new List<string>();
         record.Lines = talk.LinesOf(record.Entry, notes);
+        record.Spawns = talk.SpawnsOf(record.Entry);
         record.SpellLines = SpellLines.Find(record.Entry, record.Fights, record.Spells.Keys.ToList(), record.Lines.SelectMany(l => l.Line.Texts).ToHashSet());
         foreach (var lines in record.SpellLines.OfSpells)
             notes.Add($"Says {string.Join(" and ", lines.Select(line => string.Join(" or ", line.Texts.Select(t => $"'{t}'"))))} when it casts {spells.Named(lines.Key)}");

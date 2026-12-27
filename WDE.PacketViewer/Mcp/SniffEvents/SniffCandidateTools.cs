@@ -303,14 +303,16 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
     private readonly IReadOnlyList<ISniffScriptDraftWriter> writers;
     private readonly ISniffScriptUsageProvider? scriptUsage;
     private readonly ISniffSceneReader? sceneReader;
+    private readonly ISniffScriptReader? creatureReader;
     private readonly ICachedDatabaseProvider database;
 
     public SniffSceneDraftTool(ICachedDatabaseProvider database, IDocumentManager documentManager, SniffEventIndexService index, Lazy<IDbcSpellService> spells, IEnumerable<ISniffScriptDraftWriter> writers,
-        IEnumerable<ISniffScriptUsageProvider> scriptUsage, IEnumerable<ISniffSceneReader> sceneReaders)
+        IEnumerable<ISniffScriptUsageProvider> scriptUsage, IEnumerable<ISniffSceneReader> sceneReaders, IEnumerable<ISniffScriptReader> creatureReaders)
     {
         this.database = database;
         this.scriptUsage = scriptUsage.FirstOrDefault();
         sceneReader = sceneReaders.FirstOrDefault();
+        creatureReader = creatureReaders.FirstOrDefault();
         this.documentManager = documentManager;
         this.index = index;
         this.spells = spells;
@@ -394,7 +396,7 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
 
     private async Task<ExistingSceneScript?> FindExisting(SniffScene scene, List<string> notes)
     {
-        if (sceneReader == null || (await scene.Compare(sceneReader, new SceneScripts(null, null, ScriptDrafts.None), spells.Value)).FirstOrDefault() is not { Matched: >= MinMatched } best)
+        if (sceneReader == null || (await scene.Compare(sceneReader, creatureReader, new SceneScripts(null, null, ScriptDrafts.None), spells.Value)).FirstOrDefault() is not { Matched: >= MinMatched } best)
             return null;
         var missing = best.Missing.Where(m => m.DoneBy == null).ToList();
         var done = scene.Steps.Count - missing.Count;

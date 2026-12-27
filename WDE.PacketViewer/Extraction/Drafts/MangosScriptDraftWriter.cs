@@ -133,6 +133,7 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
                 if (Say(line.Line, texts, notes) is { } action)
                     events.Add(new EventAiEvent { Id = id, Chance = line.Chance, Actions = [action] });
         }
+        Speak(CombatCast.Spawn, EventAiEventType.Spawned);
         Speak(CombatCast.Aggro, EventAiEventType.Aggro);
         foreach (var flee in lines.Where(l => l.When == CombatCast.LowHealth))
             events.Add(new EventAiEvent

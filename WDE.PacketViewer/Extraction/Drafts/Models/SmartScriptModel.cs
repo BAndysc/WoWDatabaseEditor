@@ -16,6 +16,8 @@ public enum SmartEventType
     Death = 6,
     SpellHit = 8,
     Range = 9,
+    /// <summary>Every time it spawns, the first one too.</summary>
+    Respawn = 11,
     FriendlyMissingBuff = 16,
     AcceptedQuest = 19,
     RewardQuest = 20,

@@ -5,6 +5,7 @@ using NUnit.Framework;
 using WDE.Common.Database;
 using WDE.Common.Services;
 using WDE.PacketViewer.Extraction.Combat;
+using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Mcp.SniffEvents;
 using WDE.PacketViewer.Processing.Processors;
 using WDE.PacketViewer.Processing.Processors.Utils;
@@ -106,5 +107,21 @@ public class CombatObserverTests
         Assert.That(lines.OfSpells.Select(l => l.Key), Is.EqualTo(new[] { Rush }));
         Assert.That(lines.OfSpells[Rush].Select(l => l.Text), Is.EqualTo(new[] { "The ground will shake!", "It shakes the ground" }));
         Assert.That(lines.Others, Is.EqualTo(new Dictionary<string, int> { ["Is it over?"] = 1 }));
+    }
+
+    [Test]
+    public void ALineAtTheSpawnIsNotOfTheFightAfterIt()
+    {
+        foreach (var start in new[] { 0, 20000, 40000 })
+        {
+            Add(SniffEventType.Spawn, start);
+            Say("The feast has arrived!", start + 140);
+            Add(SniffEventType.CombatEnter, start + 700);
+            Say("DIE!", start + 800);
+            Add(SniffEventType.Death, start + 9000);
+        }
+        var record = Observe();
+        Assert.That(record.Spawns, Is.EqualTo(3));
+        Assert.That(record.Lines.Select(l => (l.When, l.Chance, l.Line.Text)), Is.EquivalentTo(new[] { (CombatCast.Spawn, 100, "The feast has arrived!"), (CombatCast.Aggro, 100, "DIE!") }));
     }
 }

@@ -121,10 +121,14 @@ public class DbScriptSceneReader : ISniffSceneReader
         return rows.Select(row => Convert.ToInt64(rows.Value(row, 0))).ToList();
     }
 
+    /// <summary>The ids of broadcast_text, without the ones of a random template.</summary>
+    internal static IEnumerable<long> TextIdsOf(DbScriptRow row) =>
+        Enumerable.Range(2, DbScriptParameters.MaxTexts - 1).Select(DbScriptParameters.RandomText).Prepend(DbScriptParameters.Text).Select(name => (long)row[name]).Where(id => id != 0);
+
     private async Task<IReadOnlyList<string>> TextsOf(DbScriptRow row, ScriptedScene scene)
     {
         IEnumerable<long> ids = row[DbScriptParameters.RandomTemplate] is not 0 and var template ? await TargetsOf(RandomTemplate.Text, (long)template)
-            : Enumerable.Range(2, DbScriptParameters.MaxTexts - 1).Select(DbScriptParameters.RandomText).Prepend(DbScriptParameters.Text).Select(name => (long)row[name]).Where(id => id != 0);
+            : TextIdsOf(row);
         var texts = new List<string>();
         foreach (var id in ids)
         {

@@ -5,9 +5,16 @@ using WDE.PacketViewer.Mcp.SniffEvents;
 
 namespace WDE.PacketViewer.Extraction.Drafts;
 
-/// <summary>What a creature says when a fight begins (Aggro), or when it dies (Death). LowHealth = it runs for help.
+/// <summary>What a creature says when it spawns (Spawn), when a fight begins (Aggro), or when it dies (Death). LowHealth = it runs for help.
 /// The line has the other texts it says instead, no text = none.</summary>
-public sealed record CombatLine(CombatCast When, int Chance, int HealthPct, SceneStep Line);
+public sealed record CombatLine(CombatCast When, int Chance, int HealthPct, SceneStep Line)
+{
+    /// <summary>The moment of a line.</summary>
+    public static string NameOf(CombatCast when) => when switch
+    {
+        CombatCast.Aggro => "at the beginning of a fight", CombatCast.Death => "when it dies", CombatCast.Spawn => "when it spawns", _ => ""
+    };
+}
 
 /// <summary>Finds the lines of the fights in the events of sniffs.</summary>
 public sealed class CombatTalk
@@ -15,6 +22,7 @@ public sealed class CombatTalk
     /// <summary>The line can come before the packet with the combat flag.</summary>
     private const int BeforeAggroMs = 1000, AfterAggroMs = 1500;
     private const int BeforeDeathMs = 300, AfterDeathMs = 500;
+    private const int AfterSpawnMs = 1500;
     /// <summary>With less fights the chance can't be told.</summary>
     private const int FightsToTellChance = 3;
     private const int DefaultFleeHealth = 15;
@@ -22,9 +30,9 @@ public sealed class CombatTalk
 
     private sealed class OfEntry
     {
-        public int Fights, Deaths, Fled, KilledAtOnce;
+        public int Fights, Deaths, Spawns, Fled, KilledAtOnce;
         public float FleeHealth;
-        public Dictionary<CombatCast, Dictionary<string, (SniffEvent first, int count)>> Lines { get; } = new() { [CombatCast.Aggro] = new(), [CombatCast.Death] = new() };
+        public Dictionary<CombatCast, Dictionary<string, (SniffEvent first, int count)>> Lines { get; } = new() { [CombatCast.Aggro] = new(), [CombatCast.Death] = new(), [CombatCast.Spawn] = new() };
         /// <summary>The lines at other times.</summary>
         public Dictionary<string, int> Elsewhere { get; } = new();
     }
@@ -39,17 +47,23 @@ public sealed class CombatTalk
 
     /// <summary>The last one of each creature.</summary>
     private readonly Dictionary<string, Fight> fights = new();
+    /// <summary>When the creatures spawned which did not speak yet.</summary>
+    private readonly Dictionary<string, long> spawned = new();
     /// <summary>The last line of a creature, when nothing tells yet what it is for.</summary>
     private readonly Dictionary<string, SniffEvent> pending = new();
 
     public void Add(SniffEvent e)
     {
-        if (e.Guid is not { } guid || e.Entry is not { } entry || e.Type is not (SniffEventType.Chat or SniffEventType.CombatEnter or SniffEventType.CombatExit or SniffEventType.Death))
+        if (e.Guid is not { } guid || e.Entry is not { } entry || e.Type is not (SniffEventType.Spawn or SniffEventType.Chat or SniffEventType.CombatEnter or SniffEventType.CombatExit or SniffEventType.Death))
             return;
         if (!entries.TryGetValue(entry, out var data))
             data = entries[entry] = new OfEntry();
         switch (e.Type)
         {
+            case SniffEventType.Spawn:
+                data.Spawns++;
+                spawned[guid] = e.TimeMs;
+                break;
             case SniffEventType.CombatEnter:
                 data.Fights++;
                 fights[guid] = new Fight { Start = e.TimeMs };
@@ -78,6 +92,8 @@ public sealed class CombatTalk
             case SniffEventType.Chat when !string.IsNullOrEmpty(e.Text):
                 if (fights.TryGetValue(guid, out var current) && (e.TimeMs - current.Start <= AfterAggroMs || e.TimeMs - current.Death <= AfterDeathMs))
                     AddLine(data, current, e);
+                else if (spawned.Remove(guid, out var spawnTime) && e.TimeMs - spawnTime <= AfterSpawnMs)
+                    Count(data.Lines[CombatCast.Spawn], e);
                 else
                 {
                     Forget(guid);
@@ -92,6 +108,7 @@ public sealed class CombatTalk
         foreach (var guid in pending.Keys.ToList())
             Forget(guid);
         fights.Clear();
+        spawned.Clear();
     }
 
     // when it was killed at once the first line is the one of the aggro: more creatures have it
@@ -104,9 +121,10 @@ public sealed class CombatTalk
         if (atStart && fight.Death - fight.Start <= AfterAggroMs)
             data.KilledAtOnce++;
         fight.Spoke = true;
-        var lines = data.Lines[atStart ? CombatCast.Aggro : CombatCast.Death];
-        lines[e.Text!] = lines.TryGetValue(e.Text!, out var said) ? (said.first, said.count + 1) : (e, 1);
+        Count(data.Lines[atStart ? CombatCast.Aggro : CombatCast.Death], e);
     }
+
+    private static void Count(Dictionary<string, (SniffEvent first, int count)> lines, SniffEvent e) => lines[e.Text!] = lines.TryGetValue(e.Text!, out var said) ? (said.first, said.count + 1) : (e, 1);
 
     private SniffEvent? Take(string guid, long since) => pending.TryGetValue(guid, out var line) && line.TimeMs >= since && pending.Remove(guid) ? line : null;
 
@@ -118,12 +136,14 @@ public sealed class CombatTalk
         elsewhere[line.Text!] = elsewhere.GetValueOrDefault(line.Text!) + 1;
     }
 
+    public int SpawnsOf(uint entry) => entries.TryGetValue(entry, out var data) ? data.Spawns : 0;
+
     public List<CombatLine> LinesOf(uint entry, List<string> notes)
     {
         var result = new List<CombatLine>();
         if (!entries.TryGetValue(entry, out var data))
             return result;
-        foreach (var (when, times, what) in new[] { (CombatCast.Aggro, data.Fights, "beginnings of fights"), (CombatCast.Death, data.Deaths, "deaths") })
+        foreach (var (when, times, what) in new[] { (CombatCast.Aggro, data.Fights, "beginnings of fights"), (CombatCast.Death, data.Deaths, "deaths"), (CombatCast.Spawn, data.Spawns, "spawns") })
         {
             // what it says at any time is there by accident
             var said = data.Lines[when].Where(l => l.Value.count > data.Elsewhere.GetValueOrDefault(l.Key)).OrderByDescending(l => l.Value.count).ToList();

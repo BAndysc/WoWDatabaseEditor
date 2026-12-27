@@ -61,10 +61,14 @@ public sealed class ScriptedCreature
     public HashSet<uint> CastsElsewhere { get; } = new();
     /// <summary>The emotes of the scripts which this one starts.</summary>
     public HashSet<uint> EmotesElsewhere { get; } = new();
+    /// <summary>The texts of the scripts which this one starts.</summary>
+    public List<string> LinesElsewhere { get; } = new();
     /// <summary>The events which do something that is not compared. They must not be replaced as a whole.</summary>
     public HashSet<int> EventsWithMore { get; } = new();
     /// <summary>Neither events nor a spell list.</summary>
     public bool IsEmpty => Events == 0 && Casts.Count == 0;
+    /// <summary>The script, or one which it starts, says the line of a sniff at some time.</summary>
+    public bool Says(string sniffed) => Lines.SelectMany(l => l.Texts).Concat(LinesElsewhere).Any(text => SceneText.Same(text, sniffed));
     /// <summary>What the reader could not follow.</summary>
     public List<string> Notes { get; } = new();
 }

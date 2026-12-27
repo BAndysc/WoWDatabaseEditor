@@ -97,6 +97,7 @@ public class EventAiScriptReader : ISniffScriptReader
                         {
                             EventAiEventType.Aggro => CombatCast.Aggro,
                             EventAiEventType.Death => CombatCast.Death,
+                            EventAiEventType.Spawned => CombatCast.Spawn,
                             _ => null
                         }, texts));
                     break;
@@ -124,6 +125,9 @@ public class EventAiScriptReader : ISniffScriptReader
         foreach (var row in rows.Where(r => r.Command is DbScriptCommand.Cast or DbScriptCommand.CastWithValues))
             creature.CastsElsewhere.UnionWith(Enumerable.Range(1, DbScriptParameters.MaxRandom).Select(DbScriptParameters.RandomSpell).Prepend(DbScriptParameters.Spell)
                 .Select(name => (uint)row[name]).Where(spell => spell != 0));
+        foreach (var id in rows.Where(r => r.Command == DbScriptCommand.Talk).SelectMany(DbScriptSceneReader.TextIdsOf))
+            if (await database.GetBroadcastTextByIdAsync((uint)id) is { } text)
+                creature.LinesElsewhere.AddRange(new[] { text.Text, text.Text1 }.OfType<string>().Where(t => t.Length > 0));
     }
 
     private async Task ReadSpellList(ScriptedCreature creature, uint entry)

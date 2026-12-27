@@ -1,4 +1,6 @@
 using System.Collections.Generic;
+using WDE.Common.Database;
+using WDE.PacketViewer.Extraction.Combat;
 using WDE.PacketViewer.Extraction.Drafts;
 
 namespace WDE.PacketViewer.Extraction.Verification;
@@ -57,4 +59,33 @@ public sealed class ScriptedScene
     public List<ScriptedStep> Steps { get; } = new();
     /// <summary>What could not be followed or compared.</summary>
     public HashSet<string> Notes { get; } = new();
+
+    /// <summary>What a creature does on its own can happen in the middle of a scene: the lines and the spells of a fight, what it
+    /// repeats. The steps have no times.</summary>
+    public static ScriptedScene OfCreature(uint entry, ScriptedCreature script)
+    {
+        var scene = new ScriptedScene { Name = $"{SmartScriptType.Creature} {entry}", Origin = script.Origin };
+        void Add(ScriptPlace place, SceneStepKind kind, IReadOnlyList<uint> ids, IReadOnlyList<string> texts) => scene.Steps.Add(new ScriptedStep
+        {
+            Place = new ScriptRow(place.Part == ScriptPart.Event ? scene.Name : $"Spell list of {entry}", place.Index), Kind = kind, Entry = entry, Time = default, Ids = ids, Texts = texts
+        });
+        foreach (var line in script.Lines)
+            Add(line.Place, SceneStepKind.Talk, [], line.Texts);
+        foreach (var cast in script.Casts)
+            Add(cast.Place, SceneStepKind.Cast, [cast.Spell], []);
+        foreach (var (place, action, _) in script.Ambient)
+            switch (action.Kind)
+            {
+                case AmbientKind.Lines:
+                    Add(place, SceneStepKind.Talk, [], [.. action.Line!.Texts]);
+                    break;
+                case AmbientKind.Emotes:
+                    Add(place, SceneStepKind.Emote, action.Emotes, []);
+                    break;
+                default:
+                    Add(place, SceneStepKind.Cast, [action.Spell], []);
+                    break;
+            }
+        return scene;
+    }
 }

@@ -32,11 +32,11 @@ public class CoverageExtractor : ISniffCandidateExtractor
     public string Kind => "coverage";
     public string Description => "Creatures which talk, cast or play emotes in the sniff and have no script in the database (a to-do list, no SQL)";
 
-    private static object Named(SniffExtractionContext context, (bool isGameObject, uint entry) item) => new
-    {
-        item.entry,
-        name = context.Sniffs.Select(s => (item.isGameObject ? s.GameObjectNames : s.CreatureNames).GetValueOrDefault(item.entry)).FirstOrDefault(n => n != null)
-    };
+    private sealed record UnknownObject(uint Entry, string? Name);
+    private sealed record UnknownObjects(IReadOnlyList<UnknownObject> Creatures, IReadOnlyList<UnknownObject> GameObjects);
+
+    private static List<UnknownObject> UnknownOf(SniffExtractionContext context, bool gameObjects) => context.UnknownEntries.Where(e => e.isGameObject == gameObjects).Select(e => e.entry).Order()
+        .Select(entry => new UnknownObject(entry, context.Sniffs.Select(s => (gameObjects ? s.GameObjectNames : s.CreatureNames).GetValueOrDefault(entry)).FirstOrDefault(n => n != null))).ToList();
 
     public Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
     {
@@ -78,11 +78,7 @@ public class CoverageExtractor : ISniffCandidateExtractor
                 Id = "coverage:templates", Kind = Kind, Confidence = ExtractionConfidence.High,
                 Title = $"{context.UnknownEntries.Count} sniffed entries have no template in the database, they are left out",
                 Notes = new List<string> { "Another expansion than the database, or missing templates" },
-                Details = new
-                {
-                    creatures = context.UnknownEntries.OrderBy(e => e.entry).Where(e => !e.isGameObject).Select(e => Named(context, e)).ToList(),
-                    gameObjects = context.UnknownEntries.OrderBy(e => e.entry).Where(e => e.isGameObject).Select(e => Named(context, e)).ToList()
-                }
+                Details = new UnknownObjects(UnknownOf(context, false), UnknownOf(context, true))
             });
         return Task.CompletedTask;
     }

@@ -237,10 +237,7 @@ public sealed class CreatureVerifier
     {
         foreach (var line in script.Lines)
         {
-            var what = $"says {string.Join(" or ", line.Texts.Take(ShownTexts).Select(t => $"'{t}'"))}" + line.When switch
-            {
-                CombatCast.Aggro => " at the beginning of fights", CombatCast.Death => " when it dies", _ => ""
-            };
+            var what = $"says {string.Join(" or ", line.Texts.Take(ShownTexts).Select(t => $"'{t}'"))}" + (line.When is { } moment ? $" {CombatLine.NameOf(moment)}" : "");
             var seen = line.When is { } when ? fights.Lines.FirstOrDefault(l => l.When == when && TextsOf(l).Any(t => IsOneOf(line.Texts, t))) : null;
             if (seen != null)
             {
@@ -255,16 +252,16 @@ public sealed class CreatureVerifier
             else if (fights.Said.Where(s => IsOneOf(line.Texts, s.Key)).Sum(s => s.Value) is > 0 and var times)
                 Check(line.Place, what, line.When == null ? VerificationResult.Confirmed : VerificationResult.Differs, line.When == null ? null : $"Said {times} times, but at other moments");
             else if (line.When is { } at)
-                Unseen(line.Place, what, line.Chance, OccasionsOf(at), at == CombatCast.Death ? "deaths" : "fights");
+                Unseen(line.Place, what, line.Chance, OccasionsOf(at), at switch { CombatCast.Death => "deaths", CombatCast.Spawn => "spawns", _ => "fights" });
             else
                 Check(line.Place, what, VerificationResult.CantTell, "Not heard, and nothing tells if it had to be");
         }
 
         foreach (var line in fights.Lines.Where(l => l.Line.Text != null))
-            foreach (var text in TextsOf(line).Where(t => !script.Lines.Any(l => IsOneOf(l.Texts, t))))
-                missing.Add(new MissingInScript { What = line.When == CombatCast.Death ? "a line when it dies" : "a line at the beginning of a fight", Text = text });
+            foreach (var text in TextsOf(line).Where(t => !script.Says(t)))
+                missing.Add(new MissingInScript { What = $"a line {CombatLine.NameOf(line.When)}", Text = text });
         foreach (var (spell, texts) in fights.SpellLines.OfSpells.Select(l => (l.Key, l.SelectMany(line => line.Texts))))
-            foreach (var text in texts.Where(t => !script.Lines.Any(l => IsOneOf(l.Texts, t))))
+            foreach (var text in texts.Where(t => !script.Says(t)))
                 missing.Add(new MissingInScript { What = $"a line when it casts {spells.Named(spell)}", Spell = spell, Text = text, Packets = Shown(fights.PacketsOf(spell)) });
     }
 
@@ -272,7 +269,7 @@ public sealed class CreatureVerifier
 
     private static bool IsOneOf(IReadOnlyList<string> texts, string sniffed) => texts.Any(t => SceneText.Same(t, sniffed));
 
-    private int OccasionsOf(CombatCast when) => when == CombatCast.Death ? fights.Deaths : fights.Fights.Count;
+    private int OccasionsOf(CombatCast when) => when switch { CombatCast.Death => fights.Deaths, CombatCast.Spawn => fights.Spawns, _ => fights.Fights.Count };
 
     private void VerifyFlight()
     {

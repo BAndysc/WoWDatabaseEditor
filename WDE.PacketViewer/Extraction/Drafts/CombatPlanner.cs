@@ -11,6 +11,8 @@ public enum CombatCast
     Timed,
     Aggro,
     Death,
+    /// <summary>Only of lines.</summary>
+    Spawn,
     /// <summary>Its own health is low.</summary>
     LowHealth,
     /// <summary>A timer, only when the victim is in the range.</summary>

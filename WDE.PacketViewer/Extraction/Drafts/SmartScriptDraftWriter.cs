@@ -139,7 +139,7 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
             foreach (var line in spoken)
                 events.Add(new SmartEvent
                 {
-                    Id = line.When == CombatCast.Death ? SmartEventType.Death : SmartEventType.Aggro, Chance = line.Chance,
+                    Id = line.When switch { CombatCast.Death => SmartEventType.Death, CombatCast.Spawn => SmartEventType.Respawn, _ => SmartEventType.Aggro }, Chance = line.Chance,
                     Actions = [Action(SmartActionType.Talk, null, [texts.GroupOf(line.Line, out _)])]
                 });
             foreach (var flee in lines.Where(l => l.When == CombatCast.LowHealth))

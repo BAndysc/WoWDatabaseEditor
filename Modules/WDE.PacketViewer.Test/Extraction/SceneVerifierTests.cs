@@ -135,4 +135,32 @@ public class SceneVerifierTests
         ScriptSays(60000, "Much later");
         Assert.That(Results(Verify()), Is.EqualTo("Confirmed CantTell"));
     }
+
+    [Test]
+    public void AScriptDoesNotExplainWhatItDoesTooRarely()
+    {
+        Says(0, "One");
+        Says(4000, "One");
+        ScriptSays(0, "One");
+        // the same event, read as the script of the creature
+        var creature = NewScript(script.Name);
+        creature.Steps.Add(script.Steps[0]);
+        Assert.That(Verify(creature).Missing.Single().DoneBy, Is.Null);
+    }
+
+    [Test]
+    public void AWalkOnAPathCanBeSeveralMoves()
+    {
+        Moves(0, 10);
+        Moves(4000, 20);
+        // the other way
+        Moves(8000, -30);
+        script.Steps.Add(Step(script, 0, SceneStepKind.Move) with
+        {
+            Position = new ScenePosition(20, 0, 0), Route = [new(0, 0, 0), new(15, 1, 0), new(20, 0, 0)], Arrival = new TimeRange(7000, 9000), Runs = false
+        });
+        var result = Verify();
+        Assert.That(Results(result), Is.EqualTo("Confirmed"));
+        Assert.That(result.Missing.Single().SeenAt, Is.EqualTo(8000));
+    }
 }

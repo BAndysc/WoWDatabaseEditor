@@ -67,6 +67,22 @@ public class CreatureScriptMergerTests
     }
 
     [Test]
+    public void ALineOfAStartedScriptIsNotAdded()
+    {
+        static ScriptedCreature Saying(string text)
+        {
+            var draft = new ScriptedCreature { Origin = ScriptOrigin.Draft, Events = 1 };
+            draft.Lines.Add(new ScriptedLine(Event(0), 100, CombatCast.Spawn, [text]));
+            return draft;
+        }
+
+        var script = Script((0, Bolt));
+        script.LinesElsewhere.Add("The feast has arrived!");
+        Assert.That(CreatureScriptMerger.Plan(script, Check(), Saying("The feast has arrived!")).IsEmpty);
+        Assert.That(Taken(CreatureScriptMerger.Plan(script, Check(), Saying("DIE!"))), Is.EqualTo("0->new"));
+    }
+
+    [Test]
     public void TheSpellListIsNotRepeatedInTheScript()
     {
         var script = new ScriptedCreature { Origin = ScriptOrigin.None };

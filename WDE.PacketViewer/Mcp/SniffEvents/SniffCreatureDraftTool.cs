@@ -10,6 +10,7 @@ using WDE.Common.Services;
 using WDE.Common.Services.Mcp;
 using WDE.Module.Attributes;
 using WDE.PacketViewer.Extraction;
+using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Extractors;
 using WDE.PacketViewer.Extraction.Movement;
 using WDE.PacketViewer.Extraction.Verification;
@@ -139,8 +140,9 @@ public class SniffCreatureDraftTool : McpTool<SniffCreatureDraftInput, SniffCrea
         ScriptSubjectKind.AmbientSpell => $"casts {spells.Value.Named(subject.Id)} outside of fights",
         ScriptSubjectKind.AmbientEmotes => "emotes outside of fights",
         ScriptSubjectKind.AmbientLines => "lines outside of fights",
-        ScriptSubjectKind.AggroLine => "a line at the beginning of a fight",
-        ScriptSubjectKind.DeathLine => "a line when it dies",
+        ScriptSubjectKind.AggroLine => $"a line {CombatLine.NameOf(CombatCast.Aggro)}",
+        ScriptSubjectKind.DeathLine => $"a line {CombatLine.NameOf(CombatCast.Death)}",
+        ScriptSubjectKind.SpawnLine => $"a line {CombatLine.NameOf(CombatCast.Spawn)}",
         _ => "runs for help"
     };
 }

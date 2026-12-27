@@ -20,11 +20,16 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
     public uint MainEntry => Objects[Actors[0]].Entry;
 
     /// <summary>The scripts which can do the scene, the most similar one first.</summary>
-    public async Task<IReadOnlyList<SceneVerification>> Compare(ISniffSceneReader reader, SceneScripts scripts, IDbcSpellService spells)
+    public async Task<IReadOnlyList<SceneVerification>> Compare(ISniffSceneReader reader, ISniffScriptReader? creatures, SceneScripts scripts, IDbcSpellService spells)
     {
+        var entries = Steps.Select(s => s.Entry).Distinct().ToList();
         var scenes = await reader.Read(scripts,
-            new SceneContent(MainEntry, Steps.Select(s => s.Entry).Distinct().ToList(), Steps.Where(s => !string.IsNullOrEmpty(s.Text)).Select(s => s.Text!).Distinct().ToList()));
-        return scenes.Select(s => SceneVerifier.Verify(s, scenes.Where(other => other != s).ToList(), Steps, spells))
+            new SceneContent(MainEntry, entries, Steps.Where(s => !string.IsNullOrEmpty(s.Text)).Select(s => s.Text!).Distinct().ToList()));
+        var own = new List<ScriptedScene>();
+        if (creatures != null && scenes.Count > 0)
+            foreach (var entry in entries)
+                own.Add(ScriptedScene.OfCreature(entry, await creatures.ReadCreature(entry, entry, scripts.Drafts)));
+        return scenes.Select(s => SceneVerifier.Verify(s, [.. scenes.Where(other => other != s), .. own], Steps, spells))
             .OrderByDescending(r => r.Matched).ThenByDescending(r => r.Score).ToList();
     }
 
