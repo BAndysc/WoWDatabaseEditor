@@ -135,10 +135,15 @@ public class SniffVerifyCreatureTool : McpTool<SniffVerifyCreatureInput, SniffVe
                     script.LinesOfOthers[usage.Text] = other;
             if (entries != null)
                 script.Notes.AddRange(await spellTargets.Value.NotesOf(sniffs, script.AllCasts));
-            creatures.Add(new VerifiedCreatureDto { Entry = entry, Name = template.Name, Verification = checker.Verify(entry, script), Scenes = plays == null ? null : await plays.Verify(entry, documents, drafts, token) });
+            var scenes = plays == null ? null : await plays.Verify(entry, documents, drafts, token);
+            var verification = checker.Verify(entry, script);
+            // the score is about the fights and the timers
+            if (scenes?.DescribeWrong() is { } wrongScenes)
+                verification = verification with { Notes = [wrongScenes, .. verification.Notes] };
+            creatures.Add(new VerifiedCreatureDto { Entry = entry, Name = template.Name, Verification = verification, Scenes = scenes });
         }
 
-        var wrong = creatures.Where(c => c.Verification.HasProblems).ToList();
+        var wrong = creatures.Where(c => c.Verification.HasProblems || c.Scenes?.DescribeWrong() != null).ToList();
         List<DraftProblem> problems = [.. await DraftValidator.Validate(tools, drafts, token), .. DraftedTexts.Check(drafts, documents.SelectMany(d => d.Sniff.Events))];
         return new SniffVerifyCreatureOutput
         {

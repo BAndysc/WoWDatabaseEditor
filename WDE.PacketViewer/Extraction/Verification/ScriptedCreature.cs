@@ -58,7 +58,7 @@ public readonly record struct HealthRange(int Min, int Max)
     public override string ToString() => Min > 0 ? $"from {Min} to {Max}% health" : $"below {Max}% health";
 }
 
-/// <summary>It runs for help below the health.</summary>
+/// <summary>It runs for help below the health, 0 = the event is not one of the health.</summary>
 public sealed record ScriptedFlight(ScriptPlace Place, int HealthPct);
 
 /// <summary>An action repeated outside of fights. Not regular = the timer is in a phase or has a chance: only that it happens is compared.</summary>

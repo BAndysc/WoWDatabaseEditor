@@ -59,6 +59,11 @@ public sealed record PlayedScripts
     public required IReadOnlyList<PlayedScript> Played { get; init; }
     [Description("The start of these never happened in the sniffs, so nothing tells if they are right")]
     public required IReadOnlyList<string> NeverStarted { get; init; }
+
+    /// <returns>null = nothing is wrong in them</returns>
+    public string? DescribeWrong() =>
+        Played.Where(p => p.Wrong.Count > 0 || p.WrongStart != null).Select(p => $"{p.Script}{(p.Score is { } score ? $" (score {score})" : "")}").ToList() is { Count: > 0 } wrong
+            ? $"The score is only about fights and timers, but scenes of the script are wrong: {string.Join(", ", wrong)}, see scenes.played" : null;
 }
 
 /// <summary>Finds in the sniffs every time when the scripts of a creature had to start, and compares what came then.</summary>

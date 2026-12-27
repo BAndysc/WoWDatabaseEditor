@@ -159,6 +159,10 @@ public class SmartScriptReader : ISniffScriptReader
         }
     }
 
+    /// <summary>The spells of a timer, or of an answer to a hit, are compared with their pauses.</summary>
+    private static bool IsListCompared(SmartEvent e) => (e.Id is SmartEventType.UpdateOutOfCombat or SmartEventType.SpellHit || RepeatsAlways(e)) &&
+                                                        (e.Actions ?? []).All(a => a.Id is SmartActionType.BeginInlineActionList or SmartActionType.After or SmartActionType.Cast);
+
     private async Task Read(ScriptedCreature creature, SmartEvent e, ScriptPlace place, ILookup<long, string> texts, ScriptDrafts drafts)
     {
         var chance = e.Chance ?? Always;
@@ -182,7 +186,8 @@ public class SmartScriptReader : ISniffScriptReader
                     // it would be the last step of the list
                     creature.EventsWithoutRoom.Add(place.Index);
                     creature.EventsWithMore.Add(place.Index);
-                    creature.Notes.Add($"Event {place.Index} has a timed list: compare it with sniff_verify_scene");
+                    if (!IsListCompared(e))
+                        creature.Notes.Add($"Event {place.Index} has a timed list: compare it with sniff_verify_scene");
                     break;
                 // (a list is repeated with its event, all of it)
                 case SmartActionType.Cast or SmartActionType.Emote or SmartActionType.RandomEmote when e.Id == SmartEventType.UpdateOutOfCombat || RepeatsAlways(e):

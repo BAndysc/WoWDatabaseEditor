@@ -764,10 +764,12 @@ public sealed class CreatureVerifier
         var seen = fights.Lines.FirstOrDefault(l => l.When == CombatCast.LowHealth);
         foreach (var flight in script.Flights)
         {
-            var what = $"runs for help below {flight.HealthPct}% health";
+            var what = flight.HealthPct > 0 ? $"runs for help below {flight.HealthPct}% health" : "runs for help";
             if (seen == null)
                 Check(flight.Place, what, VerificationResult.CantTell, "Not seen: newer clients get no message about it, and a creature which is killed fast has no time for it");
-            else if (flight.HealthPct > 0 && Math.Abs(seen.HealthPct - flight.HealthPct) > 2 * HealthTolerance)
+            else if (flight.HealthPct == 0)
+                Check(flight.Place, what, VerificationResult.CantTell, $"It ran at {seen.HealthPct}% health, but the event which does it is not one of the health");
+            else if (Math.Abs(seen.HealthPct - flight.HealthPct) > 2 * HealthTolerance)
                 Check(flight.Place, what, VerificationResult.Differs, $"It ran at {seen.HealthPct}% health");
             else
                 Check(flight.Place, what, VerificationResult.Confirmed);
