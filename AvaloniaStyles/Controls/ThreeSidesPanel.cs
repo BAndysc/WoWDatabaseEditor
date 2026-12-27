@@ -48,20 +48,14 @@ public class ThreeSidesPanel : Panel
 
         var totalWidth = finalSize.Width;
 
-        var leftSpaceLeft = Math.Max(0, totalWidth / 2 - leftDesiredWidth);
-        var rightSpaceLeft = Math.Max(0, totalWidth / 2 - rightDesiredWidth);
-
-        var spaceLeft = leftSpaceLeft + rightSpaceLeft;
-        centerDesiredWidth = Math.Min(spaceLeft, centerDesiredWidth);
-
-        leftDesiredWidth = Math.Min(totalWidth - rightDesiredWidth, leftDesiredWidth);
+        leftDesiredWidth = Math.Max(0, Math.Min(totalWidth - rightDesiredWidth, leftDesiredWidth));
+        centerDesiredWidth = Math.Min(Math.Max(0, totalWidth - leftDesiredWidth - rightDesiredWidth), centerDesiredWidth);
 
         leftChild?.Arrange(new Rect(0, 0, leftDesiredWidth, finalSize.Height));
-        var centerRect = new Rect(Math.Max(leftDesiredWidth, finalSize.Width / 2 - centerDesiredWidth / 2), 0,
-            centerDesiredWidth, finalSize.Height);
-        var rightRect = new Rect(finalSize.Width - rightDesiredWidth, 0, rightDesiredWidth, finalSize.Height);
-        var overflowRight = Math.Max(0, centerRect.Right - rightRect.Left);
-        centerRect = new Rect(centerRect.X - overflowRight, centerRect.Y, centerRect.Width, centerRect.Height);
+        var rightRect = new Rect(totalWidth - rightDesiredWidth, 0, rightDesiredWidth, finalSize.Height);
+        // in the middle of the window, unless a side needs the place
+        var centerX = Math.Max(leftDesiredWidth, Math.Min(rightRect.Left - centerDesiredWidth, totalWidth / 2 - centerDesiredWidth / 2));
+        var centerRect = new Rect(centerX, 0, centerDesiredWidth, finalSize.Height);
         centerChild?.Arrange(centerRect);
         rightChild?.Arrange(rightRect);
 
