@@ -375,7 +375,7 @@ public sealed class ReplayWindow
     {
         for (int i = 0; i < auras.Count; ++i)
         {
-            if (spellService.Exists(auras[i]) && spellService.GetName(auras[i]) is { } auraName)
+            if ((spellService.Exists(auras[i]) ? spellService.GetName(auras[i]) : gameContext.DbcManager.GetSpellName(auras[i])) is { } auraName)
                 ImGuiEx.Text($" - {auraName} ({auras[i]})");
             else
                 ImGuiEx.Text($" - {auras[i]} (unknown spell)");
@@ -501,7 +501,7 @@ public sealed class ReplayWindow
         return databaseProvider.GetCachedCreatureTemplate(guid.Entry)?.Name ?? replay.CreatureNames.GetValueOrDefault(guid.Entry) ?? UnknownName;
     }
 
-    private string GetSpellName(uint spell) => spellService.Exists(spell) ? spellService.GetName(spell) ?? UnknownName : UnknownName;
+    private string GetSpellName(uint spell) => (spellService.Exists(spell) ? spellService.GetName(spell) : gameContext.DbcManager.GetSpellName(spell)) ?? UnknownName;
 
     private int selectedGuidOf = -1;
     private string selectedGuid = "";

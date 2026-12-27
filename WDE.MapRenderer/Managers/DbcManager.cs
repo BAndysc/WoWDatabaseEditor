@@ -148,6 +148,41 @@ namespace WDE.MapRenderer.Managers
         }
 
         /// <summary>Whether the client has the table: some are gone from the newer ones</summary>
+        private Dictionary<uint, string>? spellNames;
+
+        /// <summary>The name of a spell as the files of the game have it, for where the editor has no tables of spells
+        /// of its own; null when the files don't have it. The names are read when the first one is asked for.</summary>
+        public string? GetSpellName(uint spell)
+        {
+            spellNames ??= ReadSpellNames();
+            return spellNames.GetValueOrDefault(spell);
+        }
+
+        private Dictionary<uint, string> ReadSpellNames()
+        {
+            var names = new Dictionary<uint, string>();
+            try
+            {
+                // the names have a table of their own in the clients after Legion; before it they are in the one of the spells
+                const string name = "Name_lang";
+                var table = gameFiles.WoWVersion < GameFilesVersion.Legion_7_3_5 ? null : HasDbc("SpellName") ? "SpellName" : "Spell";
+                if (table != null && OpenDbc(table) is IEnumerable<IWdcIterator> rows)
+                {
+                    foreach (var row in rows)
+                    {
+                        if (!row.HasField(name))
+                            break;
+                        names[(uint)row.Id] = row.GetString(name);
+                    }
+                }
+            }
+            catch (Exception e)
+            {
+                Console.WriteLine("The names of the spells can't be read from the files of the game: " + e.Message);
+            }
+            return names;
+        }
+
         private bool HasDbc(string name)
         {
             if (readAhead.ContainsKey(name))

@@ -47,6 +47,7 @@ public sealed class ReplayStatusSystem
     private readonly IEntityManager entityManager;
     private readonly IUIManager ui;
     private readonly ISpellService spellService;
+    private readonly DbcManager dbc;
     // the casts with a cast time of each object, in the order of their start
     private readonly Dictionary<int, List<SniffSpellCast>> casts = new();
     // all the casts of each object which went off, in the order of their going
@@ -66,6 +67,7 @@ public sealed class ReplayStatusSystem
     {
         this.scene = scene;
         this.spellService = spellService;
+        dbc = gameContext.DbcManager;
         entityManager = gameContext.EntityManager;
         ui = gameContext.UiManager;
         gameView = gameContext.Engine.GameView;
@@ -136,7 +138,7 @@ public sealed class ReplayStatusSystem
         if (!spellNames.TryGetValue(spell, out var name))
         {
             // one which the client's tables don't have (of another build, or only on the server) is told by its number
-            name = spellService.Exists(spell) ? spellService.GetName(spell) : null;
+            name = spellService.Exists(spell) ? spellService.GetName(spell) : dbc.GetSpellName(spell);
             spellNames[spell] = name = string.IsNullOrEmpty(name) ? "Spell " + spell : name;
         }
         return name;
