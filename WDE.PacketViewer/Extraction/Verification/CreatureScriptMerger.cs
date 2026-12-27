@@ -19,7 +19,10 @@ public enum ScriptSubjectKind
     AmbientLines
 }
 
-public readonly record struct ScriptSubject(ScriptSubjectKind Kind, uint Id = 0);
+public readonly record struct ScriptSubject(ScriptSubjectKind Kind, uint Id = 0)
+{
+    public bool IsLine => Kind is ScriptSubjectKind.AggroLine or ScriptSubjectKind.DeathLine or ScriptSubjectKind.SpawnLine or ScriptSubjectKind.FightLine;
+}
 
 /// <summary>An event of the draft in the place of one of the script, or after them when there is none. From 0.</summary>
 /// <param name="Draft">the index in the draft</param>
@@ -51,136 +54,176 @@ public sealed record MergePlan(IReadOnlyList<TakenEvent> Taken, IReadOnlyList<st
 }
 
 /// <summary>Keeps what the sniff confirms, or tells nothing about, and takes the rest from the draft.</summary>
-public static class CreatureScriptMerger
+public sealed class CreatureScriptMerger
 {
     private const int Always = 100;
     /// <summary>So few first casts, so much later than the timer, are no other timer: something kept the creature from casting.</summary>
     private const int FewTimes = 3, FarLater = 4;
 
+    private readonly ScriptedCreature script, draft;
+    private readonly CreatureVerification check;
+    /// <summary>The events of the script with a subject.</summary>
+    private readonly ILookup<ScriptSubject, int?> known;
+    /// <summary>What each event is about.</summary>
+    private readonly ILookup<int, ScriptSubject> drafted, ownSubjects;
+    private readonly List<TakenEvent> taken = new();
+    private readonly List<LimitedEvent> limited = new();
+    private readonly List<TakenLines> addedLines = new();
+    private readonly List<string> notes = new();
+
+    private CreatureScriptMerger(ScriptedCreature script, CreatureVerification check, ScriptedCreature draft)
+    {
+        (this.script, this.check, this.draft) = (script, check, draft);
+        known = SubjectsOf(script).ToLookup(s => s.Subject, s => s.Event);
+        ownSubjects = ByEvent(script);
+        drafted = ByEvent(draft);
+    }
+
     /// <param name="script">the script which is there</param>
     /// <param name="check">what the sniff tells about it</param>
     /// <param name="draft">the script made from the sniff</param>
-    public static MergePlan Plan(ScriptedCreature script, CreatureVerification check, ScriptedCreature draft)
+    public static MergePlan Plan(ScriptedCreature script, CreatureVerification check, ScriptedCreature draft) => new CreatureScriptMerger(script, check, draft).Plan();
+
+    private MergePlan Plan()
     {
-        var known = SubjectsOf(script).ToLookup(s => s.Subject, s => s.Event);
-        var drafted = SubjectsOf(draft).Where(s => s.Event.HasValue).ToLookup(s => s.Event!.Value, s => s.Subject);
-        var ownSubjects = SubjectsOf(script).Where(s => s.Event.HasValue).ToLookup(s => s.Event!.Value, s => s.Subject);
-        var wrong = check.Checks.Where(c => c.Result == VerificationResult.Differs).ToLookup(c => c.Place);
-        var taken = new List<TakenEvent>();
-        var notes = new List<string>();
-        var limited = new List<LimitedEvent>();
-
-        foreach (var differing in wrong)
-        {
-            var why = string.Join("; ", differing.Select(d => $"{d.What}: {d.Why}"));
-            if (differing.Key.Part == ScriptPart.SpellList)
-            {
-                notes.Add($"The position {differing.Key.Index} of the spell list differs, change creature_spell_list: {why}");
-                continue;
-            }
-            var index = differing.Key.Index;
-            var subjects = ownSubjects[index].Distinct().ToList();
-            var right = differing.Select(d => d.RightSpell).OfType<uint>().Select(spell => new ScriptSubject(ScriptSubjectKind.Spell, spell)).ToList();
-            var better = drafted.Where(d => d.Count() == 1 && (subjects.Contains(d.First()) || right.Contains(d.First()))).Select(d => (int?)d.Key).FirstOrDefault();
-            // heroic dungeons have spells of their own: the one of the script can be right in the others
-            if (better is { } ofMode && right.Contains(drafted[ofMode].First()) && draft.EventModes.TryGetValue(ofMode, out var modes) && !script.EventModes.ContainsKey(index))
-            {
-                taken.Add(new TakenEvent(ofMode, null, drafted[ofMode].ToList()));
-                limited.Add(new LimitedEvent(index, DungeonModes.Dungeons & ~modes));
-                notes.Add($"Event {index} is limited to the other difficulties, in {modes.Describe()} a new event does it: {why}");
-                continue;
-            }
-            if (differing.All(d => (d.Faults & ~ScriptFaults.Chance) == ScriptFaults.FirstTime && d.Seen is { FirstCount: < FewTimes, First: { } first }
-                && script.Casts.Any(c => c.Place == d.Place && c.How is { } how && first.Max > FarLater * how.FirstMax)))
-            {
-                notes.Add($"Event {index} is kept, but {why}. That is too seldom and too late to change its timer: check if it needs a chance or a condition");
-                continue;
-            }
-            if (better is { } draftEvent && subjects.Count == 1 && known[subjects[0]].Count() == 1 && !script.EventsWithMore.Contains(index))
-                taken.Add(new TakenEvent(draftEvent, index, subjects, why,
-                    differing.Aggregate(ScriptFaults.None, (all, check) => all | check.Faults)) { Seen = differing.Select(d => d.Seen)
-                    .FirstOrDefault(s => s != null) });
-            else
-                notes.Add($"Event {index} differs, but it does several things, or shares them with other events. Change it by hand: {why}");
-        }
-
+        foreach (var differing in check.Checks.Where(c => c.Result == VerificationResult.Differs).GroupBy(c => c.Place))
+            Correct(differing.Key, differing.ToList());
         for (int i = 0; i < draft.Events; ++i)
-        {
-            var subjects = drafted[i].ToList();
-            if (taken.Any(t => t.Draft == i) || subjects.Count > 0 && subjects.All(known.Contains))
-                continue;
-            // the script has a part of it at the same moment: the event of the draft does that, and the rest
-            if (EventWithPartOf(i) is { } part)
-            {
-                taken.Add(new TakenEvent(i, part, subjects, "right, but it did not do all of it"));
-                continue;
-            }
-            // only lines, and another event says them already
-            var lines = draft.Lines.Where(l => l.Place == new ScriptPlace(ScriptPart.Event, i)).ToList();
-            if (lines.Count > 0 && subjects.All(s => s.Kind is ScriptSubjectKind.AggroLine or ScriptSubjectKind.DeathLine or ScriptSubjectKind.SpawnLine
-                or ScriptSubjectKind.FightLine) && lines.All(l => l.Texts.All(script.Says)))
-                continue;
-            // a script which this one starts plays them already
-            if (draft.Ambient.Where(a => a.Place == new ScriptPlace(ScriptPart.Event, i)).ToList() is { Count: > 0 } ambient && ambient.All(a => a.Action.Kind switch
-                {
-                    AmbientKind.Emotes => a.Action.Emotes.Any(script.EmotesElsewhere.Contains), AmbientKind.Spell => script.CastsElsewhere.Contains(a.Action.Spell), _ => false
-                }))
-                continue;
-            // the mode of a caster and such: only together with a whole new script. (but it can start lists with new spells)
-            if (subjects.Count == 0 && script.Events > 0 && !(draft.Started.TryGetValue(new ScriptPlace(ScriptPart.Event, i), out var started)
-                && started.Casts.Count > 0 && !started.Casts.Any(HasSpell)))
-                continue;
-            taken.Add(new TakenEvent(i, null, subjects));
-        }
-
-        var addedLines = new List<TakenLines>();
+            AddEvent(i);
         foreach (var line in check.Missing.Where(m => m.Text != null))
-            if (line.Spell is { } spell)
-            {
-                // (the event of the draft has the line already)
-                var subject = new ScriptSubject(ScriptSubjectKind.Spell, spell);
-                if (LinesFor(spell, line.Text!) is { } lines)
-                {
-                    if (!addedLines.Any(l => l.Event == lines.Event))
-                        addedLines.Add(lines);
-                }
-                else if (!taken.Any(t => t.Subjects.Contains(subject)))
-                {
-                    var where = known[subject].FirstOrDefault(e => e.HasValue) is { } index ? $"event {index}" : "an event with the spell, instead of the one of its spell list";
-                    notes.Add($"The script lacks {line.What}: '{line.Text}'. Add it to {where}");
-                }
-            }
-            else if (script.Lines.Count > 0)
-                notes.Add($"The script lacks {line.What}: '{line.Text}'. Add it to the event with the other lines");
+            AddLine(line);
         foreach (var unseen in check.Checks.Where(c => c.Result == VerificationResult.NotSeen))
             notes.Add($"{(unseen.Place.Part == ScriptPart.Event ? "Event" : "Spell list position")} {unseen.Place.Index} is kept, but {unseen.What}: {unseen.Why}");
         return new MergePlan(taken, notes) { Lines = addedLines, Limited = limited };
+    }
 
-        bool HasSpell(uint spell) => script.CastsElsewhere.Contains(spell) || script.Casts.Any(c => c.Spell == spell) || script.Ambient.Any(a => a.Action.Spell == spell);
+    // ---- what is wrong -----------------------------------------------------------------------------
 
-        // null = the event which casts it is not the only one, has no place for the line, or is replaced
-        TakenLines? LinesFor(uint spell, string text)
+    /// <param name="place">in the script</param>
+    /// <param name="differing">all of it which is wrong</param>
+    private void Correct(ScriptPlace place, IReadOnlyList<ScriptCheck> differing)
+    {
+        var index = place.Index;
+        var why = string.Join("; ", differing.Select(d => $"{d.What}: {d.Why}"));
+        if (place.Part == ScriptPart.SpellList)
         {
-            if (known[new ScriptSubject(ScriptSubjectKind.Spell, spell)].ToList() is not [{ } index] || script.EventsWithoutRoom.Contains(index) || taken.Any(t => t.InsteadOf == index))
-                return null;
-            foreach (var cast in draft.Casts.Where(c => c.Spell == spell))
-                if (draft.Lines.Where(l => l.Place == cast.Place).ToList() is { Count: 1 } said && said[0].Texts.Contains(text) && !said[0].Texts.Any(script.Says))
-                    return new TakenLines(cast.Place.Index, index, said[0].Texts);
-            return null;
+            notes.Add($"The position {index} of the spell list differs, change creature_spell_list: {why}");
+            return;
         }
-
-        int? EventWithPartOf(int draftEvent)
+        var subjects = ownSubjects[index].Distinct().ToList();
+        var right = differing.Select(d => d.RightSpell).OfType<uint>().Select(spell => new ScriptSubject(ScriptSubjectKind.Spell, spell)).ToList();
+        var better = drafted.Where(d => d.Count() == 1 && (subjects.Contains(d.First()) || right.Contains(d.First()))).Select(d => (int?)d.Key).FirstOrDefault();
+        // heroic dungeons have spells of their own: the one of the script can be right in the others
+        if (better is { } ofMode && right.Contains(drafted[ofMode].First()) && draft.EventModes.TryGetValue(ofMode, out var modes) && !script.EventModes.ContainsKey(index))
         {
-            var casts = draft.Casts.Where(c => c.Place == new ScriptPlace(ScriptPart.Event, draftEvent)).ToList();
-            if (casts.Count < 2 || casts[0].How is not { } how)
-                return null;
-            foreach (var old in casts.SelectMany(c => known[new ScriptSubject(ScriptSubjectKind.Spell, c.Spell)]).OfType<int>().Distinct())
-                if (!script.EventsWithMore.Contains(old) && !taken.Any(t => t.InsteadOf == old) && ownSubjects[old].All(drafted[draftEvent].Contains) &&
-                    script.Casts.Where(c => c.Place == new ScriptPlace(ScriptPart.Event, old)).All(c => c.Chance == Always && c.How?.Cast == how.Cast))
-                    return old;
+            taken.Add(new TakenEvent(ofMode, null, drafted[ofMode].ToList()));
+            limited.Add(new LimitedEvent(index, DungeonModes.Dungeons & ~modes));
+            notes.Add($"Event {index} is limited to the other difficulties, in {modes.Describe()} a new event does it: {why}");
+        }
+        else if (differing.All(IsSeldomAndLate))
+            notes.Add($"Event {index} is kept, but {why}. That is too seldom and too late to change its timer: check if it needs a chance or a condition");
+        else if (better is { } draftEvent && subjects.Count == 1 && known[subjects[0]].Count() == 1 && !script.EventsWithMore.Contains(index))
+            taken.Add(new TakenEvent(draftEvent, index, subjects, why, differing.Aggregate(ScriptFaults.None, (all, one) => all | one.Faults))
+            {
+                Seen = differing.Select(d => d.Seen).FirstOrDefault(s => s != null)
+            });
+        else
+            notes.Add($"Event {index} differs, but it does several things, or shares them with other events. Change it by hand: {why}");
+    }
+
+    private bool IsSeldomAndLate(ScriptCheck differing) => (differing.Faults & ~ScriptFaults.Chance) == ScriptFaults.FirstTime && differing.Seen is { FirstCount: < FewTimes, First: { } first }
+        && script.Casts.Any(c => c.Place == differing.Place && c.How is { } how && first.Max > FarLater * how.FirstMax);
+
+    // ---- what is missing ---------------------------------------------------------------------------
+
+    /// <param name="index">of an event in the draft</param>
+    private void AddEvent(int index)
+    {
+        var subjects = drafted[index].ToList();
+        if (taken.Any(t => t.Draft == index) || subjects.Count > 0 && subjects.All(known.Contains))
+            return;
+        // the script has a part of it at the same moment: the event of the draft does that, and the rest
+        if (EventWithPartOf(index) is { } part)
+            taken.Add(new TakenEvent(index, part, subjects, "right, but it did not do all of it"));
+        else if (!IsDoneElsewhere(new ScriptPlace(ScriptPart.Event, index), subjects))
+            taken.Add(new TakenEvent(index, null, subjects));
+    }
+
+    private int? EventWithPartOf(int draftEvent)
+    {
+        var casts = draft.Casts.Where(c => c.Place == new ScriptPlace(ScriptPart.Event, draftEvent)).ToList();
+        if (casts.Count < 2 || casts[0].How is not { } how)
             return null;
+        foreach (var old in casts.SelectMany(c => known[new ScriptSubject(ScriptSubjectKind.Spell, c.Spell)]).OfType<int>().Distinct())
+            if (!script.EventsWithMore.Contains(old) && !taken.Any(t => t.InsteadOf == old) && ownSubjects[old].All(drafted[draftEvent].Contains) &&
+                script.Casts.Where(c => c.Place == new ScriptPlace(ScriptPart.Event, old)).All(c => c.Chance == Always && c.How?.Cast == how.Cast))
+                return old;
+        return null;
+    }
+
+    /// <param name="place">of the event in the draft</param>
+    /// <param name="subjects">what it is about</param>
+    private bool IsDoneElsewhere(ScriptPlace place, IReadOnlyList<ScriptSubject> subjects)
+    {
+        // only lines, and another event says them already
+        var lines = draft.Lines.Where(l => l.Place == place).ToList();
+        if (lines.Count > 0 && subjects.All(s => s.IsLine) && lines.All(l => l.Texts.All(script.Says)))
+            return true;
+        // a script which this one starts plays them already
+        if (draft.Ambient.Where(a => a.Place == place).ToList() is { Count: > 0 } ambient && ambient.All(a => IsPlayedElsewhere(a.Action)))
+            return true;
+        // the mode of a caster and such: only together with a whole new script. (but it can start lists with new spells)
+        return subjects.Count == 0 && script.Events > 0 &&
+               !(draft.Started.TryGetValue(place, out var started) && started.Casts.Count > 0 && !started.Casts.Any(HasSpell));
+    }
+
+    private bool IsPlayedElsewhere(AmbientAction action) => action.Kind switch
+    {
+        AmbientKind.Emotes => action.Emotes.Any(script.EmotesElsewhere.Contains),
+        AmbientKind.Spell => script.CastsElsewhere.Contains(action.Spell),
+        _ => false
+    };
+
+    private bool HasSpell(uint spell) => script.CastsElsewhere.Contains(spell) || script.Casts.Any(c => c.Spell == spell) || script.Ambient.Any(a => a.Action.Spell == spell);
+
+    // ---- lines which are missing -------------------------------------------------------------------
+
+    private void AddLine(MissingInScript line)
+    {
+        if (line.Spell is not { } spell)
+        {
+            if (script.Lines.Count > 0)
+                notes.Add($"The script lacks {line.What}: '{line.Text}'. Add it to the event with the other lines");
+            return;
+        }
+        // (the event of the draft has the line already)
+        var subject = new ScriptSubject(ScriptSubjectKind.Spell, spell);
+        if (LinesFor(spell, line.Text!) is { } lines)
+        {
+            if (!addedLines.Any(l => l.Event == lines.Event))
+                addedLines.Add(lines);
+        }
+        else if (!taken.Any(t => t.Subjects.Contains(subject)))
+        {
+            var where = known[subject].FirstOrDefault(e => e.HasValue) is { } index ? $"event {index}" : "an event with the spell, instead of the one of its spell list";
+            notes.Add($"The script lacks {line.What}: '{line.Text}'. Add it to {where}");
         }
     }
+
+    /// <returns>null = the event which casts it is not the only one, has no place for the line, or is replaced</returns>
+    private TakenLines? LinesFor(uint spell, string text)
+    {
+        if (known[new ScriptSubject(ScriptSubjectKind.Spell, spell)].ToList() is not [{ } index] || script.EventsWithoutRoom.Contains(index) || taken.Any(t => t.InsteadOf == index))
+            return null;
+        foreach (var cast in draft.Casts.Where(c => c.Spell == spell))
+            if (draft.Lines.Where(l => l.Place == cast.Place).ToList() is { Count: 1 } said && said[0].Texts.Contains(text) && !said[0].Texts.Any(script.Says))
+                return new TakenLines(cast.Place.Index, index, said[0].Texts);
+        return null;
+    }
+
+    // ---- what the events are about -----------------------------------------------------------------
+
+    private static ILookup<int, ScriptSubject> ByEvent(ScriptedCreature script) => SubjectsOf(script).Where(s => s.Event.HasValue).ToLookup(s => s.Event!.Value, s => s.Subject);
 
     /// <summary>Event null = in the spell list, or in a script which this one starts.</summary>
     private readonly record struct EventSubject(int? Event, ScriptSubject Subject);
