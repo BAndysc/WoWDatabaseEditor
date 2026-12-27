@@ -32,18 +32,19 @@ public class DeathSpellTests
         Assert.That(found[(2, 30)] is { OfPlayer: false, KillsCreature: false, IsUnclear: true });
     }
 
-    [Test]
-    public void ACastOnTheEnemyInAFightWhichJustBeganTellsNothing()
+    [TestCase(10, true)]
+    [TestCase(98, false)]
+    public void ACastOnTheEnemyInAFightWhichJustBeganTellsNothing(int castMs, bool isUnclear)
     {
         var events = Enumerable.Range(0, 4).SelectMany(i =>
         {
             SniffEvent Event(SniffEventType type, int after) => new() { Type = type, TimeMs = i * 10000 + after, Guid = $"c{i}", Entry = 1, ObjectType = UniversalHighGuid.Creature };
-            var cast = Event(SniffEventType.SpellCast, 10);
+            var cast = Event(SniffEventType.SpellCast, castMs);
             (cast.Spell, cast.Target) = (20, "player");
             return new[] { Event(SniffEventType.AiReaction, 0), cast, Event(SniffEventType.Death, 100) };
         }).ToList();
 
-        Assert.That(DeathSpell.Find([events], _ => false)[(1, 20)] is { IsUnclear: true, KillsCreature: false });
+        Assert.That(DeathSpell.Find([events], _ => false)[(1, 20)].IsUnclear, Is.EqualTo(isUnclear));
     }
 
     [Test]

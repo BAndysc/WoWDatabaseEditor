@@ -47,13 +47,16 @@ public class CombatExtractor : ISniffCandidateExtractor
     public async Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
     {
         var records = observer.Observe(context.Sniffs, context.OnlyEntry, token);
-        var precedents = writers.Count > 0 ? await writers[0].PrecedentsOf(records.SelectMany(r => r.Spells.Keys).ToHashSet()) : null;
+        var precedents = writers.Count > 0 ? await writers[0].PrecedentsOf(records.SelectMany(r => r.Spells.Keys.Concat(r.DeathSpellsOfMany.Keys)).ToHashSet()) : null;
 
         foreach (var record in records)
         {
             token.ThrowIfCancellationRequested();
             var (entry, casts) = (record.Entry, record.Spells);
-            if (casts.Count == 0 && record.DeathSpells.Count == 0 && record.Lines.Count == 0)
+            // what many creatures cast when they die can come from the player, but not when a script does it, too
+            var ofMany = record.UsualSpellsOfMany.ToLookup(d => precedents?[d.Spell].Any(p => p.Entry != entry && p.Cast.Cast == CombatCast.Death) == true);
+            var deathSpells = record.DeathSpells.Select(d => (Spell: d.Key, Death: d.Value)).Concat(ofMany[true]).ToList();
+            if (casts.Count == 0 && deathSpells.Count == 0 && record.Lines.Count == 0)
                 continue;
             if (database.GetCachedCreatureTemplate(entry) is not { } template)
                 continue;
@@ -64,11 +67,15 @@ public class CombatExtractor : ISniffCandidateExtractor
             var notes = new List<string> { $"{record.Fights.Count} fights of {record.Units.Count} creatures" };
             var combat = casts.OrderBy(c => c.Value.First.DefaultIfEmpty(int.MaxValue).Min())
                 .Select(c => CombatPlanner.Plan(c.Value, precedents?[c.Key].Where(p => p.Entry != entry).ToList() ?? new(), notes, spells.Named(c.Key)) with { Lines = record.SpellLines.OfSpells[c.Key].ToList() })
-                .Concat(record.DeathSpells.Select(d => new CombatSpell
+                .Concat(deathSpells.Select(d => new CombatSpell
                 {
-                    Spell = d.Key, Cast = CombatCast.Death, Target = d.Value.OnSelf || spells.IsAroundCaster(d.Key) ? CombatTarget.Self : CombatTarget.Victim
+                    Spell = d.Spell, Cast = CombatCast.Death, Target = d.Death.OnSelf || spells.IsAroundCaster(d.Spell) ? CombatTarget.Self : CombatTarget.Victim
                 })).ToList();
             AddNotes(record, combat, notes);
+            foreach (var (spell, death) in ofMany[true])
+                notes.Add($"{spells.Named(spell)}: cast in {death.Deaths} of {record.Deaths} deaths. Other creatures cast it, too, and scripts of the database do it when they die");
+            foreach (var (spell, death) in ofMany[false])
+                notes.Add($"Left out: {spells.Named(spell)} was cast in {death.Deaths} of {record.Deaths} deaths (packet {death.Packets[0]}), but also in the deaths of other creatures: from the class of the player, or all of them have it in their scripts");
             if (hasScript)
                 notes.Add($"The creature has a script already: {SniffCandidate.MergeHint}");
             if (context.PlayerSummons.NoteOf(entry, out var ofClass) is { } summon)
@@ -77,7 +84,7 @@ public class CombatExtractor : ISniffCandidateExtractor
             result.Add(new SniffCandidate
             {
                 Id = $"combat:{entry}", Kind = Kind, Entry = entry, SniffGuids = record.Units.Take(20).ToList(), Notes = notes,
-                Packets = casts.Keys.SelectMany(record.PacketsOf).Concat(record.DeathSpells.SelectMany(d => d.Value.Packets)).Order().Take(5).ToList(),
+                Packets = casts.Keys.SelectMany(record.PacketsOf).Concat(deathSpells.SelectMany(d => d.Death.Packets)).Order().Take(5).ToList(),
                 Confidence = !ofClass && casts.Count > 0 && casts.Values.All(s => s.First.Count >= GoodSampleCount) ? ExtractionConfidence.Medium : ExtractionConfidence.Low,
                 Title = $"{template.Name} ({entry}): {string.Join("; ", WhatItDoes(record))}",
                 Details = casts.Select(c => SeenSpell.Of(c.Value, spells.GetName(c.Key))).ToList(),

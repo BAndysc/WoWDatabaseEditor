@@ -27,6 +27,7 @@ public static class ScriptedSpells
         {
             EventAiEventType.TimerInCombat => cast with { Cast = CombatCast.Timed, FirstMin = (int)e.Params[0], FirstMax = (int)e.Params[1] },
             EventAiEventType.Health => cast with { Cast = CombatCast.LowHealth, HealthPct = (int)e.Params[0] },
+            EventAiEventType.Death => cast with { Cast = CombatCast.Death, RepeatMin = 0, RepeatMax = 0 },
             EventAiEventType.Aggro => cast with { Cast = CombatCast.Aggro, RepeatMin = 0, RepeatMax = 0 },
             EventAiEventType.Range => cast with { Cast = CombatCast.Range, RangeMin = (int)e.Params[0], RangeMax = (int)e.Params[1] },
             // the health it lost, in percent or in points
@@ -60,6 +61,8 @@ public static class ScriptedSpells
                 return cast with { Cast = CombatCast.Timed, FirstMin = (int)e[0], FirstMax = (int)e[1] };
             case SmartEventType.Health:
                 return cast with { Cast = CombatCast.LowHealth, HealthPct = (int)e[1] };
+            case SmartEventType.Death:
+                return cast with { Cast = CombatCast.Death, RepeatMin = 0, RepeatMax = 0 };
             case SmartEventType.Aggro:
                 return cast with { Cast = CombatCast.Aggro, RepeatMin = 0, RepeatMax = 0 };
             case SmartEventType.Range:

@@ -53,6 +53,11 @@ public sealed class CombatRecord
     public SpellLines SpellLines { get; internal set; } = SpellLines.None;
     /// <summary>What it cast only when it died, but not in most deaths: these spells kill it, and something else makes it cast them.</summary>
     public IReadOnlyDictionary<uint, DeathSpell> KillingSpells { get; internal set; } = new Dictionary<uint, DeathSpell>();
+    /// <summary>Many different creatures cast them when they die: from the class of the player, or all have them in their scripts.</summary>
+    public IReadOnlyDictionary<uint, DeathSpell> DeathSpellsOfMany { get; internal set; } = new Dictionary<uint, DeathSpell>();
+    /// <summary>The ones of them which come with most of its deaths.</summary>
+    public IEnumerable<(uint Spell, DeathSpell Death)> UsualSpellsOfMany => DeathSpellsOfMany.Where(d => d.Value.Deaths >= MinOfMany && d.Value.Deaths * 2 >= Deaths).Select(d => (d.Key, d.Value));
+    private const int MinOfMany = 3;
     /// <summary>Cast once or twice, just when it died.</summary>
     public IReadOnlyDictionary<uint, DeathSpell> UnclearDeathSpells { get; internal set; } = new Dictionary<uint, DeathSpell>();
     /// <summary>The spells which always follow another one at once, with that one: it casts them.</summary>
@@ -92,8 +97,6 @@ public sealed class CombatObserver
     /// <summary>What it does so long before the client is told that it fights belongs to the fight.</summary>
     private const int OpeningMs = 500;
     private const int MinInPeace = 3;
-    /// <summary>So many deaths with the same spell of many creatures are worth a note.</summary>
-    private const int MinOfMany = 3;
     private const int ShownLines = 5;
     /// <summary>Every creature dazes a target it hits from behind.</summary>
     public const uint SpellDazed = 1604;
@@ -298,6 +301,7 @@ public sealed class CombatObserver
         record.DeathSpells = ownDeathSpells.Where(d => d.Death is { KillsCreature: false, IsUnclear: false }).ToDictionary(d => d.Spell, d => d.Death);
         record.KillingSpells = ownDeathSpells.Where(d => d.Death.KillsCreature).ToDictionary(d => d.Spell, d => d.Death);
         record.UnclearDeathSpells = ownDeathSpells.Where(d => d.Death.IsUnclear).ToDictionary(d => d.Spell, d => d.Death);
+        record.DeathSpellsOfMany = deathSpells.Where(d => d.Key.Entry == record.Entry && d.Value.OfPlayer).ToDictionary(d => d.Key.Spell, d => d.Value);
         var notes = new List<string>();
         record.Lines = talk.LinesOf(record.Entry, notes);
         record.SaidAt = talk.SaidAt(record.Entry);
@@ -310,9 +314,6 @@ public sealed class CombatObserver
         notes.AddRange(FightEmotes.Describe(record.Fights, spells));
         foreach (var (spell, death) in record.UnclearDeathSpells)
             notes.Add($"{spells.Named(spell)} was cast only in the moment of a death (packet {death.Packets[0]}), too few times or too early in the fight to tell if the death makes it: it is not drafted");
-        foreach (var ((entry, spell), death) in deathSpells)
-            if (entry == record.Entry && death is { OfPlayer: true, Deaths: >= MinOfMany } && death.Deaths * 2 >= record.Deaths)
-                notes.Add($"{spells.Named(spell)} was cast in {death.Deaths} of {record.Deaths} deaths (packet {death.Packets[0]}), but also in the deaths of other creatures: from the class of the player, or all of them have it in their scripts. It is not drafted");
         record.LineNotes = notes;
     }
 

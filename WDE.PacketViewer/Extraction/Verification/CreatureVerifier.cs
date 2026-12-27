@@ -177,7 +177,7 @@ public sealed class CreatureVerifier
 
     private void VerifyDeathCast(ScriptedCast cast, string what)
     {
-        if (fights.DeathSpells.TryGetValue(cast.Spell, out var death))
+        if (fights.DeathSpells.TryGetValue(cast.Spell, out var death) || fights.DeathSpellsOfMany.TryGetValue(cast.Spell, out death))
         {
             if (cast.Chance is > 0 and < Always && TimerComparison.IsTooOften(death.Deaths, fights.Deaths, cast.Chance))
             {

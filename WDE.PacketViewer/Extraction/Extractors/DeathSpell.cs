@@ -19,7 +19,7 @@ public sealed class DeathSpell
 
     private int others;
     private bool isAlwaysTriggered = true;
-    /// <summary>How many of the casts are on somebody else, in a fight which had just begun.</summary>
+    /// <summary>How many of the casts are on somebody else, closer to the beginning of the fight than to the death.</summary>
     private int openings;
     /// <summary>The creatures in whose death it was cast.</summary>
     private readonly HashSet<string> dead = new();
@@ -58,10 +58,10 @@ public sealed class DeathSpell
                     if (!result.TryGetValue((entry, spell), out var found))
                         found = result[(entry, spell)] = new DeathSpell();
                     // the dead have no cast bar
-                    if (e.CastTimeMs is not > 0 && deaths[e.Guid].Any(time => Math.Abs(time - e.TimeMs) <= DeathMs))
+                    if (e.CastTimeMs is not > 0 && deaths[e.Guid].Select(time => Math.Abs(time - e.TimeMs)).DefaultIfEmpty(long.MaxValue).Min() is <= DeathMs and var toDeath)
                     {
                         found.Packets.Add(e.Packet);
-                        if (e.Target != null && e.Target != e.Guid && reactions.TryGetValue(e.Guid, out var reaction) && e.TimeMs - reaction <= OpeningMs)
+                        if (e.Target != null && e.Target != e.Guid && reactions.TryGetValue(e.Guid, out var reaction) && e.TimeMs - reaction <= OpeningMs && e.TimeMs - reaction < toDeath)
                             found.openings++;
                         found.dead.Add(e.Guid);
                         found.isAlwaysTriggered &= e.Triggered == true;
