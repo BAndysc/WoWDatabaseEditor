@@ -98,6 +98,9 @@ message PacketHolder {
     PacketPlaySpellVisual playSpellVisual = 59;
     PacketScene scene = 60;
     PacketTriggerMovie triggerMovie = 61;
+    PacketVendorInventory vendorInventory = 62;
+    PacketQuestGiverOfferReward questGiverOfferReward = 63;
+    PacketQuestGiverQuestDetails questGiverQuestDetails = 64;
   }
 }
 
@@ -1116,4 +1119,38 @@ message PacketSpellCombatLog {
   uint32 spell = 3;
   bool periodic = 4;
   repeated SpellCombatLogEntry entries = 5;
+}
+
+message VendorItem {
+  // the place in the list, some clients count from 0 and some from 1
+  int32 slot = 1;
+  int32 item = 2;
+  // 0 - without a limit, for currencies: how many are sold at once
+  uint32 maxCount = 3;
+  uint32 extendedCost = 4;
+  // 1 - item, 2 - currency, 0 in old clients
+  uint32 type = 5;
+  uint32 playerConditionId = 6;
+  bool ignoreFiltering = 7;
+}
+
+message PacketVendorInventory {
+  uint32 entry = 1;
+  repeated VendorItem items = 2;
+}
+
+message QuestEmote {
+  int32 emote = 1;
+  uint32 delay = 2;
+}
+
+message PacketQuestGiverOfferReward {
+  uint32 questId = 1;
+  string rewardText = 2;
+  repeated QuestEmote emotes = 3;
+}
+
+message PacketQuestGiverQuestDetails {
+  uint32 questId = 1;
+  repeated QuestEmote emotes = 2;
 }

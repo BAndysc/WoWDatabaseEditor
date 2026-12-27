@@ -11,6 +11,7 @@ using WDE.PacketViewer.Processing.Processors;
 using WDE.PacketViewer.Processing.Processors.Utils;
 using WDE.PacketViewer.Processing.Runners;
 using WDE.PacketViewer.Utils;
+using WDE.QueryGenerators.Base;
 using WowPacketParser.Proto;
 
 namespace WDE.PacketViewer.Mcp.SniffEvents;
@@ -485,6 +486,49 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
     {
         AddQuestEnder(packet.QuestId, packet.QuestGiver);
         return base.Process(in basePacket, in packet);
+    }
+
+    /// <summary>What vendors showed to the player.</summary>
+    public List<(int Packet, uint Entry, List<VendorItemRow> Items)> VendorLists { get; } = new();
+    /// <summary>The windows of quests the player opened.</summary>
+    public List<(int Packet, QuestTextKind Kind, uint Quest, QuestTextRow Row)> QuestWindows { get; } = new();
+
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketVendorInventory packet)
+    {
+        var items = new List<VendorItemRow>();
+        foreach (ref readonly var item in packet.Items.AsSpan())
+            items.Add(new VendorItemRow(item.Item, item.Type, item.ExtendedCost, item.Slot, item.MaxCount, item.PlayerConditionId, item.IgnoreFiltering));
+        VendorLists.Add((basePacket.Number, packet.Entry, items));
+        var e = Add(basePacket, "vendor_list", null);
+        e.Entry = packet.Entry;
+        e.ObjectType = nameof(UniversalHighGuid.Creature);
+        e.Count = (uint)items.Count;
+        return base.Process(in basePacket, in packet);
+    }
+
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketQuestGiverOfferReward packet)
+    {
+        var text = packet.RewardText.ToString() ?? "";
+        QuestWindows.Add((basePacket.Number, QuestTextKind.OfferReward, packet.QuestId, new QuestTextRow(text, EmotesOf(packet.Emotes.AsSpan()))));
+        var e = Add(basePacket, "quest_offer_reward", null);
+        e.Quest = packet.QuestId;
+        e.Text = text;
+        return base.Process(in basePacket, in packet);
+    }
+
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketQuestGiverQuestDetails packet)
+    {
+        QuestWindows.Add((basePacket.Number, QuestTextKind.Details, packet.QuestId, new QuestTextRow(null, EmotesOf(packet.Emotes.AsSpan()))));
+        Add(basePacket, "quest_details", null).Quest = packet.QuestId;
+        return base.Process(in basePacket, in packet);
+    }
+
+    private static List<(int, uint)> EmotesOf(ReadOnlySpan<QuestEmote> emotes)
+    {
+        var result = new List<(int, uint)>(emotes.Length);
+        foreach (ref readonly var emote in emotes)
+            result.Add((emote.Emote, emote.Delay));
+        return result;
     }
 
     private void AddQuestEnder(uint quest, UniversalGuid guid)

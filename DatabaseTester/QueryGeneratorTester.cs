@@ -37,6 +37,8 @@ public class QueryGeneratorTester
     private readonly IEnumerable<IPhaseAreaProvider> phaseAreas;
     private readonly IEnumerable<ICreaturePathAttachmentProvider> pathAttachments;
     private readonly IEnumerable<IQuestRelationProvider> questRelations;
+    private readonly IEnumerable<IVendorItemProvider> vendorItems;
+    private readonly IEnumerable<IQuestTextProvider> questTexts;
 
     public QueryGeneratorTester(IQueryGenerator<CreatureSpawnModelEssentials> creature,
         IQueryGenerator<GameObjectSpawnModelEssentials> gameobject,
@@ -66,9 +68,13 @@ public class QueryGeneratorTester
         IQueryGenerator<SpellAreaUpdate> spellArea,
         IEnumerable<IPhaseAreaProvider> phaseAreas,
         IEnumerable<ICreaturePathAttachmentProvider> pathAttachments,
-        IEnumerable<IQuestRelationProvider> questRelations)
+        IEnumerable<IQuestRelationProvider> questRelations,
+        IEnumerable<IVendorItemProvider> vendorItems,
+        IEnumerable<IQuestTextProvider> questTexts)
     {
         this.questRelations = questRelations;
+        this.vendorItems = vendorItems;
+        this.questTexts = questTexts;
         this.creature = creature;
         this.gameobject = gameobject;
         this.spawnGroupTemplate = spawnGroupTemplate;
@@ -282,6 +288,24 @@ public class QueryGeneratorTester
             foreach (var starts in new[] { true, false })
                 foreach (var type in new[] { QuestRelationObjectType.Creature, QuestRelationObjectType.GameObject })
                     yield return () => questRelation.Insert(starts, type, 0xFFFFFF - 1, 1);
+        foreach (var vendor in vendorItems)
+        {
+            yield return () =>
+            {
+                vendor.GetItems(1).GetAwaiter().GetResult();
+                return vendor.Insert(0xFFFFFF - 1, new[] { new VendorItemRow(1, 1, 2, 3, 4, 5, true, "it's"), new VendorItemRow(2, 1, 0, 0, 0, 0, false) });
+            };
+        }
+        foreach (var questText in questTexts)
+            foreach (var kind in new[] { QuestTextKind.Details, QuestTextKind.OfferReward })
+            {
+                yield return () =>
+                {
+                    questText.Get(kind, 1).GetAwaiter().GetResult();
+                    return questText.Update(kind, 0xFFFFFF - 1, "it's", new[] { (1, 2u) }, true, "test");
+                };
+                yield return () => questText.Update(kind, 0xFFFFFF - 1, "abc", new[] { (1, 2u) }, false, "test");
+            }
         foreach (var attachment in pathAttachments)
         {
             yield return () => attachment.Attach(0xFFFFFF - 1, attachment.AllocatePathId(0xFFFFFF - 1));
