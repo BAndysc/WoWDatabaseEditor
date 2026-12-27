@@ -15,6 +15,7 @@ public class LightDataStore : BaseDbcStore<uint, LightData>
                 list = storeByLightParamId[data.LightParamID] = new List<LightData>();
             list.Add(data);
         }
+        SortByTime();
     }
     public LightDataStore(IEnumerable<IDbcIterator> iterators)
     {
@@ -26,6 +27,15 @@ public class LightDataStore : BaseDbcStore<uint, LightData>
                 list = storeByLightParamId[data.LightParamID] = new List<LightData>();
             list.Add(data);
         }
+        SortByTime();
+    }
+
+    // Who reads the lights of a moment looks for the two rows around it: the rows of a light have to be in the order
+    // of their times, and the newer clients keep them in the order in which they were added.
+    private void SortByTime()
+    {
+        foreach (var list in storeByLightParamId.Values)
+            list.Sort(static (a, b) => a.Time.CompareTo(b.Time));
     }
 
     public IReadOnlyList<LightData>? GetDataByLight(ushort lightId)
