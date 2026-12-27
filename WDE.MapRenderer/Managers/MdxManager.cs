@@ -568,7 +568,9 @@ namespace WDE.MapRenderer.Managers
                 if (!creatureDisplayInfoStore.TryGetValue(displayid, out var creatureDisplayInfo) ||
                     !creatureModelDataStore.TryGetValue((uint)creatureDisplayInfo->ModelId, out var modelData))
                 {
-                    Console.WriteLine("Cannot find model " + displayid);
+                    // 0 = nothing to show, by design; other numbers are displays of a newer client or a broken row
+                    if (displayid != 0)
+                        Console.WriteLine("Cannot find the display of a creature " + displayid);
                     return null;
                 }
                 m2FilePath = modelData->ModelName;
