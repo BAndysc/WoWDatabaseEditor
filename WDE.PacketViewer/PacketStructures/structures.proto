@@ -223,6 +223,7 @@ message GossipMessageOption {
   bool boxCoded = 4;
   uint32 boxCost = 5;
   string boxText = 6;
+  int32 gossipOptionId = 7;
 }
 
 message GossipQuestOption {

@@ -91,7 +91,10 @@ namespace WDE.Common.Database
         string? BoxText { get; }
         int BoxBroadcastTextId { get; }
         int VerifiedBuild { get; }
+        /// <summary>False: the type and the npc flag are not in the database, the icon tells what the option does</summary>
         bool HasOptionType { get; }
+        /// <summary>The id which new clients answer with. 0 = the core doesn't have it, or it is not known</summary>
+        int GossipOptionId => 0;
 
         /// <summary>
         /// a special field used only in IQueryGenerator&lt;IGossipMenuOption&gt;.
@@ -131,6 +134,7 @@ namespace WDE.Common.Database
         public int BoxBroadcastTextId { get; set; }
         public int VerifiedBuild { get; set; }
         public bool HasOptionType { get; set; }
+        public int GossipOptionId { get; set; }
 
         public string? __comment { get; set; }
         public bool __ignored { get; set; }

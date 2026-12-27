@@ -107,5 +107,8 @@ namespace WDE.MySqlDatabaseCommon.CommonModels
         public int VerifiedBuild { get; set; }
         
         public bool HasOptionType => false;
+
+        [Column(Name = "GossipOptionID")]
+        public int GossipOptionId { get; set; }
     }
 }
