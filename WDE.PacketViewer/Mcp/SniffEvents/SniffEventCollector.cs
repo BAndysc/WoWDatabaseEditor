@@ -871,7 +871,14 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
                     SetSummoner(info, owner);
             }
             if (created.Movement != null && created.Movement->Transport != null && !created.Movement->Transport->TransportGuid.IsEmpty())
+            {
                 info.IsPassenger = true;
+                if (created.Movement->Transport->TransportGuid.Type is UniversalHighGuid.Creature or UniversalHighGuid.Vehicle && info.RidesOn == null)
+                {
+                    info.RidesOn = created.Movement->Transport->TransportGuid;
+                    info.RideSeat = (int)created.Movement->Transport->Seat;
+                }
+            }
             if (created.Guid.Type is UniversalHighGuid.Creature or UniversalHighGuid.Vehicle)
                 TakeInitialState(basePacket, in created, info, spawned);
             if (info.FirstPosition == null && pos.HasValue)
@@ -1024,6 +1031,13 @@ public sealed class SniffObjectInfo
     public byte? GameObjectState { get; set; }
     /// <summary>It sat on a vehicle (or a transport) when it came in sight.</summary>
     public bool IsPassenger { get; set; }
+    /// <summary>The creature it sat on when it came in sight, null = none.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    [Newtonsoft.Json.JsonIgnore]
+    public UniversalGuid? RidesOn { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    [Newtonsoft.Json.JsonIgnore]
+    public int RideSeat { get; set; }
     /// <summary>How many times it came in sight without being spawned at that moment.</summary>
     public int TimesInRange { get; set; }
     /// <summary>How far from the player (along the ground) it was each time it came in sight so, with the map; only

@@ -1,0 +1,93 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using WDE.Common.Database;
+using WDE.Module.Attributes;
+using WDE.PacketViewer.Extraction.Movement;
+using WDE.PacketViewer.Mcp.SniffEvents;
+using WDE.PacketViewer.Utils;
+using WDE.QueryGenerators.Base;
+using WDE.SqlQueryGenerator;
+using WowPacketParser.Proto;
+
+namespace WDE.PacketViewer.Extraction.Extractors;
+
+/// <summary>Creatures which sat on other creatures when they came in sight: riders, gunners, parts of a big one.</summary>
+[AutoRegister]
+[SingleInstance]
+public class VehicleExtractor : ISniffCandidateExtractor
+{
+    private readonly ICachedDatabaseProvider database;
+    private readonly IVehicleAccessoryProvider? accessories;
+
+    public VehicleExtractor(ICachedDatabaseProvider database, IEnumerable<IVehicleAccessoryProvider> accessories)
+    {
+        this.database = database;
+        this.accessories = accessories.FirstOrDefault();
+    }
+
+    public string Kind => "vehicle";
+    public string Description => "Creatures which sit on a vehicle (riders, gunners, parts of a big creature), but do not come with it in the database";
+
+    private static string VehicleOf(SniffObjectInfo rider)
+    {
+        var vehicle = rider.RidesOn!.Value;
+        return vehicle.ToHexString();
+    }
+
+    public async Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
+    {
+        if (accessories == null)
+            return;
+        var vehicles = context.Sniffs.SelectMany(s => s.Objects).Where(o => o.Key.Type is UniversalHighGuid.Creature or UniversalHighGuid.Vehicle)
+            .GroupBy(o => o.Key.Entry).ToDictionary(g => g.Key, g => g.Select(o => o.Key).Distinct().Count());
+        var riding = context.Sniffs.SelectMany(s => s.Objects.Values)
+            .Where(o => o is { RidesOn.Entry: not 0, SummonedByPlayer: false, Entry: not 0, ObjectType: "Creature" or "Vehicle" })
+            .GroupBy(o => o.RidesOn!.Value.Entry);
+        foreach (var group in riding)
+        {
+            token.ThrowIfCancellationRequested();
+            var entry = group.Key;
+            if (database.GetCachedCreatureTemplate(entry) is not { } template)
+                continue;
+            var riders = group.Where(r => database.GetCachedCreatureTemplate(r.Entry) != null).ToList();
+            if (riders.Count == 0 || context.OnlyEntry is { } only && entry != only && riders.All(r => r.Entry != only) || context.PlayerSummons.NoteOf(entry, out _) != null)
+                continue;
+            var places = VehicleRiders.Find(riders.Select(r => (VehicleOf(r), r.RideSeat, r.Entry)));
+            var known = await accessories.GetRiders(entry);
+            var missing = places.Where(p => known.All(k => k.Seat != p.Seat)).ToList();
+            if (missing.Count == 0 && !context.IncludeExisting)
+                continue;
+
+            string Name(uint rider) => $"{database.GetCachedCreatureTemplate(rider)?.Name ?? "unknown"} ({rider})";
+            // (a vehicle can be known only from who sits on it, when it came in sight before the sniff began)
+            var seen = Math.Max(vehicles.GetValueOrDefault(entry), riders.Select(VehicleOf).Distinct().Count());
+            var notes = new List<string>();
+            if (known.Count > 0)
+                notes.Add($"The database has {string.Join(", ", known.OrderBy(k => k.Seat).Select(k => $"seat {k.Seat}: {Name(k.Rider)}"))}");
+            foreach (var place in missing)
+            {
+                if (place.Seen * 4 < seen * 3)
+                    notes.Add($"Seat {place.Seat}: {Name(place.Rider)} was on {place.Seen} of {seen}, a script can put it there");
+                if (place.Others.Count > 0)
+                    notes.Add($"Seat {place.Seat} was also taken by {string.Join(", ", place.Others.Take(5).Select(Name))}");
+            }
+            foreach (var rider in missing.Select(p => p.Rider).Distinct())
+                if (context.CreatureSpawns.TryGetValue(rider, out var spawns) && spawns.Count > 0)
+                    notes.Add($"{Name(rider)} has {spawns.Count} spawns of its own in the database: remove those which stand for the rider");
+            var fewest = missing.Count == 0 ? 0 : missing.Min(p => p.Seen);
+            result.Add(new SniffCandidate
+            {
+                Id = $"vehicle:{entry}", Kind = Kind, Entry = entry, Notes = notes,
+                SniffGuids = riders.Select(VehicleOf).Distinct().Take(20).ToList(),
+                Packets = riders.Select(r => r.FirstPacket).Order().Take(5).ToList(),
+                Confidence = fewest * 2 < seen ? ExtractionConfidence.Low : fewest >= 2 && fewest * 4 >= seen * 3 ? ExtractionConfidence.High : ExtractionConfidence.Medium,
+                Title = missing.Count == 0 ? $"{template.Name} ({entry}) comes with the same riders in the database" : $"{template.Name} ({entry}) comes with {string.Join(", ", missing.Take(4).Select(p => $"{Name(p.Rider)} on seat {p.Seat}"))}{(missing.Count > 4 ? " …" : "")}",
+                Details = new { seen, places = places.Select(p => new { seat = p.Seat, rider = p.Rider, seen = p.Seen, others = p.Others }).ToList(), database = known.Select(k => new { seat = k.Seat, rider = k.Rider }).ToList() },
+                CreateQuery = missing.Count == 0 ? null : async _ => await accessories.Add(entry, missing.Select(p => (p.Seat, p.Rider, $"{template.Name} - {database.GetCachedCreatureTemplate(p.Rider)?.Name}")).ToList())
+            });
+        }
+    }
+}

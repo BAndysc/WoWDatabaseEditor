@@ -7,6 +7,17 @@ using WDE.PacketViewer.Mcp.SniffEvents;
 
 namespace WDE.PacketViewer.Test.Extraction;
 
+public class VehicleRidersTests
+{
+    [Test]
+    public void MostOftenSeenRiderOfEachSeat()
+    {
+        var places = VehicleRiders.Find(new[] { ("A", 1, 5u), ("A", 1, 5u), ("A", 0, 6u), ("B", 1, 7u), ("C", 1, 7u) });
+        Assert.That(places.Select(p => (p.Seat, p.Rider, p.Seen)), Is.EqualTo(new[] { (0, 6u, 1), (1, 7u, 2) }));
+        Assert.That(places[1].Others, Is.EqualTo(new[] { 5u }));
+    }
+}
+
 public class SpellClicksTests
 {
     private static SniffEvent Click(long time, string on = "C") => new() { TimeMs = time, Type = "player_spell_click", Guid = on, Entry = 5 };

@@ -43,6 +43,7 @@ public class QueryGeneratorTester
     private readonly IEnumerable<IQuestTextProvider> questTexts;
     private readonly IEnumerable<ICreatureEquipmentProvider> equipment;
     private readonly IEnumerable<ISpellClickProvider> spellClicks;
+    private readonly IEnumerable<IVehicleAccessoryProvider> vehicleRiders;
     private readonly IQueryGenerator<CreatureTemplateUpdate> creatureTemplates;
 
     public QueryGeneratorTester(IQueryGenerator<CreatureSpawnModelEssentials> creature,
@@ -80,10 +81,12 @@ public class QueryGeneratorTester
         IEnumerable<IQuestTextProvider> questTexts,
         IEnumerable<ICreatureEquipmentProvider> equipment,
         IEnumerable<ISpellClickProvider> spellClicks,
+        IEnumerable<IVehicleAccessoryProvider> vehicleRiders,
         IQueryGenerator<CreatureTemplateUpdate> creatureTemplates)
     {
         this.equipment = equipment;
         this.spellClicks = spellClicks;
+        this.vehicleRiders = vehicleRiders;
         this.creatureTemplates = creatureTemplates;
         this.questRelations = questRelations;
         this.vendorItems = vendorItems;
@@ -355,6 +358,12 @@ public class QueryGeneratorTester
             {
                 spellClick.GetSpells(1).GetAwaiter().GetResult();
                 return spellClick.Add(0xFFFFFF - 1, 46598, NpcSpellClickFlags.CasterClicker, "it's");
+            };
+        foreach (var riders in vehicleRiders)
+            yield return () =>
+            {
+                riders.GetRiders(1).GetAwaiter().GetResult();
+                return riders.Add(0xFFFFFF - 1, new[] { (0, 1u, "it's"), (3, 2u, "b") }).GetAwaiter().GetResult();
             };
         yield return () => creatureTemplates.Update(new CreatureTemplateUpdate { Entry = 0xFFFFFF - 1, Faction = 35, AddNpcFlags = 3, SpeedWalk = 1.2f, SpeedRun = 1.14286f, Comment = "it's" });
         foreach (var attachment in pathAttachments)
