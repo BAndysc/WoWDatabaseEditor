@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Collections.Generic;
 using System.Text.Json.Serialization;
 using WDE.Common.Database;
@@ -19,8 +20,10 @@ public enum SmartEventType
     AcceptedQuest = 19,
     RewardQuest = 20,
     DataSet = 38,
+    WaypointReached = 40,
     AreaTrigger = 46,
     JustSummoned = 54,
+    WaypointEnded = 58,
     GossipSelect = 62,
     GossipHello = 64,
     SpellClick = 73,
@@ -41,6 +44,8 @@ public enum SmartActionType
     FleeForAssist = 25,
     Despawn = 41,
     SetData = 45,
+    WaypointStart = 53,
+    WaypointPause = 54,
     SetRun = 59,
     SetOrientation = 66,
     MoveToPosition = 69,
@@ -117,6 +122,36 @@ public sealed record SmartTarget(SmartTargetType Id, [property: JsonIgnore(Condi
     public double? O { get; init; }
 
     public static SmartTarget At(float x, float y, float z, float o) => new(SmartTargetType.Position) { X = x, Y = y, Z = z, O = o };
+}
+
+public static class SmartActionExtensions
+{
+    /// <summary>A longer range of lists is a mistake.</summary>
+    private const int MaxLists = 50;
+
+    /// <summary>The timed action lists one of which the action starts.</summary>
+    public static IEnumerable<long> RandomLists(this SmartAction action)
+    {
+        if (action.Id == SmartActionType.CallRandomTimedActionList)
+            return action.Params.Where(list => list != 0).Distinct();
+        var (first, last) = (action.Params[0], action.Params[1]);
+        return first <= 0 || last < first ? [] : Enumerable.Range(0, (int)Math.Min(last - first + 1, MaxLists)).Select(i => first + i);
+    }
+}
+
+public static class SmartTargetExtensions
+{
+    /// <returns>the entry of the creature, 0 = it is no creature, or not known</returns>
+    public static uint CreatureOf(this SmartTarget? target, uint self) => target?.Id switch
+    {
+        null or SmartTargetType.None or SmartTargetType.Self or SmartTargetType.Position => self,
+        SmartTargetType.CreatureGuid => (uint)target.Params[1],
+        SmartTargetType.ClosestCreature or SmartTargetType.CreatureRange or SmartTargetType.CreatureDistance => (uint)target.Params[0],
+        _ => 0
+    };
+
+    /// <summary>With a player there the creature itself speaks, to the player.</summary>
+    public static uint SpeakerOf(this SmartTarget? target, uint self) => target.CreatureOf(self) is not 0 and var creature ? creature : self;
 }
 
 public sealed record SmartAction(SmartActionType Id, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] ScriptParameters Params = default)

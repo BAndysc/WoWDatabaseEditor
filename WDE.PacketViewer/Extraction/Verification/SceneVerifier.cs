@@ -16,6 +16,8 @@ public sealed class SceneVerifier
     /// <summary>A move to somewhere else is another move.</summary>
     private const float SameMoveYards = 10;
     private const float PositionTolerance = 2;
+    /// <summary>So close to a path it is on it.</summary>
+    private const float OnPathYards = 5;
     /// <summary>Radians.</summary>
     private const float FacingTolerance = 0.35f;
     /// <summary>One yard away counts as much as so many milliseconds when the steps are paired.</summary>
@@ -72,6 +74,8 @@ public sealed class SceneVerifier
     private static bool IsSame(ScriptedStep script, SceneStep step)
     {
         if (script.Entry != step.Entry || script.Kind != step.Kind && !(IsEmote(script.Kind) && IsEmote(step.Kind)))
+            return false;
+        if (script.Route != null) // they are not paired one by one
             return false;
         return script.Kind switch
         {
@@ -140,6 +144,11 @@ public sealed class SceneVerifier
         {
             var step = scripted[i];
             var check = new SceneStepCheck { Place = step.Place, What = Describe(step), At = step.Time, Result = VerificationResult.Confirmed };
+            if (step.Route is { } route)
+            {
+                checks.Add(CheckRoute(check, step, route, offset));
+                continue;
+            }
             if (matches[i] == -1)
             {
                 checks.Add(Unmatched(check, step, offset));
@@ -165,6 +174,29 @@ public sealed class SceneVerifier
         return checks;
     }
 
+    private SceneStepCheck CheckRoute(SceneStepCheck check, ScriptedStep step, IReadOnlyList<ScenePosition> route, long offset)
+    {
+        SceneStep? first = null;
+        for (int i = 0; i < seen.Count; ++i)
+        {
+            var move = seen[i];
+            if (move.Kind != SceneStepKind.Move || move.Entry != step.Entry || isTaken[i] || ScenePosition.Of(move.Position) is not { } to ||
+                move.Time < step.Time.Min + offset - TimeTolerance || move.Time > step.Arrival.Max + offset + TimeTolerance ||
+                !Enumerable.Range(1, route.Count - 1).Any(p => to.DistanceTo(route[p - 1], route[p]) <= OnPathYards))
+                continue;
+            isTaken[i] = true;
+            first ??= move;
+        }
+        if (first == null)
+            return Unmatched(check, step, offset);
+        var wrongSpeed = step.Runs is { } runs && runs != first.Runs;
+        return check with
+        {
+            Result = wrongSpeed ? VerificationResult.Differs : VerificationResult.Confirmed, Why = wrongSpeed ? first.Runs ? "It runs in the sniff" : "It walks in the sniff" : null,
+            SeenAt = first.Time, Packet = first.Packet != 0 ? first.Packet : null
+        };
+    }
+
     private static bool IsInTime(ScriptedStep step, SceneStep match, long offset) => match.Time >= step.Time.Min + offset - TimeTolerance && match.Time <= step.Time.Max + offset + TimeTolerance;
 
     private static IEnumerable<string> Differences(ScriptedStep step, SceneStep match)
@@ -185,7 +217,7 @@ public sealed class SceneVerifier
             return check with { SeenAt = line.Time, Packet = line.Packet != 0 ? line.Packet : null };
         if (step.IsOptional)
             return check with { Result = VerificationResult.CantTell, Why = "Not in this play of the scene, but the script does it only sometimes" };
-        if (step.Time.Max + offset < -TimeTolerance || seen.Count == 0 || step.Time.Min + offset > seen[^1].Time + TimeTolerance)
+        if (step.Time.Max + offset < -TimeTolerance || seen.Count == 0 || step.Time.Max + offset > seen[^1].Time + TimeTolerance)
             return check with { Result = VerificationResult.CantTell, Why = "Before or after the packet range" };
         if (IsState(step.Kind))
             return check with { Result = VerificationResult.CantTell, Why = "The sniff shows only changes: it can have been so already" };

@@ -19,6 +19,10 @@ public sealed record ScriptedStep
     /// <summary>One of them is said.</summary>
     public IReadOnlyList<string> Texts { get; init; } = [];
     public ScenePosition? Position { get; init; }
+    /// <summary>A walk on a path without a stop, from where it was: the sniff can have it in several moves.</summary>
+    public IReadOnlyList<ScenePosition>? Route { get; init; }
+    /// <summary>When the walk on the path ends.</summary>
+    public TimeRange Arrival { get; init; }
     /// <summary>null = the script does not tell it, e.g. it looks at somebody.</summary>
     public float? Orientation { get; init; }
     /// <summary>null = as it moved before.</summary>
@@ -32,6 +36,15 @@ public readonly record struct ScenePosition(float X, float Y, float Z)
     public static ScenePosition? Of(float[]? position) => position is { Length: >= 3 } p ? new ScenePosition(p[0], p[1], p[2]) : null;
 
     public float DistanceTo(ScenePosition other) => System.Numerics.Vector3.Distance(new(X, Y, Z), new(other.X, other.Y, other.Z));
+
+    /// <summary>The distance to the closest place of the line.</summary>
+    public float DistanceTo(ScenePosition from, ScenePosition to)
+    {
+        System.Numerics.Vector3 a = new(from.X, from.Y, from.Z), b = new(to.X, to.Y, to.Z), p = new(X, Y, Z);
+        var length = System.Numerics.Vector3.DistanceSquared(a, b);
+        var part = length == 0 ? 0 : System.Math.Clamp(System.Numerics.Vector3.Dot(p - a, b - a) / length, 0, 1);
+        return System.Numerics.Vector3.Distance(p, System.Numerics.Vector3.Lerp(a, b, part));
+    }
 
     public override string ToString() => $"{X:0.##} {Y:0.##} {Z:0.##}";
 }

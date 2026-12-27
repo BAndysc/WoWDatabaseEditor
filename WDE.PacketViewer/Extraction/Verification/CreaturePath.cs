@@ -9,12 +9,32 @@ namespace WDE.PacketViewer.Extraction.Verification;
 /// <summary>The script starts when the creature is at the point, and the pause too.</summary>
 public readonly record struct PathPoint(ScenePosition Position, int WaitMs, long Script);
 
+/// <summary>How long creatures need from one place to another.</summary>
+public static class PathTravel
+{
+    /// <summary>Yards in a second, for a creature with the speed 1.</summary>
+    private const float WalkSpeed = 2.5f, RunSpeed = 7;
+    /// <summary>A path is not walked as exactly as it is computed, in percent.</summary>
+    private const int Tolerance = 15;
+
+    public static TimeRange TimeOf(float yards, bool isRunning, ICreatureTemplate? template)
+    {
+        var speed = isRunning ? RunSpeed * FactorOf(template?.SpeedRun) : WalkSpeed * FactorOf(template?.SpeedWalk);
+        var travel = (int)(yards / speed * 1000);
+        return new TimeRange(travel * (100 - Tolerance) / 100, travel * (100 + Tolerance) / 100);
+    }
+
+    /// <summary>0 = the one of its model.</summary>
+    private static float FactorOf(float? template) => template is > 0 and var factor ? factor : 1;
+
+    /// <returns>null = the creature has no spawn, or many: nothing tells where it comes from</returns>
+    public static async Task<ScenePosition?> SpawnOf(IDatabaseProvider database, uint entry) =>
+        await database.GetCreaturesByEntryAsync(entry) is { Count: 1 } spawns ? new ScenePosition(spawns[0].X, spawns[0].Y, spawns[0].Z) : null;
+}
+
 /// <summary>A path of the creatures of an entry, or without one a path of waypoint_path, which all can use (CMaNGOS).</summary>
 public readonly record struct CreaturePath(uint? Entry, long Id)
 {
-    /// <summary>Yards in a second, for a creature with the speed 1.</summary>
-    public const float WalkSpeed = 2.5f, RunSpeed = 7;
-
     public override string ToString() => Entry is { } entry ? $"creature_movement_template {entry} path {Id}" : $"waypoint_path {Id}";
 
     public async Task<IReadOnlyList<PathPoint>> Read(IMySqlExecutor executor)

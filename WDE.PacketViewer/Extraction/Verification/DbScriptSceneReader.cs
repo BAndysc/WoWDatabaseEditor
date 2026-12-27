@@ -139,16 +139,11 @@ public class DbScriptSceneReader : ISniffSceneReader
     /// <summary>Writes the rows of a script and of the relays it starts on one line of time.</summary>
     private sealed class Expansion(DbScriptSceneReader reader, ScriptedScene scene, IReadOnlyDictionary<DbScriptReference, IReadOnlyList<DbScriptRow>> drafts)
     {
-        /// <summary>A path is not walked as exactly as it is computed, in percent.</summary>
-        private const int TravelTolerance = 15;
         /// <summary>It is there already.</summary>
         private const float SamePlaceYards = 1;
 
         private readonly Dictionary<Actor, bool> runs = new();
         private readonly Dictionary<Actor, ScenePosition> places = new();
-
-        /// <summary>0 = the one of its model.</summary>
-        private static float SpeedOf(float? template) => template is > 0 and var speed ? speed : 1;
 
         /// <summary>How many of the scripts exist.</summary>
         public int Scripts { get; private set; }
@@ -166,25 +161,37 @@ public class DbScriptSceneReader : ISniffSceneReader
             var template = await reader.database.GetCreatureTemplate(actor.Entry);
             if (!places.ContainsKey(actor))
             {
-                if (await reader.database.GetCreaturesByEntryAsync(actor.Entry) is { Count: 1 } spawns)
-                    places[actor] = new ScenePosition(spawns[0].X, spawns[0].Y, spawns[0].Z);
+                if (await PathTravel.SpawnOf(reader.database, actor.Entry) is { } spawn)
+                    places[actor] = spawn;
                 else
                     scene.Notes.Add($"Where {actor.Entry} comes from is not known, it starts at the first point of the path");
             }
             var time = start;
+            var leaves = start;
+            var route = new List<ScenePosition>();
             for (int i = 0; i < points.Count; ++i)
             {
                 var point = points[i];
                 if (places.TryGetValue(actor, out var from) && from.DistanceTo(point.Position) is > SamePlaceYards and var distance)
                 {
                     var isRunning = runs.GetValueOrDefault(actor);
-                    scene.Steps.Add(new ScriptedStep
+                    if (route.Count == 0)
                     {
-                        Place = new ScriptRow(path.ToString(), i), Kind = SceneStepKind.Move, Entry = actor.Entry, Time = time, Position = point.Position, Runs = isRunning, IsOptional = isOptional
-                    });
-                    var speed = isRunning ? CreaturePath.RunSpeed * SpeedOf(template?.SpeedRun) : CreaturePath.WalkSpeed * SpeedOf(template?.SpeedWalk);
-                    var travel = (int)(distance / speed * 1000);
-                    time = time.Later(new TimeRange(travel * (100 - TravelTolerance) / 100, travel * (100 + TravelTolerance) / 100));
+                        leaves = time;
+                        route.Add(from);
+                    }
+                    route.Add(point.Position);
+                    time = time.Later(PathTravel.TimeOf(distance, isRunning, template));
+                    // it goes without a stop to where it stops
+                    if (point.WaitMs != 0 || point.Script != 0 || i == points.Count - 1)
+                    {
+                        scene.Steps.Add(new ScriptedStep
+                        {
+                            Place = new ScriptRow(path.ToString(), i), Kind = SceneStepKind.Move, Entry = actor.Entry, Time = leaves, Position = point.Position, Runs = isRunning, IsOptional = isOptional,
+                            Route = route, Arrival = time
+                        });
+                        route = [];
+                    }
                 }
                 places[actor] = point.Position;
                 if (point.Script != 0)

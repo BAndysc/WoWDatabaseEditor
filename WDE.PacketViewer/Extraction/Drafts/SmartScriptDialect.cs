@@ -1,6 +1,11 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using WDE.Common.Database;
 using WDE.Module.Attributes;
 using WDE.PacketViewer.Extraction.Drafts.Models;
+using WDE.PacketViewer.Extraction.Verification;
 
 namespace WDE.PacketViewer.Extraction.Drafts;
 
@@ -13,6 +18,14 @@ public interface ISmartScriptDialect
     /// <summary>The same parameters, read back.</summary>
     FriendlyHealthEvent ReadFriendlyHealth(ScriptParameters e);
     SmartAction JumpTo(float[] to, JumpSpeed speed);
+    /// <summary>The path which a script starts.</summary>
+    Task<IReadOnlyList<SmartPathPoint>> PathOf(IDatabaseProvider database, uint path);
+}
+
+public readonly record struct SmartPathPoint(long Id, ScenePosition Position, int WaitMs)
+{
+    public static async Task<IReadOnlyList<SmartPathPoint>> OfSmartAi(IDatabaseProvider database, uint path) =>
+        [.. (await database.GetSmartScriptWaypoints(path) ?? []).Select(p => new SmartPathPoint(p.PointId, new ScenePosition(p.X, p.Y, p.Z), (int)p.Delay))];
 }
 
 public readonly record struct FriendlyHealthEvent(int HealthPct, int RepeatMin, int RepeatMax);
@@ -33,6 +46,9 @@ public class WrathSmartScriptDialect : ISmartScriptDialect
     {
         Source = new SmartTarget(SmartTargetType.Self) { X = to[0], Y = to[1], Z = to[2] }
     };
+
+    public virtual async Task<IReadOnlyList<SmartPathPoint>> PathOf(IDatabaseProvider database, uint path) =>
+        [.. (await database.GetWaypointData(path) ?? []).Select(p => new SmartPathPoint(p.PointId, new ScenePosition(p.X, p.Y, p.Z), (int)p.Delay))];
 
     protected static long Yards(float value) => Math.Max(1, (long)MathF.Round(value));
 }
@@ -55,6 +71,7 @@ public class CataSmartScriptDialect : WrathSmartScriptDialect
 {
     public override ScriptParameters FriendlyHealth(CombatSpell spell) => [0, spell.HealthPct, FriendDistance, spell.RepeatMin, spell.RepeatMax];
     public override FriendlyHealthEvent ReadFriendlyHealth(ScriptParameters e) => new((int)e[1], (int)e[3], (int)e[4]);
+    public override Task<IReadOnlyList<SmartPathPoint>> PathOf(IDatabaseProvider database, uint path) => SmartPathPoint.OfSmartAi(database, path);
 }
 
 [AutoRegister]
@@ -64,4 +81,5 @@ public class AzerothSmartScriptDialect : WrathSmartScriptDialect
 {
     public override ScriptParameters FriendlyHealth(CombatSpell spell) => [0, 0, spell.RepeatMin, spell.RepeatMax, spell.HealthPct, FriendDistance];
     public override FriendlyHealthEvent ReadFriendlyHealth(ScriptParameters e) => new((int)e[4], (int)e[2], (int)e[3]);
+    public override Task<IReadOnlyList<SmartPathPoint>> PathOf(IDatabaseProvider database, uint path) => SmartPathPoint.OfSmartAi(database, path);
 }
