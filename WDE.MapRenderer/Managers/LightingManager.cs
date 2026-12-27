@@ -61,6 +61,18 @@ namespace WDE.MapRenderer.Managers
         /// <summary>Light at the camera now</summary>
         public BlendedLight CurrentLight { get; } = new();
 
+        private const uint DefaultLightId = 1;
+
+        private static bool HasLightWithParams(List<DbcLight> lights)
+        {
+            foreach (var light in lights)
+            {
+                if (light.LightParams[0] != null)
+                    return true;
+            }
+            return false;
+        }
+
         private float cachedDelta;
 
         public void Update(float delta)
@@ -75,6 +87,10 @@ namespace WDE.MapRenderer.Managers
                     if (light.Continent == mapLightsOf)
                         mapLights.Add(light);
                 }
+                // a map without lights of its own (many dungeons) has the first light of the game, as in the client:
+                // without it the map kept the light of the map which was open before and had no sky at all
+                if (!HasLightWithParams(mapLights) && lightStore.TryGetValue(DefaultLightId, out var defaultLight))
+                    mapLights.Add(defaultLight);
             }
             CurrentLight.Calculate(mapLights, cameraManager.Position, timeManager.Time);
 
