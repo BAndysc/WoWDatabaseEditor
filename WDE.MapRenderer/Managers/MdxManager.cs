@@ -608,6 +608,7 @@ namespace WDE.MapRenderer.Managers
             float creatureModelScale;
             bool highResModel;
             bool newerModelTaken = false;
+            ulong? shownParts = null;
             unsafe
             {
                 if (!creatureDisplayInfoStore.TryGetValue(displayid, out var creatureDisplayInfo) ||
@@ -620,6 +621,8 @@ namespace WDE.MapRenderer.Managers
                 }
                 m2FilePath = modelData->ModelName;
                 extendedDisplayInfoId = creatureDisplayInfo->ExtendedDisplayInfoID;
+                if (modelData->CreatureGeosetDataId != 0)
+                    shownParts = gameContext.DbcManager.CreatureGeosets.Get(displayid, creatureDisplayInfo->CreatureGeosetData);
                 creatureModelScale = creatureDisplayInfo->CreatureModelScale;
                 highResModel = false;
                 if (TryGetHighResModel((uint)creatureDisplayInfo->ModelId, out var newerModel) &&
@@ -695,7 +698,7 @@ namespace WDE.MapRenderer.Managers
             List<(M2AttachmentType, MdxInstance)>? attachments = character?.Attachments;
 
             var materials = await CreateMaterials(m2, skin, m2FilePath.ToString(), character, true,
-                type => GetCreatureSkin(displayid, m2FilePath, type));
+                type => GetCreatureSkin(displayid, m2FilePath, type), shownParts: shownParts);
             // nothing to draw, e.g. an invisible trigger: it can still have particles, and who shows it decides what to show instead
             materials ??= [];
 
@@ -718,9 +721,10 @@ namespace WDE.MapRenderer.Managers
         /// <param name="getReplaceableTexture">the file of a texture which the model leaves to who uses it, e.g. the skin of a creature</param>
         /// <param name="m2">the model</param>
         /// <param name="skin">which parts of the model are drawn and with which materials</param>
+        /// <param name="shownParts">which of its optional parts a creature shows, see <see cref="CreatureGeosets"/>; null = all</param>
         /// <param name="neverFades">for what stands in the world as it is: objects which come, go and become see-through are not such</param>
         private async ValueTask<(Material material, int submesh, MdxBatchData batch)[]?> CreateMaterials(M2 m2, M2Skin skin, string name,
-            CharacterModelData? character, bool keepGeosets, Func<M2Texture.TextureType, FileId?>? getReplaceableTexture, bool neverFades = false)
+            CharacterModelData? character, bool keepGeosets, Func<M2Texture.TextureType, FileId?>? getReplaceableTexture, bool neverFades = false, ulong? shownParts = null)
         {
             var materials = new (Material, int, MdxBatchData)[skin.Batches.Length];
             int count = 0;
@@ -742,6 +746,8 @@ namespace WDE.MapRenderer.Managers
                 }
 
                 int geoset = keepGeosets ? skin.SubMeshes[batch.skinSectionIndex].skinSectionId : -1;
+                if (character == null && shownParts is { } parts && !CreatureGeosets.IsShown(parts, geoset))
+                    continue;
                 if (character != null && !CharacterGeosets.IsActive(character.Geosets, geoset))
                     continue;
 

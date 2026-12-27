@@ -8,6 +8,8 @@ public ref struct CreatureModelData
     public readonly uint Id;
 //    public readonly int Flags;
     public readonly FileId ModelName;
+    /// <summary>Not 0 = the model has parts which only some of its displays show, see <see cref="CreatureGeosets"/></summary>
+    public readonly uint CreatureGeosetDataId;
     // public readonly int SizeClass;
     // public readonly float ModelScale;
     // public readonly int BloodID;
@@ -70,6 +72,7 @@ public ref struct CreatureModelData
     {
         Id = (uint)dbcIterator.Id;
         ModelName = dbcIterator.GetUInt("FileDataID");
+        CreatureGeosetDataId = dbcIterator.HasField("CreatureGeosetDataID") ? dbcIterator.GetUInt("CreatureGeosetDataID") : 0;
     }
 
     public CreatureModelData()

@@ -49,6 +49,7 @@ namespace WDE.MapRenderer.Managers
         public NpcItemDisplayStore NpcItemDisplayStore { get; } = new();
         public CharacterLookStore CharacterLookStore { get; } = new();
         public HelmetHidesStore HelmetHidesStore { get; } = new();
+        public CreatureGeosets CreatureGeosets { get; } = new();
         public ItemModelFileStore ItemModelFileStore { get; } = new();
         public ModelFileDataStore ModelFileDataStore { get; }
         public LiquidTypeStore LiquidTypeStore { get; }
@@ -348,6 +349,8 @@ namespace WDE.MapRenderer.Managers
             }
             else
                 ItemAppearanceStore = new();
+            if (HasDbc("CreatureDisplayInfoGeosetData"))
+                CreatureGeosets = new((dynamic)OpenDbc("CreatureDisplayInfoGeosetData"));
             if (HasDbc("HelmetGeosetData"))
                 HelmetHidesStore = new((dynamic)OpenDbc("HelmetGeosetData"));
             HelmetGeosetVisDataStore = HasDbc("HelmetGeosetVisData") ? new((dynamic)OpenDbc("HelmetGeosetVisData")) : new();
