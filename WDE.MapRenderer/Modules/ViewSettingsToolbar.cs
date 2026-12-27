@@ -219,6 +219,30 @@ public class ViewSettingsToolbar : IGameModule
         ImGui.EndPopup();
     }
 
+    // the first one = no choice: the weather of the sniff which is replayed, clear without one
+    private static readonly string[] Weathers = { "From the sniff", "Clear", "Rain", "Snow", "Sandstorm" };
+
+    private void DrawWeather()
+    {
+        var weather = gameContext.Weather;
+        int chosen = weather.ManualKind is { } kind ? (int)kind + 1 : 0;
+        if (ImGui.BeginCombo("Weather"u8, Weathers[chosen]))
+        {
+            for (int i = 0; i < Weathers.Length; ++i)
+            {
+                if (ImGui.Selectable(Weathers[i], i == chosen))
+                    weather.ManualKind = i == 0 ? null : (WeatherKind)(i - 1);
+            }
+            ImGui.EndCombo();
+        }
+        if (chosen > 1)
+        {
+            float amount = weather.ManualAmount;
+            if (ImGui.SliderFloat("Strength"u8, ref amount, 0, 1))
+                weather.ManualAmount = amount;
+        }
+    }
+
     private void DrawSettingsPopup(Vector2 buttonMax)
     {
         const float popupWidth = 320f;
@@ -245,6 +269,8 @@ public class ViewSettingsToolbar : IGameModule
         int minutes = properties.CurrentTime.TotalMinutes;
         if (ImGui.SliderInt("Time"u8, ref minutes, 0, 1439, $"{minutes / 60:00}:{minutes % 60:00}"))
             properties.CurrentTime = Time.FromMinutes(minutes);
+
+        DrawWeather();
 
         bool overrideLighting = properties.OverrideLighting;
         if (ImGui.Checkbox("Disable lighting"u8, ref overrideLighting))

@@ -44,6 +44,7 @@ namespace WDE.MapRenderer.Managers
         public LightStore LightStore { get; }
         public ZoneLightStore ZoneLightStore { get; } = new();
         public LightSkyboxStore LightSkyboxStore { get; }
+        public WeatherStore WeatherStore { get; }
         public TextureFileDataStore TextureFileDataStore { get; }
         public ItemComponentTextureStore ItemComponentTextureStore { get; } = new();
         public NpcItemDisplayStore NpcItemDisplayStore { get; } = new();
@@ -120,7 +121,7 @@ namespace WDE.MapRenderer.Managers
             "GroundEffectTexture", "HelmetGeosetVisData", "Item", "ItemAppearance", "ItemDisplayInfo", "ItemDisplayInfoMaterialRes",
             "ItemModifiedAppearance", "Light", "LightData", "LightFloatBand", "LightIntBand", "LightParams", "LightSkybox",
             "LiquidMaterial", "LiquidObject", "LiquidType", "Map", "ModelFileData", "NPCModelItemSlotDisplayInfo",
-            "TextureFileData", "Vehicle", "VehicleSeat", "WMOAreaTable", "WorldMapArea"
+            "TextureFileData", "Vehicle", "VehicleSeat", "Weather", "WMOAreaTable", "WorldMapArea"
         };
 
         private readonly Dictionary<string, byte[]> readAhead = new();
@@ -422,6 +423,7 @@ namespace WDE.MapRenderer.Managers
             if (HasDbc("ZoneLight") && HasDbc("ZoneLightPoint"))
                 ZoneLightStore = new((dynamic)OpenDbc("ZoneLight"), (dynamic)OpenDbc("ZoneLightPoint"));
             LightSkyboxStore = new ((dynamic)OpenDbc("LightSkybox"));
+            WeatherStore = HasDbc("Weather") ? new((dynamic)OpenDbc("Weather"), gameFiles.WoWVersion) : new();
             WorldMapAreaStore = HasDbc("WorldMapArea") ? new((dynamic)OpenDbc("WorldMapArea"), gameFiles.WoWVersion) : new();
             if (gameFiles.WoWVersion >= GameFilesVersion.Wrath_3_3_5a)
             {

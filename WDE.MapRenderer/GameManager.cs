@@ -44,6 +44,7 @@ namespace WDE.MapRenderer
         private DbcManager dbcManager = null!;
         private LightingManager lightingManager = null!;
         private SkyManager skyManager = null!;
+        private Managers.Weather.WeatherSystem weather = null!;
         private GroundClutterSystem groundClutter = null!;
         private BuildingDetailSystem buildingDetail = null!;
         private ModelDetailSystem modelDetail = null!;
@@ -88,6 +89,7 @@ namespace WDE.MapRenderer
         public ZoneAreaManager ZoneAreaManager => zoneAreaManager;
         public StatusIconsManager StatusIconsManager => statusIconsManager;
         public M2EffectsManager EffectsManager => effectsManager;
+        public Managers.Weather.WeatherSystem Weather => weather;
         public SpellVisualManager SpellVisualManager => spellVisualManager;
         public SpellAreaSystem SpellAreas => spellAreas;
         public GroundPictureSystem GroundPictures => groundPictures;
@@ -189,6 +191,7 @@ namespace WDE.MapRenderer
             spellVisualManager = ResolveOrCreate<SpellVisualManager>();
             spellAreas = ResolveOrCreate<SpellAreaSystem>();
             skyManager = ResolveOrCreate<SkyManager>();
+            weather = ResolveOrCreate<Managers.Weather.WeatherSystem>();
             groundClutter = ResolveOrCreate<GroundClutterSystem>();
             buildingDetail = ResolveOrCreate<BuildingDetailSystem>();
             modelDetail = ResolveOrCreate<ModelDetailSystem>();
@@ -289,6 +292,7 @@ namespace WDE.MapRenderer
             spellAreas.Update(delta);
             spellVisualManager.Update(delta);
             effectsManager.Update(delta);
+            weather.Update(delta);
             groundPictures.Update();
         }
 

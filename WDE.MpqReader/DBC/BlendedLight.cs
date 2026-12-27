@@ -1,4 +1,5 @@
 using TheMaths;
+using WDE.MpqReader.Structures;
 
 namespace WDE.MpqReader.DBC;
 
@@ -13,6 +14,8 @@ public class BlendedLight
     public const int MaxSkyboxes = 3;
     private const int ColorsCount = 20;
     private const int FloatsCount = 11;
+    // which of the lights of a place is the one of a storm
+    private const int StormParams = 2;
 
     private readonly Vector3[] colors = new Vector3[ColorsCount];
     private readonly float[] floats = new float[FloatsCount];
@@ -35,7 +38,8 @@ public class BlendedLight
     /// <param name="mapLights">all the lights of the map</param>
     /// <param name="position">the place</param>
     /// <param name="time">the time of the day</param>
-    public void Calculate(List<DbcLight> mapLights, Vector3 position, Time time, List<ZoneLight>? zones = null, List<DbcLight>? zoneLights = null)
+    /// <param name="storm">how much of the light of a storm there is, 0 - 1</param>
+    public void Calculate(List<DbcLight> mapLights, Vector3 position, Time time, List<ZoneLight>? zones = null, List<DbcLight>? zoneLights = null, float storm = 0)
     {
         HasLight = false;
         skyboxesCount = 0;
@@ -70,14 +74,14 @@ public class BlendedLight
             return;
 
         HasLight = true;
-        Mix(background.LightParams[0]!, 1, time);
+        Mix(background, 1, time, storm);
         if (zones != null && zoneLights != null)
         {
             for (int i = 0; i < zones.Count; ++i)
-                Mix(zoneLights[i].LightParams[0]!, zones[i].GetWeight(position), time);
+                Mix(zoneLights[i], zones[i].GetWeight(position), time, storm);
         }
         foreach (var (light, distance) in areas)
-            Mix(light.LightParams[0]!, GetAreaWeight(distance, light.FalloffStart, light.FalloffEnd), time);
+            Mix(light, GetAreaWeight(distance, light.FalloffStart, light.FalloffEnd), time, storm);
     }
 
     public static float GetAreaWeight(float distance, float falloffStart, float falloffEnd)
@@ -98,24 +102,37 @@ public class BlendedLight
         areas.Insert(index, (light, distance));
     }
 
-    private void Mix(LightParam light, float weight, Time time)
+    private void Mix(DbcLight place, float weight, Time time, float storm)
     {
         if (weight <= 0)
             return;
+        var light = place.LightParams[0]!;
+        // a place without a light for storms looks the same in every weather
+        var stormy = storm > 0 ? place.LightParams[StormParams] : null;
         for (int i = 0; i < Math.Min(ColorsCount, light.IntParams.Length); ++i)
         {
             if (light.IntParams[i] is not { Count: > 0 } color)
                 continue;
-            var value = color.GetAtTime(time);
-            colors[i] = Vector3.Lerp(colors[i], new Vector3(value.r, value.g, value.b) / 255f, weight);
+            var value = ToVector(color.GetAtTime(time));
+            if (stormy?.IntParams[i] is { Count: > 0 } stormyColor)
+                value = Vector3.Lerp(value, ToVector(stormyColor.GetAtTime(time)), storm);
+            colors[i] = Vector3.Lerp(colors[i], value, weight);
         }
         for (int i = 0; i < Math.Min(FloatsCount, light.FloatParams.Length); ++i)
         {
-            if (light.FloatParams[i] is { Count: > 0 } param)
-                floats[i] += (param.GetAtTime(time) - floats[i]) * weight;
+            if (light.FloatParams[i] is not { Count: > 0 } param)
+                continue;
+            float value = param.GetAtTime(time);
+            if (stormy?.FloatParams[i] is { Count: > 0 } stormyParam)
+                value += (stormyParam.GetAtTime(time) - value) * storm;
+            floats[i] += (value - floats[i]) * weight;
         }
         MixSkybox(light.LightSkyboxID, weight);
+        if (stormy != null && stormy.LightSkyboxID != light.LightSkyboxID)
+            MixSkybox(stormy.LightSkyboxID, weight * storm);
     }
+
+    private static Vector3 ToVector(CArgb color) => new Vector3(color.r, color.g, color.b) / 255f;
 
     private void MixSkybox(uint id, float weight)
     {

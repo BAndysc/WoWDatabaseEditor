@@ -78,6 +78,7 @@ namespace WDE.MapRenderer.Managers
         AnimationSystem AnimationSystem { get; }
         StatusIconsManager StatusIconsManager { get; }
         Effects.M2EffectsManager EffectsManager { get; }
+        Weather.WeatherSystem Weather { get; }
         ModelEntitySystem ModelEntities { get; }
         HeldItemSystem HeldItems { get; }
         MountSystem Mounts { get; }

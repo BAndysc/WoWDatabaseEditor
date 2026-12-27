@@ -229,7 +229,19 @@ public class SniffReplayBuilder : PacketProcessor<bool>
                 }
             }
         }
+        // the weather stays behind on the old map, unless the one of the new map was told already
+        if (reply.Weather.LastTimestamp < time - WeatherToldAheadMs)
+            reply.Weather.Add(time, default);
         reply.MapId.Add(time, mapId);
+    }
+
+    private const long WeatherToldAheadMs = 5000;
+
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketWeather packet)
+    {
+        var time = (long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds;
+        reply.Weather.Add(time, ((uint)Math.Max(packet.State, 0), packet.Intensity, packet.Abrupt));
+        return base.Process(in basePacket, in packet);
     }
 
     // where the client said the player is the last time, and when

@@ -447,4 +447,22 @@ public class SniffReplayBuilderTests
         Assert.That((obj.SpellHitsTaken.GetEntry(spells - 1).Item2.Amount, obj.SpellHitsTaken.GetEntry(spells).Item2.Amount, obj.SpellHitsTaken.GetEntry(spells).Item2.Heal), Is.EqualTo((50, 70, true)));
         Assert.That((obj.HitsTaken.GetEntry(swings - 1).Item2.Damage, obj.HitsTaken.GetEntry(swings).Item2.Damage), Is.EqualTo((5, 6)));
     }
+
+    [Test]
+    public void WeatherStaysOnTheMapItWasToldOn()
+    {
+        var player = SniffPackets.Player(2);
+        var replay = new SniffPackets()
+            .Create(0, player, 100, 100, 10)
+            .Add(1000, p => p.InitWorldStates = new() { MapId = 1 })
+            .Add(1500, p => p.Weather = new() { State = 5, Intensity = 1 })
+            .Add(60_000, p => p.InitWorldStates = new() { MapId = 2 })
+            .Add(120_000, p => p.Weather = new() { State = 8, Intensity = 0.5f, Abrupt = true })
+            .Add(121_000, p => p.InitWorldStates = new() { MapId = 3 }) // told just before the client got there
+            .Build();
+
+        Assert.That(replay.Weather.GetValueAt(30_000), Is.EqualTo((5u, 1f, false)));
+        Assert.That(replay.Weather.GetValueAt(70_000), Is.EqualTo((0u, 0f, false)));
+        Assert.That(replay.Weather.GetValueAt(130_000), Is.EqualTo((8u, 0.5f, true)));
+    }
 }

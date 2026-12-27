@@ -91,6 +91,7 @@ message PacketHolder {
     PacketQueryQuestResponse queryQuestResponse = 52;
     PacketUnitMove unitMove = 53;
     PacketSpellCombatLog spellCombatLog = 54;
+    PacketWeather weather = 55;
   }
 }
 
@@ -999,6 +1000,15 @@ message PacketAttackerStateUpdate {
   bool noAnimation = 6;
   int32 damage = 7;
   MeleeVictimState victimState = 8;
+}
+
+message PacketWeather {
+  // a row of Weather.dbc
+  int32 state = 1;
+  // how strong, 0 - 1
+  float intensity = 2;
+  // at once, not little by little
+  bool abrupt = 3;
 }
 
 message SpellCombatLogEntry {

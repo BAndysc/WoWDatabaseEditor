@@ -63,9 +63,17 @@ namespace WDE.MapRenderer.Managers
 
         /// <summary>Light at the camera now</summary>
         public BlendedLight CurrentLight { get; } = new();
+        /// <summary>How much of the light of a storm there is, 0 - 1 (set by the weather)</summary>
+        public float StormWeight { get; set; }
+        /// <summary>How much dust there is in the air, 0 - 1: it hides what is far away</summary>
+        public float Dust { get; set; }
+        public Vector3 DustColor { get; set; }
+        public bool IsUnderWater { get; private set; }
         // how far below the top of the water the eye is under it, and how far it sees there
         private const float UnderwaterMargin = 0.2f;
         private const float UnderwaterSight = 110;
+        private const float DustSight = 160;
+        private const float DustDensity = 0.012f;
 
         private const uint DefaultLightId = 1;
 
@@ -110,7 +118,7 @@ namespace WDE.MapRenderer.Managers
                     zoneLights.Add(zoneLight);
                 }
             }
-            CurrentLight.Calculate(mapLights, cameraManager.Position, timeManager.Time, zones, zoneLights);
+            CurrentLight.Calculate(mapLights, cameraManager.Position, timeManager.Time, zones, zoneLights, StormWeight);
 
             EnsureDirectionalLights();
             // the toggle only flips Disabled, so the rest of the (inspector-editable) shadow
@@ -144,7 +152,8 @@ namespace WDE.MapRenderer.Managers
                 var fogEnd = Math.Max(CurrentLight.GetFloat(LightFloatParamType.FogDistance) / 36, 1000);
                 var mult = Math.Max(CurrentLight.GetFloat(LightFloatParamType.FogMultiplier), 0.5f);
                 var eye = cameraManager.Position;
-                if (gameContext.ChunkManager.LiquidLevelOver(eye) is { } level && eye.Z < level - UnderwaterMargin)
+                IsUnderWater = gameContext.ChunkManager.LiquidLevelOver(eye) is { } level && eye.Z < level - UnderwaterMargin;
+                if (IsUnderWater)
                 {
                     // under water nobody sees far, and all is of its color
                     gameContext.Engine.CameraManager.MainCamera.Fog = new FogSettings()
@@ -157,7 +166,7 @@ namespace WDE.MapRenderer.Managers
                 }
                 else
                 {
-                    gameContext.Engine.CameraManager.MainCamera.Fog = new FogSettings()
+                    var fog = new FogSettings()
                     {
                         Enabled = true,
                         Color = CurrentLight.GetColor(LightIntParamType.FogInTheBackground),
@@ -171,6 +180,9 @@ namespace WDE.MapRenderer.Managers
                         EndColor = CurrentLight.GetColor(LightIntParamType.EndFog),
                         EndColorDistance = CurrentLight.GetFloat(LightFloatParamType.EndFogColorDistance),
                     };
+                    if (Dust > 0)
+                        AddDust(ref fog);
+                    gameContext.Engine.CameraManager.MainCamera.Fog = fog;
                 }
             }
 
@@ -215,6 +227,20 @@ namespace WDE.MapRenderer.Managers
                     }
                 }
             });
+        }
+
+        private void AddDust(ref FogSettings fog)
+        {
+            // the dust is as bright as the day
+            var light = CurrentLight.GetColor(LightIntParamType.AmbientLight) + CurrentLight.GetColor(LightIntParamType.GeneralLightning) * 0.5f;
+            var color = new Vector4(Vector3.Min(DustColor * light.XYZ(), Vector3.One), 1);
+            fog.Color = Vector4.Lerp(fog.Color, color, Dust);
+            fog.HeightColor = Vector4.Lerp(fog.HeightColor, color, Dust);
+            fog.EndColor = Vector4.Lerp(fog.EndColor, color, Dust);
+            fog.Start = Lerp(fog.Start, 0, Dust);
+            fog.End = Lerp(fog.End, DustSight, Dust);
+            if (fog.Density > 0)
+                fog.Density += DustDensity * Dust;
         }
 
         private bool directionalLightsCreated;

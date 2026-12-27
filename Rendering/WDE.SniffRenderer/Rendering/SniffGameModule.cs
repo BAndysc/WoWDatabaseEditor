@@ -48,6 +48,7 @@ public class SniffGameModule : IGameModule
     private ReplayVisibilityRing visibilityRing = null!;
     private readonly IWaypointEditorService waypointEditorService;
     private ReplayDayTime dayTime = null!;
+    private ReplayWeather weather = null!;
     private ReplayStatusSystem status = null!;
     private ReplayDatabaseSpawns databaseSpawns = null!;
     private readonly Prism.Events.IEventAggregator eventAggregator;
@@ -113,6 +114,7 @@ public class SniffGameModule : IGameModule
         selectedPath = new ReplaySelectedPath(scene, waypointEditorService);
         visibilityRing = new ReplayVisibilityRing(scene, camera, gameContext);
         dayTime = new ReplayDayTime(scene, gameContext.TimeManager);
+        weather = new ReplayWeather(scene, gameContext.Weather, gameContext.DbcManager.WeatherStore);
         selection = new ReplaySelection(scene, gameContext, inputManager, interaction, spawnEditService, databaseProvider);
         timeline = new ReplayTimeline(scene.Replay);
         window = new ReplayWindow(sniffDocument, scene, camera, dayTime, status, databaseSpawns, timeline, gameContext, databaseProvider, spellService);
@@ -133,6 +135,7 @@ public class SniffGameModule : IGameModule
         camera.Update(delta);
         visibilityRing.Update();
         dayTime.Update();
+        weather.Update();
         // models load asynchronously: while paused nothing else would place them once they are ready
         if (scene.Clock.TimeChanged || scene.Clock.Refresh || scene.IsLoading || spells.HasTables != hadSpellTables || shownMap != gameContext.CurrentMapId)
             UpdateObjects();
@@ -383,6 +386,7 @@ public class SniffGameModule : IGameModule
         pathsWindow.Update(); // withdraws our preview ribbons from the waypoint render stage
         selection.Dispose();
         dayTime.Dispose();
+        weather.Dispose();
         databaseSpawns.Dispose();
         spells.Dispose();
         scene.Dispose();

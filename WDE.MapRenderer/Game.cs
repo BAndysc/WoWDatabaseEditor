@@ -113,6 +113,7 @@ public class Game : IGame
         registry.RegisterSingleton<CameraManager>();
         registry.RegisterSingleton<LightingManager>();
         registry.RegisterSingleton<Managers.Sky.SkyManager>();
+        registry.RegisterSingleton<Managers.Weather.WeatherSystem>();
         registry.RegisterSingleton<Managers.Clutter.GroundClutterSystem>();
         registry.RegisterSingleton<AreaTriggerManager>();
         registry.RegisterSingleton<StatusIconsManager>();

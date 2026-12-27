@@ -123,6 +123,7 @@ public class Archetypes
     public Archetype EffectSourceArchetype; // what a model with only particles or ribbons starts as
     public Archetype SkyArchetype;
     public Archetype SkyboxArchetype;
+    public Archetype WeatherArchetype;
 
     public Archetype GroupArchetype; // purely organizational entity used as a hierarchy node (no transform/render data)
 
@@ -253,6 +254,9 @@ public class Archetypes
         SkyArchetype = entityManager.NewArchetype()
             .WithComponentData<RenderEnabledBit>()
             .WithComponentData<Sky.Sky>();
+
+        WeatherArchetype = entityManager.NewArchetype()
+            .WithComponentData<Weather.Weather>();
 
         SkyboxArchetype = AnimatedEntityArchetype
             .WithManagedComponentData<Skybox>();

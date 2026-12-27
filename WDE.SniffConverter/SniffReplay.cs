@@ -29,6 +29,8 @@ public class SniffReplay
     public bool HasMapInfo => MapId.FirstTimestamp.HasValue;
     // what time of the day the server said it is (minutes since midnight), at every login. Empty when the sniff has no login.
     public TimedValue<int> DayTime { get; init; } = new();
+    /// <summary>The weather around the player: a row of Weather.dbc, how strong it is (0 - 1) and if it came at once</summary>
+    public TimedValue<(uint State, float Intensity, bool Abrupt)> Weather { get; init; } = new();
     private const int MinutesInDay = 24 * 60;
     private const int MillisecondsInMinute = 60 * 1000;
 
