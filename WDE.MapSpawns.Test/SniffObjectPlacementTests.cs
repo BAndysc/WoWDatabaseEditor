@@ -60,4 +60,28 @@ public class SniffObjectPlacementTests
         Assert.AreEqual(1, go.GameObjectState.GetValueAt(1999));
         Assert.AreEqual(0, go.GameObjectState.GetValueAt(2000));
     }
+
+    [Test]
+    public void WhatIsNoPlaceIsNotRecorded()
+    {
+        var player = new SniffObject();
+        player.AddPosition(0, new Vector3(-8230.5f, 2010.2f, 129.07f));
+        // what a movement packet of a client which the parser reads wrongly looks like
+        player.AddPosition(1000, new Vector3(-82379940, 0.00019477932f, 7.584191e+22f));
+        player.AddPosition(2000, new Vector3(-2.060027e-18f, -3.8506711e-13f, 4.3556675e-36f));
+        player.AddPosition(3000, new Vector3(float.NaN, 0, 0));
+        player.AddPosition(4000, new Vector3(0, float.PositiveInfinity, 0));
+
+        Assert.AreEqual(1, player.Position.Count);
+        Assert.AreEqual(new Vector3(-8230.5f, 2010.2f, 129.07f), player.Position.GetValueAt(5000));
+    }
+
+    [Test]
+    public void PlacesOnTheAxesAndAtTheEdgesOfAMapAreRecorded()
+    {
+        Assert.IsTrue(SniffObject.IsPlace(Vector3.Zero));
+        Assert.IsTrue(SniffObject.IsPlace(new Vector3(0, -4500.25f, 0.001f)));
+        Assert.IsTrue(SniffObject.IsPlace(new Vector3(17066, -17066, -5000)));
+        Assert.IsFalse(SniffObject.IsPlace(new Vector3(1e6f, 0, 0)));
+    }
 }

@@ -99,6 +99,8 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         var time = (long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds;
         reply.PlayerGuid = packet.Mover;
         var newPos = new Vector3(packet.Position.X, packet.Position.Y, packet.Position.Z);
+        if (!SniffObject.IsPlace(newPos))
+            return base.Process(in basePacket, in packet); // a packet which was read wrongly: the player stays where they were
         if (!TryGetObject(reply.PlayerGuid, out var obj))
         {
             // player didn't sniff from the beginning :/ so let's fake create an object
@@ -113,7 +115,7 @@ public class SniffReplayBuilder : PacketProcessor<bool>
             dirVector /= dirVector.Length();
             obj.Orientation.Add(time, (float)Math.Atan2(dirVector.Y, dirVector.X));
         }
-        obj.Position.Add(time, newPos);
+        obj.AddPosition(time, newPos);
 
         if (charmedGuid != default && TryGetObject(charmedGuid, out var charmedUnit))
         {
@@ -126,7 +128,7 @@ public class SniffReplayBuilder : PacketProcessor<bool>
                 }
                 charmedUnit.Orientation.Add(time, (float)Math.Atan2(dirVector.Y, dirVector.X));
             }
-            charmedUnit.Position.Add(time, newPos);
+            charmedUnit.AddPosition(time, newPos);
         }
         return base.Process(in basePacket, in packet);
     }
@@ -446,7 +448,7 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         bool changesVehicle = packet.Flags.HasFlagFast(UniversalSplineFlag.TransportEnter);
         bool entersVehicle = changesVehicle && !packet.TransportGuid.IsEmpty();
         bool exitsVehicle = changesVehicle && !entersVehicle || packet.Flags.HasFlagFast(UniversalSplineFlag.TransportExit);
-        obj.Position.Add(time, entersVehicle && obj.Position.FirstTimestamp.HasValue ? obj.Position.GetValueAt(time) : packet.Position.ToVector3());
+        obj.AddPosition(time, entersVehicle && obj.Position.FirstTimestamp.HasValue ? obj.Position.GetValueAt(time) : packet.Position.ToVector3());
 
         var points = packet.PackedPoints.Count > 0 ? packet.PackedPoints : packet.Points;
         if (entersVehicle)
@@ -460,7 +462,7 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         {
             obj.Vehicle.Add(time, default);
             if (packet.Points.Count > 0) // where it lands
-                obj.Position.Add(time, packet.Points[^1].ToVector3());
+                obj.AddPosition(time, packet.Points[^1].ToVector3());
         }
         else if (points.Count > 0 && packet.MoveTime > 0)
         {
@@ -485,14 +487,14 @@ public class SniffReplayBuilder : PacketProcessor<bool>
                     obj.Orientation.Add((long)(time + t * moveTime), (float)Math.Atan2(dirVector.Y, dirVector.X));
                     distance += distanceFromPrevious;
                     t = distance / totalDistance;
-                    obj.Position.Add((long)(time + t * moveTime), point.ToVector3());
+                    obj.AddPosition((long)(time + t * moveTime), point.ToVector3());
                     previous = point.ToVector3();
                 }
 
                 if (packet.PackedPoints.Count > 0)
                 {
                     // packet.Points[^1] is the final position
-                    obj.Position.Add((long)(time + moveTime), packet.Points[^1].ToVector3());
+                    obj.AddPosition((long)(time + moveTime), packet.Points[^1].ToVector3());
                 }
             }
         }

@@ -30,6 +30,29 @@ public class SniffObject
     public TimedValue<GameObjectAnimation> GameObjectAnimations { get; } = new();
     public TimedValue<float> Scale { get; } = new();
 
+    // the maps of the game end long before this
+    private const float FarthestPlace = 100_000;
+    // nothing is this near to an axis without being on it: such a number is what is left of a packet which was read wrongly
+    private const float SmallestCoordinate = 1e-10f;
+
+    /// <summary>Can something be there? Movement which a parser read wrongly (a client it doesn't know well) gives
+    /// numbers which are no places: a camera which followed them was thrown out of the world.</summary>
+    public static bool IsPlace(Vector3 position) =>
+        IsCoordinate(position.X) && IsCoordinate(position.Y) && IsCoordinate(position.Z);
+
+    private static bool IsCoordinate(float value)
+    {
+        float size = MathF.Abs(value);
+        return size <= FarthestPlace && (size == 0 || size >= SmallestCoordinate); // false for NaN too
+    }
+
+    /// <summary>Records where the object is, unless it is no place at all (then it stays where it was).</summary>
+    public void AddPosition(long time, Vector3 position)
+    {
+        if (IsPlace(position))
+            Position.Add(time, position);
+    }
+
     /// <summary>Where a create block puts the object: units carry a movement block, gameobjects (and other
     /// non moving objects) a stationary position and optionally a rotation. Without any of them nothing is
     /// recorded and the object keeps its last known place.</summary>
@@ -38,12 +61,12 @@ public class SniffObject
     {
         if (movementPosition.HasValue)
         {
-            Position.Add(time, movementPosition.Value);
+            AddPosition(time, movementPosition.Value);
             Orientation.Add(time, movementOrientation);
         }
         else if (stationaryPosition.HasValue)
         {
-            Position.Add(time, stationaryPosition.Value);
+            AddPosition(time, stationaryPosition.Value);
             Orientation.Add(time, stationaryOrientation);
         }
 
