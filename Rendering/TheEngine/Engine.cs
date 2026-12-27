@@ -253,6 +253,20 @@ namespace TheEngine
             return vk.CreateStaticGlobalBuffer<T>(binding, slotElementCount, initialSlots);
         }
 
+        /// <summary>
+        /// To call when an engine is gone and nothing holds it any more. All that it had loaded (gigabytes, with a
+        /// game on it) is garbage then, but stays in the memory of the process until the runtime happens to collect:
+        /// with the view closed little is allocated, so that can be never.
+        /// </summary>
+        public static void CollectWhatIsLeft()
+        {
+            System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
+            GC.Collect();
+            // what had a finalizer (textures, meshes, materials) is free only after it ran
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+        }
+
         public void Dispose()
         {
             uiManager.Dispose();

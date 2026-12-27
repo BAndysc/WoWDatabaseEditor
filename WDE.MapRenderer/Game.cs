@@ -198,8 +198,13 @@ public class Game : IGame
             manager?.DisposeGame();
             gameScope.Dispose();
         }
+
         finally
         {
+            // whoever still holds this object (a binding, a view model for a moment longer) must not hold through
+            // it all that the view had loaded: the manager, and the container with everything which was made in it
+            manager = null;
+            gameScope = null!;
             // also when the end itself fails (after a frame which failed): the document waits for this to close
             OnAfterDisposed?.Invoke(this);
             waitForInitialized = new();

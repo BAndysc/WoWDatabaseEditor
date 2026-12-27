@@ -251,6 +251,8 @@ public class ProperTheEnginePanel : DrawingSurfaceDemoBase, IWindowHost
             if (sc != null)
                 await sc.DisposeAsync();
             ic?.Dispose();
+            eng = null; // or the collection below finds it still held from here
+            Engine.CollectWhatIsLeft();
         }
         catch (Exception e)
         {

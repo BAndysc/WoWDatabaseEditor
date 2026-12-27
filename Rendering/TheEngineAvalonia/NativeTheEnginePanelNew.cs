@@ -395,7 +395,9 @@ public class NativeTheEnginePanel : Panel, IWindowHost, IDisposable
                 EndStep(() => parent.gameRunner?.DrainPendingWork());
                 EndStep(() => parent.engine.Dispose());
                 parent.engine = null!;
+                parent.gameRunner = null;
                 EndStep(() => base.OnVulkanDeinit());
+                Engine.CollectWhatIsLeft();
                 return;
             }
             parent.game?.DisposeGame();
@@ -404,7 +406,11 @@ public class NativeTheEnginePanel : Panel, IWindowHost, IDisposable
             parent.gameRunner?.DrainPendingWork();
             parent.engine.Dispose();
             parent.engine = null!;
+            // the panel can outlive the view (whoever still holds the control): it must not hold the engine
+            // and through it all that the view had loaded, hundreds of megabytes for every time it was opened
+            parent.gameRunner = null;
             base.OnVulkanDeinit();
+            Engine.CollectWhatIsLeft();
             var danglingReferences = Static.values;
         }
 
