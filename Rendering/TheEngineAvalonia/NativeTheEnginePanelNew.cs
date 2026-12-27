@@ -458,11 +458,14 @@ public class NativeTheEnginePanel : Panel, IWindowHost, IDisposable
                 // not saved in the editor. Only the view ends.
                 Console.WriteLine(e);
                 frameFailed = true;
-                EndStep(() => parent.game?.FrameFailed(e));
+                TellOfFailure(e);
                 return;
             }
             parent.frame++;
         }
+
+        // (apart: what a lambda captures would be allocated in every frame)
+        private void TellOfFailure(Exception e) => EndStep(() => parent.game?.FrameFailed(e));
     }
     
     public float WindowWidth => (float)Bounds.Width * DpiScaling;

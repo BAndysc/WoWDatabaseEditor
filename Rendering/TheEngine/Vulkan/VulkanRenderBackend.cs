@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Runtime.CompilerServices;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.Processing;
@@ -1438,54 +1439,85 @@ internal sealed unsafe class VulkanRenderBackend : IRenderBackend
     {
         if (packed.Length == 0 || regions.Length == 0)
             return;
-        var info = new BufferCreateInfo
-        {
-            SType = StructureType.BufferCreateInfo,
-            Size = (ulong)packed.Length,
-            Usage = BufferUsageFlags.TransferSrcBit,
-            SharingMode = SharingMode.Exclusive,
-        };
-        var allocInfo = new VmaAllocationCreateInfo
-        {
-            flags = VmaAllocationCreateFlagBits.VmaAllocationCreateMappedBit,
-            usage = VmaMemoryUsage.CpuOnly,
-            requiredFlags = MemoryPropertyFlags.HostVisibleBit | MemoryPropertyFlags.HostCoherentBit,
-        };
-        VkBuffer staging;
-        VmaAllocation stagingAllocation;
-        VmaAllocationInfo stagingInfo;
-        VulkanContext.Check(Vma.CreateBuffer(ctx.Allocator, &info, &allocInfo, &staging, &stagingAllocation, &stagingInfo), "vmaCreateBuffer (staging)");
-        packed.CopyTo(new Span<byte>(stagingInfo.pMappedData, packed.Length));
-        // the regions and what frees the staging buffer are kept in an object which is used again: this runs
-        // several times in every frame in which something moves
+        // this runs several times in every frame in which something moves: the staging buffer, the regions and what
+        // gives them back are kept and used again
         StagingUpload upload;
         lock (stagingUploads)
             upload = stagingUploads.Count > 0 ? stagingUploads.Pop() : new StagingUpload(ctx.Allocator, stagingUploads);
+        upload.EnsureCapacity(packed.Length);
+        packed.CopyTo(new Span<byte>(upload.Mapped, packed.Length));
         if (upload.Regions.Length < regions.Length)
             upload.Regions = new BufferCopy[Math.Max(regions.Length, upload.Regions.Length * 2)];
         regions.CopyTo(upload.Regions);
-        upload.Buffer = staging;
-        upload.Memory = stagingAllocation;
         lock (pendingBufferUploads)
-            pendingBufferUploads.Add(new PendingBufferUpload { Src = staging, Dst = dst, Regions = upload.Regions, RegionCount = regions.Length, ReleaseAfterSubmit = upload.Release });
+            pendingBufferUploads.Add(new PendingBufferUpload { Src = upload.Buffer, Dst = dst, Regions = upload.Regions, RegionCount = regions.Length, ReleaseAfterSubmit = upload.Release });
     }
 
     /// <summary>What an upload of regions needs until it is done; taken from a pool and put back there by its release.</summary>
     private sealed class StagingUpload
     {
+        // what is bigger or more than that was needed once, not in every frame
+        private const int MaxKeptBytes = 1024 * 1024;
+        private const int MaxKept = 32;
+
         public BufferCopy[] Regions = new BufferCopy[16];
         public VkBuffer Buffer;
-        public VmaAllocation Memory;
+        public void* Mapped;
         public readonly Action Release;
+        private readonly VmaAllocator allocator;
+        private VmaAllocation memory;
+        private int capacity;
 
         public StagingUpload(VmaAllocator allocator, Stack<StagingUpload> pool)
         {
+            this.allocator = allocator;
             Release = () =>
             {
-                Vma.DestroyBuffer(allocator, Buffer, Memory);
                 lock (pool)
-                    pool.Push(this);
+                {
+                    if (capacity <= MaxKeptBytes && pool.Count < MaxKept)
+                    {
+                        pool.Push(this);
+                        return;
+                    }
+                }
+                Free();
             };
+        }
+
+        public void EnsureCapacity(int bytes)
+        {
+            if (capacity >= bytes)
+                return;
+            Free();
+            int size = (int)BitOperations.RoundUpToPowerOf2((uint)Math.Max(bytes, 4096));
+            var info = new BufferCreateInfo
+            {
+                SType = StructureType.BufferCreateInfo,
+                Size = (ulong)size,
+                Usage = BufferUsageFlags.TransferSrcBit,
+                SharingMode = SharingMode.Exclusive,
+            };
+            var allocInfo = new VmaAllocationCreateInfo
+            {
+                flags = VmaAllocationCreateFlagBits.VmaAllocationCreateMappedBit,
+                usage = VmaMemoryUsage.CpuOnly,
+                requiredFlags = MemoryPropertyFlags.HostVisibleBit | MemoryPropertyFlags.HostCoherentBit,
+            };
+            VkBuffer buffer;
+            VmaAllocation allocation;
+            VmaAllocationInfo allocationInfo;
+            VulkanContext.Check(Vma.CreateBuffer(allocator, &info, &allocInfo, &buffer, &allocation, &allocationInfo), "vmaCreateBuffer (staging)");
+            Mapped = allocationInfo.pMappedData;
+            (Buffer, memory, capacity) = (buffer, allocation, size);
+        }
+
+        public void Free()
+        {
+            if (capacity == 0)
+                return;
+            Vma.DestroyBuffer(allocator, Buffer, memory);
+            capacity = 0;
         }
     }
 
@@ -2062,6 +2094,11 @@ internal sealed unsafe class VulkanRenderBackend : IRenderBackend
             foreach (var u in pendingBufferUploads)
                 u.ReleaseAfterSubmit?.Invoke();
             pendingBufferUploads.Clear();
+        }
+        lock (stagingUploads)
+        {
+            while (stagingUploads.TryPop(out var upload))
+                upload.Free();
         }
         if (deferredPickBuffer.Handle != 0)
             Vma.DestroyBuffer(ctx.Allocator, deferredPickBuffer, deferredPickMemory);

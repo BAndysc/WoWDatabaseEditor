@@ -53,8 +53,13 @@ internal sealed unsafe class VulkanResidentArray<T> : INativeBuffer<T>, IVulkanB
 
     public void EnsureCapacity(int elements)
     {
-        if (elements <= capacity)
-            return;
+        // (apart: what the lambda of a grow captures would be allocated here every time)
+        if (elements > capacity)
+            Grow(elements);
+    }
+
+    private void Grow(int elements)
+    {
         int newCapacity = Math.Max(elements, capacity * 2);
         var (newBuffer, newMemory) = Create(newCapacity);
         // the tail past the old contents must not be garbage (unwritten slots may still be indexed)
