@@ -367,18 +367,35 @@ public class ZoneAreaManager : IDisposable
             int totalPresentChunks = 0;
             binWriter.Write((ushort)0);
             
+            // All the pieces of the map are read in one go, away from the game: a piece is read in half a
+            // millisecond, but who asks the game for one file at a time gets one file in a frame, and the newer
+            // clients have tens of thousands of pieces (minutes instead of seconds).
+            string directory = mapDirectory.ToString();
+            var tables = await Task.Run(() =>
+            {
+                var read = new FastAdtAreaTable?[64, 64];
+                for (int y = 0; y < 64; ++y)
+                {
+                    for (int x = 0; x < 64; ++x)
+                    {
+                        if (!currentWdt.Chunks[y][x])
+                            continue;
+                        var bytes = gameFiles.ReadFileOnAnyThread(gameFiles.Adt(directory, x, y));
+                        if (bytes != null)
+                            read[y, x] = new FastAdtAreaTable(new MemoryBinaryReader(bytes));
+                    }
+                }
+                return read;
+            });
+            progress.Done += 64 * 64;
+
             for (int y = 0; y < 64; ++y)
             {
                 for (int x = 0; x < 64; ++x)
                 {
-                    progress.Done++;
-                    if (currentWdt.Chunks[y][x])
                     {
-                        var adtName = gameFiles.Adt(mapDirectory, x, y);
-                        using var adtBytes = await gameFiles.ReadFile(adtName);
-                        if (adtBytes != null)
+                        if (tables[y, x] is { } adt)
                         {
-                            var adt = new FastAdtAreaTable(new MemoryBinaryReader(adtBytes));
                             totalPresentChunks++;
                             binWriter.Write((byte)y);
                             binWriter.Write((byte)x);

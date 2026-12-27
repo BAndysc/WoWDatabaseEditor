@@ -103,6 +103,19 @@ namespace WDE.MpqReader.Structures
             // unreachable
         }
 
+        /// <summary>The files of the textures by their numbers, where the model names them so (0 = none); null in the
+        /// clients whose textures have names.</summary>
+        public readonly uint[]? textureFileIds;
+
+        /// <summary>The file of a texture which the model names itself (not one which is given to it from outside),
+        /// an empty name when it names none.</summary>
+        public FileId GetTextureFile(int index)
+        {
+            if (textureFileIds != null)
+                return index < textureFileIds.Length && textureFileIds[index] != 0 ? new FileId(textureFileIds[index]) : new FileId("");
+            return textures[index].filename.AsString();
+        }
+
         private M2(IBinaryReader reader, GameFilesVersion wowVersion, FileId path, Func<FileId, IBinaryReader?> opener)
         {
 #if DEBUG
@@ -135,6 +148,13 @@ namespace WDE.MpqReader.Structures
                     else if (chunkName == "SKID")
                     {
                         skelFileId = reader.ReadUInt32();
+                    }
+                    else if (chunkName == "TXID")
+                    {
+                        // the files of the textures, in the clients whose files have no names
+                        textureFileIds = new uint[size / 4];
+                        for (int i = 0; i < textureFileIds.Length; ++i)
+                            textureFileIds[i] = reader.ReadUInt32();
                     }
                     else if (chunkName == "BFID")
                     {
@@ -1197,7 +1217,7 @@ namespace WDE.MpqReader.Structures
     {
         public static string AsString(this M2Array<char> chr)
         {
-            return new string(chr.Raw.AsSpan(0, chr.Length - 1));
+            return chr.Length <= 1 ? "" : new string(chr.Raw.AsSpan(0, chr.Length - 1));
         }
 
         public static uint ReadUint24(this IBinaryReader reader)

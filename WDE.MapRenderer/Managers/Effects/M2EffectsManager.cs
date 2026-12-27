@@ -223,9 +223,12 @@ public sealed class M2EffectsManager : IRenderStage
             return loaded;
         ref readonly var definition = ref model.textures[textureIndex];
         // replaceable textures (skins etc.) are not known here
-        if (definition.type != M2Texture.TextureType.None || definition.filename.Length <= 1)
+        if (definition.type != M2Texture.TextureType.None)
             return null;
-        var texture = await gameContext.TextureManager.GetTexture(definition.filename.AsString());
+        var file = model.GetTextureFile(textureIndex);
+        if (file.FileType == FileId.Type.FileName && file.FileName.ToString().Length == 0)
+            return null;
+        var texture = await gameContext.TextureManager.GetTexture(file);
         if (texture == gameContext.TextureManager.EmptyTexture)
             return null;
         instance.Textures[textureIndex] = texture;

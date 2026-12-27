@@ -714,7 +714,7 @@ namespace WDE.MapRenderer.Managers
                     FileId? file = null;
                     ITexture? texture = null;
                     if (type == M2Texture.TextureType.None)
-                        file = m2.textures[textureId].filename.AsString();
+                        file = m2.GetTextureFile(textureId);
                     else if (character != null)
                         (file, texture) = character.GetTexture(type, geoset);
                     else if (getReplaceableTexture != null)
