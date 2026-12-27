@@ -67,7 +67,10 @@ internal static class SpellServiceExtensions
     /// <summary>Damage to one enemy from a distance: with a cast bar, or with a bow.</summary>
     public static bool IsShot(this IDbcSpellService spells, uint spell) => spells.Exists(spell) && spells.HasTarget(spell, IsOneEnemy) &&
         spells.HasEffect(spell, e => e is SpellEffectType.SchoolDamage or SpellEffectType.WeaponDamage or SpellEffectType.WeaponPercentDamage or SpellEffectType.WeaponDamageNoschool) &&
-        (spells.GetSpellCastingTime(spell) > TimeSpan.Zero || spells.GetAttributes<SpellAttr0>(spell).HasFlag(SpellAttr0.UsesRangedSlot));
+        (spells.GetSpellCastingTime(spell) > TimeSpan.Zero || spells.IsRangedAttack(spell));
+
+    /// <summary>With a bow or a gun.</summary>
+    public static bool IsRangedAttack(this IDbcSpellService spells, uint spell) => spells.Exists(spell) && spells.GetAttributes<SpellAttr0>(spell).HasFlag(SpellAttr0.UsesRangedSlot);
 
     public static bool IsForFriends(this IDbcSpellService spells, uint spell) => spells.Exists(spell) &&
         spells.HasTarget(spell, t => t is SpellTarget.UnitTargetAlly or SpellTarget.UnitTargetParty or SpellTarget.UnitTargetRaid or SpellTarget.UnitTargetChainhealAlly) &&

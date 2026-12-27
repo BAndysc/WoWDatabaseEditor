@@ -150,7 +150,7 @@ public static class SceneBuilder
 
     private static SceneStepKind? KindOf(SniffEvent e) => e.Type switch
     {
-        SniffEventType.Chat => SceneStepKind.Talk,
+        SniffEventType.Chat => string.IsNullOrEmpty(e.Text) ? null : SceneStepKind.Talk,
         SniffEventType.Emote => SceneStepKind.Emote,
         SniffEventType.Sound or SniffEventType.ObjectSound => SceneStepKind.Sound,
         SniffEventType.SpellCast or SniffEventType.SpellCastStart => SceneStepKind.Cast,

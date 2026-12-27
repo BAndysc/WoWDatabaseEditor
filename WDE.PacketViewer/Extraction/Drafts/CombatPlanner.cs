@@ -81,6 +81,10 @@ public sealed class CombatObservation
     public bool IsAroundCaster { get; init; }
     /// <summary>Damage to one enemy which is not next to the creature.</summary>
     public bool IsShot { get; init; }
+    public bool IsRangedAttack { get; init; }
+    /// <summary>The fights with a cast, and the ones which were long enough and had none.</summary>
+    public int FightsWith { get; set; }
+    public int FightsWithout { get; set; }
     public int DurationMs { get; init; }
 }
 
@@ -114,18 +118,20 @@ public static class CombatPlanner
     /// <summary>An enemy is in melee range by then.</summary>
     private const int ReachesEnemyMs = 6000;
     private const int MeleeRange = 5;
+    private const int BowRange = 30;
 
     public static CombatSpell Plan(CombatObservation seen, IReadOnlyList<CombatPrecedent> precedents, List<string> notes, string name)
     {
         var groups = precedents.GroupBy(p => p.Cast.Cast).Where(g => Fits(g.Key, g.ToList(), seen)).OrderByDescending(g => g.Select(p => p.Entry).Distinct().Count()).ToList();
         var likeThis = groups.Count > 0 ? groups[0].Select(p => p.Cast).ToList() : null;
         var cast = likeThis?[0].Cast ?? Guess(seen);
-        var isMain = likeThis == null && cast == CombatCast.Range;
+        var isFromAfar = IsFromAfar(seen);
+        var isMain = likeThis == null && cast == CombatCast.Range && !isFromAfar;
         var target = cast switch
         {
             CombatCast.HurtFriend or CombatCast.FriendWithoutBuff => CombatTarget.Friend,
             _ when seen.IsAroundCaster || seen.OnSelf > seen.OnOthers => CombatTarget.Self,
-            _ when likeThis != null => MostFrequent(likeThis.Select(p => p.Target)),
+            _ when likeThis != null && MostFrequent(likeThis.Select(p => p.Target)) is var like && (like != CombatTarget.Self || seen.OnOthers == 0) => like,
             _ => CombatTarget.Victim
         };
 
@@ -145,8 +151,8 @@ public static class CombatPlanner
                 CombatCast.HurtFriend => likeThis != null && Median(likeThis.Select(p => p.HealthPct)) is > 0 and var pct ? pct : UsualHurtPct,
                 _ => 0
             },
-            RangeMin = likeThis != null ? Median(likeThis.Select(p => p.RangeMin)) : 0,
-            RangeMax = likeThis != null ? Median(likeThis.Select(p => p.RangeMax)) : isMain ? MainSpellRange : 0,
+            RangeMin = likeThis != null ? Median(likeThis.Select(p => p.RangeMin)) : isFromAfar ? MeleeRange : 0,
+            RangeMax = likeThis != null ? Median(likeThis.Select(p => p.RangeMax)) : isFromAfar ? BowRange : isMain ? MainSpellRange : 0,
             IsMainSpell = isMain || likeThis?.Count(p => p.IsMainSpell) * 2 > likeThis?.Count,
             CastFlags = likeThis != null ? MostFrequent(likeThis.Select(p => p.CastFlags)) : 0
         };
@@ -161,17 +167,24 @@ public static class CombatPlanner
         CombatCast.HurtFriend or CombatCast.FriendWithoutBuff => !seen.IsAroundCaster,
         // it would cast as soon as the enemy is there, not only later
         CombatCast.Range => seen.First.Count < 2 || seen.First.Min() <= ReachesEnemyMs || Median(precedents.Select(p => p.Cast.RangeMin)) > MeleeRange,
-        _ => true
+        _ => !IsFromAfar(seen) && !IsOfLowHealth(seen)
     };
+
+    /// <summary>Most of the fights have no shot: the enemy was next to it.</summary>
+    private static bool IsFromAfar(CombatObservation seen) => seen.IsRangedAttack && seen.FightsWithout >= EnoughSamples && seen.FightsWithout > seen.FightsWith;
+
+    /// <summary>A timer casts at any health.</summary>
+    private static bool IsOfLowHealth(CombatObservation seen) => seen.Health.Count >= EnoughSamples && seen.Health.Max() <= LowHealthPct && seen.OnSelf > seen.OnOthers;
 
     private static CombatCast Guess(CombatObservation seen)
     {
+        if (IsFromAfar(seen))
+            return CombatCast.Range;
         if (seen.IsForFriends && !seen.IsAroundCaster && (seen.IsHeal || seen.OnOthers > seen.OnSelf))
             return seen.IsHeal ? CombatCast.HurtFriend : CombatCast.FriendWithoutBuff;
         if (seen.IsShot && seen.Repeat.Count > 1 && Median(seen.Repeat) <= MainSpellMs)
             return CombatCast.Range;
-        // a timer casts at any health
-        if (seen.Health.Count > 0 && seen.Health.Max() <= LowHealthPct && seen.OnSelf > seen.OnOthers && (seen.IsHeal || seen.Health.Count >= EnoughSamples))
+        if (IsOfLowHealth(seen) || seen.IsHeal && seen.Health.Count > 0 && seen.Health.Max() <= LowHealthPct && seen.OnSelf > seen.OnOthers)
             return CombatCast.LowHealth;
         if (seen.Repeat.Count == 0 && seen.First.Count > 0 && seen.First.Max() <= AggroMs && (seen.First.Count >= EnoughSamples || seen.LongestWithout >= UsualRepeatMin))
             return CombatCast.Aggro;

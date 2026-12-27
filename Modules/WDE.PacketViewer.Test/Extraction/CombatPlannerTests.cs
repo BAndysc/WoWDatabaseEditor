@@ -41,6 +41,29 @@ public class CombatPlannerTests
     }
 
     [Test]
+    public void ShotsAreForEnemiesWhichAreNotNextToIt()
+    {
+        CombatSpell Shoots(int fightsWithout) =>
+            Plan(new CombatObservation { Spell = 1, First = { 500, 700 }, OnOthers = 2, IsShot = true, IsRangedAttack = true, FightsWith = 2, FightsWithout = fightsWithout }, Other(5, CombatCast.Timed));
+
+        Assert.That((Shoots(6).Cast, Shoots(6).RangeMin, Shoots(6).IsMainSpell), Is.EqualTo((CombatCast.Range, 5, false)));
+        Assert.That(Shoots(1).Cast, Is.EqualTo(CombatCast.Timed));
+    }
+
+    [Test]
+    public void TheSniffKnowsTheTargetBetterThanOtherScripts()
+    {
+        Assert.That(Plan(new CombatObservation { Spell = 1, First = { 4000 }, OnOthers = 8 }, Other(5, CombatCast.Timed, CombatTarget.Self)).Target, Is.EqualTo(CombatTarget.Victim));
+    }
+
+    [Test]
+    public void OnlyAtLowHealthIsNoTimer()
+    {
+        var plan = Plan(new CombatObservation { Spell = 1, First = { 5000, 9000, 12000 }, OnSelf = 3, Health = { 32, 4, 45 } }, Other(5, CombatCast.Timed, CombatTarget.Self));
+        Assert.That((plan.Cast, plan.HealthPct), Is.EqualTo((CombatCast.LowHealth, 45)));
+    }
+
+    [Test]
     public void SeenOnceRepeatsWithAGuess()
     {
         var plan = Plan(new CombatObservation { Spell = 1, First = { 4000 }, OnOthers = 1, LongestWithout = 12000 });

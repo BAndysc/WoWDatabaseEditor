@@ -32,7 +32,7 @@ public sealed record SceneTrigger
     public bool IsGameObject { get; init; }
     public required long TimeMs { get; init; }
     public required string Description { get; init; }
-    /// <summary>From it to the first step of the scene.</summary>
+    /// <summary>From it to the first step of the scene. Negative = something else happened before it.</summary>
     public long DelayMs { get; init; }
     /// <summary>The spell of the item was cast on the main actor.</summary>
     public bool HitsMainActor { get; init; }

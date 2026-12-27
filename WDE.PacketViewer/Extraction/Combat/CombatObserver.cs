@@ -91,6 +91,8 @@ public sealed class CombatObserver
 {
     /// <summary>Two casts so close are one, on many targets, or a pulse.</summary>
     private const int SameCastMs = 500;
+    /// <summary>In it a creature has no time for all of its spells.</summary>
+    private const int ShortFightMs = 5000;
     /// <summary>A spell which another one casts starts with it.</summary>
     private const int FollowsMs = 100;
     private const int MinFollowing = 3;
@@ -406,7 +408,7 @@ public sealed class CombatObserver
     {
         var seen = new CombatObservation
         {
-            Spell = spell, IsHeal = spells.IsHeal(spell), IsForFriends = spells.IsForFriends(spell), IsAroundCaster = spells.IsAroundCaster(spell), IsShot = spells.IsShot(spell),
+            Spell = spell, IsHeal = spells.IsHeal(spell), IsForFriends = spells.IsForFriends(spell), IsAroundCaster = spells.IsAroundCaster(spell), IsShot = spells.IsShot(spell), IsRangedAttack = spells.IsRangedAttack(spell),
             DurationMs = spells.GetSpellDuration(spell) is { TotalMilliseconds: > 0 and < int.MaxValue } duration ? (int)duration.TotalMilliseconds : 0
         };
         foreach (var fight in fights)
@@ -430,6 +432,10 @@ public sealed class CombatObserver
             }
             if (last is { } end)
                 seen.LongestWithout = Math.Max(seen.LongestWithout, (int)(fight.EndMs - end));
+            if (last != null)
+                seen.FightsWith++;
+            else if (fight.EndMs - fight.SeenFromMs >= ShortFightMs)
+                seen.FightsWithout++;
         }
         return seen;
     }

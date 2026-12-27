@@ -390,7 +390,10 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
         if (trigger != null)
         {
             var delay = startMs - trigger.TimeMs;
-            trigger = trigger with { DelayMs = delay < SceneBuilder.SameMomentMs ? 0 : delay, SummonedByPlayer = SceneTrigger.IsSummonOfPlayer(objects[actors[0]], sniff.Events, trigger.TimeMs) };
+            // what the actors did before it has another reason
+            if (delay < -SceneBuilder.SameMomentMs && steps.RemoveAll(s => s.Time < -delay) is > 0 and var before)
+                notes.Add($"The first {before} steps of the timeline happened before {trigger.Description} (packet range from {input.FromPacket}): the draft starts with the first one after it");
+            trigger = trigger with { DelayMs = Math.Abs(delay) < SceneBuilder.SameMomentMs ? 0 : delay, SummonedByPlayer = SceneTrigger.IsSummonOfPlayer(objects[actors[0]], sniff.Events, trigger.TimeMs) };
         }
         if (trigger is { Kind: SceneTriggerKind.Spawn } && trigger.Entry == mainEntry && CountSilentSpawns(sniff.Events, mainEntry, steps) is > 0 and var silent)
             notes.Add($"{silent} other creatures {mainEntry} were spawned without the scene, but with the draft every one starts it: use the script of a spawn, a condition, or let the event which spawns it start the relay");

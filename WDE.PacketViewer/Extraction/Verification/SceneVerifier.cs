@@ -210,9 +210,9 @@ public sealed class SceneVerifier
         for (int i = 0; i < seen.Count; ++i)
         {
             var move = seen[i];
-            if (move.Kind != SceneStepKind.Move || move.Entry != step.Entry || first != null && move.Actor != first.Actor || isTaken[i] || ScenePosition.Of(move.Position) is not { } to ||
+            if (move.Kind != SceneStepKind.Move || move.Entry != step.Entry || first != null && move.Actor != first.Actor || isTaken[i] || ScenePosition.Of(move.Position) is not { } to || IsOfLaterRoute(step, move, to, offset) ||
                 move.Time < step.Time.Min + offset - TimeTolerance || move.Time > step.Arrival.Max + offset + TimeTolerance ||
-                !Enumerable.Range(1, route.Count - 1).Any(p => to.DistanceTo(route[p - 1], route[p]) <= OnPathYards))
+                !IsOn(route, to))
                 continue;
             isTaken[i] = true;
             first ??= move;
@@ -226,6 +226,23 @@ public sealed class SceneVerifier
             Result = why != null ? VerificationResult.Differs : VerificationResult.Confirmed, Why = why,
             SeenAt = first.Time, Packet = first.Packet != 0 ? first.Packet : null
         };
+    }
+
+    /// <summary>The creature goes on another path by then, and the place is on both.</summary>
+    private bool IsOfLaterRoute(ScriptedStep step, SceneStep move, ScenePosition to, long offset)
+    {
+        foreach (var other in scripted)
+            if (other.Route is { } route && other.Entry == step.Entry && other.Time.Min > step.Time.Min && other.Time.Min + offset - TimeTolerance <= move.Time && IsOn(route, to))
+                return true;
+        return false;
+    }
+
+    private static bool IsOn(IReadOnlyList<ScenePosition> route, ScenePosition place)
+    {
+        for (int i = 1; i < route.Count; ++i)
+            if (place.DistanceTo(route[i - 1], route[i]) <= OnPathYards)
+                return true;
+        return false;
     }
 
     private static bool IsInTime(ScriptedStep step, SceneStep match, long offset) => match.Time >= step.Time.Min + offset - TimeTolerance && match.Time <= step.Time.Max + offset + TimeTolerance;
