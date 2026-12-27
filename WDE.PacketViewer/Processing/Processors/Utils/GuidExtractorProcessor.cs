@@ -136,6 +136,21 @@ namespace WDE.PacketViewer.Processing.Processors
             return packet.Mover;
         }
 
+        protected override UniversalGuid? Process(ref readonly PacketBase basePacket, ref readonly PacketLootResponse packet)
+        {
+            return packet.Owner;
+        }
+
+        protected override UniversalGuid? Process(ref readonly PacketBase basePacket, ref readonly PacketQuestGiverOfferReward packet)
+        {
+            return packet.QuestGiver;
+        }
+
+        protected override UniversalGuid? Process(ref readonly PacketBase basePacket, ref readonly PacketQuestGiverQuestDetails packet)
+        {
+            return packet.QuestGiver;
+        }
+
         protected override UniversalGuid? Process(ref readonly PacketBase basePacket, ref readonly PacketClientQuestGiverChooseReward packet)
         {
             return packet.QuestGiver;

@@ -101,6 +101,7 @@ message PacketHolder {
     PacketVendorInventory vendorInventory = 62;
     PacketQuestGiverOfferReward questGiverOfferReward = 63;
     PacketQuestGiverQuestDetails questGiverQuestDetails = 64;
+    PacketLootResponse lootResponse = 65;
   }
 }
 
@@ -1156,4 +1157,23 @@ message PacketQuestGiverQuestDetails {
   uint32 questId = 1;
   repeated QuestEmote emotes = 2;
   UniversalGuid questGiver = 3;
+}
+
+message LootItem {
+  // a currency when isCurrency, else an item
+  int32 item = 1;
+  uint32 quantity = 2;
+  uint32 listId = 3;
+  bool isCurrency = 4;
+}
+
+message PacketLootResponse {
+  // the corpse, the chest or the item which is looted
+  UniversalGuid owner = 1;
+  // new clients: a part of the loot of the owner (one of them has the money), old clients don't tell it
+  UniversalGuid lootObject = 2;
+  // 1 - corpse, 2 - pickpocketing, 3 - fishing, 6 - skinning
+  uint32 reason = 3;
+  uint32 coins = 4;
+  repeated LootItem items = 5;
 }

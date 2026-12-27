@@ -582,6 +582,24 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
         return base.Process(in basePacket, in packet);
     }
 
+    /// <summary>What the player found in corpses and chests.</summary>
+    public List<SniffedLoot> Loots { get; } = new();
+
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketLootResponse packet)
+    {
+        var items = new List<SniffedLootItem>(packet.Items.Count);
+        foreach (ref readonly var item in packet.Items.AsSpan())
+            items.Add(new SniffedLootItem(item.Item, item.IsCurrency, item.Quantity, item.ListId));
+        var e = Add(basePacket, "loot", packet.Owner);
+        e.Id = packet.Reason;
+        e.Value = packet.Coins;
+        e.Count = (uint)items.Count;
+        e.Options = items.Count == 0 ? null : items.Select(i => $"{(i.IsCurrency ? "currency" : "item")} {i.Item} x{i.Quantity}").ToList();
+        Loots.Add(new SniffedLoot(basePacket.Number, e.TimeMs, packet.Owner.Entry, packet.Owner.Type == UniversalHighGuid.GameObject,
+            packet.Owner.ToHexString(), packet.LootObject.ToHexString(), packet.Reason, packet.Coins, items));
+        return base.Process(in basePacket, in packet);
+    }
+
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketQuestGiverOfferReward packet)
     {
         var text = packet.RewardText.ToString() ?? "";

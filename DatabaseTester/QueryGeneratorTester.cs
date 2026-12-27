@@ -39,6 +39,7 @@ public class QueryGeneratorTester
     private readonly IEnumerable<ICreaturePathAttachmentProvider> pathAttachments;
     private readonly IEnumerable<IQuestRelationProvider> questRelations;
     private readonly IEnumerable<IVendorItemProvider> vendorItems;
+    private readonly IEnumerable<ILootRowProvider> lootRows;
     private readonly IEnumerable<IQuestTextProvider> questTexts;
 
     public QueryGeneratorTester(IQueryGenerator<CreatureSpawnModelEssentials> creature,
@@ -72,10 +73,12 @@ public class QueryGeneratorTester
         IEnumerable<ICreaturePathAttachmentProvider> pathAttachments,
         IEnumerable<IQuestRelationProvider> questRelations,
         IEnumerable<IVendorItemProvider> vendorItems,
+        IEnumerable<ILootRowProvider> lootRows,
         IEnumerable<IQuestTextProvider> questTexts)
     {
         this.questRelations = questRelations;
         this.vendorItems = vendorItems;
+        this.lootRows = lootRows;
         this.questTexts = questTexts;
         this.creature = creature;
         this.gameobject = gameobject;
@@ -305,6 +308,17 @@ public class QueryGeneratorTester
                 return vendor.Insert(0xFFFFFF - 1, new[] { new VendorItemRow(1, 1, 2, 3, 4, 5, true, "it's"), new VendorItemRow(2, 1, 0, 0, 0, 0, false) });
             };
         }
+        foreach (var loot in lootRows)
+            foreach (var type in new[] { LootSourceType.Creature, LootSourceType.Skinning, LootSourceType.Pickpocketing, LootSourceType.GameObject })
+            {
+                yield return () =>
+                {
+                    loot.GetQuestItems(new[] { 1, 2 }).GetAwaiter().GetResult();
+                    return loot.Insert(type, 0xFFFFFF - 1, new[] { new LootRow(1, false, 12.5f, true, 1, 2, "it's"), new LootRow(2, loot.HasCurrencies, 100, false, 1, 1) });
+                };
+                if (type != LootSourceType.GameObject)
+                    yield return () => loot.SetCreatureLootId(type, 0xFFFFFF - 1, 1);
+            }
         foreach (var questText in questTexts)
             foreach (var kind in new[] { QuestTextKind.Details, QuestTextKind.OfferReward })
             {

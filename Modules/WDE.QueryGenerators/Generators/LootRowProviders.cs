@@ -1,0 +1,161 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using WDE.Common.Database;
+using WDE.Module.Attributes;
+using WDE.QueryGenerators.Base;
+using WDE.SqlQueryGenerator;
+
+namespace WDE.QueryGenerators.Generators;
+
+internal abstract class BaseLootRowProvider : ILootRowProvider
+{
+    private readonly IMySqlExecutor executor;
+
+    protected BaseLootRowProvider(IMySqlExecutor executor)
+    {
+        this.executor = executor;
+    }
+
+    public virtual bool HasCurrencies => false;
+    public virtual bool KnowsQuestItems => true;
+
+    protected abstract object Convert(uint lootId, LootRow row);
+    protected abstract string LootIdColumn(LootSourceType type);
+
+    // an item which starts a quest is of the same class, but everybody gets it
+    protected virtual string QuestItemsQuery(string items) => $"SELECT `entry` FROM `item_template` WHERE `entry` IN ({items}) AND `class` = 12 AND `startquest` = 0";
+
+    private static DatabaseTable TableOf(LootSourceType type) => DatabaseTable.WorldTable(type switch
+    {
+        LootSourceType.Creature => "creature_loot_template",
+        LootSourceType.GameObject => "gameobject_loot_template",
+        LootSourceType.Skinning => "skinning_loot_template",
+        LootSourceType.Pickpocketing => "pickpocketing_loot_template",
+        _ => throw new ArgumentOutOfRangeException(nameof(type), type, null)
+    });
+
+    public async Task<IReadOnlySet<int>> GetQuestItems(IReadOnlyCollection<int> items)
+    {
+        var result = new HashSet<int>();
+        if (items.Count == 0)
+            return result;
+        var rows = await executor.ExecuteSelectSql(QuestItemsQuery(string.Join(", ", items)));
+        foreach (var row in rows)
+            result.Add(System.Convert.ToInt32(rows.Value(row, 0)));
+        return result;
+    }
+
+    public IQuery Insert(LootSourceType type, uint lootId, IReadOnlyList<LootRow> rows)
+    {
+        var transaction = Queries.BeginTransaction(DataDatabaseType.World);
+        transaction.Table(TableOf(type)).BulkInsert(rows.Select(r => Convert(lootId, r)), QueryInsertMode.InsertIgnore);
+        return transaction.Close();
+    }
+
+    public virtual IQuery SetCreatureLootId(LootSourceType type, uint entry, uint lootId) =>
+        Queries.Table(DatabaseTable.WorldTable("creature_template"))
+            .Where(row => row.Column<uint>("entry") == entry)
+            .Set(LootIdColumn(type), lootId)
+            .Update();
+}
+
+[AutoRegister]
+[SingleInstance]
+[RequiresCore("TrinityWrath", "Azeroth")]
+internal class TrinityLootRowProvider : BaseLootRowProvider
+{
+    public TrinityLootRowProvider(IMySqlExecutor executor) : base(executor) { }
+
+    protected override string LootIdColumn(LootSourceType type) => type switch
+    {
+        LootSourceType.Creature => "lootid",
+        LootSourceType.Skinning => "skinloot",
+        LootSourceType.Pickpocketing => "pickpocketloot",
+        _ => throw new ArgumentOutOfRangeException(nameof(type), type, null)
+    };
+
+    protected override object Convert(uint lootId, LootRow row) => new
+    {
+        Entry = lootId, Item = row.Item, Reference = 0, row.Chance, row.QuestRequired, LootMode = 1, GroupId = 0, row.MinCount, row.MaxCount, row.Comment
+    };
+}
+
+[AutoRegister]
+[SingleInstance]
+[RequiresCore("TrinityCata")]
+internal class TrinityCataLootRowProvider : TrinityLootRowProvider
+{
+    public TrinityCataLootRowProvider(IMySqlExecutor executor) : base(executor) { }
+
+    public override bool HasCurrencies => true;
+    public override bool KnowsQuestItems => false;
+
+    protected override string QuestItemsQuery(string items) =>
+        string.Join(" UNION ", Enumerable.Range(1, 6).Select(i => $"SELECT `RequiredItemId{i}` FROM `quest_template` WHERE `RequiredItemId{i}` IN ({items})"));
+
+    protected override object Convert(uint lootId, LootRow row) => new
+    {
+        Entry = lootId, Item = row.Item, Reference = 0, row.Chance, row.QuestRequired, row.IsCurrency, LootMode = 1, GroupId = 0, row.MinCount, row.MaxCount, row.Comment
+    };
+}
+
+[AutoRegister]
+[SingleInstance]
+[RequiresCore("TrinityMaster")]
+internal class TrinityMasterLootRowProvider : BaseLootRowProvider
+{
+    private const int ItemTypeItem = 0;
+    private const int ItemTypeCurrency = 2;
+
+    public TrinityMasterLootRowProvider(IMySqlExecutor executor) : base(executor) { }
+
+    public override bool HasCurrencies => true;
+    public override bool KnowsQuestItems => false;
+
+    protected override string QuestItemsQuery(string items) => $"SELECT DISTINCT `ObjectID` FROM `quest_objectives` WHERE `Type` = 1 AND `ObjectID` IN ({items})";
+
+    protected override string LootIdColumn(LootSourceType type) => type switch
+    {
+        LootSourceType.Creature => "LootID",
+        LootSourceType.Skinning => "SkinLootID",
+        LootSourceType.Pickpocketing => "PickPocketLootID",
+        _ => throw new ArgumentOutOfRangeException(nameof(type), type, null)
+    };
+
+    // of every difficulty: it is only called when none of them has loot
+    public override IQuery SetCreatureLootId(LootSourceType type, uint entry, uint lootId) =>
+        Queries.Table(DatabaseTable.WorldTable("creature_template_difficulty"))
+            .Where(row => row.Column<uint>("Entry") == entry)
+            .Set(LootIdColumn(type), lootId)
+            .Update();
+
+    protected override object Convert(uint lootId, LootRow row) => new
+    {
+        Entry = lootId, ItemType = row.IsCurrency ? ItemTypeCurrency : ItemTypeItem, Item = row.Item, row.Chance, row.QuestRequired, LootMode = 1, GroupId = 0,
+        row.MinCount, row.MaxCount, row.Comment
+    };
+}
+
+[AutoRegister]
+[SingleInstance]
+[RequiresCore("CMaNGOS-WoTLK", "CMaNGOS-TBC", "CMaNGOS-Classic")]
+internal class MangosLootRowProvider : BaseLootRowProvider
+{
+    public MangosLootRowProvider(IMySqlExecutor executor) : base(executor) { }
+
+    protected override string LootIdColumn(LootSourceType type) => type switch
+    {
+        LootSourceType.Creature => "LootId",
+        LootSourceType.Skinning => "SkinningLootId",
+        LootSourceType.Pickpocketing => "PickpocketLootId",
+        _ => throw new ArgumentOutOfRangeException(nameof(type), type, null)
+    };
+
+    protected override object Convert(uint lootId, LootRow row) => new
+    {
+        entry = lootId, item = row.Item, ChanceOrQuestChance = row.QuestRequired ? -row.Chance : row.Chance, groupid = 0, mincountOrRef = row.MinCount,
+        maxcount = row.MaxCount, condition_id = 0, comments = row.Comment ?? ""
+    };
+}
