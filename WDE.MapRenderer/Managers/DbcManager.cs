@@ -57,8 +57,44 @@ namespace WDE.MapRenderer.Managers
         public VehicleSeatStore VehicleSeatStore { get; }
         public FactionTemplateStore FactionTemplateStore { get; }
 
+        // the tables which are slow to open, of the clients whose tables are: they are opened at once, each on
+        // a thread of its own, while the ones before them are taken in
+        private static readonly string[] TablesOpenedAhead =
+        {
+            "AreaTable", "WMOAreaTable", "CreatureDisplayInfo", "CreatureDisplayInfoExtra", "CreatureModelData", "AnimKitSegment",
+            "AnimationData", "GameObjectDisplayInfo", "ItemAppearance", "ItemModifiedAppearance", "LightData", "TextureFileData",
+            "ModelFileData", "ItemDisplayInfoMaterialRes", "ComponentTextureFileData", "NPCModelItemSlotDisplayInfo", "Item",
+            "CharSections", "ItemDisplayInfo", "LightParams", "Light", "VehicleSeat", "Map", "Emotes"
+        };
+
+        private Dictionary<string, Task<IWDC>>? openedAhead;
+
+        private void OpenAhead()
+        {
+            openedAhead = new();
+            foreach (var name in TablesOpenedAhead)
+            {
+                // the files are read here, one after another: only the reading of what is in them is spread
+                var bytes = gameFiles.ReadFileSync($"DBFilesClient\\{name}.db2", true);
+                if (bytes != null)
+                    openedAhead[name] = Task.Run(() => opener.OpenWdc(name, bytes));
+            }
+        }
+
         private IEnumerable<object> OpenDbc(string name)
         {
+            if (openedAhead != null && openedAhead.Remove(name, out var ahead))
+            {
+                try
+                {
+                    return ahead.GetAwaiter().GetResult();
+                }
+                catch (Exception e)
+                {
+                    throw new Exception("An exception occured while opening file " + name + " (" + e.Message + ")", e);
+                }
+            }
+
             // a table is of the one kind or of the other, by the client: that the first is not there is no news
             var bytes = gameFiles.ReadFileSync($"DBFilesClient\\{name}.dbc", true);
             if (bytes == null)
@@ -130,6 +166,8 @@ namespace WDE.MapRenderer.Managers
         {
             this.gameFiles = gameFiles;
             this.opener = opener;
+            if (gameFiles.WoWVersion == GameFilesVersion.Legion_7_3_5)
+                OpenAhead();
             AreaTableStore = new((dynamic)OpenDbc("AreaTable"), gameFiles.WoWVersion);
             WmoAreaTableStore = new((dynamic)OpenDbc("WMOAreaTable"));
             AreaTriggerStore = new((dynamic)OpenDbc("AreaTrigger"), gameFiles.WoWVersion);
