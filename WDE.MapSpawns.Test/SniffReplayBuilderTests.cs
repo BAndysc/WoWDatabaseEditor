@@ -160,4 +160,81 @@ public class SniffReplayBuilderTests
         Assert.That(steered.Position.GetValueAt(1500).X, Is.EqualTo(120).Within(0.01f));
         Assert.That(replay.AllObjects[replay.PlayerGuid].Position.GetValueAt(2000).X, Is.EqualTo(100).Within(0.01f));
     }
+
+    [Test]
+    public void OnAnotherMapNothingOfTheOldOneIsLeft()
+    {
+        var player = SniffPackets.Player(1);
+        var wolf = SniffPackets.Creature(299, 5);
+        var replay = new SniffPackets()
+            .Add(0, p => p.InitWorldStates = new Written.PacketInitWorldStates { MapId = 0 })
+            .Create(0, player, 100, 100, 10)
+            .Create(1000, wolf, 110, 100, 10)
+            .Create(60000, player, 500, 500, 10)
+            .Add(60500, p => p.InitWorldStates = new Written.PacketInitWorldStates { MapId = 1 })
+            .Build();
+
+        var obj = replay.AllObjects.Single(o => o.Key.Type == WowPacketParser.Proto.UniversalHighGuid.Creature).Value;
+        Assert.That(obj.ExistsAt(30000), Is.True);
+        Assert.That(obj.ExistsAt(61000), Is.False);
+        Assert.That(replay.MapId.GetValueAt(30000), Is.EqualTo(0));
+        Assert.That(replay.MapId.GetValueAt(61000), Is.EqualTo(1));
+        var self = replay.AllObjects.Single(o => o.Key.Type == WowPacketParser.Proto.UniversalHighGuid.Player).Value;
+        Assert.That(self.ExistsAt(61000), Is.True);
+    }
+
+    [Test]
+    public void WhoIsDestroyedIsGoneAndWhoIsNotSeenYetIsNotThere()
+    {
+        var wolf = SniffPackets.Creature(299, 5);
+        var gone = new Written.PacketUpdateObject();
+        gone.Destroyed.Add(new Written.DestroyedObject { Guid = wolf });
+        var replay = new SniffPackets()
+            .Add(0, p => p.InitWorldStates = new Written.PacketInitWorldStates { MapId = 0 })
+            .Create(1000, wolf, 110, 100, 10)
+            .Add(5000, p => p.UpdateObject = gone)
+            .Build();
+
+        var obj = replay.AllObjects.Single().Value;
+        Assert.That(obj.ExistsAt(500), Is.False);
+        Assert.That(obj.ExistsAt(3000), Is.True);
+        Assert.That(obj.ExistsAt(6000), Is.False);
+    }
+
+    [Test]
+    public void WhoJumpsGoesInAnArc()
+    {
+        var wolf = SniffPackets.Creature(299, 5);
+        var move = new Written.PacketMonsterMove
+        {
+            Mover = wolf, Position = SniffPackets.Point(100, 100, 10), MoveTime = 2000,
+            Flags = Written.UniversalSplineFlag.Parabolic, Jump = new Written.SplineJump { Gravity = 20 }
+        };
+        move.Points.Add(SniffPackets.Point(120, 100, 10));
+        var replay = new SniffPackets()
+            .Create(0, wolf, 100, 100, 10)
+            .Add(1000, p => p.MonsterMove = move)
+            .Build();
+
+        var obj = replay.AllObjects.Single().Value;
+        // two seconds in the air: at the top after one, 0.5 * 20 * 1 * 1 above the straight line
+        var top = obj.Position.GetValueAt(2000);
+        Assert.That(top.X, Is.EqualTo(110).Within(0.01f));
+        Assert.That(top.Z, Is.EqualTo(20).Within(0.01f));
+        Assert.That(obj.Position.GetValueAt(3000), Is.EqualTo(new Vector3(120, 100, 10)));
+    }
+
+    [Test]
+    public void WhatIsSaidIsKeptWithTheNameOfWhoSaysIt()
+    {
+        var other = SniffPackets.Player(2);
+        var replay = new SniffPackets()
+            .Create(0, other, 100, 100, 10)
+            .Add(1000, p => p.Chat = new Written.PacketChat { Sender = other, Text = "Hello", SenderName = "Aggara" })
+            .Build();
+
+        var obj = replay.AllObjects.Single().Value;
+        Assert.That(obj.Chats.GetValueAt(1500).Text, Is.EqualTo("Hello"));
+        Assert.That(replay.PlayerNames.Values, Does.Contain("Aggara"));
+    }
 }
