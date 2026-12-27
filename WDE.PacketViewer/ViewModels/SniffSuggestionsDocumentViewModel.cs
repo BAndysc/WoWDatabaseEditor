@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Text;
@@ -28,37 +29,21 @@ using WDE.PacketViewer.Extraction;
 using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Movement;
 using WDE.PacketViewer.Mcp.SniffEvents;
+using WDE.PacketViewer.Solutions;
 using WDE.SqlQueryGenerator;
 
 namespace WDE.PacketViewer.ViewModels;
 
-public partial class SniffSuggestionViewModel : ObservableBase
-{
-    [Notify] private bool isChecked;
-
-    public SniffSuggestionViewModel(SniffCandidate candidate)
-    {
-        Candidate = candidate;
-    }
-
-    public SniffCandidate Candidate { get; }
-    public string Kind => Candidate.Kind;
-    public string Confidence => Candidate.Confidence.ToString();
-    public string Title => Candidate.Title;
-    /// <summary>What there is to do with it: a query, a draft of a script, or only something to know.</summary>
-    public string Type => Candidate.CreateQuery != null ? "SQL" : Candidate.Draft != null || Candidate.Scene != null ? "script draft" : "note";
-}
-
-public sealed record SniffSuggestionKind(string? Kind, string Name)
-{
-    public override string ToString() => Name;
-}
+/// <summary>A packet in which the suggestion was seen.</summary>
+public sealed record SniffSuggestionPacket(int Packet, ICommand GoTo);
 
 /// <summary>What the sniff has and the database does not: the user picks what to turn into a SQL document.</summary>
 [AutoRegister]
-public partial class SniffSuggestionsDocumentViewModel : ObservableBase, IDocument
+public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISolutionItemDocument, ISolutionItemManualUpdateSessionOnSave
 {
-    private static readonly SniffSuggestionKind AllKinds = new(null, "All kinds");
+    private const int MaxPackets = 8;
+    private const int MaxNotes = 12;
+    private const int MaxPreviews = 40;
     private static readonly JsonSerializerOptions DraftFormat = new() { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     private readonly WeakReference<PacketDocumentViewModel> parent;
@@ -68,38 +53,58 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, IDocume
     private readonly ITextDocumentService textDocumentService;
     private readonly IMessageBoxService messageBoxService;
     private readonly IScriptDraftOpener draftOpener;
+    private readonly IStatusBar statusBar;
+    private readonly ISniffPreviewService? preview3D;
+    /// <summary>More new spawns at once are not to be checked one by one.</summary>
+    private const int MaxIn3D = 50;
     private readonly CancellationTokenSource closed = new();
 
     private List<SniffSuggestionViewModel> all = new();
     private List<(WeakReference<PacketDocumentViewModel> Document, SniffEventCollector Sniff)> compared = new();
     private int previewVersion;
     private bool isBulkCheck;
+    private readonly SniffSuggestionCategory everything = new(null, "All suggestions");
+    private readonly HashSet<string> expanded = new();
 
-    [Notify] private IReadOnlyList<SniffSuggestionViewModel> visible = Array.Empty<SniffSuggestionViewModel>();
-    [Notify] private SniffSuggestionViewModel? selected;
-    [Notify] private IReadOnlyList<SniffSuggestionKind> kinds = new[] { AllKinds };
-    [Notify] private SniffSuggestionKind? selectedKind = AllKinds;
-    [Notify] private ExtractionConfidence minConfidence = ExtractionConfidence.Medium;
+    private IReadOnlyList<SniffSuggestionViewModel> visible = Array.Empty<SniffSuggestionViewModel>();
+
+    [Notify] private ObservableCollection<SniffSuggestionRow> rows = new();
+    [Notify] private SniffSuggestionRow? selected;
+    [Notify] private IReadOnlyList<SniffSuggestionCategory> categories;
+    [Notify] private SniffSuggestionCategory? selectedCategory;
+    [Notify] private bool showHigh = true;
+    [Notify] private bool showMedium = true;
+    [Notify] private bool showLow;
+    [Notify] private int highCount;
+    [Notify] private int mediumCount;
+    [Notify] private int lowCount;
     [Notify] private string searchText = "";
     [Notify] private bool allSniffs;
     [Notify] private bool isLoading;
     [Notify] private string status = "";
-    [Notify] private string notes = "";
+    [Notify] private string? emptyText;
+    [Notify] private IReadOnlyList<string> notes = Array.Empty<string>();
+    [Notify] private IReadOnlyList<SniffSuggestionPacket> packets = Array.Empty<SniffSuggestionPacket>();
 
-    public IReadOnlyList<ExtractionConfidence> Confidences { get; } = new[] { ExtractionConfidence.Low, ExtractionConfidence.Medium, ExtractionConfidence.High };
     public INativeTextDocument Preview { get; }
 
     public IAsyncCommand RefreshCommand { get; }
     public IAsyncCommand OpenSqlCommand { get; }
     public AsyncAutoCommand OpenDraftCommand { get; }
-    public ICommand CheckVisibleCommand { get; }
     public ICommand UncheckAllCommand { get; }
+    public ICommand ToggleExpandCommand { get; }
+    public ICommand ExpandAllCommand { get; }
+    public ICommand CollapseAllCommand { get; }
+    /// <summary>For a row, or for the selected one.</summary>
     public ICommand GoToPacketCommand { get; }
-    public AsyncAutoCommand ShowInReplayCommand { get; }
+    public AsyncAutoCommand ShowIn3DCommand { get; }
+    /// <inheritdoc cref="GoToPacketCommand"/>
+    public ICommand ShowInReplayCommand { get; }
+    public bool CanShowInReplay { get; }
 
     public SniffSuggestionsDocumentViewModel(PacketDocumentViewModel parent, SniffEventIndexService index, SniffExtractionService extraction,
         IDocumentManager documentManager, ITextDocumentService textDocumentService, IMessageBoxService messageBoxService, IScriptDraftOpener draftOpener,
-        INativeTextDocument preview)
+        IStatusBar statusBar, INativeTextDocument preview, IEnumerable<ISniffPreviewService> preview3D)
     {
         this.parent = new WeakReference<PacketDocumentViewModel>(parent);
         this.index = index;
@@ -108,25 +113,44 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, IDocume
         this.textDocumentService = textDocumentService;
         this.messageBoxService = messageBoxService;
         this.draftOpener = draftOpener;
+        this.statusBar = statusBar;
         Preview = preview;
+        this.preview3D = preview3D.FirstOrDefault();
+        ShowIn3DCommand = new AsyncAutoCommand(() => this.preview3D?.Show(Previews) ?? Task.CompletedTask, () => HasPreview3D);
         Title = $"{parent.Title} suggestions";
         RefreshCommand = new AsyncAutoCommand(Refresh);
         OpenSqlCommand = new AsyncAutoCommand(OpenSql);
-        OpenDraftCommand = new AsyncAutoCommand(OpenDraft, () => Selected?.Candidate is { } candidate && draftOpener.CanOpen(candidate));
-        CheckVisibleCommand = new DelegateCommand(() => SetChecked(Visible, true));
+        Save = new AsyncAutoCommand(Apply);
+        SolutionItem = new SniffSuggestionsSolutionItem(Title, GenerateQuery);
+        OpenDraftCommand = new AsyncAutoCommand(OpenDraft, () => HasDraft);
         UncheckAllCommand = new DelegateCommand(() => SetChecked(all, false));
-        GoToPacketCommand = new DelegateCommand(GoToPacket);
-        var canReplay = parent.CanShowInReplay;
-        ShowInReplayCommand = new AsyncAutoCommand(ShowInReplay, () => canReplay && Selected?.Candidate is { Packets.Count: > 0 });
+        ToggleExpandCommand = new DelegateCommand<SniffSuggestionRow>(row => SetExpanded(row ?? Selected, null));
+        ExpandAllCommand = new DelegateCommand(() => ExpandAll(true));
+        CollapseAllCommand = new DelegateCommand(() => ExpandAll(false));
+        GoToPacketCommand = new DelegateCommand<SniffSuggestionRow>(row => GoToPacket(row ?? Selected));
+        CanShowInReplay = parent.CanShowInReplay;
+        ShowInReplayCommand = new DelegateCommand<SniffSuggestionRow>(row => ShowInReplay(row ?? Selected).ListenErrors());
+        categories = new[] { everything };
+        selectedCategory = everything;
 
-        On(() => SelectedKind, _ => Filter());
-        On(() => MinConfidence, _ => Filter());
+        On(() => SelectedCategory, _ => Filter());
+        On(() => ShowHigh, _ => Filter());
+        On(() => ShowMedium, _ => Filter());
+        On(() => ShowLow, _ => Filter());
         On(() => SearchText, _ => Filter());
-        On(() => Selected, item =>
+        On(() => Selected, row =>
         {
             OpenDraftCommand.RaiseCanExecuteChanged();
-            ShowInReplayCommand.RaiseCanExecuteChanged();
-            ShowDetails(item).ListenErrors();
+            Previews = row?.Items.Select(i => i.Candidate.Preview).OfType<SniffPreview>().Take(MaxIn3D).ToList() ?? new List<SniffPreview>();
+            Previews.RemoveAll(p => p.Map != Previews[0].Map);
+            ShowIn3DCommand.RaiseCanExecuteChanged();
+            RaisePropertyChanged(nameof(HasPreview3D));
+            RaisePropertyChanged(nameof(ShowIn3DText));
+            RaisePropertyChanged(nameof(ShowIn3DTip));
+            Packets = row == null ? Array.Empty<SniffSuggestionPacket>() : row.Items.SelectMany(i => (row.IsGroup ? i.Candidate.Packets.Take(1) : i.Candidate.Packets.Distinct())
+                .Select(packet => new SniffSuggestionPacket(packet, new DelegateCommand(() => GoToPacket(i, packet))))).Take(MaxPackets).ToList();
+            RaiseChosenChanged();
+            ShowDetails(row).ListenErrors();
         });
         RefreshCommand.ExecuteAsync().ListenErrors();
     }
@@ -148,18 +172,19 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, IDocume
                 sniffs.Add(await index.Get(sniff));
             var candidates = await Task.Run(() => extraction.Extract(sniffs, null, null, false, closed.Token), closed.Token);
             compared = documents.Zip(sniffs, (d, s) => (new WeakReference<PacketDocumentViewModel>(d), s)).ToList();
-            var wasChecked = all.Where(a => a.IsChecked).Select(a => a.Candidate.Id).ToHashSet();
-            all = candidates.OrderBy(c => c.Kind, StringComparer.Ordinal).ThenByDescending(c => c.Confidence).ThenBy(c => c.Entry)
-                .Select(c => new SniffSuggestionViewModel(c) { IsChecked = wasChecked.Contains(c.Id) }).ToList();
+            var wasChecked = all.Where(a => a.IsChecked == true).Select(a => a.Candidate.Id).ToHashSet();
+            var kinds = candidates.Select(c => c.Kind).Distinct().Select(k => new SniffSuggestionCategory(k, extraction.Extractors.FirstOrDefault(e => e.Kind == k)?.Description))
+                .OrderBy(c => c.Order).ToDictionary(c => c.Kind!);
+            all = candidates.Select(c => new SniffSuggestionViewModel(c, kinds[c.Kind]) { IsChecked = wasChecked.Contains(c.Id) }).ToList();
             foreach (var item in all)
-                item.PropertyChanged += (_, _) =>
+                item.PropertyChanged += (_, e) =>
                 {
-                    if (!isBulkCheck)
+                    if (!isBulkCheck && e.PropertyName == nameof(SniffSuggestionRow.IsChecked))
                         UpdateStatus();
                 };
-            var previous = SelectedKind?.Kind;
-            Kinds = all.GroupBy(a => a.Kind).Select(g => new SniffSuggestionKind(g.Key, $"{g.Key} ({g.Count()})")).Prepend(AllKinds).ToList();
-            SelectedKind = Kinds.FirstOrDefault(k => k.Kind == previous) ?? AllKinds;
+            var previous = SelectedCategory?.Kind;
+            Categories = kinds.Values.Prepend(everything).ToList();
+            SelectedCategory = Categories.FirstOrDefault(k => k.Kind == previous) ?? everything;
             Filter();
         }
         catch (OperationCanceledException)
@@ -178,45 +203,204 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, IDocume
 
     private void Filter()
     {
+        // the list box clears the selection for a moment when it gets new categories
+        if (SelectedCategory == null)
+            return;
         var search = SearchText.Trim();
-        Visible = all.Where(a => (SelectedKind?.Kind == null || a.Kind == SelectedKind.Kind) && a.Candidate.Confidence >= MinConfidence &&
-                                 (search.Length == 0 || a.Title.Contains(search, StringComparison.OrdinalIgnoreCase))).ToList();
+        var found = all.Where(a => search.Length == 0 || a.Candidate.Title.Contains(search, StringComparison.OrdinalIgnoreCase)).ToList();
+        var inCategory = found.Where(a => SelectedCategory.Kind == null || a.Category == SelectedCategory).ToList();
+        HighCount = inCategory.Count(a => a.Confidence == ExtractionConfidence.High);
+        MediumCount = inCategory.Count(a => a.Confidence == ExtractionConfidence.Medium);
+        LowCount = inCategory.Count(a => a.Confidence == ExtractionConfidence.Low);
+        foreach (var category in Categories)
+            category.Count = found.Count(a => (category.Kind == null || a.Category == category) && IsShown(a.Confidence));
+
+        visible = inCategory.Where(a => IsShown(a.Confidence)).ToList();
+        var selectedKey = Selected == null ? null : KeyOf(Selected);
+        var groups = visible.GroupBy(a => a.Candidate.Entry is { } entry ? $"{a.Candidate.Kind}:{entry}:{a.Subject}" : a.Candidate.Id)
+            .Select(g => g.OrderByDescending(i => i.Confidence).ToList())
+            .OrderBy(g => g[0].Category.Order).ThenByDescending(g => g[0].Confidence).ThenByDescending(g => g.Count).ThenBy(g => g[0].Subject, StringComparer.CurrentCultureIgnoreCase);
+        var list = new List<SniffSuggestionRow>();
+        foreach (var items in groups)
+        {
+            if (items.Count == 1)
+            {
+                items[0].SetGroup(null);
+                list.Add(items[0]);
+                continue;
+            }
+            var group = new SniffSuggestionGroup(items[0].Category, items);
+            foreach (var item in items)
+                item.SetGroup(group);
+            list.Add(group);
+            if (!expanded.Contains(KeyOf(group)))
+                continue;
+            group.IsExpanded = true;
+            list.AddRange(items);
+        }
+        Rows = new ObservableCollection<SniffSuggestionRow>(list);
+        Selected = selectedKey == null ? null : Rows.FirstOrDefault(r => KeyOf(r) == selectedKey);
+        EmptyText = Rows.Count > 0 || IsLoading ? null : all.Count == 0 ? "The database has everything which is in the sniff" : "Nothing matches the filters";
         UpdateStatus();
+    }
+
+    private bool IsShown(ExtractionConfidence confidence) => confidence switch
+    {
+        ExtractionConfidence.High => ShowHigh,
+        ExtractionConfidence.Medium => ShowMedium,
+        _ => ShowLow
+    };
+
+    private static string KeyOf(SniffSuggestionRow row) => row.IsGroup ? $"{row.Category.Kind}:{row.Name}" : row.Items[0].Candidate.Id;
+
+    /// <param name="row">a group, or one of its suggestions</param>
+    /// <param name="value">null = the other way than now</param>
+    public void SetExpanded(SniffSuggestionRow? row, bool? value)
+    {
+        var group = row as SniffSuggestionGroup ?? (row as SniffSuggestionViewModel)?.Group;
+        if (group == null || (value ?? !group.IsExpanded) == group.IsExpanded)
+            return;
+        var at = Rows.IndexOf(group);
+        if (at < 0)
+            return;
+        group.IsExpanded = !group.IsExpanded;
+        if (group.IsExpanded)
+        {
+            expanded.Add(KeyOf(group));
+            for (int i = 0; i < group.Items.Count; ++i)
+                Rows.Insert(at + 1 + i, group.Items[i]);
+        }
+        else
+        {
+            expanded.Remove(KeyOf(group));
+            if (Selected is SniffSuggestionViewModel item && item.Group == group)
+                Selected = group;
+            for (int i = group.Items.Count; i > 0; --i)
+                Rows.RemoveAt(at + i);
+        }
+    }
+
+    private void ExpandAll(bool value)
+    {
+        foreach (var group in Rows.OfType<SniffSuggestionGroup>())
+            if (value)
+                expanded.Add(KeyOf(group));
+            else
+                expanded.Remove(KeyOf(group));
+        Filter();
     }
 
     private void SetChecked(IReadOnlyList<SniffSuggestionViewModel> items, bool value)
     {
         isBulkCheck = true;
         foreach (var item in items)
-            item.IsChecked = value && item.Candidate.CreateQuery != null;
+            item.IsChecked = value;
         isBulkCheck = false;
         UpdateStatus();
     }
 
-    private void UpdateStatus() => Status = $"{Visible.Count} of {all.Count} shown, {all.Count(a => a.IsChecked)} checked";
-
-    private async Task ShowDetails(SniffSuggestionViewModel? item)
+    private void UpdateStatus()
     {
-        var version = ++previewVersion;
-        Notes = item == null ? "" : string.Join("\n", item.Candidate.Notes.Select(n => "• " + n));
-        string text = "";
-        if (item?.Candidate.CreateQuery is { } create)
-            text = (await create(false))?.QueryString ?? "-- not supported on this core";
-        else if (item?.Candidate.Draft is { } draft)
-            text = $"-- a draft of a script, as {draft.Tool} takes it\n" + JsonSerializer.Serialize(draft.Arguments, DraftFormat);
-        else if (item?.Candidate.Details is { } details)
-            text = "-- what was seen\n" + JsonSerializer.Serialize(details, DraftFormat);
-        if (version == previewVersion)
-            Preview.FromString(text);
+        var count = CheckedCount;
+        var hidden = count - visible.Count(a => a.IsChecked == true);
+        Status = count == 0 ? $"{visible.Count} of {all.Count} suggestions shown" : $"{count} checked{(hidden > 0 ? $", {hidden} of them hidden by the filters" : "")}";
+        RaiseChosenChanged();
     }
 
-    private async Task OpenSql()
+    private void RaiseChosenChanged()
     {
-        var chosen = all.Where(a => a.IsChecked && a.Candidate.CreateQuery != null).ToList();
+        RaisePropertyChanged(nameof(AreShownChecked));
+        RaisePropertyChanged(nameof(CanCheckShown));
+        RaisePropertyChanged(nameof(HasChecked));
+        RaisePropertyChanged(nameof(HasChosen));
+        RaisePropertyChanged(nameof(ApplyText));
+        RaisePropertyChanged(nameof(HasSelected));
+        RaisePropertyChanged(nameof(Heading));
+        RaisePropertyChanged(nameof(SubHeading));
+        RaisePropertyChanged(nameof(PreviewCaption));
+        RaisePropertyChanged(nameof(HasPackets));
+        RaisePropertyChanged(nameof(HasDraft));
+        RaisePropertyChanged(nameof(HasNotes));
+        OpenDraftCommand.RaiseCanExecuteChanged();
+    }
+
+    /// <summary>Whether everything shown is checked, null = a part of it.</summary>
+    public bool? AreShownChecked
+    {
+        get
+        {
+            var count = visible.Count(v => v.IsChecked == true);
+            return count == 0 ? false : count == visible.Count(v => v.HasSql) ? true : null;
+        }
+        set => SetChecked(visible, value ?? false);
+    }
+
+    private int CheckedCount => all.Count(a => a.IsChecked == true);
+    public bool CanCheckShown => visible.Any(v => v.HasSql);
+    public bool HasChecked => all.Any(a => a.IsChecked == true);
+    public bool HasSelected => Selected != null;
+    public string Heading => Selected is SniffSuggestionViewModel item ? item.Subject : Selected?.Name ?? "";
+    public string SubHeading => Selected == null ? "" : Selected.Category.Name + (Selected.IsGroup ? $", {Selected.CountText} suggestions" : "") +
+        ", " + string.Join(" / ", new[] { Selected.HasHigh ? "sure" : null, Selected.HasMedium ? "likely" : null, Selected.HasLow ? "a guess" : null }.OfType<string>());
+    public string PreviewCaption => Selected is { HasSql: false } ? "WHAT WAS SEEN" : "SQL";
+    public bool HasPackets => Selected?.HasPackets ?? false;
+    public bool HasNotes => Selected?.Items.Any(i => i.Candidate.Notes.Count > 0) ?? false;
+    /// <summary>What the 3D view can open of the selected row, all on one map.</summary>
+    private List<SniffPreview> Previews { get; set; } = new();
+    public bool HasPreview3D => preview3D != null && Previews.Count > 0;
+    public string ShowIn3DText => Previews.FirstOrDefault() is SniffPreview.Path ? "Edit path in 3D" : Previews.Count > 1 ? $"Place {Previews.Count} spawns in 3D" : "Place spawn in 3D";
+    public string ShowIn3DTip => Previews.FirstOrDefault() is SniffPreview.Path
+        ? "Opens the proposed path in the waypoint tool of the 3D view" + (Previews.Count > 1 ? ", the other ones are only drawn" : "") + ". Change it there as you like, nothing is saved before you save it"
+        : "Adds it as a new spawn in the 3D view. Move it there as you like, nothing is saved before you save it";
+
+    public bool HasDraft => Selected is SniffSuggestionViewModel { Candidate: var candidate } && draftOpener.CanOpen(candidate);
+    public bool HasChosen => HasChecked || Selected is { HasSql: true };
+    public string ApplyText => HasChecked ? $"Apply {CheckedCount} checked" : Selected is { IsGroup: true, HasSql: true } ? $"Apply {Selected.CountText} selected" : "Apply selected";
+
+    /// <summary>What a command is about: the checked ones, without them the selected ones.</summary>
+    private List<SniffSuggestionViewModel> GetChosen()
+    {
+        var chosen = all.Where(a => a.IsChecked == true).ToList();
+        if (chosen.Count == 0 && Selected != null)
+            chosen.AddRange(Selected.Items.Where(i => i.HasSql));
+        // the paths after the spawns which they need
+        return chosen.OrderBy(c => c.Category.Order).ToList();
+    }
+
+    private async Task ShowDetails(SniffSuggestionRow? row)
+    {
+        var version = ++previewVersion;
+        Notes = row == null ? Array.Empty<string>() : row.Items.SelectMany(i => i.Candidate.Notes).Distinct().Take(MaxNotes).ToList();
+        var text = new StringBuilder();
+        foreach (var item in row?.Items.Take(MaxPreviews) ?? Array.Empty<SniffSuggestionViewModel>())
+        {
+            if (text.Length > 0)
+                text.Append("\n\n");
+            text.Append(await Describe(item.Candidate));
+            if (version != previewVersion)
+                return;
+        }
+        if (row?.Items.Count > MaxPreviews)
+            text.Append($"\n\n-- and {row.Items.Count - MaxPreviews} more");
+        Preview.FromString(text.ToString());
+    }
+
+    private static async Task<string> Describe(SniffCandidate candidate)
+    {
+        if (candidate.CreateQuery is { } create)
+            return (await create(false))?.QueryString.Trim() ?? "-- not supported on this core";
+        if (candidate.Draft is { } draft)
+            return $"-- a draft of a script, as {draft.Tool} takes it\n" + JsonSerializer.Serialize(draft.Arguments, DraftFormat);
+        return candidate.Details is { } details ? "-- what was seen\n" + JsonSerializer.Serialize(details, DraftFormat) : "";
+    }
+
+    /// <returns>null = there is none, the user was told why</returns>
+    private async Task<string?> MakeSql(List<SniffSuggestionViewModel> chosen)
+    {
         if (chosen.Count == 0)
         {
-            await Message("Nothing to open", "Check the suggestions which have SQL first.");
-            return;
+            await Message("Nothing is chosen", "Check or select suggestions which have SQL first.");
+            return null;
         }
         var sql = new StringBuilder();
         try
@@ -227,20 +411,47 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, IDocume
                 var query = await item.Candidate.CreateQuery!(true);
                 if (query == null || string.IsNullOrWhiteSpace(query.QueryString))
                     continue;
-                sql.Append("-- ").Append(item.Title.Replace('\n', ' ')).Append('\n').Append(query.QueryString.Trim()).Append("\n\n");
+                sql.Append("-- ").Append(item.Candidate.Title.Replace('\n', ' ')).Append('\n').Append(query.QueryString.Trim()).Append("\n\n");
             }
         }
         catch (Exception e) when (e is IdSourceNotConfiguredException or NoMoreIdsException or IMySqlExecutor.DatabaseExecutorException)
         {
             await Message("Can't make the SQL", e.Message);
-            return;
+            return null;
         }
-        documentManager.OpenDocument(textDocumentService.CreateDocument($"{Title} (SQL)", sql.ToString(), "sql", true));
+        return sql.ToString();
+    }
+
+    private async Task OpenSql()
+    {
+        if (await MakeSql(GetChosen()) is { } sql)
+            documentManager.OpenDocument(textDocumentService.CreateDocument($"{Title} (SQL)", sql, "sql", true));
+    }
+
+    public async Task<IQuery> GenerateQuery() => Queries.Raw(DataDatabaseType.World, await MakeSql(GetChosen()) ?? "");
+
+    private async Task Apply()
+    {
+        const int maxTitles = 15;
+        var chosen = GetChosen();
+        if (chosen.Count > 0 && !await messageBoxService.ShowDialog(new MessageBoxFactory<bool>()
+                .SetTitle("Apply suggestions")
+                .SetMainInstruction(chosen.Count == 1 ? "Apply this suggestion to the database?" : $"Apply {chosen.Count} suggestions to the database?")
+                .SetContent(string.Join("\n", chosen.Take(maxTitles).Select(c => "• " + c.Candidate.Title)) + (chosen.Count > maxTitles ? $"\n... and {chosen.Count - maxTitles} more" : ""))
+                .WithButton("Apply", true, true)
+                .WithCancelButton(false)
+                .Build()))
+            return;
+        if (await MakeSql(chosen) is not { Length: > 0 } sql)
+            return;
+        await textDocumentService.ExecuteSqlSaveSession(sql, true);
+        // what is in the database now is not a suggestion any more, what failed stays (and stays checked)
+        await Refresh();
     }
 
     private async Task OpenDraft()
     {
-        if (Selected?.Candidate is not { } candidate)
+        if (Selected is not SniffSuggestionViewModel { Candidate: var candidate })
             return;
         // a scene is read from its sniff again
         int document = -1;
@@ -264,36 +475,43 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, IDocume
     private Task Message(string title, string content) => messageBoxService.ShowDialog(new MessageBoxFactory<bool>()
         .SetTitle(title).SetMainInstruction(title).SetContent(content).WithOkButton(true).Build());
 
-    private void GoToPacket()
+    /// <param name="row">what to look for</param>
+    /// <param name="chosen">one of its packets, null = the best one</param>
+    private void GoToPacket(SniffSuggestionRow? row, int? chosen = null)
     {
-        if (!TryFindPacketOfSelected(out var document, out var packet))
+        if (!TryFindPacket(row, chosen, out var document, out var packet))
             return;
-        document.SelectPacket(packet);
+        if (!document.SelectPacket(packet))
+        {
+            // the user would look at something else and not know it
+            document.SelectPacketOrPrevious(packet);
+            statusBar.PublishNotification(new PlainNotification(NotificationType.Warning, $"Packet {packet} is hidden by the filter of the sniff"));
+        }
         documentManager.ActiveDocument = document;
     }
 
-    private async Task ShowInReplay()
+    private async Task ShowInReplay(SniffSuggestionRow? row)
     {
-        if (TryFindPacketOfSelected(out var document, out var packet))
+        if (TryFindPacket(row, null, out var document, out var packet))
             await document.ShowInReplay(packet);
     }
 
-    private bool TryFindPacketOfSelected([NotNullWhen(true)] out PacketDocumentViewModel? document, out int packet)
+    private bool TryFindPacket(SniffSuggestionRow? row, int? chosen, [NotNullWhen(true)] out PacketDocumentViewModel? document, out int packet)
     {
         document = null;
         packet = 0;
-        if (Selected?.Candidate is not { Packets.Count: > 0 } candidate)
+        if (row?.Items.FirstOrDefault(i => i.HasPackets)?.Candidate is not { } candidate)
             return false;
-        (var source, packet) = FindPacket(candidate);
+        (var source, packet) = FindPacket(candidate, chosen);
         if (source != null && source.TryGetTarget(out document) && documentManager.OpenedDocuments.Contains(document))
             return true;
         Status = source == null ? $"Packet {packet}, but it is not known of which sniff" : "The sniff is closed";
         return false;
     }
 
-    private (WeakReference<PacketDocumentViewModel>? Document, int Packet) FindPacket(SniffCandidate candidate)
+    private (WeakReference<PacketDocumentViewModel>? Document, int Packet) FindPacket(SniffCandidate candidate, int? chosen)
     {
-        var (sniff, packet) = SniffCandidatePackets.Find(compared.Select(c => c.Sniff.Events).ToList(), candidate);
+        var (sniff, packet) = SniffCandidatePackets.Find(compared.Select(c => c.Sniff.Events).ToList(), candidate, chosen is { } one ? new[] { one } : candidate.Packets);
         return (sniff is { } i ? compared[i].Document : null, packet);
     }
 
@@ -312,7 +530,9 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, IDocume
     public ICommand Copy => AlwaysDisabledCommand.Command;
     public ICommand Cut => AlwaysDisabledCommand.Command;
     public ICommand Paste => AlwaysDisabledCommand.Command;
-    public IAsyncCommand Save => AlwaysDisabledAsyncCommand.Command;
+    /// <summary>Applies the chosen suggestions.</summary>
+    public IAsyncCommand Save { get; }
+    public ISolutionItem SolutionItem { get; }
     public IAsyncCommand? CloseCommand { get; set; }
     public bool CanClose => true;
 }

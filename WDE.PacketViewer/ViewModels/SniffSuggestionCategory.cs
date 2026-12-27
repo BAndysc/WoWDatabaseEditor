@@ -1,0 +1,54 @@
+using System;
+using System.Collections.Generic;
+using PropertyChanged.SourceGenerator;
+using WDE.Common.Types;
+using WDE.MVVM;
+
+namespace WDE.PacketViewer.ViewModels;
+
+/// <summary>A kind of suggestions, as the user sees it in the list on the left.</summary>
+public partial class SniffSuggestionCategory : ObservableBase
+{
+    // in the order in which it makes sense to look at them: a path needs a spawn, a script needs both
+    private static readonly (string Kind, string Name, string Icon)[] Known =
+    {
+        ("spawn", "Missing spawns", "document_creatures"),
+        ("patrol", "Patrol paths", "document_waypoints"),
+        ("wander", "Random movement", "document_dice"),
+        ("addon", "Emotes, poses, auras", "document_aura"),
+        ("equipment", "Equipment", "document_sword"),
+        ("template", "Creature templates", "document_creature_template"),
+        ("vehicle", "Vehicle riders", "document_seat"),
+        ("visibility", "Visibility", "document_gpssignal"),
+        ("questgiver", "Quest givers", "document_queststarter"),
+        ("questtext", "Quest texts", "document_quest"),
+        ("gossip", "Gossip", "document_gossip"),
+        ("vendor", "Vendors", "document_dollar"),
+        ("loot", "Loot", "document_loot"),
+        ("spellclick", "Spell clicks", "document_npc_spellclick_spell"),
+        ("phase", "Phase auras", "document_spell_phase"),
+        ("areaphase", "Area phases", "document_phasing"),
+        ("scene", "Scenes", "document_movie"),
+        ("ambient", "Idle scripts", "document_creature_ai"),
+        ("combat", "Combat scripts", "document_fight"),
+        ("coverage", "Without a script", "document_code")
+    };
+
+    [Notify] private int count;
+
+    public SniffSuggestionCategory(string? kind, string? description)
+    {
+        Kind = kind;
+        Order = kind == null ? -1 : Array.FindIndex(Known, k => k.Kind == kind) is var i and >= 0 ? i : Known.Length;
+        (Name, var icon) = kind == null ? ("Everything", "document_star") : Order < Known.Length ? (Known[Order].Name, Known[Order].Icon) : (kind, "document");
+        Icon = new ImageUri($"Icons/{icon}.png");
+        Description = description;
+    }
+
+    /// <summary>null = all kinds</summary>
+    public string? Kind { get; }
+    public string Name { get; }
+    public ImageUri Icon { get; }
+    public string? Description { get; }
+    public int Order { get; }
+}

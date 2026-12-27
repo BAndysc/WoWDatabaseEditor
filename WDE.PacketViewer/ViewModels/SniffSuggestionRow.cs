@@ -1,0 +1,193 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using WDE.Common.Types;
+using WDE.MVVM;
+using WDE.PacketViewer.Extraction;
+using WDE.PacketViewer.Extraction.Movement;
+
+namespace WDE.PacketViewer.ViewModels;
+
+/// <summary>A row of the list: one suggestion, or all of a creature together.</summary>
+public abstract class SniffSuggestionRow : ObservableBase
+{
+    private bool isExpanded;
+
+    protected SniffSuggestionRow(SniffSuggestionCategory category) => Category = category;
+
+    public SniffSuggestionCategory Category { get; }
+    public virtual ImageUri Icon => Category.Icon;
+    public abstract string Name { get; }
+    public abstract string Detail { get; }
+    public abstract ExtractionConfidence Confidence { get; }
+    public abstract IReadOnlyList<SniffSuggestionViewModel> Items { get; }
+    public abstract bool? IsChecked { get; set; }
+
+    public bool IsExpanded
+    {
+        get => isExpanded;
+        set => SetProperty(ref isExpanded, value);
+    }
+
+    public virtual bool IsGroup => false;
+    public virtual bool IsChild => false;
+    public bool IsTopLevel => !IsChild;
+    public bool HasSql => Items.Any(i => i.Candidate.CreateQuery != null);
+    public bool HasPackets => Items.Any(i => i.Candidate.Packets.Count > 0);
+    public string? CountText => IsGroup ? Items.Count.ToString() : null;
+    // a group can have all of them
+    public bool HasHigh => Items.Any(i => i.Confidence == ExtractionConfidence.High);
+    public bool HasMedium => Items.Any(i => i.Confidence == ExtractionConfidence.Medium);
+    public bool HasLow => Items.Any(i => i.Confidence == ExtractionConfidence.Low);
+    /// <summary>What there is to do with it when it is not SQL.</summary>
+    public string? Type => HasSql ? null : Items.Any(i => i.Candidate.Draft != null || i.Candidate.Scene != null) ? "script draft" : "note";
+
+    /// <summary>The checks of what is below or above this row changed.</summary>
+    public void RaiseChecked() => RaisePropertyChanged(nameof(IsChecked));
+}
+
+public class SniffSuggestionViewModel : SniffSuggestionRow
+{
+    private const string GameObjectPrefix = "Gameobject ";
+    private static readonly ImageUri GameObjectIcon = new("Icons/document_gameobjects.png");
+
+    private readonly string name;
+    private readonly string detail;
+    private bool isChecked;
+    private bool isChild;
+    private string own = "";
+
+    public SniffSuggestionViewModel(SniffCandidate candidate, SniffSuggestionCategory category) : base(category)
+    {
+        Candidate = candidate;
+        Items = new[] { this };
+        (Subject, name, detail) = Split(candidate);
+    }
+
+    public SniffCandidate Candidate { get; }
+    public override ImageUri Icon => Candidate.Title.StartsWith(GameObjectPrefix, StringComparison.Ordinal) ? GameObjectIcon : base.Icon;
+    /// <summary>The creature, object or quest it is about.</summary>
+    public string Subject { get; }
+    /// <summary>What is wrong, without the spawn it is about.</summary>
+    public string Finding => detail;
+    /// <summary>The group shows the creature already: there only the spawn is left to say.</summary>
+    public override string Name => !isChild ? Subject : name.Length > 0 ? name : own;
+    public override string Detail => !isChild ? (name.Length > 0 ? $"{name}: {detail}" : detail) : name.Length > 0 ? detail : "";
+    public override ExtractionConfidence Confidence => Candidate.Confidence;
+    public override IReadOnlyList<SniffSuggestionViewModel> Items { get; }
+    public override bool IsChild => isChild;
+    public SniffSuggestionGroup? Group { get; private set; }
+
+    /// <summary>Only what has SQL can be checked: it is what is done with the checked ones.</summary>
+    public override bool? IsChecked
+    {
+        get => isChecked;
+        set
+        {
+            isChecked = value == true && HasSql;
+            RaiseChecked();
+            Group?.RaiseChecked();
+        }
+    }
+
+    public void SetGroup(SniffSuggestionGroup? group)
+    {
+        Group = group;
+        isChild = group != null;
+        // the group says "is not in the database", here "(1 2 3, map 0)" is left of it
+        own = group != null && detail.Length > group.Detail.Length && detail.StartsWith(group.Detail, StringComparison.Ordinal) ? detail[group.Detail.Length..].Trim(' ', ',', '(', ')', ':') : detail;
+        RaisePropertyChanged(nameof(Name));
+        RaisePropertyChanged(nameof(Detail));
+        RaisePropertyChanged(nameof(IsChild));
+        RaisePropertyChanged(nameof(IsTopLevel));
+    }
+
+    /// <summary>"Kobold (6) guid 5: emote 10" is about the Kobold (6), of it guid 5 and says: emote 10.</summary>
+    internal static (string subject, string name, string detail) Split(SniffCandidate candidate)
+    {
+        var title = candidate.Title;
+        foreach (var prefix in new[] { "Creature ", GameObjectPrefix })
+            if (title.StartsWith(prefix, StringComparison.Ordinal))
+                title = title[prefix.Length..];
+
+        int end = -1;
+        if (candidate.Entry is { } entry && title.IndexOf($" ({entry})", StringComparison.Ordinal) is var at and > 0)
+        {
+            end = at + $" ({entry})".Length;
+            if (end < title.Length && title[end] == ',')
+                end = -1; // several creatures
+        }
+        if (end < 0)
+            end = title.IndexOf(": ", StringComparison.Ordinal);
+        if (end < 0)
+            return (title, "", "");
+
+        var rest = title[end..].TrimStart(':', ' ');
+        var name = "";
+        if (candidate.DatabaseGuid is { } guid && rest.StartsWith($"guid {guid}: ", StringComparison.Ordinal))
+        {
+            name = $"guid {guid}";
+            rest = rest[(name.Length + 2)..];
+        }
+        return (title[..end], name, rest);
+    }
+}
+
+/// <summary>Suggestions of one kind for one creature or object.</summary>
+public class SniffSuggestionGroup : SniffSuggestionRow
+{
+    private const int MaxFindings = 3;
+
+    public SniffSuggestionGroup(SniffSuggestionCategory category, IReadOnlyList<SniffSuggestionViewModel> items) : base(category)
+    {
+        Items = items;
+        Name = items[0].Subject;
+        Detail = Summary(items.Select(i => i.Finding).Distinct().ToList());
+        Confidence = items.Max(i => i.Confidence);
+    }
+
+    public override string Name { get; }
+    public override string Detail { get; }
+    public override ExtractionConfidence Confidence { get; }
+    public override IReadOnlyList<SniffSuggestionViewModel> Items { get; }
+    public override ImageUri Icon => Items[0].Icon;
+    public override bool IsGroup => true;
+
+    public override bool? IsChecked
+    {
+        get
+        {
+            var count = Items.Count(i => i.IsChecked == true);
+            return count == 0 ? false : count == Items.Count(i => i.HasSql) ? true : null;
+        }
+        set
+        {
+            foreach (var item in Items)
+                item.IsChecked = value ?? false;
+            RaiseChecked();
+        }
+    }
+
+    internal static string Summary(IReadOnlyList<string> findings)
+    {
+        if (findings.Count == 1)
+            return findings[0];
+        // "is not in the database (1 2 3)" and "... (4 5 6)": what they have in common says enough
+        var common = findings[0].Length;
+        foreach (var finding in findings)
+        {
+            common = Math.Min(common, finding.Length);
+            for (int i = 0; i < common; ++i)
+                if (finding[i] != findings[0][i])
+                    common = i;
+        }
+        var start = findings[0][..common];
+        if (common < findings[0].Length && start.LastIndexOf(' ') is var space)
+            start = start[..Math.Max(space, 0)];
+        start = start.TrimEnd(' ', ',', '(', ':');
+        const int enough = 10;
+        if (start.Length >= enough)
+            return start;
+        return string.Join(" / ", findings.Take(MaxFindings)) + (findings.Count > MaxFindings ? " / ..." : "");
+    }
+}

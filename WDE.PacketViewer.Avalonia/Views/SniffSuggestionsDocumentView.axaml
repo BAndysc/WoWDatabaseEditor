@@ -1,34 +1,250 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:controls="clr-namespace:AvaloniaStyles.Controls;assembly=AvaloniaStyles"
              xmlns:avaloniaEdit="https://github.com/avaloniaui/avaloniaedit"
              xmlns:viewModels="clr-namespace:WDE.PacketViewer.ViewModels;assembly=WDE.PacketViewer"
+             xmlns:system="clr-namespace:System;assembly=System.Runtime"
+             Name="Root"
              x:DataType="viewModels:SniffSuggestionsDocumentViewModel"
              x:Class="WDE.PacketViewer.Avalonia.Views.SniffSuggestionsDocumentView">
+    <UserControl.Resources>
+        <SolidColorBrush x:Key="SuggestionHigh" Color="#3FA34D" />
+        <SolidColorBrush x:Key="SuggestionMedium" Color="#D99A0B" />
+        <SolidColorBrush x:Key="SuggestionLow" Color="#8A8A8A" />
+        <SolidColorBrush x:Key="SuggestionLine" Color="#30808080" />
+        <SolidColorBrush x:Key="SuggestionPill" Color="#28808080" />
+    </UserControl.Resources>
+    <UserControl.Styles>
+        <Style Selector="Ellipse.confidence">
+            <Setter Property="Width" Value="9" />
+            <Setter Property="Height" Value="9" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Fill" Value="{StaticResource SuggestionLow}" />
+        </Style>
+        <Style Selector="Ellipse.confidence.medium">
+            <Setter Property="Fill" Value="{StaticResource SuggestionMedium}" />
+        </Style>
+        <Style Selector="Ellipse.confidence.high">
+            <Setter Property="Fill" Value="{StaticResource SuggestionHigh}" />
+        </Style>
+        <Style Selector="Border.pill">
+            <Setter Property="Background" Value="{StaticResource SuggestionPill}" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="7,1" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Border.pill TextBlock">
+            <Setter Property="FontSize" Value="11" />
+        </Style>
+        <Style Selector="TextBlock.soft">
+            <Setter Property="Opacity" Value="0.65" />
+        </Style>
+        <Style Selector="TextBlock.caption">
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Opacity" Value="0.65" />
+            <Setter Property="FontSize" Value="11" />
+        </Style>
+        <Style Selector="ListBox.plain">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="0" />
+        </Style>
+        <Style Selector="ListBox.plain ListBoxItem">
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="MinHeight" Value="0" />
+        </Style>
+        <!-- the arrow of a group, in the space where its suggestions are indented -->
+        <Style Selector="ToggleButton.expander">
+            <Setter Property="Width" Value="22" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Background="Transparent">
+                        <Path Name="Arrow" Data="M 0 0 L 4 4 L 0 8" Stroke="{TemplateBinding Foreground}" StrokeThickness="1.5" Opacity="0.7"
+                              HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="ToggleButton.expander:checked /template/ Path#Arrow">
+            <Setter Property="RenderTransform" Value="rotate(90deg)" />
+        </Style>
+    </UserControl.Styles>
     <DockPanel>
-        <ProgressBar DockPanel.Dock="Top" Height="2" IsIndeterminate="True" IsVisible="{CompiledBinding IsLoading}" />
-        <Grid ColumnDefinitions="3*,5,2*">
-            <controls:GridView Name="List" Items="{CompiledBinding Visible}" SelectedItem="{CompiledBinding Selected, Mode=TwoWay}"
-                               DoubleTapped="OnDoubleTapped" KeyDown="OnKeyDown"
-                               ToolTip.Tip="Double click or Enter goes to the packet">
-                <controls:GridView.Columns>
-                    <controls:GridColumnDefinition Name="" Property="IsChecked" Checkable="True" PreferedWidth="32" />
-                    <controls:GridColumnDefinition Name="Kind" Property="Kind" PreferedWidth="80" />
-                    <controls:GridColumnDefinition Name="Confidence" Property="Confidence" PreferedWidth="80" />
-                    <controls:GridColumnDefinition Name="Has" Property="Type" PreferedWidth="80" />
-                    <controls:GridColumnDefinition Name="What" Property="Title" PreferedWidth="700" />
-                </controls:GridView.Columns>
-            </controls:GridView>
+        <ProgressBar DockPanel.Dock="Top" Height="2" MinHeight="2" IsIndeterminate="True" IsVisible="{CompiledBinding IsLoading}" />
+
+        <!-- what will be done, always in the same place -->
+        <Border DockPanel.Dock="Bottom" BorderBrush="{StaticResource SuggestionLine}" BorderThickness="0,1,0,0" Padding="10,6">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6">
+                    <Button IsVisible="{CompiledBinding HasChecked}" Command="{CompiledBinding UncheckAllCommand}"
+                            ToolTip.Tip="Also those which the filters hide">Uncheck all</Button>
+                    <Button IsEnabled="{CompiledBinding HasChosen}" Command="{CompiledBinding OpenSqlCommand}"
+                            ToolTip.Tip="To review, to change and to execute later">Open as SQL</Button>
+                    <Button Content="{CompiledBinding ApplyText}" FontWeight="SemiBold" IsEnabled="{CompiledBinding HasChosen}" Command="{CompiledBinding Save}"
+                            ToolTip.Tip="Executes the SQL, saves it in the session and compares the sniff again" />
+                </StackPanel>
+                <TextBlock Text="{CompiledBinding Status}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+            </DockPanel>
+        </Border>
+
+        <Grid ColumnDefinitions="210,5,3*,5,2*">
+            <!-- kinds -->
+            <ListBox Classes="plain" ItemsSource="{CompiledBinding Categories}" SelectedItem="{CompiledBinding SelectedCategory}" Margin="4,6">
+                <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="viewModels:SniffSuggestionCategory">
+                        <DockPanel Margin="8,5" Background="Transparent" ToolTip.Tip="{CompiledBinding Description}">
+                            <WdeImage Image="{CompiledBinding Icon}" Width="16" Height="16" Margin="0,0,8,0" />
+                            <Border DockPanel.Dock="Right" Classes="pill" IsVisible="{CompiledBinding Count}">
+                                <TextBlock Text="{CompiledBinding Count}" />
+                            </Border>
+                            <TextBlock Text="{CompiledBinding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        </DockPanel>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
             <GridSplitter Grid.Column="1" Classes="vertical" />
-            <Grid Grid.Column="2" RowDefinitions="Auto,*">
-                <ScrollViewer MaxHeight="180">
-                    <SelectableTextBlock Text="{CompiledBinding Notes}" TextWrapping="Wrap" Margin="6" />
-                </ScrollViewer>
-                <avaloniaEdit:TextEditor Grid.Row="1" IsReadOnly="True" ShowLineNumbers="True" Padding="2"
-                                         Document="{CompiledBinding Preview, Converter={x:Static NativeTextDocumentConverter.Instance}}"
-                                         AvalonEditExtra.SyntaxExtension="sql"
-                                         FontFamily="Consolas,Menlo,Courier,Courier New" />
-            </Grid>
+
+            <!-- suggestions -->
+            <DockPanel Grid.Column="2">
+                <DockPanel DockPanel.Dock="Top" Margin="8,6">
+                    <CheckBox VerticalAlignment="Center" Margin="0,0,8,0" MinWidth="0" IsChecked="{CompiledBinding AreShownChecked}" IsEnabled="{CompiledBinding CanCheckShown}"
+                              ToolTip.Tip="Checks or unchecks everything in the list which has SQL" />
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4" Margin="8,0,0,0">
+                        <ToggleButton IsChecked="{CompiledBinding ShowHigh}" ToolTip.Tip="Show what is almost certain">
+                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                <Ellipse Classes="confidence high" />
+                                <TextBlock MinWidth="52" Text="{CompiledBinding HighCount, StringFormat='Sure {0}'}" />
+                            </StackPanel>
+                        </ToggleButton>
+                        <ToggleButton IsChecked="{CompiledBinding ShowMedium}" ToolTip.Tip="Show what is likely: worth a look before it is applied">
+                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                <Ellipse Classes="confidence medium" />
+                                <TextBlock MinWidth="52" Text="{CompiledBinding MediumCount, StringFormat='Likely {0}'}" />
+                            </StackPanel>
+                        </ToggleButton>
+                        <ToggleButton IsChecked="{CompiledBinding ShowLow}" ToolTip.Tip="Show what is a guess, the notes tell why">
+                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                <Ellipse Classes="confidence" />
+                                <TextBlock MinWidth="52" Text="{CompiledBinding LowCount, StringFormat='Guess {0}'}" />
+                            </StackPanel>
+                        </ToggleButton>
+                        <Button Command="{CompiledBinding ExpandAllCommand}">Expand all</Button>
+                        <Button Command="{CompiledBinding CollapseAllCommand}">Collapse all</Button>
+                    </StackPanel>
+                    <TextBox Text="{CompiledBinding SearchText}" PlaceholderText="Search by name, entry, text">
+                        <TextBox.InnerLeftContent>
+                            <WdeImage ImageUri="Icons/icon_search_mono.png" Width="14" Height="14" Margin="6,0,0,0" Opacity="0.6" />
+                        </TextBox.InnerLeftContent>
+                    </TextBox>
+                </DockPanel>
+                <Panel>
+                    <ListBox Name="List" Classes="plain" ItemsSource="{CompiledBinding Rows}" SelectedItem="{CompiledBinding Selected, Mode=TwoWay}"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled" DoubleTapped="OnDoubleTapped" KeyDown="OnKeyDown">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="viewModels:SniffSuggestionRow">
+                                <Border BorderBrush="{StaticResource SuggestionLine}" BorderThickness="0,0,0,1" Background="Transparent" Height="30">
+                                    <Grid ColumnDefinitions="24,28,Auto,Auto,Auto,*,Auto,Auto" Margin="4,0,8,0">
+                                        <ToggleButton Classes="expander" IsVisible="{CompiledBinding IsGroup}" IsChecked="{CompiledBinding IsExpanded, Mode=OneWay}"
+                                                      Command="{Binding #Root.DataContext.ToggleExpandCommand}" CommandParameter="{CompiledBinding}" />
+                                        <CheckBox Grid.Column="1" MinWidth="0" VerticalAlignment="Center" IsVisible="{CompiledBinding HasSql}" IsChecked="{CompiledBinding IsChecked}" />
+                                        <Border Grid.Column="2" Width="22" IsVisible="{CompiledBinding IsChild}" />
+                                        <WdeImage Grid.Column="2" Image="{CompiledBinding Icon}" Width="16" Height="16" Margin="0,0,8,0" IsVisible="{CompiledBinding IsTopLevel}" />
+                                        <TextBlock Grid.Column="3" Text="{CompiledBinding Name}" FontWeight="SemiBold" VerticalAlignment="Center" IsVisible="{CompiledBinding IsTopLevel}" />
+                                        <TextBlock Grid.Column="3" Text="{CompiledBinding Name}" VerticalAlignment="Center" IsVisible="{CompiledBinding IsChild}" />
+                                        <Border Grid.Column="4" Classes="pill" Margin="8,0,0,0" IsVisible="{CompiledBinding IsGroup}">
+                                            <TextBlock Text="{CompiledBinding CountText}" />
+                                        </Border>
+                                        <TextBlock Grid.Column="5" Classes="soft" Text="{CompiledBinding Detail}" Margin="10,0" VerticalAlignment="Center"
+                                                   TextTrimming="CharacterEllipsis" ToolTip.Tip="{CompiledBinding Detail}" />
+                                        <Border Grid.Column="6" Classes="pill" Margin="0,0,8,0" IsVisible="{CompiledBinding Type, Converter={x:Static ObjectConverters.IsNotNull}}">
+                                            <TextBlock Text="{CompiledBinding Type}" />
+                                        </Border>
+                                        <StackPanel Grid.Column="7" Orientation="Horizontal" Spacing="3">
+                                            <Ellipse Classes="confidence high" IsVisible="{CompiledBinding HasHigh}" />
+                                            <Ellipse Classes="confidence medium" IsVisible="{CompiledBinding HasMedium}" />
+                                            <Ellipse Classes="confidence" IsVisible="{CompiledBinding HasLow}" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <TextBlock Classes="soft" Text="{CompiledBinding EmptyText}" IsHitTestVisible="False" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Panel>
+            </DockPanel>
+            <GridSplitter Grid.Column="3" Classes="vertical" />
+
+            <!-- the selected one -->
+            <Panel Grid.Column="4">
+                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="6" Margin="20"
+                            IsVisible="{CompiledBinding !HasSelected}">
+                    <TextBlock Classes="soft" TextAlignment="Center" TextWrapping="Wrap">Select a suggestion to see why it is here and what it would change.</TextBlock>
+                    <TextBlock Classes="soft" TextAlignment="Center" TextWrapping="Wrap">Double click goes to its packet in the sniff.</TextBlock>
+                </StackPanel>
+                <Grid RowDefinitions="Auto,*" IsVisible="{CompiledBinding HasSelected}">
+                    <StackPanel Margin="12,10" Spacing="10">
+                        <DockPanel>
+                            <WdeImage Image="{CompiledBinding Selected.Icon}" Width="32" Height="32" Margin="0,0,10,0" VerticalAlignment="Top" />
+                            <StackPanel Spacing="3">
+                                <SelectableTextBlock Text="{CompiledBinding Heading}" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <StackPanel Orientation="Horizontal" Spacing="3">
+                                            <Ellipse Classes="confidence high" IsVisible="{CompiledBinding Selected.HasHigh, FallbackValue=False}" />
+                                            <Ellipse Classes="confidence medium" IsVisible="{CompiledBinding Selected.HasMedium, FallbackValue=False}" />
+                                            <Ellipse Classes="confidence" IsVisible="{CompiledBinding Selected.HasLow, FallbackValue=False}" />
+                                        </StackPanel>
+                                    <TextBlock Classes="soft" Text="{CompiledBinding SubHeading}" />
+                                </StackPanel>
+                            </StackPanel>
+                        </DockPanel>
+                        <SelectableTextBlock Text="{CompiledBinding Selected.Detail}" TextWrapping="Wrap" MaxLines="6"
+                                             IsVisible="{CompiledBinding Selected.Detail, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}" />
+                        <WrapPanel>
+                            <Button Margin="0,0,6,4" IsVisible="{CompiledBinding HasPreview3D}" Command="{CompiledBinding ShowIn3DCommand}"
+                                    Content="{CompiledBinding ShowIn3DText}" ToolTip.Tip="{CompiledBinding ShowIn3DTip}" />
+                            <Button Margin="0,0,6,4" IsVisible="{CompiledBinding HasPackets}" Command="{CompiledBinding GoToPacketCommand}">Show in the sniff</Button>
+                            <Button Margin="0,0,6,4" IsVisible="{CompiledBinding CanShowInReplay}" IsEnabled="{CompiledBinding HasPackets}" Command="{CompiledBinding ShowInReplayCommand}"
+                                    ToolTip.Tip="Shows in the 3D view where and when it was seen">Show in 3D replay</Button>
+                            <Button Margin="0,0,0,4" IsVisible="{CompiledBinding HasDraft}" Command="{CompiledBinding OpenDraftCommand}"
+                                    ToolTip.Tip="Opens the script editor with the draft added to the script, to review and to save. A scene opens a script per actor and its texts as SQL">Open in script editor</Button>
+                        </WrapPanel>
+                        <StackPanel Spacing="4" IsVisible="{CompiledBinding HasPackets}">
+                            <TextBlock Classes="caption">SEEN IN PACKETS</TextBlock>
+                            <ItemsControl ItemsSource="{CompiledBinding Packets}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <WrapPanel />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="viewModels:SniffSuggestionPacket">
+                                        <Button Content="{CompiledBinding Packet}" Command="{CompiledBinding GoTo}" Margin="0,0,4,4" Padding="6,1" ToolTip.Tip="Selects this packet in the sniff" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                        <StackPanel Spacing="4" IsVisible="{CompiledBinding HasNotes}">
+                            <TextBlock Classes="caption">GOOD TO KNOW</TextBlock>
+                            <Border BorderBrush="{StaticResource SuggestionMedium}" BorderThickness="3,0,0,0" Padding="10,2,0,2">
+                                <ScrollViewer MaxHeight="150">
+                                    <ItemsControl ItemsSource="{CompiledBinding Notes}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="system:String">
+                                                <SelectableTextBlock Text="{CompiledBinding}" TextWrapping="Wrap" Margin="0,2" />
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+                            </Border>
+                        </StackPanel>
+                        <TextBlock Classes="caption" Text="{CompiledBinding PreviewCaption}" />
+                    </StackPanel>
+                    <avaloniaEdit:TextEditor Grid.Row="1" IsReadOnly="True" ShowLineNumbers="True" Padding="2" WordWrap="True"
+                                             Document="{CompiledBinding Preview, Converter={x:Static NativeTextDocumentConverter.Instance}}"
+                                             AvalonEditExtra.SyntaxExtension="sql"
+                                             FontFamily="Consolas,Menlo,Courier,Courier New" />
+                </Grid>
+            </Panel>
         </Grid>
     </DockPanel>
 </UserControl>

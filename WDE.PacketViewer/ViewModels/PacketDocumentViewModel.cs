@@ -658,7 +658,8 @@ namespace WDE.PacketViewer.ViewModels
                 SelectedPacket = best;
         }
 
-        public void SelectPacket(long packetNumber)
+        /// <returns>false when the filter hides it</returns>
+        public bool SelectPacket(long packetNumber)
         {
             using var _ = memoryAllocator.Increment();
 
@@ -674,6 +675,7 @@ namespace WDE.PacketViewer.ViewModels
 
             if (jumpToId.HasValue)
                 SelectedPacket = filteredPackets[jumpToId.Value];
+            return jumpToId.HasValue;
         }
 
         private CancellationTokenSource? liveStreamToken;

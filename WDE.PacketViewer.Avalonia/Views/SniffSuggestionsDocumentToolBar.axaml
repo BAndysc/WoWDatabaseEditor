@@ -5,19 +5,7 @@
              x:DataType="viewModels:SniffSuggestionsDocumentViewModel"
              x:Class="WDE.PacketViewer.Avalonia.Views.SniffSuggestionsDocumentToolBar">
     <controls:ToolbarPanel DockPanel.Dock="Top">
-        <ButtonImage ToolTip.Tip="Compare again, e.g. after something was saved" Image="Icons/icon_refresh.png" Command="{CompiledBinding RefreshCommand}" />
-        <CheckBox ToolTip.Tip="Take all open sniffs together: a path seen only in parts is joined. Refresh to apply" IsChecked="{CompiledBinding AllSniffs}">All open sniffs</CheckBox>
-        <Border Width="15" />
-        <ComboBox ItemsSource="{CompiledBinding Kinds}" SelectedItem="{CompiledBinding SelectedKind}" MinWidth="130" />
-        <ComboBox ToolTip.Tip="The lowest confidence to show" ItemsSource="{CompiledBinding Confidences}" SelectedItem="{CompiledBinding MinConfidence}" />
-        <TextBox Text="{CompiledBinding SearchText}" PlaceholderText="Search" Width="160" />
-        <Border Width="15" />
-        <ButtonImage Text="Check shown" ToolTip.Tip="Checks everything shown which has SQL" Image="Icons/icon_ok.png" Command="{CompiledBinding CheckVisibleCommand}" />
-        <ButtonImage Text="Uncheck all" Image="Icons/icon_fail.png" Command="{CompiledBinding UncheckAllCommand}" />
-        <ButtonImage Text="Open SQL" ToolTip.Tip="Opens the SQL of everything checked, to review and to execute" Image="Icons/icon_to_sql.png" Command="{CompiledBinding OpenSqlCommand}" />
-        <ButtonImage Text="Open draft" ToolTip.Tip="Opens the script editor with the selected script draft added to the script, to review and to save. A scene opens a script per actor and its texts as SQL" Image="Icons/document_event_script.png" Command="{CompiledBinding OpenDraftCommand}" />
-        <ButtonImage Text="Show in replay" ToolTip.Tip="Shows in the 3D view where and when the selected suggestion was seen" Image="Icons/document_sniff.png" Command="{CompiledBinding ShowInReplayCommand}" />
-        <controls:ToolbarSpacer />
-        <TextBlock Text="{CompiledBinding Status}" VerticalAlignment="Center" />
+        <ButtonImage ToolTip.Tip="Compare again, e.g. after something was saved" Image="Icons/icon_refresh.png" Text="Compare again" Command="{CompiledBinding RefreshCommand}" />
+        <CheckBox ToolTip.Tip="Take all open sniffs together: a path seen only in parts is joined. Compare again to apply" IsChecked="{CompiledBinding AllSniffs}">All open sniffs</CheckBox>
     </controls:ToolbarPanel>
 </UserControl>
