@@ -69,9 +69,7 @@ public class CreatureInstance : WorldObjectInstance
             return; // we are disposed, so we don't need to load anything
 
         Mdx = instance!;
-        // creature_template scale <= 0 means "default" (cmangos classic stores 0 for most creatures; TrinityCore resets
-        // it to 1 on load) - taken literally, every such creature was scaled to nothing and invisible in the 3D view
-        BaseScale = Mdx.scale * (creatureTemplate is { Scale: > 0 } t ? t.Scale : 1);
+        BaseScale = Mdx.scale * (creatureTemplate?.GetScale(CreatureDisplayId) ?? 1);
 
         var entityManager = gameContext.EntityManager;
         var models = gameContext.ModelEntities;

@@ -290,6 +290,10 @@ namespace WDE.TrinityMySqlDatabase.Models
             return models.FirstOrDefault(x => x.Index == index)?.CreatureDisplayId ?? 0;
         }
 
+        public float GetModelProbability(int index) => models?.FirstOrDefault(x => x.Index == index)?.Probability ?? 0;
+
+        public float GetModelScale(int index) => models?.FirstOrDefault(x => x.Index == index)?.DisplayScale ?? 1;
+
         public ICreatureTemplate? WithModels(IReadOnlyList<CreatureTemplateModel> models)
         {
             this.models = models;
@@ -428,6 +432,10 @@ namespace WDE.TrinityMySqlDatabase.Models
                 return 0;
             return models.FirstOrDefault(x => x.Index == index)?.CreatureDisplayId ?? 0;
         }
+
+        public float GetModelProbability(int index) => models?.FirstOrDefault(x => x.Index == index)?.Probability ?? 0;
+
+        public float GetModelScale(int index) => models?.FirstOrDefault(x => x.Index == index)?.DisplayScale ?? 1;
 
         public ICreatureTemplate? WithModels(IReadOnlyList<CreatureTemplateModel> models)
         {

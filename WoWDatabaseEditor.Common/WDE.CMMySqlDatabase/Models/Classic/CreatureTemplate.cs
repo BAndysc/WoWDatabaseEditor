@@ -96,6 +96,23 @@ public class CreatureTemplateClassic : ICreatureTemplate
     [Column(Name = "Faction")]
     public uint FactionTemplate { get; set; }
     
+    [Column("DisplayIdProbability1")]
+    public uint ModelProbability1 { get; set; }
+
+    [Column("DisplayIdProbability2")]
+    public uint ModelProbability2 { get; set; }
+
+    [Column("DisplayIdProbability3")]
+    public uint ModelProbability3 { get; set; }
+
+    [Column("DisplayIdProbability4")]
+    public uint ModelProbability4 { get; set; }
+
+    public float GetModelProbability(int index) => index switch
+    {
+        0 => ModelProbability1, 1 => ModelProbability2, 2 => ModelProbability3, _ => ModelProbability4
+    };
+
     public int ModelsCount => 4;
     public uint GetModel(int index)
     {

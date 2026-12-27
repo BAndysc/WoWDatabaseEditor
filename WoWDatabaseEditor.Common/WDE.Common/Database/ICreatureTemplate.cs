@@ -42,6 +42,10 @@ namespace WDE.Common.Database
 
         int ModelsCount { get; }
         uint GetModel(int index);
+        /// <summary>How often the model is taken, compared with the others. When all have 0, each is as good as the other.</summary>
+        float GetModelProbability(int index) => 1;
+        /// <summary>Size of the model, on top of <see cref="Scale"/></summary>
+        float GetModelScale(int index) => 1;
         
         int LootCount { get; }
         uint GetLootId(int index);
