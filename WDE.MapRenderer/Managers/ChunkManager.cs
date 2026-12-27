@@ -862,14 +862,12 @@ namespace WDE.MapRenderer.Managers
             t.Scale = new Vector3(1);
         
             // one merged 2D atlas texture each, sampled bindlessly (indices baked into the material
-            // data below). SetFiltering/SetWrapping must precede GetBindlessIndex (the sampler slot
-            // is resolved from the texture's current state).
-            chunk.splatMapTex = textureManager.CreateTexture(new Rgba32[][] { splatAtlas }, SplatAtlasSize, SplatAtlasSize, false);
-            textureManager.SetFiltering(chunk.splatMapTex, FilteringMode.Linear);
-            textureManager.SetWrapping(chunk.splatMapTex, WrapMode.ClampToEdge);
-            chunk.holesMapTex = textureManager.CreateTexture(new Rgba32[][] { holesAtlas }, HolesAtlasSize, HolesAtlasSize, false);
-            textureManager.SetFiltering(chunk.holesMapTex, FilteringMode.Nearest);
-            textureManager.SetWrapping(chunk.holesMapTex, WrapMode.ClampToEdge);
+            // data below).
+            // Uploaded in the background: made at once, the frame waits for the GPU to finish with each.
+            var splatUpload = textureManager.CreateTextureAsync(new Rgba32[][] { splatAtlas }, SplatAtlasSize, SplatAtlasSize, false, FilteringMode.Linear, WrapMode.ClampToEdge);
+            var holesUpload = textureManager.CreateTextureAsync(new Rgba32[][] { holesAtlas }, HolesAtlasSize, HolesAtlasSize, false, FilteringMode.Nearest, WrapMode.ClampToEdge);
+            chunk.splatMapTex = await splatUpload;
+            chunk.holesMapTex = await holesUpload;
             terrain.ReturnAtlases();
 
             // a layer which a chunk doesn't have: with no layers at all (the ground under a dungeon) this is all of it
@@ -1131,8 +1129,9 @@ namespace WDE.MapRenderer.Managers
                 if (inFlightLoad != null)
                     await inFlightLoad;
 
-                ReleaseChunkObjects(chunk);
+                // before the rest, which takes several frames: by then the tile could be loaded anew, with its modules
                 await UnloadChunkModules(chunk);
+                await ReleaseChunkObjects(chunk);
                 chunk.objectsCts?.Dispose();
                 chunk.objectsCts = null;
                 chunk.objectsLoaded = false;
@@ -1143,15 +1142,38 @@ namespace WDE.MapRenderer.Managers
             }
         }
 
-        private void ReleaseChunkObjects(ChunkInstance chunk)
+        /// <summary>Like loading, for a part of each frame only: a district of a city has thousands of objects, and
+        /// all of them destroyed at once stopped the frame in which the camera crossed the border of a tile.</summary>
+        private async ValueTask ReleaseChunkObjects(ChunkInstance chunk)
         {
-            foreach (var m2Id in chunk.mdx)
-                ReleaseM2(m2Id);
+            for (int i = 0; i < chunk.mdx.Count; ++i)
+            {
+                ReleaseM2(chunk.mdx[i]);
+                if (ShouldUnloadLater())
+                    await engine.NextFrame;
+            }
             chunk.mdx.Clear();
-            foreach (var wmoId in chunk.wmos)
-                ReleaseWmo(wmoId);
+            for (int i = 0; i < chunk.wmos.Count; ++i)
+            {
+                var building = TakeUnusedWmo(chunk.wmos[i]);
+                // a city can be one building: what is in it goes first, piece by piece
+                while (entityManager.Exist(building) && entityManager.GetComponent<Relationship>(building).FirstChild is var child && child != Entity.Empty)
+                {
+                    entityManager.DestroyEntity(child);
+                    if (ShouldUnloadLater())
+                        await engine.NextFrame;
+                }
+                if (entityManager.Exist(building))
+                    entityManager.DestroyEntity(building);
+            }
             chunk.wmos.Clear();
         }
+
+        // tiles which are being unloaded, and whether nobody sees that they are (another map is about to be loaded)
+        private int chunksUnloading;
+        private bool unloadingEverything;
+
+        private bool ShouldUnloadLater() => !unloadingEverything && LoadBudgetExceeded();
 
         // idempotent via modulesLoaded (called from both downgrade and full unload)
         private async ValueTask UnloadChunkModules(ChunkInstance chunk)
@@ -1458,16 +1480,24 @@ namespace WDE.MapRenderer.Managers
         // Decrements a WMO's refcount, destroying it (collider + lights cascade) at zero. Game-thread only.
         private void ReleaseWmo(WmoId id)
         {
+            var entity = TakeUnusedWmo(id);
+            if (entity != Entity.Empty)
+                entityManager.DestroyEntity(entity);
+        }
+
+        /// <summary>One tile less needs the building. When it was the last one, the building is forgotten here and its
+        /// entity is the caller's to destroy.</summary>
+        private Entity TakeUnusedWmo(WmoId id)
+        {
             if (!loadedWmos.TryGetValue(id, out var loadedWmo))
-                return;
+                return Entity.Empty;
             if (loadedWmo.RefCount <= 1)
             {
                 loadedWmos.Remove(id);
-                if (loadedWmo.Entity != Entity.Empty)
-                    entityManager.DestroyEntity(loadedWmo.Entity);
+                return loadedWmo.Entity;
             }
-            else
-                loadedWmos[id] = loadedWmo with { RefCount = loadedWmo.RefCount - 1 };
+            loadedWmos[id] = loadedWmo with { RefCount = loadedWmo.RefCount - 1 };
+            return Entity.Empty;
         }
 
         private async ValueTask LoadWorldMapObjects(WorldMapObjectPlacementData[] wmoObjects, ChunkInstance chunk,
@@ -1792,8 +1822,12 @@ namespace WDE.MapRenderer.Managers
         private void UnloadChunks()
         {
             (int x, int y) cam = cameraManager.CurrentChunk;
+            bool unloadedAny = false;
             for (var index = chunks.Count - 1; index >= 0; index--)
             {
+                // a row of tiles is left behind at once: those for which there is no time now go in the next frames
+                if (unloadedAny && LoadBudgetExceeded())
+                    return;
                 var c = chunks[index];
                 int cheb = Math.Max(Math.Abs(c.X - cam.x), Math.Abs(c.Z - cam.y));
                 if (cheb > TerrainLoadRadius)
@@ -1801,11 +1835,13 @@ namespace WDE.MapRenderer.Managers
                     chunksXY.Remove((c.X, c.Z));
                     loadedChunks.Remove((c.X, c.Z));
                     chunks.Remove(c);
+                    unloadedAny = true;
                     UnloadChunk(c).FireAndForget();
                 }
                 else if (cheb > ObjectsLoadRadius && (c.objectsLoaded || c.objectsBusy) && !c.objectsUnloading)
                 {
-                    BeginUnloadChunkObjects(c); // left the inner ring: drop objects, keep terrain
+                    unloadedAny = true;
+                    BeginUnloadChunkObjects(c);
                 }
             }
         }
@@ -1814,6 +1850,19 @@ namespace WDE.MapRenderer.Managers
         public event Action<ChunkInstance>? ChunkUnloading;
 
         private async ValueTask UnloadChunk(ChunkInstance chunk)
+        {
+            chunksUnloading++;
+            try
+            {
+                await UnloadChunkImpl(chunk);
+            }
+            finally
+            {
+                chunksUnloading--;
+            }
+        }
+
+        private async ValueTask UnloadChunkImpl(ChunkInstance chunk)
         {
             ChunkUnloading?.Invoke(chunk);
             // also cancels the linked objectsCts; await both so nothing finalizes after teardown
@@ -1830,7 +1879,7 @@ namespace WDE.MapRenderer.Managers
             entityManager.DestroyEntity(chunk.groupNode);
             foreach (var obj in chunk.meshes)
                 meshManager.DisposeMesh(obj);
-            ReleaseChunkObjects(chunk);
+            await ReleaseChunkObjects(chunk);
 
             chunk.objectsCts?.Dispose();
             chunk.objectsCts = null;
@@ -1845,7 +1894,18 @@ namespace WDE.MapRenderer.Managers
             chunks.Clear();
             loadedChunks.Clear();
             chunksXY.Clear();
-            await Task.WhenAll(chunksCopy.Select(x => UnloadChunk(x).AsTask()).ToList());
+            unloadingEverything = true;
+            try
+            {
+                await Task.WhenAll(chunksCopy.Select(x => UnloadChunk(x).AsTask()).ToList());
+                // those which the camera had left before that
+                while (chunksUnloading > 0)
+                    await engine.NextFrame;
+            }
+            finally
+            {
+                unloadingEverything = false;
+            }
 
             // with every chunk gone, every refcount must be back to zero; anything left is a leak
             if (loadedM2s.Count > 0 || loadedWmos.Count > 0)

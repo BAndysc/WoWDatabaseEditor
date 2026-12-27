@@ -184,10 +184,13 @@ internal sealed unsafe class VulkanUploadQueue : IDisposable
     }
 
     /// <summary>Render-thread pump: completes the awaiters of uploads finished on the GPU. Call once per
-    /// frame (e.g. from BeginFrame), outside a rendering pass.</summary>
+    /// frame (e.g. from BeginFrame), outside a rendering pass. What waited for a texture goes on in here (it can be a
+    /// whole model), so it has a part of the frame only: the rest is for the next one.</summary>
     public void ProcessCompletions()
     {
-        while (ready.TryDequeue(out var f))
+        long start = System.Diagnostics.Stopwatch.GetTimestamp();
+        while (System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds < Utils.TheEngineSynchronizationContext.FrameBudgetMs &&
+               ready.TryDequeue(out var f))
         {
             var src = f.Source;
             var tex = f.Texture;
