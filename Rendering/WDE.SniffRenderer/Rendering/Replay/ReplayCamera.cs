@@ -20,6 +20,8 @@ public sealed class ReplayCamera
     // a wall between the player and the camera brings the camera before it, but not into the player
     private const float WallMargin = 0.4f;
     private const float MinDistance = 1.5f;
+    // further than this in one frame nobody moves the camera by hand
+    private const float MaxStepByHand = 20;
 
     private readonly ReplayScene scene;
     private readonly IGameContext gameContext;
@@ -90,7 +92,10 @@ public sealed class ReplayCamera
 
         var position = place.XYZ();
         var camera = gameContext.CameraManager.Position;
-        if (followed is not { } last || !scene.IsOnMap || Vector3.Distance(last, position) > MaxFollowedStep)
+        // a camera which is suddenly far from where it was put was not moved by hand: e.g. the map which has just
+        // been loaded puts it back where it was when the load started
+        if (followed is not { } last || !scene.IsOnMap || Vector3.Distance(last, position) > MaxFollowedStep ||
+            Vector3.Distance(camera, placed) > MaxStepByHand)
         {
             GoTo(place);
             offset = gameContext.CameraManager.Position - position;
