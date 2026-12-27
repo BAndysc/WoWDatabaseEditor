@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using WDE.Common.Services;
 using WDE.Common.Services.Mcp;
 using WDE.PacketViewer.Extraction.Drafts;
+using WDE.PacketViewer.Extraction;
 using WDE.PacketViewer.Extraction.Verification;
 using WowPacketParser.Proto;
 
@@ -53,6 +54,9 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
         if (SceneBuilder.RemoveRepeatingActors(actors, sniff.Events, fromPacket, toPacket) is > 0 and var removed)
             notes.Add($"{removed} other creatures of the same entry do the same later in this range (a reaction of each of them): only the first one is taken");
         var steps = SceneBuilder.Build(sniff, actors.ToHashSet(), objects, fromPacket, toPacket, spells, actors[0]);
+        foreach (var reward in QuestRewardSpells.Find(sniff.Events, objects, fromPacket, toPacket))
+            if (steps.RemoveAll(s => s.Kind == SceneStepKind.Cast && s.Packet == reward.Packet) > 0)
+                notes.Add($"Left out: {spells.Named(reward.Spell)} on the player (packet {reward.Packet}) comes with the reward of the quest {reward.Quest}. The server casts it when it is the RewardSpell of the quest, a script must not");
         return new SniffScene(actors, objects, steps.Where(s => !s.IsSummonerUnknown).ToList(), steps.Where(s => s.IsSummonerUnknown).ToList());
     }
 
