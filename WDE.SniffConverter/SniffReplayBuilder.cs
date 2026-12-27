@@ -241,14 +241,14 @@ public class SniffReplayBuilder : PacketProcessor<bool>
 
     // where the client said the player is the last time, and when
     private Vector3 playerSeenAt;
-    private long playerSeenTime = long.MinValue;
+    private long playerSeenTime = -1; // not yet
     // only a place which was told just now says how far the player is from somebody
     private const long FreshPlaceMs = 700;
 
     /// <summary>Somebody came into the range of the player: how far away they are says from how far the player sees.</summary>
     private unsafe void AddSighting(long time, SniffObject obj, ref readonly CreateObject create)
     {
-        if (create.CreateType != CreateObjectType.InRange || create.Guid == reply.PlayerGuid || time - playerSeenTime > FreshPlaceMs)
+        if (create.CreateType != CreateObjectType.InRange || create.Guid == reply.PlayerGuid || playerSeenTime < 0 || time - playerSeenTime > FreshPlaceMs)
             return;
         Vector3 place;
         if (create.Movement != null && create.Movement->Transport == null)

@@ -104,4 +104,13 @@ public class SniffVisibilityTests
         Assert.That(line, Does.Contain("395").And.Contain("5 / 5"));
         Assert.That(text, Does.Not.Contain(" 299 "));
     }
+
+    [Test]
+    public void ASniffWithoutThePlaceOfThePlayerTellsNoRange()
+    {
+        var packets = new SniffPackets();
+        for (uint i = 0; i < 60; ++i)
+            packets.Create(1000 + i * 100, SniffPackets.Creature(299, i + 1), 700 + i, 0, 10, comesIntoRange: true);
+        Assert.That(packets.Build().Visibility.Range, Is.EqualTo(0));
+    }
 }
