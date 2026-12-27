@@ -31,7 +31,13 @@ public enum EventAiActionType
     RandomSound = 9,
     RandomEmote = 10,
     Cast = 11,
+    SetPhase = 22,
+    ChangePhase = 23,
     Flee = 25,
+    RandomPhase = 30,
+    RandomPhaseOfRange = 31,
+    Die = 37,
+    Despawn = 41,
     StartRelayScript = 53,
     /// <summary>A text, its target and a random template of texts, which is used instead of the text.</summary>
     TextOfTemplate = 54,

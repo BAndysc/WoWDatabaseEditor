@@ -48,6 +48,21 @@ public sealed record ScriptedAmbient(ScriptPlace Place, AmbientAction Action, bo
     };
 }
 
+/// <summary>An action which is not compared.</summary>
+/// <param name="Place">the event</param>
+/// <param name="Name">of the action</param>
+/// <param name="EndsFightAfterMs">the creature dies or leaves so long after the beginning of each fight, null = it does not</param>
+public readonly record struct ScriptedOther(ScriptPlace Place, string Name, int? EndsFightAfterMs = null);
+
+/// <summary>What the scripts do which an event starts: relays and timed lists.</summary>
+public sealed class StartedScript
+{
+    public HashSet<uint> Casts { get; } = new();
+    public HashSet<uint> Emotes { get; } = new();
+    public List<string> Lines { get; } = new();
+    public bool IsEmpty => Casts.Count == 0 && Emotes.Count == 0 && Lines.Count == 0;
+}
+
 /// <summary>What the script of a creature does on its own: in fights, and again and again outside of them.</summary>
 public sealed class ScriptedCreature
 {
@@ -57,12 +72,13 @@ public sealed class ScriptedCreature
     public List<ScriptedLine> Lines { get; } = new();
     public List<ScriptedFlight> Flights { get; } = new();
     public List<ScriptedAmbient> Ambient { get; } = new();
-    /// <summary>What is cast by the scripts which this one starts (relays, timed lists), and the auras it has always. When is not compared.</summary>
-    public HashSet<uint> CastsElsewhere { get; } = new();
-    /// <summary>The emotes of the scripts which this one starts.</summary>
-    public HashSet<uint> EmotesElsewhere { get; } = new();
-    /// <summary>The texts of the scripts which this one starts.</summary>
-    public List<string> LinesElsewhere { get; } = new();
+    /// <summary>The scripts which this one starts. When they do it is not compared.</summary>
+    public Dictionary<ScriptPlace, StartedScript> Started { get; } = new();
+    /// <summary>The auras it has always.</summary>
+    public HashSet<uint> Auras { get; } = new();
+    public List<ScriptedOther> Others { get; } = new();
+    /// <summary>The events which wait for a phase which the script never comes to.</summary>
+    public HashSet<int> EventsWhichNeverRun { get; } = new();
     /// <summary>The events which do something that is not compared. They must not be replaced as a whole.</summary>
     public HashSet<int> EventsWithMore { get; } = new();
     /// <summary>The events which can't do one more thing at the same moment.</summary>
@@ -70,7 +86,11 @@ public sealed class ScriptedCreature
     /// <summary>Neither events nor a spell list.</summary>
     public bool IsEmpty => Events == 0 && Casts.Count == 0;
     /// <summary>The script, or one which it starts, says the line of a sniff at some time.</summary>
-    public bool Says(string sniffed) => Lines.SelectMany(l => l.Texts).Concat(LinesElsewhere).Any(text => SceneText.Same(text, sniffed));
+    public bool Says(string sniffed) => Lines.SelectMany(l => l.Texts).Concat(Started.Values.SelectMany(s => s.Lines)).Any(text => SceneText.Same(text, sniffed));
+    /// <summary>What is cast by the scripts which this one starts, and the auras.</summary>
+    public IEnumerable<uint> CastsElsewhere => Started.Values.SelectMany(s => s.Casts).Concat(Auras);
+    public IEnumerable<uint> EmotesElsewhere => Started.Values.SelectMany(s => s.Emotes);
+    public StartedScript StartedBy(ScriptPlace place) => Started.TryGetValue(place, out var started) ? started : Started[place] = new StartedScript();
     /// <summary>What the reader could not follow.</summary>
     public List<string> Notes { get; } = new();
 }

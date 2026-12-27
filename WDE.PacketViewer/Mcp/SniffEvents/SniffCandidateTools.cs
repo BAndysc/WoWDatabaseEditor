@@ -286,6 +286,10 @@ public sealed class SniffSceneDraftOutput
     public required List<string> Timeline { get; init; }
     [Description("Inputs for the named script tools. They are drafts: set the trigger, check the targets and add safety nets")]
     public required IReadOnlyList<SniffScriptDraft> Drafts { get; init; }
+    [Description("The drafts, compared with the scene like sniff_verify_scene does it: only the steps with a problem. Verify again after your changes")]
+    public SceneVerification? Verification { get; init; }
+    [Description("What the script editor finds wrong in the drafts. Omitted = nothing")]
+    public IReadOnlyList<DraftProblem>? DraftProblems { get; init; }
     public required List<string> Notes { get; init; }
 }
 
@@ -306,10 +310,12 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
     private readonly ISniffScriptReader? creatureReader;
     private readonly ISniffScriptComposer? composer;
     private readonly ICachedDatabaseProvider database;
+    private readonly IMcpToolCaller tools;
 
     public SniffSceneDraftTool(ICachedDatabaseProvider database, IDocumentManager documentManager, SniffEventIndexService index, Lazy<IDbcSpellService> spells, IEnumerable<ISniffScriptDraftWriter> writers,
-        IEnumerable<ISniffScriptUsageProvider> scriptUsage, IEnumerable<ISniffSceneReader> sceneReaders, IEnumerable<ISniffScriptReader> creatureReaders, IEnumerable<ISniffScriptComposer> composers)
+        IEnumerable<ISniffScriptUsageProvider> scriptUsage, IEnumerable<ISniffSceneReader> sceneReaders, IEnumerable<ISniffScriptReader> creatureReaders, IEnumerable<ISniffScriptComposer> composers, IMcpToolCaller tools)
     {
+        this.tools = tools;
         this.database = database;
         this.scriptUsage = scriptUsage.FirstOrDefault();
         sceneReader = sceneReaders.FirstOrDefault();
@@ -385,6 +391,8 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
             var delay = startMs - trigger.TimeMs;
             trigger = trigger with { DelayMs = delay < SceneBuilder.SameMomentMs ? 0 : delay, SummonedByPlayer = SceneTrigger.IsSummonOfPlayer(objects[actors[0]], sniff.Events, trigger.TimeMs) };
         }
+        if (trigger is { Kind: SceneTriggerKind.Spawn } && trigger.Entry == mainEntry && CountSilentSpawns(sniff.Events, mainEntry, steps) is > 0 and var silent)
+            notes.Add($"{silent} other creatures {mainEntry} were spawned without the scene, but with the draft every one starts it: use the script of a spawn, a condition, or let the event which spawns it start the relay");
         SceneRepeat? repeat = null;
         if (plays.Count > 1)
         {
@@ -405,7 +413,31 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
             if (ServerScript.NoteOf(await database.GetCreatureTemplate(entry)) is { } note)
                 notes.Insert(0, note);
         var existing = await FindExisting(content, notes);
-        return new SniffSceneDraftOutput { Existing = existing, Timeline = timeline, Drafts = drafts, Notes = notes.Distinct().ToList() };
+        var written = ScriptDrafts.Of(drafts);
+        var verification = sceneReader == null ? null : (await content.Compare(sceneReader, creatureReader, new SceneScripts(null, null, written), spells.Value)).FirstOrDefault();
+        return new SniffSceneDraftOutput
+        {
+            Existing = existing, Timeline = timeline, Drafts = drafts, Notes = notes.Distinct().ToList(),
+            Verification = verification == null ? null : content.WithTrigger(verification, sniff, input.FromPacket, input.ToPacket).OnlyProblems(),
+            DraftProblems = await DraftValidator.Validate(tools, written, token) is { Count: > 0 } problems ? problems : null
+        };
+    }
+
+    /// <summary>The creatures which appear in sight and don't say what the main actor says.</summary>
+    private static int CountSilentSpawns(IReadOnlyList<SniffEvent> events, uint entry, IReadOnlyList<SceneStep> steps)
+    {
+        var lines = steps.Where(s => s.Entry == entry).SelectMany(s => s.Texts).ToHashSet();
+        if (lines.Count == 0)
+            return 0;
+        var spawned = new HashSet<string>();
+        foreach (var e in events)
+            if (e.Entry != entry || e.Guid == null)
+                continue;
+            else if (e.Type == SniffEventType.Spawn)
+                spawned.Add(e.Guid);
+            else if (e is { Type: SniffEventType.Chat, Text: { } text } && lines.Contains(text))
+                spawned.Remove(e.Guid);
+        return spawned.Count;
     }
 
     private async Task<ExistingSceneScript?> FindExisting(SniffScene scene, List<string> notes)

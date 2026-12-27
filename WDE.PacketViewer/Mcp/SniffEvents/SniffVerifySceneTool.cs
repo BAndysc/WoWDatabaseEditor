@@ -112,8 +112,8 @@ public class SniffVerifySceneTool : McpTool<SniffVerifySceneInput, SniffVerifySc
             results.RemoveAll(r => r.Matched == 0);
         if (results.Count == 0)
             notes.Add("No script was found: draft one with sniff_scene_draft, or give the script");
-        else if (results[0] is { StartedBy: { } trigger } best)
-            results[0] = best with { Trigger = TriggerCheck.Of(trigger, sniff.Events, scene.Actors[0], SceneBuilder.StartOf(sniff.Events, scene.Actors.ToHashSet(), input.FromPacket, input.ToPacket) - best.StartsLater) };
+        else
+            results[0] = scene.WithTrigger(results[0], sniff, input.FromPacket, input.ToPacket);
         return new SniffVerifySceneOutput
         {
             DraftProblems = problems.Count > 0 ? problems : null,

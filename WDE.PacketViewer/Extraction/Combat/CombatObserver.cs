@@ -68,6 +68,8 @@ public sealed class CombatRecord
     public IReadOnlyDictionary<uint, uint> FollowingSpells { get; internal set; } = new Dictionary<uint, uint>();
     /// <summary>The packets of all casts on its own, in fights and outside of them.</summary>
     public Dictionary<uint, List<int>> AllCasts { get; } = new();
+    /// <summary>All auras which were on it, of anybody.</summary>
+    public HashSet<uint> Auras { get; } = new();
     /// <summary>How many times each spell was cast far from any fight.</summary>
     internal Dictionary<uint, int> CastsInPeace { get; } = new();
     /// <summary>What it casts in fights, but as often outside of them: the fight is not the reason.</summary>
@@ -230,6 +232,9 @@ public sealed class CombatObserver
                     break;
                 case SniffEventType.Emote when e.Emote is > 0 and var emote:
                     fight?.Emotes.Add(new FightEmote((uint)emote, e.TimeMs, e.Packet));
+                    break;
+                case SniffEventType.AuraApplied when e.Spell is { } aura:
+                    RecordOf(entry).Auras.Add(aura);
                     break;
                 case SniffEventType.AiReaction when fight == null:
                     AddToOpening(e);

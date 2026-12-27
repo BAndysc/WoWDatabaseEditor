@@ -51,6 +51,8 @@ public sealed class CreatureVerifier
         verifier.VerifyLines();
         verifier.VerifyFlight();
         verifier.VerifyAmbient();
+        verifier.VerifyStarted();
+        verifier.VerifyOthers();
         return verifier.Result();
     }
 
@@ -65,10 +67,12 @@ public sealed class CreatureVerifier
         };
     }
 
-    private void Check(ScriptPlace place, string what, VerificationResult result, string? why = null, SeenTimes? seen = null, IEnumerable<int>? packets = null, bool hasWrongTarget = false) => checks.Add(new ScriptCheck
+    private void Check(ScriptPlace place, string what, VerificationResult result, string? why = null, SeenTimes? seen = null, IEnumerable<int>? packets = null, bool hasWrongTarget = false, uint? rightSpell = null)
     {
-        Place = place, What = what, Result = result, Why = why, Seen = seen, Packets = Shown(packets), HasWrongTarget = hasWrongTarget
-    });
+        // (all of the event is told once)
+        if (place.Part != ScriptPart.Event || !script.EventsWhichNeverRun.Contains(place.Index))
+            checks.Add(new ScriptCheck { Place = place, What = what, Result = result, Why = why, Seen = seen, Packets = Shown(packets), HasWrongTarget = hasWrongTarget, RightSpell = rightSpell });
+    }
 
     private static IReadOnlyList<int>? Shown(IEnumerable<int>? packets) => packets?.Take(ShownPackets).ToList() is { Count: > 0 } some ? some : null;
 
@@ -82,9 +86,12 @@ public sealed class CreatureVerifier
 
     private void VerifyCasts()
     {
-        foreach (var casts in script.Casts.GroupBy(c => c.Spell))
-            foreach (var cast in casts)
-                VerifyCast(cast, casts.Count() == 1);
+        foreach (var casts in script.Casts.GroupBy(c => c.Spell).Select(c => c.ToList()))
+            for (int i = 0; i < casts.Count; ++i)
+                if (casts[i] is { How: { Cast: not CombatCast.Death } how } cast && casts.FindIndex(0, i, c => c.How == how && c.Chance == cast.Chance) is >= 0 and var same)
+                    Check(cast.Place, $"{Describe(cast)} {spells.Named(cast.Spell)}", VerificationResult.Differs, $"{casts[same].Place.Part} {casts[same].Place.Index} does the same, so it would be cast twice");
+                else
+                    VerifyCast(casts[i], casts.Count == 1);
 
         var scripted = script.Casts.Select(c => c.Spell).Concat(script.CastsElsewhere).ToHashSet();
         // a spell which a scripted one casts
@@ -105,7 +112,11 @@ public sealed class CreatureVerifier
         var what = $"{Describe(cast)} {spells.Named(cast.Spell)}";
         if (spells.SpellCount > 0 && !spells.Exists(cast.Spell))
         {
-            Check(cast.Place, what, VerificationResult.Differs, "The client has no such spell");
+            // (such a spell can be known to the server only)
+            if (fights.Auras.Contains(cast.Spell) || fights.AllCasts.ContainsKey(cast.Spell))
+                Check(cast.Place, what, VerificationResult.CantTell, $"The client data has no such spell, but the sniff has {(fights.AllCasts.ContainsKey(cast.Spell) ? "its cast" : "its aura on the creature")}", packets: fights.AllCasts.GetValueOrDefault(cast.Spell));
+            else
+                Check(cast.Place, what, VerificationResult.Differs, "The client data has no such spell: the number is wrong, or only the server knows it");
             return;
         }
         if (cast.How is { Cast: CombatCast.Death })
@@ -127,6 +138,8 @@ public sealed class CreatureVerifier
                 Check(cast.Place, what, VerificationResult.Differs, "It was cast only right before the creature despawned", packets: fights.PacketsOf(cast.Spell));
             else if (fights.SpellsOfAnyTime.Contains(cast.Spell))
                 Check(cast.Place, what, VerificationResult.CantTell, "It was cast outside of fights as often as in them, so rather something else makes it cast", packets: fights.AllCasts[cast.Spell]);
+            else if (!fights.AllCasts.ContainsKey(cast.Spell) && SameNamed(cast.Spell) is { } other)
+                Check(cast.Place, what, VerificationResult.Differs, $"Never cast, but another spell with this name was: {other}", packets: fights.PacketsOf(other), rightSpell: other);
             else if (fights.CastByPlayer.Contains(cast.Spell))
                 Check(cast.Place, what, VerificationResult.CantTell, "Cast by the player who controls the creature");
             else if (cast.How != null && fights.FollowingSpells.TryGetValue(cast.Spell, out var first))
@@ -160,6 +173,17 @@ public sealed class CreatureVerifier
         var guess = problems.Count == 0 && cast.How is { RepeatMax: > 0 } && seen.Repeat.Count == 0 ? "The first cast. No fight had a second one, so nothing tells if the repeat time is right" : null;
         Check(cast.Place, what, problems.Count == 0 ? VerificationResult.Confirmed : VerificationResult.Differs, problems.Count == 0 ? guess : string.Join("; ", problems),
             TimesOf(seen), fights.PacketsOf(cast.Spell), wrongTarget != null);
+    }
+
+    /// <summary>What was cast in fights and has the name of the spell, but is not in the script.</summary>
+    private uint? SameNamed(uint spell)
+    {
+        if (spells.GetName(spell) is not { Length: > 0 } name)
+            return null;
+        foreach (var other in fights.Spells.Keys)
+            if (other != spell && spells.GetName(other) == name && !script.Casts.Any(c => c.Spell == other))
+                return other;
+        return null;
     }
 
     /// <summary>When it is cast, without the spell: "after 2 - 5 s, every 10 s, casts".</summary>
@@ -217,6 +241,8 @@ public sealed class CreatureVerifier
             return null;
         if (how.Target == CombatTarget.Self && seen.OnOthers > seen.OnSelf)
             return $"The script casts it on itself, it was cast on others {seen.OnOthers} of {seen.OnOthers + seen.OnSelf} times";
+        if (how.Target is CombatTarget.Victim or CombatTarget.RandomEnemy or CombatTarget.RandomEnemyButVictim && (seen.IsHeal || seen.IsForFriends) && seen.OnOthers > 0)
+            return "The script casts it on its enemy, but it is for friends";
         return how.Target != CombatTarget.Self && seen.OnSelf > seen.OnOthers ? $"It was cast on itself {seen.OnSelf} of {seen.OnOthers + seen.OnSelf} times" : null;
     }
 
@@ -361,6 +387,47 @@ public sealed class CreatureVerifier
             missing.Add(new MissingInScript { What = $"runs for help below {seen.HealthPct}% health", Text = CombatTalk.FleeText });
     }
 
+    // ---- the rest ----------------------------------------------------------------------------------------
+
+    /// <summary>The scripts which it starts: only whether the sniff has something of them.</summary>
+    private void VerifyStarted()
+    {
+        foreach (var (place, started) in script.Started)
+        {
+            if (started.IsEmpty)
+                continue;
+            var (seen, unseen, packets) = (new List<string>(), new List<string>(), new List<int>());
+            foreach (var spell in started.Casts)
+                if (fights.AllCasts.TryGetValue(spell, out var casts))
+                {
+                    seen.Add(spells.Named(spell));
+                    packets.AddRange(casts);
+                }
+                else
+                    unseen.Add(spells.Named(spell));
+            foreach (var emote in started.Emotes)
+                (ambient?.Actions.Any(a => a.Key.Kind == AmbientKind.Emotes && a.Value.Emotes.ContainsKey(emote)) == true ? seen : unseen).Add($"emote {emote}");
+            foreach (var text in started.Lines)
+                (fights.Said.Keys.Any(said => SceneText.Same(text, said)) ? seen : unseen).Add($"'{text}'");
+            Check(place, "starts other scripts", seen.Count > 0 ? VerificationResult.Confirmed : VerificationResult.CantTell,
+                (seen.Count > 0 ? $"Seen: {string.Join(", ", seen)}. " : "") + (unseen.Count > 0 ? $"Not seen: {string.Join(", ", unseen)}. " : "") + "The times are not compared, see sniff_verify_scene", packets: packets);
+        }
+    }
+
+    private void VerifyOthers()
+    {
+        foreach (var index in script.EventsWhichNeverRun)
+            checks.Add(new ScriptCheck { Place = new ScriptPlace(ScriptPart.Event, index), What = "the event", Result = VerificationResult.Differs, Why = "It never runs: its phases leave out every one which the script comes to" });
+        foreach (var others in script.Others.GroupBy(o => o.Place))
+        {
+            foreach (var other in others)
+                if (other.EndsFightAfterMs is { } end && fights.Fights.Count(f => f.StartMs is { } start && f.EndMs - start > end + AggroMs) is > 0 and var longer)
+                    Check(other.Place, other.Name, VerificationResult.Differs, $"It would end every fight at once, but {longer} of {fights.Fights.Count} went on");
+            if (others.Where(o => o.EndsFightAfterMs == null).Select(o => o.Name).Distinct().ToList() is { Count: > 0 } names)
+                Check(others.Key, $"does {string.Join(", ", names)}", VerificationResult.CantTell, "Such actions are not compared");
+        }
+    }
+
     // ---- outside of combat -------------------------------------------------------------------------------
 
     private void VerifyAmbient()
@@ -395,7 +462,7 @@ public sealed class CreatureVerifier
         {
             var isSpell = key.Kind == AmbientKind.Spell;
             if (seen.Intervals.Count < RegularIntervals || script.Ambient.Any(a => a.Action.Kind == key.Kind && a.Action.Spell == key.Spell) || key.Kind == AmbientKind.Lines && seen.IsScene ||
-                key.Kind == AmbientKind.Emotes && seen.Emotes.Keys.All(script.EmotesElsewhere.Contains) || ambient.ShareOf(seen) == AmbientShare.Few ||
+                key.Kind == AmbientKind.Emotes && seen.Emotes.Keys.Any(script.EmotesElsewhere.Contains) || ambient.ShareOf(seen) == AmbientShare.Few ||
                 isSpell && (triggered.Contains(key.Spell) || !spells.Exists(key.Spell) || (script.Casts.Any(c => c.Spell == key.Spell) || script.CastsElsewhere.Contains(key.Spell))))
                 continue;
             missing.Add(new MissingInScript

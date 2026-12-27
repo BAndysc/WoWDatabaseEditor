@@ -63,7 +63,10 @@ public class DbScriptSceneReader : ISniffSceneReader
         // with drafts it is only asked for when one of them is the EventAI
         if (scripts.DbScript == null && (drafts.Count == 0 || ai.Origin == ScriptOrigin.Draft))
         {
-            var scene = new ScriptedScene { Name = $"{SmartScriptType.Creature} {content.MainEntry}", Origin = ai.Origin, Trigger = new ScriptedTrigger(SceneTriggerKind.Spawn) };
+            var scene = new ScriptedScene { Name = $"{SmartScriptType.Creature} {content.MainEntry}", Origin = ai.Origin,
+                // a timer is nothing which a sniff shows
+                Trigger = ai.Events.Any(e => e.Id == EventAiEventType.Spawned) && !ai.Events.Any(e => e.Id is EventAiEventType.TimerOutOfCombat or EventAiEventType.Timer) ? new ScriptedTrigger(SceneTriggerKind.Spawn) : null
+            };
             var expansion = new Expansion(this, scene, drafts, scripts.Drafts);
             await expansion.AddSpawn(ai.Events, new Actor(content.MainEntry));
             if (scene.Steps.Count > 0)
@@ -161,6 +164,8 @@ public class DbScriptSceneReader : ISniffSceneReader
 
         private readonly Dictionary<Actor, bool> runs = new();
         private readonly Dictionary<Actor, ScenePosition> places = new();
+        /// <summary>When they despawned for sure.</summary>
+        private readonly Dictionary<Actor, long> gone = new();
 
         /// <summary>How many of the scripts exist.</summary>
         public int Scripts { get; private set; }
@@ -324,13 +329,26 @@ public class DbScriptSceneReader : ISniffSceneReader
                 scene.Notes.Add($"Not compared: {row.CommandName ?? row.Command?.ToString()}{(row.Variant != null ? $" ({row.Variant})" : "")}");
                 return;
             }
+            var isLost = IsLost(row, actors, time);
+            if (step.Kind == SceneStepKind.Despawn && !isOptional && !isLost)
+                gone.TryAdd(actor, time.Max + (long)row[DbScriptParameters.DespawnDelay]);
             if (step is { Kind: SceneStepKind.Move or SceneStepKind.Jump, Position: { } position })
                 places[actor] = position;
             scene.Steps.Add(step with
             {
-                Place = place, Entry = actor.Entry, IsOptional = isOptional, IsOfAll = row.Buddy?.AllEligible == true && (row.Command == DbScriptCommand.Despawn ? row.Target : row.Source) == DbScriptObject.Buddy, OnSelf = step.Kind == SceneStepKind.Cast && areSame ? true : null,
+                Place = place, Entry = actor.Entry, IsOptional = isOptional, IsLost = isLost, IsOfAll = row.Buddy?.AllEligible == true && (row.Command == DbScriptCommand.Despawn ? row.Target : row.Source) == DbScriptObject.Buddy, OnSelf = step.Kind == SceneStepKind.Cast && areSame ? true : null,
                 Time = step.Kind == SceneStepKind.Despawn ? time.Later((int)row[DbScriptParameters.DespawnDelay]) : time
             });
+        }
+
+        /// <summary>The server looks for the source again in every step, and for a buddy around it. A player who is the target can take
+        /// its place, but only to find a buddy.</summary>
+        private bool IsLost(DbScriptRow row, Actors actors, TimeRange time)
+        {
+            if (!gone.TryGetValue(actors.Source, out var since) || time.Min <= since)
+                return false;
+            var source = row.Source ?? DbScriptObject.OriginalSource;
+            return source == DbScriptObject.OriginalSource || source == DbScriptObject.Buddy && row.Buddy?.Mode != DbScriptBuddyMode.ByGuid && actors.AreSame;
         }
 
         /// <summary>The buddy can be another creature of the same entry: it is itself only when it is both.</summary>

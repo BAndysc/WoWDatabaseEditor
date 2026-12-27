@@ -38,6 +38,9 @@ public sealed record ScriptCheck
     public SeenTimes? Seen { get; init; }
     [Description("Some packets with it, for sniff_events or packet_list")]
     public IReadOnlyList<int>? Packets { get; init; }
+    /// <summary>Another spell with the same name was cast.</summary>
+    [JsonIgnore]
+    public uint? RightSpell { get; init; }
     /// <summary>The sniff shows another target, not only other times.</summary>
     [JsonIgnore]
     public bool HasWrongTarget { get; init; }

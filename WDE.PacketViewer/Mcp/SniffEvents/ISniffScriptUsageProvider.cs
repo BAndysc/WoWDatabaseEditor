@@ -139,6 +139,21 @@ public class MangosSniffScriptUsageProvider : ISniffScriptUsageProvider
         foreach (var row in ai)
             for (int i = 1; i < 4; ++i)
                 Add(Convert.ToInt64(ai.Value(row, i)), new SniffScriptUse(null, Convert.ToInt64(ai.Value(row, 0))));
+
+        // the other text action has a text or a template of them
+        var inTemplate = templateTexts.Count > 0 ? $" OR `action{{0}}_param3` IN ({string.Join(", ", templateTexts.Keys)})" : "";
+        var aiTemplates = await executor.ExecuteSelectSql(string.Join(" UNION ALL ", Enumerable.Range(1, EventAiEvent.MaxActions).Select(i =>
+            $"SELECT `creature_id`, `action{i}_param1`, `action{i}_param3` FROM `creature_ai_scripts` WHERE `action{i}_type` = {(int)EventAiActionType.TextOfTemplate} AND " +
+            $"(`action{i}_param1` IN ({ids}){string.Format(inTemplate, i)})")));
+        foreach (var row in aiTemplates)
+        {
+            var script = new SniffScriptUse(null, Convert.ToInt64(aiTemplates.Value(row, 0)));
+            if (templateTexts.TryGetValue(Convert.ToInt64(aiTemplates.Value(row, 2)), out var random))
+                foreach (var id in random)
+                    Add(id, script);
+            else
+                Add(Convert.ToInt64(aiTemplates.Value(row, 1)), script);
+        }
         return result;
 
         void Add(long id, SniffScriptUse script)

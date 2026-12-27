@@ -152,6 +152,12 @@ public sealed class CombatTalk
             var said = data.Lines[when].Where(l => l.Value.count > data.Elsewhere.GetValueOrDefault(l.Key)).OrderByDescending(l => l.Value.count).ToList();
             if (said.Count == 0)
                 continue;
+            // every time something else, and mostly nothing: events make single ones say something, not the spawn
+            if (when == CombatCast.Spawn && said.Count > 1 && said.All(l => l.Value.count == 1) && said.Count * 2 <= times)
+            {
+                notes.Add($"{said.Count} of {times} spawns say something, each another line: rather parts of an event, they are not drafted: {string.Join(", ", said.Select(l => $"'{l.Key}'"))}");
+                continue;
+            }
             var count = Math.Min(said.Sum(l => l.Value.count), times);
             var chance = times >= FightsToTellChance ? Math.Clamp((int)MathF.Round(count * 20f / times) * 5, 5, 100) : 100;
             var first = said[0].Value.first;

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -41,29 +42,34 @@ public class SmartScriptReader : ISniffScriptReader
         var texts = await SmartTexts.Of(database, entry, drafts);
         for (int i = 0; i < events.Count; ++i)
             await Read(creature, events[i], new ScriptPlace(ScriptPart.Event, i), texts, drafts);
+        // a script which it starts can set the phase, too
+        if (creature.Started.Count == 0 && !events.SelectMany(e => e.Actions ?? []).Any(a => a.Id is SmartActionType.SetPhase or SmartActionType.ChangePhase or SmartActionType.RandomPhase or SmartActionType.RandomPhaseOfRange))
+            for (int i = 0; i < events.Count; ++i)
+                if (events[i].Phases is not (null or 0))
+                    creature.EventsWhichNeverRun.Add(i);
         return creature;
     }
 
-    private async Task ReadList(ScriptedCreature creature, long list, ILookup<long, string> texts, ScriptDrafts drafts)
+    private async Task ReadList(StartedScript started, long list, ILookup<long, string> texts, ScriptDrafts drafts)
     {
         var events = drafts.Of<SmartScriptDraft>(ScriptTools.SmartScriptUpdate).FirstOrDefault(d => d.ScriptType == SmartScriptType.TimedActionList && d.EntryOrGuid == list)?.Script.Events
                      ?? (await tools.TryRead<SmartScriptContent>(ScriptTools.SmartScriptGet, new SmartScriptReference(list, SmartScriptType.TimedActionList)))?.Events ?? [];
         foreach (var action in events.SelectMany(e => e.Actions ?? []))
-            AddElsewhere(creature, action, texts);
+            AddElsewhere(started, action, texts);
     }
 
-    private static void AddElsewhere(ScriptedCreature creature, SmartAction action, ILookup<long, string> texts)
+    private static void AddElsewhere(StartedScript started, SmartAction action, ILookup<long, string> texts)
     {
         switch (action.Id)
         {
             case SmartActionType.Cast or SmartActionType.SelfCast or SmartActionType.InvokerCast:
-                creature.CastsElsewhere.Add((uint)action.Params[0]);
+                started.Casts.Add((uint)action.Params[0]);
                 break;
             case SmartActionType.Talk when action.Source.SpeakerOf(0) == 0:
-                creature.LinesElsewhere.AddRange(texts[action.Params[0]]);
+                started.Lines.AddRange(texts[action.Params[0]]);
                 break;
             case SmartActionType.Emote or SmartActionType.RandomEmote:
-                creature.EmotesElsewhere.UnionWith(action.Params.Where(p => p != 0).Select(p => (uint)p));
+                started.Emotes.UnionWith(action.Params.Where(p => p != 0).Select(p => (uint)p));
                 break;
         }
     }
@@ -80,6 +86,7 @@ public class SmartScriptReader : ISniffScriptReader
             if (!isOwn)
             {
                 creature.EventsWithMore.Add(place.Index);
+                creature.Others.Add(new ScriptedOther(place, $"{NameOf(action.Id)} of others"));
                 continue;
             }
             switch (action.Id)
@@ -101,7 +108,7 @@ public class SmartScriptReader : ISniffScriptReader
                             RepeatMin = (int)e.Params[2], RepeatMax = (int)e.Params[3]
                         }, !isInPhase && chance == Always));
                     else
-                        AddElsewhere(creature, action, texts);
+                        AddElsewhere(creature.StartedBy(place), action, texts);
                     break;
                 case SmartActionType.Cast or SmartActionType.SelfCast or SmartActionType.InvokerCast:
                     var on = action.Id == SmartActionType.SelfCast ? SmartTargetType.Self : action.Target?.Id ?? SmartTargetType.None;
@@ -132,17 +139,28 @@ public class SmartScriptReader : ISniffScriptReader
                 case SmartActionType.CallTimedActionList:
                     creature.EventsWithMore.Add(place.Index);
                     creature.Notes.Add($"Event {place.Index} starts the timed list {action.Params[0]}: compare it with sniff_verify_scene");
-                    await ReadList(creature, action.Params[0], texts, drafts);
+                    await ReadList(creature.StartedBy(place), action.Params[0], texts, drafts);
                     break;
                 case SmartActionType.CallRandomTimedActionList or SmartActionType.CallRandomRangeTimedActionList:
                     creature.EventsWithMore.Add(place.Index);
                     foreach (var list in action.RandomLists())
-                        await ReadList(creature, list, texts, drafts);
+                        await ReadList(creature.StartedBy(place), list, texts, drafts);
+                    break;
+                case SmartActionType.After:
                     break;
                 default:
                     creature.EventsWithMore.Add(place.Index);
+                    var isAtAggro = e.Id == SmartEventType.Aggro && chance == Always && !isInPhase && !isInList;
+                    creature.Others.Add(new ScriptedOther(place, NameOf(action.Id), !isAtAggro ? null : action.Id switch
+                    {
+                        SmartActionType.Die => 0,
+                        SmartActionType.Despawn => (int)action.Params[0],
+                        _ => null
+                    }));
                     break;
             }
         }
     }
+
+    private static string NameOf(SmartActionType action) => Enum.IsDefined(action) ? $"{action} ({(int)action})" : $"{(int)action}";
 }

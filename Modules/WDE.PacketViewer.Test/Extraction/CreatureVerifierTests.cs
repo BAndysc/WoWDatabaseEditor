@@ -62,6 +62,65 @@ public class CreatureVerifierTests
         Assert.That(result.HasProblems, Is.False);
     }
 
+    private void CastsOf(int index, CombatSpell how) => script.Casts.Add(new ScriptedCast(new ScriptPlace(ScriptPart.Event, index), 100, how.Spell, how));
+
+    [Test]
+    public void TheSameEventTwiceDiffers()
+    {
+        Fought(Bolt, [3000, 13000, 24000]);
+        CastsOf(0, Timed(3000, 4000, 10000, 11000));
+        CastsOf(1, Timed(3000, 4000, 10000, 11000));
+        Assert.That(Verify().Checks.Select(c => c.Result), Is.EqualTo(new[] { VerificationResult.Confirmed, VerificationResult.Differs }));
+    }
+
+    [Test]
+    public void AnEventInANeverSetPhaseDiffersOnce()
+    {
+        Fought(Bolt, [3000, 13000, 24000]);
+        CastsOf(0, Timed(3000, 4000, 10000, 11000));
+        script.EventsWhichNeverRun.Add(0);
+        Assert.That(Verify().Checks.Single().Why, Does.Contain("never runs"));
+    }
+
+    [Test]
+    public void ADeathAtTheBeginningDiffers()
+    {
+        Fought(Bolt, [3000]);
+        script.Others.Add(new ScriptedOther(new ScriptPlace(ScriptPart.Event, 0), "Die", 0));
+        script.Others.Add(new ScriptedOther(new ScriptPlace(ScriptPart.Event, 1), "20"));
+        Assert.That(Verify().Checks.Select(c => c.Result), Is.EqualTo(new[] { VerificationResult.Differs, VerificationResult.CantTell }));
+    }
+
+    [Test]
+    public void AnotherSpellWithTheNameIsTold()
+    {
+        spells.GetName(Bolt).Returns("Bolt");
+        spells.GetName(Shield).Returns("Bolt");
+        Fought(Shield, [3000]);
+        CastsOf(0, Timed(3000, 4000, 10000, 11000));
+        var check = Verify().Checks.Single();
+        Assert.That((check.Result, check.RightSpell), Is.EqualTo((VerificationResult.Differs, (uint?)Shield)));
+    }
+
+    [Test]
+    public void AHealOnTheEnemyDiffers()
+    {
+        fights.Spells = new Dictionary<uint, CombatObservation> { [Bolt] = new() { Spell = Bolt, IsHeal = true, OnOthers = 3, First = [3000] } };
+        CastsOf(0, Timed(3000, 4000, 10000, 11000));
+        Assert.That(Verify().Checks.Single().Why, Does.Contain("for friends"));
+    }
+
+    [Test]
+    public void StartedScriptsAreConfirmedByAPart()
+    {
+        fights.AllCasts[Bolt] = [1];
+        var started = script.StartedBy(new ScriptPlace(ScriptPart.Event, 0));
+        started.Casts.UnionWith([Bolt, Shield]);
+        var check = Verify().Checks.Single();
+        Assert.That(check.Result, Is.EqualTo(VerificationResult.Confirmed));
+        Assert.That(check.Why, Does.Contain("Not seen"));
+    }
+
     [Test]
     public void CastsBeforeTheTimerDiffer()
     {
@@ -164,7 +223,7 @@ public class CreatureVerifierTests
     public void ASpellOfAStartedScriptIsNotMissing()
     {
         Fought(Bolt, [3000]);
-        script.CastsElsewhere.Add(Bolt);
+        script.Auras.Add(Bolt);
         Assert.That(Verify().Missing, Is.Empty);
     }
 

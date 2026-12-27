@@ -35,6 +35,11 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
             .OrderByDescending(r => r.Matched).ThenByDescending(r => r.Score).ToList();
     }
 
+    /// <summary>The result with what the sniff tells about the start of the script.</summary>
+    public SceneVerification WithTrigger(SceneVerification result, SniffEventCollector sniff, int fromPacket, int toPacket) => result.StartedBy is { } trigger
+        ? result with { Trigger = TriggerCheck.Of(trigger, sniff.Events, Actors[0], SceneBuilder.StartOf(sniff.Events, Actors.ToHashSet(), fromPacket, toPacket) + result.StartsAt) }
+        : result;
+
     /// <param name="sniff">the events</param>
     /// <param name="actorNames">full guids, their last digits, or entries when only one creature of the entry acts</param>
     /// <param name="fromPacket">the first packet</param>

@@ -57,6 +57,19 @@ public class SceneVerifierTests
     }
 
     [Test]
+    public void ItCantLeaveBeforeItSpeaks()
+    {
+        Says(0, "a0");
+        Says(20000, "a1");
+        script.Steps.Add(Step(script, 0, SceneStepKind.Talk) with { Texts = ["a0"] });
+        script.Steps.Add(Step(script, 5000, SceneStepKind.Despawn));
+        script.Steps.Add(Step(script, 20000, SceneStepKind.Talk) with { Texts = ["a1"], IsLost = true });
+        var steps = Verify().Steps;
+        Assert.That(steps.Select(s => s.Result), Is.EqualTo(new[] { VerificationResult.Confirmed, VerificationResult.Differs, VerificationResult.Differs }));
+        Assert.That(steps[1].Why, Does.Contain("still there"));
+    }
+
+    [Test]
     public void APulseIsMissingOnce()
     {
         Says(0, "One");
@@ -80,7 +93,7 @@ public class SceneVerifierTests
         var result = Verify();
         Assert.That(Results(result), Is.EqualTo("Confirmed Confirmed"));
         Assert.That(result.Score, Is.EqualTo(100));
-        Assert.That(result.StartsLater, Is.EqualTo(-3000).Within(200));
+        Assert.That(result.StartsAt, Is.EqualTo(-3000).Within(200));
     }
 
     [Test]

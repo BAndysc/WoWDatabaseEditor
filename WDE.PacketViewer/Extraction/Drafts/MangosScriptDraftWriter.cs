@@ -422,6 +422,12 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
             Tool = ScriptTools.TableChange, Arguments = new TableUpdateDraft(table, key, new Dictionary<string, long> { [column] = value })
         };
 
+        if (trigger.Kind is SceneTriggerKind.QuestAccept or SceneTriggerKind.QuestReward && await database.GetQuestTemplate(trigger.Id) == null)
+        {
+            notes.Add($"The quest {trigger.Id} is not in this database, the sniff can be of a newer client: nothing starts the relay {relay}, find the quest with the same name");
+            return [];
+        }
+
         switch (trigger.Kind)
         {
             case SceneTriggerKind.Spawn when trigger.Entry == mainEntry:

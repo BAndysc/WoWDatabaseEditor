@@ -37,14 +37,17 @@ public sealed record SceneVerification
     public required ScriptOrigin Origin { get; init; }
     [Description("How much of the script and the scene is the same, in percent. Omitted = nothing could be compared")]
     public required int? Score { get; init; }
-    [Description("How much later the scene of the sniff starts than the script, in ms")]
-    public required long StartsLater { get; init; }
+    [Description("When the script starts, in ms from the first step of the scene. Negative = before it, e.g. the script begins with a pause")]
+    public required long StartsAt { get; init; }
     [Description("Whether the event which starts the script happened, the score does not count it. Omitted = it is nothing which a sniff shows, e.g. a relay or a signal of another script")]
     public TriggerCheck? Trigger { get; init; }
     public required IReadOnlyList<SceneStepCheck> Steps { get; init; }
     [Description("What happened in the sniff and the script does not do")]
     public required IReadOnlyList<MissingSceneStep> Missing { get; init; }
     public required IReadOnlyCollection<string> Notes { get; init; }
+
+    /// <summary>Without what is right.</summary>
+    public SceneVerification OnlyProblems() => this with { Steps = [.. Steps.Where(s => s.Result is VerificationResult.Differs or VerificationResult.NotSeen)] };
 
     [JsonIgnore]
     public ScriptedTrigger? StartedBy { get; init; }

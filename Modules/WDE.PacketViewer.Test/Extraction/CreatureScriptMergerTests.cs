@@ -62,7 +62,7 @@ public class CreatureScriptMergerTests
     public void WhatAStartedScriptCastsIsNotAdded()
     {
         var script = Script((0, Bolt));
-        script.CastsElsewhere.Add(Shield);
+        script.Auras.Add(Shield);
         Assert.That(CreatureScriptMerger.Plan(script, Check(), Script((0, Shield))).IsEmpty);
     }
 
@@ -77,7 +77,7 @@ public class CreatureScriptMergerTests
         }
 
         var script = Script((0, Bolt));
-        script.LinesElsewhere.Add("The feast has arrived!");
+        script.StartedBy(new ScriptPlace(ScriptPart.Event, 0)).Lines.Add("The feast has arrived!");
         Assert.That(CreatureScriptMerger.Plan(script, Check(), Saying("The feast has arrived!")).IsEmpty);
         Assert.That(Taken(CreatureScriptMerger.Plan(script, Check(), Saying("DIE!"))), Is.EqualTo("0->new"));
     }

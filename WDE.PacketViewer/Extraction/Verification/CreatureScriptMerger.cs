@@ -68,7 +68,8 @@ public static class CreatureScriptMerger
             }
             var index = differing.Key.Index;
             var subjects = ownSubjects[index].Distinct().ToList();
-            var better = drafted.Where(d => d.Count() == 1 && subjects.Contains(d.First())).Select(d => (int?)d.Key).FirstOrDefault();
+            var right = differing.Select(d => d.RightSpell).OfType<uint>().Select(spell => new ScriptSubject(ScriptSubjectKind.Spell, spell)).ToList();
+            var better = drafted.Where(d => d.Count() == 1 && (subjects.Contains(d.First()) || right.Contains(d.First()))).Select(d => (int?)d.Key).FirstOrDefault();
             if (better is { } draftEvent && subjects.Count == 1 && known[subjects[0]].Count() == 1 && !script.EventsWithMore.Contains(index))
                 taken.Add(new TakenEvent(draftEvent, index, subjects, why, !differing.Any(d => d.HasWrongTarget)));
             else
@@ -91,7 +92,10 @@ public static class CreatureScriptMerger
             if (lines.Count > 0 && subjects.All(s => s.Kind is ScriptSubjectKind.AggroLine or ScriptSubjectKind.DeathLine or ScriptSubjectKind.SpawnLine) && lines.All(l => l.Texts.All(script.Says)))
                 continue;
             // a script which this one starts plays them already
-            if (draft.Ambient.Where(a => a.Place == new ScriptPlace(ScriptPart.Event, i)).ToList() is { Count: > 0 } ambient && ambient.All(a => a.Action.Kind == AmbientKind.Emotes && a.Action.Emotes.All(script.EmotesElsewhere.Contains)))
+            if (draft.Ambient.Where(a => a.Place == new ScriptPlace(ScriptPart.Event, i)).ToList() is { Count: > 0 } ambient && ambient.All(a => a.Action.Kind switch
+                {
+                    AmbientKind.Emotes => a.Action.Emotes.Any(script.EmotesElsewhere.Contains), AmbientKind.Spell => script.CastsElsewhere.Contains(a.Action.Spell), _ => false
+                }))
                 continue;
             // the mode of a caster and such: only together with a whole new script
             if (subjects.Count == 0 && script.Events > 0)
