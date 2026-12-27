@@ -55,6 +55,9 @@ public sealed class ReplaySpellSystem : IDisposable
     // casts are taken in time order while the replay plays forward
     private readonly List<CastInProgress> castsInProgress = new();
     private int nextCast;
+    // visuals shown without a spell which last for some time: when they end and what to stop then
+    private readonly List<(long End, int Group)> kitsInProgress = new();
+    private int nextKit;
     private int updates;
 
     public ReplaySpellSystem(ReplayScene scene, IGameContext gameContext)
@@ -75,6 +78,8 @@ public sealed class ReplaySpellSystem : IDisposable
         areas.Restart();
         effects.ClearAll();
         castsInProgress.Clear();
+        kitsInProgress.Clear();
+        nextKit = FindFirstAfter(scene.Replay.SpellKits, time);
         foreach (var index in scene.Units)
         {
             scene.Get<ReplayAuras>(index) = ReplayAuras.Create();
@@ -106,7 +111,10 @@ public sealed class ReplaySpellSystem : IDisposable
         foreach (var index in scene.Units)
             UpdateAuras(index, clock.Time);
         if (isOnMap)
+        {
             UpdateCasts(in clock);
+            UpdateKits(in clock);
+        }
         UpdateAreas(clock.Time, isOnMap);
     }
 
@@ -138,6 +146,43 @@ public sealed class ReplaySpellSystem : IDisposable
             if (clock.Steady && cast.Went && cast.GoTime <= clock.Time)
                 SpellWent(cast);
         }
+    }
+
+    private void UpdateKits(in ReplayClock clock)
+    {
+        var kits = scene.Replay.SpellKits;
+        for (; nextKit < kits.Count && kits[nextKit].Time <= clock.Time; ++nextKit)
+        {
+            var kit = kits[nextKit];
+            if (!clock.Steady || scene.GetShownUnit(kit.Unit) is not { } unit)
+                continue;
+            int group = visuals.PlayKit(kit.Kit, unit, kit.Duration > 0);
+            if (kit.Duration > 0 && group != 0)
+                kitsInProgress.Add((kit.Time + kit.Duration, group));
+        }
+
+        for (int i = kitsInProgress.Count - 1; i >= 0; --i)
+        {
+            if (kitsInProgress[i].End > clock.Time)
+                continue;
+            visuals.StopGroup(kitsInProgress[i].Group);
+            kitsInProgress.RemoveAt(i);
+        }
+    }
+
+    /// <summary>Index of the first kit which is shown after the time</summary>
+    private static int FindFirstAfter(List<SniffSpellKit> kits, long time)
+    {
+        int lo = 0, hi = kits.Count;
+        while (lo < hi)
+        {
+            int mid = (lo + hi) / 2;
+            if (kits[mid].Time <= time)
+                lo = mid + 1;
+            else
+                hi = mid;
+        }
+        return lo;
     }
 
     private void BeginCast(SniffSpellCast cast)
