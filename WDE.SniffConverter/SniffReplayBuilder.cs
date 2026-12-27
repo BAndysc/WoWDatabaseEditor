@@ -109,6 +109,10 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         bool steersAnother = packet.Mover.Type is not UniversalHighGuid.Player && !reply.PlayerGuid.IsEmpty();
         if (!steersAnother)
             reply.PlayerGuid = packet.Mover;
+        // where in the world the player is now (on a ship and on what it steers too), for how far it is from
+        // what it comes to see
+        playerSeenAt = new Vector3(packet.Position.X, packet.Position.Y, packet.Position.Z);
+        playerSeenTime = time;
         // on a ship or a zeppelin the place which counts is the one on it: the world goes by
         bool onTransport = packet.TransportGuid.Type is UniversalHighGuid.Transport;
         var place = onTransport ? packet.TransportPosition : packet.Position;
@@ -235,6 +239,29 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         reply.MapId.Add(time, mapId);
     }
 
+    // where the client said the player is the last time, and when
+    private Vector3 playerSeenAt;
+    private long playerSeenTime = long.MinValue;
+    // only a place which was told just now says how far the player is from somebody
+    private const long FreshPlaceMs = 700;
+
+    /// <summary>Somebody came into the range of the player: how far away they are says from how far the player sees.</summary>
+    private unsafe void AddSighting(long time, ref readonly CreateObject create)
+    {
+        if (create.CreateType != CreateObjectType.InRange || create.Guid == reply.PlayerGuid || time - playerSeenTime > FreshPlaceMs)
+            return;
+        Vector3 place;
+        if (create.Movement != null && create.Movement->Transport == null)
+            place = create.Movement->Position.ToVector3();
+        else if (create.Movement == null && create.Stationary != null && create.Transport == null)
+            place = create.Stationary->Position.ToVector3();
+        else
+            return; // on a ship: its place is told from that
+        if (!SniffObject.IsPlace(place) || place == default)
+            return;
+        reply.Visibility.Add(Vector2.Distance(new Vector2(place.X, place.Y), new Vector2(playerSeenAt.X, playerSeenAt.Y)));
+    }
+
     protected override unsafe bool Process(ref readonly PacketBase basePacket, ref readonly PacketUpdateObject packet)
     {
         var time = (long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds;
@@ -249,6 +276,7 @@ public class SniffReplayBuilder : PacketProcessor<bool>
                 var obj = GetOrCreateObject(create.Guid);
                 EndRounds(obj, time);
                 obj.Exists.Add(time, true);
+                AddSighting(time, in create);
                 if (create.Guid == reply.PlayerGuid)
                     lastPlayerCreate = time;
                 // what it is on: a unit says it with its movement, a gameobject apart from its place

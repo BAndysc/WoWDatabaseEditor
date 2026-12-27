@@ -9,6 +9,8 @@ public class SniffReplay
     public Dictionary<UniversalGuid, SniffObject> AllObjects { get; init; } = new();
     public long MaxMilliseconds { get; set; }
     public UniversalGuid PlayerGuid { get; set; } = default;
+    /// <summary>From how far the player saw others, as far as the sniff tells</summary>
+    public SniffVisibility Visibility { get; } = new();
     public TimedValue<List<uint>> Phases { get; init; } = new();
     /// <summary>The maps which the server laid over the map of the player ("terrain swaps"), as they changed</summary>
     public TimedValue<List<uint>> TerrainSwaps { get; init; } = new();

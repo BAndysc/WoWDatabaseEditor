@@ -22,6 +22,7 @@ public sealed class SniffReplayControlRequest
     public bool? SniffDayTime { get; init; }
     public bool? NamesOfUnseen { get; init; }
     public bool? DatabaseSpawns { get; init; }
+    public bool? VisibilityRing { get; init; }
     public bool? FightTexts { get; init; }
     public int Nearby { get; init; }
     public TaskCompletionSource<SniffReplayControlOutput> Done { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -80,6 +81,9 @@ public sealed class SniffReplayControlInput
     [Description("false = the spawns of the database are hidden while the replay is open, so that only what the sniff has is seen; true = they are shown again")]
     public bool? DatabaseSpawns { get; init; }
 
+    [Description("true = a circle around the player shows how far it sees others, as the sniff tells it (visibilityRange of the answer); false = no circle")]
+    public bool? VisibilityRing { get; init; }
+
     [Description("false = nothing is written above the units of a fight (the health of the hurt, the spell which is cast, the hits which are taken), e.g. for a clean screenshot; true = it is written again")]
     public bool? FightTexts { get; init; }
 
@@ -114,6 +118,12 @@ public sealed class SniffReplayControlOutput
     [Description("The maps which the server laid over the map of the player at this time (terrain swaps): the ground of the view is theirs where they have any.")]
     public uint[]? TerrainSwaps { get; init; }
     public float[]? PlayerPosition { get; init; }
+
+    [Description("From how far the player saw others, in yards: how far away they were when the server told of them, over the whole sniff. Null when the sniff doesn't tell")]
+    public float? VisibilityRange { get; init; }
+
+    [Description("From how far the things which are seen from far away were seen, in yards. Null when the sniff has none")]
+    public float? FarVisibilityRange { get; init; }
     public string? SelectedGuid { get; init; }
     public uint? SelectedEntry { get; init; }
     public string? SelectedName { get; init; }
@@ -164,6 +174,7 @@ public class SniffReplayControlTool : McpTool<SniffReplayControlInput, SniffRepl
             SniffDayTime = input.SniffDayTime,
             NamesOfUnseen = input.NamesOfUnseen,
             DatabaseSpawns = input.DatabaseSpawns,
+            VisibilityRing = input.VisibilityRing,
             FightTexts = input.FightTexts,
             Nearby = input.Nearby
         };

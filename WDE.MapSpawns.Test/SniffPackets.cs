@@ -44,12 +44,13 @@ internal sealed unsafe class SniffPackets
     public static Written.Vec3 Point(float x, float y, float z) => new() { X = x, Y = y, Z = z };
 
     /// <summary>The server shows a unit at a place</summary>
-    public SniffPackets Create(long time, Written.UniversalGuid who, float x, float y, float z, float facing = 0) => Add(time, p =>
+    public SniffPackets Create(long time, Written.UniversalGuid who, float x, float y, float z, float facing = 0, bool comesIntoRange = false) => Add(time, p =>
     {
         var update = new Written.PacketUpdateObject();
         update.Created.Add(new Written.CreateObject
         {
             Guid = who,
+            CreateType = comesIntoRange ? Written.CreateObjectType.InRange : Written.CreateObjectType.Spawn,
             Values = new Written.UpdateValues { Legacy = new Written.UpdateValuesLegacy() },
             Movement = new Written.MovementUpdate { Mover = who, Position = Point(x, y, z), Orientation = facing }
         });

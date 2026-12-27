@@ -45,6 +45,7 @@ public class SniffGameModule : IGameModule
     private ReplaySpellSystem spells = null!;
     private ReplayCamera camera = null!;
     private ReplaySelectedPath selectedPath = null!;
+    private ReplayVisibilityRing visibilityRing = null!;
     private readonly IWaypointEditorService waypointEditorService;
     private ReplayDayTime dayTime = null!;
     private ReplayStatusSystem status = null!;
@@ -106,11 +107,13 @@ public class SniffGameModule : IGameModule
         databaseSpawns = new ReplayDatabaseSpawns(gameContext.Engine.RenderManager);
         camera = new ReplayCamera(scene, gameContext);
         selectedPath = new ReplaySelectedPath(scene, waypointEditorService);
+        visibilityRing = new ReplayVisibilityRing(scene, camera, gameContext, waypointEditorService);
         dayTime = new ReplayDayTime(scene, gameContext.TimeManager);
         selection = new ReplaySelection(scene, gameContext, inputManager, interaction, spawnEditService, databaseProvider);
         timeline = new ReplayTimeline(scene.Replay);
         window = new ReplayWindow(sniffDocument, scene, camera, dayTime, status, databaseSpawns, timeline, gameContext, databaseProvider, spellService);
         window.SelectedPath = selectedPath;
+        window.VisibilityRing = visibilityRing;
     }
 
     public void Update(float delta)
@@ -122,6 +125,7 @@ public class SniffGameModule : IGameModule
 
         scene.Clock.Advance(delta, scene.Replay.MaxMilliseconds);
         camera.Update(delta);
+        visibilityRing.Update();
         dayTime.Update();
         // models load asynchronously: while paused nothing else would place them once they are ready
         if (scene.Clock.TimeChanged || scene.Clock.Refresh || scene.IsLoading || shownMap != gameContext.CurrentMapId)
@@ -273,6 +277,8 @@ public class SniffGameModule : IGameModule
                 dayTime.Enabled = sniffDayTime;
             if (request.NamesOfUnseen is { } namesOfUnseen)
                 status.ShowNamesOfUnseen = namesOfUnseen;
+            if (request.VisibilityRing is { } showVisibilityRing)
+                visibilityRing.Enabled = showVisibilityRing;
             if (request.DatabaseSpawns is { } showDatabaseSpawns)
                 databaseSpawns.Shown = showDatabaseSpawns;
             if (request.FightTexts is { } fightTexts)
@@ -312,6 +318,8 @@ public class SniffGameModule : IGameModule
                 ViewMapId = gameContext.CurrentMapId,
                 TerrainSwaps = scene.Replay.TerrainSwaps.GetValueAt(clock.Time) is { Count: > 0 } swaps ? swaps.ToArray() : null,
                 PlayerPosition = player is { } place ? [place.X, place.Y, place.Z] : null,
+                VisibilityRange = visibilityRing.Range > 0 ? visibilityRing.Range : null,
+                FarVisibilityRange = visibilityRing.FarRange > 0 ? visibilityRing.FarRange : null,
                 SelectedGuid = selected.HasValue ? selectedGuid.ToHexString() : null,
                 SelectedEntry = selected.HasValue ? selectedGuid.Entry : null,
                 SelectedName = selected.HasValue ? window.GetName(selectedGuid) : null,
@@ -357,6 +365,7 @@ public class SniffGameModule : IGameModule
     {
         pathsWindow.Close();
         selectedPath.Hide();
+        visibilityRing.Hide();
         pathsWindow.Update(); // withdraws our preview ribbons from the waypoint render stage
         selection.Dispose();
         dayTime.Dispose();

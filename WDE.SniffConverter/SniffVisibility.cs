@@ -1,0 +1,49 @@
+namespace WDE.SniffRenderer.Rendering;
+
+/// <summary>From how far the player of a sniff sees others. The server tells of somebody when they come into the
+/// range of the player: how far from the player they are at that moment, counted over a whole sniff, piles up just
+/// under one distance and ends there. Some things are seen from much further away: they make a second pile.</summary>
+public sealed class SniffVisibility
+{
+    private const float Step = 5;
+    private const float Farthest = 800;
+    // too few sightings say nothing
+    private const int FewestSightings = 30;
+    // a pile ends where less than this much of its top is left
+    private const float EndOfPile = 0.2f;
+    // the usual range is not longer than this; what is seen from further away is at least this much further
+    private const float LongestUsualRange = 250;
+    private const float GapToFar = 50;
+
+    private readonly int[] sightings = new int[(int)(Farthest / Step)];
+
+    /// <summary>Somebody came into the range of the player, this far from it (along the ground)</summary>
+    public void Add(float distance)
+    {
+        if (distance >= 0 && distance < Farthest)
+            sightings[(int)(distance / Step)]++;
+    }
+
+    /// <summary>From how far most are seen, in yards; 0 when the sniff doesn't tell</summary>
+    public float Range => EndOfPileIn(0, (int)(LongestUsualRange / Step));
+
+    /// <summary>From how far the things which are seen from far away are seen; 0 when the sniff has none</summary>
+    public float FarRange => Range is > 0 and var range ? EndOfPileIn((int)((range + GapToFar) / Step), sightings.Length) : 0;
+
+    private float EndOfPileIn(int from, int to)
+    {
+        int top = from, count = 0;
+        for (int i = from; i < to; ++i)
+        {
+            count += sightings[i];
+            if (sightings[i] > sightings[top])
+                top = i;
+        }
+        if (count < FewestSightings)
+            return 0;
+        int end = top;
+        while (end + 1 < to && sightings[end + 1] >= sightings[top] * EndOfPile)
+            end++;
+        return (end + 1) * Step;
+    }
+}

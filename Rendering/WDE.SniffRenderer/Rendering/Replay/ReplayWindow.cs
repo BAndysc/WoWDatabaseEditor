@@ -33,6 +33,7 @@ public sealed class ReplayWindow
     private readonly ReplayStatusSystem status;
     /// <summary>Draws where the selected object goes, null = nobody does</summary>
     public ReplaySelectedPath? SelectedPath;
+    public ReplayVisibilityRing? VisibilityRing;
     private readonly ReplayDatabaseSpawns databaseSpawns;
     private readonly ReplayTimeline timeline;
     private readonly IGameContext gameContext;
@@ -168,6 +169,15 @@ public sealed class ReplayWindow
             ImGui.SameLine();
             if (ImGui.Checkbox("Follow the player"u8, ref camera.FollowsPlayer) && camera.FollowsPlayer)
                 camera.GoTo(playerPos);
+            if (VisibilityRing is { Range: > 0 } sight)
+            {
+                if (sight.FarRange > 0)
+                    ImGuiEx.TextDisabled($"{TheEngine.Lucide.Eye} sees others from about {sight.Range:0} yd (some from {sight.FarRange:0})");
+                else
+                    ImGuiEx.TextDisabled($"{TheEngine.Lucide.Eye} sees others from about {sight.Range:0} yd");
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip("How far from the player others were when the server told of them, over the whole sniff"u8);
+            }
         }
         else
         {
@@ -190,6 +200,8 @@ public sealed class ReplayWindow
             ImGui.Checkbox("Names of those who can't be seen"u8, ref status.ShowNamesOfUnseen);
             if (SelectedPath != null)
                 ImGui.Checkbox("The way of the one who is selected"u8, ref SelectedPath.Enabled);
+            if (VisibilityRing is { Range: > 0 })
+                ImGui.Checkbox("How far the player sees"u8, ref VisibilityRing.Enabled);
             bool showSpawns = databaseSpawns.Shown;
             if (ImGui.Checkbox("Spawns of the database"u8, ref showSpawns))
                 databaseSpawns.Shown = showSpawns;
