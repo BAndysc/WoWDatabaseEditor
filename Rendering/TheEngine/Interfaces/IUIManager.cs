@@ -17,6 +17,8 @@ namespace TheEngine.Interfaces
         Entity CreateWorldText(string text, in WorldTextStyle style);
         /// <summary>A text for this frame</summary>
         void DrawWorldText(ReadOnlySpan<char> text, Vector3 position, in WorldTextStyle style);
+        /// <summary>A bar for this frame, its middle above the position; fill: 0-1, how much of it is filled</summary>
+        void DrawWorldBar(Vector3 position, float fill, in WorldBarStyle style);
         /// <summary>Limits of sizes of labels on the screen, for labelScale in shaders</summary>
         int LabelSizeRange { get; }
         void DrawText(string font, ReadOnlySpan<char> text, float fontSize, float x, float y, float? maxWidth, Vector4 color);

@@ -440,6 +440,28 @@ namespace TheEngine.Managers
             AppendLabel(text, style.Font, position, in data, 1);
         }
 
+        private const string BarFont = "droidsans"; // bars go with the texts of this font: one draw for all of them
+        // the frame around the filled part
+        private const float BarFrame = 0.02f;
+
+        public void DrawWorldBar(Vector3 position, float fill, in WorldBarStyle style)
+        {
+            var batch = GetWorldTextBatch(BarFont);
+            var model = Matrix.CreateTranslation(position);
+            var sizeRange = style.KeepsReadableSize ? LabelSizeRange : 0;
+            int flags = (int)(LabelFlags.Box | (style.HiddenByWorld ? LabelFlags.HiddenByWorld : 0));
+            // y goes down, a box is given by its left bottom corner
+            float left = -style.Width / 2;
+            float bottom = -style.Lift;
+            var frame = new Vector4(left - BarFrame, bottom + BarFrame, style.Width + 2 * BarFrame, style.Height + 2 * BarFrame);
+            batch.Append(in model, in frame, default, new Int4(PackColor(style.BackgroundColor), flags, PackColor(style.BackgroundColor), sizeRange));
+            fill = Math.Clamp(fill, 0, 1);
+            if (fill <= 0)
+                return;
+            var filled = new Vector4(left, bottom, style.Width * fill, style.Height);
+            batch.Append(in model, in filled, default, new Int4(PackColor(style.Color), flags, PackColor(style.Color), sizeRange));
+        }
+
         private void AppendLabel(ReadOnlySpan<char> text, string font, Vector3 position, in DrawTextData data, float opacity)
         {
             if (text.IsEmpty)

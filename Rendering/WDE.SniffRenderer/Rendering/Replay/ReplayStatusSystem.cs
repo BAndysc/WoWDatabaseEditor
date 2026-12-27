@@ -17,6 +17,13 @@ public sealed class ReplayStatusSystem
     private const float TextSize = 0.2f;
     private const float LineHeight = TextSize * 1.5f; // with the frame around the text
     private const int MaxSpellNameLength = 40;
+    // of the bar of health over the name, and how much room it takes with the frame around it
+    private const float BarGap = 0.08f;
+    private const float BarHeight = 0.2f;
+    /// <summary>For how long the name of a spell which was cast goes up above its caster</summary>
+    public const long CastTextMs = 1800;
+    private const float CastRise = 1.0f;
+    private const int MaxCastsShown = 4;
     private const string UnknownSpell = "spell";
     private static readonly Vector4 FullColor = new(0.45f, 0.95f, 0.4f, 1);
     private static readonly Vector4 EmptyColor = new(1, 0.3f, 0.25f, 1);
@@ -42,6 +49,8 @@ public sealed class ReplayStatusSystem
     private readonly ISpellService spellService;
     // the casts with a cast time of each object, in the order of their start
     private readonly Dictionary<int, List<SniffSpellCast>> casts = new();
+    // all the casts of each object which went off, in the order of their going
+    private readonly Dictionary<int, List<SniffSpellCast>> went = new();
     private readonly Dictionary<uint, string> spellNames = new();
 
     /// <summary>Off = no texts of health</summary>
@@ -62,6 +71,12 @@ public sealed class ReplayStatusSystem
 
         foreach (var cast in scene.Replay.SpellCasts)
         {
+            if (cast.Went && scene.IndexOf(cast.Caster) is >= 0 and var caster)
+            {
+                if (!went.TryGetValue(caster, out var ofThis))
+                    went[caster] = ofThis = new List<SniffSpellCast>();
+                ofThis.Add(cast);
+            }
             if (cast.CastEndTime <= cast.StartTime || scene.IndexOf(cast.Caster) is not (>= 0 and var index))
                 continue;
             if (!casts.TryGetValue(index, out var ofCaster))
@@ -70,11 +85,31 @@ public sealed class ReplayStatusSystem
         }
         foreach (var ofCaster in casts.Values)
             ofCaster.Sort(static (a, b) => a.StartTime.CompareTo(b.StartTime));
+        foreach (var ofCaster in went.Values)
+            ofCaster.Sort(static (a, b) => a.GoTime.CompareTo(b.GoTime));
     }
 
     /// <summary>The cast which an object is in the middle of, null when there is none.</summary>
     public SniffSpellCast? GetCastAt(int index, long time) =>
         casts.TryGetValue(index, out var ofCaster) ? FindCastAt(ofCaster, time) : null;
+
+    /// <summary>Index of the last cast which went off not after the time, -1 when there is none.</summary>
+    public static int FindLastWent(List<SniffSpellCast> ofCaster, long time)
+    {
+        int low = 0, high = ofCaster.Count - 1, found = -1;
+        while (low <= high)
+        {
+            int middle = (low + high) / 2;
+            if (ofCaster[middle].GoTime <= time)
+            {
+                found = middle;
+                low = middle + 1;
+            }
+            else
+                high = middle - 1;
+        }
+        return found;
+    }
 
     /// <summary>The cast which goes on at a time, among the casts of one caster in the order of their start.</summary>
     public static SniffSpellCast? FindCastAt(List<SniffSpellCast> ofCaster, long time)
@@ -128,7 +163,15 @@ public sealed class ReplayStatusSystem
             int lastHit = ShowHits && obj.HitsTaken.Count > 0 ? obj.HitsTaken.GetIndexAt(time) : -1;
             if (lastHit >= 0 && time - obj.HitsTaken.GetEntry(lastHit).Time >= HitTextMs)
                 lastHit = -1;
-            if (!hurt && cast == null && channel == 0 && lastHit < 0 || scene.GetShownUnit(index) is not { } unit)
+            List<SniffSpellCast>? wentOff = null;
+            int lastWent = -1;
+            if (ShowCasts && went.TryGetValue(index, out wentOff))
+            {
+                lastWent = FindLastWent(wentOff, time);
+                if (lastWent >= 0 && time - wentOff[lastWent].GoTime >= CastTextMs)
+                    lastWent = -1;
+            }
+            if (!hurt && cast == null && channel == 0 && lastHit < 0 && lastWent < 0 || scene.GetShownUnit(index) is not { } unit)
                 continue;
 
             var texts = entityManager.GetComponent<UnitText>(unit.WorldObjectEntity);
@@ -141,16 +184,13 @@ public sealed class ReplayStatusSystem
             if (hurt)
             {
                 float left = (float)health / maxHealth;
-                Math.Max(1, (int)(left * 100)).TryFormat(text, out int length);
-                text[length++] = '%';
-                ui.DrawWorldText(text[..length], place, new WorldTextStyle
+                ui.DrawWorldBar(place, left, new WorldBarStyle
                 {
-                    FontSize = TextSize,
                     Color = Vector4.Lerp(EmptyColor, FullColor, left),
                     BackgroundColor = BackgroundColor,
-                    Lift = lift
+                    Lift = lift + BarGap
                 });
-                lift += LineHeight;
+                lift += BarGap + BarHeight;
             }
 
             if (cast != null || channel != 0)
@@ -175,6 +215,26 @@ public sealed class ReplayStatusSystem
                     Lift = lift
                 });
                 lift += LineHeight;
+            }
+
+            // what was just cast goes up and fades, as the hits do
+            for (int i = lastWent; i >= 0 && i > lastWent - MaxCastsShown; --i)
+            {
+                long age = time - wentOff![i].GoTime;
+                if (age >= CastTextMs)
+                    break;
+                var name = GetSpellName(wentOff[i].Spell).AsSpan();
+                if (name.Length > MaxSpellNameLength)
+                    name = name[..MaxSpellNameLength];
+                var color = CastColor;
+                color.W = CastOpacity(age);
+                ui.DrawWorldText(name, place, new WorldTextStyle
+                {
+                    FontSize = TextSize,
+                    Color = color,
+                    BorderColor = new Vector4(0, 0, 0, color.W),
+                    Lift = lift + CastRise * age / CastTextMs
+                });
             }
 
             for (int i = lastHit; i >= 0 && i > lastHit - MaxHitsShown; --i)
@@ -223,6 +283,12 @@ public sealed class ReplayStatusSystem
         };
         word.CopyTo(text);
         return word.Length;
+    }
+
+    public static float CastOpacity(long age)
+    {
+        float part = Math.Clamp(age / (float)CastTextMs, 0, 1);
+        return 1 - part * part * part;
     }
 
     /// <summary>How much of the text of a hit is seen: all of it at first, gone at the end.</summary>

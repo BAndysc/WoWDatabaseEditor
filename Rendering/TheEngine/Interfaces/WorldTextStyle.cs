@@ -4,6 +4,23 @@ namespace TheEngine.Interfaces;
 
 /// <summary>How a text in the world looks like. Sizes are in yards at a distance from which the text is drawn in its
 /// natural size: nearer or farther it stays readable, see <see cref="KeepsReadableSize"/>.</summary>
+/// <summary>A bar in the world which is filled from the left, e.g. of health. Sizes as for the texts.</summary>
+public struct WorldBarStyle
+{
+    public float Width = 1.2f;
+    public float Height = 0.11f;
+    /// <summary>How much higher the bar is than its position</summary>
+    public float Lift;
+    public Vector4 Color = Vector4.One;
+    public Vector4 BackgroundColor = new(0, 0, 0, 0.7f);
+    public bool KeepsReadableSize = true;
+    public bool HiddenByWorld = true;
+
+    public WorldBarStyle()
+    {
+    }
+}
+
 public struct WorldTextStyle
 {
     public string Font = "droidsans";
