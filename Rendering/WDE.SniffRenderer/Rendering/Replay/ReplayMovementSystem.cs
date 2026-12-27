@@ -65,9 +65,13 @@ public sealed class ReplayMovementSystem
     }
 
     /// <summary>How a vehicle with wheels or legs stands on the ground at a place: turned as it faces and leaned as
-    /// the ground does. Null where the ground is not known or not near (in the air, on a bridge of a building).</summary>
-    private Quaternion? GetLeanOnGround(ref ReplayPlacement placement, Vector4 place)
+    /// the ground does. Null where the ground is not known or not near (in the air, on a bridge of a building), and for
+    /// models which always stand upright: also a man who holds somebody is a vehicle.</summary>
+    private Quaternion? GetLeanOnGround(CreatureInstance unit, ref ReplayPlacement placement, Vector4 place)
     {
+        var leans = ((unit.Mount?.model ?? unit.Model)?.global_flags ?? 0) & (M2Flags.FLAG_TILT_X | M2Flags.FLAG_TILT_Y);
+        if (leans == 0)
+            return null;
         // far from the one who looks nobody sees how a wagon leans
         if (Vector3.DistanceSquared(place.XYZ(), gameContext.CameraManager.Position) > LeanDistance * LeanDistance)
             return null;
@@ -81,6 +85,12 @@ public sealed class ReplayMovementSystem
         var normal = placement.GroundNormal;
         if (normal == default)
             return null;
+        // a horse leans only forwards and backwards, a wagon also to the sides
+        var (sin, cos) = MathF.SinCos(place.W);
+        if ((leans & M2Flags.FLAG_TILT_Y) == 0)
+            normal = WithoutLean(normal, new Vector3(-sin, cos, 0));
+        if ((leans & M2Flags.FLAG_TILT_X) == 0)
+            normal = WithoutLean(normal, new Vector3(cos, sin, 0));
         var facing = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, place.W);
         var axis = Vector3.Cross(Vector3.UnitZ, normal);
         float length = axis.Length();
@@ -89,6 +99,9 @@ public sealed class ReplayMovementSystem
         var lean = Quaternion.CreateFromAxisAngle(axis / length, MathF.Asin(Math.Clamp(length, 0, 1)));
         return Quaternion.Concatenate(facing, lean); // first turned, then leaned
     }
+
+    private static Vector3 WithoutLean(Vector3 normal, Vector3 direction) =>
+        Vector3.Normalize(normal - direction * Vector3.Dot(normal, direction));
 
     // zero where the ground is not known or not near
     private Vector3 FindGroundNormal(Vector4 place)
@@ -223,8 +236,8 @@ public sealed class ReplayMovementSystem
                     placement.Tilted = false;
                     unit.LocalToWorld = Matrix.CreateScale(unit.BaseScale);
                 }
-                // a vehicle stands on the ground as the ground lies, and what rides it leans with it
-                if (obj.VehicleId.GetValueAt(clock.Time) != 0 && !obj.IsFlying.GetValueAt(clock.Time) && GetLeanOnGround(ref placement, place) is { } lean)
+                // a vehicle stands on the ground as the ground lies (when its model is made for it), and what rides it leans with it
+                if (obj.VehicleId.GetValueAt(clock.Time) != 0 && !obj.IsFlying.GetValueAt(clock.Time) && GetLeanOnGround(unit, ref placement, place) is { } lean)
                 {
                     unit.LocalToWorld = Utilities.TRS(place.XYZ(), lean, unit.BaseScale * Vector3.One);
                     placement.Tilted = true;

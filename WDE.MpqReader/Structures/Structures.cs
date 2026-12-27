@@ -13,7 +13,9 @@ namespace WDE.MpqReader.Structures
     [Flags]
     public enum M2Flags
     {
+        /// <summary>On a slope the model leans forwards and backwards with the ground</summary>
         FLAG_TILT_X = 1,
+        /// <summary>... and to the sides</summary>
         FLAG_TILT_Y = 2,
         UNK0 = 4,
         FLAG_USE_TEXTURE_COMBINER_COMBOS = 8,
