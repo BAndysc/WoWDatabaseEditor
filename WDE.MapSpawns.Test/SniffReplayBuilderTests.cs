@@ -527,4 +527,80 @@ public class SniffReplayBuilderTests
         Assert.That(replay.Weather.GetValueAt(70_000), Is.EqualTo((0u, 0f, false)));
         Assert.That(replay.Weather.GetValueAt(130_000), Is.EqualTo((8u, 0.5f, true)));
     }
+
+    private static Written.PacketMonsterMove Walks(Written.UniversalGuid who, float fromX, float toX)
+    {
+        var move = new Written.PacketMonsterMove { Mover = who, Position = SniffPackets.Point(fromX, 100, 10), MoveTime = 1000 };
+        move.Points.Add(SniffPackets.Point(toX, 100, 10));
+        return move;
+    }
+
+    private static Written.PacketUpdateObject Shown(Written.UniversalGuid who, long displayId, float x)
+    {
+        var values = new Written.UpdateValuesLegacy();
+        values.Ints["UNIT_FIELD_DISPLAYID"] = displayId;
+        var update = new Written.PacketUpdateObject();
+        update.Created.Add(new Written.CreateObject
+        {
+            Guid = who, CreateType = Written.CreateObjectType.Spawn, Values = new Written.UpdateValues { Legacy = values },
+            Movement = new Written.MovementUpdate { Mover = who, Position = SniffPackets.Point(x, 100, 10) }
+        });
+        return update;
+    }
+
+    [Test]
+    public void WhoWasInSightBeforeTheSniffBeganIsThereFromItsStart()
+    {
+        var wolf = SniffPackets.Creature(299, 5);
+        var anotherWolf = SniffPackets.Creature(299, 6);
+        var replay = new SniffPackets()
+            .Add(0, p => p.ClientMove = Moved(SniffPackets.Player(1), 0, 50, 10))
+            .Add(5000, p => p.MonsterMove = Walks(wolf, 100, 110))
+            .Add(9000, p => p.UpdateObject = Shown(anotherWolf, 903, 200))
+            .Build();
+
+        var obj = replay.AllObjects.Single(o => o.Key.Entry == 299 && o.Value.Position.GetValueAt(0).X < 150).Value;
+        Assert.That(obj.ExistsAt(0));
+        Assert.That(obj.Position.GetValueAt(4000).X, Is.EqualTo(100).Within(0.01f));
+        Assert.That(obj.Position.GetValueAt(5500).X, Is.EqualTo(105).Within(0.01f));
+        // like the other one of the same kind, which the server did show
+        Assert.That(obj.Model.GetValueAt(0), Is.EqualTo(903));
+    }
+
+    [Test]
+    public void ThePlayerIsThereFromTheStartAndLooksAsTheServerShowsThemLater()
+    {
+        var player = SniffPackets.Player(1);
+        var replay = new SniffPackets()
+            .Add(0, p => p.UnitMove = Seen(SniffPackets.Player(2), 100, 100, 10))
+            .Add(3000, p => p.ClientMove = Moved(player, 100, 100, 10))
+            .Add(20000, p => p.UpdateObject = Shown(player, 20578, 500))
+            .Build();
+
+        var obj = replay.AllObjects[replay.PlayerGuid];
+        Assert.That(obj.ExistsAt(0));
+        Assert.That(obj.Model.GetValueAt(0), Is.EqualTo(20578));
+        Assert.That(obj.Position.GetValueAt(0).X, Is.EqualTo(100));
+    }
+
+    [Test]
+    public void ThePetOfThePlayerIsShownAndGoesItsOwnWay()
+    {
+        var player = SniffPackets.Player(1);
+        var pet = SniffPackets.Creature(416, 5);
+        pet.Type = Written.UniversalHighGuid.Pet;
+        var values = new Written.UpdateValuesLegacy();
+        values.Guids["UNIT_FIELD_CREATEDBY"] = player;
+        var owned = new Written.PacketUpdateObject();
+        owned.Updated.Add(new Written.UpdateObject { Guid = pet, Values = new Written.UpdateValues { Legacy = values } });
+        var replay = new SniffPackets()
+            .Add(0, p => p.ClientMove = Moved(player, 100, 100, 10))
+            .Create(0, pet, 105, 100, 10)
+            .Add(100, p => p.UpdateObject = owned)
+            .Add(1000, p => p.ClientMove = Moved(player, 150, 100, 10))
+            .Build();
+
+        var obj = replay.AllObjects.Single(o => o.Key.Entry == 416).Value;
+        Assert.That(obj.Position.GetValueAt(1000).X, Is.EqualTo(105));
+    }
 }

@@ -378,7 +378,7 @@ public sealed class ReplaySpellSystem : IDisposable
     /// <summary>A line in the chat window about a spell which a creature starts to cast</summary>
     private void WriteCast(SniffSpellCast cast)
     {
-        if (!chat.ShowCasts || cast.Caster.Type is not (UniversalHighGuid.Creature or UniversalHighGuid.Vehicle))
+        if (!chat.ShowCasts || cast.Caster.Type is not (UniversalHighGuid.Creature or UniversalHighGuid.Vehicle or UniversalHighGuid.Pet))
             return;
         var caster = databaseProvider.GetCachedCreatureTemplate(cast.Caster.Entry)?.Name ??
                      scene.Replay.CreatureNames.GetValueOrDefault(cast.Caster.Entry) ?? "Creature";

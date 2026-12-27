@@ -27,7 +27,6 @@ public class SniffReplayBuilder : PacketProcessor<bool>
     private readonly IWaypointProcessor waypointProcessor;
     private DateTime startTime;
     private SniffReplay reply = new();
-    private UniversalGuid charmedGuid;
     private readonly SniffSpellCastBuilder spellCasts = new();
     private readonly SniffSpellAreaBuilder spellAreas = new();
 
@@ -55,6 +54,7 @@ public class SniffReplayBuilder : PacketProcessor<bool>
             any.MoveNext();
             EndRounds(any.Current, reply.MaxMilliseconds);
         }
+        FindUnknownLooks();
         reply.Movements = waypointProcessor.State;
         reply.SpellCasts = spellCasts.Casts; // starts come in packet order, so already sorted
         FindChannelTargets();
@@ -87,6 +87,51 @@ public class SniffReplayBuilder : PacketProcessor<bool>
             reply.AllObjects[guid] = sniffObject;
         }
         return sniffObject;
+    }
+
+    // the most basic human
+    private const int UnknownPlayerModel = 6074;
+    // the player moved, but the server didn't show how they look yet
+    private bool playerLookIsUnknown;
+
+    /// <summary>Somebody the server tells of, but never showed: the sniff began when the player saw them already. They
+    /// are there from its beginning then, not from their first word. How they look is found at the end, see
+    /// <see cref="FindUnknownLooks"/>.</summary>
+    private SniffObject AddSeenBefore(UniversalGuid guid, long time)
+    {
+        var obj = GetOrCreateObject(guid);
+        obj.Entry = guid.Entry;
+        // (after a new map all is shown anew: who was not is new for some other reason)
+        obj.Exists.Add(lastPlayerCreate == long.MinValue ? 0 : time, true);
+        return obj;
+    }
+
+    private void FindUnknownLooks()
+    {
+        Dictionary<uint, SniffObject>? sameEntry = null;
+        foreach (var (guid, obj) in reply.AllObjects)
+        {
+            if (obj.Model.Count > 0 || !IsCreature(guid.Type) || guid.Entry == 0 || obj.Exists.FirstTimestamp is not { } since)
+                continue;
+            if (sameEntry == null)
+            {
+                sameEntry = new();
+                foreach (var (other, seen) in reply.AllObjects)
+                    if (seen.Model.Count > 0 && IsCreature(other.Type))
+                        sameEntry.TryAdd(other.Entry, seen);
+            }
+            // as another one of them looked, else as the database has it
+            if (sameEntry.TryGetValue(guid.Entry, out var same))
+            {
+                obj.Model.Add(since, same.Model.GetEntry(0).Value);
+                if (obj.Scale.Count == 0 && same.Scale.Count > 0)
+                    obj.Scale.Add(since, same.Scale.GetEntry(0).Value);
+                if (obj.VirtualItems.Count == 0 && same.VirtualItems.Count > 0)
+                    obj.VirtualItems.Add(since, same.VirtualItems.GetEntry(0).Value);
+            }
+            else if (cachedDatabase.GetCachedCreatureTemplate(guid.Entry) is { ModelsCount: > 0 } template)
+                obj.Model.Add(since, (int)template.GetModel(0));
+        }
     }
 
     public override bool Process(ref readonly PacketHolder packet)
@@ -127,10 +172,9 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         {
             if (steersAnother)
                 return base.Process(in basePacket, in packet); // never shown: there is nothing to move
-            // player didn't sniff from the beginning :/ so let's fake create an object
-            obj = GetOrCreateObject(reply.PlayerGuid);
-            obj.Exists.Add(time, true);
-            obj.Model.Add(time, 6074 /* the most basic human model lol */);
+            obj = AddSeenBefore(reply.PlayerGuid, time);
+            obj.Model.Add(obj.Exists.FirstTimestamp!.Value, UnknownPlayerModel);
+            playerLookIsUnknown = true;
         }
         if (onTransport)
             AddTransportPlace(time, packet.TransportGuid, new Vector3(packet.Position.X, packet.Position.Y, packet.Position.Z), packet.Position.O, packet.TransportPosition);
@@ -144,19 +188,6 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         if (packet.Swimming.HasValue)
             obj.IsSwimming.Add(time, packet.Swimming.Value);
 
-        if (!onTransport && charmedGuid != default && TryGetObject(charmedGuid, out var charmedUnit))
-        {
-            if (charmedUnit.Position.LastValue is { } charmedOldPos)
-            {
-                var dirVector = newPos - charmedOldPos;
-                if (dirVector.Length() > 0.01f)
-                {
-                    dirVector /= dirVector.Length();
-                }
-                charmedUnit.Orientation.Add(time, (float)Math.Atan2(dirVector.Y, dirVector.X));
-            }
-            charmedUnit.AddPosition(time, newPos);
-        }
         return base.Process(in basePacket, in packet);
     }
 
@@ -166,13 +197,21 @@ public class SniffReplayBuilder : PacketProcessor<bool>
     {
         var time = (long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds;
         // of the player the client says it itself, and more often
-        if (packet.Mover == reply.PlayerGuid || !TryGetObject(packet.Mover, out var obj))
+        if (packet.Mover == reply.PlayerGuid)
             return base.Process(in basePacket, in packet);
         bool onTransport = packet.TransportGuid.Type is UniversalHighGuid.Transport;
         var place = onTransport ? packet.TransportPosition : packet.Position;
         var newPos = new Vector3(place.X, place.Y, place.Z);
         if (!SniffObject.IsPlace(newPos))
             return base.Process(in basePacket, in packet);
+        if (!TryGetObject(packet.Mover, out var obj))
+        {
+            if (packet.Mover.Type is not UniversalHighGuid.Player && !IsCreature(packet.Mover.Type))
+                return base.Process(in basePacket, in packet);
+            obj = AddSeenBefore(packet.Mover, time);
+            if (packet.Mover.Type is UniversalHighGuid.Player)
+                obj.Model.Add(obj.Exists.FirstTimestamp!.Value, UnknownPlayerModel);
+        }
         EndRounds(obj, time);
         if (onTransport)
             AddTransportPlace(time, packet.TransportGuid, new Vector3(packet.Position.X, packet.Position.Y, packet.Position.Z), packet.Position.O, packet.TransportPosition);
@@ -351,6 +390,17 @@ public class SniffReplayBuilder : PacketProcessor<bool>
                     obj.AiAnimKit.Add(time, create.AnimKit ?? 0);
                 }
                 ProcessUpdates(time, create.Guid, obj, create.Values);
+                if (playerLookIsUnknown && create.Guid == reply.PlayerGuid)
+                {
+                    // they looked like this before too
+                    playerLookIsUnknown = false;
+                    if (obj.Model.Count > 1 && obj.Model.GetEntry(0).Value == UnknownPlayerModel)
+                        obj.Model.ReplaceFirst(obj.Model.LastValue);
+                    if (obj.Appearance.LastValue is { } appearance)
+                        obj.Appearance.ReplaceAllBefore(time, 0, appearance);
+                    if (obj.VirtualItems.Count > 0)
+                        obj.VirtualItems.ReplaceAllBefore(time, 0, obj.VirtualItems.LastValue);
+                }
             }
             else if (SniffSpellAreaBuilder.IsArea(create.Guid) && create.Stationary != null)
                 spellAreas.Create(time, create.Guid, create.Stationary->Position.ToVector3(), create.Stationary->Orientation, create.Values);
@@ -366,11 +416,6 @@ public class SniffReplayBuilder : PacketProcessor<bool>
                     return;
                 EndRounds(obj, time);
                 obj.Exists.Add(time, false);
-                if (charmedGuid == guid)
-                {
-                    charmedGuid = default;
-                }
-
                 if (guid.Type is UniversalHighGuid.Vehicle)
                 {
                     foreach (var eachObj in reply.AllObjects.Values)
@@ -434,8 +479,9 @@ public class SniffReplayBuilder : PacketProcessor<bool>
     }
 
     // what the replay shows
-    private static bool IsShown(UniversalHighGuid type) => type is UniversalHighGuid.Vehicle or UniversalHighGuid.Creature
-        or UniversalHighGuid.Player or UniversalHighGuid.GameObject or UniversalHighGuid.Transport;
+    private static bool IsCreature(UniversalHighGuid type) => type is UniversalHighGuid.Creature or UniversalHighGuid.Vehicle or UniversalHighGuid.Pet;
+
+    private static bool IsShown(UniversalHighGuid type) => IsCreature(type) || type is UniversalHighGuid.Player or UniversalHighGuid.GameObject or UniversalHighGuid.Transport;
 
     private static bool IsGameObject(UniversalHighGuid type) => type is UniversalHighGuid.GameObject or UniversalHighGuid.Transport;
 
@@ -627,17 +673,6 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         {
             obj.Mount.Add(time, (0, (uint)mountDisplayId));
         }
-        if (values.TryGetGuid("UNIT_FIELD_CREATEDBY", out var charmedBy))
-        {
-            if (reply.PlayerGuid == charmedBy)
-            {
-                charmedGuid = unitGuid;
-            }
-            else if (charmedBy.IsEmpty() && charmedGuid == unitGuid)
-            {
-                charmedGuid = default;
-            }
-        }
     }
 
     private void ProcessPlayerAppearance(long time, SniffObject obj, UpdateValues values)
@@ -669,7 +704,7 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         {
             if (packet.Sender.Type is UniversalHighGuid.Player)
                 reply.PlayerNames.TryAdd(packet.Sender, name);
-            else if (packet.Sender.Type is UniversalHighGuid.Creature or UniversalHighGuid.Vehicle)
+            else if (IsCreature(packet.Sender.Type))
                 reply.CreatureNames.TryAdd(packet.Sender.Entry, name);
         }
         if (packet.IsAddonMessage() || !TryGetObject(packet.Sender, out var obj))
@@ -727,7 +762,12 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         var time = (long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds;
 
         if (!TryGetObject(packet.Mover, out var obj))
-            return false;
+        {
+            // (on a vehicle the place is not told in the world)
+            if (!IsCreature(packet.Mover.Type) || packet.TransportGuid.Type is UniversalHighGuid.Vehicle || !SniffObject.IsPlace(packet.Position.ToVector3()))
+                return false;
+            obj = AddSeenBefore(packet.Mover, time);
+        }
         EndRounds(obj, time);
 
         // relative to the vehicle when it gets on one: the place to remember is where it got on

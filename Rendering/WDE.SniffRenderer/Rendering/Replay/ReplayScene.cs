@@ -398,7 +398,7 @@ public sealed class ReplayScene : IDisposable
         float scale = 0;
         switch (slot.Guid.Type)
         {
-            case UniversalHighGuid.Vehicle or UniversalHighGuid.Creature:
+            case UniversalHighGuid.Vehicle or UniversalHighGuid.Creature or UniversalHighGuid.Pet:
             {
                 // a creature which the database doesn't know is shown as the sniff has it
                 var template = databaseProvider.GetCachedCreatureTemplate(slot.Guid.Entry);

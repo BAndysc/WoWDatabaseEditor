@@ -166,7 +166,7 @@ public sealed class ReplayMapDots : IWorldMapLayer
         {
             uint color = scene.GetGuid(i).Type switch
             {
-                UniversalHighGuid.Creature or UniversalHighGuid.Vehicle => CreatureColor,
+                UniversalHighGuid.Creature or UniversalHighGuid.Vehicle or UniversalHighGuid.Pet => CreatureColor,
                 UniversalHighGuid.GameObject or UniversalHighGuid.Transport => GameObjectColor,
                 UniversalHighGuid.Player => PlayerColor,
                 _ => 0 // items, corpses and the like

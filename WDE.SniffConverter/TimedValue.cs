@@ -30,6 +30,22 @@ public class TimedValue<T>
         values.Add(value);
     }
 
+    /// <summary>What it was at first became known only later</summary>
+    public void ReplaceFirst(T value) => values[0] = value;
+
+    /// <summary>All until a time was guessed, now it is known: one value from since on</summary>
+    public void ReplaceAllBefore(long timestamp, long since, T value)
+    {
+        if (since >= timestamp)
+            return;
+        int count = timestamps.BinarySearch(timestamp) is var i && i >= 0 ? i : ~i;
+        timestamps.RemoveRange(0, count);
+        values.RemoveRange(0, count);
+        timestamps.Insert(0, since);
+        values.Insert(0, value);
+        cursor = 0;
+    }
+
     /// <summary>Adds one more event of many: when the time is taken already, it comes a moment later instead of replacing the one before.</summary>
     public void AddEvent(long timestamp, T value)
         => Add(timestamps.Count > 0 ? Math.Max(timestamp, timestamps[^1] + 1) : timestamp, value);
