@@ -2,10 +2,20 @@ using WDE.Common.DBC;
 
 namespace WDE.MpqReader.DBC;
 
+/// <summary>What a liquid is, no matter how it looks in one place or another</summary>
+public enum LiquidKind
+{
+    Water = 0,
+    Ocean = 1,
+    Magma = 2,
+    Slime = 3
+}
+
 public class LiquidType
 {
     public readonly int Id;
     public readonly string Name;
+    public readonly LiquidKind Kind;
     public readonly float MaxDarkenDepth;
     public readonly uint MaterialId;
     public readonly string Texture0;
@@ -19,6 +29,7 @@ public class LiquidType
     {
         Id = row.GetInt(0);
         Name = row.GetString(1);
+        Kind = (LiquidKind)row.GetUInt(3);
         MaxDarkenDepth = row.GetFloat(6);
         MaterialId = row.GetUInt(14);
         Texture0 = row.GetString(15);
@@ -33,6 +44,7 @@ public class LiquidType
     {
         Id = row.Id;
         Name = row.GetString("Name");
+        Kind = (LiquidKind)row.GetByte("SoundBank"); // the sounds go by what the liquid is
         MaxDarkenDepth = row.GetFloat("MaxDarkenDepth");
         MaterialId = row.GetByte("MaterialID");
         Texture0 = row.GetString("Texture", 0);

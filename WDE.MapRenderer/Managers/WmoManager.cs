@@ -307,7 +307,7 @@ namespace WDE.MapRenderer.Managers
                     var (liquidVertices, liquidIndices) = woWMeshManager.GenerateWmoWaterMesh(in group.Liquid);
                     var waterMesh = meshManager.CreateMesh(liquidVertices, liquidIndices);
                     Material[] liquidMaterials = new Material[1];
-                    liquidMaterials[0] = woWMeshManager.WaterMaterial;
+                    liquidMaterials[0] = woWMeshManager.GetLiquidMaterial(group.Liquid.realLiquidType);
                     wmoInstance.meshes.Add((waterMesh, liquidMaterials));
                 }
 

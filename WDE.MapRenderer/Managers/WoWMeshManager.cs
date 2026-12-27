@@ -1,4 +1,6 @@
 using System.Runtime.InteropServices;
+using TheEngine.Handles;
+using WDE.Common.Utils;
 using TheEngine.Entities;
 using TheEngine.Interfaces;
 using Veldrid;
@@ -22,6 +24,39 @@ namespace WDE.MapRenderer.Managers
 
         // water.png, owned for this manager's lifetime so its bindless slot (waterTexIndex) stays valid.
         private readonly ITexture waterTexture;
+        private readonly IMaterialManager materialManager;
+        private readonly WoWTextureManager woWTextureManager;
+
+        // liquids which are a moving picture, like lava and slime: by LiquidType, null = it is water
+        private readonly Dictionary<uint, AnimatedLiquid?> liquids = new();
+        private readonly TheEngine.Resources.Pipeline liquidPipeline;
+        private const int MaxLiquidFrames = 30;
+        private const double LiquidFrameMs = 60;
+        private const float LiquidTextureSize = 2 * Constants.UnitSize;
+        private const float SlimeOpacity = 0.9f;
+        // lava shines: brighter than white where the view shows such colors
+        private const float MagmaGlow = 1.5f;
+
+        private sealed class AnimatedLiquid
+        {
+            public required Material<LiquidMaterialData> Material;
+            public readonly List<ITexture> Frames = new();
+            public float Opacity;
+            public float Glow;
+        }
+
+        [StructLayout(LayoutKind.Sequential, Pack = 4)]
+        public struct LiquidMaterialData
+        {
+            public BindlessTextureId textureIndex;
+            public BindlessTextureId nextTextureIndex;
+            public float blend;
+            public float opacity;
+            public float glow;
+            public float textureSize;
+            public float pad0;
+            public float pad1;
+        }
 
         [StructLayout(LayoutKind.Sequential, Pack = 4)]
         public struct water_material_data_t
@@ -44,6 +79,7 @@ namespace WDE.MapRenderer.Managers
             IMaterialManager materialManager,
             LightingManager lightingManager,
             TimeManager timeManager,
+            WoWTextureManager woWTextureManager,
             LiquidObjectStore liquidObjectStore,
             LiquidTypeStore liquidTypeStore,
             LiquidMaterialStore liquidMaterialStore)
@@ -53,6 +89,8 @@ namespace WDE.MapRenderer.Managers
             this.textureManager = textureManager;
             this.lightingManager = lightingManager;
             this.timeManager = timeManager;
+            this.materialManager = materialManager;
+            this.woWTextureManager = woWTextureManager;
             this.liquidObjectStore = liquidObjectStore;
             this.liquidTypeStore = liquidTypeStore;
             this.liquidMaterialStore = liquidMaterialStore;
@@ -77,10 +115,91 @@ namespace WDE.MapRenderer.Managers
             // WaterMaterial.DestinationBlending = Blending.OneMinusSrcAlpha;
             // WaterMaterial.BlendingEnabled = true;
             waterTexture = textureManager.LoadTexture("textures/water.png");
+
+            liquidPipeline = pipelineManager.CreatePipeline(shaderManager.LoadShader("data/liquid.json"), PrimitiveTopology.TriangleList, new GraphicsPipelineDescription()
+            {
+                BlendState = BlendStateDescription.SingleAlphaBlend,
+                RasterizerState = RasterizerStateDescription.CullNone,
+                DepthStencilState = new DepthStencilStateDescription()
+                {
+                    DepthWriteEnabled = false,
+                    DepthComparison = ComparisonKind.LessEqual,
+                    DepthTestEnabled = true
+                }
+            }, false);
+        }
+
+        /// <summary>The material of a liquid of LiquidType: its own for lava and slime, the one of water for everything else.</summary>
+        public Material GetLiquidMaterial(uint liquidType)
+        {
+            if (!liquids.TryGetValue(liquidType, out var liquid))
+                liquids[liquidType] = liquid = CreateAnimatedLiquid(liquidType);
+            return liquid == null ? WaterMaterial : liquid.Material;
+        }
+
+        private AnimatedLiquid? CreateAnimatedLiquid(uint liquidType)
+        {
+            if (!liquidTypeStore.TryGetValue((int)liquidType, out var type) ||
+                type.Kind is not (LiquidKind.Magma or LiquidKind.Slime) || string.IsNullOrEmpty(type.Texture0))
+                return null;
+
+            var liquid = new AnimatedLiquid
+            {
+                Material = materialManager.CreateMaterial<LiquidMaterialData>(liquidPipeline),
+                Opacity = type.Kind == LiquidKind.Slime ? SlimeOpacity : 1,
+                Glow = type.Kind == LiquidKind.Magma ? MagmaGlow : 1
+            };
+            ShowFrame(liquid, woWTextureManager.EmptyTexture, woWTextureManager.EmptyTexture, 0);
+            LoadFrames(liquid, type.Texture0).AsTask().ListenErrors();
+            return liquid;
+        }
+
+        // the name of the texture has the place of the number of the frame in it, when there are frames
+        private async ValueTask LoadFrames(AnimatedLiquid liquid, string texture)
+        {
+            const string frameNumber = "%d";
+            const string extension = ".blp";
+            if (!texture.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
+                texture += extension;
+            bool animated = texture.Contains(frameNumber);
+            for (int frame = 1; frame <= (animated ? MaxLiquidFrames : 1); ++frame)
+            {
+                var loaded = await woWTextureManager.GetTexture(texture.Replace(frameNumber, frame.ToString()));
+                if (loaded == woWTextureManager.EmptyTexture)
+                    break;
+                liquid.Frames.Add(loaded);
+            }
+        }
+
+        private void ShowFrame(AnimatedLiquid liquid, ITexture current, ITexture next, float blend)
+        {
+            var data = new LiquidMaterialData
+            {
+                textureIndex = textureManager.GetBindlessIndex(current),
+                nextTextureIndex = textureManager.GetBindlessIndex(next),
+                blend = blend,
+                opacity = liquid.Opacity,
+                glow = liquid.Glow,
+                textureSize = LiquidTextureSize
+            };
+            liquid.Material.SetMaterialData(ref data);
+        }
+
+        private void AnimateLiquids()
+        {
+            double frame = Environment.TickCount64 / LiquidFrameMs;
+            foreach (var liquid in liquids.Values)
+            {
+                if (liquid == null || liquid.Frames.Count == 0)
+                    continue;
+                int current = (int)(frame % liquid.Frames.Count);
+                ShowFrame(liquid, liquid.Frames[current], liquid.Frames[(current + 1) % liquid.Frames.Count], (float)(frame - Math.Floor(frame)));
+            }
         }
 
         public void Render()
         {
+            AnimateLiquids();
             var light = lightingManager.CurrentLight;
             if (light.HasLight)
             {
@@ -121,6 +240,8 @@ namespace WDE.MapRenderer.Managers
             return (vertices, indices);
         }
 
+        private const int NoLiquidTile = 15;
+
         public (Vector3[], ushort[]) GenerateWmoWaterMesh(in WorldMapObjectLiquid liquid)
         {
             var tilecount = liquid.liquidTilesX * liquid.liquidTilesY;
@@ -143,7 +264,8 @@ namespace WDE.MapRenderer.Managers
             {
                 for (int tileX = 0; tileX < liquid.liquidTilesX; ++tileX)
                 {
-                    bool renderState = (liquid.tileFlags[tileX + (tileY * liquid.liquidTilesX)] & 15) > 0 ? false : true; //  mh2o.RenderBitArray[(tileY) * mh2o.Width + (tileX)];
+                    // the low bits are the kind of the liquid in old buildings, all of them set = nothing is there
+                    bool renderState = (liquid.tileFlags![tileX + (tileY * liquid.liquidTilesX)] & NoLiquidTile) != NoLiquidTile;
 
                     if (!renderState)
                         continue;

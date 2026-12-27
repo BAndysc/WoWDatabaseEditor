@@ -884,80 +884,71 @@ namespace WDE.MapRenderer.Managers
         private void CreateWater(ChunkInstance chunk, ADT adt)
         {
             var tilePosition = GetTilePosition(adt);
-            float adtposx = tilePosition.X;
-            float adtposy = tilePosition.Y;
 
-            bool allWaterLayersHaveEqualSize = true;
+            // a tile which is all under one sheet of water, e.g. of the sea: one big square will do
+            bool isOneSheet = true;
             float? waterHeight = null;
+            for (int i = 0; i < Constants.ChunksInBlock && isOneSheet; ++i)
+            {
+                var liquidChunk = adt.MH2OLiquidChunks[i];
+                if (liquidChunk.LayerCount != 1 ||
+                    !liquidChunk.LiquidInstances![0].IsSingleHeight ||
+                    woWMeshManager.GetLiquidMaterial(liquidChunk.LiquidInstances[0].LiquidTypeId) != woWMeshManager.WaterMaterial ||
+                    (waterHeight.HasValue && Math.Abs(liquidChunk.LiquidInstances[0].MinHeightLevel - waterHeight.Value) > float.Epsilon))
+                    isOneSheet = false;
+                else
+                    waterHeight = liquidChunk.LiquidInstances[0].MinHeightLevel;
+            }
 
-            for (int chunkY = 0; chunkY < Constants.ChunksInBlockY; ++chunkY) // for each subchunk
+            if (isOneSheet)
+            {
+                var sheet = woWMeshManager.GenerateGiganticWaterMesh(waterHeight!.Value);
+                CreateLiquidEntity(chunk, meshManager.CreateMesh(sheet.Item1, sheet.Item2), tilePosition, woWMeshManager.WaterMaterial);
+                return;
+            }
+
+            // one mesh for each kind of liquid which looks its own way: water, lava, slime...
+            var parts = new Dictionary<Material, (List<Vector3[]> Vertices, List<ushort[]> Indices, List<Vector3> Offsets)>();
+            for (int chunkY = 0; chunkY < Constants.ChunksInBlockY; ++chunkY)
             {
                 for (int chunkX = 0; chunkX < Constants.ChunksInBlockX; ++chunkX)
                 {
                     var liquidChunk = adt.MH2OLiquidChunks[chunkY * Constants.ChunksInBlockX + chunkX];
-                    if (liquidChunk.LayerCount != 1 ||
-                        !liquidChunk.LiquidInstances![0].IsSingleHeight ||
-                        (waterHeight.HasValue &&
-                        Math.Abs(liquidChunk.LiquidInstances[0].MinHeightLevel - waterHeight.Value) > float.Epsilon))
+                    if (liquidChunk.LiquidInstances == null)
+                        continue;
+                    var chunkPosition = new Vector3(tilePosition.X - chunkY * Constants.ChunkSize, tilePosition.Y - chunkX * Constants.ChunkSize, 0);
+                    for (var index = 0; index < liquidChunk.LiquidInstances.Length; index++)
                     {
-                        allWaterLayersHaveEqualSize = false;
-                        break;
-                    }
-
-                    waterHeight = liquidChunk.LiquidInstances[0].MinHeightLevel;
-                }
-            }
-            
-            IMesh waterMesh;
-            Vector3 meshPosition = Vector3.Zero;
-            if (allWaterLayersHaveEqualSize)
-            {
-                var merged = woWMeshManager.GenerateGiganticWaterMesh(waterHeight!.Value);
-                waterMesh = meshManager.CreateMesh(merged.Item1, merged.Item2);
-                meshPosition = new Vector3(adtposx, adtposy, 0);
-            }
-            else
-            {
-                List<Vector3[]> verticesSet = new List<Vector3[]>();
-                List<ushort[]> indicesSet = new List<ushort[]>();
-                List<Vector3> offsets = new List<Vector3>();
-                
-                for (int chunkY = 0; chunkY < Constants.ChunksInBlockY; ++chunkY) // for each subchunk
-                {
-                    for (int chunkX = 0; chunkX < Constants.ChunksInBlockX; ++chunkX)
-                    {
-                        var liquidChunk = adt.MH2OLiquidChunks[chunkY * Constants.ChunksInBlockX + chunkX];
-                        var chunkposx = adtposx - ( (chunkY) * Constants.ChunkSize);
-                        var chunkposy = adtposy - ( (chunkX) * Constants.ChunkSize);
-                    
-                        if (liquidChunk.LiquidInstances == null)
-                            continue;
-
-                        for (var index = 0; index < liquidChunk.LiquidInstances.Length; index++)
-                        {
-                            var (vertices, indices) = woWMeshManager.GenerateWaterMesh(ref liquidChunk.LiquidInstances[index]);
-                            verticesSet.Add(vertices);
-                            indicesSet.Add(indices);
-                            offsets.Add(new Vector3(chunkposx, chunkposy, 0));
-                        }
+                        var material = woWMeshManager.GetLiquidMaterial(liquidChunk.LiquidInstances[index].LiquidTypeId);
+                        if (!parts.TryGetValue(material, out var part))
+                            parts[material] = part = (new List<Vector3[]>(), new List<ushort[]>(), new List<Vector3>());
+                        var (vertices, indices) = woWMeshManager.GenerateWaterMesh(ref liquidChunk.LiquidInstances[index]);
+                        part.Vertices.Add(vertices);
+                        part.Indices.Add(indices);
+                        part.Offsets.Add(chunkPosition);
                     }
                 }
-                var merged = MeshBatcher.MergeMeshes(verticesSet, indicesSet, offsets);
-                waterMesh = meshManager.CreateMesh(merged.Item1, merged.Item2);
             }
 
-            var trsMatrix = Utilities.TRS(meshPosition, Quaternion.Identity, Vectors.One);
-            var waterEntity = entityManager.CreateEntity(archetypes.TerrainEntityArchetype, "Water renderer"u8);
-            entityManager.GetComponent<LocalToWorld>(waterEntity).Matrix = trsMatrix;
-            var meshRenderer = new MeshRenderer() { Mesh = waterMesh, SubMeshId = 0, Material = woWMeshManager.WaterMaterial, Opaque = false };
-            entityManager.AddArrayComponent(waterEntity, meshRenderer);
-            var localBounds = waterMesh.Bounds;
+            foreach (var (material, part) in parts)
+            {
+                var merged = MeshBatcher.MergeMeshes(part.Vertices, part.Indices, part.Offsets);
+                CreateLiquidEntity(chunk, meshManager.CreateMesh(merged.Item1, merged.Item2), Vector3.Zero, material);
+            }
+        }
+
+        private void CreateLiquidEntity(ChunkInstance chunk, IMesh mesh, Vector3 position, Material material)
+        {
+            var trsMatrix = Utilities.TRS(position, Quaternion.Identity, Vectors.One);
+            var entity = entityManager.CreateEntity(archetypes.TerrainEntityArchetype, "Water renderer"u8);
+            entityManager.GetComponent<LocalToWorld>(entity).Matrix = trsMatrix;
+            entityManager.AddArrayComponent(entity, new MeshRenderer() { Mesh = mesh, SubMeshId = 0, Material = material, Opaque = false });
+            // a sheet of liquid has no height of its own
+            var localBounds = mesh.Bounds;
             localBounds = localBounds.WithSize(localBounds.Size with { Z = Math.Max(localBounds.Size.Z, 10) });
-            var worldBounds = RenderManager.LocalToWorld((MeshBounds)localBounds, new LocalToWorld() { Matrix = trsMatrix });
-            entityManager.GetComponent<WorldMeshBounds>(waterEntity) = worldBounds;
-
-            entityManager.SetParent(waterEntity, chunk.groupNode);
-            chunk.meshes.Add(waterMesh);
+            entityManager.GetComponent<WorldMeshBounds>(entity) = RenderManager.LocalToWorld((MeshBounds)localBounds, new LocalToWorld() { Matrix = trsMatrix });
+            entityManager.SetParent(entity, chunk.groupNode);
+            chunk.meshes.Add(mesh);
         }
 
         private async ValueTask LoadModules(ChunkInstance chunk, CancellationToken cancellationToken)
