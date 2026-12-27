@@ -17,6 +17,7 @@ public sealed class SniffReplayControlRequest
     public bool ToNextEvent { get; init; }
     public bool ToPreviousEvent { get; init; }
     public uint? SelectEntry { get; init; }
+    public string? SelectGuid { get; init; }
     public bool GoToSelected { get; init; }
     public bool? SniffDayTime { get; init; }
     public TaskCompletionSource<SniffReplayControlOutput> Done { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -59,6 +60,9 @@ public sealed class SniffReplayControlInput
 
     [Description("Select the unit or gameobject of this entry which is there at this time of the replay, the nearest to the player (the replay window shows what it does); 0 clears the selection")]
     public uint? SelectEntry { get; init; }
+
+    [Description("Select this object of the sniff: the full guid as sniff_objects and sniff_events give it, or its last hex digits when they are of one object only. Players can be selected this way")]
+    public string? SelectGuid { get; init; }
 
     [Description("Move the camera to the selected unit or gameobject")]
     public bool GoToSelected { get; init; }
@@ -112,6 +116,7 @@ public class SniffReplayControlTool : McpTool<SniffReplayControlInput, SniffRepl
             ToNextEvent = input.ToNextEvent,
             ToPreviousEvent = input.ToPreviousEvent,
             SelectEntry = input.SelectEntry,
+            SelectGuid = input.SelectGuid,
             GoToSelected = input.GoToSelected,
             SniffDayTime = input.SniffDayTime
         };

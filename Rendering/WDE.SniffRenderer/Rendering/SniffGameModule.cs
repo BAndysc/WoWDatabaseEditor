@@ -156,6 +156,23 @@ public class SniffGameModule : IGameModule
         return nearest;
     }
 
+    /// <summary>The object with this guid, or the only one whose guid ends with these hex digits; -1 when there is none.</summary>
+    private int FindByGuid(string guid)
+    {
+        guid = guid.StartsWith("0x", StringComparison.OrdinalIgnoreCase) ? guid[2..] : guid;
+        int found = -1;
+        foreach (var key in scene.Replay.AllObjects.Keys)
+        {
+            var copy = key;
+            if (!copy.ToHexString().EndsWith(guid, StringComparison.OrdinalIgnoreCase))
+                continue;
+            if (found >= 0)
+                return -1; // of more than one object
+            found = scene.IndexOf(key);
+        }
+        return found;
+    }
+
     /// <summary>sniff_replay_control: the same actions as the replay window's buttons.</summary>
     private void ServeMcpRequests()
     {
@@ -185,6 +202,8 @@ public class SniffGameModule : IGameModule
 
             if (request.SelectEntry is { } entry)
                 selection.Select(entry == 0 ? -1 : FindNearest(entry, clock.Time, player?.XYZ() ?? gameContext.CameraManager.Position));
+            if (!string.IsNullOrEmpty(request.SelectGuid))
+                selection.Select(FindByGuid(request.SelectGuid));
             Vector4? selected = selection.Selected >= 0 ? scene.GetPlaceAt(scene.GetObject(selection.Selected), clock.Time) : null;
             if (request.GoToSelected && selected.HasValue)
                 camera.GoTo(selected.Value);
