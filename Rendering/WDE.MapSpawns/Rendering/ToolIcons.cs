@@ -15,6 +15,7 @@ public enum ToolIcon
     SpellTarget,
     CreatureLink,
     AreaTrigger,
+    Phase,
     Save,
     Undo,
     Redo,
@@ -155,6 +156,13 @@ public static class ToolIcons
                 var b = P(0.90f, 0.14f);
                 dl.AddLine(a, b, col, th);
                 ArrowHead(dl, b, Vector2.Normalize(b - a), s, col);
+                break;
+            }
+            case ToolIcon.Phase:
+            {
+                // the same thing twice, one of them faded
+                dl.AddCircle(P(0.36f, 0.42f), s * 0.28f, col & 0x00FFFFFF | (col >> 25 << 24), 0, th);
+                dl.AddCircleFilled(P(0.62f, 0.60f), s * 0.26f, col);
                 break;
             }
             case ToolIcon.Save:

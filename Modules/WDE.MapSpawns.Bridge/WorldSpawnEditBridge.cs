@@ -155,6 +155,8 @@ public class WorldSpawnEditBridge
             .Subscribe(r => Run(() => OnMove(r)), ThreadOption.UIThread, true);
         eventAggregator.GetEvent<SpawnFieldsUpdateRequestedEvent>()
             .Subscribe(r => Run(() => OnFieldsUpdate(r)), ThreadOption.UIThread, true);
+        eventAggregator.GetEvent<SpawnsDuplicateRequestedEvent>()
+            .Subscribe(r => Run(() => OnDuplicateMany(r)), ThreadOption.UIThread, true);
         eventAggregator.GetEvent<SpawnPhaseUpdateRequestedEvent>()
             .Subscribe(r => Run(() => OnPhaseUpdate(r)), ThreadOption.UIThread, true);
         eventAggregator.GetEvent<OpenPhaseAreaEditorEvent>()
@@ -253,18 +255,70 @@ public class WorldSpawnEditBridge
     private async Task OnDuplicate(SpawnDuplicateRequest r)
     {
         USAGE.Count("3d_action", ("action", "spawn_duplicate"));
+        if (await CreateDuplicate(r) is not { } duplicate)
+            return;
+        ApplyDuplicates(new[] { duplicate }, "Duplicate spawn");
+        Notify(NotificationType.Success,
+            $"Duplicated {(r.IsCreature ? "creature" : "gameobject")} {r.SourceGuid} -> guid {duplicate.spawn.Guid}{(duplicate.sourceFound ? "" : " (source row not found - fields not copied)")} - Save to persist");
+    }
+
+    private async Task OnDuplicateMany(SpawnsDuplicateRequest r)
+    {
+        USAGE.Count("3d_action", ("action", "spawns_duplicate"));
+        var duplicates = new List<(SingleRowDbTableEditorViewModel doc, DatabaseEntity entity, PendingSpawn spawn, bool sourceFound)>();
+        foreach (var request in r.Spawns)
+        {
+            // no guid (or no editor): it would be the same error for each of the others
+            if (await CreateDuplicate(request) is not { } duplicate)
+                break;
+            duplicates.Add(duplicate);
+        }
+        if (duplicates.Count == 0)
+            return;
+        ApplyDuplicates(duplicates, r.Description);
+        Notify(duplicates.Count == r.Spawns.Count ? NotificationType.Success : NotificationType.Error,
+            $"Duplicated {duplicates.Count} of {r.Spawns.Count} spawns - Save to persist");
+    }
+
+    private void ApplyDuplicates(IReadOnlyList<(SingleRowDbTableEditorViewModel doc, DatabaseEntity entity, PendingSpawn spawn, bool sourceFound)> duplicates, string description)
+    {
+        ApplyOp(new EditOp
+        {
+            Description = description,
+            Redo = () =>
+            {
+                foreach (var (doc, entity, spawn, _) in duplicates)
+                {
+                    doc.ForceInsertEntity(entity, doc.Entities.Count);
+                    newSpawns.Add(spawn);
+                }
+            },
+            Undo = () =>
+            {
+                foreach (var (doc, entity, spawn, _) in duplicates)
+                {
+                    if (doc.Entities.Contains(entity))
+                        doc.ForceRemoveEntity(entity);
+                    newSpawns.Remove(spawn);
+                }
+            }
+        });
+    }
+
+    private async Task<(SingleRowDbTableEditorViewModel doc, DatabaseEntity entity, PendingSpawn spawn, bool sourceFound)?> CreateDuplicate(SpawnDuplicateRequest r)
+    {
         var doc = await EnsureDoc(r.IsCreature);
         if (doc == null)
         {
             Notify(NotificationType.Error, $"Can't duplicate: no {(r.IsCreature ? "creature" : "gameobject")} table definition for this core");
-            return;
+            return null;
         }
 
         var maybeGuid = await idGenerator.GetNextOrShowError(
             r.IsCreature ? new CreatureGuidIdType { Entry = r.Entry } : (IIdType)new GameObjectGuidIdType { Entry = r.Entry },
             messageBoxService);
         if (maybeGuid is not { } longGuid)
-            return;
+            return null;
         var guid = (uint)longGuid;
 
         // clone the source's FULL row (respawn time, flags, flattened addon columns...) - that is the
@@ -301,25 +355,7 @@ public class WorldSpawnEditBridge
         SetPhaseOfNewRow(entity, r.Phase);
 
         var spawn = new PendingSpawn(r.IsCreature, r.Entry, guid, r.Map, r.Position, r.Orientation);
-        int index = doc.Entities.Count;
-
-        ApplyOp(new EditOp
-        {
-            Description = "Duplicate spawn",
-            Redo = () =>
-            {
-                doc.ForceInsertEntity(entity, Math.Min(index, doc.Entities.Count));
-                newSpawns.Add(spawn);
-            },
-            Undo = () =>
-            {
-                if (doc.Entities.Contains(entity))
-                    doc.ForceRemoveEntity(entity);
-                newSpawns.Remove(spawn);
-            }
-        });
-        Notify(NotificationType.Success,
-            $"Duplicated {(r.IsCreature ? "creature" : "gameobject")} {r.SourceGuid} -> guid {guid}{(source == null ? " (source row not found - fields not copied)" : "")} - Save to persist");
+        return (doc, entity, spawn, source != null);
     }
 
     private async Task OnToggleDelete(SpawnEditRef r)

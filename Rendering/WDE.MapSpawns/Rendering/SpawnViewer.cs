@@ -402,7 +402,7 @@ public class SpawnViewer : IGameModule
             // the mouse-only tools have no Delete of their own - a silently swallowed keypress
             // reads as a broken key, so say where deleting lives (other tools delete their own
             // selected point/link and never reach this branch)
-            if (toolService.ActiveTool is SpawnEditorTool.SpawnGroup or SpawnEditorTool.Pool &&
+            if (toolService.ActiveTool is SpawnEditorTool.SpawnGroup or SpawnEditorTool.Pool or SpawnEditorTool.Phase &&
                 (inputManager.Keyboard.JustPressed(Key.Delete) || inputManager.Keyboard.JustPressed(Key.Back)) &&
                 !worldInteraction.IsCaptured)
                 notificationService.Notify(GameNotificationType.Info, "Deleting spawns happens in the Select tool (press 1)");
@@ -551,7 +551,7 @@ public class SpawnViewer : IGameModule
         // SELECTED creature's own path, elsewhere it is just noise
         SpawnInstance? highlighted = toolService.ActiveTool switch
         {
-            SpawnEditorTool.Select or SpawnEditorTool.SpawnGroup => spawnSelectionService.SelectedSpawn.Value,
+            SpawnEditorTool.Select or SpawnEditorTool.SpawnGroup or SpawnEditorTool.Phase => spawnSelectionService.SelectedSpawn.Value,
             SpawnEditorTool.Waypoint when spawnSelectionService.SelectedSpawn.Value is CreatureSpawnInstance selectedCreature &&
                                           waypointService.EditingPath is { AutoLoadedFromCreatureGuid: > 0 } path &&
                                           path.AutoLoadedFromCreatureGuid == selectedCreature.Guid
@@ -594,7 +594,7 @@ public class SpawnViewer : IGameModule
     /// clicks select/toggle spawns themselves.</summary>
     private void NotifySelectionLockedClick()
     {
-        if (toolService.ActiveTool is SpawnEditorTool.SpawnGroup or SpawnEditorTool.Pool)
+        if (toolService.ActiveTool is SpawnEditorTool.SpawnGroup or SpawnEditorTool.Pool or SpawnEditorTool.Phase)
             return;
         if (!inputManager.Mouse.HasJustClicked(MouseButton.Left))
             return;
@@ -703,7 +703,8 @@ public class SpawnViewer : IGameModule
             || waypointToolOwnsEscape
             // an armed membership pick mode consumes Escape in its tool module (disarm)
             || spawnGroupEditorService.MemberPickArmed
-            || poolEditorService.MemberPickArmed;
+            || poolEditorService.MemberPickArmed
+            || phases.BrushArmed;
 
         if (kb.JustPressed(Key.Escape) && !blocked && !escapeBlockedLastFrame)
         {

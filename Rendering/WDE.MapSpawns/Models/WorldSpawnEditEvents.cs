@@ -26,6 +26,11 @@ public class SpawnMoveRequestedEvent : PubSubEvent<SpawnMoveRequest> { }
 /// those edits are save/undo/session first-class like any other spawn edit.</summary>
 public class SpawnFieldsUpdateRequestedEvent : PubSubEvent<SpawnFieldsUpdateRequest> { }
 
+/// <summary>Duplicates spawns, one undo step for all of them.</summary>
+public class SpawnsDuplicateRequestedEvent : PubSubEvent<SpawnsDuplicateRequest> { }
+
+public readonly record struct SpawnsDuplicateRequest(IReadOnlyList<SpawnDuplicateRequest> Spawns, string Description);
+
 /// <summary>Sets the phase of spawns, one undo step for all of them.</summary>
 public class SpawnPhaseUpdateRequestedEvent : PubSubEvent<SpawnPhaseUpdateRequest> { }
 

@@ -65,6 +65,8 @@ public class GameViewToolbar : WDE.MapRenderer.Managers.ISavable
     // each time allocated ~1MB/session. The two variants (idle/active) are constant per tool, so cache them.
     private readonly Dictionary<SpawnEditorTool, (string idle, string active)> tooltipCache = new();
 
+    private readonly Models.Phases.ISpawnPhaseService phases;
+
     public GameViewToolbar(Engine engine,
         ISpawnEditorToolService toolService,
         IFormationEditorService formationService,
@@ -77,8 +79,10 @@ public class GameViewToolbar : WDE.MapRenderer.Managers.ISavable
         IAreaTriggerEditorService areaTriggerService,
         IWorldSpawnEditService editService,
         IGameNotificationService notifications,
-        SpawnEditorTutorial tutorial)
+        SpawnEditorTutorial tutorial,
+        Models.Phases.ISpawnPhaseService phases)
     {
+        this.phases = phases;
         this.tutorial = tutorial;
         this.engine = engine;
         this.toolService = toolService;
@@ -149,6 +153,10 @@ public class GameViewToolbar : WDE.MapRenderer.Managers.ISavable
         ToolButton("##tool_areatrigger", ToolIcon.AreaTrigger, SpawnEditorTool.AreaTrigger, areaTriggerService.IsSupported,
             areaTriggerService.IsSupported ? "Area triggers - click a trigger shape to edit its teleport\ndestination, tavern flag, exploration quest and script"
                 : "Area triggers - not supported for this database core", 9);
+        ImGui.SameLine(0, 4);
+        ToolButton("##tool_phase", ToolIcon.Phase, SpawnEditorTool.Phase, phases.IsAvailable,
+            phases.IsAvailable ? "Phases - pick spawns and move or copy them to a phase,\nsee where the phases are"
+                : "Phases - not supported for this database core", 0);
 
         VerticalSeparator(dl);
         GizmoModeDropdown(dl);

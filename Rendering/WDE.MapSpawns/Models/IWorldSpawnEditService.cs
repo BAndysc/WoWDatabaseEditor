@@ -60,6 +60,9 @@ public interface IWorldSpawnEditService
     /// differ.</summary>
     void DuplicateSpawn(bool isCreature, uint sourceGuid, uint entry, int map, Vector3 position, float orientation);
 
+    /// <summary>Duplicates all these spawns as one undoable edit.</summary>
+    void DuplicateSpawns(IReadOnlyList<SpawnDuplicateRequest> spawns, string description);
+
     /// <summary>Persists a spawn's transform. <paramref name="rotation"/> is the gameobject's full
     /// quaternion (rotation0-3) - pass it for gameobjects whenever known, or a tilt set by the rotate
     /// gizmo (or already present in the DB) would be silently flattened back to yaw; ignored for
@@ -140,6 +143,9 @@ public class WorldSpawnEditClient : IWorldSpawnEditService
         eventAggregator.GetEvent<SpawnFieldsUpdateRequestedEvent>().Publish(new SpawnFieldsUpdateRequest(isCreature, guid, fields, description, result));
         return result.Task;
     }
+
+    public void DuplicateSpawns(IReadOnlyList<SpawnDuplicateRequest> spawns, string description) =>
+        eventAggregator.GetEvent<SpawnsDuplicateRequestedEvent>().Publish(new SpawnsDuplicateRequest(spawns, description));
 
     public void SetSpawnPhase(IReadOnlyList<(bool isCreature, uint guid)> spawns, SpawnPhase phase, string description) =>
         eventAggregator.GetEvent<SpawnPhaseUpdateRequestedEvent>().Publish(new SpawnPhaseUpdateRequest(spawns, phase, description));

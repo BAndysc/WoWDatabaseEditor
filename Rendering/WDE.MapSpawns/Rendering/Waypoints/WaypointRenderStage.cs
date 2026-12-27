@@ -251,7 +251,9 @@ public sealed class WaypointRenderStage : IRenderStage
         {
             var pts = preview.Points;
             for (int i = 0; i < pts.Count - 1; ++i)
-                PushSegment(pts[i], pts[i + 1], preview.Color);
+                PushSegment(pts[i], pts[i + 1], preview.Color, !preview.IsOutline);
+            if (preview.IsOutline)
+                continue;
             for (int i = 0; i < pts.Count; ++i)
                 AddHandle(pts[i], HandleSizePx * 0.6f, preview.Color);
         }
@@ -259,13 +261,13 @@ public sealed class WaypointRenderStage : IRenderStage
 
     private static Vector3 Pos(UniversalWaypoint w) => new(w.X, w.Y, w.Z);
 
-    private void PushSegment(Vector3 a, Vector3 b, Vector4 color)
+    private void PushSegment(Vector3 a, Vector3 b, Vector4 color, bool arrow = true)
     {
         int need = (segmentCount + 1) * 3;
         if (need > segmentTexels.Length)
             Array.Resize(ref segmentTexels, Math.Max(need, segmentTexels.Length * 2));
         int o = segmentCount * 3;
-        segmentTexels[o + 0] = new Vector4(a, 0);
+        segmentTexels[o + 0] = new Vector4(a, arrow ? 0 : 1);
         segmentTexels[o + 1] = new Vector4(b, 0);
         segmentTexels[o + 2] = color;
         segmentCount++;

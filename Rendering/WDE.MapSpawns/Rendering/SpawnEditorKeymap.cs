@@ -60,6 +60,8 @@ public class SpawnEditorKeymap
     private readonly ICreatureLinkEditorService linkService;
     private readonly IAreaTriggerEditorService areaTriggerService;
     private readonly SpawnEditorTutorial tutorial;
+    private readonly Models.Phases.ISpawnPhaseService phases;
+    private readonly IGamePhaseService gamePhases;
 
     private GameViewToolbar? toolbar;
     private SpawnPickerWindow? picker;
@@ -89,8 +91,12 @@ public class SpawnEditorKeymap
         ISpellTargetEditorService spellTargetService,
         ICreatureLinkEditorService linkService,
         IAreaTriggerEditorService areaTriggerService,
-        SpawnEditorTutorial tutorial)
+        SpawnEditorTutorial tutorial,
+        Models.Phases.ISpawnPhaseService phases,
+        IGamePhaseService gamePhases)
     {
+        this.phases = phases;
+        this.gamePhases = gamePhases;
         this.engine = engine;
         this.inputManager = inputManager;
         this.toolService = toolService;
@@ -185,9 +191,9 @@ public class SpawnEditorKeymap
         if (busy)
             return;
 
-        for (int digit = 1; digit <= 9; digit++)
+        for (int digit = 0; digit <= 9; digit++)
         {
-            if (kb.JustPressed((Key)((int)Key.D1 + digit - 1)))
+            if (kb.JustPressed((Key)((int)Key.D0 + digit)))
             {
                 SelectTool(digit);
                 break;
@@ -196,11 +202,15 @@ public class SpawnEditorKeymap
 
         if (kb.JustPressed(Key.F))
             FrameSelected();
+        if (kb.JustPressed(Key.H))
+            ShowOnlyPhaseOfSelected();
+        if (kb.JustPressed(Key.B) && toolService.ActiveTool == SpawnEditorTool.Phase)
+            phases.BrushArmed = !phases.BrushArmed;
         if (shift && kb.JustPressed(Key.A) && editService.IsAvailable)
             picker?.OpenFor(creatures: true);
     }
 
-    /// <summary>Tool hotkeys 1-8 (toolbar order); unsupported tools are ignored, exactly like
+    /// <summary>Tool hotkeys 1-9 and 0 (toolbar order); unsupported tools are ignored, exactly like
     /// their disabled toolbar buttons.</summary>
     public void SelectTool(int digit)
     {
@@ -215,10 +225,21 @@ public class SpawnEditorKeymap
             7 => (SpawnEditorTool.SpellTarget, spellTargetService.IsSupported),
             8 => (SpawnEditorTool.CreatureLink, linkService.IsSupported),
             9 => (SpawnEditorTool.AreaTrigger, areaTriggerService.IsSupported),
+            0 => (SpawnEditorTool.Phase, phases.IsAvailable),
             _ => (SpawnEditorTool.Select, false),
         };
         if (supported)
             toolService.ActiveTool = tool;
+    }
+
+    /// <summary>H - and again: back to the default phase.</summary>
+    private void ShowOnlyPhaseOfSelected()
+    {
+        if (!phases.IsAvailable || selection.SelectedSpawn.Value is not { } spawn)
+            return;
+        var ofSpawn = phases.PhasesOf(spawn.Phase);
+        bool isOnlyShown = gamePhases.ActivePhases.Count == ofSpawn.Count && ofSpawn.All(phases.IsShown);
+        phases.ShowOnly(!isOnlyShown ? ofSpawn : phases.IsMask ? phases.PhasesOf(phases.Default) : Array.Empty<uint>());
     }
 
     /// <summary>F - glide the camera to the selected spawn (framed from a few yards back).</summary>
@@ -364,6 +385,8 @@ public class SpawnEditorKeymap
             new() { Keys = "7", Name = "Spell targets tool", Enabled = () => spellTargetService.IsSupported, Execute = () => SelectTool(7) },
             new() { Keys = "8", Name = "Creature linking tool", Enabled = () => linkService.IsSupported, Execute = () => SelectTool(8) },
             new() { Keys = "9", Name = "Area triggers tool", Enabled = () => areaTriggerService.IsSupported, Execute = () => SelectTool(9) },
+            new() { Keys = "0", Name = "Phases tool", Enabled = () => phases.IsAvailable, Execute = () => SelectTool(0) },
+            new() { Keys = "H", Name = "Show only the phase of the selected spawn", Description = "Again: back to the default phase", Enabled = () => phases.IsAvailable && HasSelection(), Execute = ShowOnlyPhaseOfSelected },
             new() { Keys = "Esc", Name = "Step out: back to the Select tool, then deselect", Description = "Innermost thing first: an open popup, a grab, a placement, pen mode, the point selection" },
             new() { Keys = "Ctrl+S", Name = "Save all 3D editors", Execute = () => toolbar?.RequestSaveAll() },
             new() { Keys = "Ctrl+Z", Name = "Undo", Description = "Tool-scoped: undoes the ACTIVE tool's edits (waypoints, formations, groups, pools...); the Select tool undoes spawn edits",
@@ -440,6 +463,13 @@ public class SpawnEditorKeymap
         {
             new() { Keys = "Click a member", Name = "Select its group / pool" },
             new() { Keys = "Click an ungrouped spawn", Name = "Toggle it into the pending selection (green)" },
+        }));
+
+        groups.Add(("Phases tool", new List<KeyBinding>
+        {
+            new() { Keys = "Click", Name = "Pick or unpick a spawn" },
+            new() { Keys = "Alt+Click", Name = "Edit the phase of a spawn" },
+            new() { Keys = "B", Name = "Brush: drag to pick all spawns under it", Description = "Alt+drag takes them out, Esc stops" },
         }));
 
         groups.Add(("Panels", new List<KeyBinding>

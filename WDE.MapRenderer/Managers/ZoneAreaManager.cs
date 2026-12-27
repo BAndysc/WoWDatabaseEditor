@@ -117,7 +117,8 @@ public class ZoneAreaManager : IDisposable
         return mapStore.TryGetValue(map, out var mapData) && mapData->AreaTableId != 0 ? mapData->AreaTableId : null;
     }
 
-    private int? GetTerrainAreaId(int map, Vector3 wowPosition)
+    /// <summary>The area of the ground, no matter what is built on it.</summary>
+    public int? GetTerrainAreaId(int map, Vector3 wowPosition)
     {
         if (!areaTables.TryGetValue(map, out var areas))
             return null;

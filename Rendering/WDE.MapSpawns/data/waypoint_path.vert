@@ -2,7 +2,7 @@
 #include "../internalShaders/theengine.cginc"
 
 // Vertex-pulling thick-path renderer. No vertex attributes are read. The bound storage buffer
-// holds, per segment, 3 vec4 entries: [A.xyz, _], [B.xyz, _], [color.rgba]. Each segment emits 9
+// holds, per segment, 3 vec4 entries: [A.xyz, no arrow], [B.xyz, _], [color.rgba]. Each segment emits 9
 // vertices: 6 for a screen-space-thick ribbon quad (A->B) and 3 for a direction arrowhead at
 // the segment midpoint. Thickness/arrow size are constant in pixels regardless of distance.
 layout(std430, set = 1, binding = 1) readonly buffer WaypointBuffer { vec4 waypoints[]; };
@@ -30,6 +30,7 @@ void main()
 
     vec3 A = waypoints[base + 0].xyz;
     vec3 B = waypoints[base + 1].xyz;
+    bool arrow = params.y > 0.5 && waypoints[base + 0].w < 0.5;
     vColor = waypoints[base + 2];
 
     vec4 clipA = projection * view * vec4(A, 1.0);
@@ -54,9 +55,9 @@ void main()
     else if (corner == 5) { clip = clipB; offPx =  nrm * RIBBON_HALF_PX; }
     // arrowhead (corners 6-8); when arrows are off, collapse all three to clipM so the triangle has
     // zero area and rasterizes nothing
-    else if (corner == 6) { clip = clipM; offPx = params.y > 0.5 ?  dir * ARROW_PX : vec2(0.0); }
-    else if (corner == 7) { clip = clipM; offPx = params.y > 0.5 ? -dir * ARROW_PX + nrm * ARROW_PX : vec2(0.0); }
-    else                  { clip = clipM; offPx = params.y > 0.5 ? -dir * ARROW_PX - nrm * ARROW_PX : vec2(0.0); }
+    else if (corner == 6) { clip = clipM; offPx = arrow ?  dir * ARROW_PX : vec2(0.0); }
+    else if (corner == 7) { clip = clipM; offPx = arrow ? -dir * ARROW_PX + nrm * ARROW_PX : vec2(0.0); }
+    else                  { clip = clipM; offPx = arrow ? -dir * ARROW_PX - nrm * ARROW_PX : vec2(0.0); }
 
     gl_Position = applyPx(clip, offPx, res);
 }

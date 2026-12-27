@@ -58,7 +58,10 @@ public interface ISpawnPhaseService
     bool IsShown(uint phase);
 
     /// <summary>The spawns of the loaded map, the phases with the most spawns around the position first.</summary>
-    IReadOnlyList<PhaseUsage> CountOnMap(Vector3 position);
+    IReadOnlyList<PhaseUsage> CountOnMap(Vector3 position, float nearbyDistance = 200);
+
+    /// <summary>The brush of the Phases tool, Escape stops it.</summary>
+    bool BrushArmed { get; set; }
 
     /// <summary>Null: not loaded yet.</summary>
     PhaseAreas? AreasOf(uint phase);
@@ -188,9 +191,9 @@ public class SpawnPhaseService : ISpawnPhaseService
 
     public bool IsShown(uint phase) => gamePhases.TryGetPhase(phase, out var vm) && vm.Active;
 
-    private const float NearbyDistance = 200;
+    public bool BrushArmed { get; set; }
 
-    public IReadOnlyList<PhaseUsage> CountOnMap(Vector3 position)
+    public IReadOnlyList<PhaseUsage> CountOnMap(Vector3 position, float nearbyDistance = 200)
     {
         var counts = new Dictionary<uint, (int all, int nearby)>();
         spawnsScratch.Clear();
@@ -199,7 +202,7 @@ public class SpawnPhaseService : ISpawnPhaseService
         {
             if (IsDefault(spawn.Phase))
                 continue;
-            int near = Vector3.DistanceSquared(spawn.Position, position) < NearbyDistance * NearbyDistance ? 1 : 0;
+            int near = Vector3.DistanceSquared(spawn.Position, position) < nearbyDistance * nearbyDistance ? 1 : 0;
             foreach (var phase in PhasesOf(spawn.Phase))
             {
                 var (all, nearby) = counts.GetValueOrDefault(phase);

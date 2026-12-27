@@ -46,6 +46,8 @@ public sealed class WaypointPreviewPath
 {
     public required IReadOnlyList<Vector3> Points { get; init; }
     public Vector4 Color { get; init; } = new(0.8f, 0.4f, 1.0f, 1.0f);
+    /// <summary>A border, not a way: no arrows and points.</summary>
+    public bool IsOutline { get; init; }
 }
 
 /// <summary>From the documents: a path to open in the waypoint editor.</summary>

@@ -134,7 +134,7 @@ public class SpawnPhaseSection
         ImGui.EndPopup();
     }
 
-    private void DrawAreas(uint phase)
+    public void DrawAreas(uint phase)
     {
         if (!phases.HasPhaseAreas)
             return;
