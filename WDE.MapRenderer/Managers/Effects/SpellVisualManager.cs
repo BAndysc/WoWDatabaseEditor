@@ -137,7 +137,7 @@ public sealed class SpellVisualManager : System.IDisposable
         try
         {
             loaded = legion
-                ? SpellVisualData.LoadLegion(name => files.GetValueOrDefault(name) is { } bytes ? opener.OpenWdc(name, bytes) : null)
+                ? SpellVisualData.LoadLegion(name => files.GetValueOrDefault(name) is { } bytes ? opener.OpenWdcInPlace(name, bytes) : null)
                 : SpellVisualData.Load(version, name => files.GetValueOrDefault(name));
         }
         catch (Exception e)
