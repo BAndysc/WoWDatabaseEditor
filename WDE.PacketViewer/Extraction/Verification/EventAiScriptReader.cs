@@ -81,6 +81,8 @@ public class EventAiScriptReader : ISniffScriptReader
                     break;
                 case EventAiActionType.Text:
                     var texts = new List<string>();
+                    if (action.Params.All(p => p == 0))
+                        creature.Notes.Add($"Event {place.Index} has a text action without a text: the row can be broken");
                     foreach (var id in action.Params.Where(p => p != 0))
                     {
                         if (id > 0 && await database.GetBroadcastTextByIdAsync((uint)id) is { } text)

@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using WDE.Common.Managers;
@@ -30,6 +32,9 @@ namespace WDE.MangosEventAiEditor.Mcp
 
         [Description("The script; the same shape is accepted by eventai_update and eventai_validate.")]
         public required EventAiScriptJson Script { get; set; }
+
+        [Description("The comments of the rows in the database, one for each row. They can tell what an event was meant to do. Saving the script replaces them.")]
+        public IReadOnlyList<string>? Comments { get; set; }
     }
 
     [AutoRegisterToParentScope]
@@ -69,11 +74,13 @@ namespace WDE.MangosEventAiEditor.Mcp
                 script = await EventAiMcpModelBuilder.LoadScriptFromDatabase(input.EntryOrGuid,
                     factory.Value, dataManager.Value, databaseProvider.Value, importer.Value);
 
+            var comments = openDocument != null ? [] : (await databaseProvider.Value.GetScriptFor(input.EntryOrGuid)).Select(line => line.Comment).Where(c => !string.IsNullOrEmpty(c)).ToList();
             return new EventAiGetOutput
             {
                 EntryOrGuid = input.EntryOrGuid,
                 EventCount = script.Events.Count,
                 FromOpenDocument = openDocument != null,
+                Comments = comments.Count > 0 ? comments : null,
                 Script = EventAiMcpModelBuilder.ToJson(script, dataManager.Value)
             };
         }

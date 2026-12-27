@@ -117,7 +117,8 @@ public sealed class SniffObjectsInput
     [Description("Case-insensitive substring of the creature/gameobject name")]
     public string? Name { get; init; }
     public int Offset { get; init; }
-    [Description("Max objects to return (default 100)")]
+    public const int MaxLimit = 1000;
+    [Description("Max objects to return (default 100, at most 1000: page with offset)")]
     public int Limit { get; init; } = 100;
 }
 
@@ -188,7 +189,7 @@ public class SniffObjectsTool : McpTool<SniffObjectsInput, SniffObjectsOutput>
         {
             PlayerGuid = collector.PlayerGuid is { } player ? collector.Objects.Values.FirstOrDefault(o => o.ObjectType == UniversalHighGuid.Player && o.Guid == Utils.GuidExtensions.ToHexString(ref player))?.Guid ?? Utils.GuidExtensions.ToHexString(ref player) : null,
             Total = all.Count,
-            Objects = all.Skip(Math.Max(0, input.Offset)).Take(Math.Clamp(input.Limit, 1, 1000)).Select(p => new SniffObjectDto
+            Objects = all.Skip(Math.Max(0, input.Offset)).Take(Math.Clamp(input.Limit, 1, SniffObjectsInput.MaxLimit)).Select(p => new SniffObjectDto
             {
                 Guid = p.o.Guid,
                 Entry = p.o.Entry,
@@ -230,7 +231,8 @@ public sealed class SniffEventsInput
     [Description("Drop path points from move events (only start/end), for a compact overview")]
     public bool NoPathPoints { get; init; }
     public int Offset { get; init; }
-    [Description("Max events to return (default 200)")]
+    public const int MaxLimit = 2000;
+    [Description("Max events to return (default 200, at most 2000: page with offset)")]
     public int Limit { get; init; } = 200;
 }
 
@@ -286,7 +288,7 @@ public class SniffEventsTool : McpTool<SniffEventsInput, SniffEventsOutput>
                          string.Equals(e.Target, wantedGuid, StringComparison.OrdinalIgnoreCase) ||
                          (e.Targets?.Any(t => string.Equals(t, wantedGuid, StringComparison.OrdinalIgnoreCase)) ?? false)))
             .ToList();
-        var limit = Math.Clamp(input.Limit, 1, 2000);
+        var limit = Math.Clamp(input.Limit, 1, SniffEventsInput.MaxLimit);
         var page = filtered.Skip(Math.Max(0, input.Offset)).Take(limit).Select(e =>
         {
             var ev = e;

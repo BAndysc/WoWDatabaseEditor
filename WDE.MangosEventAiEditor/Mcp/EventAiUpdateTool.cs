@@ -83,7 +83,7 @@ namespace WDE.MangosEventAiEditor.Mcp
 
         public override string Name => "eventai_update";
 
-        public override string Description => "Replaces the whole CMaNGOS EventAI script of a creature with the given JSON (same shape as eventai_get returns) and runs the editor inspections over it. If the script is currently OPEN in an editor document, the change is applied to the live document as one undoable edit (the user reviews it and saves, no SQL is executed). Otherwise the replacing creature_ai_scripts SQL is generated and, with execute=true, run against the world database. Tip: call eventai_get first and modify its output.";
+        public override string Description => "Replaces the whole CMaNGOS EventAI script of a creature with the given JSON (same shape as eventai_get returns) and runs the editor inspections over it. If the script is currently OPEN in an editor document, the change is applied to the live document as one undoable edit (the user reviews it and saves, no SQL is executed). Otherwise the replacing creature_ai_scripts SQL is generated and, with execute=true, run against the world database. The comments of the rows are generated from the script, the ones in the database are replaced. Tip: call eventai_get first and modify its output.";
 
         public override bool Mutating => true;
 
