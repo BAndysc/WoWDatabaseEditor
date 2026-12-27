@@ -30,6 +30,7 @@
     <Project Path="WDE.SqlQueryGenerator.Test/WDE.SqlQueryGenerator.Test.csproj" />
     <Project Path="WDE.SqlQueryGenerator/WDE.SqlQueryGenerator.csproj" />
     <Project Path="WoWDatabaseEditor.Common/WDE.CMMySqlDatabase/WDE.CMMySqlDatabase.csproj" />
+    <Project Path="WoWDatabaseEditor.Common/WDE.CMMySqlDatabase.Test/WDE.CMMySqlDatabase.Test.csproj" />
     <Project Path="WoWDatabaseEditor.Common/WDE.TrinityMySqlDatabase/WDE.TrinityMySqlDatabase.csproj" />
   </Folder>
   <Folder Name="/Docking/" />

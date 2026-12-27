@@ -9,56 +9,88 @@
         <StackPanel Grid.IsSharedSizeScope="True">
             <SettingsHeader Text="World database" />
             <StackPanel DataContext="{Binding WorldDatabase}">
-                <SettingItem Header="Host">
-                    <TextBox Text="{Binding Host, Mode=TwoWay}" />
+                <SettingItem Header="Type" IsVisible="{Binding $parent[UserControl].((viewModels:BaseDatabaseConfigViewModel)DataContext).SupportsSqlite, FallbackValue=False}">
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <RadioButton GroupName="WorldDatabaseType" IsChecked="{Binding !UseSqlite}">MySQL / MariaDB</RadioButton>
+                        <RadioButton GroupName="WorldDatabaseType" IsChecked="{Binding UseSqlite}">SQLite file</RadioButton>
+                    </StackPanel>
                 </SettingItem>
 
-                <SettingItem Header="Port">
-                    <TextBox Text="{Binding Port, Mode=TwoWay}" />
+                <SettingItem Header="File" IsVisible="{Binding UseSqlite}">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Margin="5,0,0,0" Command="{Binding $parent[UserControl].((viewModels:BaseDatabaseConfigViewModel)DataContext).PickSqliteFile}" CommandParameter="{Binding}">...</Button>
+                        <TextBox Text="{Binding SqliteFile, Mode=TwoWay}" PlaceholderText="Path to the file, e.g. wotlkmangos.sqlite" />
+                    </DockPanel>
                 </SettingItem>
 
-                <SettingItem Header="User">
-                    <TextBox Text="{Binding User, Mode=TwoWay}" />
-                </SettingItem>
+                <StackPanel IsVisible="{Binding !UseSqlite}">
+                    <SettingItem Header="Host">
+                        <TextBox Text="{Binding Host, Mode=TwoWay}" />
+                    </SettingItem>
 
-                <SettingItem Header="Password">
-                    <TextBox Text="{Binding Password, Mode=TwoWay}"  RevealPassword="{Binding #TogglePassword.IsPressed}" PasswordChar="•">
-                        <TextBox.InnerRightContent>
-                            <Button Name="TogglePassword">Show</Button>
-                        </TextBox.InnerRightContent>
-                    </TextBox>
-                </SettingItem>
+                    <SettingItem Header="Port">
+                        <TextBox Text="{Binding Port, Mode=TwoWay}" />
+                    </SettingItem>
 
-                <SettingItem Header="Database">
-                    <TextBox Text="{Binding Database, Mode=TwoWay}" />
-                </SettingItem>
+                    <SettingItem Header="User">
+                        <TextBox Text="{Binding User, Mode=TwoWay}" />
+                    </SettingItem>
+
+                    <SettingItem Header="Password">
+                        <TextBox Text="{Binding Password, Mode=TwoWay}"  RevealPassword="{Binding #TogglePassword.IsPressed}" PasswordChar="•">
+                            <TextBox.InnerRightContent>
+                                <Button Name="TogglePassword">Show</Button>
+                            </TextBox.InnerRightContent>
+                        </TextBox>
+                    </SettingItem>
+
+                    <SettingItem Header="Database">
+                        <TextBox Text="{Binding Database, Mode=TwoWay}" />
+                    </SettingItem>
+                </StackPanel>
             </StackPanel>
 
             <SettingsHeader Text="Auth database" />
             <StackPanel DataContext="{Binding AuthDatabase}">
-                <SettingItem Header="Host">
-                    <TextBox Text="{Binding Host, Mode=TwoWay}" />
+                <SettingItem Header="Type" IsVisible="{Binding $parent[UserControl].((viewModels:BaseDatabaseConfigViewModel)DataContext).SupportsSqlite, FallbackValue=False}">
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <RadioButton GroupName="AuthDatabaseType" IsChecked="{Binding !UseSqlite}">MySQL / MariaDB</RadioButton>
+                        <RadioButton GroupName="AuthDatabaseType" IsChecked="{Binding UseSqlite}">SQLite file</RadioButton>
+                    </StackPanel>
                 </SettingItem>
 
-                <SettingItem Header="Port">
-                    <TextBox Text="{Binding Port, Mode=TwoWay}" />
+                <SettingItem Header="File" IsVisible="{Binding UseSqlite}">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Margin="5,0,0,0" Command="{Binding $parent[UserControl].((viewModels:BaseDatabaseConfigViewModel)DataContext).PickSqliteFile}" CommandParameter="{Binding}">...</Button>
+                        <TextBox Text="{Binding SqliteFile, Mode=TwoWay}" PlaceholderText="Path to the file, e.g. wotlkrealmd.sqlite" />
+                    </DockPanel>
                 </SettingItem>
 
-                <SettingItem Header="User">
-                    <TextBox Text="{Binding User, Mode=TwoWay}" />
-                </SettingItem>
+                <StackPanel IsVisible="{Binding !UseSqlite}">
+                    <SettingItem Header="Host">
+                        <TextBox Text="{Binding Host, Mode=TwoWay}" />
+                    </SettingItem>
 
-                <SettingItem Header="Password">
-                    <TextBox Text="{Binding Password, Mode=TwoWay}"  RevealPassword="{Binding #ToggleAuthPassword.IsPressed}" PasswordChar="•">
-                        <TextBox.InnerRightContent>
-                            <Button Name="ToggleAuthPassword">Show</Button>
-                        </TextBox.InnerRightContent>
-                    </TextBox>
-                </SettingItem>
+                    <SettingItem Header="Port">
+                        <TextBox Text="{Binding Port, Mode=TwoWay}" />
+                    </SettingItem>
 
-                <SettingItem Header="Database">
-                    <TextBox Text="{Binding Database, Mode=TwoWay}" />
-                </SettingItem>
+                    <SettingItem Header="User">
+                        <TextBox Text="{Binding User, Mode=TwoWay}" />
+                    </SettingItem>
+
+                    <SettingItem Header="Password">
+                        <TextBox Text="{Binding Password, Mode=TwoWay}"  RevealPassword="{Binding #ToggleAuthPassword.IsPressed}" PasswordChar="•">
+                            <TextBox.InnerRightContent>
+                                <Button Name="ToggleAuthPassword">Show</Button>
+                            </TextBox.InnerRightContent>
+                        </TextBox>
+                    </SettingItem>
+
+                    <SettingItem Header="Database">
+                        <TextBox Text="{Binding Database, Mode=TwoWay}" />
+                    </SettingItem>
+                </StackPanel>
             </StackPanel>
         </StackPanel>
     </ScrollViewer>

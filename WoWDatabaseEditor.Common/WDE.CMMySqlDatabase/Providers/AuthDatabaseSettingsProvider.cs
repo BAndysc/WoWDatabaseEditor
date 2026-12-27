@@ -18,7 +18,7 @@ namespace WDE.CMMySqlDatabase.Providers
 
         public string ConnectionString => $"Server={Settings.Host};Port={Settings.Port ?? 3306};Database={Settings.Database};Uid={Settings.User};Pwd={Settings.Password};AllowUserVariables=True;TreatTinyAsBoolean=False";
         public string DatabaseName => Settings.Database ?? "";
-        public bool IsEmpty => string.IsNullOrEmpty(Settings.Host) || string.IsNullOrEmpty(Settings.Database) || string.IsNullOrEmpty(Settings.User);
+        public bool IsEmpty => Settings.IsEmpty;
 
         public IDbAccess Settings
         {
@@ -30,6 +30,8 @@ namespace WDE.CMMySqlDatabase.Providers
                 User = value.User,
                 Password = value.Password,
                 Database = value.Database,
+                UseSqlite = value.UseSqlite,
+                SqliteFile = value.SqliteFile,
             });
         }
     }

@@ -64,7 +64,8 @@ internal class ConnectionsManager : IConnectionsManager
 
         void AddConnection(IDbAccess dbAccess, CredentialsSource source)
         {
-            if (dbAccess.IsEmpty)
+            // the workbench is a client of MySQL
+            if (dbAccess.IsEmpty || dbAccess.UseSqlite)
                 return;
             
             var credentials = new DatabaseCredentials(dbAccess.User ?? "", dbAccess.Password ?? "", dbAccess.Host ?? "", dbAccess.Port ?? 0, "");

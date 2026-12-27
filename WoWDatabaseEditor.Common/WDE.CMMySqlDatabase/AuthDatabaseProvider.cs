@@ -6,6 +6,7 @@ using WDE.MySqlDatabaseCommon.Database.Auth;
 using WDE.MySqlDatabaseCommon.Providers;
 using WDE.CMMySqlDatabase.Database;
 using WDE.CMMySqlDatabase.Models;
+using WDE.CMMySqlDatabase.Sqlite;
 
 namespace WDE.CMMySqlDatabase
 {
@@ -24,6 +25,7 @@ namespace WDE.CMMySqlDatabase
 
             try
             {
+                SqliteConnections.ThrowIfMissing(settingsProvider.Settings);
                 using var db = new AuthDatabaseWoTLK();
                 if (db.Connection.State != ConnectionState.Open)
                 {

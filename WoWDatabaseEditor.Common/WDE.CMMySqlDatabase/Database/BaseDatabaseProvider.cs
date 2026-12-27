@@ -15,6 +15,7 @@ using WDE.MySqlDatabaseCommon.Database.World;
 using WDE.MySqlDatabaseCommon.Providers;
 using WDE.MySqlDatabaseCommon.Services;
 using WDE.CMMySqlDatabase.Models;
+using WDE.CMMySqlDatabase.Sqlite;
 
 namespace WDE.CMMySqlDatabase.Database
 {
@@ -37,12 +38,21 @@ namespace WDE.CMMySqlDatabase.Database
             ICurrentCoreVersion currentCoreVersion)
         {
             this.currentCoreVersion = currentCoreVersion;
+            useSqlite = settings.Settings.UseSqlite;
             DataConnection.TurnTraceSwitchOn();
             DataConnection.WriteTraceLine = databaseLogger.Log;
             DataConnection.DefaultSettings = new MySqlWorldSettings(settings.Settings, authSettings.Settings);
         }
 
-        protected T Database() => new();
+        private readonly bool useSqlite;
+
+        protected T Database()
+        {
+            var database = new T();
+            if (useSqlite)
+                database.AddInterceptor(SqliteWorkerThreadInterceptor.Instance);
+            return database;
+        }
         
         public async Task<IReadOnlyList<ICreatureText>> GetCreatureTextsByEntryAsync(uint entry)
         {

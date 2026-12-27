@@ -1,4 +1,4 @@
-﻿using System.Reactive.Disposables;
+using System.Reactive.Disposables;
 using System.Reflection;
 using NSubstitute;
 using Prism.Events;
@@ -118,6 +118,7 @@ public class Program
         if (args.Length < 7)
         {
             Console.WriteLine("Usage: ./DatabaseTester [host] [port] [user] [password] [database] [hotfix database] [core]");
+            Console.WriteLine("For an SQLite database: sqlite 0 - - [path to the file] - [core]");
             Console.WriteLine("Cores: " + string.Join(", ", cores.Select(c => c.Tag)));
             return -1;
         }
@@ -127,7 +128,8 @@ public class Program
         Console.WriteLine($" -- TESTING {core} -- ");
 
         var dbSettings = Substitute.For<IWorldDatabaseSettingsProvider>();
-        dbSettings.Settings.ReturnsForAnyArgs(new DbAccess()
+        bool sqlite = args[^7] == "sqlite";
+        dbSettings.Settings.ReturnsForAnyArgs(sqlite ? new WDE.CMMySqlDatabase.Data.DbAccess() { UseSqlite = true, SqliteFile = args[^3] } : new DbAccess()
         {
             Database = args[^3],
             Host = args[^7],
@@ -188,7 +190,10 @@ public class Program
         ioc.RegisterSingleton<DatabaseLogger>();
         ioc.RegisterInstance<IQueryEvaluator>(Substitute.For<IQueryEvaluator>());
         
-        ioc.RegisterSingleton<IMySqlExecutor, WorldMySqlExecutor>();
+        if (sqlite)
+            ioc.RegisterSingleton<IMySqlExecutor, WDE.CMMySqlDatabase.Sqlite.SqliteExecutor>();
+        else
+            ioc.RegisterSingleton<IMySqlExecutor, WorldMySqlExecutor>();
         ioc.RegisterSingleton<IMySqlHotfixExecutor, NullHotfixMysqlExecutor>();
         ioc.RegisterSingleton<IDatabaseTableDataProvider, DatabaseTableDataProvider>();
         ioc.RegisterSingleton<IDatabaseTableModelGenerator, DatabaseTableModelGenerator>();
@@ -216,7 +221,7 @@ public class Program
         if (!allDefinitions.Any())
             Console.WriteLine(" [ WARNING ] No table definitions loaded, the definition check is not checking anything!");
         var loader = ioc.Resolve<IDatabaseTableDataProvider>();
-        var sqlExecutor = ioc.Resolve<WorldMySqlExecutor>();
+        var sqlExecutor = ioc.Resolve<IMySqlExecutor>();
         foreach (var definition in allDefinitions)
         {
             // conditions-only definitions are virtual - their table_name doesn't exist in the db
@@ -285,7 +290,8 @@ public class Program
 
         var tester = ioc.Resolve<QueryGeneratorTester>();
         var executor = ioc.Resolve<IMySqlExecutor>();
-        foreach (var tableName in tester.Tables().Where(x => x != null))
+        // a transaction can be rolled back only in InnoDB
+        foreach (var tableName in tester.Tables().Where(x => x != null && !sqlite))
         {
             var result = await executor.ExecuteSelectSql($"SHOW TABLES LIKE '{tableName}'");
             if (result.Rows == 0)

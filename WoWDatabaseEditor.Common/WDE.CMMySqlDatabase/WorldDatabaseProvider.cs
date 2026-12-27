@@ -8,6 +8,7 @@ using WDE.Common.Events;
 using WDE.Common.Services;
 using WDE.Common.Services.MessageBox;
 using WDE.Common.Tasks;
+using WDE.CMMySqlDatabase.Sqlite;
 using WDE.Module.Attributes;
 using WDE.MySqlDatabaseCommon.Database.World;
 using WDE.MySqlDatabaseCommon.Providers;
@@ -42,6 +43,7 @@ namespace WDE.CMMySqlDatabase
 
             try
             {
+                SqliteConnections.ThrowIfMissing(settingsProvider.Settings);
                 var cachedDatabase = containerProvider.Resolve<CachedDatabaseProvider>((typeof(IAsyncDatabaseProvider), databaseResolver.ResolveWorld()));
                 cachedDatabase.TryConnect();
                 impl = cachedDatabase;

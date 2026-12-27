@@ -13,8 +13,10 @@ namespace WDE.CMMySqlDatabase.Data
         public int? Port { get; set; }
         public string? User { get; set; }
         public string? Database { get; set; }
+        public bool UseSqlite { get; set; }
+        public string? SqliteFile { get; set; }
         
         [JsonIgnore]
-        public bool IsEmpty => string.IsNullOrEmpty(Host) || string.IsNullOrEmpty(Database) || string.IsNullOrEmpty(User);
+        public bool IsEmpty => UseSqlite ? string.IsNullOrEmpty(SqliteFile) : string.IsNullOrEmpty(Host) || string.IsNullOrEmpty(Database) || string.IsNullOrEmpty(User);
     }
 }

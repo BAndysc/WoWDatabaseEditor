@@ -80,7 +80,7 @@ namespace WDE.DatabaseEditors.Loaders
             }
 
             var where = string.IsNullOrEmpty(customWhere) ? "" : $"WHERE ({customWhere})";
-            var query = $"SELECT {names} FROM `{tableDefinitionJson.TableName}` {joins} {where} ORDER BY {string.Join(", ", tableDefinitionJson.PrimaryKey.Select(x => $"`{x}`"))} ASC LIMIT {limit ?? 300} OFFSET {offset ?? 0}";
+            var query = $"SELECT {names} FROM `{tableDefinitionJson.TableName}` {joins} {where} ORDER BY {string.Join(", ", tableDefinitionJson.PrimaryKey.Select(x => $"`{x.ForeignTable ?? tableName}`.`{x.ColumnName}`"))} ASC LIMIT {limit ?? 300} OFFSET {offset ?? 0}";
             return (query, columns.Select(c => c.DbColumnFullName).ToList());
         }
 

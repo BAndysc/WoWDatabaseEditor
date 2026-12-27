@@ -141,6 +141,7 @@ jobs:
             WDE.Common.Test/WDE.Common.Test.csproj \
             WDE.MapSpawns.Test/WDE.MapSpawns.Test.csproj \
             WoWDatabaseEditor.Common/WDE.ClientData.Test/WDE.ClientData.Test.csproj \
+            WoWDatabaseEditor.Common/WDE.CMMySqlDatabase.Test/WDE.CMMySqlDatabase.Test.csproj \
             Modules/WDE.SqlWorkbench.Test/WDE.SqlWorkbench.Test.csproj \
             Modules/WDE.CMangosConditions.Test/WDE.CMangosConditions.Test.csproj \
             Modules/WDE.WorldStateExpressions.Test/WDE.WorldStateExpressions.Test.csproj \
