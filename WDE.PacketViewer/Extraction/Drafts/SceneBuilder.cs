@@ -37,10 +37,14 @@ public static class SceneBuilder
         var triggered = new HashSet<(string caster, uint spell)>();
         var facings = new Dictionary<string, (string? target, float? orientation)>();
         var appeared = new Dictionary<string, long>();
+        var spawnedAt = new Dictionary<string, long>();
+        var ownCasts = new HashSet<(string Caster, uint Spell)>();
         // who came before anybody did something
         var early = new List<SniffEvent>();
         foreach (var e in sniff.Events)
         {
+            if (e is { Type: SniffEventType.Spawn, Guid: { } spawned })
+                spawnedAt[spawned] = e.TimeMs;
             if (e.Packet < fromPacket || e.Packet > toPacket || e.Guid == null || !actors.Contains(e.Guid) || e.Entry is not { } entry)
                 continue;
             if (e.Type == SniffEventType.Spawn && start is { } sceneStart)
@@ -89,8 +93,9 @@ public static class SceneBuilder
                 var spell = e.Spell ?? 0;
                 if (spell == CombatObserver.SpellDazed || e.ByPlayer == true)
                     continue;
+                ownCasts.Add((e.Guid, spell));
                 // casted by the spell before it, or the end of a cast which is in the scene already
-                if (e.TriggeredBy != null || triggered.Contains((e.Guid, spell)) || e.Type == SniffEventType.SpellCast && steps.Any(s => s.Kind == SceneStepKind.Cast && s.Actor == e.Guid && s.Id == spell && !IsOnOther(s, e) &&
+                if (e.TriggeredBy is { } parent && !IsOfOwnSpawn(e, parent) || triggered.Contains((e.Guid, spell)) || e.Type == SniffEventType.SpellCast && steps.Any(s => s.Kind == SceneStepKind.Cast && s.Actor == e.Guid && s.Id == spell && !IsOnOther(s, e) &&
                         e.TimeMs - start - s.Time <= (spells.GetSpellCastingTime(spell)?.TotalMilliseconds ?? 0) + LateMs))
                     continue;
                 if (spells.Exists(spell))
@@ -138,6 +143,9 @@ public static class SceneBuilder
                 Position = e.Position, Orientation = e.Orientation ?? summoned.FirstOrientation, TargetsSelf = true, IsSummonerUnknown = summoned.SummonedBy == null
             };
         }
+
+        // its script does it when it spawns: the spell which summons it is still going on
+        bool IsOfOwnSpawn(SniffEvent e, uint parent) => !ownCasts.Contains((e.Guid!, parent)) && spawnedAt.TryGetValue(e.Guid!, out var spawn) && e.TimeMs - spawn <= SameMomentMs;
 
         // several casts at once, each on another creature
         bool IsOnOther(SceneStep cast, SniffEvent e) => cast.TargetEntry is { } known && e.Target is { } target && objects.GetValueOrDefault(target) is { IsCreature: true, Entry: not 0 } info && info.Entry != known;
@@ -253,8 +261,13 @@ public static class SceneBuilder
     }
 
     /// <summary>The time of the first step of the scene.</summary>
-    public static long StartOf(IReadOnlyList<SniffEvent> events, IReadOnlySet<string> actors, int fromPacket, int toPacket) =>
-        events.First(e => e.Packet >= fromPacket && e.Packet <= toPacket && e.Guid != null && actors.Contains(e.Guid) && e.Entry != null && KindOf(e) != null).TimeMs;
+    /// <param name="events">of the sniff</param>
+    /// <param name="steps">as they were built: with the one at 0</param>
+    public static long StartOf(IReadOnlyList<SniffEvent> events, IReadOnlyList<SceneStep> steps)
+    {
+        var first = steps.First(s => s.Time == 0).Packet;
+        return events.First(e => e.Packet == first).TimeMs;
+    }
 
     /// <summary>What the actor does in the scene.</summary>
     public static List<SniffEvent> SceneOf(IReadOnlyList<SniffEvent> events, string actor, int fromPacket, int toPacket) =>

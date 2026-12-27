@@ -115,11 +115,11 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
         foreach (var reward in QuestRewardSpells.Find(sniff.Events, objects, fromPacket, toPacket))
             if (steps.RemoveAll(s => s.Kind == SceneStepKind.Cast && s.Packet == reward.Packet) > 0)
                 notes.Add($"Left out: {spells.Named(reward.Spell)} on the player (packet {reward.Packet}) comes with the reward of the quest {reward.Quest}. The server casts it when it is the RewardSpell of the quest, a script must not");
-        var start = steps.Count > 0 ? SceneBuilder.StartOf(sniff.Events, actors.ToHashSet(), fromPacket, toPacket) : 0;
+        var start = steps.Count > 0 ? SceneBuilder.StartOf(sniff.Events, steps) : 0;
         if (steps.Count > 0)
             KillCredits.Add(steps, start, actors, objects, sniff.Events, fromPacket, toPacket, spells, notes);
-        foreach (var left in SceneFights.RemoveMoves(steps, sniff.Events, start))
-            notes.Add($"Left out: {left.Count} moves of {left.Entry} in its fight (from packet {left.FirstPacket}), it goes to its enemy");
+        foreach (var left in (IEnumerable<LeftOutMoves>)[.. SceneFights.RemoveMoves(steps, sniff.Events, start), .. SceneFear.RemoveMoves(steps, sniff.Events, start, spells), .. SceneFollowers.RemoveMoves(steps, sniff.Events, objects, fromPacket, toPacket)])
+            notes.Add($"Left out: {left.Count} moves of {left.Entry} (from packet {left.FirstPacket}), {left.Why}");
         foreach (var jump in SceneJumps.RemoveOfSpells(steps, sniff.Events, start, spells))
             notes.Add($"Left out: the jump of {jump.Entry} (packet {jump.Packet}), {spells.Named(jump.Spell)} makes it");
         await FindSummons(objects[actors[0]].Entry, steps, objects, spells, database);

@@ -1,0 +1,101 @@
+using System.Collections.Generic;
+using System.Linq;
+using NSubstitute;
+using NUnit.Framework;
+using WDE.Common.Services;
+using WDE.PacketViewer.Extraction.Drafts;
+using WDE.PacketViewer.Mcp.SniffEvents;
+using WowPacketParser.Proto;
+
+namespace WDE.PacketViewer.Test.Extraction;
+
+/// <summary>What is in the packets of a scene, but no part of its script.</summary>
+public class SceneEndTests
+{
+    private const uint A = 7, B = 8, Spell = 500, Menu = 60;
+
+    private static SniffEvent Event(int packet, SniffEventType type, uint entry = A, string? text = null) => new()
+    {
+        Packet = packet, TimeMs = packet * 100, Type = type, Guid = GuidOf(entry), Entry = entry, ObjectType = UniversalHighGuid.Creature, Text = text
+    };
+
+    private static string GuidOf(uint entry) => entry == A ? "a" : "b";
+
+    private static SceneStep Step(int packet, uint entry, SceneStepKind kind = SceneStepKind.Talk, uint? target = null) =>
+        new() { Kind = kind, Entry = entry, Actor = GuidOf(entry), Time = packet * 100, Packet = packet, Text = "x", TargetEntry = target };
+
+    private static SniffEvent Cast(int packet, uint target) =>
+        new() { Packet = packet, TimeMs = packet * 100, Type = SniffEventType.SpellCast, Guid = "p", ObjectType = UniversalHighGuid.Player, Spell = Spell, Target = GuidOf(target) };
+
+    private static NextScene? NextOf(List<SceneStep> steps, SceneTrigger? trigger, params SniffEvent[] events) => SceneEnd.RemoveNext(steps, events, ["a", "b"], trigger, 100);
+
+    [TestCase(null, 1)]
+    [TestCase(B, 3, Description = "the first one speaks to it")]
+    public void WhoActsOnlyAfterASpellOfThePlayerHasItsOwnScene(uint? target, int left)
+    {
+        List<SceneStep> steps = [Step(1, A, target: target), Step(6, B), Step(8, B)];
+        var next = NextOf(steps, null, Cast(5, B));
+        Assert.That(steps, Has.Count.EqualTo(left));
+        Assert.That(next?.Packet, Is.EqualTo(target == null ? 5 : null));
+    }
+
+    [Test]
+    public void TheSceneGoesOnWhenTheSameActorAnswers()
+    {
+        List<SceneStep> steps = [Step(1, A), Step(6, A), Step(8, B)];
+        Assert.That(NextOf(steps, null, Cast(5, A)), Is.Null);
+        Assert.That(steps, Has.Count.EqualTo(3));
+    }
+
+    [TestCase(0u, 1)]
+    [TestCase(1u, 2, Description = "another option")]
+    public void TheSameGossipOnceMoreIsTheNextPlay(uint option, int left)
+    {
+        SniffEvent Select(int packet, uint selected) => new() { Packet = packet, TimeMs = packet * 100, Type = SniffEventType.GossipSelect, Guid = "a", Entry = A, Id = Menu, OptionId = selected, ObjectType = UniversalHighGuid.Creature };
+        List<SceneStep> steps = [Step(3, A), Step(6, A)];
+        NextOf(steps, SceneTrigger.Of(Select(2, 0)), Select(2, 0), Select(5, option));
+        Assert.That(steps, Has.Count.EqualTo(left));
+    }
+
+    [Test]
+    public void AFearIsNoWayOfAScript()
+    {
+        var spells = Substitute.For<IDbcSpellService>();
+        spells.Exists(Spell).Returns(true);
+        spells.GetSpellEffectsCount(Spell).Returns(1);
+        spells.GetSpellAuraType(Spell, 0).Returns(SpellAuraType.ModFear);
+        List<SceneStep> steps = [Step(1, A, SceneStepKind.Move), Step(5, A, SceneStepKind.Move), Step(9, A, SceneStepKind.Move)];
+        SniffEvent Aura(int packet, SniffEventType type) => new() { Packet = packet, TimeMs = packet * 100, Type = type, Guid = "a", Entry = A, Spell = Spell };
+        var left = SceneFear.RemoveMoves(steps, [Aura(4, SniffEventType.AuraApplied), Aura(8, SniffEventType.AuraRemoved)], 0, spells);
+        Assert.That(left.Single().Count, Is.EqualTo(1));
+        Assert.That(steps.Select(s => s.Packet), Is.EqualTo(new[] { 1, 9 }));
+    }
+
+    [TestCase(true, 20, 1)]
+    [TestCase(true, 5, 3, Description = "it only moves in the scene")]
+    [TestCase(false, 20, 3, Description = "it is no companion")]
+    public void ACompanionFollowsThePlayer(bool isOfPlayer, int otherMoves, int left)
+    {
+        List<SceneStep> steps = [Step(1, A), Step(2, A, SceneStepKind.Move), Step(3, A, SceneStepKind.Turn)];
+        var objects = new Dictionary<string, SniffObjectInfo> { ["a"] = new() { Guid = "a", Entry = A, SummonedByPlayer = isOfPlayer } };
+        SceneFollowers.RemoveMoves(steps, [Event(2, SniffEventType.Move), .. Enumerable.Range(10, otherMoves).Select(i => Event(i, SniffEventType.Move))], objects, 1, 5);
+        Assert.That(steps, Has.Count.EqualTo(left));
+    }
+
+    [TestCase(1, true)]
+    [TestCase(2, false)]
+    public void OneOffLinesOfACompanionHaveNoTimer(int times, bool isOnce)
+    {
+        var events = Enumerable.Range(1, times).Select(i => Event(i, SniffEventType.Chat, text: "x")).ToList();
+        Assert.That(SceneFollowers.SaysOnce([events[0]], events, new SniffObjectInfo { Guid = "a", SummonedByPlayer = true }), Is.EqualTo(isOnce));
+    }
+
+    [TestCase(50f, true)]
+    [TestCase(1f, false)]
+    public void OtherSpawnsWhichGoSomewhereElseAreTold(float distance, bool isTold)
+    {
+        var way = new SceneStep { Kind = SceneStepKind.Move, Entry = A, Actor = "a", Time = 2000, Packet = 20, Position = [0, 0, 0] };
+        SniffEvent Other(int packet, SniffEventType type) => new() { Packet = packet, TimeMs = packet * 100, Type = type, Guid = "c", Entry = A, Text = "x", Position = [distance, 0, 0] };
+        Assert.That(SceneNotes.OfOtherPlaces([Other(50, SniffEventType.Chat), Other(70, SniffEventType.Move)], [Step(0, A), way]).Any(), Is.EqualTo(isTold));
+    }
+}

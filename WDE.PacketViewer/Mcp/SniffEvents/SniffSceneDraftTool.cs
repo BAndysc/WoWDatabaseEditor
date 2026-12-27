@@ -115,7 +115,7 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
         public uint MainEntry => Content.MainEntry;
         public IReadOnlySet<string> Actors { get; } = Content.Actors.ToHashSet();
         /// <summary>In the time of the sniff.</summary>
-        public long StartMs { get; } = SceneBuilder.StartOf(Sniff.Events, Content.Actors.ToHashSet(), Input.FromPacket, Input.ToPacket);
+        public long StartMs => Content.StartMs;
         /// <summary>Something happens to the player: a timer can't start it.</summary>
         public bool NeedsPlayer => Steps.Any(s => s is { Kind: SceneStepKind.Cast, TargetsPlayer: true } or { Kind: SceneStepKind.KillCredit });
     }
@@ -129,7 +129,7 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
         var sameEntry = SceneBuilder.NumberActors(steps, scene.Content.Actors, scene.MainEntry);
         await FindSpawns(scene.Sniff, steps, sameEntry, scene.MainEntry, notes, token);
         var severalActors = sameEntry.Select(s => s.Entry).ToHashSet();
-        var timeline = steps.Select(s => Describe(s, severalActors.Contains(s.Entry))).ToList();
+        var seen = steps.ToList();
 
         await AddOtherScripts(scene);
         notes.AddRange(SceneNotes.OfFights(scene.Sniff.Events, scene.Actors, input.FromPacket, input.ToPacket, scene.StartMs));
@@ -149,13 +149,22 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
             draft.Notes.Insert(0, $"{scene.MainEntry} spawns only after {trigger!.Description}: {trigger.Entry}, which was there, is the main actor of this draft");
             return draft;
         }
+        var toPacket = input.ToPacket;
+        if (SceneEnd.RemoveNext(steps, scene.Sniff.Events, scene.Content.Actors, trigger, input.ToPacket) is { } next)
+        {
+            toPacket = next.Packet - 1;
+            seen.RemoveAll(s => s.Packet > next.Packet);
+            notes.Insert(0, $"{next.What} at packet {next.Packet}, and only then {string.Join(", ", next.Actors)} acts: that is another start, so the draft ends there. Draft what comes then from packet {next.Packet} on, with its own actors");
+        }
+        var timeline = seen.Select(s => Describe(s, severalActors.Contains(s.Entry))).ToList();
         var repeat = FindRepeat(scene, trigger);
+        notes.AddRange(SceneNotes.OfOtherPlaces(scene.Sniff.Events, steps));
         notes.AddRange(SceneNotes.OfSummons(steps));
         notes.AddRange(SceneNotes.OfRepeats(steps));
         notes.AddRange(SceneNotes.OfUnknownSpells(steps, spells.Value));
         notes.AddRange(await spellTargets.Value.NotesOf([scene.Sniff], scene.Content.Casts));
         notes.AddRange(SceneNotes.OfLateActors(steps, scene.Content.Objects, spells.Value));
-        notes.AddRange(SceneNotes.OfPlayer(scene.Sniff.Events, scene.Actors, input.FromPacket, input.ToPacket, Math.Max(scene.StartMs, trigger?.TimeMs ?? 0)));
+        notes.AddRange(SceneNotes.OfPlayer(scene.Sniff.Events, scene.Actors, input.FromPacket, toPacket, Math.Max(scene.StartMs, trigger?.TimeMs ?? 0)));
         if (spells.Value.WarningOfMissingData() is { } warning)
             notes.Insert(0, warning);
 
@@ -206,6 +215,11 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
             throw new McpToolException("The actors do nothing in this packet range");
         var ofMainActor = SceneBuilder.SceneOf(sniff.Events, content.Actors[0], input.FromPacket, input.ToPacket);
         var plays = SceneBuilder.FindPlays(ofMainActor, sniff.Events, content.Actors[0]);
+        if (plays.Count > 1 && SceneFollowers.SaysOnce(ofMainActor, sniff.Events, content.Objects[content.Actors[0]]))
+        {
+            notes.Add($"{content.MainEntry} is a companion of the player and says each line of the scene only once: something near the player starts it (a place, a creature, an area), and not a timer");
+            plays.RemoveAll(p => !p.IsScene);
+        }
         var scene = new DraftedScene(input, sniff, content, plays, notes);
         if (input.Skip?.Contains(SceneStepKind.Talk) != true)
             await AddUnheardLines(input, sniff, ofMainActor, plays, content.Steps, scene.StartMs, content.Actors.Select(a => content.Objects[a].Entry).ToHashSet(), notes, token);

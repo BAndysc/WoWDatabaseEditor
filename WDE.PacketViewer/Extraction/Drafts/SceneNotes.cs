@@ -1,7 +1,9 @@
+using System;
 using System.Collections.Generic;
 using System.Numerics;
 using System.Linq;
 using WDE.Common.Services;
+using WDE.PacketViewer.Extraction.Verification;
 using WDE.PacketViewer.Mcp.SniffEvents;
 
 namespace WDE.PacketViewer.Extraction.Drafts;
@@ -163,7 +165,7 @@ public static class SceneNotes
     }
 
     /// <returns>null = it has nothing to do with the actors</returns>
-    private static string? DescribeOfPlayer(SniffEvent e, IReadOnlySet<string> actors)
+    internal static string? DescribeOfPlayer(SniffEvent e, IReadOnlySet<string> actors)
     {
         if (SceneTrigger.IsSpellOfPlayer(e))
             return e.InCombat != true && (e.Target ?? e.Targets?.FirstOrDefault(actors.Contains)) is { } target && actors.Contains(target) ? $"The player casts {e.Spell} on an actor" : null;
@@ -217,6 +219,38 @@ public static class SceneNotes
     }
 
     private const int SoonAfterMs = 10000;
+
+    /// <summary>Other creatures of the entry which go somewhere else after the same line: a script with one place sends all of them there.</summary>
+    /// <param name="events">of the sniff</param>
+    /// <param name="steps">of the scene</param>
+    public static IEnumerable<string> OfOtherPlaces(IReadOnlyList<SniffEvent> events, IReadOnlyList<SceneStep> steps)
+    {
+        foreach (var move in steps.Where(s => s is { Kind: SceneStepKind.Move, Actor: not null, Position: not null }).DistinctBy(s => s.Entry))
+        {
+            if (steps.LastOrDefault(s => s.Kind == SceneStepKind.Talk && s.Entry == move.Entry && s.Time <= move.Time) is not { } line || ScenePosition.Of(move.Position) is not { } end)
+                continue;
+            var (lines, pause) = (line.Texts.ToHashSet(), move.Time - line.Time);
+            var saidAt = new Dictionary<string, long>();
+            var (others, elsewhere) = (0, 0);
+            foreach (var e in events)
+                if (e.Entry != move.Entry || e.Guid is not { } guid || guid == move.Actor)
+                    continue;
+                else if (e is { Type: SniffEventType.Chat, Text: { } text } && lines.Contains(text))
+                    saidAt[guid] = e.TimeMs;
+                else if (e.Type == SniffEventType.Move && saidAt.TryGetValue(guid, out var said) && Math.Abs(e.TimeMs - said - pause) <= SamePauseMs && ScenePosition.Of(e.Position) is { } place)
+                {
+                    saidAt.Remove(guid);
+                    others++;
+                    if (place.DistanceTo(end) > SamePlaceYards)
+                        elsewhere++;
+                }
+            if (elsewhere > 0)
+                yield return $"{elsewhere} of {others} other creatures {move.Entry} go to another place after the same line: the place of the draft ({end}) is only right for this one. Give each spawn its own way, or let it go to a creature or an object there";
+        }
+    }
+
+    private const int SamePauseMs = 1500;
+    private const float SamePlaceYards = 5;
 
     /// <summary>A fight has no fixed times: what the actors do in one, and after somebody dies, must not wait for the steps before it.</summary>
     /// <param name="events">of the sniff</param>

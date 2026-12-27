@@ -109,11 +109,17 @@ internal static class SpellServiceExtensions
     public static bool IsNoTimerSpell(this IDbcSpellService spells, uint spell) => spells.Exists(spell) &&
         (spells.HasEffect(spell, e => e is SpellEffectType.KillCredit or SpellEffectType.KillCredit2 or SpellEffectType.QuestComplete or SpellEffectType.Spawn) || spells.IsBoarding(spell));
 
+    /// <summary>The target runs around on its own.</summary>
+    public static bool IsFear(this IDbcSpellService spells, uint spell) => spells.HasAura(spell, a => a is SpellAuraType.ModFear or SpellAuraType.ModFear2 or SpellAuraType.ModConfuse);
+
     /// <summary>The caster gets into a vehicle.</summary>
-    public static bool IsBoarding(this IDbcSpellService spells, uint spell)
+    public static bool IsBoarding(this IDbcSpellService spells, uint spell) => spells.HasAura(spell, a => a == SpellAuraType.ControlVehicle);
+
+    /// <summary>One of its effects gives such an aura.</summary>
+    public static bool HasAura(this IDbcSpellService spells, uint spell, Func<SpellAuraType, bool> isMeant)
     {
-        for (int i = 0, count = spells.GetSpellEffectsCount(spell); i < count; ++i)
-            if (spells.GetSpellAuraType(spell, i) == SpellAuraType.ControlVehicle)
+        for (int i = 0, count = spells.Exists(spell) ? spells.GetSpellEffectsCount(spell) : 0; i < count; ++i)
+            if (isMeant(spells.GetSpellAuraType(spell, i)))
                 return true;
         return false;
     }

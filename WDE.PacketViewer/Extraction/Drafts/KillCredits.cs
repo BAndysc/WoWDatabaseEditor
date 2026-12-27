@@ -81,7 +81,7 @@ public static class KillCredits
 
         void Insert(SniffEvent e, uint credit, long time, uint entry, string actor, long? appearedAt)
         {
-            var at = steps.FindIndex(s => s.Time > time);
+            var at = steps.FindIndex(s => s.Time > time || s.Time == time && s.Packet > e.Packet);
             steps.Insert(at == -1 ? steps.Count : at, new SceneStep { Kind = SceneStepKind.KillCredit, Entry = entry, Actor = actor, AppearedAt = appearedAt, Time = Math.Max(time, 0), Packet = e.Packet, Id = credit, TargetsPlayer = true });
         }
     }

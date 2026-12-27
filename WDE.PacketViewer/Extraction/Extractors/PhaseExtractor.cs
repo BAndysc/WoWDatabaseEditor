@@ -151,14 +151,6 @@ public class PhaseExtractor : ISniffCandidateExtractor
         }
     }
 
-    private bool IsPhasing(uint spell)
-    {
-        if (!spells.Exists(spell))
-            return false;
-        for (int i = 0, count = spells.GetSpellEffectsCount(spell); i < count; ++i)
-            if (spells.GetSpellAuraType(spell, i) is SpellAuraType.Phase or SpellAuraType.PhaseGroup or SpellAuraType.PhaseAlwaysVisible or
-                SpellAuraType.ModInvisibilityDetect or SpellAuraType.ModInvisibility)
-                return true;
-        return false;
-    }
+    private bool IsPhasing(uint spell) => spells.HasAura(spell, a => a is SpellAuraType.Phase or SpellAuraType.PhaseGroup or SpellAuraType.PhaseAlwaysVisible or
+        SpellAuraType.ModInvisibilityDetect or SpellAuraType.ModInvisibility);
 }
