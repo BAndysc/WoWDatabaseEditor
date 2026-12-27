@@ -42,6 +42,8 @@ public class SpawnViewer : IGameModule
     private readonly MdxManager mdxManager;
     private readonly AnimationSystem animationSystem;
     private readonly Engine engine;
+    private readonly LoadBudget loadBudget;
+    private readonly HashSet<(int, int)> chunksUnloading = new();
     private readonly SpawnsTreeWindow spawnsTreeWindow;
     private readonly SpawnGroupVisualizer spawnGroupVisualizer;
     private readonly GameViewToolbar toolbar;
@@ -145,7 +147,7 @@ public class SpawnViewer : IGameModule
         IMainThread mainThread,
         MdxManager mdxManager,
         AnimationSystem animationSystem,
-        Engine engine,
+        Engine engine, LoadBudget loadBudget,
         
         SpawnDragger spawnDragger,
         SpawnContextMenu spawnContextMenu,
@@ -189,6 +191,7 @@ public class SpawnViewer : IGameModule
         this.mdxManager = mdxManager;
         this.animationSystem = animationSystem;
         this.engine = engine;
+        this.loadBudget = loadBudget;
         this.spawnsTreeWindow = spawnsTreeWindow;
         this.spawnGroupVisualizer = spawnGroupVisualizer;
         this.toolbar = toolbar;
@@ -1039,7 +1042,8 @@ public class SpawnViewer : IGameModule
 
     public async ValueTask LoadChunk(int mapId, int chunkX, int chunkZ, CancellationToken cancellationToken)
     {
-        while ((spawnsContainer.IsLoading || spawnsContainer.LoadedMap != mapId)
+        // a tile to which the camera came back at once: what is still going away would be taken for loaded
+        while ((spawnsContainer.IsLoading || spawnsContainer.LoadedMap != mapId || chunksUnloading.Contains((chunkX, chunkZ)))
                && !cancellationToken.IsCancellationRequested)
             await engine.NextFrame;
 
@@ -1165,10 +1169,23 @@ public class SpawnViewer : IGameModule
 
     public async ValueTask UnloadChunk(int chunkX, int chunkZ)
     {
-        foreach (var spawn in spawnsContainer.SpawnsPerChunk[chunkX, chunkZ]!)
+        if (spawnsContainer.SpawnsPerChunk[chunkX, chunkZ] is not { Count: > 0 } spawns || !chunksUnloading.Add((chunkX, chunkZ)))
+            return;
+        try
         {
-            if (spawn.IsSpawned)
+            // in parts: a tile of a city has a thousand of them. The list can change (or be of another map) in between
+            foreach (var spawn in spawns.ToArray())
+            {
+                if (!spawn.IsSpawned)
+                    continue;
                 spawn.Dispose();
+                if (loadBudget.ShouldUnloadLater())
+                    await engine.NextFrame;
+            }
+        }
+        finally
+        {
+            chunksUnloading.Remove((chunkX, chunkZ));
         }
     }
 }

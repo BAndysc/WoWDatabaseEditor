@@ -1190,11 +1190,10 @@ namespace WDE.MapRenderer.Managers
             chunk.wmos.Clear();
         }
 
-        // tiles which are being unloaded, and whether nobody sees that they are (another map is about to be loaded)
+        // tiles which are being unloaded
         private int chunksUnloading;
-        private bool unloadingEverything;
 
-        private bool ShouldUnloadLater() => !unloadingEverything && LoadBudgetExceeded();
+        private bool ShouldUnloadLater() => loadBudget.ShouldUnloadLater();
 
         // idempotent via modulesLoaded (called from both downgrade and full unload)
         private async ValueTask UnloadChunkModules(ChunkInstance chunk)
@@ -1926,7 +1925,7 @@ namespace WDE.MapRenderer.Managers
             chunks.Clear();
             loadedChunks.Clear();
             chunksXY.Clear();
-            unloadingEverything = true;
+            loadBudget.UnloadsAtOnce = true;
             try
             {
                 await Task.WhenAll(chunksCopy.Select(x => UnloadChunk(x).AsTask()).ToList());
@@ -1936,7 +1935,7 @@ namespace WDE.MapRenderer.Managers
             }
             finally
             {
-                unloadingEverything = false;
+                loadBudget.UnloadsAtOnce = false;
             }
 
             // with every chunk gone, every refcount must be back to zero; anything left is a leak

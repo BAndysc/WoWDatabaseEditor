@@ -17,6 +17,12 @@ public class LoadBudget
         this.engine = engine;
     }
 
+    /// <summary>Nobody sees the world now (another map is about to be loaded): what is unloaded goes at once</summary>
+    public bool UnloadsAtOnce { get; set; }
+
+    /// <summary><see cref="IsExceeded"/> for what is being unloaded</summary>
+    public bool ShouldUnloadLater() => !UnloadsAtOnce && IsExceeded();
+
     /// <summary>Whether the rest has to wait for the next frame. The time counts from the first question in a
     /// frame.</summary>
     public bool IsExceeded()
