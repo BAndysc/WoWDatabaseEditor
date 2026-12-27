@@ -200,6 +200,7 @@ public sealed class SpellVisualManager : System.IDisposable
             if (group == 0)
                 group = nextGroup++;
             record.Group = group;
+            record.LoopsStand = kit.LoopsStand;
             record.Scale *= effect.Scale;
             record.Placement = PlaceMatrix(effect.Offset, effect.Yaw, record.Scale) * place;
         }
@@ -396,6 +397,8 @@ public sealed class SpellVisualManager : System.IDisposable
             SequenceLength(record.Instance, M2AnimationType.Decay) is var length and > 0 && record.Instance.Animation is { } animation)
         {
             record.Stage = EffectStage.Goes;
+            // one which goes before it was ever looked at is not taken for one which has just come
+            record.StaysChecked = true;
             record.StageRemainingMs = length;
             animation.SetNewAnimation = (int)M2AnimationType.Decay;
             animation.Flags |= AnimationDataFlags.FallbackHoldsLastFrame;
