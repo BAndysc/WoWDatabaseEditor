@@ -565,7 +565,7 @@ public partial class AnimationSystem
             TryGetSequence(animation.Model, (int)M2AnimationType.HandsClosed, out _); // loads the keys
         AnimationPose.GetTracks(animation, tracks);
         var result = bones.AsSpan(0, bonesLength);
-        AnimationPose.CalculateBones(animation.Model, tracks, animation._globalTime, in axes, result);
+        AnimationPose.CalculateBones(animation.Model, tracks, animation._globalTime, in axes, new BodyTwist(animation), result);
 
         if (attached)
         {
@@ -596,7 +596,7 @@ public partial class AnimationSystem
                 {
                     AnimationPose.GetTracks(parent, tracks);
                     matrix *= Matrix.CreateTranslation(attachment.position) *
-                              AnimationPose.CalculateSingleBone(parent.Model, attachment.bone, tracks, parent._globalTime, in axes);
+                              AnimationPose.CalculateSingleBone(parent.Model, attachment.bone, tracks, parent._globalTime, in axes, new BodyTwist(parent));
                 }
                 break;
             }

@@ -162,6 +162,17 @@ public class CreatureInstance : WorldObjectInstance
         set => gameContext.AnimationSystem.PlayOnce(masterAnimation, value);
     }
 
+    /// <summary>Has it a back or a head which can look aside from where the legs go?</summary>
+    public bool CanTwist => Model is { } model && (model.SpineBone >= 0 || model.HeadBone >= 0);
+
+    /// <summary>Looks aside from where the body is turned, by an angle to the left.</summary>
+    public void LookAside(float angle)
+    {
+        if (Model is { } model)
+            (masterAnimation.SpineTwist, masterAnimation.HeadTwist) =
+                angle == 0 ? default : BodyTwist.Split(angle, model.SpineBone >= 0 && Mount == null, model.HeadBone >= 0);
+    }
+
     public float AnimationSpeed
     {
         set => masterAnimation.SpeedModifier = value;
@@ -187,6 +198,9 @@ public class CreatureInstance : WorldObjectInstance
         gameContext.AnimationSystem.Play(mount, type);
         mount.SpeedModifier = speed;
     }
+
+    /// <summary>Whether the model has this very animation (not one in place of it).</summary>
+    public bool HasAnimation(M2AnimationType type) => Model?.GetAnimationIndexByAnimationId((int)type) != null;
 
     /// <summary>Whether the model of the mount has this very animation (not one in place of it); false without a mount.</summary>
     public bool MountHasAnimation(M2AnimationType type) =>

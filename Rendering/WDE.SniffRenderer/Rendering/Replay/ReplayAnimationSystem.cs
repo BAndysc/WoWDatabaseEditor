@@ -56,8 +56,16 @@ public sealed unsafe class ReplayAnimationSystem
 
     /// <summary>What a mount does in the air: the animations of flying which its model has, null when it has none
     /// (it then runs in the air as it does on the ground).</summary>
-    private static M2AnimationType? GetFlight(CreatureInstance unit, bool moving, M2AnimationType onGround)
+    private static M2AnimationType? GetFlight(CreatureInstance unit, bool moving, MoveDirection direction, M2AnimationType onGround)
     {
+        if (moving && direction != MoveDirection.Forward)
+        {
+            var aside = ReplayMoveAnimation.GetFlight(direction);
+            if (unit.MountHasAnimation(aside.OfMount))
+                return aside.OfMount;
+            if (unit.MountHasAnimation(aside.Any))
+                return aside.Any;
+        }
         // the mounts of the newer clients have animations of their own for it
         if (moving && onGround == M2AnimationType.Walk && unit.MountHasAnimation(M2AnimationType.MountFlightWalk))
             return M2AnimationType.MountFlightWalk;
@@ -105,6 +113,7 @@ public sealed unsafe class ReplayAnimationSystem
             // it would do on the ground, so the kodo walks.
             bool moving = placement.Moving;
             float speed = placement.Speed;
+            var direction = placement.Direction;
             if (ride.Riding && loop >= 0 && !ride.Changing && unit.Model is { } own &&
                 own.GetAnimationIndexByAnimationId(animationSystem.Resolve(own, (M2AnimationType)loop).animId) == null &&
                 FindCarrier(obj, clock.Time) is >= 0 and var carrier)
@@ -112,6 +121,7 @@ public sealed unsafe class ReplayAnimationSystem
                 ref readonly var carried = ref scene.Get<ReplayPlacement>(carrier);
                 moving = carried.Moving;
                 speed = carried.Speed;
+                direction = carried.Direction;
                 loop = -1;
             }
             else if (ride.Riding && loop is (int)M2AnimationType.Run or (int)M2AnimationType.Walk && FindCarrier(obj, clock.Time) is >= 0 and var puller)
@@ -126,7 +136,7 @@ public sealed unsafe class ReplayAnimationSystem
             if (loop < 0)
             {
                 bool mounted = scene.Get<ReplayGear>(index).HasMount && unit.Mount != null; // not every mount can be shown by this client
-                loop = (int)(mounted ? M2AnimationType.Mount : GetOwnAnimation(obj, unit, in animation, moving, speed, dead, clock.Time));
+                loop = (int)(mounted ? M2AnimationType.Mount : GetOwnAnimation(obj, unit, in animation, moving, speed, direction, dead, clock.Time));
             }
             if (loop == (int)M2AnimationType.Stand && ride.RiddenAnimation >= 0)
                 loop = ride.RiddenAnimation;
@@ -137,6 +147,8 @@ public sealed unsafe class ReplayAnimationSystem
                     loop = ofAura;
                 else if (auras.StateAnimation > 0)
                     loop = auras.StateAnimation;
+                else if (placement.Turning != 0 && !obj.IsFlying.GetValueAt(clock.Time) && obj.AnimTier.GetValueAt(clock.Time) == 0)
+                    loop = (int)ReplayMoveAnimation.GetTurn(placement.Turning);
             }
 
             if (ride.HasChange)
@@ -161,16 +173,18 @@ public sealed unsafe class ReplayAnimationSystem
             {
                 var tier = obj.IsSwimming.GetValueAt(clock.Time) ? AnimTier.Swim : obj.AnimTier.GetValueAt(clock.Time) is >= 0 and <= 4 and var known ? (AnimTier)known : AnimTier.Ground;
                 // the mounts of the newer clients have animations of their own for the water
-                var ofMount = tier == AnimTier.Swim && unit.MountHasAnimation(placement.Moving ? M2AnimationType.MountSwimRun : M2AnimationType.MountSwimIdle)
-                        ? placement.Moving ? M2AnimationType.MountSwimRun : M2AnimationType.MountSwimIdle
-                    : !placement.Moving ? M2AnimationType.Stand
-                    : tier == AnimTier.Swim ? M2AnimationType.Swim
+                var swims = placement.Moving ? ReplayMoveAnimation.GetMountSwim(direction) : M2AnimationType.MountSwimIdle;
+                var ofMount = tier == AnimTier.Swim && unit.MountHasAnimation(swims) ? swims
+                    : !placement.Moving ? placement.Turning != 0 && tier == AnimTier.Ground && unit.MountHasAnimation(ReplayMoveAnimation.GetTurn(placement.Turning))
+                        ? ReplayMoveAnimation.GetTurn(placement.Turning) : M2AnimationType.Stand
+                    : tier == AnimTier.Swim ? ReplayMoveAnimation.GetSwim(direction)
+                    : direction.IsBackward() ? M2AnimationType.Walkbackwards
                     : obj.IsRunning.GetValueAt(clock.Time) || placement.Speed > WalkSpeedLimit ? M2AnimationType.Run : M2AnimationType.Walk;
                 float rate = 1;
                 // players don't tell that they fly: who is high above the ground on a mount with wings does
                 var place = new Vector3(placement.Place.X, placement.Place.Y, placement.Place.Z);
                 // only a mount which can fly is worth the look at the ground
-                var flight = GetFlight(unit, placement.Moving, ofMount);
+                var flight = GetFlight(unit, placement.Moving, direction, ofMount);
                 if (flight.HasValue && (!animation.AirborneLooked || Vector3.DistanceSquared(place, animation.AirborneAt) > FlightStep * FlightStep ||
                                         animation.FramesWithoutGround >= 0 && ++animation.FramesWithoutGround > FramesToLookForGroundAgain))
                 {
@@ -194,7 +208,7 @@ public sealed unsafe class ReplayAnimationSystem
     /// <summary>Movement animations play at the rate the unit really moves, so the feet don't slide.</summary>
     private static float GetRate(CreatureInstance unit, M2AnimationType animation, bool moving, float speed)
     {
-        if (!moving || speed <= MinSpeed || animation is not (M2AnimationType.Walk or M2AnimationType.Run or M2AnimationType.Swim))
+        if (!moving || speed <= MinSpeed || !ReplayMoveAnimation.GoesWithSpeed(animation))
             return 1;
         var authored = unit.GetAnimationMoveSpeed(animation);
         return authored > MinSpeed ? Math.Clamp(speed / authored, MinRate, MaxRate) : 1;
@@ -242,7 +256,7 @@ public sealed unsafe class ReplayAnimationSystem
         return seat != null && seat->Flags.HasFlagFast(VehicleSeatFlags.HasRideAnimation) ? seat->RideAnimationLoop : -1;
     }
 
-    private M2AnimationType GetOwnAnimation(SniffObject obj, CreatureInstance unit, in ReplayAnimation animation, bool moving, float speed, bool dead, long time)
+    private M2AnimationType GetOwnAnimation(SniffObject obj, CreatureInstance unit, in ReplayAnimation animation, bool moving, float speed, MoveDirection direction, bool dead, long time)
     {
         if (dead)
             return M2AnimationType.Dead;
@@ -250,9 +264,20 @@ public sealed unsafe class ReplayAnimationSystem
         var tier = obj.IsSwimming.GetValueAt(time) ? AnimTier.Swim : obj.AnimTier.GetValueAt(time) is >= 0 and <= 4 and var known ? (AnimTier)known : AnimTier.Ground;
         if (moving)
         {
+            // who flies on their own moves as in the water, when the model can do that (birds only fly)
+            if (tier == AnimTier.Ground && obj.IsFlying.GetValueAt(time) && obj.MoveDirection.Count > 0)
+            {
+                var (flies, swims) = (ReplayMoveAnimation.GetOwnFlight(direction), ReplayMoveAnimation.GetSwim(direction));
+                if (unit.HasAnimation(flies))
+                    return flies;
+                if (unit.HasAnimation(swims))
+                    return swims;
+            }
             // a player doesn't tell whether it walks: one which is as fast as a run runs
             bool runs = obj.IsRunning.GetValueAt(time) || speed > WalkSpeedLimit;
-            return tier == AnimTier.Swim ? M2AnimationType.Swim : runs ? M2AnimationType.Run : M2AnimationType.Walk;
+            return tier == AnimTier.Swim ? ReplayMoveAnimation.GetSwim(direction)
+                : direction.IsBackward() ? M2AnimationType.Walkbackwards
+                : runs ? M2AnimationType.Run : M2AnimationType.Walk;
         }
 
         var idle = M2AnimationType.Stand;

@@ -11,7 +11,49 @@ public class SniffObject
     /// <summary>Is the object there at the time? Before it was seen for the first time it is not.</summary>
     public bool ExistsAt(long time) => Exists.FirstTimestamp is { } first && time >= first && Exists.GetValueAt(time);
 
-    public TimedValue<float> Orientation { get; } = new(LerpAngle, 200);
+    private const int TurnMs = 200;
+    // packets which come closer together than this are of one move: who turned meanwhile turned all that time
+    private const long MaxSteadyTurnMs = 600;
+
+    public TimedValue<float> Orientation { get; } = new(LerpAngle, TurnMs);
+    /// <summary>Of those who move on their own and say where they look (players, what they steer): where they go as
+    /// they look, from the time on. Empty = always ahead.</summary>
+    public TimedValue<MoveDirection> MoveDirection { get; } = new();
+
+    /// <summary>Somebody who moves on their own said where they are and where they look.</summary>
+    /// <param name="time">When they said it</param>
+    /// <param name="position">Where they are</param>
+    /// <param name="facing">null when the sniff doesn't tell it: they then look where they go</param>
+    /// <param name="continues">false when the place before was told from something else, or long ago</param>
+    public void AddMove(long time, Vector3 position, float? facing, bool continues)
+    {
+        continues &= Position.Count > 0;
+        var before = Position.LastValue;
+        if (facing is not { } looks)
+        {
+            if (continues && Vector3.Distance(before, position) > 0.01f)
+                Orientation.Add(time, MathF.Atan2(position.Y - before.Y, position.X - before.X));
+            AddPosition(time, position);
+            return;
+        }
+
+        if (continues && Orientation.Count > 0)
+        {
+            float looked = Orientation.LastValue;
+            if (MoveDirections.Find(before, position, looked, looks) is { } direction && direction != MoveDirection.LastValue)
+            {
+                long since = Position.LastTimestamp!.Value;
+                if (MoveDirection.Count == 0)
+                    MoveDirection.Add(since - 1, default); // ahead until then
+                MoveDirection.Add(since, direction);
+            }
+            if (Orientation.LastTimestamp is { } last && time - last <= MaxSteadyTurnMs)
+                for (long at = last + TurnMs; at < time; at += TurnMs)
+                    Orientation.Add(at, LerpAngle(looked, looks, (at - last) / (float)(time - last)));
+        }
+        Orientation.Add(time, looks);
+        AddPosition(time, position);
+    }
 
     /// <summary>Shortest-arc angle lerp: a naive linear blend swings the long way around whenever
     /// the yaw crosses the 0/2π seam (units visibly spinning backwards mid-path).</summary>

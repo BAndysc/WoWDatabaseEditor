@@ -1,5 +1,6 @@
 using TheEngine.ECS;
 using TheMaths;
+using WDE.MapRenderer.Managers.Entities;
 using WDE.MpqReader.DBC;
 using WDE.MpqReader.Structures;
 
@@ -14,6 +15,15 @@ public struct ReplayPlacement : IComponentData
     public bool Moving;
     /// <summary>In yards per second, 0 = not known</summary>
     public float Speed;
+    /// <summary>Where it goes as it looks</summary>
+    public MoveDirection Direction;
+    /// <summary>How far the body is turned to the left from where the unit looks, so that the legs go where it goes</summary>
+    public float BodyTurn;
+    /// <summary>Turns while it stands: 1 = to the left, -1 = to the right, 0 = it doesn't</summary>
+    public int Turning;
+    /// <summary>Until when it still counts as turning, and where it looked before</summary>
+    public long TurningUntil;
+    public float Facing;
     /// <summary>The model was on a vehicle, which could have tilted it</summary>
     public bool Tilted;
     /// <summary>The size which the unit was given last, 0 = the one of its template</summary>
@@ -93,6 +103,54 @@ public sealed class ReplayMovementSystem
         return Vector3.Normalize(new Vector3(-slopeX, -slopeY, 1));
     }
 
+    // how fast the body turns to where the legs go (it is nearly there after three times this long)
+    private const float BodyTurnMs = 80;
+    // slower than this (radians in a second) nobody moves the feet to turn
+    private const float MinTurnSpeed = 0.4f;
+    // where somebody looks comes a few times in a second: between two of them they still turn
+    private const long KeepTurningMs = 250;
+
+    // sideways on the ground the whole body turns to where it goes, and only the back and the head look ahead
+    private void UpdateBodyTurn(int index, SniffObject obj, CreatureInstance unit, ref ReplayPlacement placement, in ReplayRide ride, in ReplayClock clock)
+    {
+        float target = 0;
+        if (placement.Moving && placement.Direction != MoveDirection.Forward && unit.CanTwist &&
+            obj.VehicleId.GetValueAt(clock.Time) == 0 && !obj.IsDead.GetValueAt(clock.Time) &&
+            !obj.IsSwimming.GetValueAt(clock.Time) && !obj.IsFlying.GetValueAt(clock.Time) && obj.AnimTier.GetValueAt(clock.Time) == 0 &&
+            !(unit.Mount != null && scene.Get<ReplayAnimation>(index).Airborne))
+            target = placement.Direction.GetBodyTurn();
+
+        if (ride.IsPlacedByVehicle)
+            placement.BodyTurn = 0;
+        else if (!clock.Steady && clock.TimeChanged)
+            placement.BodyTurn = target;
+        else if (placement.BodyTurn != target)
+        {
+            placement.BodyTurn += (target - placement.BodyTurn) * (1 - MathF.Exp(-Math.Abs(clock.Time - clock.ShownTime) / BodyTurnMs));
+            if (MathF.Abs(placement.BodyTurn - target) < 0.005f)
+                placement.BodyTurn = target;
+        }
+        unit.LookAside(-placement.BodyTurn);
+    }
+
+    private static void UpdateTurning(SniffObject obj, ref ReplayPlacement placement, in ReplayRide ride, in ReplayClock clock)
+    {
+        // not where it looks in the world: a ship which turns doesn't make anybody move the feet
+        float facing = obj.Orientation.GetValueAt(clock.Time);
+        float turned = MoveDirections.AngleBetween(placement.Facing, facing);
+        placement.Facing = facing;
+        long passed = clock.Time - clock.ShownTime;
+        if (!clock.Steady || placement.Moving || ride.IsPlacedByVehicle)
+            placement.Turning = 0;
+        else if (passed > 0 && MathF.Abs(turned) * 1000 / passed > MinTurnSpeed)
+        {
+            placement.Turning = MathF.Sign(turned);
+            placement.TurningUntil = clock.Time + KeepTurningMs;
+        }
+        else if (clock.Time >= placement.TurningUntil)
+            placement.Turning = 0;
+    }
+
     // somebody who stands in the same place is not looked at: there is no way to them
     private const float MinDistanceToTurn = 0.1f;
 
@@ -132,6 +190,9 @@ public sealed class ReplayMovementSystem
                 if (placement.Moving)
                     placement.Speed = moved * 1000 / since;
             }
+            placement.Direction = obj.MoveDirection.GetValueAt(clock.Time);
+            UpdateTurning(obj, ref placement, in ride, in clock);
+            UpdateBodyTurn(index, obj, unit, ref placement, in ride, in clock);
             // A creature which stands and has somebody as its target looks at them: the game turns it on its own, the
             // server says nothing about it. Players turn themselves and say so.
             if (!placement.Moving && !ride.Riding && !ride.Changing && !ReplayScene.IsPlayer(scene.GetGuid(index)) &&
@@ -148,6 +209,7 @@ public sealed class ReplayMovementSystem
                 }
             }
             placement.Place = place;
+            place.W += placement.BodyTurn;
 
             if (ride.IsPlacedByVehicle)
             {

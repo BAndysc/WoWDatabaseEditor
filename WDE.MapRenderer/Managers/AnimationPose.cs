@@ -64,6 +64,37 @@ internal struct BoneTrack
     public float FromWeight;
 }
 
+/// <summary>The back and the head turned aside from the legs, e.g. of somebody who runs sideways and looks ahead.</summary>
+public readonly struct BodyTwist
+{
+    // neither turns further than this
+    private const float Max = MathF.PI / 4;
+
+    public readonly int SpineBone = -1, HeadBone = -1;
+    public readonly Quaternion Spine, Head;
+
+    public BodyTwist(M2AnimationComponentData animation)
+    {
+        if (animation.SpineTwist != 0)
+        {
+            SpineBone = animation.Model.SpineBone;
+            Spine = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, animation.SpineTwist);
+        }
+        if (animation.HeadTwist != 0)
+        {
+            HeadBone = animation.Model.HeadBone;
+            Head = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, animation.HeadTwist);
+        }
+    }
+
+    /// <summary>What the back and what the head does to look aside. Who sits on a mount turns only the head.</summary>
+    public static (float Spine, float Head) Split(float angle, bool hasSpine, bool hasHead)
+    {
+        float spine = hasSpine ? Math.Clamp(angle / 2, -Max, Max) : 0;
+        return (spine, hasHead ? Math.Clamp(angle - spine, -Max, Max) : 0);
+    }
+}
+
 /// <summary>Axes of the camera, in the space of the model whose bones are calculated.</summary>
 internal readonly struct CameraAxes
 {
@@ -143,7 +174,7 @@ internal static class AnimationPose
         }
     }
 
-    public static void CalculateBones(M2 model, ReadOnlySpan<BoneTrack> tracks, float globalTime, in CameraAxes camera, Span<Matrix> bones)
+    public static void CalculateBones(M2 model, ReadOnlySpan<BoneTrack> tracks, float globalTime, in CameraAxes camera, in BodyTwist twist, Span<Matrix> bones)
     {
         var regions = model.BoneRegions;
         for (int bone = 0; bone < bones.Length; ++bone)
@@ -152,30 +183,31 @@ internal static class AnimationPose
             int parent = model.bones[bone].parent_bone;
             // parents always come first
             bones[bone] = parent >= 0 && parent < bone
-                ? CalculateBone(model, bone, in track, globalTime, in camera, in bones[parent])
-                : CalculateBone(model, bone, in track, globalTime, in camera, in Identity);
+                ? CalculateBone(model, bone, in track, globalTime, in camera, in twist, in bones[parent])
+                : CalculateBone(model, bone, in track, globalTime, in camera, in twist, in Identity);
         }
     }
 
     /// <summary>One bone without the array of all of them; walks up to the root</summary>
-    public static Matrix CalculateSingleBone(M2 model, int bone, ReadOnlySpan<BoneTrack> tracks, float globalTime, in CameraAxes camera)
+    public static Matrix CalculateSingleBone(M2 model, int bone, ReadOnlySpan<BoneTrack> tracks, float globalTime, in CameraAxes camera, in BodyTwist twist)
     {
         var regions = model.BoneRegions;
         ref readonly var track = ref tracks[regions.IsEmpty ? 0 : regions[bone]];
         int parent = model.bones[bone].parent_bone;
         var parentMatrix = parent >= 0 && parent < bone
-            ? CalculateSingleBone(model, parent, tracks, globalTime, in camera)
+            ? CalculateSingleBone(model, parent, tracks, globalTime, in camera, in twist)
             : Matrix.Identity;
-        return CalculateBone(model, bone, in track, globalTime, in camera, in parentMatrix);
+        return CalculateBone(model, bone, in track, globalTime, in camera, in twist, in parentMatrix);
     }
 
     private static readonly Matrix Identity = Matrix.Identity;
 
-    private static Matrix CalculateBone(M2 model, int boneIndex, in BoneTrack track, float globalTime, in CameraAxes camera, in Matrix parent)
+    private static Matrix CalculateBone(M2 model, int boneIndex, in BoneTrack track, float globalTime, in CameraAxes camera, in BodyTwist twist, in Matrix parent)
     {
         ref readonly var bone = ref model.bones[boneIndex];
         var billboard = bone.flags & BillboardMask;
-        bool transformed = (bone.flags & M2CompBoneFlag.transformed) != 0;
+        bool twisted = boneIndex == twist.SpineBone || boneIndex == twist.HeadBone;
+        bool transformed = twisted || (bone.flags & M2CompBoneFlag.transformed) != 0;
         if (!transformed && billboard == 0 && (bone.flags & M2CompBoneFlag.ignoreParentTransformMask) == 0)
             return parent;
 
@@ -191,6 +223,8 @@ internal static class AnimationPose
                 scale = Vector3.Lerp(scale, fromScale, track.FromWeight);
             }
 
+            if (twisted)
+                rotation = Quaternion.Concatenate(rotation, boneIndex == twist.SpineBone ? twist.Spine : twist.Head);
             local = Matrix.CreateFromQuaternion(rotation);
             if (scale != Vector3.One)
                 local *= Matrix.CreateScale(scale);

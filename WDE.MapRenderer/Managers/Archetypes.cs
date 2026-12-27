@@ -51,6 +51,8 @@ public class M2AnimationComponentData : IManagedComponentRemoved
     public int UpperBodyAnimation = -1;
     /// <summary>The one shot animation never takes over the legs</summary>
     public bool OneShotOnUpperBody;
+    /// <summary>How far the back and the head are turned to the left on top of the animation, in radians</summary>
+    public float SpineTwist, HeadTwist;
     /// <summary>Hands which hold something</summary>
     public M2Hands ClosedHands;
     // don't touch those fields outside of animation system

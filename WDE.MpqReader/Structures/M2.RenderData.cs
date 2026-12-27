@@ -26,6 +26,7 @@ public partial class M2
     private M2ColorSlot[] colorSlots = Array.Empty<M2ColorSlot>();
     private byte[]? boneRegions;
     private bool hasUpperBody;
+    private int spineBone = -1, headBone = -1;
 
     /// <summary>Distinct tints of the batches of the loaded skin, see <see cref="BuildColorSlots"/>.</summary>
     public ReadOnlySpan<M2ColorSlot> ColorSlots => colorSlots;
@@ -102,12 +103,34 @@ public partial class M2
         }
     }
 
+    /// <summary>The bone which everything above the hips hangs on, -1 = the model has none</summary>
+    public int SpineBone
+    {
+        get
+        {
+            if (boneRegions == null)
+                BuildBoneRegions();
+            return spineBone;
+        }
+    }
+
+    /// <summary>-1 = the model has none</summary>
+    public int HeadBone
+    {
+        get
+        {
+            if (boneRegions == null)
+                BuildBoneRegions();
+            return headBone;
+        }
+    }
+
     private void BuildBoneRegions()
     {
         var regions = new byte[bones.Length];
-        int upperBody = FindKeyBone(KeyBoneSpineLow);
-        if (upperBody < 0)
-            upperBody = FindKeyBone(KeyBoneHead);
+        spineBone = FindKeyBone(KeyBoneSpineLow);
+        headBone = FindKeyBone(KeyBoneHead);
+        int upperBody = spineBone >= 0 ? spineBone : headBone;
 
         bool any = false;
         for (int bone = 0; bone < regions.Length; ++bone)

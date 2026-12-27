@@ -135,16 +135,7 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         var transport = onTransport ? packet.TransportGuid : default;
         bool changedTransport = obj.Transport.LastValue != transport;
         obj.SetTransport(time, transport);
-        var oldPos = obj.Position.LastValue;
-        var dirVector = newPos - oldPos;
-        if (changedTransport)
-            obj.Orientation.Add(time, place.O); // the place before was told from something else
-        else if (dirVector.Length() > 0.01f)
-        {
-            dirVector /= dirVector.Length();
-            obj.Orientation.Add(time, (float)Math.Atan2(dirVector.Y, dirVector.X));
-        }
-        obj.AddPosition(time, newPos);
+        obj.AddMove(time, newPos, GetFacing(place), !changedTransport);
         // (the parsers of some clients don't tell the flags: then what was known stays)
         if (packet.Flying.HasValue)
             obj.IsFlying.Add(time, packet.Flying.Value);
@@ -155,7 +146,7 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         {
             if (charmedUnit.Position.LastValue is { } charmedOldPos)
             {
-                dirVector = newPos - charmedOldPos;
+                var dirVector = newPos - charmedOldPos;
                 if (dirVector.Length() > 0.01f)
                 {
                     dirVector /= dirVector.Length();
@@ -187,20 +178,19 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         bool changedTransport = obj.Transport.LastValue != transport;
         obj.SetTransport(time, transport);
         // long without a word of them: they didn't go straight from there to here all that time
-        if (obj.Position.LastTimestamp is { } last && time - last > MaxUnitMoveGapMs)
+        bool silent = obj.Position.LastTimestamp is { } last && time - last > MaxUnitMoveGapMs;
+        if (silent)
             obj.BreakPlacement(time);
-        // (some clients are read without where the mover looks: it then looks where it goes)
-        if (place.O != 0)
-            obj.Orientation.Add(time, place.O);
-        else if (!changedTransport && obj.Position.Count > 0 && obj.Position.LastValue is var before && Vector3.Distance(before, newPos) > 0.01f)
-            obj.Orientation.Add(time, MathF.Atan2(newPos.Y - before.Y, newPos.X - before.X));
-        obj.AddPosition(time, newPos);
+        obj.AddMove(time, newPos, GetFacing(place), !changedTransport && !silent);
         if (packet.Flying.HasValue)
             obj.IsFlying.Add(time, packet.Flying.Value);
         if (packet.Swimming.HasValue)
             obj.IsSwimming.Add(time, packet.Swimming.Value);
         return base.Process(in basePacket, in packet);
     }
+
+    // some clients are read without where the mover looks, that is a zero
+    private static float? GetFacing(in Vec4 place) => place.O != 0 ? place.O : null;
 
     // while somebody moves the server tells of them twice a second
     private const long MaxUnitMoveGapMs = 2000;
