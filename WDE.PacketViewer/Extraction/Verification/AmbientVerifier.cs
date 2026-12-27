@@ -107,7 +107,8 @@ internal sealed class AmbientVerifier(CreatureComparison comparison)
         var isOnlyOne = script.Ambient.Count(a => a.Action.Kind == action.Kind && a.Action.Spell == action.Spell) == 1;
         if (isOnlyOne && TimerComparison.Compare(seen.Intervals, timer) is { } wrong)
             return new CastProblem(ScriptFaults.FirstTime | ScriptFaults.Repeat, $"The pauses: {wrong}");
-        return seen.Stops ? new CastProblem(ScriptFaults.Moment, $"After it creatures were in sight for up to {seen.LongestSilence / 1000f:0.#} s without it: something starts it, and no timer") : null;
+        return seen.Stops ? new CastProblem(ScriptFaults.Moment,
+            $"After it creatures were in sight for up to {seen.LongestSilence / 1000f:0.#} s without it: something starts it, and no timer") : null;
     }
 
     /// <returns>null = it can go on in fights, or none was long enough</returns>

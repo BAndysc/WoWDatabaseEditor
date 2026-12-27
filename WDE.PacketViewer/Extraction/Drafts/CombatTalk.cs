@@ -106,7 +106,9 @@ public sealed class CombatTalk
 
     public void Add(SniffEvent e)
     {
-        if (e.Guid is not { } guid || e.Entry is not { } entry || e.Type is not (SniffEventType.Spawn or SniffEventType.Chat or SniffEventType.CombatEnter or SniffEventType.CombatExit or SniffEventType.Death or SniffEventType.AiReaction or SniffEventType.GossipSelect or SniffEventType.PlayerSpellClick))
+        if (e.Guid is not { } guid || e.Entry is not { } entry
+            || e.Type is not (SniffEventType.Spawn or SniffEventType.Chat or SniffEventType.CombatEnter or SniffEventType.CombatExit or SniffEventType.Death
+            or SniffEventType.AiReaction or SniffEventType.GossipSelect or SniffEventType.PlayerSpellClick))
             return;
         if (!entries.TryGetValue(entry, out var data))
             data = entries[entry] = new OfEntry();
@@ -246,7 +248,8 @@ public sealed class CombatTalk
         data.Unclear.Clear();
     }
 
-    private static void Count(Dictionary<string, (SniffEvent first, int count)> lines, SniffEvent e) => lines[e.Text!] = lines.TryGetValue(e.Text!, out var said) ? (said.first, said.count + 1) : (e, 1);
+    private static void Count(Dictionary<string, (SniffEvent first, int count)> lines, SniffEvent e) => lines[e.Text!] = lines.TryGetValue(e.Text!, out var said)
+        ? (said.first, said.count + 1) : (e, 1);
 
     private SniffEvent? Take(string guid, long since) => pending.TryGetValue(guid, out var line) && line.TimeMs >= since && pending.Remove(guid) ? line : null;
 
@@ -301,13 +304,16 @@ public sealed class CombatTalk
                 Occasions = times, Times = count, UnclearTimes = when == CombatCast.Spawn ? 0 : data.UnclearLines
             });
             if (when == CombatCast.Spawn && data.LateAfter is { } late)
-                notes.Add($"The line comes up to {late.Max / 1000f:0.#} s after the spawn: the draft says it at once. When more follows, draft the scene of the spawn (sniff_scene_draft), it has the pauses");
+                notes.Add($"The line comes up to {late.Max / 1000f:0.#} s after the spawn: the draft says it at once. " +
+                    "When more follows, draft the scene of the spawn (sniff_scene_draft), it has the pauses");
             notes.Add($"Speaks at {count} of {times} {what}{(times < FightsToTellChance ? ", too few to tell the chance" : "")}: {string.Join(", ", said.Select(l => $"'{l.Key}'"))}");
         }
         if (data.Answers.Count > 0)
-            notes.Add($"Left out, said right after the player chose an option of the gossip, or clicked it: {string.Join(", ", data.Answers.Select(text => $"'{text}'"))}. An event of the gossip option or of the click says it");
+            notes.Add("Left out, said right after the player chose an option of the gossip, or clicked it: " +
+                $"{string.Join(", ", data.Answers.Select(text => $"'{text}'"))}. An event of the gossip option or of the click says it");
         if (data.KilledAtOnce > 0)
-            notes.Add($"It was killed at once {data.KilledAtOnce} times, so these lines can be the ones of the beginning of the fight or of the death: {string.Join(", ", data.SaidWhenKilledAtOnce.Select(text => $"'{text}'"))}");
+            notes.Add($"It was killed at once {data.KilledAtOnce} times, so these lines can be the ones of the beginning of the fight or of the death: " +
+                $"{string.Join(", ", data.SaidWhenKilledAtOnce.Select(text => $"'{text}'"))}");
         if (data.Fled > 0)
         {
             // the health it had was just below the limit

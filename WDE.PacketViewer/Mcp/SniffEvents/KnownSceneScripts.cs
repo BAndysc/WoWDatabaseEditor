@@ -51,7 +51,8 @@ internal sealed class KnownSceneScripts(ISniffScriptUsageProvider? scriptUsage, 
         if (done * 2 >= scene.Steps.Count || saidLines >= MinMatched && saidLines * 2 > lines)
         {
             drafted.AlreadyPlayedBy = best.Script;
-            drafted.Notes.Insert(0, $"{best.Script} does {done} of the {scene.Steps.Count} steps already. With the draft the scene would run twice: change that script instead (sniff_verify_scene tells where it differs)");
+            drafted.Notes.Insert(0, $"{best.Script} does {done} of the {scene.Steps.Count} steps already. With the draft the scene would run twice: " +
+                "change that script instead (sniff_verify_scene tells where it differs)");
         }
         return new ExistingSceneScript { Script = best.Script, Steps = done, Score = best.Score, Missing = missing.Take(MaxMissing).ToList() };
     }

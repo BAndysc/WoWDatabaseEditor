@@ -71,9 +71,13 @@ public class SpellClickExtractor : ISniffCandidateExtractor
                 Id = $"spellclick:{entry}", Kind = Kind, Entry = entry, Notes = notes,
                 SniffGuids = clicks.Select(c => c.Guid).Distinct().Take(20).ToList(),
                 Packets = clicks.Select(c => c.Packet).Take(5).ToList(),
-                Confidence = !between ? times > 0 && best!.Key.Flags.HasFlag(NpcSpellClickFlags.CasterClicker) && times * 2 >= total ? ExtractionConfidence.Medium : ExtractionConfidence.Low : times >= 2 && times * 2 >= total ? ExtractionConfidence.High : ExtractionConfidence.Medium,
-                Title = best == null ? $"{template.Name} ({entry}): a click cast nothing that was seen" : $"{template.Name} ({entry}): a click casts {name}{(best.Key.Flags.HasFlag(NpcSpellClickFlags.CasterClicker) ? " by the player" : " by the creature")}{(!between ? "" : best.Key.Flags.HasFlag(NpcSpellClickFlags.TargetClicker) ? " on the player" : " on the creature")}",
-                Details = new { clicks = total, spell = best?.Key.Spell, castFlags = (int?)best?.Key.Flags, betweenBoth = between, agrees, database = known.Select(k => new { spell = k.Spell, castFlags = (int)k.Flags }).ToList() },
+                Confidence = between ? times >= 2 && times * 2 >= total ? ExtractionConfidence.High : ExtractionConfidence.Medium
+                    : times > 0 && best!.Key.Flags.HasFlag(NpcSpellClickFlags.CasterClicker) && times * 2 >= total ? ExtractionConfidence.Medium : ExtractionConfidence.Low,
+                Title = $"{template.Name} ({entry}): a click " + (best == null ? "cast nothing that was seen"
+                    : $"casts {name}{(best.Key.Flags.HasFlag(NpcSpellClickFlags.CasterClicker) ? " by the player" : " by the creature")}" +
+                      (!between ? "" : best.Key.Flags.HasFlag(NpcSpellClickFlags.TargetClicker) ? " on the player" : " on the creature")),
+                Details = new { clicks = total, spell = best?.Key.Spell, castFlags = (int?)best?.Key.Flags, betweenBoth = between, agrees,
+                    database = known.Select(k => new { spell = k.Spell, castFlags = (int)k.Flags }).ToList() },
                 CreateQuery = best == null || !exists || known.Count > 0 ? null : _ => Task.FromResult<IQuery?>(spellClicks.Add(entry, best.Key.Spell, best.Key.Flags, template.Name))
             });
         }

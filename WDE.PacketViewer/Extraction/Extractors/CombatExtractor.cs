@@ -47,7 +47,8 @@ public class CombatExtractor : ISniffCandidateExtractor
     public async Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
     {
         var records = observer.Observe(context.Sniffs, context.OnlyEntry, token);
-        var precedents = writers.Count > 0 ? await writers[0].PrecedentsOf(records.SelectMany(r => r.Spells.Keys.Concat(r.DeathSpells.Because(DeathSpellReason.OfMany).Select(d => d.Spell))).ToHashSet()) : null;
+        var precedents = writers.Count > 0 ? await writers[0]
+            .PrecedentsOf(records.SelectMany(r => r.Spells.Keys.Concat(r.DeathSpells.Because(DeathSpellReason.OfMany).Select(d => d.Spell))).ToHashSet()) : null;
 
         foreach (var record in records)
         {
@@ -70,7 +71,9 @@ public class CombatExtractor : ISniffCandidateExtractor
 
             var notes = new List<string> { $"{record.Fights.Count} fights of {record.Units.Count} creatures" };
             var combat = casts.OrderBy(c => c.Value.First.DefaultIfEmpty(int.MaxValue).Min())
-                .Select(c => CombatPlanner.Plan(c.Value, precedents?[c.Key].Where(p => p.Entry != entry).ToList() ?? new(), notes, spells.Named(c.Key)) with { Lines = record.SpellLines.OfSpells[c.Key].ToList(), OnlyIn = isEverywhere.Contains(c.Key) ? DungeonModes.None : OnlyIn(record.ModesOf(c.Key)) })
+                .Select(c => CombatPlanner.Plan(c.Value, precedents?[c.Key].Where(p => p.Entry != entry).ToList() ?? new(), notes,
+                    spells.Named(c.Key)) with { Lines = record.SpellLines.OfSpells[c.Key].ToList(),
+                    OnlyIn = isEverywhere.Contains(c.Key) ? DungeonModes.None : OnlyIn(record.ModesOf(c.Key)) })
                 .Concat(deathSpells.Select(d => new CombatSpell
                 {
                     Spell = d.Spell, Cast = CombatCast.Death, Target = d.OnSelf || spells.IsAroundCaster(d.Spell) ? CombatTarget.Self : CombatTarget.Victim,
@@ -81,7 +84,8 @@ public class CombatExtractor : ISniffCandidateExtractor
             foreach (var death in ofMany[true])
                 notes.Add($"{spells.Named(death.Spell)}: cast in {death.Deaths} of {record.Deaths} deaths. Other creatures cast it, too, and scripts of the database do it when they die");
             foreach (var death in ofMany[false])
-                notes.Add($"Left out: {spells.Named(death.Spell)} was cast in {death.Deaths} of {record.Deaths} deaths (packet {death.Packets[0]}), but also in the deaths of other creatures: from the class of the player, or all of them have it in their scripts");
+                notes.Add($"Left out: {spells.Named(death.Spell)} was cast in {death.Deaths} of {record.Deaths} deaths (packet {death.Packets[0]}), " +
+                    "but also in the deaths of other creatures: from the class of the player, or all of them have it in their scripts");
             if (hasScript)
                 notes.Add($"The creature has a script already: {SniffCandidate.MergeHint}");
             if (context.PlayerSummons.NoteOf(entry, out var ofClass) is { } summon)
@@ -101,7 +105,8 @@ public class CombatExtractor : ISniffCandidateExtractor
 
     private IEnumerable<string> WhatItDoes(CombatRecord record)
     {
-        var casts = record.Spells.Keys.Concat(record.SpawnSpells.Values.Where(s => s.IsOfScript).Select(s => s.Spell)).Concat(record.DeathSpells.Because(DeathSpellReason.Death).Select(d => d.Spell)).Select(s => spells.Named(s)).ToList();
+        var casts = record.Spells.Keys.Concat(record.SpawnSpells.Values.Where(s => s.IsOfScript).Select(s => s.Spell))
+            .Concat(record.DeathSpells.Because(DeathSpellReason.Death).Select(d => d.Spell)).Select(s => spells.Named(s)).ToList();
         if (casts.Count > 0)
             yield return $"casts {string.Join(", ", casts)}";
         if (record.Lines.Any(l => l.Line.Text != null))
@@ -130,24 +135,33 @@ public class CombatExtractor : ISniffCandidateExtractor
             notes.Add($"Left out, cast by the player who controls it: {string.Join(", ", record.CastByPlayer.Select(s => spells.Named(s)))}");
         foreach (var (spell, creatures) in record.TargetEntries.Where(c => record.Spells.ContainsKey(c.Key)))
             notes.Add($"{spells.Named(spell)}: cast on {string.Join(", ", creatures.Take(5).Select(c => $"{database.GetCachedCreatureTemplate(c)!.Name} ({c})"))}");
-        if (record.Spells.Where(c => TimesOf(c.Value) < GoodSampleCount).Select(c => TimesOf(c.Value) is > 0 and var times ? $"{spells.Named(c.Key)} {times}" : $"{spells.Named(c.Key)} (its fights were not seen from the beginning)").ToList() is { Count: > 0 } rare)
+        if (record.Spells.Where(c => TimesOf(c.Value) < GoodSampleCount).Select(c => TimesOf(c.Value) is > 0 and var times ? $"{spells.Named(c.Key)} {times}"
+            : $"{spells.Named(c.Key)} (its fights were not seen from the beginning)").ToList() is { Count: > 0 } rare)
             notes.Add($"Seen only a few times, so the times in the script are wider than that: {string.Join(", ", rare)}");
         if (combat.Count > 0)
             notes.Add(MomentsAreGuesses);
         if (combat.Where(spell => spell.OnlyIn != DungeonModes.None).ToList() is { Count: > 0 } limited)
-            notes.Add($"{string.Join(", ", limited.Select(spell => spells.Named(spell.Spell)))}: seen only in {limited.Aggregate(DungeonModes.None, (all, spell) => all | spell.OnlyIn).Describe()}, and other spells have the same names, so new events of the draft cast them only there. For the other difficulties the script needs the spells of the same names in events of their own, with the same times. Take the difficulty flags away when the spell is the same everywhere");
+            notes.Add($"{string.Join(", ", limited.Select(spell => spells.Named(spell.Spell)))}: " +
+                $"seen only in {limited.Aggregate(DungeonModes.None, (all, spell) => all | spell.OnlyIn).Describe()}, and other spells have the same names, " +
+                "so new events of the draft cast them only there. For the other difficulties the script needs the spells of the same names in events of their " +
+                "own, with the same times. Take the difficulty flags away when the spell is the same everywhere");
         foreach (var (spell, first) in record.FollowingSpells)
             notes.Add($"Left out, {spells.Named(first)} casts it: {spells.Named(spell)}. It always comes at the same time");
         foreach (var death in record.DeathSpells.Because(DeathSpellReason.KillsCreature))
-            notes.Add($"Left out: {spells.Named(death.Spell)} comes with {death.Deaths} of {record.Deaths} deaths, and kills the creature or belongs to what does. See what happens before it with sniff_events (packets {string.Join(", ", death.Packets.Take(5))}) and make an event of it");
+            notes.Add($"Left out: {spells.Named(death.Spell)} comes with {death.Deaths} of {record.Deaths} deaths, " +
+                "and kills the creature or belongs to what does. See what happens before it with sniff_events (packets " +
+                $"{string.Join(", ", death.Packets.Take(5))}) and make an event of it");
         notes.AddRange(record.LineNotes);
         if (record.SurrenderNote is { } surrender)
             notes.Add(surrender);
         var told = record.Lines.Select(l => l.Line).Concat(record.SpellLines.OfSpells.SelectMany(l => l)).SelectMany(l => l.Texts).Concat(record.SpellLines.Others.Select(l => l.Text)).ToHashSet();
         if (record.Said.Keys.Where(text => !told.Contains(text) && text != CombatTalk.FleeText).ToList() is { Count: > 0 } others)
-            notes.Add($"Left out, said outside of fights: {string.Join(", ", others.Take(ShownLines).Select(t => $"'{t}'"))}{(others.Count > ShownLines ? $" and {others.Count - ShownLines} more" : "")}. A scene of its own (sniff_extract_candidates), or before the fight");
+            notes.Add($"Left out, said outside of fights: {string.Join(", ", others.Take(ShownLines).Select(t => $"'{t}'"))}" +
+                      $"{(others.Count > ShownLines ? $" and {others.Count - ShownLines} more" : "")}. A scene of its own (sniff_extract_candidates), or before the fight");
         foreach (var death in record.DeathSpells.Because(DeathSpellReason.Death))
-            notes.Add($"{spells.Named(death.Spell)}: cast in {death.Deaths} of {record.Deaths} deaths" + (death.IsOneOfSeveral ? ", never together with the other ones. The chances of the draft stand for that, but they are drawn on their own: with a random phase set at the spawn exactly one of them comes" : ""));
+            notes.Add($"{spells.Named(death.Spell)}: cast in {death.Deaths} of {record.Deaths} deaths" + (death.IsOneOfSeveral
+                ? ", never together with the other ones. The chances of the draft stand for that, but they are drawn on their own: " +
+                "with a random phase set at the spawn exactly one of them comes" : ""));
         if (record.UnknownSpells.Count > 0)
             notes.Add($"Left out, the client has no such spells: {string.Join(", ", record.UnknownSpells)}");
     }

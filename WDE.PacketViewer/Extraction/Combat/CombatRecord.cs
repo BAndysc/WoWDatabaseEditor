@@ -47,7 +47,8 @@ public sealed class CombatRecord
     public List<Surrender> Surrenders { get; } = new();
     /// <summary>What nothing here compares nor drafts: the scene tools do. null = it never gives up.</summary>
     public string? SurrenderNote => Surrenders is [var first, ..]
-        ? $"Gives up in {Surrenders.Count} of {Fights.Count} fights instead of dying: it takes the faction {first.Faction} (packets {string.Join(", ", Surrenders.Take(MaxShownSurrenders).Select(s => s.Packet))}). " +
+        ? $"Gives up in {Surrenders.Count} of {Fights.Count} fights instead of dying: it takes the faction {first.Faction} (packets " +
+            $"{string.Join(", ", Surrenders.Take(MaxShownSurrenders).Select(s => s.Packet))}). " +
           $"That is not in this draft, nor checked here: sniff_scene_draft of the packets {first.Packet} - {first.LastPacket} with the actor {first.Guid} drafts it"
         : null;
     private const int MaxShownSurrenders = 3;

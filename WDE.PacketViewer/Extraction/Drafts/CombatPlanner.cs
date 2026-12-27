@@ -242,7 +242,8 @@ public static class CombatPlanner
         var comesUntil = cast == CombatCast.Aggro ? AggroMs : firstMax;
         var chance = cast is CombatCast.Timed or CombatCast.Aggro ? ChanceOf(seen, comesUntil, cast == CombatCast.Aggro) : CombatSpell.Always;
         if (chance != CombatSpell.Always)
-            notes.Add($"{name}: only {seen.FightsWith} of {seen.FightsWith + seen.WithoutMs.Count(ms => TimerComparison.IsOver(ms, comesUntil))} fights which were long enough had it. The chance stands for that, the reason can be another one: a distance, the health");
+            notes.Add($"{name}: only {seen.FightsWith} of {seen.FightsWith + seen.WithoutMs.Count(ms => TimerComparison.IsOver(ms, comesUntil))} fights which " +
+                "were long enough had it. The chance stands for that, the reason can be another one: a distance, the health");
         else if (cast == CombatCast.Timed && seen.FightsWithout >= EnoughSamples && seen.FightsWithout > seen.FightsWith)
             notes.Add($"{name}: only {seen.FightsWith} of {seen.FightsWith + seen.FightsWithout} fights had it: it may need a chance, a later first cast or a condition");
         if (repeatMax > 0 && chance == CombatSpell.Always && seen.Stops(repeatMax))
@@ -267,7 +268,9 @@ public static class CombatPlanner
             _ => 0
         };
         if (cast == CombatCast.LowHealth && seen.FightsWithLessHealthBefore(healthPct) is > 0 and var waited)
-            notes.Add($"{name}: in {waited} fights it had down to {seen.HealthBefore.Min():0}% health for a while and did not cast yet. So the health alone does not start it: rather it is a step which comes some time after (the creature is defeated, then it heals), see what else happens then with sniff_events");
+            notes.Add($"{name}: in {waited} fights it had down to {seen.HealthBefore.Min():0}% health for a while and did not cast yet. " +
+                "So the health alone does not start it: rather it is a step which comes some time after (the creature is defeated, then it heals), " +
+                "see what else happens then with sniff_events");
 
         return new CombatSpell
         {
@@ -327,12 +330,14 @@ public static class CombatPlanner
     private static bool IsFromAfar(CombatObservation seen) => seen.IsRangedAttack && seen.FightsWithout >= EnoughSamples && seen.FightsWithout > seen.FightsWith;
 
     /// <summary>A timer casts at any health.</summary>
-    private static bool IsOfLowHealth(CombatObservation seen) => seen.Health.Count >= EnoughSamples && seen.Health.Max() <= LowHealthPct && (seen.OnSelf > seen.OnOthers || IsAtOneHealth(seen) || IsMissedByLongFight(seen));
+    private static bool IsOfLowHealth(CombatObservation seen) => seen.Health.Count >= EnoughSamples && seen.Health.Max() <= LowHealthPct
+        && (seen.OnSelf > seen.OnOthers || IsAtOneHealth(seen) || IsMissedByLongFight(seen));
 
     /// <summary>One fight went on so much longer without the cast that a timer had to make it.</summary>
     private const int MuchLonger = 4;
 
-    private static bool IsMissedByLongFight(CombatObservation seen) => seen.Repeat.Count == 0 && seen.First.Count > 0 && seen.WithoutMs.Exists(ms => ms >= UsualRepeatMax && ms >= MuchLonger * seen.First.Max());
+    private static bool IsMissedByLongFight(CombatObservation seen) => seen.Repeat.Count == 0 && seen.First.Count > 0
+        && seen.WithoutMs.Exists(ms => ms >= UsualRepeatMax && ms >= MuchLonger * seen.First.Max());
 
     /// <summary>In percent of its health.</summary>
     private const int SameHealth = 10;
@@ -412,7 +417,8 @@ public static class CombatPlanner
             return (0, 0);
         notes.Add($"{name}: no second cast in a fight was seen, the repeat time is a guess");
         if (cast == CombatCast.Timed && seen.Health.Count > 0 && seen.Health.Max() <= LowHealthPct)
-            notes.Add($"{name}: cast only at {(seen.Health.Min() == seen.Health.Max() ? "" : $"{seen.Health.Min():0.#} - ")}{seen.Health.Max():0.#}% health. The draft has a timer, but perhaps the health starts it: a health event, or a scene");
+            notes.Add($"{name}: cast only at {(seen.Health.Min() == seen.Health.Max() ? "" : $"{seen.Health.Min():0.#} - ")}{seen.Health.Max():0.#}% health. " +
+                "The draft has a timer, but perhaps the health starts it: a health event, or a scene");
         // not before what was seen without it, and not while its aura is still there
         var from = Round(Math.Max(Math.Max(UsualRepeatMin, seen.LongestWithout), Math.Max(aura, Math.Min(seen.DurationMs, SurelyOnce))), true);
         return (from, Math.Max(UsualRepeatMax, from * 3 / 2));

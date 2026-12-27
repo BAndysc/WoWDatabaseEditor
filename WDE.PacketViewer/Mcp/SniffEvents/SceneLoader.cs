@@ -31,7 +31,8 @@ internal sealed class SceneLoader(IDocumentManager documentManager, SniffEventIn
         var plays = SceneBuilder.FindPlays(ofMainActor, sniff.Events, content.Actors[0]);
         if (plays.Count > 1 && SceneFollowers.SaysOnce(ofMainActor, sniff.Events, content.Objects[content.Actors[0]]))
         {
-            notes.Add($"{content.MainEntry} is a companion of the player and says each line of the scene only once: something near the player starts it (a place, a creature, an area), and not a timer");
+            notes.Add($"{content.MainEntry} is a companion of the player and says each line of the scene only once: " +
+                "something near the player starts it (a place, a creature, an area), and not a timer");
             plays.RemoveAll(p => !p.IsScene);
         }
         var scene = new DraftedScene(input, sniff, content, plays, notes);
@@ -63,7 +64,8 @@ internal sealed class SceneLoader(IDocumentManager documentManager, SniffEventIn
             scene.Notes.Add($"Document {other} has the scene {playsThere} times");
         }
         foreach (var entry in entries)
-            if (scene.Steps.Count(s => s.Entry == entry && s is { Kind: SceneStepKind.Emote, Id: EmoteTalk or EmoteExclamation or EmoteQuestion }) > scene.Steps.Count(s => s.Entry == entry && s.Kind == SceneStepKind.Talk))
+            if (scene.Steps.Count(s => s.Entry == entry && s is { Kind: SceneStepKind.Emote, Id: EmoteTalk or EmoteExclamation or EmoteQuestion }) > scene.Steps
+                .Count(s => s.Entry == entry && s.Kind == SceneStepKind.Talk))
                 scene.Notes.Add($"{entry} makes more gestures of talking than it says lines: the player was too far away to hear it? Another sniff may have the lines (otherDocumentIndexes)");
 
         void AddFrom(SceneBuilder.ScenePlay play, SniffEventCollector sniff, string where)

@@ -103,7 +103,8 @@ public class SceneExtractor : ISniffCandidateExtractor
                 notes.Add($"Right before it ({trigger.Count()} of {plays.Count} times): {trigger.Key}");
             var starts = plays.Where(p => p.Sniff == scene.Sniff).Select(p => p.StartMs).Order().ToList();
             if (starts.Count > 1)
-                notes.Add($"Played {starts.Count} times in this sniff, every {starts.Zip(starts.Skip(1), (a, b) => b - a).Min() / 1000} - {starts.Zip(starts.Skip(1), (a, b) => b - a).Max() / 1000} s");
+                notes.Add($"Played {starts.Count} times in this sniff, every {starts.Zip(starts.Skip(1), (a, b) => b - a).Min() / 1000} - " +
+                    $"{starts.Zip(starts.Skip(1), (a, b) => b - a).Max() / 1000} s");
             if (context.Sniffs.Count > 1)
                 notes.Add($"It is in the sniffs: {string.Join(", ", plays.Select(p => p.Sniff).Distinct().Order())} (position in documentIndexes)");
             var names = string.Join(", ", entries.Take(4).Select(e => $"{database.GetCachedCreatureTemplate(e)?.Name} ({e})"));
@@ -112,7 +113,8 @@ public class SceneExtractor : ISniffCandidateExtractor
                 Id = $"scene:{entries[0]}:{StableHash(texts[0].text):x}", Kind = Kind, Entry = entries[0], Notes = notes, SniffGuids = scene.Actors.Take(MaxActors).ToList(),
                 Packets = new List<int> { scene.FromPacket, scene.ToPacket },
                 Scene = new SniffSceneRange(scene.Sniff, scene.FromPacket, scene.ToPacket, scene.Actors.Take(MaxActors).ToList()),
-                Confidence = plays.Count > 1 || scene.Trigger != null && await scene.Trigger.IsAbout(entries, database) ? ExtractionConfidence.High : entries.Count > 1 || scene.Trigger != null ? ExtractionConfidence.Medium : ExtractionConfidence.Low,
+                Confidence = plays.Count > 1 || scene.Trigger != null && await scene.Trigger.IsAbout(entries, database) ? ExtractionConfidence.High
+                    : entries.Count > 1 || scene.Trigger != null ? ExtractionConfidence.Medium : ExtractionConfidence.Low,
                 Title = $"{names}: {scene.Lines.Count} lines, \"{Shorten(texts[0].text)}\"",
                 Details = new
                 {

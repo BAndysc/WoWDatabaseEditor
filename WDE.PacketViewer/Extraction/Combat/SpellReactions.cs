@@ -150,7 +150,8 @@ internal sealed class SpellReactions
             foreach (var (pair, known) in ofSpell)
                 if (IsAfterMost(pair, known) && TimeRange.Of(known.FirstMs) is { } anyTime && (best == null || anyTime.Max < best.Value.After.Max))
                     best = new SpellReaction(pair.Spell, pair.To, anyTime, known.FirstMs.Count, ofClicks.Contains(pair.To), hits[pair.To], known.Casts);
-                else if (known.Casts == casts[pair.Spell] && known.FirstMs.Count >= (ofClicks.Contains(pair.To) ? MinCountOfClicks : MinCount) && known.FirstMs.Count * 3 >= hits[pair.To] * 2 && TimeRange.Of(known.FirstMs) is { } after &&
+                else if (known.Casts == casts[pair.Spell] && known.FirstMs.Count >= (ofClicks.Contains(pair.To) ? MinCountOfClicks : MinCount)
+                    && known.FirstMs.Count * 3 >= hits[pair.To] * 2 && TimeRange.Of(known.FirstMs) is { } after &&
                     after.Max <= ExactAnswerMs && after.Max - after.Min <= MaxSpreadMs && (best == null || after.Max < best.Value.After.Max))
                     best = new SpellReaction(pair.Spell, pair.To, after, known.FirstMs.Count, ofClicks.Contains(pair.To), hits[pair.To], known.Casts);
             if (best is { } reaction)

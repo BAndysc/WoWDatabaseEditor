@@ -52,7 +52,8 @@ internal sealed class EventVerifier(CreatureComparison comparison)
             .ToLookup(c => c.Spell, c => c.Place.Index);
         var alone = spells.WithoutNamesake([.. everywhere.Select(c => c.Key)]);
         foreach (var cast in everywhere.Where(c => !alone.Contains(c.Key)))
-            comparison.AddNote($"{spells.Named(cast.Key)} was seen only in {modes.Describe()}, but event {string.Join(", ", cast.Distinct())} casts it in all difficulties, and other spells have the same name. " +
+            comparison.AddNote($"{spells.Named(cast.Key)} was seen only in {modes.Describe()}, " +
+                $"but event {string.Join(", ", cast.Distinct())} casts it in all difficulties, and other spells have the same name. " +
                                "Find out which one belongs to the easier dungeon (spell_info), and limit the event when it is another one");
     }
 

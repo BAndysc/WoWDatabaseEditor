@@ -171,7 +171,10 @@ public class SniffObjectsTool : McpTool<SniffObjectsInput, SniffObjectsOutput>
     }
 
     public override string Name => "sniff_objects";
-    public override string Description => "Lists the creatures/gameobjects/players seen in an open sniff (optionally in a packet range, e.g. a quest's range from the 'Quest packet ranges' dumper): guid, entry, name, first/last packet, whether it was spawned (summon) or already there, who summoned it and with which spell, first position, faction/npcflags/display and how many events of each type it has (see sniff_events). The sniff is indexed once on the first call (all packets, the filter doesn't apply).";
+    public override string Description => "Lists the creatures/gameobjects/players seen in an open sniff (optionally in a packet range, e.g. " +
+        "a quest's range from the 'Quest packet ranges' dumper): guid, entry, name, first/last packet, whether it was spawned (summon) or already there, " +
+        "who summoned it and with which spell, first position, faction/npcflags/display and how many events of each type it has (see sniff_events). " +
+        "The sniff is indexed once on the first call (all packets, the filter doesn't apply).";
 
     protected override async Task<SniffObjectsOutput> Execute(SniffObjectsInput input, CancellationToken token)
     {
@@ -187,7 +190,9 @@ public class SniffObjectsTool : McpTool<SniffObjectsInput, SniffObjectsOutput>
             .ToList();
         return new SniffObjectsOutput
         {
-            PlayerGuid = collector.PlayerGuid is { } player ? collector.Objects.Values.FirstOrDefault(o => o.ObjectType == UniversalHighGuid.Player && o.Guid == Utils.GuidExtensions.ToHexString(ref player))?.Guid ?? Utils.GuidExtensions.ToHexString(ref player) : null,
+            PlayerGuid = collector.PlayerGuid is { } player
+                ? collector.Objects.Values.FirstOrDefault(o => o.ObjectType == UniversalHighGuid.Player
+                && o.Guid == Utils.GuidExtensions.ToHexString(ref player))?.Guid ?? Utils.GuidExtensions.ToHexString(ref player) : null,
             Total = all.Count,
             Objects = all.Skip(Math.Max(0, input.Offset)).Take(Math.Clamp(input.Limit, 1, SniffObjectsInput.MaxLimit)).Select(p => new SniffObjectDto
             {
@@ -273,7 +278,13 @@ public class SniffEventsTool : McpTool<SniffEventsInput, SniffEventsOutput>
     }
 
     public override string Name => "sniff_events";
-    public override string Description => "Returns what happened in an open sniff as structured events (JSON), filtered by packet range, object guid/entry and event types, paged: chat lines (with emote/sound), spell casts (caster, targets, destination), aura changes, gossip menus/selections, quest accept/kill credit/complete/reward, player interactions (use gameobject/item, spell click, area triggers), paths (from, points, waits, duration; not what a creature walks or turns while it fights: packet_get shows these packets), spawns/despawns (position, despawn timer), deaths, combat and aggro, marks of quest givers, world states, weather, npcflags/faction/display changes, phase shifts (with the phases which came and went). Use it to turn a sniff into scripts: e.g. a quest's packet range + the quest giver's guid. Time is ms from the start of the sniff.";
+    public override string Description => "Returns what happened in an open sniff as structured events (JSON), filtered by packet range, " +
+        "object guid/entry and event types, paged: chat lines (with emote/sound), spell casts (caster, targets, destination), aura changes, " +
+        "gossip menus/selections, quest accept/kill credit/complete/reward, player interactions (use gameobject/item, spell click, area triggers), paths (from, " +
+        "points, waits, duration; not what a creature walks or turns while it fights: packet_get shows these packets), spawns/despawns (position, despawn timer), " +
+        "deaths, combat and aggro, marks of quest givers, world states, weather, npcflags/faction/display changes, " +
+        "phase shifts (with the phases which came and went). Use it to turn a sniff into scripts: e.g. a quest's packet range + the quest giver's guid. " +
+        "Time is ms from the start of the sniff.";
 
     protected override async Task<SniffEventsOutput> Execute(SniffEventsInput input, CancellationToken token)
     {
@@ -389,7 +400,9 @@ public class SniffPathsTool : McpTool<SniffPathsInput, SniffPathsOutput>
     }
 
     public override string Name => "sniff_paths";
-    public override string Description => "Returns the movement paths of one creature in an open sniff (points, waits, durations, whether it moved randomly) and optionally exports them as SQL for a waypoint table (the same exporters as the 'Creature waypoints dump') - with execute=true the export is written to the database and recorded in the editor session.";
+    public override string Description => "Returns the movement paths of one creature in an open sniff (points, waits, durations, " +
+        "whether it moved randomly) and optionally exports them as SQL for a waypoint table (the same exporters as the 'Creature waypoints dump') - with " +
+        "execute=true the export is written to the database and recorded in the editor session.";
 
     protected override async Task<SniffPathsOutput> Execute(SniffPathsInput input, CancellationToken token)
     {
@@ -510,7 +523,9 @@ public class SniffSpawnMatchTool : McpTool<SniffSpawnMatchInput, SniffSpawnMatch
     }
 
     public override string Name => "sniff_spawn_match";
-    public override string Description => "Matches the creatures/gameobjects of an open sniff (optionally a packet range) with the spawns in the database: same entry, same map, nearest within a radius. Returns the matched pairs (sniff guid -> database guid, distance) and the sniffed objects that have no database spawn yet (with their sniffed position, for spawn_create or the spawn tables).";
+    public override string Description => "Matches the creatures/gameobjects of an open sniff (optionally a packet range) with the spawns in the database: " +
+        "same entry, same map, nearest within a radius. Returns the matched pairs (sniff guid -> database guid, " +
+        "distance) and the sniffed objects that have no database spawn yet (with their sniffed position, for spawn_create or the spawn tables).";
 
     protected override async Task<SniffSpawnMatchOutput> Execute(SniffSpawnMatchInput input, CancellationToken token)
     {

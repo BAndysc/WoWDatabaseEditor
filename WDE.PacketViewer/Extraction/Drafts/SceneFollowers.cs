@@ -17,13 +17,15 @@ public static class SceneFollowers
     /// <param name="toPacket">the last packet of the scene</param>
     public static IReadOnlyList<LeftOutMoves> RemoveMoves(List<SceneStep> steps, IReadOnlyList<SniffEvent> events, IReadOnlyDictionary<string, SniffObjectInfo> objects, int fromPacket, int toPacket)
     {
-        var companions = steps.Where(s => s is { Kind: SceneStepKind.Move, Actor: not null } && objects.GetValueOrDefault(s.Actor) is { SummonedByPlayer: true }).Select(s => s.Entry).Distinct().ToDictionary(e => e, _ => 0);
+        var companions = steps.Where(s => s is { Kind: SceneStepKind.Move, Actor: not null } && objects.GetValueOrDefault(s.Actor) is { SummonedByPlayer: true })
+            .Select(s => s.Entry).Distinct().ToDictionary(e => e, _ => 0);
         if (companions.Count == 0)
             return [];
         foreach (var e in events)
             if ((e.Packet < fromPacket || e.Packet > toPacket) && e is { Type: SniffEventType.Move, Entry: { } entry } && companions.TryGetValue(entry, out var moves))
                 companions[entry] = moves + 1;
-        return LeftOutMoves.Remove(steps, s => s is { Kind: SceneStepKind.Move or SceneStepKind.Turn, TargetsPlayer: false } && companions.GetValueOrDefault(s.Entry) >= MinOtherMoves, "it follows the player");
+        return LeftOutMoves.Remove(steps, s => s is { Kind: SceneStepKind.Move or SceneStepKind.Turn, TargetsPlayer: false }
+            && companions.GetValueOrDefault(s.Entry) >= MinOtherMoves, "it follows the player");
     }
 
     /// <summary>What a companion says depends on where the player is: its lines come once, though it always does the same between them.</summary>
@@ -35,6 +37,7 @@ public static class SceneFollowers
         if (!actor.SummonedByPlayer)
             return false;
         var lines = scene.Where(e => e is { Type: SniffEventType.Chat, Text: not null }).Select(e => e.Text!).ToList();
-        return lines.Count > 0 && lines.Distinct().Count() == lines.Count && events.Count(e => e.Type == SniffEventType.Chat && e.Guid == actor.Guid && e.Text != null && lines.Contains(e.Text)) == lines.Count;
+        return lines.Count > 0 && lines.Distinct().Count() == lines.Count && events.Count(e =>
+            e.Type == SniffEventType.Chat && e.Guid == actor.Guid && e.Text != null && lines.Contains(e.Text)) == lines.Count;
     }
 }

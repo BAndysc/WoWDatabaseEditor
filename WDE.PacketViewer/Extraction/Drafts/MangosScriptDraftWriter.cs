@@ -120,7 +120,9 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
         };
         return e is var (id, parameters) ? new EventAiEvent
         {
-            Id = id, Chance = spell.Chance == CombatSpell.Always ? null : spell.Chance, Flags = EventAiEventFlags.CombatAction | (spell.RepeatMax > 0 ? EventAiEventFlags.Repeatable : 0) | FlagsOf(spell.OnlyIn), Params = parameters, Actions = [Cast(spell)]
+            Id = id, Chance = spell.Chance == CombatSpell.Always ? null : spell.Chance,
+            Flags = EventAiEventFlags.CombatAction | (spell.RepeatMax > 0 ? EventAiEventFlags.Repeatable : 0) | FlagsOf(spell.OnlyIn), Params = parameters,
+            Actions = [Cast(spell)]
         } : null;
     }
 
@@ -134,7 +136,8 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
             foreach (var actions in ofModes.Chunk(EventAiEvent.MaxActions))
                 events.Add(new EventAiEvent { Id = EventAiEventType.Aggro, Flags = ofModes.Key == DungeonModes.None ? null : FlagsOf(ofModes.Key), Actions = actions });
         foreach (var sometimes in spells.Where(s => s is { Cast: CombatCast.Aggro, Chance: not CombatSpell.Always }))
-            events.Add(new EventAiEvent { Id = EventAiEventType.Aggro, Chance = sometimes.Chance, Flags = sometimes.OnlyIn == DungeonModes.None ? null : FlagsOf(sometimes.OnlyIn), Actions = [Cast(sometimes)] });
+            events.Add(new EventAiEvent { Id = EventAiEventType.Aggro, Chance = sometimes.Chance,
+                Flags = sometimes.OnlyIn == DungeonModes.None ? null : FlagsOf(sometimes.OnlyIn), Actions = [Cast(sometimes)] });
         var texts = await SceneBroadcastTexts.Find(database, lines.Select(l => l.Line).Concat(spells.SelectMany(s => s.Lines)));
         void Speak(CombatCast when, EventAiEventType id)
         {
@@ -163,14 +166,16 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
             if (chatter is { When: CombatCast.Timed, Timer: { } timer } && Say(chatter.Line, texts, notes) is { } speaks)
             {
                 var times = CombatPlanner.TimesOf(timer);
-                events.Add(new EventAiEvent { Id = EventAiEventType.TimerInCombat, Flags = EventAiEventFlags.Repeatable, Params = [times.FirstMin, times.FirstMax, times.RepeatMin, times.RepeatMax], Actions = [speaks] });
+                events.Add(new EventAiEvent { Id = EventAiEventType.TimerInCombat, Flags = EventAiEventFlags.Repeatable,
+                    Params = [times.FirstMin, times.FirstMax, times.RepeatMin, times.RepeatMax], Actions = [speaks] });
             }
         // the dead cast only what is triggered, and have no victim
         // (an event for each: a script which has one of them already takes only the others)
         foreach (var onDeath in spells.Where(s => s.Cast == CombatCast.Death))
             events.Add(new EventAiEvent
             {
-                Id = EventAiEventType.Death, Chance = onDeath.Chance == CombatSpell.Always ? null : onDeath.Chance, Actions = [Cast(onDeath.Spell, onDeath.Target == CombatTarget.Self ? EventAiTarget.Self : EventAiTarget.Invoker, (int)EventAiCastFlags.Triggered)]
+                Id = EventAiEventType.Death, Chance = onDeath.Chance == CombatSpell.Always ? null : onDeath.Chance,
+                Actions = [Cast(onDeath.Spell, onDeath.Target == CombatTarget.Self ? EventAiTarget.Self : EventAiTarget.Invoker, (int)EventAiCastFlags.Triggered)]
             });
         Speak(CombatCast.Death, EventAiEventType.Death);
         return events.Count == 0 ? [] : [EventAi(entry, events)];
@@ -246,7 +251,8 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
             relays.Add(DbScript(DbScriptTable.Relay, relay, [CastRow(spell.Spell, spell.TargetEntry)]));
             return StartRelayAction(relay);
         }
-        foreach (var action in actions.Where(a => a.OrElse.Count == 0 && a is { Kind: AmbientKind.Spell, NeedsTarget: true, TargetEntry: not null } or { Kind: AmbientKind.Spell, Then.Count: > 0 } or { Answers: { IsAtOnce: false } }))
+        foreach (var action in actions.Where(a => a.OrElse.Count == 0 && a is { Kind: AmbientKind.Spell, NeedsTarget: true, TargetEntry: not null }
+            or { Kind: AmbientKind.Spell, Then.Count: > 0 } or { Answers: { IsAtOnce: false } }))
         {
             var relay = relayOf[action] = lastRelay = await FindFreeRelay(entry, lastRelay + 1);
             var rows = new List<DbScriptRow> { CastRow(action.Spell, action.NeedsTarget ? action.TargetEntry : null) };
@@ -308,7 +314,8 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
         var relay = await FindFreeRelay(mainEntry);
         var start = trigger != null ? await StartRelay(trigger, mainEntry, relay, notes) : new();
         notes.Add($"The source of the script is {mainEntry}, relay {relay} is free now (save or open it before the next scene of the creature is drafted). " + (start.Count > 0
-            ? "The trigger starts the relay, check that it is the real one" : trigger == null && repeat != null ? "The timer of the creature starts the relay" : "Start the relay from the real trigger"));
+            ? "The trigger starts the relay, check that it is the real one" : trigger == null && repeat != null ? "The timer of the creature starts the relay"
+                : "Start the relay from the real trigger"));
         var texts = await SceneBroadcastTexts.Find(database, steps);
         var runs = new Dictionary<(uint, int), bool>();
         var rows = new List<DbScriptRow>();
@@ -391,7 +398,8 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
                         var ofCaster = newestRelay = await FindFreeRelay(mainEntry, newestRelay + 1);
                         written.Add(DbScript(DbScriptTable.Relay, ofCaster, [new DbScriptRow
                         {
-                            Kind = DbScriptRowKind.Step, Command = DbScriptCommand.Cast, Source = DbScriptObject.OriginalSource, Target = DbScriptObject.Buddy, Buddy = Nearest(third, step.TargetSearchDistance),
+                            Kind = DbScriptRowKind.Step, Command = DbScriptCommand.Cast, Source = DbScriptObject.OriginalSource, Target = DbScriptObject.Buddy,
+                            Buddy = Nearest(third, step.TargetSearchDistance),
                             Params = [new DbScriptParameter(DbScriptParameters.Spell, step.Id)]
                         }]));
                         Step(DbScriptCommand.StartRelay, (DbScriptParameters.Relay, ofCaster));
@@ -408,12 +416,16 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
                     if (same == -1)
                     {
                         pathOf.Add((route, path));
-                        paths.Add(SniffScriptDraft.Insert(MangosWaypointRow.Table, route.Points.Select((point, i) => new MangosWaypointRow { PathId = path, Point = i + 1, X = point.X, Y = point.Y, Z = point.Z }).ToList()));
-                        notes.Add($"{step.Entry} goes on a path of {route.Points.Count} points (packet {step.Packet}), up to {route.Deviation:0} yd away from the straight line: the draft adds it as the {MangosWaypointRow.Table} {path}{step.FacingAfterPath}");
+                        paths.Add(SniffScriptDraft.Insert(MangosWaypointRow.Table, route.Points
+                            .Select((point, i) => new MangosWaypointRow { PathId = path, Point = i + 1, X = point.X, Y = point.Y, Z = point.Z }).ToList()));
+                        notes.Add($"{step.Entry} goes on a path of {route.Points.Count} points (packet {step.Packet}), " +
+                            $"up to {route.Deviation:0} yd away from the straight line: the draft adds it as the {MangosWaypointRow.Table} " +
+                            $"{path}{step.FacingAfterPath}");
                     }
                     runs[(step.Entry, step.Number)] = step.Runs;
                     StepOf(DbScriptCommand.SetMovement, DbScriptParameters.SplineVariant, (DbScriptParameters.PathId, path), (DbScriptParameters.Flags, (int)DbScriptMovementFlags.WaypointPath),
-                        (DbScriptParameters.ForcedMovement, (int)(step.Runs ? DbScriptForcedMovement.Run : DbScriptForcedMovement.Walk)), (DbScriptParameters.Speed, route.IsSmooth ? Math.Round(route.Speed, 2) : 0));
+                        (DbScriptParameters.ForcedMovement, (int)(step.Runs ? DbScriptForcedMovement.Run : DbScriptForcedMovement.Walk)),
+                            (DbScriptParameters.Speed, route.IsSmooth ? Math.Round(route.Speed, 2) : 0));
                     break;
                 case SceneStepKind.Move when step.Position is { } p:
                     if (!runs.TryGetValue((step.Entry, step.Number), out var running) || running != step.Runs)
@@ -425,7 +437,8 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
                     break;
                 case SceneStepKind.Jump when step.Position is { } p:
                     var jump = step.Jump ?? JumpSpeed.Default;
-                    StepOf(DbScriptCommand.SetMovement, DbScriptParameters.JumpVariant, (DbScriptParameters.X, p[0]), (DbScriptParameters.Y, p[1]), (DbScriptParameters.Z, p[2]), (DbScriptParameters.Speed, jump.Horizontal), (DbScriptParameters.VerticalSpeed, jump.Vertical));
+                    StepOf(DbScriptCommand.SetMovement, DbScriptParameters.JumpVariant, (DbScriptParameters.X, p[0]), (DbScriptParameters.Y, p[1]),
+                        (DbScriptParameters.Z, p[2]), (DbScriptParameters.Speed, jump.Horizontal), (DbScriptParameters.VerticalSpeed, jump.Vertical));
                     break;
                 case SceneStepKind.Turn when castsOnMain || !isBuddy && buddy != null || step.TargetsPlayer && hasPlayer:
                     Step(DbScriptCommand.Face);
@@ -450,7 +463,8 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
                     break;
                 case SceneStepKind.AddNpcFlags:
                 case SceneStepKind.RemoveNpcFlags:
-                    Step(DbScriptCommand.NpcFlags, (DbScriptParameters.NpcFlags, step.Id), (DbScriptParameters.Mode, (int)(step.Kind == SceneStepKind.AddNpcFlags ? DbScriptNpcFlagsMode.Add : DbScriptNpcFlagsMode.Remove)));
+                    Step(DbScriptCommand.NpcFlags, (DbScriptParameters.NpcFlags, step.Id),
+                        (DbScriptParameters.Mode, (int)(step.Kind == SceneStepKind.AddNpcFlags ? DbScriptNpcFlagsMode.Add : DbScriptNpcFlagsMode.Remove)));
                     break;
                 case SceneStepKind.Faction:
                     Step(DbScriptCommand.Faction, (DbScriptParameters.Faction, step.Id));
@@ -461,7 +475,8 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
                     Step(DbScriptCommand.KillCredit, (DbScriptParameters.Creature, step.Id));
                     break;
                 case SceneStepKind.Summon when step.Position is { } p:
-                    Step(DbScriptCommand.Summon, (DbScriptParameters.Creature, step.Id), (DbScriptParameters.DespawnDelay, SummonedFor), (DbScriptParameters.X, p[0]), (DbScriptParameters.Y, p[1]), (DbScriptParameters.Z, p[2]), (DbScriptParameters.O, step.Orientation ?? 0));
+                    Step(DbScriptCommand.Summon, (DbScriptParameters.Creature, step.Id), (DbScriptParameters.DespawnDelay, SummonedFor),
+                        (DbScriptParameters.X, p[0]), (DbScriptParameters.Y, p[1]), (DbScriptParameters.Z, p[2]), (DbScriptParameters.O, step.Orientation ?? 0));
                     break;
                 case SceneStepKind.Despawn when !isBuddy && FindSuccessor(steps, i) is { } next:
                     var rest = newestRelay = await FindFreeRelay(mainEntry, newestRelay + 1);
@@ -535,7 +550,8 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
                 {
                     Kind = DbScriptRowKind.Step, Command = DbScriptCommand.StartRelay, Source = isSource ? DbScriptObject.OriginalSource : DbScriptObject.Buddy,
                     // the player is the source of what happens to an object
-                    Target = trigger.IsGameObject ? DbScriptObject.OriginalSource : DbScriptObject.OriginalTarget, Buddy = isSource ? null : Nearest(mainEntry), Params = [new DbScriptParameter(DbScriptParameters.Relay, relay)]
+                    Target = trigger.IsGameObject ? DbScriptObject.OriginalSource : DbScriptObject.OriginalTarget, Buddy = isSource ? null : Nearest(mainEntry),
+                    Params = [new DbScriptParameter(DbScriptParameters.Relay, relay)]
                 }
             ]);
         }

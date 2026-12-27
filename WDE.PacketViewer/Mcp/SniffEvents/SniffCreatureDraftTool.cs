@@ -86,7 +86,8 @@ public class SniffCreatureDraftTool : McpTool<SniffCreatureDraftInput, SniffCrea
     private readonly ISniffScriptReader? reader;
     private readonly ISniffScriptComposer? composer;
 
-    public SniffCreatureDraftTool(ICachedDatabaseProvider database, IDocumentManager documentManager, SniffEventIndexService index, Lazy<SniffExtractionService> service, Lazy<IDbcSpellService> spells, Lazy<SpellTargetCheck> spellTargets,
+    public SniffCreatureDraftTool(ICachedDatabaseProvider database, IDocumentManager documentManager, SniffEventIndexService index,
+        Lazy<SniffExtractionService> service, Lazy<IDbcSpellService> spells, Lazy<SpellTargetCheck> spellTargets,
         IEnumerable<ISniffScriptReader> readers, IEnumerable<ISniffScriptComposer> composers)
     {
         this.database = database;
@@ -100,7 +101,12 @@ public class SniffCreatureDraftTool : McpTool<SniffCreatureDraftInput, SniffCrea
     }
 
     public override string Name => "sniff_creature_draft";
-    public override string Description => "Writes the script of creatures from the sniffs in one step: spells and lines of fights, running for help, and what they repeat outside of combat (SmartScript or EventAI). A script which is there already is checked against the sniffs first (sniff_verify_creature): what is confirmed, or can't be seen in a sniff, stays; what differs is replaced and what is missing is added. The result is checked again. Give the drafts to the named script tools, first with execute=false; when you change one, check it with sniff_verify_creature (drafts). Creatures whose scripts have problems which can't be solved so come without drafts, with notes. Read the notes: what makes a creature cast can't be seen in a sniff, only guessed. Scenes are drafted with sniff_scene_draft.";
+    public override string Description => "Writes the script of creatures from the sniffs in one step: " +
+        "spells and lines of fights, running for help, and what they repeat outside of combat (SmartScript or EventAI). " +
+        "A script which is there already is checked against the sniffs first (sniff_verify_creature): what is confirmed, or can't be seen in a sniff, stays; " +
+        "what differs is replaced and what is missing is added. The result is checked again. Give the drafts to the named script tools, first with execute=false; " +
+        "when you change one, check it with sniff_verify_creature (drafts). Creatures whose scripts have problems which can't be solved so come without drafts, " +
+        "with notes. Read the notes: what makes a creature cast can't be seen in a sniff, only guessed. Scenes are drafted with sniff_scene_draft.";
 
     protected override async Task<SniffCreatureDraftOutput> Execute(SniffCreatureDraftInput input, CancellationToken token)
     {
@@ -130,9 +136,12 @@ public class SniffCreatureDraftTool : McpTool<SniffCreatureDraftInput, SniffCrea
         foreach (var entry in entries?.Except(creatures.Select(c => c.Entry)).Order() ?? Enumerable.Empty<uint>())
         {
             var checkedNotes = checker.Verify(entry, await checker.Read(entry, null, ScriptDrafts.None)).Notes;
-            var notes = candidates.Where(c => c.Entry == entry).SelectMany(c => c.Notes).Concat(checkedNotes).Where(n => !n.EndsWith(SniffCandidate.MergeHint, StringComparison.Ordinal)).Distinct().ToList();
+            var notes = candidates.Where(c => c.Entry == entry).SelectMany(c => c.Notes).Concat(checkedNotes)
+                .Where(n => !n.EndsWith(SniffCandidate.MergeHint, StringComparison.Ordinal)).Distinct().ToList();
             var why = !found.Contains(entry) ? "The sniffs show no spells or lines of fights, and nothing which it repeats"
-                : candidates.Any(c => c.Entry == entry && c.Drafts.Count > 0) ? "The sniffs show nothing which its script does in another way, or only with less confidence" : "It does something, but nothing which can be drafted: the notes tell why";
+                : candidates.Any(c => c.Entry == entry && c.Drafts.Count > 0)
+                    ? "The sniffs show nothing which its script does in another way, or only with less confidence"
+                    : "It does something, but nothing which can be drafted: the notes tell why";
             without.Add(new CreatureWithoutDraft(entry, why, notes.Count > 0 ? notes : null));
         }
         return new SniffCreatureDraftOutput
@@ -164,7 +173,10 @@ public class SniffCreatureDraftTool : McpTool<SniffCreatureDraftInput, SniffCrea
             drafts = plan.IsEmpty ? kept.TextDrafts : await composer.Merge(CreatureChecker.ScriptIdOf(entry, null), drafts, plan);
             var added = existing.Events;
             var merged = plan.IsEmpty ? drafted : await checker.Read(entry, null, ScriptDrafts.Of(drafts));
-            changes = [.. kept.NewTexts.Select(t => $"New text of a group which the script says already: '{t}'"), .. plan.Lines.Select(l => $"Event {l.Event} now says {string.Join(" or ", l.Texts.Select(t => $"'{t}'"))}, too"), .. plan.Taken.Select(t => t.InsteadOf is { } old ? $"Event {old} corrected, now it {Describe(merged, old, t.Subjects)}. It was {t.Why}" : $"Event {added} added: {Describe(merged, added++, t.Subjects)}")];
+            changes = [.. kept.NewTexts.Select(t => $"New text of a group which the script says already: '{t}'"),
+                .. plan.Lines.Select(l => $"Event {l.Event} now says {string.Join(" or ", l.Texts.Select(t => $"'{t}'"))}, too"),
+                .. plan.Taken.Select(t => t.InsteadOf is { } old ? $"Event {old} corrected, now it {Describe(merged, old, t.Subjects)}. It was {t.Why}"
+                : $"Event {added} added: {Describe(merged, added++, t.Subjects)}")];
             planNotes = plan.Notes;
         }
         else
@@ -176,9 +188,12 @@ public class SniffCreatureDraftTool : McpTool<SniffCreatureDraftInput, SniffCrea
         var targetNotes = await spellTargets.Value.NotesOf(sniffs, final.AllCasts);
         return new CreatureDraftDto
         {
-            Entry = entry, Name = database.GetCachedCreatureTemplate(entry)?.Name, Confidence = candidates.Where(c => c.Drafts.Count > 0).Min(c => c.Confidence), Existing = existing.Origin, ScoreBefore = existing.IsEmpty ? null : before.Score,
+            Entry = entry, Name = database.GetCachedCreatureTemplate(entry)?.Name, Confidence = candidates.Where(c => c.Drafts.Count > 0).Min(c => c.Confidence),
+            Existing = existing.Origin, ScoreBefore = existing.IsEmpty ? null : before.Score,
             Changes = changes, Drafts = drafts, Verification = checker.Verify(entry, final).OnlyProblems(),
-            Notes = [.. ServerScript.NoteOf(await database.GetCreatureTemplate(entry)) is { } onServer ? [onServer] : Array.Empty<string>(), .. planNotes, .. targetNotes, .. candidates.SelectMany(c => c.Notes).Where(n => !n.EndsWith(SniffCandidate.MergeHint) && n != CombatExtractor.MomentsAreGuesses).Distinct()]
+            Notes = [.. ServerScript.NoteOf(await database.GetCreatureTemplate(entry)) is { } onServer ? [onServer] : Array.Empty<string>(), .. planNotes,
+                .. targetNotes, .. candidates.SelectMany(c => c.Notes).Where(n => !n.EndsWith(SniffCandidate.MergeHint) && n != CombatExtractor.MomentsAreGuesses)
+                .Distinct()]
         };
     }
 

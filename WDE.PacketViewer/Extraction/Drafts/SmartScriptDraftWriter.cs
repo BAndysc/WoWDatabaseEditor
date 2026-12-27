@@ -139,11 +139,13 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
         if (lines.Count > 0 || spellLines.Count > 0)
         {
             var spoken = lines.Where(l => l.Line.Text != null).ToList();
-            texts = new Texts(entry, await database.GetCreatureTextsByEntryAsync(entry), (await UsedBy(entry)).nextGroup, await SceneBroadcastTexts.Find(database, spoken.Select(l => l.Line).Concat(spellLines)), newTexts);
+            texts = new Texts(entry, await database.GetCreatureTextsByEntryAsync(entry), (await UsedBy(entry)).nextGroup,
+                await SceneBroadcastTexts.Find(database, spoken.Select(l => l.Line).Concat(spellLines)), newTexts);
             foreach (var line in spoken)
                 events.Add(new SmartEvent
                 {
-                    Id = line.When switch { CombatCast.Death => SmartEventType.Death, CombatCast.Spawn => SmartEventType.Respawn, CombatCast.Timed => SmartEventType.UpdateInCombat, _ => SmartEventType.Aggro },
+                    Id = line.When switch { CombatCast.Death => SmartEventType.Death, CombatCast.Spawn => SmartEventType.Respawn,
+                        CombatCast.Timed => SmartEventType.UpdateInCombat, _ => SmartEventType.Aggro },
                     Chance = line.Chance, Params = ParametersOf(line.Timer), Actions = [Action(SmartActionType.Talk, null, [texts.GroupOf(line.Line, out _)])]
                 });
             foreach (var flee in lines.Where(l => l.When == CombatCast.LowHealth))
@@ -154,15 +156,19 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
         }
         IEnumerable<SmartAction> LinesOf(IEnumerable<CombatSpell> cast) => cast.SelectMany(s => s.Lines).Select(line => Action(SmartActionType.Talk, null, [texts!.GroupOf(line, out _)]));
         events.InsertRange(0, spells.Where(s => s.Cast == CombatCast.Aggro).GroupBy(s => (s.Chance, s.OnlyIn)).OrderByDescending(g => g.Key.Chance)
-            .Select(onAggro => dialect.Only(new SmartEvent { Id = SmartEventType.Aggro, Chance = onAggro.Key.Chance == CombatSpell.Always ? null : onAggro.Key.Chance, Actions = [.. onAggro.Select(Cast), .. LinesOf(onAggro)] }, onAggro.Key.OnlyIn)).ToList());
+            .Select(onAggro => dialect.Only(new SmartEvent { Id = SmartEventType.Aggro, Chance = onAggro.Key.Chance == CombatSpell.Always ? null
+                : onAggro.Key.Chance, Actions = [.. onAggro.Select(Cast), .. LinesOf(onAggro)] }, onAggro.Key.OnlyIn)).ToList());
         // the same event = cast together
         foreach (var together in spells.Where(s => s.Cast is not (CombatCast.Aggro or CombatCast.Death or CombatCast.Spawn))
-                     .GroupBy(s => s with { Spell = s.Cast == CombatCast.FriendWithoutBuff ? s.Spell : 0, Target = default, CastFlags = 0, IsMainSpell = false, NeedsNoAura = false, OnlyPlayers = false, Lines = [] }))
+                     .GroupBy(s => s with { Spell = s.Cast == CombatCast.FriendWithoutBuff ? s.Spell : 0, Target = default, CastFlags = 0, IsMainSpell = false,
+                         NeedsNoAura = false, OnlyPlayers = false, Lines = [] }))
         {
             var spell = together.Key;
             var (id, parameters) = EventOf(spell);
             // no time to the next one means again at once
-            events.Add(dialect.Only(new SmartEvent { Id = id, Chance = spell.Chance == CombatSpell.Always ? null : spell.Chance, Flags = spell.RepeatMax > 0 ? SmartEventFlags.None : SmartEventFlags.NotRepeatable, Params = parameters, Actions = [.. together.Select(Cast), .. LinesOf(together)] }, spell.OnlyIn));
+            events.Add(dialect.Only(new SmartEvent { Id = id, Chance = spell.Chance == CombatSpell.Always ? null : spell.Chance,
+                Flags = spell.RepeatMax > 0 ? SmartEventFlags.None : SmartEventFlags.NotRepeatable, Params = parameters,
+                Actions = [.. together.Select(Cast), .. LinesOf(together)] }, spell.OnlyIn));
         }
         if (spells.Where(s => s.Cast == CombatCast.Spawn).Select(Cast).ToList() is { Count: > 0 } atSpawn)
             events.Add(new SmartEvent { Id = SmartEventType.Respawn, Actions = atSpawn });
@@ -171,7 +177,8 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
             events.Add(new SmartEvent
             {
                 Id = SmartEventType.Death, Chance = onDeath.Key == CombatSpell.Always ? null : onDeath.Key,
-                Actions = [.. onDeath.Select(s => Action(SmartActionType.Cast, s.Target == CombatTarget.Self ? Self : new SmartTarget(SmartTargetType.Invoker), [s.Spell, (long)SmartCastFlags.Triggered]))]
+                Actions = [.. onDeath.Select(s => Action(SmartActionType.Cast, s.Target == CombatTarget.Self ? Self : new SmartTarget(SmartTargetType.Invoker),
+                    [s.Spell, (long)SmartCastFlags.Triggered]))]
             });
         return newTexts.Count > 0 ? [InsertTexts(newTexts, notes), Draft(entry, events)] : [Draft(entry, events)];
     }
@@ -216,14 +223,16 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
     {
         ScriptParameters e = [line.EventParam1, line.EventParam2, line.EventParam3, line.EventParam4, line.EventParam5, line.EventParam6];
         return ScriptedSpells.Read((SmartEventType)line.EventType, (SmartEventFlags)line.EventFlags, e, [line.ActionParam1, line.ActionParam2], (SmartTargetType)line.TargetType, dialect)
-            is { } cast ? cast with { OnlyIn = line.Difficulties is { Count: > 0 } listed ? DungeonModesExtensions.FromDifficulties(listed.Select(id => (long)id)) : DungeonModesExtensions.FromEventFlags((int)line.EventFlags) } : null;
+            is { } cast ? cast with { OnlyIn = line.Difficulties is { Count: > 0 } listed ? DungeonModesExtensions
+                .FromDifficulties(listed.Select(id => (long)id)) : DungeonModesExtensions.FromEventFlags((int)line.EventFlags) } : null;
     }
 
     public async Task<IReadOnlyList<SniffScriptDraft>> Ambient(uint entry, IReadOnlyList<AmbientAction> actions, List<string> notes)
     {
         var newTexts = new List<CreatureTextRow>();
         var texts = actions.Any(a => a.Line != null)
-            ? new Texts(entry, await database.GetCreatureTextsByEntryAsync(entry), (await UsedBy(entry)).nextGroup, await SceneBroadcastTexts.Find(database, actions.Select(a => a.Line).OfType<SceneStep>()), newTexts, GroupsOfCombat)
+            ? new Texts(entry, await database.GetCreatureTextsByEntryAsync(entry), (await UsedBy(entry)).nextGroup,
+                await SceneBroadcastTexts.Find(database, actions.Select(a => a.Line).OfType<SceneStep>()), newTexts, GroupsOfCombat)
             : null;
         SmartAction ToAction(AmbientAction action) => action.Kind switch
         {
@@ -248,7 +257,8 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
             {
                 var id = await FindFreeList(entry, lists.Count);
                 ids.Add(id);
-                lists.Add(Draft((uint)id, [new SmartEvent { Id = SmartEventType.UpdateInCombat, Params = [0, 0, 0, 0], Actions = [CastOn(one.Spell, one.TargetEntry)] }], SmartScriptType.TimedActionList));
+                lists.Add(Draft((uint)id, [new SmartEvent { Id = SmartEventType.UpdateInCombat, Params = [0, 0, 0, 0],
+                    Actions = [CastOn(one.Spell, one.TargetEntry)] }], SmartScriptType.TimedActionList));
             }
             return Action(SmartActionType.CallRandomTimedActionList, null, [.. ids]);
         }
@@ -275,9 +285,11 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
         };
 
         // the spell only tells the lists apart
-        var script = Draft(entry, actions.Where(a => a.Answers == null).GroupBy(a => (First: a.FirstMs, a.RepeatMin, a.RepeatMax, List: a.Then.Count > 0 ? a.Spell : 0)).Select(together => new SmartEvent
+        var script = Draft(entry, actions.Where(a => a.Answers == null)
+            .GroupBy(a => (First: a.FirstMs, a.RepeatMin, a.RepeatMax, List: a.Then.Count > 0 ? a.Spell : 0)).Select(together => new SmartEvent
         {
-            Id = SmartEventType.UpdateOutOfCombat, Params = [together.Key.First ?? together.Key.RepeatMin, together.Key.First ?? together.Key.RepeatMax, together.Key.RepeatMin, together.Key.RepeatMax],
+            Id = SmartEventType.UpdateOutOfCombat, Params = [together.Key.First ?? together.Key.RepeatMin, together.Key.First ?? together.Key.RepeatMax,
+                together.Key.RepeatMin, together.Key.RepeatMax],
             Actions = together.Key.List != 0 ? WithNext(together.Single()) : together.Select(action => actionOf[action]).ToList()
         }).Concat(from action in actions let answer = action.Answers where answer.HasValue select AnswerOf(action, answer.Value)));
         return newTexts.Count > 0 ? [InsertTexts(newTexts, notes), .. lists, script] : [.. lists, script];
@@ -339,7 +351,8 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
             return;
         var spawns = (await database.GetCreaturesByEntryAsync(entry)).Where(s => ofSpawns.Contains(-(int)s.Guid)).Select(s => s.Guid).ToList();
         if (spawns.Count > 0)
-            notes.Add($"{spawns.Count} spawns of {entry} have a script of their own ({string.Join(", ", spawns.Take(MaxShownSpawns).Select(guid => $"-{guid}"))}{(spawns.Count > MaxShownSpawns ? "..." : "")}): " +
+            notes.Add($"{spawns.Count} spawns of {entry} have a script of their own " +
+                $"({string.Join(", ", spawns.Take(MaxShownSpawns).Select(guid => $"-{guid}"))}{(spawns.Count > MaxShownSpawns ? "..." : "")}): " +
                       "they don't run the one of the entry, so look at it (smart_script_get) and add the events there when the actor is one of them");
     }
 
@@ -457,7 +470,8 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
                                 break;
                             pathOf.Add((route, step.Runs, path));
                             paths.AddRange(dialect.DraftPath(path, route, step.Runs));
-                            notes.Add($"{step.Entry} goes on a path of {route.Points.Count} points (packet {step.Packet}), up to {route.Deviation:0} yd away from the straight line: the draft adds it as the path {path}{step.FacingAfterPath}");
+                            notes.Add($"{step.Entry} goes on a path of {route.Points.Count} points (packet {step.Packet}), " +
+                                $"up to {route.Deviation:0} yd away from the straight line: the draft adds it as the path {path}{step.FacingAfterPath}");
                             break;
                         case SceneStepKind.Move:
                         case SceneStepKind.Jump:
@@ -508,7 +522,8 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
                         case SceneStepKind.Summon:
                             if (step.Position is not { } place)
                                 break;
-                            actions.Add(Action(SmartActionType.Summon, SmartTarget.At(place[0], place[1], place[2], step.Orientation ?? 0), [step.Id, (long)SmartSummonType.TimedOrDeadDespawn, SummonedFor]));
+                            actions.Add(Action(SmartActionType.Summon, SmartTarget.At(place[0], place[1], place[2], step.Orientation ?? 0),
+                                [step.Id, (long)SmartSummonType.TimedOrDeadDespawn, SummonedFor]));
                             if (others.FirstOrDefault(o => o.Entry == step.Id && o.Number == step.SummonedNumber) is { } appeared)
                                 actions.Add(SetData(step.Id, signals + step.SummonedNumber, yards: appeared.SearchDistance));
                             break;

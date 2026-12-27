@@ -21,7 +21,8 @@ namespace WDE.PacketViewer.Mcp.SniffEvents;
 /// <param name="Places">where the actors are</param>
 /// <param name="Events">of the whole sniff</param>
 /// <param name="StartMs">in the time of the sniff</param>
-public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string, SniffObjectInfo> Objects, List<SceneStep> Steps, IReadOnlyList<SceneStep> Appeared, ActorPlaces Places, IReadOnlyList<SniffEvent> Events, long StartMs)
+public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string, SniffObjectInfo> Objects, List<SceneStep> Steps,
+    IReadOnlyList<SceneStep> Appeared, ActorPlaces Places, IReadOnlyList<SniffEvent> Events, long StartMs)
 {
     private const int MaxShown = 10;
 
@@ -51,7 +52,8 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
         if (creatures != null && scenes.Count > 0)
             foreach (var entry in entries)
                 own.Add(ScriptedScene.OfCreature(entry, await creatures.ReadCreature(entry, entry, scripts.Drafts)));
-        return scenes.Select(s => Verify(s, [.. scenes.Where(other => other != s), .. own], spells, s.Trigger is { } trigger ? TriggerCheck.TimeOf(trigger, Events, leaders[s], StartMs) - StartMs : null) with { Leader = leaders[s] })
+        return scenes.Select(s => Verify(s, [.. scenes.Where(other => other != s), .. own], spells,
+            s.Trigger is { } trigger ? TriggerCheck.TimeOf(trigger, Events, leaders[s], StartMs) - StartMs : null) with { Leader = leaders[s] })
             // (what the other actors do somewhere else says nothing about the scene)
             .Where(r => r.Leader == Actors[0] || r.Matched > 0)
             // (several objects can have the same script: the right one is the one which was used)
@@ -87,14 +89,16 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
     /// <param name="spells">of the client</param>
     /// <param name="notes">what the reader of the scene has to know is added</param>
     /// <param name="database">tells which creatures are there without a script</param>
-    public static async Task<SniffScene> Load(SniffEventCollector sniff, IReadOnlyList<string> actorNames, int fromPacket, int toPacket, IDbcSpellService spells, IDatabaseProvider database, List<string> notes)
+    public static async Task<SniffScene> Load(SniffEventCollector sniff, IReadOnlyList<string> actorNames, int fromPacket, int toPacket, IDbcSpellService spells,
+        IDatabaseProvider database, List<string> notes)
     {
         if (actorNames.Count == 0)
             throw new McpToolException("Give the guids of the actors");
         var actors = actorNames.Select(a => ActorOfEntry(sniff, a, fromPacket, toPacket) ?? SniffQueryHelpers.ResolveGuid(sniff, a)).ToList();
         var objects = sniff.ObjectsByGuid();
         if (actors.FirstOrDefault(a => !objects.ContainsKey(a)) is { } missing)
-            throw new McpToolException(uint.TryParse(missing, out var entry) && objects.Values.Where(o => o.Entry == entry && o.IsCreature).Take(MaxShown).Select(o => $"{o.Guid} (packets {o.FirstPacket} - {o.LastPacket})").ToList() is { Count: > 0 } ofEntry
+            throw new McpToolException(uint.TryParse(missing, out var entry) && objects.Values.Where(o => o.Entry == entry && o.IsCreature).Take(MaxShown)
+                .Select(o => $"{o.Guid} (packets {o.FirstPacket} - {o.LastPacket})").ToList() is { Count: > 0 } ofEntry
                 ? $"No creature {entry} does anything in the packets {fromPacket} - {toPacket}. In the sniff are {string.Join(", ", ofEntry)}" : $"'{missing}' is not in the sniff");
         if (actors.FirstOrDefault(a => objects[a].ObjectType is not (UniversalHighGuid.Creature or UniversalHighGuid.Vehicle)) is { } other)
             throw new McpToolException($"'{other}' is a {objects[other].ObjectType}, only creatures can be actors");
@@ -108,17 +112,21 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
         {
             var known = line.Texts.ToHashSet();
             line.Others.AddRange(startLines.Lines.Where(l => known.Add(l.Text!)).Select(SpokenLine.Of));
-            notes.Add($"{startLines.Actors.Count} other creatures {line.Entry} say one line {startLines.What}, too, but not always the same one: the draft says a random one of the {line.Others.Count + 1} lines");
+            notes.Add($"{startLines.Actors.Count} other creatures {line.Entry} say one line {startLines.What}, too, but not always the same one: " +
+                $"the draft says a random one of the {line.Others.Count + 1} lines");
         }
-        foreach (var cast in sniff.Events.Where(e => e is { ByPlayer: true, Triggered: not true, Type: SniffEventType.SpellCast, Spell: > 0 } && e.Packet >= fromPacket && e.Packet <= toPacket && actors.Contains(e.Guid!)).DistinctBy(e => e.Spell))
+        foreach (var cast in sniff.Events.Where(e => e is { ByPlayer: true, Triggered: not true, Type: SniffEventType.SpellCast, Spell: > 0 }
+            && e.Packet >= fromPacket && e.Packet <= toPacket && actors.Contains(e.Guid!)).DistinctBy(e => e.Spell))
             notes.Add($"Left out: {spells.Named(cast.Spell!.Value)} (packet {cast.Packet}) is cast by the player who controls {cast.Entry}");
         foreach (var reward in QuestRewardSpells.Find(sniff.Events, objects, fromPacket, toPacket))
             if (steps.RemoveAll(s => s.Kind == SceneStepKind.Cast && s.Packet == reward.Packet) > 0)
-                notes.Add($"Left out: {spells.Named(reward.Spell)} on the player (packet {reward.Packet}) comes with the reward of the quest {reward.Quest}. The server casts it when it is the RewardSpell of the quest, a script must not");
+                notes.Add($"Left out: {spells.Named(reward.Spell)} on the player (packet {reward.Packet}) comes with the reward of the quest {reward.Quest}. " +
+                    "The server casts it when it is the RewardSpell of the quest, a script must not");
         var start = steps.Count > 0 ? SceneBuilder.StartOf(sniff.Events, steps) : 0;
         if (steps.Count > 0)
             KillCredits.Add(steps, start, actors, objects, sniff.Events, fromPacket, toPacket, spells, notes);
-        foreach (var left in (IEnumerable<LeftOutMoves>)[.. SceneFights.RemoveMoves(steps, sniff.Events, start), .. SceneFear.RemoveMoves(steps, sniff.Events, start, spells), .. SceneFollowers.RemoveMoves(steps, sniff.Events, objects, fromPacket, toPacket)])
+        foreach (var left in (IEnumerable<LeftOutMoves>)[.. SceneFights.RemoveMoves(steps, sniff.Events, start),
+            .. SceneFear.RemoveMoves(steps, sniff.Events, start, spells), .. SceneFollowers.RemoveMoves(steps, sniff.Events, objects, fromPacket, toPacket)])
             notes.Add($"Left out: {left.Count} moves of {left.Entry} (from packet {left.FirstPacket}), {left.Why}");
         foreach (var jump in SceneJumps.RemoveOfSpells(steps, sniff.Events, start, spells))
             notes.Add($"Left out: the jump of {jump.Entry} (packet {jump.Packet}), {spells.Named(jump.Spell)} makes it");
@@ -129,18 +137,22 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
         foreach (var step in steps)
             if (step.Actor != actors[0])
                 step.FromMain = places.FarthestOf(objects[actors[0]].Entry, step.Entry, Math.Max(0, places.SpawnOf(step.Entry) ?? 0), step.Time);
-        return new SniffScene(actors, objects, steps.Where(s => !s.IsSummonerUnknown || s.NeedsSummon).ToList(), [.. steps.Where(s => s.IsSummonerUnknown && !s.NeedsSummon), .. FindSpawns(sniff, actors, objects, steps, start, toPacket)], places, sniff.Events, start);
+        return new SniffScene(actors, objects, steps.Where(s => !s.IsSummonerUnknown || s.NeedsSummon).ToList(),
+            [.. steps.Where(s => s.IsSummonerUnknown && !s.NeedsSummon), .. FindSpawns(sniff, actors, objects, steps, start, toPacket)], places, sniff.Events,
+            start);
     }
 
     /// <summary>The spawns of the actors which are no steps: they came by a spell, or just before the scene.</summary>
-    private static IEnumerable<SceneStep> FindSpawns(SniffEventCollector sniff, List<string> actors, IReadOnlyDictionary<string, SniffObjectInfo> objects, List<SceneStep> steps, long start, int toPacket)
+    private static IEnumerable<SceneStep> FindSpawns(SniffEventCollector sniff, List<string> actors, IReadOnlyDictionary<string, SniffObjectInfo> objects,
+        List<SceneStep> steps, long start, int toPacket)
     {
         var known = steps.Select(s => s.SummonedActor).OfType<string>().Append(actors[0]).ToHashSet();
         for (int i = SceneTrigger.LowerBound(sniff.Events, start - SceneTrigger.MaxDelay); i < sniff.Events.Count && sniff.Events[i].Packet <= toPacket; ++i)
             if (sniff.Events[i] is { Type: SniffEventType.Spawn, Guid: { } guid, Entry: { } entry } e && actors.Contains(guid) && known.Add(guid))
                 yield return new SceneStep
                 {
-                    Kind = SceneStepKind.Summon, Entry = objects[actors[0]].Entry, Actor = actors[0], Time = e.TimeMs - start, Packet = e.Packet, Id = entry, SummonedActor = guid, Position = e.Position, TargetsSelf = true,
+                    Kind = SceneStepKind.Summon, Entry = objects[actors[0]].Entry, Actor = actors[0], Time = e.TimeMs - start, Packet = e.Packet, Id = entry,
+                    SummonedActor = guid, Position = e.Position, TargetsSelf = true,
                     IsSummonerUnknown = true
                 };
     }
@@ -152,8 +164,11 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
     {
         var summoned = scripts.SelectMany(s => s.Summoned).ToHashSet();
         foreach (var together in Appeared.Where(s => !summoned.Contains(s.Id) && Objects[s.SummonedActor!].CreatedBySpell > 0).DistinctBy(s => s.Id).GroupBy(s => s.Time))
-            yield return $"No script here summons {string.Join(", ", together.Select(s => $"{s.Id} (by {spells.Named(Objects[s.SummonedActor!].CreatedBySpell!.Value)})"))}, seen at {together.Key} ms (packet {together.First().Packet}). " +
+        {
+            var summons = together.Select(s => $"{s.Id} (by {spells.Named(Objects[s.SummonedActor!].CreatedBySpell!.Value)})");
+            yield return $"No script here summons {string.Join(", ", summons)}, seen at {together.Key} ms (packet {together.First().Packet}). " +
                          "Their steps happen only when something else casts it, e.g. the quest: check it on your own";
+        }
     }
 
     /// <summary>A creature which is not in the database appears there only when somebody summons it.</summary>

@@ -94,7 +94,12 @@ public class SniffExtractCandidatesTool : McpTool<SniffExtractCandidatesInput, S
     }
 
     public override string Name => "sniff_extract_candidates";
-    public override string Description => "Compares whole sniffs with the world database and proposes changes: quest givers, texts and emotes of quest windows, gossip menus, what vendors sell, targets of spells which look for an entry, patrol paths, random movement, creature addons, missing spawns, phase auras (spell_area), phases with the quest steps which switch them (phase_area and conditions, Cataclysm and newer), drafts of combat scripts and of what creatures repeat outside of combat, and creatures which act but have no script. Every candidate has a stable id, a confidence, the source packets and notes on what to check. Review them and apply the good ones with sniff_apply_candidates; scripts come as drafts for the script tool of the core.";
+    public override string Description => "Compares whole sniffs with the world database and proposes changes: " +
+        "quest givers, texts and emotes of quest windows, gossip menus, what vendors sell, targets of spells which look for an entry, patrol paths, " +
+        "random movement, creature addons, missing spawns, phase auras (spell_area), phases with the quest steps which switch them (phase_area and conditions, " +
+        "Cataclysm and newer), drafts of combat scripts and of what creatures repeat outside of combat, and creatures which act but have no script. " +
+        "Every candidate has a stable id, a confidence, the source packets and notes on what to check. " +
+        "Review them and apply the good ones with sniff_apply_candidates; scripts come as drafts for the script tool of the core.";
 
     protected override async Task<SniffExtractCandidatesOutput> Execute(SniffExtractCandidatesInput input, CancellationToken token)
     {
@@ -182,7 +187,9 @@ public class SniffApplyCandidatesTool : McpTool<SniffApplyCandidatesInput, Sniff
     }
 
     public override string Name => "sniff_apply_candidates";
-    public override string Description => "Applies chosen candidates of sniff_extract_candidates to the world database, in the order of the ids, recorded in the active editor session. Everything is computed again, so a candidate which is already in the database is reported as skipped (use sniff_extract_candidates with includeExisting to look at it).";
+    public override string Description => "Applies chosen candidates of sniff_extract_candidates to the world database, in the order of the ids, " +
+        "recorded in the active editor session. Everything is computed again, so a candidate which is already in the database is reported as skipped (use " +
+        "sniff_extract_candidates with includeExisting to look at it).";
     public override bool Mutating => true;
 
     protected override async Task<SniffApplyCandidatesOutput> Execute(SniffApplyCandidatesInput input, CancellationToken token)

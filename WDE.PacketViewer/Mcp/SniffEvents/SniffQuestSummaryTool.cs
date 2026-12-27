@@ -119,12 +119,18 @@ public class SniffQuestSummaryTool : McpTool<SniffQuestSummaryInput, SniffQuestS
     }
 
     public override string Name => "sniff_quest_summary";
-    public override string Description => "Summarizes one quest of an open sniff (from its accept to its reward, or a packet range): what the player did (items, gameobjects, spell clicks, areatriggers, gossip options, own casts), its steps in order (objective credits, scenes, phase changes, other quests), and every creature/gameobject that talked, cast spells, spawned, died or showed gossip - with what the database has for it (AI, ScriptName, creature_text) and what it seems to lack (lines not in creature_text or, on CMaNGOS, not said by any script, an NPC that talks or casts without any AI). The first call when scripting a quest from a sniff.";
+    public override string Description => "Summarizes one quest of an open sniff (from its accept to its reward, or a packet range): " +
+        "what the player did (items, gameobjects, spell clicks, areatriggers, gossip options, own casts), its steps in order (objective credits, scenes, " +
+        "phase changes, other quests), and every creature/gameobject that talked, cast spells, spawned, " +
+        "died or showed gossip - with what the database has for it (AI, ScriptName, creature_text) and what it seems to lack (lines not in creature_text or, " +
+        "on CMaNGOS, not said by any script, an NPC that talks or casts without any AI). The first call when scripting a quest from a sniff.";
 
     private static readonly HashSet<SniffEventType> ActiveTypes = new()
     {
-        SniffEventType.Chat, SniffEventType.Emote, SniffEventType.SpellCast, SniffEventType.SpellCastStart, SniffEventType.Spawn, SniffEventType.Despawn, SniffEventType.Death, SniffEventType.GossipHello, SniffEventType.GossipMenu,
-        SniffEventType.QuestAccept, SniffEventType.VehicleEnter, SniffEventType.VehicleExit, SniffEventType.AuraApplied, SniffEventType.NpcFlagsChanged, SniffEventType.FactionChanged, SniffEventType.DisplayChanged, SniffEventType.Jump
+        SniffEventType.Chat, SniffEventType.Emote, SniffEventType.SpellCast, SniffEventType.SpellCastStart, SniffEventType.Spawn, SniffEventType.Despawn,
+        SniffEventType.Death, SniffEventType.GossipHello, SniffEventType.GossipMenu,
+        SniffEventType.QuestAccept, SniffEventType.VehicleEnter, SniffEventType.VehicleExit, SniffEventType.AuraApplied, SniffEventType.NpcFlagsChanged,
+        SniffEventType.FactionChanged, SniffEventType.DisplayChanged, SniffEventType.Jump
     };
 
     protected override async Task<SniffQuestSummaryOutput> Execute(SniffQuestSummaryInput input, CancellationToken token)
@@ -186,7 +192,8 @@ public class SniffQuestSummaryTool : McpTool<SniffQuestSummaryInput, SniffQuestS
 
         // creatures / gameobjects that did something
         var objects = new List<SummaryObject>();
-        foreach (var group in window.Where(e => e.Entry is not null && e.Guid != playerGuid && e.ObjectType is UniversalHighGuid.Creature or UniversalHighGuid.GameObject && ActiveTypes.Contains(e.Type))
+        foreach (var group in window.Where(e => e.Entry is not null && e.Guid != playerGuid && e.ObjectType is UniversalHighGuid.Creature
+            or UniversalHighGuid.GameObject && ActiveTypes.Contains(e.Type))
                      .GroupBy(e => (e.ObjectType!.Value, e.Entry!.Value)))
         {
             var (objectType, entry) = group.Key;
@@ -208,10 +215,14 @@ public class SniffQuestSummaryTool : McpTool<SniffQuestSummaryInput, SniffQuestS
                 }).ToList();
             var spells = list.Where(e => e.Type == SniffEventType.SpellCast)
                 .GroupBy(e => e.Spell)
-                .Select(g => new SummaryCount { What = SpellName(g.Key) + (g.Any(e => e.Target == playerGuid || (e.Targets?.Contains(playerGuid!) ?? false)) ? " (on the player)" : ""), Count = g.Count() })
+                .Select(g => new SummaryCount { What = SpellName(g.Key) + (g.Any(e => e.Target == playerGuid || (e.Targets?.Contains(playerGuid!) ?? false))
+                    ? " (on the player)" : ""), Count = g.Count() })
                 .ToList();
-            var other = list.Where(e => e.Type is SniffEventType.GossipMenu or SniffEventType.Emote or SniffEventType.VehicleEnter or SniffEventType.VehicleExit or SniffEventType.NpcFlagsChanged or SniffEventType.FactionChanged or SniffEventType.DisplayChanged or SniffEventType.Jump or SniffEventType.QuestAccept)
-                .GroupBy(e => e.Type.ToName() + (e.Type == SniffEventType.GossipMenu ? $" {e.Id}/text {e.TextId}" : e.Type == SniffEventType.Emote ? $" {e.Emote}" : e.Type == SniffEventType.QuestAccept ? $" {e.Quest}" : ""))
+            var other = list.Where(e => e.Type is SniffEventType.GossipMenu or SniffEventType.Emote or SniffEventType.VehicleEnter or SniffEventType.VehicleExit
+                or SniffEventType.NpcFlagsChanged or SniffEventType.FactionChanged or SniffEventType.DisplayChanged or SniffEventType.Jump
+                or SniffEventType.QuestAccept)
+                .GroupBy(e => e.Type.ToName() + (e.Type == SniffEventType.GossipMenu ? $" {e.Id}/text {e.TextId}" : e.Type == SniffEventType.Emote
+                    ? $" {e.Emote}" : e.Type == SniffEventType.QuestAccept ? $" {e.Quest}" : ""))
                 .Select(g => new SummaryCount { What = g.Key, Count = g.Count() }).ToList();
 
             string? database = null;
@@ -313,7 +324,8 @@ public class SniffQuestSummaryTool : McpTool<SniffQuestSummaryInput, SniffQuestS
             if (!objectives.TryGetValue(quest, out var list))
                 objectives[quest] = list = await databaseProvider.GetQuestObjectives(quest);
             var objective = list.FirstOrDefault(o => o.ObjectId == e.Id);
-            var name = objective == null ? null : string.IsNullOrEmpty(objective.Description) ? $" (objective {objective.ObjectiveId})" : $" (objective {objective.ObjectiveId}: {objective.Description})";
+            var name = objective == null ? null : string.IsNullOrEmpty(objective.Description) ? $" (objective {objective.ObjectiveId})"
+                : $" (objective {objective.ObjectiveId}: {objective.Description})";
             return $"credit {e.Id}{name} {e.Count}/{e.Required}{(quest != windowQuest ? $" of quest {QuestName(quest)}" : "")}";
         }
 

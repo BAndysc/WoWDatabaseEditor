@@ -179,7 +179,8 @@ public unsafe partial class SniffEventCollector
                 Add(basePacket, SniffEventType.Death, updated.Guid);
 
             if (hp > 0)
-                CorrectHealth(basePacket, updated.Guid, hp, updated.Values.TryGetInt("UNIT_FIELD_MAXHEALTH", out var newMax) ? newMax : updateObjectFollower.GetIntOrDefault(updated.Guid, "UNIT_FIELD_MAXHEALTH", 0));
+                CorrectHealth(basePacket, updated.Guid, hp, updated.Values.TryGetInt("UNIT_FIELD_MAXHEALTH", out var newMax) ? newMax
+                    : updateObjectFollower.GetIntOrDefault(updated.Guid, "UNIT_FIELD_MAXHEALTH", 0));
 
             if (updated.Values.TryGetInt("UNIT_FIELD_FLAGS", out var unitFlags))
             {
@@ -194,7 +195,8 @@ public unsafe partial class SniffEventCollector
 
             if (updated.Values.TryGetInt("UNIT_NPC_FLAGS", out var newNpcFlags) &&
                 (updateObjectFollower.GetInt(updated.Guid, "UNIT_NPC_FLAGS") ?? -1) != newNpcFlags)
-                AddChange(basePacket, SniffEventType.NpcFlagsChanged, updated.Guid, newNpcFlags, updateObjectFollower.GetIntOrDefault(updated.Guid, "UNIT_NPC_FLAGS", 0)); // the client gets no zeros of a new object
+                AddChange(basePacket, SniffEventType.NpcFlagsChanged, updated.Guid, newNpcFlags,
+                    updateObjectFollower.GetIntOrDefault(updated.Guid, "UNIT_NPC_FLAGS", 0)); // the client gets no zeros of a new object
 
             if (updated.Values.TryGetInt("UNIT_FIELD_FACTIONTEMPLATE", out var newFaction) &&
                 (updateObjectFollower.GetInt(updated.Guid, "UNIT_FIELD_FACTIONTEMPLATE") ?? -1) != newFaction)

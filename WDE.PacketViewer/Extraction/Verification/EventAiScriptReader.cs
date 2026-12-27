@@ -70,7 +70,8 @@ public class EventAiScriptReader : ISniffScriptReader
     internal const string OnlyInDifficulties = "runs only in some difficulties, check on your own that they are right. Outside of dungeons only the first one counts";
 
     /// <summary>What is for the first difficulty runs outside of dungeons, too.</summary>
-    private static DungeonModes ModesOf(EventAiEvent e) => DungeonModesExtensions.FromEventFlags((int)(e.Flags ?? 0)) is var modes && modes.HasFlag(DungeonModes.Normal) ? modes | DungeonModes.Outside : modes;
+    private static DungeonModes ModesOf(EventAiEvent e) => DungeonModesExtensions.FromEventFlags((int)(e.Flags ?? 0)) is var modes
+        && modes.HasFlag(DungeonModes.Normal) ? modes | DungeonModes.Outside : modes;
 
     internal static bool IsOfDifficulty(EventAiEvent e) => ((e.Flags ?? 0) & EventAiEventFlags.Difficulties) != 0;
 
@@ -78,7 +79,8 @@ public class EventAiScriptReader : ISniffScriptReader
     public static IEnumerable<(int Index, DeadEventReason Reason)> DeadEventsOf(IReadOnlyList<EventAiEvent> events)
     {
         const int allPhases = -1, firstPhase = 1;
-        var hasPhases = events.SelectMany(e => e.Actions ?? []).Any(a => a.Id is EventAiActionType.SetPhase or EventAiActionType.ChangePhase or EventAiActionType.RandomPhase or EventAiActionType.RandomPhaseOfRange);
+        var hasPhases = events.SelectMany(e => e.Actions ?? [])
+            .Any(a => a.Id is EventAiActionType.SetPhase or EventAiActionType.ChangePhase or EventAiActionType.RandomPhase or EventAiActionType.RandomPhaseOfRange);
         var hasRangedMode = events.SelectMany(e => e.Actions ?? []).Any(a => a.Id == EventAiActionType.SetRangedMode);
         for (int i = 0; i < events.Count; ++i)
             if (events[i].Flags?.HasFlag(EventAiEventFlags.DebugOnly) == true)
@@ -107,13 +109,15 @@ public class EventAiScriptReader : ISniffScriptReader
                             Kind = action.Id == EventAiActionType.Cast ? AmbientKind.Spell : AmbientKind.Emotes, Spell = action.Id == EventAiActionType.Cast ? (uint)action.Params[0] : 0,
                             Emotes = action.Id == EventAiActionType.Cast ? [] : [.. action.Params.Where(p => p != 0).Select(p => (uint)p).Distinct()],
                             RepeatMin = (int)e.Params[2], RepeatMax = (int)e.Params[3]
-                        }, !isInPhase && !isRandom && chance == EventAiEvent.Always) { Chance = isInPhase || isRandom ? 0 : chance, AlsoInFights = e.Id == EventAiEventType.Timer, KnowsTarget = (EventAiTarget)action.Params[1] == EventAiTarget.Self });
+                        }, !isInPhase && !isRandom && chance == EventAiEvent.Always) { Chance = isInPhase || isRandom ? 0 : chance,
+                            AlsoInFights = e.Id == EventAiEventType.Timer, KnowsTarget = (EventAiTarget)action.Params[1] == EventAiTarget.Self });
                     break;
                 case EventAiActionType.Cast:
                     var how = isInPhase || isRandom ? null : e.Id == EventAiEventType.Death
                         ? new CombatSpell { Spell = (uint)action.Params[0], Cast = CombatCast.Death }
                         : e.Id == EventAiEventType.Spawned ? new CombatSpell { Spell = (uint)action.Params[0], Cast = CombatCast.Spawn } : ScriptedSpells.Read(e, action);
-                    creature.Casts.Add(new ScriptedCast(place, chance, (uint)action.Params[0], how) { Answers = AnswerOf(e, 0), InPhase = isInPhase && !isRandom ? ScriptedSpells.Read(e, action) : null });
+                    creature.Casts.Add(new ScriptedCast(place, chance, (uint)action.Params[0], how) { Answers = AnswerOf(e, 0),
+                        InPhase = isInPhase && !isRandom ? ScriptedSpells.Read(e, action) : null });
                     break;
                 case EventAiActionType.Text or EventAiActionType.TextOfTemplate:
                     var texts = new List<string>();
@@ -128,7 +132,8 @@ public class EventAiScriptReader : ISniffScriptReader
                             creature.Notes.Add($"Event {place.Index} says the text {id}, which is not in broadcast_text");
                     }
                     if (texts.Count > 0 && e.Id == EventAiEventType.TimerOutOfCombat && e.Flags?.HasFlag(EventAiEventFlags.Repeatable) == true)
-                        creature.Ambient.Add(new ScriptedAmbient(place, ScriptedAmbient.Saying(texts, (int)e.Params[2], (int)e.Params[3]), !isInPhase && !isRandom && chance == EventAiEvent.Always) { Chance = isInPhase || isRandom ? 0 : chance });
+                        creature.Ambient.Add(new ScriptedAmbient(place, ScriptedAmbient.Saying(texts, (int)e.Params[2], (int)e.Params[3]),
+                            !isInPhase && !isRandom && chance == EventAiEvent.Always) { Chance = isInPhase || isRandom ? 0 : chance });
                     else if (texts.Count > 0 && !texts.Contains(CombatTalk.FleeText))
                         creature.Lines.Add(new ScriptedLine(place, chance, isInPhase || isRandom ? null : e.Id switch
                         {
@@ -140,16 +145,19 @@ public class EventAiScriptReader : ISniffScriptReader
                         }, texts)
                         {
                             Health = e.Id == EventAiEventType.Health && !isInPhase && !isRandom ? new HealthRange((int)e.Params[1], (int)e.Params[0]) : null,
-                            RepeatInFights = e.Id == EventAiEventType.TimerInCombat && !isInPhase && !isRandom && e.Params[3] > 0 && e.Flags?.HasFlag(EventAiEventFlags.Repeatable) == true ? new TimeRange((int)e.Params[2], (int)e.Params[3]) : null
+                            RepeatInFights = e.Id == EventAiEventType.TimerInCombat && !isInPhase && !isRandom && e.Params[3] > 0
+                                && e.Flags?.HasFlag(EventAiEventFlags.Repeatable) == true ? new TimeRange((int)e.Params[2], (int)e.Params[3]) : null
                         });
                     break;
                 case EventAiActionType.Flee:
                     creature.Flights.Add(new ScriptedFlight(place, e.Id == EventAiEventType.Health ? (int)e.Params[0] : 0));
                     break;
                 case EventAiActionType.StartRelayScript when e.Id == EventAiEventType.TimerOutOfCombat && e.Flags?.HasFlag(EventAiEventFlags.Repeatable) == true &&
-                                                             action.Params[0] > 0 && (EventAiTarget)action.Params[1] == EventAiTarget.Self && ReadTimedCasts(await RowsOf(action.Params[0], drafts), e) is { Count: > 0 } timed:
+                                                             action.Params[0] > 0 && (EventAiTarget)action.Params[1] == EventAiTarget.Self
+                                                                 && ReadTimedCasts(await RowsOf(action.Params[0], drafts), e) is { Count: > 0 } timed:
                     foreach (var cast in timed)
-                        creature.Ambient.Add(new ScriptedAmbient(place, cast.Action, !isInPhase && !isRandom && chance == EventAiEvent.Always) { Chance = isInPhase || isRandom ? 0 : chance, KnowsTarget = true, AtMs = cast.AtMs });
+                        creature.Ambient.Add(new ScriptedAmbient(place, cast.Action, !isInPhase && !isRandom
+                            && chance == EventAiEvent.Always) { Chance = isInPhase || isRandom ? 0 : chance, KnowsTarget = true, AtMs = cast.AtMs });
                     break;
                 case EventAiActionType.StartRelayScript when AnswerOf(e, 0) != null && action.Params[0] > 0 && ReadTimedCasts(await RowsOf(action.Params[0], drafts), e) is { Count: > 0 } late:
                     foreach (var cast in late)
@@ -182,7 +190,8 @@ public class EventAiScriptReader : ISniffScriptReader
     }
 
     /// <returns>null = the event is not the one of a hit</returns>
-    private static SpellAnswer? AnswerOf(EventAiEvent e, int delayMs) => e.Id == EventAiEventType.SpellHit && e.Params[0] != 0 ? new SpellAnswer((uint)e.Params[0], new TimeRange(delayMs, delayMs)) : null;
+    private static SpellAnswer? AnswerOf(EventAiEvent e, int delayMs) => e.Id == EventAiEventType.SpellHit && e.Params[0] != 0
+        ? new SpellAnswer((uint)e.Params[0], new TimeRange(delayMs, delayMs)) : null;
 
     /// <summary>A draft tells only the number, the editor knows the names.</summary>
     private static string NameOf(EventAiAction action) => Enum.IsDefined(action.Id) ? $"{action.Id} ({(int)action.Id})" : action.Name is { } name ? $"{name} ({(int)action.Id})" : $"{(int)action.Id}";
@@ -202,7 +211,8 @@ public class EventAiScriptReader : ISniffScriptReader
         var casts = new List<RelayedAction>();
         long time = 0;
         foreach (var row in rows)
-            if (row.Kind == DbScriptRowKind.Step && row is { Command: DbScriptCommand.Cast, Source: null or DbScriptObject.OriginalSource, InIf: not true } && row[DbScriptParameters.RandomSpell(1)] == 0 &&
+            if (row.Kind == DbScriptRowKind.Step && row is { Command: DbScriptCommand.Cast, Source: null or DbScriptObject.OriginalSource, InIf: not true }
+                && row[DbScriptParameters.RandomSpell(1)] == 0 &&
                 (row.Target == DbScriptObject.OriginalSource || row is { Target: DbScriptObject.Buddy, Buddy: { Mode: DbScriptBuddyMode.NearestByEntry, IsGameObject: not true } }))
                 casts.Add(new RelayedAction(new AmbientAction
                 {

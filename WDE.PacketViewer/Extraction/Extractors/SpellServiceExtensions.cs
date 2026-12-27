@@ -9,7 +9,8 @@ internal static class SpellServiceExtensions
 {
     /// <summary>For the results of tools, null = the data is there.</summary>
     public static string? WarningOfMissingData(this IDbcSpellService spells) => spells.SpellCount > 0 ? null
-        : "The editor has no spell data: set the path of the client's DBC files in its settings. Without it nothing knows which spells exist, how far they reach, whom they are for and which ones they trigger, so much more is only a guess";
+        : "The editor has no spell data: set the path of the client's DBC files in its settings. " +
+            "Without it nothing knows which spells exist, how far they reach, whom they are for and which ones they trigger, so much more is only a guess";
 
     /// <summary>The spells whose names no other spell has: they have no variant for another difficulty.</summary>
     public static HashSet<uint> WithoutNamesake(this IDbcSpellService spells, IReadOnlyCollection<uint> some)
@@ -89,7 +90,8 @@ internal static class SpellServiceExtensions
     public static int CastTimeOf(this IDbcSpellService? spells, uint spell) => (int)(spells?.GetSpellCastingTime(spell)?.TotalMilliseconds ?? 0);
 
     /// <summary>The dead can cast it, or nothing is known about it.</summary>
-    public static bool IsForTheDead(this IDbcSpellService spells, uint spell) => !spells.Exists(spell) || spells.SpellCount == 0 || spells.GetAttributes<SpellAttr0>(spell).HasFlag(SpellAttr0.AllowCastWhileDead);
+    public static bool IsForTheDead(this IDbcSpellService spells, uint spell) => !spells.Exists(spell) || spells.SpellCount == 0
+        || spells.GetAttributes<SpellAttr0>(spell).HasFlag(SpellAttr0.AllowCastWhileDead);
 
     /// <summary>The credit for the creature, for a quest.</summary>
     public static bool GivesCredit(this IDbcSpellService spells, uint spell, uint creature)
@@ -103,7 +105,9 @@ internal static class SpellServiceExtensions
     }
 
     /// <summary>Part of a quest or of a scene, not of a fight: a credit, the animation of the spawn, a signal to another creature or its death, the way into a vehicle.</summary>
-    public static bool IsNoCombatSpell(this IDbcSpellService spells, uint spell) => spells.IsNoTimerSpell(spell) || spells.Exists(spell) && !spells.HasEffect(spell, e => e is not (SpellEffectType.None or SpellEffectType.Dummy or SpellEffectType.InstaKill)) && spells.HasTarget(spell, t => t == SpellTarget.UnitNearbyEntry);
+    public static bool IsNoCombatSpell(this IDbcSpellService spells, uint spell) => spells.IsNoTimerSpell(spell)
+        || spells.Exists(spell) && !spells.HasEffect(spell, e => e is not (SpellEffectType.None or SpellEffectType.Dummy or SpellEffectType.InstaKill))
+        && spells.HasTarget(spell, t => t == SpellTarget.UnitNearbyEntry);
 
     /// <summary>Credits, spawns and the way into a vehicle: something happens then, a creature does not do it again and again.</summary>
     public static bool IsNoTimerSpell(this IDbcSpellService spells, uint spell) => spells.Exists(spell) &&
@@ -134,7 +138,8 @@ internal static class SpellServiceExtensions
 
     /// <summary>A heal of anybody is for them, too: nobody heals the enemy.</summary>
     public static bool IsForFriends(this IDbcSpellService spells, uint spell) => spells.Exists(spell) &&
-        spells.HasTarget(spell, t => t is SpellTarget.UnitTargetAny && spells.IsHeal(spell) || t is SpellTarget.UnitTargetAlly or SpellTarget.UnitTargetParty or SpellTarget.UnitTargetRaid or SpellTarget.UnitTargetChainhealAlly) &&
+        spells.HasTarget(spell, t => t is SpellTarget.UnitTargetAny && spells.IsHeal(spell) || t is SpellTarget.UnitTargetAlly or SpellTarget.UnitTargetParty
+            or SpellTarget.UnitTargetRaid or SpellTarget.UnitTargetChainhealAlly) &&
         !spells.HasTarget(spell, IsOneEnemy);
 
     /// <summary>The caster has to choose the target, the spell does not find one.</summary>
@@ -162,10 +167,12 @@ internal static class SpellServiceExtensions
     }
 
     /// <summary>The database has to say which entry.</summary>
-    internal static bool IsOfEntry(this SpellTarget target) => target.IsNearbyEntry() || target is SpellTarget.UnitSrcAreaEntry or SpellTarget.UnitDestAreaEntry or SpellTarget.UnitConeEntry or SpellTarget.UnitConeEntry110;
+    internal static bool IsOfEntry(this SpellTarget target) => target.IsNearbyEntry() || target is SpellTarget.UnitSrcAreaEntry or SpellTarget.UnitDestAreaEntry
+        or SpellTarget.UnitConeEntry or SpellTarget.UnitConeEntry110;
 
     /// <summary>The closest one of an entry.</summary>
-    internal static bool IsNearbyEntry(this SpellTarget target) => target is SpellTarget.UnitNearbyEntry or SpellTarget.GameobjectNearbyEntry or SpellTarget.DestNearbyEntry or SpellTarget.DestNearbyEntryOrSelfPos;
+    internal static bool IsNearbyEntry(this SpellTarget target) => target is SpellTarget.UnitNearbyEntry or SpellTarget.GameobjectNearbyEntry
+        or SpellTarget.DestNearbyEntry or SpellTarget.DestNearbyEntryOrSelfPos;
 
     private static bool IsOneEnemy(SpellTarget target) => target is SpellTarget.UnitTargetEnemy or SpellTarget.DestTargetEnemy;
 

@@ -66,7 +66,7 @@ public class AreaPhaseExtractor : ISniffCandidateExtractor
                 if (!context.IncludeExisting)
                     continue;
                 foreach (var line in await phaseAreas.GetConditions(phase.Phase))
-                    existing.Add($"[{line.ElseGroup}] {(string.IsNullOrEmpty(line.Comment) ? $"type {line.ConditionType}: {line.ConditionValue1}, {line.ConditionValue2}, {line.ConditionValue3}{(line.NegativeCondition != 0 ? ", negated" : "")}" : line.Comment)}");
+                    existing.Add($"[{line.ElseGroup}] {(string.IsNullOrEmpty(line.Comment) ? Describe(line) : line.Comment)}");
                 notes.Add($"The database has the phase already, area {string.Join(", ", areas)}. Applying this replaces its conditions");
             }
 
@@ -91,7 +91,8 @@ public class AreaPhaseExtractor : ISniffCandidateExtractor
             var confidence = phase.Contradictions > 0 || phase.Conditions.Count == 0 ? ExtractionConfidence.Low
                 : phase is { Begin: not null, End: not null } && complete ? ExtractionConfidence.High : ExtractionConfidence.Medium;
             // (the comment of the rows stays short, names are only for the title)
-            var titleSteps = string.Join(", ", new[] { phase.Begin is { } b ? $"from {b.Describe(await database.NamedQuest(b.Quest))}" : null, phase.End is { } e ? $"until {e.Describe(await database.NamedQuest(e.Quest))}" : null }.Where(s => s != null));
+            var titleSteps = string.Join(", ", new[] { phase.Begin is { } b ? $"from {b.Describe(await database.NamedQuest(b.Quest))}" : null,
+                phase.End is { } e ? $"until {e.Describe(await database.NamedQuest(e.Quest))}" : null }.Where(s => s != null));
             var subject = $"Phase {parameters.Named("PhaseParameter", phase.Phase)}";
             var steps = string.Join(", ", new[] { phase.Begin is { } begin ? $"from {begin}" : null, phase.End is { } end ? $"until {end}" : null }.Where(s => s != null));
             var update = new PhaseAreaUpdate { Phase = phase.Phase, Area = (uint)phase.Zone, Comment = steps, Conditions = conditions };
@@ -116,7 +117,8 @@ public class AreaPhaseExtractor : ISniffCandidateExtractor
             result.Add(new SniffCandidate
             {
                 Id = $"areaphase:zone:{zone.Key}", Kind = Kind, Confidence = ExtractionConfidence.Low, Packets = zone.SelectMany(p => p.Packets.Take(1)).Distinct().Order().Take(10).ToList(),
-                Title = $"{ids.Count} phase{(ids.Count == 1 ? "" : "s")} in zone {Zone(zone.Key)} which no quest switches: {string.Join(", ", ids.Take(MaxPhasesInTitle))}{(ids.Count > MaxPhasesInTitle ? ", …" : "")}",
+                Title = $"{ids.Count} phase{(ids.Count == 1 ? "" : "s")} in zone {Zone(zone.Key)} which no quest switches: " +
+                    $"{string.Join(", ", ids.Take(MaxPhasesInTitle))}{(ids.Count > MaxPhasesInTitle ? ", …" : "")}",
                 Notes = ["They come and go with smaller areas, a script or an aura, or they are always there: nothing is known to write as their conditions"],
                 Details = new { zone = zone.Key, phases = zone.Select(p => new { phase = p.Phase, activeFromTheStart = p.FromTheStart, changes = p.Unexplained }).ToList() }
             });
@@ -128,6 +130,9 @@ public class AreaPhaseExtractor : ISniffCandidateExtractor
     private string Zone(int zone) => parameters.Named("ZoneAreaParameter", (uint)zone);
 
     private static int Rate(FoundPhase phase) => (phase.Begin != null ? 2 : 0) + (phase.End != null ? 2 : 0) - (phase.Contradictions > 0 ? 3 : 0);
+
+    private static string Describe(ICondition line) =>
+        $"type {line.ConditionType}: {line.ConditionValue1}, {line.ConditionValue2}, {line.ConditionValue3}{(line.NegativeCondition != 0 ? ", negated" : "")}";
 
     private async Task<PhaseCondition?> ToCondition(uint phase, FoundPhaseCondition condition, List<string> notes)
     {

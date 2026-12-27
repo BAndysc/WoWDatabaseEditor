@@ -56,7 +56,8 @@ public sealed record SceneTrigger
     public bool SummonedByPlayer { get; init; }
 
     /// <summary>An event of the creature starts the scene, and the player made it happen.</summary>
-    public bool IsPlayerTheSource(uint mainEntry) => Kind == SceneTriggerKind.Spawn && Entry == mainEntry && SummonedByPlayer || Kind == SceneTriggerKind.UseItem && HitsMainActor || Kind == SceneTriggerKind.LowHealth;
+    public bool IsPlayerTheSource(uint mainEntry) => Kind == SceneTriggerKind.Spawn && Entry == mainEntry && SummonedByPlayer
+        || Kind == SceneTriggerKind.UseItem && HitsMainActor || Kind == SceneTriggerKind.LowHealth;
 
     /// <summary>It is clear that it has to do with the creatures. Otherwise it can be a coincidence: the player does something all the time.</summary>
     public async Task<bool> IsAbout(IReadOnlyCollection<uint> entries, IDatabaseProvider database)
@@ -197,7 +198,8 @@ public sealed record SceneTrigger
         if (actor.SummonedByPlayer || actor.CreatedBySpell is not (> 0 and var spell))
             return actor.SummonedByPlayer;
         for (int i = LowerBound(events, spawnTime - MaxDelay); i < events.Count && events[i].TimeMs <= spawnTime; ++i)
-            if (events[i].Spell == spell && (events[i].Type == SniffEventType.PlayerUseItem || events[i] is { Type: SniffEventType.SpellCast or SniffEventType.SpellCastStart, ObjectType: UniversalHighGuid.Player }))
+            if (events[i].Spell == spell && (events[i].Type == SniffEventType.PlayerUseItem
+                || events[i] is { Type: SniffEventType.SpellCast or SniffEventType.SpellCastStart, ObjectType: UniversalHighGuid.Player }))
                 return true;
         return false;
     }
@@ -221,7 +223,8 @@ public sealed record SceneTrigger
             return null;
         return new SceneTrigger
         {
-            Kind = f.kind, Id = f.id, Option = e.OptionId ?? 0, Entry = e.Entry is > 0 ? e.Entry : null, IsGameObject = e.ObjectType == UniversalHighGuid.GameObject, TimeMs = e.TimeMs, Description = f.text
+            Kind = f.kind, Id = f.id, Option = e.OptionId ?? 0, Entry = e.Entry is > 0 ? e.Entry : null,
+            IsGameObject = e.ObjectType == UniversalHighGuid.GameObject, TimeMs = e.TimeMs, Description = f.text
         };
     }
 

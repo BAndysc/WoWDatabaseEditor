@@ -40,7 +40,8 @@ public class QuestGiverExtractor : ISniffCandidateExtractor
             {
                 // the windows are enough: the player doesn't have to take the quest or the reward
                 bool starts = e.Type is SniffEventType.QuestAccept or SniffEventType.QuestDetails;
-                if (!starts && e.Type is not (SniffEventType.QuestReward or SniffEventType.QuestOfferReward) || e.Quest is not { } quest || e.Entry is not { } entry || e.ObjectType is not (UniversalHighGuid.Creature or UniversalHighGuid.Vehicle or UniversalHighGuid.GameObject))
+                if (!starts && e.Type is not (SniffEventType.QuestReward or SniffEventType.QuestOfferReward) || e.Quest is not { } quest
+                    || e.Entry is not { } entry || e.ObjectType is not (UniversalHighGuid.Creature or UniversalHighGuid.Vehicle or UniversalHighGuid.GameObject))
                     continue;
                 var relation = new Relation(starts, e.ObjectType == UniversalHighGuid.GameObject, entry, quest);
                 if (!result.TryGetValue(relation, out var packets))
@@ -72,7 +73,8 @@ public class QuestGiverExtractor : ISniffCandidateExtractor
             else if (known.Count == 0)
                 notes.Add($"Nothing {verb} the quest in the database");
             else
-                notes.Add($"In the database it is {string.Join(", ", known.Select(k => $"{k.Type} {k.Entry}"))}: both, or one of them instead of the other? It can be the same person in another phase");
+                notes.Add($"In the database it is {string.Join(", ", known.Select(k => $"{k.Type} {k.Entry}"))}: " +
+                    "both, or one of them instead of the other? It can be the same person in another phase");
             result.Add(new SniffCandidate
             {
                 Id = $"questgiver:{verb}:{type}:{relation.Entry}:{relation.Quest}", Kind = Kind, Entry = relation.Entry, Packets = packets.Take(5).ToList(), Notes = notes,

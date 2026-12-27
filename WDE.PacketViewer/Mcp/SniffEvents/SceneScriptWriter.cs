@@ -35,8 +35,10 @@ internal sealed class SceneScriptWriter(ISniffScriptDraftWriter writer, ISniffSc
             written = await WriteSteps(scene, others, repeat, trigger);
         }
         // all steps of the draft are from the sniff: what did not happen there are events which the creatures had before
-        if (written.Verification?.Steps.Where(s => s.Result == VerificationResult.NotSeen && steps.Any(step => s.Place.Script == ScriptedScene.NameOfCreature(step.Entry))).ToList() is { Count: > 0 } kept)
-            notes.Insert(0, $"The creatures have events in the database which did not happen in this scene: {string.Join("; ", kept.Select(s => $"{s.Place.Script}, event {s.Place.Row}: {s.What}"))}. " +
+        if (written.Verification?.Steps.Where(s => s.Result == VerificationResult.NotSeen && steps
+            .Any(step => s.Place.Script == ScriptedScene.NameOfCreature(step.Entry))).ToList() is { Count: > 0 } kept)
+            notes.Insert(0, "The creatures have events in the database which did not happen in this scene: " +
+                $"{string.Join("; ", kept.Select(s => $"{s.Place.Script}, event {s.Place.Row}: {s.What}"))}. " +
                             "They are no part of the draft, but they lower the score of the verification: check if they are wrong");
         return written;
     }

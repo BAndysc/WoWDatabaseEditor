@@ -37,7 +37,8 @@ public static class PathTravel
 
     /// <returns>null = the creature has no spawn near the path, or many: nothing tells where it comes from</returns>
     public static async Task<ScenePosition?> SpawnOf(IDatabaseProvider database, uint entry, ScenePosition firstPoint) =>
-        await database.GetCreaturesByEntryAsync(entry) is { Count: 1 } spawns && new ScenePosition(spawns[0].X, spawns[0].Y, spawns[0].Z) is var spawn && spawn.DistanceTo(firstPoint) <= MaxSpawnYards ? spawn : null;
+        await database.GetCreaturesByEntryAsync(entry) is { Count: 1 } spawns && new ScenePosition(spawns[0].X, spawns[0].Y, spawns[0].Z) is var spawn
+            && spawn.DistanceTo(firstPoint) <= MaxSpawnYards ? spawn : null;
 }
 
 /// <summary>A path of the creatures of an entry, or without one a path of waypoint_path, which all can use (CMaNGOS).</summary>
@@ -68,7 +69,8 @@ public readonly record struct CreaturePath(uint? Entry, long Id)
     /// <summary>The paths of the entry which start the scripts, by the script.</summary>
     public static async Task<IReadOnlyDictionary<long, CreaturePath>> WithScripts(IMySqlExecutor executor, uint entry, IReadOnlyCollection<long> scripts)
     {
-        var rows = await executor.ExecuteSelectSql($"SELECT `ScriptId`, `PathId` FROM `creature_movement_template` WHERE `Entry` = {entry} AND `ScriptId` IN ({string.Join(", ", scripts)}) ORDER BY `PathId`, `Point`");
+        var rows = await executor.ExecuteSelectSql($"SELECT `ScriptId`, `PathId` FROM `creature_movement_template` WHERE `Entry` = {entry} AND `ScriptId` IN " +
+            $"({string.Join(", ", scripts)}) ORDER BY `PathId`, `Point`");
         var result = new Dictionary<long, CreaturePath>();
         foreach (var row in rows)
             result.TryAdd(Convert.ToInt64(rows.Value(row, 0)), new CreaturePath(entry, Convert.ToInt64(rows.Value(row, 1))));

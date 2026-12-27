@@ -84,9 +84,13 @@ public class VehicleExtractor : ISniffCandidateExtractor
                 SniffGuids = riders.Select(VehicleOf).Distinct().Take(20).ToList(),
                 Packets = riders.Select(r => r.FirstPacket).Order().Take(5).ToList(),
                 Confidence = fewest * 2 < seen ? ExtractionConfidence.Low : fewest >= 2 && fewest * 4 >= seen * 3 ? ExtractionConfidence.High : ExtractionConfidence.Medium,
-                Title = missing.Count == 0 ? $"{template.Name} ({entry}) comes with the same riders in the database" : $"{template.Name} ({entry}) comes with {string.Join(", ", missing.Take(4).Select(p => $"{Name(p.Rider)} on seat {p.Seat}"))}{(missing.Count > 4 ? " …" : "")}",
-                Details = new { seen, places = places.Select(p => new { seat = p.Seat, rider = p.Rider, seen = p.Seen, others = p.Others }).ToList(), database = known.Select(k => new { seat = k.Seat, rider = k.Rider }).ToList() },
-                CreateQuery = missing.Count == 0 ? null : async _ => await accessories.Add(entry, missing.Select(p => (p.Seat, p.Rider, $"{template.Name} - {database.GetCachedCreatureTemplate(p.Rider)?.Name}")).ToList())
+                Title = missing.Count == 0 ? $"{template.Name} ({entry}) comes with the same riders in the database"
+                    : $"{template.Name} ({entry}) comes with " +
+                    $"{string.Join(", ", missing.Take(4).Select(p => $"{Name(p.Rider)} on seat {p.Seat}"))}{(missing.Count > 4 ? " …" : "")}",
+                Details = new { seen, places = places.Select(p => new { seat = p.Seat, rider = p.Rider, seen = p.Seen, others = p.Others }).ToList(),
+                    database = known.Select(k => new { seat = k.Seat, rider = k.Rider }).ToList() },
+                CreateQuery = missing.Count == 0 ? null : async _ => await accessories.Add(entry,
+                    missing.Select(p => (p.Seat, p.Rider, $"{template.Name} - {database.GetCachedCreatureTemplate(p.Rider)?.Name}")).ToList())
             });
         }
     }

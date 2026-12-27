@@ -39,7 +39,8 @@ internal sealed class SceneStartFinder(IDatabaseProvider database, IDbcSpellServ
         if (delay < -SceneBuilder.SameMomentMs && steps.RemoveAll(s => s.Time < -delay) is > 0 and var before)
             notes.Add($"The first {before} steps of the timeline happened before {trigger.Description} (packet range from {input.FromPacket}): the draft starts with the first one after it");
         if (trigger.Kind == SceneTriggerKind.Spawn && trigger.Entry == scene.MainEntry && CountSilentSpawns(events, scene.MainEntry, steps) is > 0 and var silent)
-            notes.Add($"{silent} other creatures {scene.MainEntry} were spawned without the scene, but with the draft every one starts it: use the script of a spawn, a condition, or let the event which spawns it start the relay");
+            notes.Add($"{silent} other creatures {scene.MainEntry} were spawned without the scene, but with the draft every one starts it: " +
+                "use the script of a spawn, a condition, or let the event which spawns it start the relay");
         return trigger with
         {
             DelayMs = Math.Abs(delay) < SceneBuilder.SameMomentMs ? 0 : delay, SummonedByPlayer = SceneTrigger.IsSummonOfPlayer(scene.Content.Objects[scene.MainActor], events, trigger.TimeMs)

@@ -27,13 +27,15 @@ public static class FightEmotes
             var afterDeath = emotes.Where(e => IsAfter(e.fight.DeathsInSniff, e.emote.TimeMs)).ToList();
             if (IsMostly(afterDeath.Count))
             {
-                yield return $"Plays the emote {emotes.Key} when somebody dies next to it, {afterDeath.Count} of {times} times (packet {afterDeath[0].emote.Packet}): a kill event? It is not in the draft";
+                yield return $"Plays the emote {emotes.Key} when somebody dies next to it, {afterDeath.Count} of {times} times (packet " +
+                    $"{afterDeath[0].emote.Packet}): a kill event? It is not in the draft";
                 continue;
             }
             var bySpell = emotes.SelectMany(e => e.fight.Casts.Where(c => e.emote.TimeMs - c.TimeMs is >= 0 and <= AfterSpellMs).DistinctBy(c => c.Spell)
                 .Select(c => (c.Spell, e.emote.Packet, After: (int)(e.emote.TimeMs - c.TimeMs)))).GroupBy(c => c.Spell).MaxBy(g => g.Count());
             if (bySpell != null && IsMostly(bySpell.Count()))
-                yield return $"Plays the emote {emotes.Key} {TimeRange.Of(bySpell.Select(c => c.After).ToList())} after {spells.Named(bySpell.Key)}, {bySpell.Count()} of {times} times (packet {bySpell.First().Packet}). It is not in the draft";
+                yield return $"Plays the emote {emotes.Key} {TimeRange.Of(bySpell.Select(c => c.After).ToList())} after {spells.Named(bySpell.Key)}, " +
+                    $"{bySpell.Count()} of {times} times (packet {bySpell.First().Packet}). It is not in the draft";
         }
     }
 

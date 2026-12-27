@@ -49,7 +49,8 @@ public static class SceneFear
         var left = new List<LeftOutMoves>();
         foreach (var fear in feared)
             // (the steps of one moment have the time of its first packet)
-            left.AddRange(LeftOutMoves.Remove(steps, s => s.Kind == SceneStepKind.Move && s.Actor == fear.Actor && s.Time + startMs is var at && at >= fear.FromMs - SceneBuilder.SameMomentMs && at < fear.ToMs,
+            left.AddRange(LeftOutMoves.Remove(steps, s => s.Kind == SceneStepKind.Move && s.Actor == fear.Actor && s.Time + startMs is var at
+                && at >= fear.FromMs - SceneBuilder.SameMomentMs && at < fear.ToMs,
                 $"the aura of {spells.Named(fear.Spell)} makes it run around"));
         return left;
     }

@@ -16,7 +16,8 @@ namespace WDE.PacketViewer.Extraction.Combat;
 /// <param name="records">of the entries, new ones are added</param>
 /// <param name="database">tells which targets are creatures</param>
 /// <param name="spells">how fast their missiles are</param>
-internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, DeathSpells deathSpells, CombatTalk talk, Dictionary<uint, CombatRecord> records, ICachedDatabaseProvider database, IDbcSpellService spells)
+internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, DeathSpells deathSpells, CombatTalk talk, Dictionary<uint, CombatRecord> records,
+    ICachedDatabaseProvider database, IDbcSpellService spells)
 {
     /// <summary>Two casts so close are one, on many targets, or a pulse.</summary>
     private const int SameCastMs = 500;
@@ -124,7 +125,8 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
         var record = RecordOf(entry);
         unit.Started.Clear();
         record.Units.Add(e.Guid!);
-        var fight = unit.Fight = new Fight { Guid = e.Guid!, FirstPacket = e.Packet, StartMs = start, SeenFromMs = start ?? e.TimeMs, EndMs = e.TimeMs, DeathsInSniff = deaths, Mode = sniff.ModeOf(e) };
+        var fight = unit.Fight = new Fight { Guid = e.Guid!, FirstPacket = e.Packet, StartMs = start, SeenFromMs = start ?? e.TimeMs, EndMs = e.TimeMs,
+            DeathsInSniff = deaths, Mode = sniff.ModeOf(e) };
         record.Fights.Add(fight);
         fights.Add(fight);
         return fight;
@@ -344,7 +346,8 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
                 return;
             }
         var target = TargetOf(record, e, spell);
-        fight.Casts.Add(new FightCast(spell, e.TimeMs, e.Packet, e.HealthPct, target.IsSelf, e.Type != SniffEventType.SpellCast, target.Guid, target.IsCreature, e.CastTimeMs > 0, e.HitNobody == true, HasNoTarget: IsWithoutTarget(e)));
+        fight.Casts.Add(new FightCast(spell, e.TimeMs, e.Packet, e.HealthPct, target.IsSelf, e.Type != SniffEventType.SpellCast, target.Guid, target.IsCreature,
+            e.CastTimeMs > 0, e.HitNobody == true, HasNoTarget: IsWithoutTarget(e)));
     }
 
     /// <summary>Only the end of a cast tells it.</summary>

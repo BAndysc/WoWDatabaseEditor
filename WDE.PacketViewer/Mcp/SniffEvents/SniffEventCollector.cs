@@ -18,7 +18,8 @@ namespace WDE.PacketViewer.Mcp.SniffEvents;
 /// Runs over ALL packets of the sniff once (two-step: the waypoint/chat/aura helpers need the whole sniff).
 /// </summary>
 [AutoRegister]
-public unsafe partial class SniffEventCollector : CompoundProcessor<bool, IWaypointProcessor, IChatEmoteSoundProcessor, IRandomMovementDetector, IDespawnDetector, ISpellCastProcessor, IAuraSlotTracker>
+public unsafe partial class SniffEventCollector : CompoundProcessor<bool, IWaypointProcessor, IChatEmoteSoundProcessor, IRandomMovementDetector,
+IDespawnDetector, ISpellCastProcessor, IAuraSlotTracker>
 {
     private const int SpellRideVehicleHardcoded = 46598;
 

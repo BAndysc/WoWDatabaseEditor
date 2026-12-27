@@ -92,27 +92,33 @@ public sealed class CombatObserver
         record.Lines = talk.LinesOf(record.Entry, notes);
         record.SaidAt = talk.SaidAt(record.Entry);
         record.SpellLines = SpellLines.Find(record.Entry, record.Fights, record.Spells.Keys.ToList(), record.Lines.SelectMany(l => l.Line.Texts).ToHashSet());
-        var chatter = FightChatter.Find(record.Entry, record.Fights, record.Lines.SelectMany(l => l.Line.Texts).Concat(record.SpellLines.OfSpells.SelectMany(l => l).SelectMany(line => line.Texts)).ToHashSet());
+        var chatter = FightChatter.Find(record.Entry, record.Fights, record.Lines.SelectMany(l => l.Line.Texts)
+            .Concat(record.SpellLines.OfSpells.SelectMany(l => l).SelectMany(line => line.Texts)).ToHashSet());
         if (chatter?.Timer is { } timer)
         {
             record.Lines = [.. record.Lines, chatter];
             record.SpellLines = record.SpellLines with { Others = [] };
-            notes.Add($"Speaks in fights every {timer.Pauses.Min() / 1000f:0.#} - {timer.Pauses.Max() / 1000f:0.#} s ({timer.Pauses.Count} pauses), so rather a timer with a random line than its health: {string.Join(", ", chatter.Line.Texts.Select(text => $"'{text}'"))}");
+            notes.Add($"Speaks in fights every {timer.Pauses.Min() / 1000f:0.#} - {timer.Pauses.Max() / 1000f:0.#} s ({timer.Pauses.Count} pauses), " +
+                $"so rather a timer with a random line than its health: {string.Join(", ", chatter.Line.Texts.Select(text => $"'{text}'"))}");
         }
         foreach (var lines in record.SpellLines.OfSpells)
             notes.Add($"Says {string.Join(" and ", lines.Select(line => string.Join(" or ", line.Texts.Select(t => $"'{t}'"))))} when it casts {spells.Named(lines.Key)}");
         if (record.SpellLines.Others.Count > 0)
-            notes.Add($"Says in the middle of fights, nothing tells for sure why: {string.Join(", ", record.SpellLines.Others.Take(ShownLines))}. See sniff_events: health, a timer, an answer to another creature?");
+            notes.Add($"Says in the middle of fights, nothing tells for sure why: {string.Join(", ", record.SpellLines.Others.Take(ShownLines))}. " +
+                "See sniff_events: health, a timer, an answer to another creature?");
         foreach (var spell in record.FarewellSpells)
-            notes.Add($"{spells.Named(spell)} is cast only right before it despawns or dies (packet {record.PacketsOf(spell).First()}): it belongs to what makes the creature leave, and not to the fight");
+            notes.Add($"{spells.Named(spell)} is cast only right before it despawns or dies (packet {record.PacketsOf(spell).First()}): " +
+                "it belongs to what makes the creature leave, and not to the fight");
         foreach (var reaction in record.Reactions.Values)
-            notes.Add($"{spells.Named(reaction.Spell)} always comes {reaction.Describe(spells.Named(reaction.To))} ({reaction.Count} times, packet {record.AllCasts.Of(reaction.Spell)?[0]}): an event of that hit casts it, and not a timer of the fight");
+            notes.Add($"{spells.Named(reaction.Spell)} always comes {reaction.Describe(spells.Named(reaction.To))} ({reaction.Count} times, " +
+                $"packet {record.AllCasts.Of(reaction.Spell)?[0]}): an event of that hit casts it, and not a timer of the fight");
         foreach (var (spell, times, isOfScript) in record.SpawnSpells.Values)
             notes.Add($"{spells.Named(spell)} is cast only when it spawns ({times} of {record.Spawns} times, packet {record.AllCasts.Of(spell)![0]}): " +
                       (isOfScript ? "the draft has an event of the spawn" : "an aura which it always has (creature_template_addon), or an event of the spawn, and not of the fight"));
         notes.AddRange(FightEmotes.Describe(record.Fights, spells));
         foreach (var death in record.DeathSpells.Because(DeathSpellReason.Unclear))
-            notes.Add($"{spells.Named(death.Spell)} was cast only in the moment of a death (packet {death.Packets[0]}), too few times or too early in the fight to tell if the death makes it: it is not drafted");
+            notes.Add($"{spells.Named(death.Spell)} was cast only in the moment of a death (packet {death.Packets[0]}), " +
+                "too few times or too early in the fight to tell if the death makes it: it is not drafted");
         record.LineNotes = notes;
     }
 
@@ -121,7 +127,8 @@ public sealed class CombatObserver
         var ofOthers = record.Moments.Keys.SelectMany(spells.TriggeredSpells).ToHashSet();
         var result = new Dictionary<uint, SpawnSpell>();
         foreach (var (spell, moments) in record.Moments)
-            if (moments.AtSpawn == moments.All && moments.AtSpawn is > 0 and var times && (times >= MinAtSpawn || moments.OnSelf == times) && !ofOthers.Contains(spell) && (spells.SpellCount == 0 || spells.Exists(spell)))
+            if (moments.AtSpawn == moments.All && moments.AtSpawn is > 0 and var times && (times >= MinAtSpawn || moments.OnSelf == times)
+                && !ofOthers.Contains(spell) && (spells.SpellCount == 0 || spells.Exists(spell)))
                 result[spell] = new SpawnSpell(spell, times, times >= MinAtSpawn && moments.OnSelf == times && times * 100 >= record.Spawns * MostSpawns && spells.BuffDurationOf(spell) == null);
         return result;
     }
@@ -224,7 +231,8 @@ public sealed class CombatObserver
     {
         var seen = new CombatObservation
         {
-            Spell = spell, IsHeal = spells.IsHeal(spell), IsForFriends = spells.IsForFriends(spell), IsAroundCaster = spells.IsAroundCaster(spell), IsShot = spells.IsShot(spell), IsRangedAttack = spells.IsRangedAttack(spell), Range = spells.GetSpellRange(spell),
+            Spell = spell, IsHeal = spells.IsHeal(spell), IsForFriends = spells.IsForFriends(spell), IsAroundCaster = spells.IsAroundCaster(spell),
+            IsShot = spells.IsShot(spell), IsRangedAttack = spells.IsRangedAttack(spell), Range = spells.GetSpellRange(spell),
             IsEndlessAura = spells.IsEndlessAura(spell),
             DurationMs = spells.GetSpellDuration(spell) is { TotalMilliseconds: > 0 and < int.MaxValue } duration ? (int)duration.TotalMilliseconds : 0
         };

@@ -90,13 +90,16 @@ public static class CreatureScriptMerger
                 notes.Add($"Event {index} is limited to the other difficulties, in {modes.Describe()} a new event does it: {why}");
                 continue;
             }
-            if (differing.All(d => (d.Faults & ~ScriptFaults.Chance) == ScriptFaults.FirstTime && d.Seen is { FirstCount: < FewTimes, First: { } first } && script.Casts.Any(c => c.Place == d.Place && c.How is { } how && first.Max > FarLater * how.FirstMax)))
+            if (differing.All(d => (d.Faults & ~ScriptFaults.Chance) == ScriptFaults.FirstTime && d.Seen is { FirstCount: < FewTimes, First: { } first }
+                && script.Casts.Any(c => c.Place == d.Place && c.How is { } how && first.Max > FarLater * how.FirstMax)))
             {
                 notes.Add($"Event {index} is kept, but {why}. That is too seldom and too late to change its timer: check if it needs a chance or a condition");
                 continue;
             }
             if (better is { } draftEvent && subjects.Count == 1 && known[subjects[0]].Count() == 1 && !script.EventsWithMore.Contains(index))
-                taken.Add(new TakenEvent(draftEvent, index, subjects, why, differing.Aggregate(ScriptFaults.None, (all, check) => all | check.Faults)) { Seen = differing.Select(d => d.Seen).FirstOrDefault(s => s != null) });
+                taken.Add(new TakenEvent(draftEvent, index, subjects, why,
+                    differing.Aggregate(ScriptFaults.None, (all, check) => all | check.Faults)) { Seen = differing.Select(d => d.Seen)
+                    .FirstOrDefault(s => s != null) });
             else
                 notes.Add($"Event {index} differs, but it does several things, or shares them with other events. Change it by hand: {why}");
         }
@@ -114,7 +117,8 @@ public static class CreatureScriptMerger
             }
             // only lines, and another event says them already
             var lines = draft.Lines.Where(l => l.Place == new ScriptPlace(ScriptPart.Event, i)).ToList();
-            if (lines.Count > 0 && subjects.All(s => s.Kind is ScriptSubjectKind.AggroLine or ScriptSubjectKind.DeathLine or ScriptSubjectKind.SpawnLine or ScriptSubjectKind.FightLine) && lines.All(l => l.Texts.All(script.Says)))
+            if (lines.Count > 0 && subjects.All(s => s.Kind is ScriptSubjectKind.AggroLine or ScriptSubjectKind.DeathLine or ScriptSubjectKind.SpawnLine
+                or ScriptSubjectKind.FightLine) && lines.All(l => l.Texts.All(script.Says)))
                 continue;
             // a script which this one starts plays them already
             if (draft.Ambient.Where(a => a.Place == new ScriptPlace(ScriptPart.Event, i)).ToList() is { Count: > 0 } ambient && ambient.All(a => a.Action.Kind switch
@@ -123,7 +127,8 @@ public static class CreatureScriptMerger
                 }))
                 continue;
             // the mode of a caster and such: only together with a whole new script. (but it can start lists with new spells)
-            if (subjects.Count == 0 && script.Events > 0 && !(draft.Started.TryGetValue(new ScriptPlace(ScriptPart.Event, i), out var started) && started.Casts.Count > 0 && !started.Casts.Any(HasSpell)))
+            if (subjects.Count == 0 && script.Events > 0 && !(draft.Started.TryGetValue(new ScriptPlace(ScriptPart.Event, i), out var started)
+                && started.Casts.Count > 0 && !started.Casts.Any(HasSpell)))
                 continue;
             taken.Add(new TakenEvent(i, null, subjects));
         }
@@ -140,7 +145,10 @@ public static class CreatureScriptMerger
                         addedLines.Add(lines);
                 }
                 else if (!taken.Any(t => t.Subjects.Contains(subject)))
-                    notes.Add($"The script lacks {line.What}: '{line.Text}'. Add it to {(known[subject].FirstOrDefault(e => e.HasValue) is { } index ? $"event {index}" : "an event with the spell, instead of the one of its spell list")}");
+                {
+                    var where = known[subject].FirstOrDefault(e => e.HasValue) is { } index ? $"event {index}" : "an event with the spell, instead of the one of its spell list";
+                    notes.Add($"The script lacks {line.What}: '{line.Text}'. Add it to {where}");
+                }
             }
             else if (script.Lines.Count > 0)
                 notes.Add($"The script lacks {line.What}: '{line.Text}'. Add it to the event with the other lines");

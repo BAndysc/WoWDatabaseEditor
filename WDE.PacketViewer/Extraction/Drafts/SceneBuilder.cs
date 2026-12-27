@@ -79,7 +79,8 @@ public static class SceneBuilder
 
     /// <summary>In the middle between the walk and the run of the creature, when the sniff has its speeds.</summary>
     internal static float FastestWalkOf(SniffObjectInfo? creature) =>
-        creature?.Look is { SpeedWalk: > 0, SpeedRun: > 0 } look && PathTravel.WalkSpeed * look.SpeedWalk is var walk && PathTravel.RunSpeed * look.SpeedRun is var run && run > walk ? (walk + run) / 2 : WalkMaxSpeed;
+        creature?.Look is { SpeedWalk: > 0, SpeedRun: > 0 } look && PathTravel.WalkSpeed * look.SpeedWalk is var walk
+            && PathTravel.RunSpeed * look.SpeedRun is var run && run > walk ? (walk + run) / 2 : WalkMaxSpeed;
 
     internal static float? FacingAfter(SniffEvent e, SniffObjectInfo? target)
     {
@@ -121,7 +122,8 @@ public static class SceneBuilder
             if (!firsts.TryGetValue(actor, out var first))
                 continue;
             // moves are to other places
-            if (first.Type is not (SniffEventType.Move or SniffEventType.Jump) && kept.Any(k => k.Entry == first.Entry && k.Guid != first.Guid && first.TimeMs - k.TimeMs > SameLineMs && IsSame(k, first)))
+            if (first.Type is not (SniffEventType.Move or SniffEventType.Jump) && kept.Any(k =>
+                k.Entry == first.Entry && k.Guid != first.Guid && first.TimeMs - k.TimeMs > SameLineMs && IsSame(k, first)))
                 actors.Remove(actor);
             else
                 kept.Add(first);
@@ -207,7 +209,8 @@ public static class SceneBuilder
                 continue;
             }
             // the gesture is a part of the line
-            var step = new SceneStep { Kind = SceneStepKind.Talk, Entry = entry, Actor = at != -1 ? steps[at].Actor : null, Time = at != -1 ? steps[at].Time : Math.Max(time, 0), Id = emote, Text = e.Text,
+            var step = new SceneStep { Kind = SceneStepKind.Talk, Entry = entry, Actor = at != -1 ? steps[at].Actor : null,
+                Time = at != -1 ? steps[at].Time : Math.Max(time, 0), Id = emote, Text = e.Text,
                 ChatType = e.ChatType, Language = e.Language, Voice = e.Sound ?? 0, TargetsSelf = true };
             if (at != -1)
                 steps[at] = step;

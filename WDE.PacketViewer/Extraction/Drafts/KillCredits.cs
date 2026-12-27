@@ -37,13 +37,15 @@ public static class KillCredits
     /// <param name="toPacket">the last packet of the scene</param>
     /// <param name="spells">of the client</param>
     /// <param name="notes">each credit is explained</param>
-    public static void Add(List<SceneStep> steps, long sceneStart, IReadOnlyCollection<string> actors, IReadOnlyDictionary<string, SniffObjectInfo> objects, IReadOnlyList<SniffEvent> events, int fromPacket, int toPacket, IDbcSpellService spells, List<string> notes)
+    public static void Add(List<SceneStep> steps, long sceneStart, IReadOnlyCollection<string> actors, IReadOnlyDictionary<string, SniffObjectInfo> objects,
+        IReadOnlyList<SniffEvent> events, int fromPacket, int toPacket, IDbcSpellService spells, List<string> notes)
     {
         var found = new List<(SniffEvent Credit, CreditGiver Giver)>();
         foreach (var e in events)
         {
             // (the credit can come before the first step of the actor which was hit)
-            if (e.Type != SniffEventType.QuestKillCredit || e.Packet > toPacket || e.Packet < fromPacket && sceneStart - e.TimeMs is < 0 or > CauseBeforeMs || e.Id is not { } credit || !IsOfScript(e, credit, events, spells))
+            if (e.Type != SniffEventType.QuestKillCredit || e.Packet > toPacket || e.Packet < fromPacket && sceneStart - e.TimeMs is < 0 or > CauseBeforeMs
+                || e.Id is not { } credit || !IsOfScript(e, credit, events, spells))
                 continue;
             var time = e.TimeMs - sceneStart;
             var hit = FindHitCreature(FindSpellOfPlayer(e, events), actors, objects);
@@ -56,7 +58,8 @@ public static class KillCredits
                     Insert(e, credit, time, hitEntry, hitGuid, steps.Find(s => s.Actor == hitGuid)?.AppearedAt);
                 continue;
             }
-            if (steps.Where(s => s.Actor != null && time - s.Time is >= -CauseAfterMs and <= CauseBeforeMs).OrderByDescending(s => s.Entry == credit).ThenBy(s => Math.Abs(time - s.Time)).FirstOrDefault() is not { } next)
+            if (steps.Where(s => s.Actor != null && time - s.Time is >= -CauseAfterMs and <= CauseBeforeMs).OrderByDescending(s => s.Entry == credit)
+                .ThenBy(s => Math.Abs(time - s.Time)).FirstOrDefault() is not { } next)
             {
                 found.Add((e, default));
                 continue;
@@ -68,21 +71,28 @@ public static class KillCredits
         {
             var (first, count) = (same.First().Credit, same.Count());
             var packets = string.Join(", ", same.Take(MaxShownPackets).Select(f => f.Credit.Packet)) + (count > MaxShownPackets ? "..." : "");
-            notes.Add($"The player gets the credit {first.Id} of the quest {first.Quest} {(count == 1 ? $"at {first.TimeMs - sceneStart} ms (packet {packets})" : $"{count} times (packets {packets})")}, no death and no spell gives it: " +
+            notes.Add($"The player gets the credit {first.Id} of the quest {first.Quest} " +
+                $"{(count == 1 ? $"at {first.TimeMs - sceneStart} ms (packet {packets})" : $"{count} times (packets {packets})")}, " +
+                "no death and no spell gives it: " +
                       (same.Key switch
                       {
-                          { Entry: { } other, IsActor: false } => $"the player hit {other} right before it, which is no actor of this scene ({string.Join(", ", same.Select(f => f.Giver.Guid).Distinct().Take(MaxShownPackets))}): it is of its script, and not in the draft",
+                          { Entry: { } other, IsActor: false } =>
+                              $"the player hit {other} right before it, which is no actor of this scene " +
+                              $"({string.Join(", ", same.Select(f => f.Giver.Guid).Distinct().Take(MaxShownPackets))}): it is of its script, and not in the draft",
                           { Entry: { } hit, IsHit: true } => $"the draft gives it with the script of {hit}, which the player hit right before it",
                           { Entry: { } giver } => $"the draft gives it with the script of {giver}",
                           _ => "no actor does something in this moment, find out what gives it"
                       }) +
-                      (!same.Key.IsHit && FindSpellOfPlayer(first, events)?.Spell is { } spell ? $". Right before it the player casts {spells.Named(spell)} (packet {first.Packet} is the credit): rather a script answers to this spell, check it" : ""));
+                      (!same.Key.IsHit && FindSpellOfPlayer(first, events)?.Spell is { } spell
+                          ? $". Right before it the player casts {spells.Named(spell)} (packet {first.Packet} is the credit): " +
+                          "rather a script answers to this spell, check it" : ""));
         }
 
         void Insert(SniffEvent e, uint credit, long time, uint entry, string actor, long? appearedAt)
         {
             var at = steps.FindIndex(s => s.Time > time || s.Time == time && s.Packet > e.Packet);
-            steps.Insert(at == -1 ? steps.Count : at, new SceneStep { Kind = SceneStepKind.KillCredit, Entry = entry, Actor = actor, AppearedAt = appearedAt, Time = Math.Max(time, 0), Packet = e.Packet, Id = credit, TargetsPlayer = true });
+            steps.Insert(at == -1 ? steps.Count : at, new SceneStep { Kind = SceneStepKind.KillCredit, Entry = entry, Actor = actor, AppearedAt = appearedAt,
+                Time = Math.Max(time, 0), Packet = e.Packet, Id = credit, TargetsPlayer = true });
         }
     }
 

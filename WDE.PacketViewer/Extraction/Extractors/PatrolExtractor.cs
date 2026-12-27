@@ -114,7 +114,8 @@ public class PatrolExtractor : ISniffCandidateExtractor
                 Notes = notes, Confidence = path.Confidence, Details = Details(path, points),
                 Title = $"{name}: {ShapeName(path.Shape)} path, {points.Count} points, {path.Length:0} yd",
                 CreateQuery = _ => CreateQuery(spawn, points, path.Speed > RunSpeed, unit.Name, ofEntry),
-                Preview = new SniffPreview.Path(spawn.Map, spawn.Entry, spawn.Guid, ofEntry, Comment(unit.Name, spawn, ofEntry), points.Select((p, i) => new Point(0, (uint)i + 1, p, path.Speed > RunSpeed).ToUniversal()).ToList())
+                Preview = new SniffPreview.Path(spawn.Map, spawn.Entry, spawn.Guid, ofEntry, Comment(unit.Name, spawn, ofEntry),
+                    points.Select((p, i) => new Point(0, (uint)i + 1, p, path.Speed > RunSpeed).ToUniversal()).ToList())
             });
         }
 

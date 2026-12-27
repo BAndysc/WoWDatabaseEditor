@@ -28,7 +28,8 @@ public readonly record struct ScriptedStart(ScriptedStartKind Kind, TimeRange Af
     /// <returns>null = another event, or only in some phase: nobody knows when that begins</returns>
     public static ScriptedStart? Of(EventAiEvent e) => e.PhaseMask is > 0 ? null : e.Id switch
     {
-        EventAiEventType.TimerOutOfCombat or EventAiEventType.Timer => new ScriptedStart(ScriptedStartKind.Timer, new TimeRange((int)e.Params[0], (int)e.Params[1]), e.Flags?.HasFlag(EventAiEventFlags.Repeatable) == true),
+        EventAiEventType.TimerOutOfCombat or EventAiEventType.Timer => new ScriptedStart(ScriptedStartKind.Timer,
+            new TimeRange((int)e.Params[0], (int)e.Params[1]), e.Flags?.HasFlag(EventAiEventFlags.Repeatable) == true),
         EventAiEventType.Evade => new ScriptedStart(ScriptedStartKind.Evade),
         _ => null
     };
@@ -36,7 +37,8 @@ public readonly record struct ScriptedStart(ScriptedStartKind Kind, TimeRange Af
     /// <returns>null = another event, or only in some phase: nobody knows when that begins</returns>
     public static ScriptedStart? Of(SmartEvent e) => e.Phases is > 0 ? null : e.Id switch
     {
-        SmartEventType.UpdateOutOfCombat or SmartEventType.Update => new ScriptedStart(ScriptedStartKind.Timer, new TimeRange((int)e.Params[0], (int)e.Params[1]), e.Flags?.HasFlag(SmartEventFlags.NotRepeatable) != true),
+        SmartEventType.UpdateOutOfCombat or SmartEventType.Update => new ScriptedStart(ScriptedStartKind.Timer,
+            new TimeRange((int)e.Params[0], (int)e.Params[1]), e.Flags?.HasFlag(SmartEventFlags.NotRepeatable) != true),
         SmartEventType.Evade => new ScriptedStart(ScriptedStartKind.Evade),
         _ => null
     };

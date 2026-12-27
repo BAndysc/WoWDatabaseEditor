@@ -44,7 +44,8 @@ public static class SceneEnd
         {
             var before = steps.Where(s => s.Packet <= e.Packet).ToList();
             var after = steps.Where(s => s.Packet > e.Packet).Select(s => s.Entry).ToHashSet();
-            return before.Exists(s => s.Actor == main) && !before.Exists(s => after.Contains(s.Entry) || s.TargetEntry is { } target && after.Contains(target) || s.Kind == SceneStepKind.Summon && after.Contains(s.Id));
+            return before.Exists(s => s.Actor == main) && !before.Exists(s => after.Contains(s.Entry) || s.TargetEntry is { } target && after.Contains(target)
+                || s.Kind == SceneStepKind.Summon && after.Contains(s.Id));
         }
     }
 

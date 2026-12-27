@@ -187,7 +187,8 @@ public class GossipExtractor : ISniffCandidateExtractor
 
         var names = string.Join(", ", menu.Entries.Take(3).Select(NameOf)) + (menu.Entries.Count > 3 ? "..." : "");
         static string Many(int count, string what) => count == 1 ? $"1 {what}" : $"{count} {what}s";
-        var missing = string.Join(" and ", new[] { texts.Count > 0 ? Many(texts.Count, "text") : null, options.Count > 0 ? Many(options.Count, "option") : null, links.Count > 0 ? Many(links.Count, "link") + " to another menu" : null }.Where(x => x != null));
+        var missing = string.Join(" and ", new[] { texts.Count > 0 ? Many(texts.Count, "text") : null, options.Count > 0 ? Many(options.Count, "option") : null,
+            links.Count > 0 ? Many(links.Count, "link") + " to another menu" : null }.Where(x => x != null));
         result.Add(new SniffCandidate
         {
             Id = $"gossip:menu:{menu.Id}", Kind = Kind, Entry = menu.Entries.Min, Notes = notes, Packets = menu.Packets.Take(5).ToList(),
@@ -196,7 +197,8 @@ public class GossipExtractor : ISniffCandidateExtractor
             Details = new
             {
                 menu = menu.Id, creatures = menu.Entries, texts = menu.Texts, missingTexts = texts, newNpcTexts,
-                options = menu.Options.Values.Select(o => new { index = o.Index, icon = ((GossipOptionIcon)o.Npc).ToString(), text = o.Text, opensMenu = menu.Links.TryGetValue(o.Index, out var opened) ? opened : (uint?)null, isMissing = options.Contains(o) }).ToList()
+                options = menu.Options.Values.Select(o => new { index = o.Index, icon = ((GossipOptionIcon)o.Npc).ToString(), text = o.Text,
+                    opensMenu = menu.Links.TryGetValue(o.Index, out var opened) ? opened : (uint?)null, isMissing = options.Contains(o) }).ToList()
             },
             CreateQuery = missing.Length == 0 ? null : _ => CreateQuery(context, menu, texts, newNpcTexts, options, links, npcTexts, names)
         });
@@ -284,7 +286,8 @@ public class GossipExtractor : ISniffCandidateExtractor
                 notes.Add($"In the database it opens with {string.Join(", ", known)}. A script can show another menu, e.g. after a quest" + (creatureMenus == null ? "; the SQL replaces it" : ""));
             if (addFlag)
                 notes.Add("The creature has no gossip npc flag in the database: without it nobody can talk to it");
-            var title = $"{template.Name} ({entry}): opens with the gossip menu {menu}" + (exists ? ", as in the database" : "") + (addFlag ? exists ? ", but has no gossip npc flag there" : ", has no gossip npc flag" : "");
+            var title = $"{template.Name} ({entry}): opens with the gossip menu {menu}" + (exists ? ", as in the database" : "") + (addFlag ? exists
+                ? ", but has no gossip npc flag there" : ", has no gossip npc flag" : "");
             result.Add(new SniffCandidate
             {
                 Id = $"gossip:creature:{entry}:{menu}", Kind = Kind, Entry = entry, Notes = notes, Packets = windows.Select(w => w.Packet).Take(5).ToList(),
@@ -320,7 +323,8 @@ public class GossipExtractor : ISniffCandidateExtractor
                 Id = $"gossip:flag:{entry}", Kind = Kind, Entry = entry, Packets = units.Select(u => u.First.FirstPacket).Order().Take(5).ToList(),
                 SniffGuids = units.Select(u => u.GuidString).Take(20).ToList(),
                 Confidence = hasMenu ? ExtractionConfidence.High : ExtractionConfidence.Medium,
-                Notes = new List<string> { hasMenu ? $"It has the gossip menu {string.Join(", ", menus)} in the database" : "Nobody opened its gossip in the sniff and the database has none: the menu is not known" },
+                Notes = new List<string> { hasMenu ? $"It has the gossip menu {string.Join(", ", menus)} in the database"
+                    : "Nobody opened its gossip in the sniff and the database has none: the menu is not known" },
                 Title = $"{template.Name} ({entry}): can be talked to, but has no gossip npc flag in the database",
                 Details = new { addGossipFlag = true, inDatabase = menus },
                 CreateQuery = _ => Task.FromResult<IQuery?>(AddFlag(template))

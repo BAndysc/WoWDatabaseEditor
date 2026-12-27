@@ -15,7 +15,8 @@ public static class SceneNotes
     /// <summary>What an actor does that long after the player can be the answer.</summary>
     private const int AnswerMs = 1500;
 
-    public const string PreventsDeath = "The draft has an event of the spawn which prevents the death, so the creature is still there to give up. Test on a server that the fight ends with the new faction";
+    public const string PreventsDeath = "The draft has an event of the spawn which prevents the death, so the creature is still there to give up. " +
+        "Test on a server that the fight ends with the new faction";
     public static string NoAnimKit(SceneStep step) => $"{step.Entry} plays the animation kit {step.Id} at {step.Time} ms (packet {step.Packet}): the scripts of this core can't do it, it is left out";
 
     /// <summary>Actors which came together with the main one: no step of the draft summons them.</summary>
@@ -25,13 +26,16 @@ public static class SceneNotes
     /// <param name="objects">all objects of the sniff by the guid</param>
     /// <param name="spells">for the names</param>
     /// <param name="startMs">when the scene starts in the sniff</param>
-    public static IEnumerable<string> OfSpawnsBefore(IReadOnlyList<SniffEvent> events, IReadOnlyList<string> actors, IReadOnlyList<SceneStep> steps, IReadOnlyDictionary<string, SniffObjectInfo> objects, IDbcSpellService spells, long startMs)
+    public static IEnumerable<string> OfSpawnsBefore(IReadOnlyList<SniffEvent> events, IReadOnlyList<string> actors, IReadOnlyList<SceneStep> steps,
+        IReadOnlyDictionary<string, SniffObjectInfo> objects, IDbcSpellService spells, long startMs)
     {
         var summoned = steps.Select(s => s.SummonedActor).OfType<string>().ToHashSet();
         for (int i = SceneTrigger.LowerBound(events, startMs - SceneTrigger.MaxDelay); i < events.Count && events[i].TimeMs <= startMs; ++i)
             if (events[i] is { Type: SniffEventType.Spawn, Guid: { } guid } e && guid != actors[0] && actors.Contains(guid) && !summoned.Contains(guid))
-                yield return $"{e.Entry} is spawned {(startMs - e.TimeMs) / 1000f:0.#} s before the first step (packet {e.Packet}): " + (objects.GetValueOrDefault(guid)?.CreatedBySpell is > 0 and var spell
-                    ? $"by {spells.Named(spell)}{CasterOf(events, i, spell)}. The draft doesn't cast it, check that something does: a cast of the script, or the quest" : "the draft doesn't summon it, check that something does");
+                yield return $"{e.Entry} is spawned {(startMs - e.TimeMs) / 1000f:0.#} s before the first step (packet {e.Packet}): " + (objects
+                    .GetValueOrDefault(guid)?.CreatedBySpell is > 0 and var spell
+                    ? $"by {spells.Named(spell)}{CasterOf(events, i, spell)}. The draft doesn't cast it, check that something does: " +
+                        "a cast of the script, or the quest" : "the draft doesn't summon it, check that something does");
     }
 
     /// <summary>A server casts nothing which it does not know.</summary>
@@ -44,7 +48,8 @@ public static class SceneNotes
     public static IEnumerable<string> OfSummons(IReadOnlyList<SceneStep> steps)
     {
         foreach (var step in steps.Where(s => s.NeedsSummon).DistinctBy(s => s.Id))
-            yield return $"{step.Id} appears at {step.Time} ms (packet {step.Packet}) and nothing tells who summons it. The database has no spawn of it there, so the draft lets {step.Entry} summon it: when it is only a missing spawn, leave the summon out";
+            yield return $"{step.Id} appears at {step.Time} ms (packet {step.Packet}) and nothing tells who summons it. " +
+                $"The database has no spawn of it there, so the draft lets {step.Entry} summon it: when it is only a missing spawn, leave the summon out";
     }
 
     /// <summary>The conversation starts again: a player came back, or it is the next player.</summary>
@@ -56,7 +61,8 @@ public static class SceneNotes
             if (lines.FindIndex(0, i, l => l.Actor == lines[i].Actor && l.Text == lines[i].Text) is >= 0 and var first && i + 1 < lines.Count && i - first > 1 &&
                 lines[first + 1].Actor == lines[i + 1].Actor && lines[first + 1].Text == lines[i + 1].Text && lines[i].Text != lines[i + 1].Text)
             {
-                yield return $"{lines[i].Entry} and the others say the same lines again at {lines[i].Time} ms (packet {lines[i].Packet}): the conversation plays twice here, rather for each start of its own. Draft it once, up to the packet before";
+                yield return $"{lines[i].Entry} and the others say the same lines again at {lines[i].Time} ms (packet {lines[i].Packet}): " +
+                    "the conversation plays twice here, rather for each start of its own. Draft it once, up to the packet before";
                 yield break;
             }
     }
@@ -69,7 +75,8 @@ public static class SceneNotes
     /// <param name="startMs">when the draft starts in the sniff</param>
     public static IEnumerable<string> OfUnclearLines(IReadOnlyList<SniffEvent> events, IReadOnlySet<string> actors, int fromPacket, int toPacket, long startMs) =>
         events.Where(e => e.UnclearText != null && e.Packet >= fromPacket && e.Packet <= toPacket && e.Guid != null && actors.Contains(e.Guid)).Take(MaxShown)
-            .Select(e => $"{e.Entry} says something at {e.TimeMs - startMs} ms (packet {e.Packet}) in {(SpokenLanguage)(e.Language ?? 0)}, which the player does not understand: the sniff has only random words, the line is left out");
+            .Select(e => $"{e.Entry} says something at {e.TimeMs - startMs} ms (packet {e.Packet}) in {(SpokenLanguage)(e.Language ?? 0)}, " +
+                "which the player does not understand: the sniff has only random words, the line is left out");
 
     /// <summary>In yards.</summary>
     private const float NearActors = 40;
@@ -83,7 +90,8 @@ public static class SceneNotes
     /// <param name="fromPacket">the first packet of the scene</param>
     /// <param name="toPacket">the last packet of the scene</param>
     /// <param name="startMs">when the draft starts in the sniff</param>
-    public static IEnumerable<string> OfOthersNearby(IReadOnlyList<SniffEvent> events, IReadOnlyDictionary<string, SniffObjectInfo> objects, IReadOnlySet<string> actors, int fromPacket, int toPacket, long startMs)
+    public static IEnumerable<string> OfOthersNearby(IReadOnlyList<SniffEvent> events, IReadOnlyDictionary<string, SniffObjectInfo> objects,
+        IReadOnlySet<string> actors, int fromPacket, int toPacket, long startMs)
     {
         var places = actors.Select(a => objects.GetValueOrDefault(a)).OfType<SniffObjectInfo>().Where(o => o.FirstPosition != null).Select(o => (o.Map, At: PositionOf(o))).ToList();
         bool IsNear(SniffObjectInfo o) => o.FirstPosition != null && PositionOf(o) is var at && places.Any(p => p.Map == o.Map && Vector3.DistanceSquared(p.At, at) < NearActors * NearActors);
@@ -110,10 +118,12 @@ public static class SceneNotes
             if ((e.Packet < fromPacket || e.Packet > toPacket) && ActorHabit.Of(e.Entry ?? 0, e) is var habit && habits.TryGetValue(habit, out var times))
                 habits[habit] = times + 1;
         foreach (var e in others.Values.Where(e => !fighters.Contains(e.Guid!) && habits[ActorHabit.Of(e.Entry ?? 0, e)] < MaxPlays).DistinctBy(e => e.Entry).Take(MaxShown))
-            yield return $"{e.Entry} ({e.Guid}) is no actor, but it is close to them and does something unusual at {e.TimeMs - startMs} ms ({e.Type}{(e.Spell is { } spell ? $" {spell}" : "")}, packet {e.Packet}): add it to the actors if it belongs to the scene";
+            yield return $"{e.Entry} ({e.Guid}) is no actor, but it is close to them and does something unusual at {e.TimeMs - startMs} ms " +
+                $"({e.Type}{(e.Spell is { } spell ? $" {spell}" : "")}, packet {e.Packet}): add it to the actors if it belongs to the scene";
     }
 
-    private static bool IsUnusual(SniffEventType type) => type is SniffEventType.Chat or SniffEventType.Jump or SniffEventType.SpellCast or SniffEventType.Emote or SniffEventType.StandState or SniffEventType.EmoteState;
+    private static bool IsUnusual(SniffEventType type) => type is SniffEventType.Chat or SniffEventType.Jump or SniffEventType.SpellCast or SniffEventType.Emote
+        or SniffEventType.StandState or SniffEventType.EmoteState;
 
     private static Vector3 PositionOf(SniffObjectInfo o) => new(o.FirstPosition![0], o.FirstPosition[1], o.FirstPosition[2]);
 
@@ -133,7 +143,9 @@ public static class SceneNotes
     {
         var summoned = steps.Select(s => s.SummonedActor).OfType<string>().ToHashSet();
         foreach (var step in steps.Where(s => s is { AppearedAt: > SceneBuilder.SameMomentMs, Actor: not null } && !summoned.Contains(s.Actor)).DistinctBy(s => s.Actor))
-            yield return $"{step.Entry} is spawned at {step.AppearedAt} ms, {(objects.GetValueOrDefault(step.Actor!)?.CreatedBySpell is > 0 and var spell ? $"by {spells.Named(spell)}" : "by a spell")}: the draft doesn't summon it, check that a cast of the scene does. Without it, its steps don't happen";
+            yield return $"{step.Entry} is spawned at {step.AppearedAt} ms, " +
+                $"{(objects.GetValueOrDefault(step.Actor!)?.CreatedBySpell is > 0 and var spell ? $"by {spells.Named(spell)}" : "by a spell")}: " +
+                "the draft doesn't summon it, check that a cast of the scene does. Without it, its steps don't happen";
     }
 
     /// <summary>What the player does in the middle of the scene: it goes on when the player did it, and not at a fixed time.</summary>
@@ -152,8 +164,11 @@ public static class SceneNotes
             if (events[i] is var e && e.Packet >= fromPacket && !(SceneTrigger.IsSpellOfPlayer(e) && e.TimeMs >= fightsFrom) && DescribeOfPlayer(e, actors) is { } what && HasAnswer(i))
                 found.Add((what, e));
         foreach (var same in found.GroupBy(f => f.What, f => f.Event).Take(MaxShown))
-            yield return $"{same.Key} at {string.Join(", ", same.Take(MaxShown).Select(e => $"{e.TimeMs - startMs} ms (packet {e.Packet})"))}{(same.Count() > MaxShown ? "..." : "")}, in the middle of the scene: " +
+        {
+            var times = string.Join(", ", same.Take(MaxShown).Select(e => $"{e.TimeMs - startMs} ms (packet {e.Packet})"));
+            yield return $"{same.Key} at {times}{(same.Count() > MaxShown ? "..." : "")}, in the middle of the scene: " +
                          "if the actors wait for it, the steps after it need an event of their own, the draft plays them at a fixed time";
+        }
 
         bool HasAnswer(int index)
         {
@@ -195,7 +210,8 @@ public static class SceneNotes
                 begun[(guid, spell)] = e;
             else if (e.Type is SniffEventType.SpellCast or SniffEventType.SpellCastFailed && begun.Remove((guid, spell), out var start) && start.Packet < fromPacket && e.Packet >= fromPacket &&
                      e.Type == SniffEventType.SpellCast && e.TimeMs - start.TimeMs is >= LongCastMs and var took && took <= (start.CastTimeMs ?? 0) + AnswerMs)
-                yield return $"{e.Entry} began to cast {spells.Named(spell)} already {took} ms before packet {e.Packet}, outside of the packets of this scene: a script which casts it here is {took} ms late. Begin the scene with packet {start.Packet}";
+                yield return $"{e.Entry} began to cast {spells.Named(spell)} already {took} ms before packet {e.Packet}, outside of the packets of this scene: " +
+                    $"a script which casts it here is {took} ms late. Begin the scene with packet {start.Packet}";
         }
     }
 
@@ -215,7 +231,8 @@ public static class SceneNotes
             else if (e.TimeMs - end > SoonAfterMs)
                 yield break;
             else if (e is { Type: SniffEventType.Despawn, Guid: { } guid } && actors.Contains(guid) && !steps.Any(s => s.Kind == SceneStepKind.Despawn && s.Actor == guid))
-                yield return $"{e.Entry} despawns {e.TimeMs - end} ms after the last packet of the scene (packet {e.Packet}): it is not in the draft. Take packets up to {e.Packet} when it belongs to the scene";
+                yield return $"{e.Entry} despawns {e.TimeMs - end} ms after the last packet of the scene (packet {e.Packet}): it is not in the draft. " +
+                    $"Take packets up to {e.Packet} when it belongs to the scene";
     }
 
     private const int SoonAfterMs = 10000;
@@ -245,7 +262,8 @@ public static class SceneNotes
                         elsewhere++;
                 }
             if (elsewhere > 0)
-                yield return $"{elsewhere} of {others} other creatures {move.Entry} go to another place after the same line: the place of the draft ({end}) is only right for this one. Give each spawn its own way, or let it go to a creature or an object there";
+                yield return $"{elsewhere} of {others} other creatures {move.Entry} go to another place after the same line: " +
+                    $"the place of the draft ({end}) is only right for this one. Give each spawn its own way, or let it go to a creature or an object there";
         }
     }
 
@@ -265,10 +283,13 @@ public static class SceneNotes
         foreach (var death in inScene.Where(e => e.Type == SniffEventType.Death && e.Packet < lastStep).Take(MaxShown))
             yield return $"{death.Entry} dies at {death.TimeMs - startMs} ms (packet {death.Packet}): the draft goes on at a fixed time. Start what comes after it from the event of the death";
         // (what comes after a fight of the start is told by the trigger)
-        foreach (var start in inScene.Where(e => e.Type == SniffEventType.CombatEnter && e.TimeMs - startMs > SceneBuilder.SameMomentMs).DistinctBy(e => e.Guid).GroupBy(e => e.Entry!.Value).Take(MaxShown))
-            yield return $"{start.Key} begins to fight at {start.First().TimeMs - startMs} ms (packet {start.First().Packet}): the draft has no step which attacks. When nobody pulls it there, let it attack its enemy, or change its faction";
+        foreach (var start in inScene.Where(e => e.Type == SniffEventType.CombatEnter && e.TimeMs - startMs > SceneBuilder.SameMomentMs).DistinctBy(e => e.Guid)
+            .GroupBy(e => e.Entry!.Value).Take(MaxShown))
+            yield return $"{start.Key} begins to fight at {start.First().TimeMs - startMs} ms (packet {start.First().Packet}): " +
+                "the draft has no step which attacks. When nobody pulls it there, let it attack its enemy, or change its faction";
         foreach (var casts in inScene.Where(e => e is { Type: SniffEventType.SpellCast or SniffEventType.SpellCastStart, InCombat: true, Spell: not null }).GroupBy(e => e.Entry!.Value).Take(MaxShown))
-            yield return $"{casts.Key} fights in these packets and casts {string.Join(", ", casts.Select(c => c.Spell!.Value).Distinct())} in the fight: rather the script of its fights casts them (sniff_creature_draft), leave them out of the scene";
+            yield return $"{casts.Key} fights in these packets and casts {string.Join(", ", casts.Select(c => c.Spell!.Value).Distinct())} in the fight: " +
+                "rather the script of its fights casts them (sniff_creature_draft), leave them out of the scene";
     }
 
     /// <summary>The actors which get on or off a vehicle: that is no step of a draft.</summary>
@@ -280,5 +301,6 @@ public static class SceneNotes
     public static IEnumerable<string> OfVehicles(IReadOnlyList<SniffEvent> events, IReadOnlySet<string> actors, int fromPacket, int toPacket, long startMs) =>
         (from e in events
         where e.Packet >= fromPacket && e.Packet <= toPacket && e.Type is (SniffEventType.VehicleEnter or SniffEventType.VehicleExit) && e.Guid != null && actors.Contains(e.Guid)
-        select $"{e.Entry} {(e.Type == SniffEventType.VehicleEnter ? "gets on a vehicle" : "leaves its vehicle")} at {e.TimeMs - startMs} ms (packet {e.Packet}): the draft doesn't do it, find out which spell or script does").Take(MaxShown);
+        select $"{e.Entry} {(e.Type == SniffEventType.VehicleEnter ? "gets on a vehicle" : "leaves its vehicle")} at {e.TimeMs - startMs} ms (packet {e.Packet}): " +
+            "the draft doesn't do it, find out which spell or script does").Take(MaxShown);
 }

@@ -27,7 +27,8 @@ public static class DungeonModesExtensions
 
     /// <param name="index">what clients up to 4.x are told</param>
     /// <returns>null = not known. The first one is also what they are told outside of dungeons</returns>
-    public static DungeonModes? OfIndex(uint index) => index switch { 0 => DungeonModes.Normal | DungeonModes.Outside, 1 => DungeonModes.Heroic, 2 => DungeonModes.HeroicOf10, 3 => DungeonModes.HeroicOf25, _ => null };
+    public static DungeonModes? OfIndex(uint index) => index switch { 0 => DungeonModes.Normal | DungeonModes.Outside, 1 => DungeonModes.Heroic,
+        2 => DungeonModes.HeroicOf10, 3 => DungeonModes.HeroicOf25, _ => null };
 
     /// <param name="difficulty">of Difficulty.db2, what clients since 5.x are told</param>
     /// <returns>null = one which old clients do not have</returns>

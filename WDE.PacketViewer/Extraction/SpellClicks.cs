@@ -59,7 +59,8 @@ public static class SpellClicks
             // (also of a spell without a target, e.g. a summon: this is how the databases have them)
             const NpcSpellClickFlags playerOnCreature = NpcSpellClickFlags.CasterClicker | NpcSpellClickFlags.TargetClickee;
             if (between != null)
-                result.Add(new Click(click.Packet, entry, clicked, between.Spell, between.Guid == player ? playerOnCreature : NpcSpellClickFlags.CasterClickee | NpcSpellClickFlags.TargetClicker, true));
+                result.Add(new Click(click.Packet, entry, clicked, between.Spell, between.Guid == player ? playerOnCreature
+                    : NpcSpellClickFlags.CasterClickee | NpcSpellClickFlags.TargetClicker, true));
             else if (rides)
                 result.Add(new Click(click.Packet, entry, clicked, RideVehicle, playerOnCreature, true));
             else

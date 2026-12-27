@@ -170,7 +170,8 @@ internal sealed class CastTimes(CreatureComparison comparison)
     public string? WhyUnclear(ScriptedCast cast, CombatObservation seen, bool isOnlyOne)
     {
         if (cast is { Chance: Always, How: { RepeatMax: > 0 } timer } && seen.Repeat.Count == 0 && TimerComparison.IsOver(seen.LongestWithout, timer.RepeatMax))
-            return $"{(seen.First.Count > 0 ? "The first cast is right" : "The beginnings of the fights with the cast were not seen")}, but the next one had to come after {timer.RepeatMax / 1000f:0.#} s, " +
+            return $"{(seen.First.Count > 0 ? "The first cast is right" : "The beginnings of the fights with the cast were not seen")}, " +
+                $"but the next one had to come after {timer.RepeatMax / 1000f:0.#} s, " +
                    $"and a fight went on for {seen.LongestWithout / 1000f:0.#} s without it: rather the repeat time is longer";
         if (isOnlyOne && WhyLate(cast, seen) is { } late)
             return late;

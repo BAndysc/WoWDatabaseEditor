@@ -85,7 +85,10 @@ public sealed class ScriptPlays(ISniffSceneReader reader, ISniffScriptReader cre
     /// <returns>null = the creature has no script with a start which a sniff shows</returns>
     public async Task<PlayedScripts?> Verify(uint entry, IReadOnlyList<SniffDocument> sniffs, ScriptDrafts drafts, CancellationToken token)
     {
-        var scenes = await reader.Read(new SceneScripts(null, null, drafts), new SceneContent(entry, [entry], []) { Spells = spells, Hits = SpellHits.Of(sniffs.Select(s => s.Sniff), entry), SummonerEntry = sniffs.Select(s => s.Sniff.ObjectsByGuid().SummonerOf(entry)).FirstOrDefault(s => s != null), NeverFights = !sniffs.Any(s => s.Sniff.Events.Any(e => e.IsFightOf(entry))) });
+        var scenes = await reader.Read(new SceneScripts(null, null, drafts),
+            new SceneContent(entry, [entry], []) { Spells = spells, Hits = SpellHits.Of(sniffs.Select(s => s.Sniff), entry),
+            SummonerEntry = sniffs.Select(s => s.Sniff.ObjectsByGuid().SummonerOf(entry)).FirstOrDefault(s => s != null),
+            NeverFights = !sniffs.Any(s => s.Sniff.Events.Any(e => e.IsFightOf(entry))) });
         var ownScripts = new Dictionary<uint, ScriptedScene>();
         var played = new List<PlayedScript>();
         var neverStarted = new List<string>();
@@ -214,7 +217,8 @@ public sealed class ScriptPlays(ISniffSceneReader reader, ISniffScriptReader cre
         {
             Script = scene.Name, StartedBy = trigger.ToString(), Happened = happened, Score = Percent(compared - wrong.Count, compared), Wrong = wrong, Plays = [.. plays.Select(p => p.Play)],
             WrongStart = wrongStarts.Count * 2 <= starts.Count ? null
-                : $"The steps are right only when the script starts {string.Join(", ", wrongStarts.Select(ms => $"{ms / 1000f:0.#} s"))} after its trigger: change the first pause, or something else starts it"
+                : $"The steps are right only when the script starts {string.Join(", ", wrongStarts.Select(ms => $"{ms / 1000f:0.#} s"))} after its trigger: " +
+                    "change the first pause, or something else starts it"
         };
     }
 }

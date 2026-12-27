@@ -46,7 +46,10 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
     }
 
     public override string Name => "sniff_scene_draft";
-    public override string Description => "Turns a scene of the sniff (a packet range and its actors) into a script draft with the original pauses: an inline action list per actor for smart_script_update, or a relay for dbscript_update on CMaNGOS. Texts, emotes, sounds, casts, moves, jumps and despawns are taken over; what happened right before the scene (a quest, a gossip, a click, the spawn...) starts it when the core has an event for that, and it needs a review like the targets.";
+    public override string Description => "Turns a scene of the sniff (a packet range and its actors) into a script draft with the original pauses: " +
+        "an inline action list per actor for smart_script_update, or a relay for dbscript_update on CMaNGOS. " +
+        "Texts, emotes, sounds, casts, moves, jumps and despawns are taken over; what happened right before the scene (a quest, a gossip, a click, " +
+        "the spawn...) starts it when the core has an event for that, and it needs a review like the targets.";
 
     protected override async Task<SniffSceneDraftOutput> Execute(SniffSceneDraftInput input, CancellationToken token)
     {

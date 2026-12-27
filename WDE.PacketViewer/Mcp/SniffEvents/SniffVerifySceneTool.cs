@@ -83,7 +83,8 @@ public class SniffVerifySceneTool : McpTool<SniffVerifySceneInput, SniffVerifySc
     private readonly ISniffScriptReader? creatureReader;
     private readonly IMcpToolCaller tools;
 
-    public SniffVerifySceneTool(ICachedDatabaseProvider database, IDocumentManager documentManager, SniffEventIndexService index, Lazy<IDbcSpellService> spells, Lazy<SpellTargetCheck> spellTargets, IEnumerable<ISniffSceneReader> readers, IEnumerable<ISniffScriptReader> creatureReaders, IMcpToolCaller tools)
+    public SniffVerifySceneTool(ICachedDatabaseProvider database, IDocumentManager documentManager, SniffEventIndexService index, Lazy<IDbcSpellService> spells,
+        Lazy<SpellTargetCheck> spellTargets, IEnumerable<ISniffSceneReader> readers, IEnumerable<ISniffScriptReader> creatureReaders, IMcpToolCaller tools)
     {
         this.tools = tools;
         this.database = database;
@@ -96,7 +97,12 @@ public class SniffVerifySceneTool : McpTool<SniffVerifySceneInput, SniffVerifySc
     }
 
     public override string Name => "sniff_verify_scene";
-    public override string Description => "Checks a scripted scene (a dbscript with its relays, or an event of a SmartScript with its timed lists and the scripts it starts by data or by summoning) against a scene of the sniff: a packet range and its actors. The steps are paired, and each step of the script is Confirmed, Differs (another time, place, run or walk, facing), NotSeen or CantTell; 'missing' is what happened in the sniff and the script does not do. Times are compared after the starts of both are laid over each other, and a wrong pause is reported only at the step after it. Use it after sniff_scene_draft to check a draft or your changed version of it, and to find out how an existing script differs from the sniff.";
+    public override string Description => "Checks a scripted scene (a dbscript with its relays, " +
+        "or an event of a SmartScript with its timed lists and the scripts it starts by data or by summoning) against a scene of the sniff: " +
+        "a packet range and its actors. The steps are paired, and each step of the script is Confirmed, Differs (another time, place, run or walk, facing), " +
+        "NotSeen or CantTell; 'missing' is what happened in the sniff and the script does not do. " +
+        "Times are compared after the starts of both are laid over each other, and a wrong pause is reported only at the step after it. " +
+        "Use it after sniff_scene_draft to check a draft or your changed version of it, and to find out how an existing script differs from the sniff.";
 
     protected override async Task<SniffVerifySceneOutput> Execute(SniffVerifySceneInput input, CancellationToken token)
     {
@@ -119,7 +125,8 @@ public class SniffVerifySceneTool : McpTool<SniffVerifySceneInput, SniffVerifySc
             results.RemoveAll(r => r.Matched == 0);
         if (results.Count == 0)
             notes.Add(drafts.All.Count > 0
-                ? "The drafts have no step which can be compared: nothing in them is done by an actor. Check the source, the target and the buddy of each row, also of the ones which start another script"
+                ? "The drafts have no step which can be compared: nothing in them is done by an actor. " +
+                    "Check the source, the target and the buddy of each row, also of the ones which start another script"
                 : "No script was found: draft one with sniff_scene_draft, or give the script");
         else
         {
@@ -132,7 +139,9 @@ public class SniffVerifySceneTool : McpTool<SniffVerifySceneInput, SniffVerifySc
         return new SniffVerifySceneOutput
         {
             DraftProblems = problems.Count > 0 ? problems : null,
-            Verification = input.OnlyProblems ? results.FirstOrDefault()?.OnlyProblems() : results.FirstOrDefault(), Others = results.Count > 1 ? results.Skip(1).Take(MaxOthers).Select(r => new OtherSceneScript { Script = r.Script, Score = r.Score }).ToList() : null, Notes = notes
+            Verification = input.OnlyProblems ? results.FirstOrDefault()?.OnlyProblems() : results.FirstOrDefault(),
+            Others = results.Count > 1 ? results.Skip(1).Take(MaxOthers).Select(r => new OtherSceneScript { Script = r.Script, Score = r.Score }).ToList()
+            : null, Notes = notes
         };
     }
 

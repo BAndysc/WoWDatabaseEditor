@@ -129,7 +129,8 @@ public static class DbScriptParameters
     public static string RandomEmote(int number) => $"Random emote {number}";
     public const int MaxRandom = 4;
 
-    public const string JumpVariant = "Movement: Jump", WaypointVariant = "Movement: Waypoint", SplineVariant = "Movement: Spline path", LinearVariant = "Movement: Linear waypoint", TeleportVariant = "Teleport to position", ResetFacingVariant = "Reset facing";
+    public const string JumpVariant = "Movement: Jump", WaypointVariant = "Movement: Waypoint", SplineVariant = "Movement: Spline path",
+        LinearVariant = "Movement: Linear waypoint", TeleportVariant = "Teleport to position", ResetFacingVariant = "Reset facing";
 }
 
 public readonly record struct DbScriptParameter(string Name, double Value);

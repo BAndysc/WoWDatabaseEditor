@@ -19,7 +19,8 @@ public sealed class CreatureChecker
     private readonly IDatabaseProvider database;
     private readonly IDbcSpellService spells;
 
-    private CreatureChecker(IReadOnlyDictionary<uint, CombatRecord> fights, IReadOnlyDictionary<uint, AmbientRecord> ambient, ISniffScriptReader reader, IDatabaseProvider database, IDbcSpellService spells)
+    private CreatureChecker(IReadOnlyDictionary<uint, CombatRecord> fights, IReadOnlyDictionary<uint, AmbientRecord> ambient, ISniffScriptReader reader,
+        IDatabaseProvider database, IDbcSpellService spells)
     {
         this.fights = fights;
         this.ambient = ambient;
@@ -28,7 +29,8 @@ public sealed class CreatureChecker
         this.spells = spells;
     }
 
-    public static Task<CreatureChecker> Create(IReadOnlyList<SniffEventCollector> sniffs, uint? onlyEntry, ICachedDatabaseProvider database, IDbcSpellService spells, ISniffScriptReader reader, CancellationToken token) =>
+    public static Task<CreatureChecker> Create(IReadOnlyList<SniffEventCollector> sniffs, uint? onlyEntry, ICachedDatabaseProvider database,
+        IDbcSpellService spells, ISniffScriptReader reader, CancellationToken token) =>
         Task.Run(() => new CreatureChecker(
             new CombatObserver(database, spells).Observe(sniffs, onlyEntry, token).ToDictionary(r => r.Entry),
             new AmbientObserver(spells).Observe(sniffs, onlyEntry).ToDictionary(r => r.Entry), reader, database, spells), token);

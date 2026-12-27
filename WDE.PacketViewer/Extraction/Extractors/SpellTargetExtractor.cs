@@ -48,7 +48,8 @@ public class SpellTargetExtractor : ISniffCandidateExtractor
         foreach (var seen in SpellTargetFinder.Find(context.Sniffs, spells).OrderBy(s => s.Spell))
         {
             token.ThrowIfCancellationRequested();
-            if (context.OnlyEntry is { } only && !seen.Casters.Contains(only) && !seen.Hits.ContainsKey(new SpellTargetEntry(SpellTargetKind.Creature, only)) || await check.Compare(seen) is not { } compared)
+            if (context.OnlyEntry is { } only && !seen.Casters.Contains(only) && !seen.Hits.ContainsKey(new SpellTargetEntry(SpellTargetKind.Creature, only))
+                || await check.Compare(seen) is not { } compared)
                 continue;
             // (the rows of another kind can allow them, too)
             if ((compared.Missing.Count == 0 || compared.Known.HasOther) && !context.IncludeExisting)
@@ -59,9 +60,11 @@ public class SpellTargetExtractor : ISniffCandidateExtractor
             var scripts = await database.GetSpellScriptNames((int)seen.Spell);
             result.Add(new SniffCandidate
             {
-                Id = compared.Id, Kind = Kind, Subject = name, Packets = seen.Packets.Take(SpellTargetCheck.MaxShown).ToList(), Notes = [.. NotesOf(compared, scripts)], Confidence = ConfidenceOf(compared, scripts.Count > 0),
+                Id = compared.Id, Kind = Kind, Subject = name, Packets = seen.Packets.Take(SpellTargetCheck.MaxShown).ToList(),
+                Notes = [.. NotesOf(compared, scripts)], Confidence = ConfidenceOf(compared, scripts.Count > 0),
                 Title = $"{name}: looks for {string.Join(", ", (missing.Count > 0 ? missing : hits.Select(h => h.Target)).Take(SpellTargetCheck.MaxShown).Select(check.Describe))}",
-                Details = new SeenTargets(seen.Spell, seen.Casts, seen.Search.EffectMask, seen.Casters, hits.Select(h => new SeenTarget(h.Target.Kind, h.Target.Entry, h.Times)).ToList(), known.Targets),
+                Details = new SeenTargets(seen.Spell, seen.Casts, seen.Search.EffectMask, seen.Casters,
+                    hits.Select(h => new SeenTarget(h.Target.Kind, h.Target.Entry, h.Times)).ToList(), known.Targets),
                 CreateQuery = missing.Count == 0 || known.HasOther ? null : async _ => await targets.Add(seen.Spell, seen.Search.EffectMask, missing, name)
             });
         }
@@ -79,13 +82,16 @@ public class SpellTargetExtractor : ISniffCandidateExtractor
     {
         const int shown = SpellTargetCheck.MaxShown;
         var (seen, hits, known, _) = compared;
+        var entries = known.Targets.Count > 0 ? string.Join(", ", known.Targets.Take(shown).Select(check.Describe)) : "no entries";
         yield return known.IsEmpty ? $"The database does not say what the spell looks for: {SpellTargetCheck.EffectOf(seen.Search)}"
-            : $"The database has {(known.Targets.Count > 0 ? string.Join(", ", known.Targets.Take(shown).Select(check.Describe)) : "no entries")}{(known.HasOther ? " and rows which choose the targets in another way" : "")}";
-        yield return $"In {seen.Casts} casts it hit {string.Join(", ", hits.Take(shown).Select(h => $"{check.Describe(h.Target)} {h.Times} times"))}{(hits.Count > shown ? $" and {hits.Count - shown} more" : "")}";
+            : $"The database has {entries}{(known.HasOther ? " and rows which choose the targets in another way" : "")}";
+        var hitTimes = string.Join(", ", hits.Take(shown).Select(h => $"{check.Describe(h.Target)} {h.Times} times"));
+        yield return $"In {seen.Casts} casts it hit {hitTimes}{(hits.Count > shown ? $" and {hits.Count - shown} more" : "")}";
         if (seen.IsFoundByPlace)
             yield return "The packet has only a place, not whom the spell hit: the targets are what stood there";
         if (seen.Search.IsNearby && BitOperations.PopCount(seen.Search.EffectMask) > 1 && hits.Count > 1)
-            yield return "Several effects look for an entry, each one takes only the closest target, and the packets do not tell which effect hit which: with one list for all of them they can hit the same one. Give each effect its own entry";
+            yield return "Several effects look for an entry, each one takes only the closest target, and the packets do not tell which effect hit which: " +
+                "with one list for all of them they can hit the same one. Give each effect its own entry";
         if (seen.Search.HasOtherTargets)
             yield return "Other effects of the spell have targets of their own: check that these are not the ones of them";
         if (compared.HitsAll)

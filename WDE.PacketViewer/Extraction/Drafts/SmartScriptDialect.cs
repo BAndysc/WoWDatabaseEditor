@@ -127,7 +127,8 @@ public class WrathSmartScriptDialect : ISmartScriptDialect
         [.. (await database.GetWaypointData(path) ?? []).Select(p => new SmartPathPoint(p.PointId, new ScenePosition(p.X, p.Y, p.Z), (int)p.Delay, Runs((WaypointMoveType)p.MoveType)))];
 
     public IReadOnlyList<SmartPathPoint> MovementPathOf(ScriptDrafts drafts, uint path) =>
-        [.. drafts.RowsOf<WaypointDataRow>(WaypointDataRow.Table).Where(r => r.Path == path).OrderBy(r => r.Point).Select(r => new SmartPathPoint(r.Point, new ScenePosition(r.X, r.Y, r.Z), 0, Runs(r.MoveType)))];
+        [.. drafts.RowsOf<WaypointDataRow>(WaypointDataRow.Table).Where(r => r.Path == path).OrderBy(r => r.Point)
+            .Select(r => new SmartPathPoint(r.Point, new ScenePosition(r.X, r.Y, r.Z), 0, Runs(r.MoveType)))];
 
     private static bool Runs(WaypointMoveType type) => type == WaypointMoveType.Run;
 
@@ -166,11 +167,13 @@ public class MasterSmartScriptDialect : WrathSmartScriptDialect
     public override JumpSpeed? SpeedOfJump(ScriptParameters action) => action[0] > 0 && action[1] > 0 && action[1] == action[2] ? JumpSpeed.WithHeight(action[0], action[1]) : null;
 
     public override IReadOnlyList<SmartPathPoint> PathOf(ScriptDrafts drafts, uint path) =>
-        [.. drafts.RowsOf<WaypointPathNodeRow>(WaypointPathNodeRow.Table).Where(r => r.PathId == path).OrderBy(r => r.NodeId).Select(r => new SmartPathPoint(r.NodeId, new ScenePosition(r.X, r.Y, r.Z), 0))];
+        [.. drafts.RowsOf<WaypointPathNodeRow>(WaypointPathNodeRow.Table).Where(r => r.PathId == path).OrderBy(r => r.NodeId)
+            .Select(r => new SmartPathPoint(r.NodeId, new ScenePosition(r.X, r.Y, r.Z), 0))];
 
     public override IReadOnlyList<SniffScriptDraft> DraftPath(uint path, SceneRoute route, bool runs) =>
     [
-        SniffScriptDraft.Insert(WaypointPathRow.Table, (IReadOnlyList<WaypointPathRow>)[new() { PathId = path, MoveType = MoveTypeOf(runs), Velocity = route is { IsSmooth: true, Speed: > 0 } ? MathF.Round(route.Speed, 2) : null }]),
+        SniffScriptDraft.Insert(WaypointPathRow.Table, (IReadOnlyList<WaypointPathRow>)[new() { PathId = path, MoveType = MoveTypeOf(runs),
+            Velocity = route is { IsSmooth: true, Speed: > 0 } ? MathF.Round(route.Speed, 2) : null }]),
         SniffScriptDraft.Insert(WaypointPathNodeRow.Table, route.Points.Select((p, i) => new WaypointPathNodeRow { PathId = path, NodeId = i, X = p.X, Y = p.Y, Z = p.Z }).ToList())
     ];
 }

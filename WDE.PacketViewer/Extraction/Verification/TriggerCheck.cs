@@ -146,9 +146,12 @@ public sealed record TriggerCheck
         var found = same ?? sameKind ?? other;
         return new TriggerCheck
         {
-            Script = trigger.ToString(), Why = found == null ? $"Nothing happened in the {NearMs / 1000} s before and after the start of the script" : null, Packet = found?.Packet, Sniff = same != null || found == null ? null : SceneTrigger.Of(found)?.Description,
+            Script = trigger.ToString(), Why = found == null ? $"Nothing happened in the {NearMs / 1000} s before and after the start of the script" : null,
+            Packet = found?.Packet, Sniff = same != null || found == null ? null : SceneTrigger.Of(found)?.Description,
             // it was there before, or the player did something else: a sniff has all what the player does
-            Result = same != null ? VerificationResult.Confirmed : sameKind != null || trigger.Kind is not (SceneTriggerKind.UseItem or SceneTriggerKind.AreaTrigger or SceneTriggerKind.LowHealth) ? VerificationResult.Differs : VerificationResult.CantTell
+            Result = same != null ? VerificationResult.Confirmed
+                : sameKind != null || trigger.Kind is not (SceneTriggerKind.UseItem or SceneTriggerKind.AreaTrigger or SceneTriggerKind.LowHealth)
+                ? VerificationResult.Differs : VerificationResult.CantTell
         };
     }
 
@@ -192,7 +195,8 @@ public sealed record TriggerCheck
             }
         }
         // the player read the menu and then chose something
-        if (trigger.Kind == SceneTriggerKind.GossipHello && other is { Type: SniffEventType.GossipSelect } chosen && same?.TimeMs < chosen.TimeMs && chosen.TimeMs <= startMs + SceneBuilder.SameMomentMs)
+        if (trigger.Kind == SceneTriggerKind.GossipHello && other is { Type: SniffEventType.GossipSelect } chosen && same?.TimeMs < chosen.TimeMs
+            && chosen.TimeMs <= startMs + SceneBuilder.SameMomentMs)
             same = null;
         return new Found(same, sameKind, other);
     }

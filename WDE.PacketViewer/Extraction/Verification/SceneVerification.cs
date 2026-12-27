@@ -64,7 +64,8 @@ public sealed record SceneVerification
     };
 
     /// <summary>Without what is right.</summary>
-    public SceneVerification OnlyProblems() => this with { Steps = [.. Steps.Where(s => s.Result is VerificationResult.Differs or VerificationResult.NotSeen || s is { Result: VerificationResult.Confirmed, Why: not null })] };
+    public SceneVerification OnlyProblems() => this with { Steps = [.. Steps.Where(s => s.Result is VerificationResult.Differs or VerificationResult.NotSeen
+        || s is { Result: VerificationResult.Confirmed, Why: not null })] };
 
     /// <summary>The guid of the actor who has the script, null = the main one.</summary>
     [JsonIgnore]
