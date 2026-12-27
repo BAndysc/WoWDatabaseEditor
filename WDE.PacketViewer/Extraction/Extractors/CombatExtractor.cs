@@ -116,11 +116,14 @@ public class CombatExtractor : ISniffCandidateExtractor
             if (hasScript)
                 notes.Add("The creature has a script already: merge, the tool replaces the whole script");
 
+            if (context.PlayerSummons.NoteOf(entry, out var ofClass) is { } summon)
+                notes.Insert(0, summon);
+
             result.Add(new SniffCandidate
             {
                 Id = $"combat:{entry}", Kind = Kind, Entry = entry, SniffGuids = units.Take(20).ToList(), Notes = notes,
                 Packets = casts.Values.SelectMany(s => s.Packets).Order().Take(5).ToList(),
-                Confidence = casts.Values.All(s => s.First.Count >= GoodSampleCount) ? ExtractionConfidence.Medium : ExtractionConfidence.Low,
+                Confidence = !ofClass && casts.Values.All(s => s.First.Count >= GoodSampleCount) ? ExtractionConfidence.Medium : ExtractionConfidence.Low,
                 Title = $"{template.Name} ({entry}): casts {string.Join(", ", casts.Keys.Select(s => $"{s} {spells.GetName(s)}"))}",
                 Details = casts.Select(c => new
                 {

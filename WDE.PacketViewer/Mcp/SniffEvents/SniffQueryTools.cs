@@ -132,6 +132,10 @@ public sealed class SniffObjectDto
     public int? DespawnPacket { get; init; }
     [Description("true = spawned while the player watched (summon/respawn), false = already there when it came in range")]
     public bool Spawned { get; init; }
+    [Description("Who summoned or created it (guid). Omitted = nobody, as far as the sniff tells")]
+    public string? SummonedBy { get; init; }
+    [Description("The spell which created it")]
+    public uint? CreatedBySpell { get; init; }
     public float[]? FirstPosition { get; init; }
     public float? FirstOrientation { get; init; }
     public long? Faction { get; init; }
@@ -165,7 +169,7 @@ public class SniffObjectsTool : McpTool<SniffObjectsInput, SniffObjectsOutput>
     }
 
     public override string Name => "sniff_objects";
-    public override string Description => "Lists the creatures/gameobjects/players seen in an open sniff (optionally in a packet range, e.g. a quest's range from the 'Quest packet ranges' dumper): guid, entry, name, first/last packet, whether it was spawned (summon) or already there, first position, faction/npcflags/display and how many events of each type it has (see sniff_events). The sniff is indexed once on the first call (all packets, the filter doesn't apply).";
+    public override string Description => "Lists the creatures/gameobjects/players seen in an open sniff (optionally in a packet range, e.g. a quest's range from the 'Quest packet ranges' dumper): guid, entry, name, first/last packet, whether it was spawned (summon) or already there, who summoned it and with which spell, first position, faction/npcflags/display and how many events of each type it has (see sniff_events). The sniff is indexed once on the first call (all packets, the filter doesn't apply).";
 
     protected override async Task<SniffObjectsOutput> Execute(SniffObjectsInput input, CancellationToken token)
     {
@@ -194,6 +198,8 @@ public class SniffObjectsTool : McpTool<SniffObjectsInput, SniffObjectsOutput>
                 LastPacket = p.o.LastPacket,
                 DespawnPacket = p.o.DespawnPacket,
                 Spawned = p.o.Spawned,
+                SummonedBy = p.o.SummonedBy,
+                CreatedBySpell = p.o.CreatedBySpell,
                 FirstPosition = p.o.FirstPosition,
                 FirstOrientation = p.o.FirstOrientation,
                 Faction = p.o.Faction,

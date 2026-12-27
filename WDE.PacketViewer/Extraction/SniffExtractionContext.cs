@@ -63,6 +63,9 @@ public sealed class SniffExtractionContext
     public bool IncludeExisting { get; init; }
     public uint? OnlyEntry { get; init; }
 
+    private PlayerSummons? playerSummons;
+    public PlayerSummons PlayerSummons => playerSummons ??= new PlayerSummons(Sniffs);
+
     /// <summary>The scripts which make the creature act, null = none.</summary>
     public string? ScriptsOf(ICreatureTemplate template)
     {

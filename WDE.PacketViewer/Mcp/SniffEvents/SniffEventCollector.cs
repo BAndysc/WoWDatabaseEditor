@@ -708,12 +708,18 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
         return base.Process(in basePacket, in packet);
     }
 
+    private static void SetSummoner(SniffObjectInfo info, UniversalGuid summoner)
+    {
+        info.SummonedBy = summoner.ToHexString();
+        info.SummonedByPlayer = summoner.Type == UniversalHighGuid.Player;
+    }
+
     private static void TakeInitialState(PacketBase basePacket, ref readonly CreateObject created, SniffObjectInfo info, bool spawned)
     {
         if (created.Values.TryGetGuid("UNIT_FIELD_SUMMONEDBY", out var summoner) && !summoner.IsEmpty())
-            info.SummonedBy = summoner.ToHexString();
+            SetSummoner(info, summoner);
         else if (created.Values.TryGetGuid("UNIT_FIELD_CREATEDBY", out var creator) && !creator.IsEmpty())
-            info.SummonedBy ??= creator.ToHexString();
+            SetSummoner(info, creator);
         if (created.Values.TryGetInt("UNIT_CREATED_BY_SPELL", out var spell) && spell > 0)
             info.CreatedBySpell = (uint)spell;
 
@@ -810,7 +816,7 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
                 }
                 if (created.Values.TryGetGuid("OBJECT_FIELD_CREATED_BY", out var owner) && !owner.IsEmpty() ||
                     created.Values.TryGetGuid("GAMEOBJECT_FIELD_CREATED_BY", out owner) && !owner.IsEmpty())
-                    info.SummonedBy = owner.ToHexString();
+                    SetSummoner(info, owner);
             }
             if (created.Movement != null && created.Movement->Transport != null && !created.Movement->Transport->TransportGuid.IsEmpty())
                 info.IsPassenger = true;
@@ -947,6 +953,7 @@ public sealed class SniffObjectInfo
     public List<uint>? Phases { get; set; }
     /// <summary>Set by a spell or by another unit: the creature is a summon.</summary>
     public string? SummonedBy { get; set; }
+    public bool SummonedByPlayer { get; set; }
     public uint? CreatedBySpell { get; set; }
     public float[]? Rotation { get; set; }
     public byte? GameObjectState { get; set; }

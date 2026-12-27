@@ -159,12 +159,15 @@ public class AmbientExtractor : ISniffCandidateExtractor
             if (existing != null)
                 notes.Add($"The creature acts by a script already ({existing}): merge, the tool replaces the whole script");
 
+            if (context.PlayerSummons.NoteOf(entry, out var ofClass) is { } summon)
+                notes.Insert(0, summon);
+
             result.Add(new SniffCandidate
             {
                 Id = $"ambient:{entry}", Kind = Kind, Entry = entry, Notes = notes,
                 SniffGuids = repeated.SelectMany(r => r.Value.Units).Distinct().Take(20).ToList(),
                 Packets = repeated.SelectMany(r => r.Value.Packets).Order().Take(5).ToList(),
-                Confidence = repeated.All(r => r.Value.Intervals.Count >= GoodIntervals) && actions.All(a => a.RepeatMax <= a.RepeatMin * MaxSpread) ? ExtractionConfidence.Medium : ExtractionConfidence.Low,
+                Confidence = !ofClass && repeated.All(r => r.Value.Intervals.Count >= GoodIntervals) && actions.All(a => a.RepeatMax <= a.RepeatMin * MaxSpread) ? ExtractionConfidence.Medium : ExtractionConfidence.Low,
                 Title = $"{template.Name} ({entry}): repeats {string.Join(", ", repeated.Select(r => r.Key == 0 ? "emotes " + string.Join(" ", r.Value.Emotes.Keys) : $"{r.Key} {spells.GetName(r.Key)}"))}",
                 Details = repeated.Select(r => new
                 {

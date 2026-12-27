@@ -38,12 +38,14 @@ public class CoverageExtractor : ISniffCandidateExtractor
             if (counts.Count == 0)
                 continue;
             var guids = group.Select(c => c.GuidString).ToHashSet();
+            var summon = context.PlayerSummons.NoteOf(group.Key, out var ofClass);
             result.Add(new SniffCandidate
             {
                 Id = $"coverage:{group.Key}", Kind = Kind, Entry = group.Key, SniffGuids = guids.Take(20).ToList(), Details = counts,
                 Packets = context.Sniffs.SelectMany(s => s.Events).Where(e => e.Guid != null && guids.Contains(e.Guid) && Interesting.Contains(e.Type))
                     .Take(5).Select(e => e.Packet).ToList(),
-                Confidence = counts.ContainsKey("chat") ? ExtractionConfidence.High : ExtractionConfidence.Medium,
+                Notes = summon == null ? new List<string>() : new List<string> { summon },
+                Confidence = ofClass ? ExtractionConfidence.Low : counts.ContainsKey("chat") ? ExtractionConfidence.High : ExtractionConfidence.Medium,
                 Title = $"{template.Name} ({group.Key}) has no script: {string.Join(", ", counts.OrderByDescending(c => c.Value).Select(c => $"{c.Value}x {c.Key}"))}"
             });
         }
