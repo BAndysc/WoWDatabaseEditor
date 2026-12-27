@@ -11,12 +11,13 @@ namespace WDE.PacketViewer.Extraction.Drafts;
 [RequiresCore("TrinityWrath", "TrinityCata", "TrinityMaster", "Azeroth")]
 public class SmartScriptDraftWriter : ISniffScriptDraftWriter
 {
-    private const int EventInCombat = 0, EventAggro = 4, EventDataSet = 38;
-    private const int ActionTalk = 1, ActionSound = 4, ActionEmote = 5, ActionCast = 11, ActionDespawn = 41, ActionMove = 69, ActionJump = 97;
+    private const int EventInCombat = 0, EventOutOfCombat = 1, EventAggro = 4, EventDataSet = 38;
+    private const int ActionTalk = 1, ActionSound = 4, ActionEmote = 5, ActionRandomEmote = 10, ActionCast = 11, ActionDespawn = 41, ActionMove = 69, ActionJump = 97;
     // the editor's own actions: an inline timed action list and the pauses in it
     private const int ActionAfter = 9996, ActionBeginInline = 9997;
     private const int TargetSelf = 1, TargetVictim = 2, TargetPosition = 8, TargetClosestCreature = 19, TargetClosestPlayer = 21;
     private const int SearchDistance = 50;
+    private const int MaxRandomEmotes = 6;
     private const int UpdateAlways = 2;
 
     private readonly IDatabaseProvider database;
@@ -56,6 +57,20 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
                 actions = new[] { Cast(spell) }
             });
         return Draft(entry, events);
+    }
+
+    public SniffScriptDraft Ambient(uint entry, IReadOnlyList<AmbientAction> actions)
+    {
+        object ToAction(AmbientAction action) => action.Spell != 0
+            ? Action(ActionCast, action.TargetEntry is { } target ? Target(TargetClosestCreature, target, SearchDistance) : Target(TargetSelf), action.Spell)
+            : action.Emotes.Count == 1
+                ? Action(ActionEmote, null, action.Emotes[0])
+                : Action(ActionRandomEmote, null, action.Emotes.Take(MaxRandomEmotes).Select(e => (long)e).ToArray());
+
+        return Draft(entry, actions.Select(a => new
+        {
+            id = EventOutOfCombat, @params = new long[] { a.RepeatMin, a.RepeatMax, a.RepeatMin, a.RepeatMax }, actions = new[] { ToAction(a) }
+        }));
     }
 
     // a script per actor: they all start at the same moment, so the pauses count from the start of the scene

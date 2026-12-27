@@ -12,10 +12,11 @@ namespace WDE.PacketViewer.Extraction.Drafts;
 [RequiresCore("CMaNGOS-WoTLK", "CMaNGOS-TBC", "CMaNGOS-Classic")]
 public class MangosScriptDraftWriter : ISniffScriptDraftWriter
 {
-    private const int EventInCombat = 0, EventAggro = 4;
+    private const int EventInCombat = 0, EventOutOfCombat = 1, EventAggro = 4;
     private const int FlagRepeatable = 1;
     private const int MaxActions = 3;
-    private const int ActionCast = 11;
+    private const int ActionEmote = 5, ActionRandomEmote = 10, ActionCast = 11;
+    private const int MaxRandomEmotes = 3;
     private const int TargetSelf = 0, TargetVictim = 1;
     private const int CommandTalk = 0, CommandEmote = 1, CommandMove = 3, CommandCast = 15, CommandSound = 16, CommandDespawn = 18;
     private const int SearchDistance = 50;
@@ -42,6 +43,22 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
                 id = EventInCombat, flags = spell.RepeatMax > 0 ? FlagRepeatable : 0,
                 @params = Params(spell.FirstMin, spell.FirstMax, spell.RepeatMin, spell.RepeatMax), actions = new[] { Cast(spell) }
             });
+        return new SniffScriptDraft { Tool = "eventai_update", Arguments = new { entryOrGuid = entry, script = new { events } } };
+    }
+
+    // EventAI finds no creature by its entry: the spell finds its target (spell_script_target), or it needs a dbscript
+    public SniffScriptDraft Ambient(uint entry, IReadOnlyList<AmbientAction> actions)
+    {
+        object ToAction(AmbientAction action) => action.Spell != 0
+            ? new { id = ActionCast, @params = Params(action.Spell, TargetSelf, 0) }
+            : action.Emotes.Count == 1
+                ? new { id = ActionEmote, @params = Params(action.Emotes[0]) }
+                : new { id = ActionRandomEmote, @params = Params(Enumerable.Range(0, MaxRandomEmotes).Select(i => (long)action.Emotes[i % action.Emotes.Count]).ToArray()) };
+
+        var events = actions.Select(a => new
+        {
+            id = EventOutOfCombat, flags = FlagRepeatable, @params = Params(a.RepeatMin, a.RepeatMax, a.RepeatMin, a.RepeatMax), actions = new[] { ToAction(a) }
+        }).ToList();
         return new SniffScriptDraft { Tool = "eventai_update", Arguments = new { entryOrGuid = entry, script = new { events } } };
     }
 

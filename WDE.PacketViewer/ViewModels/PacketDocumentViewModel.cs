@@ -55,6 +55,7 @@ namespace WDE.PacketViewer.ViewModels
         private readonly PacketDocumentSolutionItem solutionItem;
         private readonly IMainThread mainThread;
         private readonly IMessageBoxService messageBoxService;
+        private readonly ICachedDatabaseProvider databaseProvider;
         private readonly IStatusBar statusBar;
         private readonly IPacketFilteringService filteringService;
         private readonly IDocumentManager documentManager;
@@ -112,6 +113,7 @@ namespace WDE.PacketViewer.ViewModels
             ParsingSettings = parsingSettings;
             History = history;
             history.LimitStack(20);
+            this.databaseProvider = databaseProvider;
             packetViewModelCreator = new PacketViewModelFactory(databaseProvider, spellStore);
             MostRecentlySearched = mostRecentlySearchedService.MostRecentlySearched;
             Title = solutionNameProvider.GetName(this.solutionItem);
@@ -899,6 +901,9 @@ namespace WDE.PacketViewer.ViewModels
         public async Task<string?> RunProcessorsThreaded(IReadOnlyList<ProcessorViewModel> processors, CancellationToken cancellationToken)
         {
             using var _ = memoryAllocator.Increment();
+
+            // the dumpers ask only the cache for names and texts
+            await databaseProvider.WaitForCache();
 
             List<(ProcessorViewModel viewModel, IPacketTextDumper dumper)> textDumpers = new();
             foreach (var processor in processors)

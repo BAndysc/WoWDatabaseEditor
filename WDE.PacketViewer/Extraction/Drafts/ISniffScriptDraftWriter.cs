@@ -18,6 +18,19 @@ public sealed class CombatSpell
     public bool IsOnAggro => FirstMax <= 1000 && RepeatMax == 0;
 }
 
+/// <summary>Something a creature repeats outside of combat. Times in milliseconds.</summary>
+public sealed class AmbientAction
+{
+    /// <summary>0 = one of the emotes.</summary>
+    public required uint Spell { get; init; }
+    /// <summary>The most frequent first.</summary>
+    public required IReadOnlyList<uint> Emotes { get; init; }
+    /// <summary>null = the spell is cast on itself.</summary>
+    public required uint? TargetEntry { get; init; }
+    public required int RepeatMin { get; init; }
+    public required int RepeatMax { get; init; }
+}
+
 public enum SceneStepKind
 {
     Talk,
@@ -48,6 +61,8 @@ public sealed class SceneStep
 public interface ISniffScriptDraftWriter
 {
     SniffScriptDraft Combat(uint entry, IReadOnlyList<CombatSpell> spells);
+
+    SniffScriptDraft Ambient(uint entry, IReadOnlyList<AmbientAction> actions);
 
     /// <summary>What the actors do, with the pauses between the steps. The trigger is left to the author. What is missing
     /// in the draft is added to the notes.</summary>

@@ -63,6 +63,8 @@ public sealed class SniffExtractionContext
     public static async Task<SniffExtractionContext> Create(IReadOnlyList<SniffEventCollector> sniffs, ICachedDatabaseProvider database,
         uint? onlyEntry, bool includeExisting, CancellationToken token)
     {
+        // right after the start the templates are still loading: every creature would look like it has none
+        await database.WaitForCache();
         var objects = new Dictionary<UniversalGuid, SniffedObject>();
         var unknownEntries = new HashSet<(bool, uint)>();
         for (int i = 0; i < sniffs.Count; ++i)

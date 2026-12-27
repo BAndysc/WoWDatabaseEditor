@@ -84,7 +84,7 @@ public class CombatExtractor : ISniffCandidateExtractor
         foreach (var (entry, (casts, units, fights)) in entries)
         {
             token.ThrowIfCancellationRequested();
-            var triggered = casts.Keys.SelectMany(TriggeredSpells).ToHashSet();
+            var triggered = casts.Keys.SelectMany(spells.TriggeredSpells).ToHashSet();
             foreach (var spell in triggered)
                 casts.Remove(spell);
             // a sniff of a newer client
@@ -156,15 +156,6 @@ public class CombatExtractor : ISniffCandidateExtractor
             samples.OnSelf++;
         else
             samples.OnOther++;
-    }
-
-    private IEnumerable<uint> TriggeredSpells(uint spell)
-    {
-        if (!spells.Exists(spell))
-            yield break;
-        for (int i = 0, count = spells.GetSpellEffectsCount(spell); i < count; ++i)
-            if (spells.GetSpellEffectTriggerSpell(spell, i) is var triggered && triggered != 0 && triggered != spell)
-                yield return triggered;
     }
 
     private bool IsSelfOnly(uint spell)
