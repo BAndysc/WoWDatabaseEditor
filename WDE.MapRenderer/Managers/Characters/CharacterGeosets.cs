@@ -244,11 +244,23 @@ public static class CharacterGeosets
         }
     }
 
-    /// <summary>A look without hair says 0, but the top of the head is a part as well: the one of the bald.</summary>
-    public static void CoverBaldHead(Span<int> groups, int race)
+    /// <summary>A look without hair says 0, but the top of the head can be a part as well: the one of the bald.
+    /// True = it was added; <see cref="UncoverWholeHead"/> takes it away from a model which doesn't need it.</summary>
+    public static bool CoverBaldHead(Span<int> groups, int race)
     {
-        if (groups[Hair] == 0 && race < FirstRaceWithWholeHead)
-            groups[Hair] = 1;
+        if (groups[Hair] != 0 || race >= FirstRaceWithWholeHead)
+            return false;
+        groups[Hair] = 1;
+        return true;
+    }
+
+    /// <summary>Takes the part of the bald away when the whole face is shown and has no hole at the top: both would be
+    /// in the same place and flicker.</summary>
+    public static void UncoverWholeHead(Span<int> groups, M2 model, M2Skin skin)
+    {
+        if (groups[Hair] == 1 && groups[Face] == WholeFace &&
+            SkullShape.IsClosed(SkullShape.GetTriangles(model, skin, 1), SkullShape.GetTriangles(model, skin, WholeFace)))
+            groups[Hair] = 0;
     }
 
     /// <summary>For a model which has only one face and nothing for under a helmet.</summary>

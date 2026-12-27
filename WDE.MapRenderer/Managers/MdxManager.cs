@@ -697,6 +697,8 @@ namespace WDE.MapRenderer.Managers
             bool isCharacterModel = character != null;
             if (character != null)
                 CharacterGeosets.FitFace(character.Geosets, skin);
+            if (character is { HasBaldCover: true })
+                CharacterGeosets.UncoverWholeHead(character.Geosets, m2, skin);
             List<(M2AttachmentType, MdxInstance)>? attachments = character?.Attachments;
 
             var materials = await CreateMaterials(m2, skin, m2FilePath.ToString(), character, true,

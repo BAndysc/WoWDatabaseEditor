@@ -20,6 +20,8 @@ namespace WDE.MapRenderer.Managers
         private sealed class CharacterModelData
         {
             public readonly int[] Geosets = new int[CharacterGeosets.GroupCount];
+            // bald: the part for it was added, whether the model needs it or not
+            public bool HasBaldCover;
             public readonly List<(M2AttachmentType, MdxInstance)> Attachments = new();
             // the body texture: a file (creatures come with a baked one) or painted here (players)
             public FileId? SkinFile;
@@ -394,7 +396,7 @@ namespace WDE.MapRenderer.Managers
                     appearance.CustomDisplay0, appearance.CustomDisplay1, appearance.CustomDisplay2];
                 var choices = appearance.Look != 0 ? characterLooks.GetChoices(appearance.Look) : characterLooks.GetChoices(appearance.Race, appearance.Sex, numbers);
                 characterLooks.Apply(choices, appearance.Race, appearance.Sex, data.Geosets, data.LookTextures, skin);
-                CharacterGeosets.CoverBaldHead(data.Geosets, appearance.Race);
+                data.HasBaldCover = CharacterGeosets.CoverBaldHead(data.Geosets, appearance.Race);
                 const int hair = (int)M2Texture.TextureType.TEX_COMPONENT_CHAR_HAIR;
                 if (data.LookTextures[hair] != 0)
                     data.Hair = new FileId(data.LookTextures[hair]);
