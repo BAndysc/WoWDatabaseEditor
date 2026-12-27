@@ -47,7 +47,7 @@ public sealed class EngineCommandList
     internal void GpuProfileMarker(string label) => commandList.GpuProfileMarker(label, stats.TrianglesDrawn, stats.InstancedDraws + stats.NonInstancedDraws);
 
     /// <summary>Binds the pipeline state, shader pass and the material's resources. Any buffers
-    /// queued via <see cref="SetBuffer"/> since the last bind are consumed here.</summary>
+    /// queued via <see cref="SetBuffer(string, INativeBuffer)"/> since the last bind are consumed here.</summary>
     public void SetMaterial(Material material, IShaderPass shaderPass)
     {
         commandList.SetPipeline(material.Pipeline, shaderPass);
@@ -61,11 +61,11 @@ public sealed class EngineCommandList
     /// <summary>Binds ONLY the pipeline state + shader pass, without (re)binding the material's
     /// set-1 resources. Use across a run of same-shader draws that only switch pipeline variants:
     /// set 1 (the MaterialData SSBO + the instancing buffers) is identical within a shader, so it is
-    /// bound once via <see cref="SetMaterial"/> for the establishing draw and left in place.</summary>
+    /// bound once via <see cref="SetMaterial(Material, IShaderPass)"/> for the establishing draw and left in place.</summary>
     public void SetPipeline(Material material, IShaderPass shaderPass)
         => commandList.SetPipeline(material.Pipeline, shaderPass);
 
-    /// <summary>Queues a named structured-buffer binding for the next <see cref="SetMaterial"/> call.</summary>
+    /// <summary>Queues a named structured-buffer binding for the next <see cref="SetMaterial(Material, IShaderPass)"/> call.</summary>
     public void SetBuffer(string name, INativeBuffer buffer)
         => commandList.SetBuffer(Material.GetUniformLocation(name), buffer);
 
@@ -85,7 +85,7 @@ public sealed class EngineCommandList
     /// <summary>
     /// Uploads <paramref name="count"/> identical copies of the per-object data (world matrix,
     /// picking index, per-draw ints, material index) into the Instancing SSBOs and queues them
-    /// via <see cref="SetBuffer"/>. Every draw - even a single, non-batched one - reads
+    /// via <see cref="SetBuffer(string, INativeBuffer)"/>. Every draw - even a single, non-batched one - reads
     /// its data through these SSBOs via gl_InstanceIndex, so this replaces the old per-draw
     /// ObjectData UBO entirely. <paramref name="count"/> &gt; 1 is for draws that share one
     /// transform across multiple instances (e.g. UIManager's glyph batches).

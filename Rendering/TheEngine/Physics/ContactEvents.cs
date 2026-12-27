@@ -76,7 +76,7 @@ namespace TheEngine.Physics
         }
 
         Simulation simulation;
-        IThreadDispatcher threadDispatcher;
+        IThreadDispatcher? threadDispatcher;
         BufferPool pool;
 
         CollidableProperty<int> listenerIndices;
@@ -99,7 +99,7 @@ namespace TheEngine.Physics
         }
         QuickList<PendingWorkerAdd>[] pendingWorkerAdds;
 
-        public ContactEvents(IThreadDispatcher threadDispatcher = null, BufferPool pool = null, int initialListenerCapacity = 64)
+        public ContactEvents(IThreadDispatcher? threadDispatcher, BufferPool pool, int initialListenerCapacity = 64)
         {
             this.threadDispatcher = threadDispatcher;
             this.pool = pool;

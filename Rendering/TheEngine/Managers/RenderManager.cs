@@ -475,7 +475,7 @@ namespace TheEngine.Managers
         private const int DeferredChannelDepthPick = 1;
 
         /// <summary>
-        /// Stall-free variant of <see cref="PickObject"/> for continuous (per-frame) hover picking.
+        /// Stall-free variant of <see cref="PickObject(Vector2)"/> for continuous (per-frame) hover picking.
         /// The pixel copy is recorded into the frame's command stream and read back frames-in-flight
         /// frames later, so it never syncs the GPU - but the result is the pixel the user SAW a
         /// couple frames ago (perfect for hover, wrong tool for pixel-perfect click checks paired

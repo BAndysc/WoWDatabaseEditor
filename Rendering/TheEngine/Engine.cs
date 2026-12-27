@@ -230,7 +230,7 @@ namespace TheEngine
         /// <summary>
         /// Registers a per-frame (dynamic) global storage buffer at the given set-3 binding (must
         /// match the shader's <c>set = 3, binding = N</c>). Must be called before the first draw.
-        /// The returned handle's <see cref="IGlobalBuffer{T}.BeginWrite"/> is valid only during the
+        /// The returned handle's <see cref="IGlobalBuffer{T}.BeginWrite(int)"/> is valid only during the
         /// render phase (post-BeginFrame fence wait).
         /// </summary>
         public IGlobalBuffer<T> CreateGlobalBuffer<T>(uint binding, int initialCapacity = 64) where T : unmanaged

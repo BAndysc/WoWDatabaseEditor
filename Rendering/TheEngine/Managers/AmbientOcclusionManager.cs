@@ -92,7 +92,9 @@ internal sealed partial class AmbientOcclusionManager : IDisposable
 
     /// <summary>Has to be called outside of a rendering pass, with the scene buffer of the main camera.</summary>
     /// <param name="scene">the color of the opaque scene, without the depth</param>
+    /// <param name="depth">the depth of the same scene</param>
     /// <param name="usedWidth">the part of the textures which is in use</param>
+    /// <param name="usedHeight">the part of the textures which is in use</param>
     public void Render(ITexture scene, ITexture depth, int usedWidth, int usedHeight)
     {
         Result = null;

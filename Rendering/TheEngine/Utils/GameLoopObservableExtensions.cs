@@ -141,9 +141,9 @@ public static class GameLoopObservableExtensions
             }
         }
 
-        private static void Drain(object state)
+        private static void Drain(object? state)
         {
-            var self = (GameLoopObserver<T>)state;
+            var self = (GameLoopObserver<T>)state!;
             self.DrainLoop();
         }
 

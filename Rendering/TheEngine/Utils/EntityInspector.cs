@@ -70,9 +70,8 @@ public class EntityInspector
     private string? addComponentError;
     public unsafe void UpdateGui(float delta)
     {
-#if ENGINE_RELEASE
-        return;
-#endif
+        // the inspector is a tool of the developers
+#if !ENGINE_RELEASE
         // Only pick when the click landed on the scene image itself - not on a toolbar widget
         // (IsAnyItemHovered) and not on the transform gizmo of the current selection (IsOver/IsUsing).
         // Otherwise clicking a button or dragging the gizmo over empty space would pick nothing and
@@ -185,6 +184,7 @@ public class EntityInspector
             inspectEntity = changeInspectedEntity;
             changeInspectedEntity = Entity.Empty;
         }
+#endif
     }
 
     int searchTextLength = 0;

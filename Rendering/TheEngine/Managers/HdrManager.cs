@@ -128,7 +128,9 @@ internal sealed partial class HdrManager : IDisposable
 
     /// <summary>Has to be called outside of a rendering pass.</summary>
     /// <param name="scene">the color of the HDR scene</param>
+    /// <param name="target">what gets the picture which a screen can show</param>
     /// <param name="usedWidth">the part of the scene which is in use, it is stretched to the whole target</param>
+    /// <param name="usedHeight">the part of the scene which is in use, it is stretched to the whole target</param>
     public void Render(ITexture scene, ITexture target, int usedWidth, int usedHeight)
     {
         var data = new MaterialData_t

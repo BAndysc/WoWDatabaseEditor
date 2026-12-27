@@ -55,7 +55,7 @@ internal class DebugViewToolbar
         rotateIcon = engine.textureManager.LoadTexture("icons/gizmo_rotate.png");
         scaleIcon = engine.textureManager.LoadTexture("icons/gizmo_scale.png");
         // built after the loads - a field initializer would capture the icons while still null
-        modes = new[]
+        modes = new (ImGuizmoOperation op, ITexture? icon, string tooltip)[]
         {
             (ImGuizmoOperation.Translate, translateIcon, "Move (translate)"),
             (ImGuizmoOperation.Rotate, rotateIcon, "Rotate"),

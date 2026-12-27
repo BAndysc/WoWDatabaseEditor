@@ -21,7 +21,7 @@ namespace WDE.MapSpawns.Rendering;
 
 /// <summary>
 /// Renders the currently-picked creature/gameobject model into a small off-screen texture (shown in
-/// the spawn picker) using the engine's <see cref="IRenderManager.DrawRenderersToTexture"/> — a
+/// the spawn picker) using the engine's <see cref="IRenderManager.DrawRenderers"/> — a
 /// BeforeOpaque pass with a dedicated preview camera. The model lives far off the play area so it is
 /// culled from the main view but still animates (bones upload), then is framed by the preview camera.
 /// </summary>

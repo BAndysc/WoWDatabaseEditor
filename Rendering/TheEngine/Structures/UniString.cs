@@ -12,7 +12,7 @@ public struct UniString
 
     public UniString(ReadOnlySpan<byte> utf8Bytes)
     {
-        if (utf8Bytes == default)
+        if (utf8Bytes.IsEmpty)
         {
             asString = null;
             asUtf8 = null;

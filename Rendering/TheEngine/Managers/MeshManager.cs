@@ -147,7 +147,7 @@ namespace TheEngine.Managers
         {
             if (meshes[mesh.Handle]?.TryGetTarget(out var meshInstane) ?? false)
                 return meshInstane;
-            return null;
+            return null!; // nobody holds the mesh any more: the handle is stale
         }
 
         internal void Update()

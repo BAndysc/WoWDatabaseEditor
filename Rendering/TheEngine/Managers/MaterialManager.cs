@@ -196,7 +196,7 @@ namespace TheEngine.Managers
             {
                 return material;
             }
-            return null;
+            return null!; // nobody holds the material any more: the handle is stale
         }
 
     }

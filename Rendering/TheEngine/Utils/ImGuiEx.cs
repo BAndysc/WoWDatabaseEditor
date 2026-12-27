@@ -6,7 +6,7 @@ public static class ImGuiEx
 {
     private static void VerifyCString(ReadOnlySpan<byte> str)
     {
-        if (str != default && str[^1] != 0)
+        if (!str.IsEmpty && str[^1] != 0)
         {
             throw new Exception("Null terminated string is expected!");
         }
