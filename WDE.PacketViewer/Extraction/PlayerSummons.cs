@@ -49,6 +49,9 @@ public sealed class PlayerSummons
             seen.Spells.Add(spell);
     }
 
+    /// <summary>A pet, a guardian or a totem: there is hardly anything to script for it.</summary>
+    public bool IsOfClass(uint entry) => NoteOf(entry, out var ofClass) != null && ofClass;
+
     /// <summary>What to tell about a creature which (mostly) players summon, null = it is not such a creature.</summary>
     /// <remarks>ofClass = other players have it as well, so it is hardly the summon of a quest, which only its player sees.</remarks>
     public string? NoteOf(uint entry, out bool ofClass)

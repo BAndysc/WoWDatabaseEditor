@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using WDE.PacketViewer.Extraction.Verification;
 using WDE.PacketViewer.Mcp.SniffEvents;
 
@@ -16,6 +17,9 @@ public sealed class ActorPlaces
     private readonly record struct Actor(uint Entry, List<Way> Ways);
 
     private readonly List<Actor> actors = new();
+    /// <summary>Of each guid.</summary>
+    private readonly Dictionary<string, long> deaths = new();
+    private readonly ILookup<uint, string> guidsOf;
     private readonly long start;
 
     /// <param name="events">of the whole sniff</param>
@@ -25,13 +29,16 @@ public sealed class ActorPlaces
     public ActorPlaces(IReadOnlyList<SniffEvent> events, IReadOnlyList<string> guids, IReadOnlyDictionary<string, SniffObjectInfo> objects, long start)
     {
         this.start = start;
+        guidsOf = guids.Distinct().ToLookup(guid => objects[guid].Entry);
         var ways = new Dictionary<string, List<Way>>();
         foreach (var guid in guids)
             // (the place of a passenger is the one on its vehicle)
             if (!objects[guid].IsPassenger && ways.TryAdd(guid, []))
                 actors.Add(new Actor(objects[guid].Entry, ways[guid]));
         foreach (var e in events)
-            if (e.Guid != null && ScenePosition.Of(e.Position) is { } to && ways.TryGetValue(e.Guid, out var ofActor))
+            if (e is { Type: SniffEventType.Death, Guid: { } dead } && e.TimeMs >= start && ways.ContainsKey(dead))
+                deaths.TryAdd(dead, e.TimeMs);
+            else if (e.Guid != null && ScenePosition.Of(e.Position) is { } to && ways.TryGetValue(e.Guid, out var ofActor))
                 switch (e.Type)
                 {
                     case SniffEventType.Spawn or SniffEventType.InRange:
@@ -54,6 +61,18 @@ public sealed class ActorPlaces
         if (places.Count == 0 || places[^1] != to)
             places.Add(to);
         return places;
+    }
+
+    /// <returns>when all actors of the entry are dead, null = some of them live on</returns>
+    public long? DeathOf(uint entry)
+    {
+        long? last = null;
+        foreach (var guid in guidsOf[entry])
+            if (!deaths.TryGetValue(guid, out var death))
+                return null;
+            else if (!(last > death - start))
+                last = death - start;
+        return last;
     }
 
     /// <summary>Between the closest creatures of the two entries.</summary>

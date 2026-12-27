@@ -116,15 +116,15 @@ public sealed class CreatureVerifier
         if (spells.SpellCount > 0 && !spells.Exists(cast.Spell))
         {
             // (such a spell can be known to the server only)
-            if (fights.Auras.Contains(cast.Spell) || fights.AllCasts.ContainsKey(cast.Spell))
-                Check(cast.Place, what, VerificationResult.CantTell, $"The client data has no such spell, but the sniff has {(fights.AllCasts.ContainsKey(cast.Spell) ? "its cast" : "its aura on the creature")}", packets: fights.AllCasts.GetValueOrDefault(cast.Spell));
+            if (fights.Auras.Contains(cast.Spell) || fights.AllCasts.Contains(cast.Spell))
+                Check(cast.Place, what, VerificationResult.CantTell, $"The client data has no such spell, but the sniff has {(fights.AllCasts.Contains(cast.Spell) ? "its cast" : "its aura on the creature")}", packets: fights.AllCasts.Of(cast.Spell));
             else
                 Check(cast.Place, what, VerificationResult.Differs, "The client data has no such spell: the number is wrong, or only the server knows it");
             return;
         }
         if (cast.How is { Cast: CombatCast.Range } && spells.GetSpellRange(cast.Spell) is { Max: > 0 } reach && (cast.How.RangeMin >= reach.Max || cast.How.RangeMax <= reach.Min))
         {
-            Check(cast.Place, what, VerificationResult.Differs, $"The spell reaches from {reach.Min:0.#} to {reach.Max:0.#} yd: it would always fail", packets: fights.AllCasts.GetValueOrDefault(cast.Spell));
+            Check(cast.Place, what, VerificationResult.Differs, $"The spell reaches from {reach.Min:0.#} to {reach.Max:0.#} yd: it would always fail", packets: fights.AllCasts.Of(cast.Spell));
             return;
         }
         if (cast.How is { Cast: CombatCast.Death })
@@ -138,15 +138,17 @@ public sealed class CreatureVerifier
                 Check(cast.Place, what, VerificationResult.Differs, "It was cast only in the moment of the death", packets: death.Packets);
             else if (fights.UnclearDeathSpells.TryGetValue(cast.Spell, out var unclear))
                 Check(cast.Place, what, VerificationResult.CantTell, "It was cast only in the moment of a death, too few times to tell why", packets: unclear.Packets);
-            else if (cast.How == null && fights.AllCasts.TryGetValue(cast.Spell, out var casts))
+            else if (cast.How == null && fights.AllCasts.TryGet(cast.Spell, out var casts))
                 Check(cast.Place, what, VerificationResult.Confirmed, packets: casts);
             else if (fights.KillingSpells.TryGetValue(cast.Spell, out var killing))
                 Check(cast.Place, what, cast.How == null ? VerificationResult.Confirmed : VerificationResult.Differs, cast.How == null ? null : "It was cast only when it killed the creature", packets: killing.Packets);
             else if (fights.FarewellSpells.Contains(cast.Spell))
-                Check(cast.Place, what, VerificationResult.Differs, "It was cast only right before the creature despawned", packets: fights.PacketsOf(cast.Spell));
-            else if (fights.SpellsOfAnyTime.Contains(cast.Spell))
-                Check(cast.Place, what, VerificationResult.CantTell, "It was cast outside of fights as often as in them, so rather something else makes it cast", packets: fights.AllCasts[cast.Spell]);
-            else if (!fights.AllCasts.ContainsKey(cast.Spell) && SameNamed(cast.Spell) is { } other)
+                Check(cast.Place, what, VerificationResult.Differs, "It was cast only right before the creature despawned or died", packets: fights.PacketsOf(cast.Spell));
+            else if (fights.SpawnSpells.Contains(cast.Spell))
+                Check(cast.Place, what, VerificationResult.Differs, "It was cast only when the creature spawned", packets: fights.PacketsOf(cast.Spell));
+            else if (fights.SpellsOfAnyTime.Contains(cast.Spell) && fights.AllCasts.TryGet(cast.Spell, out var ofAnyTime))
+                Check(cast.Place, what, VerificationResult.CantTell, "It was cast outside of fights as often as in them, so rather something else makes it cast", packets: ofAnyTime);
+            else if (!fights.AllCasts.Contains(cast.Spell) && SameNamed(cast.Spell) is { } other)
                 Check(cast.Place, what, VerificationResult.Differs, $"Never cast, but another spell with this name was: {other}", packets: fights.PacketsOf(other), faults: ScriptFaults.Moment | ScriptFaults.Action, rightSpell: other);
             else if (fights.CastByPlayer.Contains(cast.Spell))
                 Check(cast.Place, what, VerificationResult.CantTell, "Cast by the player who controls the creature");
@@ -154,13 +156,13 @@ public sealed class CreatureVerifier
                 Check(cast.Place, what, VerificationResult.CantTell, $"It always comes at once after {spells.Named(first)}: that spell casts it, or both belong to one event");
             else if (cast.How is { Target: CombatTarget.RandomEnemyButVictim })
                 Check(cast.Place, what, VerificationResult.CantTell, "Not seen, but it needs a second enemy, and nothing tells if there was one");
-            else if (cast.How != null && !fights.AllCasts.ContainsKey(cast.Spell) && fights.TriggeredCasts.TryGetValue(cast.Spell, out var effects))
+            else if (cast.How != null && !fights.AllCasts.Contains(cast.Spell) && fights.TriggeredCasts.TryGet(cast.Spell, out var effects))
                 Check(cast.Place, what, VerificationResult.NotSeen, $"It was cast {effects.Count} times, but always as the effect of {(CauseOf(cast.Spell) is { } cause ? spells.Named(cause) : "an aura or of another spell")}: that one belongs to the script", packets: effects);
             else if (Occasions(cast) is var occasions and >= EnoughOccasions && cast.Chance == Always)
                 Check(cast.Place, what, VerificationResult.NotSeen, $"It had to be cast at least {occasions} times in {fights.Fights.Count(f => Occasions(cast, f) > 0)} fights, but never was");
             else
                 Check(cast.Place, what, VerificationResult.CantTell, (cast.How == null ? "Not seen, and nothing tells if it had to be" : "Not seen, the fights were too short or too few for it") +
-                    (fights.AllCasts.ContainsKey(cast.Spell) ? ". It was cast outside of fights" : ""));
+                    (fights.AllCasts.Contains(cast.Spell) ? ". It was cast outside of fights" : ""));
             return;
         }
 
@@ -178,14 +180,14 @@ public sealed class CreatureVerifier
             return;
         }
         var guess = cast.How == null ? "It was cast in fights, but when the script casts it is not compared" : problems.Count == 0 && cast.How is { RepeatMax: > 0 } && seen.Repeat.Count == 0 ? "The first cast. No fight had a second one, so nothing tells if the repeat time is right" : null;
-        Check(cast.Place, what, problems.Count == 0 ? VerificationResult.Confirmed : VerificationResult.Differs, problems.Count == 0 ? guess : string.Join("; ", problems.Select(p => p.Text)),
+        Check(cast.Place, what, problems.Count > 0 ? VerificationResult.Differs : cast.How == null ? VerificationResult.CantTell : VerificationResult.Confirmed, problems.Count == 0 ? guess : string.Join("; ", problems.Select(p => p.Text)),
             TimesOf(seen), fights.PacketsOf(cast.Spell), problems.Aggregate(ScriptFaults.None, (all, problem) => all | problem.Fault));
     }
 
     /// <summary>The spell of the creature which makes it cast the other one, null = not known.</summary>
     private uint? CauseOf(uint effect)
     {
-        foreach (var spell in fights.AllCasts.Keys)
+        foreach (var spell in fights.AllCasts.Spells)
             if (spells.TriggeredSpells(spell).Contains(effect))
                 return spell;
         return null;
@@ -232,6 +234,8 @@ public sealed class CreatureVerifier
         }
         else if (fights.UnclearDeathSpells.TryGetValue(cast.Spell, out var unclear))
             Check(cast.Place, what, VerificationResult.Confirmed, "It was cast in the moment of a death, too few times to tell that the death is the reason", packets: unclear.Packets);
+        else if (fights.FarewellSpells.Contains(cast.Spell))
+            Check(cast.Place, what, VerificationResult.CantTell, "It was cast only right before the creature died or despawned: nothing tells if the death makes it cast, or the end of its event", packets: fights.PacketsOf(cast.Spell));
         else if (fights.Spells.TryGetValue(cast.Spell, out var seen))
             Check(cast.Place, what, VerificationResult.Differs, "It was cast in the middle of fights", TimesOf(seen), fights.PacketsOf(cast.Spell));
         else
@@ -323,23 +327,33 @@ public sealed class CreatureVerifier
         if (how.Cast == CombatCast.Timed && cast.Chance == Always)
         {
             // the end of a fight after the last cast counts, too
-            var (silent, withCast) = CountOf(fights.Fights, how);
+            var all = CountOf(fights.Fights, how);
             // creatures which fight each other all the time: the fights seen from their beginning tell more, when there are enough
             var whole = CountOf(fights.Fights.Where(f => f.StartMs != null), how);
-            if (silent >= EnoughOccasions && silent > withCast && !(whole.With >= EnoughOccasions && whole.With >= whole.Silent))
-                yield return new CastProblem(ScriptFaults.FirstTime | ScriptFaults.Repeat | ScriptFaults.Chance, $"{silent} fights were long enough for it and had no cast (or no next one), {withCast} fights had one");
+            if (all.Without >= EnoughOccasions && all.Without > all.With && !(whole.With >= EnoughOccasions && whole.With >= whole.Without))
+                yield return new CastProblem(ScriptFaults.FirstTime | ScriptFaults.Chance, $"{all.Without} fights were long enough for it and had no cast, {all.With} fights had one");
+            if (all.WithoutNext >= EnoughOccasions && all.WithoutNext > seen.Repeat.Count)
+                yield return new CastProblem(ScriptFaults.Repeat, $"{all.WithoutNext} times the fight was long enough for the next cast and it did not come, {seen.Repeat.Count} times it came");
         }
     }
 
-    private static (int Silent, int With) CountOf(IEnumerable<Fight> some, CombatSpell how)
+    /// <param name="With">fights with the cast</param>
+    /// <param name="Without">fights which were long enough for the first cast, and had none</param>
+    /// <param name="WithoutNext">fights which went on long enough after the last cast</param>
+    private readonly record struct FightCounts(int With, int Without, int WithoutNext);
+
+    private static FightCounts CountOf(IEnumerable<Fight> some, CombatSpell how)
     {
-        var (silent, with) = (0, 0);
+        var counts = new FightCounts();
         foreach (var fight in some)
         {
-            silent += IsSilent(fight, how) ? 1 : 0;
-            with += fight.Casts.Any(c => c.Spell == how.Spell) ? 1 : 0;
+            var isSilent = IsSilent(fight, how);
+            if (fight.Casts.Any(c => c.Spell == how.Spell))
+                counts = counts with { With = counts.With + 1, WithoutNext = counts.WithoutNext + (isSilent ? 1 : 0) };
+            else if (isSilent)
+                counts = counts with { Without = counts.Without + 1 };
         }
-        return (silent, with);
+        return counts;
     }
 
     private static string? CompareTimes(IReadOnlyCollection<int> seen, TimeRange timer) => TimerComparison.Compare(seen, timer) ?? TimerComparison.CompareWidth(seen, timer);
@@ -454,7 +468,7 @@ public sealed class CreatureVerifier
                 continue;
             var (seen, unseen, packets) = (new List<string>(), new List<string>(), new List<int>());
             foreach (var spell in started.Casts)
-                if (fights.AllCasts.TryGetValue(spell, out var casts))
+                if (fights.AllCasts.TryGet(spell, out var casts))
                 {
                     seen.Add(spells.Named(spell));
                     packets.AddRange(casts);
@@ -522,7 +536,7 @@ public sealed class CreatureVerifier
                     new SeenTimes { Count = seen.Count, Repeat = TimeRange.Of(seen.Intervals) }, seen.Packets, faults);
             }
             // a spell which only triggers something is not observed as an action of its own
-            else if (action.Kind == AmbientKind.Spell && fights.AllCasts.TryGetValue(action.Spell, out var casts))
+            else if (action.Kind == AmbientKind.Spell && fights.AllCasts.TryGet(action.Spell, out var casts))
                 Check(scripted.Place, what, VerificationResult.Confirmed, $"Cast {casts.Count} times, the pauses are not compared", packets: casts);
             else
                 Unseen(scripted.Place, what, scripted.IsRegular ? Always : 0, ambient?.SeenFor.Count(time => TimerComparison.IsOver(time, action.RepeatMax)) ?? 0, "times it was in sight for long enough");

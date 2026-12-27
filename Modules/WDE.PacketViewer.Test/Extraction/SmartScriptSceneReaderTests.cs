@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using NSubstitute;
 using NUnit.Framework;
 using WDE.Common.Database;
+using WDE.Common.Services;
 using WDE.Common.Services.Mcp;
 using WDE.PacketViewer.Extraction;
 using WDE.PacketViewer.Extraction.Drafts;
@@ -49,6 +50,52 @@ public class SmartScriptSceneReaderTests
             (SceneStepKind.Emote, new TimeRange(8500, 11500)),
             (SceneStepKind.Move, new TimeRange(13500, 16500))
         }));
+    }
+
+    [TestCase(0, true)]
+    [TestCase(1, false)]
+    public async Task TheSecondListOfOneMomentIsRefused(int canReplace, bool isRefused)
+    {
+        SmartEvent Accepts(params long[] quest) => On(SmartEventType.AcceptedQuest, quest, Do(SmartActionType.BeginInlineActionList, 2, canReplace), Do(SmartActionType.Emote, 5));
+        // (the editor writes the empty slots, a draft does not)
+        var script = new SmartScript([Accepts(1), Accepts(2), Accepts(1, 0, 0)]);
+        var drafts = ScriptDrafts.Of([new SniffScriptDraft { Tool = ScriptTools.SmartScriptUpdate, Arguments = new SmartScriptDraft(Entry, SmartScriptType.Creature, script) }]);
+
+        var scenes = await new SmartScriptSceneReader(Substitute.For<IDatabaseProvider>(), new NoScripts(), Substitute.For<ISmartScriptDialect>())
+            .Read(new SceneScripts(null, null, drafts), new SceneContent(Entry, [Entry], []));
+
+        Assert.That(scenes.Select(s => s.NeverStarts != null), Is.EqualTo(new[] { false, false, isRefused }));
+    }
+
+    [Test]
+    public async Task ACastWhichSummonsStartsTheScriptOfTheSummon()
+    {
+        const uint spell = 50, summon = Entry + 1;
+        var spells = Substitute.For<IDbcSpellService>();
+        spells.Exists(spell).Returns(true);
+        spells.GetSpellEffectsCount(spell).Returns(1);
+        spells.GetSpellEffectType(spell, 0).Returns(SpellEffectType.Summon);
+        spells.GetSpellEffectMiscValueA(spell, 0).Returns(summon);
+        SniffScriptDraft Draft(uint entry, SmartEvent e) => new() { Tool = ScriptTools.SmartScriptUpdate, Arguments = new SmartScriptDraft(entry, SmartScriptType.Creature, new SmartScript([e])) };
+        var drafts = ScriptDrafts.Of([Draft(Entry, On(SmartEventType.AcceptedQuest, [1], Do(SmartActionType.Cast, spell))), Draft(summon, On(SmartEventType.Respawn, [], Do(SmartActionType.Emote, 5)))]);
+
+        var scenes = await new SmartScriptSceneReader(Substitute.For<IDatabaseProvider>(), new NoScripts(), Substitute.For<ISmartScriptDialect>())
+            .Read(new SceneScripts(null, null, drafts), new SceneContent(Entry, [Entry, summon], []) { Spells = spells });
+
+        Assert.That(scenes.Single().Steps.Select(s => (s.Entry, s.Kind)), Is.EqualTo(new[] { (Entry, SceneStepKind.Cast), (summon, SceneStepKind.Emote) }));
+    }
+
+    [Test]
+    public async Task AMissingTimedListIsTold()
+    {
+        const uint list = Entry * 100;
+        var script = new SmartScript([On(SmartEventType.AcceptedQuest, [1], Do(SmartActionType.CallTimedActionList, list))]);
+        var drafts = ScriptDrafts.Of([new SniffScriptDraft { Tool = ScriptTools.SmartScriptUpdate, Arguments = new SmartScriptDraft(Entry, SmartScriptType.Creature, script) }]);
+
+        var scenes = await new SmartScriptSceneReader(Substitute.For<IDatabaseProvider>(), new NoScripts(), Substitute.For<ISmartScriptDialect>())
+            .Read(new SceneScripts(null, null, drafts), new SceneContent(Entry, [Entry], []));
+
+        Assert.That(scenes.Single().Notes, Has.Some.Contains(list.ToString()));
     }
 
     [Test]

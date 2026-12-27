@@ -21,7 +21,7 @@ public class SniffCreatureDraftInput
 {
     [Description("The 'index' of the open sniffs in packet_documents, a list. More sniffs with the creature = more fights to learn from")]
     public required List<int> DocumentIndexes { get; init; }
-    [Description("Creature entries. Omitted = all creatures of the sniffs whose scripts can be made better")]
+    [Description("Creature entries. Omitted = all creatures of the sniffs whose scripts can be made better, the pets, guardians and totems of players as the last ones")]
     public List<uint>? Entries { get; init; }
     [Description("True = a new script only from the sniffs, false (default) = the script which is there is kept, only what the sniffs show in another way is replaced and what is missing is added")]
     public bool IgnoreExisting { get; init; }
@@ -105,8 +105,10 @@ public class SniffCreatureDraftTool : McpTool<SniffCreatureDraftInput, SniffCrea
         var candidates = await Task.Run(() => service.Value.Extract(sniffs, Kinds, only, true, token), token);
         var checker = await CreatureChecker.Create(sniffs, only, database, spells.Value, reader, token);
 
+        var summons = new PlayerSummons(sniffs);
         var creatures = new List<CreatureDraftDto>();
-        foreach (var candidate in candidates.Where(c => c.Drafts.Count > 0 && c.Confidence >= input.MinConfidence && (entries == null || entries.Contains(c.Entry!.Value))).GroupBy(c => c.Entry!.Value).OrderBy(c => c.Key))
+        foreach (var candidate in candidates.Where(c => c.Drafts.Count > 0 && c.Confidence >= input.MinConfidence && (entries == null || entries.Contains(c.Entry!.Value))).GroupBy(c => c.Entry!.Value)
+                     .OrderBy(c => summons.IsOfClass(c.Key)).ThenBy(c => c.Key))
         {
             token.ThrowIfCancellationRequested();
             if (await Draft(candidate.Key, candidate.ToList(), checker, input.IgnoreExisting) is { } creature)

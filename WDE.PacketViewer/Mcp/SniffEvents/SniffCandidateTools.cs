@@ -68,11 +68,13 @@ public sealed class SniffPacketPlace
     public required int Packet { get; init; }
 }
 
+public sealed record CandidateCount(string Kind, ExtractionConfidence Confidence, int Count);
+
 public sealed class SniffExtractCandidatesOutput
 {
     public required int Total { get; init; }
     [Description("Number of candidates per kind and confidence")]
-    public required Dictionary<string, int> Counts { get; init; }
+    public required IReadOnlyList<CandidateCount> Counts { get; init; }
     public required List<SniffCandidateDto> Candidates { get; init; }
 }
 
@@ -123,7 +125,7 @@ public class SniffExtractCandidatesTool : McpTool<SniffExtractCandidatesInput, S
         return new SniffExtractCandidatesOutput
         {
             Total = all.Count,
-            Counts = all.GroupBy(c => $"{c.Kind} {c.Confidence}").ToDictionary(g => g.Key, g => g.Count()),
+            Counts = all.CountBy(c => (c.Kind, c.Confidence)).Select(c => new CandidateCount(c.Key.Kind, c.Key.Confidence, c.Value)).ToList(),
             Candidates = page
         };
     }
@@ -149,12 +151,14 @@ public sealed class SniffAppliedCandidate
     public List<string>? SessionWarnings { get; init; }
 }
 
+public sealed record SkippedCandidate(string Id, string Why);
+
 public sealed class SniffApplyCandidatesOutput
 {
     public required bool Executed { get; init; }
     public required List<SniffAppliedCandidate> Applied { get; init; }
-    [Description("Ids which were not applied and why")]
-    public Dictionary<string, string>? Skipped { get; init; }
+    [Description("The ones which were not applied. Omitted = none")]
+    public IReadOnlyList<SkippedCandidate>? Skipped { get; init; }
 }
 
 [AutoRegister]
@@ -192,18 +196,18 @@ public class SniffApplyCandidatesTool : McpTool<SniffApplyCandidatesInput, Sniff
             .ToDictionary(c => c.Id);
 
         var applied = new List<SniffAppliedCandidate>();
-        var skipped = new Dictionary<string, string>();
+        var skipped = new List<SkippedCandidate>();
         foreach (var id in ids)
         {
             token.ThrowIfCancellationRequested();
             if (!candidates.TryGetValue(id, out var candidate))
             {
-                skipped[id] = "not found: a wrong id, or the database has it already";
+                skipped.Add(new SkippedCandidate(id, "not found: a wrong id, or the database has it already"));
                 continue;
             }
             if (candidate.CreateQuery == null)
             {
-                skipped[id] = candidate.Drafts.Count > 0 ? $"a draft: use {candidate.Drafts[0].Tool}" : "only a finding, there is nothing to write";
+                skipped.Add(new SkippedCandidate(id, candidate.Drafts.Count > 0 ? $"a draft: use {candidate.Drafts[0].Tool}" : "only a finding, there is nothing to write"));
                 continue;
             }
             IReadOnlyList<string>? warnings = null;
@@ -213,7 +217,7 @@ public class SniffApplyCandidatesTool : McpTool<SniffApplyCandidatesInput, Sniff
                 var query = await candidate.CreateQuery(input.Execute);
                 if (query == null || string.IsNullOrWhiteSpace(query.QueryString))
                 {
-                    skipped[id] = "not supported on this core";
+                    skipped.Add(new SkippedCandidate(id, "not supported on this core"));
                     continue;
                 }
                 sql = query.QueryString;
@@ -337,7 +341,7 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
             throw new McpToolException("No script system for this core");
         var (_, sniff) = await SniffQueryHelpers.Load(documentManager, index, input.DocumentIndex, token);
         var notes = new List<string>();
-        var content = SniffScene.Load(sniff, input.Actors, input.FromPacket, input.ToPacket, spells.Value, notes);
+        var content = await SniffScene.Load(sniff, input.Actors, input.FromPacket, input.ToPacket, spells.Value, database, notes);
         var (actors, objects, steps) = (content.Actors, content.Objects, content.Steps);
         if (input.Skip is { Count: > 0 } skip)
             steps.RemoveAll(s => skip.Contains(s.Kind));
@@ -374,7 +378,7 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
         var actorSet = actors.ToHashSet();
         var startMs = SceneBuilder.StartOf(sniff.Events, actorSet, input.FromPacket, input.ToPacket);
         notes.AddRange(SceneNotes.OfFights(sniff.Events, actorSet, input.FromPacket, input.ToPacket, startMs));
-        notes.AddRange(SceneNotes.OfSpawnsBefore(sniff.Events, actors, startMs));
+        notes.AddRange(SceneNotes.OfSpawnsBefore(sniff.Events, actors, steps, objects, spells.Value, startMs));
         var firstLine = sniff.Events.FirstOrDefault(e => e.Packet >= input.FromPacket && e.Packet <= input.ToPacket && e.Type == SniffEventType.Chat && e.Guid != null && actorSet.Contains(e.Guid));
         var trigger = SceneTrigger.Find(sniff.Events, actors[0], actorSet, firstLine?.TimeMs ?? startMs);
         // the player does something all the time: what starts a scene is there in most of the plays
@@ -414,7 +418,8 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
             repeat = null; // a timer has no player
             notes.Add("Something in the scene happens to the player, but what the player did to start it was not found: start the script with an event which has the player as its target");
         }
-        notes.AddRange(SceneNotes.OfLateActors(steps));
+        notes.AddRange(SceneNotes.OfSummons(steps));
+        notes.AddRange(SceneNotes.OfLateActors(steps, objects, spells.Value));
         notes.AddRange(SceneNotes.OfPlayer(sniff.Events, actorSet, input.FromPacket, input.ToPacket, Math.Max(startMs, trigger?.TimeMs ?? 0)));
         if (spells.Value.WarningOfMissingData() is { } warning)
             notes.Insert(0, warning);

@@ -35,12 +35,17 @@ public readonly struct ScriptParameters : IEnumerable<long>, IEquatable<ScriptPa
         return new ScriptParameters(copy);
     }
 
-    public bool Equals(ScriptParameters other) => AsSpan().SequenceEqual(other.AsSpan());
+    /// <summary>Without the empty slots at the end: they say nothing.</summary>
+    private ReadOnlySpan<long> Used => AsSpan().TrimEnd(0L);
+
+    public static bool operator ==(ScriptParameters a, ScriptParameters b) => a.Equals(b);
+    public static bool operator !=(ScriptParameters a, ScriptParameters b) => !a.Equals(b);
+    public bool Equals(ScriptParameters other) => Used.SequenceEqual(other.Used);
     public override bool Equals(object? obj) => obj is ScriptParameters other && Equals(other);
     public override int GetHashCode()
     {
         var hash = new HashCode();
-        foreach (var value in AsSpan())
+        foreach (var value in Used)
             hash.Add(value);
         return hash.ToHashCode();
     }

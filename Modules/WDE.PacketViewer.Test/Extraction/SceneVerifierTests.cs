@@ -298,6 +298,47 @@ public class SceneVerifierTests
         Assert.That(result.Missing, Is.Empty);
     }
 
+    [TestCase(false)]
+    [TestCase(true)]
+    public void AnActorWhichNothingSummonsIsTold(bool summons)
+    {
+        const uint summoned = Actor + 1;
+        Says(0, "One");
+        seen.Add(new SceneStep { Kind = SceneStepKind.Summon, Entry = Actor, Time = 2000, Id = summoned, Position = [5, 0, 0], IsSummonerUnknown = true, NeedsSummon = true });
+        seen.Add(new SceneStep { Kind = SceneStepKind.Talk, Entry = summoned, Time = 3000, Text = "Two" });
+        ScriptSays(0, "One");
+        script.Steps.Add(Step(script, 3000, SceneStepKind.Talk) with { Entry = summoned, Texts = ["Two"] });
+        // (a spell of the script does it)
+        if (summons)
+            script.Summons.Add(new ScriptedSummon(summoned, new TimeRange(2000, 2000), null));
+        var result = Verify();
+        Assert.That(Results(result), Is.EqualTo(summons ? "Confirmed Confirmed" : "Confirmed CantTell"));
+        Assert.That(result.Missing, Has.Count.EqualTo(summons ? 0 : 1));
+    }
+
+    [TestCase(300, "Differs")]
+    [TestCase(5000, "Confirmed")]
+    public void ASummonDoesNothingAfterItsTime(int stays, string expected)
+    {
+        const uint summoned = Actor + 1;
+        seen.Add(new SceneStep { Kind = SceneStepKind.Talk, Entry = summoned, Time = 3000, Text = "Two" });
+        seen.Add(new SceneStep { Kind = SceneStepKind.Despawn, Entry = summoned, Time = 5000 });
+        script.Steps.Add(Step(script, 3000, SceneStepKind.Talk) with { Entry = summoned, Texts = ["Two"] });
+        script.Summons.Add(new ScriptedSummon(summoned, default, stays));
+        var result = Verify();
+        Assert.That(Results(result), Is.EqualTo(expected));
+        if (expected == "Confirmed")
+            Assert.That(result.Missing, Is.Empty);
+    }
+
+    [Test]
+    public void ACastOnAnotherCreatureDiffers()
+    {
+        seen.Add(new SceneStep { Kind = SceneStepKind.Cast, Entry = Actor, Time = 0, Id = 5, TargetEntry = Actor + 1 });
+        script.Steps.Add(Step(script, 0, SceneStepKind.Cast) with { Ids = [5], TargetEntry = Actor + 2 });
+        Assert.That(Verify().Steps.Single().Why, Does.Contain($"on {Actor + 1}"));
+    }
+
     [Test]
     public void TheSameCastInOneMomentIsComparedOnce()
     {

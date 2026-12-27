@@ -57,6 +57,25 @@ public class CombatObserverTests
     }
 
     [Test]
+    public void WhatItCastsWhenItSpawnsOrGoesIsNotOfTheFight()
+    {
+        for (int i = 0; i < 2; ++i)
+        {
+            var (start, unit) = (i * 100000, $"c{i}");
+            Add(SniffEventType.Spawn, start, guid: unit);
+            Add(SniffEventType.CombatEnter, start, guid: unit);
+            Add(SniffEventType.SpellCast, start, Rush, guid: unit);
+            Add(SniffEventType.SpellCast, start + 5000, Cleave, guid: unit);
+            Add(SniffEventType.SpellCast, start + 20000, Charge, guid: unit);
+            Add(i == 0 ? SniffEventType.Death : SniffEventType.Despawn, start + 20400, guid: unit);
+        }
+        var record = Observe();
+        Assert.That(record.SpawnSpells, Is.EqualTo(new[] { Rush }));
+        Assert.That(record.FarewellSpells, Is.EqualTo(new[] { Charge }));
+        Assert.That(record.Spells.Keys, Is.EqualTo(new[] { Cleave }));
+    }
+
+    [Test]
     public void ASpellBeforeTheDespawnIsNotOfTheFight()
     {
         foreach (var guid in new[] { "a", "b" })

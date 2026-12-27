@@ -87,8 +87,10 @@ public sealed record CreatureVerification
     public required IReadOnlyList<MissingInScript> Missing { get; init; }
     public required IReadOnlyList<string> Notes { get; init; }
 
+    private const int Perfect = 100;
+
     [JsonIgnore]
-    public bool HasProblems => Score is < 100;
+    public bool HasProblems => Score is < Perfect;
 
     public CreatureVerification OnlyProblems() => this with { Checks = [.. Checks.Where(c => c.Result is VerificationResult.Differs or VerificationResult.NotSeen)] };
 }

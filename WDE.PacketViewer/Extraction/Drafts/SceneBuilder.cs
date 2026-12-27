@@ -34,22 +34,20 @@ public static class SceneBuilder
         var triggered = new HashSet<(string caster, uint spell)>();
         var facings = new Dictionary<string, (string? target, float? orientation)>();
         var appeared = new Dictionary<string, long>();
+        // who came before anybody did something
+        var early = new List<SniffEvent>();
         foreach (var e in sniff.Events)
         {
             if (e.Packet < fromPacket || e.Packet > toPacket || e.Guid == null || !actors.Contains(e.Guid) || e.Entry is not { } entry)
                 continue;
             if (e.Type == SniffEventType.Spawn && start is { } sceneStart)
                 appeared[e.Guid] = e.TimeMs - sceneStart;
-            // a spell summons on its own
-            if (e.Type == SniffEventType.Spawn && start != null && mainActor != null && e.Guid != mainActor && e.Position != null &&
-                objects.GetValueOrDefault(e.Guid) is { CreatedBySpell: null or 0 } summoned)
+            if (e.Type == SniffEventType.Spawn && SummonOf(e) is { } summon)
             {
-                var by = summoned.SummonedBy is { } summoner && actors.Contains(summoner) && objects.ContainsKey(summoner) ? summoner : mainActor;
-                steps.Add(new SceneStep
-                {
-                    Kind = SceneStepKind.Summon, Entry = objects[by].Entry, Actor = by, Time = lastTime = TimeOf(e), Packet = e.Packet, Id = entry, SummonedActor = e.Guid,
-                    Position = e.Position, Orientation = e.Orientation ?? summoned.FirstOrientation, TargetsSelf = true, IsSummonerUnknown = summoned.SummonedBy == null
-                });
+                if (start == null)
+                    early.Add(e);
+                else
+                    steps.Add(summon(lastTime = TimeOf(e)));
                 continue;
             }
             var kind = KindOf(e);
@@ -112,7 +110,22 @@ public static class SceneBuilder
                 TargetEntry = targetInfo is { Entry: > 0, ObjectType: UniversalHighGuid.Creature or UniversalHighGuid.Vehicle } ? targetInfo.Entry : null
             });
         }
+        if (start is { } first)
+            steps.InsertRange(0, early.Select(e => SummonOf(e)!(e.TimeMs - first)));
         return steps;
+
+        // (a spell summons on its own)
+        Func<long, SceneStep>? SummonOf(SniffEvent e)
+        {
+            if (mainActor == null || e.Guid == mainActor || e.Position == null || objects.GetValueOrDefault(e.Guid!) is not { CreatedBySpell: null or 0 } summoned)
+                return null;
+            var by = summoned.SummonedBy is { } summoner && actors.Contains(summoner) && objects.ContainsKey(summoner) ? summoner : mainActor;
+            return time => new SceneStep
+            {
+                Kind = SceneStepKind.Summon, Entry = objects[by].Entry, Actor = by, Time = time, Packet = e.Packet, Id = e.Entry!.Value, SummonedActor = e.Guid,
+                Position = e.Position, Orientation = e.Orientation ?? summoned.FirstOrientation, TargetsSelf = true, IsSummonerUnknown = summoned.SummonedBy == null
+            };
+        }
 
         long TimeOf(SniffEvent e)
         {

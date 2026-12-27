@@ -112,6 +112,8 @@ public sealed class SceneStep
     public string? SummonedActor { get; init; }
     /// <summary>It appeared, but the sniff doesn't tell that somebody summoned it: it can be a respawn.</summary>
     public bool IsSummonerUnknown { get; init; }
+    /// <summary>With an unknown summoner: neither a spawn of the database nor a spell explains it, so a script has to summon it.</summary>
+    public bool NeedsSummon { get; set; }
     /// <summary>The number of the summoned creature, 0 = it is no actor.</summary>
     public int SummonedNumber { get; set; }
     /// <summary>The facing after a move or a turn.</summary>

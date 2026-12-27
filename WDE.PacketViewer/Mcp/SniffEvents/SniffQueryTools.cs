@@ -224,8 +224,10 @@ public sealed class SniffEventsInput
     public int? ToPacket { get; init; }
     [Description("Only events of this object - as the actor, or as a target. The full guid as returned by sniff_objects, or its last hex digits (e.g. 3D397F) when they identify one object")]
     public string? Guid { get; init; }
-    [Description("Only events of objects with this entry")]
+    [Description("Only events of objects with this entry, as the actor")]
     public uint? Entry { get; init; }
+    [Description("With entry: also what others do to these objects, e.g. the spells which a player casts on them")]
+    public bool IncludeTargets { get; init; }
     [Description("Only these event types: chat, emote, sound, object_sound, music, scene_play (id = scene, 0 or none = started by its script package), scene_trigger (text = name of the event of the scene), scene_complete, scene_skipped (by the player), scene_cancel (by the server), cinematic, movie, anim_kit_oneshot, anim_kit_set, spell_visual_kit, spell_visual (of a spell without its cast, position = where it goes), spell_cast_start, spell_cast, spell_cast_failed, aura_applied, aura_removed, gossip_hello, gossip_menu, gossip_select, vendor_list (count = items), loot (id = 1 corpse, 2 pickpocketing, 3 fishing, 6 skinning, value = copper, options = items), quest_details (the window which offers a quest), quest_offer_reward (the window of the reward, with its text), quest_accept, quest_objectives_complete, quest_reward, quest_failed, quest_kill_credit, player_use_gameobject, player_spell_click, player_use_item, player_enter_areatrigger, player_leave_areatrigger, phase_shift, move, move_random, turn (only the facing changes), jump, vehicle_enter, vehicle_exit, spawn, in_range, despawn, out_of_range, death, combat_enter, combat_exit, ai_reaction (Hostile = the moment of aggro), gameobject_state (a door opens, something is used), gameobject_custom_anim, gameobject_anim_kit, quest_mark (the ! or ? above a quest giver changed), world_state (only changes), weather, npc_flags_changed, faction_changed, display_changed, stand_state (sits, kneels, sleeps...), emote_state (an emote which stays)")]
     public List<SniffEventType>? Types { get; init; }
     [Description("Drop path points from move events (only start/end), for a compact overview")]
@@ -283,17 +285,20 @@ public class SniffEventsTool : McpTool<SniffEventsInput, SniffEventsOutput>
             .Where(e => (input.FromPacket is not { } from || e.Packet >= from) &&
                         (input.ToPacket is not { } to || e.Packet <= to) &&
                         (types == null || types.Contains(e.Type)) &&
-                        (input.Entry is not { } entry || e.Entry == entry) &&
+                        (input.Entry is not { } entry || e.Entry == entry || input.IncludeTargets && IsTargeted(e, entry)) &&
                         (wantedGuid == null || string.Equals(e.Guid, wantedGuid, StringComparison.OrdinalIgnoreCase) ||
                          string.Equals(e.Target, wantedGuid, StringComparison.OrdinalIgnoreCase) ||
                          (e.Targets?.Any(t => string.Equals(t, wantedGuid, StringComparison.OrdinalIgnoreCase)) ?? false)))
             .ToList();
+        bool IsTargeted(SniffEvent e, uint entry) => IsOf(e.Target, entry) || (e.Targets?.Any(t => IsOf(t, entry)) ?? false);
+        bool IsOf(string? guid, uint entry) => guid != null && entryByGuid.TryGetValue(guid, out var target) && target.Entry == entry;
+
         var limit = Math.Clamp(input.Limit, 1, SniffEventsInput.MaxLimit);
         var page = filtered.Skip(Math.Max(0, input.Offset)).Take(limit).Select(e =>
         {
             var ev = e;
             if (input.NoPathPoints && e.Points is { Count: > 2 })
-                ev = Clone(e, new List<float[]> { e.Points[0], e.Points[^1] });
+                ev = e.WithPoints([e.Points[0], e.Points[^1]]);
             string? targetName = null;
             if (e.Target != null && entryByGuid.TryGetValue(e.Target, out var target))
                 targetName = SniffQueryHelpers.Name(databaseProvider, collector, target.ObjectType, target.Entry);
@@ -313,12 +318,6 @@ public class SniffEventsTool : McpTool<SniffEventsInput, SniffEventsOutput>
             Events = page
         };
     }
-
-    private static SniffEvent Clone(SniffEvent e, List<float[]> points) => new()
-    {
-        Packet = e.Packet, TimeMs = e.TimeMs, Type = e.Type, Map = e.Map, Guid = e.Guid, Entry = e.Entry,
-        ObjectType = e.ObjectType, Position = e.Position, DurationMs = e.DurationMs, Waits = e.Waits, Points = points, From = e.From, Smooth = e.Smooth
-    };
 }
 
 // ---- sniff_paths -----------------------------------------------------------------------------------

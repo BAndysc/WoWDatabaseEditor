@@ -1,10 +1,12 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using WDE.Common.Database;
 using WDE.Common.Services;
 using WDE.Common.Services.Mcp;
 using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction;
+using WDE.PacketViewer.Extraction.Extractors;
 using WDE.PacketViewer.Extraction.Verification;
 using WowPacketParser.Proto;
 
@@ -27,7 +29,7 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
     {
         var entries = Steps.Select(s => s.Entry).Distinct().ToList();
         var scenes = await reader.Read(scripts,
-            new SceneContent(MainEntry, entries, Steps.Where(s => !string.IsNullOrEmpty(s.Text)).Select(s => s.Text!).Distinct().ToList()));
+            new SceneContent(MainEntry, entries, Steps.Where(s => !string.IsNullOrEmpty(s.Text)).Select(s => s.Text!).Distinct().ToList()) { Spells = spells });
         var own = new List<ScriptedScene>();
         if (creatures != null && scenes.Count > 0)
             foreach (var entry in entries)
@@ -48,14 +50,16 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
     /// <param name="toPacket">the last packet</param>
     /// <param name="spells">of the client</param>
     /// <param name="notes">what the reader of the scene has to know is added</param>
-    public static SniffScene Load(SniffEventCollector sniff, IReadOnlyList<string> actorNames, int fromPacket, int toPacket, IDbcSpellService spells, List<string> notes)
+    /// <param name="database">tells which creatures are there without a script</param>
+    public static async Task<SniffScene> Load(SniffEventCollector sniff, IReadOnlyList<string> actorNames, int fromPacket, int toPacket, IDbcSpellService spells, IDatabaseProvider database, List<string> notes)
     {
         if (actorNames.Count == 0)
             throw new McpToolException("Give the guids of the actors");
         var actors = actorNames.Select(a => ActorOfEntry(sniff, a, fromPacket, toPacket) ?? SniffQueryHelpers.ResolveGuid(sniff, a)).ToList();
         var objects = sniff.Objects.Values.GroupBy(o => o.Guid).ToDictionary(g => g.Key, g => g.First());
         if (actors.FirstOrDefault(a => !objects.ContainsKey(a)) is { } missing)
-            throw new McpToolException($"'{missing}' is not in the sniff");
+            throw new McpToolException(uint.TryParse(missing, out var entry) && objects.Values.Where(o => o.Entry == entry && o.IsCreature).Take(MaxShown).Select(o => $"{o.Guid} (packets {o.FirstPacket} - {o.LastPacket})").ToList() is { Count: > 0 } ofEntry
+                ? $"No creature {entry} does anything in the packets {fromPacket} - {toPacket}. In the sniff are {string.Join(", ", ofEntry)}" : $"'{missing}' is not in the sniff");
         if (actors.FirstOrDefault(a => objects[a].ObjectType is not (UniversalHighGuid.Creature or UniversalHighGuid.Vehicle)) is { } other)
             throw new McpToolException($"'{other}' is a {objects[other].ObjectType}, only creatures can be actors");
         if (SceneBuilder.RemoveRepeatingActors(actors, sniff.Events, fromPacket, toPacket) is > 0 and var removed)
@@ -77,12 +81,30 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
         var start = steps.Count > 0 ? SceneBuilder.StartOf(sniff.Events, actors.ToHashSet(), fromPacket, toPacket) : 0;
         if (steps.Count > 0)
             KillCredits.Add(steps, start, sniff.Events, fromPacket, toPacket, spells, notes);
+        foreach (var left in SceneFights.RemoveMoves(steps, sniff.Events, start))
+            notes.Add($"Left out: {left.Count} moves of {left.Entry} in its fight (from packet {left.FirstPacket}), it goes to its enemy");
+        await FindSummons(steps, objects, spells, database);
         var places = new ActorPlaces(sniff.Events, actors, objects, start);
         foreach (var step in steps)
             if (step.Actor != actors[0])
                 step.FromMain = places.FarthestOf(objects[actors[0]].Entry, step.Entry, 0, step.Time);
-        return new SniffScene(actors, objects, steps.Where(s => !s.IsSummonerUnknown).ToList(), steps.Where(s => s.IsSummonerUnknown).ToList(), places);
+        return new SniffScene(actors, objects, steps.Where(s => !s.IsSummonerUnknown || s.NeedsSummon).ToList(), steps.Where(s => s.IsSummonerUnknown && !s.NeedsSummon).ToList(), places);
     }
+
+    /// <summary>A creature which is not in the database appears there only when somebody summons it.</summary>
+    private static async Task FindSummons(IReadOnlyList<SceneStep> steps, IReadOnlyDictionary<string, SniffObjectInfo> objects, IDbcSpellService spells, IDatabaseProvider database)
+    {
+        foreach (var step in steps.Where(s => s.IsSummonerUnknown))
+        {
+            if (objects[step.SummonedActor!] is not { IsPassenger: false } summoned || ScenePosition.Of(step.Position) is not { } place ||
+                steps.Any(s => s.Kind == SceneStepKind.Cast && s.Time <= step.Time && step.Time - s.Time <= SceneTrigger.MaxDelay && spells.SummonedBy(s.Id).Contains(step.Id)))
+                continue;
+            step.NeedsSummon = !(await database.GetCreaturesByEntryAsync(step.Id)).Any(c => c.Map == summoned.Map && place.DistanceTo(new ScenePosition(c.X, c.Y, c.Z)) <= SpawnYards);
+        }
+    }
+
+    /// <summary>A spawn so far away can have walked there.</summary>
+    private const float SpawnYards = 100;
 
     /// <returns>null = it is no entry of a creature which acts in the packets</returns>
     private static string? ActorOfEntry(SniffEventCollector sniff, string name, int fromPacket, int toPacket)

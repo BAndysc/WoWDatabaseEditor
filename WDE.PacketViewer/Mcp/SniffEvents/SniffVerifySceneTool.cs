@@ -46,6 +46,8 @@ public class SniffVerifySceneInput
     public SmartScriptEventInput? SmartScript { get; init; }
     [Description("Scripts which are not saved yet, they come before the ones of the editor: the 'drafts' of sniff_scene_draft, or your changed version of them")]
     public List<ScriptDraftInput>? Drafts { get; init; }
+    [Description("True = without the steps which are right, for a short answer")]
+    public bool OnlyProblems { get; init; }
 }
 
 public sealed class OtherSceneScript
@@ -71,6 +73,7 @@ public class SniffVerifySceneTool : McpTool<SniffVerifySceneInput, SniffVerifySc
 {
     private const int MaxOthers = 5;
 
+    private readonly ICachedDatabaseProvider database;
     private readonly IDocumentManager documentManager;
     private readonly SniffEventIndexService index;
     private readonly Lazy<IDbcSpellService> spells;
@@ -78,9 +81,10 @@ public class SniffVerifySceneTool : McpTool<SniffVerifySceneInput, SniffVerifySc
     private readonly ISniffScriptReader? creatureReader;
     private readonly IMcpToolCaller tools;
 
-    public SniffVerifySceneTool(IDocumentManager documentManager, SniffEventIndexService index, Lazy<IDbcSpellService> spells, IEnumerable<ISniffSceneReader> readers, IEnumerable<ISniffScriptReader> creatureReaders, IMcpToolCaller tools)
+    public SniffVerifySceneTool(ICachedDatabaseProvider database, IDocumentManager documentManager, SniffEventIndexService index, Lazy<IDbcSpellService> spells, IEnumerable<ISniffSceneReader> readers, IEnumerable<ISniffScriptReader> creatureReaders, IMcpToolCaller tools)
     {
         this.tools = tools;
+        this.database = database;
         this.documentManager = documentManager;
         this.index = index;
         this.spells = spells;
@@ -97,7 +101,7 @@ public class SniffVerifySceneTool : McpTool<SniffVerifySceneInput, SniffVerifySc
             throw new McpToolException("No script system for this core");
         var (_, sniff) = await SniffQueryHelpers.Load(documentManager, index, input.DocumentIndex, token);
         var notes = new List<string>();
-        var scene = SniffScene.Load(sniff, input.Actors, input.FromPacket, input.ToPacket, spells.Value, notes);
+        var scene = await SniffScene.Load(sniff, input.Actors, input.FromPacket, input.ToPacket, spells.Value, database, notes);
         if (scene.Steps.Count == 0)
             throw new McpToolException("The actors do nothing in this packet range");
         AddLinesOfOtherPlays(input, sniff, scene);
@@ -117,7 +121,7 @@ public class SniffVerifySceneTool : McpTool<SniffVerifySceneInput, SniffVerifySc
         return new SniffVerifySceneOutput
         {
             DraftProblems = problems.Count > 0 ? problems : null,
-            Verification = results.FirstOrDefault(), Others = results.Count > 1 ? results.Skip(1).Take(MaxOthers).Select(r => new OtherSceneScript { Script = r.Script, Score = r.Score }).ToList() : null, Notes = notes
+            Verification = input.OnlyProblems ? results.FirstOrDefault()?.OnlyProblems() : results.FirstOrDefault(), Others = results.Count > 1 ? results.Skip(1).Take(MaxOthers).Select(r => new OtherSceneScript { Script = r.Script, Score = r.Score }).ToList() : null, Notes = notes
         };
     }
 

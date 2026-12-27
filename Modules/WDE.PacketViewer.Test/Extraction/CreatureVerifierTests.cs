@@ -68,7 +68,7 @@ public class CreatureVerifierTests
     public void WhatOnlyAnAuraCastsIsTold()
     {
         Fought(Shield, [], [], [], []);
-        fights.TriggeredCasts[Bolt] = [11, 12];
+        fights.TriggeredCasts.Add(Bolt, 11, 12);
         Casts(Timed(3000, 4000, 10000, 11000));
         var check = Verify().Checks.Single();
         Assert.That((check.Result, check.Packets), Is.EqualTo((VerificationResult.NotSeen, new[] { 11, 12 })));
@@ -194,7 +194,7 @@ public class CreatureVerifierTests
     [Test]
     public void StartedScriptsAreConfirmedByAPart()
     {
-        fights.AllCasts[Bolt] = [1];
+        fights.AllCasts.Add(Bolt, 1);
         var started = script.StartedBy(new ScriptPlace(ScriptPart.Event, 0));
         started.Casts.UnionWith([Bolt, Shield]);
         var check = Verify().Checks.Single();
@@ -284,7 +284,7 @@ public class CreatureVerifierTests
     [Test]
     public void ACastOfAnotherMomentIsConfirmedWhenItWasSeen()
     {
-        fights.AllCasts[Shield] = [714];
+        fights.AllCasts.Add(Shield, 714);
         script.Casts.Add(new ScriptedCast(new ScriptPlace(ScriptPart.Event, 0), 100, Shield, null));
         var check = Verify().Checks.Single();
         Assert.That(check.Result, Is.EqualTo(VerificationResult.Confirmed));
@@ -313,7 +313,7 @@ public class CreatureVerifierTests
     {
         Fought(Bolt, [], [], [], []);
         fights.SpellsOfAnyTime = [Bolt];
-        fights.AllCasts[Bolt] = [5];
+        fights.AllCasts.Add(Bolt, 5);
         Casts(Timed(1000, 2000, 3000, 4000));
         Assert.That(Verify().Checks.Single().Result, Is.EqualTo(VerificationResult.CantTell));
     }
@@ -329,6 +329,17 @@ public class CreatureVerifierTests
         var check = Verify().Checks.Single();
         Assert.That(check.Result, Is.EqualTo(VerificationResult.Confirmed));
         Assert.That(check.Why, Does.Contain("nothing tells if the repeat time is right"));
+    }
+
+    [Test]
+    public void FightsWithoutTheNextCastAreNotFightsWithoutTheCast()
+    {
+        Fought(Bolt, [1000, 7000], [1000, 7000], [1000, 7000], [1000, 7000], [], []);
+        Casts(Timed(0, 2000, 6000, 6000));
+        // two fights had none and four ended without the third cast: neither is more than what was seen
+        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(VerificationResult.Confirmed));
+        fights.Spells[Bolt].Repeat.RemoveRange(1, 3);
+        Assert.That(Verify().Checks.Single().Why, Does.Contain("1 times it came"));
     }
 
     [Test]

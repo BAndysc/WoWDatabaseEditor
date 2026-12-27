@@ -753,8 +753,22 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
     /// <summary>In yards per second, a walk is 2.5.</summary>
     private const float FastestWalk = 4.5f;
 
-    /// <summary>Who wanders walks: a creature which ran in one of its few moves was sent there.</summary>
-    public static bool CanWander(IReadOnlyList<IWaypointProcessor.Path> paths) => paths.Count >= MovesToTellRandom || !paths.Any(IsRun);
+    /// <summary>Who wanders walks, and never comes back to exactly the same place: a creature which ran, or came back in one of its few moves, was sent there.</summary>
+    public static bool CanWander(IReadOnlyList<IWaypointProcessor.Path> paths) => paths.Count >= MovesToTellRandom || !paths.Any(IsRun) && !ComesBack(paths);
+
+    private const float SamePlaceYards = 0.1f;
+
+    private static bool ComesBack(IReadOnlyList<IWaypointProcessor.Path> paths)
+    {
+        for (int i = 1; i < paths.Count; ++i)
+            if (paths[i].Segments is [.., { Waypoints: [.., var end] }])
+                for (int j = 0; j < i; ++j)
+                    if (paths[j].Segments is [var first, ..] && Vector3.Distance(ToVector(first.InitialNpcPosition), ToVector(end)) <= SamePlaceYards)
+                        return true;
+        return false;
+
+        static Vector3 ToVector(Vec3 v) => new(v.X, v.Y, v.Z);
+    }
 
     private static bool IsRun(IWaypointProcessor.Path path) => path.TotalMoveTime is > 0 and var time && path.Segments.Sum(s => s.OriginalDistance) * 1000 / time > FastestWalk;
 
@@ -1064,6 +1078,13 @@ public sealed class SniffEvent
     public string? Guid { get; set; }
     public uint? Entry { get; set; }
     public UniversalHighGuid? ObjectType { get; set; }
+    public SniffEvent WithPoints(List<float[]> points)
+    {
+        var copy = (SniffEvent)MemberwiseClone();
+        copy.Points = points;
+        return copy;
+    }
+
     [System.Text.Json.Serialization.JsonIgnore]
     [Newtonsoft.Json.JsonIgnore]
     public bool IsOfCreature => ObjectType is UniversalHighGuid.Creature or UniversalHighGuid.Vehicle;

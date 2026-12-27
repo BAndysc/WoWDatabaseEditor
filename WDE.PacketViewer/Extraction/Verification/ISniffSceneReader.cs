@@ -1,3 +1,4 @@
+using WDE.Common.Services;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using WDE.Common.Database;
@@ -16,7 +17,11 @@ public sealed record SceneScripts(DbScriptReference? DbScript, SmartSceneReferen
 /// <param name="MainEntry">who the script belongs to</param>
 /// <param name="Entries">all actors</param>
 /// <param name="Texts">what they say</param>
-public sealed record SceneContent(uint MainEntry, IReadOnlyCollection<uint> Entries, IReadOnlyCollection<string> Texts);
+public sealed record SceneContent(uint MainEntry, IReadOnlyCollection<uint> Entries, IReadOnlyCollection<string> Texts)
+{
+    /// <summary>They tell which creatures a cast summons, null = not known.</summary>
+    public IDbcSpellService? Spells { get; init; }
+}
 
 /// <summary>Reads the scripts of the core as scenes: with the scripts which they start, and the times of all steps.</summary>
 [NonUniqueProvider]

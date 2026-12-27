@@ -39,9 +39,17 @@ public sealed class SceneVerifier
     /// <summary>The lines whose emote or voice is one of the steps.</summary>
     private readonly HashSet<(SceneStep Line, bool IsVoice)> partsTaken = new();
     private readonly HashSet<uint> actors;
+    private readonly ActorPlaces? places;
+    /// <summary>Of the script and of the others.</summary>
+    private readonly ILookup<uint, ScriptedSummon> summons;
+    /// <summary>The creatures which appeared, and which no script summons.</summary>
+    private readonly HashSet<uint> notSummoned;
 
-    private SceneVerifier(IReadOnlyList<ScriptedStep> scripted, IReadOnlyList<SceneStep> seen, IEnumerable<uint> actors, IDbcSpellService spells)
+    private SceneVerifier(IReadOnlyList<ScriptedStep> scripted, IReadOnlyList<SceneStep> seen, IEnumerable<uint> actors, IDbcSpellService spells, ActorPlaces? places, IEnumerable<ScriptedSummon> summons)
     {
+        this.places = places;
+        this.summons = summons.ToLookup(s => s.Entry);
+        notSummoned = [.. seen.Where(s => s.NeedsSummon && !this.summons.Contains(s.Id)).Select(s => s.Id)];
         this.actors = [.. actors, .. seen.Select(s => s.Entry)];
         this.scripted = scripted;
         this.seen = seen;
@@ -59,7 +67,7 @@ public sealed class SceneVerifier
     /// <param name="places">where the actors are, null = not known</param>
     public static SceneVerification Verify(ScriptedScene script, IReadOnlyList<ScriptedScene> others, IReadOnlyList<SceneStep> seen, IEnumerable<uint> actors, IDbcSpellService spells, ActorPlaces? places = null)
     {
-        var verifier = new SceneVerifier(script.Steps.OrderBy(s => s.Time.Min).ToList(), seen, actors, spells);
+        var verifier = new SceneVerifier(script.Steps.OrderBy(s => s.Time.Min).ToList(), seen, actors, spells, places, others.Prepend(script).SelectMany(s => s.Summons));
         var start = verifier.FindStart();
         verifier.Match(start);
         var checks = verifier.Check(start);
@@ -67,7 +75,7 @@ public sealed class SceneVerifier
             checks.AddRange(FailedSearches(script.Searches, places, start));
         // a script does not explain what it does too rarely itself
         var own = script.Steps.Select(s => (s.Place.Script, s.Place.Row)).ToHashSet();
-        var missing = verifier.Missing(others.SelectMany(o => o.Steps).Where(s => !own.Contains((s.Place.Script, s.Place.Row))).ToList());
+        var missing = verifier.Missing(others.SelectMany(o => o.Steps).Where(s => !own.Contains((s.Place.Script, s.Place.Row))).ToList(), start);
         var confirmed = checks.Count(c => c.Result == VerificationResult.Confirmed);
         var compared = checks.Count(c => c.Result != VerificationResult.CantTell) + missing.Count(m => m.DoneBy == null);
         return new SceneVerification
@@ -178,12 +186,27 @@ public sealed class SceneVerifier
         }
     }
 
-    private static string? WhyLost(ScriptedStep step) => step.Lost switch
+    /// <param name="step">of the script</param>
+    /// <param name="offset">when its script starts in the scene</param>
+    private string? WhyLost(ScriptedStep step, long offset) => step.Lost switch
     {
+        LostReason.None when step.Runner is { } runner && places?.DeathOf(runner) is { } death && step.Time.Min + offset > death + TimeTolerance =>
+            $"The script does not do it: {runner} is dead by then, and the dead run no script. Start it from the event of the death, or let another creature do it",
+        LostReason.None when LeavesAt(step.Entry) is { } leaves && step.Time.Min > leaves + TimeTolerance =>
+            $"The script does not do it: the summon {step.Entry} despawns {(step.Time.Min - leaves) / 1000f:0.#} s before it, unless it fights",
         LostReason.SourceIsGone => "The script does not do it: its source has despawned before",
         LostReason.Terminated => "The script does not do it: it is terminated before",
         _ => null
     };
+
+    /// <returns>when the last summon of the entry goes in the script, null = it stays, or no script summons it</returns>
+    private long? LeavesAt(uint entry)
+    {
+        if (!summons.Contains(entry))
+            return null;
+        var last = summons[entry].Max(s => s.LeavesAt);
+        return last == long.MaxValue ? null : last;
+    }
 
     private List<SceneStepCheck> Check(long start)
     {
@@ -208,7 +231,7 @@ public sealed class SceneVerifier
             }
             var match = seen[matches[i]];
             var problems = Differences(step, match).ToList();
-            if (WhyLost(step) is { } lost)
+            if (WhyLost(step, offset) is { } lost)
                 problems.Add(lost);
             if (!IsInTime(step, match, offset))
             {
@@ -218,6 +241,11 @@ public sealed class SceneVerifier
                 var moved = match.Time - MiddleOf(step.Time);
                 if (next is { } n && IsInTime(scripted[n], seen[matches[n]], moved) && !IsInTime(scripted[n], seen[matches[n]], offset))
                     offsets[step.Place.Script] = moved;
+            }
+            if (problems.Count == 0 && notSummoned.Contains(step.Entry))
+            {
+                checks.Add(check with { Result = VerificationResult.CantTell, Why = $"It happens only when something summons {step.Entry} (see 'missing')", SeenAt = match.Time, Packet = match.Packet != 0 ? match.Packet : null });
+                continue;
             }
             checks.Add(check with
             {
@@ -291,6 +319,8 @@ public sealed class SceneVerifier
             yield return $"It does not go straight in the sniff: on a path of {route.Points.Count} points, up to {route.Deviation:0} yd away from the straight line";
         if (step is { Kind: SceneStepKind.Cast, OnSelf: true } && !match.TargetsSelf)
             yield return $"It is cast on {(match.TargetsPlayer ? "the player" : match.TargetEntry?.ToString() ?? "something else")} in the sniff, the script casts it on the caster";
+        if (step is { Kind: SceneStepKind.Cast or SceneStepKind.Turn, TargetEntry: { } wanted } && !match.TargetsSelf && match.TargetEntry != wanted && (match.TargetsPlayer || match.TargetEntry != null))
+            yield return $"In the sniff it {(step.Kind == SceneStepKind.Cast ? "is cast on" : "turns to")} {(match.TargetsPlayer ? "the player" : match.TargetEntry)}, not {wanted}";
         if (step.Kind == SceneStepKind.Turn && step.Orientation is { } a && match.Orientation is { } b && MathF.Abs(MathF.IEEERemainder(a - b, MathF.Tau)) > FacingTolerance)
             yield return $"It faces {b:0.##} in the sniff";
     }
@@ -304,7 +334,7 @@ public sealed class SceneVerifier
             return check with { SeenAt = line.Time, Packet = line.Packet != 0 ? line.Packet : null };
         if (step.Kind == SceneStepKind.Cast && Enumerable.Range(0, scripted.Count).Any(i => matches[i] != -1 && scripted[i].Kind == SceneStepKind.Cast && scripted[i].Entry == step.Entry && scripted[i].Time == step.Time && scripted[i].Ids.Any(step.Ids.Contains)))
             return check with { Result = VerificationResult.CantTell, Why = "The same cast several times in one moment is compared once" };
-        if (WhyLost(step) is { } lost)
+        if (WhyLost(step, offset) is { } lost)
             return check with { Result = VerificationResult.Differs, Why = lost };
         if (step.Kind == SceneStepKind.Despawn && !step.IsOptional && FindLater(step.Entry, step.Time.Max + offset + TimeTolerance) is { } later)
             return check with { Result = VerificationResult.Differs, Why = $"It is still there in the sniff: {Describe(later)}{(later.Packet != 0 ? $" (packet {later.Packet})" : "")}" };
@@ -337,14 +367,17 @@ public sealed class SceneVerifier
         return later;
     }
 
-    private List<MissingSceneStep> Missing(IReadOnlyList<ScriptedStep> others)
+    /// <summary>It despawns on its own, when its time is over.</summary>
+    private bool IsEndOfSummon(SceneStep step, long start) => step.Kind == SceneStepKind.Despawn && summons[step.Entry].Any(s => s.StaysMs != null && Math.Abs(s.LeavesAt + start - step.Time) <= TimeTolerance);
+
+    private List<MissingSceneStep> Missing(IReadOnlyList<ScriptedStep> others, long start)
     {
         var missing = new List<MissingSceneStep>();
         for (int i = 0; i < seen.Count; ++i)
-            if (!isTaken[i] && !seen[i].IsSummonerUnknown)
+            if (!isTaken[i] && (!seen[i].IsSummonerUnknown || notSummoned.Contains(seen[i].Id)) && !IsEndOfSummon(seen[i], start))
                 missing.Add(new MissingSceneStep
                 {
-                    What = Describe(seen[i]), SeenAt = seen[i].Time, Packet = seen[i].Packet != 0 ? seen[i].Packet : null,
+                    What = notSummoned.Contains(seen[i].Id) && seen[i].Kind == SceneStepKind.Summon ? $"{seen[i].Id} appears{(ScenePosition.Of(seen[i].Position) is { } place ? $" at {place}" : "")}. The database has no spawn there and nothing in the scripts summons it" : Describe(seen[i]), SeenAt = seen[i].Time, Packet = seen[i].Packet != 0 ? seen[i].Packet : null,
                     // (every script turns and despawns somebody)
                     DoneBy = seen[i].Kind is SceneStepKind.Turn or SceneStepKind.Despawn ? null : others.Where(s => IsSame(s, seen[i])).MinBy(s => DistanceOf(s, seen[i]))?.Place
                 });

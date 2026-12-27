@@ -26,6 +26,8 @@ public enum SmartEventType
     DataSet = 38,
     WaypointReached = 40,
     AreaTrigger = 46,
+    /// <summary>When its AI is made, before the first spawn.</summary>
+    AiInit = 37,
     JustSummoned = 54,
     WaypointEnded = 58,
     GossipSelect = 62,
@@ -149,7 +151,9 @@ public enum SmartPathSource
 
 public enum SmartSummonType
 {
-    TimedOrDeadDespawn = 1
+    TimedOrDeadDespawn = 1,
+    TimedOrCorpseDespawn = 2,
+    TimedDespawn = 3
 }
 
 public sealed record SmartTarget(SmartTargetType Id, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] ScriptParameters Params = default)

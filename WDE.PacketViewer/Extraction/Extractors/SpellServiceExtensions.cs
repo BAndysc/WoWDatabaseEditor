@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using WDE.Common.Services;
 
 namespace WDE.PacketViewer.Extraction.Extractors;
@@ -17,6 +18,15 @@ internal static class SpellServiceExtensions
         for (int i = 0, count = spells.GetSpellEffectsCount(spell); i < count; ++i)
             if (spells.GetSpellEffectTriggerSpell(spell, i) is var triggered && triggered != 0 && triggered != spell)
                 yield return triggered;
+    }
+
+    /// <summary>The creatures which appear with the spell, or with one which it casts.</summary>
+    public static IEnumerable<uint> SummonedBy(this IDbcSpellService spells, uint spell)
+    {
+        foreach (var cast in spells.TriggeredSpells(spell).Prepend(spell))
+            for (int i = 0, count = spells.Exists(cast) ? spells.GetSpellEffectsCount(cast) : 0; i < count; ++i)
+                if (spells.GetSpellEffectType(cast, i) == SpellEffectType.Summon && spells.GetSpellEffectMiscValueA(cast, i) is > 0 and var creature)
+                    yield return creature;
     }
 
     private static bool HasTarget(this IDbcSpellService spells, uint spell, Func<SpellTarget, bool> isIt)

@@ -17,6 +17,15 @@ public enum LostReason
     Terminated
 }
 
+/// <summary>A creature which a script summons, itself or with a spell.</summary>
+/// <param name="Entry">of the creature</param>
+/// <param name="Time">from the start of the script</param>
+/// <param name="StaysMs">null = until something else despawns it</param>
+public readonly record struct ScriptedSummon(uint Entry, TimeRange Time, int? StaysMs)
+{
+    public long LeavesAt => StaysMs is { } stays ? (long)Time.Max + stays : long.MaxValue;
+}
+
 /// <summary>One step of a script, in the terms of a scene of a sniff.</summary>
 public sealed record ScriptedStep
 {
@@ -36,6 +45,10 @@ public sealed record ScriptedStep
     public TimeRange Arrival { get; init; }
     /// <summary>null = the script does not tell it, e.g. it looks at somebody.</summary>
     public float? Orientation { get; init; }
+    /// <summary>The creature on which it casts, or to which it turns. null = the script does not tell it, or it is itself.</summary>
+    public uint? TargetEntry { get; init; }
+    /// <summary>The creature whose AI does it: it does nothing more when it is dead. null = something else does it.</summary>
+    public uint? Runner { get; init; }
     /// <summary>The spell is cast on the caster. null = the script does not tell it.</summary>
     public bool? OnSelf { get; init; }
     /// <summary>null = as it moved before.</summary>
@@ -83,8 +96,17 @@ public sealed class ScriptedScene
     public string? NeverStarts { get; set; }
     public List<ScriptedStep> Steps { get; } = new();
     public List<ScriptedSearch> Searches { get; } = new();
+    public List<ScriptedSummon> Summons { get; } = new();
     /// <summary>What could not be followed or compared.</summary>
     public HashSet<string> Notes { get; } = new();
+    /// <summary>It starts something which does not exist, so it can be without any step.</summary>
+    public bool IsBroken { get; private set; }
+
+    public void AddMissing(string part)
+    {
+        IsBroken = true;
+        Notes.Add($"The {part} does not exist");
+    }
 
     /// <summary>What a creature does on its own can happen in the middle of a scene: the lines and the spells of a fight, what it
     /// repeats. The steps have no times.</summary>

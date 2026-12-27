@@ -223,7 +223,9 @@ public class SceneExtractor : ISniffCandidateExtractor
 
     private static Vector3 ToVector(float[] p) => new(p[0], p[1], p[2]);
 
-    private static string Shorten(string text) => text.Length > 60 ? text[..60] + "..." : text;
+    private const int LongestTitle = 60;
+
+    private static string Shorten(string text) => text.Length > LongestTitle ? text[..LongestTitle] + "..." : text;
 
     /// <summary>string.GetHashCode is different in every run.</summary>
     private static uint StableHash(string text) => text.Aggregate(2166136261, (hash, c) => (hash ^ c) * 16777619);

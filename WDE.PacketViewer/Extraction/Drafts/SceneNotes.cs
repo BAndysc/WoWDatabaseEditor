@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using WDE.Common.Services;
 using WDE.PacketViewer.Mcp.SniffEvents;
 
 namespace WDE.PacketViewer.Extraction.Drafts;
@@ -16,21 +17,44 @@ public static class SceneNotes
     /// <summary>Actors which came together with the main one: no step of the draft summons them.</summary>
     /// <param name="events">of the sniff</param>
     /// <param name="actors">the guids, the main one first</param>
+    /// <param name="steps">of the scene: they can summon some of them</param>
+    /// <param name="objects">all objects of the sniff by the guid</param>
+    /// <param name="spells">for the names</param>
     /// <param name="startMs">when the scene starts in the sniff</param>
-    public static IEnumerable<string> OfSpawnsBefore(IReadOnlyList<SniffEvent> events, IReadOnlyList<string> actors, long startMs)
+    public static IEnumerable<string> OfSpawnsBefore(IReadOnlyList<SniffEvent> events, IReadOnlyList<string> actors, IReadOnlyList<SceneStep> steps, IReadOnlyDictionary<string, SniffObjectInfo> objects, IDbcSpellService spells, long startMs)
     {
+        var summoned = steps.Select(s => s.SummonedActor).OfType<string>().ToHashSet();
         for (int i = SceneTrigger.LowerBound(events, startMs - SceneTrigger.MaxDelay); i < events.Count && events[i].TimeMs <= startMs; ++i)
-            if (events[i] is { Type: SniffEventType.Spawn, Guid: { } guid } e && guid != actors[0] && actors.Contains(guid))
-                yield return $"{e.Entry} is spawned {(startMs - e.TimeMs) / 1000f:0.#} s before the first step (packet {e.Packet}): the draft doesn't summon it, check that something does";
+            if (events[i] is { Type: SniffEventType.Spawn, Guid: { } guid } e && guid != actors[0] && actors.Contains(guid) && !summoned.Contains(guid))
+                yield return $"{e.Entry} is spawned {(startMs - e.TimeMs) / 1000f:0.#} s before the first step (packet {e.Packet}): " + (objects.GetValueOrDefault(guid)?.CreatedBySpell is > 0 and var spell
+                    ? $"by {spells.Named(spell)}{CasterOf(events, i, spell)}. The draft doesn't cast it, check that something does: a cast of the script, or the quest" : "the draft doesn't summon it, check that something does");
+    }
+
+    /// <summary>The draft lets the main actor summon them, but the sniff doesn't tell who does it.</summary>
+    /// <param name="steps">of the scene</param>
+    public static IEnumerable<string> OfSummons(IReadOnlyList<SceneStep> steps)
+    {
+        foreach (var step in steps.Where(s => s.NeedsSummon).DistinctBy(s => s.Id))
+            yield return $"{step.Id} appears at {step.Time} ms (packet {step.Packet}) and nothing tells who summons it. The database has no spawn of it there, so the draft lets {step.Entry} summon it: when it is only a missing spawn, leave the summon out";
+    }
+
+    private static string CasterOf(IReadOnlyList<SniffEvent> events, int spawn, uint spell)
+    {
+        for (int i = spawn; i >= 0 && events[spawn].TimeMs - events[i].TimeMs <= SceneTrigger.MaxDelay; --i)
+            if (events[i] is { Type: SniffEventType.SpellCast } cast && cast.Spell == spell)
+                return $", cast by {(cast.IsOfCreature ? cast.Entry : "the player")} (packet {cast.Packet})";
+        return "";
     }
 
     /// <summary>Actors which come later, and which no step of the draft summons.</summary>
     /// <param name="steps">of the scene</param>
-    public static IEnumerable<string> OfLateActors(IReadOnlyList<SceneStep> steps)
+    /// <param name="objects">all objects of the sniff by the guid</param>
+    /// <param name="spells">for the names</param>
+    public static IEnumerable<string> OfLateActors(IReadOnlyList<SceneStep> steps, IReadOnlyDictionary<string, SniffObjectInfo> objects, IDbcSpellService spells)
     {
         var summoned = steps.Select(s => s.SummonedActor).OfType<string>().ToHashSet();
         foreach (var step in steps.Where(s => s is { AppearedAt: > SceneBuilder.SameMomentMs, Actor: not null } && !summoned.Contains(s.Actor)).DistinctBy(s => s.Actor))
-            yield return $"{step.Entry} is spawned at {step.AppearedAt} ms, by a spell: the draft doesn't summon it, check that a cast of the scene does. Without it, its steps don't happen";
+            yield return $"{step.Entry} is spawned at {step.AppearedAt} ms, {(objects.GetValueOrDefault(step.Actor!)?.CreatedBySpell is > 0 and var spell ? $"by {spells.Named(spell)}" : "by a spell")}: the draft doesn't summon it, check that a cast of the scene does. Without it, its steps don't happen";
     }
 
     /// <summary>What the player does in the middle of the scene: it goes on when the player did it, and not at a fixed time.</summary>

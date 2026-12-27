@@ -368,6 +368,8 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
                             // a new text gets the emote with it
                             if (step.Id != 0 && known is { Emote: 0 })
                                 actions.Add(Action(SmartActionType.Emote, null, [step.Id]));
+                            if (step.Voice != 0 && known is { Sound: not 0 and var other } && other != step.Voice)
+                                notes.Add($"creature_text {entrySteps.Key} group {group} has the sound {other}, its voice in the sniff is {step.Voice} (packet {step.Packet})");
                             if (step.Voice != 0 && known is { Sound: 0 })
                             {
                                 // the broadcast text can have it: the core would play it twice
