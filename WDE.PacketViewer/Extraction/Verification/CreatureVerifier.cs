@@ -863,6 +863,11 @@ public sealed class CreatureVerifier
                     problems.Add($"It never played {string.Join(", ", never)}");
                     faults |= ScriptFaults.Action;
                 }
+                if (WrongOrder(scripted) is { } wrongOrder)
+                {
+                    problems.Add(wrongOrder);
+                    faults |= ScriptFaults.Moment;
+                }
                 if (scripted is { AlsoInFights: true, IsRegular: true } && WhyNotInFights(action) is { } onlyInPeace)
                 {
                     problems.Add(onlyInPeace);
@@ -900,7 +905,7 @@ public sealed class CreatureVerifier
             var isBuff = isSpell && spells.BuffDurationOf(key.Spell) is { } duration && ambient.IsOwnBuff(seen, duration);
             if ((seen.Intervals.Count < RegularIntervals || seen.Stops) && !isBuff || script.Ambient.Any(a => a.Action.Kind == key.Kind && a.Action.Spell == key.Spell) || key.Kind == AmbientKind.Lines && seen.IsScene ||
                 key.Kind == AmbientKind.Emotes && (seen.IsIrregular || seen.Emotes.Keys.Any(script.EmotesElsewhere.Contains)) || !isBuff && !ambient.IsOfEntry(key, seen) ||
-                isSpell && (triggered.Contains(key.Spell) || !spells.Exists(key.Spell) || (script.Casts.Any(c => c.Spell == key.Spell) || script.CastsElsewhere.Contains(key.Spell))))
+                isSpell && (triggered.Contains(key.Spell) || !spells.Exists(key.Spell) || (script.Casts.Any(c => c.Spell == key.Spell && c is { How: null, InPhase: null }) || script.CastsElsewhere.Contains(key.Spell))))
                 continue;
             missing.Add(new MissingInScript
             {
@@ -911,6 +916,20 @@ public sealed class CreatureVerifier
                 Spell = isSpell ? key.Spell : null, Seen = new SeenTimes { Count = seen.Count, Repeat = TimeRange.Of(seen.Intervals) }, Packets = Shown(seen.Packets)
             });
         }
+    }
+
+    /// <summary>In milliseconds: the pauses of a list are exact.</summary>
+    private const int ListTolerance = 1500;
+
+    /// <summary>The pause between two spells of one list.</summary>
+    /// <returns>null = nothing is wrong, or no other spell of the list comes always before this one</returns>
+    private string? WrongOrder(ScriptedAmbient scripted)
+    {
+        if (scripted is not { AtMs: { } at, Action: { Kind: AmbientKind.Spell, Spell: var spell } } || !ambient!.Follows.TryGetValue(spell, out var follow))
+            return null;
+        var before = script.Ambient.FirstOrDefault(a => a.Place == scripted.Place && a is { AtMs: not null, Action.Kind: AmbientKind.Spell } && a.Action.Spell == follow.First);
+        return before == null || Math.Abs(at - before.AtMs!.Value - follow.DelayMs) <= ListTolerance ? null
+            : $"It always came {follow.DelayMs / 1000f:0.#} s after {spells.Named(follow.First)} ({follow.Times} times), the list casts it {Math.Abs(at - before.AtMs.Value) / 1000f:0.#} s {(at < before.AtMs ? "before" : "after")} that";
     }
 
     private string? AmbientTargetProblem(AmbientAction action, AmbientObservation seen)

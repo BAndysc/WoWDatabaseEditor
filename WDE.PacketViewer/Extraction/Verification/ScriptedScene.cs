@@ -83,6 +83,8 @@ public sealed record ScriptedStep
     public LostReason Lost { get; init; }
     /// <summary>In yards per second, null = the script does not tell it.</summary>
     public float? Speed { get; init; }
+    /// <summary>null = the script does not tell it.</summary>
+    public JumpSpeed? Jump { get; init; }
     /// <summary>Not the creature with the script does it, but another one of its entry. null = it has another entry.</summary>
     public bool? IsByAnother { get; init; }
     /// <summary>All creatures of the entry around do it, not one of them.</summary>

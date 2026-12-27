@@ -84,9 +84,12 @@ public sealed record JumpSpeed(float Horizontal, float Vertical, float Height)
         if (seconds <= 0 || gravity <= 0)
             return null;
         // the middle of the way is the top
-        var height = gravity * seconds * seconds / 8;
-        return new JumpSpeed(MathF.Round(distance / seconds, 1), MathF.Round(MathF.Sqrt(2 * Gravity * height), 1), height);
+        return WithHeight(MathF.Round(distance / seconds, 1), gravity * seconds * seconds / 8);
     }
+
+    public static JumpSpeed WithHeight(float horizontal, float height) => new(horizontal, MathF.Round(MathF.Sqrt(2 * Gravity * height), 1), height);
+
+    public static JumpSpeed WithVertical(float horizontal, float vertical) => new(horizontal, vertical, vertical * vertical / (2 * Gravity));
 }
 
 public sealed class SceneStep

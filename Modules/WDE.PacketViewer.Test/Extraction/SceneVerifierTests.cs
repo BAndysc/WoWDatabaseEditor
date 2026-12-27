@@ -469,6 +469,16 @@ public class SceneVerifierTests
         Assert.That(Results(Verify()), Is.EqualTo(expected));
     }
 
+    [TestCase(20, 10, "Confirmed")]
+    [TestCase(5, 10, "Differs")]
+    [TestCase(20, 60, "Differs")]
+    public void AJumpHasItsSpeed(float horizontal, float vertical, string expected)
+    {
+        seen.Add(new SceneStep { Kind = SceneStepKind.Jump, Entry = Actor, Time = 2000, Position = [5, 0, 0], Jump = JumpSpeed.WithVertical(18, 11) });
+        script.Steps.Add(Step(script, 2000, SceneStepKind.Jump) with { Position = new ScenePosition(5, 0, 0), Jump = JumpSpeed.WithVertical(horizontal, vertical) });
+        Assert.That(Results(Verify()), Is.EqualTo(expected));
+    }
+
     [TestCase(false)]
     [TestCase(true)]
     public void AnActorWhichNothingSummonsIsTold(bool summons)

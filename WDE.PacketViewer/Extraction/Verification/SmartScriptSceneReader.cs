@@ -180,6 +180,7 @@ public class SmartScriptSceneReader : ISniffSceneReader
             SmartScriptReader.DeadEventsOf(events, await SmartScriptReader.ActionsOfLists(events, async list => (await EventsOf(new SmartScriptReference(list, SmartScriptType.TimedActionList))).events))
                 .ToDictionary(e => e.Index, e => e.Reason);
 
+        public JumpSpeed? SpeedOfJump(SmartAction jump) => reader.dialect.SpeedOfJump(jump.Params);
         public bool? RunsOnPath(SmartAction start) => reader.dialect.RunsOnPath(start.Params);
 
         /// <summary>A spawn can have its own script instead of the one of its entry.</summary>
@@ -545,7 +546,7 @@ public class SmartScriptSceneReader : ISniffSceneReader
                 case SmartActionType.MoveToPosition when position.HasValue:
                     return step with { Kind = SceneStepKind.Move, Position = position, Runs = runs.TryGetValue(actor, out var run) ? run : null, Orientation = at!.O is not (null or 0) ? (float)at.O : null };
                 case SmartActionType.Jump when position.HasValue:
-                    return step with { Kind = SceneStepKind.Jump, Position = position };
+                    return step with { Kind = SceneStepKind.Jump, Position = position, Jump = library.SpeedOfJump(action) };
                 case SmartActionType.SetOrientation:
                     return step with
                     {

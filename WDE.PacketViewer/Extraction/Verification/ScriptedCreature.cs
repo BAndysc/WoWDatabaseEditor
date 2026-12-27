@@ -66,6 +66,8 @@ public sealed record ScriptedAmbient(ScriptPlace Place, AmbientAction Action, bo
     public bool KnowsTarget { get; init; }
     /// <summary>The timer does not stop in combat.</summary>
     public bool AlsoInFights { get; init; }
+    /// <summary>From the event to the action, when the timer starts a list. null = no list, or not known.</summary>
+    public int? AtMs { get; init; }
 
     public static AmbientAction Saying(IReadOnlyList<string> texts, int repeatMin, int repeatMax) => new()
     {

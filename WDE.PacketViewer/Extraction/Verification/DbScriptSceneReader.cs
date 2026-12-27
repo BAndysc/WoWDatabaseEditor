@@ -672,7 +672,11 @@ public class DbScriptSceneReader : ISniffSceneReader
                         Orientation = row[DbScriptParameters.O] is not 0 and var o ? (float)o : null
                     };
                 case DbScriptCommand.SetMovement when row.Variant == DbScriptParameters.JumpVariant:
-                    return step with { Kind = SceneStepKind.Jump, Position = Position() };
+                    return step with
+                    {
+                        Kind = SceneStepKind.Jump, Position = Position(),
+                        Jump = row[DbScriptParameters.Speed] is > 0 and var speed && row[DbScriptParameters.VerticalSpeed] is > 0 and var up ? JumpSpeed.WithVertical((float)speed, (float)up) : null
+                    };
                 case DbScriptCommand.Summon:
                     return step with { Kind = SceneStepKind.Summon, Ids = [Id(DbScriptParameters.Creature)], Position = Position() };
                 case DbScriptCommand.Cast or DbScriptCommand.CastWithValues:

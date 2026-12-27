@@ -32,6 +32,8 @@ public sealed class SceneVerifier
     private const int YardMs = 300;
     /// <summary>A part of the speed in the sniff.</summary>
     private const float SpeedTolerance = 0.25f;
+    /// <summary>The scripts have round numbers for the speed and the height of jumps.</summary>
+    private const float JumpTolerance = 1.5f, MinJumpDifference = 3;
     private const int ShownText = 80;
 
     private readonly record struct Pair(int Scripted, int Seen, float Cost);
@@ -436,9 +438,19 @@ public sealed class SceneVerifier
             yield return $"In the sniff it {(step.Kind == SceneStepKind.Cast ? "is cast on" : "turns to")} {(match.TargetsPlayer ? "the player" : match.TargetEntry)}, not {wanted}";
         if (step.TurnsTo is { } to && (match.TargetEntry != null && !match.TargetsSelf || match.TargetsPlayer != (to == TurnTo.Player)))
             yield return $"In the sniff it turns to {(match.TargetsPlayer ? "the player" : match.TargetEntry != null && !match.TargetsSelf ? match.TargetEntry : $"the orientation {match.Orientation:0.##}")}, not {(to == TurnTo.Player ? "to a player" : "back to where it looked at its spawn")}";
+        if (step.Jump is { } jump && match.Jump is { } seenJump)
+        {
+            if (IsMuchMore(jump.Horizontal, seenJump.Horizontal))
+                yield return $"It jumps with {seenJump.Horizontal:0.#} yd/s in the sniff, the script says {jump.Horizontal:0.#}";
+            if (IsMuchMore(jump.Height, seenJump.Height))
+                yield return $"It jumps {seenJump.Height:0.#} yd high in the sniff, with the script {jump.Height:0.#} yd (a vertical speed of {seenJump.Vertical:0.#} is right)";
+        }
         if (step.Kind == SceneStepKind.Turn && step.Orientation is { } a && match.Orientation is { } b && MathF.Abs(MathF.IEEERemainder(a - b, MathF.Tau)) > FacingTolerance)
             yield return $"It faces {b:0.##} in the sniff";
     }
+
+    /// <summary>One of them is more, and by so much that everybody sees it.</summary>
+    private static bool IsMuchMore(float one, float other) => Math.Max(one, other) > Math.Min(one, other) * JumpTolerance && MathF.Abs(one - other) > MinJumpDifference;
 
     /// <summary>Another step which does the same, and took what happened in the sniff.</summary>
     private (ScriptedStep Twin, SceneStep Seen)? TwinOf(ScriptedStep step, long offset)

@@ -148,7 +148,7 @@ public class EventAiScriptReader : ISniffScriptReader
                 case EventAiActionType.StartRelayScript when e.Id == EventAiEventType.TimerOutOfCombat && e.Flags?.HasFlag(EventAiEventFlags.Repeatable) == true &&
                                                              action.Params[0] > 0 && (EventAiTarget)action.Params[1] == EventAiTarget.Self && ReadTimedCasts(await RowsOf(action.Params[0], drafts), e) is { Count: > 0 } timed:
                     foreach (var cast in timed)
-                        creature.Ambient.Add(new ScriptedAmbient(place, cast, !isInPhase && !isRandom && chance == EventAiEvent.Always) { KnowsTarget = true });
+                        creature.Ambient.Add(new ScriptedAmbient(place, cast.Action, !isInPhase && !isRandom && chance == EventAiEvent.Always) { KnowsTarget = true, AtMs = cast.AtMs });
                     break;
                 case EventAiActionType.StartRelayScript:
                     creature.EventsWithMore.Add(place.Index);
@@ -183,20 +183,27 @@ public class EventAiScriptReader : ISniffScriptReader
         drafts.Of<DbScriptDraft>(ScriptTools.DbScriptUpdate).FirstOrDefault(d => d.Type == DbScriptTable.Relay && d.Id == relay)?.Rows
         ?? (await tools.TryRead<DbScriptContent>(ScriptTools.DbScriptGet, new DbScriptReference(DbScriptTable.Relay, relay)))?.Rows ?? [];
 
+    /// <param name="Action">what the relay does</param>
+    /// <param name="AtMs">from its start</param>
+    private readonly record struct RelayedAction(AmbientAction Action, int AtMs);
+
     /// <summary>The casts of a relay which a timer starts: each of them comes as often as the timer.</summary>
     /// <returns>empty = the relay does more than to cast spells on itself or on another creature</returns>
-    private static IReadOnlyList<AmbientAction> ReadTimedCasts(IReadOnlyList<DbScriptRow> rows, EventAiEvent timer)
+    private static IReadOnlyList<RelayedAction> ReadTimedCasts(IReadOnlyList<DbScriptRow> rows, EventAiEvent timer)
     {
-        var casts = new List<AmbientAction>();
+        var casts = new List<RelayedAction>();
+        long time = 0;
         foreach (var row in rows)
             if (row.Kind == DbScriptRowKind.Step && row is { Command: DbScriptCommand.Cast, Source: null or DbScriptObject.OriginalSource, InIf: not true } && row[DbScriptParameters.RandomSpell(1)] == 0 &&
                 (row.Target == DbScriptObject.OriginalSource || row is { Target: DbScriptObject.Buddy, Buddy: { Mode: DbScriptBuddyMode.NearestByEntry, IsGameObject: not true } }))
-                casts.Add(new AmbientAction
+                casts.Add(new RelayedAction(new AmbientAction
                 {
                     Kind = AmbientKind.Spell, Spell = (uint)row[DbScriptParameters.Spell], TargetEntry = row.Target == DbScriptObject.Buddy ? (uint)row.Buddy!.Entry : null,
                     RepeatMin = (int)timer.Params[2], RepeatMax = (int)timer.Params[3]
-                });
-            else if (row.Kind is not (DbScriptRowKind.Wait or DbScriptRowKind.Comment))
+                }, (int)time));
+            else if (row.Kind == DbScriptRowKind.Wait)
+                time += row.Milliseconds ?? 0;
+            else if (row.Kind != DbScriptRowKind.Comment)
                 return [];
         return casts;
     }

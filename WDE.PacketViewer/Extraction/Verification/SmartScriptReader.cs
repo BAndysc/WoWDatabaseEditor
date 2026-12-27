@@ -164,6 +164,7 @@ public class SmartScriptReader : ISniffScriptReader
         var chance = e.Chance ?? Always;
         var isInPhase = e.Phases is not (null or 0);
         var isInList = false;
+        var listMs = 0;
         foreach (var action in e.Actions ?? [])
         {
             // what others do is not of this creature
@@ -192,7 +193,7 @@ public class SmartScriptReader : ISniffScriptReader
                             Emotes = action.Id == SmartActionType.Cast ? [] : [.. action.Params.Where(p => p != 0).Select(p => (uint)p).Distinct()],
                             TargetEntry = action.Target is { Id: SmartTargetType.ClosestCreature } target ? (uint)target.Params[0] : null,
                             RepeatMin = (int)e.Params[2], RepeatMax = (int)e.Params[3]
-                        }, !isInPhase && chance == Always) { AlsoInFights = RepeatsAlways(e), KnowsTarget = action.Target is null or { Id: SmartTargetType.None or SmartTargetType.Self or SmartTargetType.ClosestCreature } });
+                        }, !isInPhase && chance == Always) { AtMs = isInList ? listMs : null, AlsoInFights = RepeatsAlways(e), KnowsTarget = action.Target is null or { Id: SmartTargetType.None or SmartTargetType.Self or SmartTargetType.ClosestCreature } });
                     else
                         AddElsewhere(creature.StartedBy(place), action, texts);
                     break;
@@ -247,6 +248,7 @@ public class SmartScriptReader : ISniffScriptReader
                         await ReadList(creature.StartedBy(place), list, texts, drafts);
                     break;
                 case SmartActionType.After:
+                    listMs += (int)(action.Params[0] + action.Params[1]) / 2;
                     break;
                 default:
                     creature.EventsWithMore.Add(place.Index);

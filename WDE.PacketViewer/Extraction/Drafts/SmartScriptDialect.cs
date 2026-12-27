@@ -23,6 +23,8 @@ public interface ISmartScriptDialect
     /// <summary>The same parameters, read back.</summary>
     RangeEvent ReadRange(ScriptParameters e);
     SmartAction JumpTo(float[] to, JumpSpeed speed);
+    /// <summary>The speed of such an action, null = it doesn't tell it.</summary>
+    JumpSpeed? SpeedOfJump(ScriptParameters action);
     /// <summary>The client has animation kits, and the core sends them.</summary>
     bool HasAnimKits { get; }
     /// <summary>The events have a list of difficulties, and not flags.</summary>
@@ -115,6 +117,8 @@ public class WrathSmartScriptDialect : ISmartScriptDialect
         Source = new SmartTarget(SmartTargetType.Self) { X = to[0], Y = to[1], Z = to[2] }
     };
 
+    public virtual JumpSpeed? SpeedOfJump(ScriptParameters action) => action[0] > 0 && action[1] > 0 ? JumpSpeed.WithVertical(action[0], action[1]) : null;
+
     public virtual async Task<IReadOnlyList<SmartPathPoint>> PathOf(IDatabaseProvider database, uint path) => AsScriptSays(await MovementPathOf(database, path));
 
     public virtual IReadOnlyList<SmartPathPoint> PathOf(ScriptDrafts drafts, uint path) => AsScriptSays(MovementPathOf(drafts, path));
@@ -158,6 +162,8 @@ public class MasterSmartScriptDialect : WrathSmartScriptDialect
     {
         Source = new SmartTarget(SmartTargetType.Self), Target = SmartTarget.At(to[0], to[1], to[2], 0)
     };
+
+    public override JumpSpeed? SpeedOfJump(ScriptParameters action) => action[0] > 0 && action[1] > 0 && action[1] == action[2] ? JumpSpeed.WithHeight(action[0], action[1]) : null;
 
     public override IReadOnlyList<SmartPathPoint> PathOf(ScriptDrafts drafts, uint path) =>
         [.. drafts.RowsOf<WaypointPathNodeRow>(WaypointPathNodeRow.Table).Where(r => r.PathId == path).OrderBy(r => r.NodeId).Select(r => new SmartPathPoint(r.NodeId, new ScenePosition(r.X, r.Y, r.Z), 0))];

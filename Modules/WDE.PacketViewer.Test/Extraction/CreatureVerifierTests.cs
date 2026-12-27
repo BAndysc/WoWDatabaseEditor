@@ -253,6 +253,31 @@ public class CreatureVerifierTests
         Assert.That(Verify().Checks.Single().Result, Is.EqualTo(expected));
     }
 
+    [TestCase(4600, VerificationResult.Confirmed)]
+    [TestCase(12000, VerificationResult.Differs)]
+    [TestCase(-4600, VerificationResult.Differs)]
+    public void TheSpellsOfAListHaveTheirPause(int pause, VerificationResult expected)
+    {
+        var record = new AmbientRecord { Entry = Entry, Actions = { [AmbientKey.Of(Bolt)] = new AmbientObservation { Count = 4 }, [AmbientKey.Of(Shield)] = new AmbientObservation { Count = 4 } } };
+        record.Pauses[(Bolt, Shield)] = [4500, 4600, 4550, 4500];
+        void Add(uint spell, int atMs) =>
+            script.Ambient.Add(new ScriptedAmbient(new ScriptPlace(ScriptPart.Event, 0), new AmbientAction { Kind = AmbientKind.Spell, Spell = spell, RepeatMin = 5000, RepeatMax = 6000 }, true) { AtMs = atMs });
+        Add(Bolt, 5000);
+        Add(Shield, 5000 + pause);
+        var checks = CreatureVerifier.Verify(script, fights, record, spells).Checks;
+        Assert.That(checks.Select(c => c.Result), Is.EqualTo(new[] { VerificationResult.Confirmed, expected }));
+    }
+
+    [Test]
+    public void ATimerOfFightsDoesNotCastOutsideOfThem()
+    {
+        var seen = new AmbientObservation { Count = 5 };
+        seen.Intervals.AddRange([5000, 6000, 5500, 5500]);
+        CastsOf(0, Timed(1000, 2000, 5000, 6000));
+        spells.Exists(Bolt).Returns(true);
+        Assert.That(CreatureVerifier.Verify(script, fights, new AmbientRecord { Entry = Entry, Actions = { [AmbientKey.Of(Bolt)] = seen } }, spells).Missing.Single().Spell, Is.EqualTo(Bolt));
+    }
+
     [TestCase(9u, false, VerificationResult.Confirmed)]
     [TestCase(10u, false, VerificationResult.Differs)]
     [TestCase(null, false, VerificationResult.Confirmed)]
