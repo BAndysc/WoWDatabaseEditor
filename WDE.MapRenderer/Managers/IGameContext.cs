@@ -16,6 +16,10 @@ namespace WDE.MapRenderer.Managers
     public interface IGameFiles
     {
         ValueTask<PooledArray<byte>?> ReadFile(FileId fileId, bool silent = false, int? maxReadBytes = null);
+        /// <summary>From here on the files which the asynchronous work of the caller reads (and what it awaits) don't
+        /// wait behind the ones others asked for before: for the few things which the user looks at while a whole
+        /// scene loads.</summary>
+        void ReadAheadOfOthers() { }
         PooledArray<byte>? ReadFileSyncPool(FileId fileId);
         byte[]? ReadFileSync(FileId fileId, bool silent = false);
         byte[]? ReadFileSyncLocked(FileId fileId, bool silent = false);

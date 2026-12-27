@@ -24,6 +24,10 @@ public class CreatureInstance : WorldObjectInstance
     /// clicked. Without it only its particles and name are shown, like in the game.</summary>
     public bool ShowPlaceholder { get; init; } = true;
 
+    /// <summary>Its files are read ahead of the ones of everything else which loads: for the one unit which the user
+    /// looks at.</summary>
+    public bool LoadsFirst { get; init; }
+
     public CreatureInstance(IGameContext gameContext,
         ICreatureTemplate creatureTemplate,
         uint? creatureDisplayId,
@@ -47,6 +51,8 @@ public class CreatureInstance : WorldObjectInstance
 
     public async ValueTask Load()
     {
+        if (LoadsFirst)
+            gameContext.MdxManager.ReadAheadOfOthers();
         var mdxManager = gameContext.MdxManager;
         MdxManager.MdxInstance? instance = null;
         if (characterAppearance.HasValue)

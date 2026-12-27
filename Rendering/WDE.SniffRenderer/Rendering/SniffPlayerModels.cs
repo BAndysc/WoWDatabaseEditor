@@ -7,10 +7,10 @@ namespace WDE.SniffRenderer.Rendering;
 /// <summary>Turns the sniffed look of a player into a model of the loaded client data.</summary>
 internal static class SniffPlayerModels
 {
-    public static CreatureInstance Create(IGameContext gameContext, string? name, uint displayId, PlayerAppearance? appearance, RenderLayer renderLayer)
+    public static CreatureInstance Create(IGameContext gameContext, string? name, uint displayId, PlayerAppearance? appearance, RenderLayer renderLayer, bool loadsFirst = false)
     {
         return new CreatureInstance(gameContext, name ?? "Player", displayId, renderLayer,
-            Resolve(gameContext.MdxManager, displayId, appearance));
+            Resolve(gameContext.MdxManager, displayId, appearance)) { LoadsFirst = loadsFirst };
     }
 
     /// <summary>The character to show, or null when the display id is to be shown as it is (a shapeshift

@@ -12,6 +12,10 @@ namespace WDE.MapRenderer.Managers;
 public class GameFiles : IGameFiles, IDisposable
 {
     private static SemaphoreSlim semaphore = null!;
+    private static readonly AsyncLocal<bool> readsAhead = new();
+
+    public void ReadAheadOfOthers() => readsAhead.Value = true;
+
     private readonly IMpqService mpqService;
     private readonly IMessageBoxService messageBoxService;
     private readonly IMainThread mainThread;
@@ -120,6 +124,9 @@ public class GameFiles : IGameFiles, IDisposable
                 return b;
             }
         }*/
+        if (readsAhead.Value)
+            return await ReadFileAhead(fileId, silent, maxReadBytes);
+
         await semaphore.WaitAsync();
         await engine.EnterThreadPool;
 
@@ -158,6 +165,31 @@ public class GameFiles : IGameFiles, IDisposable
             semaphore.Release();
         }
 
+        await engine.EnterGameLoop;
+
+        if (failure != null)
+            Console.WriteLine("File " + fileId + " is broken: " + failure.Message);
+        else if (bytes == null && !silent)
+            Console.WriteLine("File " + fileId + " is unreadable");
+        return bytes;
+    }
+
+    /// <summary>Not in the queue of the others, and with the reader which is always there: one more reader of some
+    /// kinds of archives takes a second to open, one after another.</summary>
+    private async ValueTask<PooledArray<byte>?> ReadFileAhead(FileId fileId, bool silent, int? maxReadBytes)
+    {
+        await engine.EnterThreadPool;
+        PooledArray<byte>? bytes = null;
+        Exception? failure = null;
+        try
+        {
+            lock (mpqSync)
+                bytes = mpqSync.ReadFilePool(fileId, maxReadBytes: maxReadBytes);
+        }
+        catch (Exception e)
+        {
+            failure = e;
+        }
         await engine.EnterGameLoop;
 
         if (failure != null)

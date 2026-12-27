@@ -351,6 +351,10 @@ namespace WDE.MapRenderer.Managers
 
         private Dictionary<(M2Blend, bool twoSided), Pipeline> pipelines = new Dictionary<(M2Blend, bool twoSided), Pipeline>();
 
+        /// <summary>The models which the asynchronous work of the caller loads from here on are read ahead of the ones
+        /// others asked for before.</summary>
+        public void ReadAheadOfOthers() => gameFiles.ReadAheadOfOthers();
+
         public MdxManager(IGameFiles gameFiles, 
             IMeshManager meshManager, 
             IMaterialManager materialManager,

@@ -297,7 +297,8 @@ public sealed class ReplayScene : IDisposable
             case UniversalHighGuid.Player:
             {
                 name = Replay.PlayerNames.GetValueOrDefault(slot.Guid) ?? "Player";
-                var unit = SniffPlayerModels.Create(gameContext, name, (uint)model, appearance, renderLayer);
+                // the one who is followed is not to wait for all the others
+                var unit = SniffPlayerModels.Create(gameContext, name, (uint)model, appearance, renderLayer, slot.Guid == Replay.PlayerGuid);
                 unit.Load().FireAndForget();
                 slot.Instance = unit;
                 break;
