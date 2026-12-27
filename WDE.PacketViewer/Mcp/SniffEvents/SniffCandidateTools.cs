@@ -299,9 +299,18 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
             throw new McpToolException("The actors do nothing in this packet range");
 
         var timeline = steps.Select(s => $"{s.Time,7} ms  {s.Entry}: {s.Kind} {(s.Kind == SceneStepKind.Cast ? $"{s.Id} {spells.Value.GetName(s.Id)}" : s.Id != 0 ? s.Id : "")}" +
-                                         $"{s.Text}{(s.Position is { } p ? $" to {p[0]:0.##} {p[1]:0.##} {p[2]:0.##}" : "")}" +
-                                         (s.TargetsPlayer ? " on the player" : s.TargetEntry is { } t && !s.TargetsSelf ? $" on {t}" : "")).ToList();
-        var drafts = await writers[0].Scene(objects[actors[0]].Entry, steps, notes);
+                                         $"{s.Text}{(s.Position is { } p ? $" to {p[0]:0.##} {p[1]:0.##} {p[2]:0.##}" : "")}{(s.Orientation is { } o ? $", facing {o:0.##}" : "")}{(s.Runs ? ", runs" : "")}" +
+                                         (s.TargetsPlayer ? " on the player" : s.Kind != SceneStepKind.Move && s.TargetEntry is { } t && !s.TargetsSelf ? $" on {t}" : "")).ToList();
+        SceneRepeat? repeat = null;
+        var plays = SceneBuilder.FindPlays(sniff.Events, actors[0], input.FromPacket, input.ToPacket);
+        if (plays.Count > 1)
+        {
+            var pauses = plays.Zip(plays.Skip(1), (a, b) => (int)(b.timeMs - a.timeMs)).ToList();
+            repeat = new SceneRepeat(pauses.Min() / 1000 * 1000, (pauses.Max() + 999) / 1000 * 1000);
+            notes.Add($"The scene is played {plays.Count} times, it starts at packets {string.Join(", ", plays.Take(10).Select(p => p.packet))}, every {pauses.Min() / 1000} - {pauses.Max() / 1000} s: " +
+                      "the draft starts it with a timer. Compare the plays, one can have a step the others don't have");
+        }
+        var drafts = await writers[0].Scene(objects[actors[0]].Entry, steps, repeat, notes);
         return new SniffSceneDraftOutput { Timeline = timeline, Drafts = drafts, Notes = notes };
     }
 }

@@ -421,6 +421,12 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
 
         var move = Add(basePacket, random ? "move_random" : "move", packet.Mover);
         move.DurationMs = path.TotalMoveTime;
+        if (path.Segments.Count > 0)
+        {
+            // the facing at the end
+            move.Orientation = path.Segments[^1].FinalOrientation;
+            move.Target = path.Segments[^1].FinalTarget is { } facing ? Guid(facing) : null;
+        }
         var points = new List<float[]>();
         foreach (var segment in path.Segments)
             foreach (var p in segment.Waypoints)

@@ -12,6 +12,7 @@ namespace WDE.PacketViewer.Extraction.Drafts;
 public class SmartScriptDraftWriter : ISniffScriptDraftWriter
 {
     private const int EventInCombat = 0, EventOutOfCombat = 1, EventAggro = 4, EventDataSet = 38;
+    private const int ActionSetData = 45, ActionSetRun = 59;
     private const int ActionTalk = 1, ActionSound = 4, ActionEmote = 5, ActionRandomEmote = 10, ActionCast = 11, ActionDespawn = 41, ActionMove = 69, ActionJump = 97;
     // the editor's own actions: an inline timed action list and the pauses in it
     private const int ActionAfter = 9996, ActionBeginInline = 9997;
@@ -74,10 +75,12 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
     }
 
     // a script per actor: they all start at the same moment, so the pauses count from the start of the scene
-    public async Task<IReadOnlyList<SniffScriptDraft>> Scene(uint mainEntry, IReadOnlyList<SceneStep> steps, List<string> notes)
+    public async Task<IReadOnlyList<SniffScriptDraft>> Scene(uint mainEntry, IReadOnlyList<SceneStep> steps, SceneRepeat? repeat, List<string> notes)
     {
-        notes.Add("The scene starts with 'data set 1 1': replace the event by the real trigger" +
-                  (steps.Any(s => s.Entry != mainEntry) ? $", and let {mainEntry} set the data of the other actors" : ""));
+        var others = steps.Select(s => s.Entry).Where(e => e != mainEntry).Distinct().ToList();
+        if (repeat == null)
+            notes.Add("The scene starts with 'data set 1 1': replace the event by the real trigger" +
+                  (others.Count > 0 ? $", and let {mainEntry} set the data of the other actors" : ""));
         var result = new List<SniffScriptDraft>();
         foreach (var actor in steps.GroupBy(s => s.Entry).OrderBy(g => g.Key != mainEntry))
         {
@@ -85,8 +88,13 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
             var newGroups = new Dictionary<string, long>();
             long nextGroup = texts.Count > 0 ? texts.Max(t => t.GroupId) + 1 : 0;
             var actions = new List<object> { Meta(ActionBeginInline, UpdateAlways, 0) };
+            // the timer of the main actor starts the others
+            if (repeat != null && actor.Key == mainEntry)
+                foreach (var other in others)
+                    actions.Add(new { id = ActionSetData, @params = new long[] { 1, 1 }, source = Target(TargetClosestCreature, other, SearchDistance) });
             long time = 0;
             int point = 1;
+            bool? runs = null;
             foreach (var step in actor)
             {
                 if (step.Time > time)
@@ -120,7 +128,11 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
                     case SceneStepKind.Jump:
                         if (step.Position is not { } p)
                             break;
-                        var position = new { id = TargetPosition, x = p[0], y = p[1], z = p[2], o = 0 };
+                        if (step.Kind == SceneStepKind.Move && runs != step.Runs)
+                            actions.Add(Action(ActionSetRun, null, step.Runs ? 1 : 0));
+                        if (step.Kind == SceneStepKind.Move)
+                            runs = step.Runs;
+                        var position = new { id = TargetPosition, x = p[0], y = p[1], z = p[2], o = step.Orientation ?? 0 };
                         actions.Add(step.Kind == SceneStepKind.Move ? Action(ActionMove, position, point++) : Action(ActionJump, position, 10, 10));
                         break;
                     case SceneStepKind.Despawn:
@@ -128,7 +140,12 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
                         break;
                 }
             }
-            result.Add(Draft(actor.Key, new object[] { new { id = EventDataSet, @params = new long[] { 1, 1 }, actions } }));
+            result.Add(Draft(actor.Key, new object[]
+            {
+                repeat != null && actor.Key == mainEntry
+                    ? new { id = EventOutOfCombat, @params = new long[] { repeat.Min, repeat.Max, repeat.Min, repeat.Max }, actions }
+                    : new { id = EventDataSet, @params = new long[] { 1, 1 }, actions }
+            }));
         }
         return result;
     }

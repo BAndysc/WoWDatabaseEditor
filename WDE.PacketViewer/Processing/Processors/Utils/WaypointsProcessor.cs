@@ -58,6 +58,8 @@ namespace WDE.PacketViewer.Processing.Processors
             }
 
             public float? FinalOrientation { get; }
+            /// <summary>Whom the unit faces at the end.</summary>
+            public UniversalGuid? FinalTarget { get; set; }
             public uint MoveTime { get; set; }
             public Vec3 InitialNpcPosition { get; }
             public List<Vec3> Waypoints { get; } = new();
@@ -250,6 +252,8 @@ namespace WDE.PacketViewer.Processing.Processors
             state.LastSegment = state.Paths[^1].Segments[^1];
             state.LastSegment.Wait = waitAfterTheLast;
             state.LastSegment.Flags = packet.Flags;
+            if (packet.FacingCase == PacketMonsterMove.FacingOneofCase.LookTarget && !packet.LookTarget.Target.IsEmpty())
+                state.LastSegment.FinalTarget = packet.LookTarget.Target;
 
             if (packet.PackedPoints.Length > 0)
             {

@@ -15,10 +15,10 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
     private const int EventInCombat = 0, EventOutOfCombat = 1, EventAggro = 4;
     private const int FlagRepeatable = 1;
     private const int MaxActions = 3;
-    private const int ActionEmote = 5, ActionRandomEmote = 10, ActionCast = 11;
+    private const int ActionEmote = 5, ActionRandomEmote = 10, ActionCast = 11, ActionStartRelay = 53;
     private const int MaxRandomEmotes = 3;
     private const int TargetSelf = 0, TargetVictim = 1;
-    private const int CommandTalk = 0, CommandEmote = 1, CommandMove = 3, CommandCast = 15, CommandSound = 16, CommandDespawn = 18;
+    private const int CommandTalk = 0, CommandEmote = 1, CommandMove = 3, CommandCast = 15, CommandSound = 16, CommandDespawn = 18, CommandSetRun = 25;
     private const int SearchDistance = 50;
 
     private readonly IDatabaseProvider database;
@@ -62,9 +62,11 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
         return new SniffScriptDraft { Tool = "eventai_update", Arguments = new { entryOrGuid = entry, script = new { events } } };
     }
 
-    public async Task<IReadOnlyList<SniffScriptDraft>> Scene(uint mainEntry, IReadOnlyList<SceneStep> steps, List<string> notes)
+    public async Task<IReadOnlyList<SniffScriptDraft>> Scene(uint mainEntry, IReadOnlyList<SceneStep> steps, SceneRepeat? repeat, List<string> notes)
     {
-        notes.Add($"The source of the script is {mainEntry}. Choose a free relay id (dbscript_list_ids) and start the relay from the real trigger");
+        notes.Add($"The source of the script is {mainEntry}. Choose a free relay id (dbscript_list_ids)" + (repeat != null
+            ? ", put it into both drafts: the timer of the creature starts the relay" : " and start the relay from the real trigger"));
+        var runs = new Dictionary<uint, bool>();
         var rows = new List<object>();
         long time = 0;
         foreach (var step in steps)
@@ -108,7 +110,12 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
                     Step(CommandCast, ("Spell", step.Id));
                     break;
                 case SceneStepKind.Move when step.Position is { } p:
-                    Step(CommandMove, ("X", p[0]), ("Y", p[1]), ("Z", p[2]));
+                    if (!runs.TryGetValue(step.Entry, out var running) || running != step.Runs)
+                        Step(CommandSetRun, ("Run", step.Runs ? 1 : 0));
+                    runs[step.Entry] = step.Runs;
+                    Step(CommandMove, step.Orientation is { } o
+                        ? new[] { ("X", (double)p[0]), ("Y", p[1]), ("Z", p[2]), ("O", o) }
+                        : new[] { ("X", (double)p[0]), ("Y", p[1]), ("Z", p[2]) });
                     break;
                 case SceneStepKind.Jump when step.Position is { } p:
                     rows.Add(new { kind = "Comment", text = $"{step.Entry} jumps to {p[0]:0.##} {p[1]:0.##} {p[2]:0.##}" });
@@ -124,6 +131,25 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
                     break;
             }
         }
-        return new[] { new SniffScriptDraft { Tool = "dbscript_update", Arguments = new { type = "Relay", id = 0, rows } } };
+        var result = new List<SniffScriptDraft> { new() { Tool = "dbscript_update", Arguments = new { type = "Relay", id = 0, rows } } };
+        if (repeat != null)
+            result.Add(new SniffScriptDraft
+            {
+                Tool = "eventai_update", Arguments = new
+                {
+                    entryOrGuid = mainEntry, script = new
+                    {
+                        events = new[]
+                        {
+                            new
+                            {
+                                id = EventOutOfCombat, flags = FlagRepeatable, @params = Params(repeat.Min, repeat.Max, repeat.Min, repeat.Max),
+                                actions = new[] { new { id = ActionStartRelay, @params = Params(0, TargetSelf) } }
+                            }
+                        }
+                    }
+                }
+            });
+        return result;
     }
 }

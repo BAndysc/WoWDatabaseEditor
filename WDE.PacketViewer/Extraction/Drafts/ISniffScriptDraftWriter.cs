@@ -51,10 +51,17 @@ public sealed class SceneStep
     public uint Id { get; init; }
     public string? Text { get; init; }
     public float[]? Position { get; init; }
+    /// <summary>The facing after a move.</summary>
+    public float? Orientation { get; init; }
+    /// <summary>A move faster than a walk.</summary>
+    public bool Runs { get; init; }
     public bool TargetsSelf { get; init; }
     public uint? TargetEntry { get; init; }
     public bool TargetsPlayer { get; init; }
 }
+
+/// <summary>How often the scene is played, in milliseconds between the starts.</summary>
+public sealed record SceneRepeat(int Min, int Max);
 
 /// <summary>Writes a draft in the script system of the core. The result is the input of its MCP update tool.</summary>
 [NonUniqueProvider]
@@ -64,7 +71,7 @@ public interface ISniffScriptDraftWriter
 
     SniffScriptDraft Ambient(uint entry, IReadOnlyList<AmbientAction> actions);
 
-    /// <summary>What the actors do, with the pauses between the steps. The trigger is left to the author. What is missing
-    /// in the draft is added to the notes.</summary>
-    Task<IReadOnlyList<SniffScriptDraft>> Scene(uint mainEntry, IReadOnlyList<SceneStep> steps, List<string> notes);
+    /// <summary>What the actors do, with the pauses between the steps. A scene which repeats is started by a timer, else the
+    /// trigger is left to the author. What is missing in the draft is added to the notes.</summary>
+    Task<IReadOnlyList<SniffScriptDraft>> Scene(uint mainEntry, IReadOnlyList<SceneStep> steps, SceneRepeat? repeat, List<string> notes);
 }
