@@ -8,6 +8,7 @@ using WDE.AzerothCore;
 using WDE.CMaNGOS;
 using WDE.Common.CoreVersion;
 using WDE.Common.Database;
+using WDE.Conditions.Exporter;
 using WDE.Common.Managers;
 using WDE.Common.Parameters;
 using WDE.Common.Services;
@@ -203,6 +204,8 @@ public class Program
         ioc.RegisterSingleton<ITableDefinitionDeserializer, TableDefinitionDeserializer>();
         ioc.RegisterSingleton<ITableDefinitionJsonProvider, TableDefinitionJsonProvider>();
         ioc.RegisterSingleton<ITableDefinitionProvider, TableDefinitionProvider>();
+
+        ioc.RegisterSingleton<IConditionQueryGenerator, ConditionQueryGenerator>();
 
         var queryGeneratorModule = new QueryGeneratorModule();
         queryGeneratorModule.InitializeCore(core.Tag);

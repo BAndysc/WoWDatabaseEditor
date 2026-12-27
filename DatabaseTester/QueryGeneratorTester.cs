@@ -34,6 +34,7 @@ public class QueryGeneratorTester
     private readonly IQueryGenerator<CreatureAddonUpdate> creatureAddon;
     private readonly IQueryGenerator<CreatureMovementUpdate> creatureMovement;
     private readonly IQueryGenerator<SpellAreaUpdate> spellArea;
+    private readonly IEnumerable<IPhaseAreaProvider> phaseAreas;
     private readonly IEnumerable<ICreaturePathAttachmentProvider> pathAttachments;
 
     public QueryGeneratorTester(IQueryGenerator<CreatureSpawnModelEssentials> creature,
@@ -62,6 +63,7 @@ public class QueryGeneratorTester
         IQueryGenerator<CreatureAddonUpdate> creatureAddon,
         IQueryGenerator<CreatureMovementUpdate> creatureMovement,
         IQueryGenerator<SpellAreaUpdate> spellArea,
+        IEnumerable<IPhaseAreaProvider> phaseAreas,
         IEnumerable<ICreaturePathAttachmentProvider> pathAttachments)
     {
         this.creature = creature;
@@ -90,6 +92,7 @@ public class QueryGeneratorTester
         this.creatureAddon = creatureAddon;
         this.creatureMovement = creatureMovement;
         this.spellArea = spellArea;
+        this.phaseAreas = phaseAreas;
         this.pathAttachments = pathAttachments;
     }
 
@@ -261,6 +264,14 @@ public class QueryGeneratorTester
         {
             Spell = 0xFFFFFF - 1, Area = 1, QuestStart = 1, QuestStartActive = true, QuestEnd = 1
         });
+        foreach (var phaseArea in phaseAreas)
+            yield return () => phaseArea.Insert(new PhaseAreaUpdate()
+            {
+                Phase = 0xFFFFFF - 1, Area = 1, Conditions = new[]
+                {
+                    new PhaseCondition(1, PhaseQuestStates.Complete, 0, 0, false, "1"), new PhaseCondition(1, 0, 1, 1, true, "1")
+                }
+            });
         foreach (var attachment in pathAttachments)
         {
             yield return () => attachment.Attach(0xFFFFFF - 1, attachment.AllocatePathId(0xFFFFFF - 1));

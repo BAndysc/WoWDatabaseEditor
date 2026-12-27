@@ -5,6 +5,7 @@ using WDE.Common.Database;
 using WDE.Common.DBC;
 using WDE.Common.Services;
 using WDE.Module.Attributes;
+using WDE.PacketViewer.Extraction.Phases;
 using WDE.PacketViewer.Processing;
 using WDE.PacketViewer.Processing.Processors;
 using WDE.PacketViewer.Processing.Processors.Utils;
@@ -512,10 +513,22 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
         return base.Process(in basePacket, in packet);
     }
 
+    private List<uint>? phases;
+    private readonly ObjectPhaseTracker<UniversalGuid> objectPhases = new();
+
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketPhaseShift packet)
     {
         var e = Add(basePacket, "phase_shift", null);
         e.Phases = packet.Phases.AsSpan().ToArray().ToList();
+        if (phases != null)
+        {
+            var added = e.Phases.Except(phases).ToList();
+            var removed = phases.Except(e.Phases).ToList();
+            e.PhasesAdded = added.Count > 0 ? added : null;
+            e.PhasesRemoved = removed.Count > 0 ? removed : null;
+            objectPhases.PhasesChanged(e.TimeMs, e.PhasesAdded, e.PhasesRemoved);
+        }
+        phases = e.Phases;
         return base.Process(in basePacket, in packet);
     }
 
@@ -616,15 +629,20 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
         {
             if (destroyed.Guid.Type is UniversalHighGuid.Item or UniversalHighGuid.DynamicObject or UniversalHighGuid.Transport)
                 continue;
-            Add(basePacket, "despawn", destroyed.Guid);
-            GetObject(destroyed.Guid, basePacket).DespawnPacket = basePacket.Number;
+            var time = Add(basePacket, "despawn", destroyed.Guid).TimeMs;
+            var info = GetObject(destroyed.Guid, basePacket);
+            info.DespawnPacket = basePacket.Number;
+            objectPhases.Left(destroyed.Guid, time);
+            info.Phases = objectPhases.PhasesOf(destroyed.Guid);
         }
 
         foreach (ref readonly var outOfRange in packet.OutOfRange.AsSpan())
         {
             if (outOfRange.Guid.Type is UniversalHighGuid.Item or UniversalHighGuid.DynamicObject or UniversalHighGuid.Transport)
                 continue;
-            Add(basePacket, "out_of_range", outOfRange.Guid);
+            objectPhases.Left(outOfRange.Guid, Add(basePacket, "out_of_range", outOfRange.Guid).TimeMs);
+            if (Objects.TryGetValue(outOfRange.Guid, out var gone))
+                gone.Phases = objectPhases.PhasesOf(outOfRange.Guid);
         }
 
         foreach (ref readonly var created in packet.Created.AsSpan())
@@ -643,6 +661,8 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
                 e.DurationMs = (uint)Math.Max(0, despawnIn.Value.TotalMilliseconds);
 
             var info = GetObject(created.Guid, basePacket);
+            objectPhases.Appeared(created.Guid, e.TimeMs);
+            info.Phases = objectPhases.PhasesOf(created.Guid);
             info.Spawned |= spawned;
             if (!spawned)
             {
@@ -781,7 +801,10 @@ public sealed class SniffEvent
     public uint? Required { get; set; }
     public double? Value { get; set; }
     public double? OldValue { get; set; }
+    /// <summary>All phases of the player from now on.</summary>
     public List<uint>? Phases { get; set; }
+    public List<uint>? PhasesAdded { get; set; }
+    public List<uint>? PhasesRemoved { get; set; }
 }
 
 public sealed class SniffObjectInfo
@@ -801,6 +824,8 @@ public sealed class SniffObjectInfo
     public long? NpcFlags { get; set; }
     public long? DisplayId { get; set; }
     public Dictionary<string, int> EventCounts { get; } = new();
+    /// <summary>The phases it can be in: it appeared or disappeared together with them. Null = nothing tells that it is phased.</summary>
+    public List<uint>? Phases { get; set; }
     /// <summary>Set by a spell or by another unit: the creature is a summon.</summary>
     public string? SummonedBy { get; set; }
     public uint? CreatedBySpell { get; set; }

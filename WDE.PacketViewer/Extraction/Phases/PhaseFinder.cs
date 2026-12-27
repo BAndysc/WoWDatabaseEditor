@@ -1,0 +1,236 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using WDE.PacketViewer.Mcp.SniffEvents;
+using WDE.QueryGenerators.Models;
+
+namespace WDE.PacketViewer.Extraction.Phases;
+
+public enum PhaseStepKind
+{
+    Accept,
+    Objective,
+    Complete,
+    Reward
+}
+
+/// <summary>What a quest did when a phase changed. Credit = the object of a finished objective.</summary>
+public readonly record struct PhaseStep(uint Quest, PhaseStepKind Kind, uint Credit)
+{
+    public override string ToString() => Kind switch
+    {
+        PhaseStepKind.Accept => $"quest {Quest} taken",
+        PhaseStepKind.Objective => $"objective {Credit} of quest {Quest} done",
+        PhaseStepKind.Complete => $"quest {Quest} complete",
+        _ => $"quest {Quest} rewarded"
+    };
+}
+
+/// <summary>Credit != 0 = the objective is done, else the quest is in one of the states.</summary>
+public readonly record struct FoundPhaseCondition(uint Quest, PhaseQuestStates States, uint Credit, bool Negated);
+
+public sealed class FoundPhase
+{
+    public uint Phase { get; init; }
+    public int Zone { get; set; }
+    /// <summary>The player had it when the sniff started.</summary>
+    public bool FromTheStart { get; set; }
+    public PhaseStep? Begin { get; set; }
+    public PhaseStep? End { get; set; }
+    /// <summary>It came or went, but no quest did anything then.</summary>
+    public int Unexplained { get; set; }
+    /// <summary>It was active though the found conditions were not met.</summary>
+    public int Contradictions { get; set; }
+    /// <summary>The quest which ends it was taken before it was seen for the first time, null = it was there earlier.</summary>
+    public uint? OnlySeenWithQuest { get; set; }
+    public List<int> Packets { get; } = new();
+    public List<FoundPhaseCondition> Conditions { get; set; } = new();
+}
+
+/// <summary>Finds the quest steps which switch the phases of the player.</summary>
+public static class PhaseFinder
+{
+    /// <summary>The server updates the phases together with the quest.</summary>
+    private const int SameMomentMs = 1500;
+
+    private enum State
+    {
+        None,
+        Taken,
+        Complete,
+        Rewarded
+    }
+
+    public static List<FoundPhase> Find(IReadOnlyList<SniffEvent> events, IReadOnlyList<(int packet, int map, int zone, int area)> areas)
+    {
+        var shifts = events.Where(e => e is { Type: "phase_shift", Phases: not null }).ToList();
+        var steps = new List<(long time, PhaseStep step)>();
+        foreach (var e in events)
+            if (e.Quest is { } quest && ToStep(e, quest) is { } step)
+                steps.Add((e.TimeMs, step));
+
+        var found = new Dictionary<uint, FoundPhase>();
+        HashSet<uint>? previous = null;
+        foreach (var shift in shifts)
+        {
+            var current = shift.Phases!.ToHashSet();
+            foreach (var phase in current)
+            {
+                if (previous?.Contains(phase) == true)
+                    continue;
+                if (!found.TryGetValue(phase, out var item))
+                    item = found[phase] = new FoundPhase { Phase = phase, FromTheStart = previous == null, Zone = areas.LastOrDefault(a => a.packet <= shift.Packet).zone };
+                Changed(item, shift, previous == null ? null : StepAt(steps, shift.TimeMs), previous == null, true);
+            }
+            if (previous != null)
+                foreach (var phase in previous)
+                    if (!current.Contains(phase))
+                        Changed(found[phase], shift, StepAt(steps, shift.TimeMs), false, false);
+            previous = current;
+        }
+
+        foreach (var phase in found.Values)
+        {
+            phase.Conditions = ToConditions(phase.Begin, phase.End);
+            if (phase is { Begin: null, FromTheStart: false, End: { Kind: not PhaseStepKind.Accept } end } &&
+                events.Any(e => e.Type == "quest_accept" && e.Quest == end.Quest && e.Packet < phase.Packets[0]))
+                phase.OnlySeenWithQuest = end.Quest;
+            foreach (var shift in shifts)
+                if (shift.Phases!.Contains(phase.Phase) && phase.Conditions.Any(c =>
+                        // the quest changes a moment before or after the phases
+                        !IsMet(c, steps, shift.TimeMs - SameMomentMs) && !IsMet(c, steps, shift.TimeMs + SameMomentMs)))
+                    phase.Contradictions++;
+        }
+        return found.Values.OrderBy(p => p.Phase).ToList();
+    }
+
+    private static void Changed(FoundPhase phase, SniffEvent shift, PhaseStep? step, bool first, bool added)
+    {
+        phase.Packets.Add(shift.Packet);
+        if (first)
+            return;
+        if (step == null)
+            phase.Unexplained++;
+        else if (added)
+            phase.Begin ??= step;
+        else
+            phase.End ??= step;
+    }
+
+    private static PhaseStep? ToStep(SniffEvent e, uint quest) => e.Type switch
+    {
+        "quest_accept" => new PhaseStep(quest, PhaseStepKind.Accept, 0),
+        "quest_objectives_complete" => new PhaseStep(quest, PhaseStepKind.Complete, 0),
+        "quest_reward" => new PhaseStep(quest, PhaseStepKind.Reward, 0),
+        "quest_kill_credit" when e.Id is { } credit && e.Count >= e.Required => new PhaseStep(quest, PhaseStepKind.Objective, credit),
+        _ => null
+    };
+
+    /// <summary>The closest step. Of the ones at the same moment, the one which says more: the last objective also
+    /// completes the quest.</summary>
+    private static PhaseStep? StepAt(List<(long time, PhaseStep step)> steps, long time)
+    {
+        PhaseStep? best = null;
+        (long, int) bestKey = default;
+        foreach (var (at, step) in steps)
+        {
+            var distance = Math.Abs(at - time);
+            if (distance > SameMomentMs)
+                continue;
+            var key = (distance / 250, step.Kind == PhaseStepKind.Objective ? 1 : 0);
+            if (best != null && key.CompareTo(bestKey) >= 0)
+                continue;
+            best = step;
+            bestKey = key;
+        }
+        return best;
+    }
+
+    private static State After(PhaseStepKind kind) => kind switch
+    {
+        PhaseStepKind.Accept or PhaseStepKind.Objective => State.Taken,
+        PhaseStepKind.Complete => State.Complete,
+        _ => State.Rewarded
+    };
+
+    /// <summary>The states from the first one on, up to the last one without it.</summary>
+    private static PhaseQuestStates Between(State from, State to)
+    {
+        PhaseQuestStates states = 0;
+        if (from <= State.Taken && to > State.Taken)
+            states |= PhaseQuestStates.Taken;
+        if (from <= State.Complete && to > State.Complete)
+            states |= PhaseQuestStates.Complete;
+        if (to > State.Rewarded)
+            states |= PhaseQuestStates.Rewarded;
+        return states;
+    }
+
+    private const State Never = State.Rewarded + 1;
+
+    public static List<FoundPhaseCondition> ToConditions(PhaseStep? begin, PhaseStep? end)
+    {
+        var result = new List<FoundPhaseCondition>();
+        // a quest which is given back and taken again: the end is before the begin, they are two separate conditions
+        bool oneQuest = begin is { } b && end is { } e && b.Quest == e.Quest &&
+                        (After(b.Kind) < After(e.Kind) || After(b.Kind) == State.Taken && e.Kind == PhaseStepKind.Objective && b != e);
+        if (oneQuest)
+        {
+            // an objective ends it: the state is Taken until then
+            var until = end!.Value.Kind == PhaseStepKind.Objective ? State.Complete : After(end.Value.Kind);
+            result.Add(new FoundPhaseCondition(begin!.Value.Quest, Between(After(begin.Value.Kind), until), 0, false));
+            if (begin.Value.Kind == PhaseStepKind.Objective)
+                result.Add(new FoundPhaseCondition(begin.Value.Quest, 0, begin.Value.Credit, false));
+            if (end.Value.Kind == PhaseStepKind.Objective)
+                result.Add(new FoundPhaseCondition(end.Value.Quest, 0, end.Value.Credit, true));
+            return result;
+        }
+        if (begin is { } start)
+            result.Add(start.Kind == PhaseStepKind.Objective
+                ? new FoundPhaseCondition(start.Quest, 0, start.Credit, false)
+                : new FoundPhaseCondition(start.Quest, Between(After(start.Kind), Never), 0, false));
+        if (end is { } stop)
+        {
+            if (stop.Kind == PhaseStepKind.Objective)
+            {
+                result.Add(new FoundPhaseCondition(stop.Quest, 0, stop.Credit, true));
+                // the objectives of a finished quest are not kept
+                result.Add(new FoundPhaseCondition(stop.Quest, PhaseQuestStates.Complete | PhaseQuestStates.Rewarded, 0, true));
+            }
+            else
+                result.Add(new FoundPhaseCondition(stop.Quest, Between(After(stop.Kind), Never), 0, true));
+        }
+        return result;
+    }
+
+    private static bool IsMet(FoundPhaseCondition condition, List<(long time, PhaseStep step)> steps, long time)
+    {
+        bool objective = false, known = false;
+        var state = State.None;
+        foreach (var (at, step) in steps)
+        {
+            if (step.Quest != condition.Quest)
+                continue;
+            // it was taken before the sniff
+            if (!known && step.Kind != PhaseStepKind.Accept)
+                state = State.Taken;
+            known = true;
+            if (at > time)
+                break;
+            // the credit of the last objective can come after the completion
+            if (step.Kind != PhaseStepKind.Objective || state == State.None)
+                state = After(step.Kind);
+            objective |= step.Kind == PhaseStepKind.Objective && step.Credit == condition.Credit;
+        }
+        bool met = condition.Credit != 0
+            ? objective
+            : state switch
+            {
+                State.Taken => condition.States.HasFlag(PhaseQuestStates.Taken),
+                State.Complete => condition.States.HasFlag(PhaseQuestStates.Complete),
+                State.Rewarded => condition.States.HasFlag(PhaseQuestStates.Rewarded),
+                _ => false
+            };
+        return met != condition.Negated;
+    }
+}

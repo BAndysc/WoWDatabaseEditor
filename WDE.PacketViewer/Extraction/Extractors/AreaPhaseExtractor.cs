@@ -1,0 +1,129 @@
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using WDE.Common.Database;
+using WDE.Module.Attributes;
+using WDE.PacketViewer.Extraction.Movement;
+using WDE.PacketViewer.Extraction.Phases;
+using WDE.QueryGenerators.Base;
+using WDE.QueryGenerators.Models;
+using WDE.SqlQueryGenerator;
+
+namespace WDE.PacketViewer.Extraction.Extractors;
+
+/// <summary>Phases of the player (Cataclysm and newer) with the quest steps which switch them, as phase_area rows and
+/// their conditions.</summary>
+[AutoRegister]
+[SingleInstance]
+public class AreaPhaseExtractor : ISniffCandidateExtractor
+{
+    /// <summary>The phase of everybody.</summary>
+    private const uint DefaultPhase = 169;
+
+    private readonly IPhaseAreaProvider? phaseAreas;
+    private readonly IDatabaseProvider database;
+
+    public AreaPhaseExtractor(IEnumerable<IPhaseAreaProvider> phaseAreas, IDatabaseProvider database)
+    {
+        this.phaseAreas = phaseAreas.FirstOrDefault();
+        this.database = database;
+    }
+
+    public string Kind => "areaphase";
+    public string Description => "Phases of the player with the quest steps which switch them on and off (phase_area and conditions)";
+
+    public async Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
+    {
+        if (phaseAreas == null || context.OnlyEntry.HasValue)
+            return;
+
+        var phases = new Dictionary<uint, FoundPhase>();
+        foreach (var sniff in context.Sniffs)
+            foreach (var phase in PhaseFinder.Find(sniff.Events, sniff.Areas))
+                // of several sniffs the one which explains it better
+                if (phase.Phase != DefaultPhase && (!phases.TryGetValue(phase.Phase, out var other) || Rate(phase) > Rate(other)))
+                    phases[phase.Phase] = phase;
+
+        var known = await phaseAreas.GetAreas(phases.Keys);
+        foreach (var phase in phases.Values.OrderBy(p => p.Phase))
+        {
+            token.ThrowIfCancellationRequested();
+            var notes = new List<string>();
+            var existing = new List<string>();
+            if (known.TryGetValue(phase.Phase, out var areas))
+            {
+                if (!context.IncludeExisting)
+                    continue;
+                foreach (var line in await phaseAreas.GetConditions(phase.Phase))
+                    existing.Add($"[{line.ElseGroup}] {(string.IsNullOrEmpty(line.Comment) ? $"type {line.ConditionType}: {line.ConditionValue1}, {line.ConditionValue2}, {line.ConditionValue3}{(line.NegativeCondition != 0 ? ", negated" : "")}" : line.Comment)}");
+                notes.Add($"The database has the phase already, area {string.Join(", ", areas)}. Applying this replaces its conditions");
+            }
+
+            var conditions = new List<PhaseCondition>();
+            foreach (var condition in phase.Conditions)
+                if (await ToCondition(phase.Phase, condition, notes) is { } converted)
+                    conditions.Add(converted);
+            bool complete = conditions.Count == phase.Conditions.Count;
+
+            if (phase.Begin == null)
+                notes.Add(phase.FromTheStart ? "It was active when the sniff started" : "No quest did anything when it became active");
+            if (phase.OnlySeenWithQuest is { } quest)
+                notes.Add($"It was first seen after quest {quest} was taken: maybe it needs the quest to be in progress");
+            if (phase.End == null)
+                notes.Add("What ends it was not seen");
+            if (phase.Unexplained > 0)
+                notes.Add($"It changed {phase.Unexplained} time(s) without a quest: the player walked into or out of a smaller area, or a script or an aura switches it");
+            if (phase.Contradictions > 0)
+                notes.Add($"It was active {phase.Contradictions} time(s) when these conditions were not met: there is another reason for it, e.g. another quest");
+            notes.Add("The area is the whole zone: check whether it should be a smaller area");
+
+            var confidence = phase.Contradictions > 0 || phase.Conditions.Count == 0 ? ExtractionConfidence.Low
+                : phase is { Begin: not null, End: not null } && complete ? ExtractionConfidence.High : ExtractionConfidence.Medium;
+            var steps = string.Join(", ", new[] { phase.Begin is { } begin ? $"from {begin}" : null, phase.End is { } end ? $"until {end}" : null }.Where(s => s != null));
+            var update = new PhaseAreaUpdate { Phase = phase.Phase, Area = (uint)phase.Zone, Comment = steps, Conditions = conditions };
+            result.Add(new SniffCandidate
+            {
+                Id = $"areaphase:{phase.Phase}", Kind = Kind, Confidence = confidence, Notes = notes, Packets = phase.Packets.Take(10).ToList(),
+                Title = $"Phase {phase.Phase} in zone {phase.Zone}{(steps.Length > 0 ? ", " + steps : "")}",
+                Details = new
+                {
+                    zone = phase.Zone, conditions = conditions.Select(c => c.Comment).ToList(),
+                    databaseConditions = existing.Count > 0 ? existing : null, unexplainedChanges = phase.Unexplained
+                },
+                // without a condition everybody would have the phase all the time
+                CreateQuery = phase.Zone == 0 || conditions.Count == 0 ? null : _ => Task.FromResult<IQuery?>(phaseAreas.Insert(update))
+            });
+        }
+    }
+
+    private static int Rate(FoundPhase phase) => (phase.Begin != null ? 2 : 0) + (phase.End != null ? 2 : 0) - (phase.Contradictions > 0 ? 3 : 0);
+
+    private async Task<PhaseCondition?> ToCondition(uint phase, FoundPhaseCondition condition, List<string> notes)
+    {
+        var not = condition.Negated ? "not " : "";
+        if (condition.Credit == 0)
+        {
+            var states = string.Join(" | ", new[]
+            {
+                condition.States.HasFlag(PhaseQuestStates.Taken) ? "in progress" : null,
+                condition.States.HasFlag(PhaseQuestStates.Complete) ? "complete" : null,
+                condition.States.HasFlag(PhaseQuestStates.Rewarded) ? "rewarded" : null
+            }.Where(s => s != null));
+            return new PhaseCondition(condition.Quest, condition.States, 0, 0, condition.Negated, $"Apply Phase {phase} if Quest {condition.Quest} is {not}{states}");
+        }
+        if (!phaseAreas!.HasObjectiveConditions)
+        {
+            notes.Add($"It depends on objective {condition.Credit} of quest {condition.Quest}, this core has no condition for objectives");
+            return null;
+        }
+        var objective = (await database.GetQuestObjectives(condition.Quest)).FirstOrDefault(o => o.ObjectId == condition.Credit);
+        if (objective == null)
+        {
+            notes.Add($"It depends on objective {condition.Credit} of quest {condition.Quest}, which the database doesn't have");
+            return null;
+        }
+        return new PhaseCondition(condition.Quest, 0, objective.ObjectiveId, objective.Amount, condition.Negated,
+            $"Apply Phase {phase} if Questobjective {objective.ObjectiveId} ({objective.Description}) is {not}done");
+    }
+}

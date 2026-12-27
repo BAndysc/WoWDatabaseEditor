@@ -11,7 +11,9 @@ using WDE.Common.Database;
 using WDE.Common.Managers;
 using WDE.Common.Services;
 using WDE.Common.Services.Mcp;
+using WDE.Common.Utils;
 using WDE.Module.Attributes;
+using WDE.PacketViewer.Extraction;
 using WDE.PacketViewer.Processing.Processors.Paths;
 using WDE.PacketViewer.ViewModels;
 
@@ -135,6 +137,8 @@ public sealed class SniffObjectDto
     public long? Faction { get; init; }
     public long? NpcFlags { get; init; }
     public long? DisplayId { get; init; }
+    [Description("The phase of the object (one of these): it appeared or disappeared together with the phase of the player. Omitted = nothing tells that it is phased")]
+    public List<uint>? Phases { get; init; }
     public required Dictionary<string, int> EventCounts { get; init; }
 }
 
@@ -195,6 +199,7 @@ public class SniffObjectsTool : McpTool<SniffObjectsInput, SniffObjectsOutput>
                 Faction = p.o.Faction,
                 NpcFlags = p.o.NpcFlags,
                 DisplayId = p.o.DisplayId,
+                Phases = p.o.Phases,
                 EventCounts = p.o.EventCounts
             }).ToList()
         };
@@ -228,6 +233,7 @@ public sealed class SniffEventDto
     public string? Name { get; init; }
     public string? SpellName { get; init; }
     public string? TargetName { get; init; }
+    public string? QuestName { get; init; }
 }
 
 public sealed class SniffEventsOutput
@@ -256,7 +262,7 @@ public class SniffEventsTool : McpTool<SniffEventsInput, SniffEventsOutput>
     }
 
     public override string Name => "sniff_events";
-    public override string Description => "Returns what happened in an open sniff as structured events (JSON), filtered by packet range, object guid/entry and event types, paged: chat lines (with emote/sound), spell casts (caster, targets, destination), aura changes, gossip menus/selections, quest accept/kill credit/complete/reward, player interactions (use gameobject/item, spell click, area triggers), paths (points, waits, duration), spawns/despawns (position, despawn timer), deaths, combat and aggro, marks of quest givers, world states, weather, npcflags/faction/display changes, phase shifts. Use it to turn a sniff into scripts: e.g. a quest's packet range + the quest giver's guid. Time is ms from the start of the sniff.";
+    public override string Description => "Returns what happened in an open sniff as structured events (JSON), filtered by packet range, object guid/entry and event types, paged: chat lines (with emote/sound), spell casts (caster, targets, destination), aura changes, gossip menus/selections, quest accept/kill credit/complete/reward, player interactions (use gameobject/item, spell click, area triggers), paths (points, waits, duration), spawns/despawns (position, despawn timer), deaths, combat and aggro, marks of quest givers, world states, weather, npcflags/faction/display changes, phase shifts (with the phases which came and went). Use it to turn a sniff into scripts: e.g. a quest's packet range + the quest giver's guid. Time is ms from the start of the sniff.";
 
     protected override async Task<SniffEventsOutput> Execute(SniffEventsInput input, CancellationToken token)
     {
@@ -287,7 +293,8 @@ public class SniffEventsTool : McpTool<SniffEventsInput, SniffEventsOutput>
                 Event = ev,
                 Name = SniffQueryHelpers.Name(databaseProvider, e.ObjectType ?? "", e.Entry),
                 SpellName = e.Spell is { } spell && spellService.Exists(spell) ? spellService.GetName(spell) : null,
-                TargetName = targetName
+                TargetName = targetName,
+                QuestName = e.Quest is { } quest ? databaseProvider.GetCachedQuestTemplate(quest)?.Name : null
             };
         }).ToList();
         return new SniffEventsOutput
@@ -460,6 +467,8 @@ public sealed class SpawnMatchDto
     public float? SniffOrientation { get; init; }
     public uint? DatabaseGuid { get; init; }
     public float? Distance { get; init; }
+    [Description("The phase of the object (one of these), as in sniff_objects")]
+    public List<uint>? Phases { get; init; }
 }
 
 public sealed class SniffSpawnMatchOutput
@@ -503,20 +512,21 @@ public class SniffSpawnMatchTool : McpTool<SniffSpawnMatchInput, SniffSpawnMatch
 
         var matched = new List<SpawnMatchDto>();
         var missing = new List<SpawnMatchDto>();
-        var spawnCache = new Dictionary<(bool, uint), IReadOnlyList<(uint guid, int map, float x, float y, float z)>>();
+        var spawnCache = new Dictionary<(bool, uint), IReadOnlyList<(uint guid, int map, float x, float y, float z, SmallReadOnlyList<int>? phases)>>();
+        var gameObjectEntries = objects.Where(o => o.ObjectType == "GameObject").Select(o => o.Entry).Distinct().ToList();
+        foreach (var (entry, spawns) in await GameObjectSpawns.Load(databaseProvider, gameObjectEntries, token))
+            spawnCache[(true, entry)] = spawns.Select(g => (g.Guid, g.Map, g.X, g.Y, g.Z, g.PhaseId)).ToList();
         foreach (var o in objects)
         {
             token.ThrowIfCancellationRequested();
             bool isGo = o.ObjectType == "GameObject";
             if (!spawnCache.TryGetValue((isGo, o.Entry), out var spawns))
             {
-                spawns = isGo
-                    ? (await databaseProvider.GetGameObjectsByEntryAsync(o.Entry)).Select(g => (g.Guid, g.Map, g.X, g.Y, g.Z)).ToList()
-                    : (await databaseProvider.GetCreaturesByEntryAsync(o.Entry)).Select(c => (c.Guid, c.Map, c.X, c.Y, c.Z)).ToList();
+                spawns = (await databaseProvider.GetCreaturesByEntryAsync(o.Entry)).Select(c => (c.Guid, c.Map, c.X, c.Y, c.Z, c.PhaseId)).ToList();
                 spawnCache[(isGo, o.Entry)] = spawns;
             }
             var p = o.FirstPosition!;
-            (uint guid, float dist)? best = null;
+            (uint guid, float dist, float rank)? best = null;
             foreach (var s in spawns)
             {
                 if (o.Map.HasValue && s.map != o.Map.Value)
@@ -525,11 +535,13 @@ public class SniffSpawnMatchTool : McpTool<SniffSpawnMatchInput, SniffSpawnMatch
                 var dy = s.y - p[1];
                 var dz = s.z - p[2];
                 var dist = MathF.Sqrt(dx * dx + dy * dy + dz * dz);
-                if (dist <= input.Radius && (best == null || dist < best.Value.dist))
-                    best = (s.guid, dist);
+                var rank = dist + SniffExtractionContext.PhasePenalty(o.Phases, s.phases);
+                if (dist <= input.Radius && (best == null || rank < best.Value.rank))
+                    best = (s.guid, dist, rank);
             }
             var dto = new SpawnMatchDto
             {
+                Phases = o.Phases,
                 SniffGuid = o.Guid,
                 Entry = o.Entry,
                 Name = SniffQueryHelpers.Name(databaseProvider, o.ObjectType, o.Entry),

@@ -9,6 +9,7 @@ using WDE.Common.Services.IdGenerator;
 using WDE.Common.Utils;
 using WDE.Module.Attributes;
 using WDE.PacketViewer.Extraction.Movement;
+using WDE.PacketViewer.Mcp.SniffEvents;
 using WDE.QueryGenerators.Base;
 using WDE.QueryGenerators.Models;
 using WDE.SqlQueryGenerator;
@@ -46,7 +47,8 @@ public class SpawnExtractor : ISniffCandidateExtractor
     {
         var matched = context.Creatures.Concat(context.GameObjects).Where(o => o.DatabaseGuid.HasValue)
             .Select(o => (o.IsGameObject, o.DatabaseGuid!.Value)).ToHashSet();
-        var added = new List<(SniffedObject item, Vector3 position)>();
+        var added = new Dictionary<(bool, uint, int), List<Vector3>>();
+        var shifts = context.Sniffs.Select(s => s.Events.Where(e => e.Type == "phase_shift").ToList()).ToList();
 
         foreach (var item in context.Creatures.Concat(context.GameObjects))
         {
@@ -54,10 +56,11 @@ public class SpawnExtractor : ISniffCandidateExtractor
             if (item.DatabaseGuid.HasValue || item.IsSummon || item.IsPassenger || !item.WasAlreadyThere || item.Position is not { } position)
                 continue;
             // a respawn, or the same unit seen again with another guid
-            if (added.Any(a => a.item.Entry == item.Entry && a.item.IsGameObject == item.IsGameObject && a.item.Map == item.Map &&
-                               Vector3.Distance(a.position, position) <= SniffExtractionContext.MatchDistance))
+            if (!added.TryGetValue((item.IsGameObject, item.Entry, item.Map), out var positions))
+                positions = added[(item.IsGameObject, item.Entry, item.Map)] = new List<Vector3>();
+            if (positions.Any(p => Vector3.Distance(p, position) <= SniffExtractionContext.MatchDistance))
                 continue;
-            added.Add((item, position));
+            positions.Add(position);
 
             var notes = new List<string>();
             var confidence = ExtractionConfidence.High;
@@ -80,10 +83,12 @@ public class SpawnExtractor : ISniffCandidateExtractor
             if (item.Sightings.Any(s => s.info.Spawned))
                 notes.Add("It was also seen appearing (a respawn, or a script spawns it)");
 
-            var phases = Phases(context, item);
+            var phases = Phases(shifts, item);
             if (phases.Count > 0)
             {
-                notes.Add($"The player was in phase {string.Join(", ", phases)}" + (phases.Count > 1 ? ": choose the phase of the spawn yourself" : ""));
+                notes.Add(FoundPhases(item) != null
+                    ? $"It appeared or disappeared together with phase {string.Join(", ", phases)}" + (phases.Count > 1 ? ": choose one" : "")
+                    : $"The player was in phase {string.Join(", ", phases)}" + (phases.Count > 1 ? ". It didn't come or go with one of them: choose one, or maybe it has none" : ""));
                 if (phases.Count > 1 && confidence == ExtractionConfidence.High)
                     confidence = ExtractionConfidence.Medium;
             }
@@ -108,10 +113,15 @@ public class SpawnExtractor : ISniffCandidateExtractor
         return spawns.Where(s => !matched.Contains((item.IsGameObject, s.guid))).OrderBy(s => s.distance).Select(s => ((uint, float)?)s).FirstOrDefault();
     }
 
-    private static List<uint> Phases(SniffExtractionContext context, SniffedObject item)
+    private static List<uint>? FoundPhases(SniffedObject item) =>
+        item.Sightings.Select(s => s.info.Phases).Where(p => p != null).MinBy(p => p!.Count);
+
+    private static List<uint> Phases(List<List<SniffEvent>> shifts, SniffedObject item)
     {
+        if (FoundPhases(item) is { } found)
+            return found;
         var (sniff, info) = item.Sightings[0];
-        var shift = context.Sniffs[sniff].Events.LastOrDefault(e => e.Type == "phase_shift" && e.Packet <= info.FirstPacket);
+        var shift = shifts[sniff].LastOrDefault(e => e.Packet <= info.FirstPacket);
         return shift?.Phases?.Where(p => p != 0 && p != DefaultPhase).Distinct().ToList() ?? new List<uint>();
     }
 

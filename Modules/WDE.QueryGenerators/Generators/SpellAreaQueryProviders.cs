@@ -19,6 +19,10 @@ internal static class TrinityQuestStatusMask
     public static int Start(SpellAreaUpdate area) => area.QuestStartActive ? Complete | Incomplete | Rewarded : Rewarded;
     /// <summary>The states of the end quest in which the aura stays.</summary>
     public static int End => None | Complete | Incomplete;
+
+    public static int Of(PhaseQuestStates states) =>
+        (states.HasFlag(PhaseQuestStates.Taken) ? Incomplete : 0) | (states.HasFlag(PhaseQuestStates.Complete) ? Complete : 0) |
+        (states.HasFlag(PhaseQuestStates.Rewarded) ? Rewarded : 0);
 }
 
 [AutoRegister]

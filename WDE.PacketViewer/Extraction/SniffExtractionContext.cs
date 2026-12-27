@@ -5,6 +5,7 @@ using System.Numerics;
 using System.Threading;
 using System.Threading.Tasks;
 using WDE.Common.Database;
+using WDE.Common.Utils;
 using WDE.PacketViewer.Extraction.Movement;
 using WDE.PacketViewer.Mcp.SniffEvents;
 using WDE.PacketViewer.Utils;
@@ -125,17 +126,12 @@ public sealed class SniffExtractionContext
             token.ThrowIfCancellationRequested();
             creatureSpawns[entry] = await database.GetCreaturesByEntryAsync(entry);
         }
-        var gameObjectSpawns = new Dictionary<uint, IReadOnlyList<IGameObject>>();
-        foreach (var entry in gameObjects.Select(c => c.Entry).Distinct())
-        {
-            token.ThrowIfCancellationRequested();
-            gameObjectSpawns[entry] = await database.GetGameObjectsByEntryAsync(entry);
-        }
+        var gameObjectSpawns = await Extraction.GameObjectSpawns.Load(database, gameObjects.Select(c => c.Entry).Distinct().ToList(), token);
 
         Match(creatures, creatureSpawns, s => s.Guid, s => s.Map, s => new Vector3(s.X, s.Y, s.Z),
-            (o, s) => o.DatabaseCreature = s, s => s.MovementType == MovementType.Random ? s.WanderDistance : 0);
+            s => s.PhaseId, (o, s) => o.DatabaseCreature = s, s => s.MovementType == MovementType.Random ? s.WanderDistance : 0);
         Match(gameObjects, gameObjectSpawns, s => s.Guid, s => s.Map, s => new Vector3(s.X, s.Y, s.Z),
-            (o, s) => o.DatabaseGameObject = s, _ => 0);
+            s => s.PhaseId, (o, s) => o.DatabaseGameObject = s, _ => 0);
 
         return new SniffExtractionContext
         {
@@ -145,10 +141,22 @@ public sealed class SniffExtractionContext
         };
     }
 
+    /// <summary>Several spawns can stand at the same place in different phases: a bit is added to the distance of the
+    /// ones in another phase than the object was seen in.</summary>
+    public static float PhasePenalty(List<uint>? seen, SmallReadOnlyList<int>? spawn)
+    {
+        if (seen == null || spawn is not { } phases)
+            return 0;
+        foreach (var phase in phases)
+            if (seen.Contains((uint)phase))
+                return 0;
+        return 1;
+    }
+
     /// <summary>The closest pairs first. One spawn can be several sniffed objects only when they did not live at the same
     /// time (a respawn).</summary>
     private static void Match<T>(List<SniffedObject> objects, Dictionary<uint, IReadOnlyList<T>> spawns, Func<T, uint> guid,
-        Func<T, int> map, Func<T, Vector3> position, Action<SniffedObject, T> assign, Func<T, float> wander) where T : class
+        Func<T, int> map, Func<T, Vector3> position, Func<T, SmallReadOnlyList<int>?> phases, Action<SniffedObject, T> assign, Func<T, float> wander) where T : class
     {
         var pairs = new List<(float distance, SniffedObject item, T spawn)>();
         foreach (var item in objects)
@@ -168,7 +176,7 @@ public sealed class SniffExtractionContext
                 foreach (var track in item.Tracks)
                     distance = Math.Min(distance, PatrolPathFinder.DistanceTo(track.Points, at));
                 if (distance <= MatchDistance + wander(spawn))
-                    pairs.Add((distance, item, spawn));
+                    pairs.Add((distance + PhasePenalty(item.Sightings.Select(s => s.info.Phases).FirstOrDefault(p => p != null), phases(spawn)), item, spawn));
             }
         }
 
