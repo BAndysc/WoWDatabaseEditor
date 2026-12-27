@@ -21,7 +21,18 @@ namespace WDE.PacketViewer.Extraction.Combat;
 /// <param name="OnCreature">the target is no player</param>
 /// <param name="HasBar">it takes time, this is only its start</param>
 /// <param name="HitNobody">it missed: the target has no aura of it</param>
-public readonly record struct FightCast(uint Spell, long TimeMs, int Packet, float? HealthPct, bool OnSelf, bool HasStart = true, string? Target = null, bool OnCreature = false, bool HasBar = false, bool HitNobody = false);
+/// <param name="Aim">whom it was cast on, next to the one the creature hits with its weapon</param>
+public readonly record struct FightCast(uint Spell, long TimeMs, int Packet, float? HealthPct, bool OnSelf, bool HasStart = true, string? Target = null, bool OnCreature = false, bool HasBar = false, bool HitNobody = false, CastAim Aim = CastAim.Unknown);
+
+public enum CastAim : byte
+{
+    /// <summary>It hits nobody with a weapon then, or the cast has no target.</summary>
+    Unknown,
+    Victim,
+    /// <summary>The victim, though others fight with it, too.</summary>
+    VictimOfSeveral,
+    SomebodyElse
+}
 
 /// <summary>How much health it had, in percent.</summary>
 public readonly record struct FightHealth(long TimeMs, float Pct);
@@ -203,6 +214,7 @@ public sealed class CombatObserver
     {
         var entryOf = sniff.Objects.GroupBy(o => o.Value.Guid).ToDictionary(o => o.Key, o => o.First().Key.Entry);
         var current = new Dictionary<string, Fight>();
+        var ofSniff = new List<Fight>();
         // the casts with a cast bar which are not done yet
         var started = new Dictionary<(string guid, uint spell), long>();
 
@@ -220,6 +232,7 @@ public sealed class CombatObserver
             record.Units.Add(guid);
             var fight = current[guid] = new Fight { Guid = guid, FirstPacket = e.Packet, StartMs = start, SeenFromMs = start ?? e.TimeMs, EndMs = e.TimeMs, DeathsInSniff = deaths, Mode = sniff.ModeOf(e) };
             record.Fights.Add(fight);
+            ofSniff.Add(fight);
             return fight;
         }
 
@@ -258,6 +271,13 @@ public sealed class CombatObserver
                 return;
             started[(guid, spell)] = e.TimeMs;
             AddCast(RecordOf(entry), fight, e, spell, entryOf);
+        }
+
+        void AddAims(Fight fight)
+        {
+            for (int i = 0; i < fight.Casts.Count; ++i)
+                if (fight.Casts[i] is { OnSelf: false, Target: { } target, TimeMs: var time } cast && sniff.Melee.VictimAt(fight.Guid, time) is { } victim)
+                    fight.Casts[i] = cast with { Aim = target != victim ? CastAim.SomebodyElse : sniff.Melee.HasSeveralEnemies(fight.Guid, time) ? CastAim.VictimOfSeveral : CastAim.Victim };
         }
 
         void AddHits(SniffEvent e, uint spell)
@@ -361,6 +381,8 @@ public sealed class CombatObserver
                     break;
             }
         }
+        foreach (var done in ofSniff)
+            AddAims(done);
     }
 
     /// <summary>What belongs to the fight: it begins when the creature sees the enemy, or with a cast on somebody.</summary>
@@ -579,6 +601,19 @@ public sealed class CombatObserver
                     seen.OnCreatures++;
                 if (cast.HasBar)
                     seen.WithBar++;
+                switch (cast.Aim)
+                {
+                    case CastAim.Victim:
+                        seen.OnVictim++;
+                        break;
+                    case CastAim.VictimOfSeveral:
+                        seen.OnVictim++;
+                        seen.OnVictimOfSeveral++;
+                        break;
+                    case CastAim.SomebodyElse:
+                        seen.OnOtherEnemy++;
+                        break;
+                }
             }
             if (last is { } end)
                 seen.LongestWithout = Math.Max(seen.LongestWithout, (int)(fight.EndMs - end));

@@ -409,6 +409,12 @@ public sealed class CreatureVerifier
             return $"The script casts it on itself, it was cast on others {seen.OnOthers} of {seen.OnOthers + seen.OnSelf} times";
         if (how.Target is CombatTarget.Victim or CombatTarget.RandomEnemy or CombatTarget.RandomEnemyButVictim && (seen.IsHeal || seen.IsForFriends) && seen.OnOthers > 0)
             return "The script casts it on its enemy, but it is for friends";
+        if (how.Target == CombatTarget.Victim && seen.IsOnRandomEnemy)
+            return $"The script casts it on the one with the most threat, it was cast on another enemy than its victim {seen.OnOtherEnemy} of {seen.OnOtherEnemy + seen.OnVictim} times";
+        if (how.Target.IsRandom && seen.IsOnlyOnVictim)
+            return $"The script casts it on a random enemy, it was cast on its victim {seen.OnVictim} of {seen.OnVictim} times, though others fought with it in {seen.OnVictimOfSeveral} of them";
+        if (how.Target == CombatTarget.RandomEnemyButVictim && !seen.IsOnRandomEnemy && seen.OnVictim >= EnoughOccasions)
+            return $"The script never casts it on the one with the most threat, it was cast on its victim {seen.OnVictim} of {seen.OnOtherEnemy + seen.OnVictim} times";
         return how.Target != CombatTarget.Self && seen.OnSelf > seen.OnOthers ? $"It was cast on itself {seen.OnSelf} of {seen.OnOthers + seen.OnSelf} times" : null;
     }
 

@@ -41,6 +41,17 @@ public class CombatPlannerTests
         Assert.That(plan.RepeatMin, Is.EqualTo(90000));
     }
 
+    [TestCase(0, 4, 0, CombatTarget.RandomEnemyButVictim)]
+    [TestCase(4, 3, 0, CombatTarget.RandomEnemy)]
+    [TestCase(9, 1, 9, CombatTarget.Victim)]
+    [TestCase(6, 0, 6, CombatTarget.Victim, TestName = "The sniff is against the random target of other scripts")]
+    [TestCase(6, 0, 2, CombatTarget.RandomEnemy, TestName = "Nothing tells, so the other scripts do")]
+    public void WhomItHitsWithItsWeaponTellsTheTarget(int onVictim, int onOther, int ofSeveral, CombatTarget target)
+    {
+        var seen = new CombatObservation { Spell = 1, First = { 2000 }, OnOthers = onVictim + onOther, OnVictim = onVictim, OnVictimOfSeveral = ofSeveral, OnOtherEnemy = onOther };
+        Assert.That((onOther == 0 ? Plan(seen, Other(5, CombatCast.Timed, CombatTarget.RandomEnemy)) : Plan(seen)).Target, Is.EqualTo(target));
+    }
+
     private static CombatPrecedent WithFlags(uint entry) => Other(entry, CombatCast.Timed, CombatTarget.RandomEnemy) is var other
         ? other with { Cast = other.Cast with { NeedsNoAura = true, OnlyPlayers = true } } : throw new System.InvalidOperationException();
 

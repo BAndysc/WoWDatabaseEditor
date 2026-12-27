@@ -64,6 +64,20 @@ public class CreatureVerifierTests
         Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result));
     }
 
+    [TestCase(CombatTarget.Victim, 1, 3, VerificationResult.Differs)]
+    [TestCase(CombatTarget.Victim, 9, 1, VerificationResult.Confirmed)]
+    [TestCase(CombatTarget.RandomEnemy, 1, 3, VerificationResult.Confirmed)]
+    [TestCase(CombatTarget.RandomEnemy, 6, 0, VerificationResult.Differs)]
+    [TestCase(CombatTarget.RandomEnemyButVictim, 3, 0, VerificationResult.Differs)]
+    public void AnotherEnemyThanTheVictimIsARandomOne(CombatTarget target, int onVictim, int onOther, VerificationResult result)
+    {
+        Fought(Bolt, [3000], [4000], [3500]);
+        var seen = fights.Spells[Bolt];
+        (seen.OnVictim, seen.OnVictimOfSeveral, seen.OnOtherEnemy) = (onVictim, onVictim, onOther);
+        Casts(Timed(3000, 4000, 0, 0) with { Target = target });
+        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result));
+    }
+
     [TestCase(0, VerificationResult.Differs)]
     [TestCase(5, VerificationResult.CantTell)]
     public void AVictimCanBeTooCloseForTheNextCast(int rangeMin, VerificationResult result)

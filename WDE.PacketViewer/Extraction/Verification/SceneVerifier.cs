@@ -116,7 +116,7 @@ public sealed class SceneVerifier
     {
         if (places.SpawnOf(search.For) is { } spawn && search.Time.Max + start + TimeTolerance < spawn)
             return $"It is not there yet, it spawns {(spawn - search.Time.Max - start) / 1000f:0.#} s later in the sniff: the script does not find it";
-        return places.DistanceOf(search.From, search.For, MiddleOf(search.Time) + start) is { } distance && distance > search.Yards + SearchTolerance
+        return places.DistanceOf(search.From, search.For, MiddleOf(search.Time) + start) is { } distance && distance > search.Yards + Math.Min(SearchTolerance, search.Yards)
             ? $"It is {distance:0} yd away in the sniff: the script does not find it" : null;
     }
 

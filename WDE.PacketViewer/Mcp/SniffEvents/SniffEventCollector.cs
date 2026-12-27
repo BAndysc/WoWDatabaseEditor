@@ -164,6 +164,16 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
         return info;
     }
 
+    /// <summary>Not events: there are too many of them.</summary>
+    public MeleeLog Melee { get; } = new();
+
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketAttackerStateUpdate packet)
+    {
+        if (Objects.TryGetValue(packet.Attacker, out var attacker) && Objects.TryGetValue(packet.Victim, out var victim) && startTime is { } start)
+            Melee.Add(attacker.Guid, victim.Guid, (long)(basePacket.Time.ToDateTime() - start).TotalMilliseconds);
+        return base.Process(in basePacket, in packet);
+    }
+
     private static string? Guid(UniversalGuid g) => g.IsEmpty() ? null : g.ToHexString();
 
     private static float[] Vec(Vec3 v) => new[] { v.X, v.Y, v.Z };

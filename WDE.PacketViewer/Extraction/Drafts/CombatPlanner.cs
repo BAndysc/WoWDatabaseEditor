@@ -104,6 +104,23 @@ public sealed class CombatObservation
     public int OnOthers { get; set; }
     /// <summary>The ones of the others which are no players.</summary>
     public int OnCreatures { get; set; }
+    /// <summary>Of the casts whose target is known, and the one which the creature hits with its weapon then.</summary>
+    public int OnVictim { get; set; }
+    /// <summary>The ones of them when others fought with it, too.</summary>
+    public int OnVictimOfSeveral { get; set; }
+    public int OnOtherEnemy { get; set; }
+
+    private const int EnoughAims = 3;
+    /// <summary>By chance a random one of two is so often the same one in one of 64 times.</summary>
+    private const int EnoughOfSeveral = 6;
+
+    /// <summary>It is cast on others than the victim, more than a mistake or two.</summary>
+    public bool IsOnRandomEnemy => !IsForFriends && !IsAroundCaster && OnOtherEnemy >= EnoughAims && OnOtherEnemy * 3 >= OnOtherEnemy + OnVictim;
+    /// <summary>Never on the victim.</summary>
+    public bool IsNeverOnVictim => IsOnRandomEnemy && OnVictim == 0;
+    /// <summary>There were others, but it was never cast on them.</summary>
+    public bool IsOnlyOnVictim => OnOtherEnemy == 0 && OnVictimOfSeveral >= EnoughOfSeveral;
+
     /// <summary>The casts on a target which still had to have the aura of the one before.</summary>
     public int OverOwnAura { get; set; }
 
@@ -182,6 +199,8 @@ public static class CombatPlanner
         {
             CombatCast.HurtFriend or CombatCast.FriendWithoutBuff => CombatTarget.Friend,
             _ when seen.IsAroundCaster || seen.OnSelf > seen.OnOthers => CombatTarget.Self,
+            _ when seen.IsOnRandomEnemy => seen.IsNeverOnVictim ? CombatTarget.RandomEnemyButVictim : CombatTarget.RandomEnemy,
+            _ when seen.IsOnlyOnVictim => CombatTarget.Victim,
             _ when likeThis != null && MostFrequent(likeThis.Select(p => p.Target)) is var like && (like != CombatTarget.Self || seen.OnOthers == 0) => like,
             _ => CombatTarget.Victim
         };
