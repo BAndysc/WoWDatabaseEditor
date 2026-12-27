@@ -324,8 +324,12 @@ namespace TheEngine.Managers
             // the nearest ones on the top
             labelOrder.Sort(static (a, b) => b.distanceSquare.CompareTo(a.distanceSquare));
             var labels = CollectionsMarshal.AsSpan(visibleLabels);
-            foreach (var (distanceSquare, index) in labelOrder)
+            HideCoveredLabels(labels);
+            for (int order = 0; order < labelOrder.Count; ++order)
             {
+                if (coveredLabels[order])
+                    continue;
+                var (distanceSquare, index) = labelOrder[order];
                 ref var data = ref labels[index].data;
                 // fades out instead of vanishing
                 var opacity = Math.Clamp((data.visibilityDistance - MathF.Sqrt(distanceSquare)) / (data.visibilityDistance * 0.25f), 0, 1);
@@ -334,6 +338,54 @@ namespace TheEngine.Managers
             labelOrder.Clear();
             visibleLabels.Clear();
             FlushWorldText();
+        }
+
+        // how much of a label counts as its place: labels which only touch are both shown
+        private const float LabelCore = 0.7f;
+        private readonly List<bool> coveredLabels = new();
+        private readonly List<Vector4> shownLabelRects = new();
+
+        /// <summary>A crowd in one place has its names one over another and none can be read: of the labels which
+        /// would cover each other only the nearest is drawn. A text on a background (what somebody says) is never
+        /// taken away.</summary>
+        private void HideCoveredLabels(Span<(DrawTextData data, Vector3 position)> labels)
+        {
+            coveredLabels.Clear();
+            shownLabelRects.Clear();
+            for (int i = 0; i < labelOrder.Count; ++i)
+                coveredLabels.Add(false);
+            var camera = cameraManager.MainCamera;
+            var view = camera.ViewMatrix;
+            var projection = camera.ProjectionMatrix;
+            float viewHeight = engine.gameView.ViewRect.Height;
+            // from the nearest
+            for (int order = labelOrder.Count - 1; order >= 0; --order)
+            {
+                ref var data = ref labels[labelOrder[order].index].data;
+                var limits = data.keepsReadableSize ? Scaling : 0;
+                var size = MeasureText(engine.fontManager.Names[data.font], Decode(data.text), data.fontSize);
+                if (!WorldLabelMath.TryGetRect(in view, in projection, viewHeight, labels[labelOrder[order].index].position, size,
+                        data.pivot, data.lift, MinPixelsPerYard * limits, MaxPixelsPerYard * limits, out var min, out var max))
+                    continue;
+                var middle = (min + max) / 2;
+                var half = (max - min) / 2 * LabelCore;
+                var rect = new Vector4(middle.X - half.X, middle.Y - half.Y, middle.X + half.X, middle.Y + half.Y);
+                bool covered = false;
+                if (data.backgroundColor.W <= 0)
+                {
+                    foreach (var shown in shownLabelRects)
+                    {
+                        if (rect.X < shown.Z && rect.Z > shown.X && rect.Y < shown.W && rect.W > shown.Y)
+                        {
+                            covered = true;
+                            break;
+                        }
+                    }
+                }
+                coveredLabels[order] = covered;
+                if (!covered)
+                    shownLabelRects.Add(rect);
+            }
         }
 
         // Uploads each font's accumulated glyphs into shared per-glyph buffers and issues one
