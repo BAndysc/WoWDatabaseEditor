@@ -2,7 +2,6 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using WDE.PacketViewer.Extraction;
 using WDE.PacketViewer.Extraction.Drafts;
-using WDE.PacketViewer.Extraction.Drafts.Models;
 using WDE.PacketViewer.Extraction.Verification;
 
 namespace WDE.PacketViewer.Mcp.SniffEvents;

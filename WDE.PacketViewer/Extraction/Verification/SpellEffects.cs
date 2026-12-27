@@ -1,5 +1,4 @@
 using System.Linq;
-using WDE.PacketViewer.Extraction.Combat;
 using WDE.PacketViewer.Extraction.Extractors;
 
 namespace WDE.PacketViewer.Extraction.Verification;
