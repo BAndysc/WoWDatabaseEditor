@@ -134,11 +134,14 @@ public sealed class ScriptedScene
         Notes.Add($"The {part} does not exist");
     }
 
+    /// <summary>The name of the scene which the events of a creature play.</summary>
+    public static string NameOfCreature(long entryOrGuid) => $"{SmartScriptType.Creature} {entryOrGuid}";
+
     /// <summary>What a creature does on its own can happen in the middle of a scene: the lines and the spells of a fight, what it
     /// repeats. The steps have no times.</summary>
     public static ScriptedScene OfCreature(uint entry, ScriptedCreature script)
     {
-        var scene = new ScriptedScene { Name = $"{SmartScriptType.Creature} {entry}", Origin = script.Origin };
+        var scene = new ScriptedScene { Name = NameOfCreature(entry), Origin = script.Origin };
         void Add(ScriptPlace place, SceneStepKind kind, IReadOnlyList<uint> ids, IReadOnlyList<string> texts) => scene.Steps.Add(new ScriptedStep
         {
             Place = new ScriptRow(place.Part == ScriptPart.Event ? scene.Name : $"Spell list of {entry}", place.Index), Kind = kind, Entry = entry, Time = default, Ids = ids, Texts = texts

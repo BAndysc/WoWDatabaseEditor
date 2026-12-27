@@ -1,3 +1,4 @@
+using WDE.PacketViewer.Extraction.Drafts.Models;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -153,6 +154,9 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
             drafts = await KeepExisting(await writers[0].Scene(scene.MainEntry, others, repeat, trigger, notes), notes);
             verification = await Verify(scene, drafts);
         }
+        // all steps of the draft are from the sniff: what did not happen there are events which the creatures had before
+        if (verification?.Steps.Where(s => s.Result == VerificationResult.NotSeen && steps.Any(step => s.Place.Script == ScriptedScene.NameOfCreature(step.Entry))).ToList() is { Count: > 0 } kept)
+            notes.Insert(0, $"The creatures have events in the database which did not happen in this scene: {string.Join("; ", kept.Select(s => $"{s.Place.Script}, event {s.Place.Row}: {s.What}"))}. They are no part of the draft: check if they are wrong");
         // the creature which starts the scene gets a script, too
         foreach (var entry in steps.Select(s => s.Entry).Concat(trigger is { Entry: { } starter, IsGameObject: false } ? [starter] : []).Distinct())
             if (ServerScript.NoteOf(await database.GetCreatureTemplate(entry)) is { } note)

@@ -17,6 +17,8 @@ public sealed class SceneVerifier
     private const int MinPulses = 4;
     /// <summary>The timers of the servers are not exact, and the packets come late.</summary>
     private const int TimeTolerance = 1000;
+    /// <summary>Two scripts say the same line once each.</summary>
+    private const int SameLineMs = 5000;
     /// <summary>A move to somewhere else is another move.</summary>
     private const float SameMoveYards = 10;
     private const float PositionTolerance = 2;
@@ -274,6 +276,8 @@ public sealed class SceneVerifier
             var problems = Differences(step, match).ToList();
             if (WhyLost(step, offset) is { } lost)
                 problems.Add(lost);
+            if (step.Kind == SceneStepKind.Summon && LeavesTooEarly(step, match) is { } early)
+                problems.Add(early);
             if (!IsInTime(step, match, offset))
             {
                 problems.Insert(0, $"It comes {Math.Abs(match.Time - offset - MiddleOf(step.Time)) / 1000f:0.#} s {(match.Time - offset > MiddleOf(step.Time) ? "later" : "earlier")} in the sniff");
@@ -300,6 +304,15 @@ public sealed class SceneVerifier
             });
         }
         return checks;
+    }
+
+    /// <returns>null = nothing tells that the summon is there longer than in the script</returns>
+    private string? LeavesTooEarly(ScriptedStep summon, SceneStep seenSummon)
+    {
+        foreach (var scriptedSummon in summons[seenSummon.Id])
+            if (scriptedSummon.StaysMs is { } stays && scriptedSummon.Time == summon.Time && FindLater(seenSummon.Id, seenSummon.Time + stays + TimeTolerance) is { } later)
+                return $"The script lets {seenSummon.Id} go after {stays / 1000f:0.#} s, in the sniff it is still there {(later.Time - seenSummon.Time) / 1000f:0.#} s later: {Describe(later)}";
+        return null;
     }
 
     private SceneStepCheck CheckRoute(SceneStepCheck check, ScriptedStep step, IReadOnlyList<ScenePosition> route, long offset)
@@ -380,9 +393,12 @@ public sealed class SceneVerifier
             return null;
         for (int i = 0; i < scripted.Count; ++i)
             if (matches[i] != -1 && scripted[i] is var other && other.Kind == step.Kind && other.Entry == step.Entry && (other.Ids.Any(step.Ids.Contains) || other.Texts.Any(step.Texts.Contains)) &&
-                IsInTime(step, seen[matches[i]], offset))
+                (IsInTime(step, seen[matches[i]], offset) || step.Kind == SceneStepKind.Talk && other.Place.Script != step.Place.Script && IsAbout(step, seen[matches[i]], offset)))
                 return (other, seen[matches[i]]);
         return null;
+
+        // nobody says the same again so soon
+        static bool IsAbout(ScriptedStep step, SceneStep line, long offset) => line.Time >= step.Time.Min + offset - SameLineMs && line.Time <= step.Time.Max + offset + SameLineMs;
     }
 
     private SceneStepCheck Unmatched(SceneStepCheck check, ScriptedStep step, long offset)

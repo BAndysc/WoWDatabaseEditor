@@ -89,8 +89,30 @@ public sealed class CreatureVerifier
 
     private const int ShownTargets = 3;
 
+    /// <summary>What it cast, and what is neither in the script nor told somewhere else: too rare for a timer, or a part of a scene.</summary>
+    private void TellOtherCasts()
+    {
+        var known = script.Casts.Select(c => c.Spell).Concat(script.CastsElsewhere).Concat(script.Ambient.Select(a => a.Action.Spell)).ToHashSet();
+        known.UnionWith(known.SelectMany(spells.TriggeredSpells).ToList());
+        known.UnionWith(missing.Select(m => m.Spell).OfType<uint>());
+        known.UnionWith(checks.Select(c => c.RightSpell).OfType<uint>());
+        known.UnionWith(fights.DeathSpells.Select(d => d.Spell));
+        known.UnionWith(fights.FollowingSpells.Keys);
+        known.UnionWith(fights.Reactions.Keys);
+        known.UnionWith(fights.FarewellSpells);
+        known.UnionWith(fights.SpawnSpells);
+        known.UnionWith(fights.UnknownSpells);
+        var others = fights.AllCasts.Spells.Where(s => !known.Contains(s)).Select(s => (Spell: s, Packets: fights.AllCasts.Of(s)!)).OrderBy(c => c.Packets[0]).ToList();
+        if (others.Count > 0)
+            script.Notes.Add($"Also cast, but not in the script: {string.Join(", ", others.Take(ShownCasts).Select(c => $"{spells.Named(c.Spell)} {c.Packets.Count} times (packet {c.Packets[0]})"))}" +
+                             $"{(others.Count > ShownCasts ? $" and {others.Count - ShownCasts} more" : "")}. Rather a part of a scene, or an answer to something, than a timer: see sniff_events");
+    }
+
+    private const int ShownCasts = 6;
+
     private CreatureVerification Result()
     {
+        TellOtherCasts();
         var confirmed = checks.Count(c => c.Result == VerificationResult.Confirmed);
         var notCompared = checks.Count(c => c.Result == VerificationResult.CantTell);
         var compared = checks.Count - notCompared + missing.Count;

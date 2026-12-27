@@ -84,7 +84,7 @@ public class DbScriptSceneReader : ISniffSceneReader
         // with drafts it is only asked for when one of them is the EventAI
         if (scripts.DbScript == null && (drafts.Count == 0 || ai.Origin == ScriptOrigin.Draft))
         {
-            var scene = new ScriptedScene { Name = $"{SmartScriptType.Creature} {content.MainEntry}", Origin = ai.Origin,
+            var scene = new ScriptedScene { Name = ScriptedScene.NameOfCreature(content.MainEntry), Origin = ai.Origin,
                 // a timer is nothing which a sniff shows
                 Trigger = ai.Events.Where((_, i) => !dead.ContainsKey(i)).Any(e => e.Id == EventAiEventType.Spawned) && !ai.Events.Any(e => e.Id is EventAiEventType.TimerOutOfCombat or EventAiEventType.Timer) ? new ScriptedTrigger(SceneTriggerKind.Spawn) : null
             };
@@ -312,7 +312,7 @@ public class DbScriptSceneReader : ISniffSceneReader
                     foreach (var (a, action) in (e.Actions ?? []).Index())
                         await AddAction(action, new ScriptedStep
                         {
-                            Place = new ScriptRow($"{SmartScriptType.Creature} {entry}", i, a), Entry = entry, Runner = entry, Time = time, IsOptional = isOptional || e.Chance is < EventAiEvent.Always || e.PhaseMask is not (null or 0), Kind = default
+                            Place = new ScriptRow(ScriptedScene.NameOfCreature(entry), i, a), Entry = entry, Runner = entry, Time = time, IsOptional = isOptional || e.Chance is < EventAiEvent.Always || e.PhaseMask is not (null or 0), Kind = default
                         }, new Actor(entry), summoner, depth + 1);
         }
 
@@ -340,7 +340,7 @@ public class DbScriptSceneReader : ISniffSceneReader
                     foreach (var (a, action) in (e.Actions ?? []).Index())
                         await AddAction(action, new ScriptedStep
                         {
-                            Place = new ScriptRow($"{SmartScriptType.Creature} {actor.Entry}", i, a), Entry = actor.Entry, Runner = actor.Entry, Time = time, Kind = default,
+                            Place = new ScriptRow(ScriptedScene.NameOfCreature(actor.Entry), i, a), Entry = actor.Entry, Runner = actor.Entry, Time = time, Kind = default,
                             IsOptional = isOptional || e.Chance is < EventAiEvent.Always || e.PhaseMask is not (null or 0)
                         }, actor, caster, depth + 1);
         }

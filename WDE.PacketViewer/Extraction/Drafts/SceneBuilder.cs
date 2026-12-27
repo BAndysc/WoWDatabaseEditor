@@ -80,7 +80,7 @@ public static class SceneBuilder
                 if (spell == CombatObserver.SpellDazed || e.ByPlayer == true)
                     continue;
                 // casted by the spell before it, or the end of a cast which is in the scene already
-                if (triggered.Contains((e.Guid, spell)) || e.Type == SniffEventType.SpellCast && steps.Any(s => s.Kind == SceneStepKind.Cast && s.Actor == e.Guid && s.Id == spell &&
+                if (triggered.Contains((e.Guid, spell)) || e.Type == SniffEventType.SpellCast && steps.Any(s => s.Kind == SceneStepKind.Cast && s.Actor == e.Guid && s.Id == spell && !IsOnOther(s, e) &&
                         e.TimeMs - start - s.Time <= (spells.GetSpellCastingTime(spell)?.TotalMilliseconds ?? 0) + LateMs))
                     continue;
                 if (spells.Exists(spell))
@@ -128,6 +128,9 @@ public static class SceneBuilder
                 Position = e.Position, Orientation = e.Orientation ?? summoned.FirstOrientation, TargetsSelf = true, IsSummonerUnknown = summoned.SummonedBy == null
             };
         }
+
+        // several casts at once, each on another creature
+        bool IsOnOther(SceneStep cast, SniffEvent e) => cast.TargetEntry is { } known && e.Target is { } target && objects.GetValueOrDefault(target) is { IsCreature: true, Entry: not 0 } info && info.Entry != known;
 
         long TimeOf(SniffEvent e)
         {

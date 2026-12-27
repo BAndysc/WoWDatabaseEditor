@@ -146,7 +146,7 @@ public class EventAiScriptReader : ISniffScriptReader
                     creature.Flights.Add(new ScriptedFlight(place, e.Id == EventAiEventType.Health ? (int)e.Params[0] : 0));
                     break;
                 case EventAiActionType.StartRelayScript when e.Id == EventAiEventType.TimerOutOfCombat && e.Flags?.HasFlag(EventAiEventFlags.Repeatable) == true &&
-                                                             action.Params[0] > 0 && ReadTimedCasts(await RowsOf(action.Params[0], drafts), e) is { Count: > 0 } timed:
+                                                             action.Params[0] > 0 && (EventAiTarget)action.Params[1] == EventAiTarget.Self && ReadTimedCasts(await RowsOf(action.Params[0], drafts), e) is { Count: > 0 } timed:
                     foreach (var cast in timed)
                         creature.Ambient.Add(new ScriptedAmbient(place, cast, !isInPhase && !isRandom && chance == EventAiEvent.Always) { KnowsTarget = true });
                     break;

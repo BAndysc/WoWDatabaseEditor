@@ -317,7 +317,8 @@ public class EventAiComposer(IMcpToolCaller tools) : ScriptComposerBase(tools)
     }
 
     protected override IEnumerable<long> LinesOf(ScriptDrafts drafts, long entryOrGuid) => drafts.Of<DbScriptDraft>(ScriptTools.DbScriptUpdate).SelectMany(d => d.Rows)
-        .Where(row => row is { Command: DbScriptCommand.Talk, Source: DbScriptObject.OriginalSource }).SelectMany(DbScriptSceneReader.TextIdsOf);
+        // (it is the target of a relay which the player starts)
+        .Where(row => row is { Command: DbScriptCommand.Talk, Source: DbScriptObject.OriginalSource or DbScriptObject.OriginalTarget }).SelectMany(DbScriptSceneReader.TextIdsOf);
 
     protected override JsonArray? EventsOf(JsonObject answer) => answer[Script]?[Events]?.AsArray();
 }

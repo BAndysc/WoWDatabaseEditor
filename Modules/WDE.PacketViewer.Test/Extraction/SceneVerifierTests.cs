@@ -51,6 +51,28 @@ public class SceneVerifierTests
 
     private SceneVerification Verify(params ScriptedScene[] others) => SceneVerifier.Verify(script, others, seen, [Actor], spells);
 
+    [TestCase(3000, VerificationResult.Differs)]
+    [TestCase(30000, VerificationResult.Confirmed)]
+    public void ASummonWhichActsLongerThanTheScriptLetsIt(int staysMs, VerificationResult expected)
+    {
+        const uint summon = Actor + 1;
+        script.Steps.Add(Step(script, 0, SceneStepKind.Summon) with { Ids = [summon] });
+        script.Summons.Add(new ScriptedSummon(summon, default, staysMs));
+        seen.Add(new SceneStep { Kind = SceneStepKind.Summon, Entry = Actor, Time = 0, Id = summon });
+        seen.Add(new SceneStep { Kind = SceneStepKind.Emote, Entry = summon, Actor = "summon", Time = 10000, Id = Bow });
+        Assert.That(SceneVerifier.Verify(script, [], seen, [Actor, summon], spells).Steps.Single().Result, Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void ALineOfAnotherScriptInTheSameSceneIsSaidTwice()
+    {
+        ScriptSays(5000, "a");
+        script.Steps.Add(new ScriptedStep { Place = new ScriptRow("other", 0), Kind = SceneStepKind.Talk, Entry = Actor, Time = new TimeRange(7000, 7000), Texts = ["a"] });
+        Says(5000, "a");
+        Emotes(12000, Bow);
+        Assert.That(Verify().Steps.Single(s => s.Result == VerificationResult.Differs).Repeats, Is.Not.Null);
+    }
+
     [Test]
     public void TheEmoteOfALateLineIsLateWithIt()
     {

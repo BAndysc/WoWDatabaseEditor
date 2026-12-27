@@ -479,7 +479,7 @@ public class SmartScriptSceneReader : ISniffSceneReader
                     if (SmartScriptReader.LimitsOf(events[i]) is { } limits)
                         scene.Notes.Add($"Event {i} of {entryOrGuid} {limits}");
                     started.Add(i);
-                    await Add(events[i], $"{SmartScriptType.Creature} {entryOrGuid}", i, actor, time, isOptional, depth + 1);
+                    await Add(events[i], ScriptedScene.NameOfCreature(entryOrGuid), i, actor, time, isOptional, depth + 1);
                 }
             return started;
         }
