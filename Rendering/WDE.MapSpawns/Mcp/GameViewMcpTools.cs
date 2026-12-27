@@ -87,6 +87,10 @@ public sealed class FrameTimesDto
     public int Materials { get; init; }
     [Description("Length of the buffer of bones of animated models. As with the textures: it must not only grow.")]
     public int AnimationBones { get; init; }
+    [Description("Megabytes of the buffers of the GPU (meshes, instances, animations) and of the unmanaged memory of the entities, and megabytes of the managed heap.")]
+    public int BufferMegabytes { get; init; }
+    public int EntityMegabytes { get; init; }
+    public int ManagedMegabytes { get; init; }
 }
 
 // ---- game_view_status ----------------------------------------------------------------------------
