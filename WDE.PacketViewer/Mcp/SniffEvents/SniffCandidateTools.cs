@@ -316,9 +316,15 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
         {
             foreach (var (entry, scripts) in await scriptUsage.FindScripts(steps.Select(s => s.Entry).Distinct().ToList()))
                 notes.Add($"{entry} acts in {string.Join(", ", scripts)}: check that the scene is not there already (dbscript_get)");
-            foreach (var (text, usage) in await scriptUsage.FindTexts(steps.Where(s => !string.IsNullOrEmpty(s.Text)).Select(s => s.Text!).Distinct().ToList()))
-                if (usage.Scripts.Count > 0)
-                    notes.Add($"'{text}' is said by {string.Join(", ", usage.Scripts)} already");
+            var texts = steps.Where(s => !string.IsNullOrEmpty(s.Text)).Select(s => s.Text!).Distinct().ToList();
+            var usages = await scriptUsage.FindTexts(texts);
+            var common = texts.Count > 0 && texts.All(usages.ContainsKey) ? texts.Select(t => usages[t].Scripts).Aggregate((a, b) => a.Intersect(b).ToList()) : new List<string>();
+            if (common.Count > 0)
+                notes.Add($"All lines are said by {string.Join(", ", common)} already: compare it with this draft");
+            else
+                foreach (var (text, usage) in usages)
+                    if (usage.Scripts.Count > 0)
+                        notes.Add($"'{text}' is said by {string.Join(", ", usage.Scripts)} already");
         }
         SceneRepeat? repeat = null;
         if (plays.Count > 1)
@@ -329,7 +335,7 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
                       "the draft starts it with a timer. Compare the plays, one can have a step the others don't have");
         }
         var drafts = await writers[0].Scene(objects[actors[0]].Entry, steps, repeat, notes);
-        return new SniffSceneDraftOutput { Timeline = timeline, Drafts = drafts, Notes = notes };
+        return new SniffSceneDraftOutput { Timeline = timeline, Drafts = drafts, Notes = notes.Distinct().ToList() };
     }
 
     private async Task AddUnheardLines(SniffSceneDraftInput input, SniffEventCollector sniff, List<SniffEvent> scene, List<SceneBuilder.ScenePlay> plays,

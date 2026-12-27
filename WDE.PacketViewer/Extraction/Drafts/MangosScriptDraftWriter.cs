@@ -81,7 +81,9 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
             var buddyEntry = isBuddy ? step.Entry : step.Kind == SceneStepKind.Cast && !step.TargetsSelf ? step.TargetEntry : null;
             object? buddy = buddyEntry is { } b ? new { mode = "NearestByEntry", entry = b, searchValue = SearchDistance } : null;
             var source = isBuddy ? "Buddy" : "OriginalSource";
-            var target = buddy != null && !isBuddy ? "Buddy" : "OriginalTarget";
+            bool castsOnSelf = step.Kind == SceneStepKind.Cast && step.TargetsSelf;
+            bool castsOnMain = step.Kind == SceneStepKind.Cast && isBuddy && !step.TargetsSelf && step.TargetEntry == mainEntry;
+            var target = castsOnSelf ? source : castsOnMain ? "OriginalSource" : buddy != null && !isBuddy ? "Buddy" : "OriginalTarget";
             void Step(int command, params (string name, double value)[] parameters) => rows.Add(new
             {
                 kind = "Step", command, source, target, buddy,
@@ -118,8 +120,8 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
                     Step(CommandSound, ("Sound", step.Id));
                     break;
                 case SceneStepKind.Cast:
-                    if (isBuddy && !step.TargetsPlayer)
-                        notes.Add($"{step.Entry} casts {step.Id} on {(step.TargetsSelf || step.TargetEntry == null ? "itself" : step.TargetEntry)}: the draft casts it on the target of the script, fix the target");
+                    if (isBuddy && !step.TargetsPlayer && !castsOnSelf && !castsOnMain)
+                        notes.Add($"{step.Entry} casts {step.Id} on {step.TargetEntry?.ToString() ?? "something unknown"}: the draft casts it on the target of the script, fix the target");
                     Step(CommandCast, ("Spell", step.Id));
                     break;
                 case SceneStepKind.Move when step.Position is { } p:
