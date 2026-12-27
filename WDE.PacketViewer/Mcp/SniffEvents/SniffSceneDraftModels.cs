@@ -1,0 +1,59 @@
+using System.Collections.Generic;
+using System.ComponentModel;
+using WDE.PacketViewer.Extraction;
+using WDE.PacketViewer.Extraction.Drafts;
+using WDE.PacketViewer.Extraction.Drafts.Models;
+using WDE.PacketViewer.Extraction.Verification;
+
+namespace WDE.PacketViewer.Mcp.SniffEvents;
+
+public class SniffSceneDraftInput
+{
+    [Description("Index of the packet viewer document (packet_documents)")]
+    public required int DocumentIndex { get; init; }
+    [Description("First packet of the scene")]
+    public required int FromPacket { get; init; }
+    [Description("Last packet of the scene")]
+    public required int ToPacket { get; init; }
+    [Description("The actors: full guids of sniff_objects, their last hex digits, or the entry when only one creature of it acts in these packets. Take one guid per actor. The first one is the main actor")]
+    public required List<string> Actors { get; init; }
+    [Description("The 'index' of other open sniffs with the same scene: lines which the player of this sniff did not hear are taken from them")]
+    public List<int>? OtherDocumentIndexes { get; init; }
+    [Description("Leave out steps of these kinds")]
+    public List<SceneStepKind>? Skip { get; init; }
+
+    /// <summary>The same scene with other actors, or in another order.</summary>
+    internal SniffSceneDraftInput With(List<string> actors) => new()
+    {
+        DocumentIndex = DocumentIndex, FromPacket = FromPacket, ToPacket = ToPacket, Actors = actors, OtherDocumentIndexes = OtherDocumentIndexes, Skip = Skip
+    };
+}
+
+/// <summary>A script which does a part of the scene already.</summary>
+public sealed class ExistingSceneScript
+{
+    public required string Script { get; init; }
+    [Description("How many of the steps of the timeline it does")]
+    public required int Steps { get; init; }
+    [Description("Like in sniff_verify_scene, in percent")]
+    public required int? Score { get; init; }
+    [Description("What happened in the sniff and the script does not do, in ms from the start of the scene")]
+    public required IReadOnlyList<MissingSceneStep> Missing { get; init; }
+}
+
+public sealed class SniffSceneDraftOutput
+{
+    [Description("Why the drafts must not be applied as they are: a script plays the scene already, with the drafts it would run twice. Omitted = no such script was found")]
+    public string? DoNotApply { get; init; }
+    [Description("The script of the editor which is the most like this scene: when it does most of the steps change it, don't add the draft. Omitted = there is none")]
+    public ExistingSceneScript? Existing { get; init; }
+    [Description("What happens, with milliseconds from the start of the scene")]
+    public required List<string> Timeline { get; init; }
+    [Description("Inputs for the named script tools. They are drafts: set the trigger, check the targets and add safety nets")]
+    public required IReadOnlyList<SniffScriptDraft> Drafts { get; init; }
+    [Description("The drafts, compared with the scene like sniff_verify_scene does it: only the steps with a problem. Verify again after your changes")]
+    public SceneVerification? Verification { get; init; }
+    [Description("What the script editor finds wrong in the drafts. Omitted = nothing")]
+    public IReadOnlyList<DraftProblem>? DraftProblems { get; init; }
+    public required List<string> Notes { get; init; }
+}

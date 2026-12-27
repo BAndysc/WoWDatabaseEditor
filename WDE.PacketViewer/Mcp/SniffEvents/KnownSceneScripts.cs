@@ -1,0 +1,58 @@
+using System.Linq;
+using System.Threading.Tasks;
+using WDE.Common.Services;
+using WDE.PacketViewer.Extraction.Drafts;
+using WDE.PacketViewer.Extraction.Verification;
+
+namespace WDE.PacketViewer.Mcp.SniffEvents;
+
+/// <summary>What the scripts of the database do of a scene already.</summary>
+internal sealed class KnownSceneScripts(ISniffScriptUsageProvider? scriptUsage, ISniffSceneReader? sceneReader, ISniffScriptReader? creatureReader, IDbcSpellService spells)
+{
+    /// <summary>One step can be the same by chance.</summary>
+    private const int MinMatched = 2;
+    private const int MaxMissing = 20;
+
+    /// <summary>Tells which scripts have the actors or say the lines already.</summary>
+    public async Task AddNotes(DraftedScene scene)
+    {
+        if (scriptUsage == null)
+            return;
+        var acting = scene.Steps.Select(s => s.Entry).Distinct().ToList();
+        var otherScripts = await scriptUsage.FindScripts(acting);
+        foreach (var entry in acting)
+            if (otherScripts.Of(entry) is { Count: > 0 } scripts)
+                scene.Notes.Add($"{entry} acts in {string.Join(", ", scripts)}: check that the scene is not there already (dbscript_get)");
+        var texts = scene.Steps.Where(s => !string.IsNullOrEmpty(s.Text)).Select(s => s.Text!).Distinct().ToList();
+        var usages = await scriptUsage.FindTexts(texts);
+        var common = texts.Count > 0 && usages.Count == texts.Count ? usages.Select(u => u.Scripts).Aggregate((a, b) => a.Intersect(b).ToList()) : [];
+        if (common.Count > 0)
+        {
+            scene.AlreadyPlayedBy = string.Join(", ", common);
+            scene.Notes.Add($"All lines are said by {scene.AlreadyPlayedBy} already: compare it with this draft");
+        }
+        else
+            foreach (var script in usages.SelectMany(u => u.Scripts.Select(s => (Script: s, u.Text))).GroupBy(u => u.Script, u => u.Text))
+                scene.Notes.Add($"{script.Key} says {(script.Count() == 1 ? $"'{script.First()}'" : $"{script.Count()} of the {texts.Count} lines")} already");
+    }
+
+    /// <summary>The script which is the most like the scene.</summary>
+    /// <returns>null = there is none</returns>
+    public async Task<ExistingSceneScript?> FindExisting(DraftedScene drafted)
+    {
+        var scene = drafted.Content;
+        if (sceneReader == null || (await scene.Compare(sceneReader, creatureReader, new SceneScripts(null, null, ScriptDrafts.None), spells)).FirstOrDefault() is not { Matched: >= MinMatched } best)
+            return null;
+        var missing = best.Missing.Where(m => m.DoneBy == null).ToList();
+        var done = scene.Steps.Count - missing.Count;
+        // the lines tell which scene it is: the rest can be other steps to the same end
+        var lines = scene.Steps.Count(s => s.Kind == SceneStepKind.Talk);
+        var saidLines = lines - missing.Count(m => m.Kind == SceneStepKind.Talk);
+        if (done * 2 >= scene.Steps.Count || saidLines >= MinMatched && saidLines * 2 > lines)
+        {
+            drafted.AlreadyPlayedBy = best.Script;
+            drafted.Notes.Insert(0, $"{best.Script} does {done} of the {scene.Steps.Count} steps already. With the draft the scene would run twice: change that script instead (sniff_verify_scene tells where it differs)");
+        }
+        return new ExistingSceneScript { Script = best.Script, Steps = done, Score = best.Score, Missing = missing.Take(MaxMissing).ToList() };
+    }
+}

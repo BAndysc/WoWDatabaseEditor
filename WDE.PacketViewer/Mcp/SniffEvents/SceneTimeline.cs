@@ -1,0 +1,34 @@
+using System.Text;
+using WDE.Common.Services;
+using WDE.PacketViewer.Extraction.Drafts;
+using WDE.PacketViewer.Extraction.Verification;
+
+namespace WDE.PacketViewer.Mcp.SniffEvents;
+
+internal static class SceneTimeline
+{
+    /// <summary>One line of the timeline.</summary>
+    public static string Describe(this SceneStep step, bool hasNumber, IDbcSpellService spells)
+    {
+        var text = new StringBuilder($"{step.Time,7} ms  {step.Entry}");
+        if (hasNumber)
+            text.Append($" #{step.Number}");
+        text.Append($": {step.Kind} ");
+        if (step.Kind == SceneStepKind.Cast)
+            text.Append($"{step.Id} {spells.GetName(step.Id)}");
+        else if (step.Id != 0)
+            text.Append(step.Kind == SceneStepKind.Talk ? $"with emote {step.Id}: " : step.Id.ToString());
+        text.AppendJoin(" | ", step.Texts);
+        if (ScenePosition.Of(step.Position) is { } position)
+            text.Append($" to {position}");
+        if (step.Orientation is { } orientation)
+            text.Append($", facing {orientation:0.##}");
+        if (step.Runs)
+            text.Append(", runs");
+        if (step.TargetsPlayer)
+            text.Append(" on the player");
+        else if (step.Kind != SceneStepKind.Move && step is { TargetEntry: { } target, TargetsSelf: false })
+            text.Append($" on {target}");
+        return text.ToString();
+    }
+}

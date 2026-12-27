@@ -18,145 +18,14 @@ public static class SceneBuilder
 
     /// <summary>A walk of two plays ends there.</summary>
     private const float SamePlaceYards = 5;
-    /// <summary>Radians.</summary>
-    private const float SameFacing = 0.05f;
     /// <summary>A line and its gesture in another play.</summary>
     private const int SameLineMs = 1500;
     /// <summary>Steps this close are the same moment, less than it is only how the packets came.</summary>
     public const int SameMomentMs = 100;
-    /// <summary>A cast can end so much later than its cast time.</summary>
-    private const int LateMs = 500;
-    private const int SpawnAfterLineMs = 1000;
 
     public static List<SceneStep> Build(SniffEventCollector sniff, HashSet<string> actors, IReadOnlyDictionary<string, SniffObjectInfo> objects,
-        int fromPacket, int toPacket, IDbcSpellService spells, string? mainActor = null)
-    {
-        var steps = new List<SceneStep>();
-        long? start = null;
-        long lastTime = 0;
-        var triggered = new HashSet<(string caster, uint spell)>();
-        var facings = new Dictionary<string, (string? target, float? orientation)>();
-        var appeared = new Dictionary<string, long>();
-        var spawnedAt = new Dictionary<string, long>();
-        var ownCasts = new HashSet<(string Caster, uint Spell)>();
-        // who came before anybody did something
-        var early = new List<SniffEvent>();
-        foreach (var e in sniff.Events)
-        {
-            if (e is { Type: SniffEventType.Spawn, Guid: { } spawned })
-                spawnedAt[spawned] = e.TimeMs;
-            if (e.Packet < fromPacket || e.Packet > toPacket || e.Guid == null || !actors.Contains(e.Guid) || e.Entry is not { } entry)
-                continue;
-            if (e.Type == SniffEventType.Spawn && start is { } sceneStart)
-            {
-                appeared[e.Guid] = e.TimeMs - sceneStart;
-                // the packet of its first line can come before the one with the speaker
-                if (steps.Find(s => s.Actor == e.Guid) is { AppearedAt: null, Time: var firstLine } && e.TimeMs - sceneStart - firstLine <= SpawnAfterLineMs)
-                {
-                    appeared[e.Guid] = firstLine;
-                    foreach (var step in steps.Where(s => s.Actor == e.Guid))
-                        step.AppearedAt = firstLine;
-                }
-            }
-            if (e.Type == SniffEventType.Spawn && SummonOf(e) is { } summon)
-            {
-                if (start == null)
-                    early.Add(e);
-                else
-                    steps.Add(summon(lastTime = TimeOf(e)));
-                continue;
-            }
-            var kind = KindOf(e);
-            if (kind == null)
-                continue;
-            if (kind == SceneStepKind.Turn)
-            {
-                if (facings.TryGetValue(e.Guid, out var before) && before.target == e.Target &&
-                    (e.Target != null || before.orientation is { } old && e.Orientation is { } now && MathF.Abs(MathF.IEEERemainder(old - now, MathF.Tau)) < SameFacing))
-                    continue;
-                facings[e.Guid] = (e.Target, e.Orientation);
-            }
-            else if (kind == SceneStepKind.Move)
-                facings.Remove(e.Guid);
-            else if (kind == SceneStepKind.AddNpcFlags)
-            {
-                if (e.OldValue is not { } oldFlags)
-                    continue;
-                var (added, removed) = ((e.Id ?? 0) & ~(uint)oldFlags, (uint)oldFlags & ~(e.Id ?? 0));
-                foreach (var (change, flags) in new[] { (SceneStepKind.RemoveNpcFlags, removed), (SceneStepKind.AddNpcFlags, added) })
-                    if (flags != 0)
-                        steps.Add(new SceneStep { Kind = change, Entry = entry, Actor = e.Guid, Time = lastTime = TimeOf(e), Packet = e.Packet, Id = flags, TargetsSelf = true });
-                continue;
-            }
-            if (kind == SceneStepKind.Cast)
-            {
-                var spell = e.Spell ?? 0;
-                if (spell == CombatObserver.SpellDazed || e.ByPlayer == true)
-                    continue;
-                ownCasts.Add((e.Guid, spell));
-                // casted by the spell before it, or the end of a cast which is in the scene already
-                if (e.TriggeredBy is { } parent && !IsOfOwnSpawn(e, parent) || triggered.Contains((e.Guid, spell)) || e.Type == SniffEventType.SpellCast && steps.Any(s => s.Kind == SceneStepKind.Cast && s.Actor == e.Guid && s.Id == spell && !IsOnOther(s, e) &&
-                        e.TimeMs - start - s.Time <= (spells.GetSpellCastingTime(spell)?.TotalMilliseconds ?? 0) + LateMs))
-                    continue;
-                if (spells.Exists(spell))
-                    for (int i = 0, count = spells.GetSpellEffectsCount(spell); i < count; ++i)
-                        if (spells.GetSpellEffectTriggerSpell(spell, i) is var child && child != 0 && child != spell)
-                            triggered.Add((e.Guid, child));
-            }
-
-            var time = lastTime = TimeOf(e);
-            var targetInfo = e.Target != null ? objects.GetValueOrDefault(e.Target) : null;
-            steps.Add(new SceneStep
-            {
-                Kind = kind.Value, Entry = entry, Actor = e.Guid, AppearedAt = appeared.TryGetValue(e.Guid, out var since) ? since : null, Time = time, Packet = e.Packet, Text = e.Text, Voice = kind == SceneStepKind.Talk ? e.Sound ?? 0 : 0, ChatType = e.ChatType, Language = e.Language, Position = e.Position,
-                Orientation = kind == SceneStepKind.Move ? FacingAfter(e, targetInfo) : kind == SceneStepKind.Turn ? e.Orientation : null, Previous = kind == SceneStepKind.StandState ? (uint)(e.OldValue ?? 0) : 0,
-                Route = kind == SceneStepKind.Move ? SceneRoute.Of(e) : null,
-                Runs = kind == SceneStepKind.Move && SceneRoute.SpeedOf(e) > FastestWalkOf(objects.GetValueOrDefault(e.Guid)),
-                Jump = kind == SceneStepKind.Jump && e.DurationMs is { } inAir && e.Value is { } gravity ? JumpSpeed.Of(SceneRoute.SpeedOf(e) * inAir / 1000, inAir / 1000f, (float)gravity) : null,
-                Id = kind switch
-                {
-                    SceneStepKind.Cast => e.Spell ?? 0,
-                    SceneStepKind.Emote or SceneStepKind.Talk => (uint)(e.Emote ?? 0),
-                    SceneStepKind.Sound => e.Sound ?? 0,
-                    SceneStepKind.StandState or SceneStepKind.EmoteState or SceneStepKind.AnimKit or SceneStepKind.AnimKitState => e.Id ?? 0,
-                    SceneStepKind.Faction => objects.GetValueOrDefault(e.Guid)?.Faction == e.Id ? 0 : e.Id ?? 0,
-                    _ => 0
-                },
-                TargetsSelf = e.Target == null || e.Target == e.Guid,
-                TargetsPlayer = targetInfo?.ObjectType == UniversalHighGuid.Player,
-                TargetEntry = targetInfo is { Entry: > 0, ObjectType: UniversalHighGuid.Creature or UniversalHighGuid.Vehicle } ? targetInfo.Entry : null
-            });
-        }
-        if (start is { } first)
-            steps.InsertRange(0, early.Select(e => SummonOf(e)!(e.TimeMs - first)));
-        return steps;
-
-        // (a spell summons on its own)
-        Func<long, SceneStep>? SummonOf(SniffEvent e)
-        {
-            if (mainActor == null || e.Guid == mainActor || e.Position == null || objects.GetValueOrDefault(e.Guid!) is not { CreatedBySpell: null or 0 } summoned)
-                return null;
-            var by = summoned.SummonedBy is { } summoner && actors.Contains(summoner) && objects.ContainsKey(summoner) ? summoner : mainActor;
-            return time => new SceneStep
-            {
-                Kind = SceneStepKind.Summon, Entry = objects[by].Entry, Actor = by, Time = time, Packet = e.Packet, Id = e.Entry!.Value, SummonedActor = e.Guid,
-                Position = e.Position, Orientation = e.Orientation ?? summoned.FirstOrientation, TargetsSelf = true, IsSummonerUnknown = summoned.SummonedBy == null
-            };
-        }
-
-        // its script does it when it spawns: the spell which summons it is still going on
-        bool IsOfOwnSpawn(SniffEvent e, uint parent) => !ownCasts.Contains((e.Guid!, parent)) && spawnedAt.TryGetValue(e.Guid!, out var spawn) && e.TimeMs - spawn <= SameMomentMs;
-
-        // several casts at once, each on another creature
-        bool IsOnOther(SceneStep cast, SniffEvent e) => cast.TargetEntry is { } known && e.Target is { } target && objects.GetValueOrDefault(target) is { IsCreature: true, Entry: not 0 } info && info.Entry != known;
-
-        long TimeOf(SniffEvent e)
-        {
-            start ??= e.TimeMs;
-            var time = e.TimeMs - start.Value;
-            return time - lastTime < SameMomentMs ? lastTime : time;
-        }
-    }
+        int fromPacket, int toPacket, IDbcSpellService spells, string? mainActor = null) =>
+        SceneStepReader.Read(sniff.Events, actors, objects, fromPacket, toPacket, spells, mainActor);
 
     /// <summary>Tells the actors of one entry apart, in the order of the actors: the main one is the first of its entry.
     /// Returns the actors of the entries which have more than one.</summary>
@@ -189,7 +58,7 @@ public static class SceneBuilder
 
     public static bool IsStep(SniffEvent e) => KindOf(e) != null;
 
-    private static SceneStepKind? KindOf(SniffEvent e) => e.Type switch
+    internal static SceneStepKind? KindOf(SniffEvent e) => e.Type switch
     {
         SniffEventType.Chat => string.IsNullOrEmpty(e.Text) ? null : SceneStepKind.Talk,
         SniffEventType.Emote => SceneStepKind.Emote,
@@ -209,10 +78,10 @@ public static class SceneBuilder
     };
 
     /// <summary>In the middle between the walk and the run of the creature, when the sniff has its speeds.</summary>
-    private static float FastestWalkOf(SniffObjectInfo? creature) =>
+    internal static float FastestWalkOf(SniffObjectInfo? creature) =>
         creature?.Look is { SpeedWalk: > 0, SpeedRun: > 0 } look && PathTravel.WalkSpeed * look.SpeedWalk is var walk && PathTravel.RunSpeed * look.SpeedRun is var run && run > walk ? (walk + run) / 2 : WalkMaxSpeed;
 
-    private static float? FacingAfter(SniffEvent e, SniffObjectInfo? target)
+    internal static float? FacingAfter(SniffEvent e, SniffObjectInfo? target)
     {
         if (e.Orientation is { } orientation)
             return orientation;

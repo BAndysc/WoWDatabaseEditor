@@ -1,0 +1,97 @@
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using WDE.Common.Database;
+using WDE.Common.Managers;
+using WDE.Common.Services;
+using WDE.Common.Services.Mcp;
+using WDE.PacketViewer.Extraction;
+using WDE.PacketViewer.Extraction.Drafts;
+
+namespace WDE.PacketViewer.Mcp.SniffEvents;
+
+/// <summary>Takes a scene out of a sniff, with all what the sniffs tell about its actors.</summary>
+internal sealed class SceneLoader(IDocumentManager documentManager, SniffEventIndexService index, ICachedDatabaseProvider database, IDbcSpellService spells)
+{
+    // Emotes.dbc
+    private const uint EmoteTalk = 1, EmoteExclamation = 5, EmoteQuestion = 6;
+
+    /// <summary>The scene of the packets, with the lines which only other plays have.</summary>
+    public async Task<DraftedScene> Load(SniffSceneDraftInput input, CancellationToken token)
+    {
+        var (_, sniff) = await SniffQueryHelpers.Load(documentManager, index, input.DocumentIndex, token);
+        var notes = new List<string>();
+        var content = await SniffScene.Load(sniff, input.Actors, input.FromPacket, input.ToPacket, spells, database, notes);
+        if (input.Skip is { Count: > 0 } skip)
+            content.Steps.RemoveAll(s => skip.Contains(s.Kind));
+        if (content.Steps.Count == 0)
+            throw new McpToolException("The actors do nothing in this packet range");
+        var ofMainActor = SceneBuilder.SceneOf(sniff.Events, content.Actors[0], input.FromPacket, input.ToPacket);
+        var plays = SceneBuilder.FindPlays(ofMainActor, sniff.Events, content.Actors[0]);
+        if (plays.Count > 1 && SceneFollowers.SaysOnce(ofMainActor, sniff.Events, content.Objects[content.Actors[0]]))
+        {
+            notes.Add($"{content.MainEntry} is a companion of the player and says each line of the scene only once: something near the player starts it (a place, a creature, an area), and not a timer");
+            plays.RemoveAll(p => !p.IsScene);
+        }
+        var scene = new DraftedScene(input, sniff, content, plays, notes);
+        if (input.Skip?.Contains(SceneStepKind.Talk) != true)
+            await AddUnheardLines(scene, ofMainActor, token);
+        return scene;
+    }
+
+    /// <summary>Lines which the player of this play did not hear, from the other plays in this and in other sniffs.</summary>
+    private async Task AddUnheardLines(DraftedScene scene, IReadOnlyList<SniffEvent> ofMainActor, CancellationToken token)
+    {
+        if (ofMainActor.Count == 0)
+            return;
+        var entries = scene.Content.Actors.Select(a => scene.Content.Objects[a].Entry).ToHashSet();
+        foreach (var play in scene.Plays)
+            AddFrom(play, scene.Sniff, "");
+        foreach (var other in scene.Input.OtherDocumentIndexes ?? [])
+        {
+            if (other == scene.Input.DocumentIndex)
+                continue;
+            var (_, otherSniff) = await SniffQueryHelpers.Load(documentManager, index, other, token);
+            int playsThere = 0;
+            foreach (var guid in otherSniff.Objects.Values.Where(o => o.Entry == scene.MainEntry).Select(o => o.Guid).Distinct())
+                foreach (var play in SceneBuilder.FindPlays(ofMainActor, otherSniff.Events, guid))
+                {
+                    playsThere++;
+                    AddFrom(play, otherSniff, $" of document {other}");
+                }
+            scene.Notes.Add($"Document {other} has the scene {playsThere} times");
+        }
+        foreach (var entry in entries)
+            if (scene.Steps.Count(s => s.Entry == entry && s is { Kind: SceneStepKind.Emote, Id: EmoteTalk or EmoteExclamation or EmoteQuestion }) > scene.Steps.Count(s => s.Entry == entry && s.Kind == SceneStepKind.Talk))
+                scene.Notes.Add($"{entry} makes more gestures of talking than it says lines: the player was too far away to hear it? Another sniff may have the lines (otherDocumentIndexes)");
+
+        void AddFrom(SceneBuilder.ScenePlay play, SniffEventCollector sniff, string where)
+        {
+            foreach (var line in SceneBuilder.AddUnheardLines(scene.Steps, scene.StartMs, play, sniff.Events, entries, scene.MainEntry))
+                scene.Notes.Add($"'{line.Lines.Last().Text}' is from the play at packet {play.Packet}{where}");
+        }
+    }
+
+    /// <summary>The closest creature of an entry can't be told apart from the others: such actors are started by their spawn.</summary>
+    public async Task FindSpawns(DraftedScene scene, IReadOnlyList<SceneStep> sameEntry, CancellationToken token)
+    {
+        foreach (var actors in sameEntry.GroupBy(s => s.Entry))
+        {
+            var context = await SniffExtractionContext.Create([scene.Sniff], database, null, actors.Key, false, token);
+            var spawns = context.Creatures.Where(c => c.DatabaseGuid.HasValue).ToDictionary(c => c.GuidString, c => c.DatabaseGuid!.Value);
+            // (a line of another play has only the number)
+            foreach (var actor in actors)
+                if (spawns.TryGetValue(actor.Actor!, out var spawn))
+                    foreach (var step in scene.Steps)
+                        if (step.Entry == actor.Entry && step.Number == actor.Number)
+                            step.SpawnGuid = spawn;
+            scene.Notes.Add($"Several actors have the entry {actors.Key}, each has its own part: " +
+                      string.Join(", ", actors.Select(a => $"#{a.Number} = {(a.SpawnGuid is { } guid ? $"spawn {guid}" : a.Actor)}")));
+            if (actors.Any(a => a.SpawnGuid == null && (a.Entry != scene.MainEntry || a.Number != 1)))
+                scene.Notes.Add($"Some of the actors {actors.Key} are not spawns of the database (summons?): the draft takes the closest creature of the entry for them, fix the targets");
+            if (actors.Key == scene.MainEntry)
+                scene.Notes.Add($"Every creature {scene.MainEntry} would start the scene: give the script to the guid of the main actor, or add a condition");
+        }
+    }
+}
