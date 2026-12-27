@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project>
+    <!-- Native libraries of NuGet packages come with their debug symbols (libSkiaSharp.pdb is 80 MB for each of the
+         three Windows architectures), and every project which references them gets a copy in its output: gigabytes
+         over the solution. Nothing here debugs into them. -->
+    <Target Name="DropSymbolsOfNativePackageLibraries" AfterTargets="ResolveLockFileCopyLocalFiles">
+        <ItemGroup>
+            <ReferenceCopyLocalPaths Remove="@(ReferenceCopyLocalPaths)"
+                                     Condition="'%(ReferenceCopyLocalPaths.Extension)' == '.pdb' and '%(ReferenceCopyLocalPaths.AssetType)' == 'native'" />
+        </ItemGroup>
+    </Target>
+</Project>
