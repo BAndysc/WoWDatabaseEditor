@@ -259,7 +259,8 @@ namespace AvaloniaStyles.Controls
                 rcChild = rcChild.WithHeight(Math.Max(finalSize.Height, child.DesiredSize.Height));
                 // we want to stretch only content presenters, not buttons
                 // if it doesn't work for future toolbars, it can be changed 
-                if (child.HorizontalAlignment == HorizontalAlignment.Stretch &&
+                // the free space goes to spacers when there are any, it can't be given twice
+                if (spacerCount == 0 && child.HorizontalAlignment == HorizontalAlignment.Stretch &&
                     (child is ContentPresenter { Child: not Button } || (child is ContentControl)))
                 {
                     previousChildSize = child.DesiredSize.Width + Math.Max(0, leftSpace);
