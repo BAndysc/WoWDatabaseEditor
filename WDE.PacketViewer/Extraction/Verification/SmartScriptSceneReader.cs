@@ -40,7 +40,7 @@ public class SmartScriptSceneReader : ISniffSceneReader
     {
         if (scripts.DbScript != null)
             throw new McpToolException("This core has no dbscripts: use smartScript");
-        var library = new Library(this, scripts.Drafts, content.Spells);
+        var library = new Library(this, scripts.Drafts, content.Spells, content.Hits);
         var reference = scripts.SmartScript ?? new SmartSceneReference(content.MainEntry, SmartScriptType.Creature);
         var (events, origin) = await library.EventsOf(new SmartScriptReference(reference.EntryOrGuid, reference.ScriptType));
         if (scripts.SmartScript != null && events.Count == 0)
@@ -73,6 +73,7 @@ public class SmartScriptSceneReader : ISniffSceneReader
                 for (int other = i + 1; other < events.Count; ++other)
                     if (!dead.ContainsKey(other) && TwinOf(events, other)?.First == i)
                         scene.Notes.Add($"Event {other} is started by the same: remove it, or make one event of both");
+                scene.StartsSometimes = events[i].Chance is < Always || SmartScriptReader.LimitsOf(events[i]) != null;
                 if (events[i].Chance is { } chance and < Always)
                     scene.Notes.Add($"The event starts it only with a chance of {chance}%");
                 if (SmartScriptReader.LimitsOf(events[i]) is { } limits)
@@ -140,8 +141,13 @@ public class SmartScriptSceneReader : ISniffSceneReader
     }
 
     /// <summary>The scripts and the texts, of the drafts before the ones of the editor.</summary>
-    private sealed class Library(SmartScriptSceneReader reader, ScriptDrafts drafts, IDbcSpellService? spells)
+    private sealed class Library(SmartScriptSceneReader reader, ScriptDrafts drafts, IDbcSpellService? spells, SpellHits hits)
     {
+        /// <summary>The ones which it hit in the sniff, when the script doesn't name them.</summary>
+        public IEnumerable<SmartActor> HitBy(uint caster, uint spell) => hits.By(caster, spell).Select(entry => new SmartActor(entry));
+
+        public int CastTimeOf(uint spell) => spells.CastTimeOf(spell);
+
         public IEnumerable<uint> SummonedBy(uint spell) => spells?.SummonedBy(spell).Distinct() ?? [];
 
         private readonly Dictionary<SmartScriptReference, (IReadOnlyList<SmartEvent> events, ScriptOrigin origin)> scripts = new();
@@ -432,8 +438,15 @@ public class SmartScriptSceneReader : ISniffSceneReader
             if (step.Kind == SceneStepKind.Summon)
                 await Summon(step.Ids[0], (SmartSummonType)action.Params[1] is >= SmartSummonType.TimedOrDeadDespawn and <= SmartSummonType.TimedDespawn && action.Params[2] > 0 ? (int)action.Params[2] : null, time, isOptional, depth);
             else if (step.Kind == SceneStepKind.Cast)
+            {
                 foreach (var creature in library.SummonedBy(step.Ids[0]))
                     await Summon(creature, null, time, isOptional, depth);
+                SmartActor[] hit = step.TargetEntry != null ? [action.Target.ActorOf(actor)] : [.. library.HitBy(actor.Entry, step.Ids[0])];
+                if (hit.Length == 0 && step.OnSelf == true)
+                    hit = [actor];
+                foreach (var target in hit)
+                    await Start(target, SmartEventType.SpellHit, e => e.Params[0] == step.Ids[0], time.Later(library.CastTimeOf(step.Ids[0])), isOptional, depth);
+            }
         }
 
         private async Task Summon(uint entry, int? staysMs, TimeRange time, bool isOptional, int depth)

@@ -85,7 +85,10 @@ public sealed class DeathSpells : IReadOnlyCollection<DeathSpell>
 
     public DeathSpells Where(Func<DeathSpell, bool> condition) => new(spells.Values.Where(condition));
 
-    public static DeathSpells Find(IEnumerable<IReadOnlyList<SniffEvent>> sniffs, Func<uint, bool> isSuicide)
+    /// <param name="sniffs">the events of each, in the order of time</param>
+    /// <param name="isSuicide">the caster kills itself with the spell</param>
+    /// <param name="isForTheDead">the dead can cast the spell</param>
+    public static DeathSpells Find(IEnumerable<IReadOnlyList<SniffEvent>> sniffs, Func<uint, bool> isSuicide, Func<uint, bool> isForTheDead)
     {
         var cast = new Dictionary<(uint Entry, uint Spell), DeathSpell>();
         var deathsOfEntry = new Dictionary<uint, int>();
@@ -108,7 +111,8 @@ public sealed class DeathSpells : IReadOnlyCollection<DeathSpell>
                     // the dead have no cast bar
                     if (e.CastTimeMs is not > 0 && deaths[e.Guid].Select(time => Math.Abs(time - e.TimeMs)).DefaultIfEmpty(long.MaxValue).Min() is <= DeathMs and var toDeath)
                     {
-                        if (e.Target != null && e.Target != e.Guid && reactions.TryGetValue(e.Guid, out var reaction) && e.TimeMs - reaction <= OpeningMs && e.TimeMs - reaction < toDeath)
+                        if (e.Target != null && e.Target != e.Guid && reactions.TryGetValue(e.Guid, out var reaction) && e.TimeMs - reaction is <= OpeningMs and var sinceReaction &&
+                            (sinceReaction < toDeath || !isForTheDead(spell)))
                             found.Openings++;
                         found.Add(e, e.Guid);
                     }

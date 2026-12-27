@@ -99,12 +99,19 @@ public sealed class SceneVerifier
         // the other rows with the same search have the same problem
         var failed = new HashSet<(uint, uint, int)>();
         foreach (var search in searches)
-            if (!failed.Contains((search.From, search.For, search.Yards)) && places.DistanceOf(search.From, search.For, MiddleOf(search.Time) + start) is { } distance && distance > search.Yards + SearchTolerance && failed.Add((search.From, search.For, search.Yards)))
+            if (!failed.Contains((search.From, search.For, search.Yards)) && WhyNotFound(search, places, start) is { } why && failed.Add((search.From, search.For, search.Yards)))
                 yield return new SceneStepCheck
                 {
-                    Place = search.Place, What = $"{search.From}: looks for {search.For} up to {search.Yards} yd away", At = search.Time, Result = VerificationResult.Differs,
-                    Why = $"It is {distance:0} yd away in the sniff: the script does not find it"
+                    Place = search.Place, What = $"{search.From}: looks for {search.For} up to {search.Yards} yd away", At = search.Time, Result = VerificationResult.Differs, Why = why
                 };
+    }
+
+    private static string? WhyNotFound(ScriptedSearch search, ActorPlaces places, long start)
+    {
+        if (places.SpawnOf(search.For) is { } spawn && search.Time.Max + start + TimeTolerance < spawn)
+            return $"It is not there yet, it spawns {(spawn - search.Time.Max - start) / 1000f:0.#} s later in the sniff: the script does not find it";
+        return places.DistanceOf(search.From, search.For, MiddleOf(search.Time) + start) is { } distance && distance > search.Yards + SearchTolerance
+            ? $"It is {distance:0} yd away in the sniff: the script does not find it" : null;
     }
 
     private static long MiddleOf(TimeRange time) => ((long)time.Min + time.Max) / 2;
@@ -351,6 +358,18 @@ public sealed class SceneVerifier
             yield return $"It faces {b:0.##} in the sniff";
     }
 
+    /// <summary>Another step which does the same, and took what happened in the sniff.</summary>
+    private ScriptedStep? TwinOf(ScriptedStep step, long offset)
+    {
+        if (step.Kind is SceneStepKind.Move)
+            return null;
+        for (int i = 0; i < scripted.Count; ++i)
+            if (matches[i] != -1 && scripted[i] is var other && other.Kind == step.Kind && other.Entry == step.Entry && (other.Ids.Any(step.Ids.Contains) || other.Texts.Any(step.Texts.Contains)) &&
+                IsInTime(step, seen[matches[i]], offset))
+                return other;
+        return null;
+    }
+
     private SceneStepCheck Unmatched(SceneStepCheck check, ScriptedStep step, long offset)
     {
         // an emote or a voice can be a part of the line
@@ -358,7 +377,7 @@ public sealed class SceneVerifier
                                      (IsEmote(step.Kind) && step.Ids.Contains(s.Id) || step.Kind == SceneStepKind.Sound && step.Ids.Contains(s.Voice)) &&
                                      !partsTaken.Contains((s, step.Kind == SceneStepKind.Sound))) is { } line && partsTaken.Add((line, step.Kind == SceneStepKind.Sound)))
             return check with { SeenAt = line.Time, Packet = line.Packet != 0 ? line.Packet : null };
-        if (step.Kind == SceneStepKind.Cast && Enumerable.Range(0, scripted.Count).Any(i => matches[i] != -1 && scripted[i].Kind == SceneStepKind.Cast && scripted[i].Entry == step.Entry && scripted[i].Time == step.Time && scripted[i].Ids.Any(step.Ids.Contains)))
+        if (step.Kind == SceneStepKind.Cast && Enumerable.Range(0, scripted.Count).Any(i => matches[i] != -1 && scripted[i].Kind == SceneStepKind.Cast && scripted[i].Entry == step.Entry && scripted[i].Place.Script == step.Place.Script && scripted[i].Time == step.Time && scripted[i].Ids.Any(step.Ids.Contains)))
             return check with { Result = VerificationResult.CantTell, Why = "The same cast several times in one moment is compared once" };
         if (WhyLost(step, offset) is { } lost)
             return check with { Result = VerificationResult.Differs, Why = lost };
@@ -374,6 +393,8 @@ public sealed class SceneVerifier
             return check with { Result = VerificationResult.CantTell, Why = "It comes before the first or after the last packet of the range: give a wider range to compare it" };
         if (IsState(step.Kind))
             return check with { Result = VerificationResult.CantTell, Why = "The sniff shows only changes: it can have been so already" };
+        if (TwinOf(step, offset) is { } twin)
+            return check with { Result = VerificationResult.Differs, Why = $"{twin.Place.Script}, row {twin.Place.Row} does the same at this time: it would happen twice, in the sniff it happened once" };
         return check with { Result = VerificationResult.NotSeen, Why = "It did not happen in the sniff, or it was something else (see 'missing')" };
     }
 

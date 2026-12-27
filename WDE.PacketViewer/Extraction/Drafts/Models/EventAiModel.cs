@@ -142,7 +142,12 @@ public sealed record EventAiContent(EventAiScript Script, bool FromOpenDocument)
 /// <summary>The arguments of eventai_get.</summary>
 public sealed record EventAiReference(long EntryOrGuid);
 
-public sealed record EventAiAction(EventAiActionType Id, [property: JsonConverter(typeof(ScriptParametersConverter.Indexed)), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] ScriptParameters Params = default);
+public sealed record EventAiAction(EventAiActionType Id, [property: JsonConverter(typeof(ScriptParametersConverter.Indexed)), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] ScriptParameters Params = default)
+{
+    /// <summary>Only when it is read.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Name { get; init; }
+}
 
 public sealed record EventAiEvent
 {

@@ -70,7 +70,7 @@ public class DbScriptSceneReader : ISniffSceneReader
                 // a timer is nothing which a sniff shows
                 Trigger = ai.Events.Where((_, i) => !dead.ContainsKey(i)).Any(e => e.Id == EventAiEventType.Spawned) && !ai.Events.Any(e => e.Id is EventAiEventType.TimerOutOfCombat or EventAiEventType.Timer) ? new ScriptedTrigger(SceneTriggerKind.Spawn) : null
             };
-            var expansion = new Expansion(this, scene, drafts, scripts.Drafts, content.Spells);
+            var expansion = new Expansion(this, scene, drafts, scripts.Drafts, content.Spells, content.Hits);
             await expansion.AddSpawn(ai.Events, dead, new Actor(content.MainEntry));
             if (scene.Steps.Count > 0)
             {
@@ -85,7 +85,7 @@ public class DbScriptSceneReader : ISniffSceneReader
         {
             var isDraft = root.Script is { } script ? drafts.ContainsKey(script) : drafts.Count > 0;
             var scene = new ScriptedScene { Name = root.Path?.ToString() ?? NameOf(root.Script!), Origin = isDraft ? ScriptOrigin.Draft : ScriptOrigin.Database, Trigger = root.Script is { } started ? ScriptedTrigger.Of(started) : null };
-            var expansion = new Expansion(this, scene, drafts, scripts.Drafts, content.Spells);
+            var expansion = new Expansion(this, scene, drafts, scripts.Drafts, content.Spells, content.Hits);
             var actor = new Actor(content.MainEntry);
             if (root.Script is { Type: DbScriptTable.Relay, Id: var startedRelay })
                 await expansion.FindStart(startedRelay, ai.Events, dead, drafts.Count > 1 || drafts.Count > 0 && ai.Origin == ScriptOrigin.Draft);
@@ -238,7 +238,7 @@ public class DbScriptSceneReader : ISniffSceneReader
         row[DbScriptParameters.RandomTemplate] == 0 && TextIdsOf(row).ToList() is [> 0 and var id] ? await database.GetBroadcastTextByIdAsync((uint)id) : null;
 
     /// <summary>Writes the rows of a script and of the relays it starts on one line of time.</summary>
-    private sealed class Expansion(DbScriptSceneReader reader, ScriptedScene scene, IReadOnlyDictionary<DbScriptReference, IReadOnlyList<DbScriptRow>> drafts, ScriptDrafts allDrafts, IDbcSpellService? spells)
+    private sealed class Expansion(DbScriptSceneReader reader, ScriptedScene scene, IReadOnlyDictionary<DbScriptReference, IReadOnlyList<DbScriptRow>> drafts, ScriptDrafts allDrafts, IDbcSpellService? spells, SpellHits hits)
     {
         /// <summary>It is there already.</summary>
         private const float SamePlaceYards = 1;
@@ -292,6 +292,35 @@ public class DbScriptSceneReader : ISniffSceneReader
                         }, new Actor(entry), depth + 1);
         }
 
+        /// <summary>The ones which it hit in the sniff, or else the target of the script.</summary>
+        private async Task Hit(Actor caster, Actor target, uint spell, TimeRange time, bool isOptional, int depth)
+        {
+            var seen = hits.By(caster.Entry, spell).ToList();
+            if (seen.Count == 0 || seen.Contains(target.Entry) && target != caster)
+                await Hit(target, spell, time, isOptional, depth);
+            else
+                foreach (var entry in seen)
+                    await Hit(entry == caster.Entry ? caster : new Actor(entry), spell, time, isOptional, depth);
+        }
+
+        /// <summary>The one which is hit does what its EventAI does then.</summary>
+        private async Task Hit(Actor actor, uint spell, TimeRange time, bool isOptional, int depth)
+        {
+            if (actor.Entry == 0 || depth >= MaxDepth)
+                return;
+            var ai = await reader.ReadEvents(actor.Entry, allDrafts);
+            var dead = EventAiScriptReader.DeadEventsOf(ai.Events).Select(e => e.Index).ToHashSet();
+            time = time.Later(spells.CastTimeOf(spell));
+            for (int i = 0; i < ai.Events.Count; ++i)
+                if (ai.Events[i] is { Id: EventAiEventType.SpellHit } e && e.Params[0] == spell && !dead.Contains(i))
+                    foreach (var (a, action) in (e.Actions ?? []).Index())
+                        await AddAction(action, new ScriptedStep
+                        {
+                            Place = new ScriptRow($"{SmartScriptType.Creature} {actor.Entry}", i, a), Entry = actor.Entry, Runner = actor.Entry, Time = time, Kind = default,
+                            IsOptional = isOptional || e.Chance is < EventAiEvent.Always || e.PhaseMask is not (null or 0)
+                        }, actor, depth + 1);
+        }
+
         private async Task SummonBySpell(uint spell, TimeRange time, bool isOptional, int depth)
         {
             foreach (var creature in spells?.SummonedBy(spell).Distinct() ?? [])
@@ -332,6 +361,7 @@ public class DbScriptSceneReader : ISniffSceneReader
             }
             foreach (var index in starting)
                 AddChance(index, events[index]);
+            scene.StartsSometimes = starting.All(index => events[index].Chance is < EventAiEvent.Always);
             if (starting.Where(i => !dead.ContainsKey(i)).Select(i => ScriptedTrigger.Of(events[i])).Distinct().ToList() is [{ } only])
                 scene.Trigger = only;
         }
@@ -353,6 +383,8 @@ public class DbScriptSceneReader : ISniffSceneReader
                 case EventAiActionType.Cast:
                     scene.Steps.Add(step with { Kind = SceneStepKind.Cast, Ids = [(uint)action.Params[0]], OnSelf = (EventAiTarget)action.Params[1] == EventAiTarget.Self });
                     await SummonBySpell((uint)action.Params[0], step.Time, step.IsOptional, depth);
+                    if ((EventAiTarget)action.Params[1] == EventAiTarget.Self)
+                        await Hit(actor, actor, (uint)action.Params[0], step.Time, step.IsOptional, depth);
                     break;
                 case EventAiActionType.StartRelayScript:
                     var relays = await reader.executor.RelaysOf(action);
@@ -531,7 +563,10 @@ public class DbScriptSceneReader : ISniffSceneReader
                 await Summon(step.Ids[0], (int)row[DbScriptParameters.DespawnDelay] is > 0 and var stays ? stays : null, time, isOptional, depth);
             else if (step.Kind == SceneStepKind.Cast)
                 foreach (var spell in step.Ids)
+                {
                     await SummonBySpell(spell, time, isOptional || step.Ids.Count > 1, depth);
+                    await Hit(source, areSame ? source : target, spell, time, isOptional || step.Ids.Count > 1, depth);
+                }
         }
 
         /// <summary>The server looks for the source again in every step, and for a buddy around it. A player who is the target can take

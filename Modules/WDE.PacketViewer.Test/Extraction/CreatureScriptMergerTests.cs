@@ -172,6 +172,15 @@ public class CreatureScriptMergerTests
     public void AnEventWithOnlyAPartIsReplacedAndNotDoubled() =>
         Assert.That(Taken(CreatureScriptMerger.Plan(AtDeath(Bolt), Check((Event(0), VerificationResult.Confirmed)), AtDeath(Bolt, Shield))), Is.EqualTo("0->0"));
 
+    /// <summary>The line comes with the spell, which the script has already.</summary>
+    [Test]
+    public void ALineWithASpellDoesNotDoubleTheSpell()
+    {
+        var draft = Script((0, Bolt));
+        draft.Lines.Add(new ScriptedLine(Event(0), 100, null, ["Die!"]) { RepeatInFights = new TimeRange(1000, 2000) });
+        Assert.That(CreatureScriptMerger.Plan(Script((0, Bolt)), Check((Event(0), VerificationResult.Confirmed)), draft).Taken, Is.Empty);
+    }
+
     [Test]
     public void AllFaultsOfTheEventAreCorrected()
     {

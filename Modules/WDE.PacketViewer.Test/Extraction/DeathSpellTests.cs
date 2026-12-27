@@ -25,26 +25,29 @@ public class DeathSpellTests
             .Concat(Fight(2, "c", 20000, 10, 30)) // once tells nothing
             .Concat(Fight(3, "d", 30000, 40, 40)).Concat(Fight(3, "e", 40000, 40, 40)).ToList(); // it is cast in the fight too
 
-        var found = DeathSpells.Find([events], _ => false);
+        var found = DeathSpells.Find([events], _ => false, _ => true);
 
         Assert.That(found.Select(d => (d.Entry, d.Spell)), Is.EquivalentTo(new[] { (1u, 20u), (2u, 30u) }));
         Assert.That(found.Of(1, 20, DeathSpellReason.Death), Is.Not.Null);
         Assert.That(found.Of(2, 30, DeathSpellReason.Unclear), Is.Not.Null);
     }
 
-    [TestCase(10, true)]
-    [TestCase(98, false)]
-    public void ACastOnTheEnemyInAFightWhichJustBeganTellsNothing(int castMs, bool isUnclear)
+    [TestCase(10, 100, true, true)]
+    [TestCase(98, 100, true, false)]
+    // killed in the moment of the aggro
+    [TestCase(0, 0, false, true)]
+    [TestCase(0, 0, true, false)]
+    public void ACastOnTheEnemyInAFightWhichJustBeganTellsNothing(int castMs, int deathMs, bool isForTheDead, bool isUnclear)
     {
         var events = Enumerable.Range(0, 4).SelectMany(i =>
         {
             SniffEvent Event(SniffEventType type, int after) => new() { Type = type, TimeMs = i * 10000 + after, Guid = $"c{i}", Entry = 1, ObjectType = UniversalHighGuid.Creature };
             var cast = Event(SniffEventType.SpellCast, castMs);
             (cast.Spell, cast.Target) = (20, "player");
-            return new[] { Event(SniffEventType.AiReaction, 0), cast, Event(SniffEventType.Death, 100) };
+            return new[] { Event(SniffEventType.AiReaction, 0), cast, Event(SniffEventType.Death, deathMs) };
         }).ToList();
 
-        Assert.That(DeathSpells.Find([events], _ => false).Single().Reason == DeathSpellReason.Unclear, Is.EqualTo(isUnclear));
+        Assert.That(DeathSpells.Find([events], _ => false, _ => isForTheDead).Single().Reason == DeathSpellReason.Unclear, Is.EqualTo(isUnclear));
     }
 
     [Test]
@@ -52,7 +55,7 @@ public class DeathSpellTests
     {
         var events = Enumerable.Range(0, 10).SelectMany(i => Fight(1, $"c{i}", i * 10000, 10, i < 4 ? 20 : null)).ToList();
 
-        var found = DeathSpells.Find([events], _ => false);
+        var found = DeathSpells.Find([events], _ => false, _ => true);
 
         Assert.That(found.Select(d => (d.Entry, d.Spell)), Is.EqualTo(new[] { (1u, 20u) }));
         Assert.That(found.Single().Reason, Is.EqualTo(DeathSpellReason.KillsCreature));
@@ -63,7 +66,7 @@ public class DeathSpellTests
     {
         var events = Fight(1, "a", 0, 10, 20).Concat(Fight(2, "b", 10000, 10, 20)).Concat(Fight(3, "c", 20000, 10, 20)).ToList();
 
-        var found = DeathSpells.Find([events], _ => false);
+        var found = DeathSpells.Find([events], _ => false, _ => true);
 
         Assert.That(found.Select(d => (d.Entry, d.Spell)), Is.EquivalentTo(new[] { (1u, 20u), (2u, 20u), (3u, 20u) }));
         Assert.That(found.Select(d => d.Reason), Is.All.EqualTo(DeathSpellReason.OfMany));
@@ -83,7 +86,7 @@ public class DeathSpellTests
             events.Add(Event(SniffEventType.Death));
         }
 
-        var found = DeathSpells.Find([events], spell => spell == suicide);
+        var found = DeathSpells.Find([events], spell => spell == suicide, _ => true);
 
         Assert.That(found.Because(DeathSpellReason.KillsCreature).Select(d => d.Spell), Is.EquivalentTo(new[] { suicide, credit }));
         Assert.That(found.Select(d => d.Spell), Does.Not.Contain(blood));

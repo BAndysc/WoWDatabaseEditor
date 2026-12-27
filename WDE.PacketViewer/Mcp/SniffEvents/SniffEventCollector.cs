@@ -58,6 +58,15 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
 
     public List<SniffEvent> Events { get; } = new();
     public Dictionary<UniversalGuid, SniffObjectInfo> Objects { get; } = new();
+
+    /// <summary>By the guids of the events.</summary>
+    public IReadOnlyDictionary<string, SniffObjectInfo> ObjectsByGuid()
+    {
+        var objects = new Dictionary<string, SniffObjectInfo>(Objects.Count);
+        foreach (var info in Objects.Values)
+            objects.TryAdd(info.Guid, info);
+        return objects;
+    }
     public UniversalGuid? PlayerGuid => playerGuidFollower.PlayerGuid;
     /// <summary>The zones and areas the player was in (the area of the world states packet), in order.</summary>
     public List<(int packet, int map, int zone, int area)> Areas { get; } = new();
@@ -886,6 +895,7 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
             move.Orientation = path.Segments[^1].FinalOrientation;
             move.From = Vec(path.Segments[0].InitialNpcPosition);
             move.Smooth = path.Segments.Any(s => (s.Flags & (UniversalSplineFlag.Flying | UniversalSplineFlag.CatmullRom)) != 0) ? true : null;
+            move.Falls = path.Segments.All(s => (s.Flags & UniversalSplineFlag.Falling) != 0) ? true : null;
             move.Target = path.Segments[^1].FinalTarget is { } facing ? Guid(facing) : null;
         }
         var points = new List<float[]>();
@@ -1177,6 +1187,8 @@ public sealed class SniffEvent
     public List<float[]>? Points { get; set; }
     /// <summary>true = the move is a flight or a curve.</summary>
     public bool? Smooth { get; set; }
+    /// <summary>The move is a fall: the server makes it when nothing carries the creature any more.</summary>
+    public bool? Falls { get; set; }
     public List<uint>? Waits { get; set; }
     public uint? DurationMs { get; set; }
     public uint? Quest { get; set; }
@@ -1228,6 +1240,7 @@ public sealed class SniffObjectInfo
     /// <summary>Set by a spell or by another unit: the creature is a summon.</summary>
     public string? SummonedBy { get; set; }
     public bool SummonedByPlayer { get; set; }
+    public bool IsSummon => SummonedBy != null || CreatedBySpell > 0;
     public uint? CreatedBySpell { get; set; }
     public float[]? Rotation { get; set; }
     public byte? GameObjectState { get; set; }

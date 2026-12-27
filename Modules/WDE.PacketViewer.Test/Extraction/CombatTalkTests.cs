@@ -69,6 +69,42 @@ public class CombatTalkTests
         Assert.That(Lines(), Is.EqualTo("Aggro 100% 0 Die!; Death 100% 0 Argh"));
     }
 
+    /// <summary>Without a combat flag the creature is known to fight since it saw its enemy.</summary>
+    [TestCase(18000, "Death 100% 0 Argh")]
+    [TestCase(200, "Death 100% 0 Argh")]
+    public void ALineAfterTheDeathIsNotTheOneOfTheAggro(long fightMs, string lines)
+    {
+        Event(0, "a", SniffEventType.AiReaction);
+        Event(fightMs, "a", SniffEventType.Death);
+        Event(fightMs + 110, "a", SniffEventType.Chat, "Argh");
+        talk.EndOfSniff();
+        Assert.That(Lines(), Is.EqualTo(lines));
+    }
+
+    [Test]
+    public void OtherFightsTellWhichLineItIs()
+    {
+        Event(0, "a", SniffEventType.CombatEnter);
+        Event(100, "a", SniffEventType.Chat, "Die!");
+        Event(9000, "a", SniffEventType.Death);
+        // killed at once
+        Event(20000, "b", SniffEventType.CombatEnter);
+        Event(20010, "b", SniffEventType.Death);
+        Event(20100, "b", SniffEventType.Chat, "Die!");
+        talk.EndOfSniff();
+        Assert.That(Lines(), Is.EqualTo("Aggro 100% 0 Die!"));
+    }
+
+    [Test]
+    public void TheLineCanComeBeforeTheSpawn()
+    {
+        Event(0, "a", SniffEventType.Chat, "Die!");
+        Event(30, "a", SniffEventType.AiReaction);
+        Event(30, "a", SniffEventType.Spawn);
+        talk.EndOfSniff();
+        Assert.That(Lines(), Is.EqualTo("Spawn 100% 0 Die!"));
+    }
+
     [Test]
     public void RunsForHelp()
     {

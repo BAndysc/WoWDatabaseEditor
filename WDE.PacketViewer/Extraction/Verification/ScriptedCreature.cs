@@ -34,6 +34,8 @@ public sealed record ScriptedCast(ScriptPlace Place, int Chance, uint Spell, Com
 {
     /// <summary>The script chooses only players.</summary>
     public bool IsOnPlayers { get; init; }
+    /// <summary>How it is cast in a phase of the fight. Nobody knows when that is, but the timer can't be faster in it.</summary>
+    public CombatSpell? InPhase { get; init; }
 }
 
 /// <summary>One of the texts is said. No When = at another time than the beginning of a fight or a death.</summary>
@@ -41,6 +43,14 @@ public sealed record ScriptedLine(ScriptPlace Place, int Chance, CombatCast? Whe
 {
     /// <summary>The pauses when it is said again and again in fights, null = it is not, or in a way which is not compared.</summary>
     public TimeRange? RepeatInFights { get; init; }
+    /// <summary>It is said when the health is in between, null = its event has nothing to do with the health.</summary>
+    public HealthRange? Health { get; init; }
+}
+
+/// <summary>In percent.</summary>
+public readonly record struct HealthRange(int Min, int Max)
+{
+    public override string ToString() => Min > 0 ? $"from {Min} to {Max}% health" : $"below {Max}% health";
 }
 
 /// <summary>It runs for help below the health.</summary>

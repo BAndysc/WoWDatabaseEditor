@@ -46,6 +46,8 @@ public sealed class VerifiedCreatureDto
     public required uint Entry { get; init; }
     public string? Name { get; init; }
     public required CreatureVerification Verification { get; init; }
+    [Description("With entries: the scripts which start by a quest, a gossip option, a spell, a spawn..., compared at every place of the sniffs where that happened. Omitted = there are none")]
+    public PlayedScripts? Scenes { get; init; }
 }
 
 public sealed class SniffVerifyCreatureOutput
@@ -70,9 +72,10 @@ public class SniffVerifyCreatureTool : McpTool<SniffVerifyCreatureInput, SniffVe
     private readonly SniffEventIndexService index;
     private readonly Lazy<IDbcSpellService> spells;
     private readonly ISniffScriptReader? reader;
+    private readonly ISniffSceneReader? sceneReader;
     private readonly IMcpToolCaller tools;
 
-    public SniffVerifyCreatureTool(ICachedDatabaseProvider database, IDocumentManager documentManager, SniffEventIndexService index, Lazy<IDbcSpellService> spells, IEnumerable<ISniffScriptReader> readers, IMcpToolCaller tools)
+    public SniffVerifyCreatureTool(ICachedDatabaseProvider database, IDocumentManager documentManager, SniffEventIndexService index, Lazy<IDbcSpellService> spells, IEnumerable<ISniffScriptReader> readers, IEnumerable<ISniffSceneReader> sceneReaders, IMcpToolCaller tools)
     {
         this.tools = tools;
         this.database = database;
@@ -80,6 +83,7 @@ public class SniffVerifyCreatureTool : McpTool<SniffVerifyCreatureInput, SniffVe
         this.index = index;
         this.spells = spells;
         reader = readers.FirstOrDefault();
+        sceneReader = sceneReaders.FirstOrDefault();
     }
 
     public override string Name => "sniff_verify_creature";
@@ -95,15 +99,18 @@ public class SniffVerifyCreatureTool : McpTool<SniffVerifyCreatureInput, SniffVe
         if (input.SpawnGuid.HasValue && entries is not { Count: 1 })
             throw new McpToolException("spawnGuid needs exactly one entry, the one of the spawn");
 
-        var sniffs = new List<SniffEventCollector>();
+        var documents = new List<SniffDocument>();
         foreach (var document in input.DocumentIndexes.Distinct())
-            sniffs.Add((await SniffQueryHelpers.Load(documentManager, index, document, token)).Item2);
+            documents.Add(new SniffDocument(document, (await SniffQueryHelpers.Load(documentManager, index, document, token)).Item2));
+        List<SniffEventCollector> sniffs = [.. documents.Select(d => d.Sniff)];
         await database.WaitForCache();
         var checker = await CreatureChecker.Create(sniffs, entries is [var single] ? single : null, database, spells.Value, reader, token);
         if (entries?.FirstOrDefault(e => !checker.WasSeen(e)) is { } absent and not 0)
             throw new McpToolException($"The creature {absent} is not in the sniffs");
 
         var drafts = ScriptDraftInput.Read(input.Drafts);
+        // the scripts of a spawn have no scenes of their own
+        var plays = entries != null && input.SpawnGuid == null && sceneReader != null ? new ScriptPlays(sceneReader, reader, database, spells.Value) : null;
         var creatures = new List<VerifiedCreatureDto>();
         foreach (var entry in entries ?? checker.Entries)
         {
@@ -117,7 +124,7 @@ public class SniffVerifyCreatureTool : McpTool<SniffVerifyCreatureInput, SniffVe
             var script = await checker.Read(entry, input.SpawnGuid, drafts);
             if (entries == null && !input.IncludeWithoutScript && script.IsEmpty)
                 continue;
-            creatures.Add(new VerifiedCreatureDto { Entry = entry, Name = template.Name, Verification = checker.Verify(entry, script) });
+            creatures.Add(new VerifiedCreatureDto { Entry = entry, Name = template.Name, Verification = checker.Verify(entry, script), Scenes = plays == null ? null : await plays.Verify(entry, documents, drafts, token) });
         }
 
         var wrong = creatures.Where(c => c.Verification.HasProblems).ToList();

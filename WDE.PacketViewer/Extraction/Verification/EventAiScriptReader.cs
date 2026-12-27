@@ -113,7 +113,7 @@ public class EventAiScriptReader : ISniffScriptReader
                 case EventAiActionType.Cast:
                     var how = isInPhase || isRandom ? null : e.Id == EventAiEventType.Death
                         ? new CombatSpell { Spell = (uint)action.Params[0], Cast = CombatCast.Death } : ScriptedSpells.Read(e, action);
-                    creature.Casts.Add(new ScriptedCast(place, chance, (uint)action.Params[0], how));
+                    creature.Casts.Add(new ScriptedCast(place, chance, (uint)action.Params[0], how) { InPhase = isInPhase && !isRandom ? ScriptedSpells.Read(e, action) : null });
                     break;
                 case EventAiActionType.Text or EventAiActionType.TextOfTemplate:
                     var texts = new List<string>();
@@ -138,6 +138,7 @@ public class EventAiScriptReader : ISniffScriptReader
                             _ => null
                         }, texts)
                         {
+                            Health = e.Id == EventAiEventType.Health && !isInPhase && !isRandom ? new HealthRange((int)e.Params[1], (int)e.Params[0]) : null,
                             RepeatInFights = e.Id == EventAiEventType.TimerInCombat && !isInPhase && !isRandom && e.Params[3] > 0 && e.Flags?.HasFlag(EventAiEventFlags.Repeatable) == true ? new TimeRange((int)e.Params[2], (int)e.Params[3]) : null
                         });
                     break;
@@ -164,7 +165,7 @@ public class EventAiScriptReader : ISniffScriptReader
                         EventAiEventType.TimerInCombat => (int)e.Params[1],
                         _ => null
                     };
-                    creature.Others.Add(new ScriptedOther(place, Enum.IsDefined(action.Id) ? $"{action.Id} ({(int)action.Id})" : $"{(int)action.Id}", action.Id switch
+                    creature.Others.Add(new ScriptedOther(place, NameOf(action), action.Id switch
                     {
                         EventAiActionType.Die or EventAiActionType.Evade => comesAfter,
                         EventAiActionType.Despawn => comesAfter + (int)action.Params[0],
@@ -174,6 +175,9 @@ public class EventAiScriptReader : ISniffScriptReader
             }
         }
     }
+
+    /// <summary>A draft tells only the number, the editor knows the names.</summary>
+    private static string NameOf(EventAiAction action) => Enum.IsDefined(action.Id) ? $"{action.Id} ({(int)action.Id})" : action.Name is { } name ? $"{name} ({(int)action.Id})" : $"{(int)action.Id}";
 
     private async Task<IReadOnlyList<DbScriptRow>> RowsOf(long relay, ScriptDrafts drafts) =>
         drafts.Of<DbScriptDraft>(ScriptTools.DbScriptUpdate).FirstOrDefault(d => d.Type == DbScriptTable.Relay && d.Id == relay)?.Rows

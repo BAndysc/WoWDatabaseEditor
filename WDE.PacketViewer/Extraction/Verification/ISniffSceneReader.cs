@@ -21,6 +21,8 @@ public sealed record SceneContent(uint MainEntry, IReadOnlyCollection<uint> Entr
 {
     /// <summary>They tell which creatures a cast summons, null = not known.</summary>
     public IDbcSpellService? Spells { get; init; }
+    /// <summary>For the spells which choose their targets on their own.</summary>
+    public SpellHits Hits { get; init; } = SpellHits.None;
 }
 
 /// <summary>Reads the scripts of the core as scenes: with the scripts which they start, and the times of all steps.</summary>

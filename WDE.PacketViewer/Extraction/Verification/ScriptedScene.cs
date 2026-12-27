@@ -118,6 +118,8 @@ public sealed class ScriptedScene
     public ScriptedTrigger? Trigger { get; set; }
     /// <summary>Why nothing ever starts it, null = something can.</summary>
     public string? NeverStarts { get; set; }
+    /// <summary>Its start has a chance or a condition: without the scene it can be right, too.</summary>
+    public bool StartsSometimes { get; set; }
     public List<ScriptedStep> Steps { get; } = new();
     public List<ScriptedSearch> Searches { get; } = new();
     public List<ScriptedSummon> Summons { get; } = new();

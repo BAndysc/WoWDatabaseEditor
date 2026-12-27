@@ -81,6 +81,12 @@ internal static class SpellServiceExtensions
     public static bool IsSuicide(this IDbcSpellService spells, uint spell) => spells.Exists(spell) &&
         spells.HasEffect(spell, e => e == SpellEffectType.InstaKill) && spells.HasTarget(spell, t => t == SpellTarget.UnitCaster);
 
+    /// <summary>The dead can cast it, or nothing is known about it.</summary>
+    /// <summary>In milliseconds, 0 = it is instant, or not known.</summary>
+    public static int CastTimeOf(this IDbcSpellService? spells, uint spell) => (int)(spells?.GetSpellCastingTime(spell)?.TotalMilliseconds ?? 0);
+
+    public static bool IsForTheDead(this IDbcSpellService spells, uint spell) => !spells.Exists(spell) || spells.SpellCount == 0 || spells.GetAttributes<SpellAttr0>(spell).HasFlag(SpellAttr0.AllowCastWhileDead);
+
     /// <summary>The credit for the creature, for a quest.</summary>
     public static bool GivesCredit(this IDbcSpellService spells, uint spell, uint creature)
     {

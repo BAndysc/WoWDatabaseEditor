@@ -172,7 +172,7 @@ public sealed class CombatObserver
     {
         var records = new Dictionary<uint, CombatRecord>();
         var talk = new CombatTalk();
-        var deathSpells = DeathSpells.Find(sniffs.Select(sniff => sniff.Events), spells.IsSuicide);
+        var deathSpells = DeathSpells.Find(sniffs.Select(sniff => sniff.Events), spells.IsSuicide, spells.IsForTheDead);
         foreach (var sniff in sniffs)
         {
             token.ThrowIfCancellationRequested();

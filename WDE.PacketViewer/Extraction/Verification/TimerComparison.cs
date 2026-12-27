@@ -81,6 +81,9 @@ public static class TimerComparison
     /// <summary>One missed cast can be a creature which was stunned, two are another timer.</summary>
     public static bool IsNeverRepeated(long longestWithout, int repeatMax) => IsOver(longestWithout, 2 * repeatMax);
 
+    /// <summary>The timer can't have elapsed so soon.</summary>
+    public static bool IsEarly(int milliseconds, int timerMin) => milliseconds + EarlyMs < timerMin;
+
     /// <summary>How many times a timer had to elapse in this time.</summary>
     /// <param name="milliseconds">how long it was in sight</param>
     /// <param name="firstMax">until the first time</param>

@@ -51,6 +51,16 @@ public class SceneVerifierTests
 
     private SceneVerification Verify(params ScriptedScene[] others) => SceneVerifier.Verify(script, others, seen, [Actor], spells);
 
+    [Test]
+    public void WhatAnotherScriptDoesTooIsTold()
+    {
+        ScriptSays(0, "a");
+        script.Steps.Add(Step(script, 500, SceneStepKind.Talk) with { Place = new ScriptRow("other", 3), Texts = ["a"] });
+        Says(0, "a");
+        var twice = Verify().Steps.Single(s => s.Result == VerificationResult.Differs);
+        Assert.That(twice.Why, Does.Contain("twice"));
+    }
+
     [TestCase(TurnTo.Player, true, VerificationResult.Confirmed)]
     [TestCase(TurnTo.Player, false, VerificationResult.Differs)]
     [TestCase(TurnTo.Home, true, VerificationResult.Differs)]

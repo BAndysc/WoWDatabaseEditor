@@ -193,6 +193,19 @@ public class SmartScriptSceneReaderTests
         Assert.That(scene.Notes.Count(n => n.Contains("sends the data")), Is.EqualTo(notes));
     }
 
+    [TestCase(1, 2)]
+    [TestCase(2, 1)]
+    public async Task TheOneWhichIsHitGoesOnWithTheScene(int waitsFor, int steps)
+    {
+        const uint Victim = 80;
+        const long Spell = 1;
+        var cast = Do(SmartActionType.Cast, Spell) with { Target = new SmartTarget(SmartTargetType.ClosestCreature, ScriptParameters.Create([Victim, 30])) };
+        var scene = await ReadFirst(Draft(Entry, SmartScriptType.Creature, On(SmartEventType.RewardQuest, [5], cast)),
+            Draft(Victim, SmartScriptType.Creature, On(SmartEventType.SpellHit, [waitsFor], Do(SmartActionType.Emote, 3))));
+        Assert.That(scene.Steps.Count, Is.EqualTo(steps));
+        Assert.That(scene.Steps[^1].Entry, Is.EqualTo(steps == 1 ? Entry : Victim));
+    }
+
     [Test]
     public async Task TimedEventsGoOnWithTheScene()
     {

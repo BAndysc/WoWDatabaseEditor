@@ -6,6 +6,7 @@ using WDE.Common.Services;
 using WDE.PacketViewer.Extraction.Combat;
 using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Verification;
+using WDE.PacketViewer.Mcp.SniffEvents;
 
 namespace WDE.PacketViewer.Test.Extraction;
 
@@ -132,6 +133,46 @@ public class CreatureVerifierTests
     {
         fights.Lines = [new CombatLine(CombatCast.Timed, 100, 0, new SceneStep { Kind = SceneStepKind.Talk, Entry = Entry, Time = 0, Text = "Die!" }) { Timer = new LineTimer([8000], [16000, 17000, 18000]) }];
         script.Lines.Add(new ScriptedLine(new ScriptPlace(ScriptPart.Event, 0), 100, null, ["Die!"]) { RepeatInFights = new TimeRange(repeatMin, repeatMax) });
+        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result));
+    }
+
+    [TestCase(30, VerificationResult.Confirmed)]
+    [TestCase(10, VerificationResult.Differs)]
+    public void ALineOfTheHealthIsSaidAtThisHealth(int healthMax, VerificationResult result)
+    {
+        var fight = new Fight { Guid = "c", FirstPacket = 1, StartMs = 0, SeenFromMs = 0, EndMs = FightLength };
+        fight.Lines.Add(new SniffEvent { Type = SniffEventType.Chat, TimeMs = 5000, Packet = 5, Text = "Die!", HealthPct = 28 });
+        fights.Fights.Add(fight);
+        fights.Said["Die!"] = 1;
+        script.Lines.Add(new ScriptedLine(new ScriptPlace(ScriptPart.Event, 0), 100, null, ["Die!"]) { Health = new HealthRange(0, healthMax) });
+        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result));
+    }
+
+    [Test]
+    public void ACastInAFightIsNoneOutsideOfFights()
+    {
+        Fought(Bolt, [3000, 13000]);
+        foreach (var packet in new[] { 3000, 13000 })
+            fights.AllCasts.Add(Bolt, packet);
+        script.Ambient.Add(new ScriptedAmbient(new ScriptPlace(ScriptPart.Event, 0), new AmbientAction { Kind = AmbientKind.Spell, Spell = Bolt, RepeatMin = 5000, RepeatMax = 8000 }, true));
+        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(VerificationResult.Differs));
+    }
+
+    [Test]
+    public void TwoTimersOfOneSpellAreTooMany()
+    {
+        Fought(Bolt, [3000, 13000, 24000], [4000, 15000, 25000]);
+        Casts(Timed(3000, 4000, 10000, 11000));
+        script.Casts.Add(new ScriptedCast(new ScriptPlace(ScriptPart.Event, 1), 100, Bolt, Timed(3000, 4000, 10000, 11000) with { Target = CombatTarget.Self }));
+        Assert.That(Verify().Checks.Count(c => c.Result == VerificationResult.Differs && c.Why!.Contains("together")), Is.EqualTo(1));
+    }
+
+    [TestCase(5000, VerificationResult.CantTell)]
+    [TestCase(60000, VerificationResult.Differs)]
+    public void ATimerInAPhaseIsNotFaster(int repeatMin, VerificationResult result)
+    {
+        Fought(Bolt, [3000, 13000, 24000], [4000, 15000, 25000]);
+        script.Casts.Add(new ScriptedCast(new ScriptPlace(ScriptPart.Event, 0), 100, Bolt, null) { InPhase = Timed(1000, 2000, repeatMin, repeatMin + 1000) });
         Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result));
     }
 

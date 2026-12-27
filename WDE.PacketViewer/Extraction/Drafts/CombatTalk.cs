@@ -30,7 +30,7 @@ public sealed class CombatTalk
     /// <summary>The line can come before the packet with the combat flag.</summary>
     private const int BeforeAggroMs = 1000, AfterAggroMs = 1500;
     private const int BeforeDeathMs = 300, AfterDeathMs = 500;
-    private const int AfterSpawnMs = 1500;
+    private const int BeforeSpawnMs = 200, AfterSpawnMs = 1500;
     /// <summary>With less fights the chance can't be told.</summary>
     private const int FightsToTellChance = 3;
     private const int DefaultFleeHealth = 15;
@@ -45,6 +45,9 @@ public sealed class CombatTalk
         public HashSet<string> SaidAfterSpawn { get; } = new();
         /// <summary>The lines at other times.</summary>
         public Dictionary<string, int> Elsewhere { get; } = new();
+        /// <summary>Killed at once: the line can be the one of the aggro or of the death. The other fights can tell which one it is.</summary>
+        public List<(SniffEvent Line, bool IsAfterDeath)> Unclear { get; } = new();
+        public HashSet<string> SaidWhenKilledAtOnce { get; } = new();
     }
 
     private readonly Dictionary<uint, OfEntry> entries = new();
@@ -61,10 +64,12 @@ public sealed class CombatTalk
     private readonly Dictionary<string, long> spawned = new();
     /// <summary>The last line of a creature, when nothing tells yet what it is for.</summary>
     private readonly Dictionary<string, SniffEvent> pending = new();
+    /// <summary>When the creatures saw their enemy, of the fights without a combat flag.</summary>
+    private readonly Dictionary<string, long> reactions = new();
 
     public void Add(SniffEvent e)
     {
-        if (e.Guid is not { } guid || e.Entry is not { } entry || e.Type is not (SniffEventType.Spawn or SniffEventType.Chat or SniffEventType.CombatEnter or SniffEventType.CombatExit or SniffEventType.Death))
+        if (e.Guid is not { } guid || e.Entry is not { } entry || e.Type is not (SniffEventType.Spawn or SniffEventType.Chat or SniffEventType.CombatEnter or SniffEventType.CombatExit or SniffEventType.Death or SniffEventType.AiReaction))
             return;
         if (!entries.TryGetValue(entry, out var data))
             data = entries[entry] = new OfEntry();
@@ -72,7 +77,17 @@ public sealed class CombatTalk
         {
             case SniffEventType.Spawn:
                 data.Spawns++;
-                spawned[guid] = e.TimeMs;
+                reactions.Remove(guid);
+                if (Take(guid, e.TimeMs - BeforeSpawnMs) is { } early)
+                {
+                    data.SaidAfterSpawn.Add(early.Text!);
+                    Count(data.Lines[CombatCast.Spawn], early);
+                }
+                else
+                    spawned[guid] = e.TimeMs;
+                break;
+            case SniffEventType.AiReaction:
+                reactions[guid] = e.TimeMs;
                 break;
             case SniffEventType.CombatEnter:
                 data.Fights++;
@@ -80,8 +95,10 @@ public sealed class CombatTalk
                 if (Take(guid, e.TimeMs - BeforeAggroMs) is { } before)
                     AddLine(data, fights[guid], before);
                 break;
-            case SniffEventType.CombatExit when fights.TryGetValue(guid, out var over) && over.Death == null:
-                fights.Remove(guid);
+            case SniffEventType.CombatExit:
+                reactions.Remove(guid);
+                if (fights.TryGetValue(guid, out var over) && over.Death == null)
+                    fights.Remove(guid);
                 break;
             case SniffEventType.Death:
                 data.Deaths++;
@@ -89,7 +106,7 @@ public sealed class CombatTalk
                 if (!fights.TryGetValue(guid, out var fight) || fight.Death != null)
                 {
                     data.Fights++;
-                    fight = fights[guid] = new Fight { Start = e.TimeMs };
+                    fight = fights[guid] = new Fight { Start = reactions.GetValueOrDefault(guid, e.TimeMs) };
                 }
                 fight.Death = e.TimeMs;
                 if (Take(guid, e.TimeMs - BeforeDeathMs) is { } last)
@@ -122,19 +139,37 @@ public sealed class CombatTalk
             Forget(guid);
         fights.Clear();
         spawned.Clear();
+        reactions.Clear();
     }
 
-    // when it was killed at once the first line is the one of the aggro: more creatures have it
     private static void AddLine(OfEntry data, Fight fight, SniffEvent e)
     {
         var atStart = !fight.Spoke && e.TimeMs - fight.Start <= AfterAggroMs;
         // a second line at the beginning
         if (!atStart && fight.Death == null)
             return;
-        if (atStart && fight.Death - fight.Start <= AfterAggroMs)
-            data.KilledAtOnce++;
         fight.Spoke = true;
-        Count(data.Lines[atStart ? CombatCast.Aggro : CombatCast.Death], e);
+        if (atStart && fight.Death - fight.Start <= AfterAggroMs)
+            data.Unclear.Add((e, e.TimeMs > fight.Death));
+        else
+            Count(data.Lines[atStart ? CombatCast.Aggro : CombatCast.Death], e);
+    }
+
+    /// <summary>What nothing else tells is a line of the death when it comes after it. Otherwise it is the one of the aggro: more creatures have it.</summary>
+    private static void Resolve(OfEntry data)
+    {
+        var (onAggro, onDeath) = (data.Lines[CombatCast.Aggro], data.Lines[CombatCast.Death]);
+        var known = data.Unclear.Select(u => onAggro.ContainsKey(u.Line.Text!) ? CombatCast.Aggro : onDeath.ContainsKey(u.Line.Text!) ? CombatCast.Death : (CombatCast?)null).ToList();
+        foreach (var ((line, isAfterDeath), when) in data.Unclear.Zip(known))
+        {
+            if (when == null)
+            {
+                data.KilledAtOnce++;
+                data.SaidWhenKilledAtOnce.Add(line.Text!);
+            }
+            Count(data.Lines[when ?? (isAfterDeath ? CombatCast.Death : CombatCast.Aggro)], line);
+        }
+        data.Unclear.Clear();
     }
 
     private static void Count(Dictionary<string, (SniffEvent first, int count)> lines, SniffEvent e) => lines[e.Text!] = lines.TryGetValue(e.Text!, out var said) ? (said.first, said.count + 1) : (e, 1);
@@ -150,7 +185,14 @@ public sealed class CombatTalk
     }
 
     /// <summary>What was said at these moments, no matter if it was said at others, too.</summary>
-    public IReadOnlyList<(CombatCast When, string Text)> SaidAt(uint entry) => entries.TryGetValue(entry, out var data) ? [.. data.Lines.SelectMany(l => l.Value.Keys.Select(text => (l.Key, text))), .. data.SaidAfterSpawn.Select(text => (CombatCast.Spawn, text))] : [];
+    public IReadOnlyList<(CombatCast When, string Text)> SaidAt(uint entry)
+    {
+        if (!entries.TryGetValue(entry, out var data))
+            return [];
+        Resolve(data);
+        return [.. data.Lines.SelectMany(l => l.Value.Keys.Select(text => (l.Key, text))), .. data.SaidAfterSpawn.Select(text => (CombatCast.Spawn, text)),
+            .. data.SaidWhenKilledAtOnce.SelectMany(text => new[] { (CombatCast.Aggro, text), (CombatCast.Death, text) })];
+    }
 
     public int SpawnsOf(uint entry) => entries.TryGetValue(entry, out var data) ? data.Spawns : 0;
 
@@ -159,6 +201,7 @@ public sealed class CombatTalk
         var result = new List<CombatLine>();
         if (!entries.TryGetValue(entry, out var data))
             return result;
+        Resolve(data);
         foreach (var (when, times, what) in new[] { (CombatCast.Aggro, data.Fights, "beginnings of fights"), (CombatCast.Death, data.Deaths, "deaths"), (CombatCast.Spawn, data.Spawns, "spawns") })
         {
             // what it says at any time is there by accident
@@ -181,8 +224,8 @@ public sealed class CombatTalk
             }));
             notes.Add($"Speaks at {count} of {times} {what}{(times < FightsToTellChance ? ", too few to tell the chance" : "")}: {string.Join(", ", said.Select(l => $"'{l.Key}'"))}");
         }
-        if (data.KilledAtOnce > 0 && result.Any(l => l.When == CombatCast.Aggro))
-            notes.Add($"It was killed at once {data.KilledAtOnce} times: the line at the beginning of the fight can be the one of its death");
+        if (data.KilledAtOnce > 0)
+            notes.Add($"It was killed at once {data.KilledAtOnce} times, so these lines can be the ones of the beginning of the fight or of the death: {string.Join(", ", data.SaidWhenKilledAtOnce.Select(text => $"'{text}'"))}");
         if (data.Fled > 0)
         {
             // the health it had was just below the limit

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -31,15 +32,21 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
     {
         var entries = Steps.Select(s => s.Entry).Distinct().ToList();
         var scenes = await reader.Read(scripts,
-            new SceneContent(MainEntry, entries, Steps.Where(s => !string.IsNullOrEmpty(s.Text)).Select(s => s.Text!).Distinct().ToList()) { Spells = spells });
+            new SceneContent(MainEntry, entries, Steps.Where(s => !string.IsNullOrEmpty(s.Text)).Select(s => s.Text!).Distinct().ToList()) { Spells = spells, Hits = SpellHits.Of(Events, Actors, Objects) });
         var own = new List<ScriptedScene>();
         if (creatures != null && scenes.Count > 0)
             foreach (var entry in entries)
                 own.Add(ScriptedScene.OfCreature(entry, await creatures.ReadCreature(entry, entry, scripts.Drafts)));
-        return scenes.Select(s => SceneVerifier.Verify(s, [.. scenes.Where(other => other != s), .. own], [.. Steps.Concat(Appeared).OrderBy(s => s.Time)], Actors.Select(a => Objects[a].Entry), spells, Places,
-                s.Trigger is { } trigger ? TriggerCheck.TimeOf(trigger, Events, Actors[0], StartMs) - StartMs : null))
+        return scenes.Select(s => Verify(s, [.. scenes.Where(other => other != s), .. own], spells, s.Trigger is { } trigger ? TriggerCheck.TimeOf(trigger, Events, Actors[0], StartMs) - StartMs : null))
             .OrderByDescending(r => r.Matched).ThenByDescending(r => r.Score).ToList();
     }
+
+    /// <param name="script">to compare with the scene</param>
+    /// <param name="others">scripts which can do what this one lacks</param>
+    /// <param name="spells">for the names</param>
+    /// <param name="triggeredAt">when the start of the script happened, from the first step. null = not known</param>
+    public SceneVerification Verify(ScriptedScene script, IReadOnlyList<ScriptedScene> others, IDbcSpellService spells, long? triggeredAt) =>
+        SceneVerifier.Verify(script, others, [.. Steps.Concat(Appeared).OrderBy(s => s.Time)], Actors.Select(a => Objects[a].Entry), spells, Places, triggeredAt);
 
     /// <summary>The result with what the sniff tells about the start of the script.</summary>
     public SceneVerification WithTrigger(SceneVerification result) => result.NeverStarts is { } never
@@ -59,7 +66,7 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
         if (actorNames.Count == 0)
             throw new McpToolException("Give the guids of the actors");
         var actors = actorNames.Select(a => ActorOfEntry(sniff, a, fromPacket, toPacket) ?? SniffQueryHelpers.ResolveGuid(sniff, a)).ToList();
-        var objects = sniff.Objects.Values.GroupBy(o => o.Guid).ToDictionary(g => g.Key, g => g.First());
+        var objects = sniff.ObjectsByGuid();
         if (actors.FirstOrDefault(a => !objects.ContainsKey(a)) is { } missing)
             throw new McpToolException(uint.TryParse(missing, out var entry) && objects.Values.Where(o => o.Entry == entry && o.IsCreature).Take(MaxShown).Select(o => $"{o.Guid} (packets {o.FirstPacket} - {o.LastPacket})").ToList() is { Count: > 0 } ofEntry
                 ? $"No creature {entry} does anything in the packets {fromPacket} - {toPacket}. In the sniff are {string.Join(", ", ofEntry)}" : $"'{missing}' is not in the sniff");
@@ -92,7 +99,7 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
         var places = new ActorPlaces(sniff.Events, actors, objects, start);
         foreach (var step in steps)
             if (step.Actor != actors[0])
-                step.FromMain = places.FarthestOf(objects[actors[0]].Entry, step.Entry, 0, step.Time);
+                step.FromMain = places.FarthestOf(objects[actors[0]].Entry, step.Entry, Math.Max(0, places.SpawnOf(step.Entry) ?? 0), step.Time);
         return new SniffScene(actors, objects, steps.Where(s => !s.IsSummonerUnknown || s.NeedsSummon).ToList(), [.. steps.Where(s => s.IsSummonerUnknown && !s.NeedsSummon), .. FindSpawns(sniff, actors, objects, steps, start, toPacket)], places, sniff.Events, start);
     }
 

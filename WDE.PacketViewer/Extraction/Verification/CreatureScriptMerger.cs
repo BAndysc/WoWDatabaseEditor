@@ -178,7 +178,8 @@ public static class CreatureScriptMerger
         foreach (var line in script.Lines)
             if (line.When is { } when)
                 yield return Of(line.Place, when switch { CombatCast.Aggro => ScriptSubjectKind.AggroLine, CombatCast.Spawn => ScriptSubjectKind.SpawnLine, _ => ScriptSubjectKind.DeathLine });
-            else if (line.RepeatInFights != null)
+            // (what it says with a spell belongs to the spell)
+            else if (line.RepeatInFights != null && !script.Casts.Any(c => c.Place == line.Place))
                 yield return Of(line.Place, ScriptSubjectKind.FightLine);
         foreach (var flight in script.Flights)
             yield return Of(flight.Place, ScriptSubjectKind.Flight);

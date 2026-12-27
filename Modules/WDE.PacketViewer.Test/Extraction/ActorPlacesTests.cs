@@ -6,6 +6,8 @@ using WDE.Common.Services;
 using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Verification;
 using WDE.PacketViewer.Mcp.SniffEvents;
+using WDE.PacketViewer.Utils;
+using WowPacketParser.Proto;
 
 namespace WDE.PacketViewer.Test.Extraction;
 
@@ -38,6 +40,25 @@ public class ActorPlacesTests
         Assert.That(places.DistanceOf(Main, Other, 60000), Is.EqualTo(120));
         Assert.That(places.DistanceOf(Main, Main, 0), Is.Null, "there is only one");
         Assert.That(Places(isPassenger: true).DistanceOf(Main, Other, 0), Is.Null);
+    }
+
+    /// <summary>Its own place is the one on the vehicle, until it gets off.</summary>
+    [Test]
+    public void ARiderIsWhereItsVehicleIs()
+    {
+        var vehicle = new UniversalGuid { Entry = 9, Type = UniversalHighGuid.Vehicle };
+        var ride = At(vehicle.ToHexString(), SceneStart, SniffEventType.Move, 60);
+        (ride.From, ride.DurationMs) = ([200, 0, 0], 1000);
+        var objects = new Dictionary<string, SniffObjectInfo>
+        {
+            ["main"] = new() { Guid = "main", Entry = Main },
+            ["other"] = new() { Guid = "other", Entry = Other, IsPassenger = true, RidesOn = vehicle }
+        };
+        var places = new ActorPlaces([At("main", 0, SniffEventType.InRange, 0), At("other", SceneStart, SniffEventType.Spawn, 1), ride,
+            new SniffEvent { Guid = "other", TimeMs = SceneStart + 2000, Type = SniffEventType.VehicleExit }, At("other", SceneStart + 3000, SniffEventType.Move, 50)], ["main", "other"], objects, SceneStart);
+        Assert.That((places.DistanceOf(Main, Other, 0), places.DistanceOf(Main, Other, 1500), places.DistanceOf(Main, Other, 4000)), Is.EqualTo(((float?)200, (float?)60, (float?)50)));
+        Assert.That(places.SpawnOf(Other), Is.EqualTo(0));
+        Assert.That(places.SpawnOf(Main), Is.Null);
     }
 
     [Test]

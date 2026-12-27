@@ -16,6 +16,9 @@ namespace WDE.PacketViewer.Extraction.Verification;
 /// <param name="Entry">what is used or clicked, null = the script does not tell it</param>
 public sealed record ScriptedTrigger(SceneTriggerKind Kind, uint Id = 0, uint Option = 0, uint? Entry = null)
 {
+    /// <summary>A spawn of the database does not start it, only a summon does.</summary>
+    public bool OnlySummons { get; init; }
+
     /// <returns>null = nothing which a sniff shows, e.g. a signal of another script or a timer</returns>
     public static ScriptedTrigger? Of(SmartEvent e, SmartSceneReference script) => (script.ScriptType, e.Id) switch
     {
@@ -27,7 +30,7 @@ public sealed record ScriptedTrigger(SceneTriggerKind Kind, uint Id = 0, uint Op
         (SmartScriptType.Creature, SmartEventType.GossipHello) => new ScriptedTrigger(SceneTriggerKind.GossipHello),
         (SmartScriptType.Creature, SmartEventType.SpellHit) => new ScriptedTrigger(SceneTriggerKind.UseItem, (uint)e.Params[0]),
         (SmartScriptType.Creature, SmartEventType.SpellClick) => new ScriptedTrigger(SceneTriggerKind.SpellClick, Entry: script.EntryOrGuid > 0 ? (uint)script.EntryOrGuid : null),
-        (SmartScriptType.Creature, SmartEventType.JustSummoned or SmartEventType.Respawn) => new ScriptedTrigger(SceneTriggerKind.Spawn),
+        (SmartScriptType.Creature, SmartEventType.JustSummoned or SmartEventType.Respawn) => new ScriptedTrigger(SceneTriggerKind.Spawn) { OnlySummons = e.Id == SmartEventType.JustSummoned },
         (SmartScriptType.Creature, SmartEventType.Aggro) => new ScriptedTrigger(SceneTriggerKind.Aggro),
         (SmartScriptType.Creature, SmartEventType.Death) => new ScriptedTrigger(SceneTriggerKind.Death),
         _ => null
@@ -137,7 +140,7 @@ public sealed record TriggerCheck
     private static SniffEvent Closer(SniffEvent? one, SniffEvent other, long time) => one == null || Math.Abs(other.TimeMs - time) < Math.Abs(one.TimeMs - time) ? other : one;
 
     /// <summary>It happens to the main actor, and is no trigger of a draft.</summary>
-    private static bool IsHit(ScriptedTrigger trigger, SniffEvent e, string mainActor) => trigger.Kind switch
+    internal static bool IsHit(ScriptedTrigger trigger, SniffEvent e, string mainActor) => trigger.Kind switch
     {
         SceneTriggerKind.UseItem => e.Type == SniffEventType.SpellCast && (trigger.Id == 0 || e.Spell == trigger.Id) && (e.Target == mainActor || e.Targets?.Contains(mainActor) == true),
         SceneTriggerKind.Aggro => e.Type is SniffEventType.CombatEnter or SniffEventType.AiReaction && e.Guid == mainActor,
@@ -146,7 +149,7 @@ public sealed record TriggerCheck
         _ => false
     };
 
-    private static bool IsSame(ScriptedTrigger trigger, SceneTrigger seen) => trigger.Kind == seen.Kind && (trigger.Id == 0 || trigger.Id == seen.Id) && trigger.Kind switch
+    internal static bool IsSame(ScriptedTrigger trigger, SceneTrigger seen) => trigger.Kind == seen.Kind && (trigger.Id == 0 || trigger.Id == seen.Id) && trigger.Kind switch
     {
         SceneTriggerKind.GossipSelect => trigger.Option == seen.Option,
         SceneTriggerKind.UseGameObject or SceneTriggerKind.SpellClick => trigger.Entry == null || seen.Entry == null || trigger.Entry == seen.Entry,

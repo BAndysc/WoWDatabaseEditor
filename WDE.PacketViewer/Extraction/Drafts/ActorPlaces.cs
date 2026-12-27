@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using WDE.PacketViewer.Extraction.Verification;
 using WDE.PacketViewer.Mcp.SniffEvents;
+using WDE.PacketViewer.Utils;
 
 namespace WDE.PacketViewer.Extraction.Drafts;
 
@@ -19,6 +20,8 @@ public sealed class ActorPlaces
     private readonly List<Actor> actors = new();
     /// <summary>Of each guid.</summary>
     private readonly Dictionary<string, long> deaths = new();
+    /// <summary>When each guid was seen first, and if it had just spawned.</summary>
+    private readonly Dictionary<string, (long TimeMs, bool Spawned)> appeared = new();
     private readonly ILookup<uint, string> guidsOf;
     private readonly long start;
 
@@ -31,23 +34,63 @@ public sealed class ActorPlaces
         this.start = start;
         guidsOf = guids.Distinct().ToLookup(guid => objects[guid].Entry);
         var ways = new Dictionary<string, List<Way>>();
+        // a rider is where its vehicle is, its own place is the one on it. null = nobody knows on what it rides
+        var vehicleOf = new Dictionary<string, string?>();
         foreach (var guid in guids)
-            // (the place of a passenger is the one on its vehicle)
-            if (!objects[guid].IsPassenger && ways.TryAdd(guid, []))
+            if (ways.TryAdd(guid, []))
+            {
                 actors.Add(new Actor(objects[guid].Entry, ways[guid]));
+                if (objects[guid].IsPassenger)
+                    vehicleOf[guid] = objects[guid].RidesOn is { } vehicle ? vehicle.ToHexString() : null;
+            }
         foreach (var e in events)
-            if (e is { Type: SniffEventType.Death, Guid: { } dead } && e.TimeMs >= start && ways.ContainsKey(dead))
-                deaths.TryAdd(dead, e.TimeMs);
-            else if (e.Guid != null && ScenePosition.Of(e.Position) is { } to && ways.TryGetValue(e.Guid, out var ofActor))
+        {
+            if (e.Guid is not { } moved)
+                continue;
+            if (ways.ContainsKey(moved))
                 switch (e.Type)
                 {
-                    case SniffEventType.Spawn or SniffEventType.InRange:
-                        ofActor.Add(new Way(e.TimeMs, e.TimeMs, [to]));
+                    case SniffEventType.Death when e.TimeMs >= start:
+                        deaths.TryAdd(moved, e.TimeMs);
                         break;
-                    case SniffEventType.Move or SniffEventType.MoveRandom or SniffEventType.Jump:
-                        ofActor.Add(new Way(e.TimeMs, e.TimeMs + (e.DurationMs ?? 0), PlacesOf(e, to)));
+                    case SniffEventType.VehicleEnter:
+                        vehicleOf[moved] = e.Target;
+                        break;
+                    case SniffEventType.VehicleExit:
+                        vehicleOf.Remove(moved);
+                        break;
+                    case SniffEventType.Spawn or SniffEventType.InRange:
+                        appeared.TryAdd(moved, (e.TimeMs, e.Type == SniffEventType.Spawn));
                         break;
                 }
+            if (WayOf(e) is not { } way)
+                continue;
+            if (ways.TryGetValue(moved, out var own) && !vehicleOf.ContainsKey(moved))
+                own.Add(way);
+            foreach (var (rider, vehicle) in vehicleOf)
+                if (vehicle == moved)
+                    ways[rider].Add(way);
+        }
+    }
+
+    /// <returns>null = it does not tell a place</returns>
+    private static Way? WayOf(SniffEvent e) => ScenePosition.Of(e.Position) is not { } to ? null : e.Type switch
+    {
+        SniffEventType.Spawn or SniffEventType.InRange => new Way(e.TimeMs, e.TimeMs, [to]),
+        SniffEventType.Move or SniffEventType.MoveRandom or SniffEventType.Jump => new Way(e.TimeMs, e.TimeMs + (e.DurationMs ?? 0), PlacesOf(e, to)),
+        _ => null
+    };
+
+    /// <returns>when the first actor of the entry spawns in the scene, null = one was there before, or nobody knows</returns>
+    public long? SpawnOf(uint entry)
+    {
+        long? first = null;
+        foreach (var guid in guidsOf[entry])
+            if (!appeared.TryGetValue(guid, out var seen) || !seen.Spawned || seen.TimeMs < start)
+                return null;
+            else if (!(first < seen.TimeMs - start))
+                first = seen.TimeMs - start;
+        return first;
     }
 
     private static List<ScenePosition> PlacesOf(SniffEvent move, ScenePosition to)

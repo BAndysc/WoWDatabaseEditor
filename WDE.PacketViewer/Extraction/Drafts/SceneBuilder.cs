@@ -174,7 +174,7 @@ public static class SceneBuilder
         SniffEventType.Emote => SceneStepKind.Emote,
         SniffEventType.Sound or SniffEventType.ObjectSound => SceneStepKind.Sound,
         SniffEventType.SpellCast or SniffEventType.SpellCastStart => SceneStepKind.Cast,
-        SniffEventType.Move => SceneStepKind.Move,
+        SniffEventType.Move => e.Falls == true ? null : SceneStepKind.Move,
         SniffEventType.Jump => SceneStepKind.Jump,
         SniffEventType.Despawn => SceneStepKind.Despawn,
         SniffEventType.Turn => SceneStepKind.Turn,

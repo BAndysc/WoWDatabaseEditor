@@ -328,7 +328,7 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
         {
             var hasEvent = startsMain != null || MainEvent([]) != null;
             notes.Add($"Right before the scene: {trigger.Description}" + (hasEvent ? ". The draft starts with it, check that it is the real trigger"
-                : ". The draft can't start with it, it starts with 'data set {StartData} {signals + 1}': set it from the real trigger"));
+                : $". The draft can't start with it, it starts with 'data set {StartData} {signals + 1}': set it from the real trigger"));
             if (trigger.Kind == SceneTriggerKind.Spawn && hasEvent)
                 notes.Add("'Just summoned' is only for summons: a creature with a row in the creature table needs 'on respawn' (11)");
         }
