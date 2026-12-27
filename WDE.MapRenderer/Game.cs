@@ -116,6 +116,7 @@ public class Game : IGame
         registry.RegisterSingleton<Managers.Clutter.GroundClutterSystem>();
         registry.RegisterSingleton<AreaTriggerManager>();
         registry.RegisterSingleton<StatusIconsManager>();
+        registry.RegisterSingleton<Modules.WorldMapLayers>();
         registry.RegisterSingleton<Managers.Effects.M2EffectsManager>();
         registry.RegisterSingleton<Managers.Effects.SpellVisualManager>();
         registry.RegisterSingleton<Managers.Effects.SpellAreaSystem>();

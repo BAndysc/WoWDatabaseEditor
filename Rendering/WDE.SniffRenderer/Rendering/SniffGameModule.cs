@@ -54,6 +54,8 @@ public class SniffGameModule : IGameModule
     private ReplayTimeline timeline = null!;
     private ReplaySelection selection = null!;
     private ReplayWindow window = null!;
+    private readonly WDE.MapRenderer.Modules.WorldMapLayers worldMapLayers;
+    private ReplayMapDots mapDots = null!;
 
     public object? ViewModel { get; set; }
 
@@ -68,6 +70,7 @@ public class SniffGameModule : IGameModule
         IWorldInteractionService interaction,
         IWaypointEditorService waypointEditorService,
         SniffReplayMcpBroker mcpBroker,
+        WDE.MapRenderer.Modules.WorldMapLayers worldMapLayers,
         Prism.Events.IEventAggregator eventAggregator)
     {
         this.eventAggregator = eventAggregator;
@@ -81,6 +84,7 @@ public class SniffGameModule : IGameModule
         this.spawnEditService = spawnEditService;
         this.interaction = interaction;
         this.mcpBroker = mcpBroker;
+        this.worldMapLayers = worldMapLayers;
         pathsWindow = new SniffPathsWindow(sniffDocument.Replay, databaseProvider, waypointEditorService);
         this.waypointEditorService = waypointEditorService;
     }
@@ -114,6 +118,8 @@ public class SniffGameModule : IGameModule
         window = new ReplayWindow(sniffDocument, scene, camera, dayTime, status, databaseSpawns, timeline, gameContext, databaseProvider, spellService);
         window.SelectedPath = selectedPath;
         window.VisibilityRing = visibilityRing;
+        mapDots = new ReplayMapDots(scene, window);
+        worldMapLayers.Add(mapDots);
     }
 
     public void Update(float delta)
@@ -363,6 +369,7 @@ public class SniffGameModule : IGameModule
 
     public void Dispose()
     {
+        worldMapLayers.Remove(mapDots);
         pathsWindow.Close();
         selectedPath.Hide();
         visibilityRing.Dispose();

@@ -20,7 +20,7 @@ namespace WDE.MapRenderer.Modules;
 public class WorldMapGameModule : IGameModule
 {
     private const float MinTileSize = 4;
-    private const float MaxTileSize = 512;
+    private const float MaxTileSize = 2048;
     private const int MaxConcurrentTileLoads = 8;
     // the small pictures of all the tiles are loaded with the map, next to the world itself
     private const int MaxConcurrentPreviewLoads = 4;
@@ -43,6 +43,7 @@ public class WorldMapGameModule : IGameModule
     private readonly IGameFiles gameFiles;
     private readonly ITextureManager textureManager;
     private readonly WoWTextureManager woWTextureManager;
+    private readonly WorldMapLayers layers;
     private readonly Engine engine;
 
     public object? ViewModel => null;
@@ -82,6 +83,7 @@ public class WorldMapGameModule : IGameModule
         IGameFiles gameFiles,
         ITextureManager textureManager,
         WoWTextureManager woWTextureManager,
+        WorldMapLayers layers,
         Engine engine)
     {
         this.inputManager = inputManager;
@@ -93,6 +95,7 @@ public class WorldMapGameModule : IGameModule
         this.gameFiles = gameFiles;
         this.textureManager = textureManager;
         this.woWTextureManager = woWTextureManager;
+        this.layers = layers;
         this.engine = engine;
     }
 
@@ -240,6 +243,9 @@ public class WorldMapGameModule : IGameModule
                             drawList.AddRectFilled(tileMin, tileMax, adtType == AdtChunkType.AllWater ? WaterColor : TerrainColor);
                     }
                 }
+
+                var viewMin = ImGui.GetWindowPos();
+                layers.Draw(new WorldMapCanvas(drawList, origin, viewMin, viewMin + viewSize, tileSize, hovered ? io.MousePos : null));
 
                 // camera position marker
                 var cameraCanvas = origin + WowToCanvas(cameraManager.Position.XY(), canvasSize);
@@ -521,7 +527,7 @@ public class WorldMapGameModule : IGameModule
         return new Vector2(pct.Y * Constants.MapSize - Constants.MapSize / 2, pct.X * Constants.MapSize - Constants.MapSize / 2);
     }
 
-    private static Vector2 WowToCanvas(Vector2 wow, Vector2 canvasSize)
+    internal static Vector2 WowToCanvas(Vector2 wow, Vector2 canvasSize)
     {
         var pct = new Vector2(wow.Y / Constants.MapSize + 0.5f, wow.X / Constants.MapSize + 0.5f);
         return (new Vector2(1, 1) - pct) * canvasSize;

@@ -133,6 +133,16 @@ public sealed class ReplayScene : IDisposable
     // objects of a sniff on another map must not be drawn at their coordinates on the map the view shows
     public bool IsOnMap => MapId == gameContext.CurrentMapId;
 
+    public int ViewMapId => gameContext.CurrentMapId;
+
+    public int Count => slots.Length;
+
+    public bool IsThereAt(int index, long time)
+    {
+        ref readonly var slot = ref slots[index];
+        return time >= slot.From && time < slot.To && slot.Object.Exists.GetValueAt(time);
+    }
+
     /// <summary>-1 when the sniff doesn't have it</summary>
     public int IndexOf(UniversalGuid guid) => !guid.IsEmpty() && indices.TryGetValue(guid, out var index) ? index : -1;
 
