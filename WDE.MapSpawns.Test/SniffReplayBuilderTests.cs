@@ -398,4 +398,33 @@ public class SniffReplayBuilderTests
         var channel = replay.Channels.Single();
         Assert.That((channel.Spell, channel.From, channel.To, channel.Targets.Length), Is.EqualTo((19231u, 1000L, 2000L, 1)));
     }
+
+    [Test]
+    public void StandingAnimationsOfAUnitAreTakenFromItsFields()
+    {
+        var unit = SniffPackets.Player(2);
+        var replay = new SniffPackets()
+            .Create(0, unit, 100, 100, 10)
+            .Add(1000, p => p.UpdateObject = Told(unit, new() { Legacy = new() { Ints = { ["UNIT_FIELD_STATE_ANIM_ID"] = 153, ["UNIT_FIELD_STATE_ANIM_KIT_ID"] = 3503, ["UNIT_FIELD_STATE_SPELL_VISUAL_ID"] = 8743 } } }))
+            .Add(2000, p => p.UpdateObject = Told(unit, new() { Fields = new() { Unit = new() { StateAnimID = 1498 } } })) // none in the newer clients
+            .Build();
+
+        var obj = replay.AllObjects.Single().Value;
+        Assert.That((obj.StateAnimation.GetValueAt(1500), obj.StateAnimKit.GetValueAt(1500), obj.StateVisual.GetValueAt(1500)), Is.EqualTo((153u, 3503u, 8743u)));
+        Assert.That(obj.StateAnimation.GetValueAt(2500), Is.Zero);
+    }
+
+    [Test]
+    public void CreatedUnitPlaysTheAnimKitItIsToldWith()
+    {
+        var unit = SniffPackets.Player(2);
+        var created = new Written.PacketUpdateObject { Created = { new Written.CreateObject { Guid = unit, AnimKit = 1320, Values = new() { Legacy = new() }, Movement = new() { Position = new() { X = 1, Y = 2, Z = 3 } } } } };
+        var replay = new SniffPackets()
+            .Add(0, p => p.UpdateObject = created)
+            .Create(5000, unit, 1, 2, 3)
+            .Build();
+
+        var obj = replay.AllObjects.Single().Value;
+        Assert.That((obj.AiAnimKit.GetValueAt(100), obj.AiAnimKit.GetValueAt(5000)), Is.EqualTo((1320u, 0u)));
+    }
 }

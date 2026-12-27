@@ -39,6 +39,9 @@ public struct ReplayAuras : IComponentData
     /// <summary>The spell which the unit keeps up (0 = none) and the effects shown for it</summary>
     public uint ChannelSpell;
     public int ChannelGroup;
+    /// <summary>The visual which the server put on the unit without a spell (0 = none) and its effects</summary>
+    public uint StateVisual;
+    public int StateVisualGroup;
     /// <summary>What an aura makes the unit play as long as it is on it: an animation (-1 = none) or an anim kit (0 = none)</summary>
     public int StateAnimation;
     public uint StateAnimKit;
@@ -138,7 +141,10 @@ public sealed class ReplaySpellSystem : IDisposable
         }
         // after the casts: a spell which is kept up goes on when its cast is over
         foreach (var index in scene.Units)
+        {
             UpdateChannel(index, clock.Time);
+            UpdateStateVisual(index, clock.Time);
+        }
         UpdateAreas(clock.Time, isOnMap);
     }
 
@@ -474,6 +480,19 @@ public sealed class ReplaySpellSystem : IDisposable
         }
     }
 
+    private void UpdateStateVisual(int index, long time)
+    {
+        uint wanted = scene.GetObject(index).StateVisual.GetValueAt(time);
+        ref var shown = ref scene.Get<ReplayAuras>(index);
+        if (wanted == shown.StateVisual || visuals.Data is not { } data)
+            return;
+        visuals.StopGroup(shown.StateVisualGroup);
+        shown.StateVisual = wanted;
+        shown.StateVisualGroup = wanted != 0 && data.TryGetVisual(wanted, out var visual)
+            ? visuals.PlayKit(visual.StateKit, scene.GetUnit(index), true)
+            : 0;
+    }
+
     private void UpdateChannel(int index, long time)
     {
         uint spell = scene.GetObject(index).ChannelSpell.GetValueAt(time);
@@ -515,6 +534,7 @@ public sealed class ReplaySpellSystem : IDisposable
         for (int i = 0; i < shown.VisualsCount; ++i)
             visuals.StopGroup(shown.Visuals[i].Group);
         visuals.StopGroup(shown.ChannelGroup);
+        visuals.StopGroup(shown.StateVisualGroup);
         shown = ReplayAuras.Create();
         // it can come back at another time, when it casts nothing
         scene.Get<ReplayAnimation>(index).Cast = -1;

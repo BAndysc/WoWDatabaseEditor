@@ -213,6 +213,9 @@ public sealed class SpellVisualData
         return visuals.TryGetValue(spell.Visual, out visual!);
     }
 
+    /// <summary>A visual by itself, not by a spell which has it</summary>
+    public bool TryGetVisual(uint visualId, out SpellVisual visual) => visuals.TryGetValue(visualId, out visual!);
+
     public bool TryGetKit(uint kitId, out SpellVisualKit kit)
     {
         kit = null!;

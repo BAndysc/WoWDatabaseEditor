@@ -133,6 +133,11 @@ public class SniffObject
     // the spell which the unit keeps up after casting it, e.g. a drain: 0 = none
     public TimedValue<uint> ChannelSpell { get; } = new();
     public TimedValue<int> EmoteState { get; } = new();
+    /// <summary>What the unit does or has on it as long as it stands (since Legion): an animation, an anim kit and a
+    /// spell visual, 0 = none</summary>
+    public TimedValue<uint> StateAnimation { get; } = new();
+    public TimedValue<uint> StateAnimKit { get; } = new();
+    public TimedValue<uint> StateVisual { get; } = new();
     public TimedValue<OneShotEmote> OneShotEmotes { get; } = new();
     // animation kits (since Cataclysm): the one which the unit keeps playing (0 = none) and the ones played once
     public TimedValue<uint> AiAnimKit { get; } = new();

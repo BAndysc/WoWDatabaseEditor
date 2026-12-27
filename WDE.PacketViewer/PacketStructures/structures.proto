@@ -734,6 +734,8 @@ message CreateObject {
   optional string text = 11;
   // of a transport: how far on its path it is, in milliseconds (not yet cut to the time of one round)
   optional uint32 pathTimer = 12;
+  // of a unit: the anim kit it plays already
+  optional uint32 animKit = 13;
 }
 
 message UpdateObject {

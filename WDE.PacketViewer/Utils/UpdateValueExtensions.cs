@@ -205,6 +205,9 @@ public static unsafe class UpdateValueExtensions
         (ref UpdateValuesUnitDataFields fields) => ("UNIT_NPC_FLAGS", fields.NpcFlags.Count > 0 ? fields.NpcFlags[0].Value.Value : null),
         (ref UpdateValuesUnitDataFields fields) => ("UNIT_NPC_FLAGS + 1", fields.NpcFlags.Count > 1 ? fields.NpcFlags[1].Value.Value : null),
         (ref UpdateValuesUnitDataFields fields) => ("UNIT_FIELD_CHANNEL_DATA", Unpack(fields.ChannelSpell)),
+        (ref UpdateValuesUnitDataFields fields) => ("UNIT_FIELD_STATE_ANIM_ID", Unpack(fields.StateAnimID)),
+        (ref UpdateValuesUnitDataFields fields) => ("UNIT_FIELD_STATE_ANIM_KIT_ID", Unpack(fields.StateAnimKitID)),
+        (ref UpdateValuesUnitDataFields fields) => ("UNIT_FIELD_STATE_SPELL_VISUAL_ID", Unpack(fields.StateSpellVisualID)),
         (ref UpdateValuesUnitDataFields fields) => ("UNIT_NPC_EMOTESTATE", Unpack(fields.EmoteState)),
         (ref UpdateValuesUnitDataFields fields) => ("UNIT_FIELD_BASE_MANA", Unpack(fields.BaseMana)),
         (ref UpdateValuesUnitDataFields fields) => ("UNIT_FIELD_BASE_HEALTH", Unpack(fields.BaseHealth))

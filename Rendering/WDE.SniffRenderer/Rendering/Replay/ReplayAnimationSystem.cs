@@ -212,6 +212,8 @@ public sealed unsafe class ReplayAnimationSystem
             return (M2AnimationType)state.UpperBody;
         if (obj.AiAnimKit.GetValueAt(time) is var kit and not 0 && animKits.TryGetState(kit, out state) && state.UpperBody > 0)
             return (M2AnimationType)state.UpperBody;
+        if (obj.StateAnimKit.GetValueAt(time) is var standing and not 0 && animKits.TryGetState(standing, out state) && state.UpperBody > 0)
+            return (M2AnimationType)state.UpperBody;
         return null;
     }
 
@@ -310,6 +312,10 @@ public sealed unsafe class ReplayAnimationSystem
         // what the server made it do, e.g. in a scripted scene
         if (obj.AiAnimKit.GetValueAt(time) is var kit && kit != 0 && animKits.TryGetState(kit, out var ofKit) && ofKit.Body > 0)
             return (M2AnimationType)ofKit.Body;
+        if (obj.StateAnimKit.GetValueAt(time) is var standing && standing != 0 && animKits.TryGetState(standing, out ofKit) && ofKit.Body > 0)
+            return (M2AnimationType)ofKit.Body;
+        if (obj.StateAnimation.GetValueAt(time) is var animationId && animationId != 0)
+            return (M2AnimationType)animationId;
 
         return obj.StandState.GetValueAt(time) switch
         {

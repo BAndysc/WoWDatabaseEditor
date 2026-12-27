@@ -333,7 +333,10 @@ public class SniffReplayBuilder : PacketProcessor<bool>
 
                 // a create block carries only what is not zero
                 if (!IsGameObject(create.Guid.Type))
+                {
                     ResetUnitState(time, create.Guid, obj, create.Values);
+                    obj.AiAnimKit.Add(time, create.AnimKit ?? 0);
+                }
                 ProcessUpdates(time, create.Guid, obj, create.Values);
             }
             else if (SniffSpellAreaBuilder.IsArea(create.Guid) && create.Stationary != null)
@@ -452,10 +455,16 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         }
     }
 
+    // the newer clients are told how many animations there are when a unit has none: 1498 in 9.0.2, more since then
+    private const int NoStateAnimation = 1300;
+
     // what a create block says about a unit by leaving it out
     private static void ResetUnitState(long time, UniversalGuid guid, SniffObject obj, UpdateValues values)
     {
         obj.EmoteState.Add(time, 0);
+        obj.StateAnimation.Add(time, 0);
+        obj.StateAnimKit.Add(time, 0);
+        obj.StateVisual.Add(time, 0);
         obj.StandState.Add(time, 0);
         obj.AnimTier.Add(time, 0);
         obj.SheathState.Add(time, 0);
@@ -578,6 +587,12 @@ public class SniffReplayBuilder : PacketProcessor<bool>
             obj.ChannelSpell.Add(time, (uint)channelSpell);
         }
         UpdateChannel(time, unitGuid, obj, values);
+        if (values.TryGetInt("UNIT_FIELD_STATE_ANIM_ID", out var stateAnimation))
+            obj.StateAnimation.Add(time, stateAnimation is > 0 and < NoStateAnimation ? (uint)stateAnimation : 0);
+        if (values.TryGetInt("UNIT_FIELD_STATE_ANIM_KIT_ID", out var stateAnimKit))
+            obj.StateAnimKit.Add(time, (uint)stateAnimKit);
+        if (values.TryGetInt("UNIT_FIELD_STATE_SPELL_VISUAL_ID", out var stateVisual))
+            obj.StateVisual.Add(time, (uint)stateVisual);
         if (values.TryGetInt("UNIT_NPC_EMOTESTATE", out var emoteState))
         {
             obj.EmoteState.Add(time, (int)emoteState);

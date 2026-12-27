@@ -591,6 +591,12 @@ public sealed class ReplayWindow
             ImGuiEx.Text($"Stand state: {standState}");
         if (obj.AiAnimKit.GetValueAt(time) is var animKit && animKit != 0)
             ImGuiEx.Text($"Animation kit: {animKit}");
+        if (obj.StateAnimKit.GetValueAt(time) is var stateKit && stateKit != 0)
+            ImGuiEx.Text($"State animation kit: {stateKit}");
+        if (obj.StateAnimation.GetValueAt(time) is var stateAnimation && stateAnimation != 0)
+            ImGuiEx.Text($"State animation: {stateAnimation}");
+        if (obj.StateVisual.GetValueAt(time) is var stateVisual && stateVisual != 0)
+            ImGuiEx.Text($"State spell visual: {stateVisual}");
 
         var mount = obj.Mount.GetValueAt(time);
         if (mount.Creature != 0)
