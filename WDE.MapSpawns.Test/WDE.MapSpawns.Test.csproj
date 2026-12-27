@@ -2,6 +2,7 @@
 
     <PropertyGroup>
         <TargetFramework>net10.0</TargetFramework>
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
         <IsPackable>false</IsPackable>
         <Configurations>Debug;Release</Configurations>
         <Platforms>AnyCPU</Platforms>
@@ -19,6 +20,8 @@
         <ProjectReference Include="..\Rendering\WDE.MapSpawns\WDE.MapSpawns.csproj" />
         <ProjectReference Include="..\Modules\WDE.Sessions\WDE.Sessions.csproj" />
         <ProjectReference Include="..\WDE.SniffConverter\WDE.SniffConverter.csproj" />
+        <!-- the classes the parser writes sniffs with, to make packets for tests: the same names as the ones they are read with -->
+        <ProjectReference Include="..\WoWPacketParser\WowPacketParser.Proto\WowPacketParser.Proto.csproj" Aliases="parser" />
         <ProjectReference Include="..\Rendering\WDE.SniffRenderer\WDE.SniffRenderer.csproj" />
     </ItemGroup>
 

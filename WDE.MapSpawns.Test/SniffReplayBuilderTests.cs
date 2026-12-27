@@ -1,0 +1,139 @@
+extern alias parser;
+using System.Linq;
+using System.Numerics;
+using NUnit.Framework;
+using Written = parser::WowPacketParser.Proto;
+
+namespace WDE.MapSpawns.Test;
+
+public class SniffReplayBuilderTests
+{
+    private static Written.PacketClientMove Moved(Written.UniversalGuid who, float x, float y, float z) =>
+        new() { Mover = who, Position = SniffPackets.Place(x, y, z) };
+
+    [Test]
+    public void ThePlayerGoesSmoothlyBetweenWhatItsClientSays()
+    {
+        var player = SniffPackets.Player(1);
+        var replay = new SniffPackets()
+            .Add(0, p => p.ClientMove = Moved(player, 100, 100, 10))
+            .Add(500, p => p.ClientMove = Moved(player, 110, 100, 10))
+            .Add(1000, p => p.ClientMove = Moved(player, 120, 100, 10))
+            .Build();
+
+        var obj = replay.AllObjects[replay.PlayerGuid];
+        Assert.That(obj.Position.GetValueAt(250).X, Is.EqualTo(105).Within(0.01f));
+        Assert.That(obj.Position.GetValueAt(750).X, Is.EqualTo(115).Within(0.01f));
+        Assert.That(obj.Transport.GetValueAt(750) == default);
+    }
+
+    private static Written.PacketUnitMove Seen(Written.UniversalGuid who, float x, float y, float z, float facing = 1) =>
+        new() { Mover = who, Position = SniffPackets.Place(x, y, z, facing) };
+
+    [Test]
+    public void AnotherPlayerGoesAsTheServerTellsOfThem()
+    {
+        var player = SniffPackets.Player(1);
+        var other = SniffPackets.Player(2);
+        var replay = new SniffPackets()
+            .Add(0, p => p.ClientMove = Moved(player, 0, 50, 10))
+            .Create(0, other, 100, 100, 10)
+            .Add(1000, p => p.UnitMove = Seen(other, 100, 100, 10, 2))
+            .Add(1500, p => p.UnitMove = Seen(other, 100, 110, 10, 2))
+            .Build();
+
+        var obj = replay.AllObjects.Single(o => o.Value != replay.AllObjects[replay.PlayerGuid]).Value;
+        Assert.That(obj.Position.GetValueAt(1250).Y, Is.EqualTo(105).Within(0.01f));
+        Assert.That(obj.Orientation.GetValueAt(1500), Is.EqualTo(2).Within(0.01f));
+    }
+
+    [Test]
+    public void AfterALongSilenceAnotherPlayerIsNotDraggedToWhereTheyAreSeenAgain()
+    {
+        var other = SniffPackets.Player(2);
+        var replay = new SniffPackets()
+            .Create(0, other, 100, 100, 10)
+            .Add(1000, p => p.UnitMove = Seen(other, 100, 100, 10))
+            .Add(61000, p => p.UnitMove = Seen(other, 300, 100, 10))
+            .Build();
+
+        var obj = replay.AllObjects.Single().Value;
+        Assert.That(obj.Position.GetValueAt(31000).X, Is.EqualTo(100).Within(0.01f));
+        Assert.That(obj.Position.GetValueAt(61000).X, Is.EqualTo(300).Within(0.01f));
+    }
+
+    [Test]
+    public void WhatTheServerSaysOfThePlayerItselfIsLeftToItsClient()
+    {
+        var player = SniffPackets.Player(1);
+        var replay = new SniffPackets()
+            .Add(0, p => p.ClientMove = Moved(player, 100, 100, 10))
+            .Add(500, p => p.UnitMove = Seen(player, 500, 500, 10))
+            .Add(1000, p => p.ClientMove = Moved(player, 110, 100, 10))
+            .Build();
+
+        Assert.That(replay.AllObjects[replay.PlayerGuid].Position.GetValueAt(500).X, Is.EqualTo(105).Within(0.01f));
+    }
+
+    [Test]
+    public void OnAShipThePlaceOfThePlayerIsToldFromIt()
+    {
+        var player = SniffPackets.Player(1);
+        var ship = SniffPackets.Transport(7);
+        var onShip = Moved(player, 2000, 3000, 20);
+        onShip.TransportGuid = ship;
+        onShip.TransportPosition = SniffPackets.Place(1, 2, 3, 0.5f);
+        var replay = new SniffPackets()
+            .Add(0, p => p.ClientMove = Moved(player, 100, 100, 10))
+            .Add(1000, p => p.ClientMove = onShip)
+            .Build();
+
+        var obj = replay.AllObjects[replay.PlayerGuid];
+        Assert.That(obj.Transport.GetValueAt(1000).Type, Is.EqualTo(WowPacketParser.Proto.UniversalHighGuid.Transport));
+        Assert.That(obj.Position.GetValueAt(1000), Is.EqualTo(new Vector3(1, 2, 3)));
+        // on the ground until then, not on the way to a place which is told from the ship
+        Assert.That(obj.Position.GetValueAt(900), Is.EqualTo(new Vector3(100, 100, 10)));
+    }
+
+    [Test]
+    public void ThePlayerFliesAndSwimsWhenItsClientSaysSo()
+    {
+        var player = SniffPackets.Player(1);
+        var flying = Moved(player, 100, 100, 50);
+        flying.Flying = true;
+        var swimming = Moved(player, 100, 100, 0);
+        swimming.Swimming = true;
+        var replay = new SniffPackets()
+            .Add(0, p => p.ClientMove = Moved(player, 100, 100, 10))
+            .Add(1000, p => p.ClientMove = flying)
+            .Add(2000, p => p.ClientMove = swimming)
+            .Build();
+
+        var obj = replay.AllObjects[replay.PlayerGuid];
+        Assert.That(obj.IsFlying.GetValueAt(500), Is.False);
+        Assert.That(obj.IsFlying.GetValueAt(1500), Is.True);
+        Assert.That(obj.IsFlying.GetValueAt(2500), Is.False);
+        Assert.That(obj.IsSwimming.GetValueAt(2500), Is.True);
+    }
+
+    [Test]
+    public void ACreatureWalksItsWayInTheTimeTheServerGaveIt()
+    {
+        var wolf = SniffPackets.Creature(299, 5);
+        var move = new Written.PacketMonsterMove { Mover = wolf, Position = SniffPackets.Point(100, 100, 10), MoveTime = 2000 };
+        move.Points.Add(SniffPackets.Point(110, 100, 10));
+        move.Points.Add(SniffPackets.Point(110, 110, 10));
+        var replay = new SniffPackets()
+            .Create(0, wolf, 100, 100, 10)
+            .Add(1000, p => p.MonsterMove = move)
+            .Build();
+
+        var obj = replay.AllObjects.Single().Value;
+        Assert.That(obj.Position.GetValueAt(1500).X, Is.EqualTo(105).Within(0.01f));
+        Assert.That(obj.Position.GetValueAt(2000), Is.EqualTo(new Vector3(110, 100, 10)));
+        Assert.That(obj.Position.GetValueAt(2500).Y, Is.EqualTo(105).Within(0.01f));
+        Assert.That(obj.Position.GetValueAt(9000), Is.EqualTo(new Vector3(110, 110, 10)));
+        Assert.That(obj.MoveSpeed.GetValueAt(1500), Is.EqualTo(10).Within(0.01f));
+        Assert.That(obj.MoveSpeed.GetValueAt(3500), Is.EqualTo(0));
+    }
+}

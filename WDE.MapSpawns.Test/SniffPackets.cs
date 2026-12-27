@@ -1,0 +1,92 @@
+extern alias parser;
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using Google.Protobuf;
+using NSubstitute;
+using ProtoZeroSharp;
+using WDE.Common.Database;
+using WDE.Common.Services;
+using WDE.PacketViewer.Processing.Processors;
+using WDE.PacketViewer.Processing.Processors.Utils;
+using WDE.SniffRenderer.Rendering;
+using WowPacketParser.Proto;
+using Written = parser::WowPacketParser.Proto;
+
+namespace WDE.MapSpawns.Test;
+
+/// <summary>Makes a sniff of packets as the parser writes them and builds the replay of it, the way the editor does.</summary>
+internal sealed unsafe class SniffPackets
+{
+    private static readonly DateTime Start = new(2020, 1, 1, 12, 0, 0, DateTimeKind.Utc);
+    private readonly Written.Packets packets = new();
+
+    public static Written.UniversalGuid Player(ulong low) => new()
+    {
+        Type = Written.UniversalHighGuid.Player, Guid128 = new Written.UniversalGuid128 { Low = low, High = 0x0800000000000000 }
+    };
+
+    public static Written.UniversalGuid Transport(ulong low) => new()
+    {
+        Type = Written.UniversalHighGuid.Transport, Guid128 = new Written.UniversalGuid128 { Low = low, High = 0x2000000000000000 }
+    };
+
+    public static Written.UniversalGuid Creature(uint entry, ulong low) => new()
+    {
+        Type = Written.UniversalHighGuid.Creature, Entry = entry, Guid128 = new Written.UniversalGuid128 { Low = low, High = 0x2000000000000000UL | entry }
+    };
+
+    public static Written.Vec3 Point(float x, float y, float z) => new() { X = x, Y = y, Z = z };
+
+    /// <summary>The server shows a unit at a place</summary>
+    public SniffPackets Create(long time, Written.UniversalGuid who, float x, float y, float z, float facing = 0) => Add(time, p =>
+    {
+        var update = new Written.PacketUpdateObject();
+        update.Created.Add(new Written.CreateObject
+        {
+            Guid = who,
+            Values = new Written.UpdateValues { Legacy = new Written.UpdateValuesLegacy() },
+            Movement = new Written.MovementUpdate { Mover = who, Position = Point(x, y, z), Orientation = facing }
+        });
+        p.UpdateObject = update;
+    });
+
+    public static Written.Vec4 Place(float x, float y, float z, float o = 0) => new() { X = x, Y = y, Z = z, O = o };
+
+    /// <summary>A packet at the time, in milliseconds since the sniff began</summary>
+    public SniffPackets Add(long time, Action<Written.PacketHolder> fill)
+    {
+        var holder = new Written.PacketHolder
+        {
+            BaseData = new Written.PacketBase
+            {
+                Number = packets.Packets_.Count,
+                Time = new() { Seconds = new DateTimeOffset(Start).ToUnixTimeSeconds() + time / 1000, Nanos = (int)(time % 1000) * 1_000_000 }
+            }
+        };
+        fill(holder);
+        packets.Packets_.Add(holder);
+        return this;
+    }
+
+    public SniffReplay Build()
+    {
+        var bytes = packets.ToByteArray();
+        // what is read points into what it was read from: left alone for as long as the test runs
+        var memory = (byte*)NativeMemory.Alloc((nuint)Math.Max(bytes.Length, 1));
+        bytes.CopyTo(new Span<byte>(memory, bytes.Length));
+        var arena = new ArenaAllocator();
+        var read = new Packets();
+        var reader = new ProtoReader(memory, bytes.Length);
+        read.Read(ref reader, ref arena);
+
+        var paths = Substitute.For<IWaypointProcessor>();
+        paths.State.Returns(new Dictionary<UniversalGuid, IWaypointProcessor.UnitMovementState>());
+        var builder = new SniffReplayBuilder(Substitute.For<IAuraSlotTracker>(), Substitute.For<IDbcSpellService>(),
+            Substitute.For<ICachedDatabaseProvider>(), paths);
+        builder.Initialize(0);
+        foreach (ref var packet in read.Packets_.AsSpan())
+            builder.Process(in packet);
+        return builder.BuildReplay();
+    }
+}
