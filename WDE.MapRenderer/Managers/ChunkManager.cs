@@ -419,6 +419,10 @@ namespace WDE.MapRenderer.Managers
             if (y < 0 || y >= 64 || x < 0 || x >= 64)
                 return ValueTask.CompletedTask;
 
+            // the map says which tiles it has: the others are not asked for (and none is, until the map is read)
+            if (!worldManager.IsChunkPresent(x, y, out _))
+                return ValueTask.CompletedTask;
+
             if (!loadedChunks.Add((y, x)))
                 return ValueTask.CompletedTask;
 
