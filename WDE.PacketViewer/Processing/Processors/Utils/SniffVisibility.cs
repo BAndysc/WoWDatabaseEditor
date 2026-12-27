@@ -21,6 +21,39 @@ public sealed class SniffVisibility
 
     private readonly int[] sightings = new int[(int)(Farthest / Step)];
 
+    private readonly int[] leavings = new int[(int)(Farthest / Step)];
+
+    /// <summary>Something which stands still went out of the range of the player, this far from it</summary>
+    public void AddLeaving(float distance)
+    {
+        if (distance >= 0 && distance < Farthest)
+            leavings[(int)(distance / Step)]++;
+    }
+
+    /// <summary>From how far on things went out of the range of the player: the server notices that somebody is
+    /// out of range a bit late, so this pile begins at the range and trails off behind it. 0 when the sniff
+    /// doesn't tell.</summary>
+    public float LeavingRange
+    {
+        get
+        {
+            int to = (int)(LongestUsualRange / Step);
+            int top = 0, count = 0;
+            for (int i = 0; i < to; ++i)
+            {
+                count += leavings[i];
+                if (leavings[i] > leavings[top])
+                    top = i;
+            }
+            if (count < FewestSightings)
+                return 0;
+            int start = top;
+            while (start > 0 && leavings[start - 1] >= leavings[top] * EndOfPile)
+                start--;
+            return start * Step;
+        }
+    }
+
     /// <summary>Somebody came into the range of the player, this far from it (along the ground)</summary>
     public void Add(float distance)
     {

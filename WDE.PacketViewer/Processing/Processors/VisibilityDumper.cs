@@ -24,6 +24,8 @@ namespace WDE.PacketViewer.Processing.Processors
         private readonly SniffVisibility visibility = new();
         private readonly Dictionary<(bool GameObject, uint Entry), List<float>> sightings = new();
         private readonly Dictionary<(bool GameObject, uint Entry), string> names = new();
+        // where the gameobjects stand (they don't go anywhere), for how far they are when they go out of range
+        private readonly Dictionary<UniversalGuid, Vector3> standing = new();
         private Vector3 playerAt;
         private DateTime playerAtTime;
 
@@ -60,11 +62,18 @@ namespace WDE.PacketViewer.Processing.Processors
 
         protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketUpdateObject packet)
         {
-            if ((basePacket.Time.ToDateTime() - playerAtTime).TotalMilliseconds > FreshPlaceMs)
-                return true;
+            bool fresh = (basePacket.Time.ToDateTime() - playerAtTime).TotalMilliseconds <= FreshPlaceMs;
+            foreach (ref readonly var gone in packet.OutOfRange.AsSpan())
+            {
+                if (standing.Remove(gone.Guid, out var stood) && fresh)
+                    visibility.AddLeaving(Vector2.Distance(new Vector2(stood.X, stood.Y), new Vector2(playerAt.X, playerAt.Y)));
+            }
             foreach (ref readonly var create in packet.Created.AsSpan())
             {
-                if (create.CreateType != CreateObjectType.InRange)
+                if (create.Guid.Type is UniversalHighGuid.GameObject && create.Movement == null && create.Stationary != null &&
+                    create.Transport == null && create.Stationary->Position.ToVector3() != default)
+                    standing[create.Guid] = create.Stationary->Position.ToVector3();
+                if (!fresh || create.CreateType != CreateObjectType.InRange)
                     continue;
                 bool gameObject = create.Guid.Type is UniversalHighGuid.GameObject;
                 if (!gameObject && create.Guid.Type is not (UniversalHighGuid.Creature or UniversalHighGuid.Vehicle or UniversalHighGuid.Player))
@@ -112,6 +121,8 @@ namespace WDE.PacketViewer.Processing.Processors
             text.AppendLine($"The player saw others from about {range:0} yards.");
             if (visibility.FarRange > 0)
                 text.AppendLine($"Some were seen from further away: from about {visibility.FarRange:0} yards.");
+            if (visibility.LeavingRange > 0)
+                text.AppendLine($"Gameobjects went out of its range from about {visibility.LeavingRange:0} yards on (the server notices that a bit late).");
             text.AppendLine();
             text.AppendLine("How it is told: the server tells of somebody when they come into the range of the player. How far from the");
             text.AppendLine("player they are at that moment (along the ground, and only right after the client said where the player is),");
@@ -120,7 +131,9 @@ namespace WDE.PacketViewer.Processing.Processors
 
             var far = sightings
                 .Select(pair => (What: pair.Key, Far: pair.Value.Where(visibility.IsFar).Order().ToList(), All: pair.Value.Count))
-                .Where(entry => entry.Far.Count > 0)
+                // now and then the server moves the player and tells of everything around its new place before the
+                // client says where it is: what is seen from far away is so most of the times it comes into range
+                .Where(entry => entry.Far.Count > 0 && entry.Far.Count * 2 >= entry.All)
                 // the one in the middle of the far sightings: a single odd one says little
                 .Select(entry => (entry.What, Far: entry.Far.Count, entry.All, Usual: entry.Far[entry.Far.Count / 2], Farthest: entry.Far[^1]))
                 .OrderBy(entry => entry.What.GameObject).ThenByDescending(entry => entry.Usual)
@@ -132,8 +145,8 @@ namespace WDE.PacketViewer.Processing.Processors
             }
 
             text.AppendLine("Seen from further away than the rest (they may need a longer visibility distance in the database).");
-            text.AppendLine("One sighting can be a chance (the player was moved by the server, the object was only then shown);");
-            text.AppendLine("several from the same distance are not.");
+            text.AppendLine("Only what was so at least half of the times it came into range. One sighting can still be a chance");
+            text.AppendLine("(the player was moved by the server, the object was only then shown); several from the same distance are not.");
             text.AppendLine();
             text.AppendLine("kind         entry    from (yd)  farthest   sightings from far / all  name");
             foreach (var entry in far)

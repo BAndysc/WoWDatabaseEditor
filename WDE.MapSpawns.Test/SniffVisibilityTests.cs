@@ -38,6 +38,19 @@ public class SniffVisibilityTests
     }
 
     [Test]
+    public void WhatLeavesTheRangeDoesSoFromTheRangeOn()
+    {
+        var seen = new SniffVisibility();
+        // the server notices late: most just behind 100 yards, fewer and fewer further behind
+        for (int i = 0; i < 300; ++i)
+            seen.AddLeaving(100 + i % 10);
+        for (int i = 0; i < 80; ++i)
+            seen.AddLeaving(110 + i % 30);
+        seen.AddLeaving(64);
+        Assert.That(seen.LeavingRange, Is.EqualTo(100));
+    }
+
+    [Test]
     public void AFewSightingsSayNothing()
     {
         var seen = new SniffVisibility();
