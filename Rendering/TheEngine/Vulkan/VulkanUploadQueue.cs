@@ -433,8 +433,12 @@ internal sealed unsafe class VulkanUploadQueue : IDisposable
         {
             ctx.vk.FreeCommandBuffers(ctx.Device, pool, 1, in f.Cmd);
             Vma.DestroyBuffer(ctx.Allocator, f.Staging, f.StagingMemory);
+            f.Texture.Dispose();
         }
         inFlight.Clear();
+        // done, but no frame came any more to hand them over: nobody else knows them
+        while (ready.TryDequeue(out var f))
+            f.Texture.Dispose();
         ctx.vk.DestroySemaphore(ctx.Device, timeline, null);
         ctx.vk.DestroyCommandPool(ctx.Device, pool, null);
     }

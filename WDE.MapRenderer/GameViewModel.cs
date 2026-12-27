@@ -376,11 +376,11 @@ namespace WDE.MapRenderer
             UseCompositionEnginePanel = gameViewSettings.UseCompositionPanel;
             SolutionItem = new GameView3DSolutionItem(BuildPendingSaveSql);
 
-            gameView.RegisterGameModule(container => container.Resolve<GameProxy>((typeof(GameViewModel), this)));
-            gameView.RegisterGameModule(container => container.Resolve<DebugInfoGameModule>());
-            gameView.RegisterGameModule(container => container.Resolve<WorldMapGameModule>());
-            gameView.RegisterGameModule(container => container.Resolve<ViewSettingsToolbar>());
-            gameView.RegisterGameModule(container => container.Resolve<UsageGameModule>());
+            AutoDispose(gameView.RegisterGameModule(container => container.Resolve<GameProxy>((typeof(GameViewModel), this))));
+            AutoDispose(gameView.RegisterGameModule(container => container.Resolve<DebugInfoGameModule>()));
+            AutoDispose(gameView.RegisterGameModule(container => container.Resolve<WorldMapGameModule>()));
+            AutoDispose(gameView.RegisterGameModule(container => container.Resolve<ViewSettingsToolbar>()));
+            AutoDispose(gameView.RegisterGameModule(container => container.Resolve<UsageGameModule>()));
 
             ToggleMapVisibilityCommand = new DelegateCommand(() => IsMapVisible = !IsMapVisible);
             ToggleStatsVisibilityCommand = new DelegateCommand(() => DisplayStats = !DisplayStats);

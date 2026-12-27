@@ -8,7 +8,7 @@ namespace TheEngine.Managers
 {
     /// <summary>Per-material-struct-type persistent SSBO: one row per Material&lt;T&gt; instance, indexed by
     /// Material.MaterialArrayIndex and re-packed/uploaded once per frame by MaterialManager.Update().</summary>
-    internal class MaterialTypeArray
+    internal class MaterialTypeArray : IDisposable
     {
         // slot-addressed: a disposed material's row is nulled and recycled via freeSlots, so
         // per-instance material clones (created/destroyed with world objects) don't grow the
@@ -35,6 +35,8 @@ namespace TheEngine.Managers
             this.stride = stride;
             buffer = engine.CreateBuffer<byte>(BufferTypeEnum.StructuredBuffer, Math.Max(stride, 16));
         }
+
+        public void Dispose() => buffer.Dispose();
 
         /// <summary>How many rows are taken</summary>
         public int Count => materials.Count - freeSlots.Count;
@@ -264,6 +266,9 @@ namespace TheEngine.Managers
         public void Dispose()
         {
             disposed = true;
+            foreach (var typeArray in typeArrays.Values)
+                typeArray.Dispose();
+            typeArrays.Clear();
             materials.Clear();
             materials = null!;
         }

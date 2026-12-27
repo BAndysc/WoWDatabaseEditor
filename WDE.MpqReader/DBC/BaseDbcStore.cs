@@ -79,6 +79,21 @@ public abstract unsafe class NativeBaseDbcStore<TKey, TValue> : IDisposable wher
 
     public void Dispose()
     {
+        Free();
+        GC.SuppressFinalize(this);
+    }
+
+    // Nobody disposes the stores of a 3D view which was closed: something in the background can still read them.
+    // Who reads holds the store, so once it is collected its memory can go.
+    ~NativeBaseDbcStore() => Free();
+
+    private void Free()
+    {
+        if (array == null)
+            return;
+        NativeMemory.Free(array);
+        array = null;
+        count = 0;
         allocator.Free();
     }
 }

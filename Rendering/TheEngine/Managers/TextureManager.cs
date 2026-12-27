@@ -105,6 +105,16 @@ namespace TheEngine.Managers
                 stillAlive++;
                 target.NativeTexture.Dispose();
             }
+            // collected already, and waiting for a next frame which doesn't come
+            lock (this)
+            {
+                foreach (var list in disposeLists)
+                {
+                    foreach (var texture in list)
+                        texture.NativeTexture.Dispose();
+                    list.Clear();
+                }
+            }
             // Usual when a game ends: its textures live as long as what draws with them, and nobody takes a world
             // apart piece by piece before the engine goes. One line, not one for each of them.
             if (stillAlive > 0)
