@@ -52,6 +52,8 @@ namespace WDE.MapRenderer.Managers
         public float[]? middleHeights;
         public uint[]? groundEffects;
         public Task? chunkLoading;
+        // the folder of the map laid over the open one from which the tile is, null = of the open map itself
+        public string? swappedFrom;
 
         // Objects (M2/WMO) load only in the inner ring; the placements are retained so a chunk can be
         // upgraded/downgraded as it crosses the ring without re-reading the ADT.
@@ -470,16 +472,18 @@ namespace WDE.MapRenderer.Managers
             var WDTflag = worldManager.CurrentWdt?.Header.flags;
 
             string fullName, fullNameTex0, fullNameObj0, fullNameLod;
+            chunk.swappedFrom = worldManager.GetSwappedTileDirectory(x, y);
             unsafe
             {
                 if (gameContext.CurrentMap == null)
                 {
                     throw new Exception();
                 }
-                fullName = gameFiles.Adt(gameContext.CurrentMap->Directory, x, y);
-                fullNameTex0 = gameFiles.AdtTex0(gameContext.CurrentMap->Directory, x, y);
-                fullNameObj0 = gameFiles.AdtObj0(gameContext.CurrentMap->Directory, x, y);
-                fullNameLod = gameFiles.AdtLod0(gameContext.CurrentMap->Directory, x, y);
+                string directory = chunk.swappedFrom ?? gameContext.CurrentMap->Directory.ToString();
+                fullName = gameFiles.Adt(directory, x, y);
+                fullNameTex0 = gameFiles.AdtTex0(directory, x, y);
+                fullNameObj0 = gameFiles.AdtObj0(directory, x, y);
+                fullNameLod = gameFiles.AdtLod0(directory, x, y);
             }
             var file = await gameFiles.ReadFile(fullName, true);
             if (file == null)
@@ -1646,6 +1650,12 @@ namespace WDE.MapRenderer.Managers
 
             RenderGrid = gameProperties.ShowGrid;
 
+            if (terrainSwapsSeen != worldManager.TerrainSwapsVersion)
+            {
+                terrainSwapsSeen = worldManager.TerrainSwapsVersion;
+                UnloadSwappedChunks();
+            }
+
             (int x, int y) cam = cameraManager.CurrentChunk;
             for (int i = -TerrainLoadRadius; i <= TerrainLoadRadius; ++i)
             {
@@ -1662,6 +1672,24 @@ namespace WDE.MapRenderer.Managers
             }
 
             UnloadChunks();
+        }
+
+        private int terrainSwapsSeen;
+
+        // the tiles which now come from another map than the one they were read from go away: they are asked
+        // for again as any tile which is not there
+        private void UnloadSwappedChunks()
+        {
+            for (var index = chunks.Count - 1; index >= 0; index--)
+            {
+                var c = chunks[index];
+                if (c.swappedFrom == worldManager.GetSwappedTileDirectory(c.Z, c.X))
+                    continue;
+                chunksXY.Remove((c.X, c.Z));
+                loadedChunks.Remove((c.X, c.Z));
+                chunks.RemoveAt(index);
+                UnloadChunk(c).FireAndForget();
+            }
         }
 
         private void UnloadChunks()

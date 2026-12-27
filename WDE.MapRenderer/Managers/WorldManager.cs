@@ -1,5 +1,6 @@
 using System.Collections;
 using TheEngine;
+using TheEngine.Utils;
 using TheMaths;
 using WDE.MapRenderer.StaticData;
 using WDE.MpqReader.DBC;
@@ -166,6 +167,11 @@ public class WorldManager : System.IDisposable
     {
         CurrentWdt = null;
         CurrentWdl = null;
+        // the maps laid over the one which was open are not laid over the next one
+        terrainSwaps.Clear();
+        terrainSwapsAsked++;
+        Array.Clear(swappedTiles);
+        TerrainSwapsVersion++;
         for (int y = 0; y < 64; ++y)
         {
             for (int x = 0; x < 64; ++x)
@@ -182,10 +188,84 @@ public class WorldManager : System.IDisposable
     public bool IsChunkPresent(int chunkX, int chunkY, out AdtChunkType type)
     {
         type = default;
-        if (chunkX < 0 || chunkX >= 64 || chunkY < 0 || chunkY >= 64 || presentChunks[chunkY, chunkX] == AdtChunkType.None)
+        if (chunkX < 0 || chunkX >= 64 || chunkY < 0 || chunkY >= 64)
             return false;
         type = presentChunks[chunkY, chunkX];
-        return true;
+        // a tile can be only in a map which is laid over this one
+        if (type == AdtChunkType.None && swappedTiles[chunkY, chunkX] != null)
+            type = AdtChunkType.Regular;
+        return type != AdtChunkType.None;
+    }
+
+    // Maps which are laid over the open one ("terrain swaps": the same place in another state of the world).
+    // A tile which such a map has is shown in place of the tile of the open map.
+    private readonly List<uint> terrainSwaps = new();
+    private string?[,] swappedTiles = new string?[64, 64];
+    private int terrainSwapsAsked;
+
+    /// <summary>Goes up when the tiles of the laid over maps change: who shows tiles looks again at where they come from</summary>
+    public int TerrainSwapsVersion { get; private set; }
+
+    public IReadOnlyList<uint> TerrainSwaps => terrainSwaps;
+
+    /// <summary>The folder of the map whose tile is shown here in place of the one of the open map, null = none</summary>
+    public string? GetSwappedTileDirectory(int chunkX, int chunkY)
+    {
+        return chunkX < 0 || chunkX >= 64 || chunkY < 0 || chunkY >= 64 ? null : swappedTiles[chunkY, chunkX];
+    }
+
+    /// <summary>Lays these maps over the open one (none = only the open one). Cheap when nothing changes.</summary>
+    public void SetTerrainSwaps(IReadOnlyList<uint>? maps)
+    {
+        int count = maps?.Count ?? 0;
+        bool same = count == terrainSwaps.Count;
+        for (int i = 0; same && i < count; ++i)
+            same = maps![i] == terrainSwaps[i];
+        if (same)
+            return;
+        terrainSwaps.Clear();
+        for (int i = 0; i < count; ++i)
+            terrainSwaps.Add(maps![i]);
+        LoadTerrainSwaps(++terrainSwapsAsked, gameContext.CurrentMapId).FireAndForget();
+    }
+
+    private async ValueTask LoadTerrainSwaps(int asked, int mapId)
+    {
+        var tiles = new string?[64, 64];
+        // a later map of the list lies over an earlier one
+        for (int i = 0; i < terrainSwaps.Count && asked == terrainSwapsAsked; ++i)
+        {
+            string directory;
+            unsafe
+            {
+                // only a map which is made to lie over this one
+                if (!gameContext.DbcManager.MapStore.TryGetValue((int)terrainSwaps[i], out var map) || map->ParentMapId != mapId)
+                    continue;
+                directory = map->Directory.ToString();
+            }
+            using var bytes = await gameFiles.ReadFile(gameFiles.Wdt(directory), true);
+            if (bytes == null || asked != terrainSwapsAsked)
+                continue;
+            WDT wdt;
+            try
+            {
+                wdt = new WDT(new MemoryBinaryReader(bytes), gameFiles.WoWVersion);
+            }
+            catch (Exception e)
+            {
+                Console.WriteLine("Couldn't read the map " + directory + " which is laid over this one: " + e.Message);
+                continue;
+            }
+            foreach (var chunk in wdt.Chunks)
+            {
+                if (chunk.HasAdt)
+                    tiles[chunk.Y, chunk.X] = directory;
+            }
+        }
+        if (asked != terrainSwapsAsked || mapId != gameContext.CurrentMapId)
+            return;
+        swappedTiles = tiles;
+        TerrainSwapsVersion++;
     }
 
     public void SetNextTeleportPosition(Vector3? teleportPosition)

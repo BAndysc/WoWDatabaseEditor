@@ -214,6 +214,13 @@ public sealed class ReplayWindow
                 else
                     ImGuiEx.Text($" - {phase}");
             }
+            // the maps which the server laid over the one of the player: the ground of the view follows them
+            if (replay.TerrainSwaps.GetValueAt(clock.Time) is { Count: > 0 } terrainSwaps)
+            {
+                ImGuiEx.TextDisabled($"Ground of {terrainSwaps.Count} more:");
+                foreach (var map in terrainSwaps)
+                    DrawTerrainSwap(map);
+            }
         }
         if (ImGui.CollapsingHeader(aurasLabel.Get(playerAuras.Count)))
         {
@@ -453,6 +460,14 @@ public sealed class ReplayWindow
         passengers.Sort(static (a, b) => a.Seat.CompareTo(b.Seat));
         foreach (var (passenger, _, passengerSeat) in passengers)
             AddToVehicleTree(passenger, depth + 1, passengerSeat, time);
+    }
+
+    private unsafe void DrawTerrainSwap(uint map)
+    {
+        if (gameContext.DbcManager.MapStore.TryGetValue((int)map, out var row))
+            ImGuiEx.Text($" - {row->Directory} ({map})");
+        else
+            ImGuiEx.Text($" - map {map}");
     }
 
     /// <summary>The name of a player of the sniff, or of the creature or the gameobject in the database, else the

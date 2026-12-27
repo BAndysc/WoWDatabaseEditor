@@ -110,6 +110,9 @@ public sealed class SniffReplayControlOutput
     public bool FollowPlayer { get; init; }
     public int ReplayMapId { get; init; }
     public int ViewMapId { get; init; }
+
+    [Description("The maps which the server laid over the map of the player at this time (terrain swaps): the ground of the view is theirs where they have any.")]
+    public uint[]? TerrainSwaps { get; init; }
     public float[]? PlayerPosition { get; init; }
     public string? SelectedGuid { get; init; }
     public uint? SelectedEntry { get; init; }

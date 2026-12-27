@@ -10,6 +10,8 @@ public class SniffReplay
     public long MaxMilliseconds { get; set; }
     public UniversalGuid PlayerGuid { get; set; } = default;
     public TimedValue<List<uint>> Phases { get; init; } = new();
+    /// <summary>The maps which the server laid over the map of the player ("terrain swaps"), as they changed</summary>
+    public TimedValue<List<uint>> TerrainSwaps { get; init; } = new();
     public TimedValue<int> PacketId { get; init; } = new();
     // the map the player is on over time (SMSG_INIT_WORLD_STATES on every login / map change, the map id of
     // SMSG_UPDATE_OBJECT on newer clients). Empty when the sniff carries neither.

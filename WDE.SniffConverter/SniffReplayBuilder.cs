@@ -705,6 +705,10 @@ public class SniffReplayBuilder : PacketProcessor<bool>
             phases.Add(phase);
         phases.Sort();
         reply.Phases.Add(time, phases);
+        List<uint> terrainSwaps = new();
+        foreach (var map in packet.VisibleMaps.AsSpan())
+            terrainSwaps.Add(map);
+        reply.TerrainSwaps.Add(time, terrainSwaps);
         return base.Process(in basePacket, in packet);
     }
 

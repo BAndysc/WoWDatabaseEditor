@@ -119,10 +119,31 @@ public class SniffGameModule : IGameModule
         // models load asynchronously: while paused nothing else would place them once they are ready
         if (scene.Clock.TimeChanged || scene.Clock.Refresh || scene.IsLoading || shownMap != gameContext.CurrentMapId)
             UpdateObjects();
+        UpdateTerrainSwaps();
         vehicles.PlaceRiders(scene.Clock.Time);
         spells.DrawChains(scene.Clock.Time);
         status.Draw(scene.Clock.Time);
         gameContext.SpellVisualManager.TimeScale = scene.Clock.Playing ? Math.Max(0, scene.Clock.Speed) : 0;
+    }
+
+    private List<uint>? terrainSwaps;
+
+    // the ground as the player had it: the maps which the server laid over the one of the replay. They are said
+    // again only when they change (or the view lost them with a load of the map): two replays in one view don't
+    // take the ground from each other every frame.
+    private void UpdateTerrainSwaps()
+    {
+        if (!scene.IsOnMap)
+        {
+            terrainSwaps = null;
+            return;
+        }
+        var wanted = scene.Replay.TerrainSwaps.GetValueAt(scene.Clock.Time);
+        var world = gameContext.WorldManager;
+        if (ReferenceEquals(wanted, terrainSwaps) && (wanted == null || wanted.Count == 0 || world.TerrainSwaps.Count > 0))
+            return;
+        terrainSwaps = wanted;
+        world.SetTerrainSwaps(wanted);
     }
 
     private void UpdateObjects()
@@ -278,6 +299,7 @@ public class SniffGameModule : IGameModule
                 FollowPlayer = camera.FollowsPlayer,
                 ReplayMapId = scene.MapId,
                 ViewMapId = gameContext.CurrentMapId,
+                TerrainSwaps = scene.Replay.TerrainSwaps.GetValueAt(clock.Time) is { Count: > 0 } swaps ? swaps.ToArray() : null,
                 PlayerPosition = player is { } place ? [place.X, place.Y, place.Z] : null,
                 SelectedGuid = selected.HasValue ? selectedGuid.ToHexString() : null,
                 SelectedEntry = selected.HasValue ? selectedGuid.Entry : null,
@@ -324,6 +346,7 @@ public class SniffGameModule : IGameModule
         databaseSpawns.Dispose();
         spells.Dispose();
         scene.Dispose();
+        gameContext.WorldManager.SetTerrainSwaps(null);
         gameContext.Engine.RenderManager.UnregisterRenderLayer(renderLayer);
     }
 }
