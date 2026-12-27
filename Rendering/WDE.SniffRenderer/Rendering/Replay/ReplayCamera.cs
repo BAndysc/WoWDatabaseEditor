@@ -2,6 +2,7 @@ using TheEngine.PhysicsSystem;
 using TheMaths;
 using WDE.MapRenderer.Managers;
 using WDE.MapRenderer.Managers.Entities;
+using WowPacketParser.Proto;
 
 namespace WDE.SniffRenderer.Rendering;
 
@@ -22,6 +23,9 @@ public sealed class ReplayCamera
     private const float MinDistance = 1.5f;
     // further than this in one frame nobody moves the camera by hand
     private const float MaxStepByHand = 20;
+    // a sniff without the player: the camera is taken to the units when none of them is this near
+    private const float MaxDistanceFromUnits = 150;
+    private const int FramesBetweenLooksForUnits = 60;
 
     private readonly ReplayScene scene;
     private readonly IGameContext gameContext;
@@ -43,6 +47,52 @@ public sealed class ReplayCamera
     public Vector4? PlayerPlace => scene.Replay.AllObjects.TryGetValue(scene.Replay.PlayerGuid, out var player)
         ? scene.GetPlaceAt(player, scene.Clock.Time)
         : null;
+
+    /// <summary>Where the nearest unit which is there now is, with how far from the camera it is (0 when the view
+    /// shows another map: then any of them is as good). For sniffs which don't have the player (not all the clients'
+    /// movement is understood): without it the camera stayed where the map was opened, far from everything.</summary>
+    public (Vector4 Place, float Distance)? NearestUnit()
+    {
+        long time = scene.Clock.Time;
+        var camera = gameContext.CameraManager.Position;
+        bool onMap = scene.IsOnMap;
+        (Vector4, float)? nearest = null;
+        float nearestSquared = float.MaxValue;
+        // all of the sniff, not what the scene shows now: on another map it shows nothing
+        foreach (var (guid, unit) in scene.Replay.AllObjects)
+        {
+            if (guid.Type is not (UniversalHighGuid.Creature or UniversalHighGuid.Vehicle or UniversalHighGuid.Pet) ||
+                unit.Position.Count == 0 || !unit.Exists.GetValueAt(time))
+                continue;
+            var place = scene.GetPlaceAt(unit, time);
+            if (place.XYZ() == Vector3.Zero)
+                continue; // where it is was not in the sniff
+            if (!onMap)
+                return (place, 0);
+            float squared = Vector3.DistanceSquared(place.XYZ(), camera);
+            if (squared < nearestSquared)
+            {
+                nearestSquared = squared;
+                nearest = (place, MathF.Sqrt(squared));
+            }
+        }
+        return nearest;
+    }
+
+    /// <summary>The player, or without one a unit to look at.</summary>
+    public Vector4? PlaceToGoTo => PlayerPlace ?? NearestUnit()?.Place;
+
+    private int framesSinceLookForUnits;
+
+    // without the player there is nobody to go with: the camera is only kept where something is
+    private void StayNearUnits()
+    {
+        if (++framesSinceLookForUnits < FramesBetweenLooksForUnits)
+            return;
+        framesSinceLookForUnits = 0;
+        if (NearestUnit() is { } nearest && (!scene.IsOnMap || nearest.Distance > MaxDistanceFromUnits))
+            GoTo(nearest.Place);
+    }
 
     /// <summary>Camera behind somebody who is at a place of the replay: switches the 3D view to the sniff's map first if needed.</summary>
     public void GoTo(Vector4 place)
@@ -84,9 +134,15 @@ public sealed class ReplayCamera
     /// <summary>The camera goes along with the player and keeps looking the way it was turned.</summary>
     public void Update()
     {
-        if (!FollowsPlayer || PlayerPlace is not { } place)
+        if (!FollowsPlayer)
         {
             followed = null;
+            return;
+        }
+        if (PlayerPlace is not { } place)
+        {
+            followed = null;
+            StayNearUnits();
             return;
         }
 

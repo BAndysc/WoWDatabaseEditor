@@ -241,8 +241,12 @@ public class SniffGameModule : IGameModule
                 databaseSpawns.Shown = showDatabaseSpawns;
 
             var player = camera.PlayerPlace;
-            if (player.HasValue && (request.GoToPlayer || request.FollowPlayer == true))
-                camera.GoTo(player.Value);
+            if (request.GoToPlayer || request.FollowPlayer == true)
+            {
+                // a sniff without the player: to the units, or the camera stays where nothing is
+                if ((player ?? camera.PlaceToGoTo) is { } goal)
+                    camera.GoTo(goal);
+            }
 
             if (request.SelectEntry is { } entry)
                 selection.Select(entry == 0 ? -1 : FindNearest(entry, clock.Time, player?.XYZ() ?? gameContext.CameraManager.Position));

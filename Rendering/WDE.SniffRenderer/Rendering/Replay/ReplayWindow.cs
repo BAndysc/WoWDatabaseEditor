@@ -164,6 +164,17 @@ public sealed class ReplayWindow
             if (ImGui.Checkbox("Follow the player"u8, ref camera.FollowsPlayer) && camera.FollowsPlayer)
                 camera.GoTo(playerPos);
         }
+        else
+        {
+            // the movement of the player was not in the sniff (or not understood): the units are what there is to see
+            ImGui.SeparatorText("Player"u8);
+            ImGuiEx.TextDisabled($"{TheEngine.Lucide.MapPin} not in the sniff");
+            if (ImGui.Button($"{TheEngine.Lucide.LocateFixed} Go to the units") && camera.PlaceToGoTo is { } units)
+                camera.GoTo(units);
+            ImGui.SameLine();
+            if (ImGui.Checkbox("Stay where the units are"u8, ref camera.FollowsPlayer) && camera.FollowsPlayer && camera.PlaceToGoTo is { } near)
+                camera.GoTo(near);
+        }
         ImGui.Spacing();
 
         if (ImGui.CollapsingHeader("What is shown"u8))
