@@ -237,6 +237,9 @@ public sealed class ReplayWindow
 
     private string GetSpellName(uint spell) => spellService.Exists(spell) ? spellService.GetName(spell) ?? UnknownName : UnknownName;
 
+    private int selectedGuidOf = -1;
+    private string selectedGuid = "";
+
     private void DrawSelected(int index)
     {
         if (index < 0)
@@ -249,11 +252,20 @@ public sealed class ReplayWindow
         var guid = scene.GetGuid(index);
         bool isGameObject = guid.Type is UniversalHighGuid.GameObject;
 
-        ImGui.TextUnformatted(guid.Type is UniversalHighGuid.Player ? GetName(guid) : $"{GetName(guid)} ({guid.Entry})");
-        ImGui.TextDisabled(guid.ToHexString());
+        if (guid.Type is UniversalHighGuid.Player)
+            ImGui.TextUnformatted(GetName(guid));
+        else
+            ImGuiEx.Text($"{GetName(guid)} ({guid.Entry})");
+        // the text of the guid is made once for an object, not every frame
+        if (selectedGuidOf != index)
+        {
+            selectedGuidOf = index;
+            selectedGuid = guid.ToHexString();
+        }
+        ImGui.TextDisabled(selectedGuid);
         ImGui.SameLine();
         if (ImGui.SmallButton("Copy##guid"u8))
-            ImGui.SetClipboardText(guid.ToHexString());
+            ImGui.SetClipboardText(selectedGuid);
 
         if (!obj.Exists.GetValueAt(time))
         {
@@ -263,8 +275,14 @@ public sealed class ReplayWindow
 
         var place = scene.GetPlaceAt(obj, time);
         ImGuiEx.Text($"Position: {place.X:0.##}, {place.Y:0.##}, {place.Z:0.##}, {place.W:0.###}");
+        ImGui.SameLine();
+        if (ImGui.SmallButton("Go to##selected"u8))
+            camera.GoTo(place);
         float scale = obj.Scale.GetValueAt(time);
-        ImGui.TextUnformatted(scale > 0 ? $"Display: {obj.Model.GetValueAt(time)}, scale {scale:0.##}" : $"Display: {obj.Model.GetValueAt(time)}");
+        if (scale > 0)
+            ImGuiEx.Text($"Display: {obj.Model.GetValueAt(time)}, scale {scale:0.##}");
+        else
+            ImGuiEx.Text($"Display: {obj.Model.GetValueAt(time)}");
         if (isGameObject)
         {
             ImGuiEx.Text($"State: {obj.GameObjectState.GetValueAt(time)}");
