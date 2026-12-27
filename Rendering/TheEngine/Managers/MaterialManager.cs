@@ -18,6 +18,7 @@ namespace TheEngine.Managers
         private readonly int stride;
         private readonly INativeBuffer<byte> buffer;
         private byte[] scratch = Array.Empty<byte>();
+        private int scratchBytes; // how much of scratch is in use
         // rows to look at in the next Repack; materials can be written on other threads
         private readonly object dirtyLock = new();
         private List<int> dirtyRows = new();
@@ -78,9 +79,15 @@ namespace TheEngine.Managers
             // scratch mirrors what the GPU buffer holds; some materials are set to the same data again and
             // again, so upload only when a row is really different
             bool changed = false;
-            if (scratch.Length != totalBytes)
+            if (scratchBytes != totalBytes)
             {
-                Array.Resize(ref scratch, totalBytes);
+                // with room to spare: while a map loads there are more materials in almost every frame, and an
+                // array of the exact size was megabytes made again each time
+                if (scratch.Length < totalBytes)
+                    Array.Resize(ref scratch, Math.Max(totalBytes, scratch.Length * 2));
+                else if (totalBytes < scratchBytes)
+                    scratch.AsSpan(totalBytes, scratchBytes - totalBytes).Clear();
+                scratchBytes = totalBytes;
                 changed = true;
             }
 
@@ -106,7 +113,7 @@ namespace TheEngine.Managers
 
             repackedRows.Clear();
             if (changed)
-                buffer.UpdateBuffer(scratch);
+                buffer.UpdateBuffer(scratch.AsSpan(0, scratchBytes));
         }
     }
 

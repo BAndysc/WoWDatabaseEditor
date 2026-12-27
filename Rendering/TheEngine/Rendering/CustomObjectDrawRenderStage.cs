@@ -1,3 +1,4 @@
+using TheEngine.Utils;
 using System;
 using System.Collections.Generic;
 using TheEngine.Resources;
@@ -124,11 +125,11 @@ internal sealed class CustomObjectDrawRenderStage : IRenderStage
 
         if (modelsArray.Length < total)
         {
-            modelsArray = new Matrix[total];
-            inverseModelsArray = new Matrix[total];
-            drawDataArray = new Int4[total];
-            materialIndexArray = new int[total];
-            objectIndicesArray = new uint[total];
+            modelsArray = new Matrix[ArrayGrowth.For(total)];
+            inverseModelsArray = new Matrix[ArrayGrowth.For(total)];
+            drawDataArray = new Int4[ArrayGrowth.For(total)];
+            materialIndexArray = new int[ArrayGrowth.For(total)];
+            objectIndicesArray = new uint[ArrayGrowth.For(total)];
         }
         for (int idx = 0; idx < total; ++idx)
         {

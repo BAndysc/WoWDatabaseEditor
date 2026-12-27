@@ -1,3 +1,4 @@
+using TheEngine.Utils;
 using System.Diagnostics;
 using TheEngine;
 using TheEngine.Resources;
@@ -95,11 +96,11 @@ public sealed class EngineCommandList
     {
         if (singleModels.Length < count)
         {
-            singleModels = new Matrix[count];
-            singleInverseModels = new Matrix[count];
-            singleObjectIndices = new uint[count];
-            singleDrawData = new Int4[count];
-            singleMaterialIndices = new int[count];
+            singleModels = new Matrix[ArrayGrowth.For(count)];
+            singleInverseModels = new Matrix[ArrayGrowth.For(count)];
+            singleObjectIndices = new uint[ArrayGrowth.For(count)];
+            singleDrawData = new Int4[ArrayGrowth.For(count)];
+            singleMaterialIndices = new int[ArrayGrowth.For(count)];
         }
 
         var resolvedDrawData = drawData ?? new Int4(-1, -1, -1, -1);
@@ -141,9 +142,9 @@ public sealed class EngineCommandList
 
         if (singleInverseModels.Length < count)
         {
-            singleInverseModels = new Matrix[count];
-            singleObjectIndices = new uint[count];
-            singleMaterialIndices = new int[count];
+            singleInverseModels = new Matrix[ArrayGrowth.For(count)];
+            singleObjectIndices = new uint[ArrayGrowth.For(count)];
+            singleMaterialIndices = new int[ArrayGrowth.For(count)];
         }
 
         var materialArrayIndex = material.MaterialArrayIndex;

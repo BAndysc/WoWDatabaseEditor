@@ -1,3 +1,4 @@
+using TheEngine.Utils;
 using System.Diagnostics;
 using TheEngine.Resources;
 using TheEngine.Components;
@@ -620,7 +621,7 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
         }
         set.totalToDraw = set.opaque + set.transparent;
         if (set.renderers.Length < set.totalToDraw)
-            set.renderers = new MeshRenderer[set.totalToDraw];
+            set.renderers = new MeshRenderer[ArrayGrowth.For(set.totalToDraw)];
         opaqueIndex = 0;
         transparentIndex = set.opaque;
         toRenderArchetype.ForEachArrayState<ObjectDrawRenderStage, MeshRenderer, LocalToWorld, RenderEnabledBit>(this, static (that, itr, thread, start, end, meshRenderers, l2w, render) =>
@@ -670,7 +671,7 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
         if (set.totalToDraw > 0)
         {
             if (set.slots.Length < set.totalToDraw)
-                set.slots = new uint[set.totalToDraw];
+                set.slots = new uint[ArrayGrowth.For(set.totalToDraw)];
             for (int idx = 0; idx < set.totalToDraw; ++idx)
                 set.slots[idx] = (uint)(set.renderers[idx].ResidentSlot - 1);
             set.slotsReady = true;
@@ -837,7 +838,7 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
             return;
 
         if (shadowCasters.Length < shadowCasterCount)
-            shadowCasters = new MeshRenderer[shadowCasterCount];
+            shadowCasters = new MeshRenderer[ArrayGrowth.For(shadowCasterCount)];
 
         // fill sequentially to keep a stable order for batching
         var job = new FillShadowsJob()
@@ -864,8 +865,8 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
 
         if (shadowSlots.Length < shadowCasterCount)
         {
-            shadowSlots = new uint[shadowCasterCount];
-            shadowCasterSpheres = new Vector4[shadowCasterCount];
+            shadowSlots = new uint[ArrayGrowth.For(shadowCasterCount)];
+            shadowCasterSpheres = new Vector4[ArrayGrowth.For(shadowCasterCount)];
         }
         for (int idx = 0; idx < shadowCasterCount; ++idx)
         {
@@ -917,11 +918,11 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
 
         if (sortKeysA.Length < count)
         {
-            sortKeysA = new ulong[count];
-            sortKeysB = new ulong[count];
-            sortIndicesA = new int[count];
-            sortIndicesB = new int[count];
-            sortRenderersTmp = new MeshRenderer[count];
+            sortKeysA = new ulong[ArrayGrowth.For(count)];
+            sortKeysB = new ulong[ArrayGrowth.For(count)];
+            sortIndicesA = new int[ArrayGrowth.For(count)];
+            sortIndicesB = new int[ArrayGrowth.For(count)];
+            sortRenderersTmp = new MeshRenderer[ArrayGrowth.For(count)];
         }
 
         var keys = sortKeysA;
@@ -1002,7 +1003,7 @@ internal sealed partial class ObjectDrawRenderStage : IRenderStage
             return;
 
         if (cascadeVisible.Length < shadowCasterCount)
-            cascadeVisible = new bool[shadowCasterCount];
+            cascadeVisible = new bool[ArrayGrowth.For(shadowCasterCount)];
         // sphere vs the 6 planes (normals point inward): conservative, a sphere encloses its box
         var frustum = new BoundingFrustum(lightViewProjection);
         Span<TheMaths.Plane> planes = stackalloc TheMaths.Plane[6];
