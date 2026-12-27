@@ -364,15 +364,18 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
                                          (s.TargetsPlayer ? " on the player" : s.Kind != SceneStepKind.Move && s.TargetEntry is { } t && !s.TargetsSelf ? $" on {t}" : "")).ToList();
         if (scriptUsage != null)
         {
-            foreach (var (entry, scripts) in await scriptUsage.FindScripts(steps.Select(s => s.Entry).Distinct().ToList()))
-                notes.Add($"{entry} acts in {string.Join(", ", scripts)}: check that the scene is not there already (dbscript_get)");
+            var acting = steps.Select(s => s.Entry).Distinct().ToList();
+            var otherScripts = await scriptUsage.FindScripts(acting);
+            foreach (var entry in acting)
+                if (otherScripts.Of(entry) is { Count: > 0 } scripts)
+                    notes.Add($"{entry} acts in {string.Join(", ", scripts)}: check that the scene is not there already (dbscript_get)");
             var texts = steps.Where(s => !string.IsNullOrEmpty(s.Text)).Select(s => s.Text!).Distinct().ToList();
             var usages = await scriptUsage.FindTexts(texts);
-            var common = texts.Count > 0 && texts.All(usages.ContainsKey) ? texts.Select(t => usages[t].Scripts).Aggregate((a, b) => a.Intersect(b).ToList()) : [];
+            var common = texts.Count > 0 && usages.Count == texts.Count ? usages.Select(u => u.Scripts).Aggregate((a, b) => a.Intersect(b).ToList()) : [];
             if (common.Count > 0)
                 notes.Add($"All lines are said by {string.Join(", ", common)} already: compare it with this draft");
             else
-                foreach (var script in usages.SelectMany(u => u.Value.Scripts.Select(s => (script: s, text: u.Key))).GroupBy(u => u.script, u => u.text))
+                foreach (var script in usages.SelectMany(u => u.Scripts.Select(s => (script: s, text: u.Text))).GroupBy(u => u.script, u => u.text))
                     notes.Add($"{script.Key} says {(script.Count() == 1 ? $"'{script.First()}'" : $"{script.Count()} of the {texts.Count} lines")} already");
         }
         var actorSet = actors.ToHashSet();

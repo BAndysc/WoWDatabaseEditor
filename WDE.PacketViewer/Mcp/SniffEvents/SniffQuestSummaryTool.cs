@@ -198,7 +198,7 @@ public class SniffQuestSummaryTool : McpTool<SniffQuestSummaryInput, SniffQuestS
                 .GroupBy(e => e.Text!)
                 .Select(g =>
                 {
-                    var usage = usages?.GetValueOrDefault(g.Key);
+                    var usage = usages?.Of(g.Key);
                     return new SummaryLine
                     {
                         Text = g.Key, ChatType = g.First().ChatType, Emote = g.First().Emote, Count = g.Count(),
@@ -222,7 +222,7 @@ public class SniffQuestSummaryTool : McpTool<SniffQuestSummaryInput, SniffQuestS
                 database = template == null
                     ? "no creature_template"
                     : $"AIName '{template.AIName}', ScriptName '{template.ScriptName}'" + (usages == null ? $", {texts.Count} creature_text rows" : "") +
-                      (otherScripts != null && otherScripts.TryGetValue(entry, out var scripts) ? ", " + string.Join(", ", scripts) : "");
+                      (otherScripts?.Of(entry) is { Count: > 0 } scripts ? ", " + string.Join(", ", scripts) : "");
                 var unknownLines = lines.Where(l => !l.InDatabase && l.Text != "%s attempts to run away in fear!").ToList();
                 if (usages == null)
                 {
@@ -238,7 +238,7 @@ public class SniffQuestSummaryTool : McpTool<SniffQuestSummaryInput, SniffQuestS
                         missing.Add($"{unused} line(s) which no EventAI script and no dbscript says (sniff_scene_draft, eventai_update, dbscript_update)");
                 }
                 if (template != null && string.IsNullOrEmpty(template.AIName) && string.IsNullOrEmpty(template.ScriptName) &&
-                    otherScripts?.ContainsKey(entry) != true && (lines.Count > 0 || spells.Count > 0))
+                    otherScripts?.Of(entry) is not { Count: > 0 } && (lines.Count > 0 || spells.Count > 0))
                     missing.Add("talks/casts but has no AIName/ScriptName (a spawn ScriptName may still drive it - spawn_search)");
             }
 

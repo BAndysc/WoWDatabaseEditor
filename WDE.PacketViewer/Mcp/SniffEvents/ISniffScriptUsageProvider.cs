@@ -1,10 +1,12 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using WDE.Common.Database;
 using WDE.Module.Attributes;
 using WDE.PacketViewer.Extraction.Drafts.Models;
+using WDE.PacketViewer.Extraction.Verification;
 using WDE.Common.Utils;
 
 namespace WDE.PacketViewer.Mcp.SniffEvents;
@@ -18,10 +20,48 @@ public readonly record struct SniffScriptUse(DbScriptTable? Table, long Id)
 
 public sealed class SniffTextUsage
 {
+    public required string Text { get; init; }
     /// <summary>broadcast_text has the text.</summary>
     public required uint BroadcastTextId { get; init; }
     /// <summary>The scripts which say it.</summary>
     public required List<SniffScriptUse> Scripts { get; init; }
+}
+
+/// <summary>The texts which the database has, with the scripts which say them.</summary>
+public sealed class TextUsages : IReadOnlyCollection<SniffTextUsage>
+{
+    private readonly Dictionary<string, SniffTextUsage> usages = new();
+
+    public int Count => usages.Count;
+    public IEnumerator<SniffTextUsage> GetEnumerator() => usages.Values.GetEnumerator();
+    IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+
+    /// <returns>null = the database does not have the text</returns>
+    public SniffTextUsage? Of(string text) => usages.GetValueOrDefault(text);
+
+    /// <summary>The same text can have several ids, the first one stays.</summary>
+    public void Add(string text, uint broadcastText) => usages.TryAdd(text, new SniffTextUsage { Text = text, BroadcastTextId = broadcastText, Scripts = [] });
+}
+
+/// <summary>The scripts which make creatures act, by the entry.</summary>
+public sealed class CreatureScriptUses
+{
+    public static readonly CreatureScriptUses None = new();
+
+    private readonly Dictionary<uint, List<SniffScriptUse>> scripts = new();
+
+    public IReadOnlyList<SniffScriptUse> Of(uint entry) => scripts.GetValueOrDefault(entry) ?? (IReadOnlyList<SniffScriptUse>)[];
+
+    /// <param name="entry">of the creature</param>
+    /// <param name="script">which makes it act</param>
+    /// <param name="max">more scripts than that are not kept</param>
+    public void Add(uint entry, SniffScriptUse script, int max)
+    {
+        if (!scripts.TryGetValue(entry, out var ofEntry))
+            scripts[entry] = ofEntry = [];
+        if (ofEntry.Count < max)
+            ofEntry.Add(script);
+    }
 }
 
 /// <summary>For cores where a creature can act without a script of its own (AIName, ScriptName) and which have no creature_text:
@@ -29,11 +69,10 @@ public sealed class SniffTextUsage
 [NonUniqueProvider]
 public interface ISniffScriptUsageProvider
 {
-    /// <summary>The texts which are known, by the text.</summary>
-    Task<Dictionary<string, SniffTextUsage>> FindTexts(IReadOnlyCollection<string> texts);
+    Task<TextUsages> FindTexts(IReadOnlyCollection<string> texts);
 
     /// <summary>The scripts which make creatures of the entries act.</summary>
-    Task<Dictionary<uint, List<SniffScriptUse>>> FindScripts(IReadOnlyCollection<uint> entries);
+    Task<CreatureScriptUses> FindScripts(IReadOnlyCollection<uint> entries);
 }
 
 [AutoRegister]
@@ -42,8 +81,16 @@ public interface ISniffScriptUsageProvider
 public class MangosSniffScriptUsageProvider : ISniffScriptUsageProvider
 {
     private const int MaxScripts = 5;
-    /// <summary>buddy_entry is a spawn group, a gameobject or a string id.</summary>
-    private const int BuddyIsNoCreature = 0x100 | 0x400 | 0x800;
+    /// <summary>What buddy_entry is by data_flags, when it is no creature.</summary>
+    [Flags]
+    private enum BuddyFlags
+    {
+        SpawnGroup = 0x100,
+        GameObject = 0x400,
+        StringId = 0x800
+    }
+
+    private const int BuddyIsNoCreature = (int)(BuddyFlags.SpawnGroup | BuddyFlags.GameObject | BuddyFlags.StringId);
     private static readonly DbScriptTable[] ScriptTables = Enum.GetValues<DbScriptTable>();
 
     private readonly IMySqlExecutor executor;
@@ -53,9 +100,9 @@ public class MangosSniffScriptUsageProvider : ISniffScriptUsageProvider
         this.executor = executor;
     }
 
-    public async Task<Dictionary<uint, List<SniffScriptUse>>> FindScripts(IReadOnlyCollection<uint> entries)
+    public async Task<CreatureScriptUses> FindScripts(IReadOnlyCollection<uint> entries)
     {
-        var result = new Dictionary<uint, List<SniffScriptUse>>();
+        var result = new CreatureScriptUses();
         if (entries.Count == 0)
             return result;
         var list = string.Join(", ", entries);
@@ -71,19 +118,13 @@ public class MangosSniffScriptUsageProvider : ISniffScriptUsageProvider
             string.Join(" UNION ", ScriptTables.Select(table =>
                 $"SELECT {(int)table}, `buddy_entry`, `id` FROM `{table.TableName()}` WHERE `buddy_entry` IN ({list}) AND (`data_flags` & {BuddyIsNoCreature}) = 0")));
         foreach (var row in rows)
-        {
-            var entry = Convert.ToUInt32(rows.Value(row, 1));
-            if (!result.TryGetValue(entry, out var scripts))
-                scripts = result[entry] = new();
-            if (scripts.Count < MaxScripts)
-                scripts.Add(new SniffScriptUse((DbScriptTable)Convert.ToInt32(rows.Value(row, 0)), Convert.ToInt64(rows.Value(row, 2))));
-        }
+            result.Add(Convert.ToUInt32(rows.Value(row, 1)), new SniffScriptUse((DbScriptTable)Convert.ToInt32(rows.Value(row, 0)), Convert.ToInt64(rows.Value(row, 2))), MaxScripts);
         return result;
     }
 
-    public async Task<Dictionary<string, SniffTextUsage>> FindTexts(IReadOnlyCollection<string> texts)
+    public async Task<TextUsages> FindTexts(IReadOnlyCollection<string> texts)
     {
-        var result = new Dictionary<string, SniffTextUsage>();
+        var result = new TextUsages();
         if (texts.Count == 0)
             return result;
 
@@ -100,15 +141,14 @@ public class MangosSniffScriptUsageProvider : ISniffScriptUsageProvider
                 if (string.IsNullOrEmpty(text) || !wanted.Contains(text))
                     continue;
                 textOf[id] = text;
-                if (!result.ContainsKey(text))
-                    result[text] = new SniffTextUsage { BroadcastTextId = (uint)id, Scripts = new() };
+                result.Add(text, (uint)id);
             }
         }
         if (textOf.Count == 0)
             return result;
 
         var ids = string.Join(", ", textOf.Keys);
-        var templates = await executor.ExecuteSelectSql($"SELECT `id`, `target_id` FROM `dbscript_random_templates` WHERE `type` = 0 AND `target_id` IN ({ids})");
+        var templates = await executor.ExecuteSelectSql($"SELECT `id`, `target_id` FROM `dbscript_random_templates` WHERE `type` = {(int)RandomTemplate.Text} AND `target_id` IN ({ids})");
         var templateTexts = new Dictionary<long, List<long>>();
         foreach (var row in templates)
         {
@@ -121,7 +161,7 @@ public class MangosSniffScriptUsageProvider : ISniffScriptUsageProvider
         // a talk command says one of its texts, or a text of its random template
         var usesTemplate = templateTexts.Count > 0 ? $" OR `datalong` IN ({string.Join(", ", templateTexts.Keys)})" : "";
         var scripts = await executor.ExecuteSelectSql(string.Join(" UNION ALL ", ScriptTables.Select(table =>
-            $"SELECT {(int)table}, `id`, `datalong`, `dataint`, `dataint2`, `dataint3`, `dataint4` FROM `{table.TableName()}` WHERE `command` = 0 AND " +
+            $"SELECT {(int)table}, `id`, `datalong`, `dataint`, `dataint2`, `dataint3`, `dataint4` FROM `{table.TableName()}` WHERE `command` = {(int)DbScriptCommand.Talk} AND " +
             $"(`dataint` IN ({ids}) OR `dataint2` IN ({ids}) OR `dataint3` IN ({ids}) OR `dataint4` IN ({ids}){usesTemplate})")));
         foreach (var row in scripts)
         {
@@ -133,8 +173,8 @@ public class MangosSniffScriptUsageProvider : ISniffScriptUsageProvider
                 Add(Convert.ToInt64(scripts.Value(row, i)), script);
         }
 
-        var ai = await executor.ExecuteSelectSql(string.Join(" UNION ALL ", Enumerable.Range(1, 3).Select(i =>
-            $"SELECT `creature_id`, `action{i}_param1`, `action{i}_param2`, `action{i}_param3` FROM `creature_ai_scripts` WHERE `action{i}_type` = 1 AND " +
+        var ai = await executor.ExecuteSelectSql(string.Join(" UNION ALL ", Enumerable.Range(1, EventAiEvent.MaxActions).Select(i =>
+            $"SELECT `creature_id`, `action{i}_param1`, `action{i}_param2`, `action{i}_param3` FROM `creature_ai_scripts` WHERE `action{i}_type` = {(int)EventAiActionType.Text} AND " +
             $"(`action{i}_param1` IN ({ids}) OR `action{i}_param2` IN ({ids}) OR `action{i}_param3` IN ({ids}))")));
         foreach (var row in ai)
             for (int i = 1; i < 4; ++i)
@@ -158,7 +198,7 @@ public class MangosSniffScriptUsageProvider : ISniffScriptUsageProvider
 
         void Add(long id, SniffScriptUse script)
         {
-            if (textOf.TryGetValue(id, out var text) && result[text].Scripts is var found && found.Count < MaxScripts && !found.Contains(script))
+            if (textOf.TryGetValue(id, out var text) && result.Of(text)!.Scripts is var found && found.Count < MaxScripts && !found.Contains(script))
                 found.Add(script);
         }
     }

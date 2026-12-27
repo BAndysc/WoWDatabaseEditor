@@ -54,22 +54,16 @@ public sealed class CombatRecord
     /// <summary>What a script can cast in a fight.</summary>
     public IReadOnlyDictionary<uint, CombatObservation> Spells { get; internal set; } = new Dictionary<uint, CombatObservation>();
     /// <summary>What it casts in the moment of its death.</summary>
-    public IReadOnlyDictionary<uint, DeathSpell> DeathSpells { get; internal set; } = new Dictionary<uint, DeathSpell>();
+    public DeathSpells DeathSpells { get; internal set; } = DeathSpells.None;
     public IReadOnlyList<CombatLine> Lines { get; internal set; } = [];
     /// <summary>All lines of these moments, also the ones which it says at any time.</summary>
     public IReadOnlyList<(CombatCast When, string Text)> SaidAt { get; internal set; } = [];
     public IReadOnlyList<string> LineNotes { get; internal set; } = [];
     /// <summary>What it says in the middle of fights.</summary>
     public SpellLines SpellLines { get; internal set; } = SpellLines.None;
-    /// <summary>What it cast only when it died, but not in most deaths: these spells kill it, and something else makes it cast them.</summary>
-    public IReadOnlyDictionary<uint, DeathSpell> KillingSpells { get; internal set; } = new Dictionary<uint, DeathSpell>();
-    /// <summary>Many different creatures cast them when they die: from the class of the player, or all have them in their scripts.</summary>
-    public IReadOnlyDictionary<uint, DeathSpell> DeathSpellsOfMany { get; internal set; } = new Dictionary<uint, DeathSpell>();
-    /// <summary>The ones of them which come with most of its deaths.</summary>
-    public IEnumerable<(uint Spell, DeathSpell Death)> UsualSpellsOfMany => DeathSpellsOfMany.Where(d => d.Value.Deaths >= MinOfMany && d.Value.Deaths * 2 >= Deaths).Select(d => (d.Key, d.Value));
+    /// <summary>The ones which other creatures cast in their death, too, but which come with most of its deaths.</summary>
+    public IEnumerable<DeathSpell> UsualSpellsOfMany => DeathSpells.Because(DeathSpellReason.OfMany).Where(d => d.Deaths >= MinOfMany && d.Deaths * 2 >= Deaths);
     private const int MinOfMany = 3;
-    /// <summary>Cast once or twice, just when it died.</summary>
-    public IReadOnlyDictionary<uint, DeathSpell> UnclearDeathSpells { get; internal set; } = new Dictionary<uint, DeathSpell>();
     /// <summary>What it casts only right before it despawns or dies: the end of its event, and not of a fight.</summary>
     public IReadOnlyList<uint> FarewellSpells { get; internal set; } = [];
     /// <summary>The spells which always follow another one at once, with that one: it casts them.</summary>
@@ -94,6 +88,9 @@ public sealed class CombatRecord
     public IReadOnlyList<uint> UnknownSpells { get; internal set; } = [];
     /// <summary>The creatures which a spell was cast on.</summary>
     public Dictionary<uint, HashSet<uint>> TargetEntries { get; } = new();
+
+    /// <returns>null = it is not cast in the moment of its death, or for another reason</returns>
+    public DeathSpell? DeathSpellOf(uint spell, DeathSpellReason reason) => DeathSpells.Of(Entry, spell, reason);
 
     public IEnumerable<int> PacketsOf(uint spell) => Fights.SelectMany(f => f.Casts).Where(c => c.Spell == spell).Select(c => c.Packet);
 }
@@ -154,7 +151,7 @@ public sealed class CombatObserver
     {
         var records = new Dictionary<uint, CombatRecord>();
         var talk = new CombatTalk();
-        var deathSpells = DeathSpell.Find(sniffs.Select(sniff => sniff.Events), spells.IsSuicide);
+        var deathSpells = DeathSpells.Find(sniffs.Select(sniff => sniff.Events), spells.IsSuicide);
         foreach (var sniff in sniffs)
         {
             token.ThrowIfCancellationRequested();
@@ -169,7 +166,7 @@ public sealed class CombatObserver
         return records.Values.ToList();
     }
 
-    private void Record(SniffEventCollector sniff, uint? onlyEntry, IReadOnlyDictionary<(uint Entry, uint Spell), DeathSpell> deathSpells, CombatTalk talk, Dictionary<uint, CombatRecord> records)
+    private void Record(SniffEventCollector sniff, uint? onlyEntry, DeathSpells deathSpells, CombatTalk talk, Dictionary<uint, CombatRecord> records)
     {
         var entryOf = sniff.Objects.GroupBy(o => o.Value.Guid).ToDictionary(o => o.Key, o => o.First().Key.Entry);
         var current = new Dictionary<string, Fight>();
@@ -211,7 +208,7 @@ public sealed class CombatObserver
         // an aura or another spell casts them too, a script must not
         void Cast(Fight fight, uint entry, SniffEvent e)
         {
-            if (e is not { Spell: { } spell and not SpellDazed, Guid: { } guid } || e.Triggered == true || e.ByPlayer == true || deathSpells.ContainsKey((entry, spell)))
+            if (e is not { Spell: { } spell and not SpellDazed, Guid: { } guid } || e.Triggered == true || e.ByPlayer == true || deathSpells.Contains(entry, spell))
                 return;
             // a cast with a cast bar comes twice, at its start and when it is done. So does one which waits for the next swing
             if (e.Type == SniffEventType.SpellCast)
@@ -349,7 +346,7 @@ public sealed class CombatObserver
         bool IsCreature(string guid) => entryOf.TryGetValue(guid, out var entry) && database.GetCachedCreatureTemplate(entry) != null;
     }
 
-    private void Summarize(CombatRecord record, IReadOnlyDictionary<(uint Entry, uint Spell), DeathSpell> deathSpells, CombatTalk talk)
+    private void Summarize(CombatRecord record, DeathSpells deathSpells, CombatTalk talk)
     {
         var cast = record.Fights.SelectMany(f => f.Casts).Select(c => c.Spell).ToHashSet();
         var triggered = cast.SelectMany(spells.TriggeredSpells).ToHashSet();
@@ -367,13 +364,8 @@ public sealed class CombatObserver
         record.UnknownSpells = spells.SpellCount > 0 ? cast.Where(s => !spells.Exists(s)).ToList() : [];
         cast.ExceptWith(record.UnknownSpells);
         record.Spells = cast.ToDictionary(spell => spell, spell => Observe(record.Fights, spell));
-        var ownDeathSpells = deathSpells
-            .Where(d => d.Key.Entry == record.Entry && !d.Value.OfPlayer && !triggered.Contains(d.Key.Spell) && (spells.SpellCount == 0 || spells.Exists(d.Key.Spell)))
-            .Select(d => (d.Key.Spell, Death: d.Value)).ToList();
-        record.DeathSpells = ownDeathSpells.Where(d => d.Death is { KillsCreature: false, IsUnclear: false }).ToDictionary(d => d.Spell, d => d.Death);
-        record.KillingSpells = ownDeathSpells.Where(d => d.Death.KillsCreature).ToDictionary(d => d.Spell, d => d.Death);
-        record.UnclearDeathSpells = ownDeathSpells.Where(d => d.Death.IsUnclear).ToDictionary(d => d.Spell, d => d.Death);
-        record.DeathSpellsOfMany = deathSpells.Where(d => d.Key.Entry == record.Entry && d.Value.OfPlayer).ToDictionary(d => d.Key.Spell, d => d.Value);
+        record.DeathSpells = deathSpells.Where(d => d.Entry == record.Entry &&
+            (d.Reason == DeathSpellReason.OfMany || !triggered.Contains(d.Spell) && (spells.SpellCount == 0 || spells.Exists(d.Spell))));
         var notes = new List<string>();
         record.Lines = talk.LinesOf(record.Entry, notes);
         record.SaidAt = talk.SaidAt(record.Entry);
@@ -388,8 +380,8 @@ public sealed class CombatObserver
         foreach (var spell in record.SpawnSpells)
             notes.Add($"{spells.Named(spell)} is cast only when it spawns (packet {record.PacketsOf(spell).First()}): an aura which it always has (creature_template_addon), or an event of the spawn, and not of the fight");
         notes.AddRange(FightEmotes.Describe(record.Fights, spells));
-        foreach (var (spell, death) in record.UnclearDeathSpells)
-            notes.Add($"{spells.Named(spell)} was cast only in the moment of a death (packet {death.Packets[0]}), too few times or too early in the fight to tell if the death makes it: it is not drafted");
+        foreach (var death in record.DeathSpells.Because(DeathSpellReason.Unclear))
+            notes.Add($"{spells.Named(death.Spell)} was cast only in the moment of a death (packet {death.Packets[0]}), too few times or too early in the fight to tell if the death makes it: it is not drafted");
         record.LineNotes = notes;
     }
 

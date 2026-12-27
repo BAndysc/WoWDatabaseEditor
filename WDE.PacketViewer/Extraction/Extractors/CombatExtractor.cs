@@ -47,7 +47,7 @@ public class CombatExtractor : ISniffCandidateExtractor
     public async Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
     {
         var records = observer.Observe(context.Sniffs, context.OnlyEntry, token);
-        var precedents = writers.Count > 0 ? await writers[0].PrecedentsOf(records.SelectMany(r => r.Spells.Keys.Concat(r.DeathSpellsOfMany.Keys)).ToHashSet()) : null;
+        var precedents = writers.Count > 0 ? await writers[0].PrecedentsOf(records.SelectMany(r => r.Spells.Keys.Concat(r.DeathSpells.Because(DeathSpellReason.OfMany).Select(d => d.Spell))).ToHashSet()) : null;
 
         foreach (var record in records)
         {
@@ -55,7 +55,7 @@ public class CombatExtractor : ISniffCandidateExtractor
             var (entry, casts) = (record.Entry, record.Spells);
             // what many creatures cast when they die can come from the player, but not when a script does it, too
             var ofMany = record.UsualSpellsOfMany.ToLookup(d => precedents?[d.Spell].Any(p => p.Entry != entry && p.Cast.Cast == CombatCast.Death) == true);
-            var deathSpells = record.DeathSpells.Select(d => (Spell: d.Key, Death: d.Value)).Concat(ofMany[true]).ToList();
+            var deathSpells = record.DeathSpells.Because(DeathSpellReason.Death).Concat(ofMany[true]).ToList();
             if (casts.Count == 0 && deathSpells.Count == 0 && record.Lines.Count == 0)
                 continue;
             if (database.GetCachedCreatureTemplate(entry) is not { } template)
@@ -69,13 +69,13 @@ public class CombatExtractor : ISniffCandidateExtractor
                 .Select(c => CombatPlanner.Plan(c.Value, precedents?[c.Key].Where(p => p.Entry != entry).ToList() ?? new(), notes, spells.Named(c.Key)) with { Lines = record.SpellLines.OfSpells[c.Key].ToList() })
                 .Concat(deathSpells.Select(d => new CombatSpell
                 {
-                    Spell = d.Spell, Cast = CombatCast.Death, Target = d.Death.OnSelf || spells.IsAroundCaster(d.Spell) ? CombatTarget.Self : CombatTarget.Victim
+                    Spell = d.Spell, Cast = CombatCast.Death, Target = d.OnSelf || spells.IsAroundCaster(d.Spell) ? CombatTarget.Self : CombatTarget.Victim
                 })).ToList();
             AddNotes(record, combat, notes);
-            foreach (var (spell, death) in ofMany[true])
-                notes.Add($"{spells.Named(spell)}: cast in {death.Deaths} of {record.Deaths} deaths. Other creatures cast it, too, and scripts of the database do it when they die");
-            foreach (var (spell, death) in ofMany[false])
-                notes.Add($"Left out: {spells.Named(spell)} was cast in {death.Deaths} of {record.Deaths} deaths (packet {death.Packets[0]}), but also in the deaths of other creatures: from the class of the player, or all of them have it in their scripts");
+            foreach (var death in ofMany[true])
+                notes.Add($"{spells.Named(death.Spell)}: cast in {death.Deaths} of {record.Deaths} deaths. Other creatures cast it, too, and scripts of the database do it when they die");
+            foreach (var death in ofMany[false])
+                notes.Add($"Left out: {spells.Named(death.Spell)} was cast in {death.Deaths} of {record.Deaths} deaths (packet {death.Packets[0]}), but also in the deaths of other creatures: from the class of the player, or all of them have it in their scripts");
             if (hasScript)
                 notes.Add($"The creature has a script already: {SniffCandidate.MergeHint}");
             if (context.PlayerSummons.NoteOf(entry, out var ofClass) is { } summon)
@@ -84,7 +84,7 @@ public class CombatExtractor : ISniffCandidateExtractor
             result.Add(new SniffCandidate
             {
                 Id = $"combat:{entry}", Kind = Kind, Entry = entry, SniffGuids = record.Units.Take(20).ToList(), Notes = notes,
-                Packets = casts.Keys.SelectMany(record.PacketsOf).Concat(deathSpells.SelectMany(d => d.Death.Packets)).Order().Take(5).ToList(),
+                Packets = casts.Keys.SelectMany(record.PacketsOf).Concat(deathSpells.SelectMany(d => d.Packets)).Order().Take(5).ToList(),
                 Confidence = !ofClass && casts.Count > 0 && casts.Values.All(s => s.First.Count >= GoodSampleCount) ? ExtractionConfidence.Medium : ExtractionConfidence.Low,
                 Title = $"{template.Name} ({entry}): {string.Join("; ", WhatItDoes(record))}",
                 Details = casts.Select(c => SeenSpell.Of(c.Value, spells.GetName(c.Key))).ToList(),
@@ -95,7 +95,7 @@ public class CombatExtractor : ISniffCandidateExtractor
 
     private IEnumerable<string> WhatItDoes(CombatRecord record)
     {
-        var casts = record.Spells.Keys.Concat(record.DeathSpells.Keys).Select(s => spells.Named(s)).ToList();
+        var casts = record.Spells.Keys.Concat(record.DeathSpells.Because(DeathSpellReason.Death).Select(d => d.Spell)).Select(s => spells.Named(s)).ToList();
         if (casts.Count > 0)
             yield return $"casts {string.Join(", ", casts)}";
         if (record.Lines.Any(l => l.Line.Text != null))
@@ -120,11 +120,11 @@ public class CombatExtractor : ISniffCandidateExtractor
             notes.Add("What made the creature cast is a guess: check the event, the health and the target of every spell");
         foreach (var (spell, first) in record.FollowingSpells)
             notes.Add($"Left out, {spells.Named(first)} casts it: {spells.Named(spell)}. It always comes at the same time");
-        foreach (var (spell, death) in record.KillingSpells)
-            notes.Add($"Left out: {spells.Named(spell)} comes with {death.Deaths} of {record.Deaths} deaths, and kills the creature or belongs to what does. See what happens before it with sniff_events (packets {string.Join(", ", death.Packets.Take(5))}) and make an event of it");
+        foreach (var death in record.DeathSpells.Because(DeathSpellReason.KillsCreature))
+            notes.Add($"Left out: {spells.Named(death.Spell)} comes with {death.Deaths} of {record.Deaths} deaths, and kills the creature or belongs to what does. See what happens before it with sniff_events (packets {string.Join(", ", death.Packets.Take(5))}) and make an event of it");
         notes.AddRange(record.LineNotes);
-        foreach (var (spell, death) in record.DeathSpells)
-            notes.Add($"{spells.Named(spell)}: cast in {death.Deaths} of {record.Deaths} deaths");
+        foreach (var death in record.DeathSpells.Because(DeathSpellReason.Death))
+            notes.Add($"{spells.Named(death.Spell)}: cast in {death.Deaths} of {record.Deaths} deaths");
         if (record.UnknownSpells.Count > 0)
             notes.Add($"Left out, the client has no such spells: {string.Join(", ", record.UnknownSpells)}");
     }

@@ -83,7 +83,7 @@ public class SceneExtractor : ISniffCandidateExtractor
             int scripted = 0;
             foreach (var (entry, text) in texts)
                 if (usages != null
-                        ? usages.TryGetValue(text, out var usage) && usage.Scripts.Count > 0
+                        ? usages.Of(text) is { Scripts.Count: > 0 }
                         : context.ScriptsOf(database.GetCachedCreatureTemplate(entry)!) != null && (await database.GetCreatureTextsByEntryAsync(entry)).Any(t => SceneText.Same(t.Text, text)))
                     scripted++;
             if (scripted == texts.Count && !context.IncludeExisting)

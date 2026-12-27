@@ -67,6 +67,19 @@ public class SmartScriptSceneReaderTests
         Assert.That(scenes.Select(s => s.NeverStarts != null), Is.EqualTo(new[] { false, false, isRefused }));
     }
 
+    [TestCase(SmartEventType.AcceptedQuest, true)]
+    [TestCase(SmartEventType.Respawn, false)]
+    public async Task AnEventOfAPlayerHasToBeRepeatable(SmartEventType type, bool isTold)
+    {
+        var script = new SmartScript([On(type, [1], Do(SmartActionType.Emote, 5)) with { Flags = SmartEventFlags.NotRepeatable }]);
+        var drafts = ScriptDrafts.Of([new SniffScriptDraft { Tool = ScriptTools.SmartScriptUpdate, Arguments = new SmartScriptDraft(Entry, SmartScriptType.Creature, script) }]);
+
+        var scenes = await new SmartScriptSceneReader(Substitute.For<IDatabaseProvider>(), new NoScripts(), Substitute.For<ISmartScriptDialect>())
+            .Read(new SceneScripts(null, null, drafts), new SceneContent(Entry, [Entry], []));
+
+        Assert.That(scenes.Single().Notes.Any(n => n.Contains("not repeatable")), Is.EqualTo(isTold));
+    }
+
     [Test]
     public async Task ACastWhichSummonsStartsTheScriptOfTheSummon()
     {

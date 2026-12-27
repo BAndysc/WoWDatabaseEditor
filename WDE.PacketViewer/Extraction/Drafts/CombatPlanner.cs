@@ -315,7 +315,7 @@ public static class CombatPlanner
         return (Round(min - unseen, false), Round(max, true));
     }
 
-    private static int Round(int ms, bool up) => (up ? (ms + 499) / 500 : ms / 500) * 500;
+    private static int Round(int ms, bool up) => up ? TimeRounding.Up(ms) : TimeRounding.Down(ms);
 
     private static int Median(IEnumerable<int> values)
     {

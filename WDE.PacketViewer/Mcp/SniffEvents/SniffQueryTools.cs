@@ -528,8 +528,9 @@ public class SniffSpawnMatchTool : McpTool<SniffSpawnMatchInput, SniffSpawnMatch
         var missing = new List<SpawnMatchDto>();
         var spawnCache = new Dictionary<(bool, uint), IReadOnlyList<(uint guid, int map, float x, float y, float z, SmallReadOnlyList<int>? phases)>>();
         var gameObjectEntries = objects.Where(o => o.ObjectType == UniversalHighGuid.GameObject).Select(o => o.Entry).Distinct().ToList();
-        foreach (var (entry, spawns) in await GameObjectSpawns.Load(databaseProvider, gameObjectEntries, token))
-            spawnCache[(true, entry)] = spawns.Select(g => (g.Guid, g.Map, g.X, g.Y, g.Z, g.PhaseId)).ToList();
+        var gameObjectSpawns = await GameObjectSpawns.Load(databaseProvider, gameObjectEntries, token);
+        foreach (var entry in gameObjectEntries)
+            spawnCache[(true, entry)] = gameObjectSpawns.Of(entry).Select(g => (g.Guid, g.Map, g.X, g.Y, g.Z, g.PhaseId)).ToList();
         foreach (var o in objects)
         {
             token.ThrowIfCancellationRequested();

@@ -56,9 +56,9 @@ public sealed class SniffExtractionContext
     /// <summary>Entries the database has no template for, e.g. of a newer expansion. Their objects are left out.</summary>
     public required IReadOnlyCollection<(bool isGameObject, uint entry)> UnknownEntries { get; init; }
     public required IReadOnlyDictionary<uint, IReadOnlyList<ICreature>> CreatureSpawns { get; init; }
-    public required IReadOnlyDictionary<uint, IReadOnlyList<IGameObject>> GameObjectSpawns { get; init; }
-    /// <summary>Scripts which make creatures act though they have no script of their own, by the entry.</summary>
-    public required IReadOnlyDictionary<uint, List<SniffScriptUse>> OtherScripts { get; init; }
+    public required GameObjectSpawns GameObjectSpawns { get; init; }
+    /// <summary>Scripts which make creatures act though they have no script of their own.</summary>
+    public required CreatureScriptUses OtherScripts { get; init; }
     /// <summary>Also report what the database has already, to compare.</summary>
     public bool IncludeExisting { get; init; }
     public uint? OnlyEntry { get; init; }
@@ -69,7 +69,7 @@ public sealed class SniffExtractionContext
     /// <summary>The scripts which make the creature act, null = none.</summary>
     public string? ScriptsOf(ICreatureTemplate template)
     {
-        var other = OtherScripts.TryGetValue(template.Entry, out var scripts) ? string.Join(", ", scripts) : "";
+        var other = string.Join(", ", OtherScripts.Of(template.Entry));
         var own = string.Join(" ", new[] { template.AIName, template.ScriptName }.Where(n => !string.IsNullOrEmpty(n)));
         return own.Length + other.Length == 0 ? null : own.Length > 0 && other.Length > 0 ? $"{own}, {other}" : own + other;
     }
@@ -142,14 +142,14 @@ public sealed class SniffExtractionContext
         }
         var gameObjectSpawns = await Extraction.GameObjectSpawns.Load(database, gameObjects.Select(c => c.Entry).Distinct().ToList(), token);
 
-        Match(creatures, creatureSpawns, s => s.Guid, s => s.Map, s => new Vector3(s.X, s.Y, s.Z),
+        Match(creatures, entry => creatureSpawns[entry], s => s.Guid, s => s.Map, s => new Vector3(s.X, s.Y, s.Z),
             s => s.PhaseId, (o, s) => o.DatabaseCreature = s, s => s.MovementType == MovementType.Random ? s.WanderDistance : 0);
-        Match(gameObjects, gameObjectSpawns, s => s.Guid, s => s.Map, s => new Vector3(s.X, s.Y, s.Z),
+        Match(gameObjects, gameObjectSpawns.Of, s => s.Guid, s => s.Map, s => new Vector3(s.X, s.Y, s.Z),
             s => s.PhaseId, (o, s) => o.DatabaseGameObject = s, _ => 0);
 
         return new SniffExtractionContext
         {
-            OtherScripts = scriptUsage == null ? new Dictionary<uint, List<SniffScriptUse>>() : await scriptUsage.FindScripts(creatureSpawns.Keys),
+            OtherScripts = scriptUsage == null ? CreatureScriptUses.None : await scriptUsage.FindScripts(creatureSpawns.Keys),
             Sniffs = sniffs, UnknownEntries = unknownEntries, Creatures = creatures, GameObjects = gameObjects, CreatureSpawns = creatureSpawns,
             GameObjectSpawns = gameObjectSpawns, IncludeExisting = includeExisting, OnlyEntry = onlyEntry
         };
@@ -169,7 +169,7 @@ public sealed class SniffExtractionContext
 
     /// <summary>The closest pairs first. One spawn can be several sniffed objects only when they did not live at the same
     /// time (a respawn).</summary>
-    private static void Match<T>(List<SniffedObject> objects, Dictionary<uint, IReadOnlyList<T>> spawns, Func<T, uint> guid,
+    private static void Match<T>(List<SniffedObject> objects, Func<uint, IReadOnlyList<T>> spawnsOf, Func<T, uint> guid,
         Func<T, int> map, Func<T, Vector3> position, Func<T, SmallReadOnlyList<int>?> phases, Action<SniffedObject, T> assign, Func<T, float> wander) where T : class
     {
         var pairs = new List<(float distance, SniffedObject item, T spawn)>();
@@ -177,7 +177,7 @@ public sealed class SniffExtractionContext
         {
             if (item.IsSummon || item.IsPassenger)
                 continue;
-            foreach (var spawn in spawns[item.Entry])
+            foreach (var spawn in spawnsOf(item.Entry))
             {
                 if (map(spawn) != item.Map)
                     continue;

@@ -24,6 +24,8 @@ public static class SceneBuilder
     private const int SameLineMs = 1500;
     /// <summary>Steps this close are the same moment, less than it is only how the packets came.</summary>
     public const int SameMomentMs = 100;
+    /// <summary>A cast can end so much later than its cast time.</summary>
+    private const int LateMs = 500;
 
     public static List<SceneStep> Build(SniffEventCollector sniff, HashSet<string> actors, IReadOnlyDictionary<string, SniffObjectInfo> objects,
         int fromPacket, int toPacket, IDbcSpellService spells, string? mainActor = null)
@@ -79,7 +81,7 @@ public static class SceneBuilder
                     continue;
                 // casted by the spell before it, or the end of a cast which is in the scene already
                 if (triggered.Contains((e.Guid, spell)) || e.Type == SniffEventType.SpellCast && steps.Any(s => s.Kind == SceneStepKind.Cast && s.Actor == e.Guid && s.Id == spell &&
-                        e.TimeMs - start - s.Time <= (spells.GetSpellCastingTime(spell)?.TotalMilliseconds ?? 0) + 500))
+                        e.TimeMs - start - s.Time <= (spells.GetSpellCastingTime(spell)?.TotalMilliseconds ?? 0) + LateMs))
                     continue;
                 if (spells.Exists(spell))
                     for (int i = 0, count = spells.GetSpellEffectsCount(spell); i < count; ++i)

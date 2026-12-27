@@ -86,7 +86,7 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
     {
         private readonly uint entry;
         private readonly IReadOnlyList<ICreatureText> existing;
-        private readonly Dictionary<string, IBroadcastText> broadcastTexts;
+        private readonly SceneBroadcastTexts broadcastTexts;
         private readonly List<CreatureTextRow> added;
         private readonly Dictionary<string, long> newGroups = new();
         private readonly HashSet<string> addedTexts = new();
@@ -94,7 +94,7 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
         private long nextGroup;
 
         // the rows of the new texts go to added
-        public Texts(uint entry, IReadOnlyList<ICreatureText> existing, long nextGroup, Dictionary<string, IBroadcastText> broadcastTexts, List<CreatureTextRow> added, long leaveFree = 0)
+        public Texts(uint entry, IReadOnlyList<ICreatureText> existing, long nextGroup, SceneBroadcastTexts broadcastTexts, List<CreatureTextRow> added, long leaveFree = 0)
         {
             this.entry = entry;
             this.existing = existing;
@@ -115,12 +115,12 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
                 nextId = existing.Where(t => t.GroupId == group).Select(t => t.Id + 1L).DefaultIfEmpty(0).Max();
             foreach (var variant in variants)
                 if (!existing.Any(t => t.GroupId == group && IsSame(t, variant)) && addedTexts.Add(variant))
-                    added.Add(NewText(entry, group, nextId++, variant, line, broadcastTexts.GetValueOrDefault(variant)));
+                    added.Add(NewText(entry, group, nextId++, variant, line, broadcastTexts.Of(variant)));
             nextIds[group] = nextId;
             return group;
 
             // (the text of the database can have a typo which the broadcast text does not have)
-            bool IsSame(ICreatureText text, string line) => SceneText.Same(text.Text, line) || text.BroadcastTextId != 0 && broadcastTexts.TryGetValue(line, out var known) && known.Id == text.BroadcastTextId;
+            bool IsSame(ICreatureText text, string line) => SceneText.Same(text.Text, line) || text.BroadcastTextId != 0 && broadcastTexts.Of(line)?.Id == text.BroadcastTextId;
         }
     }
 

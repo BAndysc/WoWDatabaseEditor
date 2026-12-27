@@ -166,12 +166,12 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
     }
 
     /// <returns>null = the database knows none of the texts</returns>
-    private static EventAiAction? Say(SceneStep line, IReadOnlyDictionary<string, IBroadcastText> texts, List<string> notes)
+    private static EventAiAction? Say(SceneStep line, SceneBroadcastTexts texts, List<string> notes)
     {
         var said = (line.OtherTexts ?? []).Prepend(line.Text!).ToList();
-        foreach (var unknown in said.Where(t => !texts.ContainsKey(t)))
+        foreach (var unknown in said.Where(t => texts.Of(t) == null))
             notes.Add($"broadcast_text has no '{unknown}': add it and then the text to the script");
-        long[] ids = [.. said.Where(texts.ContainsKey).Select(t => (long)texts[t].Id)];
+        long[] ids = [.. said.Select(texts.Of).OfType<IBroadcastText>().Select(t => (long)t.Id)];
         if (ids.Length > MaxTextsOfEvent)
             notes.Add($"The creature says {ids.Length} texts, the draft has the {MaxTextsOfEvent} most frequent ones: an action takes no more");
         return ids.Length > 0 ? new EventAiAction(EventAiActionType.Text, [.. ids.Take(MaxTextsOfEvent)]) : null;
@@ -298,7 +298,7 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
             {
                 case SceneStepKind.Talk:
                     var hasVoice = false;
-                    if (!texts.TryGetValue(step.Text ?? "", out var text))
+                    if (texts.Of(step.Text ?? "") is not { } text)
                     {
                         rows.Add(DbScriptRow.Comment($"{step.Entry} says: {step.Text}"));
                         notes.Add($"broadcast_text has no '{step.Text}': add it and replace the comment by a Talk step");
@@ -308,7 +308,7 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
                         var parameters = new List<(string, double)> { (DbScriptParameters.Text, text.Id) };
                         foreach (var other in step.OtherTexts ?? new())
                         {
-                            if (parameters.Count < DbScriptParameters.MaxTexts && texts.TryGetValue(other, out var otherText))
+                            if (parameters.Count < DbScriptParameters.MaxTexts && texts.Of(other) is { } otherText)
                                 parameters.Add((DbScriptParameters.RandomText(parameters.Count + 1), otherText.Id));
                             else
                                 notes.Add($"The random text '{other}' is left out: not in broadcast_text, or more than {DbScriptParameters.MaxTexts} texts");

@@ -131,7 +131,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
     private static (uint guid, float distance)? NearestFreeSpawn(SniffExtractionContext context, SniffedObject item, Vector3 position, HashSet<(bool, uint)> matched)
     {
         IEnumerable<(uint guid, float distance)> spawns = item.IsGameObject
-            ? context.GameObjectSpawns[item.Entry].Where(s => s.Map == item.Map).Select(s => (s.Guid, Vector3.Distance(position, new Vector3(s.X, s.Y, s.Z))))
+            ? context.GameObjectSpawns.Of(item.Entry).Where(s => s.Map == item.Map).Select(s => (s.Guid, Vector3.Distance(position, new Vector3(s.X, s.Y, s.Z))))
             : context.CreatureSpawns[item.Entry].Where(s => s.Map == item.Map).Select(s => (s.Guid, Vector3.Distance(position, new Vector3(s.X, s.Y, s.Z))));
         return spawns.Where(s => !matched.Contains((item.IsGameObject, s.guid))).OrderBy(s => s.distance).Select(s => ((uint, float)?)s).FirstOrDefault();
     }

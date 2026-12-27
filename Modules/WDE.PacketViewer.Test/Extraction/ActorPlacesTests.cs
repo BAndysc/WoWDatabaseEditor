@@ -54,6 +54,33 @@ public class ActorPlacesTests
         Assert.That(check.Why, Does.Contain("120 yd"));
     }
 
+    [TestCase(Main, "Differs")]
+    [TestCase(Other, "Confirmed")]
+    public void TheDeadRunNoScript(uint runner, string expected)
+    {
+        var objects = new Dictionary<string, SniffObjectInfo> { ["main"] = new() { Guid = "main", Entry = Main } };
+        var places = new ActorPlaces([At("main", 0, SniffEventType.InRange, 0), At("main", SceneStart + 2000, SniffEventType.Death, 0)], ["main"], objects, SceneStart);
+        var script = new ScriptedScene { Name = "script", Origin = ScriptOrigin.Draft };
+        script.Steps.Add(new ScriptedStep { Place = new ScriptRow("script", 0), Kind = SceneStepKind.Talk, Entry = Main, Runner = runner, Time = new TimeRange(6000, 6000), Texts = ["One"] });
+
+        var result = SceneVerifier.Verify(script, [], [new SceneStep { Kind = SceneStepKind.Talk, Entry = Main, Time = 6000, Text = "One" }], [Main], Substitute.For<IDbcSpellService>(), places);
+
+        Assert.That(result.Steps.Single().Result.ToString(), Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void TheMovesOfAFightAreNoSteps()
+    {
+        SniffEvent Event(SniffEventType type, int time) => new() { Type = type, TimeMs = SceneStart + time, Guid = "main", Entry = Main };
+        SceneStep Move(int time, string actor) => new() { Kind = SceneStepKind.Move, Entry = Main, Actor = actor, Time = time, Position = [0, 0, 0] };
+        List<SceneStep> steps = [Move(1000, "main"), Move(4900, "main"), Move(6000, "main"), Move(6000, "other"), Move(9000, "main")];
+
+        var left = SceneFights.RemoveMoves(steps, [Event(SniffEventType.CombatEnter, 5000), Event(SniffEventType.CombatExit, 8000)], SceneStart);
+
+        Assert.That(left.Single().Count, Is.EqualTo(2));
+        Assert.That(steps.Select(s => (s.Time, s.Actor)), Is.EqualTo(new[] { (1000L, "main"), (6000L, "other"), (9000L, "main") }));
+    }
+
     [Test]
     public void AnActorFarAwayIsSearchedFarAway()
     {

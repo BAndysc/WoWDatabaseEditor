@@ -72,6 +72,9 @@ public class SmartScriptSceneReader : ISniffSceneReader
                     scene.Notes.Add($"The event starts it only with a chance of {chance}%");
                 if (SmartScriptReader.LimitsOf(events[i]) is { } limits)
                     scene.Notes.Add($"The event {limits}");
+                if (events[i] is { Flags: { } flags, Id: SmartEventType.AcceptedQuest or SmartEventType.RewardQuest or SmartEventType.GossipSelect or SmartEventType.GossipHello or SmartEventType.SpellClick or SmartEventType.SpellHit or SmartEventType.DataSet } &&
+                    flags.HasFlag(SmartEventFlags.NotRepeatable))
+                    scene.Notes.Add("The event is not repeatable: only the first player gets the scene, until the creature respawns or resets after a fight");
                 var expansion = new Expansion(library, scene);
                 await expansion.Add(events[i], $"{reference.ScriptType} {reference.EntryOrGuid}", i, main, default, false, 0);
                 await expansion.FollowPaths();

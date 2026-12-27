@@ -188,13 +188,13 @@ public class DbScriptSceneReader : ISniffSceneReader
         if (usage != null)
         {
             var texts = await usage.FindTexts(content.Texts);
-            found.AddRange(texts.Values.SelectMany(t => t.Scripts).Where(s => s.Table.HasValue).GroupBy(s => s).OrderByDescending(s => s.Count())
+            found.AddRange(texts.SelectMany(t => t.Scripts).Where(s => s.Table.HasValue).GroupBy(s => s).OrderByDescending(s => s.Count())
                 .Select(s => new DbScriptReference(s.Key.Table!.Value, s.Key.Id)));
         }
         foreach (var action in events.SelectMany(e => e.Actions ?? []))
             found.AddRange((await executor.RelaysOf(action)).Select(id => new DbScriptReference(DbScriptTable.Relay, id)));
-        if (usage != null && (await usage.FindScripts([content.MainEntry])).TryGetValue(content.MainEntry, out var scripts))
-            found.AddRange(scripts.Where(s => s.Table.HasValue).Select(s => new DbScriptReference(s.Table!.Value, s.Id)));
+        if (usage != null)
+            found.AddRange((await usage.FindScripts([content.MainEntry])).Of(content.MainEntry).Where(s => s.Table.HasValue).Select(s => new DbScriptReference(s.Table!.Value, s.Id)));
         return found.Distinct().ToList();
     }
 

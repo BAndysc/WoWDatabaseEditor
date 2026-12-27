@@ -102,12 +102,12 @@ public sealed class CreatureVerifier
         foreach (var (spell, seen) in fights.Spells)
             if (!scripted.Contains(spell))
                 missing.Add(new MissingInScript { What = $"casts {spells.Named(spell)} in fights", Spell = spell, Seen = TimesOf(seen), Packets = Shown(fights.PacketsOf(spell)) });
-        foreach (var (spell, death) in fights.KillingSpells)
-            if (!scripted.Contains(spell))
-                missing.Add(new MissingInScript { What = $"casts {spells.Named(spell)}, which kills it", Spell = spell, Packets = Shown(death.Packets) });
-        foreach (var (spell, seen) in fights.DeathSpells)
-            if (!scripted.Contains(spell))
-                missing.Add(new MissingInScript { What = $"casts {spells.Named(spell)} when it dies", Spell = spell, Packets = Shown(seen.Packets) });
+        foreach (var death in fights.DeathSpells.Because(DeathSpellReason.KillsCreature))
+            if (!scripted.Contains(death.Spell))
+                missing.Add(new MissingInScript { What = $"casts {spells.Named(death.Spell)}, which kills it", Spell = death.Spell, Packets = Shown(death.Packets) });
+        foreach (var death in fights.DeathSpells.Because(DeathSpellReason.Death))
+            if (!scripted.Contains(death.Spell))
+                missing.Add(new MissingInScript { What = $"casts {spells.Named(death.Spell)} when it dies", Spell = death.Spell, Packets = Shown(death.Packets) });
     }
 
     private void VerifyCast(ScriptedCast cast, bool isOnlyOne)
@@ -134,13 +134,13 @@ public sealed class CreatureVerifier
         }
         if (!fights.Spells.TryGetValue(cast.Spell, out var seen))
         {
-            if (fights.DeathSpells.TryGetValue(cast.Spell, out var death))
+            if (fights.DeathSpellOf(cast.Spell, DeathSpellReason.Death) is { } death)
                 Check(cast.Place, what, VerificationResult.Differs, "It was cast only in the moment of the death", packets: death.Packets);
-            else if (fights.UnclearDeathSpells.TryGetValue(cast.Spell, out var unclear))
+            else if (fights.DeathSpellOf(cast.Spell, DeathSpellReason.Unclear) is { } unclear)
                 Check(cast.Place, what, VerificationResult.CantTell, "It was cast only in the moment of a death, too few times to tell why", packets: unclear.Packets);
             else if (cast.How == null && fights.AllCasts.TryGet(cast.Spell, out var casts))
                 Check(cast.Place, what, VerificationResult.Confirmed, packets: casts);
-            else if (fights.KillingSpells.TryGetValue(cast.Spell, out var killing))
+            else if (fights.DeathSpellOf(cast.Spell, DeathSpellReason.KillsCreature) is { } killing)
                 Check(cast.Place, what, cast.How == null ? VerificationResult.Confirmed : VerificationResult.Differs, cast.How == null ? null : "It was cast only when it killed the creature", packets: killing.Packets);
             else if (fights.FarewellSpells.Contains(cast.Spell))
                 Check(cast.Place, what, VerificationResult.Differs, "It was cast only right before the creature despawned or died", packets: fights.PacketsOf(cast.Spell));
@@ -222,7 +222,7 @@ public sealed class CreatureVerifier
 
     private void VerifyDeathCast(ScriptedCast cast, string what)
     {
-        if (fights.DeathSpells.TryGetValue(cast.Spell, out var death) || fights.DeathSpellsOfMany.TryGetValue(cast.Spell, out death))
+        if ((fights.DeathSpellOf(cast.Spell, DeathSpellReason.Death) ?? fights.DeathSpellOf(cast.Spell, DeathSpellReason.OfMany)) is { } death)
         {
             if (cast.Chance is > 0 and < Always && TimerComparison.IsTooOften(death.Deaths, fights.Deaths, cast.Chance))
             {
@@ -232,7 +232,7 @@ public sealed class CreatureVerifier
             var isTwice = script.Casts.Count(c => c.Spell == cast.Spell && c.Chance == Always && c.How is { Cast: CombatCast.Death }) > 1;
             Check(cast.Place, what, isTwice ? VerificationResult.Differs : VerificationResult.Confirmed, isTwice ? "Several events cast it at the death, it was cast once" : null, packets: death.Packets);
         }
-        else if (fights.UnclearDeathSpells.TryGetValue(cast.Spell, out var unclear))
+        else if (fights.DeathSpellOf(cast.Spell, DeathSpellReason.Unclear) is { } unclear)
             Check(cast.Place, what, VerificationResult.Confirmed, "It was cast in the moment of a death, too few times to tell that the death is the reason", packets: unclear.Packets);
         else if (fights.FarewellSpells.Contains(cast.Spell))
             Check(cast.Place, what, VerificationResult.CantTell, "It was cast only right before the creature died or despawned: nothing tells if the death makes it cast, or the end of its event", packets: fights.PacketsOf(cast.Spell));

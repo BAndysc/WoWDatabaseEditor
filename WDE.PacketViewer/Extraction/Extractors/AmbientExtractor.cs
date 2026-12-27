@@ -152,8 +152,8 @@ public class AmbientExtractor : ISniffCandidateExtractor
     {
         var sorted = intervals.Order().ToList();
         var cut = sorted.Count / 10;
-        var min = sorted[cut] / 500 * 500;
-        var max = (sorted[sorted.Count - 1 - cut] + 499) / 500 * 500;
+        var min = TimeRounding.Down(sorted[cut]);
+        var max = TimeRounding.Up(sorted[^(1 + cut)]);
         return (Math.Max(min, AmbientObserver.MinInterval), Math.Max(max, AmbientObserver.MinInterval));
     }
 }
