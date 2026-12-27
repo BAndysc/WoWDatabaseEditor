@@ -197,6 +197,7 @@ namespace WDE.MapRenderer.Managers
 
             var completion = new TaskCompletionSource<WmoInstance?>();
             meshesCurrentlyLoaded[path] = completion.Task;
+            using var guard = new LoadInProgress<FileId, WmoInstance>(meshesCurrentlyLoaded, path, completion);
 
             var bytes = await gameFiles.ReadFile(path);
             if (bytes == null)

@@ -953,6 +953,7 @@ namespace WDE.MapRenderer.Managers
 
             var completion = new TaskCompletionSource<MdxInstance?>();
             itemMeshesCurrentlyLoaded[key] = completion.Task;
+            using var guard = new LoadInProgress<(uint displayId, bool right, ushort raceGender), MdxInstance>(itemMeshesCurrentlyLoaded, key, completion);
 
             FileId model, texture;
             unsafe
@@ -1108,6 +1109,7 @@ namespace WDE.MapRenderer.Managers
 
             var completion = new TaskCompletionSource<(MdxInstance?, WmoManager.WmoInstance?)?>();
             gameObjectMeshesCurrentlyLoaded[gameObjectDisplayId] = completion.Task;
+            using var guard = new LoadInProgress<uint, (MdxInstance?, WmoManager.WmoInstance?)?>(gameObjectMeshesCurrentlyLoaded, gameObjectDisplayId, completion);
 
             FileId modelName;
             unsafe
@@ -1229,6 +1231,7 @@ namespace WDE.MapRenderer.Managers
 
             var completion = new TaskCompletionSource<MdxInstance?>();
             meshesCurrentlyLoaded[path] = completion.Task;
+            using var guard = new LoadInProgress<FileId, MdxInstance>(meshesCurrentlyLoaded, path, completion);
 
             var m2FilePath = path;
             
