@@ -56,8 +56,15 @@ public sealed unsafe class ReplayAnimationSystem
 
     /// <summary>What a mount does in the air: the animations of flying which its model has, null when it has none
     /// (it then runs in the air as it does on the ground).</summary>
-    private static M2AnimationType? GetFlight(CreatureInstance unit, bool moving)
+    private static M2AnimationType? GetFlight(CreatureInstance unit, bool moving, M2AnimationType onGround)
     {
+        // the mounts of the newer clients have animations of their own for it
+        if (moving && onGround == M2AnimationType.Walk && unit.MountHasAnimation(M2AnimationType.MountFlightWalk))
+            return M2AnimationType.MountFlightWalk;
+        if (moving && unit.MountHasAnimation(M2AnimationType.MountFlightRun))
+            return M2AnimationType.MountFlightRun;
+        if (unit.MountHasAnimation(M2AnimationType.MountFlightIdle))
+            return M2AnimationType.MountFlightIdle;
         if (moving && unit.MountHasAnimation(M2AnimationType.FlyRun))
             return M2AnimationType.FlyRun;
         if (unit.MountHasAnimation(M2AnimationType.FlyStand))
@@ -160,7 +167,7 @@ public sealed unsafe class ReplayAnimationSystem
                 // players don't tell that they fly: who is high above the ground on a mount with wings does
                 var place = new Vector3(placement.Place.X, placement.Place.Y, placement.Place.Z);
                 // only a mount which can fly is worth the look at the ground
-                var flight = GetFlight(unit, placement.Moving);
+                var flight = GetFlight(unit, placement.Moving, ofMount);
                 if (flight.HasValue && (!animation.AirborneLooked || Vector3.DistanceSquared(place, animation.AirborneAt) > FlightStep * FlightStep ||
                                         animation.FramesWithoutGround >= 0 && ++animation.FramesWithoutGround > FramesToLookForGroundAgain))
                 {
