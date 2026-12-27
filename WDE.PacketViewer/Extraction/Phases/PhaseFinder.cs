@@ -21,7 +21,7 @@ public readonly record struct PhaseStep(uint Quest, PhaseStepKind Kind, uint Cre
     {
         PhaseStepKind.Accept => $"quest {Quest} taken",
         PhaseStepKind.Objective => $"objective {Credit} of quest {Quest} done",
-        PhaseStepKind.Complete => $"quest {Quest} complete",
+        PhaseStepKind.Complete => $"quest {Quest} complete" + (Credit != 0 ? $" (objective {Credit}, the last one seen)" : ""),
         _ => $"quest {Quest} rewarded"
     };
 }
@@ -69,6 +69,8 @@ public static class PhaseFinder
             if (e.Quest is { } quest && ToStep(e, quest) is { } step)
                 steps.Add((e.TimeMs, step));
 
+        MarkLastObjectives(steps);
+
         var found = new Dictionary<uint, FoundPhase>();
         HashSet<uint>? previous = null;
         foreach (var shift in shifts)
@@ -91,6 +93,12 @@ public static class PhaseFinder
 
         foreach (var phase in found.Values)
         {
+            if (phase.Begin != null && phase.Begin == phase.End)
+            {
+                // it only went away for a moment
+                phase.Begin = phase.End = null;
+                phase.Unexplained += 2;
+            }
             phase.Conditions = ToConditions(phase.Begin, phase.End);
             if (phase is { Begin: null, FromTheStart: false, End: { Kind: not PhaseStepKind.Accept } end } &&
                 events.Any(e => e.Type == "quest_accept" && e.Quest == end.Quest && e.Packet < phase.Packets[0]))
@@ -125,6 +133,19 @@ public static class PhaseFinder
         "quest_kill_credit" when e.Id is { } credit && e.Count >= e.Required => new PhaseStep(quest, PhaseStepKind.Objective, credit),
         _ => null
     };
+
+    /// <summary>Not every server tells that a quest is complete: then it is when the last objective before the reward is done.</summary>
+    private static void MarkLastObjectives(List<(long time, PhaseStep step)> steps)
+    {
+        foreach (var quest in steps.Where(s => s.step.Kind == PhaseStepKind.Reward).Select(s => s.step.Quest).ToHashSet())
+        {
+            if (steps.Any(s => s.step.Quest == quest && s.step.Kind == PhaseStepKind.Complete))
+                continue;
+            var last = steps.FindLastIndex(s => s.step.Quest == quest && s.step.Kind == PhaseStepKind.Objective);
+            if (last != -1)
+                steps[last] = (steps[last].time, steps[last].step with { Kind = PhaseStepKind.Complete });
+        }
+    }
 
     /// <summary>The closest step. Of the ones at the same moment, the one which says more: the last objective also
     /// completes the quest.</summary>
@@ -220,7 +241,7 @@ public static class PhaseFinder
             // the credit of the last objective can come after the completion
             if (step.Kind != PhaseStepKind.Objective || state == State.None)
                 state = After(step.Kind);
-            objective |= step.Kind == PhaseStepKind.Objective && step.Credit == condition.Credit;
+            objective |= step.Credit != 0 && step.Credit == condition.Credit;
         }
         bool met = condition.Credit != 0
             ? objective

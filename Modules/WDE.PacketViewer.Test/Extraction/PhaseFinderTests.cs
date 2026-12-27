@@ -51,6 +51,20 @@ public class PhaseFinderTests
     }
 
     [Test]
+    public void TheLastObjectiveCompletesTheQuest()
+    {
+        var phase = Find(5, Phases(1000, 1), Quest(5000, "quest_accept", 100), Credit(20000, 100, 7), Phases(20100, 1, 5), Quest(30000, "quest_reward", 100));
+        Assert.That(phase.Conditions, Is.EqualTo(new[] { new FoundPhaseCondition(100, PhaseQuestStates.Complete | PhaseQuestStates.Rewarded, 0, false) }));
+    }
+
+    [Test]
+    public void GoneForAMomentIsNoChange()
+    {
+        var phase = Find(5, Phases(1000, 5), Phases(5000), Quest(5000, "quest_reward", 100), Phases(5200, 5));
+        Assert.That(phase.Conditions, Is.Empty);
+    }
+
+    [Test]
     public void SeenWithoutItsQuestIsAContradiction()
     {
         // it comes again when the quest is over

@@ -104,6 +104,11 @@ public class PhaseExtractor : ISniffCandidateExtractor
         foreach (var (spell, aura) in auras)
         {
             var notes = new List<string>();
+            if (aura is { Start: not 0, StartActive: false } && aura.Start == aura.End)
+            {
+                notes.Add($"It was removed and applied again when quest {aura.Start} was rewarded");
+                aura.Start = aura.End = 0;
+            }
             if (known.TryGetValue(spell, out var areas))
             {
                 if (!context.IncludeExisting)
