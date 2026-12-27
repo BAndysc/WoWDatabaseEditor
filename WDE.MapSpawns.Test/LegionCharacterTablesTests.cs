@@ -119,4 +119,75 @@ public class LegionCharacterTablesTests
         Assert.AreEqual(0u, store.GetItem(71, NpcItemDisplayStore.Head));
         Assert.AreEqual(0u, new NpcItemDisplayStore().GetItem(70, NpcItemDisplayStore.Head));
     }
+
+    // the look of an orc: hair of a style and a color, a face which goes with a color of the skin
+    private static CharacterLookStore Looks()
+    {
+        const int layout = 105, orc = 2, male = 0;
+        return new CharacterLookStore(
+            options: new Table(
+                new Row(1, ("CreatureDisplayInfoExtraID", 71), ("ChrCustomizationChoiceID", 359)),  // skin
+                new Row(2, ("CreatureDisplayInfoExtraID", 71), ("ChrCustomizationChoiceID", 388)),  // face
+                new Row(3, ("CreatureDisplayInfoExtraID", 71), ("ChrCustomizationChoiceID", 407)),  // hair style
+                new Row(4, ("CreatureDisplayInfoExtraID", 71), ("ChrCustomizationChoiceID", 420)),  // hair color
+                new Row(5, ("CreatureDisplayInfoExtraID", 72), ("ChrCustomizationChoiceID", 421))),
+            elementRows: new Table(
+                new Row(10, ("ChrCustomizationChoiceID", 407), ("ChrCustomizationGeosetID", 500)),
+                new Row(11, ("ChrCustomizationChoiceID", 420), ("ChrCustomizationMaterialID", 600)),
+                new Row(12, ("ChrCustomizationChoiceID", 421), ("ChrCustomizationMaterialID", 601)),
+                // the eyes of the face: these with the chosen skin, those with another one
+                new Row(13, ("ChrCustomizationChoiceID", 388), ("RelatedChrCustomizationChoiceID", 359), ("ChrCustomizationMaterialID", 602)),
+                new Row(14, ("ChrCustomizationChoiceID", 388), ("RelatedChrCustomizationChoiceID", 360), ("ChrCustomizationMaterialID", 603)),
+                new Row(15, ("ChrCustomizationChoiceID", 388), ("RelatedChrCustomizationChoiceID", 360), ("ChrCustomizationGeosetID", 501))),
+            geosets: new Table(
+                new Row(500, ("GeosetType", 0), ("GeosetID", 6)),
+                new Row(501, ("GeosetType", 32), ("GeosetID", 2))),
+            materials: new Table(
+                new Row(600, ("ChrModelTextureTargetID", 10), ("MaterialResourcesID", 9000)),
+                new Row(601, ("ChrModelTextureTargetID", 10), ("MaterialResourcesID", 9001)),
+                new Row(602, ("ChrModelTextureTargetID", 25), ("MaterialResourcesID", 9002)),
+                new Row(603, ("ChrModelTextureTargetID", 25), ("MaterialResourcesID", 9003))),
+            layers: new Table(
+                new Row(1, ("CharComponentTextureLayoutsID", layout), ("TextureType", 6), ("ChrModelTextureTargetID", new[] { 10, 0 })),
+                new Row(2, ("CharComponentTextureLayoutsID", layout), ("TextureType", 19), ("ChrModelTextureTargetID", new[] { 25, 0 })),
+                // the same place of a texture is another kind of texture in another model
+                new Row(3, ("CharComponentTextureLayoutsID", 7), ("TextureType", 8), ("ChrModelTextureTargetID", new[] { 10, 0 }))),
+            raceModels: new Table(
+                new Row(20, ("ChrRacesID", orc), ("Sex", male), ("ChrModelID", 4)),
+                new Row(5, ("ChrRacesID", orc), ("Sex", male), ("ChrModelID", 3))),
+            models: new Table(
+                new Row(3, ("CharComponentTextureLayoutID", layout)),
+                new Row(4, ("CharComponentTextureLayoutID", 7))),
+            textureFiles: new TextureFileDataStore(new Table(
+                new Row(918874, ("MaterialResourcesID", 9000)),
+                new Row(918875, ("MaterialResourcesID", 9001)),
+                new Row(3492833, ("MaterialResourcesID", 9002)),
+                new Row(3492834, ("MaterialResourcesID", 9003)))));
+    }
+
+    [Test]
+    public void Look_ThePartsAndTheTexturesOfItsChoices()
+    {
+        var geosets = new int[64];
+        var textures = new uint[32];
+        geosets[32] = 3201;
+
+        Assert.IsTrue(Looks().Apply(71, 2, 0, geosets, textures));
+
+        Assert.AreEqual(6, geosets[0], "the hair of the style");
+        Assert.AreEqual(918874u, textures[6], "the hair of the color, as the first model of the race names its textures");
+        Assert.AreEqual(3492833u, textures[19], "what goes with the chosen skin");
+        Assert.AreEqual(3201, geosets[32], "what goes with another skin is left out");
+    }
+
+    [Test]
+    public void Look_WhichNobodyKnows()
+    {
+        var geosets = new int[64];
+        var textures = new uint[32];
+
+        Assert.IsFalse(Looks().Apply(5, 2, 0, geosets, textures));
+        Assert.IsTrue(new CharacterLookStore().IsEmpty);
+        Assert.IsFalse(Looks().IsEmpty);
+    }
 }
