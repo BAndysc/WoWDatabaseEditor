@@ -970,6 +970,15 @@ namespace WDE.MapRenderer.Managers
                 texture = right ? displayInfo->RightModelTexture : displayInfo->LeftModelTexture;
             }
 
+            if (model.FileType == FileId.Type.FileName && string.IsNullOrEmpty((string)model.FileName))
+            {
+                // an item which has only a texture, e.g. a part of an armor: nothing to hold
+                itemMeshes[key] = null;
+                completion.SetResult(null);
+                itemMeshesCurrentlyLoaded.Remove(key);
+                return null;
+            }
+
             if (model.FileType == FileId.Type.FileName)
             {
                 // don't know what is the right way to determine the folder name

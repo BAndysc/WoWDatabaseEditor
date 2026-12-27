@@ -88,8 +88,7 @@ public class WorldManager : System.IDisposable
         using var wdlBytes = await gameFiles.ReadFile(wdlPath);
         if (wdtBytes == null)
         {
-            CurrentWdt = null;
-            CurrentWdl = null;
+            ClearData();
             Console.WriteLine("Couldn't load map " + wdtPath + ". This is quite fatal...");
             return;
         }
@@ -157,8 +156,12 @@ public class WorldManager : System.IDisposable
         }
     }
 
-    private void ClearData()
+    /// <summary>Forgets the tiles of the map which was open: until the next one is read, no tile is there.
+    /// Without it the tiles of the old map were asked for in the folder of the new one.</summary>
+    public void ClearData()
     {
+        CurrentWdt = null;
+        CurrentWdl = null;
         for (int y = 0; y < 64; ++y)
         {
             for (int x = 0; x < 64; ++x)

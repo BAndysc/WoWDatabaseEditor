@@ -477,12 +477,27 @@ namespace WDE.MapRenderer.Managers
                 fullNameObj0 = gameFiles.AdtObj0(gameContext.CurrentMap->Directory, x, y);
                 fullNameLod = gameFiles.AdtLod0(gameContext.CurrentMap->Directory, x, y);
             }
-            var file = await gameFiles.ReadFile(fullName);
+            var file = await gameFiles.ReadFile(fullName, true);
+            if (file == null)
+            {
+                // some maps list tiles which the client doesn't have (e.g. Molten Core): said once for a map
+                if (missingTilesSaidFor != gameContext.CurrentMapId)
+                {
+                    missingTilesSaidFor = gameContext.CurrentMapId;
+                    Console.WriteLine("File " + fullName + " is listed by its map, but it is not in the client (said once for a map)");
+                }
+                tasksource.SetResult();
+                return;
+            }
             var fileTex0 = await gameFiles.ReadFile(fullNameTex0, true);
             var fileObj0 = await gameFiles.ReadFile(fullNameObj0, true);
             var fileLod = await gameFiles.ReadFile(fullNameLod, true);
-            if (file == null)
+            if (cancelationToken.IsCancellationRequested)
             {
+                file.Dispose();
+                fileTex0?.Dispose();
+                fileObj0?.Dispose();
+                fileLod?.Dispose();
                 tasksource.SetResult();
                 return;
             }
@@ -553,6 +568,8 @@ namespace WDE.MapRenderer.Managers
 
         /// <summary>The position of the corner of a tile from which its chunks go</summary>
         private static Vector3 GetTilePosition(ADT adt) => new(adt.Chunks[0].BasePosition.X, adt.Chunks[0].BasePosition.Y, 0);
+
+        private int missingTilesSaidFor = -1;
 
         private ADT ParseAdt(string name, PooledArray<byte> file, PooledArray<byte>? fileTex0, PooledArray<byte>? fileObj0, PooledArray<byte>? fileLod, WdtFlags? wdtFlags)
         {

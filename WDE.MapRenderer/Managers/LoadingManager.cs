@@ -90,6 +90,7 @@ public class LoadingManager : IDisposable
     private async ValueTask LoadingCoroutine(int map, LoadingToken? old, LoadingToken newToken)
     {
         EssentialLoadingInProgress = true;
+        worldManager.ClearData();
         try
         {
             if (old != null)
