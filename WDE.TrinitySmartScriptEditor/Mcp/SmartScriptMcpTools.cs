@@ -290,6 +290,7 @@ public sealed class SmartScriptValidateOutput
 [SingleInstance]
 public class SmartScriptValidateTool : McpTool<SmartScriptValidateInput, SmartScriptValidateOutput>
 {
+    private readonly Lazy<IDatabaseProvider> databaseProvider;
     private readonly ICurrentCoreVersion currentCoreVersion;
     // cmangos has no SmartScripts: the tools failed there with a container error
     public override bool IsAvailable => currentCoreVersion.Current.SmartScriptFeatures.SupportedTypes.Count > 0;
@@ -301,7 +302,8 @@ public class SmartScriptValidateTool : McpTool<SmartScriptValidateInput, SmartSc
     private readonly Lazy<ISmartScriptInspectorService> inspectorService;
     private readonly Lazy<IDocumentManager> documentManager;
 
-    public SmartScriptValidateTool(Lazy<ISmartScriptDatabaseProvider> database,
+    public SmartScriptValidateTool(Lazy<IDatabaseProvider> databaseProvider,
+        Lazy<ISmartScriptDatabaseProvider> database,
         Lazy<ISmartFactory> smartFactory,
         Lazy<ISmartDataManager> smartDataManager,
         Lazy<IEditorFeatures> editorFeatures,
@@ -310,6 +312,7 @@ public class SmartScriptValidateTool : McpTool<SmartScriptValidateInput, SmartSc
         Lazy<IDocumentManager> documentManager,
         ICurrentCoreVersion currentCoreVersion)
     {
+        this.databaseProvider = databaseProvider;
         this.currentCoreVersion = currentCoreVersion;
         this.database = database;
         this.smartFactory = smartFactory;
@@ -351,6 +354,7 @@ public class SmartScriptValidateTool : McpTool<SmartScriptValidateInput, SmartSc
             Problems = inspectorService.Value.GenerateInspections(script)
                 .Select(r => new McpProblem { Severity = r.Severity.ToString(), Message = r.Message, Line = r.Line })
                 .Concat(await SmartScriptTextCheck.MissingTextGroups(script))
+                .Concat(await SmartScriptPathCheck.Problems(script, databaseProvider.Value))
                 .ToList()
         };
     }
@@ -424,6 +428,7 @@ public sealed class SmartScriptUpdateOutput
 [SingleInstance]
 public class SmartScriptUpdateTool : McpTool<SmartScriptUpdateInput, SmartScriptUpdateOutput>
 {
+    private readonly Lazy<IDatabaseProvider> databaseProvider;
     private readonly Lazy<WDE.Common.Services.Mcp.IMcpWriteRecorder> writeRecorder;
     private readonly ICurrentCoreVersion currentCoreVersion;
     // cmangos has no SmartScripts: the tools failed there with a container error
@@ -437,7 +442,8 @@ public class SmartScriptUpdateTool : McpTool<SmartScriptUpdateInput, SmartScript
     private readonly Lazy<IMySqlExecutor> sqlExecutor;
     private readonly Lazy<IDocumentManager> documentManager;
 
-    public SmartScriptUpdateTool(Lazy<ISmartFactory> smartFactory,
+    public SmartScriptUpdateTool(Lazy<IDatabaseProvider> databaseProvider,
+        Lazy<ISmartFactory> smartFactory,
         Lazy<ISmartDataManager> smartDataManager,
         Lazy<IEditorFeatures> editorFeatures,
         Lazy<ISmartScriptImporter> importer,
@@ -448,6 +454,7 @@ public class SmartScriptUpdateTool : McpTool<SmartScriptUpdateInput, SmartScript
         ICurrentCoreVersion currentCoreVersion,
         Lazy<WDE.Common.Services.Mcp.IMcpWriteRecorder> writeRecorder)
     {
+        this.databaseProvider = databaseProvider;
         this.writeRecorder = writeRecorder;
         this.currentCoreVersion = currentCoreVersion;
         this.smartFactory = smartFactory;
@@ -473,6 +480,7 @@ public class SmartScriptUpdateTool : McpTool<SmartScriptUpdateInput, SmartScript
         {
             var applied = ApplyToOpenDocument(openDocument, input, type);
             applied.Problems.AddRange(await SmartScriptTextCheck.MissingTextGroups(openDocument.Script));
+            applied.Problems.AddRange(await SmartScriptPathCheck.Problems(openDocument.Script, databaseProvider.Value));
             return applied;
         }
 
@@ -481,6 +489,7 @@ public class SmartScriptUpdateTool : McpTool<SmartScriptUpdateInput, SmartScript
 
         var problems = Inspect(script);
         problems.AddRange(await SmartScriptTextCheck.MissingTextGroups(script));
+        problems.AddRange(await SmartScriptPathCheck.Problems(script, databaseProvider.Value));
         var query = await exporter.Value.GenerateSql(item, script);
 
         if (input.Execute)
