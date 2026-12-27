@@ -170,6 +170,7 @@ public sealed class ReplayWindow
         {
             ImGui.Checkbox("Health above those who are hurt"u8, ref status.ShowHealth);
             ImGui.Checkbox("Spells above those who cast them"u8, ref status.ShowCasts);
+            ImGui.Checkbox("Hits above those who take them"u8, ref status.ShowHits);
             ImGui.Checkbox("Names of those who can't be seen"u8, ref status.ShowNamesOfUnseen);
             bool showSpawns = databaseSpawns.Shown;
             if (ImGui.Checkbox("Spawns of the database"u8, ref showSpawns))

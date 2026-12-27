@@ -1,6 +1,8 @@
+using System;
 using System.Collections.Generic;
 using NUnit.Framework;
 using WDE.SniffRenderer.Rendering;
+using WowPacketParser.Proto;
 
 namespace WDE.MapSpawns.Test;
 
@@ -187,5 +189,33 @@ public class ReplayCastLookupTests
         Assert.IsNull(ReplayStatusSystem.FindCastAt(Casts, 5600)); // it failed
         Assert.IsNull(ReplayStatusSystem.FindCastAt(Casts, 10_500));
         Assert.IsNull(ReplayStatusSystem.FindCastAt(new List<SniffSpellCast>(), 0));
+    }
+
+    private static string HitText(int damage, MeleeVictimState state, bool critical = false)
+    {
+        Span<char> text = stackalloc char[16];
+        var hit = new MeleeHit(1, false, false, critical, damage, state);
+        return text[..ReplayStatusSystem.WriteHitText(in hit, text)].ToString();
+    }
+
+    [Test]
+    public void AHitIsWrittenAsWhatItTookOrWhyItTookNothing()
+    {
+        Assert.AreEqual("1234", HitText(1234, MeleeVictimState.MeleeVictimHit));
+        Assert.AreEqual("77", HitText(77, MeleeVictimState.MeleeVictimBlock), "a part of the hit was blocked");
+        Assert.AreEqual("Miss", HitText(0, MeleeVictimState.MeleeVictimIntact));
+        Assert.AreEqual("Dodge", HitText(0, MeleeVictimState.MeleeVictimDodge));
+        Assert.AreEqual("Parry", HitText(0, MeleeVictimState.MeleeVictimParry));
+        Assert.AreEqual("Block", HitText(0, MeleeVictimState.MeleeVictimBlock));
+        Assert.AreEqual("0", HitText(0, MeleeVictimState.MeleeVictimHit));
+    }
+
+    [Test]
+    public void TheTextOfAHitGoesAwayWithTime()
+    {
+        Assert.AreEqual(1, ReplayStatusSystem.HitOpacity(0));
+        Assert.Greater(ReplayStatusSystem.HitOpacity(ReplayStatusSystem.HitTextMs / 2), 0.8f, "readable for most of the time");
+        Assert.AreEqual(0, ReplayStatusSystem.HitOpacity(ReplayStatusSystem.HitTextMs));
+        Assert.AreEqual(0, ReplayStatusSystem.HitOpacity(ReplayStatusSystem.HitTextMs * 3));
     }
 }

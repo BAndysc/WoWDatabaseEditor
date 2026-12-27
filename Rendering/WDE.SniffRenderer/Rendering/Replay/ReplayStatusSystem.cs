@@ -9,8 +9,9 @@ using WowPacketParser.Proto;
 
 namespace WDE.SniffRenderer.Rendering;
 
-/// <summary>Writes above a unit what it casts and, when it is hurt, how much of its health is left, so that a
-/// fight can be followed without a click on each of those who fight. Texts of one frame: nothing is kept of them.</summary>
+/// <summary>Writes above a unit what it casts, when it is hurt how much of its health is left, and for a moment each
+/// hit which it takes, so that a fight can be followed without a click on each of those who fight. Texts of one
+/// frame: nothing is kept of them, what is shown comes from the time of the replay alone.</summary>
 public sealed class ReplayStatusSystem
 {
     private const float TextSize = 0.2f;
@@ -21,6 +22,19 @@ public sealed class ReplayStatusSystem
     private static readonly Vector4 EmptyColor = new(1, 0.3f, 0.25f, 1);
     private static readonly Vector4 CastColor = new(1, 0.85f, 0.4f, 1);
     private static readonly Vector4 BackgroundColor = new(0.03f, 0.03f, 0.04f, 0.7f);
+    private static readonly Vector4 HitColor = new(1, 1, 1, 1);
+    private static readonly Vector4 CriticalHitColor = new(1, 0.9f, 0.2f, 1);
+    private static readonly Vector4 NoHitColor = new(0.75f, 0.75f, 0.78f, 1);
+    /// <summary>For how long a hit is written above the one who took it</summary>
+    public const long HitTextMs = 1300;
+    // how far up the text of a hit goes in that time
+    private const float HitRise = 1.1f;
+    // a hit is there for a moment only: bigger than the texts which stay, to be caught
+    private const float HitSize = TextSize * 1.4f;
+    private const float CriticalHitSize = TextSize * 2;
+    // more hits than this at once are a blur anyway
+    private const int MaxHitsShown = 5;
+    private const int MaxHitTextLength = 12;
 
     private readonly ReplayScene scene;
     private readonly IEntityManager entityManager;
@@ -34,6 +48,8 @@ public sealed class ReplayStatusSystem
     public bool ShowHealth = true;
     /// <summary>Off = no names of spells which are cast</summary>
     public bool ShowCasts = true;
+    /// <summary>Off = no numbers of the hits which units take</summary>
+    public bool ShowHits = true;
     /// <summary>Off = no names of units which have nothing to draw (triggers): a script can have a crowd of them in one place</summary>
     public bool ShowNamesOfUnseen = true;
 
@@ -96,7 +112,7 @@ public sealed class ReplayStatusSystem
             if (scene.GetShownUnit(index) is { DrawsNothing: true } unseen)
                 unseen.SetNameHidden(!ShowNamesOfUnseen);
         }
-        if (!ShowHealth && !ShowCasts)
+        if (!ShowHealth && !ShowCasts && !ShowHits)
             return;
 
         Span<char> text = stackalloc char[MaxSpellNameLength + 16];
@@ -109,7 +125,10 @@ public sealed class ReplayStatusSystem
             bool hurt = health > 0 && health < maxHealth;
             var cast = ShowCasts ? GetCastAt(index, time) : null;
             uint channel = ShowCasts && cast == null ? obj.ChannelSpell.GetValueAt(time) : 0;
-            if (!hurt && cast == null && channel == 0 || scene.GetShownUnit(index) is not { } unit)
+            int lastHit = ShowHits && obj.HitsTaken.Count > 0 ? obj.HitsTaken.GetIndexAt(time) : -1;
+            if (lastHit >= 0 && time - obj.HitsTaken.GetEntry(lastHit).Time >= HitTextMs)
+                lastHit = -1;
+            if (!hurt && cast == null && channel == 0 && lastHit < 0 || scene.GetShownUnit(index) is not { } unit)
                 continue;
 
             var texts = entityManager.GetComponent<UnitText>(unit.WorldObjectEntity);
@@ -155,7 +174,61 @@ public sealed class ReplayStatusSystem
                     BackgroundColor = BackgroundColor,
                     Lift = lift
                 });
+                lift += LineHeight;
+            }
+
+            for (int i = lastHit; i >= 0 && i > lastHit - MaxHitsShown; --i)
+            {
+                var (hitTime, hit) = obj.HitsTaken.GetEntry(i);
+                long age = time - hitTime;
+                if (age >= HitTextMs)
+                    break;
+                if (hit.IsEmpty)
+                    continue;
+                int length = WriteHitText(in hit, text);
+                bool harmed = hit.Damage > 0;
+                var color = !harmed ? NoHitColor : hit.Critical ? CriticalHitColor : HitColor;
+                color.W = HitOpacity(age);
+                ui.DrawWorldText(text[..length], place, new WorldTextStyle
+                {
+                    FontSize = harmed && hit.Critical ? CriticalHitSize : harmed ? HitSize : TextSize,
+                    Color = color,
+                    BorderColor = new Vector4(0, 0, 0, color.W),
+                    // one to the left, the next one to the right: two hits at a time don't cover each other
+                    Pivot = new Vector2((i & 1) == 0 ? 1.15f : -0.15f, 1),
+                    Lift = lift + HitRise * age / HitTextMs
+                });
             }
         }
+    }
+
+    /// <summary>What is written for a hit: how much it took, or why it took nothing.</summary>
+    public static int WriteHitText(in MeleeHit hit, Span<char> text)
+    {
+        if (hit.Damage > 0)
+        {
+            hit.Damage.TryFormat(text, out int length);
+            return length;
+        }
+        var word = hit.VictimState switch
+        {
+            MeleeVictimState.MeleeVictimDodge => "Dodge",
+            MeleeVictimState.MeleeVictimParry => "Parry",
+            MeleeVictimState.MeleeVictimBlock => "Block",
+            MeleeVictimState.MeleeVictimEvade => "Evade",
+            MeleeVictimState.MeleeVictimImmune => "Immune",
+            MeleeVictimState.MeleeVictimDeflect => "Deflect",
+            MeleeVictimState.MeleeVictimHit or MeleeVictimState.MeleeVictimInterrupt => "0", // hit, but nothing taken
+            _ => "Miss"
+        };
+        word.CopyTo(text);
+        return word.Length;
+    }
+
+    /// <summary>How much of the text of a hit is seen: all of it at first, gone at the end.</summary>
+    public static float HitOpacity(long age)
+    {
+        float part = Math.Clamp(age / (float)HitTextMs, 0, 1);
+        return 1 - part * part * part;
     }
 }
