@@ -252,7 +252,7 @@ internal sealed unsafe class VulkanPipelineCache : IDisposable
             {
                 SType = StructureType.GraphicsPipelineCreateInfo,
                 PNext = &rendering,
-                StageCount = 2,
+                StageCount = pass.FragmentModule.Handle != 0 ? 2u : 1u,
                 PStages = stages,
                 PVertexInputState = &vertexInput,
                 PInputAssemblyState = &inputAssembly,

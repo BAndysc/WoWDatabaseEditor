@@ -39,6 +39,7 @@ internal sealed unsafe class VulkanShaderPass : IShaderPass, IDisposable
     private readonly VulkanContext ctx;
 
     internal ShaderModule VertexModule;
+    /// <summary>None in a pass which only writes the depth of solid surfaces</summary>
     internal ShaderModule FragmentModule;
     internal DescriptorSetLayout Set1Layout;
     internal PipelineLayout PipelineLayout;
@@ -51,25 +52,30 @@ internal sealed unsafe class VulkanShaderPass : IShaderPass, IDisposable
     internal readonly Dictionary<string, ShaderVariableType> UniformTypes = new();
 
     internal VulkanShaderPass(VulkanContext ctx, DescriptorSetLayout set0Layout, DescriptorSetLayout bindlessLayout, DescriptorSetLayout gameSet3Layout, ShaderData shaderData,
-        string shaderFile, bool instanced, string passDefine)
+        string shaderFile, bool instanced, string passDefine, bool solid = false)
     {
         this.ctx = ctx;
         ShaderName = Path.GetFileNameWithoutExtension(shaderFile);
 
         var vertexDefines = new List<string> { "VERTEX_SHADER", passDefine };
+        if (solid)
+            vertexDefines.Add("SOLID_DEPTH_PASS");
         var vertexSource = ShaderSource.ParseShader(shaderData.Vertex.Path, true, vertexDefines.ToArray());
 
-        var fragmentDefines = new List<string> { "PIXEL_SHADER", passDefine };
-        var fragmentSource = ShaderSource.ParseShader(shaderData.Pixel.Path, true, fragmentDefines.ToArray());
-
         VertexModule = Compile(vertexSource, "vert", shaderData.Vertex.Path);
-        FragmentModule = Compile(fragmentSource, "frag", shaderData.Pixel.Path);
 
         // reflection must not see declarations in inactive #ifdef blocks (e.g. SHADOW_PASS-only
         // bindings when compiling the FORWARD_PASS variant) - shaderc evaluates the defines
         // during compilation, mirror that here
         Reflect(StripInactiveBlocks(vertexSource, vertexDefines));
-        Reflect(StripInactiveBlocks(fragmentSource, fragmentDefines));
+
+        if (!solid)
+        {
+            var fragmentDefines = new List<string> { "PIXEL_SHADER", passDefine };
+            var fragmentSource = ShaderSource.ParseShader(shaderData.Pixel.Path, true, fragmentDefines.ToArray());
+            FragmentModule = Compile(fragmentSource, "frag", shaderData.Pixel.Path);
+            Reflect(StripInactiveBlocks(fragmentSource, fragmentDefines));
+        }
 
         CreateLayouts(set0Layout, bindlessLayout, gameSet3Layout);
     }
@@ -292,7 +298,8 @@ internal sealed unsafe class VulkanShaderPass : IShaderPass, IDisposable
         ctx.DestroyLater(() =>
         {
             vk.DestroyShaderModule(device, vert, null);
-            vk.DestroyShaderModule(device, frag, null);
+            if (frag.Handle != 0)
+                vk.DestroyShaderModule(device, frag, null);
             vk.DestroyDescriptorSetLayout(device, set1, null);
             vk.DestroyPipelineLayout(device, layout, null);
         });
@@ -365,11 +372,13 @@ internal sealed class VulkanShader : IShader
 
     private VulkanShaderPass forwardPass = null!;
     private VulkanShaderPass? depthPass;
+    private VulkanShaderPass? solidDepthPass;
     private VulkanShaderPass? shadowPass;
     private Dictionary<string, ShaderVariableType> uniformTypes = new();
 
     public IShaderPass ForwardPass => forwardPass;
     public IShaderPass? DepthPass => depthPass;
+    public IShaderPass? SolidDepthPass => solidDepthPass;
     public IShaderPass? ShadowPass => shadowPass;
     public string ShaderFile => shaderFile;
     public IReadOnlyDictionary<string, ShaderVariableType> Uniforms => uniformTypes;
@@ -388,6 +397,7 @@ internal sealed class VulkanShader : IShader
     {
         forwardPass?.Dispose();
         depthPass?.Dispose();
+        solidDepthPass?.Dispose();
         shadowPass?.Dispose();
 
         var shaderContent = File.ReadAllText(shaderFile);
@@ -402,6 +412,10 @@ internal sealed class VulkanShader : IShader
         if (pixelShader.Contains("#ifdef DEPTH_PASS"))
         {
             depthPass = new VulkanShaderPass(ctx, set0Layout, bindlessLayout, gameSet3Layout, shaderData, shaderFile, false, "DEPTH_PASS");
+        }
+        if (depthPass != null && File.ReadAllText(shaderData.Vertex.Path).Contains("SOLID_DEPTH_PASS"))
+        {
+            solidDepthPass = new VulkanShaderPass(ctx, set0Layout, bindlessLayout, gameSet3Layout, shaderData, shaderFile, false, "DEPTH_PASS", solid: true);
         }
         if (pixelShader.Contains("#ifdef SHADOW_PASS"))
         {
@@ -422,6 +436,7 @@ internal sealed class VulkanShader : IShader
     {
         forwardPass.Dispose();
         depthPass?.Dispose();
+        solidDepthPass?.Dispose();
         shadowPass?.Dispose();
     }
 }

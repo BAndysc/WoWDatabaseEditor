@@ -205,12 +205,17 @@ namespace TheEngine.Entities
                 KeepAliveResource(resource);
         }
 
+        /// <summary>The shader can discard parts of this one although its pipeline is for solid surfaces, e.g. to make it
+        /// see-through. To be set before anything is drawn with the material.</summary>
+        public bool CanBeCutOut { get; set; }
+
         public IShaderPass? GetShaderPass(ShaderPassType passType)
         {
             return passType switch
             {
                 ShaderPassType.Forward => this.Pipeline.Shader.ForwardPass,
                 // dedicated depth/shadow variant if the shader declares one, else the forward pass
+                ShaderPassType.Depth when Pipeline.Solid && !CanBeCutOut && this.Pipeline.Shader.SolidDepthPass is { } solid => solid,
                 ShaderPassType.Depth => this.Pipeline.Shader.DepthPass ?? this.Pipeline.Shader.ForwardPass,
                 ShaderPassType.Shadow => this.Pipeline.Shader.ShadowPass,
                 _ => null

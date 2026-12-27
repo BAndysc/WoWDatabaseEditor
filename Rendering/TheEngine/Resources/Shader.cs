@@ -139,6 +139,10 @@ namespace TheEngine.Resources
         /// <c>#ifdef DEPTH_PASS</c>; null when the shader has no depth variant (callers fall back to
         /// <see cref="ForwardPass"/>).</summary>
         IShaderPass? DepthPass { get; }
+        /// <summary>The depth pass of surfaces with nothing cut out of them: it has no fragment shader at all, which
+        /// lets the GPU skip what is hidden. Compiled when the vertex shader mentions <c>SOLID_DEPTH_PASS</c>
+        /// (defined together with DEPTH_PASS).</summary>
+        IShaderPass? SolidDepthPass { get; }
         IShaderPass? ShadowPass { get; }
         string ShaderFile { get; }
         void Recompile();

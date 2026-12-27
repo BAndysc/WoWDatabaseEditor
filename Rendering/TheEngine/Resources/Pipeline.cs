@@ -14,6 +14,10 @@ public class Pipeline : System.IDisposable
     internal bool SmallLayout { get; }
     public PipelineHandle Handle { get; }
 
+    /// <summary>Promises that the shader discards nothing of what is drawn with this pipeline: the depth of it is then
+    /// written without a fragment shader (see <see cref="IShader.SolidDepthPass"/>).</summary>
+    public bool Solid { get; set; }
+
     /// <summary>The per-type MaterialData SSBO (set 1 binding 0) shared by every material drawn with
     /// this pipeline, or null if the shader has no MaterialDataArray. A pipeline's shader has exactly
     /// one MaterialData layout, so this is 1:1 with the material struct type. Set by MaterialManager;
