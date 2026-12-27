@@ -38,8 +38,11 @@ public struct ReplayAuras : IComponentData
     /// <summary>The spell which the unit keeps up (0 = none) and the effects shown for it</summary>
     public uint ChannelSpell;
     public int ChannelGroup;
+    /// <summary>What an aura makes the unit play as long as it is on it: an animation (-1 = none) or an anim kit (0 = none)</summary>
+    public int StateAnimation;
+    public uint StateAnimKit;
 
-    public static ReplayAuras Create() => new() { Shown = -1 };
+    public static ReplayAuras Create() => new() { Shown = -1, StateAnimation = -1 };
 }
 
 /// <summary>Shows casts, missiles, auras and the spells lying on the ground.</summary>
@@ -290,6 +293,18 @@ public sealed class ReplaySpellSystem : IDisposable
         var unit = scene.GetUnit(index);
         shown.Shown = current;
         shown.Incomplete = false;
+        // e.g. the arm held out by one who chokes somebody: the pose is a part of the look of the aura
+        shown.StateAnimation = -1;
+        shown.StateAnimKit = 0;
+        for (int i = 0; i < auras.Count; ++i)
+        {
+            if (!data.TryGetSpell(auras[i], out var look, out _) || !data.TryGetKit(look.StateKit, out var stateKit))
+                continue;
+            if (stateKit.Animation > 0 && shown.StateAnimation < 0)
+                shown.StateAnimation = stateKit.Animation;
+            if (stateKit.AnimKit != 0 && shown.StateAnimKit == 0)
+                shown.StateAnimKit = stateKit.AnimKit;
+        }
         for (int i = 0; i < auras.Count; ++i)
         {
             if (HasVisual(in shown, auras[i]) || !data.TryGetSpell(auras[i], out var visual, out _) || visual.StateKit == 0)

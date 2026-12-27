@@ -32,6 +32,8 @@ public sealed class SpellVisualKit
 {
     public int StartAnimation = -1;
     public int Animation = -1;
+    /// <summary>What the unit plays as long as the kit is on it, by AnimKit (0 = none); since 4.x</summary>
+    public uint AnimKit;
     public SpellVisualKitEffect[] Effects = Array.Empty<SpellVisualKitEffect>();
     /// <summary>What falls on the area of the spell, see <see cref="SpellVisualData.TryGetAreaModel"/></summary>
     public uint AreaModel;
@@ -322,7 +324,8 @@ public sealed class SpellVisualData
                 data.kits[id] = new SpellVisualKit
                 {
                     StartAnimation = kitRows.GetInt(i, 1),
-                    Animation = kitRows.GetInt(i, 2)
+                    Animation = kitRows.GetInt(i, 2),
+                    AnimKit = cata ? kitRows.GetUInt(i, 3) : 0
                 };
                 // four procedures, then the first parameters of all of them, then the second ones
                 int firstProcedure = cata ? 18 : 17;

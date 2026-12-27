@@ -67,13 +67,44 @@ public sealed unsafe class ReplayAnimationSystem
             animation.WasDead = dead;
 
             var loop = GetRideAnimation(in ride, seat);
+            // What is carried moves as what carries it does. And a seat can ask for an animation which only riders
+            // have (a kodo harnessed to a wagon "sits" on a seat): one whose model has no such animation does what
+            // it would do on the ground, so the kodo walks.
+            bool moving = placement.Moving;
+            float speed = placement.Speed;
+            if (ride.Riding && loop >= 0 && !ride.Changing && unit.Model is { } own &&
+                own.GetAnimationIndexByAnimationId(animationSystem.Resolve(own, (M2AnimationType)loop).animId) == null &&
+                FindCarrier(obj, clock.Time) is >= 0 and var carrier)
+            {
+                ref readonly var carried = ref scene.Get<ReplayPlacement>(carrier);
+                moving = carried.Moving;
+                speed = carried.Speed;
+                loop = -1;
+            }
+            else if (ride.Riding && loop is (int)M2AnimationType.Run or (int)M2AnimationType.Walk && FindCarrier(obj, clock.Time) is >= 0 and var puller)
+            {
+                // wheels which a seat makes turn: as fast as the whole thing goes, and not at all when it stands
+                ref readonly var carried = ref scene.Get<ReplayPlacement>(puller);
+                moving = carried.Moving;
+                speed = carried.Speed;
+                if (!moving)
+                    loop = (int)M2AnimationType.Stand;
+            }
             if (loop < 0)
             {
                 bool mounted = scene.Get<ReplayGear>(index).HasMount && unit.Mount != null; // not every mount can be shown by this client
-                loop = (int)(mounted ? M2AnimationType.Mount : GetOwnAnimation(obj, unit, in animation, placement.Moving, dead, clock.Time));
+                loop = (int)(mounted ? M2AnimationType.Mount : GetOwnAnimation(obj, unit, in animation, moving, dead, clock.Time));
             }
             if (loop == (int)M2AnimationType.Stand && ride.RiddenAnimation >= 0)
                 loop = ride.RiddenAnimation;
+            if (loop == (int)M2AnimationType.Stand)
+            {
+                ref readonly var auras = ref scene.Get<ReplayAuras>(index);
+                if (auras.StateAnimKit != 0 && animKits.TryGetAnimation(auras.StateAnimKit, out var ofAura) && ofAura > 0)
+                    loop = ofAura;
+                else if (auras.StateAnimation > 0)
+                    loop = auras.StateAnimation;
+            }
 
             if (ride.HasChange)
                 PlayRideChange(obj, unit, ref ride, in clock);
@@ -90,7 +121,7 @@ public sealed unsafe class ReplayAnimationSystem
                 : null;
 
             // paused: idle animations go on, but nobody runs on the spot
-            unit.AnimationSpeed = clock.Playing ? clock.Speed * GetRate(unit, current, in placement) : placement.Moving ? 0 : 1;
+            unit.AnimationSpeed = clock.Playing ? clock.Speed * GetRate(unit, current, moving, speed) : moving ? 0 : 1;
 
             // the rider sits, the mount is the one which runs
             if (current == M2AnimationType.Mount)
@@ -108,12 +139,28 @@ public sealed unsafe class ReplayAnimationSystem
     }
 
     /// <summary>Movement animations play at the rate the unit really moves, so the feet don't slide.</summary>
-    private static float GetRate(CreatureInstance unit, M2AnimationType animation, in ReplayPlacement placement)
+    private static float GetRate(CreatureInstance unit, M2AnimationType animation, bool moving, float speed)
     {
-        if (!placement.Moving || placement.Speed <= MinSpeed || animation is not (M2AnimationType.Walk or M2AnimationType.Run or M2AnimationType.Swim))
+        if (!moving || speed <= MinSpeed || animation is not (M2AnimationType.Walk or M2AnimationType.Run or M2AnimationType.Swim))
             return 1;
         var authored = unit.GetAnimationMoveSpeed(animation);
-        return authored > MinSpeed ? Math.Clamp(placement.Speed / authored, MinRate, MaxRate) : 1;
+        return authored > MinSpeed ? Math.Clamp(speed / authored, MinRate, MaxRate) : 1;
+    }
+
+    /// <summary>The one at the bottom of the vehicles which carry an object, -1 when it can't be found.</summary>
+    private int FindCarrier(SniffObject obj, long time)
+    {
+        int found = -1;
+        for (int depth = 0; depth < 5; ++depth)
+        {
+            var vehicle = obj.Vehicle.GetValueAt(time).Vehicle;
+            int index = scene.IndexOf(vehicle);
+            if (index < 0 || !scene.Has(index))
+                break;
+            found = index;
+            obj = scene.GetObject(index);
+        }
+        return found;
     }
 
     /// <returns>-1 when it does what it would do on the ground</returns>
