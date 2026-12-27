@@ -10,5 +10,15 @@ public partial class SniffSuggestionsDocumentView : UserControl
         InitializeComponent();
     }
 
-    private void OnDoubleTapped(object? sender, TappedEventArgs e) => (DataContext as SniffSuggestionsDocumentViewModel)?.GoToPacketCommand.Execute(null);
+    private void OnDoubleTapped(object? sender, TappedEventArgs e) => GoToPacket();
+
+    private void OnKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter)
+            return;
+        GoToPacket();
+        e.Handled = true;
+    }
+
+    private void GoToPacket() => (DataContext as SniffSuggestionsDocumentViewModel)?.GoToPacketCommand.Execute(null);
 }

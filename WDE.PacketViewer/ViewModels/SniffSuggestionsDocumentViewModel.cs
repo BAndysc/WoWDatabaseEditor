@@ -67,6 +67,7 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, IDocume
     private readonly CancellationTokenSource closed = new();
 
     private List<SniffSuggestionViewModel> all = new();
+    private List<(WeakReference<PacketDocumentViewModel> Document, SniffEventCollector Sniff)> compared = new();
     private int previewVersion;
     private bool isBulkCheck;
 
@@ -130,6 +131,7 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, IDocume
             foreach (var sniff in documents)
                 sniffs.Add(await index.Get(sniff));
             var candidates = await Task.Run(() => extraction.Extract(sniffs, null, null, false, closed.Token), closed.Token);
+            compared = documents.Zip(sniffs, (d, s) => (new WeakReference<PacketDocumentViewModel>(d), s)).ToList();
             var wasChecked = all.Where(a => a.IsChecked).Select(a => a.Candidate.Id).ToHashSet();
             all = candidates.OrderBy(c => c.Kind, StringComparer.Ordinal).ThenByDescending(c => c.Confidence).ThenBy(c => c.Entry)
                 .Select(c => new SniffSuggestionViewModel(c) { IsChecked = wasChecked.Contains(c.Id) }).ToList();
@@ -186,6 +188,8 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, IDocume
             text = (await create(false))?.QueryString ?? "-- not supported on this core";
         else if (item?.Candidate.Draft is { } draft)
             text = $"-- a draft of a script, as {draft.Tool} takes it\n" + JsonSerializer.Serialize(draft.Arguments, DraftFormat);
+        else if (item?.Candidate.Details is { } details)
+            text = "-- what was seen\n" + JsonSerializer.Serialize(details, DraftFormat);
         if (version == previewVersion)
             Preview.FromString(text);
     }
@@ -223,10 +227,32 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, IDocume
 
     private void GoToPacket()
     {
-        if (Selected?.Candidate.Packets is not { Count: > 0 } packets || !parent.TryGetTarget(out var document))
+        if (Selected?.Candidate is not { Packets.Count: > 0 } candidate)
             return;
-        document.SelectPacket(packets[0]);
+        var (source, packet) = FindPacket(candidate);
+        if (source == null || !source.TryGetTarget(out var document) || !documentManager.OpenedDocuments.Contains(document))
+        {
+            Status = source == null ? $"Packet {packet}, but it is not known of which sniff" : "The sniff is closed";
+            return;
+        }
+        document.SelectPacket(packet);
         documentManager.ActiveDocument = document;
+    }
+
+    /// <summary>The numbers are not unique when several sniffs were compared: it is the one where this packet is about the same creature.</summary>
+    private (WeakReference<PacketDocumentViewModel>? Document, int Packet) FindPacket(SniffCandidate candidate)
+    {
+        if (compared.Count == 1)
+            return (compared[0].Document, candidate.Packets[0]);
+        foreach (var packet in candidate.Packets)
+            foreach (var (document, sniff) in compared)
+                if (sniff.Events.Any(e => e.Packet == packet && (e.Guid != null && candidate.SniffGuids.Contains(e.Guid) || candidate.Entry != null && e.Entry == candidate.Entry)))
+                    return (document, packet);
+        // not about a creature, e.g. a phase: enough when only one of them has something in this packet
+        foreach (var packet in candidate.Packets)
+            if (compared.Where(c => c.Sniff.Events.Any(e => e.Packet == packet)).ToList() is { Count: 1 } only)
+                return (only[0].Document, packet);
+        return (null, candidate.Packets[0]);
     }
 
     public override void Dispose()

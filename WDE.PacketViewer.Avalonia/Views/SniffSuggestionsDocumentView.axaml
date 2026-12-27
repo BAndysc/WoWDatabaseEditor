@@ -9,8 +9,8 @@
         <ProgressBar DockPanel.Dock="Top" Height="2" IsIndeterminate="True" IsVisible="{CompiledBinding IsLoading}" />
         <Grid ColumnDefinitions="3*,5,2*">
             <controls:GridView Name="List" Items="{CompiledBinding Visible}" SelectedItem="{CompiledBinding Selected, Mode=TwoWay}"
-                               DoubleTapped="OnDoubleTapped"
-                               ToolTip.Tip="Double click goes to the packet">
+                               DoubleTapped="OnDoubleTapped" KeyDown="OnKeyDown"
+                               ToolTip.Tip="Double click or Enter goes to the packet">
                 <controls:GridView.Columns>
                     <controls:GridColumnDefinition Name="" Property="IsChecked" Checkable="True" PreferedWidth="32" />
                     <controls:GridColumnDefinition Name="Kind" Property="Kind" PreferedWidth="80" />
