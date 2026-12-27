@@ -36,6 +36,8 @@ internal sealed unsafe class VulkanMeshPool : IDisposable
     private VmaAllocation allocation;
     private long capacity;
     private long top;
+    // the ranges below the top which nobody uses any more (some maybe still the GPU)
+    private long freed;
     private readonly List<(long offset, long size)> free = new();
     private readonly List<(ulong submission, long offset, long size)> pendingFree = new();
     private bool disposed;
@@ -45,6 +47,10 @@ internal sealed unsafe class VulkanMeshPool : IDisposable
     // what is left when the bigger buffer is started
     private const double GetsFullAt = 0.75;
     private const long GetsFullWithin = 64L << 20;
+    // the freed ranges can be too small for what comes: with less than this at the end they don't count
+    private const long GetsFullAtTheEndWithin = 16L << 20;
+    // with this much more room than that the bigger buffer was made for nothing
+    private const long EnoughRoom = 2 * GetsFullWithin;
     // doubles up to this, from there on it grows by this much: a doubled buffer is mostly empty, and while it
     // is copied there are both
     private const long MaxGrowth = 256L << 20;
@@ -69,7 +75,10 @@ internal sealed unsafe class VulkanMeshPool : IDisposable
 
     private long NextCapacity => RoundUp(capacity + Math.Min(capacity, MaxGrowth));
 
-    private bool GetsFull => top > capacity * GetsFullAt && capacity - top < GetsFullWithin;
+    private bool GetsFull => top > capacity * GetsFullAt &&
+                             (capacity - top + freed < GetsFullWithin || capacity - top < GetsFullAtTheEndWithin);
+
+    private bool HasEnoughRoom => capacity - top >= GetsFullWithin && capacity - top + freed >= EnoughRoom;
 
     private long RoundUp(long bytes) => (Math.Max(bytes, 1) + Granularity - 1) / Granularity * Granularity;
 
@@ -79,6 +88,11 @@ internal sealed unsafe class VulkanMeshPool : IDisposable
         lock (gate)
         {
             ReclaimCompleted();
+            if (nextBuffer is { IsCompletedSuccessfully: true } unused && HasEnoughRoom)
+            {
+                nextBuffer = null;
+                DestroyWhenMade(unused, NextCapacity);
+            }
             for (int i = 0; i < free.Count; ++i)
             {
                 var (offset, size) = free[i];
@@ -88,6 +102,7 @@ internal sealed unsafe class VulkanMeshPool : IDisposable
                     free.RemoveAt(i);
                 else
                     free[i] = (offset + bytes, size - bytes);
+                freed -= bytes;
                 return offset;
             }
             if (top + bytes > capacity)
@@ -113,6 +128,7 @@ internal sealed unsafe class VulkanMeshPool : IDisposable
             if (disposed)
                 return;
             pendingFree.Add((lastUseSubmission, offset, bytes));
+            freed += bytes;
         }
     }
 
@@ -144,6 +160,7 @@ internal sealed unsafe class VulkanMeshPool : IDisposable
         // the range at the end of the used part just lowers the bump pointer
         if (offset + size == top)
         {
+            long oldTop = top;
             top = offset;
             // and that may expose a free range ending at the new top
             if (free.Count > 0 && free[^1].offset + free[^1].size == top)
@@ -151,6 +168,7 @@ internal sealed unsafe class VulkanMeshPool : IDisposable
                 top = free[^1].offset;
                 free.RemoveAt(free.Count - 1);
             }
+            freed -= oldTop - top;
             return;
         }
 
