@@ -12,6 +12,9 @@ public sealed class ReplayCamera
     private const float LookAtHeight = 1.5f;
     // a longer step is a teleport: the camera goes to look at the player again
     private const float MaxFollowedStep = 60;
+    // the camera stays this high over the ground near the player; a floor further than that up or down is another one
+    private const float MinHeightOverGround = 1.5f;
+    private const float MaxGroundDifference = 25;
 
     private readonly ReplayScene scene;
     private readonly IGameContext gameContext;
@@ -43,6 +46,16 @@ public sealed class ReplayCamera
         followed = place.XYZ();
     }
 
+    /// <summary>A camera which goes down a slope with the player would end under the ground.</summary>
+    private Vector3 KeepAboveGround(Vector3 camera, float playerHeight)
+    {
+        // the floor which the player is on, not a ceiling over it or another floor far below
+        if (gameContext.ChunkManager.HeightAtPosition(camera.X, camera.Y, playerHeight) is { } ground &&
+            MathF.Abs(ground - playerHeight) < MaxGroundDifference && camera.Z < ground + MinHeightOverGround)
+            camera.Z = ground + MinHeightOverGround;
+        return camera;
+    }
+
     /// <summary>The camera goes along with the player and keeps looking the way it was turned.</summary>
     public void Update()
     {
@@ -56,7 +69,7 @@ public sealed class ReplayCamera
         if (followed is not { } last || !scene.IsOnMap || Vector3.Distance(last, position) > MaxFollowedStep)
             GoTo(place);
         else if (position != last)
-            gameContext.CameraManager.Relocate(gameContext.CameraManager.Position + position - last);
+            gameContext.CameraManager.Relocate(KeepAboveGround(gameContext.CameraManager.Position + position - last, position.Z));
         followed = position;
     }
 }
