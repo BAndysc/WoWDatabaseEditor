@@ -45,6 +45,7 @@ public class SniffGameModule : IGameModule
     private ReplaySpellSystem spells = null!;
     private ReplayCamera camera = null!;
     private ReplayDayTime dayTime = null!;
+    private ReplayHealthSystem health = null!;
     private ReplayTimeline timeline = null!;
     private ReplaySelection selection = null!;
     private ReplayWindow window = null!;
@@ -93,11 +94,12 @@ public class SniffGameModule : IGameModule
         animations = new ReplayAnimationSystem(scene, vehicles, gameContext.AnimationSystem, emoteStore, dbcManager.AnimKitStore);
         speech = new ReplaySpeechSystem(scene, chat, databaseProvider, spellService);
         spells = new ReplaySpellSystem(scene, gameContext, chat, databaseProvider, spellService);
+        health = new ReplayHealthSystem(scene, gameContext);
         camera = new ReplayCamera(scene, gameContext);
         dayTime = new ReplayDayTime(scene, gameContext.TimeManager);
         selection = new ReplaySelection(scene, gameContext, inputManager, interaction, spawnEditService, databaseProvider);
         timeline = new ReplayTimeline(scene.Replay);
-        window = new ReplayWindow(sniffDocument, scene, camera, dayTime, timeline, gameContext, databaseProvider, spellService);
+        window = new ReplayWindow(sniffDocument, scene, camera, dayTime, health, timeline, gameContext, databaseProvider, spellService);
     }
 
     public void Update(float delta)
@@ -113,6 +115,7 @@ public class SniffGameModule : IGameModule
         if (scene.Clock.TimeChanged || scene.Clock.Refresh || scene.IsLoading || shownMap != gameContext.CurrentMapId)
             UpdateObjects();
         vehicles.PlaceRiders(scene.Clock.Time);
+        health.Draw(scene.Clock.Time);
         gameContext.SpellVisualManager.TimeScale = scene.Clock.Playing ? Math.Max(0, scene.Clock.Speed) : 0;
     }
 

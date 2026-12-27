@@ -24,6 +24,7 @@ public sealed class ReplayWindow
     private readonly ReplayScene scene;
     private readonly ReplayCamera camera;
     private readonly ReplayDayTime dayTime;
+    private readonly ReplayHealthSystem health;
     private readonly ReplayTimeline timeline;
     private readonly IGameContext gameContext;
     private readonly ICachedDatabaseProvider databaseProvider;
@@ -31,13 +32,14 @@ public sealed class ReplayWindow
     private readonly Dictionary<uint, string> phaseNames;
     private bool closeRequested;
 
-    public ReplayWindow(FakeSniffDocumentViewModel sniffDocument, ReplayScene scene, ReplayCamera camera, ReplayDayTime dayTime, ReplayTimeline timeline, IGameContext gameContext,
+    public ReplayWindow(FakeSniffDocumentViewModel sniffDocument, ReplayScene scene, ReplayCamera camera, ReplayDayTime dayTime, ReplayHealthSystem health, ReplayTimeline timeline, IGameContext gameContext,
         ICachedDatabaseProvider databaseProvider, ISpellService spellService)
     {
         this.sniffDocument = sniffDocument;
         this.scene = scene;
         this.camera = camera;
         this.dayTime = dayTime;
+        this.health = health;
         this.gameContext = gameContext;
         this.databaseProvider = databaseProvider;
         this.spellService = spellService;
@@ -153,6 +155,7 @@ public sealed class ReplayWindow
             if (ImGui.Checkbox("Follow the player"u8, ref camera.FollowsPlayer) && camera.FollowsPlayer)
                 camera.GoTo(playerPos);
         }
+        ImGui.Checkbox("Health above those who are hurt"u8, ref health.Enabled);
         if (dayTime.IsKnown)
         {
             ImGui.Checkbox("Time of the day from the sniff"u8, ref dayTime.Enabled);
