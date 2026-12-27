@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Text;
 using System.Text.Encodings.Web;
@@ -94,6 +95,7 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, IDocume
     public ICommand CheckVisibleCommand { get; }
     public ICommand UncheckAllCommand { get; }
     public ICommand GoToPacketCommand { get; }
+    public AsyncAutoCommand ShowInReplayCommand { get; }
 
     public SniffSuggestionsDocumentViewModel(PacketDocumentViewModel parent, SniffEventIndexService index, SniffExtractionService extraction,
         IDocumentManager documentManager, ITextDocumentService textDocumentService, IMessageBoxService messageBoxService, IScriptDraftOpener draftOpener,
@@ -114,6 +116,8 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, IDocume
         CheckVisibleCommand = new DelegateCommand(() => SetChecked(Visible, true));
         UncheckAllCommand = new DelegateCommand(() => SetChecked(all, false));
         GoToPacketCommand = new DelegateCommand(GoToPacket);
+        var canReplay = parent.CanShowInReplay;
+        ShowInReplayCommand = new AsyncAutoCommand(ShowInReplay, () => canReplay && Selected?.Candidate is { Packets.Count: > 0 });
 
         On(() => SelectedKind, _ => Filter());
         On(() => MinConfidence, _ => Filter());
@@ -121,6 +125,7 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, IDocume
         On(() => Selected, item =>
         {
             OpenDraftCommand.RaiseCanExecuteChanged();
+            ShowInReplayCommand.RaiseCanExecuteChanged();
             ShowDetails(item).ListenErrors();
         });
         RefreshCommand.ExecuteAsync().ListenErrors();
@@ -261,16 +266,29 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, IDocume
 
     private void GoToPacket()
     {
-        if (Selected?.Candidate is not { Packets.Count: > 0 } candidate)
+        if (!TryFindPacketOfSelected(out var document, out var packet))
             return;
-        var (source, packet) = FindPacket(candidate);
-        if (source == null || !source.TryGetTarget(out var document) || !documentManager.OpenedDocuments.Contains(document))
-        {
-            Status = source == null ? $"Packet {packet}, but it is not known of which sniff" : "The sniff is closed";
-            return;
-        }
         document.SelectPacket(packet);
         documentManager.ActiveDocument = document;
+    }
+
+    private async Task ShowInReplay()
+    {
+        if (TryFindPacketOfSelected(out var document, out var packet))
+            await document.ShowInReplay(packet);
+    }
+
+    private bool TryFindPacketOfSelected([NotNullWhen(true)] out PacketDocumentViewModel? document, out int packet)
+    {
+        document = null;
+        packet = 0;
+        if (Selected?.Candidate is not { Packets.Count: > 0 } candidate)
+            return false;
+        (var source, packet) = FindPacket(candidate);
+        if (source != null && source.TryGetTarget(out document) && documentManager.OpenedDocuments.Contains(document))
+            return true;
+        Status = source == null ? $"Packet {packet}, but it is not known of which sniff" : "The sniff is closed";
+        return false;
     }
 
     private (WeakReference<PacketDocumentViewModel>? Document, int Packet) FindPacket(SniffCandidate candidate)

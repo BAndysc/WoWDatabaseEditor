@@ -16,6 +16,7 @@
         <ButtonImage Text="Uncheck all" Image="Icons/icon_fail.png" Command="{CompiledBinding UncheckAllCommand}" />
         <ButtonImage Text="Open SQL" ToolTip.Tip="Opens the SQL of everything checked, to review and to execute" Image="Icons/icon_to_sql.png" Command="{CompiledBinding OpenSqlCommand}" />
         <ButtonImage Text="Open draft" ToolTip.Tip="Opens the script editor with the selected script draft added to the script, to review and to save. A scene opens a script per actor and its texts as SQL" Image="Icons/document_event_script.png" Command="{CompiledBinding OpenDraftCommand}" />
+        <ButtonImage Text="Show in replay" ToolTip.Tip="Shows in the 3D view where and when the selected suggestion was seen" Image="Icons/document_sniff.png" Command="{CompiledBinding ShowInReplayCommand}" />
         <controls:ToolbarSpacer />
         <TextBlock Text="{CompiledBinding Status}" VerticalAlignment="Center" />
     </controls:ToolbarPanel>

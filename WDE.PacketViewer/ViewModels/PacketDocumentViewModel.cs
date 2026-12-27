@@ -220,18 +220,7 @@ namespace WDE.PacketViewer.ViewModels
             foreach (var dumper in dumperProviders)
                 Processors.Add(new(dumper));
 
-            ShowInReplayCommand = new AsyncAutoCommand<PacketViewModel?>(async vm =>
-            {
-                if (vm == null)
-                    return;
-
-                // read before the replay is made: that can load the packets again
-                var time = vm.Time;
-                var actor = vm.MainActor;
-                if (OpenReplay == null && Processors.FirstOrDefault(p => p.IsReplay) is { } replayProcessor)
-                    await QuickRunProcessor!.ExecuteAsync(replayProcessor);
-                OpenReplay?.ShowMoment(time, actor);
-            }, vm => vm != null && Processors.Any(p => p.IsReplay));
+            ShowInReplayCommand = new AsyncAutoCommand<PacketViewModel?>(vm => vm == null ? Task.CompletedTask : ShowInReplay(vm), vm => vm != null && CanShowInReplay);
 
             QuickRunProcessor = new AsyncAutoCommand<ProcessorViewModel>(async (processor) =>
             {
@@ -637,6 +626,22 @@ namespace WDE.PacketViewer.ViewModels
                 VisiblePackets.Clear();
                 HeapCompaction.RequestSoon();
             });
+        }
+
+        public bool CanShowInReplay => Processors.Any(p => p.IsReplay);
+
+        /// <summary>Goes to the time of a packet in the sniff replay, which is made when it isn't open.</summary>
+        public Task ShowInReplay(int packetNumber) =>
+            AllPackets.FirstOrDefault(p => p.Id == packetNumber) is { } packet ? ShowInReplay(packet) : Task.CompletedTask;
+
+        private async Task ShowInReplay(PacketViewModel packet)
+        {
+            // read before the replay is made: that can load the packets again
+            var time = packet.Time;
+            var actor = packet.MainActor;
+            if (OpenReplay == null && Processors.FirstOrDefault(p => p.IsReplay) is { } replayProcessor)
+                await QuickRunProcessor.ExecuteAsync(replayProcessor);
+            OpenReplay?.ShowMoment(time, actor);
         }
 
         /// <summary>Selects a packet, or the last one before it when the filter hides it.</summary>
