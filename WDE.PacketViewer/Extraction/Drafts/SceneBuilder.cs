@@ -142,6 +142,8 @@ public static class SceneBuilder
         return actors.Count;
     }
 
+    public static bool IsStep(SniffEvent e) => KindOf(e) != null;
+
     private static SceneStepKind? KindOf(SniffEvent e) => e.Type switch
     {
         SniffEventType.Chat => SceneStepKind.Talk,

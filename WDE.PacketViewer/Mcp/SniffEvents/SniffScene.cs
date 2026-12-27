@@ -1,8 +1,10 @@
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using WDE.Common.Services;
 using WDE.Common.Services.Mcp;
 using WDE.PacketViewer.Extraction.Drafts;
+using WDE.PacketViewer.Extraction.Verification;
 using WowPacketParser.Proto;
 
 namespace WDE.PacketViewer.Mcp.SniffEvents;
@@ -13,10 +15,21 @@ namespace WDE.PacketViewer.Mcp.SniffEvents;
 /// <param name="Steps">in the order of time</param>
 public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string, SniffObjectInfo> Objects, List<SceneStep> Steps)
 {
+    private const int MaxShown = 10;
+
     public uint MainEntry => Objects[Actors[0]].Entry;
 
+    /// <summary>The scripts which can do the scene, the most similar one first.</summary>
+    public async Task<IReadOnlyList<SceneVerification>> Compare(ISniffSceneReader reader, SceneScripts scripts, IDbcSpellService spells)
+    {
+        var scenes = await reader.Read(scripts,
+            new SceneContent(MainEntry, Steps.Select(s => s.Entry).Distinct().ToList(), Steps.Where(s => !string.IsNullOrEmpty(s.Text)).Select(s => s.Text!).Distinct().ToList()));
+        return scenes.Select(s => SceneVerifier.Verify(s, scenes.Where(other => other != s).ToList(), Steps, spells))
+            .OrderByDescending(r => r.Matched).ThenByDescending(r => r.Score).ToList();
+    }
+
     /// <param name="sniff">the events</param>
-    /// <param name="actorNames">full guids or their last digits</param>
+    /// <param name="actorNames">full guids, their last digits, or entries when only one creature of the entry acts</param>
     /// <param name="fromPacket">the first packet</param>
     /// <param name="toPacket">the last packet</param>
     /// <param name="spells">of the client</param>
@@ -25,7 +38,7 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
     {
         if (actorNames.Count == 0)
             throw new McpToolException("Give the guids of the actors");
-        var actors = actorNames.Select(a => SniffQueryHelpers.ResolveGuid(sniff, a)).ToList();
+        var actors = actorNames.Select(a => ActorOfEntry(sniff, a, fromPacket, toPacket) ?? SniffQueryHelpers.ResolveGuid(sniff, a)).ToList();
         var objects = sniff.Objects.Values.GroupBy(o => o.Guid).ToDictionary(g => g.Key, g => g.First());
         if (actors.FirstOrDefault(a => !objects.ContainsKey(a)) is { } missing)
             throw new McpToolException($"'{missing}' is not in the sniff");
@@ -34,5 +47,21 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
         if (SceneBuilder.RemoveRepeatingActors(actors, sniff.Events, fromPacket, toPacket) is > 0 and var removed)
             notes.Add($"{removed} other creatures of the same entry do the same later in this range (a reaction of each of them): only the first one is taken");
         return new SniffScene(actors, objects, SceneBuilder.Build(sniff, actors.ToHashSet(), objects, fromPacket, toPacket, spells, actors[0]));
+    }
+
+    /// <returns>null = it is no entry of a creature which acts in the packets</returns>
+    private static string? ActorOfEntry(SniffEventCollector sniff, string name, int fromPacket, int toPacket)
+    {
+        if (!uint.TryParse(name, out var entry))
+            return null;
+        var acting = sniff.Events.Where(e => e.Entry == entry && e.IsOfCreature && e.Guid != null && e.Packet >= fromPacket && e.Packet <= toPacket && SceneBuilder.IsStep(e))
+            .GroupBy(e => e.Guid!).Select(g => (Guid: g.Key, Steps: g.Count())).ToList();
+        return acting.Count switch
+        {
+            0 => null,
+            1 => acting[0].Guid,
+            _ => throw new McpToolException($"{acting.Count} creatures {entry} act in these packets, give their guids: " +
+                                            string.Join(", ", acting.OrderByDescending(a => a.Steps).Take(MaxShown).Select(a => $"{a.Guid} ({a.Steps} steps)")))
+        };
     }
 }

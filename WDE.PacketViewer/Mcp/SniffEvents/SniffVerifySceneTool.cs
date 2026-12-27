@@ -96,12 +96,9 @@ public class SniffVerifySceneTool : McpTool<SniffVerifySceneInput, SniffVerifySc
             throw new McpToolException("The actors do nothing in this packet range");
         AddLinesOfOtherPlays(input, sniff, scene);
 
-        var scripts = await reader.Read(
+        var results = (await scene.Compare(reader,
             new SceneScripts(input.DbScript is { } db ? new DbScriptReference(db.Type, db.Id) : null,
-                input.SmartScript is { } smart ? new SmartSceneReference(smart.EntryOrGuid, smart.ScriptType, smart.Event) : null, ScriptDraftInput.Read(input.Drafts)),
-            new SceneContent(scene.MainEntry, scene.Steps.Select(s => s.Entry).Distinct().ToList(), scene.Steps.Where(s => !string.IsNullOrEmpty(s.Text)).Select(s => s.Text!).Distinct().ToList()));
-        var results = scripts.Select(s => SceneVerifier.Verify(s, scripts.Where(other => other != s).ToList(), scene.Steps, spells.Value))
-            .OrderByDescending(r => r.Matched).ThenByDescending(r => r.Score).ToList();
+                input.SmartScript is { } smart ? new SmartSceneReference(smart.EntryOrGuid, smart.ScriptType, smart.Event) : null, ScriptDraftInput.Read(input.Drafts)), spells.Value)).ToList();
         // a script which was only found by one of its lines
         if (input.DbScript == null && input.SmartScript == null && results.All(r => r.Origin != ScriptOrigin.Draft))
             results.RemoveAll(r => r.Matched == 0);

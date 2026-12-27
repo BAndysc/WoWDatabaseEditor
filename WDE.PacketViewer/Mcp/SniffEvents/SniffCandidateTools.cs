@@ -13,6 +13,7 @@ using WDE.Module.Attributes;
 using WDE.PacketViewer.Extraction;
 using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Movement;
+using WDE.PacketViewer.Extraction.Verification;
 using WowPacketParser.Proto;
 
 namespace WDE.PacketViewer.Mcp.SniffEvents;
@@ -257,7 +258,7 @@ public class SniffSceneDraftInput
     public required int FromPacket { get; init; }
     [Description("Last packet of the scene")]
     public required int ToPacket { get; init; }
-    [Description("The actors: full guids of sniff_objects or their last hex digits. Take one guid per actor. The first one is the main actor")]
+    [Description("The actors: full guids of sniff_objects, their last hex digits, or the entry when only one creature of it acts in these packets. Take one guid per actor. The first one is the main actor")]
     public required List<string> Actors { get; init; }
     [Description("Other open sniffs with the same scene: lines which the player of this sniff did not hear are taken from them")]
     public List<int>? OtherDocumentIndexes { get; init; }
@@ -265,8 +266,22 @@ public class SniffSceneDraftInput
     public List<SceneStepKind>? Skip { get; init; }
 }
 
+/// <summary>A script which does a part of the scene already.</summary>
+public sealed class ExistingSceneScript
+{
+    public required string Script { get; init; }
+    [Description("How many of the steps of the timeline it does")]
+    public required int Steps { get; init; }
+    [Description("Like in sniff_verify_scene, in percent")]
+    public required int? Score { get; init; }
+    [Description("What happened in the sniff and the script does not do, in ms from the start of the scene")]
+    public required IReadOnlyList<MissingSceneStep> Missing { get; init; }
+}
+
 public sealed class SniffSceneDraftOutput
 {
+    [Description("The script of the editor which is the most like this scene: when it does most of the steps change it, don't add the draft. Omitted = there is none")]
+    public ExistingSceneScript? Existing { get; init; }
     [Description("What happens, with milliseconds from the start of the scene")]
     public required List<string> Timeline { get; init; }
     [Description("Inputs for the named script tools. They are drafts: set the trigger, check the targets and add safety nets")]
@@ -278,18 +293,24 @@ public sealed class SniffSceneDraftOutput
 [SingleInstance]
 public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraftOutput>
 {
+    /// <summary>One step can be the same by chance.</summary>
+    private const int MinMatched = 2;
+    private const int MaxMissing = 20;
+
     private readonly IDocumentManager documentManager;
     private readonly SniffEventIndexService index;
     private readonly Lazy<IDbcSpellService> spells;
     private readonly IReadOnlyList<ISniffScriptDraftWriter> writers;
     private readonly ISniffScriptUsageProvider? scriptUsage;
+    private readonly ISniffSceneReader? sceneReader;
     private readonly ICachedDatabaseProvider database;
 
     public SniffSceneDraftTool(ICachedDatabaseProvider database, IDocumentManager documentManager, SniffEventIndexService index, Lazy<IDbcSpellService> spells, IEnumerable<ISniffScriptDraftWriter> writers,
-        IEnumerable<ISniffScriptUsageProvider> scriptUsage)
+        IEnumerable<ISniffScriptUsageProvider> scriptUsage, IEnumerable<ISniffSceneReader> sceneReaders)
     {
         this.database = database;
         this.scriptUsage = scriptUsage.FirstOrDefault();
+        sceneReader = sceneReaders.FirstOrDefault();
         this.documentManager = documentManager;
         this.index = index;
         this.spells = spells;
@@ -305,7 +326,8 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
             throw new McpToolException("No script system for this core");
         var (_, sniff) = await SniffQueryHelpers.Load(documentManager, index, input.DocumentIndex, token);
         var notes = new List<string>();
-        var (actors, objects, steps) = SniffScene.Load(sniff, input.Actors, input.FromPacket, input.ToPacket, spells.Value, notes);
+        var content = SniffScene.Load(sniff, input.Actors, input.FromPacket, input.ToPacket, spells.Value, notes);
+        var (actors, objects, steps) = content;
         if (input.Skip is { Count: > 0 } skip)
             steps.RemoveAll(s => skip.Contains(s.Kind));
         if (steps.Count == 0)
@@ -366,7 +388,19 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
                       (trigger == null ? "the draft starts it with a timer. " : "") + "Compare the plays, one can have a step the others don't have");
         }
         var drafts = await writers[0].Scene(mainEntry, steps, repeat, trigger, notes);
-        return new SniffSceneDraftOutput { Timeline = timeline, Drafts = drafts, Notes = notes.Distinct().ToList() };
+        var existing = await FindExisting(content, notes);
+        return new SniffSceneDraftOutput { Existing = existing, Timeline = timeline, Drafts = drafts, Notes = notes.Distinct().ToList() };
+    }
+
+    private async Task<ExistingSceneScript?> FindExisting(SniffScene scene, List<string> notes)
+    {
+        if (sceneReader == null || (await scene.Compare(sceneReader, new SceneScripts(null, null, ScriptDrafts.None), spells.Value)).FirstOrDefault() is not { Matched: >= MinMatched } best)
+            return null;
+        var missing = best.Missing.Where(m => m.DoneBy == null).ToList();
+        var done = scene.Steps.Count - missing.Count;
+        if (done * 2 >= scene.Steps.Count)
+            notes.Insert(0, $"{best.Script} does {done} of the {scene.Steps.Count} steps already. With the draft the scene would run twice: change that script instead (sniff_verify_scene tells where it differs)");
+        return new ExistingSceneScript { Script = best.Script, Steps = done, Score = best.Score, Missing = missing.Take(MaxMissing).ToList() };
     }
 
     /// <summary>The closest creature of an entry can't be told apart from the others: such actors are started by their spawn.</summary>
