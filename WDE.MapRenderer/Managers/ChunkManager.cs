@@ -152,12 +152,8 @@ namespace WDE.MapRenderer.Managers
         private Entity wmoGroupNode;
         private Entity m2GroupNode;
 
-        // Per-frame render-thread budget for finalizing object spawns, shared across all concurrent chunk
-        // loaders (replaces the old fixed "yield every 10 objects" pacing). Frame-keyed off FrameCount so
-        // the window resets once per frame regardless of when continuations resume.
-        private const double LoadBudgetMs = 4.0;
-        private long loadBudgetFrame = -1;
-        private long loadBudgetStart;
+        // for making entities of what was loaded, shared by all the tiles which load
+        private readonly LoadBudget loadBudget;
 
         // Chebyshev chunk radius from the camera's chunk: terrain loads wide, object spawns only near.
         private const int TerrainLoadRadius = 3;
@@ -168,11 +164,30 @@ namespace WDE.MapRenderer.Managers
         private const int MaxConcurrentPrepares = 48;
         private readonly SemaphoreSlim prepareGate = new(MaxConcurrentPrepares);
 
-        private async ValueTask<MdxManager.MdxInstance?> PrepareM2(FileId path)
+        private readonly Dictionary<FileId, Task<MdxManager.MdxInstance?>> preparedM2s = new();
+
+        /// <summary>The same tree stands in a thousand places: only the first of them waits in the queue.</summary>
+        private ValueTask<MdxManager.MdxInstance?> PrepareM2(FileId path)
+        {
+            if (mdxManager.IsM2MeshKnown(path))
+                return mdxManager.LoadM2Mesh(path);
+            if (preparedM2s.TryGetValue(path, out var inProgress))
+                return new(inProgress);
+            var task = PrepareM2InTurn(path);
+            if (!task.IsCompleted)
+                preparedM2s[path] = task;
+            return new(task);
+        }
+
+        private async Task<MdxManager.MdxInstance?> PrepareM2InTurn(FileId path)
         {
             await prepareGate.WaitAsync();
             try { return await mdxManager.LoadM2Mesh(path); }
-            finally { prepareGate.Release(); }
+            finally
+            {
+                prepareGate.Release();
+                preparedM2s.Remove(path);
+            }
         }
 
         private async ValueTask<WmoManager.WmoInstance?> PrepareWmo(FileId path)
@@ -182,18 +197,7 @@ namespace WDE.MapRenderer.Managers
             finally { prepareGate.Release(); }
         }
 
-        private bool LoadBudgetExceeded()
-        {
-            long frame = engine.FrameCount;
-            if (frame != loadBudgetFrame)
-            {
-                loadBudgetFrame = frame;
-                loadBudgetStart = Stopwatch.GetTimestamp();
-                return false;
-            }
-            double ms = (Stopwatch.GetTimestamp() - loadBudgetStart) * 1000.0 / Stopwatch.Frequency;
-            return ms >= LoadBudgetMs;
-        }
+        private bool LoadBudgetExceeded() => loadBudget.IsExceeded();
 
         private Entity EnsureChunksRoot()
         {
@@ -379,8 +383,10 @@ namespace WDE.MapRenderer.Managers
             ModuleManager moduleManager,
             RaycastSystem raycastSystem,
             DbcManager dbcManager,
+            LoadBudget loadBudget,
             Engine engine)
         {
+            this.loadBudget = loadBudget;
             this.entityManager = entityManager;
             this.gameProperties = gameProperties;
             dontLoadDoodads = gameProperties.DontLoadDoodads;
@@ -523,9 +529,19 @@ namespace WDE.MapRenderer.Managers
                 fullNameObj0 = gameFiles.AdtObj0(directory, x, y);
                 fullNameLod = gameFiles.AdtLod0(directory, x, y);
             }
-            var file = await gameFiles.ReadFile(fullName, true);
+            var readFile = gameFiles.ReadFile(fullName, true);
+            var readTex0 = gameFiles.ReadFile(fullNameTex0, true);
+            var readObj0 = gameFiles.ReadFile(fullNameObj0, true);
+            var readLod = gameFiles.ReadFile(fullNameLod, true);
+            var file = await readFile;
+            var fileTex0 = await readTex0;
+            var fileObj0 = await readObj0;
+            var fileLod = await readLod;
             if (file == null)
             {
+                fileTex0?.Dispose();
+                fileObj0?.Dispose();
+                fileLod?.Dispose();
                 // some maps list tiles which the client doesn't have (e.g. Molten Core): said once for a map
                 if (missingTilesSaidFor != gameContext.CurrentMapId)
                 {
@@ -535,9 +551,6 @@ namespace WDE.MapRenderer.Managers
                 tasksource.SetResult();
                 return;
             }
-            var fileTex0 = await gameFiles.ReadFile(fullNameTex0, true);
-            var fileObj0 = await gameFiles.ReadFile(fullNameObj0, true);
-            var fileLod = await gameFiles.ReadFile(fullNameLod, true);
             if (cancelationToken.IsCancellationRequested)
             {
                 file.Dispose();
@@ -842,6 +855,19 @@ namespace WDE.MapRenderer.Managers
             ArrayPool<ushort>.Shared.Return(colliderIndices);
         }
 
+        /// <summary>The texture with the heights of a texture of the ground: by its number where the client gives it,
+        /// by the name of the texture otherwise. Null when it has none.</summary>
+        private static FileId? HeightTextureOf(ADT adt, int textureId)
+        {
+            if (adt.TextureHeights == null || textureId >= adt.TextureHeights.Length)
+                return null;
+            if (adt.HeightTextures == null)
+                return GetHeightTexturePath(adt.Textures[textureId].FileName.ToString());
+            if (textureId >= adt.HeightTextures.Length || adt.HeightTextures[textureId].FileType == FileId.Type.FileName)
+                return null;
+            return adt.HeightTextures[textureId];
+        }
+
         /// <summary>The textures, the material and the entity which draw the ground of a tile.</summary>
         private async ValueTask CreateTerrain(ChunkInstance chunk, ADT adt, TerrainTileData terrain)
         {
@@ -866,6 +892,14 @@ namespace WDE.MapRenderer.Managers
             // Uploaded in the background: made at once, the frame waits for the GPU to finish with each.
             var splatUpload = textureManager.CreateTextureAsync(new Rgba32[][] { splatAtlas }, SplatAtlasSize, SplatAtlasSize, false, FilteringMode.Linear, WrapMode.ClampToEdge);
             var holesUpload = textureManager.CreateTextureAsync(new Rgba32[][] { holesAtlas }, HolesAtlasSize, HolesAtlasSize, false, FilteringMode.Nearest, WrapMode.ClampToEdge);
+            // side by side with the textures of the ground, which the loop below then finds loaded
+            var groundTextures = new List<Task<ITexture>>();
+            for (int i = 0; i < adt.Textures.Length; ++i)
+            {
+                groundTextures.Add(woWTextureManager.GetTexture(adt.Textures[i]).AsTask());
+                if (HeightTextureOf(adt, i) is { } height)
+                    groundTextures.Add(woWTextureManager.GetTexture(height, true).AsTask());
+            }
             chunk.splatMapTex = await splatUpload;
             chunk.holesMapTex = await holesUpload;
             terrain.ReturnAtlases();
@@ -899,20 +933,8 @@ namespace WDE.MapRenderer.Managers
                         }
                         colors[layer] = slot;
 
-                        if (adt.TextureHeights == null || textureId >= adt.TextureHeights.Length)
+                        if (HeightTextureOf(adt, textureId) is not { } heightPath)
                             continue;
-                        // by its number where the client gives it, by the name of the texture otherwise
-                        FileId heightPath;
-                        if (adt.HeightTextures != null)
-                        {
-                            if (textureId >= adt.HeightTextures.Length)
-                                continue;
-                            heightPath = adt.HeightTextures[textureId];
-                            if (heightPath.FileType == FileId.Type.FileName)
-                                continue; // none
-                        }
-                        else
-                            heightPath = GetHeightTexturePath(texturePath.FileName.ToString());
                         if (!textureToBindlessIndex.TryGetValue(heightPath, out var heightSlot))
                         {
                             var heightTex = await woWTextureManager.GetTexture(heightPath, true);
@@ -924,7 +946,7 @@ namespace WDE.MapRenderer.Managers
                         if (heightSlot == -1)
                             continue;
                         heights[layer] = heightSlot;
-                        heightScales[layer] = adt.TextureHeights[textureId].Scale;
+                        heightScales[layer] = adt.TextureHeights![textureId].Scale;
                         heightOffsets[layer] = adt.TextureHeights[textureId].Offset;
                     }
 
@@ -937,7 +959,7 @@ namespace WDE.MapRenderer.Managers
                     chnk++;
                 }
             }
-
+            GC.KeepAlive(groundTextures);
 
             // Upload this tile's vertex data into shared static set-3 global buffers and bake the slot
             // start offsets into the material (the slot is written before its offset is published).
@@ -1062,11 +1084,10 @@ namespace WDE.MapRenderer.Managers
                 chunk.modulesLoaded = true;
             }
 
-            if (chunk.wmoPlacements != null)
-                await LoadWorldMapObjects(chunk.wmoPlacements, chunk, cancellationToken);
-
-            if (chunk.m2Placements != null)
-                await LoadM2(chunk.m2Placements, chunk, cancellationToken);
+            // side by side: the trees don't wait for the last chair in the last house
+            var buildings = chunk.wmoPlacements == null ? Task.CompletedTask : LoadWorldMapObjects(chunk.wmoPlacements, chunk, cancellationToken).AsTask();
+            var models = chunk.m2Placements == null ? Task.CompletedTask : LoadM2(chunk.m2Placements, chunk, cancellationToken).AsTask();
+            await Task.WhenAll(buildings, models);
         }
 
         // Safe to call every frame; no-ops until terrain is ready and while an object op is in flight.
@@ -1237,6 +1258,8 @@ namespace WDE.MapRenderer.Managers
                 int loadId = ++nextLoadId;
                 loadedM2s[m2.Id] = new LoadedM2(m2.Id, 1) { LoadId = loadId };
                 pending.Add((m2, PrepareM2(m2.M2Path), loadId));
+                if (LoadBudgetExceeded())
+                    await engine.NextFrame;
             }
 
             // Stage 2: finalize under the shared budget; roll back the refcount of any entry that never
@@ -1524,12 +1547,15 @@ namespace WDE.MapRenderer.Managers
                 wmoTransform.Position = new Vector3((32 * Constants.BlockSize - wmoReference.AbsolutePosition.Z), (32 * Constants.BlockSize - wmoReference.AbsolutePosition.X), wmoReference.AbsolutePosition.Y);
                 wmoTransform.Rotation = Utilities.FromEuler(wmoReference.Rotation.X,  wmoReference.Rotation.Y + 180, wmoReference.Rotation.Z);
                 pending.Add((wmoReference, wmoTransform.LocalToWorldMatrix, PrepareWmo(wmoReference.WmoPath), loadId));
+                if (LoadBudgetExceeded())
+                    await engine.NextFrame;
             }
 
             // Stage 2: finalize each prepared WMO on the render thread under the shared per-frame budget.
             // see LoadM2: drop the stage-1 refcount of entries not yet recorded in chunk.wmos if anything throws
             int firstUnowned = 0;
             var made = new List<(Entity entity, WmoManager.WmoInstance building, Matrix matrix, string name)>(pending.Count);
+            var doodads = new List<Task>(pending.Count);
             try
             {
                 // as in LoadM2: a building which a neighbour waits for is made also when this chunk is gone
@@ -1588,8 +1614,8 @@ namespace WDE.MapRenderer.Managers
                         await engine.NextFrame;
 
                     // parented to the WMO entity so they cascade-destroy; no refcount
-                    await LoadWorldMapObjectDoodads(wmoInstance, wmoReference.DoodadSet, wmoReference.Id.ToString(), entity, wmoMatrix,
-                        abandoned ? CancellationToken.None : cancellationToken); // (it stops by itself when the building is destroyed)
+                    doodads.Add(LoadWorldMapObjectDoodads(wmoInstance, wmoReference.DoodadSet, wmoReference.Id.ToString(), entity, wmoMatrix,
+                        abandoned ? CancellationToken.None : cancellationToken).AsTask()); // (it stops by itself when the building is destroyed)
                 }
             }
             catch
@@ -1598,6 +1624,8 @@ namespace WDE.MapRenderer.Managers
                     ReleaseWmo(pending[k].wmoRef.Id);
                 throw;
             }
+
+            await Task.WhenAll(doodads);
 
             // only after everything is there to be seen: these make it faster to draw, nothing else
             foreach (var (entity, building, matrix, name) in made)
@@ -1716,22 +1744,26 @@ namespace WDE.MapRenderer.Managers
             var pending = new List<(uint d, ValueTask<MdxManager.MdxInstance?> task)>();
             var sets = wmoInstance.wmoData.DoodadSets;
             if (sets == null || sets.Length == 0)
-                AddDoodads(0, (uint)doodads.Length);
+                await AddDoodads(0, (uint)doodads.Length);
             else
             {
                 // every building has its first set, and the one which was chosen where it was placed
-                AddDoodads(sets[0].FirstInstanceIndex, sets[0].Count);
+                await AddDoodads(sets[0].FirstInstanceIndex, sets[0].Count);
                 if (doodadSet > 0 && doodadSet < sets.Length)
-                    AddDoodads(sets[doodadSet].FirstInstanceIndex, sets[doodadSet].Count);
+                    await AddDoodads(sets[doodadSet].FirstInstanceIndex, sets[doodadSet].Count);
             }
             if (cancellationToken.IsCancellationRequested)
                 return;
 
-            void AddDoodads(uint first, uint count)
+            async ValueTask AddDoodads(uint first, uint count)
             {
                 uint end = Math.Min(first + count, (uint)doodads.Length);
                 for (uint d = first; d < end && !cancellationToken.IsCancellationRequested; ++d)
+                {
                     pending.Add((d, PrepareM2(doodads[d].M2Path)));
+                    if (LoadBudgetExceeded())
+                        await engine.NextFrame;
+                }
             }
 
             foreach (var (d, task) in pending)

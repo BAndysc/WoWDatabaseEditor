@@ -90,6 +90,7 @@ namespace WDE.MapRenderer.Managers
             }
         }
 
+        private readonly LoadBudget loadBudget;
         private Dictionary<FileId, WeakReference<WmoInstance>?> meshes = new();
         private Dictionary<FileId, Task<WmoInstance?>> meshesCurrentlyLoaded = new();
 
@@ -104,8 +105,10 @@ namespace WDE.MapRenderer.Managers
             WoWMeshManager woWMeshManager,
             IShaderManager shaderManager,
             IPipelineManager pipelineManager,
+            LoadBudget loadBudget,
             Engine engine)
         {
+            this.loadBudget = loadBudget;
             this.gameFiles = gameFiles;
             this.meshManager = meshManager;
             this.textureManager = textureManager;
@@ -237,8 +240,17 @@ namespace WDE.MapRenderer.Managers
                 return null;
             }
 
-            var wmo = WMO.Read(new MemoryBinaryReader(bytes), gameFiles.WoWVersion);
-            bytes.Dispose();
+            WMO wmo;
+            try
+            {
+                await engine.EnterThreadPool;
+                wmo = WMO.Read(new MemoryBinaryReader(bytes), gameFiles.WoWVersion);
+            }
+            finally
+            {
+                bytes.Dispose();
+                await engine.EnterGameLoop;
+            }
 
             var groups = await LoadGroups(wmo, path, 0);
 
@@ -286,7 +298,8 @@ namespace WDE.MapRenderer.Managers
 
         private async ValueTask<List<WorldMapObjectGroup>> LoadGroups(WMO wmo, FileId path, int level)
         {
-            List<WorldMapObjectGroup> groups = new();
+            // side by side: a city is a building of hundreds of groups
+            var loads = new List<Task<WorldMapObjectGroup?>>();
             for (int i = 0; i < wmo.Header.nGroups; ++i)
             {
                 FileId groupFile;
@@ -299,48 +312,114 @@ namespace WDE.MapRenderer.Managers
                 if (groupFile.FileType == FileId.Type.FileId && groupFile.FileDataId == 0)
                     continue;
 
-                var bytesGroup = await gameFiles.ReadFile(groupFile);
-                if (bytesGroup == null)
-                    continue;
-
-                await engine.EnterThreadPool;
-                var group = new WorldMapObjectGroup(new MemoryBinaryReader(bytesGroup), in wmo.Header);
-                bytesGroup.Dispose();
-                await engine.EnterGameLoop;
-
-                // bazaarfacade03 and cathy_facade01 - LODs for stormwind used by portal culling,
-                // but gives poor results without portal culling
-                if (group.Header.uniqueID is 2625 or 2624)
-                    continue;
-                groups.Add(group);
+                loads.Add(LoadGroup(wmo, groupFile));
             }
 
+            List<WorldMapObjectGroup> groups = new(loads.Count);
+            try
+            {
+                foreach (var load in loads)
+                {
+                    var group = await load.ConfigureAwait(false);
+                    // bazaarfacade03 and cathy_facade01 - LODs for stormwind used by portal culling,
+                    // but gives poor results without portal culling
+                    if (group == null || group.Header.uniqueID is 2625 or 2624)
+                        continue;
+                    groups.Add(group);
+                }
+            }
+            finally
+            {
+                await engine.EnterGameLoop;
+            }
             return groups;
+        }
+
+        /// <summary>Ends on a thread of the pool</summary>
+        private async Task<WorldMapObjectGroup?> LoadGroup(WMO wmo, FileId file)
+        {
+            using var bytes = await gameFiles.ReadFileInBackground(file).ConfigureAwait(false);
+            if (bytes == null)
+                return null;
+            await engine.EnterThreadPool;
+            return new WorldMapObjectGroup(new MemoryBinaryReader(bytes), in wmo.Header);
+        }
+
+        /// <summary>Starts to load all the textures of the groups, side by side.</summary>
+        private List<Task<ITexture>> LoadTextures(WMO wmo, List<WorldMapObjectGroup> groups)
+        {
+            var loads = new List<Task<ITexture>>();
+            var seen = new HashSet<int>();
+            foreach (var group in groups)
+            {
+                if (group.Batches == null)
+                    continue;
+                foreach (var batch in group.Batches)
+                {
+                    if (!seen.Add(batch.material_id))
+                        continue;
+                    ref readonly var material = ref wmo.Materials[batch.material_id];
+                    var shader = WmoShaders.GetPixelShader(material.shader);
+                    Load(material.texture1Name);
+                    Load(material.texture2Name);
+                    if (WmoShaders.UsesThirdTexture((int)shader))
+                        Load(material.texture3Name);
+                    if (shader != WmoPixelShader.Layers)
+                        continue;
+                    Load(material.texture4Name);
+                    Load(material.reflectionName);
+                    LoadHeight(material.layerHeights.First);
+                    LoadHeight(material.layerHeights.Second);
+                    LoadHeight(material.layerHeights.Third);
+                    LoadHeight(material.layerHeights.Fourth);
+                }
+            }
+            return loads;
+
+            void LoadHeight(uint file)
+            {
+                if (file != 0)
+                    Load(new FileId(file));
+            }
+
+            void Load(FileId? file)
+            {
+                if (file != null)
+                    loads.Add(textureManager.GetTexture(file.Value).AsTask());
+            }
         }
 
         private async ValueTask MakeMeshes(WMO wmo, List<WorldMapObjectGroup> groups, List<(IMesh, Material[])> result, List<(IMesh, Material[])>? water)
         {
-            foreach (var group in groups)
+            // the materials below then find them loaded
+            var textures = await Task.WhenAll(LoadTextures(wmo, groups));
+
+            await engine.EnterThreadPool;
+            var prepared = new (MeshData Mesh, Vector4[]? MoreCoordinates)[groups.Count];
+            try
             {
+                for (int g = 0; g < groups.Count; ++g)
+                    if (groups[g].Batches != null)
+                        prepared[g] = PrepareMesh(wmo, groups[g]);
+            }
+            finally
+            {
+                await engine.EnterGameLoop;
+            }
+
+            for (int g = 0; g < groups.Count; ++g)
+            {
+                var group = groups[g];
+                if (loadBudget.IsExceeded())
+                    await engine.NextFrame;
+
                 if (group.Batches == null)
                 {
                     group.Dispose();
                     continue;
                 }
 
-                await engine.EnterThreadPool;
-                ushort[] indices = new ushort[group.Indices.Length + group.CollisionOnlyIndices.Length];
-                Array.Copy(group.Indices.AsArray(), indices, group.Indices.Length);
-                Array.Copy(group.CollisionOnlyIndices, 0, indices, group.Indices.Length, group.CollisionOnlyIndices.Length);
-                var wmoMeshData = new MeshData(group.Vertices.AsArray(), group.Normals.AsArray(), group.UVs.Count >= 1 ? group.UVs[0].AsArray() : null,
-                    indices, group.Vertices.Length, group.Indices.Length,
-                    group.UVs.Count >= 2 ? group.UVs[1].AsArray() : null, group.VertexColors?.AsArray(),
-                    // older buildings blend their layers with the only colors they have
-                    LayerColors(wmo, group) ?? (group.VertexColors2 ?? group.VertexColors)?.AsArray());
-                // the third and the fourth coordinates of the materials of four layers: a vertex has room for two
-                Vector4[]? moreCoordinates = group.UVs.Count >= 4 && HasLayers(wmo, group) ? MoreCoordinates(group) : null;
-                await engine.EnterGameLoop;
-
+                var (wmoMeshData, moreCoordinates) = prepared[g];
                 var wmoMesh = meshManager.CreateMesh(wmoMeshData);
                 
                 wmoMesh.SetSubmeshCount(group.Batches.Length + 1); // + 1 for collision only submesh
@@ -429,6 +508,23 @@ namespace WDE.MapRenderer.Managers
 
                 group.Dispose();
             }
+            GC.KeepAlive(textures);
+        }
+
+        /// <summary>What can be done on any thread</summary>
+        private static (MeshData Mesh, Vector4[]? MoreCoordinates) PrepareMesh(WMO wmo, WorldMapObjectGroup group)
+        {
+            ushort[] indices = new ushort[group.Indices.Length + group.CollisionOnlyIndices.Length];
+            Array.Copy(group.Indices.AsArray(), indices, group.Indices.Length);
+            Array.Copy(group.CollisionOnlyIndices, 0, indices, group.Indices.Length, group.CollisionOnlyIndices.Length);
+            var wmoMeshData = new MeshData(group.Vertices.AsArray(), group.Normals.AsArray(), group.UVs.Count >= 1 ? group.UVs[0].AsArray() : null,
+                indices, group.Vertices.Length, group.Indices.Length,
+                group.UVs.Count >= 2 ? group.UVs[1].AsArray() : null, group.VertexColors?.AsArray(),
+                // older buildings blend their layers with the only colors they have
+                LayerColors(wmo, group) ?? (group.VertexColors2 ?? group.VertexColors)?.AsArray());
+            // the third and the fourth coordinates of the materials of four layers: a vertex has room for two
+            Vector4[]? moreCoordinates = group.UVs.Count >= 4 && HasLayers(wmo, group) ? MoreCoordinates(group) : null;
+            return (wmoMeshData, moreCoordinates);
         }
 
         private static bool HasLayers(WMO wmo, WorldMapObjectGroup group)

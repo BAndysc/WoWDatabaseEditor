@@ -729,10 +729,14 @@ namespace WDE.MapRenderer.Managers
             CharacterModelData? character, bool keepGeosets, Func<M2Texture.TextureType, FileId?>? getReplaceableTexture, bool neverFades = false, ulong? shownParts = null)
         {
             var materials = new (Material, int, MdxBatchData)[skin.Batches.Length];
+            // the textures of all the parts are loaded side by side
+            var parts = new (int geoset, ITexture?[]? textures)[skin.Batches.Length];
+            var loads = new ValueTask<ITexture>[skin.Batches.Length * MaxBatchTextures];
             int count = 0;
             int invisible = 0;
-            foreach (var batch in skin.Batches)
+            for (int b = 0; b < skin.Batches.Length; ++b)
             {
+                var batch = skin.Batches[b];
                 if (batch.skinSectionIndex == ushort.MaxValue ||
                     batch.materialIndex >= m2.materials.Length ||
                     batch.skinSectionIndex >= skin.SubMeshes.Length)
@@ -748,7 +752,7 @@ namespace WDE.MapRenderer.Managers
                 }
 
                 int geoset = keepGeosets ? skin.SubMeshes[batch.skinSectionIndex].skinSectionId : -1;
-                if (character == null && shownParts is { } parts && !CreatureGeosets.IsShown(parts, geoset))
+                if (character == null && shownParts is { } shown && !CreatureGeosets.IsShown(shown, geoset))
                     continue;
                 if (character != null && !CharacterGeosets.IsActive(character.Geosets, geoset))
                     continue;
@@ -776,8 +780,22 @@ namespace WDE.MapRenderer.Managers
 
                     if (file == null && texture == null)
                         Console.WriteLine("Model " + name + " has no texture of type " + type);
-                    textures[i] = texture ?? await textureManager.GetTexture(file);
+                    if (texture != null)
+                        textures[i] = texture;
+                    else
+                        loads[b * MaxBatchTextures + i] = textureManager.GetTexture(file);
                 }
+                parts[b] = (geoset, textures);
+            }
+
+            for (int b = 0; b < skin.Batches.Length; ++b)
+            {
+                var (geoset, textures) = parts[b];
+                if (textures == null)
+                    continue;
+                var batch = skin.Batches[b];
+                for (int i = 0; i < (batch.textureCount > MaxBatchTextures ? 1 : batch.textureCount); ++i)
+                    textures[i] ??= await loads[b * MaxBatchTextures + i];
 
                 materials[count++] = (CreateMaterial(m2, in batch, textures, neverFades), batch.skinSectionIndex,
                     CreateBatchData(m2, in skin, in batch, textures, geoset, true));
@@ -1313,6 +1331,11 @@ namespace WDE.MapRenderer.Managers
             return instance;
         }
 
+        /// <summary>The model is there already, is on its way or is known to be missing: asking for it starts no work.</summary>
+        public bool IsM2MeshKnown(FileId path) =>
+            meshesCurrentlyLoaded.ContainsKey(path) ||
+            meshes.TryGetValue(path, out var mesh) && (mesh == null || mesh.TryGetTarget(out _));
+
         public async ValueTask<MdxInstance?> LoadM2Mesh(FileId path)
         {
             if (meshes.TryGetValue(path, out var mesh1))
@@ -1546,6 +1569,65 @@ namespace WDE.MapRenderer.Managers
             return file == null ? null : (file.m2, file.skin);
         }
 
+        /// <summary>Ends on any thread</summary>
+        private async ValueTask<M2WithSkin?> ReadM2WithSkins(FileId path)
+        {
+            M2 m2;
+            using (var file = await gameFiles.ReadFileInBackground(path).ConfigureAwait(false))
+            {
+                if (file == null)
+                    return null;
+                await engine.EnterThreadPool;
+                try
+                {
+                    m2 = M2.Read(new MemoryBinaryReader(file), gameFiles.WoWVersion, path, p =>
+                    {
+                        // TODO: can I use ReadFileSync? Can be problematic...
+                        var bytes = gameFiles.ReadFileSyncLocked(p, true);
+                        if (bytes == null)
+                            return null;
+                        return new MemoryBinaryReader(bytes);
+                    });
+                }
+                catch (Exception e)
+                {
+                    Console.WriteLine(e);
+                    return null;
+                }
+            }
+
+            var skinFilePath = path.FileType == FileId.Type.FileName
+                ? path.Replace(".m2", "00.skin", StringComparison.InvariantCultureIgnoreCase)
+                : m2.skinFileId;
+            M2Skin skin;
+            using (var file = await gameFiles.ReadFileInBackground(skinFilePath).ConfigureAwait(false))
+            {
+                if (file == null)
+                    return null;
+                await engine.EnterThreadPool;
+                skin = new M2Skin(new MemoryBinaryReader(file));
+                m2.BuildColorSlots(in skin);
+            }
+
+            var m2WithSkin = new M2WithSkin()
+            {
+                m2 = m2,
+                skin = skin
+            };
+            for (int i = 0; i < m2.SimplerSkinFileIds.Length; ++i)
+            {
+                uint simpler = m2.SimplerSkinFileIds[i];
+                if (simpler == 0)
+                    break;
+                using var file = await gameFiles.ReadFileInBackground(simpler, true).ConfigureAwait(false);
+                if (file == null)
+                    break;
+                await engine.EnterThreadPool;
+                m2WithSkin.simplerSkins.Add(new M2Skin(new MemoryBinaryReader(file)));
+            }
+            return m2WithSkin;
+        }
+
         private async ValueTask<M2WithSkin?> LoadM2WithSkins(FileId path)
         {
             path = path.Replace("mdx", "M2", StringComparison.InvariantCultureIgnoreCase);
@@ -1570,97 +1652,17 @@ namespace WDE.MapRenderer.Managers
             try
             {
 
-            var file = await gameFiles.ReadFile(path);
-
-            if (file == null)
-            {
-                Console.WriteLine("Cannot find model " + path);
-                m2s[path] = null;
-                completion.SetResult(null);
-                m2sCurrentlyLoaded.Remove(path);
-                return null;
-            }
-
-            M2 m2 = null!;
-
-            await engine.EnterThreadPool;
-            try
-            {
-                m2 = M2.Read(new MemoryBinaryReader(file), gameFiles.WoWVersion, path, p =>
-                {
-                    // TODO: can I use ReadFileSync? Can be problematic...
-                    var bytes = gameFiles.ReadFileSyncLocked(p, true);
-                    if (bytes == null)
-                        return null;
-                    return new MemoryBinaryReader(bytes);
-                });
-            }
-            catch (Exception e)
-            {
-                Console.WriteLine(e);
-                //Directory.CreateDirectory("broken_models");
-                //File.WriteAllBytes("broken_models/" + path, file.Result.AsArray().AsSpan(file.Result.Length).ToArray());
-                //File.WriteAllText("broken_models/" + path + ".txt", e.ToString());
-            }
-            finally
-            {
-                file.Dispose();
-            }
-
+            // (all of its files without going back to the game thread between them: each time is a wait for a frame)
+            var m2WithSkin = await ReadM2WithSkins(path).ConfigureAwait(false);
             await engine.EnterGameLoop;
 
-            if (m2 == null)
+            if (m2WithSkin == null)
             {
                 Console.WriteLine("Cannot load model " + path);
                 m2s[path] = null;
                 completion.SetResult(null);
                 m2sCurrentlyLoaded.Remove(path);
                 return null;
-            }
-            
-            FileId skinFilePath;
-            if (path.FileType == FileId.Type.FileName)
-            {
-                skinFilePath = path.Replace(".m2", "00.skin", StringComparison.InvariantCultureIgnoreCase);
-            }
-            else
-            {
-                skinFilePath = m2.skinFileId;
-            }
-            
-            var skinFile = await gameFiles.ReadFile(skinFilePath);
-
-            if (skinFile == null)
-            {
-                Console.WriteLine("Cannot find model " + path);
-                m2s[path] = null;
-                completion.SetResult(null);
-                m2sCurrentlyLoaded.Remove(path);
-                return null;
-            }
-
-            M2Skin skin = new();
-
-            await engine.EnterThreadPool;
-
-            skin = new M2Skin(new MemoryBinaryReader(skinFile));
-            m2.BuildColorSlots(in skin);
-            skinFile.Dispose();
-
-            await engine.EnterGameLoop;
-
-            var m2WithSkin = new M2WithSkin()
-            {
-                m2 = m2,
-                skin = skin
-            };
-            for (int i = 0; i < m2.SimplerSkinFileIds.Length; ++i)
-            {
-                uint simpler = m2.SimplerSkinFileIds[i];
-                if (simpler == 0 || await gameFiles.ReadFile(simpler, true) is not { } simplerFile)
-                    break;
-                m2WithSkin.simplerSkins.Add(new M2Skin(new MemoryBinaryReader(simplerFile)));
-                simplerFile.Dispose();
             }
             m2s[path] = new WeakReference<M2WithSkin>(m2WithSkin);
             completion.SetResult(m2WithSkin);

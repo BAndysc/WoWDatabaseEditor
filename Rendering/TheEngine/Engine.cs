@@ -322,10 +322,12 @@ namespace TheEngine
             shaderManager.Dispose();
             entityManager.Dispose();
             Strings.Dispose();
+            backgroundThreads.Dispose();
             physicsManager.Dispose();
             Backend.Dispose();
         }
 
+        internal readonly BackgroundThreads backgroundThreads = new();
         private List<Action>[] nextFrameActions = [new List<Action>(), new List<Action>()];
         private int currentNextFrameActionsIndex = 0;
         private ConcurrentQueue<Action> multithreadedActions = new ConcurrentQueue<Action>();
@@ -432,10 +434,10 @@ namespace TheEngine
 
             public void OnCompleted(Action continuation)
             {
-                if (Environment.CurrentManagedThreadId != engine.GameThreadId)
+                if (BackgroundThreads.IsCurrent)
                     continuation();
                 else
-                    ThreadPool.QueueUserWorkItem(_ => continuation());
+                    engine.backgroundThreads.Post(continuation);
             }
 
             public void GetResult() { }

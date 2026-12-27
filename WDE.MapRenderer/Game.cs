@@ -96,6 +96,7 @@ public class Game : IGame
         registry.RegisterSingleton<ScreenSpaceSelector>();
         registry.RegisterSingleton<DbcManager>();
         registry.RegisterSingleton<LoadingManager>();
+        registry.RegisterSingleton<LoadBudget>();
         registry.RegisterSingleton<WoWTextureManager>();
         registry.RegisterSingleton<WoWMeshManager>();
         registry.RegisterSingleton<MdxManager>();

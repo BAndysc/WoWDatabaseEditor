@@ -16,6 +16,7 @@ namespace WDE.MapRenderer.Managers
         private readonly IGameContext gameContext;
         private readonly Engine engine;
         private Dictionary<FileId, WeakReference<ITexture>?> texts = new();
+        private readonly Dictionary<FileId, Task<ITexture?>> textsCurrentlyLoaded = new();
 
         /// <summary>In place of a texture which could not be found: red, so that it is seen</summary>
         public ITexture EmptyTexture { get; }
@@ -58,8 +59,28 @@ namespace WDE.MapRenderer.Managers
                 texts.Remove(texturePath.Value);
             }
 
-            var text = await InternalLoadTexture(texturePath.Value, optional) ?? EmptyTexture;
+            // many models which load at the same time share textures: each is read once
+            if (textsCurrentlyLoaded.TryGetValue(texturePath.Value, out var loadInProgress))
+                return await loadInProgress ?? EmptyTexture;
+
+            // (who waits goes on in the queue of the frame, not all at once: a texture can be of dozens of models)
+            var completion = new TaskCompletionSource<ITexture?>(TaskCreationOptions.RunContinuationsAsynchronously);
+            textsCurrentlyLoaded[texturePath.Value] = completion.Task;
+            using var guard = new LoadInProgress<FileId, ITexture>(textsCurrentlyLoaded, texturePath.Value, completion);
+
+            ITexture text;
+            try
+            {
+                text = await InternalLoadTexture(texturePath.Value, optional) ?? EmptyTexture;
+            }
+            catch
+            {
+                await engine.EnterGameLoop; // the throw may have happened on the thread pool
+                throw;
+            }
             texts[texturePath.Value] = new WeakReference<ITexture>(text);
+            textsCurrentlyLoaded.Remove(texturePath.Value);
+            completion.SetResult(text);
             return text;
         }
 
@@ -73,9 +94,12 @@ namespace WDE.MapRenderer.Managers
 
         private async ValueTask<ITexture?> InternalLoadTexture(FileId texturePath, bool optional)
         {
-            var bytes = await gameFiles.ReadFile(texturePath, optional);
+            var bytes = await gameFiles.ReadFileInBackground(texturePath, optional).ConfigureAwait(false);
             if (bytes == null)
+            {
+                await engine.EnterGameLoop;
                 return null;
+            }
 
             await engine.EnterThreadPool;
             BLP? blp = null;

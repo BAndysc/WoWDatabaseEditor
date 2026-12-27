@@ -16,6 +16,9 @@ namespace WDE.MapRenderer.Managers
     public interface IGameFiles
     {
         ValueTask<PooledArray<byte>?> ReadFile(FileId fileId, bool silent = false, int? maxReadBytes = null);
+        /// <summary>The same, but the caller may go on on a thread of the pool (with ConfigureAwait(false)), without the
+        /// wait for the next frame: for files whose content is worked on away from the game thread anyway.</summary>
+        ValueTask<PooledArray<byte>?> ReadFileInBackground(FileId fileId, bool silent = false, int? maxReadBytes = null) => ReadFile(fileId, silent, maxReadBytes);
         /// <summary>From here on the files which the asynchronous work of the caller reads (and what it awaits) don't
         /// wait behind the ones others asked for before: for the few things which the user looks at while a whole
         /// scene loads.</summary>

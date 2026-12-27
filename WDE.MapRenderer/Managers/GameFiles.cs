@@ -99,13 +99,25 @@ public class GameFiles : IGameFiles, IDisposable
     private static string NativeLibraryFileName(string name) =>
         OperatingSystem.IsWindows() ? $"{name}.dll" : OperatingSystem.IsMacOS() ? $"lib{name}.dylib" : $"lib{name}.so";
 
+    // a place for a file which a model or a building leaves empty: there is nothing to look for
+    private static bool IsNoFile(FileId fileId) =>
+        fileId.FileType == FileId.Type.FileName && string.IsNullOrEmpty(fileId.FileName.ToString()) ||
+        fileId.FileType == FileId.Type.FileId && fileId.FileDataId == 0; // the same in the clients which name files by numbers
+
     public async ValueTask<PooledArray<byte>?> ReadFile(FileId fileId, bool silent = false, int? maxReadBytes = null)
     {
-        // a place for a file which a model or a building leaves empty: there is nothing to look for
-        if (fileId.FileType == FileId.Type.FileName && string.IsNullOrEmpty(fileId.FileName.ToString()))
+        if (IsNoFile(fileId))
             return null;
-        if (fileId.FileType == FileId.Type.FileId && fileId.FileDataId == 0)
-            return null; // the same in the clients which name files by numbers
+
+        var bytes = await ReadFileInBackground(fileId, silent, maxReadBytes).ConfigureAwait(false);
+        await engine.EnterGameLoop;
+        return bytes;
+    }
+
+    public async ValueTask<PooledArray<byte>?> ReadFileInBackground(FileId fileId, bool silent = false, int? maxReadBytes = null)
+    {
+        if (IsNoFile(fileId))
+            return null;
 
         // uncomment to make loading faster, but laggier
         // hard to decide if it's worth it
@@ -126,9 +138,10 @@ public class GameFiles : IGameFiles, IDisposable
             }
         }*/
         if (readsAhead.Value)
-            return await ReadFileAhead(fileId, silent, maxReadBytes);
+            return await ReadFileAhead(fileId, silent, maxReadBytes).ConfigureAwait(false);
 
-        await semaphore.WaitAsync();
+        // (not back to the game thread when it is its turn: only as many files as fit in the queue were read in a frame)
+        await semaphore.WaitAsync().ConfigureAwait(false);
         await engine.EnterThreadPool;
 
         PooledArray<byte>? bytes = null;
@@ -166,8 +179,6 @@ public class GameFiles : IGameFiles, IDisposable
             semaphore.Release();
         }
 
-        await engine.EnterGameLoop;
-
         if (failure != null)
             Console.WriteLine("File " + fileId + " is broken: " + failure.Message);
         else if (bytes == null && !silent)
@@ -191,7 +202,6 @@ public class GameFiles : IGameFiles, IDisposable
         {
             failure = e;
         }
-        await engine.EnterGameLoop;
 
         if (failure != null)
             Console.WriteLine("File " + fileId + " is broken: " + failure.Message);
