@@ -147,7 +147,6 @@ namespace WDE.MapRenderer.Managers
             return read($"DBFilesClient\\{name}.dbc") ?? read($"DBFilesClient\\{name}.db2");
         }
 
-        /// <summary>Whether the client has the table: some are gone from the newer ones</summary>
         private Dictionary<uint, string>? spellNames;
 
         /// <summary>The name of a spell as the files of the game have it, for where the editor has no tables of spells
@@ -158,17 +157,46 @@ namespace WDE.MapRenderer.Managers
             return spellNames.GetValueOrDefault(spell);
         }
 
+        private const int WrathSpellName = 136, CataclysmSpellName = 21, MopSpellName = 1;
+        // a text of the oldest clients has a column for every language, and only the one of the client is filled
+        private const int Languages = 16;
+
+        private static string NameInAnyLanguage(IDbcIterator row, int firstColumn)
+        {
+            for (int language = 0; language < Languages; ++language)
+            {
+                var name = row.GetString(firstColumn + language);
+                if (!string.IsNullOrEmpty(name))
+                    return name;
+            }
+            return "";
+        }
+
         private Dictionary<uint, string> ReadSpellNames()
         {
             var names = new Dictionary<uint, string>();
             try
             {
-                // the names have a table of their own in the clients after Legion; before it they are in the one of the spells
-                const string name = "Name_lang";
-                var table = gameFiles.WoWVersion < GameFilesVersion.Legion_7_3_5 ? null : HasDbc("SpellName") ? "SpellName" : "Spell";
-                if (table != null && OpenDbc(table) is IEnumerable<IWdcIterator> rows)
+                if (gameFiles.WoWVersion < GameFilesVersion.Legion_7_3_5)
                 {
-                    foreach (var row in rows)
+                    // the table of the spells: where the name is in a row is another place in every one of the old clients
+                    foreach (var row in (IEnumerable<IDbcIterator>)OpenDbc("Spell"))
+                    {
+                        var name = gameFiles.WoWVersion switch
+                        {
+                            GameFilesVersion.Wrath_3_3_5a => NameInAnyLanguage(row, WrathSpellName),
+                            GameFilesVersion.Cataclysm_4_3_4 => row.GetString(CataclysmSpellName),
+                            _ => row.GetString(MopSpellName)
+                        };
+                        if (!string.IsNullOrEmpty(name))
+                            names[row.GetUInt(0)] = name;
+                    }
+                }
+                else
+                {
+                    // the names have a table of their own in the clients after Legion; in Legion they are in the one of the spells
+                    const string name = "Name_lang";
+                    foreach (var row in (IEnumerable<IWdcIterator>)OpenDbc(HasDbc("SpellName") ? "SpellName" : "Spell"))
                     {
                         if (!row.HasField(name))
                             break;
@@ -183,11 +211,12 @@ namespace WDE.MapRenderer.Managers
             return names;
         }
 
+        /// <summary>Whether the client has the table: some are gone from the newer ones</summary>
         private bool HasDbc(string name)
         {
             if (readAhead.ContainsKey(name))
                 return true;
-            var bytes = ReadTable(name, file => gameFiles.ReadFileSync(file, true));
+            var bytes = ReadTable(name, file => gameFiles.ReadFileSyncLocked(file, true)); // some tables are read later, while others read files
             if (bytes == null)
                 return false;
             readAhead[name] = bytes;
@@ -197,7 +226,7 @@ namespace WDE.MapRenderer.Managers
         private IEnumerable<object> OpenDbc(string name)
         {
             if (!readAhead.Remove(name, out var bytes))
-                bytes = ReadTable(name, file => gameFiles.ReadFileSync(file, true));
+                bytes = ReadTable(name, file => gameFiles.ReadFileSyncLocked(file, true)); // some tables are read later, while others read files
 
             if (bytes == null)
                 throw new Exception($"Couldn't find {name} DBC!");
