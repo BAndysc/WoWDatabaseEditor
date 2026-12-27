@@ -78,6 +78,9 @@ public sealed class FrameTimesDto
     [Description("Time spent waiting for the GPU and the display.")]
     public required float WaitMs { get; init; }
     public required int DrawCalls { get; init; }
+    [Description("Bytes which the game thread allocated in a frame, in the game logic and in rendering (the GUI included). Should be close to zero.")]
+    public int UpdateAllocatedBytes { get; init; }
+    public int RenderAllocatedBytes { get; init; }
 }
 
 // ---- game_view_status ----------------------------------------------------------------------------

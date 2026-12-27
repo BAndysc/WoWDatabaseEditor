@@ -72,6 +72,7 @@ public class GameRunner
         var beginElapsed = timer.Elapsed;
 
         timer = CheapStopWatch.StartNew();
+        long allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
         engine.FrameCount++;
         engine.inputManager.PostUpdate();
         engine.inputManager.Update(deltaTime * 1000);
@@ -86,6 +87,8 @@ public class GameRunner
         engine.renderManager.UpdateTransforms();
         var updateElapsed = timer.Elapsed;
         engine.statsManager.Counters.UpdateTime.Add(updateElapsed.TotalMilliseconds);
+        long allocatedAfterUpdate = GC.GetAllocatedBytesForCurrentThread();
+        engine.statsManager.Counters.UpdateAllocated.Add(allocatedAfterUpdate - allocatedBefore);
 
         // rendering
 
@@ -137,6 +140,7 @@ public class GameRunner
         var endElapsed = timer.Elapsed;
 
         engine.statsManager.Counters.TotalRender.Add(renderStopwatch.Elapsed.TotalMilliseconds);
+        engine.statsManager.Counters.RenderAllocated.Add(GC.GetAllocatedBytesForCurrentThread() - allocatedAfterUpdate);
         // the BeginFrame fence wait + swapchain acquire are part of TotalRender; expose them so it's
         // clear how much of the render time is idle-waiting rather than CPU/GPU work
         engine.statsManager.Counters.GpuFenceWait.Add(engine.Backend.LastFenceWaitMs);

@@ -25,6 +25,10 @@ namespace TheEngine.Interfaces
         public RollingAverage TotalRender;
         public RollingAverage FrameTime;
         public RollingAverage UpdateTime;
+        // Bytes which the game thread allocated in a frame, in its update and in its rendering (the GUI is a part
+        // of the rendering). The frame should allocate close to nothing; what the worker threads allocate is not here.
+        public RollingAverage UpdateAllocated;
+        public RollingAverage RenderAllocated;
         public RollingAverage PresentTime;
         public RollingAverage Sorting;
         // CPU time spent blocked at the start of the frame: waiting on the previous frame's fence

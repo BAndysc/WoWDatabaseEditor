@@ -205,7 +205,9 @@ public class McpGameViewBridge : IGameModule
             UpdateMs = (float)counters.UpdateTime.Average,
             RenderMs = (float)(counters.TotalRender.Average - wait),
             WaitMs = (float)wait,
-            DrawCalls = stats.InstancedDraws + stats.NonInstancedDraws
+            DrawCalls = stats.InstancedDraws + stats.NonInstancedDraws,
+            UpdateAllocatedBytes = (int)counters.UpdateAllocated.Average,
+            RenderAllocatedBytes = (int)counters.RenderAllocated.Average
         };
     }
 }

@@ -112,6 +112,7 @@ public class DebugInfoGameModule : IGameModule
             ImGuiEx.Text($"[{w:0}x{h:0}]");
             ImGuiEx.Text($"Total frame time: {counters.FrameTime.Average:0.00} ms");
             ImGuiEx.Text($" - Update time: {counters.UpdateTime.Average:0.00} ms");
+            ImGuiEx.Text($" - Allocated in a frame: {counters.UpdateAllocated.Average / 1024:0.0} KB in the update, {counters.RenderAllocated.Average / 1024:0.0} KB in rendering");
             ImGuiEx.Text($" - Render time: {counters.TotalRender.Average:0.00} ms");
             ImGuiEx.Text($"   - Wait (fence/presentwait/acquire): {counters.GpuFenceWait.Average:0.00}/{counters.GpuPresentWait.Average:0.00}/{counters.GpuAcquire.Average:0.00} ms");
             ImGuiEx.Text($"   - Bounds: {counters.BoundsCalc.Average:0.00}ms");
