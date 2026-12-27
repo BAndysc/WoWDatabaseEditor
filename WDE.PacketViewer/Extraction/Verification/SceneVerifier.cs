@@ -72,7 +72,7 @@ public sealed class SceneVerifier
     private static long MiddleOf(TimeRange time) => ((long)time.Min + time.Max) / 2;
 
     /// <summary>There is no other one like it: it tells which moment of the script it is.</summary>
-    private static bool IsDistinctive(SceneStepKind kind) => kind is SceneStepKind.Talk or SceneStepKind.Cast or SceneStepKind.Summon or SceneStepKind.Jump or SceneStepKind.Faction or SceneStepKind.Despawn;
+    private static bool IsDistinctive(SceneStepKind kind) => kind is SceneStepKind.Talk or SceneStepKind.Cast or SceneStepKind.Summon or SceneStepKind.Jump or SceneStepKind.Faction or SceneStepKind.Despawn or SceneStepKind.KillCredit;
 
     private static bool IsEmote(SceneStepKind kind) => kind is SceneStepKind.Emote or SceneStepKind.EmoteState;
 
@@ -80,6 +80,9 @@ public sealed class SceneVerifier
 
     private static bool IsSame(ScriptedStep script, SceneStep step)
     {
+        // the sniff does not tell who gives it
+        if (script.Kind == SceneStepKind.KillCredit)
+            return step.Kind == SceneStepKind.KillCredit && script.Ids.Contains(step.Id);
         if (script.Entry != step.Entry && !step.IsSummonerUnknown || script.Kind != step.Kind && !(IsEmote(script.Kind) && IsEmote(step.Kind)))
             return false;
         if (script.Route != null) // they are not paired one by one

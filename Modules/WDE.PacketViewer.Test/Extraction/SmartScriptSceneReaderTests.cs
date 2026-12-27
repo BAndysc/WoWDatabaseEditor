@@ -89,6 +89,20 @@ public class SmartScriptSceneReaderTests
     }
 
     [Test]
+    public async Task ACreditIsGivenByTheOneWithTheScript()
+    {
+        const uint credit = 28;
+        var script = new SmartScript([On(SmartEventType.AcceptedQuest, [1], Do(SmartActionType.CallKilledMonster, credit) with { Source = new SmartTarget(SmartTargetType.Invoker) })]);
+        var drafts = ScriptDrafts.Of([new SniffScriptDraft { Tool = ScriptTools.SmartScriptUpdate, Arguments = new SmartScriptDraft(Entry, SmartScriptType.Creature, script) }]);
+
+        var scenes = await new SmartScriptSceneReader(Substitute.For<IDatabaseProvider>(), new NoScripts(), Substitute.For<ISmartScriptDialect>())
+            .Read(new SceneScripts(null, null, drafts), new SceneContent(Entry, [Entry], []));
+
+        var step = scenes.Single().Steps.Single();
+        Assert.That((step.Kind, step.Entry, step.Ids.Single()), Is.EqualTo((SceneStepKind.KillCredit, Entry, credit)));
+    }
+
+    [Test]
     public async Task ASummonedCreatureWalksFromWhereItWasSummoned()
     {
         const uint summoned = 9;

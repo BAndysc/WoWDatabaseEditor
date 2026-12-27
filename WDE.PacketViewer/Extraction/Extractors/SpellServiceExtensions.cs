@@ -39,10 +39,30 @@ internal static class SpellServiceExtensions
     public static bool IsSuicide(this IDbcSpellService spells, uint spell) => spells.Exists(spell) &&
         spells.HasEffect(spell, e => e == SpellEffectType.InstaKill) && spells.HasTarget(spell, t => t == SpellTarget.UnitCaster);
 
-    /// <summary>Part of a quest or of a scene, not of a fight: a credit, the animation of the spawn, a signal to another creature.</summary>
+    /// <summary>The credit for the creature, for a quest.</summary>
+    public static bool GivesCredit(this IDbcSpellService spells, uint spell, uint creature)
+    {
+        if (!spells.Exists(spell))
+            return false;
+        for (int i = 0, count = spells.GetSpellEffectsCount(spell); i < count; ++i)
+            if (spells.GetSpellEffectType(spell, i) is SpellEffectType.KillCredit or SpellEffectType.KillCredit2 && spells.GetSpellEffectMiscValueA(spell, i) == creature)
+                return true;
+        return false;
+    }
+
+    /// <summary>Part of a quest or of a scene, not of a fight: a credit, the animation of the spawn, a signal to another creature, the way into a vehicle.</summary>
     public static bool IsNoCombatSpell(this IDbcSpellService spells, uint spell) => spells.Exists(spell) &&
         (spells.HasEffect(spell, e => e is SpellEffectType.KillCredit or SpellEffectType.KillCredit2 or SpellEffectType.QuestComplete or SpellEffectType.Spawn) ||
-         !spells.HasEffect(spell, e => e is not (SpellEffectType.None or SpellEffectType.Dummy)) && spells.HasTarget(spell, t => t == SpellTarget.UnitNearbyEntry));
+         spells.IsBoarding(spell) || !spells.HasEffect(spell, e => e is not (SpellEffectType.None or SpellEffectType.Dummy)) && spells.HasTarget(spell, t => t == SpellTarget.UnitNearbyEntry));
+
+    /// <summary>The caster gets into a vehicle.</summary>
+    private static bool IsBoarding(this IDbcSpellService spells, uint spell)
+    {
+        for (int i = 0, count = spells.GetSpellEffectsCount(spell); i < count; ++i)
+            if (spells.GetSpellAuraType(spell, i) == SpellAuraType.ControlVehicle)
+                return true;
+        return false;
+    }
 
     /// <summary>Damage to one enemy from a distance: with a cast bar, or with a bow.</summary>
     public static bool IsShot(this IDbcSpellService spells, uint spell) => spells.Exists(spell) && spells.HasTarget(spell, IsOneEnemy) &&

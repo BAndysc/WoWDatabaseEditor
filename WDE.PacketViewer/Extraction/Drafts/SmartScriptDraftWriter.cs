@@ -174,7 +174,7 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
     private (SmartEventType id, ScriptParameters parameters) EventOf(CombatSpell spell) => spell.Cast switch
     {
         CombatCast.LowHealth => (SmartEventType.Health, [0, spell.HealthPct, spell.RepeatMin, spell.RepeatMax]),
-        CombatCast.Range => (SmartEventType.Range, [spell.RangeMin, spell.RangeMax, spell.RepeatMin, spell.RepeatMax]),
+        CombatCast.Range => (SmartEventType.Range, dialect.Range(spell)),
         CombatCast.HurtFriend => (SmartEventType.FriendlyHealth, dialect.FriendlyHealth(spell)),
         CombatCast.FriendWithoutBuff => (SmartEventType.FriendlyMissingBuff, [spell.Spell, FriendDistance, spell.RepeatMin, spell.RepeatMax]),
         _ => (SmartEventType.UpdateInCombat, [spell.FirstMin, spell.FirstMax, spell.RepeatMin, spell.RepeatMax])
@@ -201,7 +201,7 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
 
     private CombatSpell? ToPrecedent(ISmartScriptLine line)
     {
-        ScriptParameters e = [line.EventParam1, line.EventParam2, line.EventParam3, line.EventParam4, line.EventParam5];
+        ScriptParameters e = [line.EventParam1, line.EventParam2, line.EventParam3, line.EventParam4, line.EventParam5, line.EventParam6];
         return ScriptedSpells.Read((SmartEventType)line.EventType, (SmartEventFlags)line.EventFlags, e, [line.ActionParam1, line.ActionParam2], (SmartTargetType)line.TargetType, dialect);
     }
 
@@ -408,6 +408,10 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
                             break;
                         case SceneStepKind.Faction:
                             actions.Add(Action(SmartActionType.SetFaction, null, [step.Id]));
+                            break;
+                        case SceneStepKind.KillCredit:
+                            // the editor writes the one who gets it as the source
+                            actions.Add(new SmartAction(SmartActionType.CallKilledMonster, [step.Id]) { Source = player });
                             break;
                         case SceneStepKind.Summon:
                             if (step.Position is not { } place)

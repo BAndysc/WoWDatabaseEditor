@@ -44,6 +44,7 @@ public enum SmartActionType
     Summon = 12,
     SetEmoteState = 17,
     FleeForAssist = 25,
+    CallKilledMonster = 33,
     Despawn = 41,
     SetData = 45,
     WaypointStart = 53,

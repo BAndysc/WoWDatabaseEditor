@@ -63,7 +63,9 @@ public static class ScriptedSpells
             case SmartEventType.Aggro:
                 return cast with { Cast = CombatCast.Aggro, RepeatMin = 0, RepeatMax = 0 };
             case SmartEventType.Range:
-                return cast with { Cast = CombatCast.Range, RangeMin = (int)e[0], RangeMax = (int)e[1] };
+                var range = dialect.ReadRange(e);
+                cast = cast with { Cast = CombatCast.Range, RangeMin = range.RangeMin, RangeMax = range.RangeMax };
+                return flags.HasFlag(SmartEventFlags.NotRepeatable) ? cast : cast with { RepeatMin = range.RepeatMin, RepeatMax = range.RepeatMax };
             case SmartEventType.FriendlyMissingBuff:
                 return cast with { Cast = CombatCast.FriendWithoutBuff };
             case SmartEventType.FriendlyHealth:

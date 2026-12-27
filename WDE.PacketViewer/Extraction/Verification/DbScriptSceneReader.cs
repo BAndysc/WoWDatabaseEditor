@@ -372,6 +372,8 @@ public class DbScriptSceneReader : ISniffSceneReader
                     return step with { Kind = SceneStepKind.Sound, Ids = [Id(DbScriptParameters.Sound)] };
                 case DbScriptCommand.Despawn:
                     return step with { Kind = SceneStepKind.Despawn };
+                case DbScriptCommand.KillCredit:
+                    return step with { Kind = SceneStepKind.KillCredit, Ids = [Id(DbScriptParameters.Creature)] };
                 case DbScriptCommand.Faction:
                     return step with { Kind = SceneStepKind.Faction, Ids = [Id(DbScriptParameters.Faction)] };
                 case DbScriptCommand.StandState:

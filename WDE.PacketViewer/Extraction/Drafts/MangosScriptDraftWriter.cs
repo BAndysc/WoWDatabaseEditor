@@ -255,6 +255,8 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
         var paths = new List<SniffScriptDraft>();
         long path = 0;
         long time = -(trigger?.DelayMs ?? 0);
+        // a script which the player did not start has no player
+        var hasPlayer = trigger is { Kind: not SceneTriggerKind.Spawn } or { SummonedByPlayer: true };
         foreach (var step in steps)
         {
             if (step.Time > time)
@@ -336,8 +338,7 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
                     var jump = step.Jump ?? JumpSpeed.Default;
                     StepOf(DbScriptCommand.SetMovement, DbScriptParameters.JumpVariant, (DbScriptParameters.X, p[0]), (DbScriptParameters.Y, p[1]), (DbScriptParameters.Z, p[2]), (DbScriptParameters.Speed, jump.Horizontal), (DbScriptParameters.VerticalSpeed, jump.Vertical));
                     break;
-                // a script which the player did not start has no player
-                case SceneStepKind.Turn when castsOnMain || !isBuddy && buddy != null || step.TargetsPlayer && trigger is { Kind: not SceneTriggerKind.Spawn } or { SummonedByPlayer: true }:
+                case SceneStepKind.Turn when castsOnMain || !isBuddy && buddy != null || step.TargetsPlayer && hasPlayer:
                     Step(DbScriptCommand.Face);
                     break;
                 case SceneStepKind.Turn when step.Orientation is { } facing:
@@ -364,6 +365,11 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
                     break;
                 case SceneStepKind.Faction:
                     Step(DbScriptCommand.Faction, (DbScriptParameters.Faction, step.Id));
+                    break;
+                case SceneStepKind.KillCredit:
+                    if (!hasPlayer)
+                        notes.Add($"The credit {step.Id} needs the player as the target of the script: start the relay from what the player does");
+                    Step(DbScriptCommand.KillCredit, (DbScriptParameters.Creature, step.Id));
                     break;
                 case SceneStepKind.Summon when step.Position is { } p:
                     Step(DbScriptCommand.Summon, (DbScriptParameters.Creature, step.Id), (DbScriptParameters.DespawnDelay, SummonedFor), (DbScriptParameters.X, p[0]), (DbScriptParameters.Y, p[1]), (DbScriptParameters.Z, p[2]), (DbScriptParameters.O, step.Orientation ?? 0));

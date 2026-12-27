@@ -17,6 +17,10 @@ public interface ISmartScriptDialect
     ScriptParameters FriendlyHealth(CombatSpell spell);
     /// <summary>The same parameters, read back.</summary>
     FriendlyHealthEvent ReadFriendlyHealth(ScriptParameters e);
+    /// <summary>The parameters of the event for a victim in the range.</summary>
+    ScriptParameters Range(CombatSpell spell);
+    /// <summary>The same parameters, read back.</summary>
+    RangeEvent ReadRange(ScriptParameters e);
     SmartAction JumpTo(float[] to, JumpSpeed speed);
     /// <summary>The client has animation kits, and the core sends them.</summary>
     bool HasAnimKits { get; }
@@ -60,6 +64,8 @@ public static class SmartWaypoints
 }
 
 public readonly record struct FriendlyHealthEvent(int HealthPct, int RepeatMin, int RepeatMax);
+/// <summary>In yards and milliseconds.</summary>
+public readonly record struct RangeEvent(int RangeMin, int RangeMax, int RepeatMin, int RepeatMax);
 
 [AutoRegister]
 [SingleInstance]
@@ -73,6 +79,10 @@ public class WrathSmartScriptDialect : ISmartScriptDialect
     public virtual ScriptParameters FriendlyHealth(CombatSpell spell) => [0, spell.HealthPct, spell.RepeatMin, spell.RepeatMax, FriendDistance];
 
     public virtual FriendlyHealthEvent ReadFriendlyHealth(ScriptParameters e) => new((int)e[1], (int)e[2], (int)e[3]);
+
+    public virtual ScriptParameters Range(CombatSpell spell) => [spell.RangeMin, spell.RangeMax, spell.RepeatMin, spell.RepeatMax];
+
+    public virtual RangeEvent ReadRange(ScriptParameters e) => new((int)e[0], (int)e[1], (int)e[2], (int)e[3]);
 
     /// <summary>The target jumps, to its own coordinates.</summary>
     public virtual SmartAction JumpTo(float[] to, JumpSpeed speed) => new(SmartActionType.Jump, [Yards(speed.Horizontal), Yards(speed.Vertical)])
@@ -143,6 +153,8 @@ public class AzerothSmartScriptDialect : WrathSmartScriptDialect
 {
     public override ScriptParameters FriendlyHealth(CombatSpell spell) => [0, 0, spell.RepeatMin, spell.RepeatMax, spell.HealthPct, FriendDistance];
     public override FriendlyHealthEvent ReadFriendlyHealth(ScriptParameters e) => new((int)e[4], (int)e[2], (int)e[3]);
+    public override ScriptParameters Range(CombatSpell spell) => [spell.FirstMin, spell.FirstMax, spell.RepeatMin, spell.RepeatMax, spell.RangeMin, spell.RangeMax];
+    public override RangeEvent ReadRange(ScriptParameters e) => new((int)e[4], (int)e[5], (int)e[2], (int)e[3]);
     public override Task<IReadOnlyList<SmartPathPoint>> PathOf(IDatabaseProvider database, uint path) => SmartPathPoint.OfSmartAi(database, path);
     public override IReadOnlyList<SmartPathPoint> PathOf(ScriptDrafts drafts, uint path) => SmartWaypoints.PathOf(drafts, path);
     public override IReadOnlyList<SniffScriptDraft> DraftPath(uint path, SceneRoute route, bool runs) => SmartWaypoints.DraftPath(path, route, false);

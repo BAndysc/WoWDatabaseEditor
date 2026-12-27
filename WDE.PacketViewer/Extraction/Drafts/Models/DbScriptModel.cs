@@ -53,6 +53,7 @@ public enum DbScriptCommand
     Talk = 0,
     Emote = 1,
     Move = 3,
+    KillCredit = 8,
     Summon = 10,
     Cast = 15,
     Sound = 16,

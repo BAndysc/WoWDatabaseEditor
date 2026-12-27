@@ -256,6 +256,9 @@ public class SmartScriptSceneReader : ISniffSceneReader
                     runs[actor] = action.Params[0] != 0;
                     return;
             }
+            // the source is the one who gets it
+            if (action.Id == SmartActionType.CallKilledMonster)
+                actor = self;
             if (actor == 0)
                 return;
             if (await Read(action, actor) is not { } step)
@@ -336,6 +339,8 @@ public class SmartScriptSceneReader : ISniffSceneReader
                     return step with { Kind = SceneStepKind.RemoveNpcFlags, Ids = [id] };
                 case SmartActionType.SetFaction:
                     return step with { Kind = SceneStepKind.Faction, Ids = [id] };
+                case SmartActionType.CallKilledMonster:
+                    return step with { Kind = SceneStepKind.KillCredit, Ids = [id] };
                 case SmartActionType.Despawn:
                     return step with { Kind = SceneStepKind.Despawn };
                 default:

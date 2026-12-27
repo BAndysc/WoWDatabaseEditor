@@ -47,7 +47,9 @@ public enum SceneStepKind
     /// <summary>0 = back to its own.</summary>
     Faction,
     /// <summary>The actor summons another one.</summary>
-    Summon
+    Summon,
+    /// <summary>The player gets the credit for a creature.</summary>
+    KillCredit
 }
 
 /// <summary>In yards per second, as the cores take it: with their gravity it takes as long as in the sniff to fly
@@ -81,7 +83,7 @@ public sealed class SceneStep
     public required long Time { get; init; }
     /// <summary>0 = it is from another play.</summary>
     public int Packet { get; init; }
-    /// <summary>The spell, the sound, the emote (of a line too: 0 = none), the state, the flags, the faction, the summoned entry.</summary>
+    /// <summary>The spell, the sound, the emote (of a line too: 0 = none), the state, the flags, the faction, the summoned entry, the creature of the credit.</summary>
     public uint Id { get; init; }
     public string? Text { get; init; }
     /// <summary>The sound which is a part of the line, 0 = none.</summary>
