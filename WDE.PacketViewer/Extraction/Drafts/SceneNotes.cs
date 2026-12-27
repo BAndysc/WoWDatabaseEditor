@@ -43,6 +43,20 @@ public static class SceneNotes
             yield return $"{step.Id} appears at {step.Time} ms (packet {step.Packet}) and nothing tells who summons it. The database has no spawn of it there, so the draft lets {step.Entry} summon it: when it is only a missing spawn, leave the summon out";
     }
 
+    /// <summary>The conversation starts again: a player came back, or it is the next player.</summary>
+    /// <param name="steps">of the scene</param>
+    public static IEnumerable<string> OfRepeats(IReadOnlyList<SceneStep> steps)
+    {
+        var lines = steps.Where(s => s is { Kind: SceneStepKind.Talk, Text.Length: > 0 }).ToList();
+        for (int i = 1; i < lines.Count; ++i)
+            if (lines.FindIndex(0, i, l => l.Actor == lines[i].Actor && l.Text == lines[i].Text) is >= 0 and var first && i + 1 < lines.Count && i - first > 1 &&
+                lines[first + 1].Actor == lines[i + 1].Actor && lines[first + 1].Text == lines[i + 1].Text && lines[i].Text != lines[i + 1].Text)
+            {
+                yield return $"{lines[i].Entry} and the others say the same lines again at {lines[i].Time} ms (packet {lines[i].Packet}): the conversation plays twice here, rather for each start of its own. Draft it once, up to the packet before";
+                yield break;
+            }
+    }
+
     private static string CasterOf(IReadOnlyList<SniffEvent> events, int spawn, uint spell)
     {
         for (int i = spawn; i >= 0 && events[spawn].TimeMs - events[i].TimeMs <= SceneTrigger.MaxDelay; --i)

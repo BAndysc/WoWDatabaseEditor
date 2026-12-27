@@ -39,6 +39,14 @@ public class TriggerCheckTests
         Assert.That(Check(new ScriptedTrigger(SceneTriggerKind.QuestAccept, Quest), Event(SniffEventType.QuestAccept, 1000, Quest)).Result, Is.EqualTo(VerificationResult.Differs));
     }
 
+    [TestCase(Entry, VerificationResult.Confirmed)]
+    [TestCase(Entry + 1, VerificationResult.Differs)]
+    public void OnlyTheGiverOfTheQuestGetsTheEvent(uint owner, VerificationResult result)
+    {
+        var trigger = new ScriptedTrigger(SceneTriggerKind.QuestAccept, Quest) { Giver = owner };
+        Assert.That(Check(trigger, Event(SniffEventType.QuestAccept, Start - 1000, Quest)).Result, Is.EqualTo(result));
+    }
+
     [Test]
     public void OnlyTheSpawnOfTheActorCounts()
     {

@@ -147,6 +147,7 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
         }
         var repeat = FindRepeat(scene, trigger);
         notes.AddRange(SceneNotes.OfSummons(steps));
+        notes.AddRange(SceneNotes.OfRepeats(steps));
         notes.AddRange(SceneNotes.OfUnknownSpells(steps, spells.Value));
         notes.AddRange(await spellTargets.Value.NotesOf([scene.Sniff], scene.Content.Casts));
         notes.AddRange(SceneNotes.OfLateActors(steps, scene.Content.Objects, spells.Value));

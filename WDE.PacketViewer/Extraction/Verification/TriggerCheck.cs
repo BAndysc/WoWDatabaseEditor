@@ -19,6 +19,9 @@ public sealed record ScriptedTrigger(SceneTriggerKind Kind, uint Id = 0, uint Op
     /// <summary>A spawn of the database does not start it, only a summon does.</summary>
     public bool OnlySummons { get; init; }
 
+    /// <summary>Only the giver of the quest gets the event: it must be this creature. null = it does not matter who gives it.</summary>
+    public uint? Giver { get; init; }
+
     /// <summary>The same creature does not start it again before.</summary>
     public long RestMs { get; init; }
 
@@ -30,8 +33,8 @@ public sealed record ScriptedTrigger(SceneTriggerKind Kind, uint Id = 0, uint Op
     {
         (SmartScriptType.AreaTrigger, _) => new ScriptedTrigger(SceneTriggerKind.AreaTrigger, (uint)script.EntryOrGuid),
         (SmartScriptType.GameObject, SmartEventType.GossipHello) => new ScriptedTrigger(SceneTriggerKind.UseGameObject, Entry: script.EntryOrGuid > 0 ? (uint)script.EntryOrGuid : null),
-        (_, SmartEventType.AcceptedQuest) => new ScriptedTrigger(SceneTriggerKind.QuestAccept, (uint)e.Params[0]) { RestMs = (long)Math.Max(e.Params[1], e.Params[2]) },
-        (_, SmartEventType.RewardQuest) => new ScriptedTrigger(SceneTriggerKind.QuestReward, (uint)e.Params[0]) { RestMs = (long)Math.Max(e.Params[1], e.Params[2]) },
+        (_, SmartEventType.AcceptedQuest) => new ScriptedTrigger(SceneTriggerKind.QuestAccept, (uint)e.Params[0]) { RestMs = (long)Math.Max(e.Params[1], e.Params[2]), Giver = GiverOf(script) },
+        (_, SmartEventType.RewardQuest) => new ScriptedTrigger(SceneTriggerKind.QuestReward, (uint)e.Params[0]) { RestMs = (long)Math.Max(e.Params[1], e.Params[2]), Giver = GiverOf(script) },
         (_, SmartEventType.GossipSelect) => new ScriptedTrigger(SceneTriggerKind.GossipSelect, (uint)e.Params[0], (uint)e.Params[1]),
         (SmartScriptType.Creature, SmartEventType.GossipHello) => new ScriptedTrigger(SceneTriggerKind.GossipHello),
         (SmartScriptType.Creature, SmartEventType.SpellHit) => new ScriptedTrigger(SceneTriggerKind.UseItem, (uint)e.Params[0])
@@ -44,6 +47,8 @@ public sealed record ScriptedTrigger(SceneTriggerKind Kind, uint Id = 0, uint Op
         (SmartScriptType.Creature, SmartEventType.Death) => new ScriptedTrigger(SceneTriggerKind.Death),
         _ => null
     };
+
+    private static uint? GiverOf(SmartSceneReference script) => script is { ScriptType: SmartScriptType.Creature, EntryOrGuid: > 0 and var entry } ? (uint)entry : null;
 
     /// <returns>null = nothing which a sniff shows, e.g. a timer</returns>
     public static ScriptedTrigger? Of(EventAiEvent e) => e.Id switch
@@ -104,6 +109,12 @@ public sealed record TriggerCheck
     public static TriggerCheck Of(ScriptedTrigger trigger, IReadOnlyList<SniffEvent> events, string mainActor, long startMs)
     {
         var (same, sameKind, other) = Search(trigger, events, mainActor, startMs);
+        if (same is { Entry: > 0 and var giver } && trigger.Giver is { } needed && giver != needed)
+            return new TriggerCheck
+            {
+                Script = trigger.ToString(), Result = VerificationResult.Differs, Packet = same.Packet,
+                Why = $"The quest is one of {giver}, only that one gets the event: the script has to be there, not at {needed}"
+            };
         var found = same ?? sameKind ?? other;
         return new TriggerCheck
         {

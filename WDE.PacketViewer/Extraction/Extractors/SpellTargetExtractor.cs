@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Numerics;
 using System.Threading;
 using System.Threading.Tasks;
 using WDE.Common.Database;
@@ -83,6 +84,8 @@ public class SpellTargetExtractor : ISniffCandidateExtractor
         yield return $"In {seen.Casts} casts it hit {string.Join(", ", hits.Take(shown).Select(h => $"{check.Describe(h.Target)} {h.Times} times"))}{(hits.Count > shown ? $" and {hits.Count - shown} more" : "")}";
         if (seen.IsFoundByPlace)
             yield return "The packet has only a place, not whom the spell hit: the targets are what stood there";
+        if (seen.Search.IsNearby && BitOperations.PopCount(seen.Search.EffectMask) > 1 && hits.Count > 1)
+            yield return "Several effects look for an entry, each one takes only the closest target, and the packets do not tell which effect hit which: with one list for all of them they can hit the same one. Give each effect its own entry";
         if (seen.Search.HasOtherTargets)
             yield return "Other effects of the spell have targets of their own: check that these are not the ones of them";
         if (compared.HitsAll)

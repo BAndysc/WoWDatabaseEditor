@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -89,7 +90,9 @@ public sealed record SceneTrigger
             {
                 if (found.Kind == SceneTriggerKind.UseGameObject)
                     (beforeObject, usedObject) = (action, e.Guid);
-                action = found;
+                // both at once: the one which starts the scene does it every time
+                if (!(found.Kind == SceneTriggerKind.UseGameObject && action is { Kind: SceneTriggerKind.AreaTrigger } area && StartsItAgain(events, area, mainActor, start)))
+                    action = found;
             }
             else if (e.Guid == mainActor)
                 spawn = found;
@@ -99,6 +102,24 @@ public sealed record SceneTrigger
         if (spawn != null && action != null)
             return spawn with { Description = $"{spawn.Description} ({action.Description})" };
         return spawn ?? action ?? otherSpawn ?? FindSpell(events, mainActor, start);
+    }
+
+    /// <summary>The first line of the scene is said once more, and the player entered the area trigger before that, too.</summary>
+    private static bool StartsItAgain(IReadOnlyList<SniffEvent> events, SceneTrigger area, string mainActor, long start)
+    {
+        string? line = null;
+        for (int i = LowerBound(events, start); i < events.Count && events[i].TimeMs <= start + SceneBuilder.SameMomentMs && line == null; ++i)
+            if (events[i] is { Type: SniffEventType.Chat } said && said.Guid == mainActor)
+                line = said.Text;
+        if (string.IsNullOrEmpty(line))
+            return false;
+        SniffEvent? entered = null;
+        foreach (var e in events)
+            if (e.Type == SniffEventType.PlayerEnterAreatrigger && e.Id == area.Id)
+                entered = e;
+            else if (e.Type == SniffEventType.Chat && e.Text == line && Math.Abs(e.TimeMs - start) > MaxDelay && entered != null && e.TimeMs - entered.TimeMs <= MaxDelay)
+                return true;
+        return false;
     }
 
     /// <summary>A spell of a player on the main actor, right before it does the first thing.</summary>

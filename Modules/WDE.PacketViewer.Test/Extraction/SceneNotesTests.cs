@@ -19,6 +19,15 @@ public class SceneNotesTests
 
     private static List<string> NotesOf(params SniffEvent[] events) => SceneNotes.OfPlayer(events, new HashSet<string> { "a" }, 1, 100, 0).ToList();
 
+    [TestCase("a b c a b", true)]
+    [TestCase("a b a c d", false, Description = "one line which is said again")]
+    [TestCase("a a a a", false, Description = "a shout")]
+    public void AConversationWhichStartsAgainIsTold(string lines, bool isTold)
+    {
+        var steps = lines.Split(' ').Select((line, i) => new SceneStep { Kind = SceneStepKind.Talk, Entry = 7, Actor = line, Time = i * 1000, Packet = i, Text = line }).ToList();
+        Assert.That(SceneNotes.OfRepeats(steps).Any(), Is.EqualTo(isTold));
+    }
+
     [Test]
     public void TheSpellsWhichTheActorsAnswerAreOneNote()
     {
