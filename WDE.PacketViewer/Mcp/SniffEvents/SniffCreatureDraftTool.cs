@@ -140,19 +140,14 @@ public class SniffCreatureDraftTool : McpTool<SniffCreatureDraftInput, SniffCrea
         if (!ignoreExisting && !existing.IsEmpty)
         {
             var drafted = await checker.Read(entry, null, ScriptDrafts.Of(drafts));
-            // new texts of a group which the script says already: it needs no change to say them
-            var texts = drafts.Where(d => d.Tool == ScriptTools.TableChange).ToList();
-            var withTexts = texts.Count > 0 ? await checker.Read(entry, null, ScriptDrafts.Of(texts)) : existing;
-            var better = texts.Count > 0 ? checker.Verify(entry, withTexts) : before;
-            var saidNow = before.Missing.Where(m => m.Text != null && !better.Missing.Any(b => b.Text == m.Text)).Select(m => m.Text!).Distinct().ToList();
-            var (known, check) = saidNow.Count > 0 ? (withTexts, better) : (existing, before);
-            var plan = CreatureScriptMerger.Plan(checker.OfSeenDifficulties(entry, known), check, drafted);
+            var kept = await WithNewTexts(entry, new KeptScript(existing, before, [], []), drafts, checker);
+            var plan = CreatureScriptMerger.Plan(checker.OfSeenDifficulties(entry, kept.Script), kept.Check, drafted);
             if (plan.IsEmpty && !before.HasProblems)
                 return null;
-            drafts = plan.IsEmpty ? saidNow.Count > 0 ? texts : [] : await composer.Merge(CreatureChecker.ScriptIdOf(entry, null), drafts, plan);
+            drafts = plan.IsEmpty ? kept.TextDrafts : await composer.Merge(CreatureChecker.ScriptIdOf(entry, null), drafts, plan);
             var added = existing.Events;
             var merged = plan.IsEmpty ? drafted : await checker.Read(entry, null, ScriptDrafts.Of(drafts));
-            changes = [.. saidNow.Select(t => $"New text of a group which the script says already: '{t}'"), .. plan.Lines.Select(l => $"Event {l.Event} now says {string.Join(" or ", l.Texts.Select(t => $"'{t}'"))}, too"), .. plan.Taken.Select(t => t.InsteadOf is { } old ? $"Event {old} corrected, now it {Describe(merged, old, t.Subjects)}. It was {t.Why}" : $"Event {added} added: {Describe(merged, added++, t.Subjects)}")];
+            changes = [.. kept.NewTexts.Select(t => $"New text of a group which the script says already: '{t}'"), .. plan.Lines.Select(l => $"Event {l.Event} now says {string.Join(" or ", l.Texts.Select(t => $"'{t}'"))}, too"), .. plan.Taken.Select(t => t.InsteadOf is { } old ? $"Event {old} corrected, now it {Describe(merged, old, t.Subjects)}. It was {t.Why}" : $"Event {added} added: {Describe(merged, added++, t.Subjects)}")];
             planNotes = plan.Notes;
         }
         else
@@ -166,6 +161,26 @@ public class SniffCreatureDraftTool : McpTool<SniffCreatureDraftInput, SniffCrea
             Changes = changes, Drafts = drafts, Verification = checker.Verify(entry, await checker.Read(entry, null, ScriptDrafts.Of(drafts))).OnlyProblems(),
             Notes = [.. ServerScript.NoteOf(await database.GetCreatureTemplate(entry)) is { } onServer ? [onServer] : Array.Empty<string>(), .. planNotes, .. candidates.SelectMany(c => c.Notes).Where(n => !n.EndsWith(SniffCandidate.MergeHint) && n != CombatExtractor.MomentsAreGuesses).Distinct()]
         };
+    }
+
+    /// <summary>The script of the database, which can say more when its groups get new texts.</summary>
+    /// <param name="Script">read together with the new texts</param>
+    /// <param name="Check">what the sniff tells about it</param>
+    /// <param name="TextDrafts">which add the texts</param>
+    /// <param name="NewTexts">which it says then</param>
+    private readonly record struct KeptScript(ScriptedCreature Script, CreatureVerification Check, IReadOnlyList<SniffScriptDraft> TextDrafts, IReadOnlyList<string> NewTexts);
+
+    /// <summary>New texts of a group which the script says already: it needs no other change to say them.</summary>
+    private static async Task<KeptScript> WithNewTexts(uint entry, KeptScript existing, IReadOnlyList<SniffScriptDraft> drafts, CreatureChecker checker)
+    {
+        var texts = drafts.Where(d => d.Tool == ScriptTools.TableChange).ToList();
+        if (texts.Count == 0)
+            return existing;
+        var script = await checker.Read(entry, null, ScriptDrafts.Of(texts));
+        var check = checker.Verify(entry, script);
+        var stillMissing = check.Missing.Select(m => m.Text).ToHashSet();
+        var saidNow = existing.Check.Missing.Select(m => m.Text).OfType<string>().Where(text => !stillMissing.Contains(text)).Distinct().ToList();
+        return saidNow.Count > 0 ? new KeptScript(script, check, texts, saidNow) : existing;
     }
 
     /// <summary>What the event does, with the times and the texts.</summary>

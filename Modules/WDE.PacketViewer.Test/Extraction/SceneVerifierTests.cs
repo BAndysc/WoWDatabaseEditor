@@ -63,6 +63,19 @@ public class SceneVerifierTests
         Assert.That(SceneVerifier.Verify(script, [], seen, [Actor, summon], spells).Steps.Single().Result, Is.EqualTo(expected));
     }
 
+    [TestCase(35u, 5000, VerificationResult.Confirmed)]
+    [TestCase(14u, 5000, VerificationResult.Differs)]
+    [TestCase(14u, 9000, VerificationResult.CantTell)]
+    public void AnotherStateAtTheSameTimeDiffers(uint seenFaction, int time, VerificationResult expected)
+    {
+        ScriptSays(1000, "a");
+        script.Steps.Add(Step(script, 5000, SceneStepKind.Faction) with { Ids = [35] });
+        Says(1000, "a");
+        seen.Add(new SceneStep { Kind = SceneStepKind.Faction, Entry = Actor, Time = time, Id = seenFaction });
+        Emotes(12000, Bow);
+        Assert.That(Verify().Steps[1].Result, Is.EqualTo(expected));
+    }
+
     [Test]
     public void ALineOfAnotherScriptInTheSameSceneIsSaidTwice()
     {

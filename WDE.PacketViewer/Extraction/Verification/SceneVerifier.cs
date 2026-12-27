@@ -436,10 +436,21 @@ public sealed class SceneVerifier
         if (step.Time.Max + offset < -SceneBuilder.SameMomentMs || seen.Count == 0 || step.Time.Max + offset > seen[^1].Time + TimeTolerance)
             return check with { Result = VerificationResult.CantTell, Why = "It comes before the first or after the last packet of the range: give a wider range to compare it" };
         if (IsState(step.Kind))
-            return check with { Result = VerificationResult.CantTell, Why = "The sniff shows only changes: it can have been so already" };
+            return OtherStateAt(step, offset) is { } other
+                ? check with { Result = VerificationResult.Differs, Why = $"It changes to something else in the sniff: {Describe(other)}", SeenAt = other.Time, Packet = other.Packet != 0 ? other.Packet : null }
+                : check with { Result = VerificationResult.CantTell, Why = "The sniff shows only changes: it can have been so already" };
         if (TwinOf(step, offset) is var (twin, once))
             return check with { Result = VerificationResult.Differs, Repeats = new RepeatedStep(twin.Place, step.Kind, once.Packet), Why = $"{twin.Place.Script}, row {twin.Place.Row} does the same at this time: it would happen twice, in the sniff it happened once" };
         return check with { Result = VerificationResult.NotSeen, Why = "It did not happen in the sniff, or it was something else (see 'missing')" };
+    }
+
+    /// <returns>a change of the same state at the same time which nothing in the script does, null = none</returns>
+    private SceneStep? OtherStateAt(ScriptedStep step, long offset)
+    {
+        for (int i = 0; i < seen.Count; ++i)
+            if (!isTaken[i] && seen[i].Kind == step.Kind && seen[i].Entry == step.Entry && IsInTime(step, seen[i], offset))
+                return seen[i];
+        return null;
     }
 
     /// <returns>the line in the sniff which has the emote, when the script says it together with the emote</returns>
