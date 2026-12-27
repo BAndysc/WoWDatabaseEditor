@@ -180,7 +180,7 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
         }
     }
 
-    public SniffScriptDraft Ambient(uint entry, IReadOnlyList<AmbientAction> actions)
+    public Task<IReadOnlyList<SniffScriptDraft>> Ambient(uint entry, IReadOnlyList<AmbientAction> actions)
     {
         object ToAction(AmbientAction action) => action.Spell != 0
             ? Action(ActionCast, action.TargetEntry is { } target ? Target(TargetClosestCreature, target, SearchDistance) : Target(TargetSelf), action.Spell)
@@ -188,11 +188,11 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
                 ? Action(ActionEmote, null, action.Emotes[0])
                 : Action(ActionRandomEmote, null, action.Emotes.Take(MaxRandomEmotes).Select(e => (long)e).ToArray());
 
-        return Draft(entry, actions.GroupBy(a => (a.RepeatMin, a.RepeatMax)).Select(together => new
+        return Task.FromResult<IReadOnlyList<SniffScriptDraft>>(new[] { Draft(entry, actions.GroupBy(a => (a.RepeatMin, a.RepeatMax)).Select(together => new
         {
             id = EventOutOfCombat, @params = new long[] { together.Key.RepeatMin, together.Key.RepeatMax, together.Key.RepeatMin, together.Key.RepeatMax },
             actions = together.Select(ToAction).ToArray()
-        }));
+        })) });
     }
 
     private async Task<object> NewText(uint entry, long group, long id, string text, SceneStep step) => new

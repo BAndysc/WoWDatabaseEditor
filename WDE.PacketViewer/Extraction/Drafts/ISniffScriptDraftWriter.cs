@@ -14,6 +14,8 @@ public sealed class AmbientAction
     public required IReadOnlyList<uint> Emotes { get; init; }
     /// <summary>null = the spell is cast on itself.</summary>
     public required uint? TargetEntry { get; init; }
+    /// <summary>The spell does not find the target on its own.</summary>
+    public bool NeedsTarget { get; init; }
     public required int RepeatMin { get; init; }
     public required int RepeatMax { get; init; }
 }
@@ -72,7 +74,7 @@ public interface ISniffScriptDraftWriter
     /// <summary>How the scripts of the database cast these spells in combat.</summary>
     Task<ILookup<uint, CombatPrecedent>> PrecedentsOf(IReadOnlyCollection<uint> spells);
 
-    SniffScriptDraft Ambient(uint entry, IReadOnlyList<AmbientAction> actions);
+    Task<IReadOnlyList<SniffScriptDraft>> Ambient(uint entry, IReadOnlyList<AmbientAction> actions);
 
     /// <summary>What the actors do, with the pauses between the steps. A scene which repeats is started by a timer, else the
     /// trigger is the one seen in the sniff, or left to the author. What is missing in the draft is added to the notes.</summary>

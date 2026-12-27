@@ -147,4 +147,16 @@ public class SmartScriptDraftWriterTests
 
         Assert.That(script.SelectTokens("script.events[*]").Select(e => $"{e["id"]} {e["flags"]} {string.Join(" ", e["params"]!)}"), Is.EqualTo(new[] { "2 1 0 30 0 0", "74 0 0 50 9000 12000 40" }));
     }
+    [Test]
+    public void CoresHaveTheirOwnEventOfAHurtFriend()
+    {
+        var database = DispatchProxy.Create<IDatabaseProvider, EmptyDatabase>();
+        string Event(SmartScriptDraftWriter writer) => string.Join(" ", JObject.FromObject(writer.Combat(1, new[]
+        {
+            new CombatSpell { Spell = 11, Cast = CombatCast.HurtFriend, Target = CombatTarget.Friend, HealthPct = 50, RepeatMin = 9000, RepeatMax = 12000 }
+        }).Arguments).SelectToken("script.events[0].params")!);
+
+        Assert.That(Event(new CataSmartScriptDraftWriter(database, new NoMcpToolCaller())), Is.EqualTo("0 50 40 9000 12000"));
+        Assert.That(Event(new AzerothSmartScriptDraftWriter(database, new NoMcpToolCaller())), Is.EqualTo("0 0 9000 12000 50 40"));
+    }
 }

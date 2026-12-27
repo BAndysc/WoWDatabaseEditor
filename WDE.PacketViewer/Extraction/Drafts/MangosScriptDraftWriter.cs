@@ -49,9 +49,9 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
         this.executor = executor;
     }
 
-    private async Task<long> FindFreeRelay(uint entry)
+    private async Task<long> FindFreeRelay(uint entry, long from = 0)
     {
-        var relay = (long)entry * RelaysOfCreature;
+        var relay = Math.Max(from, (long)entry * RelaysOfCreature);
         while (true)
         {
             relay = await FindFree("dbscripts_on_relay", relay);
@@ -174,10 +174,34 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
         };
     }
 
-    // EventAI finds no creature by its entry: the spell finds its target (spell_script_target), or it needs a dbscript
-    public SniffScriptDraft Ambient(uint entry, IReadOnlyList<AmbientAction> actions)
+    // EventAI finds no creature by its entry: the spell finds its target (spell_script_target), or a relay does
+    public async Task<IReadOnlyList<SniffScriptDraft>> Ambient(uint entry, IReadOnlyList<AmbientAction> actions)
     {
-        object ToAction(AmbientAction action) => action.Spell != 0
+        var relays = new List<SniffScriptDraft>();
+        var relayOf = new Dictionary<AmbientAction, long>();
+        foreach (var action in actions.Where(a => a is { Spell: not 0, NeedsTarget: true, TargetEntry: not null }))
+        {
+            var relay = relayOf[action] = await FindFreeRelay(entry, relayOf.Count > 0 ? relayOf.Values.Max() + 1 : 0);
+            relays.Add(new SniffScriptDraft
+            {
+                Tool = "dbscript_update", Arguments = new
+                {
+                    type = "Relay", id = relay, rows = new[]
+                    {
+                        new
+                        {
+                            kind = "Step", command = CommandCast, source = "OriginalSource", target = "Buddy",
+                            buddy = new { mode = "NearestByEntry", entry = action.TargetEntry!.Value, searchValue = SearchDistance },
+                            @params = new[] { new { name = "Spell", value = action.Spell } }
+                        }
+                    }
+                }
+            });
+        }
+
+        object ToAction(AmbientAction action) => relayOf.TryGetValue(action, out var relay)
+            ? new { id = ActionStartRelay, @params = Params(relay, TargetSelf) }
+            : action.Spell != 0
             ? new { id = ActionCast, @params = Params(action.Spell, TargetSelf, 0) }
             : action.Emotes.Count == 1
                 ? new { id = ActionEmote, @params = Params(action.Emotes[0]) }
@@ -187,7 +211,8 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
         {
             id = EventOutOfCombat, flags = FlagRepeatable, @params = Params(a.RepeatMin, a.RepeatMax, a.RepeatMin, a.RepeatMax), actions = new[] { ToAction(a) }
         }).ToList();
-        return new SniffScriptDraft { Tool = "eventai_update", Arguments = new { entryOrGuid = entry, script = new { events } } };
+        relays.Add(new SniffScriptDraft { Tool = "eventai_update", Arguments = new { entryOrGuid = entry, script = new { events } } });
+        return relays;
     }
 
     public async Task<IReadOnlyList<SniffScriptDraft>> Scene(uint mainEntry, IReadOnlyList<SceneStep> steps, SceneRepeat? repeat, SceneTrigger? trigger, List<string> notes)

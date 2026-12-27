@@ -55,8 +55,8 @@ public sealed class SniffCandidateDto
     public bool CanApply { get; init; }
     public object? Details { get; init; }
     public string? Sql { get; init; }
-    [Description("Input for the named script tool. A draft: review, merge with the existing script, then call the tool yourself")]
-    public SniffScriptDraft? Draft { get; init; }
+    [Description("Inputs for the named script tools. Drafts: review, merge with the existing scripts, then call the tools yourself")]
+    public IReadOnlyList<SniffScriptDraft>? Drafts { get; init; }
 }
 
 public sealed class SniffPacketPlace
@@ -114,7 +114,7 @@ public class SniffExtractCandidatesTool : McpTool<SniffExtractCandidatesInput, S
                 DatabaseGuid = candidate.DatabaseGuid, SniffGuids = candidate.SniffGuids.Count > 0 ? candidate.SniffGuids.Take(input.Details ? 20 : 3).ToList() : null,
                 Packets = candidate.Packets.Count > 0 ? candidate.Packets : null, PacketIn = place, Notes = candidate.Notes.Count > 0 ? candidate.Notes : null,
                 CanApply = candidate.CreateQuery != null, Details = input.Details ? candidate.Details : null, Sql = sql,
-                Draft = input.Details ? candidate.Draft : null
+                Drafts = input.Details && candidate.Drafts.Count > 0 ? candidate.Drafts : null
             });
         }
         return new SniffExtractCandidatesOutput
@@ -200,7 +200,7 @@ public class SniffApplyCandidatesTool : McpTool<SniffApplyCandidatesInput, Sniff
             }
             if (candidate.CreateQuery == null)
             {
-                skipped[id] = candidate.Draft != null ? $"a draft: use {candidate.Draft.Tool}" : "only a finding, there is nothing to write";
+                skipped[id] = candidate.Drafts.Count > 0 ? $"a draft: use {candidate.Drafts[0].Tool}" : "only a finding, there is nothing to write";
                 continue;
             }
             IReadOnlyList<string>? warnings = null;

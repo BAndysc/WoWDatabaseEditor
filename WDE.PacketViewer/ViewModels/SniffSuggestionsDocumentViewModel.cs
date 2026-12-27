@@ -391,8 +391,8 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
     {
         if (candidate.CreateQuery is { } create)
             return (await create(false))?.QueryString.Trim() ?? "-- not supported on this core";
-        if (candidate.Draft is { } draft)
-            return $"-- a draft of a script, as {draft.Tool} takes it\n" + JsonSerializer.Serialize(draft.Arguments, DraftFormat);
+        if (candidate.Drafts.Count > 0)
+            return string.Join("\n\n", candidate.Drafts.Select(draft => $"-- a draft of a script, as {draft.Tool} takes it\n" + JsonSerializer.Serialize(draft.Arguments, DraftFormat)));
         return candidate.Details is { } details ? "-- what was seen\n" + JsonSerializer.Serialize(details, DraftFormat) : "";
     }
 

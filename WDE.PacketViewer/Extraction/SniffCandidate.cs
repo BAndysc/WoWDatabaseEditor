@@ -31,8 +31,8 @@ public sealed class SniffCandidate
     /// <summary>Makes the SQL for the current core. Null = nothing to write, only a finding. The argument is true when the
     /// query is going to be executed: only then ids of the user's range are taken.</summary>
     public Func<bool, Task<IQuery?>>? CreateQuery { get; init; }
-    /// <summary>A script to review and to finish, for the script tool of the core.</summary>
-    public SniffScriptDraft? Draft { get; init; }
+    /// <summary>Scripts to review and to finish, for the script tools of the core.</summary>
+    public IReadOnlyList<SniffScriptDraft> Drafts { get; init; } = Array.Empty<SniffScriptDraft>();
     /// <summary>A scene: its drafts (a script per actor) are made when they are asked for.</summary>
     public SniffSceneRange? Scene { get; init; }
     /// <summary>What the 3D view can show and edit before it is saved.</summary>

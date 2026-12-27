@@ -55,7 +55,7 @@ public class AmbientExtractor : ISniffCandidateExtractor
         public int OnSelf;
     }
 
-    public Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
+    public async Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
     {
         var entries = new Dictionary<uint, Dictionary<uint, Repeated>>();
         foreach (var sniff in context.Sniffs)
@@ -82,14 +82,14 @@ public class AmbientExtractor : ISniffCandidateExtractor
                         inCombat.Remove(e.Guid);
                         Forget(last, e.Guid);
                         break;
-                    case "emote" when e.Emote is > 0 and var emote && !inCombat.Contains(e.Guid) &&
+                    case "emote" when e.Emote is > 0 and var emote && e.InCombat != true && !inCombat.Contains(e.Guid) &&
                                       e.TimeMs >= answersUntil.GetValueOrDefault(e.Guid):
                     {
                         if (Add(e, entry, 0) is { } item)
                             item.Emotes[(uint)emote] = item.Emotes.GetValueOrDefault((uint)emote) + 1;
                         break;
                     }
-                    case "spell_cast" when e.Spell is { } spell && !inCombat.Contains(e.Guid):
+                    case "spell_cast" when e.Spell is { } spell and not CombatExtractor.SpellDazed && e.InCombat != true && e.Triggered != true && e.ByPlayer != true && !spells.IsNoCombatSpell(spell) && !inCombat.Contains(e.Guid):
                     {
                         if (Add(e, entry, spell) is not { } item)
                             break;
@@ -149,7 +149,7 @@ public class AmbientExtractor : ISniffCandidateExtractor
                 actions.Add(new AmbientAction
                 {
                     Spell = spell, Emotes = item.Emotes.OrderByDescending(e => e.Value).Select(e => e.Key).ToList(),
-                    TargetEntry = target, RepeatMin = min, RepeatMax = max
+                    TargetEntry = target, NeedsTarget = spell != 0 && spells.NeedsTarget(spell), RepeatMin = min, RepeatMax = max
                 });
                 if (max > min * MaxSpread)
                     notes.Add("The pauses are too different for a timer: rather a scene (sniff_scene_draft), or a reaction to something");
@@ -176,10 +176,9 @@ public class AmbientExtractor : ISniffCandidateExtractor
                 {
                     spell = r.Key, emotes = r.Value.Emotes, intervalsMs = r.Value.Intervals.Order().Take(30).ToList(), targets = r.Value.TargetEntries
                 }).ToList(),
-                Draft = writers.Count > 0 ? writers[0].Ambient(entry, actions) : null
+                Drafts = writers.Count > 0 ? await writers[0].Ambient(entry, actions) : Array.Empty<SniffScriptDraft>()
             });
         }
-        return Task.CompletedTask;
     }
 
     private static void Forget(Dictionary<(string guid, uint spell), long> last, string guid)

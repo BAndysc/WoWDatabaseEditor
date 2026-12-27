@@ -41,15 +41,12 @@ public class ScriptDraftOpener : IScriptDraftOpener
         this.documentManager = documentManager;
     }
 
-    public bool CanOpen(SniffCandidate candidate) => candidate.Scene != null ? tools.Has(SceneTool) : candidate.Draft is { } draft && tools.Has(OtherTool(draft.Tool, "_open"));
+    public bool CanOpen(SniffCandidate candidate) => candidate.Scene != null ? tools.Has(SceneTool) : candidate.Drafts.Count > 0 && candidate.Drafts.All(draft => tools.Has(OtherTool(draft.Tool, "_open")));
 
     public async Task<string> Open(SniffCandidate candidate, int documentIndex)
     {
-        if (candidate.Draft is { } single)
-        {
-            await Open(single.Tool, JsonSerializer.SerializeToNode(single.Arguments, single.Arguments.GetType())!.AsObject());
-            return "";
-        }
+        foreach (var draft in candidate.Drafts)
+            await Open(draft.Tool, JsonSerializer.SerializeToNode(draft.Arguments, draft.Arguments.GetType())!.AsObject());
         if (candidate.Scene is not { } scene)
             return "";
         var answer = await tools.Call(SceneTool, new { documentIndex, scene.FromPacket, scene.ToPacket, scene.Actors });

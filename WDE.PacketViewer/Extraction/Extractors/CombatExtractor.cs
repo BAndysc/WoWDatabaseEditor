@@ -21,7 +21,7 @@ public class CombatExtractor : ISniffCandidateExtractor
     /// <summary>Two casts so close are one, on many targets, or a pulse.</summary>
     private const int SameCastMs = 500;
     /// <summary>Every creature dazes a target it hits from behind.</summary>
-    private const uint SpellDazed = 1604;
+    public const uint SpellDazed = 1604;
 
     private readonly ICachedDatabaseProvider database;
     private readonly IDbcSpellService spells;
@@ -40,7 +40,8 @@ public class CombatExtractor : ISniffCandidateExtractor
     private sealed class Fight
     {
         public required uint Entry;
-        public long Start;
+        /// <summary>null = it was fighting already when the player came.</summary>
+        public long? Start;
         public long End;
         public Dictionary<uint, long> LastCast { get; } = new();
         /// <summary>The casts which were started, and are not done yet.</summary>
@@ -76,6 +77,15 @@ public class CombatExtractor : ISniffCandidateExtractor
                         seen.LongestWithout = Math.Max(seen.LongestWithout, (int)(fight.End - last));
             }
 
+            Fight Begin(string guid, uint entry, long? start, long now)
+            {
+                if (!entries.TryGetValue(entry, out var data))
+                    data = entries[entry] = new Casts();
+                data.Units.Add(guid);
+                data.Fights++;
+                return fights[guid] = new Fight { Entry = entry, Start = start, End = now };
+            }
+
             foreach (var e in sniff.Events)
             {
                 if (e.Guid == null || e.Entry is not { } entry || e.ObjectType is not ("Creature" or "Vehicle") ||
@@ -83,15 +93,13 @@ public class CombatExtractor : ISniffCandidateExtractor
                     continue;
                 if (fights.TryGetValue(e.Guid, out var current))
                     current.End = e.TimeMs;
+                if (e.InCombat == true && current == null)
+                    current = Begin(e.Guid, entry, null, e.TimeMs);
                 switch (e.Type)
                 {
                     case "combat_enter":
                         End(e.Guid);
-                        fights[e.Guid] = new Fight { Entry = entry, Start = e.TimeMs, End = e.TimeMs };
-                        if (!entries.TryGetValue(entry, out var data))
-                            data = entries[entry] = new Casts();
-                        data.Units.Add(e.Guid);
-                        data.Fights++;
+                        Begin(e.Guid, entry, e.TimeMs, e.TimeMs);
                         break;
                     case "combat_exit" or "death" or "despawn" or "out_of_range":
                         End(e.Guid);
@@ -173,7 +181,7 @@ public class CombatExtractor : ISniffCandidateExtractor
                     repeatMs = c.Value.Repeat.Order().Take(20).ToList(), onSelf = c.Value.OnSelf, onOthers = c.Value.OnOthers,
                     healthPct = c.Value.Health.Order().Take(20).ToList(), longestWithoutMs = c.Value.LongestWithout
                 }).ToList(),
-                Draft = writers.Count > 0 ? writers[0].Combat(entry, combat) : null
+                Drafts = writers.Count > 0 ? new[] { writers[0].Combat(entry, combat) } : Array.Empty<SniffScriptDraft>()
             });
         }
     }
@@ -200,8 +208,8 @@ public class CombatExtractor : ISniffCandidateExtractor
                 return;
             samples.Repeat.Add((int)(e.TimeMs - last));
         }
-        else
-            samples.First.Add((int)(e.TimeMs - fight.Start));
+        else if (fight.Start is { } start)
+            samples.First.Add((int)(e.TimeMs - start));
         fight.LastCast[spell] = e.TimeMs;
         data.Packets[spell].Add(e.Packet);
         if (e.HealthPct is { } health)

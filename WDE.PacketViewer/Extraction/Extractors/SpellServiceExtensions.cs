@@ -49,6 +49,10 @@ internal static class SpellServiceExtensions
         spells.HasTarget(spell, t => t is SpellTarget.UnitTargetAlly or SpellTarget.UnitTargetParty or SpellTarget.UnitTargetRaid or SpellTarget.UnitTargetChainhealAlly) &&
         !spells.HasTarget(spell, IsOneEnemy);
 
+    /// <summary>The caster has to choose the target, the spell does not find one.</summary>
+    public static bool NeedsTarget(this IDbcSpellService spells, uint spell) => spells.Exists(spell) && spells.HasTarget(spell, t => IsOneEnemy(t) ||
+        t is SpellTarget.UnitTargetAny or SpellTarget.UnitTargetAlly or SpellTarget.UnitTargetParty or SpellTarget.UnitTargetRaid or SpellTarget.UnitTargetChainhealAlly or SpellTarget.DestTargetAny);
+
     /// <summary>The spell has no target to choose: the creature itself, or everything around it.</summary>
     public static bool IsAroundCaster(this IDbcSpellService spells, uint spell)
     {

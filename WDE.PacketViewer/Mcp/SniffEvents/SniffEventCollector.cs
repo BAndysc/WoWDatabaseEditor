@@ -239,6 +239,7 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
             return false;
         var e = Add(basePacket, "emote", packet.Sender);
         e.Emote = packet.Emote;
+        e.InCombat = IsInCombat(packet.Sender);
         return base.Process(in basePacket, in packet);
     }
 
@@ -380,11 +381,14 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
     /// <summary>The server sets these for casts which an aura or another spell made.</summary>
     private const uint TriggeredCastFlags = 0x1 | 0x4;
 
+    private bool? IsInCombat(UniversalGuid guid) => (updateObjectFollower.GetIntOrDefault(guid, "UNIT_FIELD_FLAGS", 0) & (long)GameDefines.UnitFlags.InCombat) != 0 ? true : null;
+
     private void AddStateOfCaster(SniffEvent e, PacketSpellData* data)
     {
         var caster = data->Caster;
         if (caster.Type is not (UniversalHighGuid.Creature or UniversalHighGuid.Vehicle))
             return;
+        e.InCombat = IsInCombat(caster);
         if ((data->Flags & TriggeredCastFlags) != 0)
             e.Triggered = true;
         if ((updateObjectFollower.GetIntOrDefault(caster, "UNIT_FIELD_FLAGS", 0) & (long)GameDefines.UnitFlags.PlayerControlled) != 0 ||
@@ -996,6 +1000,8 @@ public sealed class SniffEvent
     public uint? CastTimeMs { get; set; }
     /// <summary>true = an aura or another spell made the creature cast, not its script.</summary>
     public bool? Triggered { get; set; }
+    /// <summary>true = the creature was in combat when it did it.</summary>
+    public bool? InCombat { get; set; }
     /// <summary>true = the player controls the creature, e.g. drives the vehicle.</summary>
     public bool? ByPlayer { get; set; }
     /// <summary>The health of the creature when it cast.</summary>
