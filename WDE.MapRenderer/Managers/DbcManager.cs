@@ -146,6 +146,18 @@ namespace WDE.MapRenderer.Managers
             return read($"DBFilesClient\\{name}.dbc") ?? read($"DBFilesClient\\{name}.db2");
         }
 
+        /// <summary>Whether the client has the table: some are gone from the newer ones</summary>
+        private bool HasDbc(string name)
+        {
+            if (readAhead.ContainsKey(name))
+                return true;
+            var bytes = ReadTable(name, file => gameFiles.ReadFileSync(file, true));
+            if (bytes == null)
+                return false;
+            readAhead[name] = bytes;
+            return true;
+        }
+
         private IEnumerable<object> OpenDbc(string name)
         {
             if (!readAhead.Remove(name, out var bytes))
@@ -154,7 +166,7 @@ namespace WDE.MapRenderer.Managers
             if (bytes == null)
                 throw new Exception($"Couldn't find {name} DBC!");
 
-            if (gameFiles.WoWVersion == GameFilesVersion.Legion_7_3_5)
+            if (gameFiles.WoWVersion >= GameFilesVersion.Legion_7_3_5)
             {
                 try
                 {
@@ -242,14 +254,14 @@ namespace WDE.MapRenderer.Managers
             AnimKitStore = OpenAnimKits();
             AnimationDataStore = new((dynamic)OpenDbc("AnimationData"), gameFiles.WoWVersion);
             GameObjectDisplayInfoStore = new((dynamic)OpenDbc("GameObjectDisplayInfo"));
-            if (gameFiles.WoWVersion == GameFilesVersion.Legion_7_3_5)
+            if (gameFiles.WoWVersion >= GameFilesVersion.Legion_7_3_5)
             {
                 ItemAppearanceStore = new((dynamic)OpenDbc("ItemAppearance"));
                 ItemModifiedAppearanceStore = new((dynamic)OpenDbc("ItemModifiedAppearance"));
             }
             else
                 ItemAppearanceStore = new();
-            HelmetGeosetVisDataStore = new((dynamic)OpenDbc("HelmetGeosetVisData"));
+            HelmetGeosetVisDataStore = HasDbc("HelmetGeosetVisData") ? new((dynamic)OpenDbc("HelmetGeosetVisData")) : new();
             ChrRacesStore = new((dynamic)OpenDbc("ChrRaces"));
             CharacterFacialHairStylesStore = new((dynamic)OpenDbc("CharacterFacialHairStyles"), gameFiles.WoWVersion);
             CharHairGeosetsStore = new((dynamic)OpenDbc("CharHairGeosets"), gameFiles.WoWVersion);
@@ -306,12 +318,12 @@ namespace WDE.MapRenderer.Managers
                 LiquidObjectStore = new((dynamic)OpenDbc("LiquidObject"));
             }
             ItemStore = new((dynamic)OpenDbc("Item"), ItemModifiedAppearanceStore, ItemAppearanceStore);
-            CharSectionsStore = new((dynamic)OpenDbc("CharSections"), TextureFileDataStore);
+            CharSectionsStore = HasDbc("CharSections") ? new((dynamic)OpenDbc("CharSections"), TextureFileDataStore) : new();
             ItemDisplayInfoStore = new((dynamic)OpenDbc("ItemDisplayInfo"), gameFiles.WoWVersion, ModelFileDataStore, TextureFileDataStore);
             LightParamStore = new (gameFiles.WoWVersion, (dynamic)OpenDbc("LightParams"), LightIntParamStore, LightFloatParamStore, LightDataStore);
             LightStore = new ((dynamic)OpenDbc("Light"), LightParamStore);
             LightSkyboxStore = new ((dynamic)OpenDbc("LightSkybox"));
-            WorldMapAreaStore = new((dynamic)OpenDbc("WorldMapArea"), gameFiles.WoWVersion);
+            WorldMapAreaStore = HasDbc("WorldMapArea") ? new((dynamic)OpenDbc("WorldMapArea"), gameFiles.WoWVersion) : new();
             if (gameFiles.WoWVersion >= GameFilesVersion.Wrath_3_3_5a)
             {
                 VehicleStore = new((dynamic)OpenDbc("Vehicle"), gameFiles.WoWVersion);

@@ -64,6 +64,9 @@ public ref struct ChrRaces
         Id = (uint)dbcIterator.Id;
         Flags = dbcIterator.GetInt("Flags");
         ClientPrefix = ManagedString.Create(dbcIterator.GetString("ClientPrefix"));
+        // (the newer clients have the models of a race in a table of their own)
+        if (!dbcIterator.HasField("MaleDisplayID"))
+            return;
         MaleDisplayId = dbcIterator.GetInt("MaleDisplayID");
         FemaleDisplayId = dbcIterator.GetInt("FemaleDisplayID");
         try

@@ -60,7 +60,8 @@ namespace WDE.MpqReader.DBC
             BloodID = dbcIterator.GetByte("BloodID");
             NPCSoundID = dbcIterator.GetUShort("NPCSoundID");
             ParticleColorID = dbcIterator.GetUShort("ParticleColorID");
-            CreatureGeosetData = dbcIterator.GetInt("CreatureGeosetData");
+            // (the newer clients have it in a table of its own)
+            CreatureGeosetData = dbcIterator.HasField("CreatureGeosetData") ? dbcIterator.GetInt("CreatureGeosetData") : 0;
             ObjectEffectPackageID = dbcIterator.GetUShort("ObjectEffectPackageID");
         }
 

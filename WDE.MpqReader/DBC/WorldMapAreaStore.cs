@@ -8,6 +8,11 @@ public unsafe class WorldMapAreaStore : NativeBaseDbcStore<uint, WorldMapArea>
 {
     private Dictionary<int, List<nint>> perMap = new();
 
+    /// <summary>A client which has no such table</summary>
+    public WorldMapAreaStore() : base(0)
+    {
+    }
+
     public WorldMapAreaStore(IDBC rows, GameFilesVersion version) : base(rows.RecordCount)
     {
         int index = 0;

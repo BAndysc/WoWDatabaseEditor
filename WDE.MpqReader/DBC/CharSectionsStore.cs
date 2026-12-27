@@ -4,6 +4,11 @@ namespace WDE.MpqReader.DBC;
 
 public class CharSectionsStore : NativeBaseDbcStore<uint, CharSections>
 {
+    /// <summary>A client which has no such table</summary>
+    public CharSectionsStore() : base(0)
+    {
+    }
+
     public CharSectionsStore(IDBC rows, TextureFileDataStore textureFileDataStore) : base(rows.RecordCount)
     {
         int index = 0;

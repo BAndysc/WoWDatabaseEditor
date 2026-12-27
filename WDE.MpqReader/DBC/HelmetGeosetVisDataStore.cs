@@ -4,6 +4,11 @@ namespace WDE.MpqReader.DBC;
 
 public class HelmetGeosetVisDataStore : NativeBaseDbcStore<uint, HelmetGeosetVisData>
 {
+    /// <summary>A client which has no such table</summary>
+    public HelmetGeosetVisDataStore() : base(0)
+    {
+    }
+
     public HelmetGeosetVisDataStore(IDBC rows) : base(rows.RecordCount)
     {
         int index = 0;

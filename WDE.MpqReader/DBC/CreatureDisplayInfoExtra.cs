@@ -66,11 +66,13 @@ public ref struct CreatureDisplayInfoExtra
         Race = (uint)dbcIterator.GetSByte("DisplayRaceID");
         // CreatureType = dbcIterator.GetInt(2);
         Gender = (uint)dbcIterator.GetSByte("DisplaySexID");
-        SkinColor = dbcIterator.GetByte("SkinID");
-        FaceType = dbcIterator.GetByte("FaceID");
-        HairStyle = dbcIterator.GetByte("HairStyleID");
-        HairColor = dbcIterator.GetByte("HairColorID");
-        BeardStyle = dbcIterator.GetByte("FacialHairID");
+        // the looks of a character are choices in tables of their own since 9.0: here only up to then
+        bool hasLooks = dbcIterator.HasField("SkinID");
+        SkinColor = hasLooks ? dbcIterator.GetByte("SkinID") : (byte)0;
+        FaceType = hasLooks ? dbcIterator.GetByte("FaceID") : (byte)0;
+        HairStyle = hasLooks ? dbcIterator.GetByte("HairStyleID") : (byte)0;
+        HairColor = hasLooks ? dbcIterator.GetByte("HairColorID") : (byte)0;
+        BeardStyle = hasLooks ? dbcIterator.GetByte("FacialHairID") : (byte)0;
         Helm = 0;
         Shoulder = 0;
         Shirt = 0;
@@ -85,9 +87,12 @@ public ref struct CreatureDisplayInfoExtra
         Flags = 0;
         Texture = dbcIterator.GetInt("BakeMaterialResourcesID");
         HighResTexture = dbcIterator.GetInt("HDBakeMaterialResourcesID");
-        CustomDisplay0 = dbcIterator.GetByte("CustomDisplayOption", 0);
-        CustomDisplay1 = dbcIterator.GetByte("CustomDisplayOption", 1);
-        CustomDisplay2 = dbcIterator.GetByte("CustomDisplayOption", 2);
+        if (dbcIterator.HasField("CustomDisplayOption"))
+        {
+            CustomDisplay0 = dbcIterator.GetByte("CustomDisplayOption", 0);
+            CustomDisplay1 = dbcIterator.GetByte("CustomDisplayOption", 1);
+            CustomDisplay2 = dbcIterator.GetByte("CustomDisplayOption", 2);
+        }
     }
     
     public CreatureDisplayInfoExtra()
