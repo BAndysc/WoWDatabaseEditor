@@ -165,7 +165,7 @@ public class ProperTheEnginePanel : DrawingSurfaceDemoBase, IWindowHost
             return;
         }
 
-        if (game == null)
+        if (game == null || frameFailed)
             return;
 
         // background fps cap: this runs on the compositor's cadence (UI-side), so never sleep -
@@ -192,8 +192,18 @@ public class ProperTheEnginePanel : DrawingSurfaceDemoBase, IWindowHost
         }
         catch (Exception e)
         {
+            // not thrown on: it would end the process and everything which is not saved in the editor. No more
+            // frames, the game is told and asks for its end.
             Console.WriteLine(e);
-            throw;
+            frameFailed = true;
+            try
+            {
+                game?.FrameFailed(e);
+            }
+            catch (Exception inner)
+            {
+                Console.WriteLine(inner);
+            }
         }
         finally
         {
@@ -201,12 +211,23 @@ public class ProperTheEnginePanel : DrawingSurfaceDemoBase, IWindowHost
         }
     }
 
+    // a frame threw: no more frames
+    private bool frameFailed;
+
     protected override void FreeGraphicsResources()
     {
         var disposingGame = game;
         game = null;
-        disposingGame?.DisposeGame();
-        gameRunner?.DrainPendingWork();
+        try
+        {
+            disposingGame?.DisposeGame();
+            gameRunner?.DrainPendingWork();
+        }
+        catch (Exception e) when (frameFailed)
+        {
+            // what is left of the frame which failed can make the end fail too; the rest still has to be freed
+            Console.WriteLine("While the 3D view ended after an error: " + e);
+        }
 
         var eng = engine;
         engine = null;

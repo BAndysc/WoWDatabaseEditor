@@ -96,12 +96,14 @@ namespace WDE.MapRenderer
                 {
                     currentGame.OnAfterDisposed -= CurrentGameOnOnAfterDisposed;
                     currentGame.OnFailedInitialize -= OnFailedGameInitialize;
+                    currentGame.OnFailed -= OnFailedGameInitialize;
                 }
                 SetProperty(ref currentGame, value);
                 if (value != null)
                 {
                     value.OnAfterDisposed += CurrentGameOnOnAfterDisposed;
                     value.OnFailedInitialize += OnFailedGameInitialize;   
+                    value.OnFailed += OnFailedGameInitialize; // closes the view just the same
                 }
             }
         }

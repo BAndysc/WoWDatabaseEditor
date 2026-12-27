@@ -193,10 +193,32 @@ public class Game : IGame
         
     public void DisposeGame()
     {
-        manager?.DisposeGame();
-        gameScope.Dispose();
-        OnAfterDisposed?.Invoke(this);
-        waitForInitialized = new();
+        try
+        {
+            manager?.DisposeGame();
+            gameScope.Dispose();
+        }
+        finally
+        {
+            // also when the end itself fails (after a frame which failed): the document waits for this to close
+            OnAfterDisposed?.Invoke(this);
+            waitForInitialized = new();
+        }
+    }
+
+    /// <summary>The view can't go on (told on the UI thread): the one who shows it closes it.</summary>
+    public event Action? OnFailed;
+
+    public void FrameFailed(Exception exception)
+    {
+        var details = "The view was closed, the rest of the editor is not touched. It can be opened again.\n\n" +
+                      $"Details: {exception.GetType().Name}: {exception.Message}\n\nPlease report to the developer.";
+        // this is the game thread, dialogs must be created on the UI thread
+        mainThread.Dispatch(() =>
+        {
+            messageBoxService.SimpleDialog("Error", "The 3D view stopped because of an error", details).ListenErrors();
+            OnFailed?.Invoke();
+        });
     }
 
     public T? Resolve<T>() where T : class

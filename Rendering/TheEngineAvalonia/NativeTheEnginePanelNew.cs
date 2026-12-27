@@ -367,10 +367,37 @@ public class NativeTheEnginePanel : Panel, IWindowHost, IDisposable
             }
         }
 
+        // a frame threw: no more frames, the game is asked to end
+        private volatile bool frameFailed;
+
+        // After a frame which failed in the middle anything can be half done, and each step of the end can fail
+        // because of it. The steps after it still have to run: the document of the view waits for the game to say
+        // that it is gone.
+        private static void EndStep(Action step)
+        {
+            try
+            {
+                step();
+            }
+            catch (Exception e)
+            {
+                Console.WriteLine("While the 3D view ended after an error: " + e);
+            }
+        }
+
         protected override void OnVulkanDeinit()
         {
             if (parent.engine == null)
                 return;
+            if (frameFailed)
+            {
+                EndStep(() => parent.game?.DisposeGame());
+                EndStep(() => parent.gameRunner?.DrainPendingWork());
+                EndStep(() => parent.engine.Dispose());
+                parent.engine = null!;
+                EndStep(() => base.OnVulkanDeinit());
+                return;
+            }
             parent.game?.DisposeGame();
             // flush continuations posted to the game loop during the dispose sequence -
             // NextFrame won't run again, so anything left queued would hang its awaiters
@@ -385,6 +412,13 @@ public class NativeTheEnginePanel : Panel, IWindowHost, IDisposable
         {
             if (parent.engine == null)
                 return;
+            if (frameFailed)
+            {
+                // waits for the game to ask for its end
+                if (UseThreadRendering)
+                    Thread.Sleep(16);
+                return;
+            }
 
             // background fps cap: in thread mode this loop is the only pacer, so sleep the slice
             // here; in timer mode the dispatcher timer paces and sleeping would block the UI thread
@@ -414,8 +448,12 @@ public class NativeTheEnginePanel : Panel, IWindowHost, IDisposable
             }
             catch (Exception e)
             {
+                // not thrown on: an exception which leaves this thread ends the process and everything which is
+                // not saved in the editor. Only the view ends.
                 Console.WriteLine(e);
-                throw;
+                frameFailed = true;
+                EndStep(() => parent.game?.FrameFailed(e));
+                return;
             }
             parent.frame++;
         }
