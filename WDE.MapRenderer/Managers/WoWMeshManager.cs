@@ -54,7 +54,7 @@ namespace WDE.MapRenderer.Managers
             public float opacity;
             public float glow;
             public float textureSize;
-            public float pad0;
+            public float flow;
             public float pad1;
         }
 
@@ -180,10 +180,15 @@ namespace WDE.MapRenderer.Managers
                 blend = blend,
                 opacity = liquid.Opacity,
                 glow = liquid.Glow,
-                textureSize = LiquidTextureSize
+                textureSize = LiquidTextureSize,
+                // a liquid of one picture would stand still: it flows instead
+                flow = liquid.Frames.Count == 1 ? StillLiquidFlow : 0
             };
             liquid.Material.SetMaterialData(ref data);
         }
+
+        // repeats of the picture in a second
+        private const float StillLiquidFlow = 0.02f;
 
         private void AnimateLiquids()
         {
