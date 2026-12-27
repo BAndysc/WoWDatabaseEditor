@@ -31,6 +31,7 @@ public class ViewSettingsToolbar : IGameModule
     // toggle + 4 + toggle + 4 + npc-icons dropdown + separator (8 gap, line, 9 gap) + settings
     // button - fixed so the strip can be right-aligned before anything is drawn
     private const float ContentWidth = ButtonSize * 4 + 8 + 17;
+    private const float TerrainSwapsWidth = ButtonSize + 4;
     private static readonly Vector4 ActiveColor = new(0.20f, 0.45f, 0.85f, 1f);
 
     /// <summary>Screen-space bottom edge of the strip as of the last drawn frame (0 when it never
@@ -72,13 +73,13 @@ public class ViewSettingsToolbar : IGameModule
     }
 
     /// <summary>The same place in another state of the world ("terrain swap"): which of them is shown</summary>
-    private void DrawTerrainSwaps()
+    private void DrawTerrainSwapsPopup(Vector2 buttonMax)
     {
-        FindTerrainSwaps();
-        if (terrainSwaps.Count == 0)
+        const float popupWidth = 320f;
+        ImGui.SetNextWindowPos(new Vector2(buttonMax.X - popupWidth, buttonMax.Y + BackdropPad + 4));
+        ImGui.SetNextWindowSize(new Vector2(popupWidth, 0));
+        if (!ImGuiEx.BeginPopup("##terrain_swaps_popup"))
             return;
-        ImGui.Spacing();
-        ImGui.Separator();
         ImGui.TextDisabled("Ground of another state of the world"u8);
         var world = gameContext.WorldManager;
         foreach (var (id, name) in terrainSwaps)
@@ -101,6 +102,7 @@ public class ViewSettingsToolbar : IGameModule
             }
             ImGui.PopID();
         }
+        ImGui.EndPopup();
     }
 
     public void Dispose()
@@ -137,10 +139,22 @@ public class ViewSettingsToolbar : IGameModule
         dl.ChannelsSplit(2);
         dl.ChannelsSetCurrent(1); // buttons first; the backdrop is drawn under them afterwards
 
-        ImGui.SetCursorScreenPos(new Vector2(view.Right - Margin - BackdropPad - ContentWidth, view.Y + Margin + BackdropPad));
+        FindTerrainSwaps();
+        float contentWidth = ContentWidth + (terrainSwaps.Count > 0 ? TerrainSwapsWidth : 0);
+        ImGui.SetCursorScreenPos(new Vector2(view.Right - Margin - BackdropPad - contentWidth, view.Y + Margin + BackdropPad));
 
         ImGui.BeginGroup();
 
+        // only maps which have them
+        if (terrainSwaps.Count > 0)
+        {
+            if (IconButton("##terrain_swaps", Icon.TerrainSwaps, gameContext.WorldManager.TerrainSwaps.Count > 0, "Ground of another state of the world (terrain swaps)"))
+                ImGui.OpenPopup("##terrain_swaps_popup"u8);
+            var swapsMax = ImGui.GetItemRectMax();
+            Utils.ImGuiIconButtons.DropdownCaret(dl, swapsMax, ImGui.GetColorU32(ImGuiCol.Text, 0.8f));
+            DrawTerrainSwapsPopup(swapsMax);
+            ImGui.SameLine(0, 4);
+        }
         if (IconButton("##show_areatriggers", Icon.AreaTrigger, properties.ShowAreaTriggers, "Show area triggers"))
             properties.ShowAreaTriggers = !properties.ShowAreaTriggers;
         ImGui.SameLine(0, 4);
@@ -256,7 +270,6 @@ public class ViewSettingsToolbar : IGameModule
         if (ImGui.Checkbox("Disable grass"u8, ref disableGroundClutter))
             properties.DisableGroundClutter = disableGroundClutter;
 
-        DrawTerrainSwaps();
 
         ImGui.Spacing();
         ImGui.Separator();
@@ -344,6 +357,7 @@ public class ViewSettingsToolbar : IGameModule
 
     private enum Icon
     {
+        TerrainSwaps,
         AreaTrigger,
         Grid,
         NpcIcons,
@@ -366,6 +380,16 @@ public class ViewSettingsToolbar : IGameModule
 
         switch (icon)
         {
+            case Icon.TerrainSwaps:
+            {
+                // sheets of ground, one over another
+                dl.AddQuad(P(0.5f, 0.08f), P(0.96f, 0.34f), P(0.5f, 0.60f), P(0.04f, 0.34f), col, th);
+                dl.AddLine(P(0.04f, 0.52f), P(0.5f, 0.78f), col, th);
+                dl.AddLine(P(0.5f, 0.78f), P(0.96f, 0.52f), col, th);
+                dl.AddLine(P(0.04f, 0.70f), P(0.5f, 0.96f), col, th);
+                dl.AddLine(P(0.5f, 0.96f), P(0.96f, 0.70f), col, th);
+                break;
+            }
             case Icon.AreaTrigger:
             {
                 // trigger radius: dashed ring with a filled center dot
