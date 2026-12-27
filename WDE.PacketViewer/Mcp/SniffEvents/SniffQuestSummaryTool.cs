@@ -44,6 +44,14 @@ public sealed class SummaryCount
     public required int Count { get; init; }
 }
 
+public sealed class SummaryStep
+{
+    public required int Packet { get; init; }
+    [Description("ms from the start of the window")]
+    public required long AtMs { get; init; }
+    public required string What { get; init; }
+}
+
 public sealed class SummaryObject
 {
     public required string ObjectType { get; init; }
@@ -74,7 +82,10 @@ public sealed class SniffQuestSummaryOutput
     public int? RewardedPacket { get; init; }
     [Description("Player actions in the window: items used, gameobjects used, spell clicks, areatriggers, gossip options, spells the player cast")]
     public required List<SummaryCount> Player { get; init; }
-    public int KillCredits { get; init; }
+    [Description("How the quest went on, in order: objective credits, scenes and their triggers, movies, phases of the player which came (+) and went (-), other quests taken or rewarded")]
+    public required List<SummaryStep> Steps { get; init; }
+    [Description("Scenes of the window which scene_template doesn't have")]
+    public List<string>? MissingScenes { get; init; }
     [Description("Creatures/gameobjects that did something in the window (talked, cast, spawned, died, gossip...) - most active first")]
     public required List<SummaryObject> Objects { get; init; }
 }
@@ -104,7 +115,7 @@ public class SniffQuestSummaryTool : McpTool<SniffQuestSummaryInput, SniffQuestS
     }
 
     public override string Name => "sniff_quest_summary";
-    public override string Description => "Summarizes one quest of an open sniff (from its accept to its reward, or a packet range): what the player did (items, gameobjects, spell clicks, areatriggers, gossip options, own casts), kill credits, and every creature/gameobject that talked, cast spells, spawned, died or showed gossip - with what the database has for it (AI, ScriptName, creature_text) and what it seems to lack (lines not in creature_text or, on CMaNGOS, not said by any script, an NPC that talks or casts without any AI). The first call when scripting a quest from a sniff.";
+    public override string Description => "Summarizes one quest of an open sniff (from its accept to its reward, or a packet range): what the player did (items, gameobjects, spell clicks, areatriggers, gossip options, own casts), its steps in order (objective credits, scenes, phase changes, other quests), and every creature/gameobject that talked, cast spells, spawned, died or showed gossip - with what the database has for it (AI, ScriptName, creature_text) and what it seems to lack (lines not in creature_text or, on CMaNGOS, not said by any script, an NPC that talks or casts without any AI). The first call when scripting a quest from a sniff.";
 
     private static readonly HashSet<string> ActiveTypes = new()
     {
@@ -164,6 +175,8 @@ public class SniffQuestSummaryTool : McpTool<SniffQuestSummaryInput, SniffQuestS
 
         var otherScripts = scriptUsage == null ? null
             : await scriptUsage.FindScripts(window.Where(e => e.ObjectType == "Creature" && e.Entry is > 0).Select(e => e.Entry!.Value).Distinct().ToList());
+
+        var (steps, missingScenes) = await FindSteps(window, input.Quest);
 
         // creatures / gameobjects that did something
         var objects = new List<SummaryObject>();
@@ -251,11 +264,71 @@ public class SniffQuestSummaryTool : McpTool<SniffQuestSummaryInput, SniffQuestS
             CompletedPacket = completed,
             RewardedPacket = rewarded,
             Player = player.GroupBy(p => p).Select(g => new SummaryCount { What = g.Key, Count = g.Count() }).ToList(),
-            KillCredits = window.Count(e => e.Type == "quest_kill_credit"),
+            Steps = steps,
+            MissingScenes = missingScenes.Count > 0 ? missingScenes : null,
             Objects = objects
                 .OrderByDescending(o => (o.Missing?.Count ?? 0) * 1000 + (o.Lines?.Sum(l => l.Count) ?? 0) + (o.SpellsCast?.Sum(s => s.Count) ?? 0) + o.Spawned + o.Deaths)
                 .ToList()
         };
+    }
+
+    private async Task<(List<SummaryStep> steps, List<string> missingScenes)> FindSteps(List<SniffEvent> window, uint? windowQuest)
+    {
+        var steps = new List<SummaryStep>();
+        var missingScenes = new List<string>();
+        var objectives = new Dictionary<uint, IReadOnlyList<IQuestObjective>>();
+        // null = the core has no scenes
+        var scenes = window.Any(e => e.Type == "scene_play") ? (await databaseProvider.GetSceneTemplatesAsync())?.ToDictionary(s => s.SceneId) : null;
+
+        string QuestName(uint? quest) => $"{quest} {(quest is { } id ? databaseProvider.GetCachedQuestTemplate(id)?.Name : null)}".TrimEnd();
+
+        async Task<string> Credit(SniffEvent e)
+        {
+            var quest = e.Quest!.Value;
+            if (!objectives.TryGetValue(quest, out var list))
+                objectives[quest] = list = await databaseProvider.GetQuestObjectives(quest);
+            var objective = list.FirstOrDefault(o => o.ObjectId == e.Id);
+            var name = objective == null ? null : string.IsNullOrEmpty(objective.Description) ? $" (objective {objective.ObjectiveId})" : $" (objective {objective.ObjectiveId}: {objective.Description})";
+            return $"credit {e.Id}{name} {e.Count}/{e.Required}{(quest != windowQuest ? $" of quest {QuestName(quest)}" : "")}";
+        }
+
+        string Scene(SniffEvent e)
+        {
+            if (e.Id is not > 0)
+                return $"scene ({e.Text})";
+            if (scenes == null)
+                return $"scene {e.Id} ({e.Text})";
+            if (scenes.TryGetValue(e.Id.Value, out var template))
+                return $"scene {e.Id} ({e.Text}; ScriptName '{template.ScriptName}')";
+            var scene = $"scene {e.Id} ({e.Text})";
+            if (!missingScenes.Contains(scene))
+                missingScenes.Add(scene);
+            return scene;
+        }
+
+        foreach (var e in window)
+        {
+            string? what = e.Type switch
+            {
+                "quest_kill_credit" when e.Quest != null => await Credit(e),
+                "quest_objectives_complete" => $"quest {QuestName(e.Quest)} complete",
+                "quest_reward" => $"quest {QuestName(e.Quest)} rewarded",
+                "quest_accept" => $"quest {QuestName(e.Quest)} taken",
+                "quest_failed" => $"quest {QuestName(e.Quest)} failed",
+                "scene_play" => "plays " + Scene(e),
+                "scene_trigger" => $"scene {e.Id} triggers {e.Text}",
+                "scene_complete" => $"scene {e.Id} ends",
+                "scene_skipped" => $"scene {e.Id} is skipped",
+                "scene_cancel" => $"scene {e.Id} is cancelled by the server",
+                "movie" or "cinematic" => $"{e.Type} {e.Id}",
+                "phase_shift" when e.PhasesAdded != null || e.PhasesRemoved != null => "phases " +
+                    string.Join(" ", (e.PhasesAdded ?? new()).Select(p => $"+{p}").Concat((e.PhasesRemoved ?? new()).Select(p => $"-{p}"))),
+                _ => null
+            };
+            if (what != null)
+                steps.Add(new SummaryStep { Packet = e.Packet, AtMs = e.TimeMs - window[0].TimeMs, What = what });
+        }
+        return (steps, missingScenes);
     }
 
     private string? NameOf(string? objectType, uint entry) => objectType == "GameObject"
