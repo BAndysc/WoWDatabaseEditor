@@ -186,7 +186,7 @@ namespace WDE.MangosEventAiEditor.Mcp
                         Index = i,
                         Name = param.Name,
                         Type = param.Type,
-                        Description = string.IsNullOrEmpty(param.Description) ? null : param.Description,
+                        Description = McpParameterDescription.Of(param.Type, param.Description),
                         Required = param.Required,
                         Values = values
                     });

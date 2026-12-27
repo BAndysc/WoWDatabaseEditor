@@ -158,7 +158,7 @@ public class SmartDataSearchTool : McpTool<SmartDataSearchInput, List<SmartDataE
                     {
                         Name = p.Name,
                         Type = p.Type,
-                        Description = string.IsNullOrEmpty(p.Description) ? null : p.Description,
+                        Description = McpParameterDescription.Of(p.Type, p.Description),
                         Required = p.Required,
                         DefaultValue = p.DefaultVal,
                         Values = p.Values == null || p.Values.Count == 0
