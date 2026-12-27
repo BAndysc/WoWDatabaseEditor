@@ -11,8 +11,7 @@ public sealed class SniffVisibility
     private const int FewestSightings = 30;
     // a pile ends where less than this much of its top is left
     private const float EndOfPile = 0.2f;
-    // the usual range is not longer than this; what is seen from further away is at least this much further
-    private const float LongestUsualRange = 250;
+    // what is seen from further away is at least this much further
     private const float GapToFar = 50;
 
     /// <summary>A sighting from this far is one of something which is seen from far away (only when
@@ -37,7 +36,7 @@ public sealed class SniffVisibility
     {
         get
         {
-            int to = (int)(LongestUsualRange / Step);
+            int to = leavings.Length;
             int top = 0, count = 0;
             for (int i = 0; i < to; ++i)
             {
@@ -62,7 +61,7 @@ public sealed class SniffVisibility
     }
 
     /// <summary>From how far most are seen, in yards; 0 when the sniff doesn't tell</summary>
-    public float Range => EndOfPileIn(0, (int)(LongestUsualRange / Step));
+    public float Range => EndOfPileIn(0, sightings.Length);
 
     /// <summary>From how far the things which are seen from far away are seen; 0 when the sniff has none</summary>
     public float FarRange => Range is > 0 and var range ? EndOfPileIn((int)((range + GapToFar) / Step), sightings.Length) : 0;
