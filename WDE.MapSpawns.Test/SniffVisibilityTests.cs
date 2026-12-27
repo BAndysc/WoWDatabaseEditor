@@ -64,6 +64,22 @@ public class SniffVisibilityTests
     }
 
     [Test]
+    public void TheRangeIsToldToTheYard()
+    {
+        var seen = new SniffVisibility();
+        // as a real sniff has it: about the same in every yard up to the range, a few just past it
+        for (int yard = 55; yard < 92; ++yard)
+            for (int i = 0; i < 200; ++i)
+                seen.Add(yard + 0.5f);
+        for (int i = 0; i < 40; ++i)
+            seen.Add(92.5f);
+        for (int i = 0; i < 12; ++i)
+            seen.Add(93.5f);
+        seen.Add(95.5f);
+        Assert.That(seen.Range, Is.EqualTo(92));
+    }
+
+    [Test]
     public void AFewSightingsSayNothing()
     {
         var seen = new SniffVisibility();

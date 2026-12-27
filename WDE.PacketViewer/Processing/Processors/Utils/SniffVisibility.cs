@@ -1,3 +1,5 @@
+using System;
+
 namespace WDE.PacketViewer.Processing.Processors.Utils;
 
 /// <summary>From how far the player of a sniff sees others. The server tells of somebody when they come into the
@@ -61,13 +63,42 @@ public sealed class SniffVisibility
             sightings[i] += other.sightings[i];
             leavings[i] += other.leavings[i];
         }
+        for (int i = 0; i < yards.Length; ++i)
+            yards[i] += other.yards[i];
     }
 
     /// <summary>Somebody came into the range of the player, this far from it (along the ground)</summary>
     public void Add(float distance)
     {
         if (distance >= 0 && distance < Farthest)
+        {
             sightings[(int)(distance / Step)]++;
+            yards[(int)distance]++;
+        }
+    }
+
+    // The same sightings yard by yard. Where a pile ends is found in the wider steps (a yard alone holds too few
+    // to tell a pile from a chance), and then looked at more closely: the server tells of somebody the first time
+    // it looks after they came into range, so all of them are at the range or a bit inside of it, never outside,
+    // and the pile ends at the range like a cliff. (A few are past it: the place of the player is a moment old.)
+    private readonly int[] yards = new int[(int)Farthest];
+    // a yard belongs to the pile when it holds this much of what a yard of the top of the pile holds
+    private const float EndOfPileInYards = 0.3f;
+
+    /// <param name="end">where the pile ends in the wider steps, in yards</param>
+    /// <param name="top">how many sightings the fullest of the wider steps of the pile holds</param>
+    private float EndToTheYard(float end, int top)
+    {
+        float fewest = top / Step * EndOfPileInYards;
+        int last = Math.Min(yards.Length - 1, (int)(end + Step) - 1);
+        int first = Math.Max(1, (int)(end - Step));
+        // (two yards in a row: one alone can be a chance)
+        for (int yard = last; yard >= first; --yard)
+        {
+            if (yards[yard] >= fewest && yards[yard - 1] >= fewest)
+                return yard + 1;
+        }
+        return end;
     }
 
     /// <summary>From how far most are seen, in yards; 0 when the sniff doesn't tell</summary>
@@ -84,7 +115,7 @@ public sealed class SniffVisibility
     {
         int top = 0;
         for (int i = from; i < to; ++i)
-            top = System.Math.Max(top, sightings[i]);
+            top = Math.Max(top, sightings[i]);
         return top;
     }
 
@@ -102,6 +133,6 @@ public sealed class SniffVisibility
         int end = top;
         while (end + 1 < to && sightings[end + 1] >= sightings[top] * EndOfPile)
             end++;
-        return (end + 1) * Step;
+        return EndToTheYard((end + 1) * Step, sightings[top]);
     }
 }

@@ -107,7 +107,7 @@ public class SniffGameModule : IGameModule
         databaseSpawns = new ReplayDatabaseSpawns(gameContext.Engine.RenderManager);
         camera = new ReplayCamera(scene, gameContext);
         selectedPath = new ReplaySelectedPath(scene, waypointEditorService);
-        visibilityRing = new ReplayVisibilityRing(scene, camera, gameContext, waypointEditorService);
+        visibilityRing = new ReplayVisibilityRing(scene, camera, gameContext);
         dayTime = new ReplayDayTime(scene, gameContext.TimeManager);
         selection = new ReplaySelection(scene, gameContext, inputManager, interaction, spawnEditService, databaseProvider);
         timeline = new ReplayTimeline(scene.Replay);
@@ -365,7 +365,7 @@ public class SniffGameModule : IGameModule
     {
         pathsWindow.Close();
         selectedPath.Hide();
-        visibilityRing.Hide();
+        visibilityRing.Dispose();
         pathsWindow.Update(); // withdraws our preview ribbons from the waypoint render stage
         selection.Dispose();
         dayTime.Dispose();

@@ -1,36 +1,35 @@
+using TheEngine.Components;
+using TheEngine.ECS;
+using TheEngine.Entities;
+using TheEngine.Interfaces;
 using TheMaths;
-using WDE.PacketViewer.Processing.Processors.Utils;
 using WDE.MapRenderer.Managers;
-using WDE.MapSpawns.Models.Waypoints;
+using WDE.PacketViewer.Processing.Processors.Utils;
 
 namespace WDE.SniffRenderer.Rendering;
 
-/// <summary>Draws around the player how far it sees others, as the sniff tells it (<see cref="SniffVisibility"/>):
-/// what is outside of the circle the server had not told the player of yet.</summary>
+/// <summary>Paints on the ground around the player how far it sees others, as the sniff tells it
+/// (<see cref="SniffVisibility"/>): what is outside of the circle the server had not told the player of yet. The
+/// circle is strongest at its edge and fades out towards the player.</summary>
 public sealed class ReplayVisibilityRing
 {
-    private const int Points = 72;
-    private const float OverGround = 0.5f;
+    // the edge of the circle is this strong, and nothing is left of it this many yards inside
+    private const float EdgeOpacity = 0.5f;
+    private const float FadeYards = 8;
+    private const int TextureSize = 1024;
     private static readonly Vector4 RingColor = new(1, 0.85f, 0.3f, 1);
-    // to look for the ground costs a ray through the world: one place of the circle every few frames, the
-    // others keep what was found for them the last time round
-    private const int FramesBetweenLooks = 3;
-    // a floor this far above or below the player is another one
-    private const float MaxGroundDifference = 60;
+    // the ground this far above and below the player is painted: hills and valleys within the circle
+    private const float VerticalHalf = 300;
+    // only what is ground-like, not the walls
+    private const float FadeAngleCos = 0.2f;
 
     private readonly ReplayScene scene;
     private readonly ReplayCamera camera;
     private readonly IGameContext gameContext;
-    private readonly IWaypointEditorService waypoints;
-    private readonly Vector3[] ring = new Vector3[Points + 1];
-    // how much higher than the player the ground is at each place of the circle
-    private readonly float[] lifts = new float[Points];
-    private readonly WaypointPreviewPath path;
-    private int frame, next;
-    private Vector3 lastCenter;
-    private float lastRange;
-    private const float MaxStep = 30;
-    private bool shown;
+    private Entity decal = Entity.Empty;
+    private ITexture? texture;
+    // the range which the texture was made for: how wide the fade is in it depends on that
+    private float textureRange;
 
     /// <summary>Off = no circle is drawn</summary>
     public bool Enabled;
@@ -42,13 +41,11 @@ public sealed class ReplayVisibilityRing
     // the map which the two are of
     private int rangesOfMap = int.MinValue;
 
-    public ReplayVisibilityRing(ReplayScene scene, ReplayCamera camera, IGameContext gameContext, IWaypointEditorService waypoints)
+    public ReplayVisibilityRing(ReplayScene scene, ReplayCamera camera, IGameContext gameContext)
     {
         this.scene = scene;
         this.camera = camera;
         this.gameContext = gameContext;
-        this.waypoints = waypoints;
-        path = new WaypointPreviewPath { Points = ring, Color = RingColor };
     }
 
     public void Update()
@@ -66,38 +63,72 @@ public sealed class ReplayVisibilityRing
             return;
         }
 
-        var center = new Vector3(place.X, place.Y, place.Z);
-        // somewhere else all at once (a teleport, another map, another range): the ground which was found is not
-        // the ground there
-        if (Vector3.DistanceSquared(center, lastCenter) > MaxStep * MaxStep || Range != lastRange)
-            Array.Clear(lifts);
-        lastCenter = center;
-        lastRange = Range;
-        if (++frame >= FramesBetweenLooks)
+        var entityManager = gameContext.EntityManager;
+        if (decal == Entity.Empty)
         {
-            frame = 0;
-            var (sin, cos) = MathF.SinCos(next * MathF.Tau / Points);
-            var ground = gameContext.ChunkManager.HeightAtPosition(center.X + cos * Range, center.Y + sin * Range, center.Z);
-            lifts[next] = ground is { } height && MathF.Abs(height - center.Z) < MaxGroundDifference ? height - center.Z : 0;
-            next = (next + 1) % Points;
+            decal = entityManager.CreateEntity(entityManager.NewArchetype()
+                .WithComponentData<LocalToWorld>()
+                .WithComponentData<Decal>(), "How far the player sees");
         }
-        for (int i = 0; i < Points; ++i)
+        if (texture == null || textureRange != Range)
         {
-            var (sin, cos) = MathF.SinCos(i * MathF.Tau / Points);
-            ring[i] = new Vector3(center.X + cos * Range, center.Y + sin * Range, center.Z + lifts[i] + OverGround);
+            var old = texture;
+            texture = BuildTexture(Range);
+            textureRange = Range;
+            entityManager.GetComponent<Decal>(decal).Albedo = texture;
+            if (old != null)
+                gameContext.Engine.TextureManager.DisposeTexture(old);
         }
-        ring[Points] = ring[0];
 
-        // others who draw ways empty the list of them when they change theirs
-        if (!shown || !waypoints.PreviewPaths.Contains(path))
-            waypoints.PreviewPaths.Add(path);
-        shown = true;
+        ref var painted = ref entityManager.GetComponent<Decal>(decal);
+        painted.Disabled = false;
+        painted.Color = RingColor;
+        painted.FadeAngleCos = FadeAngleCos;
+        painted.Unlit = true; // seen at night too
+        painted.SkipModels = true; // on the ground, not on who stands there
+        painted.ClampU = painted.ClampV = true;
+        entityManager.GetComponent<LocalToWorld>(decal).Matrix =
+            Matrix.CreateScale(Range, Range, VerticalHalf) * Matrix.CreateTranslation(new Vector3(place.X, place.Y, place.Z));
     }
 
     public void Hide()
     {
-        if (shown)
-            waypoints.PreviewPaths.Remove(path);
-        shown = false;
+        if (decal != Entity.Empty)
+            gameContext.EntityManager.GetComponent<Decal>(decal).Disabled = true;
+    }
+
+    public void Dispose()
+    {
+        if (decal != Entity.Empty && gameContext.EntityManager.Exist(decal))
+            gameContext.EntityManager.DestroyEntity(decal);
+        decal = Entity.Empty;
+        if (texture != null)
+            gameContext.Engine.TextureManager.DisposeTexture(texture);
+        texture = null;
+    }
+
+    /// <summary>A circle which fills the texture: nothing in the middle, more and more towards its edge, nothing
+    /// outside of it.</summary>
+    private ITexture BuildTexture(float range)
+    {
+        // which part of the radius the fade takes
+        float fade = Math.Clamp(FadeYards / range, 0.01f, 1);
+        float pixel = 2f / TextureSize;
+        var pixels = new uint[TextureSize * TextureSize];
+        for (int y = 0; y < TextureSize; ++y)
+        {
+            float v = (y + 0.5f) / TextureSize * 2 - 1;
+            for (int x = 0; x < TextureSize; ++x)
+            {
+                float u = (x + 0.5f) / TextureSize * 2 - 1;
+                float distance = MathF.Sqrt(u * u + v * v);
+                // (the edge itself is a pixel wide, not a staircase; a pixel of nothing is left around it)
+                float inside = Math.Clamp((1 - pixel - distance) / pixel, 0, 1);
+                float strength = Math.Clamp((distance - (1 - pixel - fade)) / fade, 0, 1);
+                uint alpha = (uint)(EdgeOpacity * strength * inside * 255 + 0.5f);
+                pixels[y * TextureSize + x] = alpha << 24 | 0x00FFFFFF;
+            }
+        }
+        return gameContext.Engine.TextureManager.CreateTexture(pixels, TextureSize, TextureSize);
     }
 }
