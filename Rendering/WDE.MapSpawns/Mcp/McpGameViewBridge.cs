@@ -224,6 +224,7 @@ public class McpGameViewBridge : IGameModule
             Materials = gameContext.Engine.StatsManager.Materials,
             AnimationBones = gameContext.AnimationSystem.BoneSlotsEnd,
             BufferMegabytes = (int)(gameContext.Engine.StatsManager.BufferBytes >> 20),
+            ReservedGpuMegabytes = (int)(gameContext.Engine.StatsManager.ReservedGpuBytes >> 20),
             EntityMegabytes = (int)(gameContext.Engine.StatsManager.EntitiesUnmanagedBytes >> 20),
             ManagedMegabytes = (int)(GC.GetTotalMemory(false) >> 20)
         };

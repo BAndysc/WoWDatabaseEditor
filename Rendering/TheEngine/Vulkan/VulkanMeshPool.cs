@@ -42,7 +42,12 @@ internal sealed unsafe class VulkanMeshPool : IDisposable
     // the bigger buffer, made in the background when the current one is getting full: hundreds of megabytes take
     // a tenth of a second to get
     private Task<(VkBuffer buffer, VmaAllocation memory)>? nextBuffer;
+    // what is left when the bigger buffer is started
     private const double GetsFullAt = 0.75;
+    private const long GetsFullWithin = 64L << 20;
+    // doubles up to this, from there on it grows by this much: a doubled buffer is mostly empty, and while it
+    // is copied there are both
+    private const long MaxGrowth = 256L << 20;
 
     public VulkanMeshPool(VulkanRenderBackend backend, VulkanContext ctx, BufferUsageFlags usage, int granularity, long initialBytes, string name)
     {
@@ -61,6 +66,10 @@ internal sealed unsafe class VulkanMeshPool : IDisposable
     public VkBuffer Buffer => new(Volatile.Read(ref bufferHandle));
 
     public long CapacityBytes => capacity;
+
+    private long NextCapacity => RoundUp(capacity + Math.Min(capacity, MaxGrowth));
+
+    private bool GetsFull => top > capacity * GetsFullAt && capacity - top < GetsFullWithin;
 
     private long RoundUp(long bytes) => (Math.Max(bytes, 1) + Granularity - 1) / Granularity * Granularity;
 
@@ -82,12 +91,12 @@ internal sealed unsafe class VulkanMeshPool : IDisposable
                 return offset;
             }
             if (top + bytes > capacity)
-                Grow(Math.Max(capacity * 2, top + bytes));
+                Grow(top + bytes);
             long result = top;
             top += bytes;
-            if (nextBuffer == null && top > capacity * GetsFullAt)
+            if (nextBuffer == null && GetsFull)
             {
-                long next = RoundUp(capacity * 2);
+                long next = NextCapacity;
                 nextBuffer = Task.Run(() => CreateBuffer(next));
             }
             return result;
@@ -171,7 +180,7 @@ internal sealed unsafe class VulkanMeshPool : IDisposable
 
     private void Grow(long neededBytes)
     {
-        long nextCapacity = RoundUp(capacity * 2);
+        long nextCapacity = NextCapacity;
         long newCapacity = RoundUp(Math.Max(neededBytes, nextCapacity));
         var oldBuffer = Buffer;
         var oldMemory = allocation;
@@ -237,7 +246,7 @@ internal sealed unsafe class VulkanMeshPool : IDisposable
             var memory = allocation;
             ctx.DestroyLater(() => Vma.DestroyBuffer(allocator, buffer, memory));
             if (nextBuffer != null)
-                DestroyWhenMade(nextBuffer, RoundUp(capacity * 2));
+                DestroyWhenMade(nextBuffer, NextCapacity);
             nextBuffer = null;
         }
     }

@@ -233,6 +233,7 @@ namespace TheEngine
             materialManager.Update();
             Backend.CollectDisposedResources();
             statsManager.BufferBytes = Backend.TotalBufferBytes;
+            statsManager.ReservedGpuBytes = VMASharp.Vma.ReservedBytes;
 
             uiManager.UpdateGui(delta);
             EntityInspector.UpdateGui(delta);

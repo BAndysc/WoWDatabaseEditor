@@ -23,6 +23,8 @@ namespace TheEngine.Managers
 
         public long BufferBytes { get; internal set; }
 
+        public long ReservedGpuBytes { get; internal set; }
+
         public int GpuAllocationsPerFrame { get; internal set; }
 
         public int GpuFreesPerFrame { get; internal set; }

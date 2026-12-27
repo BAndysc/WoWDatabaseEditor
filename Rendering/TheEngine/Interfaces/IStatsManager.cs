@@ -67,6 +67,8 @@ namespace TheEngine.Interfaces
         public int Materials { get; }
         public ulong EntitiesUnmanagedBytes { get; }
         public long BufferBytes { get; }
+        /// <summary>Memory taken from the driver for textures and buffers, with the empty places in it</summary>
+        public long ReservedGpuBytes { get; }
         // GPU memory churn for the current frame (resource-level create/destroy, and the rarer
         // device-level block vkAllocateMemory/vkFreeMemory which should stay at 0 in steady state).
         public int GpuAllocationsPerFrame { get; }

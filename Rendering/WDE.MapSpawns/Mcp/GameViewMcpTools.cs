@@ -89,6 +89,8 @@ public sealed class FrameTimesDto
     public int AnimationBones { get; init; }
     [Description("Megabytes of the buffers of the GPU (meshes, instances, animations) and of the unmanaged memory of the entities, and megabytes of the managed heap.")]
     public int BufferMegabytes { get; init; }
+    [Description("Megabytes taken from the driver for textures and buffers, with the empty places between them.")]
+    public int ReservedGpuMegabytes { get; init; }
     public int EntityMegabytes { get; init; }
     public int ManagedMegabytes { get; init; }
 }

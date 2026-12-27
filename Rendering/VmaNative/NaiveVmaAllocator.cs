@@ -86,7 +86,9 @@ public static unsafe class Vma
     private static Pool?[] pools = Array.Empty<Pool?>(); // indexed by memoryTypeIndex*2 + (linear?1:0)
 
     private const ulong MinBlockSize = 32UL * 1024 * 1024;  // 32 MB
-    private const ulong MaxBlockSize = 256UL * 1024 * 1024; // 256 MB
+    // A block which is half empty stays as long as anything is in it (textures of a map which was left), and one empty
+    // block of a pool is kept: with 256 MB each that was a gigabyte.
+    private const ulong MaxBlockSize = 64UL * 1024 * 1024;  // 64 MB
 
     // Per-frame instrumentation - we own this allocator, so it counts its own churn. Read and reset
     // once per frame by the engine. "Allocations"/"Frees" are resource-level (CreateBuffer/CreateImage
@@ -96,6 +98,10 @@ public static unsafe class Vma
     public static int Frees;
     public static int DeviceAllocations;
     public static int DeviceFrees;
+
+    private static long reservedBytes;
+    /// <summary>What was taken from the driver: the blocks with their empty places</summary>
+    public static long ReservedBytes => Interlocked.Read(ref reservedBytes);
 
     public static void ResetFrameStats()
     {
@@ -407,6 +413,7 @@ public static unsafe class Vma
         region.FreeNode = block.FreeRegions.AddFirst(region);
         pool.Blocks.Add(block);
         Interlocked.Increment(ref DeviceAllocations);
+        Interlocked.Add(ref reservedBytes, (long)size);
         return block;
     }
 
@@ -416,6 +423,7 @@ public static unsafe class Vma
             vk.UnmapMemory(device, block.Memory);
         vk.FreeMemory(device, block.Memory, null);
         Interlocked.Increment(ref DeviceFrees);
+        Interlocked.Add(ref reservedBytes, -(long)block.Size);
     }
 
     // First-fit within a single block; splits the chosen free region into [pad?][used][rest?].
