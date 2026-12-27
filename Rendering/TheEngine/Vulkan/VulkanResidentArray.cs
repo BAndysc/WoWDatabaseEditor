@@ -85,7 +85,9 @@ internal sealed unsafe class VulkanResidentArray<T> : INativeBuffer<T>, IVulkanB
         for (int i = 1; i < indices.Length; ++i)
             if (indices[i] != indices[i - 1] + 1)
                 regionCount++;
-        var regions = new BufferCopy[regionCount];
+        if (regionsScratch.Length < regionCount)
+            regionsScratch = new BufferCopy[Math.Max(regionCount, regionsScratch.Length * 2)];
+        var regions = regionsScratch;
         int r = 0;
         int runStart = 0;
         for (int i = 1; i <= indices.Length; ++i)
@@ -95,8 +97,11 @@ internal sealed unsafe class VulkanResidentArray<T> : INativeBuffer<T>, IVulkanB
             regions[r++] = new BufferCopy((ulong)runStart * (ulong)Stride, (ulong)indices[runStart] * (ulong)Stride, (ulong)(i - runStart) * (ulong)Stride);
             runStart = i;
         }
-        backend.UploadRegionsToDeviceLocal(buffer, MemoryMarshal.AsBytes(values), regions);
+        backend.UploadRegionsToDeviceLocal(buffer, MemoryMarshal.AsBytes(values), regions.AsSpan(0, regionCount));
     }
+
+    // the regions of a write, until they are handed over: made once and used in every frame
+    private BufferCopy[] regionsScratch = new BufferCopy[16];
 
     /// <summary>Writes <paramref name="values"/> to elements [start, start + values.Length), in place, ordered after the
     /// previous frames' reads (unlike <see cref="UpdateBuffer(ReadOnlySpan{T})"/>, meant for one-time initialization).</summary>
@@ -105,8 +110,8 @@ internal sealed unsafe class VulkanResidentArray<T> : INativeBuffer<T>, IVulkanB
         if (values.Length == 0)
             return;
         EnsureCapacity(start + values.Length);
-        var regions = new[] { new BufferCopy(0, (ulong)start * (ulong)Stride, (ulong)values.Length * (ulong)Stride) };
-        backend.UploadRegionsToDeviceLocal(buffer, MemoryMarshal.AsBytes(values), regions);
+        var region = new BufferCopy(0, (ulong)start * (ulong)Stride, (ulong)values.Length * (ulong)Stride);
+        backend.UploadRegionsToDeviceLocal(buffer, MemoryMarshal.AsBytes(values), new ReadOnlySpan<BufferCopy>(in region));
     }
 
     public void UpdateBuffer(ReadOnlySpan<T> newData)

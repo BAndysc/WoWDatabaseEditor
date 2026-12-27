@@ -1397,6 +1397,7 @@ internal sealed unsafe class VulkanRenderBackend : IRenderBackend
         public VkBuffer Dst;
         public ulong SrcOffset, DstOffset, Bytes;
         public BufferCopy[]? Regions;       // several regions in one copy (SrcOffset/DstOffset/Bytes unused)
+        public int RegionCount;             // how many of Regions are used: the array is one which is used again
         public Action? ReleaseAfterSubmit;  // e.g. destroy the staging buffer once the copy executed
     }
     private List<PendingBufferUpload> pendingBufferUploads = new();
@@ -1450,7 +1451,7 @@ internal sealed unsafe class VulkanRenderBackend : IRenderBackend
 
     /// <summary>Uploads several scattered ranges in one staging buffer and one copy: <paramref name="packed"/>
     /// holds them back to back, and each region's SrcOffset points into it.</summary>
-    internal void UploadRegionsToDeviceLocal(VkBuffer dst, ReadOnlySpan<byte> packed, BufferCopy[] regions)
+    internal void UploadRegionsToDeviceLocal(VkBuffer dst, ReadOnlySpan<byte> packed, ReadOnlySpan<BufferCopy> regions)
     {
         if (packed.Length == 0 || regions.Length == 0)
             return;
@@ -1472,12 +1473,40 @@ internal sealed unsafe class VulkanRenderBackend : IRenderBackend
         VmaAllocationInfo stagingInfo;
         VulkanContext.Check(Vma.CreateBuffer(ctx.Allocator, &info, &allocInfo, &staging, &stagingAllocation, &stagingInfo), "vmaCreateBuffer (staging)");
         packed.CopyTo(new Span<byte>(stagingInfo.pMappedData, packed.Length));
-        var allocator = ctx.Allocator;
-        VkBuffer stagingBuffer = staging;
-        VmaAllocation stagingMemory = stagingAllocation;
+        // the regions and what frees the staging buffer are kept in an object which is used again: this runs
+        // several times in every frame in which something moves
+        StagingUpload upload;
+        lock (stagingUploads)
+            upload = stagingUploads.Count > 0 ? stagingUploads.Pop() : new StagingUpload(ctx.Allocator, stagingUploads);
+        if (upload.Regions.Length < regions.Length)
+            upload.Regions = new BufferCopy[Math.Max(regions.Length, upload.Regions.Length * 2)];
+        regions.CopyTo(upload.Regions);
+        upload.Buffer = staging;
+        upload.Memory = stagingAllocation;
         lock (pendingBufferUploads)
-            pendingBufferUploads.Add(new PendingBufferUpload { Src = stagingBuffer, Dst = dst, Regions = regions, ReleaseAfterSubmit = () => Vma.DestroyBuffer(allocator, stagingBuffer, stagingMemory) });
+            pendingBufferUploads.Add(new PendingBufferUpload { Src = staging, Dst = dst, Regions = upload.Regions, RegionCount = regions.Length, ReleaseAfterSubmit = upload.Release });
     }
+
+    /// <summary>What an upload of regions needs until it is done; taken from a pool and put back there by its release.</summary>
+    private sealed class StagingUpload
+    {
+        public BufferCopy[] Regions = new BufferCopy[16];
+        public VkBuffer Buffer;
+        public VmaAllocation Memory;
+        public readonly Action Release;
+
+        public StagingUpload(VmaAllocator allocator, Stack<StagingUpload> pool)
+        {
+            Release = () =>
+            {
+                Vma.DestroyBuffer(allocator, Buffer, Memory);
+                lock (pool)
+                    pool.Push(this);
+            };
+        }
+    }
+
+    private readonly Stack<StagingUpload> stagingUploads = new();
 
     internal VulkanContext Context => ctx;
 
@@ -1530,7 +1559,7 @@ internal sealed unsafe class VulkanRenderBackend : IRenderBackend
             else if (u.Regions != null)
             {
                 fixed (BufferCopy* regions = u.Regions)
-                    vk.CmdCopyBuffer(cmd, u.Src, u.Dst, (uint)u.Regions.Length, regions);
+                    vk.CmdCopyBuffer(cmd, u.Src, u.Dst, (uint)u.RegionCount, regions);
             }
             else
             {
