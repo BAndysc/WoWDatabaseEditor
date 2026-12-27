@@ -109,7 +109,7 @@ public sealed unsafe class ReplayAnimationSystem
             if (loop < 0)
             {
                 bool mounted = scene.Get<ReplayGear>(index).HasMount && unit.Mount != null; // not every mount can be shown by this client
-                loop = (int)(mounted ? M2AnimationType.Mount : GetOwnAnimation(obj, unit, in animation, moving, dead, clock.Time));
+                loop = (int)(mounted ? M2AnimationType.Mount : GetOwnAnimation(obj, unit, in animation, moving, speed, dead, clock.Time));
             }
             if (loop == (int)M2AnimationType.Stand && ride.RiddenAnimation >= 0)
                 loop = ride.RiddenAnimation;
@@ -210,14 +210,18 @@ public sealed unsafe class ReplayAnimationSystem
         return seat != null && seat->Flags.HasFlagFast(VehicleSeatFlags.HasRideAnimation) ? seat->RideAnimationLoop : -1;
     }
 
-    private M2AnimationType GetOwnAnimation(SniffObject obj, CreatureInstance unit, in ReplayAnimation animation, bool moving, bool dead, long time)
+    private M2AnimationType GetOwnAnimation(SniffObject obj, CreatureInstance unit, in ReplayAnimation animation, bool moving, float speed, bool dead, long time)
     {
         if (dead)
             return M2AnimationType.Dead;
 
         var tier = obj.AnimTier.GetValueAt(time) is >= 0 and <= 4 and var known ? (AnimTier)known : AnimTier.Ground;
         if (moving)
-            return tier == AnimTier.Swim ? M2AnimationType.Swim : obj.IsRunning.GetValueAt(time) ? M2AnimationType.Run : M2AnimationType.Walk;
+        {
+            // a player doesn't tell whether it walks: one which is as fast as a run runs
+            bool runs = obj.IsRunning.GetValueAt(time) || speed > WalkSpeedLimit;
+            return tier == AnimTier.Swim ? M2AnimationType.Swim : runs ? M2AnimationType.Run : M2AnimationType.Walk;
+        }
 
         var idle = M2AnimationType.Stand;
         if (animation.Cast >= 0)
