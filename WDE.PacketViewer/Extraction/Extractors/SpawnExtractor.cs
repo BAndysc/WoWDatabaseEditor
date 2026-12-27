@@ -96,13 +96,15 @@ public class SpawnExtractor : ISniffCandidateExtractor
                     confidence = ExtractionConfidence.Medium;
             }
 
+            // each has its own: the previews of several can be run together
+            var previewGuid = PreviewGuid + (uint)result.Count;
             result.Add(new SniffCandidate
             {
                 Id = $"spawn:{item.GuidString}", Kind = Kind, Entry = item.Entry, SniffGuids = new List<string> { item.GuidString },
                 Packets = new List<int> { item.First.FirstPacket }, Notes = notes, Confidence = confidence,
                 Title = $"{(item.IsGameObject ? "Gameobject" : "Creature")} {item.Name} ({item.Entry}) is not in the database ({position.X:0} {position.Y:0} {position.Z:0}, map {item.Map})",
                 Details = new { map = item.Map, x = position.X, y = position.Y, z = position.Z, o = item.First.FirstOrientation, phases },
-                CreateQuery = execute => CreateQuery(item, position, phases, execute),
+                CreateQuery = execute => CreateQuery(item, position, phases, execute ? null : previewGuid),
                 Preview = MakePreview(item, position, phases)
             });
         }
@@ -153,11 +155,9 @@ public class SpawnExtractor : ISniffCandidateExtractor
         return new SniffPreview.Spawn(item.Map, item.Entry, !item.IsGameObject, position, orientation, rotation, phases.Count == 1 ? phases[0] : null);
     }
 
-    private async Task<IQuery?> CreateQuery(SniffedObject item, Vector3 position, List<uint> phases, bool execute)
+    private async Task<IQuery?> CreateQuery(SniffedObject item, Vector3 position, List<uint> phases, uint? previewGuid)
     {
-        var guid = PreviewGuid;
-        if (execute)
-            guid = (uint)await ids.GetNext(item.IsGameObject ? new GameObjectGuidIdType { Entry = item.Entry } : new CreatureGuidIdType { Entry = item.Entry });
+        var guid = previewGuid ?? (uint)await ids.GetNext(item.IsGameObject ? new GameObjectGuidIdType { Entry = item.Entry } : new CreatureGuidIdType { Entry = item.Entry });
         var phaseId = phases.Count == 1 ? new SmallReadOnlyList<uint>(phases[0]) : default;
 
         var query = Queries.BeginTransaction(DataDatabaseType.World);
