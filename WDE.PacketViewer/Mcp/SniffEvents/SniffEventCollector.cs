@@ -417,13 +417,23 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
 
     private bool? IsInCombat(UniversalGuid guid) => (updateObjectFollower.GetIntOrDefault(guid, "UNIT_FIELD_FLAGS", 0) & (long)GameDefines.UnitFlags.InCombat) != 0 ? true : null;
 
+    /// <summary>What anybody cast until now.</summary>
+    private readonly HashSet<uint> castSpells = new();
+
+    /// <summary>A spell which the client never sees does not count: the server alone knows it, so a script has to cast the visible one.
+    /// Nor does the one which summoned the caster: what it does when it appears has that one as its origin, too.</summary>
+    private bool IsEffectOf(uint parent, uint spell, UniversalGuid caster) =>
+        parent != 0 && parent != spell && castSpells.Contains(parent) && !(Objects.TryGetValue(caster, out var info) && info.CreatedBySpell == parent);
+
     private void AddStateOfCaster(SniffEvent e, PacketSpellData* data)
     {
         var caster = data->Caster;
         if (caster.Type is not (UniversalHighGuid.Creature or UniversalHighGuid.Vehicle))
             return;
         e.InCombat = IsInCombat(caster);
-        if ((data->Flags & TriggeredCastFlags) != 0)
+        if (IsEffectOf(data->TriggeredBySpell, data->Spell, caster))
+            e.TriggeredBy = data->TriggeredBySpell;
+        if ((data->Flags & TriggeredCastFlags) != 0 || e.TriggeredBy != null)
             e.Triggered = true;
         if ((updateObjectFollower.GetIntOrDefault(caster, "UNIT_FIELD_FLAGS", 0) & (long)GameDefines.UnitFlags.PlayerControlled) != 0 ||
             updateObjectFollower.TryGetGuid(caster, "UNIT_FIELD_CHARMEDBY", out var charmer) && charmer.Type == UniversalHighGuid.Player)
@@ -464,8 +474,8 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
         e.Target = Guid(packet.Data->TargetUnit);
         e.CastTimeMs = packet.Data->CastTime;
         AddStateOfCaster(e, packet.Data);
-        // what an aura or another spell casts has no cast bar
-        if (packet.Data->CastTime > 0 && e.Triggered == true)
+        // what an aura or another spell casts has no cast bar, unless the client is told that it comes from one
+        if (packet.Data->CastTime > 0 && e is { Triggered: true, TriggeredBy: null })
         {
             e.Triggered = null;
             if (castGuid is { } own)
@@ -478,6 +488,7 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
     {
         if (packet.Data == null || packet.Data->Spell == SpellRideVehicleHardcoded)
             return false;
+        castSpells.Add(packet.Data->Spell);
         var e = Add(basePacket, SniffEventType.SpellCast, packet.Data->Caster);
         e.Spell = packet.Data->Spell;
         if (packet.Data->HitTargets.Count > 0)
@@ -492,7 +503,7 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
         if (packet.Data->DstLocation != null)
             e.Position = Vec(*packet.Data->DstLocation);
         AddStateOfCaster(e, packet.Data);
-        if (packet.Data->IdKindCase == PacketSpellData.IdKindOneofCase.CastGuid && castsWithBar.Remove(packet.Data->CastGuid))
+        if (packet.Data->IdKindCase == PacketSpellData.IdKindOneofCase.CastGuid && castsWithBar.Remove(packet.Data->CastGuid) && e.TriggeredBy == null)
             e.Triggered = null;
         return base.Process(in basePacket, in packet);
     }
@@ -1190,6 +1201,8 @@ public sealed class SniffEvent
     public uint? CastTimeMs { get; set; }
     /// <summary>true = an aura or another spell made the creature cast, not its script.</summary>
     public bool? Triggered { get; set; }
+    /// <summary>The spell in the sniff which made it cast this one. Only new clients (since 7.x) are told.</summary>
+    public uint? TriggeredBy { get; set; }
     /// <summary>true = the creature was in combat when it did it.</summary>
     public bool? InCombat { get; set; }
     /// <summary>true = the player controls the creature, e.g. drives the vehicle.</summary>

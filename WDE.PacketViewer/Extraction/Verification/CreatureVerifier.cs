@@ -23,6 +23,9 @@ public sealed class CreatureVerifier
     private const int AggroMs = 2500;
     private const int AtOnceMs = 100;
     private const int HealthTolerance = 5;
+    /// <summary>One hit rarely takes so much, in percent.</summary>
+    private const int MuchHealth = 20;
+    private const int EnoughHealth = 2;
     /// <summary>Percent points.</summary>
     private const int ChanceTolerance = 30;
     private const int Always = CombatSpell.Always;
@@ -36,6 +39,7 @@ public sealed class CreatureVerifier
     private readonly CombatRecord fights;
     private readonly AmbientRecord? ambient;
     private readonly ScriptedCreature script;
+    private readonly long longestFightMs;
     private readonly List<ScriptCheck> checks = new();
     private readonly List<MissingInScript> missing = new();
 
@@ -43,6 +47,7 @@ public sealed class CreatureVerifier
     {
         this.script = script;
         this.fights = fights;
+        longestFightMs = fights.Fights.Count == 0 ? 0 : fights.Fights.Max(f => f.EndMs - f.SeenFromMs);
         this.ambient = ambient;
         this.spells = spells;
     }
@@ -208,7 +213,7 @@ public sealed class CreatureVerifier
             else if (fights.FarewellSpells.Contains(cast.Spell))
                 Check(cast.Place, what, VerificationResult.Differs, "It was cast only right before the creature despawned or died", packets: fights.PacketsOf(cast.Spell));
             else if (fights.Reactions.TryGetValue(cast.Spell, out var reaction))
-                Check(cast.Place, what, VerificationResult.Differs, $"It always came {reaction.After} after {spells.Named(reaction.To)} of another creature hit it ({reaction.Count} times): an event of that hit casts it", packets: fights.PacketsOf(cast.Spell));
+                Check(cast.Place, what, VerificationResult.Differs, $"It always came {reaction.After} after {spells.Named(reaction.To)} of {reaction.Caster} hit it ({reaction.Count} times): an event of that hit casts it", packets: fights.PacketsOf(cast.Spell));
             else if (fights.SpawnSpells.Contains(cast.Spell))
                 Check(cast.Place, what, VerificationResult.Differs, "It was cast only when the creature spawned", packets: fights.PacketsOf(cast.Spell));
             else if (fights.SpellsOfAnyTime.Contains(cast.Spell) && fights.AllCasts.TryGet(cast.Spell, out var ofAnyTime))
@@ -265,13 +270,30 @@ public sealed class CreatureVerifier
             return;
         }
         var guess = cast.InPhase != null ? "It was cast in fights. The event has a phase: only the target and the shortest pauses are compared, not when the phase begins" : cast.How == null ? "It was cast in fights, but when the script casts it is not compared" : problems.Count == 0 && cast.How is { RepeatMax: > 0 } && seen.Repeat.Count == 0 ? "The first cast. No fight had a second one, so nothing tells if the repeat time is right" : null;
-        Check(cast.Place, what, problems.Count > 0 ? VerificationResult.Differs : cast.How == null ? VerificationResult.CantTell : VerificationResult.Confirmed, problems.Count == 0 ? guess : string.Join("; ", problems.Select(p => p.Text)),
+        Check(cast.Place, what, problems.Count > 0 ? VerificationResult.Differs : cast.How == null ? VerificationResult.CantTell : VerificationResult.Confirmed, problems.Count == 0 ? guess ?? TooWide(cast, seen, isOnlyOne) : string.Join("; ", problems.Select(p => p.Text)),
             TimesOf(seen), fights.PacketsOf(cast.Spell), problems.Aggregate(ScriptFaults.None, (all, problem) => all | problem.Fault));
+    }
+
+    /// <returns>null = nothing is strange with its times</returns>
+    private static string? TooWide(ScriptedCast cast, CombatObservation seen, bool isOnlyOne)
+    {
+        if (!isOnlyOne || cast.How is not { Cast: not CombatCast.Death } how)
+            return null;
+        if (how.Cast == CombatCast.LowHealth && seen.Health.Count >= EnoughHealth && seen.Health.Max() is var highest && highest < how.HealthPct - MuchHealth)
+            return $"But it was never cast above {highest:0}% health, the event comes at {how.HealthPct}%: rather too early, unless the hits were that hard";
+        if (how.Cast == CombatCast.Timed && new TimeRange(how.FirstMin, how.FirstMax) is var first && TimerComparison.IsRatherShorter(seen.First, first))
+            return Hint("first cast", seen.First, first);
+        return how.RepeatMax > 0 && new TimeRange(how.RepeatMin, how.RepeatMax) is var repeat && TimerComparison.IsRatherShorter(seen.Repeat, repeat) ? Hint("next casts", seen.Repeat, repeat) : null;
+
+        static string Hint(string what, IReadOnlyCollection<int> times, TimeRange timer) =>
+            $"But the timer of the {what} ({timer}) is rather too wide: seen only after {TimeRange.Of(times)}. Short fights do not show later ones";
     }
 
     /// <summary>The spell of the creature which makes it cast the other one, null = not known.</summary>
     private uint? CauseOf(uint effect)
     {
+        if (fights.Causes.TryGetValue(effect, out var known))
+            return known;
         foreach (var spell in fights.AllCasts.Spells)
             if (spells.TriggeredSpells(spell).Contains(effect))
                 return spell;
@@ -513,7 +535,7 @@ public sealed class CreatureVerifier
         return counts;
     }
 
-    private static string? CompareTimes(IReadOnlyCollection<int> seen, TimeRange timer) => TimerComparison.Compare(seen, timer) ?? TimerComparison.CompareWidth(seen, timer);
+    private string? CompareTimes(IReadOnlyCollection<int> seen, TimeRange timer) => TimerComparison.Compare(seen, timer) ?? TimerComparison.CompareWidth(seen, timer, longestFightMs);
 
     /// <returns>null = it can be the chance of the script</returns>
     private string? TooOften(ScriptedCast cast, CombatSpell how)

@@ -4,12 +4,16 @@ using WDE.PacketViewer.Extraction.Verification;
 
 namespace WDE.PacketViewer.Extraction.Combat;
 
-/// <summary>A creature casts it because a spell of another creature hit it, and not by a timer.</summary>
+/// <summary>A creature casts it because a spell of somebody else hit it, and not by a timer.</summary>
 /// <param name="Spell">what it casts</param>
 /// <param name="To">what hit it before, each time</param>
 /// <param name="After">how long after that, the first time</param>
 /// <param name="Count">how many of the hits it answered</param>
-public readonly record struct SpellReaction(uint Spell, uint To, TimeRange After, int Count);
+/// <param name="ByClick">the spell is the one of a player who clicked the creature</param>
+public readonly record struct SpellReaction(uint Spell, uint To, TimeRange After, int Count, bool ByClick)
+{
+    public string Caster => ByClick ? "the player who clicks it" : "another creature";
+}
 
 /// <summary>Finds the reactions of the creatures of one entry. The events have to come in the order of time.</summary>
 internal sealed class SpellReactions
@@ -22,6 +26,9 @@ internal sealed class SpellReactions
     private const int AgainMs = 8000;
     /// <summary>Two times can be an accident.</summary>
     private const int MinCount = 3;
+
+    /// <summary>A player rarely clicks a creature, so what follows is no accident.</summary>
+    private const int MinCountOfClicks = 1;
 
     private readonly record struct Pair(uint Spell, uint To);
 
@@ -47,7 +54,15 @@ internal sealed class SpellReactions
     private readonly Dictionary<string, Creature> creatures = new();
     private readonly Dictionary<uint, int> hits = new();
     private readonly Dictionary<uint, int> casts = new();
+    private readonly HashSet<uint> ofClicks = new();
     private readonly Dictionary<Pair, Answers> answers = new();
+
+    /// <summary>The spell of a player who clicked it.</summary>
+    public void AddClick(string guid, uint spell, long timeMs)
+    {
+        ofClicks.Add(spell);
+        AddHit(guid, spell, timeMs);
+    }
 
     /// <summary>A spell of another creature hit it.</summary>
     public void AddHit(string guid, uint spell, long timeMs)
@@ -95,9 +110,9 @@ internal sealed class SpellReactions
         {
             SpellReaction? best = null;
             foreach (var (pair, known) in ofSpell)
-                if (known.FirstMs.Count >= MinCount && known.FirstMs.Count * 3 >= hits[pair.To] * 2 && TimeRange.Of(known.FirstMs) is { } after &&
+                if (known.FirstMs.Count >= (ofClicks.Contains(pair.To) ? MinCountOfClicks : MinCount) && known.FirstMs.Count * 3 >= hits[pair.To] * 2 && TimeRange.Of(known.FirstMs) is { } after &&
                     after.Max - after.Min <= MaxSpreadMs && (best == null || after.Max < best.Value.After.Max))
-                    best = new SpellReaction(pair.Spell, pair.To, after, known.FirstMs.Count);
+                    best = new SpellReaction(pair.Spell, pair.To, after, known.FirstMs.Count, ofClicks.Contains(pair.To));
             if (best is { } reaction)
                 yield return reaction;
         }

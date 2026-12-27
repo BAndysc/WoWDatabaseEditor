@@ -298,6 +298,7 @@ message PacketSpellData {
   optional float dstOrientation = 16;
   optional float missilePitch = 17; // of a missile which flies in an arc
   optional uint32 missileTravelTime = 18;
+  uint32 triggeredBySpell = 19; // 0 = none, or the client is too old to tell
 }
 
 message PacketSpellStart {

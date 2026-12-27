@@ -50,9 +50,13 @@ public static class TimerComparison
     private const int WideMs = 15000;
 
     /// <summary>The server takes a random time of the range: many times never come so close to each other in a much wider one.</summary>
+    /// <param name="seen">the times</param>
+    /// <param name="timer">of the script</param>
+    /// <param name="longestMs">of a fight: later times can't be seen</param>
     /// <returns>what is wrong, null = the times can be random ones of the timer</returns>
-    public static string? CompareWidth(IReadOnlyCollection<int> seen, TimeRange timer)
+    public static string? CompareWidth(IReadOnlyCollection<int> seen, TimeRange timer, long longestMs = long.MaxValue)
     {
+        timer = timer with { Max = (int)Math.Clamp(longestMs, timer.Min, Math.Max(timer.Min, timer.Max)) };
         if (seen.Count < EnoughLate || timer.Max - timer.Min < WideMs || TimeRange.Of(seen) is not { } times)
             return null;
         var share = (times.Max - times.Min + EarlyMs) / (double)(timer.Max - timer.Min);
@@ -60,6 +64,13 @@ public static class TimerComparison
         return share < 1 && seen.Count * Math.Pow(share, seen.Count - 1) - (seen.Count - 1) * Math.Pow(share, seen.Count) < Unlikely
             ? $"all {seen.Count} came after {times}, the range of the timer is much wider" : null;
     }
+
+    /// <summary>Below this chance the range is worth a look.</summary>
+    private const double Doubtful = 0.1;
+
+    /// <summary>All times lie at the beginning of a wide range. That alone is no mistake: short fights never show the later ones.</summary>
+    public static bool IsRatherShorter(IReadOnlyCollection<int> seen, TimeRange timer) =>
+        seen.Count > 0 && timer.Max - timer.Min >= WideMs && Math.Pow(Math.Clamp((seen.Max() + EarlyMs - timer.Min) / (double)(timer.Max - timer.Min), 0, 1), seen.Count) < Doubtful;
 
     /// <summary>It never came when it had to, nor the time after that: one longer pause can be a creature which was stunned.</summary>
     public static bool IsAlwaysMissed(IReadOnlyCollection<int> pauses, int repeatMax) => pauses.Count > 0 && pauses.All(p => IsNeverRepeated(p, repeatMax));

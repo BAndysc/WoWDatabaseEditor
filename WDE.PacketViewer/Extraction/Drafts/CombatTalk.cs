@@ -70,12 +70,15 @@ public sealed class CombatTalk
     private readonly Dictionary<string, SniffEvent> pending = new();
     /// <summary>When the creatures saw their enemy, of the fights without a combat flag.</summary>
     private readonly Dictionary<string, long> reactions = new();
-    /// <summary>When a player chose an option of their gossip.</summary>
+    /// <summary>When a player chose an option of their gossip, or clicked them.</summary>
     private readonly Dictionary<string, long> asked = new();
+
+    /// <summary>The player made it speak.</summary>
+    public bool IsAnswer(SniffEvent line) => asked.TryGetValue(line.Guid!, out var question) && line.TimeMs - question <= AnswerMs;
 
     public void Add(SniffEvent e)
     {
-        if (e.Guid is not { } guid || e.Entry is not { } entry || e.Type is not (SniffEventType.Spawn or SniffEventType.Chat or SniffEventType.CombatEnter or SniffEventType.CombatExit or SniffEventType.Death or SniffEventType.AiReaction or SniffEventType.GossipSelect))
+        if (e.Guid is not { } guid || e.Entry is not { } entry || e.Type is not (SniffEventType.Spawn or SniffEventType.Chat or SniffEventType.CombatEnter or SniffEventType.CombatExit or SniffEventType.Death or SniffEventType.AiReaction or SniffEventType.GossipSelect or SniffEventType.PlayerSpellClick))
             return;
         if (!entries.TryGetValue(entry, out var data))
             data = entries[entry] = new OfEntry();
@@ -92,7 +95,7 @@ public sealed class CombatTalk
                 else
                     spawned[guid] = e.TimeMs;
                 break;
-            case SniffEventType.GossipSelect:
+            case SniffEventType.GossipSelect or SniffEventType.PlayerSpellClick:
                 asked[guid] = e.TimeMs;
                 break;
             case SniffEventType.AiReaction:
@@ -126,7 +129,7 @@ public sealed class CombatTalk
                 data.FleeHealth = Math.Max(data.FleeHealth, e.HealthPct ?? 0);
                 break;
             // the fight can begin after it, but the gossip makes it speak
-            case SniffEventType.Chat when !string.IsNullOrEmpty(e.Text) && asked.TryGetValue(guid, out var question) && e.TimeMs - question <= AnswerMs:
+            case SniffEventType.Chat when !string.IsNullOrEmpty(e.Text) && IsAnswer(e):
                 data.Answers.Add(e.Text);
                 Forget(guid);
                 CountElsewhere(data, e.Text);

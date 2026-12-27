@@ -26,6 +26,22 @@ public class SpellReactionsTests
         Assert.That(record.Find().Count(r => r.Spell == Answer && r.To == Hit), Is.EqualTo(reactions));
     }
 
+    [TestCase(1, 0, 1)]
+    [TestCase(2, 0, 1)]
+    [TestCase(1, 1, 0)]
+    public void OneClickOfAPlayerIsEnough(int clicks, int alone, int reactions)
+    {
+        var record = new SpellReactions();
+        for (int i = 0; i < clicks; ++i)
+        {
+            record.AddClick("a", Hit, i * 60000);
+            record.AddCast("a", Answer, i * 60000 + 100);
+        }
+        for (int i = 0; i < alone; ++i)
+            record.AddCast("b", Answer, i);
+        Assert.That(record.Find().Count(r => r.ByClick), Is.EqualTo(reactions));
+    }
+
     [Test]
     public void WhatItCastsAllTheTimeAnswersToNothing()
     {

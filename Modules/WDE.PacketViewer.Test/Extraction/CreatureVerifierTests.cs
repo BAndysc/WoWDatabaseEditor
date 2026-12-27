@@ -78,6 +78,16 @@ public class CreatureVerifierTests
         Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result));
     }
 
+    [TestCase(600000, true)]
+    [TestCase(20000, false)]
+    public void ATimerWhichIsMuchWiderIsWorthALook(int repeatMax, bool hasHint)
+    {
+        Fought(Bolt, [3000, 13000]);
+        Casts(Timed(3000, 4000, 9000, repeatMax));
+        var check = Verify().Checks.Single();
+        Assert.That((check.Result, check.Why?.Contains("too wide") == true), Is.EqualTo((VerificationResult.Confirmed, hasHint)));
+    }
+
     [TestCase(0, VerificationResult.Differs)]
     [TestCase(5, VerificationResult.CantTell)]
     public void AVictimCanBeTooCloseForTheNextCast(int rangeMin, VerificationResult result)

@@ -5,8 +5,8 @@ namespace WDE.PacketViewer.Extraction.Combat;
 /// <summary>Who hits whom with a weapon: it tells the victim of a creature. The guids are the ones of the events.</summary>
 public sealed class MeleeLog
 {
-    /// <summary>After a longer break it can have another victim.</summary>
-    private const int SameVictimMs = 4000;
+    /// <summary>After a longer break it can have another victim. (while it casts it does not hit)</summary>
+    private const int SameVictimMs = 10000;
     /// <summary>An enemy which did not hit for so long can be gone.</summary>
     private const int EnemyMs = 8000;
 

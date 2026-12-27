@@ -92,6 +92,8 @@ public sealed class CombatRecord
     public SpellPackets AllCasts { get; } = new();
     /// <summary>The packets of the casts which an aura or another spell made.</summary>
     public SpellPackets TriggeredCasts { get; } = new();
+    /// <summary>The spell which made it cast the other one, as the packets tell it.</summary>
+    public Dictionary<uint, uint> Causes { get; } = new();
     /// <summary>All auras which were on it, of anybody.</summary>
     public HashSet<uint> Auras { get; } = new();
     /// <summary>In which moments each spell was cast.</summary>
@@ -153,6 +155,8 @@ public sealed class CombatObserver
     private const int SameCastMs = 500;
     /// <summary>In it a creature has no time for all of its spells.</summary>
     private const int ShortFightMs = 5000;
+    /// <summary>From the click of a player to the spell which it casts.</summary>
+    private const int ClickMs = 1000;
     /// <summary>A spell which another one casts starts with it.</summary>
     private const int FollowsMs = 100;
     private const int MinFollowing = 3;
@@ -280,6 +284,14 @@ public sealed class CombatObserver
                     fight.Casts[i] = cast with { Aim = target != victim ? CastAim.SomebodyElse : sniff.Melee.HasSeveralEnemies(fight.Guid, time) ? CastAim.VictimOfSeveral : CastAim.Victim };
         }
 
+        // when a player clicked them, the click casts a spell on them
+        var clicked = new Dictionary<string, long>();
+        void AddClick(SniffEvent cast, uint spell)
+        {
+            if (cast.Target is { } target && clicked.Remove(target, out var time) && cast.TimeMs - time <= ClickMs && entryOf.TryGetValue(target, out var entry) && (onlyEntry == null || entry == onlyEntry))
+                RecordOf(entry).Hits.AddClick(target, spell, cast.TimeMs);
+        }
+
         void AddHits(SniffEvent e, uint spell)
         {
             foreach (var target in e.Targets ?? (e.Target != null ? [e.Target] : []))
@@ -291,6 +303,8 @@ public sealed class CombatObserver
         {
             if (e is { Type: SniffEventType.SpellCast, IsOfCreature: true, Spell: { } hitting, ByPlayer: not true })
                 AddHits(e, hitting);
+            else if (e is { Type: SniffEventType.SpellCast, IsOfCreature: false, Spell: { } ofPlayer } && clicked.Count > 0)
+                AddClick(e, ofPlayer);
             if (e.Guid == null || e.Entry is not { } entry || !e.IsOfCreature || onlyEntry.HasValue && entry != onlyEntry)
                 continue;
             talk.Add(e);
@@ -328,7 +342,11 @@ public sealed class CombatObserver
                 }
             }
             else if (e is { Type: SniffEventType.SpellCast, Spell: { } effect })
+            {
                 RecordOf(entry).TriggeredCasts.Add(effect, e.Packet);
+                if (e.TriggeredBy is { } cause)
+                    RecordOf(entry).Causes[effect] = cause;
+            }
             if (e.Type is SniffEventType.Despawn or SniffEventType.Death && lastCasts.Remove(e.Guid, out var ending))
                 foreach (var (spell, time) in ending)
                     if (e.TimeMs - time <= (e.Type == SniffEventType.Death ? LastCastMs : FarewellMs))
@@ -338,7 +356,7 @@ public sealed class CombatObserver
                 case SniffEventType.Chat when !string.IsNullOrEmpty(e.Text):
                     var said = RecordOf(entry).Said;
                     said[e.Text] = said.GetValueOrDefault(e.Text) + 1;
-                    if (SpellLines.IsForAll(e) && e.Text != CombatTalk.FleeText)
+                    if (SpellLines.IsForAll(e) && e.Text != CombatTalk.FleeText && !talk.IsAnswer(e))
                         fight?.Lines.Add(e);
                     break;
                 case SniffEventType.Emote when e.Emote is > 0 and var emote:
@@ -346,6 +364,9 @@ public sealed class CombatObserver
                     break;
                 case SniffEventType.AuraApplied when e.Spell is { } aura:
                     RecordOf(entry).Auras.Add(aura);
+                    break;
+                case SniffEventType.PlayerSpellClick:
+                    clicked[e.Guid] = e.TimeMs;
                     break;
                 case SniffEventType.Spawn:
                     spawnedAt[e.Guid] = e.TimeMs;
@@ -446,13 +467,13 @@ public sealed class CombatObserver
         triggered.UnionWith(record.FollowingSpells.Keys);
         record.NoCombatSpells = cast.Where(spells.IsNoCombatSpell).ToList();
         cast.ExceptWith(triggered);
+        record.Reactions = record.Hits.Find().Where(r => cast.Contains(r.Spell)).ToDictionary(r => r.Spell);
+        cast.ExceptWith(record.Reactions.Keys);
         record.SpellsOfAnyTime = cast.Where(s => record.Moments.GetValueOrDefault(s)?.InPeace is >= MinInPeace and var inPeace && inPeace >= record.PacketsOf(s).Count()).ToList();
         record.SpawnSpells = cast.Where(s => record.Moments.GetValueOrDefault(s) is { AtSpawn: >= MinAtSpawn } m && m.AtSpawn == m.All).ToList();
         cast.ExceptWith(record.SpawnSpells);
         cast.ExceptWith(record.SpellsOfAnyTime);
         cast.ExceptWith(record.NoCombatSpells);
-        record.Reactions = record.Hits.Find().Where(r => cast.Contains(r.Spell)).ToDictionary(r => r.Spell);
-        cast.ExceptWith(record.Reactions.Keys);
         record.FarewellSpells = cast.Where(s => IsFarewell(record, s)).ToList();
         cast.ExceptWith(record.FarewellSpells);
         record.UnknownSpells = spells.SpellCount > 0 ? cast.Where(s => !spells.Exists(s)).ToList() : [];
@@ -479,7 +500,7 @@ public sealed class CombatObserver
         foreach (var spell in record.FarewellSpells)
             notes.Add($"{spells.Named(spell)} is cast only right before it despawns or dies (packet {record.PacketsOf(spell).First()}): it belongs to what makes the creature leave, and not to the fight");
         foreach (var reaction in record.Reactions.Values)
-            notes.Add($"{spells.Named(reaction.Spell)} always comes {reaction.After} after {spells.Named(reaction.To)} of another creature hits it ({reaction.Count} times, packet {record.AllCasts.Of(reaction.Spell)?[0]}): an event of that hit casts it, and not a timer of the fight");
+            notes.Add($"{spells.Named(reaction.Spell)} always comes {reaction.After} after {spells.Named(reaction.To)} of {reaction.Caster} hits it ({reaction.Count} times, packet {record.AllCasts.Of(reaction.Spell)?[0]}): an event of that hit casts it, and not a timer of the fight");
         foreach (var spell in record.SpawnSpells)
             notes.Add($"{spells.Named(spell)} is cast only when it spawns (packet {record.PacketsOf(spell).First()}): an aura which it always has (creature_template_addon), or an event of the spawn, and not of the fight");
         notes.AddRange(FightEmotes.Describe(record.Fights, spells));

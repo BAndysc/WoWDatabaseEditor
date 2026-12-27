@@ -90,7 +90,7 @@ public static class SceneBuilder
                 if (spell == CombatObserver.SpellDazed || e.ByPlayer == true)
                     continue;
                 // casted by the spell before it, or the end of a cast which is in the scene already
-                if (triggered.Contains((e.Guid, spell)) || e.Type == SniffEventType.SpellCast && steps.Any(s => s.Kind == SceneStepKind.Cast && s.Actor == e.Guid && s.Id == spell && !IsOnOther(s, e) &&
+                if (e.TriggeredBy != null || triggered.Contains((e.Guid, spell)) || e.Type == SniffEventType.SpellCast && steps.Any(s => s.Kind == SceneStepKind.Cast && s.Actor == e.Guid && s.Id == spell && !IsOnOther(s, e) &&
                         e.TimeMs - start - s.Time <= (spells.GetSpellCastingTime(spell)?.TotalMilliseconds ?? 0) + LateMs))
                     continue;
                 if (spells.Exists(spell))
