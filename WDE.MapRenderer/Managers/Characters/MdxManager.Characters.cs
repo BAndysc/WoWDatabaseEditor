@@ -398,6 +398,10 @@ namespace WDE.MapRenderer.Managers
                 const int hair = (int)M2Texture.TextureType.TEX_COMPONENT_CHAR_HAIR;
                 if (data.LookTextures[hair] != 0)
                     data.Hair = new FileId(data.LookTextures[hair]);
+                // the fur: the mane and the tail of tauren and the like
+                const int fur = (int)M2Texture.TextureType.TEX_COMPONENT_SKIN_EXTRA;
+                if (data.LookTextures[fur] != 0)
+                    data.SkinExtra = new FileId(data.LookTextures[fur]);
             }
 
             // after the look: it is what gives the hair which the helmet hides
