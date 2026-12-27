@@ -233,6 +233,8 @@ public class SniffReplayBuilderTests
         var replay = new SniffPackets()
             .Create(0, other, 100, 100, 10)
             .Add(1000, p => p.Chat = new Written.PacketChat { Sender = other, Text = "Hello", SenderName = "Aggara" })
+            .Add(1200, p => p.Chat = new Written.PacketChat { Sender = other, Text = "V?17315", Language = 183 })
+            .Add(1300, p => p.Chat = new Written.PacketChat { Sender = other, Text = "V?17315", Language = -1 })
             .Build();
 
         var obj = replay.AllObjects.Single().Value;
@@ -358,5 +360,42 @@ public class SniffReplayBuilderTests
         Assert.That(obj.Position.GetValueAt(100500).Z, Is.EqualTo(82).Within(0.01f));
         var rider = replay.AllObjects[replay.PlayerGuid];
         Assert.That(rider.Position.GetValueAt(100500), Is.EqualTo(new Vector3(1, 1, 0.4f)));
+    }
+
+    private static Written.PacketUpdateObject Told(Written.UniversalGuid who, Written.UpdateValues values) =>
+        new() { Updated = { new Written.UpdateObject { Guid = who, Values = values } } };
+
+    [Test]
+    public void ChannelIsAtTheTargetsWhichTheFieldsTell()
+    {
+        var caster = SniffPackets.Player(2);
+        var first = SniffPackets.Player(3);
+        var second = SniffPackets.Player(4);
+        const string objects = "UNIT_DYNAMIC_FIELD_CHANNEL_OBJECTS";
+        var replay = new SniffPackets()
+            .Create(0, caster, 100, 100, 10)
+            .Add(1000, p => p.UpdateObject = Told(caster, new() { Legacy = new() { Ints = { ["UNIT_FIELD_CHANNEL_DATA"] = 234153 }, Guids = { [objects] = first } } }))
+            .Add(2000, p => p.UpdateObject = Told(caster, new() { Legacy = new() { Guids = { [objects + " + 1"] = second } } }))
+            .Add(3000, p => p.UpdateObject = Told(caster, new() { Legacy = new() { Ints = { ["UNIT_FIELD_CHANNEL_DATA"] = 0 } } }))
+            .Build();
+
+        Assert.That(replay.Channels.Select(c => (c.Spell, c.From, c.To, c.Targets.Length)),
+            Is.EqualTo(new[] { (234153u, 1000L, 2000L, 1), (234153u, 2000L, 3000L, 2) }));
+        Assert.That(replay.Channels[0].Targets[0] == replay.Channels[1].Targets[0]);
+        Assert.That(replay.AllObjects.Single().Value.ChannelSpell.GetValueAt(2500), Is.EqualTo(234153u));
+    }
+
+    [Test]
+    public void ChannelOfNewerClientsIsKnownToo()
+    {
+        var caster = SniffPackets.Player(2);
+        var replay = new SniffPackets()
+            .Create(0, caster, 100, 100, 10)
+            .Add(1000, p => p.UpdateObject = Told(caster, new() { Fields = new() { Unit = new() { ChannelSpell = 19231, ChannelObjects = { SniffPackets.Player(3) } } } }))
+            .Add(2000, p => p.UpdateObject = Told(caster, new() { Fields = new() { Unit = new() { ChannelSpell = 0 } } }))
+            .Build();
+
+        var channel = replay.Channels.Single();
+        Assert.That((channel.Spell, channel.From, channel.To, channel.Targets.Length), Is.EqualTo((19231u, 1000L, 2000L, 1)));
     }
 }

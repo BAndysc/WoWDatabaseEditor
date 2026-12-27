@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using WowPacketParser.Proto;
 
 namespace WDE.PacketViewer.Utils;
@@ -203,6 +204,7 @@ public static unsafe class UpdateValueExtensions
         (ref UpdateValuesUnitDataFields fields) => ("UNIT_CREATED_BY_SPELL", Unpack(fields.CreatedBySpell)),
         (ref UpdateValuesUnitDataFields fields) => ("UNIT_NPC_FLAGS", fields.NpcFlags.Count > 0 ? fields.NpcFlags[0].Value.Value : null),
         (ref UpdateValuesUnitDataFields fields) => ("UNIT_NPC_FLAGS + 1", fields.NpcFlags.Count > 1 ? fields.NpcFlags[1].Value.Value : null),
+        (ref UpdateValuesUnitDataFields fields) => ("UNIT_FIELD_CHANNEL_DATA", Unpack(fields.ChannelSpell)),
         (ref UpdateValuesUnitDataFields fields) => ("UNIT_NPC_EMOTESTATE", Unpack(fields.EmoteState)),
         (ref UpdateValuesUnitDataFields fields) => ("UNIT_FIELD_BASE_MANA", Unpack(fields.BaseMana)),
         (ref UpdateValuesUnitDataFields fields) => ("UNIT_FIELD_BASE_HEALTH", Unpack(fields.BaseHealth))
@@ -227,6 +229,42 @@ public static unsafe class UpdateValueExtensions
         (ref UpdateValuesUnitDataFields fields) => ("UNIT_FIELD_TARGET", Unpack(fields.Target)),
     };
     
+    private static readonly string[] ChannelTargetFields = Enumerable.Range(0, 24)
+        .Select(i => "UNIT_DYNAMIC_FIELD_CHANNEL_OBJECTS" + (i == 0 ? "" : " + " + i)).ToArray();
+
+    /// <summary>The targets of the channeled spell which this update tells: false when it tells none. An empty guid is
+    /// a target which this update doesn't change.</summary>
+    public static bool TryGetChannelTargets(this UpdateValues update, List<UniversalGuid> targets)
+    {
+        targets.Clear();
+        if (update.ValuesCase != UpdateValues.ValuesOneofCase.Legacy)
+        {
+            if (update.Fields.Unit == null)
+                return false;
+            for (int i = 0; i < update.Fields.Unit->ChannelObjects.Count; ++i)
+                targets.Add(update.Fields.Unit->ChannelObjects[i]);
+            return targets.Count > 0;
+        }
+
+        if (update.Legacy.Guids.Length == 0)
+            return false;
+        // one target until Legion
+        if (update.Legacy.Guids.TryGetValue("UNIT_FIELD_CHANNEL_OBJECT", out var only))
+        {
+            targets.Add(only);
+            return true;
+        }
+        for (int i = 0; i < ChannelTargetFields.Length; ++i)
+        {
+            if (!update.Legacy.Guids.TryGetValue(ChannelTargetFields[i], out var target))
+                continue;
+            while (targets.Count < i)
+                targets.Add(default);
+            targets.Add(target);
+        }
+        return targets.Count > 0;
+    }
+
     public static IEnumerable<KeyValuePair<string, long>> Ints(this UpdateValues update)
     {
         List<KeyValuePair<string, long>> result = new();

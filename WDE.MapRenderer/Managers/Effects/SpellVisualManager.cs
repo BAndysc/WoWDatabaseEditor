@@ -631,7 +631,7 @@ public sealed class SpellVisualManager : System.IDisposable
 
     /// <summary>Draws a chain (a row of SpellChainEffects) between two units in this frame, between the given
     /// points of their models (-1 = the chest).</summary>
-    public void DrawChain(uint chainId, WorldObjectInstance from, WorldObjectInstance to, int fromAttachment = -1, int toAttachment = -1)
+    public void DrawChain(uint chainId, WorldObjectInstance from, WorldObjectInstance to, int fromAttachment, int toAttachment, float alpha, double seconds)
     {
         if (Data is not { } tables || !tables.TryGetChain(chainId, out var chain))
             return;
@@ -645,8 +645,7 @@ public sealed class SpellVisualManager : System.IDisposable
         }
         if (texture.Index < 0)
             return;
-        gameContext.EffectsManager.DrawBeam(AttachmentPoint(from, fromAttachment), AttachmentPoint(to, toAttachment), chain.Width, texture.Index,
-            chain.Blend, chain.Color);
+        gameContext.EffectsManager.DrawBeam(AttachmentPoint(from, fromAttachment), AttachmentPoint(to, toAttachment), in chain, texture.Index, alpha, seconds);
     }
 
     private async Task LoadChainTexture(uint chainId, FileId file)

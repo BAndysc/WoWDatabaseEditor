@@ -305,7 +305,7 @@ public class SpellVisualDataTests
             ],
             ["SpellVisualMissile"] = [new LegionRow(1, ("SpellVisualMissileSetID", 7), ("SpellVisualEffectNameID", 11), ("Attachment", -1), ("DestinationAttachment", 34)),
                 new LegionRow(2, ("SpellVisualMissileSetID", 7), ("SpellVisualEffectNameID", 12), ("Attachment", 2), ("DestinationAttachment", 34))],
-            ["SpellVisual"] = [new LegionRow(400, ("SpellVisualMissileSetID", 7)), new LegionRow(401)],
+            ["SpellVisual"] = [new LegionRow(400, ("SpellVisualMissileSetID", 7)), new LegionRow(401), new LegionRow(402)],
             ["SpellVisualKit"] = [new LegionRow(300, ("Flags", 0x20)), new LegionRow(301, ("Flags", 0x4))],
             ["SpellVisualEvent"] =
             [
@@ -319,9 +319,13 @@ public class SpellVisualDataTests
                 new LegionRow(8, ("SpellVisualID", 401), ("StartEvent", 11), ("TargetType", 2), ("SpellVisualKitID", 305)),
                 new LegionRow(9, ("SpellVisualID", 401), ("StartEvent", 5), ("TargetType", 3), ("SpellVisualKitID", 300)),
                 new LegionRow(10, ("SpellVisualID", 401), ("StartEvent", 6), ("TargetType", 3), ("SpellVisualKitID", 301)),
-                new LegionRow(11, ("SpellVisualID", 401), ("StartEvent", 8), ("TargetType", 2), ("SpellVisualKitID", 302))
+                new LegionRow(11, ("SpellVisualID", 401), ("StartEvent", 8), ("TargetType", 2), ("SpellVisualKitID", 302)),
+                new LegionRow(12, ("SpellVisualID", 402), ("StartEvent", 11), ("TargetType", 1), ("SpellVisualKitID", 301)),
+                new LegionRow(13, ("SpellVisualID", 402), ("StartEvent", 11), ("TargetType", 2), ("SpellVisualKitID", 305))
             ],
-            ["SpellChainEffects"] = [new LegionRow(700, ("TextureFileDataID", new[] { 9000, 0, 0 }), ("StartWidth", 3f), ("BlendMode", 3), ("Red", 255), ("Alpha", 255))],
+            ["SpellChainEffects"] = [new LegionRow(700, ("TextureFileDataID", new[] { 9000, 0, 0 }), ("StartWidth", 3f), ("EndWidth", 5f), ("BlendMode", 3), ("Red", 255), ("Alpha", 255),
+                    ("Flags", 0x108), ("TextureRepeatLengthU", new[] { 2f, 0f, 0f }), ("SpellChainEffectID", new[] { 701, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 })),
+                new LegionRow(701, ("TextureFileDataID", new[] { 9001, 0, 0 }), ("StartWidth", 1f), ("SpellChainEffectID", new int[11]))],
             ["BeamEffect"] = [new LegionRow(500, ("BeamID", 700), ("SourceAttachID", 22), ("DestAttachID", 34))],
             ["SpellProceduralEffect"] = [new LegionRow(600, ("Type", 0), ("Value", new[] { 700f, 0f, 0f, 0f }))],
             ["SpellMisc"] = [new LegionRow(1, ("SpellID", 133), ("Speed", 45f)), new LegionRow(2, ("SpellID", 133), ("Speed", 1f), ("DifficultyID", 14))],
@@ -330,6 +334,7 @@ public class SpellVisualDataTests
                 new LegionRow(1, ("SpellID", 133), ("SpellVisualID", 401), ("CasterPlayerConditionID", 9)), // only for some players
                 new LegionRow(2, ("SpellID", 133), ("SpellVisualID", 400)),
                 new LegionRow(4, ("SpellID", 134), ("SpellVisualID", 401)),
+                new LegionRow(5, ("SpellID", 135), ("SpellVisualID", 402)),
                 new LegionRow(3, ("SpellID", 133), ("SpellVisualID", 401), ("DifficultyID", 14))
             ]
         };
@@ -379,12 +384,21 @@ public class SpellVisualDataTests
         Assert.IsTrue(data.TryGetKit(visual.StateKit, out var state));
         Assert.AreEqual(51, state.Animation);
         Assert.AreEqual(1, state.Effects.Length);
-        Assert.AreEqual((700u, 22, 34), (state.Chain, state.ChainFrom, state.ChainTo));
+        Assert.Contains(new SpellKitChain(700, 22, 34), state.Chains);
+        Assert.Contains(new SpellKitChain(701, 22, 34), state.Chains); // goes with 700
         Assert.IsTrue(data.TryGetKit(visual.ChannelKit, out var channel)); // only on the target
-        Assert.AreEqual(700u, channel.Chain);
+        Assert.AreEqual(700u, channel.Chains[0].Chain);
         Assert.AreEqual((300u, 301u, 302u), (visual.ImpactAreaKit, visual.InstantAreaKit, visual.StateDoneKit));
+        // the animation of the caster, the beam from the side of the target
+        Assert.IsTrue(data.TryGetSpell(135, out var both, out _));
+        Assert.IsTrue(data.TryGetKit(both.ChannelKit, out var channelOfBoth));
+        Assert.IsTrue(data.TryGetKit(301, out var ofCaster));
+        Assert.AreNotEqual(0u, ofCaster.AnimKit);
+        Assert.AreEqual((700u, ofCaster.AnimKit), (channelOfBoth.Chains[0].Chain, channelOfBoth.AnimKit));
+        Assert.IsEmpty(ofCaster.Chains);
         Assert.IsTrue(data.TryGetChain(700, out var chain));
-        Assert.AreEqual((3f, M2Blend.M2BlendAdd), (chain.Width, chain.Blend));
+        Assert.AreEqual((3f, 5f, M2Blend.M2BlendAdd), (chain.Width, chain.EndWidth, chain.Blend));
+        Assert.AreEqual((2f, true), (chain.TextureLength, chain.IsHelix));
     }
 
     [Test]

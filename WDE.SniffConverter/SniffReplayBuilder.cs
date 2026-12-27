@@ -57,6 +57,7 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         }
         reply.Movements = waypointProcessor.State;
         reply.SpellCasts = spellCasts.Casts; // starts come in packet order, so already sorted
+        FindChannelTargets();
         reply.SpellAreas = spellAreas.Areas;
         foreach (var guid in waypointProcessor.State.Keys)
             reply.MovementRandomness[guid] = waypointProcessor.RandomMovementPacketRatio(guid);
@@ -570,11 +571,13 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         {
             obj.IsInCombat.Add(time, (unitFlags & (int)GameDefines.UnitFlags.InCombat) != 0);
         }
-        // the field has another name since Legion
-        if (values.TryGetInt("UNIT_CHANNEL_SPELL", out var channelSpell) || values.TryGetInt("UNIT_FIELD_CHANNEL_DATA", out channelSpell))
+        // the field has other names in 5.x and since Legion
+        if (values.TryGetInt("UNIT_CHANNEL_SPELL", out var channelSpell) || values.TryGetInt("UNIT_FIELD_CHANNEL_DATA", out channelSpell) ||
+            values.TryGetInt("UNIT_FIELD_CHANNEL_SPELL", out channelSpell))
         {
             obj.ChannelSpell.Add(time, (uint)channelSpell);
         }
+        UpdateChannel(time, unitGuid, obj, values);
         if (values.TryGetInt("UNIT_NPC_EMOTESTATE", out var emoteState))
         {
             obj.EmoteState.Add(time, (int)emoteState);
@@ -940,6 +943,78 @@ public class SniffReplayBuilder : PacketProcessor<bool>
             var place = Vector3.Lerp(from, to, part);
             place.Z += (arcTime - inArc) * 0.5f * MathF.Abs(pull) * inArc;
             obj.AddPosition((long)(time + part * moveTime), place);
+        }
+    }
+
+    // the channels which are on, by who casts
+    private readonly Dictionary<UniversalGuid, SniffChannel> openChannels = new();
+    private readonly List<UniversalGuid> channelTargets = new();
+
+    private void UpdateChannel(long time, UniversalGuid caster, SniffObject obj, UpdateValues values)
+    {
+        uint spell = obj.ChannelSpell.LastValue;
+        bool told = values.TryGetChannelTargets(channelTargets);
+        openChannels.TryGetValue(caster, out var open);
+        if (open != null && open.Spell != spell)
+        {
+            open.To = time;
+            openChannels.Remove(caster);
+            open = null;
+        }
+        if (spell == 0 || (open != null && !told))
+            return;
+
+        // those which didn't change are told as nobody
+        for (int i = 0; i < channelTargets.Count; ++i)
+            if (channelTargets[i].IsEmpty() && open != null && i < open.Targets.Length)
+                channelTargets[i] = open.Targets[i];
+        channelTargets.RemoveAll(target => target.IsEmpty() || target == caster);
+
+        if (open != null && (open.Targets.Length == 0 || open.From == time))
+        {
+            open.Targets = channelTargets.ToArray();
+            return;
+        }
+        if (open != null)
+            open.To = time;
+        open = new SniffChannel { Caster = caster, Spell = spell, From = time, Targets = channelTargets.ToArray() };
+        openChannels[caster] = open;
+        reply.Channels.Add(open);
+    }
+
+    // how long before the channel is seen its cast can be, in milliseconds
+    private const int ChannelCastTime = 2000;
+
+    /// <summary>A channel whose targets the sniff doesn't tell is at the target of its cast.</summary>
+    private void FindChannelTargets()
+    {
+        Dictionary<(UniversalGuid, uint), List<SniffSpellCast>>? casts = null;
+        foreach (var channel in reply.Channels)
+        {
+            if (channel.Targets.Length > 0)
+                continue;
+            if (casts == null)
+            {
+                casts = new();
+                foreach (var cast in reply.SpellCasts)
+                {
+                    if (!cast.Went)
+                        continue;
+                    if (!casts.TryGetValue((cast.Caster, cast.Spell), out var list))
+                        casts[(cast.Caster, cast.Spell)] = list = new List<SniffSpellCast>();
+                    list.Add(cast);
+                }
+            }
+            if (!casts.TryGetValue((channel.Caster, channel.Spell), out var same))
+                continue;
+            foreach (var cast in same)
+            {
+                if (Math.Abs(cast.GoTime - channel.From) > ChannelCastTime)
+                    continue;
+                var target = !cast.Target.IsEmpty() ? cast.Target : cast.HitTargets.Length > 0 ? cast.HitTargets[0] : default;
+                if (!target.IsEmpty() && target != channel.Caster)
+                    channel.Targets = new[] { target };
+            }
         }
     }
 

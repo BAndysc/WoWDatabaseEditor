@@ -37,11 +37,7 @@ public sealed class SpellVisualKit
     /// <summary>The models of the kit go round their standing for as long as an aura has them, also when they have
     /// an animation of staying or when their standing is one which ends</summary>
     public bool LoopsStand;
-    /// <summary>A chain or a beam from the one who cast to the one who has the kit, see <see cref="SpellVisualData.TryGetChain"/>; 0 = none</summary>
-    public uint Chain;
-    /// <summary>The attachments the chain is tied to, -1 = the visual says it or the chest</summary>
-    public int ChainFrom = -1;
-    public int ChainTo = -1;
+    public SpellKitChain[] Chains = Array.Empty<SpellKitChain>();
     public SpellVisualKitEffect[] Effects = Array.Empty<SpellVisualKitEffect>();
     /// <summary>What falls on the area of the spell, see <see cref="SpellVisualData.TryGetAreaModel"/></summary>
     public uint AreaModel;
@@ -80,18 +76,50 @@ public readonly struct SpellChainEffect
     public readonly M2Blend Blend;
     public readonly Vector4 Color;
 
-    public SpellChainEffect(FileId texture, float width) : this(texture, width, M2Blend.M2BlendAlphaKey, Vector4.One)
-    {
-    }
+    /// <summary>The width at the target, <see cref="Width"/> is the one at the caster</summary>
+    public float EndWidth { get; init; }
+    public float SegmentLength { get; init; }
+    /// <summary>How far its joints are from the line: a part of the length, and yards</summary>
+    public float Noise { get; init; }
+    public float JointOffset { get; init; }
+    /// <summary>The joints go to other places all the time</summary>
+    public bool Jumps { get; init; }
+    /// <summary>Yards, radians in a yard, radians in a second, radians</summary>
+    public float WaveHeight { get; init; }
+    public float WaveFrequency { get; init; }
+    public float WaveSpeed { get; init; }
+    public float WavePhase { get; init; }
+    /// <summary>To which side the wave goes, 0 = up and down; a helix goes round</summary>
+    public float WaveAngle { get; init; }
+    public bool IsHelix { get; init; }
+    /// <summary>How high it is in the middle, and to which side (0 = up)</summary>
+    public float ArcHeight { get; init; }
+    public float ArcAngle { get; init; }
+    /// <summary>How many times the texture goes by in a second</summary>
+    public float TextureSpeed { get; init; }
+    /// <summary>The texture is repeated each so many yards, 0 = it is stretched along the whole chain</summary>
+    public float TextureLength { get; init; }
+
+    public bool IsStraight => WaveHeight == 0 && ArcHeight == 0 && Noise == 0 && JointOffset == 0;
+
+    public const uint FlagJumps = 0x4;
+    public const uint FlagHelix = 0x8;
+    public const uint FlagRepeatsTexture = 0x100;
 
     public SpellChainEffect(FileId texture, float width, M2Blend blend, Vector4 color)
     {
         Texture = texture;
         Width = width > 0 ? width : 0.2f;
+        EndWidth = Width;
         Blend = blend;
         Color = color;
     }
 }
+
+/// <summary>A chain or a beam of a kit, from the one who cast to the one who has the kit</summary>
+/// <param name="Chain">see <see cref="SpellVisualData.TryGetChain"/></param>
+/// <param name="From">the attachment it is tied to, -1 = the visual says it or the chest</param>
+public readonly record struct SpellKitChain(uint Chain, int From = -1, int To = -1);
 
 public readonly struct SpellVisualEffectName
 {
@@ -140,12 +168,34 @@ public sealed class SpellVisualData
 
     private readonly Dictionary<uint, SpellChainEffect> chains = new();
 
+    // the chains which are drawn together with another one
+    private readonly Dictionary<uint, uint[]> linkedChains = new();
+
+    /// <summary>One more chain of a kit, with the ones which go with it</summary>
+    private void AddChain(SpellVisualKit kit, SpellKitChain chain)
+    {
+        if (Array.IndexOf(kit.Chains, chain) >= 0)
+            return;
+        bool known = chains.ContainsKey(chain.Chain);
+        if (!known && !linkedChains.ContainsKey(chain.Chain))
+            return;
+        if (known)
+            kit.Chains = [.. kit.Chains, chain];
+        foreach (var linked in linkedChains.GetValueOrDefault(chain.Chain) ?? [])
+        {
+            if (chains.ContainsKey(linked) && Array.IndexOf(kit.Chains, chain with { Chain = linked }) < 0)
+                kit.Chains = [.. kit.Chains, chain with { Chain = linked }];
+        }
+    }
+
     public bool TryGetChain(uint id, out SpellChainEffect chain) => chains.TryGetValue(id, out chain);
 
     // the kit procedure which drops models on an area
     private const uint AreaModelProcedure = 9;
     // the one which draws a chain between two units, its first parameter is a row of SpellChainEffects
     private const uint ChainProcedure = 0;
+    // a chain of the newer clients can have others with it
+    private const int LinkedChainsCount = 11;
     private const int KitProcedures = 4;
 
     public int SpellCount => spells.Count;
@@ -236,12 +286,33 @@ public sealed class SpellVisualData
         foreach (var row in open("SpellVisualAnim") ?? [])
             animations[row.Id] = (row.GetInt("InitialAnimID"), row.GetInt("LoopAnimID"), (uint)Math.Max(0, row.GetInt("AnimKitID")));
 
+        var linked = new List<uint>();
         foreach (var row in open("SpellChainEffects") ?? [])
         {
             var texture = row.GetInt("TextureFileDataID", 0);
+            uint flags = row.GetUInt("Flags");
             if (texture > 0)
                 data.chains[(uint)row.Id] = new SpellChainEffect((uint)texture, row.GetFloat("StartWidth"), ChainBlend(row.GetByte("BlendMode")),
-                    new Vector4(row.GetByte("Red"), row.GetByte("Green"), row.GetByte("Blue"), row.GetByte("Alpha")) / 255f);
+                    new Vector4(row.GetByte("Red"), row.GetByte("Green"), row.GetByte("Blue"), row.GetByte("Alpha")) / 255f)
+                {
+                    EndWidth = row.GetFloat("EndWidth"), SegmentLength = row.GetFloat("AvgSegLen"),
+                    Noise = row.GetFloat("NoiseScale"), JointOffset = row.GetFloat("JointOffsetRadius"),
+                    Jumps = (flags & SpellChainEffect.FlagJumps) != 0, IsHelix = (flags & SpellChainEffect.FlagHelix) != 0,
+                    WaveHeight = row.GetFloat("WaveHeight"), WaveFrequency = row.GetFloat("WaveFreq"),
+                    WaveSpeed = row.GetFloat("WaveSpeed"), WavePhase = row.GetFloat("WavePhase"),
+                    WaveAngle = (row.GetFloat("MinWaveAngle") + row.GetFloat("MaxWaveAngle")) / 2,
+                    ArcHeight = row.GetFloat("ArcHeight"), ArcAngle = (row.GetFloat("MinArcAngle") + row.GetFloat("MaxArcAngle")) / 2,
+                    TextureSpeed = row.GetFloat("TexCoordScale"),
+                    TextureLength = (flags & SpellChainEffect.FlagRepeatsTexture) != 0 ? row.GetFloat("TextureRepeatLengthU", 0) : 0
+                };
+            linked.Clear();
+            for (int i = 0; i < LinkedChainsCount; ++i)
+            {
+                if (row.GetInt("SpellChainEffectID", i) is > 0 and var other)
+                    linked.Add((uint)other);
+            }
+            if (linked.Count > 0)
+                data.linkedChains[(uint)row.Id] = linked.ToArray();
         }
 
         var procedures = new Dictionary<int, uint>();
@@ -251,9 +322,9 @@ public sealed class SpellVisualData
                 procedures[row.Id] = (uint)Math.Max(0, row.GetFloat("Value", 0));
         }
 
-        var beams = new Dictionary<int, (uint Chain, int From, int To)>();
+        var beams = new Dictionary<int, SpellKitChain>();
         foreach (var row in open("BeamEffect") ?? [])
-            beams[row.Id] = ((uint)Math.Max(0, row.GetInt("BeamID")), row.GetInt("SourceAttachID"), row.GetInt("DestAttachID"));
+            beams[row.Id] = new SpellKitChain((uint)Math.Max(0, row.GetInt("BeamID")), row.GetInt("SourceAttachID"), row.GetInt("DestAttachID"));
 
         var kitModels = new Dictionary<uint, List<SpellVisualKitEffect>>();
         foreach (var row in open("SpellVisualKitEffect") ?? [])
@@ -272,13 +343,13 @@ public sealed class SpellVisualData
             }
             else if (type == KitEffectProcedure)
             {
-                if (procedures.TryGetValue(effect, out var chain) && data.chains.ContainsKey(chain))
-                    kit.Chain = chain;
+                if (procedures.TryGetValue(effect, out var chain))
+                    data.AddChain(kit, new SpellKitChain(chain));
             }
             else if (type == KitEffectBeam)
             {
-                if (beams.TryGetValue(effect, out var beam) && data.chains.ContainsKey(beam.Chain))
-                    (kit.Chain, kit.ChainFrom, kit.ChainTo) = beam;
+                if (beams.TryGetValue(effect, out var beam))
+                    data.AddChain(kit, beam);
             }
             else if (models.TryGetValue(effect, out var model) && model.EffectName != 0)
             {
@@ -370,12 +441,11 @@ public sealed class SpellVisualData
                     break;
             }
         }
+        // (what ties the two can be told on either side)
         foreach (var (visual, kit) in aurasOnCaster)
-            if (visual.StateKit == 0)
-                visual.StateKit = kit;
+            visual.StateKit = visual.StateKit == 0 ? kit : data.WithChainOf(visual.StateKit, kit);
         foreach (var (visual, kit) in channelsOnTarget)
-            if (visual.ChannelKit == 0)
-                visual.ChannelKit = kit;
+            visual.ChannelKit = visual.ChannelKit == 0 ? kit : data.WithChainOf(visual.ChannelKit, kit);
 
         var speeds = new Dictionary<uint, float>();
         foreach (var row in open("SpellMisc") ?? [])
@@ -415,17 +485,31 @@ public sealed class SpellVisualData
         if (joinedKits.TryGetValue((first, second), out var id))
             return id;
         id = joinedKits[(first, second)] = lastJoinedKit--;
-        var chain = a.Chain != 0 ? a : b;
         kits[id] = new SpellVisualKit
         {
             StartAnimation = a.StartAnimation >= 0 ? a.StartAnimation : b.StartAnimation,
             Animation = a.Animation >= 0 ? a.Animation : b.Animation,
             AnimKit = a.AnimKit != 0 ? a.AnimKit : b.AnimKit,
             LoopsStand = a.LoopsStand || b.LoopsStand,
-            Chain = chain.Chain, ChainFrom = chain.ChainFrom, ChainTo = chain.ChainTo,
+            Chains = a.Chains.Union(b.Chains).ToArray(),
             AreaModel = a.AreaModel != 0 ? a.AreaModel : b.AreaModel,
             AreaModelRate = a.AreaModel != 0 ? a.AreaModelRate : b.AreaModelRate,
             Effects = a.Effects.Concat(b.Effects).ToArray()
+        };
+        return id;
+    }
+
+    private uint WithChainOf(uint kit, uint other)
+    {
+        if (!kits.TryGetValue(kit, out var a) || !kits.TryGetValue(other, out var b) || a.Chains.Length > 0 || b.Chains.Length == 0)
+            return kit;
+        // a kit can belong to many visuals: this one gets a copy
+        var id = lastJoinedKit--;
+        kits[id] = new SpellVisualKit
+        {
+            StartAnimation = a.StartAnimation, Animation = a.Animation, AnimKit = a.AnimKit, LoopsStand = a.LoopsStand,
+            Chains = b.Chains,
+            AreaModel = a.AreaModel, AreaModelRate = a.AreaModelRate, Effects = a.Effects
         };
         return id;
     }
@@ -471,6 +555,32 @@ public sealed class SpellVisualData
             }
         }
 
+        // 39 columns, then five bytes (the color and how it is blended), and 4 more columns: 4.x has them at whole
+        // columns again, 3.x right after the bytes
+        if (RawDbc.TryOpen(readFile("SpellChainEffects"), 48, out var chainRows, cata ? 180 : 177))
+        {
+            const int bytesAt = 39 * 4;
+            int textureLengthAt = cata ? 172 : 169;
+            for (int i = 0; i < chainRows.RowCount; ++i)
+            {
+                var texture = chainRows.GetString(i, 7);
+                if (texture.Length == 0)
+                    continue;
+                uint flags = chainRows.GetUInt(i, 8);
+                data.chains[chainRows.GetUInt(i, 0)] = new SpellChainEffect((FileId)texture, chainRows.GetFloat(i, 2), ChainBlend(chainRows.GetByteAt(i, bytesAt + 4)),
+                    new Vector4(chainRows.GetByteAt(i, bytesAt + 1), chainRows.GetByteAt(i, bytesAt + 2), chainRows.GetByteAt(i, bytesAt + 3), chainRows.GetByteAt(i, bytesAt)) / 255f)
+                {
+                    SegmentLength = chainRows.GetFloat(i, 1), Noise = chainRows.GetFloat(i, 3), JointOffset = chainRows.GetFloat(i, 10),
+                    Jumps = (flags & SpellChainEffect.FlagJumps) != 0, IsHelix = (flags & SpellChainEffect.FlagHelix) != 0,
+                    WaveHeight = chainRows.GetFloat(i, 19), WaveFrequency = chainRows.GetFloat(i, 20), WaveSpeed = chainRows.GetFloat(i, 21),
+                    WavePhase = chainRows.GetFloatAt(i, textureLengthAt + 4), WaveAngle = (chainRows.GetFloat(i, 22) + chainRows.GetFloat(i, 23)) / 2,
+                    ArcHeight = chainRows.GetFloat(i, 26), ArcAngle = (chainRows.GetFloat(i, 27) + chainRows.GetFloat(i, 28)) / 2,
+                    TextureSpeed = chainRows.GetFloat(i, 4),
+                    TextureLength = (flags & SpellChainEffect.FlagRepeatsTexture) != 0 ? chainRows.GetFloatAt(i, textureLengthAt) : 0
+                };
+            }
+        }
+
         var kitEffects = new Dictionary<uint, List<SpellVisualKitEffect>>();
         if (RawDbc.TryOpen(readFile("SpellVisualKit"), cata ? 39 : 38, out var kitRows))
         {
@@ -490,13 +600,12 @@ public sealed class SpellVisualData
                 int firstProcedure = cata ? 18 : 17;
                 for (int procedure = 0; procedure < KitProcedures; ++procedure)
                 {
-                    if (cata && kitRows.GetUInt(i, firstProcedure + procedure) == ChainProcedure && data.kits[id].Chain == 0)
-                        data.kits[id].Chain = (uint)Math.Max(0, kitRows.GetFloat(i, firstProcedure + KitProcedures + procedure));
-                    if (kitRows.GetUInt(i, firstProcedure + procedure) != AreaModelProcedure)
+                    if (kitRows.GetUInt(i, firstProcedure + procedure) == ChainProcedure)
+                        data.AddChain(data.kits[id], new SpellKitChain((uint)Math.Max(0, kitRows.GetFloat(i, firstProcedure + KitProcedures + procedure))));
+                    if (kitRows.GetUInt(i, firstProcedure + procedure) != AreaModelProcedure || data.kits[id].AreaModel != 0)
                         continue;
                     data.kits[id].AreaModel = (uint)Math.Max(0, kitRows.GetFloat(i, firstProcedure + KitProcedures + procedure));
                     data.kits[id].AreaModelRate = kitRows.GetFloat(i, firstProcedure + 2 * KitProcedures + procedure);
-                    break;
                 }
                 for (int column = 0; column < KitColumnAttachments.Length; ++column)
                 {
@@ -527,17 +636,6 @@ public sealed class SpellVisualData
         }
         foreach (var (kit, list) in kitEffects)
             data.kits[kit].Effects = list.ToArray();
-
-        // (id, average length of a segment, width, noise, scale of the texture, two times, texture, ...)
-        if (cata && RawDbc.TryOpen(readFile("SpellChainEffects"), 48, out var chainRows, 180))
-        {
-            for (int i = 0; i < chainRows.RowCount; ++i)
-            {
-                var texture = chainRows.GetString(i, 7);
-                if (texture.Length > 0)
-                    data.chains[chainRows.GetUInt(i, 0)] = new SpellChainEffect((FileId)texture, chainRows.GetFloat(i, 2));
-            }
-        }
 
         if (RawDbc.TryOpen(readFile("SpellVisual"), cata ? 33 : 32, out var visualRows))
         {
@@ -627,6 +725,11 @@ public sealed class SpellVisualData
         public uint GetUInt(int row, int field) => (uint)GetInt(row, field);
 
         public float GetFloat(int row, int field) => BitConverter.Int32BitsToSingle(GetInt(row, field));
+
+        /// <summary>Of a table with shorter fields: by the place in the row instead of the column</summary>
+        public byte GetByteAt(int row, int offset) => bytes[HeaderSize + row * recordSize + offset];
+
+        public float GetFloatAt(int row, int offset) => BinaryPrimitives.ReadSingleLittleEndian(bytes.AsSpan(HeaderSize + row * recordSize + offset));
 
         public string GetString(int row, int field)
         {

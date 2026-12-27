@@ -624,6 +624,8 @@ message UpdateValuesUnitDataFields {
   optional google.protobuf.Int32Value baseMana = 57;
   optional google.protobuf.Int32Value baseHealth = 58;
   optional UniversalGuid charmedBy = 59;
+  optional google.protobuf.Int32Value channelSpell = 60;
+  repeated UniversalGuid channelObjects = 61;
 }
 
 message UpdateValuesGameObjectDataFields

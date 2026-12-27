@@ -1,3 +1,4 @@
+using WDE.MpqReader.DBC;
 using TheEngine;
 using TheEngine.Components;
 using TheEngine.ECS;
@@ -325,19 +326,20 @@ public sealed class M2EffectsManager : IRenderStage
     private struct Beam
     {
         public Vector3 From, To;
-        public float Width;
+        public SpellChainEffect Look;
         public int Texture;
-        public int Blend;
-        public Vector4 Color;
+        public float Alpha;
+        public double Seconds;
     }
 
     private Beam[] beams = new Beam[16];
     private int beamCount;
 
-    /// <summary>A band between two points in this frame which faces the camera, its texture repeated along it (as
-    /// long as it is wide for each repeat): a chain, a beam. To be called before the frame is prepared.</summary>
+    /// <summary>A band between two points in this frame which faces the camera: a chain, a beam. To be called before
+    /// the frame is prepared.</summary>
     /// <param name="texture">bindless index of a texture which repeats</param>
-    public void DrawBeam(Vector3 from, Vector3 to, float width, int texture, M2Blend blend, Vector4 color)
+    /// <param name="seconds">the time it is shown at, its waves and its texture move with it</param>
+    public void DrawBeam(Vector3 from, Vector3 to, in SpellChainEffect look, int texture, float alpha, double seconds)
     {
         if (!registered)
         {
@@ -346,31 +348,53 @@ public sealed class M2EffectsManager : IRenderStage
         }
         if (beamCount == beams.Length)
             Array.Resize(ref beams, beams.Length * 2);
-        beams[beamCount++] = new Beam { From = from, To = to, Width = width, Texture = texture, Blend = (int)blend & 7, Color = color };
+        beams[beamCount++] = new Beam { From = from, To = to, Look = look, Texture = texture, Alpha = alpha, Seconds = seconds };
     }
 
     private void BuildBeams(Vector3 cameraPosition)
     {
+        Span<Vector3> buffer = stackalloc Vector3[ChainShape.MaxSegments + 1];
         for (int i = 0; i < beamCount; ++i)
         {
             ref readonly var beam = ref beams[i];
-            var along = beam.To - beam.From;
-            float length = along.Length();
+            float length = Vector3.Distance(beam.From, beam.To);
             if (length < 0.001f)
                 continue;
-            var side = Vector3.Cross(along / length, cameraPosition - (beam.From + beam.To) * 0.5f);
-            if (side.LengthSquared() < 1e-8f)
-                continue;
-            side = Vector3.Normalize(side) * (beam.Width * 0.5f);
-            if (!buckets[beam.Blend].TryAdd(out var quad))
-                break;
-            float repeats = length / beam.Width;
-            float alphaTest = AlphaTestOf(beam.Blend);
-            quad[0] = new EffectVertex { Position = beam.From - side, U = 0, V = 1, Color = beam.Color, Texture = beam.Texture, AlphaTest = alphaTest };
-            quad[1] = new EffectVertex { Position = beam.To - side, U = repeats, V = 1, Color = beam.Color, Texture = beam.Texture, AlphaTest = alphaTest };
-            quad[2] = new EffectVertex { Position = beam.To + side, U = repeats, V = 0, Color = beam.Color, Texture = beam.Texture, AlphaTest = alphaTest };
-            quad[3] = new EffectVertex { Position = beam.From + side, U = 0, V = 0, Color = beam.Color, Texture = beam.Texture, AlphaTest = alphaTest };
+            int segments = ChainShape.CountSegments(in beam.Look, length);
+            var points = buffer[..(segments + 1)];
+            ChainShape.Build(in beam.Look, beam.From, beam.To, beam.Seconds, points);
+
+            int blend = (int)beam.Look.Blend & 7;
+            float alphaTest = AlphaTestOf(blend);
+            var color = beam.Look.Color with { W = beam.Look.Color.W * beam.Alpha };
+            float repeats = ChainShape.TextureRepeats(in beam.Look, length);
+            float offset = ChainShape.TextureOffset(in beam.Look, beam.Seconds);
+            var side = BeamSide(points, 0, in beam.Look, cameraPosition);
+            for (int s = 0; s < segments; ++s)
+            {
+                var nextSide = BeamSide(points, s + 1, in beam.Look, cameraPosition);
+                if (!buckets[blend].TryAdd(out var quad))
+                    return;
+                float u = s * repeats / segments - offset;
+                float nextU = (s + 1) * repeats / segments - offset;
+                quad[0] = new EffectVertex { Position = points[s] - side, U = u, V = 1, Color = color, Texture = beam.Texture, AlphaTest = alphaTest };
+                quad[1] = new EffectVertex { Position = points[s + 1] - nextSide, U = nextU, V = 1, Color = color, Texture = beam.Texture, AlphaTest = alphaTest };
+                quad[2] = new EffectVertex { Position = points[s + 1] + nextSide, U = nextU, V = 0, Color = color, Texture = beam.Texture, AlphaTest = alphaTest };
+                quad[3] = new EffectVertex { Position = points[s] + side, U = u, V = 0, Color = color, Texture = beam.Texture, AlphaTest = alphaTest };
+                side = nextSide;
+            }
         }
+    }
+
+    /// <summary>From the middle of a beam to its edge at one of its points, across the look of the camera</summary>
+    private static Vector3 BeamSide(ReadOnlySpan<Vector3> points, int point, in SpellChainEffect look, Vector3 cameraPosition)
+    {
+        var along = points[Math.Min(point + 1, points.Length - 1)] - points[Math.Max(point - 1, 0)];
+        var side = Vector3.Cross(along, cameraPosition - points[point]);
+        float length = side.Length();
+        if (length < 1e-5f)
+            return Vector3.Zero;
+        return side * (float.Lerp(look.Width, look.EndWidth, point / (float)(points.Length - 1)) * 0.5f / length);
     }
 
     public void PrepareFrame(ICamera camera)

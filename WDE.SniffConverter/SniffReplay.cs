@@ -56,6 +56,8 @@ public class SniffReplay
     public List<SniffSpellKit> SpellKits { get; } = new();
     /// <summary>Auras which one unit put on another, in the order of their start</summary>
     public List<SniffAuraLink> AuraLinks { get; } = new();
+    /// <summary>The spells which were kept up and at whom, in the order of their start</summary>
+    public List<SniffChannel> Channels { get; } = new();
     // names of the players the client asked for
     public Dictionary<UniversalGuid, string> PlayerNames { get; } = new();
     /// <summary>Names of the creatures and of the gameobjects (by entry) which the server told the client: the sniff
