@@ -52,6 +52,7 @@ public class PatrolExtractor : ISniffCandidateExtractor
     public async Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
     {
         var walkers = context.Creatures.Where(c => !c.IsSummon && c.WasAlreadyThere && c.Tracks.Count > 0 && c.RandomRatio <= RandomMovementRatio);
+        var withoutSpawn = new Dictionary<uint, List<(SniffedObject unit, PatrolPath path, List<int> packets)>>();
         foreach (var group in walkers.GroupBy(c => c.DatabaseGuid is { } guid ? "db" + guid : c.GuidString))
         {
             token.ThrowIfCancellationRequested();
@@ -68,6 +69,13 @@ public class PatrolExtractor : ISniffCandidateExtractor
 
             if (unit.DatabaseCreature is not { } spawn)
             {
+                if (!context.OnlyEntry.HasValue)
+                {
+                    if (!withoutSpawn.TryGetValue(unit.Entry, out var others))
+                        others = withoutSpawn[unit.Entry] = new();
+                    others.Add((unit, path, packets));
+                    continue;
+                }
                 notes.Add("The creature has no spawn in the database: add the spawn first (kind 'spawn')");
                 result.Add(new SniffCandidate
                 {
@@ -101,6 +109,24 @@ public class PatrolExtractor : ISniffCandidateExtractor
                 CreateQuery = _ => CreateQuery(spawn, points, path.Speed > RunSpeed, unit.Name)
             });
         }
+
+        // one line per entry: a walker without a spawn has nothing to apply yet
+        foreach (var (entry, units) in withoutSpawn)
+            result.Add(new SniffCandidate
+            {
+                Id = $"patrol:entry{entry}", Kind = Kind, Entry = entry, Confidence = ExtractionConfidence.Low,
+                SniffGuids = units.Select(u => u.unit.GuidString).Take(20).ToList(), Packets = units.SelectMany(u => u.packets).Order().Take(5).ToList(),
+                Title = $"{units[0].unit.Name ?? "creature"} ({entry}): {(units.Count == 1 ? "a path" : $"{units.Count} paths")}, but no spawn",
+                Notes = new List<string>
+                {
+                    "The creatures have no spawn in the database: add the spawns first (kind 'spawn'), then look for the paths again",
+                    "The points of the paths are listed when only this entry is asked for"
+                },
+                Details = units.Take(20).Select(u => new
+                {
+                    guid = u.unit.GuidString, shape = u.path.Shape.ToString(), length = u.path.Length, points = u.path.Points.Count
+                }).ToList()
+            });
     }
 
     private static object Details(PatrolPath path, List<TrackPoint> points) => new

@@ -15,6 +15,8 @@ public class CoverageExtractor : ISniffCandidateExtractor
 {
     private static readonly string[] Interesting = { "chat", "spell_cast", "emote", "anim_kit_oneshot", "anim_kit_set", "object_sound", "jump", "vehicle_enter" };
 
+    private const int ShownPackets = 5;
+
     private readonly ICachedDatabaseProvider database;
 
     public CoverageExtractor(ICachedDatabaseProvider database)
@@ -27,6 +29,17 @@ public class CoverageExtractor : ISniffCandidateExtractor
 
     public Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
     {
+        var firstPackets = new Dictionary<string, List<int>>();
+        foreach (var e in context.Sniffs.SelectMany(s => s.Events))
+        {
+            if (e.Guid == null || e.ObjectType is not ("Creature" or "Vehicle") || !Interesting.Contains(e.Type))
+                continue;
+            if (!firstPackets.TryGetValue(e.Guid, out var packets))
+                packets = firstPackets[e.Guid] = new List<int>();
+            if (packets.Count < ShownPackets)
+                packets.Add(e.Packet);
+        }
+
         foreach (var group in context.Creatures.GroupBy(c => c.Entry))
         {
             if (database.GetCachedCreatureTemplate(group.Key) is not { } template || context.ScriptsOf(template) != null)
@@ -42,8 +55,7 @@ public class CoverageExtractor : ISniffCandidateExtractor
             result.Add(new SniffCandidate
             {
                 Id = $"coverage:{group.Key}", Kind = Kind, Entry = group.Key, SniffGuids = guids.Take(20).ToList(), Details = counts,
-                Packets = context.Sniffs.SelectMany(s => s.Events).Where(e => e.Guid != null && guids.Contains(e.Guid) && Interesting.Contains(e.Type))
-                    .Take(5).Select(e => e.Packet).ToList(),
+                Packets = guids.SelectMany(g => firstPackets.GetValueOrDefault(g) ?? new List<int>()).Order().Take(ShownPackets).ToList(),
                 Notes = summon == null ? new List<string>() : new List<string> { summon },
                 Confidence = ofClass ? ExtractionConfidence.Low : counts.ContainsKey("chat") ? ExtractionConfidence.High : ExtractionConfidence.Medium,
                 Title = $"{template.Name} ({group.Key}) has no script: {string.Join(", ", counts.OrderByDescending(c => c.Value).Select(c => $"{c.Value}x {c.Key}"))}"
