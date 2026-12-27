@@ -85,7 +85,7 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
     private async Task<object> NewText(uint entry, long group, long id, string text, SceneStep step) => new
     {
         CreatureID = entry, GroupID = group, ID = id, Text = text, Type = step.ChatType ?? (int)CreatureTextType.Say, Language = step.Language ?? 0, Probability = 100, Emote = step.Id,
-        BroadcastTextId = (await database.GetBroadcastTextByTextAsync(text))?.Id ?? 0
+        Sound = text == step.Text ? step.Voice : 0, BroadcastTextId = (await database.GetBroadcastTextByTextAsync(text))?.Id ?? 0
     };
 
     private static object SetData(uint entry) => new { id = ActionSetData, @params = new long[] { 1, 1 }, source = Target(TargetClosestCreature, entry, SearchDistance) };
@@ -182,6 +182,14 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
                         // a new text gets the emote with it
                         if (step.Id != 0 && known is { Emote: 0 })
                             actions.Add(Action(ActionEmote, null, step.Id));
+                        if (step.Voice != 0 && known is { Sound: 0 })
+                        {
+                            // the broadcast text can have it: the core would play it twice
+                            if (known.BroadcastTextId == 0)
+                                actions.Add(Action(ActionSound, null, step.Voice));
+                            else
+                                notes.Add($"creature_text {actor.Key} group {group} has no sound, its voice is {step.Voice}");
+                        }
                         break;
                     case SceneStepKind.Emote:
                         actions.Add(Action(ActionEmote, null, step.Id));

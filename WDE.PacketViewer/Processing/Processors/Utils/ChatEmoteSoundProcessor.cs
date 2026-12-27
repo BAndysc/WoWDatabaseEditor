@@ -241,7 +241,7 @@ namespace WDE.PacketViewer.Processing.Processors
             emotePacketIdToChatPacketId.Clear();
             soundPacketIdToChatPacketId.Clear();
             chatPacketIdToEmote.Clear();
-            soundPacketIdToChatPacketId.Clear();
+            chatPacketIdToSound.Clear();
         }
     }
 }

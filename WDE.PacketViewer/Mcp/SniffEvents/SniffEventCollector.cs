@@ -250,6 +250,9 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
 
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketPlayObjectSound packet)
     {
+        // the voice of a line is in the line
+        if (chatProcessor.IsSoundForChat(basePacket))
+            return false;
         var e = Add(basePacket, "object_sound", packet.Source);
         e.Sound = packet.Sound;
         e.Target = Guid(packet.Target);

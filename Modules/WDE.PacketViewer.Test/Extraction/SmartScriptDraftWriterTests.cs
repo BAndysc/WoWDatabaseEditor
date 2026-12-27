@@ -50,6 +50,18 @@ public class SmartScriptDraftWriterTests
     }
 
     [Test]
+    public async Task VoiceIsAPartOfTheNewText()
+    {
+        var say = new SceneStep { Kind = SceneStepKind.Talk, Entry = 1, Time = 0, Text = "a", Voice = 5, OtherTexts = new() { "b" } };
+
+        var drafts = await Writer.Scene(1, new[] { say }, null, null, new List<string>());
+
+        var texts = JObject.FromObject(drafts.Single(d => d.Tool == "table_change").Arguments).SelectTokens("$..Sound").Select(s => (int)s);
+        Assert.That(texts, Is.EqualTo(new[] { 5, 0 }));
+        Assert.That(JObject.FromObject(drafts.Single(d => d.Tool != "table_change").Arguments).SelectTokens("$..actions[*].id").Select(s => (int)s), Is.EqualTo(new[] { 9997, 1 }));
+    }
+
+    [Test]
     public void SpellsCastTogetherAreOneEvent()
     {
         CombatSpell Cast(uint spell, int first) => new() { Spell = spell, OnSelf = false, FirstMin = first, FirstMax = first + 2000, RepeatMin = 9000, RepeatMax = 12000 };

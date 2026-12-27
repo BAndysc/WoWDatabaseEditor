@@ -55,6 +55,8 @@ public sealed class SceneStep
     /// <summary>The spell, the sound, the emote (of a line too: 0 = none).</summary>
     public uint Id { get; init; }
     public string? Text { get; init; }
+    /// <summary>The sound which is a part of the line, 0 = none.</summary>
+    public uint Voice { get; init; }
     public int? ChatType { get; init; }
     public int? Language { get; init; }
     /// <summary>What was said instead of the text in other plays: a random one is said.</summary>

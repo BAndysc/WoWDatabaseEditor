@@ -118,6 +118,7 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
             switch (step.Kind)
             {
                 case SceneStepKind.Talk:
+                    var hasVoice = false;
                     if (string.IsNullOrEmpty(step.Text) || await database.GetBroadcastTextByTextAsync(step.Text) is not { } text)
                     {
                         rows.Add(new { kind = "Comment", text = $"{step.Entry} says: {step.Text}" });
@@ -134,9 +135,12 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
                                 notes.Add($"The random text '{other}' is left out: not in broadcast_text, or more than {MaxRandomTexts} texts");
                         }
                         Step(CommandTalk, parameters.ToArray());
+                        hasVoice = text.SoundEntriesId != 0 || text.Sound1 != 0 || text.Sound2 != 0;
                         if (step.Id != 0 && text.EmoteId1 == 0)
                             Step(CommandEmote, ("Emote", step.Id));
                     }
+                    if (step.Voice != 0 && !hasVoice)
+                        Step(CommandSound, ("Sound", step.Voice));
                     break;
                 case SceneStepKind.Emote:
                     Step(CommandEmote, ("Emote", step.Id));

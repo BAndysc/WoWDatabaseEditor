@@ -16,8 +16,7 @@ public static class SceneBuilder
 
     /// <summary>A line and its gesture in another play.</summary>
     private const int SameLineMs = 1500;
-    /// <summary>Steps this close are the same moment.</summary>
-    /// <summary>Less than it is only how the packets came.</summary>
+    /// <summary>Steps this close are the same moment, less than it is only how the packets came.</summary>
     public const int SameMomentMs = 100;
 
     public static List<SceneStep> Build(SniffEventCollector sniff, HashSet<string> actors, IReadOnlyDictionary<string, SniffObjectInfo> objects,
@@ -55,7 +54,7 @@ public static class SceneBuilder
             var targetInfo = e.Target != null ? objects.GetValueOrDefault(e.Target) : null;
             steps.Add(new SceneStep
             {
-                Kind = kind.Value, Entry = entry, Time = time, Text = e.Text, ChatType = e.ChatType, Language = e.Language, Position = e.Position,
+                Kind = kind.Value, Entry = entry, Time = time, Text = e.Text, Voice = kind == SceneStepKind.Talk ? e.Sound ?? 0 : 0, ChatType = e.ChatType, Language = e.Language, Position = e.Position,
                 Orientation = kind == SceneStepKind.Move ? FacingAfter(e, targetInfo) : null, Runs = kind == SceneStepKind.Move && SpeedOf(e) > WalkMaxSpeed,
                 Id = kind switch
                 {
@@ -213,7 +212,7 @@ public static class SceneBuilder
             }
             // the gesture is a part of the line
             var step = new SceneStep { Kind = SceneStepKind.Talk, Entry = entry, Time = at != -1 ? steps[at].Time : Math.Max(time, 0), Id = emote, Text = e.Text,
-                ChatType = e.ChatType, Language = e.Language, TargetsSelf = true };
+                ChatType = e.ChatType, Language = e.Language, Voice = e.Sound ?? 0, TargetsSelf = true };
             if (at != -1)
                 steps[at] = step;
             else
