@@ -1149,9 +1149,11 @@ message PacketQuestGiverOfferReward {
   uint32 questId = 1;
   string rewardText = 2;
   repeated QuestEmote emotes = 3;
+  UniversalGuid questGiver = 4;
 }
 
 message PacketQuestGiverQuestDetails {
   uint32 questId = 1;
   repeated QuestEmote emotes = 2;
+  UniversalGuid questGiver = 3;
 }

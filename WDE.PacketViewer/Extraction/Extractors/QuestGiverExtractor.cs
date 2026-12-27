@@ -37,9 +37,11 @@ public class QuestGiverExtractor : ISniffCandidateExtractor
         foreach (var events in sniffs)
             foreach (var e in events)
             {
-                if (e.Type is not ("quest_accept" or "quest_reward") || e.Quest is not { } quest || e.Entry is not { } entry || e.ObjectType is not ("Creature" or "Vehicle" or "GameObject"))
+                // the windows are enough: the player doesn't have to take the quest or the reward
+                bool starts = e.Type is "quest_accept" or "quest_details";
+                if (!starts && e.Type is not ("quest_reward" or "quest_offer_reward") || e.Quest is not { } quest || e.Entry is not { } entry || e.ObjectType is not ("Creature" or "Vehicle" or "GameObject"))
                     continue;
-                var relation = new Relation(e.Type == "quest_accept", e.ObjectType == "GameObject", entry, quest);
+                var relation = new Relation(starts, e.ObjectType == "GameObject", entry, quest);
                 if (!result.TryGetValue(relation, out var packets))
                     result[relation] = packets = new List<int>();
                 packets.Add(e.Packet);

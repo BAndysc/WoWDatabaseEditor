@@ -561,7 +561,8 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
     {
         var text = packet.RewardText.ToString() ?? "";
         QuestWindows.Add((basePacket.Number, QuestTextKind.OfferReward, packet.QuestId, new QuestTextRow(text, EmotesOf(packet.Emotes.AsSpan()))));
-        var e = Add(basePacket, "quest_offer_reward", null);
+        AddQuestEnder(packet.QuestId, packet.QuestGiver);
+        var e = Add(basePacket, "quest_offer_reward", packet.QuestGiver);
         e.Quest = packet.QuestId;
         e.Text = text;
         return base.Process(in basePacket, in packet);
@@ -570,7 +571,7 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketQuestGiverQuestDetails packet)
     {
         QuestWindows.Add((basePacket.Number, QuestTextKind.Details, packet.QuestId, new QuestTextRow(null, EmotesOf(packet.Emotes.AsSpan()))));
-        Add(basePacket, "quest_details", null).Quest = packet.QuestId;
+        Add(basePacket, "quest_details", packet.QuestGiver).Quest = packet.QuestId;
         return base.Process(in basePacket, in packet);
     }
 
