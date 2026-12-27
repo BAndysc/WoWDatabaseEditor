@@ -307,6 +307,12 @@ public class CreatureVerifierTests
         CastsOf(0, Timed(3000, 4000, 10000, 11000));
         CastsOf(1, Timed(3000, 4000, 10000, 11000));
         Assert.That(Verify().Checks.Select(c => c.Result), Is.EqualTo(new[] { VerificationResult.Confirmed, VerificationResult.Differs }));
+
+        var casts = fights.Fights[0].Casts;
+        for (int i = 0; i < casts.Count; ++i)
+            casts[i] = casts[i] with { IsTwice = true };
+        fights.Spells[Bolt].Twice = casts.Count;
+        Assert.That(Verify().Checks.Select(c => c.Result), Is.All.EqualTo(VerificationResult.Confirmed), "the sniff has both casts");
     }
 
     [Test]

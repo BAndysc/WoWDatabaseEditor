@@ -22,7 +22,8 @@ namespace WDE.PacketViewer.Extraction.Combat;
 /// <param name="HasBar">it takes time, this is only its start</param>
 /// <param name="HitNobody">it missed: the target has no aura of it</param>
 /// <param name="Aim">whom it was cast on, next to the one the creature hits with its weapon</param>
-public readonly record struct FightCast(uint Spell, long TimeMs, int Packet, float? HealthPct, bool OnSelf, bool HasStart = true, string? Target = null, bool OnCreature = false, bool HasBar = false, bool HitNobody = false, CastAim Aim = CastAim.Unknown);
+/// <param name="IsTwice">two events cast it in the same moment</param>
+public readonly record struct FightCast(uint Spell, long TimeMs, int Packet, float? HealthPct, bool OnSelf, bool HasStart = true, string? Target = null, bool OnCreature = false, bool HasBar = false, bool HitNobody = false, CastAim Aim = CastAim.Unknown, bool IsTwice = false);
 
 public enum CastAim : byte
 {
@@ -155,6 +156,8 @@ public sealed class CombatObserver
 {
     /// <summary>Two casts so close are one, on many targets, or a pulse.</summary>
     private const int SameCastMs = 500;
+    /// <summary>The events of a script which are due run in one update of the creature.</summary>
+    private const int SameUpdateMs = 10;
     /// <summary>In it a creature has no time for all of its spells.</summary>
     private const int ShortFightMs = 5000;
     /// <summary>From the click of a player to the spell which it casts.</summary>
@@ -426,8 +429,13 @@ public sealed class CombatObserver
     private void AddCast(CombatRecord record, Fight fight, SniffEvent e, uint spell, IReadOnlyDictionary<string, uint> entryOf)
     {
         for (int i = fight.Casts.Count - 1; i >= 0 && e.TimeMs - fight.Casts[i].TimeMs < SameCastMs; --i)
-            if (fight.Casts[i].Spell == spell)
+            if (fight.Casts[i] is var before && before.Spell == spell)
+            {
+                // (more targets of one cast come without a start of their own)
+                if (e.TimeMs - before.TimeMs <= SameUpdateMs && before.HasStart && e.Type == SniffEventType.SpellCastStart)
+                    fight.Casts[i] = before with { IsTwice = true };
                 return;
+            }
         var target = TargetOf(record, e, spell, entryOf);
         fight.Casts.Add(new FightCast(spell, e.TimeMs, e.Packet, e.HealthPct, target.IsSelf, e.Type != SniffEventType.SpellCast, target.Guid, target.IsCreature, e.CastTimeMs > 0, e.HitNobody == true));
     }
@@ -599,6 +607,8 @@ public sealed class CombatObserver
             {
                 if (cast.Spell != spell)
                     continue;
+                if (cast.IsTwice)
+                    seen.Twice++;
                 if (cast.Target != null)
                 {
                     if (lastOn.TryGetValue(cast.Target, out var on) && (cast.TimeMs - on) * 100 < seen.DurationMs * SurelyThere)

@@ -151,16 +151,7 @@ public class AmbientExtractor : ISniffCandidateExtractor
     };
 
     /// <summary>The most frequent line, with the others.</summary>
-    private static SceneStep LineOf(uint entry, AmbientObservation seen)
-    {
-        var lines = seen.Lines.OrderByDescending(l => l.Value.Count).ToList();
-        var first = lines[0].Value.First;
-        return new SceneStep
-        {
-            Kind = SceneStepKind.Talk, Entry = entry, Time = 0, Packet = first.Packet, Text = first.Text, OtherTexts = [.. lines.Skip(1).Select(l => l.Key)], Id = (uint)(first.Emote ?? 0),
-            Voice = first.Sound ?? 0, ChatType = first.ChatType, Language = first.Language, TargetsSelf = true
-        };
-    }
+    private static SceneStep LineOf(uint entry, AmbientObservation seen) => SceneStep.Saying(entry, seen.Lines.Values.OrderByDescending(l => l.Count).Select(l => l.First));
 
     /// <summary>Without the rare extremes: an action which was not seen makes one interval twice as long.</summary>
     public static (int min, int max) Range(List<int> intervals)

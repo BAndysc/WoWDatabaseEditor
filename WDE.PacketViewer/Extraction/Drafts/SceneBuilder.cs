@@ -313,14 +313,14 @@ public static class SceneBuilder
                 continue;
             var time = play.ToSceneTime(e.TimeMs) - sceneStart;
             if (time < -SameLineMs || time > end + RepeatToleranceMs ||
-                steps.Any(s => s.Kind == SceneStepKind.Talk && s.Entry == entry && (s.Text == e.Text || s.OtherTexts?.Contains(e.Text) == true)))
+                steps.Any(s => s.Kind == SceneStepKind.Talk && s.Entry == entry && (s.Text == e.Text || s.OtherTexts.Contains(e.Text))))
                 continue;
             var emote = (uint)(e.Emote ?? 0);
             var at = steps.FindIndex(s => s.Entry == entry && Math.Abs(s.Time - time) < SameLineMs && s.Id == emote &&
                                           (s.Kind == SceneStepKind.Talk || s.Kind == SceneStepKind.Emote && emote != 0));
             if (at != -1 && steps[at].Kind == SceneStepKind.Talk)
             {
-                (steps[at].OtherTexts ??= new()).Add(e.Text);
+                steps[at].Others.Add(SpokenLine.Of(e));
                 added.Add(steps[at]);
                 continue;
             }

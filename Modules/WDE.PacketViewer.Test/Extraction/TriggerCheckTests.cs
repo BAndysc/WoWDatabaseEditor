@@ -39,6 +39,22 @@ public class TriggerCheckTests
         Assert.That(Check(new ScriptedTrigger(SceneTriggerKind.QuestAccept, Quest), Event(SniffEventType.QuestAccept, 1000, Quest)).Result, Is.EqualTo(VerificationResult.Differs));
     }
 
+    [TestCase(Start - 1000, VerificationResult.Confirmed)]
+    [TestCase(1000, VerificationResult.Differs, Description = "at another time only")]
+    [TestCase(null, VerificationResult.CantTell, Description = "never")]
+    public void AnAreaTriggerWhichWasEnteredAtAnotherTimeIsWrong(long? entered, VerificationResult result)
+    {
+        const uint areaTrigger = 5;
+        List<SniffEvent> events = [];
+        if (entered is { } time)
+        {
+            var enter = Event(SniffEventType.PlayerEnterAreatrigger, time);
+            enter.Id = areaTrigger;
+            events.Add(enter);
+        }
+        Assert.That(Check(new ScriptedTrigger(SceneTriggerKind.AreaTrigger, areaTrigger), events).Result, Is.EqualTo(result));
+    }
+
     [TestCase(Entry, VerificationResult.Confirmed)]
     [TestCase(Entry + 1, VerificationResult.Differs)]
     public void OnlyTheGiverOfTheQuestGetsTheEvent(uint owner, VerificationResult result)

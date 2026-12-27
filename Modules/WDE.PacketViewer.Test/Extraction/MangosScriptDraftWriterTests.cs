@@ -160,7 +160,7 @@ public class MangosScriptDraftWriterTests
     public async Task SpeaksInFights()
     {
         CombatLine Line(CombatCast when, int chance, string? text, int health = 0, params string[] others) =>
-            new(when, chance, health, new SceneStep { Kind = SceneStepKind.Talk, Entry = 7, Time = 0, Text = text, OtherTexts = others.ToList() });
+            new(when, chance, health, new SceneStep { Kind = SceneStepKind.Talk, Entry = 7, Time = 0, Text = text, Others = [.. others.Select(other => new SpokenLine(other))] });
         var writer = new MangosScriptDraftWriter(DispatchProxy.Create<IDatabaseProvider, OneText>(), DispatchProxy.Create<IMySqlExecutor, NoRows>(), new OpenRelays());
         var notes = new List<string>();
         var draft = (await writer.Combat(7, new CombatSpell[0], new[] { Line(CombatCast.Aggro, 40, "Die!", 0, "What?"), Line(CombatCast.LowHealth, 100, null, 15), Line(CombatCast.Death, 100, "Argh") }, notes)).Single();

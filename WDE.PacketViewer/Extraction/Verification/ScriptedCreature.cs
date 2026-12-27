@@ -69,7 +69,7 @@ public sealed record ScriptedAmbient(ScriptPlace Place, AmbientAction Action, bo
     public static AmbientAction Saying(IReadOnlyList<string> texts, int repeatMin, int repeatMax) => new()
     {
         Kind = AmbientKind.Lines, RepeatMin = repeatMin, RepeatMax = repeatMax,
-        Line = new SceneStep { Kind = SceneStepKind.Talk, Entry = 0, Time = 0, Text = texts[0], OtherTexts = [.. texts.Skip(1)] }
+        Line = new SceneStep { Kind = SceneStepKind.Talk, Entry = 0, Time = 0, Text = texts[0], Others = [.. texts.Skip(1).Select(text => new SpokenLine(text))] }
     };
 }
 

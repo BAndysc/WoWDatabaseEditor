@@ -27,4 +27,14 @@ public class DraftedTextsTests
         var problems = DraftedTexts.Check(ScriptDrafts.Of([SniffScriptDraft.Insert(CreatureTextRow.Table, new[] { row })]), [Line(Say), Line(Say, Bow)]).Select(p => p.Message).ToList();
         Assert.That(problems, problem == null ? Is.Empty : Has.One.Contains(problem));
     }
+
+    [TestCase(50, 50, 1)]
+    [TestCase(50, null, 0, Description = "once without a voice: it can be of something else")]
+    public void AVoiceWhichTheRowLacksIsTold(int? first, int? second, int problems)
+    {
+        var row = new CreatureTextRow { Entry = Entry, Group = 1, Id = 0, Text = "Hello there!", Type = Say, Language = 0, Emote = 0, Sound = 0, BroadcastTextId = 0, Probability = 100 };
+        SniffEvent[] lines = [Line(Say), Line(Say)];
+        (lines[0].Sound, lines[1].Sound) = ((uint?)first, (uint?)second);
+        Assert.That(DraftedTexts.Check(ScriptDrafts.Of([SniffScriptDraft.Insert(CreatureTextRow.Table, new[] { row })]), lines).ToList(), Has.Count.EqualTo(problems));
+    }
 }

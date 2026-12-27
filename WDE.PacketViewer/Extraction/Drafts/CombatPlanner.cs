@@ -100,6 +100,12 @@ public sealed class CombatObservation
     public List<float> Health { get; init; } = new();
     /// <summary>The least health it had in each fight long before the first cast: the health was no reason to cast yet.</summary>
     public List<float> HealthBefore { get; init; } = new();
+
+    /// <summary>A hit can come a little later than the health in the packets.</summary>
+    private const float HealthInaccuracy = 2.5f;
+
+    /// <returns>in how many fights it had less health than that long before it cast, 0 = not in most of them</returns>
+    public int FightsWithLessHealthBefore(int pct) => HealthBefore.Count(h => h < pct - HealthInaccuracy) is var count && count * 2 > HealthBefore.Count ? count : 0;
     public int OnSelf { get; set; }
     public int OnOthers { get; set; }
     /// <summary>The ones of the others which are no players.</summary>
@@ -109,6 +115,10 @@ public sealed class CombatObservation
     /// <summary>The ones of them when others fought with it, too.</summary>
     public int OnVictimOfSeveral { get; set; }
     public int OnOtherEnemy { get; set; }
+    /// <summary>The casts which came twice in the same moment.</summary>
+    public int Twice { get; set; }
+    /// <summary>Most casts come in pairs: two events do it.</summary>
+    public bool IsTwice => Twice * 2 > OnSelf + OnOthers;
 
     private const int EnoughAims = 3;
     /// <summary>By chance a random one of two is so often the same one in one of 64 times.</summary>
@@ -217,6 +227,10 @@ public static class CombatPlanner
             notes.Add($"{name}: only {seen.FightsWith} of {seen.FightsWith + seen.FightsWithout} fights had it: it may need a chance, a later first cast or a condition");
         if (repeatMax > 0 && chance == CombatSpell.Always && seen.Stops(repeatMax))
             notes.Add($"{name}: it stopped. A fight went on for {seen.LongestWithout / 1000f:0.#} s after its last cast: rather it belongs to a phase of the fight, or to a condition");
+        if (seen.IsTwice)
+            notes.Add($"{name}: cast twice in the same moment, {seen.Twice} of {seen.OnSelf + seen.OnOthers} times. The draft does it once: add the same event again if that is meant");
+        if (target == CombatTarget.Victim && seen is { OnVictim: 0, OnOtherEnemy: > 0 })
+            notes.Add($"{name}: the {seen.OnOtherEnemy} cast(s) whose target is known were not on the victim, too few to be sure: perhaps it is for a random enemy");
         if (likeThis != null)
             notes.Add($"{name}: cast like in the scripts of {groups[0].Select(p => p.Entry).Distinct().Count()} other creature(s)");
 
@@ -224,15 +238,19 @@ public static class CombatPlanner
             ? (Median(likeThis.Select(p => p.RangeMin)), Median(likeThis.Select(p => p.RangeMax)))
             : (isFromAfar ? MeleeRange : 0, isFromAfar ? BowRange : MainSpellRange));
 
+        var healthPct = cast switch
+        {
+            CombatCast.LowHealth => BelowUnused(likeThis != null ? Median(likeThis.Select(p => p.HealthPct)) : HealthOf(seen), seen),
+            CombatCast.HurtFriend => likeThis != null && Median(likeThis.Select(p => p.HealthPct)) is > 0 and var pct ? pct : UsualHurtPct,
+            _ => 0
+        };
+        if (cast == CombatCast.LowHealth && seen.FightsWithLessHealthBefore(healthPct) is > 0 and var waited)
+            notes.Add($"{name}: in {waited} fights it had down to {seen.HealthBefore.Min():0}% health for a while and did not cast yet. So the health alone does not start it: rather it is a step which comes some time after (the creature is defeated, then it heals), see what else happens then with sniff_events");
+
         return new CombatSpell
         {
             Spell = seen.Spell, Cast = cast, Target = target, FirstMin = firstMin, FirstMax = firstMax, RepeatMin = repeatMin, RepeatMax = repeatMax,
-            HealthPct = cast switch
-            {
-                CombatCast.LowHealth => BelowUnused(likeThis != null ? Median(likeThis.Select(p => p.HealthPct)) : HealthOf(seen), seen),
-                CombatCast.HurtFriend => likeThis != null && Median(likeThis.Select(p => p.HealthPct)) is > 0 and var pct ? pct : UsualHurtPct,
-                _ => 0
-            },
+            HealthPct = healthPct,
             RangeMin = rangeMin,
             RangeMax = rangeMax,
             IsMainSpell = isMain || likeThis?.Count(p => p.IsMainSpell) * 2 > likeThis?.Count,

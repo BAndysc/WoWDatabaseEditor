@@ -134,6 +134,7 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
         await AddOtherScripts(scene);
         notes.AddRange(SceneNotes.OfFights(scene.Sniff.Events, scene.Actors, input.FromPacket, input.ToPacket, scene.StartMs));
         notes.AddRange(SceneNotes.OfUnclearLines(scene.Sniff.Events, scene.Actors, input.FromPacket, input.ToPacket, scene.StartMs));
+        notes.AddRange(SceneNotes.OfOthersNearby(scene.Sniff.Events, scene.Content.Objects, scene.Actors, input.FromPacket, input.ToPacket, scene.StartMs));
         notes.AddRange(SceneNotes.OfVehicles(scene.Sniff.Events, scene.Actors, input.FromPacket, input.ToPacket, scene.StartMs));
         notes.AddRange(SceneNotes.OfSpawnsBefore(scene.Sniff.Events, scene.Content.Actors, steps, scene.Content.Objects, spells.Value, scene.StartMs));
         var trigger = await FindTrigger(scene);
@@ -390,7 +391,7 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
             return;
         foreach (var play in plays)
             foreach (var line in SceneBuilder.AddUnheardLines(steps, sceneStart, play, sniff.Events, entries, scene[0].Entry!.Value))
-                notes.Add($"'{line.OtherTexts?[^1] ?? line.Text}' is from the play at packet {play.Packet}");
+                notes.Add($"'{line.Lines.Last().Text}' is from the play at packet {play.Packet}");
         foreach (var other in input.OtherDocumentIndexes ?? new())
         {
             if (other == input.DocumentIndex)
@@ -402,7 +403,7 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
                 {
                     playsThere++;
                     foreach (var line in SceneBuilder.AddUnheardLines(steps, sceneStart, play, otherSniff.Events, entries, scene[0].Entry!.Value))
-                        notes.Add($"'{line.OtherTexts?[^1] ?? line.Text}' is from the play at packet {play.Packet} of document {other}");
+                        notes.Add($"'{line.Lines.Last().Text}' is from the play at packet {play.Packet} of document {other}");
                 }
             notes.Add($"Document {other} has the scene {playsThere} times");
         }

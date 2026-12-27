@@ -115,6 +115,13 @@ public sealed record TriggerCheck
                 Script = trigger.ToString(), Result = VerificationResult.Differs, Packet = same.Packet,
                 Why = $"The quest is one of {giver}, only that one gets the event: the script has to be there, not at {needed}"
             };
+        // a sniff has all area triggers which the player entered
+        if (same == null && trigger.Kind == SceneTriggerKind.AreaTrigger && FindAreaTrigger(events, trigger.Id) is { } elsewhere)
+            return new TriggerCheck
+            {
+                Script = trigger.ToString(), Result = VerificationResult.Differs, Packet = elsewhere.Packet,
+                Why = "The player entered it at other times only" + ((sameKind ?? other) is { } instead ? $". Around the start: {SceneTrigger.Of(instead)?.Description}" : "")
+            };
         var found = same ?? sameKind ?? other;
         return new TriggerCheck
         {
@@ -122,6 +129,15 @@ public sealed record TriggerCheck
             // it was there before, or the player did something else: a sniff has all what the player does
             Result = same != null ? VerificationResult.Confirmed : sameKind != null || trigger.Kind is not (SceneTriggerKind.UseItem or SceneTriggerKind.AreaTrigger) ? VerificationResult.Differs : VerificationResult.CantTell
         };
+    }
+
+    /// <returns>the first time in the sniff, null = never</returns>
+    private static SniffEvent? FindAreaTrigger(IReadOnlyList<SniffEvent> events, uint areaTrigger)
+    {
+        foreach (var e in events)
+            if (e.Type == SniffEventType.PlayerEnterAreatrigger && e.Id == areaTrigger)
+                return e;
+        return null;
     }
 
     /// <summary>When it happened, null = it didn't around this time.</summary>

@@ -40,12 +40,7 @@ public static class FightChatter
         }
         if (pauses.Count < EnoughPauses || pauses.Min() < ShortestPauseMs || pauses.Max() > pauses.Min() * MaxSpread)
             return null;
-        var texts = said.CountBy(line => line.Text!).OrderByDescending(text => text.Value).Select(text => text.Key).ToList();
-        var shown = said.First(line => line.Text == texts[0]);
-        return new CombatLine(CombatCast.Timed, CombatSpell.Always, 0, new SceneStep
-        {
-            Kind = SceneStepKind.Talk, Entry = entry, Time = 0, Text = shown.Text, Id = (uint)(shown.Emote ?? 0), Voice = shown.Sound ?? 0, ChatType = shown.ChatType, Language = shown.Language,
-            TargetsSelf = true, OtherTexts = texts.Count > 1 ? texts.Skip(1).ToList() : null
-        }) { Timer = new LineTimer(first.Count > 0 ? first : pauses, pauses) };
+        var lines = said.GroupBy(line => line.Text).OrderByDescending(same => same.Count()).Select(same => same.First());
+        return new CombatLine(CombatCast.Timed, CombatSpell.Always, 0, SceneStep.Saying(entry, lines)) { Timer = new LineTimer(first.Count > 0 ? first : pauses, pauses) };
     }
 }

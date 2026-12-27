@@ -83,7 +83,7 @@ public class SmartScriptDraftWriterTests
     [Test]
     public async Task VariantsHeardLaterGetTheNextIds()
     {
-        SceneStep Say(long time, string text, params string[] others) => new() { Kind = SceneStepKind.Talk, Entry = 1, Time = time, Text = text, OtherTexts = others.ToList() };
+        SceneStep Say(long time, string text, params string[] others) => new() { Kind = SceneStepKind.Talk, Entry = 1, Time = time, Text = text, Others = [.. others.Select(text => new SpokenLine(text))] };
 
         var drafts = await Writer.Scene(1, new[] { Say(0, "a", "b"), Say(1000, "other"), Say(2000, "a", "c", "b") }, null, null, new List<string>());
 
@@ -107,12 +107,12 @@ public class SmartScriptDraftWriterTests
     [Test]
     public async Task VoiceIsAPartOfTheNewText()
     {
-        var say = new SceneStep { Kind = SceneStepKind.Talk, Entry = 1, Time = 0, Text = "a", Voice = 5, OtherTexts = new() { "b" } };
+        var say = new SceneStep { Kind = SceneStepKind.Talk, Entry = 1, Time = 0, Text = "a", Voice = 5, Others = [new SpokenLine("b"), new SpokenLine("c", 3, 6)] };
 
         var drafts = await Writer.Scene(1, new[] { say }, null, null, new List<string>());
 
         var texts = Json(drafts.Single(d => d.Tool == "table_change")).SelectTokens("$..Sound").Select(s => (int)s);
-        Assert.That(texts, Is.EqualTo(new[] { 5, 0 }));
+        Assert.That(texts, Is.EqualTo(new[] { 5, 0, 6 }));
         Assert.That(Json(drafts.Single(d => d.Tool != "table_change")).SelectTokens("$..actions[*].id").Select(s => (int)s), Is.EqualTo(new[] { 9997, 1 }));
     }
 

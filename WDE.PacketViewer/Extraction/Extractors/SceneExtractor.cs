@@ -21,6 +21,10 @@ public class SceneExtractor : ISniffCandidateExtractor
     private const int MaxPause = 20000;
     /// <summary>What the actors do that long before the first line and after the last one belongs to the scene.</summary>
     private const int Margin = 8000;
+    /// <summary>The scene goes on after the last line as long as the actors do something new, but no longer than that.</summary>
+    private const int LongestEnding = 30000;
+    /// <summary>What an actor did that long before the scene it does anyway.</summary>
+    private const int HabitTime = 120000;
     /// <summary>A line this close to a fight or a death is the one of the fight.</summary>
     private const int CombatLineTime = 3000;
     private const float MaxDistance = 60;
@@ -49,7 +53,9 @@ public class SceneExtractor : ISniffCandidateExtractor
         public required int ToPacket { get; init; }
         public required long StartMs { get; init; }
         public SceneTrigger? Trigger { get; init; }
-        public List<string> Actors => Lines.Select(l => l.Guid!).Distinct().ToList();
+        /// <summary>Creatures which say nothing, but somebody speaks to them and they do something then.</summary>
+        public IReadOnlyList<string> Listeners { get; init; } = [];
+        public List<string> Actors => Lines.Select(l => l.Guid!).Distinct().Concat(Listeners).ToList();
     }
 
     public async Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
@@ -121,6 +127,7 @@ public class SceneExtractor : ISniffCandidateExtractor
     public static List<Scene> Find(IReadOnlyList<SniffEvent> events, IEnumerable<SniffObjectInfo> objects, int sniff)
     {
         var fights = new Dictionary<string, List<(long from, long to)>>();
+        var creatures = objects.Where(o => o.IsCreature).DistinctBy(o => o.Guid).ToDictionary(o => o.Guid, o => o.Entry);
         var positions = objects.Where(o => o.FirstPosition != null).GroupBy(o => o.Guid).ToDictionary(g => g.Key, g => ToVector(g.First().FirstPosition!));
         foreach (var e in events)
         {
@@ -174,13 +181,15 @@ public class SceneExtractor : ISniffCandidateExtractor
         done.AddRange(open.Select(o => o.lines));
 
         var result = new List<Scene>();
-        foreach (var lines in done.SelectMany(SplitTalks))
+        foreach (var lines in done.SelectMany(SplitTalks).SelectMany(SplitPlays))
         {
             // the same line again and again is not a talk
             if (lines.Select(l => l.Text).Distinct().Count() < 2)
                 continue;
             var actors = lines.Select(l => l.Guid!).ToHashSet();
             long start = lines[0].TimeMs, end = lines[^1].TimeMs;
+            var listeners = ListenersOf(events, lines, creatures);
+            actors.UnionWith(listeners);
             int from = lines[0].Packet, to = lines[^1].Packet;
             // events are in the order of time
             for (int i = SceneTrigger.LowerBound(events, start - Margin); i < events.Count && events[i].TimeMs <= end + Margin; ++i)
@@ -188,18 +197,73 @@ public class SceneExtractor : ISniffCandidateExtractor
                 var e = events[i];
                 if (e.Guid == null || !actors.Contains(e.Guid) || !IsActing(e.Type))
                     continue;
+                // what comes before or after another talk of theirs belongs to that one
+                if (e is { Type: SniffEventType.Chat, Text.Length: > 0 } && (e.Packet < lines[0].Packet || e.Packet > lines[^1].Packet))
+                {
+                    if (e.Packet > lines[^1].Packet)
+                        break;
+                    from = lines[0].Packet;
+                    continue;
+                }
                 from = Math.Min(from, e.Packet);
                 to = Math.Max(to, e.Packet);
             }
+            to = Math.Max(to, EndOf(events, actors, start, end));
             var trigger = SceneTrigger.Find(events, lines[0].Guid!, actors, start);
             // all what they do since then, e.g. the gossip flag is removed at once
             if (trigger != null)
                 for (int i = SceneTrigger.LowerBound(events, trigger.TimeMs); i < events.Count && events[i].Packet < from; ++i)
                     if (events[i] is { Guid: { } guid } e && actors.Contains(guid) && SceneBuilder.IsStep(e))
                         from = e.Packet;
-            result.Add(new Scene { Sniff = sniff, Lines = lines, FromPacket = from, ToPacket = to, StartMs = start, Trigger = trigger });
+            result.Add(new Scene { Sniff = sniff, Lines = lines, FromPacket = from, ToPacket = to, StartMs = start, Trigger = trigger, Listeners = listeners });
         }
         return result;
+    }
+
+    /// <summary>The creatures which somebody speaks to, when they do more during the talk than walk. A corpse or an enemy is none.</summary>
+    /// <param name="events">of the sniff</param>
+    /// <param name="lines">of the talk</param>
+    /// <param name="creatures">the entries of all creatures</param>
+    private static List<string> ListenersOf(IReadOnlyList<SniffEvent> events, List<SniffEvent> lines, IReadOnlyDictionary<string, uint> creatures)
+    {
+        var listeners = lines.Select(l => l.Target).OfType<string>().Where(t => creatures.TryGetValue(t, out var entry) && lines.All(l => l.Entry != entry)).Distinct().ToList();
+        if (listeners.Count == 0)
+            return listeners;
+        var active = new HashSet<string>();
+        for (int i = SceneTrigger.LowerBound(events, lines[0].TimeMs); i < events.Count && events[i].TimeMs <= lines[^1].TimeMs + Margin; ++i)
+            if (events[i] is { Guid: { } guid } e && IsActing(e.Type) && e.Type is not (SniffEventType.Move or SniffEventType.Turn))
+                active.Add(guid);
+        listeners.RemoveAll(l => !active.Contains(l));
+        if (listeners.Count > 0)
+            foreach (var e in events)
+                if (e.TimeMs > lines[^1].TimeMs)
+                    break;
+                else if (e.Type is SniffEventType.Death or SniffEventType.CombatEnter && e.Guid != null)
+                    listeners.Remove(e.Guid);
+        return listeners;
+    }
+
+    /// <returns>the packet of the last new thing which the actors do after the last line, without a longer pause</returns>
+    private static int EndOf(IReadOnlyList<SniffEvent> events, IReadOnlySet<string> actors, long start, long lastLine)
+    {
+        var habits = new HashSet<ActorHabit<string>>();
+        int i = SceneTrigger.LowerBound(events, start - HabitTime);
+        for (; i < events.Count && events[i].TimeMs < start; ++i)
+            if (events[i] is { Guid: { } guid } before && actors.Contains(guid) && IsActing(before.Type))
+                habits.Add(ActorHabit.Of(guid, before));
+
+        var (last, packet) = (lastLine, 0);
+        for (i = SceneTrigger.LowerBound(events, lastLine); i < events.Count && events[i].TimeMs <= Math.Min(last + Margin, lastLine + LongestEnding); ++i)
+        {
+            if (events[i] is not { Guid: { } guid } e || !actors.Contains(guid))
+                continue;
+            // a fight or the next talk is something else
+            if (e.Type == SniffEventType.CombatEnter || e.Type == SniffEventType.Chat && e.TimeMs > lastLine)
+                break;
+            if (IsActing(e.Type) && !habits.Contains(ActorHabit.Of(guid, e)))
+                (last, packet) = (e.TimeMs, e.Packet);
+        }
+        return packet;
     }
 
     /// <summary>Creatures close to each other can have talks which have nothing to do with each other.</summary>
@@ -220,6 +284,22 @@ public class SceneExtractor : ISniffCandidateExtractor
         }
         yield return lines[first..];
     }
+
+    /// <summary>The talk begins again with its first two lines: for the next player, or somebody came back.</summary>
+    private static IEnumerable<List<SniffEvent>> SplitPlays(List<SniffEvent> lines)
+    {
+        var first = 0;
+        for (int i = 2; i + 1 < lines.Count; ++i)
+        {
+            if (i - first < 2 || SceneText.Same(lines[i].Text, lines[i + 1].Text) || !IsSameLine(lines[i], lines[first]) || !IsSameLine(lines[i + 1], lines[first + 1]))
+                continue;
+            yield return lines[first..i];
+            first = i;
+        }
+        yield return lines[first..];
+    }
+
+    private static bool IsSameLine(SniffEvent a, SniffEvent b) => a.Guid == b.Guid && a.Text == b.Text;
 
     private static Vector3 ToVector(float[] p) => new(p[0], p[1], p[2]);
 

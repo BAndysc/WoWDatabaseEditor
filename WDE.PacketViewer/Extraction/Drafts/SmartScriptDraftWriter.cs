@@ -106,16 +106,16 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
         // known = the text of the database, null = the group is new
         public long GroupOf(SceneStep line, out ICreatureText? known)
         {
-            var variants = (line.OtherTexts ?? new()).Prepend(line.Text ?? "").ToList();
-            var found = known = existing.FirstOrDefault(t => variants.Any(v => IsSame(t, v)));
-            if (!newGroups.TryGetValue(variants[0], out var group))
-                group = newGroups[variants[0]] = found?.GroupId ?? nextGroup++;
+            var variants = line.Lines.ToList();
+            var found = known = existing.FirstOrDefault(t => variants.Any(v => IsSame(t, v.Text)));
+            if (!newGroups.TryGetValue(variants[0].Text, out var group))
+                group = newGroups[variants[0].Text] = found?.GroupId ?? nextGroup++;
             // the texts of a group are said at random
             if (!nextIds.TryGetValue(group, out var nextId))
                 nextId = existing.Where(t => t.GroupId == group).Select(t => t.Id + 1L).DefaultIfEmpty(0).Max();
             foreach (var variant in variants)
-                if (!existing.Any(t => t.GroupId == group && IsSame(t, variant)) && addedTexts.Add(variant))
-                    added.Add(NewText(entry, group, nextId++, variant, line, broadcastTexts.Of(variant)));
+                if (!existing.Any(t => t.GroupId == group && IsSame(t, variant.Text)) && addedTexts.Add(variant.Text))
+                    added.Add(NewText(entry, group, nextId++, variant, broadcastTexts.Of(variant.Text)));
             nextIds[group] = nextId;
             return group;
 
@@ -252,10 +252,10 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
         return newTexts.Count > 0 ? [InsertTexts(newTexts, notes), script] : [script];
     }
 
-    private static CreatureTextRow NewText(uint entry, long group, long id, string text, SceneStep step, IBroadcastText? broadcastText) => new()
+    private static CreatureTextRow NewText(uint entry, long group, long id, SpokenLine line, IBroadcastText? broadcastText) => new()
     {
-        Entry = entry, Group = group, Id = id, Text = text, Type = step.ChatType ?? (int)CreatureTextType.Say, Language = step.Language ?? 0, Emote = step.Id,
-        Sound = text == step.Text ? step.Voice : 0, BroadcastTextId = broadcastText?.Id ?? 0
+        Entry = entry, Group = group, Id = id, Text = line.Text, Type = line.ChatType ?? (int)CreatureTextType.Say, Language = line.Language ?? 0, Emote = line.Emote,
+        Sound = line.Voice, BroadcastTextId = broadcastText?.Id ?? 0
     };
 
     /// <summary>Starts an actor: each of an entry has its own number.</summary>

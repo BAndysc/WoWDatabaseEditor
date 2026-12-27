@@ -235,12 +235,7 @@ public sealed class CombatTalk
             }
             var count = Math.Min(said.Sum(l => l.Value.count), times);
             var chance = times >= FightsToTellChance ? Math.Clamp((int)MathF.Round(count * 20f / times) * 5, 5, 100) : 100;
-            var first = said[0].Value.first;
-            result.Add(new CombatLine(when, chance, 0, new SceneStep
-            {
-                Kind = SceneStepKind.Talk, Entry = entry, Time = 0, Text = first.Text, Id = (uint)(first.Emote ?? 0), Voice = first.Sound ?? 0, ChatType = first.ChatType, Language = first.Language,
-                TargetsSelf = true, OtherTexts = said.Count > 1 ? said.Skip(1).Select(l => l.Key).ToList() : null
-            }));
+            result.Add(new CombatLine(when, chance, 0, SceneStep.Saying(entry, said.Select(l => l.Value.first))));
             notes.Add($"Speaks at {count} of {times} {what}{(times < FightsToTellChance ? ", too few to tell the chance" : "")}: {string.Join(", ", said.Select(l => $"'{l.Key}'"))}");
         }
         if (data.Answers.Count > 0)

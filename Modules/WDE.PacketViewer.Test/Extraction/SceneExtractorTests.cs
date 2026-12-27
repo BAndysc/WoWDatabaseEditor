@@ -29,6 +29,30 @@ public class SceneExtractorTests
         Assert.That(scene.Trigger?.Description, Is.EqualTo("quest 77 is accepted"));
     }
 
+    [TestCase(false, 5)]
+    [TestCase(true, 3, Description = "it jumped before the scene, too: that is no part of it")]
+    public void ItEndsWithTheLastNewThingWhichTheActorsDo(bool isHabit, int lastPacket)
+    {
+        var events = new List<SniffEvent> { Event(2, 3000, SniffEventType.Chat, "a", "Hello"), Event(3, 9000, SniffEventType.Chat, "a", "Go away"), Event(4, 16000, SniffEventType.Jump, "a"), Event(5, 23000, SniffEventType.Jump, "a") };
+        if (isHabit)
+            events = [Event(1, 1000, SniffEventType.Jump, "a"), events[0], events[1], Event(5, 23000, SniffEventType.Jump, "a")];
+        Assert.That(SceneExtractor.Find(events, [At("a", 0)], 0).Single().ToPacket, Is.EqualTo(lastPacket));
+    }
+
+    [TestCase(SniffEventType.Jump, new[] { "a", "b" })]
+    [TestCase(SniffEventType.Move, new[] { "a" }, Description = "it only walks by")]
+    [TestCase(SniffEventType.Death, new[] { "a" })]
+    public void WhoIsSpokenToAndActsIsAnActor(SniffEventType does, string[] actors)
+    {
+        var hello = Event(1, 3000, SniffEventType.Chat, "a", "Jump!");
+        hello.Target = "b";
+        var objects = new[] { At("a", 0), At("b", 10) };
+        foreach (var o in objects)
+            (o.ObjectType, o.Entry) = (UniversalHighGuid.Creature, o.Guid[0]);
+        var scene = SceneExtractor.Find([hello, Event(2, 5000, does, "b"), Event(2, 5000, does == SniffEventType.Death ? SniffEventType.SpellCast : does, "b"), Event(3, 9000, SniffEventType.Chat, "a", "Go away")], objects, 0).Single();
+        Assert.That(scene.Actors, Is.EqualTo(actors));
+    }
+
     [Test]
     public void ItBeginsWithWhatComesAtOnceAfterTheTrigger()
     {
@@ -94,6 +118,20 @@ public class SceneExtractorTests
     }
 
     [Test]
+    public void ATalkWhichBeginsAgainIsPlayedTwice()
+    {
+        var events = new List<SniffEvent>
+        {
+            Event(1, 1000, SniffEventType.Chat, "a", "Hello"), Event(2, 3000, SniffEventType.Chat, "b", "Hi"), Event(3, 5000, SniffEventType.Chat, "a", "Bye"), Event(4, 5500, SniffEventType.Jump, "a"),
+            Event(5, 9000, SniffEventType.Turn, "a"), Event(6, 10000, SniffEventType.Chat, "a", "Hello"), Event(7, 12000, SniffEventType.Chat, "b", "Hi"), Event(8, 14000, SniffEventType.Chat, "a", "Bye")
+        };
+        var plays = SceneExtractor.Find(events, [At("a", 0), At("b", 5)], 0);
+        Assert.That(plays.Select(p => (p.Lines.Count, p.StartMs)), Is.EqualTo(new[] { (3, 1000L), (3, 10000L) }));
+        Assert.That(plays[0].ToPacket, Is.LessThan(6));
+        Assert.That(plays[1].FromPacket, Is.GreaterThan(3));
+    }
+
+    [Test]
     public void LinesAfterTheSpawnAreRandomOnes()
     {
         SniffEvent Peon(int packet, long time, string guid, string? text = null) => new() { Packet = packet, TimeMs = time, Type = text == null ? SniffEventType.Spawn : SniffEventType.Chat, Guid = guid, Entry = 5, Text = text };
@@ -104,7 +142,7 @@ public class SceneExtractorTests
         };
         var lines = SpawnLines.Find(events, "p1", 5)!;
         Assert.That(lines.Actors, Is.EqualTo(new[] { "p2" }));
-        Assert.That(lines.Texts, Is.EqualTo(new[] { "Me go" }));
+        Assert.That(lines.Lines.Select(l => l.Text), Is.EqualTo(new[] { "Me go" }));
         Assert.That(SpawnLines.Find(events, "talks", 5), Is.Null);
     }
 

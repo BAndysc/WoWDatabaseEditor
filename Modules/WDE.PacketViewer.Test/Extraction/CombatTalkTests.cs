@@ -12,7 +12,7 @@ public class CombatTalkTests
     private void Event(long time, string guid, SniffEventType type, string? text = null, float? health = null) =>
         talk.Add(new SniffEvent { TimeMs = time, Guid = guid, Entry = 7, Type = type, Text = text, HealthPct = health });
 
-    private string Lines() => string.Join("; ", talk.LinesOf(7, new List<string>()).Select(l => $"{l.When} {l.Chance}% {l.HealthPct} {string.Join("|", (l.Line.OtherTexts ?? new()).Prepend(l.Line.Text))}"));
+    private string Lines() => string.Join("; ", talk.LinesOf(7, new List<string>()).Select(l => $"{l.When} {l.Chance}% {l.HealthPct} {string.Join("|", l.Line.OtherTexts.Prepend(l.Line.Text))}"));
 
     [SetUp]
     public void Clear() => talk = new CombatTalk();

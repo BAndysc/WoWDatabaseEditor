@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using WDE.Module.Attributes;
 using WDE.PacketViewer.Extraction.Combat;
+using WDE.PacketViewer.Mcp.SniffEvents;
 
 namespace WDE.PacketViewer.Extraction.Drafts;
 
@@ -82,6 +83,20 @@ public sealed record JumpSpeed(float Horizontal, float Vertical, float Height)
 
 public sealed class SceneStep
 {
+    /// <summary>A line which a creature says to all, a random one of them.</summary>
+    /// <param name="entry">of the creature</param>
+    /// <param name="lines">in the sniff, the most frequent one first</param>
+    public static SceneStep Saying(uint entry, IEnumerable<SniffEvent> lines)
+    {
+        List<SpokenLine> said = [.. lines.Select(SpokenLine.Of)];
+        var first = said[0];
+        return new SceneStep
+        {
+            Kind = SceneStepKind.Talk, Entry = entry, Time = 0, Text = first.Text, Id = first.Emote, Voice = first.Voice, ChatType = first.ChatType, Language = first.Language, TargetsSelf = true,
+            Others = said[1..]
+        };
+    }
+
     public required SceneStepKind Kind { get; init; }
     public required uint Entry { get; init; }
     /// <summary>The guid of the creature in the sniff, null = one of the entry.</summary>
@@ -104,9 +119,12 @@ public sealed class SceneStep
     public int? ChatType { get; init; }
     public int? Language { get; init; }
     /// <summary>What was said instead of the text in other plays: a random one is said.</summary>
-    public List<string>? OtherTexts { get; set; }
+    public List<SpokenLine> Others { get; init; } = [];
+    public IEnumerable<string> OtherTexts => Others.Select(o => o.Text);
     /// <summary>All texts of the line, the most frequent one first.</summary>
-    public IEnumerable<string> Texts => Text == null ? [] : (OtherTexts ?? []).Prepend(Text);
+    public IEnumerable<string> Texts => Text == null ? [] : OtherTexts.Prepend(Text);
+    /// <summary>All lines, the most frequent one first.</summary>
+    public IEnumerable<SpokenLine> Lines => Text == null ? [] : Others.Prepend(new SpokenLine(Text, Id, Voice, ChatType, Language));
     public float[]? Position { get; init; }
     /// <summary>The stand state before.</summary>
     public uint Previous { get; init; }

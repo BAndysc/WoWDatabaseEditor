@@ -28,6 +28,17 @@ public class SceneNotesTests
         Assert.That(SceneNotes.OfRepeats(steps).Any(), Is.EqualTo(isTold));
     }
 
+    [TestCase(10f, 0, true)]
+    [TestCase(10f, 5, false, Description = "it jumps all the time")]
+    [TestCase(90f, 0, false, Description = "far away")]
+    public void WhoDoesSomethingUnusualNearbyIsTold(float distance, int timesBefore, bool isTold)
+    {
+        SniffObjectInfo At(string guid, float x) => new() { Guid = guid, FirstPosition = [x, 0, 0] };
+        var objects = new Dictionary<string, SniffObjectInfo> { ["a"] = At("a", 0), ["b"] = At("b", distance) };
+        List<SniffEvent> events = [.. Enumerable.Range(1, timesBefore).Select(i => Of(i, i, SniffEventType.Jump, "b")), Of(10, 1000, SniffEventType.Chat), Of(11, 2000, SniffEventType.Jump, "b")];
+        Assert.That(SceneNotes.OfOthersNearby(events, objects, new HashSet<string> { "a" }, 10, 20, 1000).Any(), Is.EqualTo(isTold));
+    }
+
     [Test]
     public void TheSpellsWhichTheActorsAnswerAreOneNote()
     {

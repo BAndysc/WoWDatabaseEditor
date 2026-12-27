@@ -103,10 +103,11 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
         if (spawnLines != null)
             actors.RemoveAll(spawnLines.Actors.Contains);
         var steps = SceneBuilder.Build(sniff, actors.ToHashSet(), objects, fromPacket, toPacket, spells, actors[0]);
-        if (spawnLines is { Texts.Count: > 0 } && steps.Find(s => s.Kind == SceneStepKind.Talk && s.Actor == actors[0]) is { } line)
+        if (spawnLines is { Lines.Count: > 0 } && steps.Find(s => s.Kind == SceneStepKind.Talk && s.Actor == actors[0]) is { } line)
         {
-            line.OtherTexts = [.. (line.OtherTexts ?? []).Union(spawnLines.Texts)];
-            notes.Add($"{spawnLines.Actors.Count} other creatures {line.Entry} say one line right after their spawn, too, but not always the same one: the draft says a random one of the {line.OtherTexts.Count + 1} lines");
+            var known = line.Texts.ToHashSet();
+            line.Others.AddRange(spawnLines.Lines.Where(l => known.Add(l.Text!)).Select(SpokenLine.Of));
+            notes.Add($"{spawnLines.Actors.Count} other creatures {line.Entry} say one line right after their spawn, too, but not always the same one: the draft says a random one of the {line.Others.Count + 1} lines");
         }
         foreach (var cast in sniff.Events.Where(e => e is { ByPlayer: true, Triggered: not true, Type: SniffEventType.SpellCast, Spell: > 0 } && e.Packet >= fromPacket && e.Packet <= toPacket && actors.Contains(e.Guid!)).DistinctBy(e => e.Spell))
             notes.Add($"Left out: {spells.Named(cast.Spell!.Value)} (packet {cast.Packet}) is cast by the player who controls {cast.Entry}");

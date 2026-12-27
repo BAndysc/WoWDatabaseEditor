@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Numerics;
 using System.Linq;
 using WDE.Common.Services;
 using WDE.PacketViewer.Mcp.SniffEvents;
@@ -66,6 +67,52 @@ public static class SceneNotes
     public static IEnumerable<string> OfUnclearLines(IReadOnlyList<SniffEvent> events, IReadOnlySet<string> actors, int fromPacket, int toPacket, long startMs) =>
         events.Where(e => e.UnclearText != null && e.Packet >= fromPacket && e.Packet <= toPacket && e.Guid != null && actors.Contains(e.Guid)).Take(MaxShown)
             .Select(e => $"{e.Entry} says something at {e.TimeMs - startMs} ms (packet {e.Packet}) in {(SpokenLanguage)(e.Language ?? 0)}, which the player does not understand: the sniff has only random words, the line is left out");
+
+    /// <summary>In yards.</summary>
+    private const float NearActors = 40;
+    /// <summary>A scene can be played some times in a sniff, what comes more often is a habit.</summary>
+    private const int MaxPlays = 4;
+
+    /// <summary>Creatures close to the actors which do something unusual during the scene: they can be actors, too.</summary>
+    /// <param name="events">of the sniff</param>
+    /// <param name="objects">all of the sniff by the guid</param>
+    /// <param name="actors">the guids</param>
+    /// <param name="fromPacket">the first packet of the scene</param>
+    /// <param name="toPacket">the last packet of the scene</param>
+    /// <param name="startMs">when the draft starts in the sniff</param>
+    public static IEnumerable<string> OfOthersNearby(IReadOnlyList<SniffEvent> events, IReadOnlyDictionary<string, SniffObjectInfo> objects, IReadOnlySet<string> actors, int fromPacket, int toPacket, long startMs)
+    {
+        var places = actors.Select(a => objects.GetValueOrDefault(a)).OfType<SniffObjectInfo>().Where(o => o.FirstPosition != null).Select(o => (o.Map, At: PositionOf(o))).ToList();
+        bool IsNear(SniffObjectInfo o) => o.FirstPosition != null && PositionOf(o) is var at && places.Any(p => p.Map == o.Map && Vector3.DistanceSquared(p.At, at) < NearActors * NearActors);
+        // (the pets of players are not meant, but a scene can be only for the player who summons it)
+        var isOfPlayer = actors.Any(a => objects.TryGetValue(a, out var actor) && actor.SummonedByPlayer);
+        var others = new Dictionary<ActorHabit<string>, SniffEvent>();
+        var fighters = new HashSet<string>();
+        foreach (var e in events)
+        {
+            if (e.Packet > toPacket)
+                break;
+            if (e.Packet < fromPacket || e.Guid is not { } guid || !e.IsOfCreature || actors.Contains(guid))
+                continue;
+            if (e.InCombat == true || e.Type is SniffEventType.CombatEnter or SniffEventType.Death)
+                fighters.Add(guid);
+            else if (IsUnusual(e.Type) && objects.TryGetValue(guid, out var info) && (isOfPlayer || !info.SummonedByPlayer) && IsNear(info))
+                others.TryAdd(ActorHabit.Of(guid, e), e);
+        }
+        if (others.Count == 0)
+            yield break;
+
+        var habits = others.Values.Select(e => ActorHabit.Of(e.Entry ?? 0, e)).Distinct().ToDictionary(h => h, _ => 0);
+        foreach (var e in events)
+            if ((e.Packet < fromPacket || e.Packet > toPacket) && ActorHabit.Of(e.Entry ?? 0, e) is var habit && habits.TryGetValue(habit, out var times))
+                habits[habit] = times + 1;
+        foreach (var e in others.Values.Where(e => !fighters.Contains(e.Guid!) && habits[ActorHabit.Of(e.Entry ?? 0, e)] < MaxPlays).DistinctBy(e => e.Entry).Take(MaxShown))
+            yield return $"{e.Entry} ({e.Guid}) is no actor, but it is close to them and does something unusual at {e.TimeMs - startMs} ms ({e.Type}{(e.Spell is { } spell ? $" {spell}" : "")}, packet {e.Packet}): add it to the actors if it belongs to the scene";
+    }
+
+    private static bool IsUnusual(SniffEventType type) => type is SniffEventType.Chat or SniffEventType.Jump or SniffEventType.SpellCast or SniffEventType.Emote or SniffEventType.StandState or SniffEventType.EmoteState;
+
+    private static Vector3 PositionOf(SniffObjectInfo o) => new(o.FirstPosition![0], o.FirstPosition[1], o.FirstPosition[2]);
 
     private static string CasterOf(IReadOnlyList<SniffEvent> events, int spawn, uint spell)
     {

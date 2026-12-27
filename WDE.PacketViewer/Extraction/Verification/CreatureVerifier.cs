@@ -153,8 +153,8 @@ public sealed class CreatureVerifier
     {
         foreach (var casts in script.Casts.GroupBy(c => c.Spell).Select(c => c.ToList()))
             for (int i = 0; i < casts.Count; ++i)
-                if (casts[i] is { How: { Cast: not CombatCast.Death } how } cast && script.IsAlwaysCast(cast) && casts.FindIndex(0, i, c => c.How == how && c.Chance == cast.Chance && script.IsAlwaysCast(c)) is >= 0 and var same)
-                    Check(cast.Place, $"{Describe(cast)} {spells.Named(cast.Spell)}", VerificationResult.Differs, $"{casts[same].Place.Part} {casts[same].Place.Index} does the same, so it would be cast twice");
+                if (TwinOf(casts, i) is { } twin)
+                    VerifyTwin(casts[i], twin);
                 else
                     VerifyCast(casts[i], casts.Count == 1);
 
@@ -176,6 +176,26 @@ public sealed class CreatureVerifier
         foreach (var death in fights.DeathSpells.Because(DeathSpellReason.Death))
             if (!scripted.Contains(death.Spell))
                 missing.Add(new MissingInScript { What = $"casts {spells.Named(death.Spell)} when it dies", Spell = death.Spell, Packets = Shown(death.Packets) });
+    }
+
+    /// <param name="casts">of one spell</param>
+    /// <param name="index">of the cast</param>
+    /// <returns>an earlier event which always does the same. null = there is none, or the sniff has the spell in pairs</returns>
+    private ScriptedCast? TwinOf(List<ScriptedCast> casts, int index)
+    {
+        var cast = casts[index];
+        return cast.How is not { Cast: not CombatCast.Death } || !script.IsAlwaysCast(cast) || fights.Spells.TryGetValue(cast.Spell, out var seen) && seen.IsTwice ? null
+            : casts.Take(index).FirstOrDefault(c => c.How == cast.How && c.Chance == cast.Chance && script.IsAlwaysCast(c));
+    }
+
+    private void VerifyTwin(ScriptedCast cast, ScriptedCast twin)
+    {
+        var what = $"{Describe(cast)} {spells.Named(cast.Spell)}";
+        var same = $"{twin.Place.Part} {twin.Place.Index} does the same";
+        if (fights.Spells.TryGetValue(cast.Spell, out var seen) && seen.Twice > 0)
+            Check(cast.Place, what, VerificationResult.CantTell, $"{same}. It was cast twice in one moment, but only {seen.Twice} of {seen.OnSelf + seen.OnOthers} times", packets: fights.PacketsOf(cast.Spell));
+        else
+            Check(cast.Place, what, VerificationResult.Differs, $"{same}, so it would be cast twice");
     }
 
     private void VerifyCast(ScriptedCast cast, bool isOnlyOne)
@@ -375,7 +395,7 @@ public sealed class CreatureVerifier
         var together = script.Casts.Where(c => c.Spell == cast.Spell && c is { Chance: Always, How: { Cast: CombatCast.Timed, RepeatMax: > 0 } } && script.IsAlwaysCast(c)).ToList();
         if (together.IndexOf(cast) < 1)
             return null;
-        int wanted = fights.Fights.Sum(fight => together.Sum(c => Casts(c.How!, fight))), seen = fights.Fights.Sum(fight => fight.Casts.Count(c => c.Spell == cast.Spell));
+        int wanted = fights.Fights.Sum(fight => together.Sum(c => Casts(c.How!, fight))), seen = fights.Fights.Sum(fight => fight.Casts.Sum(c => c.Spell != cast.Spell ? 0 : c.IsTwice ? 2 : 1));
         return wanted >= 2 * EnoughOccasions && seen * 3 <= wanted * 2
             ? $"The events {string.Join(", ", together.Select(c => c.Place.Index))} cast it together about {wanted} times in these fights, it was cast {seen} times: one of them is enough" : null;
 
@@ -475,7 +495,7 @@ public sealed class CreatureVerifier
             case CombatCast.LowHealth when seen.Health.Count(h => h > how.HealthPct + HealthTolerance) is > 0 and var healthy && healthy * 3 > seen.Health.Count:
                 yield return new CastProblem(ScriptFaults.Moment, $"{healthy} of {seen.Health.Count} casts were at more health, up to {seen.Health.Max():0}%");
                 break;
-            case CombatCast.LowHealth when cast.Chance == Always && seen.HealthBefore.Count(h => h < how.HealthPct - HealthTolerance / 2f) is > 0 and var tooEarly && tooEarly * 2 > seen.HealthBefore.Count:
+            case CombatCast.LowHealth when cast.Chance == Always && seen.FightsWithLessHealthBefore(how.HealthPct) is > 0 and var tooEarly:
                 yield return new CastProblem(ScriptFaults.Moment, $"In {tooEarly} fights it had less health long before the first cast, down to {seen.HealthBefore.Min():0}%, and did not cast: the event would come too early. The first casts came at {string.Join(", ", seen.Health.Take(ShownHealth).Select(h => $"{h:0}"))}%");
                 break;
         }
@@ -851,7 +871,7 @@ public sealed class CreatureVerifier
         _ => $"says {string.Join(" or ", TextsOf(action).Take(ShownTexts).Select(t => $"'{t}'"))}"
     };
 
-    private static IEnumerable<string> TextsOf(AmbientAction action) => (action.Line?.OtherTexts ?? []).Prepend(action.Line?.Text ?? "");
+    private static IEnumerable<string> TextsOf(AmbientAction action) => action.Line?.Texts ?? [];
 
     private static bool DoesOneOf(AmbientAction action, AmbientObservation seen) => action.Kind switch
     {

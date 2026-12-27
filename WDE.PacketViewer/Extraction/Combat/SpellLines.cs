@@ -59,12 +59,7 @@ public sealed record SpellLines(ILookup<uint, SceneStep> OfSpells, IReadOnlyList
             if (texts.Sum(text => together[(text, spell)]) * 100 < casts[spell] * MostlySaid)
                 continue;
             taken.UnionWith(texts);
-            var first = times[texts[0]].First;
-            ofSpells.Add((spell, new SceneStep
-            {
-                Kind = SceneStepKind.Talk, Entry = entry, Time = 0, Text = first.Text, Id = (uint)(first.Emote ?? 0), Voice = first.Sound ?? 0, ChatType = first.ChatType, Language = first.Language,
-                TargetsSelf = true, OtherTexts = texts.Count > 1 ? texts.Skip(1).ToList() : null
-            }));
+            ofSpells.Add((spell, SceneStep.Saying(entry, texts.Select(text => times[text].First))));
         }
         return new SpellLines(ofSpells.ToLookup(l => l.Spell, l => l.Line), [.. moments.Where(m => !taken.Contains(m.Text)).GroupBy(m => m.Text, m => m.Moment)
             .Select(m => new UnexplainedLine(m.Key, m.ToList())).OrderByDescending(l => l.Moments.Count)]);

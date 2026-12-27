@@ -36,7 +36,7 @@ public static class DraftedTexts
             yield return $"it is a {(CreatureTextType)row.Type}, but a {(CreatureTextType)said[0].ChatType!} in the sniff (packet {said[0].Packet})";
         if (said.All(line => (uint)(line.Emote ?? 0) != row.Emote) && (row.Emote != 0 || said.All(line => line.Emote is > 0)))
             yield return $"its emote is {row.Emote}, but {said[0].Emote ?? 0} in the sniff (packet {said[0].Packet})";
-        if (row.Sound != 0 && said.All(line => (line.Sound ?? 0) != row.Sound))
+        if (said.All(line => (line.Sound ?? 0) != row.Sound) && (row.Sound != 0 || said.All(line => line.Sound is > 0)))
             yield return $"its sound is {row.Sound}, but {said[0].Sound ?? 0} in the sniff (packet {said[0].Packet})";
     }
 }

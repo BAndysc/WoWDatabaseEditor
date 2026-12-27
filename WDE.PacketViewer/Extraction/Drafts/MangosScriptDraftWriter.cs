@@ -184,7 +184,7 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
     /// <returns>null = the database knows none of the texts</returns>
     private static EventAiAction? Say(SceneStep line, SceneBroadcastTexts texts, List<string> notes)
     {
-        var said = (line.OtherTexts ?? []).Prepend(line.Text!).ToList();
+        var said = line.Texts.ToList();
         foreach (var unknown in said.Where(t => texts.Of(t) == null))
             notes.Add($"broadcast_text has no '{unknown}': add it and then the text to the script");
         foreach (var known in said)
@@ -331,7 +331,7 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
                     else
                     {
                         var parameters = new List<(string, double)> { (DbScriptParameters.Text, text.Id) };
-                        foreach (var other in step.OtherTexts ?? new())
+                        foreach (var other in step.OtherTexts)
                         {
                             if (parameters.Count < DbScriptParameters.MaxTexts && texts.Of(other) is { } otherText)
                                 parameters.Add((DbScriptParameters.RandomText(parameters.Count + 1), otherText.Id));

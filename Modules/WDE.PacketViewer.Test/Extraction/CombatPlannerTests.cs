@@ -169,6 +169,14 @@ public class CombatPlannerTests
         Assert.That((plan.Cast, plan.HealthPct), Is.EqualTo((CombatCast.LowHealth, expected)));
     }
 
+    [TestCase(5f, 1)]
+    [TestCase(60f, 0)]
+    public void ACastLongAfterTheHealthWasLowIsTold(float before, int expected)
+    {
+        Plan(new CombatObservation { Spell = 1, First = { 6000, 7000, 8000 }, OnSelf = 3, Health = { 8, 9, 10 }, HealthBefore = { before, before }, IsHeal = true });
+        Assert.That(notes.Count(n => n.Contains("the health alone does not start it")), Is.EqualTo(expected));
+    }
+
     [Test]
     public void HealthOfOthersMustFitWhatWasSeen()
     {
