@@ -104,15 +104,21 @@ public class SniffReplayBuilder : PacketProcessor<bool>
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketClientMove packet)
     {
         var time = (long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds;
-        reply.PlayerGuid = packet.Mover;
+        // what the client moves is the player, or something the player steers (a siege engine, a charmed unit):
+        // that one goes where the client says, the player stays who it is
+        bool steersAnother = packet.Mover.Type is not UniversalHighGuid.Player && !reply.PlayerGuid.IsEmpty();
+        if (!steersAnother)
+            reply.PlayerGuid = packet.Mover;
         // on a ship or a zeppelin the place which counts is the one on it: the world goes by
         bool onTransport = packet.TransportGuid.Type is UniversalHighGuid.Transport;
         var place = onTransport ? packet.TransportPosition : packet.Position;
         var newPos = new Vector3(place.X, place.Y, place.Z);
         if (!SniffObject.IsPlace(newPos))
             return base.Process(in basePacket, in packet); // a packet which was read wrongly: the player stays where they were
-        if (!TryGetObject(reply.PlayerGuid, out var obj))
+        if (!TryGetObject(packet.Mover, out var obj))
         {
+            if (steersAnother)
+                return base.Process(in basePacket, in packet); // never shown: there is nothing to move
             // player didn't sniff from the beginning :/ so let's fake create an object
             obj = GetOrCreateObject(reply.PlayerGuid);
             obj.Exists.Add(time, true);
@@ -133,8 +139,11 @@ public class SniffReplayBuilder : PacketProcessor<bool>
             obj.Orientation.Add(time, (float)Math.Atan2(dirVector.Y, dirVector.X));
         }
         obj.AddPosition(time, newPos);
-        obj.IsFlying.Add(time, packet.Flying);
-        obj.IsSwimming.Add(time, packet.Swimming);
+        // (the parsers of some clients don't tell the flags: then what was known stays)
+        if (packet.Flying.HasValue)
+            obj.IsFlying.Add(time, packet.Flying.Value);
+        if (packet.Swimming.HasValue)
+            obj.IsSwimming.Add(time, packet.Swimming.Value);
 
         if (!onTransport && charmedGuid != default && TryGetObject(charmedGuid, out var charmedUnit))
         {
@@ -168,18 +177,22 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         EndRounds(obj, time);
         if (onTransport)
             AddTransportPlace(time, packet.TransportGuid, new Vector3(packet.Position.X, packet.Position.Y, packet.Position.Z), packet.Position.O, packet.TransportPosition);
-        obj.SetTransport(time, onTransport ? packet.TransportGuid : default);
+        var transport = onTransport ? packet.TransportGuid : default;
+        bool changedTransport = obj.Transport.LastValue != transport;
+        obj.SetTransport(time, transport);
         // long without a word of them: they didn't go straight from there to here all that time
         if (obj.Position.LastTimestamp is { } last && time - last > MaxUnitMoveGapMs)
             obj.BreakPlacement(time);
         // (some clients are read without where the mover looks: it then looks where it goes)
         if (place.O != 0)
             obj.Orientation.Add(time, place.O);
-        else if (obj.Position.LastValue is var before && Vector3.Distance(before, newPos) > 0.01f)
+        else if (!changedTransport && obj.Position.Count > 0 && obj.Position.LastValue is var before && Vector3.Distance(before, newPos) > 0.01f)
             obj.Orientation.Add(time, MathF.Atan2(newPos.Y - before.Y, newPos.X - before.X));
         obj.AddPosition(time, newPos);
-        obj.IsFlying.Add(time, packet.Flying);
-        obj.IsSwimming.Add(time, packet.Swimming);
+        if (packet.Flying.HasValue)
+            obj.IsFlying.Add(time, packet.Flying.Value);
+        if (packet.Swimming.HasValue)
+            obj.IsSwimming.Add(time, packet.Swimming.Value);
         return base.Process(in basePacket, in packet);
     }
 
@@ -552,7 +565,7 @@ public class SniffReplayBuilder : PacketProcessor<bool>
             {
                 charmedGuid = unitGuid;
             }
-            else if (charmedBy == default && charmedGuid == unitGuid)
+            else if (charmedBy.IsEmpty() && charmedGuid == unitGuid)
             {
                 charmedGuid = default;
             }

@@ -181,7 +181,8 @@ public sealed unsafe class ReplayAnimationSystem
                     animation.Airborne = ground.HasValue && place.Z - ground.Value > FlightHeight;
                 }
                 // who says that it flies does, however low
-                if (flight.HasValue && (animation.Airborne || obj.IsFlying.GetValueAt(clock.Time)))
+                // (over deep water the ground is far below as well: who swims doesn't fly)
+                if (flight.HasValue && (animation.Airborne && tier != AnimTier.Swim || obj.IsFlying.GetValueAt(clock.Time)))
                     ofMount = flight.Value;
                 else if (placement.Moving && placement.Speed > MinSpeed && unit.GetMountMoveSpeed(ofMount) is > MinSpeed and var authored)
                     rate = Math.Clamp(placement.Speed / authored, MinRate, MaxRate);

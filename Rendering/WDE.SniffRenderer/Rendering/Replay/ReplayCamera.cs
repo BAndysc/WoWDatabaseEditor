@@ -158,7 +158,7 @@ public sealed class ReplayCamera
             if (guid.IsEmpty() || !scene.Replay.AllObjects.TryGetValue(guid, out obj))
                 break;
         }
-        return Math.Clamp(size / SizeForDistance, 1, MaxFar);
+        return size > SizeForDistance ? MathF.Min(size / SizeForDistance, MaxFar) : 1; // (also when the size is no number)
     }
 
     /// <summary>How much higher the camera has to be: one which goes down a slope with the player would end under

@@ -102,11 +102,15 @@ public class SniffReplayBuilderTests
         var flying = Moved(player, 100, 100, 50);
         flying.Flying = true;
         var swimming = Moved(player, 100, 100, 0);
+        swimming.Flying = false;
         swimming.Swimming = true;
+        // a client whose flags are not read says nothing of them: what was known stays
+        var unknown = Moved(player, 100, 110, 0);
         var replay = new SniffPackets()
             .Add(0, p => p.ClientMove = Moved(player, 100, 100, 10))
             .Add(1000, p => p.ClientMove = flying)
             .Add(2000, p => p.ClientMove = swimming)
+            .Add(3000, p => p.ClientMove = unknown)
             .Build();
 
         var obj = replay.AllObjects[replay.PlayerGuid];
@@ -114,6 +118,7 @@ public class SniffReplayBuilderTests
         Assert.That(obj.IsFlying.GetValueAt(1500), Is.True);
         Assert.That(obj.IsFlying.GetValueAt(2500), Is.False);
         Assert.That(obj.IsSwimming.GetValueAt(2500), Is.True);
+        Assert.That(obj.IsSwimming.GetValueAt(3500), Is.True);
     }
 
     [Test]
@@ -135,5 +140,24 @@ public class SniffReplayBuilderTests
         Assert.That(obj.Position.GetValueAt(9000), Is.EqualTo(new Vector3(110, 110, 10)));
         Assert.That(obj.MoveSpeed.GetValueAt(1500), Is.EqualTo(10).Within(0.01f));
         Assert.That(obj.MoveSpeed.GetValueAt(3500), Is.EqualTo(0));
+    }
+
+    [Test]
+    public void WhoSteersSomethingIsStillThePlayer()
+    {
+        var player = SniffPackets.Player(1);
+        var engine = SniffPackets.Creature(33060, 9);
+        var replay = new SniffPackets()
+            .Add(0, p => p.ClientMove = Moved(player, 100, 100, 10))
+            .Create(100, engine, 105, 100, 10)
+            .Add(1000, p => p.ClientMove = Moved(engine, 110, 100, 10))
+            .Add(2000, p => p.ClientMove = Moved(engine, 130, 100, 10))
+            .Build();
+
+        Assert.That(replay.PlayerGuid.Type, Is.EqualTo(WowPacketParser.Proto.UniversalHighGuid.Player));
+        // what it steers goes where its client says, the player itself was not told to be anywhere else
+        var steered = replay.AllObjects.Single(o => o.Key != replay.PlayerGuid).Value;
+        Assert.That(steered.Position.GetValueAt(1500).X, Is.EqualTo(120).Within(0.01f));
+        Assert.That(replay.AllObjects[replay.PlayerGuid].Position.GetValueAt(2000).X, Is.EqualTo(100).Within(0.01f));
     }
 }
