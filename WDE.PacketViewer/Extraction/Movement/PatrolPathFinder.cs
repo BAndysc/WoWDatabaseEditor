@@ -217,6 +217,44 @@ public static class PatrolPathFinder
         }
     }
 
+    /// <summary>A track with what each candidate path needs of it, calculated once per search.</summary>
+    private sealed class Observation(MovementTrack track)
+    {
+        public MovementTrack Track { get; } = track;
+        public TrackBounds Bounds { get; } = TrackBounds.Of(track.Points);
+        public float Length { get; } = track.Length;
+        public Vector3[] Samples => field ??= Walk.Create(Track.Points, Math.Max(1, Length / MaxSamples)).Samples;
+    }
+
+    /// <summary>Whether a position is on a path. Positions are asked in the order they were walked: the segment of the
+    /// last one is tried first.</summary>
+    private ref struct PathProximity(List<TrackPoint> path, float tolerance)
+    {
+        private readonly TrackBounds bounds = TrackBounds.Of(path);
+        private int lastSegment = 1;
+
+        public bool Contains(Vector3 position)
+        {
+            if (!bounds.CanBeWithin(tolerance, position))
+                return false;
+            if (path.Count == 1)
+                return Vector3.Distance(path[0].Position, position) <= tolerance;
+            if (IsOnSegment(lastSegment, position))
+                return true;
+            for (int i = 1; i < path.Count; ++i)
+            {
+                if (!IsOnSegment(i, position))
+                    continue;
+                lastSegment = i;
+                return true;
+            }
+            return false;
+        }
+
+        private readonly bool IsOnSegment(int i, Vector3 position) =>
+            DistanceToSegment(position, path[i - 1].Position, path[i].Position) <= tolerance;
+    }
+
     private static bool Near(Vector3 a, Vector3 b) => Vector3.DistanceSquared(a, b) <= Tolerance * Tolerance;
 
     // ---- search --------------------------------------------------------------------------------------
@@ -234,23 +272,23 @@ public static class PatrolPathFinder
     }
 
     /// <summary>Which part of everything seen is on the path, and how many laps that is.</summary>
-    private static (float fit, float laps) Evidence(List<TrackPoint> lap, PatrolShape shape, float length, List<MovementTrack> tracks)
+    private static (float fit, float laps) Evidence(List<TrackPoint> lap, PatrolShape shape, float length, List<Observation> observations)
     {
-        if (tracks.Any(t => t.IsCyclic))
+        if (observations.Any(o => o.Track.IsCyclic))
             return (1, 3);
         var closed = shape == PatrolShape.Partial ? lap : lap.Append(lap[0]).ToList();
         // in a small area a wide path would cover everything
         var tolerance = Math.Clamp(Extent(lap.Select(p => p.Position).ToArray()) / 15, 0.75f, Tolerance);
         float seen = 0, onPath = 0;
-        foreach (var track in tracks)
+        var path = new PathProximity(closed, tolerance);
+        foreach (var observation in observations)
         {
-            var walk = Walk.Create(track.Points, Math.Max(1, track.Length / MaxSamples));
             var matched = 0;
-            foreach (var sample in walk.Samples)
-                if (DistanceTo(closed, sample) <= tolerance)
+            foreach (var sample in observation.Samples)
+                if (path.Contains(sample))
                     ++matched;
-            seen += track.Length;
-            onPath += track.Length * matched / walk.Samples.Length;
+            seen += observation.Length;
+            onPath += observation.Length * matched / observation.Samples.Length;
         }
         return (seen > 0 ? onPath / seen : 0, length > 0 ? onPath / length : 0);
     }
@@ -266,11 +304,12 @@ public static class PatrolPathFinder
         var speeds = tracks.Where(t => t.MoveSeconds > 1).Select(t => t.Length / t.MoveSeconds).Order().ToList();
         var speed = speeds.Count > 0 ? speeds[speeds.Count / 2] : 0;
 
+        var observed = tracks.ConvertAll(t => new Observation(t));
         PatrolPath Result(PatrolShape shape, ExtractionConfidence confidence, List<TrackPoint> lap, string reason)
         {
-            lap = Finalize(lap, shape, tracks);
+            lap = Finalize(lap, shape, observed);
             var length = LengthOf(lap) + (shape == PatrolShape.Partial ? 0 : Vector3.Distance(lap[0].Position, lap[^1].Position));
-            var (fit, laps) = Evidence(lap, shape, length, tracks);
+            var (fit, laps) = Evidence(lap, shape, length, observed);
             var limit = LimitOf(shape, fit, laps, Extent(lap.Select(p => p.Position).ToArray()));
             return new PatrolPath
             {
@@ -492,7 +531,7 @@ public static class PatrolPathFinder
 
     // ---- the points to write --------------------------------------------------------------------------
 
-    private static List<TrackPoint> Finalize(List<TrackPoint> lap, PatrolShape shape, List<MovementTrack> tracks)
+    private static List<TrackPoint> Finalize(List<TrackPoint> lap, PatrolShape shape, List<Observation> observations)
     {
         // the last point of a loop is the first one again
         if (shape == PatrolShape.Loop && lap.Count > 2 && Vector3.Distance(lap[0].Position, lap[^1].Position) <= Tolerance)
@@ -501,7 +540,7 @@ public static class PatrolPathFinder
         for (int i = 0; i < lap.Count; ++i)
         {
             bool isStop = lap[i].WaitMs is > 0;
-            lap[i] = WithStop(lap[i], tracks);
+            lap[i] = WithStop(lap[i], observations);
             // one stop, seen from two neighbouring points: it belongs to the one where the unit really stood
             if (i > 0 && lap[i].WaitMs is > 0 && lap[i - 1].WaitMs is > 0 && Vector3.Distance(lap[i].Position, lap[i - 1].Position) <= 3)
             {
@@ -533,13 +572,16 @@ public static class PatrolPathFinder
 
     /// <summary>How long the unit stands at a point: the median of all its passes. A stop made in less than half of the
     /// passes is not a part of the path.</summary>
-    private static TrackPoint WithStop(TrackPoint point, List<MovementTrack> tracks)
+    private static TrackPoint WithStop(TrackPoint point, List<Observation> observations)
     {
         const float near = 1.5f;
         var waits = new List<uint>();
         float? orientation = null;
-        foreach (var track in tracks)
+        foreach (var observation in observations)
         {
+            if (!observation.Bounds.CanBeWithin(near, point.Position))
+                continue;
+            var track = observation.Track;
             bool inside = false;
             uint wait = 0;
             bool known = true;

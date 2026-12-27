@@ -177,6 +177,7 @@ public sealed class SniffExtractionContext
         {
             if (item.IsSummon || item.IsPassenger)
                 continue;
+            var bounds = item.Tracks.ConvertAll(t => TrackBounds.Of(t.Points));
             foreach (var spawn in spawnsOf(item.Entry))
             {
                 if (map(spawn) != item.Map)
@@ -187,9 +188,11 @@ public sealed class SniffExtractionContext
                     if (info.FirstPosition is { } p)
                         distance = Math.Min(distance, Vector3.Distance(at, new Vector3(p[0], p[1], p[2])));
                 // a patrol: the spawn is somewhere on its way
-                foreach (var track in item.Tracks)
-                    distance = Math.Min(distance, PatrolPathFinder.DistanceTo(track.Points, at));
-                if (distance <= MatchDistance + wander(spawn))
+                var limit = MatchDistance + wander(spawn);
+                for (int i = 0; i < bounds.Count; ++i)
+                    if (bounds[i].CanBeWithin(limit, at))
+                        distance = Math.Min(distance, PatrolPathFinder.DistanceTo(item.Tracks[i].Points, at));
+                if (distance <= limit)
                     pairs.Add((distance + PhasePenalty(item.Sightings.Select(s => s.info.Phases).FirstOrDefault(p => p != null), phases(spawn)), item, spawn));
             }
         }
