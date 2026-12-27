@@ -85,6 +85,8 @@ public sealed class FrameTimesDto
     public int Textures { get; init; }
     public int TextureMegabytes { get; init; }
     public int Materials { get; init; }
+    [Description("Length of the buffer of bones of animated models. As with the textures: it must not only grow.")]
+    public int AnimationBones { get; init; }
 }
 
 // ---- game_view_status ----------------------------------------------------------------------------

@@ -35,6 +35,9 @@ public partial class AnimationSystem
 
     // end of the used part of the global buffers; ranges given back are reused by models of the same size
     private int _nextBoneOffset = IdentityBoneCount;
+    /// <summary>How long the buffer of bones has to be: the end of the last range which was ever given out. Ranges
+    /// which come back are used again, so with a steady scene it stays where it is.</summary>
+    public int BoneSlotsEnd => _nextBoneOffset;
     private int _nextColorOffset = IdentityColorCount;
     private int _nextTexTransformOffset = IdentityTexTransformCount;
 

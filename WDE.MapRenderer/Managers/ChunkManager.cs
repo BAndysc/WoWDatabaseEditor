@@ -1263,6 +1263,9 @@ namespace WDE.MapRenderer.Managers
                     {
                         entityManager.SetManagedComponent(entity, new M2AnimationComponentData(m.model)
                         {
+                            // a doodad of the ground or of a building: nothing else knows of its ranges, and without
+                            // this the buffers of animations grew with every tile which was ever loaded
+                            GivesSlotsBackTo = gameContext.AnimationSystem,
                             SetNewAnimation = 0,
                             BoneBase = animBoneBase,
                             ColorBase = animColorBase,

@@ -17,6 +17,7 @@ public class DebugInfoGameModule : IGameModule
     private readonly IInputManager inputManager;
     private readonly Engine engine;
     private readonly Managers.Effects.M2EffectsManager effects;
+    private readonly Managers.AnimationSystem animationSystem;
     public object? ViewModel => null;
 
     public DebugInfoGameModule(IUIManager uiManager,
@@ -24,9 +25,11 @@ public class DebugInfoGameModule : IGameModule
         IStatsManager statsManager,
         IInputManager inputManager,
         Engine engine,
-        Managers.Effects.M2EffectsManager effects)
+        Managers.Effects.M2EffectsManager effects,
+        Managers.AnimationSystem animationSystem)
     {
         this.effects = effects;
+        this.animationSystem = animationSystem;
         this.uiManager = uiManager;
         this.coroutineManager = coroutineManager;
         this.statsManager = statsManager;
@@ -132,6 +135,7 @@ public class DebugInfoGameModule : IGameModule
             ImGuiEx.Text($"Set1 cache hits/misses: {stats.Set1CacheHits}/{stats.Set1CacheMisses}");
             ImGuiEx.Text($"Effects: {effects.InstanceCount} models, {effects.LastQuadCount} quads");
             ImGuiEx.Text($"Textures: {statsManager.Textures} ({statsManager.TextureBytes / 1024 / 1024} MB), materials: {statsManager.Materials}");
+            ImGuiEx.Text($"Bones of animations: {animationSystem.BoneSlotsEnd}");
             ImGuiEx.Text($"Entities (MB): {statsManager.EntitiesUnmanagedBytes / 1024 / 1024:0.00}");
             ImGuiEx.Text($"Buffers (MB): {statsManager.BufferBytes / 1024 / 1024:0.00}");
             ImGuiEx.Text($"GPU alloc/free per frame: {statsManager.GpuAllocationsPerFrame}/{statsManager.GpuFreesPerFrame}");

@@ -22,10 +22,16 @@ public enum M2Hands
     Left = 2
 }
 
-public class M2AnimationComponentData : IManagedComponentData
+public class M2AnimationComponentData : IManagedComponentRemoved
 {
     public readonly M2 Model;
     public M2AnimationComponentData? AttachedTo;
+    /// <summary>Set by the one who took ranges in the buffers of animations for an entity and has nobody else to
+    /// give them back: it is done when the entity is destroyed. (Null: somebody else does it, e.g. ModelResources.)</summary>
+    public AnimationSystem? GivesSlotsBackTo;
+
+    public void OnRemoved(Entity entity) => GivesSlotsBackTo?.FreeAnimationSlots(this);
+
     public AnimationDataFlags Flags = AnimationDataFlags.None;
 
     public AnimationDataFlags OneShotFlags = AnimationDataFlags.None;

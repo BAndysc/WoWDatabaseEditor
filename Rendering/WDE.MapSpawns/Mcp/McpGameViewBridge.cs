@@ -213,7 +213,8 @@ public class McpGameViewBridge : IGameModule
             RenderAllocatedBytes = (int)counters.RenderAllocated.Average,
             Textures = gameContext.Engine.StatsManager.Textures,
             TextureMegabytes = (int)(gameContext.Engine.StatsManager.TextureBytes >> 20),
-            Materials = gameContext.Engine.StatsManager.Materials
+            Materials = gameContext.Engine.StatsManager.Materials,
+            AnimationBones = gameContext.AnimationSystem.BoneSlotsEnd
         };
     }
 }
