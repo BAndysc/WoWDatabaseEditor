@@ -39,6 +39,11 @@ public class SceneNotesTests
     public void AFightInTheMiddleIsTold(long fight, int notes) =>
         Assert.That(SceneNotes.OfFights([Of(1, 0, SniffEventType.Chat), Of(2, fight, SniffEventType.CombatEnter)], new HashSet<string> { "a" }, 1, 100, 0).Count(), Is.EqualTo(notes));
 
+    [TestCase(SniffEventType.VehicleExit, 1)]
+    [TestCase(SniffEventType.Emote, 0)]
+    public void ARideIsTold(SniffEventType type, int notes) =>
+        Assert.That(SceneNotes.OfVehicles([Of(1, 0, type)], new HashSet<string> { "a" }, 1, 100, 0).Count(), Is.EqualTo(notes));
+
     [Test]
     public void TheSpellOfAPlayerRightBeforeStartsTheScene()
     {

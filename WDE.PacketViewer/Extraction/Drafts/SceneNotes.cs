@@ -113,4 +113,15 @@ public static class SceneNotes
         foreach (var casts in inScene.Where(e => e is { Type: SniffEventType.SpellCast or SniffEventType.SpellCastStart, InCombat: true, Spell: not null }).GroupBy(e => e.Entry!.Value).Take(MaxShown))
             yield return $"{casts.Key} fights in these packets and casts {string.Join(", ", casts.Select(c => c.Spell!.Value).Distinct())} in the fight: rather the script of its fights casts them (sniff_creature_draft), leave them out of the scene";
     }
+
+    /// <summary>The actors which get on or off a vehicle: that is no step of a draft.</summary>
+    /// <param name="events">of the sniff</param>
+    /// <param name="actors">their guids</param>
+    /// <param name="fromPacket">the first packet</param>
+    /// <param name="toPacket">the last packet</param>
+    /// <param name="startMs">when the scene starts</param>
+    public static IEnumerable<string> OfVehicles(IReadOnlyList<SniffEvent> events, IReadOnlySet<string> actors, int fromPacket, int toPacket, long startMs) =>
+        (from e in events
+        where e.Packet >= fromPacket && e.Packet <= toPacket && e.Type is (SniffEventType.VehicleEnter or SniffEventType.VehicleExit) && e.Guid != null && actors.Contains(e.Guid)
+        select $"{e.Entry} {(e.Type == SniffEventType.VehicleEnter ? "gets on a vehicle" : "leaves its vehicle")} at {e.TimeMs - startMs} ms (packet {e.Packet}): the draft doesn't do it, find out which spell or script does").Take(MaxShown);
 }

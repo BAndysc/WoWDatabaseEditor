@@ -52,6 +52,16 @@ public class SceneVerifierTests
     private SceneVerification Verify(params ScriptedScene[] others) => SceneVerifier.Verify(script, others, seen, [Actor], spells);
 
     [Test]
+    public void TheRightEmoteIsMissingWhenAnotherOneIsScripted()
+    {
+        ScriptSays(0, "a");
+        ScriptEmotes(0, 5);
+        Says(0, "a");
+        Emotes(0, 6);
+        Assert.That(Verify().Missing, Has.Count.EqualTo(1));
+    }
+
+    [Test]
     public void WhatAnotherScriptDoesTooIsTold()
     {
         ScriptSays(0, "a");
