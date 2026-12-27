@@ -387,9 +387,32 @@ public class DbScriptSceneReader : ISniffSceneReader
                 AddChance(index, events[index]);
             scene.StartsSometimes = starting.All(index => events[index].Chance is < EventAiEvent.Always);
             if (starting.Where(i => !dead.ContainsKey(i)).Select(i => ScriptedTrigger.Of(events[i])).Distinct().ToList() is [{ } only])
+            {
                 scene.Trigger = only;
+                await AddSameMoment(only, events, dead);
+            }
             else if (starting.Where(i => !dead.ContainsKey(i)).ToList() is [var single])
                 scene.Start = ScriptedStart.Of(events[single]);
+        }
+
+        /// <summary>When a spell hits the creature, all of its events for it run: what they do comes together with the relay.</summary>
+        private async Task AddSameMoment(ScriptedTrigger trigger, IReadOnlyList<EventAiEvent> events, IReadOnlyDictionary<int, DeadEventReason> dead)
+        {
+            if (trigger.Kind != SceneTriggerKind.UseItem)
+                return;
+            var actor = new Actor(mainEntry);
+            for (int i = 0; i < events.Count; ++i)
+            {
+                if (dead.ContainsKey(i) || ScriptedTrigger.Of(events[i]) is not { } own || (own.Kind, own.Id) != (trigger.Kind, trigger.Id))
+                    continue;
+                var isOptional = events[i].Chance is < EventAiEvent.Always || events[i].PhaseMask is > 0 || events[i].Flags?.HasFlag(EventAiEventFlags.RandomAction) == true;
+                foreach (var (a, action) in (events[i].Actions ?? []).Index())
+                    if (action.Id != EventAiActionType.StartRelayScript)
+                        await AddAction(action, new ScriptedStep
+                        {
+                            Place = new ScriptRow(ScriptedScene.NameOfCreature(mainEntry), i, a), Entry = mainEntry, Runner = mainEntry, Time = default, Kind = default, IsOptional = isOptional, IsByAnother = false
+                        }, actor, default, 0);
+            }
         }
 
         /// <summary>The other one made the event happen, or summoned the actor.</summary>
@@ -406,6 +429,12 @@ public class DbScriptSceneReader : ISniffSceneReader
                     break;
                 case EventAiActionType.Emote or EventAiActionType.RandomEmote:
                     scene.Steps.Add(step with { Kind = SceneStepKind.Emote, Ids = [.. action.Params.Where(p => p != 0).Select(p => (uint)p).Distinct()] });
+                    break;
+                case EventAiActionType.KillCredit:
+                    scene.Steps.Add(step with { Kind = SceneStepKind.KillCredit, Ids = [(uint)action.Params[0]] });
+                    break;
+                case EventAiActionType.Despawn:
+                    scene.Steps.Add(step with { Kind = SceneStepKind.Despawn, Time = step.Time.Later((int)action.Params[0]) });
                     break;
                 case EventAiActionType.Cast:
                     scene.Steps.Add(step with { Kind = SceneStepKind.Cast, Ids = [(uint)action.Params[0]], OnSelf = (EventAiTarget)action.Params[1] == EventAiTarget.Self });

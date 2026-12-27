@@ -151,6 +151,20 @@ public class DbScriptSceneReaderTests
     private static async Task<ScriptedScene> ReadOne(Scripts tools, DbScriptReference script, IMySqlExecutor? executor = null) =>
         (await new DbScriptSceneReader(Substitute.For<IDatabaseProvider>(), executor ?? Substitute.For<IMySqlExecutor>(), tools, []).Read(new SceneScripts(script, null, ScriptDrafts.None), new SceneContent(Entry, [Entry], []))).Single();
 
+    [TestCase(50, 1, Description = "the server runs both events")]
+    [TestCase(51, 0, Description = "another spell")]
+    public async Task AllEventsOfTheSpellHitComeWithTheRelay(int spell, int credits)
+    {
+        var relay = new DbScriptReference(DbScriptTable.Relay, 1);
+        var scene = await ReadOne(new Scripts
+        {
+            Rows = { [relay] = Emote },
+            Events = $$"""{"id": 8, "chance": 100, "params": [{"index": 0, "value": 50}], "actions": [{"id": 53, "params": [{"index": 0, "value": 1}]}]},""" +
+                     $$"""{"id": 8, "chance": 100, "params": [{"index": 0, "value": {{spell}}}], "actions": [{"id": 33, "params": [{"index": 0, "value": 9}]}]}"""
+        }, relay);
+        Assert.That(scene.Steps.Count(s => s.Kind == SceneStepKind.KillCredit && s.Ids.Single() == 9), Is.EqualTo(credits));
+    }
+
     [TestCase(0, null, true)]
     [TestCase(0, 5, true)]
     [TestCase(1, null, false)]

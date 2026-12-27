@@ -329,7 +329,7 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
             if (count > 0)
                 notes.Add($"The draft of {entry} begins with the {count} events which it has already: an update replaces the whole script");
             if (replaced > 0)
-                notes.Add($"The draft of {entry} lacks {replaced} events which it has now: they only say lines which the scene says at the same time");
+                notes.Add($"The draft of {entry} lacks {replaced} events which it has now: they only do what the scene does as well, when the same happens");
         }
         return drafts;
     }

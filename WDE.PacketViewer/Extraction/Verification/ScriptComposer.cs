@@ -30,10 +30,15 @@ public interface ISniffScriptComposer
     Task<IReadOnlyList<SniffScriptDraft>> Merge(long entryOrGuid, IReadOnlyList<SniffScriptDraft> joined, MergePlan plan);
 }
 
+/// <summary>What a creature does itself in a script, without the time.</summary>
+/// <param name="Kind">of the step</param>
+/// <param name="Id">the text or the creature of the credit, 0 = the kind tells enough</param>
+public readonly record struct SceneDeed(SceneStepKind Kind, long Id = 0);
+
 /// <summary>So many events of the script of a creature were put before a draft.</summary>
 /// <param name="EntryOrGuid">the creature</param>
 /// <param name="Count">of the events</param>
-/// <param name="Replaced">the others: they only say what the draft says at the same time</param>
+/// <param name="Replaced">the others: they only do what the draft does as well, when the same happens</param>
 public readonly record struct KeptEvents(long EntryOrGuid, int Count, int Replaced = 0);
 
 public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptComposer
@@ -50,10 +55,10 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
     protected abstract int SpeakAction { get; }
     /// <summary>Not e.g. a timed list.</summary>
     protected virtual bool CanExist(JsonObject arguments) => true;
-    /// <summary>The texts of an event which only says something, null = it does more.</summary>
-    protected abstract IReadOnlyList<long>? OnlyLinesOf(JsonNode e);
-    /// <summary>The texts which the creature says in the drafts.</summary>
-    protected abstract IEnumerable<long> LinesOf(ScriptDrafts drafts, long entryOrGuid);
+    /// <summary>What an event does, null = also something which can't be compared.</summary>
+    protected abstract IReadOnlyList<SceneDeed>? OnlyDeedsOf(JsonNode e);
+    /// <summary>What the creature does in the drafts.</summary>
+    protected abstract IEnumerable<SceneDeed> DeedsOf(ScriptDrafts drafts, long entryOrGuid);
     /// <summary>In the answer of the get tool.</summary>
     protected abstract JsonArray? EventsOf(JsonObject answer);
 
@@ -99,7 +104,7 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
             var entryOrGuid = (long)arguments[EntryOrGuid]!;
             var events = await ReadEvents(ReferenceOf(arguments));
             var drafted = arguments[Script]![Events]!.AsArray();
-            var replaced = RemoveSaidTwice(events, drafted, LinesOf(ScriptDrafts.Of(drafts), entryOrGuid).ToHashSet());
+            var replaced = RemoveDoneTwice(events, drafted, DeedsOf(ScriptDrafts.Of(drafts), entryOrGuid).ToHashSet());
             if (events.Count + replaced > 0)
                 kept.Add(new KeptEvents(entryOrGuid, events.Count, replaced));
             foreach (var e in drafted)
@@ -110,13 +115,18 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
         return (result, kept);
     }
 
-    /// <summary>The first line of a scene is often there already, in an event of its own.</summary>
-    private int RemoveSaidTwice(JsonArray events, JsonArray drafted, IReadOnlySet<long> lines)
+    private const int HitBySpell = (int)EventAiEventType.SpellHit;
+
+    /// <summary>The event, and the spell when it is one.</summary>
+    private static (int Event, long Spell) MomentOf(JsonNode e) => (int)e[Id]! is var id && id == HitBySpell ? (id, ParametersOf(e.AsObject())[0]) : (id, 0);
+
+    /// <summary>The first line of a scene is often there already, or the credit of its quest, in an event of its own.</summary>
+    private int RemoveDoneTwice(JsonArray events, JsonArray drafted, IReadOnlySet<SceneDeed> deeds)
     {
-        var moments = drafted.Select(e => (int)e![Id]!).ToHashSet();
+        var moments = drafted.Select(e => MomentOf(e!)).ToHashSet();
         var removed = 0;
         for (int i = events.Count - 1; i >= 0; --i)
-            if (moments.Contains((int)events[i]![Id]!) && OnlyLinesOf(events[i]!) is { Count: > 0 } said && said.All(lines.Contains))
+            if (moments.Contains(MomentOf(events[i]!)) && OnlyDeedsOf(events[i]!) is { Count: > 0 } done && done.All(deeds.Contains))
             {
                 events.RemoveAt(i);
                 removed++;
@@ -287,10 +297,30 @@ public class EventAiComposer(IMcpToolCaller tools) : ScriptComposerBase(tools)
     protected override int SpeakAction => (int)EventAiActionType.Text;
     protected override object ReferenceOf(JsonObject arguments) => new EventAiReference((long)arguments[EntryOrGuid]!);
 
-    protected override IReadOnlyList<long>? OnlyLinesOf(JsonNode e)
+    protected override IReadOnlyList<SceneDeed>? OnlyDeedsOf(JsonNode e)
     {
-        var actions = DraftJson.Read<EventAiEvent>(e.ToJsonString()).Actions?.Where(a => a.Id != EventAiActionType.None).ToList() ?? [];
-        return actions.All(a => a.Id == EventAiActionType.Text) ? [.. actions.SelectMany(a => a.Params).Where(text => text != 0)] : null;
+        var deeds = new List<SceneDeed>();
+        foreach (var action in DraftJson.Read<EventAiEvent>(e.ToJsonString()).Actions ?? [])
+            switch (action.Id)
+            {
+                case EventAiActionType.None:
+                    break;
+                case EventAiActionType.Text:
+                    deeds.AddRange(action.Params.Where(text => text != 0).Select(text => new SceneDeed(SceneStepKind.Talk, text)));
+                    break;
+                case EventAiActionType.KillCredit:
+                    deeds.Add(new SceneDeed(SceneStepKind.KillCredit, action.Params[0]));
+                    break;
+                case EventAiActionType.SetFacing:
+                    deeds.Add(new SceneDeed(SceneStepKind.Turn));
+                    break;
+                case EventAiActionType.Despawn:
+                    deeds.Add(new SceneDeed(SceneStepKind.Despawn));
+                    break;
+                default:
+                    return null;
+            }
+        return deeds;
     }
 
     protected override int CastAction => (int)EventAiActionType.Cast;
@@ -316,9 +346,18 @@ public class EventAiComposer(IMcpToolCaller tools) : ScriptComposerBase(tools)
         static bool IsOfEvent(long who) => (EventAiTarget)who is EventAiTarget.EventTarget or EventAiTarget.Invoker;
     }
 
-    protected override IEnumerable<long> LinesOf(ScriptDrafts drafts, long entryOrGuid) => drafts.Of<DbScriptDraft>(ScriptTools.DbScriptUpdate).SelectMany(d => d.Rows)
+    protected override IEnumerable<SceneDeed> DeedsOf(ScriptDrafts drafts, long entryOrGuid) => drafts.Of<DbScriptDraft>(ScriptTools.DbScriptUpdate).SelectMany(d => d.Rows)
         // (it is the target of a relay which the player starts)
-        .Where(row => row is { Command: DbScriptCommand.Talk, Source: DbScriptObject.OriginalSource or DbScriptObject.OriginalTarget }).SelectMany(DbScriptSceneReader.TextIdsOf);
+        .Where(row => row.Source != DbScriptObject.Buddy).SelectMany(DeedsOf);
+
+    private static IEnumerable<SceneDeed> DeedsOf(DbScriptRow row) => row.Command switch
+    {
+        DbScriptCommand.Talk => DbScriptSceneReader.TextIdsOf(row).Select(text => new SceneDeed(SceneStepKind.Talk, text)),
+        DbScriptCommand.KillCredit => [new SceneDeed(SceneStepKind.KillCredit, (long)row[DbScriptParameters.Creature])],
+        DbScriptCommand.Face => [new SceneDeed(SceneStepKind.Turn)],
+        DbScriptCommand.Despawn when row.Target != DbScriptObject.Buddy => [new SceneDeed(SceneStepKind.Despawn)],
+        _ => []
+    };
 
     protected override JsonArray? EventsOf(JsonObject answer) => answer[Script]?[Events]?.AsArray();
 }
@@ -333,10 +372,10 @@ public class SmartScriptComposer(IMcpToolCaller tools, ISmartScriptDialect diale
     protected override int SpeakAction => (int)SmartActionType.Talk;
     protected override object ReferenceOf(JsonObject arguments) => DraftJson.Read<SmartScriptReference>(arguments.ToJsonString());
 
-    protected override IReadOnlyList<long>? OnlyLinesOf(JsonNode e)
+    protected override IReadOnlyList<SceneDeed>? OnlyDeedsOf(JsonNode e)
     {
-        var actions = DraftJson.Read<SmartEvent>(e.ToJsonString()).Actions ?? [];
-        return actions.All(IsOwnLine) ? [.. actions.Select(a => a.Params[0])] : null;
+        var deeds = (DraftJson.Read<SmartEvent>(e.ToJsonString()).Actions ?? []).Select(DeedOf).ToList();
+        return deeds.Contains(null) ? null : [.. deeds.OfType<SceneDeed>()];
     }
 
     protected override void Limit(JsonObject e, DungeonModes modes)
@@ -370,10 +409,19 @@ public class SmartScriptComposer(IMcpToolCaller tools, ISmartScriptDialect diale
         static bool IsOfEvent(JsonNode? target) => target?[Id] is { } id && (int)id == (int)SmartTargetType.Invoker;
     }
 
-    protected override IEnumerable<long> LinesOf(ScriptDrafts drafts, long entryOrGuid) => drafts.Of<SmartScriptDraft>(ScriptTools.SmartScriptUpdate)
-        .Where(d => d.EntryOrGuid == entryOrGuid && d.ScriptType == SmartScriptType.Creature).SelectMany(d => d.Script.Events).SelectMany(e => e.Actions ?? []).Where(IsOwnLine).Select(a => a.Params[0]);
+    protected override IEnumerable<SceneDeed> DeedsOf(ScriptDrafts drafts, long entryOrGuid) => drafts.Of<SmartScriptDraft>(ScriptTools.SmartScriptUpdate)
+        .Where(d => d.EntryOrGuid == entryOrGuid && d.ScriptType == SmartScriptType.Creature).SelectMany(d => d.Script.Events).SelectMany(e => e.Actions ?? []).Select(DeedOf).OfType<SceneDeed>();
 
-    private static bool IsOwnLine(SmartAction action) => action.Id == SmartActionType.Talk && action.Source.SpeakerOf(0) == 0;
+    /// <returns>null = another creature does it, or it can't be compared</returns>
+    private static SceneDeed? DeedOf(SmartAction action) => action.Id switch
+    {
+        SmartActionType.CallKilledMonster => new SceneDeed(SceneStepKind.KillCredit, action.Params[0]),
+        _ when action.Source.SpeakerOf(0) != 0 => null,
+        SmartActionType.Talk => new SceneDeed(SceneStepKind.Talk, action.Params[0]),
+        SmartActionType.SetOrientation => new SceneDeed(SceneStepKind.Turn),
+        SmartActionType.Despawn => new SceneDeed(SceneStepKind.Despawn),
+        _ => null
+    };
 
     protected override bool CanExist(JsonObject arguments) => DraftJson.Read<SmartScriptReference>(arguments.ToJsonString()).ScriptType != SmartScriptType.TimedActionList;
     protected override JsonArray? EventsOf(JsonObject answer) => answer[Events]?.AsArray();
