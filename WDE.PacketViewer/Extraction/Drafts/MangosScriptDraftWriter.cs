@@ -291,6 +291,8 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
         var (leader, leaderNumber) = (mainEntry, 1);
         var written = new List<SniffScriptDraft>();
         var lastRelay = relay;
+        // of all relays of the scene
+        var newestRelay = relay;
         // the relay of an event has who made it happen as its source, and the creature as its target
         var isReversed = trigger?.IsPlayerTheSource(mainEntry) == true;
         SniffScriptDraft Relay(long id) => DbScript(DbScriptTable.Relay, id, isReversed && id == relay ? [.. rows.Select(row => row.Reversed())] : rows);
@@ -352,8 +354,20 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
                     Step(DbScriptCommand.Sound, (DbScriptParameters.Sound, step.Id));
                     break;
                 case SceneStepKind.Cast:
+                    if (isBuddy && !step.TargetsPlayer && !castsOnSelf && !castsOnMain && step.TargetEntry is { } third)
+                    {
+                        // a row has only one buddy: the caster gets a relay of its own, where the other one is the buddy
+                        var ofCaster = newestRelay = await FindFreeRelay(mainEntry, newestRelay + 1);
+                        written.Add(DbScript(DbScriptTable.Relay, ofCaster, [new DbScriptRow
+                        {
+                            Kind = DbScriptRowKind.Step, Command = DbScriptCommand.Cast, Source = DbScriptObject.OriginalSource, Target = DbScriptObject.Buddy, Buddy = Nearest(third, step.TargetSearchDistance),
+                            Params = [new DbScriptParameter(DbScriptParameters.Spell, step.Id)]
+                        }]));
+                        Step(DbScriptCommand.StartRelay, (DbScriptParameters.Relay, ofCaster));
+                        break;
+                    }
                     if (isBuddy && !step.TargetsPlayer && !castsOnSelf && !castsOnMain)
-                        notes.Add($"{step.Entry} casts {step.Id} on {step.TargetEntry?.ToString() ?? "something unknown"}: the draft casts it on the target of the script, fix the target");
+                        notes.Add($"{step.Entry} casts {step.Id} on something unknown: the draft casts it on the target of the script, fix the target");
                     Step(DbScriptCommand.Cast, (DbScriptParameters.Spell, step.Id));
                     break;
                 case SceneStepKind.Move when step.Route is { } route:
@@ -419,7 +433,7 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
                     Step(DbScriptCommand.Summon, (DbScriptParameters.Creature, step.Id), (DbScriptParameters.DespawnDelay, SummonedFor), (DbScriptParameters.X, p[0]), (DbScriptParameters.Y, p[1]), (DbScriptParameters.Z, p[2]), (DbScriptParameters.O, step.Orientation ?? 0));
                     break;
                 case SceneStepKind.Despawn when !isBuddy && FindSuccessor(steps, i) is { } next:
-                    var rest = await FindFreeRelay(mainEntry, lastRelay + 1);
+                    var rest = newestRelay = await FindFreeRelay(mainEntry, newestRelay + 1);
                     var isThere = next.AppearedAt is not { } appears || appears <= step.Time;
                     if (isThere)
                         rows.Add(new DbScriptRow

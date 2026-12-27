@@ -85,6 +85,20 @@ public class MangosScriptDraftWriterTests
         Assert.That(Rows(drafts[1]), Is.EqualTo("1000; 1 Buddy 8; 1000; 1 OriginalSource"));
     }
 
+    /// <summary>A row has only one buddy.</summary>
+    [Test]
+    public async Task ACastOfAnotherActorOnAThirdOneIsARelayOfTheCaster()
+    {
+        static SceneStep Step(uint entry, long time, SceneStepKind kind, uint? target = null) => new() { Kind = kind, Entry = entry, Time = time, Id = 5, TargetEntry = target };
+        var notes = new List<string>();
+        var drafts = await Writer(new OpenRelays()).Scene(7, [Step(7, 0, SceneStepKind.Emote), Step(8, 0, SceneStepKind.Cast, 9), Step(8, 0, SceneStepKind.Cast, 7)], null, null, notes);
+        static string Rows(SniffScriptDraft draft) => string.Join("; ", Json(draft)["rows"]!.Select(r => $"{r["command"]} {r["source"]} {r["target"]} {r["buddy"]?["entry"]}".TrimEnd()));
+        Assert.That(drafts.Select(d => (long)Json(d)["id"]!), Is.EqualTo(new[] { 701, 700 }));
+        Assert.That(Rows(drafts[0]), Is.EqualTo("15 OriginalSource Buddy 9"));
+        Assert.That(Rows(drafts[1]), Is.EqualTo("1 OriginalSource OriginalTarget; 45 Buddy OriginalTarget 8; 15 Buddy OriginalSource 8"));
+        Assert.That(notes, Has.None.Contains("fix the target"));
+    }
+
     [Test]
     public async Task WhoIsNotThereYetGetsNoRelay()
     {
