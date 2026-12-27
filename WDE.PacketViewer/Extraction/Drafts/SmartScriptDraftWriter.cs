@@ -52,11 +52,12 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
         var onAggro = spells.Where(s => s.IsOnAggro).Select(Cast).ToList();
         if (onAggro.Count > 0)
             events.Add(new { id = EventAggro, actions = onAggro });
-        foreach (var spell in spells.Where(s => !s.IsOnAggro))
+        // the same times = cast together, in one event
+        foreach (var together in spells.Where(s => !s.IsOnAggro).GroupBy(s => (s.FirstMin, s.FirstMax, s.RepeatMin, s.RepeatMax)))
             events.Add(new
             {
-                id = EventInCombat, @params = new long[] { spell.FirstMin, spell.FirstMax, spell.RepeatMin, spell.RepeatMax },
-                actions = new[] { Cast(spell) }
+                id = EventInCombat, @params = new long[] { together.Key.FirstMin, together.Key.FirstMax, together.Key.RepeatMin, together.Key.RepeatMax },
+                actions = together.Select(Cast).ToArray()
             });
         return Draft(entry, events);
     }
@@ -69,9 +70,10 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
                 ? Action(ActionEmote, null, action.Emotes[0])
                 : Action(ActionRandomEmote, null, action.Emotes.Take(MaxRandomEmotes).Select(e => (long)e).ToArray());
 
-        return Draft(entry, actions.Select(a => new
+        return Draft(entry, actions.GroupBy(a => (a.RepeatMin, a.RepeatMax)).Select(together => new
         {
-            id = EventOutOfCombat, @params = new long[] { a.RepeatMin, a.RepeatMax, a.RepeatMin, a.RepeatMax }, actions = new[] { ToAction(a) }
+            id = EventOutOfCombat, @params = new long[] { together.Key.RepeatMin, together.Key.RepeatMax, together.Key.RepeatMin, together.Key.RepeatMax },
+            actions = together.Select(ToAction).ToArray()
         }));
     }
 
