@@ -41,7 +41,7 @@ namespace TheEngine.Components
                 Matrix.Invert(matrix, out inv);
             }
         }
-        private Matrix inv;
+        private Matrix inv; // of the matrix, always: normals are turned by it
 
         public Matrix Inverse => inv;
 
@@ -57,7 +57,7 @@ namespace TheEngine.Components
             get => matrix.Translation;
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            set => matrix = Utilities.TRS(value, Rotation, Scale);
+            set => Matrix = Utilities.TRS(value, Rotation, Scale);
         }
 
         public Vector3 Scale
@@ -66,7 +66,7 @@ namespace TheEngine.Components
             get => matrix.ScaleVector();
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            set => matrix = Utilities.TRS(Position, Rotation, value);
+            set => Matrix = Utilities.TRS(Position, Rotation, value);
         }
 
         public Quaternion Rotation
@@ -75,7 +75,7 @@ namespace TheEngine.Components
             get => matrix.Rotation();
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            set => matrix = Utilities.TRS(Position, value, Scale);
+            set => Matrix = Utilities.TRS(Position, value, Scale);
         }
 
         public static readonly LocalToWorld Identity = new(Matrix4x4.Identity);
