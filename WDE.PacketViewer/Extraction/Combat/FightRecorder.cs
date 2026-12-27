@@ -288,17 +288,34 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
                 AddToFight(unit, fight, entry, cast);
         }
         unit.LastFight = e.Type == SniffEventType.CombatExit ? unit.Fight : null;
-        if (unit.LastFight != null)
+        if (unit.LastFight is { } left)
+        {
             unit.FoughtUntil = e.TimeMs;
+            CountCastsAtExit(left, entry, e.TimeMs);
+        }
         unit.Fight = null;
         unit.Opening.Clear();
+    }
+
+    private void CountCastsAtExit(Fight fight, uint entry, long timeMs)
+    {
+        for (int i = fight.Casts.Count - 1; i >= 0 && timeMs - fight.Casts[i].TimeMs <= SameUpdateMs; --i)
+            if (fight.Casts[i].OnSelf && RecordOf(entry).Moments.TryGetValue(fight.Casts[i].Spell, out var moments))
+                moments.AtExit++;
     }
 
     /// <summary>An aura or another spell casts them too, a script must not.</summary>
     private void AddToFight(Unit unit, Fight fight, uint entry, SniffEvent e)
     {
-        if (e is not { Spell: { } spell and not CombatObserver.SpellDazed } || e.ByPlayer == true || deathSpells.Contains(entry, spell))
+        if (e is not { Spell: { } spell and not CombatObserver.SpellDazed } || e.ByPlayer == true)
             return;
+        if (deathSpells.Contains(entry, spell))
+        {
+            // (the creatures among the targets are known then)
+            if (TargetOf(RecordOf(entry), e, spell) is { Guid: { } target, IsSelf: false } && sniff.Melee.VictimAt(e.Guid!, e.TimeMs) == target)
+                RecordOf(entry).DeathSpellsOnEnemy.Add(spell);
+            return;
+        }
         if (e.Triggered == true)
         {
             // only the end of the cast tells it

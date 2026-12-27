@@ -83,6 +83,8 @@ public sealed class CombatObserver
         cast.ExceptWith(record.NoCombatSpells);
         record.FarewellSpells = cast.Where(s => IsFarewell(record, s)).ToList();
         cast.ExceptWith(record.FarewellSpells);
+        record.StepSpells = FindSteps(record, cast);
+        cast.ExceptWith(record.StepSpells);
         record.UnknownSpells = spells.SpellCount > 0 ? cast.Where(s => !spells.Exists(s)).ToList() : [];
         cast.ExceptWith(record.UnknownSpells);
         record.Spells = cast.ToDictionary(spell => spell, spell => Observe(record.Fights, spell));
@@ -107,8 +109,11 @@ public sealed class CombatObserver
             notes.Add($"Says in the middle of fights, nothing tells for sure why: {string.Join(", ", record.SpellLines.Others.Take(ShownLines))}. " +
                 "See sniff_events: health, a timer, an answer to another creature?");
         foreach (var spell in record.FarewellSpells)
-            notes.Add($"{spells.Named(spell)} is cast only right before it despawns or dies (packet {record.PacketsOf(spell).First()}): " +
-                "it belongs to what makes the creature leave, and not to the fight");
+            notes.Add($"{spells.Named(spell)} is cast only {(IsAtExit(record, spell) ? "in the moment in which it stops to fight" : "right before it despawns or dies")} " +
+                $"(packet {record.PacketsOf(spell).First()}): it belongs to what makes the creature leave, and not to the fight");
+        if (record.StepSpells.Count > 0)
+            notes.Add($"{string.Join(" and ", record.StepSpells.Select(s => spells.Named(s)))}: cast once, in the same moment as each other (packet {record.PacketsOf(record.StepSpells[0]).First()}). " +
+                "Rather a step of a scene in the fight than timers, so they are not drafted: see with sniff_events what comes before them");
         foreach (var reaction in record.Reactions.Values)
             notes.Add($"{spells.Named(reaction.Spell)} always comes {reaction.Describe(spells.Named(reaction.To))} ({reaction.Count} times, " +
                 $"packet {record.AllCasts.Of(reaction.Spell)?[0]}): an event of that hit casts it, and not a timer of the fight");
@@ -133,8 +138,31 @@ public sealed class CombatObserver
         return result;
     }
 
+    private static bool IsAtExit(CombatRecord record, uint spell) => record.Moments.GetValueOrDefault(spell) is { AtExit: > 0 } moments && moments.AtExit == moments.All;
+
+    /// <summary>Different spells which were cast once, all at the same time: several timers would rarely end together. An event of the aggro or of low health can do it.</summary>
+    private List<uint> FindSteps(CombatRecord record, IReadOnlySet<uint> cast)
+    {
+        var result = new List<uint>();
+        foreach (var fight in record.Fights)
+        {
+            var once = fight.Casts.Where(c => cast.Contains(c.Spell) && record.Moments.GetValueOrDefault(c.Spell) is { All: 1 } && !(c.HealthPct <= CombatPlanner.NearDeathPct) &&
+                                              c.TimeMs - (fight.StartMs ?? fight.SeenFromMs) > FightRecorder.OpeningMs).ToList();
+            for (int i = 0; i < once.Count; ++i)
+                if (i > 0 && AreTogether(once[i - 1], once[i]) || i + 1 < once.Count && AreTogether(once[i], once[i + 1]))
+                    result.Add(once[i].Spell);
+        }
+        return result;
+
+        // (the parts of one ability have one name, a timer can cast them all)
+        bool AreTogether(FightCast first, FightCast second) => second.TimeMs - first.TimeMs <= FightRecorder.SameUpdateMs &&
+                                                               (spells.SpellCount == 0 || spells.GetName(first.Spell) != spells.GetName(second.Spell));
+    }
+
     private static bool IsFarewell(CombatRecord record, uint spell)
     {
+        if (IsAtExit(record, spell))
+            return true;
         if (record.Moments.GetValueOrDefault(spell) is { AtEnd: >= MinFarewells } moments && moments.AtEnd == moments.All)
             return true;
         int casts = 0;

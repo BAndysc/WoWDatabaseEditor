@@ -83,7 +83,8 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
             events.Add(new SmartEvent
             {
                 Id = SmartEventType.Death, Chance = onDeath.Key == CombatSpell.Always ? null : onDeath.Key,
-                Actions = [.. onDeath.Select(s => Action(SmartActionType.Cast, s.Target == CombatTarget.Self ? Self : new SmartTarget(SmartTargetType.Invoker),
+                Actions = [.. onDeath.Select(s => Action(SmartActionType.Cast, s.OnCreature is { } creature ? Closest(creature)
+                        : s.Target == CombatTarget.Self ? Self : new SmartTarget(SmartTargetType.Invoker),
                     [s.Spell, (long)SmartCastFlags.Triggered]))]
             });
         return newTexts.Count > 0 ? [SmartCreatureTexts.Insert(newTexts, notes), Draft(entry, events)] : [Draft(entry, events)];

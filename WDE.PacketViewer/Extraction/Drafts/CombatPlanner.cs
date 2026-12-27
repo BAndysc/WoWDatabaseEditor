@@ -71,6 +71,8 @@ public sealed record CombatSpell
     public bool NeedsNoAura { get; init; }
     /// <summary>Of the random targets.</summary>
     public bool OnlyPlayers { get; init; }
+    /// <summary>It is for the closest creature of this entry, and not for an enemy.</summary>
+    public uint? OnCreature { get; init; }
     /// <summary>At once, without its cast time.</summary>
     public bool IsTriggered { get; init; }
     /// <summary>The target casts it, and not the creature.</summary>
@@ -209,6 +211,10 @@ public static class CombatPlanner
     private const int AggroMs = 1000;
     private const int ShortestRepeat = 1000;
     private const int LowHealthPct = 55;
+    /// <summary>A timer rarely ends right then: what comes only with so little health is made by it.</summary>
+    public const int NearDeathPct = 5;
+    /// <summary>In the update in which the fight begins.</summary>
+    private const int AtOnceMs = 100;
     private const int UsualHurtPct = 50;
     /// <summary>A caster which repeats a spell so soon does nothing else.</summary>
     private const int MainSpellMs = 4500;
@@ -330,8 +336,11 @@ public static class CombatPlanner
     private static bool IsFromAfar(CombatObservation seen) => seen.IsRangedAttack && seen.FightsWithout >= EnoughSamples && seen.FightsWithout > seen.FightsWith;
 
     /// <summary>A timer casts at any health.</summary>
-    private static bool IsOfLowHealth(CombatObservation seen) => seen.Health.Count >= EnoughSamples && seen.Health.Max() <= LowHealthPct
+    private static bool IsOfLowHealth(CombatObservation seen) => IsNearDeath(seen) || seen.Health.Count >= EnoughSamples && seen.Health.Max() <= LowHealthPct
         && (seen.OnSelf > seen.OnOthers || IsAtOneHealth(seen) || IsMissedByLongFight(seen));
+
+    /// <summary>(without health it lives on for a scene, or it is shielded and goes on fighting: that tells nothing)</summary>
+    private static bool IsNearDeath(CombatObservation seen) => seen.Repeat.Count == 0 && seen.Health.Count > 0 && seen.Health.Max() is > 0 and <= NearDeathPct;
 
     /// <summary>One fight went on so much longer without the cast that a timer had to make it.</summary>
     private const int MuchLonger = 4;
@@ -359,6 +368,9 @@ public static class CombatPlanner
         if (seen.IsOncePerFight && seen.First.Count > 0 && seen.First.Max() <= 2 * AggroMs)
             return CombatCast.Aggro;
         if (seen.BeginsFights(AggroMs) && (seen.First.Count >= EnoughSamples || seen.LongestWithout >= UsualRepeatMin))
+            return CombatCast.Aggro;
+        // (in curated scripts most spells without a range which come at once are of the aggro, but attacks come again)
+        if (seen is { IsShot: false, FightsWithout: 0, Range.Max: <= 0 } && seen.BeginsFights(AtOnceMs))
             return CombatCast.Aggro;
         return CombatCast.Timed;
     }

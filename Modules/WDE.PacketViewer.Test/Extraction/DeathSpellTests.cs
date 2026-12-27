@@ -61,6 +61,30 @@ public class DeathSpellTests
             Assert.That((found.Of(1, 20, DeathSpellReason.Death)!.ChanceIn(20), found.Of(1, 21, DeathSpellReason.Death)!.ChanceIn(20)), Is.EqualTo((100, 15)));
     }
 
+    [TestCase(4, 500, true)]
+    [TestCase(4, 3000, false, Description = "long before the death")]
+    [TestCase(2, 500, false, Description = "too few to call one an outlier")]
+    public void OneOfManyDeathsCanBeToldLate(int others, int untilDeath, bool isOfDeath)
+    {
+        var events = Enumerable.Range(0, others).SelectMany(i => Fight(1, $"c{i}", i * 10000, 10, 20)).ToList();
+        SniffEvent Early(SniffEventType type, long at, uint? spell = null) => new() { Type = type, TimeMs = 90000 + at, Guid = "early", Entry = 1, ObjectType = UniversalHighGuid.Creature, Spell = spell };
+        events.AddRange([Early(SniffEventType.SpellCast, 5000 - untilDeath, 20), Early(SniffEventType.Death, 5000)]);
+
+        Assert.That(DeathSpells.Find([events], _ => false, _ => true).Contains(1, 20), Is.EqualTo(isOfDeath));
+    }
+
+    [TestCase("captive", null, true)]
+    [TestCase(null, "captive", true, Description = "only the list of the targets is known")]
+    [TestCase("c0", null, false)]
+    [TestCase(null, null, false)]
+    public void ADeathSpellCanBeForSomebodyElse(string? target, string? onlyInList, bool isNeverOnSelf)
+    {
+        var events = Fight(1, "c0", 0, 10, 20).ToList();
+        (events[^1].Target, events[^1].Targets) = (target, onlyInList == null ? null : [onlyInList]);
+
+        Assert.That(DeathSpells.Find([events], _ => false, _ => true).Single().IsNeverOnSelf, Is.EqualTo(isNeverOnSelf));
+    }
+
     [Test]
     public void SpellInFewDeathsKillsTheCreature()
     {

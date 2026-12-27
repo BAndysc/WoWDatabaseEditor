@@ -30,8 +30,12 @@ public sealed class CombatRecord
     /// <summary>The ones which other creatures cast in their death, too, but which come with most of its deaths.</summary>
     public IEnumerable<DeathSpell> UsualSpellsOfMany => DeathSpells.Because(DeathSpellReason.OfMany).Where(d => d.Deaths >= MinOfMany && d.Deaths * 2 >= Deaths);
     private const int MinOfMany = 3;
-    /// <summary>What it casts only right before it despawns or dies: the end of its event, and not of a fight.</summary>
+    /// <summary>What it casts only right before it despawns or dies, or on itself when it stops to fight: the end of its event, and not of a fight.</summary>
     public IReadOnlyList<uint> FarewellSpells { get; internal set; } = [];
+    /// <summary>What it cast in its death on the one it was hitting.</summary>
+    internal HashSet<uint> DeathSpellsOnEnemy { get; } = new();
+    /// <summary>What it cast only once, in the same moment as another one of them: rather one step of a scene than several timers.</summary>
+    public IReadOnlyList<uint> StepSpells { get; internal set; } = [];
     /// <summary>The spells which always follow another one at once, with that one: it casts them.</summary>
     public IReadOnlyDictionary<uint, uint> FollowingSpells { get; internal set; } = new Dictionary<uint, uint>();
     /// <summary>The packets of all casts on its own, in fights and outside of them.</summary>
@@ -119,4 +123,6 @@ internal sealed class CastMoments
     public int OnSelf;
     /// <summary>Right before the creature despawned or died.</summary>
     public int AtEnd;
+    /// <summary>On itself, in the moment in which it stopped to fight.</summary>
+    public int AtExit;
 }

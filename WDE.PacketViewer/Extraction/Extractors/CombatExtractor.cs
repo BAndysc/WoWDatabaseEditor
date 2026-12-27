@@ -77,7 +77,7 @@ public class CombatExtractor : ISniffCandidateExtractor
                 .Concat(deathSpells.Select(d => new CombatSpell
                 {
                     Spell = d.Spell, Cast = CombatCast.Death, Target = d.OnSelf || spells.IsAroundCaster(d.Spell) ? CombatTarget.Self : CombatTarget.Victim,
-                    Chance = d.ChanceIn(record.Deaths)
+                    Chance = d.ChanceIn(record.Deaths), OnCreature = OnlyCreatureOf(record, d)
                 }))
                 .Concat(spawnSpells.Select(s => new CombatSpell { Spell = s, Cast = CombatCast.Spawn, Target = CombatTarget.Self })).ToList();
             AddNotes(record, combat, notes);
@@ -102,6 +102,13 @@ public class CombatExtractor : ISniffCandidateExtractor
             });
         }
     }
+
+    private const int SureTargets = 3;
+
+    /// <returns>the creature which it cast the spell on in all of its deaths, null = it can be the one who killed it</returns>
+    private uint? OnlyCreatureOf(CombatRecord record, DeathSpell death) =>
+        death.IsNeverOnSelf && death.Deaths >= SureTargets && !spells.IsAroundCaster(death.Spell) && !record.DeathSpellsOnEnemy.Contains(death.Spell) &&
+        record.TargetEntries.TryGetValue(death.Spell, out var creatures) && creatures.Count == 1 ? creatures.First() : null;
 
     private IEnumerable<string> WhatItDoes(CombatRecord record)
     {
@@ -145,6 +152,9 @@ public class CombatExtractor : ISniffCandidateExtractor
                 $"seen only in {limited.Aggregate(DungeonModes.None, (all, spell) => all | spell.OnlyIn).Describe()}, and other spells have the same names, " +
                 "so new events of the draft cast them only there. For the other difficulties the script needs the spells of the same names in events of their " +
                 "own, with the same times. Take the difficulty flags away when the spell is the same everywhere");
+        foreach (var spell in combat)
+            if (spell.OnCreature is { } creature)
+                notes.Add($"{spells.Named(spell.Spell)}: in its deaths it was cast on {database.GetCachedCreatureTemplate(creature)?.Name} ({creature}), which it did not fight with: not for the killer");
         foreach (var (spell, first) in record.FollowingSpells)
             notes.Add($"Left out, {spells.Named(first)} casts it: {spells.Named(spell)}. It always comes at the same time");
         foreach (var death in record.DeathSpells.Because(DeathSpellReason.KillsCreature))

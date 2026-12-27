@@ -45,6 +45,25 @@ public class CombatPlannerTests
         Assert.That(Plan(seen).Cast, Is.EqualTo(expected));
     }
 
+    [TestCase(2, CombatCast.LowHealth)]
+    [TestCase(20, CombatCast.Timed)]
+    [TestCase(0, CombatCast.Timed, Description = "it is shielded and goes on fighting")]
+    public void OneCastNearTheDeathIsNoTimer(float health, CombatCast expected)
+    {
+        var seen = new CombatObservation { Spell = 1, First = { 9500 }, Health = { health }, OnOthers = 1, FightsWith = 1 };
+        Assert.That(Plan(seen).Cast, Is.EqualTo(expected));
+    }
+
+    [TestCase(0, 0, 0, CombatCast.Aggro)]
+    [TestCase(1500, 0, 0, CombatCast.Timed)]
+    [TestCase(0, 5, 0, CombatCast.Timed, Description = "an attack comes again")]
+    [TestCase(0, 0, 2, CombatCast.Timed, Description = "other fights began without it")]
+    public void OneCastWithoutARangeWithTheFightIsNoTimer(int firstMs, int range, int without, CombatCast expected)
+    {
+        var seen = new CombatObservation { Spell = 1, First = { firstMs }, OnOthers = 1, FightsWith = 1, FightsWithout = without, Range = new SpellRange(0, range) };
+        Assert.That(Plan(seen).Cast, Is.EqualTo(expected));
+    }
+
     [Test]
     public void AnAuraOnItselfIsNotRepeatedTooSoon()
     {

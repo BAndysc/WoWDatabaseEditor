@@ -38,9 +38,16 @@ public sealed class DeathSpell(uint entry, uint spell)
 
     public IReadOnlyList<int> Packets => packets;
     public bool OnSelf { get; private set; }
+    /// <summary>In all of the deaths it was cast on somebody else.</summary>
+    public bool IsNeverOnSelf { get; private set; } = true;
 
     /// <summary>How many of the casts were not in the moment of a death.</summary>
     internal int Others { get; set; }
+    /// <summary>The ones of them which came a little earlier.</summary>
+    internal int Nearly { get; set; }
+    /// <summary>Always in the moment of a death. One of several can be told too early.</summary>
+    internal bool IsOnlyOfDeaths => Others == 0 || Others == 1 && Nearly == 1 && Deaths >= SureDeaths;
+    private const int SureDeaths = 4;
     /// <summary>How many of the casts are on somebody else, closer to the beginning of the fight than to the death.</summary>
     internal int Openings { get; set; }
     internal bool IsAlwaysTriggered { get; private set; } = true;
@@ -60,6 +67,7 @@ public sealed class DeathSpell(uint entry, uint spell)
         dead.Add(guid);
         IsAlwaysTriggered &= cast.Triggered == true;
         OnSelf = cast.Target == guid || cast.Target == null && cast.Targets is null or { Count: 0 };
+        IsNeverOnSelf &= !OnSelf && cast.Target != guid && cast.Targets?.Contains(guid) != true;
     }
 
     /// <summary>In no other death than that one.</summary>
@@ -78,6 +86,7 @@ public sealed class DeathSpells : IReadOnlyCollection<DeathSpell>
 {
     /// <summary>From the cast to the death which made it.</summary>
     private const int DeathMs = 250;
+    private const int NearlyDeathMs = 1000;
     /// <summary>Different creatures which cast the same in their death: it comes from the class of the player.</summary>
     private const int FewCreatures = 3;
     /// <summary>So many times it was no accident.</summary>
@@ -136,12 +145,16 @@ public sealed class DeathSpells : IReadOnlyCollection<DeathSpell>
                         found.Add(e, e.Guid, untilDeath);
                     }
                     else
+                    {
                         found.Others++;
+                        if (deaths[e.Guid].Any(time => time - e.TimeMs is > 0 and <= NearlyDeathMs))
+                            found.Nearly++;
+                    }
                 }
             }
         }
 
-        var ofDeaths = cast.Values.Where(s => s.Others == 0).ToList();
+        var ofDeaths = cast.Values.Where(s => s.IsOnlyOfDeaths).ToList();
         foreach (var bySpell in ofDeaths.GroupBy(s => s.Spell))
         {
             var isOfMany = bySpell.Count() >= FewCreatures;

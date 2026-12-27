@@ -199,6 +199,32 @@ public class CombatObserverTests
         Assert.That(record.FarewellSpells, Is.EqualTo(new[] { Charge }));
     }
 
+    [TestCase(9000, false)]
+    [TestCase(8000, true, Description = "a second before the end")]
+    public void ACastInTheMomentOfTheExitIsNotOfTheFight(long time, bool isOfFight)
+    {
+        Add(SniffEventType.CombatEnter, 0);
+        Add(SniffEventType.SpellCast, time, Charge);
+        sniff.Events[^1].Target = "a";
+        Add(SniffEventType.CombatExit, 9002);
+        var record = Observe();
+        Assert.That((record.Spells.ContainsKey(Charge), record.FarewellSpells.Contains(Charge)), Is.EqualTo((isOfFight, !isOfFight)));
+    }
+
+    [TestCase(12000, 0, true)]
+    [TestCase(13000, 0, false, Description = "a second later")]
+    [TestCase(12000, 20000, false, Description = "one of them comes again")]
+    public void SpellsWhichWereCastOnceTogetherAreAStep(long second, long again, bool isStep)
+    {
+        Add(SniffEventType.CombatEnter, 0);
+        Add(SniffEventType.SpellCast, 12000, Rush);
+        Add(SniffEventType.SpellCast, second, Charge);
+        if (again > 0)
+            Add(SniffEventType.SpellCast, again, Rush);
+        Add(SniffEventType.CombatExit, 30000);
+        Assert.That(Observe().StepSpells, isStep ? Is.EquivalentTo(new[] { Rush, Charge }) : Is.Empty);
+    }
+
     [Test]
     public void ASpellOfAnotherSpellIsLeftOut()
     {
