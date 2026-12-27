@@ -7,6 +7,8 @@ using WDE.PacketViewer.Utils;
 using WowPacketParser.Proto;
 using WowPacketParser.Proto.Processing;
 
+using WDE.PacketViewer.Processing.Processors.Utils;
+
 namespace WDE.SniffRenderer.Rendering;
 
 /// <summary>
@@ -261,6 +263,12 @@ public class SniffReplayBuilder : PacketProcessor<bool>
             return;
         float distance = Vector2.Distance(new Vector2(place.X, place.Y), new Vector2(playerSeenAt.X, playerSeenAt.Y));
         reply.Visibility.Add(distance);
+        if (reply.HasMapInfo)
+        {
+            if (!reply.VisibilityOfMaps.TryGetValue(reply.MapId.LastValue, out var ofMap))
+                reply.VisibilityOfMaps[reply.MapId.LastValue] = ofMap = new SniffVisibility();
+            ofMap.Add(distance);
+        }
         obj.SeenFrom.Add(time, distance);
     }
 

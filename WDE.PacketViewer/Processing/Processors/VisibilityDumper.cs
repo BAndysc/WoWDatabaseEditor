@@ -22,7 +22,10 @@ namespace WDE.PacketViewer.Processing.Processors
 
         private readonly ICachedDatabaseProvider databaseProvider;
         private readonly SniffVisibility visibility = new();
-        private readonly Dictionary<(bool GameObject, uint Entry), List<float>> sightings = new();
+        // an instance is seen further in than the world outside: each map tells its own range
+        private readonly Dictionary<int, SniffVisibility> ofMaps = new();
+        private int map = -1;
+        private readonly Dictionary<(bool GameObject, uint Entry), List<(int Map, float Distance)>> sightings = new();
         private readonly Dictionary<(bool GameObject, uint Entry), string> names = new();
         // where the gameobjects stand (they don't go anywhere), for how far they are when they go out of range
         private readonly Dictionary<UniversalGuid, Vector3> standing = new();
@@ -60,13 +63,30 @@ namespace WDE.PacketViewer.Processing.Processors
             return true;
         }
 
+        protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketInitWorldStates packet)
+        {
+            map = packet.MapId;
+            return true;
+        }
+
+        private SniffVisibility OfMap(int id) => ofMaps.TryGetValue(id, out var ofMap) && ofMap.Range > 0 ? ofMap : visibility;
+
         protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketUpdateObject packet)
         {
+            // (older clients don't tell the map here: 0 says nothing)
+            if (packet.MapId != 0)
+                map = (int)packet.MapId;
+            if (!ofMaps.TryGetValue(map, out var ofThisMap))
+                ofMaps[map] = ofThisMap = new SniffVisibility();
             bool fresh = (basePacket.Time.ToDateTime() - playerAtTime).TotalMilliseconds <= FreshPlaceMs;
             foreach (ref readonly var gone in packet.OutOfRange.AsSpan())
             {
                 if (standing.Remove(gone.Guid, out var stood) && fresh)
-                    visibility.AddLeaving(Vector2.Distance(new Vector2(stood.X, stood.Y), new Vector2(playerAt.X, playerAt.Y)));
+                {
+                    float left = Vector2.Distance(new Vector2(stood.X, stood.Y), new Vector2(playerAt.X, playerAt.Y));
+                    visibility.AddLeaving(left);
+                    ofThisMap.AddLeaving(left);
+                }
             }
             foreach (ref readonly var create in packet.Created.AsSpan())
             {
@@ -90,11 +110,12 @@ namespace WDE.PacketViewer.Processing.Processors
                 // along the ground: who flies high sees no further for it
                 float distance = Vector2.Distance(new Vector2(place.X, place.Y), new Vector2(playerAt.X, playerAt.Y));
                 visibility.Add(distance);
+                ofThisMap.Add(distance);
                 if (create.Guid.Type is UniversalHighGuid.Player || create.Guid.Entry == 0)
                     continue;
                 if (!sightings.TryGetValue((gameObject, create.Guid.Entry), out var list))
-                    sightings[(gameObject, create.Guid.Entry)] = list = new List<float>();
-                list.Add(distance);
+                    sightings[(gameObject, create.Guid.Entry)] = list = new List<(int, float)>();
+                list.Add((map, distance));
             }
             return true;
         }
@@ -106,6 +127,16 @@ namespace WDE.PacketViewer.Processing.Processors
             return (what.GameObject
                 ? databaseProvider.GetCachedGameObjectTemplate(what.Entry)?.Name
                 : databaseProvider.GetCachedCreatureTemplate(what.Entry)?.Name) ?? "?";
+        }
+
+        private static void Tell(StringBuilder text, string who, SniffVisibility seen)
+        {
+            text.Append($"{who} saw others from about {seen.Range:0} yards");
+            if (seen.FarRange > 0)
+                text.Append($", some from further away: from about {seen.FarRange:0} yards");
+            text.AppendLine(".");
+            if (seen.LeavingRange > 0)
+                text.AppendLine($"  Gameobjects went out of its range from about {seen.LeavingRange:0} yards on (the server notices that a bit late).");
         }
 
         // what comes into range is seen a bit inside of its range, never outside of it
@@ -126,11 +157,14 @@ namespace WDE.PacketViewer.Processing.Processors
                 return Task.FromResult(text.ToString());
             }
 
-            text.AppendLine($"The player saw others from about {range:0} yards.");
-            if (visibility.FarRange > 0)
-                text.AppendLine($"Some were seen from further away: from about {visibility.FarRange:0} yards.");
-            if (visibility.LeavingRange > 0)
-                text.AppendLine($"Gameobjects went out of its range from about {visibility.LeavingRange:0} yards on (the server notices that a bit late).");
+            var maps = ofMaps.Where(pair => pair.Value.Range > 0).OrderBy(pair => pair.Key).ToList();
+            if (maps.Count <= 1)
+                Tell(text, "The player", visibility);
+            else
+            {
+                foreach (var (id, ofMap) in maps)
+                    Tell(text, id < 0 ? "On the first map the player" : $"On map {id} the player", ofMap);
+            }
             text.AppendLine();
             text.AppendLine("How it is told: the server tells of somebody when they come into the range of the player. How far from the");
             text.AppendLine("player they are at that moment (along the ground, and only right after the client said where the player is),");
@@ -138,7 +172,7 @@ namespace WDE.PacketViewer.Processing.Processors
             text.AppendLine();
 
             var far = sightings
-                .Select(pair => (What: pair.Key, Far: pair.Value.Where(visibility.IsFar).Order().ToList(), All: pair.Value.Count))
+                .Select(pair => (What: pair.Key, Far: pair.Value.Where(seen => OfMap(seen.Map).IsFar(seen.Distance)).Select(seen => seen.Distance).Order().ToList(), All: pair.Value.Count))
                 // now and then the server moves the player and tells of everything around its new place before the
                 // client says where it is: what is seen from far away is so most of the times it comes into range
                 .Where(entry => entry.Far.Count > 0 && entry.Far.Count * 2 >= entry.All)

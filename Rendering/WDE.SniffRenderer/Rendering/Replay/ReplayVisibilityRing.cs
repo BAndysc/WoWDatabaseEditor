@@ -32,10 +32,12 @@ public sealed class ReplayVisibilityRing
     /// <summary>Off = no circle is drawn</summary>
     public bool Enabled;
 
-    /// <summary>How far the player sees, 0 when the sniff doesn't tell</summary>
-    public float Range { get; }
+    /// <summary>How far the player sees on the map it is on now, 0 when the sniff doesn't tell</summary>
+    public float Range { get; private set; }
     /// <summary>From how far the things which are seen from far away are seen, 0 when the sniff has none</summary>
-    public float FarRange { get; }
+    public float FarRange { get; private set; }
+    // the map which the two are of
+    private int rangesOfMap = int.MinValue;
 
     public ReplayVisibilityRing(ReplayScene scene, ReplayCamera camera, IGameContext gameContext, IWaypointEditorService waypoints)
     {
@@ -43,13 +45,18 @@ public sealed class ReplayVisibilityRing
         this.camera = camera;
         this.gameContext = gameContext;
         this.waypoints = waypoints;
-        Range = scene.Replay.Visibility.Range;
-        FarRange = scene.Replay.Visibility.FarRange;
         path = new WaypointPreviewPath { Points = ring, Color = RingColor };
     }
 
     public void Update()
     {
+        if (scene.MapId != rangesOfMap)
+        {
+            rangesOfMap = scene.MapId;
+            var seen = scene.Replay.GetVisibility(scene.MapId);
+            Range = seen.Range;
+            FarRange = seen.FarRange;
+        }
         if (!Enabled || Range <= 0 || !scene.IsOnMap || camera.PlayerPlace is not { } place)
         {
             Hide();

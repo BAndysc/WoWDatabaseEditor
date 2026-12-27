@@ -200,7 +200,7 @@ public sealed class ReplayWindow
             ImGui.Checkbox("Names of those who can't be seen"u8, ref status.ShowNamesOfUnseen);
             if (SelectedPath != null)
                 ImGui.Checkbox("The way of the one who is selected"u8, ref SelectedPath.Enabled);
-            if (VisibilityRing is { Range: > 0 })
+            if (VisibilityRing != null)
                 ImGui.Checkbox("How far the player sees"u8, ref VisibilityRing.Enabled);
             bool showSpawns = databaseSpawns.Shown;
             if (ImGui.Checkbox("Spawns of the database"u8, ref showSpawns))

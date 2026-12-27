@@ -12,6 +12,13 @@ public class SniffReplay
     public UniversalGuid PlayerGuid { get; set; } = default;
     /// <summary>From how far the player saw others, as far as the sniff tells</summary>
     public SniffVisibility Visibility { get; } = new();
+    /// <summary>The same for each map alone: an instance is seen further in than the world outside</summary>
+    public Dictionary<int, SniffVisibility> VisibilityOfMaps { get; } = new();
+
+    /// <summary>What the sniff tells of how far the player saw on a map; of the whole sniff when it tells too
+    /// little of that map.</summary>
+    public SniffVisibility GetVisibility(int mapId) =>
+        VisibilityOfMaps.TryGetValue(mapId, out var ofMap) && ofMap.Range > 0 ? ofMap : Visibility;
     public TimedValue<List<uint>> Phases { get; init; } = new();
     /// <summary>The maps which the server laid over the map of the player ("terrain swaps"), as they changed</summary>
     public TimedValue<List<uint>> TerrainSwaps { get; init; } = new();
