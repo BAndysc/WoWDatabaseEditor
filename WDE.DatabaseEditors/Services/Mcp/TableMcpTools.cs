@@ -466,9 +466,14 @@ public class TableSelectTool : McpTool<TableSelectInput, TableSelectOutput>
                         var longValue = Convert.ToInt64(value);
                         var parameter = parameterFactory.Factory(columnDefinition.ValueType);
                         // a parameter that resolves its name from the database only has a "123 (fetching)" placeholder synchronously
-                        var asString = parameter is IAsyncParameter<long> asyncParameter
-                            ? await asyncParameter.ToStringAsync(longValue, token)
-                            : parameter.ToString(longValue);
+                        // and what some columns mean depends on another column of the row, i.e. the object of a quest objective
+                        var asString = parameter switch
+                        {
+                            IAsyncContextualParameter<long, DatabaseEntity> asyncContextual => await asyncContextual.ToStringAsync(longValue, token, entity),
+                            IContextualParameter<long, DatabaseEntity> contextual => contextual.ToString(longValue, entity),
+                            IAsyncParameter<long> asyncParameter => await asyncParameter.ToStringAsync(longValue, token),
+                            _ => parameter.ToString(longValue)
+                        };
                         if (asString != longValue.ToString())
                             names[columnName] = asString;
                     }
