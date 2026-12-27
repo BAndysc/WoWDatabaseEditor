@@ -57,6 +57,9 @@ public class SniffObject
     public TimedValue<bool> IsCastingSpell { get; } = new();
     public TimedValue<int> EmoteState { get; } = new();
     public TimedValue<OneShotEmote> OneShotEmotes { get; } = new();
+    // animation kits (since Cataclysm): the one which the unit keeps playing (0 = none) and the ones played once
+    public TimedValue<uint> AiAnimKit { get; } = new();
+    public TimedValue<OneShotAnimKit> OneShotAnimKits { get; } = new();
     // swings the unit made and the ones made at it
     public TimedValue<MeleeHit> Swings { get; } = new();
     public TimedValue<MeleeHit> HitsTaken { get; } = new();
@@ -87,6 +90,8 @@ public class SniffObject
         IsRunning.Add(0, false);
         StandState.Add(0, 0);
         OneShotEmotes.Add(0, default);
+        AiAnimKit.Add(0, 0);
+        OneShotAnimKits.Add(0, default);
         Swings.Add(0, default);
         HitsTaken.Add(0, default);
         Auras.Add(0, default);

@@ -21,6 +21,8 @@ namespace WDE.MapRenderer.Managers
         public CreatureDisplayInfoStore CreatureDisplayInfoStore { get; }
         public CreatureDisplayInfoExtraStore CreatureDisplayInfoExtraStore { get; }
         public EmoteStore EmoteStore { get; }
+        /// <summary>Empty before Cataclysm</summary>
+        public AnimKitStore AnimKitStore { get; }
         public AnimationDataStore AnimationDataStore { get; }
         public ItemAppearanceStore ItemAppearanceStore { get; }
         public ItemModifiedAppearanceStore ItemModifiedAppearanceStore { get; }
@@ -80,6 +82,22 @@ namespace WDE.MapRenderer.Managers
             return opener.Open(bytes);
         }
 
+        // only the sniff replay uses them: the view works without
+        private AnimKitStore OpenAnimKits()
+        {
+            if (gameFiles.WoWVersion == GameFilesVersion.Wrath_3_3_5a)
+                return new AnimKitStore();
+            try
+            {
+                return new AnimKitStore((dynamic)OpenDbc("AnimKitSegment"));
+            }
+            catch (Exception e)
+            {
+                Console.WriteLine("Couldn't load animation kits: " + e.Message);
+                return new AnimKitStore();
+            }
+        }
+
         public DbcManager(IGameFiles gameFiles, IDatabaseClientFileOpener opener)
         {
             this.gameFiles = gameFiles;
@@ -91,6 +109,7 @@ namespace WDE.MapRenderer.Managers
             CreatureDisplayInfoExtraStore = new((dynamic)OpenDbc("CreatureDisplayInfoExtra")); // for humanoids
             CreatureModelDataStore = new((dynamic)OpenDbc("CreatureModelData"));
             EmoteStore = new((dynamic)OpenDbc("Emotes"));
+            AnimKitStore = OpenAnimKits();
             AnimationDataStore = new((dynamic)OpenDbc("AnimationData"), gameFiles.WoWVersion);
             GameObjectDisplayInfoStore = new((dynamic)OpenDbc("GameObjectDisplayInfo"));
             if (gameFiles.WoWVersion == GameFilesVersion.Legion_7_3_5)

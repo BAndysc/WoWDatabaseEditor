@@ -575,6 +575,24 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         return base.Process(in basePacket, in packet);
     }
 
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketSetAnimKit packet)
+    {
+        var time = (long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds;
+        if (!TryGetObject(packet.Unit, out var obj))
+            return false;
+        obj.AiAnimKit.Add(time, packet.AnimKit);
+        return base.Process(in basePacket, in packet);
+    }
+
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketOneShotAnimKit packet)
+    {
+        var time = (long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds;
+        if (!TryGetObject(packet.Unit, out var obj))
+            return false;
+        obj.OneShotAnimKits.Add(time, new OneShotAnimKit(basePacket.Number, packet.AnimKit));
+        return base.Process(in basePacket, in packet);
+    }
+
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketPlaySpellVisualKit packet)
     {
         var time = (long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds;

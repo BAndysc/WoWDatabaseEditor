@@ -18,9 +18,9 @@ public struct ReplayAnimation : IComponentData
     public int Cast;
     public bool WasDead;
     /// <summary>The last of the things which are played once, -1 = none was looked at yet</summary>
-    public int LastSwing, LastHit, LastEmote;
+    public int LastSwing, LastHit, LastEmote, LastAnimKit;
 
-    public static ReplayAnimation Create() => new() { Cast = -1, LastSwing = -1, LastHit = -1, LastEmote = -1 };
+    public static ReplayAnimation Create() => new() { Cast = -1, LastSwing = -1, LastHit = -1, LastEmote = -1, LastAnimKit = -1 };
 }
 
 /// <summary>Chooses what the units play from everything that is known about them.</summary>
@@ -35,13 +35,15 @@ public sealed unsafe class ReplayAnimationSystem
     private readonly ReplayVehicleSystem vehicles;
     private readonly AnimationSystem animationSystem;
     private readonly EmoteStore emoteStore;
+    private readonly AnimKitStore animKits;
 
-    public ReplayAnimationSystem(ReplayScene scene, ReplayVehicleSystem vehicles, AnimationSystem animationSystem, EmoteStore emoteStore)
+    public ReplayAnimationSystem(ReplayScene scene, ReplayVehicleSystem vehicles, AnimationSystem animationSystem, EmoteStore emoteStore, AnimKitStore animKits)
     {
         this.scene = scene;
         this.vehicles = vehicles;
         this.animationSystem = animationSystem;
         this.emoteStore = emoteStore;
+        this.animKits = animKits;
     }
 
     public void Update(in ReplayClock clock)
@@ -150,6 +152,10 @@ public sealed unsafe class ReplayAnimationSystem
         if (obj.EmoteState.GetValueAt(time) is var emoteState && emoteState != 0)
             return emoteStore.TryGetValue((uint)emoteState, out var emote) ? (M2AnimationType)emote->AnimId : M2AnimationType.Stand;
 
+        // what the server made it do, e.g. in a scripted scene
+        if (obj.AiAnimKit.GetValueAt(time) is var kit && kit != 0 && animKits.TryGetAnimation(kit, out var kitAnimation) && kitAnimation != (int)M2AnimationType.Stand)
+            return (M2AnimationType)kitAnimation;
+
         return obj.StandState.GetValueAt(time) switch
         {
             1 => M2AnimationType.SitGround,
@@ -196,6 +202,10 @@ public sealed unsafe class ReplayAnimationSystem
         if (TryGetNew(obj.OneShotEmotes, ref animation.LastEmote, in clock, out var emote) && !emote.IsEmpty &&
             emoteStore.TryGetValue((uint)emote.EmoteId, out var definition))
             unit.OneShotAnimation = (M2AnimationType)definition->AnimId;
+
+        if (TryGetNew(obj.OneShotAnimKits, ref animation.LastAnimKit, in clock, out var kit) && !kit.IsEmpty &&
+            animKits.TryGetAnimation(kit.AnimKit, out var kitAnimation) && kitAnimation > 0)
+            unit.OneShotAnimation = (M2AnimationType)kitAnimation;
     }
 
     private static void PlayMelee(SniffObject obj, CreatureInstance unit, ref ReplayAnimation animation, in ReplayClock clock, bool canFight)
