@@ -18,8 +18,8 @@ namespace WDE.MapRenderer.Utils;
 public class HighlightPostProcess : IPostProcess, System.IDisposable
 {
     private readonly Engine engine;
-    private Material<ReplacementMaterialData_t>[] replacementMaterialM2 = new Material<ReplacementMaterialData_t>[(int)FaceCullMode.None + 1];
-    private Material<ReplacementMaterialData_t>[] replacementMaterialWmo = new Material<ReplacementMaterialData_t>[(int)FaceCullMode.None + 1];
+    private readonly ReplacementMaterials[] replacementMaterialM2 = new ReplacementMaterials[(int)FaceCullMode.None + 1];
+    private readonly ReplacementMaterials[] replacementMaterialWmo = new ReplacementMaterials[(int)FaceCullMode.None + 1];
     private Material<OutlineMaterialData_t> outlineMaterial = null!;
 
     private ScreenRenderTexture RT;
@@ -46,6 +46,36 @@ public class HighlightPostProcess : IPostProcess, System.IDisposable
         public int padding1;
         public int padding2;
     };
+
+    /// <summary>A material for every part which is drawn in a frame. The GPU gets the data of materials once in a frame:
+    /// if the parts shared a material, all of them would be cut out by the texture of the last one.</summary>
+    private sealed class ReplacementMaterials
+    {
+        private readonly Engine engine;
+        private readonly TheEngine.Resources.Pipeline pipeline;
+        private readonly List<Material<ReplacementMaterialData_t>> materials = new();
+        private int used;
+
+        public ReplacementMaterials(Engine engine, TheEngine.Resources.Pipeline pipeline)
+        {
+            this.engine = engine;
+            this.pipeline = pipeline;
+        }
+
+        public void StartFrame() => used = 0;
+
+        public Material<ReplacementMaterialData_t> Get(ref ReplacementMaterialData_t data)
+        {
+            if (used == materials.Count)
+                materials.Add(engine.MaterialManager.CreateMaterial<ReplacementMaterialData_t>(pipeline));
+            var material = materials[used++];
+            ref readonly var current = ref material.MaterialData;
+            // the same parts are drawn frame after frame: there is nothing to upload
+            if (current.mesh_color != data.mesh_color || current.alphaTest != data.alphaTest || !current.texture1Index.Equals(data.texture1Index))
+                material.SetMaterialData(ref data);
+            return material;
+        }
+    }
 
     public HighlightPostProcess(Engine engine, Color outlineColor)
     {
@@ -80,8 +110,8 @@ public class HighlightPostProcess : IPostProcess, System.IDisposable
                 }
             }, false);
 
-            replacementMaterialM2[(int)cullMode] = engine.MaterialManager.CreateMaterial<ReplacementMaterialData_t>(m2Pipeline);
-            replacementMaterialWmo[(int)cullMode] = engine.MaterialManager.CreateMaterial<ReplacementMaterialData_t>(wmoPipeline);
+            replacementMaterialM2[(int)cullMode] = new ReplacementMaterials(engine, m2Pipeline);
+            replacementMaterialWmo[(int)cullMode] = new ReplacementMaterials(engine, wmoPipeline);
         }
 
         var outlinePipeline = this.engine.PipelineManager.CreatePipeline(outlineShader, PrimitiveTopology.TriangleList, new GraphicsPipelineDescription()
@@ -109,6 +139,10 @@ public class HighlightPostProcess : IPostProcess, System.IDisposable
     {
         RT.Update();
         RT_downscaled.Update();
+        foreach (var materials in replacementMaterialM2)
+            materials.StartFrame();
+        foreach (var materials in replacementMaterialWmo)
+            materials.StartFrame();
         var entityManager = engine.EntityManager;
         engine.RenderManager.ActivateRenderTexture(RT.Texure, Color4.TransparentBlack);
 
@@ -153,19 +187,19 @@ public class HighlightPostProcess : IPostProcess, System.IDisposable
             var oldMaterial = engine.MaterialManager.GetMaterialByHandle(renderer.MaterialHandle);
             var oldCullMode = oldMaterial.Pipeline.Description.RasterizerState.CullMode;
 
-            Material<ReplacementMaterialData_t> material;
+            ReplacementMaterials materials;
             ReplacementMaterialData_t replacementData = default;
             replacementData.mesh_color = new Vector4(1, 0, 0, 1);
             if (oldMaterial is Material<WmoManager.WmoMaterialData> wmoMaterial)
             {
-                material = replacementMaterialWmo[(int)oldCullMode];
+                materials = replacementMaterialWmo[(int)oldCullMode];
                 replacementData.alphaTest = wmoMaterial.MaterialData.alphaTest;
                 // texture1 is sampled bindlessly; copy the slot index straight from the source material.
                 replacementData.texture1Index = wmoMaterial.MaterialData.texture1Index;
             }
             else if (oldMaterial is Material<MdxManager.MdxMaterialData> m2Material)
             {
-                material = replacementMaterialM2[(int)oldCullMode];
+                materials = replacementMaterialM2[(int)oldCullMode];
                 replacementData.alphaTest = m2Material.MaterialData.alphaTest;
                 // texture1 is sampled bindlessly; copy the slot index straight from the source material.
                 replacementData.texture1Index = m2Material.MaterialData.texture1Index;
@@ -173,7 +207,10 @@ public class HighlightPostProcess : IPostProcess, System.IDisposable
             else
                 continue; // a child with a foreign material type (water, decals, ...) - just skip it
 
-            material.SetMaterialData(ref replacementData);
+            // of a solid part everything is seen, whatever the alpha of its texture
+            if (oldMaterial.Pipeline.Solid)
+                replacementData.alphaTest = 0;
+            var material = materials.Get(ref replacementData);
 
             engine.RenderManager.Render(renderer.MeshHandle, material.Handle, ShaderPassType.Forward, renderer.SubMeshId, localToWorld.Matrix, localToWorld.Inverse, instanceInt: renderer.InstanceData);
         }
