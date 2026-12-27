@@ -15,13 +15,21 @@ namespace WDE.PacketViewer.Extraction.Drafts;
 [RequiresCore("CMaNGOS-WoTLK", "CMaNGOS-TBC", "CMaNGOS-Classic")]
 public class MangosScriptDraftWriter : ISniffScriptDraftWriter
 {
-    private const int EventInCombat = 0, EventOutOfCombat = 1, EventAggro = 4, EventDeath = 6, EventSpellHit = 8, EventSpawned = 11;
+    private const int EventInCombat = 0, EventOutOfCombat = 1, EventHealth = 2, EventAggro = 4, EventDeath = 6, EventSpellHit = 8, EventRange = 9, EventSpawned = 11,
+        EventFriendlyHealth = 14, EventFriendlyMissingBuff = 16;
     private const int FlagRepeatable = 1;
+    /// <summary>The event waits until the cast succeeds.</summary>
+    private const int FlagCombatAction = 1024;
     private const int MaxActions = 3;
-    private const int ActionEmote = 5, ActionRandomEmote = 10, ActionCast = 11, ActionStartRelay = 53;
+    private const int ActionEmote = 5, ActionRandomEmote = 10, ActionCast = 11, ActionStartRelay = 53, ActionSetRangedMode = 57;
     private const int MaxRandomEmotes = 3;
-    private const int TargetSelf = 0, TargetVictim = 1, TargetInvoker = 6;
-    private const int CastTriggered = 2;
+    private const int TargetSelf = 0, TargetVictim = 1, TargetRandom = 4, TargetRandomNotTop = 5, TargetInvoker = 6, TargetOfEvent = 12, TargetNone = 15;
+    private const int CastTriggered = 2, CastMainSpell = 256;
+    /// <summary>A caster stands there and casts its main spell, it goes into melee without mana.</summary>
+    private const int RangedModeCaster = 2, RangedModeDistance = 35;
+    private const int FriendDistance = 40;
+    /// <summary>How many spells one query asks for.</summary>
+    private const int SpellsAtOnce = 50;
     private const int MaxRandomTexts = 4;
     private const int CommandTalk = 0, CommandEmote = 1, CommandMove = 3, CommandCast = 15, CommandSound = 16, CommandDespawn = 18, CommandSetRun = 25, CommandStartRelay = 45;
     private const int SearchDistance = 50;
@@ -82,22 +90,88 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
 
     public SniffScriptDraft Combat(uint entry, IReadOnlyList<CombatSpell> spells)
     {
-        object Cast(CombatSpell spell) => new { id = ActionCast, @params = Params(spell.Spell, spell.OnSelf ? TargetSelf : TargetVictim, 0) };
+        static int ToTarget(CombatTarget target) => target switch
+        {
+            CombatTarget.Self => TargetSelf,
+            CombatTarget.Friend => TargetOfEvent,
+            CombatTarget.RandomEnemy => TargetRandom,
+            CombatTarget.RandomEnemyButVictim => TargetRandomNotTop,
+            _ => TargetVictim
+        };
+        static object Cast(CombatSpell spell) => new { id = ActionCast, @params = Params(spell.Spell, ToTarget(spell.Target), spell.CastFlags | (spell.IsMainSpell ? CastMainSpell : 0)) };
 
         var events = new List<object>();
-        foreach (var onAggro in spells.Where(s => s.IsOnAggro).Select(Cast).Chunk(MaxActions))
-            events.Add(new { id = EventAggro, actions = onAggro });
-        foreach (var spell in spells.Where(s => s.IsTimed))
-            events.Add(new
+        var onAggro = spells.Where(s => s.Cast == CombatCast.Aggro).Select(Cast);
+        if (spells.Any(s => s.IsMainSpell))
+            onAggro = onAggro.Prepend(new { id = ActionSetRangedMode, @params = Params(RangedModeCaster, RangedModeDistance) });
+        foreach (var actions in onAggro.Chunk(MaxActions))
+            events.Add(new { id = EventAggro, actions });
+        foreach (var spell in spells)
+        {
+            (int id, long[] parameters)? e = spell.Cast switch
             {
-                id = EventInCombat, flags = spell.RepeatMax > 0 ? FlagRepeatable : 0,
-                @params = Params(spell.FirstMin, spell.FirstMax, spell.RepeatMin, spell.RepeatMax), actions = new[] { Cast(spell) }
-            });
+                CombatCast.Timed => (EventInCombat, new long[] { spell.FirstMin, spell.FirstMax, spell.RepeatMin, spell.RepeatMax }),
+                CombatCast.LowHealth => (EventHealth, new long[] { spell.HealthPct, 0, spell.RepeatMin, spell.RepeatMax }),
+                CombatCast.Range => (EventRange, new long[] { spell.RangeMin, spell.RangeMax, spell.RepeatMin, spell.RepeatMax }),
+                CombatCast.HurtFriend => (EventFriendlyHealth, new long[] { 100 - spell.HealthPct, FriendDistance, spell.RepeatMin, spell.RepeatMax, 1 }),
+                CombatCast.FriendWithoutBuff => (EventFriendlyMissingBuff, new long[] { spell.Spell, FriendDistance, spell.RepeatMin, spell.RepeatMax }),
+                _ => null
+            };
+            if (e is var (id, parameters))
+                events.Add(new { id, flags = FlagCombatAction | (spell.RepeatMax > 0 ? FlagRepeatable : 0), @params = Params(parameters), actions = new[] { Cast(spell) } });
+        }
         // the dead cast only what is triggered, and have no victim
-        foreach (var onDeath in spells.Where(s => s.IsOnDeath)
-                     .Select(s => (object)new { id = ActionCast, @params = Params(s.Spell, s.OnSelf ? TargetSelf : TargetInvoker, CastTriggered) }).Chunk(MaxActions))
+        foreach (var onDeath in spells.Where(s => s.Cast == CombatCast.Death)
+                     .Select(s => (object)new { id = ActionCast, @params = Params(s.Spell, s.Target == CombatTarget.Self ? TargetSelf : TargetInvoker, CastTriggered) }).Chunk(MaxActions))
             events.Add(new { id = EventDeath, actions = onDeath });
         return new SniffScriptDraft { Tool = "eventai_update", Arguments = new { entryOrGuid = entry, script = new { events } } };
+    }
+
+    public async Task<ILookup<uint, CombatPrecedent>> PrecedentsOf(IReadOnlyCollection<uint> spells)
+    {
+        var result = new List<CombatPrecedent>();
+        foreach (var some in spells.Chunk(SpellsAtOnce))
+        {
+            var lines = await database.FindEventAiLinesBy(some.SelectMany(spell => new[]
+            {
+                (IDatabaseProvider.EventAiLinePropertyType.Action1, ActionCast, 1, (long)spell),
+                (IDatabaseProvider.EventAiLinePropertyType.Action2, ActionCast, 1, (long)spell),
+                (IDatabaseProvider.EventAiLinePropertyType.Action3, ActionCast, 1, (long)spell)
+            }).ToList());
+            foreach (var line in lines.Where(l => l.CreatureIdOrGuid > 0))
+                for (int i = 0; i < MaxActions; ++i)
+                    if (line.GetActionType(i) == ActionCast && some.Contains((uint)line.GetActionParameter(i, 0)) && ToPrecedent(line, i) is { } cast)
+                        result.Add(new CombatPrecedent((uint)line.CreatureIdOrGuid, cast));
+        }
+        return result.ToLookup(p => p.Cast.Spell);
+    }
+
+    private static CombatSpell? ToPrecedent(IEventAiLine line, int action)
+    {
+        var cast = new CombatSpell
+        {
+            Spell = (uint)line.GetActionParameter(action, 0), CastFlags = line.GetActionParameter(action, 2) & ~CastMainSpell,
+            IsMainSpell = (line.GetActionParameter(action, 2) & CastMainSpell) != 0, Target = line.GetActionParameter(action, 1) switch
+            {
+                TargetSelf or TargetNone => CombatTarget.Self,
+                TargetRandom => CombatTarget.RandomEnemy,
+                TargetRandomNotTop => CombatTarget.RandomEnemyButVictim,
+                TargetOfEvent => CombatTarget.Friend,
+                _ => CombatTarget.Victim
+            }
+        };
+        var repeats = (line.EventFlags & FlagRepeatable) != 0;
+        var (repeatMin, repeatMax) = repeats ? (line.EventParam3, line.EventParam4) : (0, 0);
+        return (int)line.EventType switch
+        {
+            EventInCombat => cast with { Cast = CombatCast.Timed, FirstMin = line.EventParam1, FirstMax = line.EventParam2, RepeatMin = repeatMin, RepeatMax = repeatMax },
+            EventHealth => cast with { Cast = CombatCast.LowHealth, HealthPct = line.EventParam1, RepeatMin = repeatMin, RepeatMax = repeatMax },
+            EventAggro => cast with { Cast = CombatCast.Aggro },
+            EventRange => cast with { Cast = CombatCast.Range, RangeMin = line.EventParam1, RangeMax = line.EventParam2, RepeatMin = repeatMin, RepeatMax = repeatMax },
+            EventFriendlyHealth => cast with { Cast = CombatCast.HurtFriend, HealthPct = line.EventParam5 != 0 ? 100 - line.EventParam1 : 0, RepeatMin = repeatMin, RepeatMax = repeatMax },
+            EventFriendlyMissingBuff => cast with { Cast = CombatCast.FriendWithoutBuff, RepeatMin = repeatMin, RepeatMax = repeatMax },
+            _ => null
+        };
     }
 
     // EventAI finds no creature by its entry: the spell finds its target (spell_script_target), or it needs a dbscript

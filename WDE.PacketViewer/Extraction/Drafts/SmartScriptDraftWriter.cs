@@ -11,20 +11,24 @@ namespace WDE.PacketViewer.Extraction.Drafts;
 
 [AutoRegister]
 [SingleInstance]
-[RequiresCore("TrinityWrath", "TrinityCata", "TrinityMaster", "Azeroth")]
+[RequiresCore("TrinityWrath", "TrinityMaster")]
 public class SmartScriptDraftWriter : ISniffScriptDraftWriter
 {
-    private const int EventInCombat = 0, EventOutOfCombat = 1, EventAggro = 4, EventDeath = 6, EventSpellHit = 8, EventAcceptedQuest = 19, EventRewardQuest = 20, EventDataSet = 38,
-        EventAreaTrigger = 46, EventJustSummoned = 54, EventGossipSelect = 62, EventGossipHello = 64, EventSpellClick = 73;
+    private const int EventInCombat = 0, EventOutOfCombat = 1, EventHealth = 2, EventAggro = 4, EventDeath = 6, EventSpellHit = 8, EventRange = 9, EventFriendlyMissingBuff = 16, EventAcceptedQuest = 19, EventRewardQuest = 20, EventDataSet = 38,
+        EventAreaTrigger = 46, EventJustSummoned = 54, EventGossipSelect = 62, EventGossipHello = 64, EventSpellClick = 73, EventFriendlyHealth = 74;
+    private const int FlagNotRepeatable = 1;
     private const int ActionSetData = 45, ActionSetRun = 59;
     private const int ActionTalk = 1, ActionSound = 4, ActionEmote = 5, ActionRandomEmote = 10, ActionCast = 11, ActionDespawn = 41, ActionMove = 69, ActionJump = 97;
     // the editor's own actions: an inline timed action list and the pauses in it
     private const int ActionAfter = 9996, ActionBeginInline = 9997;
-    private const int TargetSelf = 1, TargetVictim = 2, TargetInvoker = 7, TargetPosition = 8, TargetCreatureGuid = 10, TargetClosestCreature = 19, TargetClosestPlayer = 21;
+    private const int TargetSelf = 1, TargetVictim = 2, TargetRandom = 5, TargetRandomNotTop = 6, TargetInvoker = 7, TargetPosition = 8, TargetCreatureGuid = 10, TargetClosestCreature = 19, TargetClosestPlayer = 21;
     private const int SearchDistance = 50;
     private const int MaxRandomEmotes = 6;
     private const int UpdateAlways = 2;
-    private const int CastTriggered = 2;
+    private const int CastTriggered = 2, CastCombatMove = 0x40;
+    protected const int FriendDistance = 40;
+    /// <summary>How many spells one query asks for.</summary>
+    private const int SpellsAtOnce = 50;
 
     private const string GetTool = "smart_script_get";
     /// <summary>The data id of the event which starts an actor.</summary>
@@ -86,26 +90,94 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
         Arguments = new { entryOrGuid = entry, scriptType = type, script = new { events = events.ToList() } }
     };
 
+    /// <summary>The parameters of the event for a hurt friend, the cores have their own.</summary>
+    protected virtual long[] FriendlyHealth(CombatSpell spell) => new long[] { 0, spell.HealthPct, spell.RepeatMin, spell.RepeatMax, FriendDistance };
+    protected virtual (long healthPct, long repeatMin, long repeatMax) ReadFriendlyHealth(ISmartScriptLine line) => (line.EventParam2, line.EventParam3, line.EventParam4);
+
     public SniffScriptDraft Combat(uint entry, IReadOnlyList<CombatSpell> spells)
     {
-        object Cast(CombatSpell spell) => Action(ActionCast, Target(spell.OnSelf ? TargetSelf : TargetVictim), spell.Spell);
+        static int ToTarget(CombatTarget target) => target switch
+        {
+            CombatTarget.Self => TargetSelf,
+            CombatTarget.Friend => TargetInvoker,
+            CombatTarget.RandomEnemy => TargetRandom,
+            CombatTarget.RandomEnemyButVictim => TargetRandomNotTop,
+            _ => TargetVictim
+        };
+        static object Cast(CombatSpell spell) => Action(ActionCast, Target(ToTarget(spell.Target)), spell.Spell, spell.CastFlags | (spell.IsMainSpell ? CastCombatMove : 0));
 
         var events = new List<object>();
-        var onAggro = spells.Where(s => s.IsOnAggro).Select(Cast).ToList();
+        var onAggro = spells.Where(s => s.Cast == CombatCast.Aggro).Select(Cast).ToList();
         if (onAggro.Count > 0)
             events.Add(new { id = EventAggro, actions = onAggro });
-        // the same times = cast together, in one event
-        foreach (var together in spells.Where(s => s.IsTimed).GroupBy(s => (s.FirstMin, s.FirstMax, s.RepeatMin, s.RepeatMax)))
-            events.Add(new
+        // the same event = cast together
+        foreach (var together in spells.Where(s => s.Cast is not (CombatCast.Aggro or CombatCast.Death))
+                     .GroupBy(s => s with { Spell = s.Cast == CombatCast.FriendWithoutBuff ? s.Spell : 0, Target = default, CastFlags = 0, IsMainSpell = false }))
+        {
+            var spell = together.Key;
+            (int id, long[] parameters) = spell.Cast switch
             {
-                id = EventInCombat, @params = new long[] { together.Key.FirstMin, together.Key.FirstMax, together.Key.RepeatMin, together.Key.RepeatMax },
-                actions = together.Select(Cast).ToArray()
-            });
+                CombatCast.LowHealth => (EventHealth, new long[] { 0, spell.HealthPct, spell.RepeatMin, spell.RepeatMax }),
+                CombatCast.Range => (EventRange, new long[] { spell.RangeMin, spell.RangeMax, spell.RepeatMin, spell.RepeatMax }),
+                CombatCast.HurtFriend => (EventFriendlyHealth, FriendlyHealth(spell)),
+                CombatCast.FriendWithoutBuff => (EventFriendlyMissingBuff, new long[] { spell.Spell, FriendDistance, spell.RepeatMin, spell.RepeatMax }),
+                _ => (EventInCombat, new long[] { spell.FirstMin, spell.FirstMax, spell.RepeatMin, spell.RepeatMax })
+            };
+            // no time to the next one means again at once
+            events.Add(new { id, flags = spell.RepeatMax > 0 ? 0 : FlagNotRepeatable, @params = parameters, actions = together.Select(Cast).ToArray() });
+        }
         // the dead cast only what is triggered, and have no victim
-        var onDeath = spells.Where(s => s.IsOnDeath).Select(s => Action(ActionCast, Target(s.OnSelf ? TargetSelf : TargetInvoker), s.Spell, CastTriggered)).ToList();
+        var onDeath = spells.Where(s => s.Cast == CombatCast.Death)
+            .Select(s => Action(ActionCast, Target(s.Target == CombatTarget.Self ? TargetSelf : TargetInvoker), s.Spell, CastTriggered)).ToList();
         if (onDeath.Count > 0)
             events.Add(new { id = EventDeath, actions = onDeath });
         return Draft(entry, events);
+    }
+
+    public async Task<ILookup<uint, CombatPrecedent>> PrecedentsOf(IReadOnlyCollection<uint> spells)
+    {
+        var result = new List<CombatPrecedent>();
+        foreach (var some in spells.Chunk(SpellsAtOnce))
+            foreach (var line in await database.FindSmartScriptLinesBy(some.Select(spell => (IDatabaseProvider.SmartLinePropertyType.Action, ActionCast, 1, (long)spell)).ToList()))
+                if (line.ScriptSourceType == (int)SmartScriptType.Creature && line.EntryOrGuid > 0 && ToPrecedent(line) is { } cast)
+                    result.Add(new CombatPrecedent((uint)line.EntryOrGuid, cast));
+        return result.ToLookup(p => p.Cast.Spell);
+    }
+
+    private CombatSpell? ToPrecedent(ISmartScriptLine line)
+    {
+        var cast = new CombatSpell
+        {
+            Spell = (uint)line.ActionParam1, CastFlags = (int)line.ActionParam2 & ~CastCombatMove,
+            IsMainSpell = (line.ActionParam2 & CastCombatMove) != 0, Target = line.TargetType switch
+            {
+                TargetSelf => CombatTarget.Self,
+                TargetRandom => CombatTarget.RandomEnemy,
+                TargetRandomNotTop => CombatTarget.RandomEnemyButVictim,
+                _ => CombatTarget.Victim
+            }
+        };
+        (int, int) Repeat(long min, long max) => (line.EventFlags & FlagNotRepeatable) != 0 ? (0, 0) : ((int)min, (int)max);
+        var (repeatMin, repeatMax) = Repeat(line.EventParam3, line.EventParam4);
+        switch (line.EventType)
+        {
+            case EventInCombat:
+                return cast with { Cast = CombatCast.Timed, FirstMin = (int)line.EventParam1, FirstMax = (int)line.EventParam2, RepeatMin = repeatMin, RepeatMax = repeatMax };
+            case EventHealth:
+                return cast with { Cast = CombatCast.LowHealth, HealthPct = (int)line.EventParam2, RepeatMin = repeatMin, RepeatMax = repeatMax };
+            case EventAggro:
+                return cast with { Cast = CombatCast.Aggro };
+            case EventRange:
+                return cast with { Cast = CombatCast.Range, RangeMin = (int)line.EventParam1, RangeMax = (int)line.EventParam2, RepeatMin = repeatMin, RepeatMax = repeatMax };
+            case EventFriendlyMissingBuff:
+                return cast with { Cast = CombatCast.FriendWithoutBuff, RepeatMin = repeatMin, RepeatMax = repeatMax };
+            case EventFriendlyHealth:
+                var (healthPct, min, max) = ReadFriendlyHealth(line);
+                (repeatMin, repeatMax) = Repeat(min, max);
+                return cast with { Cast = CombatCast.HurtFriend, HealthPct = (int)healthPct, RepeatMin = repeatMin, RepeatMax = repeatMax };
+            default:
+                return null;
+        }
     }
 
     public SniffScriptDraft Ambient(uint entry, IReadOnlyList<AmbientAction> actions)
@@ -301,4 +373,30 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
         }
         return result;
     }
+}
+
+[AutoRegister]
+[SingleInstance]
+[RequiresCore("TrinityCata")]
+public class CataSmartScriptDraftWriter : SmartScriptDraftWriter
+{
+    public CataSmartScriptDraftWriter(IDatabaseProvider database, IMcpToolCaller tools) : base(database, tools)
+    {
+    }
+
+    protected override long[] FriendlyHealth(CombatSpell spell) => new long[] { 0, spell.HealthPct, FriendDistance, spell.RepeatMin, spell.RepeatMax };
+    protected override (long healthPct, long repeatMin, long repeatMax) ReadFriendlyHealth(ISmartScriptLine line) => (line.EventParam2, line.EventParam4, line.EventParam5);
+}
+
+[AutoRegister]
+[SingleInstance]
+[RequiresCore("Azeroth")]
+public class AzerothSmartScriptDraftWriter : SmartScriptDraftWriter
+{
+    public AzerothSmartScriptDraftWriter(IDatabaseProvider database, IMcpToolCaller tools) : base(database, tools)
+    {
+    }
+
+    protected override long[] FriendlyHealth(CombatSpell spell) => new long[] { 0, 0, spell.RepeatMin, spell.RepeatMax, spell.HealthPct, FriendDistance };
+    protected override (long healthPct, long repeatMin, long repeatMax) ReadFriendlyHealth(ISmartScriptLine line) => (line.EventParam5, line.EventParam3, line.EventParam4);
 }

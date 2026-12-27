@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using WDE.Common.Services;
 
@@ -13,4 +14,64 @@ internal static class SpellServiceExtensions
             if (spells.GetSpellEffectTriggerSpell(spell, i) is var triggered && triggered != 0 && triggered != spell)
                 yield return triggered;
     }
+
+    private static bool HasTarget(this IDbcSpellService spells, uint spell, Func<SpellTarget, bool> isIt)
+    {
+        for (int i = 0, count = spells.GetSpellEffectsCount(spell); i < count; ++i)
+            if (spells.GetSpellEffectTargetType(spell, i) is var (a, b) && (isIt(a) || isIt(b)))
+                return true;
+        return false;
+    }
+
+    private static bool HasEffect(this IDbcSpellService spells, uint spell, Func<SpellEffectType, bool> isIt)
+    {
+        for (int i = 0, count = spells.GetSpellEffectsCount(spell); i < count; ++i)
+            if (isIt(spells.GetSpellEffectType(spell, i)))
+                return true;
+        return false;
+    }
+
+    public static bool IsHeal(this IDbcSpellService spells, uint spell) => spells.Exists(spell) &&
+        spells.HasEffect(spell, e => e is SpellEffectType.Heal or SpellEffectType.HealMaxHealth or SpellEffectType.HealPct or SpellEffectType.HealMechanical) &&
+        !spells.HasTarget(spell, IsOneEnemy);
+
+    /// <summary>Part of a quest or of a scene, not of a fight: a credit, the animation of the spawn, a signal to another creature.</summary>
+    public static bool IsNoCombatSpell(this IDbcSpellService spells, uint spell) => spells.Exists(spell) &&
+        (spells.HasEffect(spell, e => e is SpellEffectType.KillCredit or SpellEffectType.KillCredit2 or SpellEffectType.QuestComplete or SpellEffectType.Spawn) ||
+         !spells.HasEffect(spell, e => e is not (SpellEffectType.None or SpellEffectType.Dummy)) && spells.HasTarget(spell, t => t == SpellTarget.UnitNearbyEntry));
+
+    /// <summary>Damage to one enemy from a distance: with a cast bar, or with a bow.</summary>
+    public static bool IsShot(this IDbcSpellService spells, uint spell) => spells.Exists(spell) && spells.HasTarget(spell, IsOneEnemy) &&
+        spells.HasEffect(spell, e => e is SpellEffectType.SchoolDamage or SpellEffectType.WeaponDamage or SpellEffectType.WeaponPercentDamage or SpellEffectType.WeaponDamageNoschool) &&
+        (spells.GetSpellCastingTime(spell) > TimeSpan.Zero || spells.GetAttributes<SpellAttr0>(spell).HasFlag(SpellAttr0.UsesRangedSlot));
+
+    public static bool IsForFriends(this IDbcSpellService spells, uint spell) => spells.Exists(spell) &&
+        spells.HasTarget(spell, t => t is SpellTarget.UnitTargetAlly or SpellTarget.UnitTargetParty or SpellTarget.UnitTargetRaid or SpellTarget.UnitTargetChainhealAlly) &&
+        !spells.HasTarget(spell, IsOneEnemy);
+
+    /// <summary>The spell has no target to choose: the creature itself, or everything around it.</summary>
+    public static bool IsAroundCaster(this IDbcSpellService spells, uint spell)
+    {
+        if (!spells.Exists(spell))
+            return false;
+        bool any = false;
+        for (int i = 0, count = spells.GetSpellEffectsCount(spell); i < count; ++i)
+        {
+            var (a, b) = spells.GetSpellEffectTargetType(spell, i);
+            // (the first one is where, the second one who is hit there)
+            var where = a == SpellTarget.NoTarget ? b : a;
+            if (where == SpellTarget.NoTarget)
+                continue;
+            if (!IsCasterOrAround(where))
+                return false;
+            any = true;
+        }
+        return any;
+    }
+
+    private static bool IsOneEnemy(SpellTarget target) => target is SpellTarget.UnitTargetEnemy or SpellTarget.DestTargetEnemy;
+
+    private static bool IsCasterOrAround(SpellTarget target) => target is SpellTarget.UnitCaster or SpellTarget.SrcCaster or SpellTarget.DestCaster
+        or SpellTarget.UnitSrcAreaEnemy or SpellTarget.UnitSrcAreaAlly or SpellTarget.UnitSrcAreaParty or SpellTarget.UnitSrcAreaEntry
+        or SpellTarget.UnitCasterAreaParty or SpellTarget.UnitCasterAreaRaid or SpellTarget.DestCasterSummon;
 }

@@ -1,0 +1,92 @@
+using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
+using WDE.PacketViewer.Extraction.Drafts;
+
+namespace WDE.PacketViewer.Test.Extraction;
+
+public class CombatPlannerTests
+{
+    private readonly List<string> notes = new();
+
+    [SetUp]
+    public void Setup() => notes.Clear();
+
+    private CombatSpell Plan(CombatObservation seen, params CombatPrecedent[] precedents) => CombatPlanner.Plan(seen, precedents, notes, "x");
+
+    private static CombatPrecedent Other(uint entry, CombatCast cast, CombatTarget target = CombatTarget.Victim, int healthPct = 0) => new(entry, new CombatSpell
+    {
+        Spell = 1, Cast = cast, Target = target, HealthPct = healthPct, FirstMin = 1000, FirstMax = 4000, RepeatMin = 10000, RepeatMax = 14000
+    });
+
+    [Test]
+    public void SeenOnceRepeatsWithAGuess()
+    {
+        var plan = Plan(new CombatObservation { Spell = 1, First = { 4000 }, OnOthers = 1, LongestWithout = 12000 });
+        Assert.That((plan.Cast, plan.Target, plan.FirstMin, plan.FirstMax), Is.EqualTo((CombatCast.Timed, CombatTarget.Victim, 3000, 5000)));
+        Assert.That((plan.RepeatMin, plan.RepeatMax), Is.EqualTo((12000, 20000)));
+        Assert.That(notes, Has.Some.Contains("guess"));
+    }
+
+    [Test]
+    public void LongFightWithoutAnotherCastIsOnce()
+    {
+        var plan = Plan(new CombatObservation { Spell = 1, First = { 4000 }, OnOthers = 1, LongestWithout = 90000 });
+        Assert.That((plan.RepeatMin, plan.RepeatMax), Is.EqualTo((0, 0)));
+    }
+
+    [Test]
+    public void ManySamplesAreUsedAsTheyAre()
+    {
+        var plan = Plan(new CombatObservation { Spell = 1, First = { 2000, 3000, 2600 }, Repeat = { 8100, 9000, 8700, 8400, 60000 }, OnOthers = 8 }, Other(5, CombatCast.Timed));
+        Assert.That((plan.FirstMin, plan.FirstMax, plan.RepeatMin, plan.RepeatMax), Is.EqualTo((2000, 3000, 8000, 9000)), "the one long pause is left out");
+    }
+
+    [Test]
+    public void ScriptsOfOthersTellTheRest()
+    {
+        var plan = Plan(new CombatObservation { Spell = 1, First = { 6000 }, OnOthers = 1 },
+            Other(5, CombatCast.Timed, CombatTarget.RandomEnemy), Other(6, CombatCast.Timed, CombatTarget.RandomEnemy), Other(7, CombatCast.Aggro));
+        Assert.That((plan.Cast, plan.Target), Is.EqualTo((CombatCast.Timed, CombatTarget.RandomEnemy)));
+        Assert.That((plan.FirstMin, plan.FirstMax, plan.RepeatMin, plan.RepeatMax), Is.EqualTo((1000, 6000, 10000, 14000)));
+    }
+
+    [Test]
+    public void HealthOfOthersMustFitWhatWasSeen()
+    {
+        var others = new[] { Other(5, CombatCast.LowHealth, CombatTarget.Self, 30), Other(6, CombatCast.LowHealth, CombatTarget.Self, 30) };
+        var low = Plan(new CombatObservation { Spell = 1, First = { 6000 }, OnSelf = 1, Health = { 25 }, IsAroundCaster = true }, others);
+        Assert.That((low.Cast, low.HealthPct, low.Target), Is.EqualTo((CombatCast.LowHealth, 30, CombatTarget.Self)));
+
+        var healthy = Plan(new CombatObservation { Spell = 1, First = { 6000 }, OnSelf = 1, Health = { 95 }, IsAroundCaster = true }, others);
+        Assert.That(healthy.Cast, Is.EqualTo(CombatCast.Timed));
+    }
+
+    [Test]
+    public void AlwaysAtLowHealth()
+    {
+        var plan = Plan(new CombatObservation { Spell = 1, First = { 6000, 9000, 12000 }, OnSelf = 3, Health = { 25, 28.5f, 12 }, IsAroundCaster = true });
+        Assert.That((plan.Cast, plan.HealthPct, plan.RepeatMax), Is.EqualTo((CombatCast.LowHealth, 30, 0)));
+    }
+
+    [Test]
+    public void HealsAreForFriends()
+    {
+        var plan = Plan(new CombatObservation { Spell = 1, First = { 6000 }, OnOthers = 1, IsHeal = true, IsForFriends = true });
+        Assert.That((plan.Cast, plan.Target, plan.HealthPct), Is.EqualTo((CombatCast.HurtFriend, CombatTarget.Friend, 50)));
+        Assert.That(Plan(new CombatObservation { Spell = 1, First = { 6000 }, OnOthers = 1, IsForFriends = true }).Cast, Is.EqualTo(CombatCast.FriendWithoutBuff));
+    }
+
+    [Test]
+    public void CasterStaysAway()
+    {
+        var plan = Plan(new CombatObservation { Spell = 1, First = { 200 }, Repeat = { 2400, 2500, 3100 }, OnOthers = 4, IsShot = true });
+        Assert.That((plan.Cast, plan.IsMainSpell, plan.RangeMax, plan.RepeatMin, plan.RepeatMax), Is.EqualTo((CombatCast.Range, true, 40, 2000, 3500)));
+    }
+
+    [Test]
+    public void SpellsAroundTheCasterNeedNoVictim()
+    {
+        Assert.That(Plan(new CombatObservation { Spell = 1, First = { 6000 }, OnOthers = 1, IsAroundCaster = true }, Other(5, CombatCast.Timed)).Target, Is.EqualTo(CombatTarget.Self));
+    }
+}

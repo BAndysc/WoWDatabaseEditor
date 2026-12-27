@@ -377,6 +377,24 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
         return base.Process(in basePacket, in packet);
     }
 
+    /// <summary>The server sets these for casts which an aura or another spell made.</summary>
+    private const uint TriggeredCastFlags = 0x1 | 0x4;
+
+    private void AddStateOfCaster(SniffEvent e, PacketSpellData* data)
+    {
+        var caster = data->Caster;
+        if (caster.Type is not (UniversalHighGuid.Creature or UniversalHighGuid.Vehicle))
+            return;
+        if ((data->Flags & TriggeredCastFlags) != 0)
+            e.Triggered = true;
+        if ((updateObjectFollower.GetIntOrDefault(caster, "UNIT_FIELD_FLAGS", 0) & (long)GameDefines.UnitFlags.PlayerControlled) != 0 ||
+            updateObjectFollower.TryGetGuid(caster, "UNIT_FIELD_CHARMEDBY", out var charmer) && charmer.Type == UniversalHighGuid.Player)
+            e.ByPlayer = true;
+        if (updateObjectFollower.TryGetInt(caster, "UNIT_FIELD_HEALTH", out var health) &&
+            updateObjectFollower.TryGetInt(caster, "UNIT_FIELD_MAXHEALTH", out var maxHealth) && maxHealth > 0)
+            e.HealthPct = MathF.Round(health * 100f / maxHealth, 1);
+    }
+
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketSpellStart packet)
     {
         if (packet.Data == null || packet.Data->Spell == SpellRideVehicleHardcoded)
@@ -389,6 +407,7 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
         e.Spell = packet.Data->Spell;
         e.Target = Guid(packet.Data->TargetUnit);
         e.CastTimeMs = packet.Data->CastTime;
+        AddStateOfCaster(e, packet.Data);
         return base.Process(in basePacket, in packet);
     }
 
@@ -407,6 +426,7 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
         e.Target = Guid(packet.Data->TargetUnit);
         if (packet.Data->DstLocation != null)
             e.Position = Vec(*packet.Data->DstLocation);
+        AddStateOfCaster(e, packet.Data);
         return base.Process(in basePacket, in packet);
     }
 
@@ -974,6 +994,12 @@ public sealed class SniffEvent
     public uint? Sound { get; set; }
     public uint? Spell { get; set; }
     public uint? CastTimeMs { get; set; }
+    /// <summary>true = an aura or another spell made the creature cast, not its script.</summary>
+    public bool? Triggered { get; set; }
+    /// <summary>true = the player controls the creature, e.g. drives the vehicle.</summary>
+    public bool? ByPlayer { get; set; }
+    /// <summary>The health of the creature when it cast.</summary>
+    public float? HealthPct { get; set; }
     public string? Target { get; set; }
     public List<string>? Targets { get; set; }
     public float[]? Position { get; set; }

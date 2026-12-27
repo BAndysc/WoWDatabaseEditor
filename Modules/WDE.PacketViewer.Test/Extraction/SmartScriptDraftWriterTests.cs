@@ -130,10 +130,21 @@ public class SmartScriptDraftWriterTests
     [Test]
     public void SpellsCastTogetherAreOneEvent()
     {
-        CombatSpell Cast(uint spell, int first) => new() { Spell = spell, OnSelf = false, FirstMin = first, FirstMax = first + 2000, RepeatMin = 9000, RepeatMax = 12000 };
+        CombatSpell Cast(uint spell, int first) => new() { Spell = spell, FirstMin = first, FirstMax = first + 2000, RepeatMin = 9000, RepeatMax = 12000 };
 
         var script = JObject.FromObject(Writer.Combat(1, new[] { Cast(10, 3000), Cast(20, 5000), Cast(11, 3000) }).Arguments);
 
         Assert.That(script.SelectTokens("script.events[*]").Select(e => string.Join(" ", e["actions"]!.Select(a => a["params"]![0]))), Is.EqualTo(new[] { "10 11", "20" }));
+    }
+    [Test]
+    public void WhatIsCastOnceIsNotRepeatedAtOnce()
+    {
+        var script = JObject.FromObject(Writer.Combat(1, new[]
+        {
+            new CombatSpell { Spell = 10, Cast = CombatCast.LowHealth, Target = CombatTarget.Self, HealthPct = 30 },
+            new CombatSpell { Spell = 11, Cast = CombatCast.HurtFriend, Target = CombatTarget.Friend, HealthPct = 50, RepeatMin = 9000, RepeatMax = 12000 }
+        }).Arguments);
+
+        Assert.That(script.SelectTokens("script.events[*]").Select(e => $"{e["id"]} {e["flags"]} {string.Join(" ", e["params"]!)}"), Is.EqualTo(new[] { "2 1 0 30 0 0", "74 0 0 50 9000 12000 40" }));
     }
 }

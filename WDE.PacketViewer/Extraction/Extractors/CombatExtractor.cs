@@ -18,6 +18,8 @@ namespace WDE.PacketViewer.Extraction.Extractors;
 public class CombatExtractor : ISniffCandidateExtractor
 {
     private const int GoodSampleCount = 3;
+    /// <summary>Two casts so close are one, on many targets, or a pulse.</summary>
+    private const int SameCastMs = 500;
     /// <summary>Every creature dazes a target it hits from behind.</summary>
     private const uint SpellDazed = 1604;
 
@@ -35,58 +37,90 @@ public class CombatExtractor : ISniffCandidateExtractor
     public string Kind => "combat";
     public string Description => "Spells cast in combat with their timers, as a draft for the script tool of the core";
 
-    private sealed class Samples
-    {
-        public List<int> First { get; } = new();
-        public List<int> Repeat { get; } = new();
-        public int OnSelf;
-        public int OnOther;
-        public List<int> Packets { get; } = new();
-    }
-
     private sealed class Fight
     {
+        public required uint Entry;
         public long Start;
+        public long End;
         public Dictionary<uint, long> LastCast { get; } = new();
+        /// <summary>The casts which were started, and are not done yet.</summary>
+        public HashSet<uint> Started { get; } = new();
     }
 
-    public Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
+    private sealed class Casts
     {
-        var entries = new Dictionary<uint, (Dictionary<uint, Samples> spells, HashSet<string> units, int[] fights)>();
+        public Dictionary<uint, CombatObservation> Spells { get; } = new();
+        public Dictionary<uint, List<int>> Packets { get; } = new();
+        public HashSet<string> Units { get; } = new();
+        /// <summary>What the player who controls the creature cast.</summary>
+        public HashSet<uint> OfPlayer { get; } = new();
+        /// <summary>The creatures which a spell was cast on.</summary>
+        public Dictionary<uint, HashSet<uint>> Creatures { get; } = new();
+        public int Fights;
+    }
+
+    public async Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
+    {
+        var entries = new Dictionary<uint, Casts>();
         var deathSpells = DeathSpell.Find(context.Sniffs.Select(sniff => sniff.Events));
         foreach (var sniff in context.Sniffs)
         {
+            var entryOf = sniff.Objects.GroupBy(o => o.Value.Guid).ToDictionary(o => o.Key, o => o.First().Key.Entry);
             var fights = new Dictionary<string, Fight>();
+            void End(string guid)
+            {
+                if (!fights.Remove(guid, out var fight))
+                    return;
+                foreach (var (spell, last) in fight.LastCast)
+                    if (entries[fight.Entry].Spells.TryGetValue(spell, out var seen))
+                        seen.LongestWithout = Math.Max(seen.LongestWithout, (int)(fight.End - last));
+            }
+
             foreach (var e in sniff.Events)
             {
                 if (e.Guid == null || e.Entry is not { } entry || e.ObjectType is not ("Creature" or "Vehicle") ||
                     context.OnlyEntry.HasValue && entry != context.OnlyEntry)
                     continue;
+                if (fights.TryGetValue(e.Guid, out var current))
+                    current.End = e.TimeMs;
                 switch (e.Type)
                 {
                     case "combat_enter":
-                        fights[e.Guid] = new Fight { Start = e.TimeMs };
+                        End(e.Guid);
+                        fights[e.Guid] = new Fight { Entry = entry, Start = e.TimeMs, End = e.TimeMs };
                         if (!entries.TryGetValue(entry, out var data))
-                            data = entries[entry] = (new(), new(), new int[1]);
-                        data.units.Add(e.Guid);
-                        data.fights[0]++;
+                            data = entries[entry] = new Casts();
+                        data.Units.Add(e.Guid);
+                        data.Fights++;
                         break;
                     case "combat_exit" or "death" or "despawn" or "out_of_range":
-                        fights.Remove(e.Guid);
+                        End(e.Guid);
                         break;
                     // the cast bar starts when the script casts, instant casts are only reported when they are done
-                    case "spell_cast_start" or "spell_cast" when e.Spell is { } spell && spell != SpellDazed && !deathSpells.ContainsKey((entry, spell)) && fights.TryGetValue(e.Guid, out var fight):
-                        AddCast(entries[entry].spells, fight, e, spell);
+                    case "spell_cast_start" or "spell_cast" when e.Spell is { } spell && spell != SpellDazed && !deathSpells.ContainsKey((entry, spell)) && current != null:
+                        // an aura or another spell casts them too, a script must not
+                        if (e.Triggered == true)
+                            break;
+                        if (e.ByPlayer == true)
+                            entries[entry].OfPlayer.Add(spell);
+                        else
+                            AddCast(entries[entry], current, e, spell, entryOf);
                         break;
                 }
             }
+            foreach (var guid in fights.Keys.ToList())
+                End(guid);
         }
 
-        foreach (var (entry, (casts, units, fights)) in entries)
+        var precedents = writers.Count > 0 ? await writers[0].PrecedentsOf(entries.Values.SelectMany(e => e.Spells.Keys).ToHashSet()) : null;
+
+        foreach (var (entry, data) in entries)
         {
+            var casts = data.Spells;
             token.ThrowIfCancellationRequested();
             var triggered = casts.Keys.SelectMany(spells.TriggeredSpells).ToHashSet();
-            foreach (var spell in triggered)
+            var credits = casts.Keys.Where(spells.IsNoCombatSpell).ToList();
+            foreach (var spell in triggered.Concat(credits))
                 casts.Remove(spell);
             // a sniff of a newer client
             var unknown = spells.SpellCount > 0 ? casts.Keys.Where(s => !spells.Exists(s)).ToList() : new List<uint>();
@@ -101,21 +135,22 @@ public class CombatExtractor : ISniffCandidateExtractor
             if (hasScript && !context.IncludeExisting)
                 continue;
 
-            var combat = casts.OrderBy(c => c.Value.First.DefaultIfEmpty(int.MaxValue).Min()).Select(c => new CombatSpell
-            {
-                Spell = c.Key, OnSelf = c.Value.OnSelf > c.Value.OnOther || IsSelfOnly(c.Key),
-                FirstMin = Round(c.Value.First.Min(), false), FirstMax = Round(c.Value.First.Max(), true),
-                RepeatMin = c.Value.Repeat.Count > 0 ? Round(c.Value.Repeat.Min(), false) : 0,
-                RepeatMax = c.Value.Repeat.Count > 0 ? Round(c.Value.Repeat.Max(), true) : 0
-            }).Concat(onDeath.Select(d => new CombatSpell
-            {
-                Spell = d.Key.Spell, OnSelf = d.Value.OnSelf || IsSelfOnly(d.Key.Spell), IsOnDeath = true, FirstMin = 0, FirstMax = 0, RepeatMin = 0, RepeatMax = 0
-            })).ToList();
-
-            var notes = new List<string> { $"{fights[0]} fights of {units.Count} creatures" };
+            var notes = new List<string> { $"{data.Fights} fights of {data.Units.Count} creatures" };
+            var combat = casts.OrderBy(c => c.Value.First.DefaultIfEmpty(int.MaxValue).Min())
+                .Select(c => CombatPlanner.Plan(c.Value, precedents?[c.Key].Where(p => p.Entry != entry).ToList() ?? new(), notes, spells.Named(c.Key)))
+                .Concat(onDeath.Select(d => new CombatSpell
+                {
+                    Spell = d.Key.Spell, Cast = CombatCast.Death, Target = d.Value.OnSelf || spells.IsAroundCaster(d.Key.Spell) ? CombatTarget.Self : CombatTarget.Victim
+                })).ToList();
+            if (credits.Count > 0)
+                notes.Add($"Left out, no part of the fight: {string.Join(", ", credits.Select(s => spells.Named(s)))}");
+            if (data.OfPlayer.Count > 0)
+                notes.Add($"Left out, cast by the player who controls it: {string.Join(", ", data.OfPlayer.Select(s => spells.Named(s)))}");
+            foreach (var (spell, creatures) in data.Creatures.Where(c => casts.ContainsKey(c.Key)))
+                notes.Add($"{spells.Named(spell)}: cast on {string.Join(", ", creatures.Take(5).Select(c => $"{database.GetCachedCreatureTemplate(c)!.Name} ({c})"))}");
             foreach (var (spell, samples) in casts.Where(c => c.Value.First.Count + c.Value.Repeat.Count < GoodSampleCount))
-                notes.Add($"{spells.Named(spell)}: only {samples.First.Count + samples.Repeat.Count} timing(s), widen the range");
-            notes.Add("Health conditions can't be seen here: a spell cast late or once can be a 'health below' event. Check the target of every spell");
+                notes.Add($"{spells.Named(spell)}: only {samples.First.Count + samples.Repeat.Count} timing(s) seen, the times are wider than that");
+            notes.Add("What made the creature cast is a guess: check the event, the health and the target of every spell");
             foreach (var (key, death) in onDeath)
                 notes.Add($"{spells.Named(key.Spell)}: cast in {death.Packets.Count} deaths");
             if (unknown.Count > 0)
@@ -128,56 +163,61 @@ public class CombatExtractor : ISniffCandidateExtractor
 
             result.Add(new SniffCandidate
             {
-                Id = $"combat:{entry}", Kind = Kind, Entry = entry, SniffGuids = units.Take(20).ToList(), Notes = notes,
-                Packets = casts.Values.SelectMany(s => s.Packets).Concat(onDeath.SelectMany(d => d.Value.Packets)).Order().Take(5).ToList(),
+                Id = $"combat:{entry}", Kind = Kind, Entry = entry, SniffGuids = data.Units.Take(20).ToList(), Notes = notes,
+                Packets = casts.Keys.SelectMany(s => data.Packets[s]).Concat(onDeath.SelectMany(d => d.Value.Packets)).Order().Take(5).ToList(),
                 Confidence = !ofClass && casts.Values.All(s => s.First.Count >= GoodSampleCount) ? ExtractionConfidence.Medium : ExtractionConfidence.Low,
                 Title = $"{template.Name} ({entry}): casts {string.Join(", ", casts.Keys.Concat(onDeath.Select(d => d.Key.Spell)).Select(s => spells.Named(s)))}",
                 Details = casts.Select(c => new
                 {
                     spell = c.Key, name = spells.GetName(c.Key), firstMs = c.Value.First.Order().Take(20).ToList(),
-                    repeatMs = c.Value.Repeat.Order().Take(20).ToList(), onSelf = c.Value.OnSelf, onOthers = c.Value.OnOther
+                    repeatMs = c.Value.Repeat.Order().Take(20).ToList(), onSelf = c.Value.OnSelf, onOthers = c.Value.OnOthers,
+                    healthPct = c.Value.Health.Order().Take(20).ToList(), longestWithoutMs = c.Value.LongestWithout
                 }).ToList(),
                 Draft = writers.Count > 0 ? writers[0].Combat(entry, combat) : null
             });
         }
-        return Task.CompletedTask;
     }
 
-    private void AddCast(Dictionary<uint, Samples> casts, Fight fight, SniffEvent e, uint spell)
+    private void AddCast(Casts data, Fight fight, SniffEvent e, uint spell, Dictionary<string, uint> entryOf)
     {
-        // a cast with a cast bar comes twice: at its start and when it is done
-        if (e.Type == "spell_cast" && fight.LastCast.TryGetValue(spell, out var started) &&
-            spells.GetSpellCastingTime(spell) is { } castTime && castTime > TimeSpan.Zero && e.TimeMs - started <= castTime.TotalMilliseconds + 500)
+        // a cast with a cast bar comes twice, at its start and when it is done. So does one which waits for the next swing
+        if (e.Type == "spell_cast_start")
+            fight.Started.Add(spell);
+        else if (fight.Started.Remove(spell))
             return;
-        if (!casts.TryGetValue(spell, out var samples))
-            samples = casts[spell] = new Samples();
+        if (!data.Spells.TryGetValue(spell, out var samples))
+        {
+            samples = data.Spells[spell] = new CombatObservation
+            {
+                Spell = spell, IsHeal = spells.IsHeal(spell), IsForFriends = spells.IsForFriends(spell), IsAroundCaster = spells.IsAroundCaster(spell), IsShot = spells.IsShot(spell),
+                DurationMs = spells.GetSpellDuration(spell) is { TotalMilliseconds: > 0 and < int.MaxValue } duration ? (int)duration.TotalMilliseconds : 0
+            };
+            data.Packets[spell] = new();
+        }
         if (fight.LastCast.TryGetValue(spell, out var last))
         {
-            // the same cast on many targets, or a pulse
-            if (e.TimeMs - last < 500)
+            if (e.TimeMs - last < SameCastMs)
                 return;
             samples.Repeat.Add((int)(e.TimeMs - last));
         }
         else
             samples.First.Add((int)(e.TimeMs - fight.Start));
         fight.LastCast[spell] = e.TimeMs;
-        samples.Packets.Add(e.Packet);
+        data.Packets[spell].Add(e.Packet);
+        if (e.HealthPct is { } health)
+            samples.Health.Add(health);
         if (e.Target == null ? e.Targets is { Count: 1 } targets && targets[0] == e.Guid : e.Target == e.Guid)
             samples.OnSelf++;
         else
-            samples.OnOther++;
+        {
+            samples.OnOthers++;
+            foreach (var target in e.Target != null ? new[] { e.Target } : e.Targets?.ToArray() ?? Array.Empty<string>())
+                if (target != e.Guid && entryOf.TryGetValue(target, out var creature) && database.GetCachedCreatureTemplate(creature) != null)
+                {
+                    if (!data.Creatures.TryGetValue(spell, out var creatures))
+                        creatures = data.Creatures[spell] = new();
+                    creatures.Add(creature);
+                }
+        }
     }
-
-    private bool IsSelfOnly(uint spell)
-    {
-        if (!spells.Exists(spell))
-            return false;
-        var count = spells.GetSpellEffectsCount(spell);
-        for (int i = 0; i < count; ++i)
-            if (spells.GetSpellEffectTargetType(spell, i).a is not (SpellTarget.NoTarget or SpellTarget.UnitCaster))
-                return false;
-        return count > 0;
-    }
-
-    private static int Round(int ms, bool up) => (up ? (ms + 499) / 500 : ms / 500) * 500;
 }

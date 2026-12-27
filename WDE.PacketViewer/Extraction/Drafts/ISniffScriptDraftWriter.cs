@@ -1,26 +1,9 @@
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using WDE.Module.Attributes;
 
 namespace WDE.PacketViewer.Extraction.Drafts;
-
-/// <summary>A spell a creature casts in combat. Times in milliseconds.</summary>
-public sealed class CombatSpell
-{
-    public required uint Spell { get; init; }
-    public required bool OnSelf { get; init; }
-    public required int FirstMin { get; init; }
-    public required int FirstMax { get; init; }
-    /// <summary>0 = it was not seen twice in one fight.</summary>
-    public required int RepeatMin { get; init; }
-    public required int RepeatMax { get; init; }
-
-    /// <summary>Cast in the moment the creature dies, the times say nothing.</summary>
-    public bool IsOnDeath { get; init; }
-
-    public bool IsOnAggro => !IsOnDeath && FirstMax <= 1000 && RepeatMax == 0;
-    public bool IsTimed => !IsOnDeath && !IsOnAggro;
-}
 
 /// <summary>Something a creature repeats outside of combat. Times in milliseconds.</summary>
 public sealed class AmbientAction
@@ -85,6 +68,9 @@ public sealed record SceneRepeat(int Min, int Max);
 public interface ISniffScriptDraftWriter
 {
     SniffScriptDraft Combat(uint entry, IReadOnlyList<CombatSpell> spells);
+
+    /// <summary>How the scripts of the database cast these spells in combat.</summary>
+    Task<ILookup<uint, CombatPrecedent>> PrecedentsOf(IReadOnlyCollection<uint> spells);
 
     SniffScriptDraft Ambient(uint entry, IReadOnlyList<AmbientAction> actions);
 

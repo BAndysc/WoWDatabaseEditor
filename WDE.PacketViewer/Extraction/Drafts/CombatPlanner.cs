@@ -1,0 +1,216 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace WDE.PacketViewer.Extraction.Drafts;
+
+/// <summary>What makes a creature cast.</summary>
+public enum CombatCast
+{
+    /// <summary>A timer in combat.</summary>
+    Timed,
+    Aggro,
+    Death,
+    /// <summary>Its own health is low.</summary>
+    LowHealth,
+    /// <summary>A timer, only when the victim is in the range.</summary>
+    Range,
+    /// <summary>The health of a friend is low.</summary>
+    HurtFriend,
+    /// <summary>A friend does not have the aura of the spell.</summary>
+    FriendWithoutBuff
+}
+
+public enum CombatTarget
+{
+    Victim,
+    Self,
+    /// <summary>The one the event found.</summary>
+    Friend,
+    RandomEnemy,
+    RandomEnemyButVictim
+}
+
+/// <summary>A spell a creature casts in combat, ready to be written. Times in milliseconds.</summary>
+public sealed record CombatSpell
+{
+    public required uint Spell { get; init; }
+    public CombatCast Cast { get; init; }
+    public CombatTarget Target { get; init; }
+    public int FirstMin { get; init; }
+    public int FirstMax { get; init; }
+    /// <summary>0 = only once in a fight.</summary>
+    public int RepeatMin { get; init; }
+    public int RepeatMax { get; init; }
+    /// <summary>Of its own, or of the friend.</summary>
+    public int HealthPct { get; init; }
+    public int RangeMin { get; init; }
+    public int RangeMax { get; init; }
+    /// <summary>What a caster does instead of melee: it stays away from the victim.</summary>
+    public bool IsMainSpell { get; init; }
+    /// <summary>The cast flags of the script system of the core.</summary>
+    public int CastFlags { get; init; }
+}
+
+/// <summary>How a script of the database casts a spell.</summary>
+public sealed record CombatPrecedent(uint Entry, CombatSpell Cast);
+
+/// <summary>All casts of one spell by the creatures of one entry.</summary>
+public sealed class CombatObservation
+{
+    public required uint Spell { get; init; }
+    /// <summary>From the beginning of a fight to the first cast.</summary>
+    public List<int> First { get; init; } = new();
+    public List<int> Repeat { get; init; } = new();
+    /// <summary>The longest time a fight went on after a cast without another one.</summary>
+    public int LongestWithout { get; set; }
+    /// <summary>The health of the creature when it cast, in percent.</summary>
+    public List<float> Health { get; init; } = new();
+    public int OnSelf { get; set; }
+    public int OnOthers { get; set; }
+
+    public bool IsHeal { get; init; }
+    /// <summary>It can be cast on friends only.</summary>
+    public bool IsForFriends { get; init; }
+    /// <summary>It needs no target: it hits what is around the creature, or the creature itself.</summary>
+    public bool IsAroundCaster { get; init; }
+    /// <summary>Damage to one enemy which is not next to the creature.</summary>
+    public bool IsShot { get; init; }
+    public int DurationMs { get; init; }
+}
+
+/// <summary>
+/// Makes a script out of observed casts. A sniff shows only a few short fights: many spells are seen once per fight, and
+/// what made the creature cast can't be seen at all. So the scripts of other creatures with the same spell help: how it is
+/// cast is taken from them, unless the sniff shows something else.
+/// </summary>
+public static class CombatPlanner
+{
+    private const int EnoughSamples = 3;
+    /// <summary>With so many samples the extreme ones are left out.</summary>
+    private const int ManySamples = 5;
+    /// <summary>Of a spell which was seen once per fight: half of the spells in curated scripts repeat within these.</summary>
+    private const int UsualRepeatMin = 9000, UsualRepeatMax = 20000;
+    /// <summary>A fight which went on so long without another cast: the spell is cast once.</summary>
+    private const int SurelyOnce = 60000;
+    private const int AggroMs = 1000;
+    private const int LowHealthPct = 55;
+    private const int UsualHurtPct = 50;
+    /// <summary>A caster which repeats a spell so soon does nothing else.</summary>
+    private const int MainSpellMs = 4500;
+    private const int MainSpellRange = 40;
+
+    public static CombatSpell Plan(CombatObservation seen, IReadOnlyList<CombatPrecedent> precedents, List<string> notes, string name)
+    {
+        var groups = precedents.GroupBy(p => p.Cast.Cast).Where(g => Fits(g.Key, g.ToList(), seen)).OrderByDescending(g => g.Select(p => p.Entry).Distinct().Count()).ToList();
+        var likeThis = groups.Count > 0 ? groups[0].Select(p => p.Cast).ToList() : null;
+        var cast = likeThis?[0].Cast ?? Guess(seen);
+        var isMain = likeThis == null && cast == CombatCast.Range;
+        var target = cast switch
+        {
+            CombatCast.HurtFriend or CombatCast.FriendWithoutBuff => CombatTarget.Friend,
+            _ when seen.IsAroundCaster || seen.OnSelf > seen.OnOthers => CombatTarget.Self,
+            _ when likeThis != null => MostFrequent(likeThis.Select(p => p.Target)),
+            _ => CombatTarget.Victim
+        };
+
+        var (firstMin, firstMax) = cast is CombatCast.Timed ? First(seen, likeThis) : (0, 0);
+        var (repeatMin, repeatMax) = cast is CombatCast.Aggro or CombatCast.Death ? (0, 0) : Repeats(seen, likeThis, cast, notes, name);
+        if (likeThis != null)
+            notes.Add($"{name}: cast like in the scripts of {groups[0].Select(p => p.Entry).Distinct().Count()} other creature(s)");
+
+        return new CombatSpell
+        {
+            Spell = seen.Spell, Cast = cast, Target = target, FirstMin = firstMin, FirstMax = firstMax, RepeatMin = repeatMin, RepeatMax = repeatMax,
+            HealthPct = cast switch
+            {
+                CombatCast.LowHealth => likeThis != null ? Median(likeThis.Select(p => p.HealthPct)) : HealthOf(seen),
+                CombatCast.HurtFriend => likeThis != null && Median(likeThis.Select(p => p.HealthPct)) is > 0 and var pct ? pct : UsualHurtPct,
+                _ => 0
+            },
+            RangeMin = likeThis != null ? Median(likeThis.Select(p => p.RangeMin)) : 0,
+            RangeMax = likeThis != null ? Median(likeThis.Select(p => p.RangeMax)) : isMain ? MainSpellRange : 0,
+            IsMainSpell = isMain || likeThis?.Count(p => p.IsMainSpell) * 2 > likeThis?.Count,
+            CastFlags = likeThis != null ? MostFrequent(likeThis.Select(p => p.CastFlags)) : 0
+        };
+    }
+
+    /// <summary>The scripts of the others say something else than what the sniff shows of this creature.</summary>
+    private static bool Fits(CombatCast cast, List<CombatPrecedent> precedents, CombatObservation seen) => cast switch
+    {
+        CombatCast.Death => false,
+        CombatCast.Aggro => seen.Repeat.Count == 0 && seen.First.All(f => f <= 2 * AggroMs),
+        CombatCast.LowHealth => seen.Health.Count == 0 || seen.Health.Max() <= Median(precedents.Select(p => p.Cast.HealthPct)) + 5,
+        CombatCast.HurtFriend or CombatCast.FriendWithoutBuff => !seen.IsAroundCaster,
+        _ => true
+    };
+
+    private static CombatCast Guess(CombatObservation seen)
+    {
+        if (seen.IsForFriends && !seen.IsAroundCaster && (seen.IsHeal || seen.OnOthers > seen.OnSelf))
+            return seen.IsHeal ? CombatCast.HurtFriend : CombatCast.FriendWithoutBuff;
+        if (seen.IsShot && seen.Repeat.Count > 1 && Median(seen.Repeat) <= MainSpellMs)
+            return CombatCast.Range;
+        // a timer casts at any health
+        if (seen.Health.Count > 0 && seen.Health.Max() <= LowHealthPct && seen.OnSelf > seen.OnOthers && (seen.IsHeal || seen.Health.Count >= EnoughSamples))
+            return CombatCast.LowHealth;
+        if (seen.Repeat.Count == 0 && seen.First.Count > 0 && seen.First.Max() <= AggroMs && (seen.First.Count >= EnoughSamples || seen.LongestWithout >= UsualRepeatMin))
+            return CombatCast.Aggro;
+        return CombatCast.Timed;
+    }
+
+    private static int HealthOf(CombatObservation seen) => (int)MathF.Ceiling(seen.Health.Max() / 5) * 5;
+
+    private static (int, int) First(CombatObservation seen, List<CombatSpell>? likeThis)
+    {
+        if (seen.First.Count == 0)
+            return likeThis != null ? (Median(likeThis.Select(p => p.FirstMin)), Median(likeThis.Select(p => p.FirstMax))) : (0, UsualRepeatMin);
+        var (min, max) = Range(seen.First);
+        if (seen.First.Count >= EnoughSamples)
+            return (min, max);
+        return likeThis != null
+            ? (Math.Min(min, Median(likeThis.Select(p => p.FirstMin))), Math.Max(max, Median(likeThis.Select(p => p.FirstMax))))
+            : Wider(min, max);
+    }
+
+    private static (int, int) Repeats(CombatObservation seen, List<CombatSpell>? likeThis, CombatCast cast, List<string> notes, string name)
+    {
+        var (min, max) = seen.Repeat.Count > 0 ? Range(seen.Repeat) : (0, 0);
+        if (seen.Repeat.Count >= EnoughSamples)
+            return (min, max);
+        if (likeThis != null)
+        {
+            var (likeMin, likeMax) = (Median(likeThis.Select(p => p.RepeatMin)), Median(likeThis.Select(p => p.RepeatMax)));
+            if (seen.Repeat.Count == 0 || likeMax == 0)
+                return likeMax == 0 ? Wider(min, max) : (likeMin, likeMax);
+            return (Math.Min(min, likeMin), Math.Max(max, likeMax));
+        }
+        if (seen.Repeat.Count > 0)
+            return Wider(min, max);
+        if (cast == CombatCast.LowHealth || seen.LongestWithout >= SurelyOnce)
+            return (0, 0);
+        notes.Add($"{name}: no second cast in a fight was seen, the repeat time is a guess");
+        // not before what was seen without it, and not while its aura is still there
+        var from = Round(Math.Max(Math.Max(UsualRepeatMin, seen.LongestWithout), Math.Min(seen.DurationMs, SurelyOnce)), true);
+        return (from, Math.Max(UsualRepeatMax, from * 3 / 2));
+    }
+
+    private static (int, int) Wider(int min, int max) => (Round(min * 3 / 4, false), Round(max * 5 / 4, true));
+
+    private static (int, int) Range(List<int> samples)
+    {
+        var sorted = samples.Order().ToList();
+        var skipped = sorted.Count >= ManySamples ? Math.Max(1, sorted.Count / 10) : 0;
+        return (Round(sorted[skipped], false), Round(sorted[^(1 + skipped)], true));
+    }
+
+    private static int Round(int ms, bool up) => (up ? (ms + 499) / 500 : ms / 500) * 500;
+
+    private static int Median(IEnumerable<int> values)
+    {
+        var sorted = values.Order().ToList();
+        return sorted[sorted.Count / 2];
+    }
+
+    private static T MostFrequent<T>(IEnumerable<T> values) => values.GroupBy(v => v).OrderByDescending(g => g.Count()).First().Key;
+}
