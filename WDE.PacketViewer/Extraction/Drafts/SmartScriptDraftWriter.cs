@@ -451,8 +451,8 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
                             if (step.Position is not { } place)
                                 break;
                             actions.Add(Action(SmartActionType.Summon, SmartTarget.At(place[0], place[1], place[2], step.Orientation ?? 0), [step.Id, (long)SmartSummonType.TimedOrDeadDespawn, SummonedFor]));
-                            if (others.Any(o => o.Entry == step.Id && o.Number == step.SummonedNumber))
-                                actions.Add(SetData(step.Id, signals + step.SummonedNumber));
+                            if (others.FirstOrDefault(o => o.Entry == step.Id && o.Number == step.SummonedNumber) is { } appeared)
+                                actions.Add(SetData(step.Id, signals + step.SummonedNumber, yards: appeared.SearchDistance));
                             break;
                         case SceneStepKind.Despawn:
                             actions.Add(Action(SmartActionType.Despawn, null, [0]));

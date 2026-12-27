@@ -83,7 +83,7 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
             KillCredits.Add(steps, start, sniff.Events, fromPacket, toPacket, spells, notes);
         foreach (var left in SceneFights.RemoveMoves(steps, sniff.Events, start))
             notes.Add($"Left out: {left.Count} moves of {left.Entry} in its fight (from packet {left.FirstPacket}), it goes to its enemy");
-        await FindSummons(steps, objects, spells, database);
+        await FindSummons(objects[actors[0]].Entry, steps, objects, spells, database);
         var places = new ActorPlaces(sniff.Events, actors, objects, start);
         foreach (var step in steps)
             if (step.Actor != actors[0])
@@ -92,9 +92,14 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
     }
 
     /// <summary>A creature which is not in the database appears there only when somebody summons it.</summary>
-    private static async Task FindSummons(IReadOnlyList<SceneStep> steps, IReadOnlyDictionary<string, SniffObjectInfo> objects, IDbcSpellService spells, IDatabaseProvider database)
+    /// <param name="mainEntry">it would start the scene again with every summon of itself</param>
+    /// <param name="steps">of the scene</param>
+    /// <param name="objects">all objects of the sniff by the guid</param>
+    /// <param name="spells">of the client</param>
+    /// <param name="database">with the spawns</param>
+    private static async Task FindSummons(uint mainEntry, IReadOnlyList<SceneStep> steps, IReadOnlyDictionary<string, SniffObjectInfo> objects, IDbcSpellService spells, IDatabaseProvider database)
     {
-        foreach (var step in steps.Where(s => s.IsSummonerUnknown))
+        foreach (var step in steps.Where(s => s.IsSummonerUnknown && s.Id != mainEntry))
         {
             if (objects[step.SummonedActor!] is not { IsPassenger: false } summoned || ScenePosition.Of(step.Position) is not { } place ||
                 steps.Any(s => s.Kind == SceneStepKind.Cast && s.Time <= step.Time && step.Time - s.Time <= SceneTrigger.MaxDelay && spells.SummonedBy(s.Id).Contains(step.Id)))

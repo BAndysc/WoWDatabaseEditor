@@ -332,10 +332,13 @@ public sealed class CreatureVerifier
             var whole = CountOf(fights.Fights.Where(f => f.StartMs != null), how);
             if (all.Without >= EnoughOccasions && all.Without > all.With && !(whole.With >= EnoughOccasions && whole.With >= whole.Without))
                 yield return new CastProblem(ScriptFaults.FirstTime | ScriptFaults.Chance, $"{all.Without} fights were long enough for it and had no cast, {all.With} fights had one");
-            if (all.WithoutNext >= EnoughOccasions && all.WithoutNext > seen.Repeat.Count)
+            if (all.WithoutNext >= EnoughOccasions && all.WithoutNext > ClearlyMore * seen.Repeat.Count)
                 yield return new CastProblem(ScriptFaults.Repeat, $"{all.WithoutNext} times the fight was long enough for the next cast and it did not come, {seen.Repeat.Count} times it came");
         }
     }
+
+    /// <summary>A fight also goes on without a cast when the creature is stunned, or can't reach its enemy.</summary>
+    private const int ClearlyMore = 2;
 
     /// <param name="With">fights with the cast</param>
     /// <param name="Without">fights which were long enough for the first cast, and had none</param>

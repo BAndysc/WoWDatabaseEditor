@@ -380,11 +380,13 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
         notes.AddRange(SceneNotes.OfFights(sniff.Events, actorSet, input.FromPacket, input.ToPacket, startMs));
         notes.AddRange(SceneNotes.OfSpawnsBefore(sniff.Events, actors, steps, objects, spells.Value, startMs));
         var firstLine = sniff.Events.FirstOrDefault(e => e.Packet >= input.FromPacket && e.Packet <= input.ToPacket && e.Type == SniffEventType.Chat && e.Guid != null && actorSet.Contains(e.Guid));
-        var trigger = SceneTrigger.Find(sniff.Events, actors[0], actorSet, firstLine?.TimeMs ?? startMs);
+        // who is summoned by the scene does not start it
+        var starters = actorSet.Except(steps.Select(s => s.SummonedActor).OfType<string>()).ToHashSet();
+        var trigger = SceneTrigger.Find(sniff.Events, actors[0], starters, firstLine?.TimeMs ?? startMs);
         // the player does something all the time: what starts a scene is there in most of the plays
         var needsPlayer = steps.Any(s => s is { Kind: SceneStepKind.Cast, TargetsPlayer: true } or { Kind: SceneStepKind.KillCredit });
         if (trigger != null && plays.Count > 1 && !needsPlayer &&
-            plays.Count(p => SceneTrigger.Find(sniff.Events, actors[0], actorSet, p.TimeMs)?.Description == trigger.Description) * 2 <= plays.Count)
+            plays.Count(p => SceneTrigger.Find(sniff.Events, actors[0], starters, p.TimeMs)?.Description == trigger.Description) * 2 <= plays.Count)
             trigger = null;
         // the packet has no quest giver
         if (trigger is { Entry: null, Kind: SceneTriggerKind.QuestReward or SceneTriggerKind.QuestAccept })
