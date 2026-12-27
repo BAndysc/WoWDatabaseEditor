@@ -209,7 +209,8 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
     {
         Id = (EventAiEventType)line.EventType, Flags = (EventAiEventFlags)line.EventFlags,
         Params = [line.EventParam1, line.EventParam2, line.EventParam3, line.EventParam4, line.EventParam5]
-    }, new EventAiAction(EventAiActionType.Cast, [line.GetActionParameter(action, 0), line.GetActionParameter(action, 1), line.GetActionParameter(action, 2)]));
+    }, new EventAiAction(EventAiActionType.Cast, [line.GetActionParameter(action, 0), line.GetActionParameter(action, 1), line.GetActionParameter(action, 2)]))
+        is { } cast ? cast with { OnlyIn = DungeonModesExtensions.FromEventFlags((int)line.EventFlags) } : null;
 
     // EventAI finds no creature by its entry: the spell finds its target (spell_script_target), or a relay does
     public async Task<IReadOnlyList<SniffScriptDraft>> Ambient(uint entry, IReadOnlyList<AmbientAction> actions, List<string> notes)

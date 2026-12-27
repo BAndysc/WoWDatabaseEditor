@@ -64,9 +64,12 @@ public class CombatExtractor : ISniffCandidateExtractor
             if (hasScript && !context.IncludeExisting)
                 continue;
 
+            var isEverywhere = OnlyIn(record.Modes) == DungeonModes.None ? [] : spells.WithoutNamesake(casts.Keys.ToList());
+            isEverywhere.UnionWith(casts.Keys.Where(spell => precedents?[spell].Any(p => p.Cast.OnlyIn == DungeonModes.None || p.Cast.OnlyIn.HasFlag(DungeonModes.Normal)) == true));
+
             var notes = new List<string> { $"{record.Fights.Count} fights of {record.Units.Count} creatures" };
             var combat = casts.OrderBy(c => c.Value.First.DefaultIfEmpty(int.MaxValue).Min())
-                .Select(c => CombatPlanner.Plan(c.Value, precedents?[c.Key].Where(p => p.Entry != entry).ToList() ?? new(), notes, spells.Named(c.Key)) with { Lines = record.SpellLines.OfSpells[c.Key].ToList(), OnlyIn = OnlyIn(record.ModesOf(c.Key)) })
+                .Select(c => CombatPlanner.Plan(c.Value, precedents?[c.Key].Where(p => p.Entry != entry).ToList() ?? new(), notes, spells.Named(c.Key)) with { Lines = record.SpellLines.OfSpells[c.Key].ToList(), OnlyIn = isEverywhere.Contains(c.Key) ? DungeonModes.None : OnlyIn(record.ModesOf(c.Key)) })
                 .Concat(deathSpells.Select(d => new CombatSpell
                 {
                     Spell = d.Spell, Cast = CombatCast.Death, Target = d.OnSelf || spells.IsAroundCaster(d.Spell) ? CombatTarget.Self : CombatTarget.Victim
@@ -107,7 +110,7 @@ public class CombatExtractor : ISniffCandidateExtractor
     /// <summary>A note of all candidates with spells.</summary>
     public const string MomentsAreGuesses = "What made the creature cast is a guess: check the event, the health and the target of every spell";
 
-    /// <summary>Heroic dungeons mostly have spells of their own. What is cast in normal ones can be the same everywhere.</summary>
+    /// <summary>Heroic dungeons have many spells of their own. What is cast in normal ones can be the same everywhere.</summary>
     private static DungeonModes OnlyIn(DungeonModes? seen) => seen is { } modes && !modes.Overlaps(DungeonModes.Normal | DungeonModes.Outside) ? modes : DungeonModes.None;
 
     private static int TimesOf(CombatObservation seen) => seen.First.Count + seen.Repeat.Count;
@@ -126,8 +129,8 @@ public class CombatExtractor : ISniffCandidateExtractor
             notes.Add($"Seen only a few times, so the times in the script are wider than that: {string.Join(", ", rare)}");
         if (combat.Count > 0)
             notes.Add(MomentsAreGuesses);
-        if (combat.Aggregate(DungeonModes.None, (all, spell) => all | spell.OnlyIn) is not DungeonModes.None and var only)
-            notes.Add($"Seen only in {only.Describe()}, so new events of the draft cast these spells only there. On the others the creature mostly casts other spells of the same names (spell_info): they need events of their own, with the same times");
+        if (combat.Where(spell => spell.OnlyIn != DungeonModes.None).ToList() is { Count: > 0 } limited)
+            notes.Add($"{string.Join(", ", limited.Select(spell => spells.Named(spell.Spell)))}: seen only in {limited.Aggregate(DungeonModes.None, (all, spell) => all | spell.OnlyIn).Describe()}, and other spells have the same names, so new events of the draft cast them only there. For the other difficulties the script needs the spells of the same names in events of their own, with the same times. Take the difficulty flags away when the spell is the same everywhere");
         foreach (var (spell, first) in record.FollowingSpells)
             notes.Add($"Left out, {spells.Named(first)} casts it: {spells.Named(spell)}. It always comes at the same time");
         foreach (var death in record.DeathSpells.Because(DeathSpellReason.KillsCreature))

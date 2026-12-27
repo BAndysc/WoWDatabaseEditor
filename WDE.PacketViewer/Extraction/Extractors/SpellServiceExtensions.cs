@@ -11,6 +11,23 @@ internal static class SpellServiceExtensions
     public static string? WarningOfMissingData(this IDbcSpellService spells) => spells.SpellCount > 0 ? null
         : "The editor has no spell data: set the path of the client's DBC files in its settings. Without it nothing knows which spells exist, how far they reach, whom they are for and which ones they trigger, so much more is only a guess";
 
+    /// <summary>The spells whose names no other spell has: they have no variant for another difficulty.</summary>
+    public static HashSet<uint> WithoutNamesake(this IDbcSpellService spells, IReadOnlyCollection<uint> some)
+    {
+        var known = some.Where(spells.Exists).ToHashSet();
+        if (known.Count == 0 || spells.SpellCount == 0)
+            return [];
+        var names = known.ToLookup(spells.GetName);
+        for (int i = 0, count = spells.SpellCount; i < count && known.Count > 0; ++i)
+        {
+            var other = spells.GetSpellId(i);
+            foreach (var spell in names[spells.GetName(other)])
+                if (spell != other)
+                    known.Remove(spell);
+        }
+        return known;
+    }
+
     public static IEnumerable<uint> TriggeredSpells(this IDbcSpellService spells, uint spell)
     {
         if (!spells.Exists(spell))

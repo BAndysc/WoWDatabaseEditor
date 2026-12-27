@@ -211,7 +211,8 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
     private CombatSpell? ToPrecedent(ISmartScriptLine line)
     {
         ScriptParameters e = [line.EventParam1, line.EventParam2, line.EventParam3, line.EventParam4, line.EventParam5, line.EventParam6];
-        return ScriptedSpells.Read((SmartEventType)line.EventType, (SmartEventFlags)line.EventFlags, e, [line.ActionParam1, line.ActionParam2], (SmartTargetType)line.TargetType, dialect);
+        return ScriptedSpells.Read((SmartEventType)line.EventType, (SmartEventFlags)line.EventFlags, e, [line.ActionParam1, line.ActionParam2], (SmartTargetType)line.TargetType, dialect)
+            is { } cast ? cast with { OnlyIn = line.Difficulties is { Count: > 0 } listed ? DungeonModesExtensions.FromDifficulties(listed.Select(id => (long)id)) : DungeonModesExtensions.FromEventFlags((int)line.EventFlags) } : null;
     }
 
     public async Task<IReadOnlyList<SniffScriptDraft>> Ambient(uint entry, IReadOnlyList<AmbientAction> actions, List<string> notes)
