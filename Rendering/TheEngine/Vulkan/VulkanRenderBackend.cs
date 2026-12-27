@@ -1118,15 +1118,9 @@ internal sealed unsafe class VulkanRenderBackend : IRenderBackend
     // input is sampled ~one refresh before it can appear. The cost: once the previous frame is on
     // glass its GPU work is done, so nothing overlaps - the whole frame (CPU+GPU) must fit in one
     // refresh interval or vblanks get missed that the deeper queue would still have made. Hence the
-    // throttle self-monitors: consecutive waits return ~one refresh period apart when every vblank
-    // is hit; intervals well above the rolling estimate are missed vblanks, and repeated misses back
-    // off to maxPending=1 (the old pipelined pacing) for a cooldown before probing again.
+    // PresentThrottle watches the intervals and lets one more frame wait in the queue when they are too long.
+    private readonly PresentThrottle presentThrottle = new();
     private long lastPresentWaitReturn;
-    private double refreshPeriodEstimateMs;
-    private int presentWaitMisses;
-    private int presentWaitWindow;
-    private int presentWaitRelaxedCooldown;
-    private int consecutiveHighIntervals;
 
     // THEENGINE_VK_PACING=1: print raw per-present timings (interval between vkQueuePresentKHR calls
     // and time blocked inside it) every 240 frames - for diagnosing vsync pacing issues
@@ -1158,53 +1152,14 @@ internal sealed unsafe class VulkanRenderBackend : IRenderBackend
             lastPresentWaitReturn = 0;
             return;
         }
-        bool aggressive = presentWaitRelaxedCooldown <= 0;
-        if (!aggressive)
-            presentWaitRelaxedCooldown--;
-        presentTarget.ThrottlePresentQueue(aggressive ? 0 : 1);
+        presentTarget.ThrottlePresentQueue(presentThrottle.MaxPendingPresents);
 
-        // pacing telemetry: in either mode a saturated present queue completes one wait per vblank,
-        // so the interval between consecutive returns estimates the refresh period
+        // a saturated present queue completes one wait per vblank
         long now = System.Diagnostics.Stopwatch.GetTimestamp();
         long prev = lastPresentWaitReturn;
         lastPresentWaitReturn = now;
-        if (prev == 0)
-            return;
-        double intervalMs = (now - prev) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
-        if (intervalMs is <= 2 or >= 100)
-            return; // hidden-window spins, loading hitches, debugger pauses - not pacing samples
-        if (refreshPeriodEstimateMs == 0)
-        {
-            refreshPeriodEstimateMs = intervalMs;
-            return;
-        }
-        bool missedVblank = intervalMs >= refreshPeriodEstimateMs * 1.4;
-        if (!missedVblank)
-        {
-            refreshPeriodEstimateMs = refreshPeriodEstimateMs * 0.9 + intervalMs * 0.1;
-            consecutiveHighIntervals = 0;
-        }
-        else if (++consecutiveHighIntervals >= 120)
-        {
-            // seconds of uniformly long intervals isn't frame misses - the refresh rate itself
-            // changed (window moved to another monitor); drop the estimate and re-learn
-            refreshPeriodEstimateMs = 0;
-            consecutiveHighIntervals = 0;
-            presentWaitMisses = 0;
-            presentWaitWindow = 0;
-            return;
-        }
-        if (!aggressive)
-            return;
-        if (missedVblank)
-            presentWaitMisses++;
-        if (++presentWaitWindow >= 60)
-        {
-            if (presentWaitMisses >= 6)
-                presentWaitRelaxedCooldown = 240; // ~4s of pipelined pacing before probing again
-            presentWaitMisses = 0;
-            presentWaitWindow = 0;
-        }
+        if (prev != 0)
+            presentThrottle.OnFrame((now - prev) * 1000.0 / System.Diagnostics.Stopwatch.Frequency, presentTarget.RefreshPeriodMs);
     }
 
     public bool InFrame { get; set; }

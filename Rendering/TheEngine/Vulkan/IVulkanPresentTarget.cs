@@ -48,6 +48,9 @@ internal interface IVulkanPresentTarget : IDisposable
     /// False for the external target (the compositor paces; nothing to wait on).</summary>
     bool CanThrottlePresentQueue { get; }
 
+    /// <summary>How long the display shows a frame, as the display says; 0 = not known.</summary>
+    double RefreshPeriodMs { get; }
+
     /// <summary>Match the target to the desired size (KHR recreate-on-resize; external no-op).</summary>
     void EnsureSize(uint width, uint height);
 
@@ -264,6 +267,7 @@ internal sealed unsafe class KhrSwapchainPresentTarget : IVulkanPresentTarget
     }
 
     public bool CanThrottlePresentQueue => ctx.SupportsPresentWait && swapchain.PacedByVBlank;
+    public double RefreshPeriodMs => refreshPeriodNs / 1e6;
 
     public void ThrottlePresentQueue(int maxPendingPresents)
     {
@@ -318,6 +322,7 @@ internal sealed class ExternalImagePresentTarget : IVulkanPresentTarget
     public bool SupportsVSyncControl => false;
     public bool VSync { get => true; set { } }
     public bool CanThrottlePresentQueue => false;
+    public double RefreshPeriodMs => 0;
 
     public void EnsureSize(uint width, uint height) { }
 
