@@ -182,7 +182,7 @@ public sealed class ReplayWindow
         {
             DrawAuras(playerAuras);
         }
-        if (ImGui.CollapsingHeader("Selected object"u8))
+        if (ImGui.CollapsingHeader("Selected object"u8, ImGuiTreeNodeFlags.DefaultOpen))
         {
             DrawSelected(selected);
         }
@@ -197,13 +197,13 @@ public sealed class ReplayWindow
         ImGui.Begin("##HoveredUnitInfo"u8, ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav | ImGuiWindowFlags.NoInputs);
         var guid = scene.GetGuid(index);
         if (guid == replay.PlayerGuid)
-            ImGui.TextUnformatted(replay.PlayerNames.TryGetValue(guid, out var ownName) ? $"{ownName} (the sniffing character)" : "Player (the sniffing character)");
+            ImGui.TextUnformatted($"{GetName(guid)} (the sniffing character)");
         else if (guid.Type is UniversalHighGuid.Player)
-            ImGui.TextUnformatted($"Player: {replay.PlayerNames.GetValueOrDefault(guid) ?? UnknownName}");
+            ImGui.TextUnformatted($"Player: {GetName(guid)}");
         else if (guid.Type is UniversalHighGuid.GameObject)
-            ImGui.TextUnformatted($"Gameobject: {databaseProvider.GetCachedGameObjectTemplate(guid.Entry)?.Name ?? UnknownName} ({guid.Entry})");
+            ImGui.TextUnformatted($"Gameobject: {GetName(guid)} ({guid.Entry})");
         else
-            ImGui.TextUnformatted($"Unit: {databaseProvider.GetCachedCreatureTemplate(guid.Entry)?.Name ?? UnknownName} ({guid.Entry})");
+            ImGui.TextUnformatted($"Unit: {GetName(guid)} ({guid.Entry})");
         var auras = scene.GetObject(index).Auras.GetValueAt(scene.Clock.Time);
         if (auras.Count > 0)
         {
@@ -224,38 +224,91 @@ public sealed class ReplayWindow
         }
     }
 
+    private string GetName(UniversalGuid guid)
+    {
+        if (guid.Type is UniversalHighGuid.Player)
+            return replay.PlayerNames.GetValueOrDefault(guid) ?? "Player";
+        if (guid.Type is UniversalHighGuid.GameObject)
+            return databaseProvider.GetCachedGameObjectTemplate(guid.Entry)?.Name ?? UnknownName;
+        return databaseProvider.GetCachedCreatureTemplate(guid.Entry)?.Name ?? UnknownName;
+    }
+
+    private string GetSpellName(uint spell) => spellService.Exists(spell) ? spellService.GetName(spell) ?? UnknownName : UnknownName;
+
     private void DrawSelected(int index)
     {
         if (index < 0)
+        {
+            ImGui.TextDisabled("Click a unit or a gameobject of the sniff"u8);
             return;
+        }
         var time = scene.Clock.Time;
         var obj = scene.GetObject(index);
         var guid = scene.GetGuid(index);
-        ImGui.TextUnformatted($"Guid: {guid.ToHexString()}");
-        ImGui.TextUnformatted($"Exists: {obj.Exists.GetValueAt(time)}");
-        var pos = obj.Position.GetValueAt(time);
-        ImGui.TextUnformatted($"Position: {pos.X:0.##}, {pos.Y:0.##}, {pos.Z:0.##}");
-        ImGui.TextUnformatted($"Orientation: {obj.Orientation.GetValueAt(time):0.###}");
+        bool isGameObject = guid.Type is UniversalHighGuid.GameObject;
+
+        ImGui.TextUnformatted(guid.Type is UniversalHighGuid.Player ? GetName(guid) : $"{GetName(guid)} ({guid.Entry})");
+        ImGui.TextDisabled(guid.ToHexString());
+        ImGui.SameLine();
+        if (ImGui.SmallButton("Copy##guid"u8))
+            ImGui.SetClipboardText(guid.ToHexString());
+
+        if (!obj.Exists.GetValueAt(time))
+        {
+            ImGui.TextDisabled("Not there at this time"u8);
+            return;
+        }
+
+        var place = scene.GetPlaceAt(obj, time);
+        ImGui.TextUnformatted($"Position: {place.X:0.##}, {place.Y:0.##}, {place.Z:0.##}, {place.W:0.###}");
+        float scale = obj.Scale.GetValueAt(time);
+        ImGui.TextUnformatted(scale > 0 ? $"Display: {obj.Model.GetValueAt(time)}, scale {scale:0.##}" : $"Display: {obj.Model.GetValueAt(time)}");
+        if (isGameObject)
+        {
+            ImGui.TextUnformatted($"State: {obj.GameObjectState.GetValueAt(time)}");
+            return;
+        }
+
         if (scene.GetPresentUnit(index) != null)
             ImGui.TextUnformatted($"Animation: {scene.Get<ReplayAnimation>(index).Current}");
-        ImGui.TextUnformatted($"Model: {obj.Model.GetValueAt(time)}");
-        ImGui.TextUnformatted($"IsDead: {obj.IsDead.GetValueAt(time)}");
-        ImGui.TextUnformatted($"IsInCombat: {obj.IsInCombat.GetValueAt(time)}");
-        ImGui.TextUnformatted($"IsCastingSpell: {obj.IsCastingSpell.GetValueAt(time)}");
-        ImGui.TextUnformatted($"EmoteState: {obj.EmoteState.GetValueAt(time)}");
-        ImGui.TextUnformatted($"StandState: {obj.StandState.GetValueAt(time)}");
-        ImGui.TextUnformatted($"IsRunning: {obj.IsRunning.GetValueAt(time)}");
-        ImGui.TextUnformatted($"VehicleId: {obj.VehicleId.GetValueAt(time)}");
+        if (obj.IsDead.GetValueAt(time))
+            ImGui.TextUnformatted("Dead"u8);
+        else if (obj.IsInCombat.GetValueAt(time))
+            ImGui.TextUnformatted("In combat"u8);
+        if (obj.ChannelSpell.GetValueAt(time) is var channel && channel != 0)
+            ImGui.TextUnformatted($"Keeps up: {GetSpellName(channel)} ({channel})");
+        else if (obj.IsCastingSpell.GetValueAt(time))
+            ImGui.TextUnformatted("Casts a spell"u8);
+        if (obj.EmoteState.GetValueAt(time) is var emoteState && emoteState != 0)
+            ImGui.TextUnformatted($"Emote state: {emoteState}");
+        if (obj.StandState.GetValueAt(time) is var standState && standState != 0)
+            ImGui.TextUnformatted($"Stand state: {standState}");
+        if (obj.AiAnimKit.GetValueAt(time) is var animKit && animKit != 0)
+            ImGui.TextUnformatted($"Animation kit: {animKit}");
+
         var mount = obj.Mount.GetValueAt(time);
-        ImGui.TextUnformatted($"Mount: Creature={mount.Creature}, DisplayId={mount.DisplayId}");
+        if (mount.Creature != 0)
+            ImGui.TextUnformatted($"Mount: {databaseProvider.GetCachedCreatureTemplate(mount.Creature)?.Name ?? UnknownName} ({mount.Creature})");
+        else if (mount.DisplayId != 0)
+            ImGui.TextUnformatted($"Mount: display {mount.DisplayId}");
         var vehicle = obj.Vehicle.GetValueAt(time);
-        ImGui.TextUnformatted($"Vehicle: Guid={vehicle.Vehicle.ToHexString()}, Seat={vehicle.Seat}");
+        if (!vehicle.Vehicle.IsEmpty())
+            ImGui.TextUnformatted($"Rides: {GetName(vehicle.Vehicle)} ({vehicle.Vehicle.Entry}), seat {vehicle.Seat}");
+        if (obj.VehicleId.GetValueAt(time) is var vehicleId && vehicleId != 0)
+            ImGui.TextUnformatted($"Is a vehicle: {vehicleId}");
+
         var auras = obj.Auras.GetValueAt(time);
-        ImGui.TextUnformatted($"Auras: {string.Join(", ", auras)}");
-        var oneShot = obj.OneShotEmotes.GetValueAt(time);
-        ImGui.TextUnformatted($"OneShotEmote: EmoteId={oneShot.EmoteId}, PacketId={oneShot.PacketId}");
+        if (auras.Count > 0)
+        {
+            ImGui.TextUnformatted($"Auras ({auras.Count}):");
+            DrawAuras(auras);
+        }
         var chat = obj.Chats.GetValueAt(time);
         if (!chat.IsEmpty)
-            ImGui.TextUnformatted($"Chat: {chat.Text}");
+        {
+            ImGui.PushTextWrapPos(0);
+            ImGui.TextUnformatted($"Says: {chat.Text}");
+            ImGui.PopTextWrapPos();
+        }
     }
 }
