@@ -238,6 +238,9 @@ public class SpawnGroupEditorService : ISpawnGroupEditorService
     public uint? GroupOf(SpawnGroupMember member) =>
         memberToGroup.TryGetValue(member, out var id) ? id : null;
 
+    public bool IsRealGroup(uint groupId) =>
+        !current.TryGetValue(groupId, out var set) || set.Count <= ISpawnGroupEditorService.MaxMembersOfRealGroup;
+
     public void CollectMembers(uint templateId, List<SpawnGroupMember> output)
     {
         output.Clear();

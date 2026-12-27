@@ -80,6 +80,14 @@ public interface ISpawnGroupEditorService
 
     uint? GroupOf(SpawnGroupMember member);
 
+    /// <summary>Above this a group only says how its spawns respawn (e.g. those whose respawn time depends on the
+    /// number of players, tens of thousands all over the world), not which of them belong together: it is not
+    /// marked in the world and doesn't take its spawns out of their zones in the tree.</summary>
+    const int MaxMembersOfRealGroup = 1000;
+
+    /// <summary>Do the members of the group belong together? See <see cref="MaxMembersOfRealGroup"/>.</summary>
+    bool IsRealGroup(uint groupId);
+
     /// <summary>Set by the inspector's "Edit" button to ask the spawn-group tool to open a group
     /// for editing. The tool consumes it once (assigns its selected group, then clears this back to
     /// null). Null = no pending request.</summary>

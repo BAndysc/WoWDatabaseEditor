@@ -95,6 +95,21 @@ public class SpawnGroupDeleteTests
     }
 
     [Test]
+    public void HugeGroup_IsNotARealGroup_ButKeepsItsMembers()
+    {
+        var members = Enumerable.Range(1000, ISpawnGroupEditorService.MaxMembersOfRealGroup)
+            .Select(guid => new SpawnGroupMember(true, (uint)guid)).ToList();
+        uint group = service.CreateGroup("Respawns by the number of players", members);
+        Assert.IsTrue(service.IsRealGroup(group));
+
+        service.AddToGroup(group, new[] { Member100 });
+
+        Assert.IsFalse(service.IsRealGroup(group));
+        Assert.AreEqual(group, service.GroupOf(Member100));
+        Assert.IsTrue(service.IsRealGroup(2));
+    }
+
+    [Test]
     public void DeleteSavedGroup_RemovesItFromLiveState_AndCleansReverseLinks()
     {
         Assert.AreEqual(1u, service.GroupOf(Member100));

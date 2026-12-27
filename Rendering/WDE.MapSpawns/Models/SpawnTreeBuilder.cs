@@ -210,7 +210,8 @@ internal static class SpawnTreeBuilder
     /// (mother chain root-first, the mother anchored around ALL its descendants' members). Pools
     /// with no direct member anywhere (e.g. entry-wide only) aren't in the tree - they stay
     /// editable through the pool inspector's picker. Pure/synchronous (no DB, thread-safe over
-    /// its inputs).
+    /// its inputs). Huge groups have no node, see
+    /// <see cref="SpawnGroups.ISpawnGroupEditorService.MaxMembersOfRealGroup"/>.
     /// </summary>
     public static List<SpawnTreeNode> BuildTree(
         IReadOnlyList<SpawnRow> rows, DbcManager dbc,
@@ -218,8 +219,14 @@ internal static class SpawnTreeBuilder
         IReadOnlyDictionary<uint, string> groupNames,
         PoolOverlay pools)
     {
+        var groupSizes = new Dictionary<uint, int>();
+        foreach (var gid in memberToGroup.Values)
+            groupSizes[gid] = groupSizes.GetValueOrDefault(gid) + 1;
+
+        // the spawns of a huge group don't belong together: they stay in their zones
         uint? GroupOf(in SpawnRow r) =>
-            memberToGroup.TryGetValue((r.IsCreature, r.Guid), out var gid) && groupNames.ContainsKey(gid)
+            memberToGroup.TryGetValue((r.IsCreature, r.Guid), out var gid) && groupNames.ContainsKey(gid) &&
+            groupSizes[gid] <= SpawnGroups.ISpawnGroupEditorService.MaxMembersOfRealGroup
                 ? gid : (uint?)null;
 
         uint? PoolOf(in SpawnRow r) =>

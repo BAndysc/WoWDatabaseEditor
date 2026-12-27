@@ -161,7 +161,7 @@ public class SpawnGroupVisualizer
         if (sel != null)
         {
             var selMember = new SpawnGroupMember(sel is CreatureSpawnInstance, sel.Guid);
-            if (groupService.GroupOf(selMember) is uint groupId)
+            if (groupService.GroupOf(selMember) is uint groupId && groupService.IsRealGroup(groupId))
             {
                 EnsureInstanceLookup();
                 groupService.CollectMembers(groupId, memberScratch);
