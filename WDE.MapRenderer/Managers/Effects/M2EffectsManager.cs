@@ -140,7 +140,7 @@ public sealed class M2EffectsManager : IRenderStage
             float mode = (M2Blend)i switch
             {
                 M2Blend.M2BlendNoAlphaAdd => 1,
-                M2Blend.M2BlendBlendAdd => 1,
+                M2Blend.M2BlendBlendAdd => 4,
                 M2Blend.M2BlendMod => 2,
                 M2Blend.M2BlendMod2X => 3,
                 _ => 0

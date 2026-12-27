@@ -2,7 +2,9 @@
 #include "../internalShaders/theengine.cginc"
 
 // x: how alpha is folded into colour for blend modes that ignore source alpha
-// (1 = additive without alpha, 2 = modulate, 3 = modulate 2x)
+// (1 = additive without alpha, 2 = modulate, 3 = modulate 2x, 4 = added over what its alpha left of the
+// background: the colour counts as much as the alpha of the texture and of the particle say, or the fill
+// around the picture in the texture would show as a square)
 layout(std430, set = 1, binding = 2) readonly buffer EffectParams { vec4 effectParams; };
 
 layout(location = 0) in vec4 vColor;
@@ -27,6 +29,8 @@ void main()
         color.rgb *= vColor.a;
     else if (effectParams.x == 2.0)
         color.rgb = mix(vec3(1.0), color.rgb, color.a);
+    else if (effectParams.x == 4.0)
+        color.rgb *= color.a;
     else if (effectParams.x == 3.0)
         color.rgb = mix(vec3(0.5), color.rgb, color.a);
     FragColor = clamp(color, 0.0, 1.0);
