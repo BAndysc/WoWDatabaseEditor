@@ -496,7 +496,7 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
             case SceneTriggerKind.Spawn when trigger.Entry == mainEntry:
                 return [EventStartsRelay(mainEntry, relay, EventAiEventType.Spawned, EventAiEventFlags.None, [0, 0], trigger.SummonedByPlayer ? EventAiTarget.Spawner : EventAiTarget.Self)];
             case SceneTriggerKind.UseItem when trigger.HitsMainActor:
-                return [EventStartsRelay(mainEntry, relay, EventAiEventType.SpellHit, EventAiEventFlags.Repeatable, [trigger.Id, AnySchool, 0, 0])];
+                return [EventStartsRelay(mainEntry, relay, EventAiEventType.SpellHit, EventAiEventFlags.Repeatable, [trigger.Id, AnySchool, 0, 0], EventAiTarget.Invoker)];
             case SceneTriggerKind.QuestAccept:
                 await HasScript("dbscripts_on_quest_start", trigger.Id);
                 return [Script(DbScriptTable.QuestStart, trigger.Id), Update("quest_template", [trigger.Id], "StartScript", trigger.Id)];
