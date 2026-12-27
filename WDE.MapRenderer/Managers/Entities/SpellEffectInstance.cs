@@ -135,6 +135,7 @@ public sealed class SpellEffectInstance : WorldObjectInstance
             animation._time = 0;
             animation._globalTime = 0;
             animation.SetNewAnimation = 0; // it may have ended with another one, e.g. with the one of going
+            animation.Flags = WDE.MpqReader.DBC.AnimationDataFlags.None;
         }
     }
 

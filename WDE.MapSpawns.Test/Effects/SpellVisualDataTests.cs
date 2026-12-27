@@ -74,7 +74,8 @@ public class SpellVisualDataTests
             ["SpellVisual"] = Dbc(cata ? 33 : 32, Row(cata ? 33 : 32, (0, 67), (1, 30), (2, 38), (3, 286), (4, 11), (7, 1), (8, 365), (10, 1), (16, 22), (25, 9350))),
             ["SpellVisualKit"] = Dbc(kitFields,
                 Row(kitFields, (0, 30), (1, -1), (2, 51), (rightHandColumn, 287)),
-                Row(kitFields, (0, 286), (1, -1), (2, 9), (chestColumn, 321)),
+                // the last column: flags, 0x20 = the standing goes round for as long as an aura has the kit
+                Row(kitFields, (0, 286), (1, -1), (2, 9), (chestColumn, 321), (kitFields - 1, 0x21)),
                 Row(kitFields, (0, 9350), (cata ? 19 : 18, 9), (cata ? 23 : 22, 21f), (cata ? 27 : 26, 5f))),
             ["SpellVisualKitAreaModel"] = cata
                 ? Dbc(7, Row(7, (0, 21), (1, "Spells\\DeathAndDecay.mdx")))
@@ -117,6 +118,8 @@ public class SpellVisualDataTests
         Assert.AreEqual(19, impact.Effects[1].Attachment);
         Assert.AreEqual(new System.Numerics.Vector3(1, 2, 3), impact.Effects[1].Offset);
         Assert.AreEqual(0.5f, impact.Effects[1].Yaw);
+        Assert.IsTrue(impact.LoopsStand);
+        Assert.IsFalse(precast.LoopsStand);
 
         Assert.IsTrue(data.TryGetEffectName(321, out var name));
         Assert.AreEqual("Spells\\Fireball_Impact_Chest.mdx", name.File.ToString());
@@ -296,6 +299,7 @@ public class SpellVisualDataTests
             ],
             ["SpellVisualMissile"] = [new LegionRow(1, ("SpellVisualMissileSetID", 7), ("SpellVisualEffectNameID", 11), ("Attachment", -1), ("DestinationAttachment", 34))],
             ["SpellVisual"] = [new LegionRow(400, ("SpellVisualMissileSetID", 7)), new LegionRow(401)],
+            ["SpellVisualKit"] = [new LegionRow(300, ("Flags", 0x20)), new LegionRow(301, ("Flags", 0x4))],
             ["SpellVisualEvent"] =
             [
                 new LegionRow(1, ("SpellVisualID", 400), ("StartEvent", 1), ("TargetType", 1), ("SpellVisualKitID", 300)),
@@ -333,6 +337,7 @@ public class SpellVisualDataTests
     {
         var data = LoadLegion();
         Assert.IsTrue(data.TryGetKit(300, out var kit));
+        Assert.IsTrue(kit.LoopsStand); // flag 0x20 of the kit
         Assert.AreEqual(51, kit.Animation);
         Assert.AreEqual(1, kit.Effects.Length);
         Assert.AreEqual(19, kit.Effects[0].Attachment);

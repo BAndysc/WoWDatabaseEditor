@@ -54,6 +54,7 @@ public sealed class SpellVisualManager : System.IDisposable
         // A model which stays can have three animations: it appears (Stand), it is there (Hold), it goes (Decay)
         public EffectStage Stage;
         public float StageRemainingMs;
+        public bool LoopsStand;         // the kit says that the standing goes round whatever else the model has
         // missile
         public bool IsMissile;
         public Vector3 From;
@@ -177,6 +178,7 @@ public sealed class SpellVisualManager : System.IDisposable
             record.Scale *= effect.Scale;
             record.RemainingMs = looping ? float.PositiveInfinity : MaxOneShotMs;
             record.DurationFromModel = !looping;
+            record.LoopsStand = kit.LoopsStand;
             record.Placement = unit.LocalToWorld;
             any = true;
         }
@@ -327,6 +329,10 @@ public sealed class SpellVisualManager : System.IDisposable
                     record.StaysChecked = true;
                     if (instance.Model is { } stays && stays.sequences.Length > 0 && stays.GetAnimationIndexByAnimationId(0) == null)
                         record.DurationFromModel = true;
+                    else if (record.LoopsStand)
+                    {
+                        // the kit wants the standing to go round, whatever else the model has
+                    }
                     // The appearing is played once and then the staying goes round: played on and on, the
                     // appearing flashed above the unit for as long as the aura was there.
                     else if (SequenceLength(instance, M2AnimationType.Hold) > 0 && SequenceLength(instance, M2AnimationType.Stand) is var appears and > 0)
@@ -334,6 +340,10 @@ public sealed class SpellVisualManager : System.IDisposable
                         record.Stage = EffectStage.Appears;
                         record.StageRemainingMs = appears;
                     }
+                    // a standing which is made to end stays as it ended
+                    else if (instance.Model is { } model && model.GetAnimationIndexByAnimationId((int)M2AnimationType.Stand) is { } stand &&
+                             model.sequences[stand].flags.HasFlagFast(M2SequenceFlags.NonLooping) && instance.Animation is { } standing)
+                        standing.Flags |= AnimationDataFlags.FallbackHoldsLastFrame;
                 }
                 if (record.Stage != EffectStage.None)
                 {
@@ -381,12 +391,14 @@ public sealed class SpellVisualManager : System.IDisposable
     // an effect which has an animation of going plays it first
     private void Stop(ActiveEffect record)
     {
-        if (record.Stage is EffectStage.Appears or EffectStage.Stays &&
+        // only what stayed with an aura: an effect of one time ends by itself
+        if (float.IsPositiveInfinity(record.RemainingMs) && record.Instance.IsLoaded &&
             SequenceLength(record.Instance, M2AnimationType.Decay) is var length and > 0 && record.Instance.Animation is { } animation)
         {
             record.Stage = EffectStage.Goes;
             record.StageRemainingMs = length;
             animation.SetNewAnimation = (int)M2AnimationType.Decay;
+            animation.Flags |= AnimationDataFlags.FallbackHoldsLastFrame;
         }
         else
             BeginFade(record);
@@ -426,6 +438,7 @@ public sealed class SpellVisualManager : System.IDisposable
         var record = freeRecords.Count > 0 ? freeRecords.Pop() : new ActiveEffect();
         record.Instance = instance;
         record.StaysChecked = false;
+        record.LoopsStand = false;
         record.Stage = EffectStage.None;
         record.Group = 0;
         record.Owner = null;

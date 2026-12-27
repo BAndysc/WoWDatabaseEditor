@@ -34,6 +34,9 @@ public sealed class SpellVisualKit
     public int Animation = -1;
     /// <summary>What the unit plays as long as the kit is on it, by AnimKit (0 = none); since 4.x</summary>
     public uint AnimKit;
+    /// <summary>The models of the kit go round their standing for as long as an aura has them, also when they have
+    /// an animation of staying or when their standing is one which ends</summary>
+    public bool LoopsStand;
     /// <summary>A chain or a beam from the one who cast to the one who has the kit, see <see cref="SpellVisualData.TryGetChain"/>; 0 = none</summary>
     public uint Chain;
     public SpellVisualKitEffect[] Effects = Array.Empty<SpellVisualKitEffect>();
@@ -162,10 +165,13 @@ public sealed class SpellVisualData
         version is GameFilesVersion.Wrath_3_3_5a or GameFilesVersion.Cataclysm_4_3_4 or GameFilesVersion.Legion_7_3_5;
 
     /// <summary>Tables which <see cref="LoadLegion"/> reads.</summary>
+    // SpellVisualKit.Flags
+    private const uint KitLoopsStand = 0x20;
+
     public static readonly string[] LegionTables =
     {
         "SpellVisualEffectName", "SpellVisualKitModelAttach", "SpellVisualAnim", "SpellVisualKitEffect", "SpellVisualMissile",
-        "SpellVisual", "SpellVisualEvent", "SpellXSpellVisual", "SpellMisc"
+        "SpellVisual", "SpellVisualEvent", "SpellXSpellVisual", "SpellMisc", "SpellVisualKit"
     };
 
     // SpellVisualKitEffect.EffectType
@@ -231,6 +237,12 @@ public sealed class SpellVisualData
         }
         foreach (var (kit, list) in kitModels)
             data.kits[kit].Effects = list.ToArray();
+
+        foreach (var row in open("SpellVisualKit") ?? [])
+        {
+            if (data.kits.TryGetValue((uint)row.Id, out var kit))
+                kit.LoopsStand = (row.GetUInt("Flags") & KitLoopsStand) != 0;
+        }
 
         // the first missile of a set
         var missiles = new Dictionary<uint, (uint Model, int Attachment, int DestinationAttachment)>();
@@ -350,7 +362,8 @@ public sealed class SpellVisualData
                 {
                     StartAnimation = kitRows.GetInt(i, 1),
                     Animation = kitRows.GetInt(i, 2),
-                    AnimKit = cata ? kitRows.GetUInt(i, 3) : 0
+                    AnimKit = cata ? kitRows.GetUInt(i, 3) : 0,
+                    LoopsStand = (kitRows.GetUInt(i, cata ? 38 : 37) & KitLoopsStand) != 0
                 };
                 // four procedures, then the first parameters of all of them, then the second ones
                 int firstProcedure = cata ? 18 : 17;
