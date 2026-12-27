@@ -9,10 +9,10 @@ namespace WDE.PacketViewer.Extraction.Combat;
 
 /// <summary>The lines in the middle of fights: a warning or a shout often comes with a spell, and is a part of its event.</summary>
 /// <param name="OfSpells">what the creature says when it casts a spell: all of the lines, each with the other texts it says instead</param>
-/// <param name="Others">the lines which come with no spell, with how many times</param>
-public sealed record SpellLines(ILookup<uint, SceneStep> OfSpells, IReadOnlyDictionary<string, int> Others)
+/// <param name="Others">the lines which come with no spell, the most frequent first</param>
+public sealed record SpellLines(ILookup<uint, SceneStep> OfSpells, IReadOnlyList<UnexplainedLine> Others)
 {
-    public static readonly SpellLines None = new(Array.Empty<(uint Spell, SceneStep Line)>().ToLookup(l => l.Spell, l => l.Line), new Dictionary<string, int>());
+    public static readonly SpellLines None = new(Array.Empty<(uint Spell, SceneStep Line)>().ToLookup(l => l.Spell, l => l.Line), []);
 
     /// <summary>The line and the spell are done by one event.</summary>
     private const int TogetherMs = 500;
@@ -30,6 +30,7 @@ public sealed record SpellLines(ILookup<uint, SceneStep> OfSpells, IReadOnlyDict
     public static SpellLines Find(uint entry, IReadOnlyList<Fight> fights, IReadOnlyCollection<uint> spells, IReadOnlySet<string> explained)
     {
         var times = new Dictionary<string, (SniffEvent First, int Count)>();
+        var moments = new List<(string Text, LineMoment Moment)>();
         var together = new Dictionary<(string Text, uint Spell), int>();
         foreach (var fight in fights)
             foreach (var line in fight.Lines)
@@ -38,6 +39,7 @@ public sealed record SpellLines(ILookup<uint, SceneStep> OfSpells, IReadOnlyDict
                 if (explained.Contains(text))
                     continue;
                 times[text] = times.TryGetValue(text, out var said) ? (said.First, said.Count + 1) : (line, 1);
+                moments.Add((text, new LineMoment(fight.StartMs is { } start ? (int)(line.TimeMs - start) : null, line.HealthPct)));
                 foreach (var spell in fight.Casts.Where(c => Math.Abs(c.TimeMs - line.TimeMs) <= TogetherMs && spells.Contains(c.Spell)).Select(c => c.Spell).Distinct())
                     together[(text, spell)] = together.GetValueOrDefault((text, spell)) + 1;
             }
@@ -64,6 +66,7 @@ public sealed record SpellLines(ILookup<uint, SceneStep> OfSpells, IReadOnlyDict
                 TargetsSelf = true, OtherTexts = texts.Count > 1 ? texts.Skip(1).ToList() : null
             }));
         }
-        return new SpellLines(ofSpells.ToLookup(l => l.Spell, l => l.Line), times.Where(t => !taken.Contains(t.Key)).ToDictionary(t => t.Key, t => t.Value.Count));
+        return new SpellLines(ofSpells.ToLookup(l => l.Spell, l => l.Line), [.. moments.Where(m => !taken.Contains(m.Text)).GroupBy(m => m.Text, m => m.Moment)
+            .Select(m => new UnexplainedLine(m.Key, m.ToList())).OrderByDescending(l => l.Moments.Count)]);
     }
 }

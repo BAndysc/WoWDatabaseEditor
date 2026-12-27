@@ -322,7 +322,7 @@ public sealed class CombatObserver
         foreach (var lines in record.SpellLines.OfSpells)
             notes.Add($"Says {string.Join(" and ", lines.Select(line => string.Join(" or ", line.Texts.Select(t => $"'{t}'"))))} when it casts {spells.Named(lines.Key)}");
         if (record.SpellLines.Others.Count > 0)
-            notes.Add($"Says in the middle of fights, nothing tells why: {string.Join(", ", record.SpellLines.Others.OrderByDescending(l => l.Value).Take(ShownLines).Select(l => $"'{l.Key}' ({l.Value})"))}. See sniff_events: health, a timer, a scene?");
+            notes.Add($"Says in the middle of fights, nothing tells for sure why: {string.Join(", ", record.SpellLines.Others.Take(ShownLines))}. See sniff_events: health, a timer, an answer to another creature?");
         foreach (var spell in record.FarewellSpells)
             notes.Add($"{spells.Named(spell)} is cast only right before it despawns (packet {record.PacketsOf(spell).First()}): it belongs to what makes the creature leave, and not to the fight");
         notes.AddRange(FightEmotes.Describe(record.Fights, spells));

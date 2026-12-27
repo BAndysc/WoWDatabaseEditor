@@ -119,6 +119,14 @@ public class CombatObserverTests
     }
 
     [Test]
+    public void ALineAtTheSameHealthIsNoTimer()
+    {
+        Assert.That(new UnexplainedLine("a", [new(9000, 49.5f), new(31000, 46)]).ToString(), Does.Contain("rather its health, below 50%"));
+        Assert.That(new UnexplainedLine("a", [new(9000, 99), new(10000, 30)]).ToString(), Does.Contain("rather a timer"));
+        Assert.That(new UnexplainedLine("a", [new(9000, 99), new(31000, 97)]).ToString(), Does.Not.Contain("rather"));
+    }
+
+    [Test]
     public void ALineWithACastBelongsToTheSpell()
     {
         Add(SniffEventType.CombatEnter, 0);
@@ -138,7 +146,7 @@ public class CombatObserverTests
         var lines = Observe().SpellLines;
         Assert.That(lines.OfSpells.Select(l => l.Key), Is.EqualTo(new[] { Rush }));
         Assert.That(lines.OfSpells[Rush].Select(l => l.Text), Is.EqualTo(new[] { "The ground will shake!", "It shakes the ground" }));
-        Assert.That(lines.Others, Is.EqualTo(new Dictionary<string, int> { ["Is it over?"] = 1 }));
+        Assert.That(lines.Others.Select(l => l.ToString()), Is.EqualTo(new[] { "'Is it over?' (after 55 s)" }));
     }
 
     [Test]

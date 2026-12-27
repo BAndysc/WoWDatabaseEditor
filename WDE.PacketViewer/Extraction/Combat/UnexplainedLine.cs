@@ -1,0 +1,41 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace WDE.PacketViewer.Extraction.Combat;
+
+/// <param name="AfterMs">from the beginning of the fight, null = it was fighting already when the player came</param>
+/// <param name="HealthPct">of the one who speaks, null = the sniff does not tell</param>
+public readonly record struct LineMoment(int? AfterMs, float? HealthPct)
+{
+    public override string ToString() => (AfterMs, HealthPct) switch
+    {
+        ({ } after, { } health) => $"after {after / 1000f:0.#} s at {health:0}% health",
+        ({ } after, null) => $"after {after / 1000f:0.#} s",
+        (null, { } health) => $"at {health:0}% health",
+        _ => "once"
+    };
+}
+
+/// <summary>A line in the middle of fights which comes with no spell.</summary>
+public sealed record UnexplainedLine(string Text, IReadOnlyList<LineMoment> Moments)
+{
+    private const int ShownMoments = 3;
+    /// <summary>Fewer times can be an accident.</summary>
+    private const int EnoughMoments = 2;
+    private const int SameHealthPct = 6;
+    /// <summary>With more health a creature has just begun to fight, so that tells nothing.</summary>
+    private const int HealthyPct = 90;
+    private const int SameTimeMs = 2000;
+
+    public override string ToString() => $"'{Text}' ({string.Join(", ", Moments.Take(ShownMoments))}{(Moments.Count > ShownMoments ? ", ..." : "")}{Guess()})";
+
+    private string Guess()
+    {
+        if (Moments.Count < EnoughMoments)
+            return "";
+        if (Moments.All(m => m.HealthPct is <= HealthyPct) && Moments.Max(m => m.HealthPct) - Moments.Min(m => m.HealthPct) <= SameHealthPct)
+            return $": rather its health, below {MathF.Ceiling(Moments.Max(m => m.HealthPct)!.Value)}%";
+        return Moments.All(m => m.AfterMs != null) && Moments.Max(m => m.AfterMs) - Moments.Min(m => m.AfterMs) <= SameTimeMs ? ": rather a timer" : "";
+    }
+}
