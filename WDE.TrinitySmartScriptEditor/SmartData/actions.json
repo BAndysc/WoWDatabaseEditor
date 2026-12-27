@@ -1645,7 +1645,54 @@
         "description": "{source}: Start path #{pram2}, {pram1value:choose(0):walk|run}, {pram3value:choose(0):do not repeat|repeat}, {pram6}",
         "tags": [
             "TrinityCata",
-            "TrinityMaster",
+            "TrinityMaster"
+        ],
+        "do_not_propose_target": true,
+        "target_types": "Player",
+        "implicit_source": "SMART_TARGET_SELF",
+        "flags": "Async",
+        "usable_with_script_types": "Creature,TimedActionList"
+    },
+    {
+        "id": 53,
+        "name": "SMART_ACTION_ESCORT_START_AC",
+        "name_readable": "Waypoint path start",
+        "parameters": [
+            {
+                "name": "Run/Walk",
+                "type": "SwitchParameter",
+                "values": {
+                    "0": "Keep",
+                    "1": "Walk",
+                    "2": "Run"
+                }
+            },
+            {
+                "name": "Path ID",
+                "type": "Parameter",
+                "required": true
+            },
+            {
+                "name": "Repeat",
+                "type": "BoolParameter"
+            },
+            {
+                "name": "Quest",
+                "description": "Quest to complete when path ends (escort quest)",
+                "type": "QuestParameter"
+            },
+            {
+                "name": "Despawn time",
+                "description": "Despawn time after finishing the path. In ms",
+                "type": "MillisecondsParameter"
+            },
+            {
+                "name": "React State",
+                "type": "ReactStateParameter"
+            }
+        ],
+        "description": "{source}: Start path #{pram2}, {pram1value:choose(0|1):walk or run as before|walk|run}, {pram3value:choose(0):do not repeat|repeat}, {pram6}",
+        "tags": [
             "Azeroth"
         ],
         "do_not_propose_target": true,

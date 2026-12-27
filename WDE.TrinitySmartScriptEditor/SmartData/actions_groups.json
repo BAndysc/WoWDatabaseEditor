@@ -77,6 +77,7 @@
             "SMART_ACTION_FLEE_FOR_ASSIST",
             "SMART_ACTION_WP_START",
             "SMART_ACTION_WP_START_TC_WRATH",
+            "SMART_ACTION_ESCORT_START_AC",
             "SMART_ACTION_WP_PAUSE",
             "SMART_ACTION_WP_RESUME",
             "SMART_ACTION_WP_STOP",
