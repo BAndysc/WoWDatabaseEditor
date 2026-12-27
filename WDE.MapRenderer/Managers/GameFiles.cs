@@ -99,6 +99,8 @@ public class GameFiles : IGameFiles, IDisposable
         // a place for a file which a model or a building leaves empty: there is nothing to look for
         if (fileId.FileType == FileId.Type.FileName && string.IsNullOrEmpty(fileId.FileName.ToString()))
             return null;
+        if (fileId.FileType == FileId.Type.FileId && fileId.FileDataId == 0)
+            return null; // the same in the clients which name files by numbers
 
         // uncomment to make loading faster, but laggier
         // hard to decide if it's worth it
