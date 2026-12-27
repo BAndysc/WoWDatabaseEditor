@@ -96,6 +96,10 @@ public class GameFiles : IGameFiles, IDisposable
 
     public async ValueTask<PooledArray<byte>?> ReadFile(FileId fileId, bool silent = false, int? maxReadBytes = null)
     {
+        // a place for a file which a model or a building leaves empty: there is nothing to look for
+        if (fileId.FileType == FileId.Type.FileName && string.IsNullOrEmpty(fileId.FileName.ToString()))
+            return null;
+
         // uncomment to make loading faster, but laggier
         // hard to decide if it's worth it
         /*lock (mpqSync)

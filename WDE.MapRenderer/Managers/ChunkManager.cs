@@ -828,7 +828,8 @@ namespace WDE.MapRenderer.Managers
             textureManager.SetWrapping(chunk.holesMapTex, WrapMode.ClampToEdge);
             terrain.ReturnAtlases();
 
-            int emptyBindlessIndex = textureManager.GetBindlessIndex(woWTextureManager.EmptyTexture);
+            // a layer which a chunk doesn't have: with no layers at all (the ground under a dungeon) this is all of it
+            int emptyBindlessIndex = textureManager.GetBindlessIndex(woWTextureManager.UntexturedTexture);
             Dictionary<string, int> textureToBindlessIndex = new();
 
             for (int i = 0; i < Constants.ChunksInBlockX; ++i)

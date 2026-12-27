@@ -17,8 +17,13 @@ namespace WDE.MapRenderer.Managers
         private readonly Engine engine;
         private Dictionary<FileId, WeakReference<ITexture>?> texts = new();
 
+        /// <summary>In place of a texture which could not be found: red, so that it is seen</summary>
         public ITexture EmptyTexture { get; }
+        /// <summary>For what has no texture by design, e.g. the ground under a dungeon which nobody is to see</summary>
+        public ITexture UntexturedTexture { get; }
         
+        private const byte UntexturedGray = 40;
+
         public WoWTextureManager(ITextureManager textureManager,
             IGameFiles gameFiles,
             IGameContext gameContext,
@@ -30,6 +35,8 @@ namespace WDE.MapRenderer.Managers
             this.engine = engine;
             EmptyTexture = textureManager.CreateTexture(
                     new[] { new Rgba32[] { new(255, 0, 0, 255) } }, 1, 1, false);
+            UntexturedTexture = textureManager.CreateTexture(
+                    new[] { new Rgba32[] { new(UntexturedGray, UntexturedGray, UntexturedGray, 255) } }, 1, 1, false);
         }
 
         /// <param name="optional">the texture doesn't have to be there: nothing is said when it is not</param>
