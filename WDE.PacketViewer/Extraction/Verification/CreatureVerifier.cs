@@ -251,15 +251,8 @@ public sealed class CreatureVerifier
                 Check(cast.Place, what, VerificationResult.CantTell, $"It always comes at once after {spells.Named(first)}: that spell casts it, or both belong to one event");
             else if (cast.How is { Target: CombatTarget.RandomEnemyButVictim })
                 Check(cast.Place, what, VerificationResult.CantTell, "Not seen, but it needs a second enemy, and nothing tells if there was one");
-            else if (cast.How != null && !fights.AllCasts.Contains(cast.Spell) && fights.TriggeredCasts.TryGet(cast.Spell, out var effects))
-            {
-                var cause = CauseOf(cast.Spell);
-                var why = $"It was cast {effects.Count} times, but always as the effect of {(cause is { } known ? spells.Named(known) : "an aura or of another spell")}: that one belongs to the script";
-                if (cause is { } right && fights.Spells.ContainsKey(right))
-                    Check(cast.Place, what, VerificationResult.Differs, why, packets: effects, faults: ScriptFaults.Action | ScriptFaults.Target, rightSpell: right);
-                else
-                    Check(cast.Place, what, VerificationResult.NotSeen, why, packets: effects);
-            }
+            else if (cast.How != null && VerifyEffect(cast.Place, what, cast.Spell))
+                return;
             else if (Occasions(cast) is var occasions and >= EnoughOccasions && cast.Chance == Always)
                 Check(cast.Place, what, VerificationResult.NotSeen, $"It had to be cast at least {occasions} times in {fights.Fights.Count(f => Occasions(cast, f) > 0)} fights, but never was");
             else
@@ -292,6 +285,20 @@ public sealed class CreatureVerifier
         var guess = cast.InPhase != null ? "It was cast in fights. The event has a phase: only the target and the shortest pauses are compared, not when the phase begins" : cast.How == null ? "It was cast in fights, but when the script casts it is not compared" : problems.Count == 0 && cast.How is { RepeatMax: > 0 } && seen.Repeat.Count == 0 ? "The first cast. No fight had a second one, so nothing tells if the repeat time is right" : null;
         Check(cast.Place, what, problems.Count > 0 ? VerificationResult.Differs : cast.How == null ? VerificationResult.CantTell : VerificationResult.Confirmed, problems.Count == 0 ? guess ?? TooWide(cast, seen, isOnlyOne) : string.Join("; ", problems.Select(p => p.Text)),
             TimesOf(seen), fights.PacketsOf(cast.Spell), problems.Aggregate(ScriptFaults.None, (all, problem) => all | problem.Fault));
+    }
+
+    /// <returns>false = the spell was no effect of another one, or was cast without it, too</returns>
+    private bool VerifyEffect(ScriptPlace place, string what, uint spell)
+    {
+        if (fights.AllCasts.Contains(spell) || !fights.TriggeredCasts.TryGet(spell, out var effects))
+            return false;
+        var cause = CauseOf(spell);
+        var why = $"It was cast {effects.Count} times, but always as the effect of {(cause is { } known ? spells.Named(known) : "an aura or of another spell")}: that one belongs to the script";
+        if (cause is { } right && fights.Spells.ContainsKey(right))
+            Check(place, what, VerificationResult.Differs, why, packets: effects, faults: ScriptFaults.Action | ScriptFaults.Target, rightSpell: right);
+        else
+            Check(place, what, VerificationResult.NotSeen, why, packets: effects);
+        return true;
     }
 
     /// <returns>null = nothing is strange with its times</returns>
@@ -829,7 +836,7 @@ public sealed class CreatureVerifier
                 else
                     Check(scripted.Place, what, VerificationResult.Differs, $"It was cast {casts.Count} times, but only in fights", packets: casts);
             }
-            else
+            else if (action.Kind != AmbientKind.Spell || !VerifyEffect(scripted.Place, what, action.Spell))
                 Unseen(scripted.Place, what, scripted.IsRegular ? Always : 0, ambient?.SeenFor.Count(time => TimerComparison.IsOver(time, action.RepeatMax)) ?? 0, "times it was in sight for long enough");
         }
 

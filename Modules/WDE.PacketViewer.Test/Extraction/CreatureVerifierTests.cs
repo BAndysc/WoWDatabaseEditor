@@ -273,6 +273,14 @@ public class CreatureVerifierTests
         Assert.That(CreatureVerifier.Verify(script, fights, record, spells).Checks.Single().Result, Is.EqualTo(expected));
     }
 
+    [Test]
+    public void AnEffectOfAnAuraOutsideOfFightsIsNotUnseen()
+    {
+        fights.TriggeredCasts.Add(Bolt, 5);
+        script.Ambient.Add(new ScriptedAmbient(new ScriptPlace(ScriptPart.Event, 0), new AmbientAction { Kind = AmbientKind.Spell, Spell = Bolt, RepeatMin = 5000, RepeatMax = 6000 }, true));
+        Assert.That(Verify().Checks.Single().Why, Does.Contain("as the effect of"));
+    }
+
     [TestCase(1, VerificationResult.CantTell)]
     [TestCase(3, VerificationResult.Differs)]
     public void ALineAtAnotherMomentHasToBeSaidOften(int times, VerificationResult expected)
