@@ -107,7 +107,7 @@ public sealed class CombatRecord
     /// <summary>In which moments each spell was cast.</summary>
     internal Dictionary<uint, CastMoments> Moments { get; } = new();
     /// <summary>What it casts only when it spawns: an aura which it always has, or an event of its spawn, and not of a fight.</summary>
-    public IReadOnlyList<uint> SpawnSpells { get; internal set; } = [];
+    public IReadOnlyDictionary<uint, SpawnSpell> SpawnSpells { get; internal set; } = new Dictionary<uint, SpawnSpell>();
     /// <summary>What it casts in fights, but as often outside of them: the fight is not the reason.</summary>
     public IReadOnlyList<uint> SpellsOfAnyTime { get; internal set; } = [];
     /// <summary>What it casts after a spell of another creature hit it: an event of that hit, and not of a fight.</summary>
@@ -121,6 +121,9 @@ public sealed class CombatRecord
     public IReadOnlyList<uint> UnknownSpells { get; internal set; } = [];
     /// <summary>The creatures which a spell was cast on.</summary>
     public Dictionary<uint, HashSet<uint>> TargetEntries { get; } = new();
+
+    /// <summary>So many times it was cast in the moment of a spawn.</summary>
+    public int SpawnsWith(uint spell) => Moments.TryGetValue(spell, out var moments) ? moments.AtSpawn : 0;
 
     /// <returns>null = it is not cast in the moment of its death, or for another reason</returns>
     public DeathSpell? DeathSpellOf(uint spell, DeathSpellReason reason) => DeathSpells.Of(Entry, spell, reason);
@@ -145,6 +148,12 @@ public sealed class CombatRecord
     public IEnumerable<int> PacketsOf(uint spell) => Fights.SelectMany(f => f.Casts).Where(c => c.Spell == spell).Select(c => c.Packet);
 }
 
+/// <summary>What a creature casts only when it spawns.</summary>
+/// <param name="Spell">the spell</param>
+/// <param name="Times">how many times</param>
+/// <param name="IsOfScript">an event of the spawn can do it: on itself, nearly every time, and no buff which has to be renewed</param>
+public readonly record struct SpawnSpell(uint Spell, int Times, bool IsOfScript);
+
 /// <summary>How many times a spell was cast in the moments which are no part of a fight.</summary>
 internal sealed class CastMoments
 {
@@ -152,6 +161,7 @@ internal sealed class CastMoments
     /// <summary>Far from any fight, or right after one.</summary>
     public int InPeace;
     public int AtSpawn;
+    public int OnSelf;
     /// <summary>Right before the creature despawned or died.</summary>
     public int AtEnd;
 }
@@ -168,6 +178,8 @@ public sealed class CombatObserver
     /// <summary>A spell which another one casts starts with it.</summary>
     private const int FollowsMs = 100;
     private const int MinFollowing = 3;
+    /// <summary>Two timers rarely end in the same update.</summary>
+    private const int MinAtOnce = 2;
     /// <summary>In percent: the other spell can be out of sight.</summary>
     private const int MostlyFollows = 80;
     /// <summary>An interrupted cast begins again that soon, when the creature may cast again.</summary>
@@ -189,6 +201,10 @@ public sealed class CombatObserver
     private const int LastCastMs = 500;
     private const int MinFarewells = 2;
     private const int MinAtSpawn = 2;
+    /// <summary>The first update of the creature can be that late.</summary>
+    private const int AtSpawnMs = 500;
+    /// <summary>In percent of the spawns.</summary>
+    private const int MostSpawns = 80;
     /// <summary>In percent of its duration: the aura of the last cast is there until then, the cast time can shorten the rest.</summary>
     private const int SurelyThere = 75;
     /// <summary>A cast which is due comes in this time, also when the creature does something else at first.</summary>
@@ -253,6 +269,8 @@ public sealed class CombatObserver
         }
 
         var spawnedAt = new Dictionary<string, long>();
+        // when they began the casts which are not done yet
+        var begun = new Dictionary<(string Guid, uint Spell), long>();
         var foughtUntil = new Dictionary<string, long>();
         var lastFights = new Dictionary<string, Fight>();
         // when a player chose an option of theirs
@@ -276,8 +294,15 @@ public sealed class CombatObserver
         // an aura or another spell casts them too, a script must not
         void Cast(Fight fight, uint entry, SniffEvent e)
         {
-            if (e is not { Spell: { } spell and not SpellDazed, Guid: { } guid } || e.Triggered == true || e.ByPlayer == true || deathSpells.Contains(entry, spell))
+            if (e is not { Spell: { } spell and not SpellDazed, Guid: { } guid } || e.ByPlayer == true || deathSpells.Contains(entry, spell))
                 return;
+            if (e.Triggered == true)
+            {
+                // only the end of the cast tells it
+                if (e.Type == SniffEventType.SpellCast && started.Remove((guid, spell)) && fight.Casts.FindLastIndex(c => c.Spell == spell) is >= 0 and var wrong)
+                    fight.Casts.RemoveAt(wrong);
+                return;
+            }
             // a cast with a cast bar comes twice, at its start and when it is done. So does one which waits for the next swing
             if (e.Type == SniffEventType.SpellCast)
             {
@@ -321,6 +346,11 @@ public sealed class CombatObserver
                 fight = Begin(e.Guid, entry, e, null);
             if (e.Type == SniffEventType.Death)
                 RecordOf(entry).Deaths++;
+            var begunAt = e.TimeMs;
+            if (e is { Type: SniffEventType.SpellCastStart, Spell: { } beginning })
+                begun[(e.Guid, beginning)] = e.TimeMs;
+            else if (e is { Type: SniffEventType.SpellCast, Spell: { } done } && begun.Remove((e.Guid, done), out var since))
+                begunAt = since;
             if (e is { Type: SniffEventType.SpellCast, Spell: { } any } && e.Triggered != true)
             {
                 var ofEntry = RecordOf(entry);
@@ -335,8 +365,10 @@ public sealed class CombatObserver
                     moments.All++;
                     if (fight == null && !IsAtReaction(e) && (foughtUntil.TryGetValue(e.Guid, out var until) && e.TimeMs - until <= AfterFightMs && IsOnSelf(e) || !fightsOf[e.Guid].Any(start => start >= e.TimeMs && start - e.TimeMs <= OpensFightMs)))
                         moments.InPeace++;
-                    if (spawnedAt.TryGetValue(e.Guid, out var spawned) && e.TimeMs - spawned <= FollowsMs)
+                    if (spawnedAt.TryGetValue(e.Guid, out var spawned) && begunAt - spawned <= AtSpawnMs)
                         moments.AtSpawn++;
+                    if (IsOnSelf(e))
+                        moments.OnSelf++;
                     if (!lastCasts.TryGetValue(e.Guid, out var lately))
                         lately = lastCasts[e.Guid] = [];
                     lately.RemoveAll(c => e.TimeMs - c.TimeMs > FarewellMs);
@@ -501,8 +533,9 @@ public sealed class CombatObserver
         record.Reactions = record.Hits.Find().Where(r => cast.Contains(r.Spell)).ToDictionary(r => r.Spell);
         cast.ExceptWith(record.Reactions.Keys);
         record.SpellsOfAnyTime = cast.Where(s => record.Moments.GetValueOrDefault(s)?.InPeace is >= MinInPeace and var inPeace && inPeace >= record.PacketsOf(s).Count()).ToList();
-        record.SpawnSpells = cast.Where(s => record.Moments.GetValueOrDefault(s) is { AtSpawn: >= MinAtSpawn } m && m.AtSpawn == m.All).ToList();
-        cast.ExceptWith(record.SpawnSpells);
+        record.Spawns = talk.SpawnsOf(record.Entry);
+        record.SpawnSpells = FindSpawnSpells(record);
+        cast.ExceptWith(record.SpawnSpells.Keys);
         cast.ExceptWith(record.SpellsOfAnyTime);
         cast.ExceptWith(record.NoCombatSpells);
         record.FarewellSpells = cast.Where(s => IsFarewell(record, s)).ToList();
@@ -515,7 +548,6 @@ public sealed class CombatObserver
         var notes = new List<string>();
         record.Lines = talk.LinesOf(record.Entry, notes);
         record.SaidAt = talk.SaidAt(record.Entry);
-        record.Spawns = talk.SpawnsOf(record.Entry);
         record.SpellLines = SpellLines.Find(record.Entry, record.Fights, record.Spells.Keys.ToList(), record.Lines.SelectMany(l => l.Line.Texts).ToHashSet());
         var chatter = FightChatter.Find(record.Entry, record.Fights, record.Lines.SelectMany(l => l.Line.Texts).Concat(record.SpellLines.OfSpells.SelectMany(l => l).SelectMany(line => line.Texts)).ToHashSet());
         if (chatter?.Timer is { } timer)
@@ -532,12 +564,23 @@ public sealed class CombatObserver
             notes.Add($"{spells.Named(spell)} is cast only right before it despawns or dies (packet {record.PacketsOf(spell).First()}): it belongs to what makes the creature leave, and not to the fight");
         foreach (var reaction in record.Reactions.Values)
             notes.Add($"{spells.Named(reaction.Spell)} always comes {reaction.After} after {spells.Named(reaction.To)} of {reaction.Caster} hits it ({reaction.Count} times, packet {record.AllCasts.Of(reaction.Spell)?[0]}): an event of that hit casts it, and not a timer of the fight");
-        foreach (var spell in record.SpawnSpells)
-            notes.Add($"{spells.Named(spell)} is cast only when it spawns (packet {record.PacketsOf(spell).First()}): an aura which it always has (creature_template_addon), or an event of the spawn, and not of the fight");
+        foreach (var (spell, times, isOfScript) in record.SpawnSpells.Values)
+            notes.Add($"{spells.Named(spell)} is cast only when it spawns ({times} of {record.Spawns} times, packet {record.AllCasts.Of(spell)![0]}): " +
+                      (isOfScript ? "the draft has an event of the spawn" : "an aura which it always has (creature_template_addon), or an event of the spawn, and not of the fight"));
         notes.AddRange(FightEmotes.Describe(record.Fights, spells));
         foreach (var death in record.DeathSpells.Because(DeathSpellReason.Unclear))
             notes.Add($"{spells.Named(death.Spell)} was cast only in the moment of a death (packet {death.Packets[0]}), too few times or too early in the fight to tell if the death makes it: it is not drafted");
         record.LineNotes = notes;
+    }
+
+    private Dictionary<uint, SpawnSpell> FindSpawnSpells(CombatRecord record)
+    {
+        var ofOthers = record.Moments.Keys.SelectMany(spells.TriggeredSpells).ToHashSet();
+        var result = new Dictionary<uint, SpawnSpell>();
+        foreach (var (spell, moments) in record.Moments)
+            if (moments.AtSpawn == moments.All && moments.AtSpawn is > 0 and var times && (times >= MinAtSpawn || moments.OnSelf == times) && !ofOthers.Contains(spell) && (spells.SpellCount == 0 || spells.Exists(spell)))
+                result[spell] = new SpawnSpell(spell, times, times >= MinAtSpawn && moments.OnSelf == times && times * 100 >= record.Spawns * MostSpawns && spells.BuffDurationOf(spell) == null);
+        return result;
     }
 
     private static bool IsFarewell(CombatRecord record, uint spell)
@@ -560,17 +603,30 @@ public sealed class CombatObserver
     {
         var count = new Dictionary<uint, int>();
         var after = new Dictionary<(uint Spell, uint First), int>();
-        foreach (var casts in fights.Select(f => f.Casts))
+        // in the same update of the creature, and not at the beginning of the fight: an event of the aggro can cast both
+        var atOnce = new Dictionary<(uint Spell, uint First), int>();
+        foreach (var fight in fights)
+        {
+            var casts = fight.Casts;
             for (int i = 0; i < casts.Count; ++i)
             {
                 var cast = casts[i];
                 count[cast.Spell] = count.GetValueOrDefault(cast.Spell) + 1;
                 for (int j = i - 1; j >= 0 && cast.TimeMs - casts[j].TimeMs <= FollowsMs; --j)
-                    after[(cast.Spell, casts[j].Spell)] = after.GetValueOrDefault((cast.Spell, casts[j].Spell)) + 1;
+                {
+                    var pair = (cast.Spell, casts[j].Spell);
+                    after[pair] = after.GetValueOrDefault(pair) + 1;
+                    if (cast.TimeMs - casts[j].TimeMs <= SameUpdateMs && casts[j].Spell != cast.Spell && cast.TimeMs - (fight.StartMs ?? fight.SeenFromMs) > OpeningMs)
+                        atOnce[pair] = atOnce.GetValueOrDefault(pair) + 1;
+                }
             }
+        }
         var result = new Dictionary<uint, uint>();
         foreach (var ((spell, first), times) in after.OrderByDescending(a => a.Value))
             if (times >= MinFollowing && times * 100 >= count[spell] * MostlyFollows && !result.ContainsKey(first))
+                result.TryAdd(spell, first);
+        foreach (var ((spell, first), times) in atOnce)
+            if (times >= MinAtOnce && times == count[spell] && !result.ContainsKey(first))
                 result.TryAdd(spell, first);
         AddWithoutStart(fights, result);
         return result;

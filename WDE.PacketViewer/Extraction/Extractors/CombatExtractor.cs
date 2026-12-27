@@ -56,7 +56,8 @@ public class CombatExtractor : ISniffCandidateExtractor
             // what many creatures cast when they die can come from the player, but not when a script does it, too
             var ofMany = record.UsualSpellsOfMany.ToLookup(d => precedents?[d.Spell].Any(p => p.Entry != entry && p.Cast.Cast == CombatCast.Death) == true);
             var deathSpells = record.DeathSpells.Because(DeathSpellReason.Death).Concat(ofMany[true]).ToList();
-            if (casts.Count == 0 && deathSpells.Count == 0 && record.Lines.Count == 0)
+            var spawnSpells = record.SpawnSpells.Values.Where(s => s.IsOfScript).Select(s => s.Spell).ToList();
+            if (casts.Count == 0 && deathSpells.Count == 0 && spawnSpells.Count == 0 && record.Lines.Count == 0)
                 continue;
             if (database.GetCachedCreatureTemplate(entry) is not { } template)
                 continue;
@@ -72,8 +73,10 @@ public class CombatExtractor : ISniffCandidateExtractor
                 .Select(c => CombatPlanner.Plan(c.Value, precedents?[c.Key].Where(p => p.Entry != entry).ToList() ?? new(), notes, spells.Named(c.Key)) with { Lines = record.SpellLines.OfSpells[c.Key].ToList(), OnlyIn = isEverywhere.Contains(c.Key) ? DungeonModes.None : OnlyIn(record.ModesOf(c.Key)) })
                 .Concat(deathSpells.Select(d => new CombatSpell
                 {
-                    Spell = d.Spell, Cast = CombatCast.Death, Target = d.OnSelf || spells.IsAroundCaster(d.Spell) ? CombatTarget.Self : CombatTarget.Victim
-                })).ToList();
+                    Spell = d.Spell, Cast = CombatCast.Death, Target = d.OnSelf || spells.IsAroundCaster(d.Spell) ? CombatTarget.Self : CombatTarget.Victim,
+                    Chance = d.ChanceIn(record.Deaths)
+                }))
+                .Concat(spawnSpells.Select(s => new CombatSpell { Spell = s, Cast = CombatCast.Spawn, Target = CombatTarget.Self })).ToList();
             AddNotes(record, combat, notes);
             foreach (var death in ofMany[true])
                 notes.Add($"{spells.Named(death.Spell)}: cast in {death.Deaths} of {record.Deaths} deaths. Other creatures cast it, too, and scripts of the database do it when they die");
@@ -98,7 +101,7 @@ public class CombatExtractor : ISniffCandidateExtractor
 
     private IEnumerable<string> WhatItDoes(CombatRecord record)
     {
-        var casts = record.Spells.Keys.Concat(record.DeathSpells.Because(DeathSpellReason.Death).Select(d => d.Spell)).Select(s => spells.Named(s)).ToList();
+        var casts = record.Spells.Keys.Concat(record.SpawnSpells.Values.Where(s => s.IsOfScript).Select(s => s.Spell)).Concat(record.DeathSpells.Because(DeathSpellReason.Death).Select(d => d.Spell)).Select(s => spells.Named(s)).ToList();
         if (casts.Count > 0)
             yield return $"casts {string.Join(", ", casts)}";
         if (record.Lines.Any(l => l.Line.Text != null))
@@ -142,7 +145,7 @@ public class CombatExtractor : ISniffCandidateExtractor
         if (record.Said.Keys.Where(text => !told.Contains(text) && text != CombatTalk.FleeText).ToList() is { Count: > 0 } others)
             notes.Add($"Left out, said outside of fights: {string.Join(", ", others.Take(ShownLines).Select(t => $"'{t}'"))}{(others.Count > ShownLines ? $" and {others.Count - ShownLines} more" : "")}. A scene of its own (sniff_extract_candidates), or before the fight");
         foreach (var death in record.DeathSpells.Because(DeathSpellReason.Death))
-            notes.Add($"{spells.Named(death.Spell)}: cast in {death.Deaths} of {record.Deaths} deaths");
+            notes.Add($"{spells.Named(death.Spell)}: cast in {death.Deaths} of {record.Deaths} deaths" + (death.IsOneOfSeveral ? ", never together with the other ones. The chances of the draft stand for that, but they are drawn on their own: with a random phase set at the spawn exactly one of them comes" : ""));
         if (record.UnknownSpells.Count > 0)
             notes.Add($"Left out, the client has no such spells: {string.Join(", ", record.UnknownSpells)}");
     }

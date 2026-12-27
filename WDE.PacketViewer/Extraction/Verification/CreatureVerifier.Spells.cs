@@ -37,6 +37,9 @@ public sealed partial class CreatureVerifier
         foreach (var death in fights.DeathSpells.Because(DeathSpellReason.Death))
             if (!scripted.Contains(death.Spell))
                 missing.Add(new MissingInScript { What = $"casts {spells.Named(death.Spell)} when it dies", Spell = death.Spell, Packets = Shown(death.Packets) });
+        foreach (var (spell, times, isOfScript) in fights.SpawnSpells.Values)
+            if (isOfScript && !scripted.Contains(spell))
+                missing.Add(new MissingInScript { What = $"casts {spells.Named(spell)} when it spawns ({times} of {fights.Spawns} times)", Spell = spell, Packets = Shown(fights.AllCasts.Of(spell)) });
     }
 
     /// <param name="casts">of one spell</param>
@@ -45,7 +48,7 @@ public sealed partial class CreatureVerifier
     private ScriptedCast? TwinOf(List<ScriptedCast> casts, int index)
     {
         var cast = casts[index];
-        return cast.How is not { Cast: not CombatCast.Death } || fights.Spells.TryGetValue(cast.Spell, out var seen) && seen.IsTwice ? null
+        return cast.How is not { Cast: not (CombatCast.Death or CombatCast.Spawn) } || fights.Spells.TryGetValue(cast.Spell, out var seen) && seen.IsTwice ? null
             : casts.Take(index).FirstOrDefault(c => c.How == cast.How && c.Chance == cast.Chance && script.AlwaysRunTogether(c.Place, cast.Place));
     }
 
@@ -81,6 +84,11 @@ public sealed partial class CreatureVerifier
             VerifyDeathCast(cast, what);
             return;
         }
+        if (cast.How is { Cast: CombatCast.Spawn })
+        {
+            VerifySpawnCast(cast, what);
+            return;
+        }
         if (cast.Answers is { } answers && ReactionOf(cast.Spell) is { } known)
         {
             if (answers.Hit != known.To && ambient?.WasHitBy(answers.Hit) == true)
@@ -106,7 +114,7 @@ public sealed partial class CreatureVerifier
                 Check(cast.Place, what, VerificationResult.Differs, "It was cast only right before the creature despawned or died", packets: fights.PacketsOf(cast.Spell));
             else if (fights.Reactions.TryGetValue(cast.Spell, out var reaction))
                 Check(cast.Place, what, VerificationResult.Differs, $"It always came {reaction.After} after {spells.Named(reaction.To)} of {reaction.Caster} hit it ({reaction.Count} times): an event of that hit casts it", packets: fights.PacketsOf(cast.Spell));
-            else if (fights.SpawnSpells.Contains(cast.Spell))
+            else if (fights.SpawnSpells.ContainsKey(cast.Spell))
                 Check(cast.Place, what, VerificationResult.Differs, "It was cast only when the creature spawned", packets: fights.PacketsOf(cast.Spell));
             else if (fights.SpellsOfAnyTime.Contains(cast.Spell) && fights.AllCasts.TryGet(cast.Spell, out var ofAnyTime))
                 Check(cast.Place, what, VerificationResult.CantTell, "It was cast outside of fights as often as in them, so rather something else makes it cast", packets: ofAnyTime);
@@ -200,7 +208,7 @@ public sealed partial class CreatureVerifier
     /// <returns>null = nothing is strange with its times</returns>
     private static string? TooWide(ScriptedCast cast, CombatObservation seen, bool isOnlyOne)
     {
-        if (!isOnlyOne || cast.How is not { Cast: not CombatCast.Death } how)
+        if (!isOnlyOne || cast.How is not { Cast: not (CombatCast.Death or CombatCast.Spawn) } how)
             return null;
         if (how.Cast == CombatCast.LowHealth && seen.Health.Count >= EnoughHealth && seen.Health.Max() is var highest && highest < how.HealthPct - MuchHealth)
             return $"But it was never cast above {highest:0}% health, the event comes at {how.HealthPct}%: rather too early, unless the hits were that hard";
@@ -243,6 +251,7 @@ public sealed partial class CreatureVerifier
         { Cast: CombatCast.Timed } how => $"after {new TimeRange(how.FirstMin, how.FirstMax)}{Repeats(how)} casts",
         { Cast: CombatCast.Aggro } => "at the beginning of the fight casts",
         { Cast: CombatCast.Death } => "when it dies casts",
+        { Cast: CombatCast.Spawn } => "when it spawns casts",
         { Cast: CombatCast.LowHealth } how => $"{(how.HealthMinPct > 0 ? $"from {how.HealthMinPct} to" : "below")} {how.HealthPct}% health{Repeats(how)} casts",
         { Cast: CombatCast.Range } how => $"from {how.RangeMin} - {how.RangeMax} yd{Repeats(how)} casts",
         { Cast: CombatCast.HurtFriend } how => $"for a hurt friend{Repeats(how)} casts",
@@ -250,6 +259,22 @@ public sealed partial class CreatureVerifier
     };
 
     private static string Repeats(CombatSpell how) => how.RepeatMax > 0 ? $", every {new TimeRange(how.RepeatMin, how.RepeatMax)}," : "";
+
+    private void VerifySpawnCast(ScriptedCast cast, string what)
+    {
+        if (!fights.AllCasts.TryGet(cast.Spell, out var casts))
+            Unseen(cast.Place, what, cast.Chance, fights.Spawns, "spawns");
+        else if (fights.SpawnsWith(cast.Spell) > 0)
+            Check(cast.Place, what, VerificationResult.Confirmed, packets: casts);
+        else if (fights.Spawns >= EnoughSpawns)
+            Check(cast.Place, what, VerificationResult.Differs, $"It was cast {casts.Count} times, but never when it spawned ({fights.Spawns} times)", packets: casts);
+        else
+            Check(cast.Place, what, VerificationResult.CantTell, $"It was cast {casts.Count} times, but its spawn was seen {fights.Spawns} times: too few to tell", packets: casts);
+    }
+
+    private const int EnoughSpawns = 3;
+    /// <summary>With more deaths a script which always casts can't be right when only some deaths have it.</summary>
+    private const int EnoughDeaths = 5;
 
     private void VerifyDeathCast(ScriptedCast cast, string what)
     {
@@ -260,11 +285,18 @@ public sealed partial class CreatureVerifier
                 Check(cast.Place, what, VerificationResult.Differs, $"It was cast in {death.Deaths} of {fights.Deaths} deaths, the script does it in {cast.Chance}%", packets: death.Packets, faults: ScriptFaults.Chance);
                 return;
             }
+            if (cast.Chance == Always && death.IsOneOfSeveral && fights.Deaths >= EnoughDeaths && death.ChanceIn(fights.Deaths) is < Always and var chance && script.IsAlwaysCast(cast))
+            {
+                Check(cast.Place, what, VerificationResult.Differs, $"It was cast in {death.Deaths} of {fights.Deaths} deaths, about {chance}%, the others had another spell instead of it", packets: death.Packets, faults: ScriptFaults.Chance);
+                return;
+            }
             var isTwice = script.Casts.Count(c => c.Spell == cast.Spell && c.Chance == Always && c.How is { Cast: CombatCast.Death } && script.IsAlwaysCast(c)) > 1;
             Check(cast.Place, what, isTwice ? VerificationResult.Differs : VerificationResult.Confirmed, isTwice ? "Several events cast it at the death, it was cast once" : null, packets: death.Packets);
         }
         else if (fights.DeathSpellOf(cast.Spell, DeathSpellReason.Unclear) is { } unclear)
             Check(cast.Place, what, VerificationResult.Confirmed, "It was cast in the moment of a death, too few times to tell that the death is the reason", packets: unclear.Packets);
+        else if (fights.DeathSpellOf(cast.Spell, DeathSpellReason.KillsCreature) is { } sometimes)
+            Check(cast.Place, what, VerificationResult.CantTell, $"It came with {sometimes.Deaths} of {fights.Deaths} deaths: the script needs a chance, or something else than the death makes it", packets: sometimes.Packets);
         else if (fights.FarewellSpells.Contains(cast.Spell))
             Check(cast.Place, what, VerificationResult.CantTell, "It was cast only right before the creature died or despawned: nothing tells if the death makes it cast, or the end of its event", packets: fights.PacketsOf(cast.Spell));
         else if (fights.Spells.TryGetValue(cast.Spell, out var seen))

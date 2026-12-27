@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Mcp.SniffEvents;
 
 namespace WDE.PacketViewer.Extraction.Extractors;
@@ -29,6 +30,8 @@ public sealed class DeathSpell(uint entry, uint spell)
     public uint Entry => entry;
     public uint Spell => spell;
     public DeathSpellReason Reason { get; internal set; }
+    /// <summary>Each death has only one of several spells.</summary>
+    public bool IsOneOfSeveral { get; internal set; }
 
     /// <summary>In so many deaths it was cast, at least once.</summary>
     public int Deaths => dead.Count;
@@ -52,6 +55,13 @@ public sealed class DeathSpell(uint entry, uint spell)
 
     /// <summary>In no other death than that one.</summary>
     internal bool ComesOnlyWith(DeathSpell other) => dead.IsSubsetOf(other.dead);
+    internal bool NeverComesWith(DeathSpell other) => !dead.Overlaps(other.dead);
+
+    private const int MostDeaths = 80, FewDeaths = 5, ChanceStep = 5;
+
+    /// <summary>In percent, of a script which does it in as many of the deaths. With a few deaths nobody can tell.</summary>
+    public int ChanceIn(int deaths) => deaths < FewDeaths || Deaths * CombatSpell.Always >= deaths * MostDeaths ? CombatSpell.Always
+        : Math.Max(ChanceStep, (int)Math.Round((double)CombatSpell.Always * Deaths / deaths / ChanceStep) * ChanceStep);
 }
 
 /// <summary>What creatures cast only in the moment they die.</summary>
@@ -138,7 +148,27 @@ public sealed class DeathSpells : IReadOnlyCollection<DeathSpell>
                 if (death.IsAlwaysTriggered && death != suicide)
                     ofDeaths.Remove(death);
             }
+        FindOneOfSeveral(ofDeaths, deathsOfEntry, isSuicide);
         return new DeathSpells(ofDeaths);
+    }
+
+    /// <summary>In percent of the deaths: the casts can be out of sight.</summary>
+    private const int NearlyAll = 85;
+
+    /// <summary>Two spells never come together, but nearly every death has one of them: the death draws one.</summary>
+    private static void FindOneOfSeveral(List<DeathSpell> ofDeaths, Dictionary<uint, int> deathsOfEntry, Func<uint, bool> isSuicide)
+    {
+        foreach (var ofEntry in ofDeaths.Where(s => s is { Deaths: > 1, Reason: DeathSpellReason.Death or DeathSpellReason.KillsCreature } && !isSuicide(s.Spell)).GroupBy(s => s.Entry))
+        {
+            var several = new List<DeathSpell>();
+            foreach (var death in ofEntry.OrderByDescending(s => s.Deaths))
+                if (several.All(death.NeverComesWith))
+                    several.Add(death);
+            if (several.Count < 2 || several.Sum(s => s.Deaths) * CombatSpell.Always < deathsOfEntry[ofEntry.Key] * NearlyAll)
+                continue;
+            foreach (var one in several)
+                (one.Reason, one.IsOneOfSeveral) = (DeathSpellReason.Death, true);
+        }
     }
 
     private static DeathSpellReason ReasonOf(DeathSpell death, int deathsOfEntry)

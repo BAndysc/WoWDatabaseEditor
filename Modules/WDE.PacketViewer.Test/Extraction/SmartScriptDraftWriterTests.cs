@@ -50,6 +50,14 @@ public class SmartScriptDraftWriterTests
         Assert.That(Json(drafts[2]).SelectToken("script.events[0].actions[0].params")!.Select(p => (int)p), Is.EqualTo(new[] { 700, 701 }));
     }
 
+    [Test]
+    public async Task SpellsOfTheSpawnAndOfSomeDeaths()
+    {
+        CombatSpell Of(uint spell, CombatCast when, int chance = CombatSpell.Always) => new() { Spell = spell, Cast = when, Target = CombatTarget.Self, Chance = chance };
+        var drafts = await Writer.Combat(7, [Of(10, CombatCast.Death, 85), Of(11, CombatCast.Death, 15), Of(12, CombatCast.Spawn)], [], new List<string>());
+        Assert.That(string.Join("; ", Json(drafts.Single()).SelectToken("script.events")!.Select(e => $"{e["id"]} {e["chance"]} {e.SelectToken("actions[0].params[0]")}")), Is.EqualTo("11  12; 6 85 10; 6 15 11"));
+    }
+
     [TestCase(0, 200, "8 [55]: 11 10")]
     [TestCase(1000, 4000, "8 [55]: 9997 2 0; 9996 1000 4000; 11 10")]
     public async Task AnAnswerIsAnEventOfTheHit(int from, int to, string expected)

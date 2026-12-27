@@ -142,6 +142,8 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
                 if (Say(line.Line, texts, notes) is { } action)
                     events.Add(new EventAiEvent { Id = id, Chance = line.Chance, Actions = [action] });
         }
+        foreach (var atSpawn in spells.Where(s => s.Cast == CombatCast.Spawn).Chunk(EventAiEvent.MaxActions))
+            events.Add(new EventAiEvent { Id = EventAiEventType.Spawned, Actions = [.. atSpawn.Select(Cast)] });
         Speak(CombatCast.Spawn, EventAiEventType.Spawned);
         Speak(CombatCast.Aggro, EventAiEventType.Aggro);
         foreach (var flee in lines.Where(l => l.When == CombatCast.LowHealth))
@@ -168,7 +170,7 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
         foreach (var onDeath in spells.Where(s => s.Cast == CombatCast.Death))
             events.Add(new EventAiEvent
             {
-                Id = EventAiEventType.Death, Actions = [Cast(onDeath.Spell, onDeath.Target == CombatTarget.Self ? EventAiTarget.Self : EventAiTarget.Invoker, (int)EventAiCastFlags.Triggered)]
+                Id = EventAiEventType.Death, Chance = onDeath.Chance == CombatSpell.Always ? null : onDeath.Chance, Actions = [Cast(onDeath.Spell, onDeath.Target == CombatTarget.Self ? EventAiTarget.Self : EventAiTarget.Invoker, (int)EventAiCastFlags.Triggered)]
             });
         Speak(CombatCast.Death, EventAiEventType.Death);
         return events.Count == 0 ? [] : [EventAi(entry, events)];

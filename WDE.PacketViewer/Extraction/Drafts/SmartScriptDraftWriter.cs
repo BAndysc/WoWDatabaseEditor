@@ -156,7 +156,7 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
         events.InsertRange(0, spells.Where(s => s.Cast == CombatCast.Aggro).GroupBy(s => (s.Chance, s.OnlyIn)).OrderByDescending(g => g.Key.Chance)
             .Select(onAggro => dialect.Only(new SmartEvent { Id = SmartEventType.Aggro, Chance = onAggro.Key.Chance == CombatSpell.Always ? null : onAggro.Key.Chance, Actions = [.. onAggro.Select(Cast), .. LinesOf(onAggro)] }, onAggro.Key.OnlyIn)).ToList());
         // the same event = cast together
-        foreach (var together in spells.Where(s => s.Cast is not (CombatCast.Aggro or CombatCast.Death))
+        foreach (var together in spells.Where(s => s.Cast is not (CombatCast.Aggro or CombatCast.Death or CombatCast.Spawn))
                      .GroupBy(s => s with { Spell = s.Cast == CombatCast.FriendWithoutBuff ? s.Spell : 0, Target = default, CastFlags = 0, IsMainSpell = false, NeedsNoAura = false, OnlyPlayers = false, Lines = [] }))
         {
             var spell = together.Key;
@@ -164,11 +164,15 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
             // no time to the next one means again at once
             events.Add(dialect.Only(new SmartEvent { Id = id, Chance = spell.Chance == CombatSpell.Always ? null : spell.Chance, Flags = spell.RepeatMax > 0 ? SmartEventFlags.None : SmartEventFlags.NotRepeatable, Params = parameters, Actions = [.. together.Select(Cast), .. LinesOf(together)] }, spell.OnlyIn));
         }
+        if (spells.Where(s => s.Cast == CombatCast.Spawn).Select(Cast).ToList() is { Count: > 0 } atSpawn)
+            events.Add(new SmartEvent { Id = SmartEventType.Respawn, Actions = atSpawn });
         // the dead cast only what is triggered, and have no victim
-        var onDeath = spells.Where(s => s.Cast == CombatCast.Death)
-            .Select(s => Action(SmartActionType.Cast, s.Target == CombatTarget.Self ? Self : new SmartTarget(SmartTargetType.Invoker), [s.Spell, (long)SmartCastFlags.Triggered])).ToList();
-        if (onDeath.Count > 0)
-            events.Add(new SmartEvent { Id = SmartEventType.Death, Actions = onDeath });
+        foreach (var onDeath in spells.Where(s => s.Cast == CombatCast.Death).GroupBy(s => s.Chance))
+            events.Add(new SmartEvent
+            {
+                Id = SmartEventType.Death, Chance = onDeath.Key == CombatSpell.Always ? null : onDeath.Key,
+                Actions = [.. onDeath.Select(s => Action(SmartActionType.Cast, s.Target == CombatTarget.Self ? Self : new SmartTarget(SmartTargetType.Invoker), [s.Spell, (long)SmartCastFlags.Triggered]))]
+            });
         return newTexts.Count > 0 ? [InsertTexts(newTexts, notes), Draft(entry, events)] : [Draft(entry, events)];
     }
 

@@ -206,6 +206,7 @@ public class SmartScriptReader : ISniffScriptReader
                     var on = action.Id == SmartActionType.SelfCast ? SmartTargetType.Self : action.Target?.Id ?? SmartTargetType.None;
                     var how = isInPhase || isInList || action.Id == SmartActionType.InvokerCast ? null : e.Id == SmartEventType.Death
                         ? new CombatSpell { Spell = (uint)action.Params[0], Cast = CombatCast.Death }
+                        : e.Id is SmartEventType.Respawn or SmartEventType.JustSummoned ? new CombatSpell { Spell = (uint)action.Params[0], Cast = CombatCast.Spawn }
                         : ScriptedSpells.Read(e.Id, e.Flags ?? SmartEventFlags.None, e.Params, action.Params, on, dialect);
                     creature.Casts.Add(new ScriptedCast(place, chance, (uint)action.Params[0], how,
                         on is SmartTargetType.Self or SmartTargetType.Victim or SmartTargetType.Random or SmartTargetType.RandomNotTop or SmartTargetType.Invoker or SmartTargetType.ClosestFriend) 

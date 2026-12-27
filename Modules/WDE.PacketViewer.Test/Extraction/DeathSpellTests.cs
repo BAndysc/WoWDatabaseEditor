@@ -50,6 +50,17 @@ public class DeathSpellTests
         Assert.That(DeathSpells.Find([events], _ => false, _ => isForTheDead).Single().Reason == DeathSpellReason.Unclear, Is.EqualTo(isUnclear));
     }
 
+    [TestCase(20, true)]
+    [TestCase(12, false, Description = "many deaths have none of them")]
+    public void EachDeathDrawsOneOfTwoSpells(int withSpell, bool isOneOfSeveral)
+    {
+        var events = Enumerable.Range(0, 20).SelectMany(i => Fight(1, $"c{i}", i * 10000, 10, i < 3 ? 21 : i < withSpell ? 20 : null)).ToList();
+        var found = DeathSpells.Find([events], _ => false, _ => true);
+        Assert.That(found.Select(d => d.IsOneOfSeveral), Is.All.EqualTo(isOneOfSeveral));
+        if (isOneOfSeveral)
+            Assert.That((found.Of(1, 20, DeathSpellReason.Death)!.ChanceIn(20), found.Of(1, 21, DeathSpellReason.Death)!.ChanceIn(20)), Is.EqualTo((100, 15)));
+    }
+
     [Test]
     public void SpellInFewDeathsKillsTheCreature()
     {

@@ -112,6 +112,47 @@ public class CombatObserverTests
     }
 
     [Test]
+    public void OnlyTheEndOfACastTellsThatAnotherSpellMadeIt()
+    {
+        Add(SniffEventType.CombatEnter, 0);
+        Add(SniffEventType.SpellCastStart, 3000, Rush, 3000);
+        Add(SniffEventType.SpellCast, 3000, Cleave);
+        Add(SniffEventType.SpellCast, 6000, Rush);
+        sniff.Events[^1].Triggered = true;
+        Assert.That(Observe().Spells.Keys, Is.EqualTo(new[] { Cleave }));
+    }
+
+    [TestCase(5000, new[] { Rush }, Description = "two timers don't end together again and again")]
+    [TestCase(0, new uint[0], Description = "an event of the aggro casts both")]
+    public void TwoSpellsAlwaysInTheSameUpdateAreOne(int after, uint[] following)
+    {
+        for (int i = 0; i < 2; ++i)
+        {
+            var (start, unit) = (i * 100000, $"c{i}");
+            Add(SniffEventType.CombatEnter, start, guid: unit);
+            Add(SniffEventType.SpellCast, start + after, Cleave, guid: unit);
+            Add(SniffEventType.SpellCastStart, start + after, Rush, 2500, guid: unit);
+            Add(SniffEventType.SpellCast, start + 30000, Cleave, guid: unit);
+        }
+        Assert.That(Observe().FollowingSpells.Keys, Is.EqualTo(following));
+    }
+
+    [TestCase(4, true)]
+    [TestCase(2, false, Description = "only some of them do it")]
+    public void ASpellOfEverySpawnIsAnEventOfIt(int casts, bool isOfScript)
+    {
+        for (int i = 0; i < 4; ++i)
+        {
+            Add(SniffEventType.Spawn, i * 100000, guid: $"c{i}");
+            if (i >= casts)
+                continue;
+            Add(SniffEventType.SpellCastStart, i * 100000 + 300, Rush, 1500, guid: $"c{i}");
+            Add(SniffEventType.SpellCast, i * 100000 + 1800, Rush, guid: $"c{i}");
+        }
+        Assert.That(Observe().SpawnSpells[Rush], Is.EqualTo(new SpawnSpell(Rush, casts, isOfScript)));
+    }
+
+    [Test]
     public void WhatItCastsWhenItSpawnsOrGoesIsNotOfTheFight()
     {
         for (int i = 0; i < 2; ++i)
@@ -125,7 +166,7 @@ public class CombatObserverTests
             Add(i == 0 ? SniffEventType.Death : SniffEventType.Despawn, start + 20400, guid: unit);
         }
         var record = Observe();
-        Assert.That(record.SpawnSpells, Is.EqualTo(new[] { Rush }));
+        Assert.That(record.SpawnSpells.Keys, Is.EqualTo(new[] { Rush }));
         Assert.That(record.FarewellSpells, Is.EqualTo(new[] { Charge }));
         Assert.That(record.Spells.Keys, Is.EqualTo(new[] { Cleave }));
     }

@@ -14,7 +14,6 @@ public enum CombatCast
     Timed,
     Aggro,
     Death,
-    /// <summary>Only of lines.</summary>
     Spawn,
     /// <summary>Its own health is low.</summary>
     LowHealth,
@@ -235,7 +234,7 @@ public static class CombatPlanner
         };
 
         var (firstMin, firstMax) = cast is CombatCast.Timed ? First(seen, likeThis) : (0, 0);
-        var (repeatMin, repeatMax) = cast is CombatCast.Aggro or CombatCast.Death ? (0, 0) : Repeats(seen, likeThis, cast, notes, name);
+        var (repeatMin, repeatMax) = cast is CombatCast.Aggro or CombatCast.Death or CombatCast.Spawn ? (0, 0) : Repeats(seen, likeThis, cast, notes, name);
         if (repeatMax > 0) // 0 = only once
             repeatMin = Math.Max(repeatMin, ShortestRepeat);
         var comesUntil = cast == CombatCast.Aggro ? AggroMs : firstMax;
@@ -300,7 +299,7 @@ public static class CombatPlanner
     /// <summary>The scripts of the others say something else than what the sniff shows of this creature.</summary>
     private static bool Fits(CombatCast cast, List<CombatPrecedent> precedents, CombatObservation seen) => cast switch
     {
-        CombatCast.Death => false,
+        CombatCast.Death or CombatCast.Spawn => false,
         CombatCast.Aggro => seen.Repeat.Count == 0 && (seen.First.Count == 0 || seen.BeginsFights(2 * AggroMs)),
         CombatCast.LowHealth => seen.Health.Count == 0 || seen.Health.Max() <= Median(precedents.Select(p => p.Cast.HealthPct)) + 5,
         CombatCast.HurtFriend or CombatCast.FriendWithoutBuff => !seen.IsAroundCaster,
@@ -322,7 +321,14 @@ public static class CombatPlanner
     private static bool IsFromAfar(CombatObservation seen) => seen.IsRangedAttack && seen.FightsWithout >= EnoughSamples && seen.FightsWithout > seen.FightsWith;
 
     /// <summary>A timer casts at any health.</summary>
-    private static bool IsOfLowHealth(CombatObservation seen) => seen.Health.Count >= EnoughSamples && seen.Health.Max() <= LowHealthPct && seen.OnSelf > seen.OnOthers;
+    private static bool IsOfLowHealth(CombatObservation seen) => seen.Health.Count >= EnoughSamples && seen.Health.Max() <= LowHealthPct && (seen.OnSelf > seen.OnOthers || IsAtOneHealth(seen));
+
+    /// <summary>In percent of its health.</summary>
+    private const int SameHealth = 10;
+
+    /// <summary>Once in each fight and always at about the same health, after very different times.</summary>
+    private static bool IsAtOneHealth(CombatObservation seen) => seen.Repeat.Count == 0 && seen.Health.Count >= ManySamples && seen.Health.Max() - seen.Health.Min() <= SameHealth &&
+                                                                 seen.First.Count >= ManySamples && seen.First.Max() * 2 >= seen.First.Min() * 3;
 
     private static CombatCast Guess(CombatObservation seen)
     {

@@ -111,7 +111,8 @@ public class EventAiScriptReader : ISniffScriptReader
                     break;
                 case EventAiActionType.Cast:
                     var how = isInPhase || isRandom ? null : e.Id == EventAiEventType.Death
-                        ? new CombatSpell { Spell = (uint)action.Params[0], Cast = CombatCast.Death } : ScriptedSpells.Read(e, action);
+                        ? new CombatSpell { Spell = (uint)action.Params[0], Cast = CombatCast.Death }
+                        : e.Id == EventAiEventType.Spawned ? new CombatSpell { Spell = (uint)action.Params[0], Cast = CombatCast.Spawn } : ScriptedSpells.Read(e, action);
                     creature.Casts.Add(new ScriptedCast(place, chance, (uint)action.Params[0], how) { Answers = AnswerOf(e, 0), InPhase = isInPhase && !isRandom ? ScriptedSpells.Read(e, action) : null });
                     break;
                 case EventAiActionType.Text or EventAiActionType.TextOfTemplate:

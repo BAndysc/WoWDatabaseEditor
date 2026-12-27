@@ -106,7 +106,7 @@ public sealed partial class CreatureVerifier
         if (ambient != null)
             known.UnionWith(ambient.Answers.Keys);
         known.UnionWith(fights.FarewellSpells);
-        known.UnionWith(fights.SpawnSpells);
+        known.UnionWith(fights.SpawnSpells.Keys);
         known.UnionWith(fights.UnknownSpells);
         var others = fights.AllCasts.Spells.Where(s => !known.Contains(s)).Select(s => (Spell: s, Packets: fights.AllCasts.Of(s)!)).OrderBy(c => c.Packets[0]).ToList();
         if (others.Count > 0)

@@ -34,6 +34,17 @@ public class CombatPlannerTests
         Assert.That(After(9000, 11000), Is.EqualTo(CombatCast.Timed));
     }
 
+    [TestCase(24, 16000, CombatCast.LowHealth)]
+    [TestCase(45, 16000, CombatCast.Timed, Description = "the health is another one each time")]
+    [TestCase(24, 10000, CombatCast.Timed, Description = "it always takes as long")]
+    public void ASpellAtOneHealthIsNoTimer(float highest, int longest, CombatCast expected)
+    {
+        var seen = new CombatObservation { Spell = 1, OnOthers = 5, FightsWith = 5 };
+        seen.Health.AddRange([19, 20, 22, 23, highest]);
+        seen.First.AddRange([9500, 9800, 9900, 9900, longest]);
+        Assert.That(Plan(seen).Cast, Is.EqualTo(expected));
+    }
+
     [Test]
     public void AnAuraOnItselfIsNotRepeatedTooSoon()
     {
