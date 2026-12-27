@@ -46,6 +46,13 @@ public class SniffReplayBuilder : PacketProcessor<bool>
     /// </summary>
     public SniffReplay BuildReplay()
     {
+        // who still goes round when the sniff ends
+        while (rounds.Count > 0)
+        {
+            using var any = rounds.Keys.GetEnumerator();
+            any.MoveNext();
+            EndRounds(any.Current, reply.MaxMilliseconds);
+        }
         reply.Movements = waypointProcessor.State;
         reply.SpellCasts = spellCasts.Casts; // starts come in packet order, so already sorted
         reply.SpellAreas = spellAreas.Areas;
@@ -170,7 +177,10 @@ public class SniffReplayBuilder : PacketProcessor<bool>
             foreach (var (guid, obj) in reply.AllObjects)
             {
                 if (guid != reply.PlayerGuid && obj.Exists.LastValue && obj.Exists.LastTimestamp < newSince)
+                {
+                    EndRounds(obj, time);
                     obj.Exists.Add(time, false);
+                }
             }
         }
         reply.MapId.Add(time, mapId);
@@ -188,6 +198,7 @@ public class SniffReplayBuilder : PacketProcessor<bool>
             if (IsShown(create.Guid.Type))
             {
                 var obj = GetOrCreateObject(create.Guid);
+                EndRounds(obj, time);
                 obj.Exists.Add(time, true);
                 if (create.Guid == reply.PlayerGuid)
                     lastPlayerCreate = time;
@@ -227,6 +238,9 @@ public class SniffReplayBuilder : PacketProcessor<bool>
                 else
                     obj.Vehicle.Add(time, default);
 
+                if (!onTransport && create.Movement != null && create.Movement->SplineData != null && create.Movement->SplineData->MoveData != null)
+                    AddWayOfCreated(time, obj, create.Movement->SplineData->MoveData);
+
                 if (create.Values.TryGetInt("OBJECT_FIELD_ENTRY", out var entry))
                     obj.Entry = (uint)entry;
                 if (create.Guid.Type is UniversalHighGuid.Transport)
@@ -254,6 +268,7 @@ public class SniffReplayBuilder : PacketProcessor<bool>
             {
                 if (!TryGetObject(guid, out var obj))
                     return;
+                EndRounds(obj, time);
                 obj.Exists.Add(time, false);
                 if (charmedGuid == guid)
                 {
@@ -594,6 +609,7 @@ public class SniffReplayBuilder : PacketProcessor<bool>
 
         if (!TryGetObject(packet.Mover, out var obj))
             return false;
+        EndRounds(obj, time);
 
         // relative to the vehicle when it gets on one: the place to remember is where it got on
         // (getting off can have the flag of getting on, but then there is no transport)
@@ -633,8 +649,12 @@ public class SniffReplayBuilder : PacketProcessor<bool>
             var yardPerSecond = totalDistance / (moveTime / 1000.0f);
             // walk is 2.5 yd/s, run 7 (creatures often 8): anything clearly above a walk plays the run animation
             obj.IsRunning.Add(time, yardPerSecond > 4.5f);
+            // a way which is gone round and round ends when the next one begins
+            bool goesRound = packet.PackedPoints.Count == 0 && points.Count > 1 && totalDistance > 0 &&
+                             packet.Flags.HasFlagFast(UniversalSplineFlag.CatmullRom) && packet.Flags.HasFlagFast(UniversalSplineFlag.Cyclic);
             obj.MoveSpeed.Add(time, yardPerSecond);
-            obj.MoveSpeed.Add(time + packet.MoveTime, 0);
+            if (!goesRound)
+                obj.MoveSpeed.Add(time + packet.MoveTime, 0);
             obj.IsFlying.Add(time, packet.Flags.HasFlagFast(UniversalSplineFlag.Flying));
 
             if (packet.Jump != null && packet.Jump->Gravity != 0 && packet.Flags.HasFlagFast(UniversalSplineFlag.Parabolic))
@@ -645,7 +665,7 @@ public class SniffReplayBuilder : PacketProcessor<bool>
             else if (totalDistance > 0 && packet.PackedPoints.Count == 0 && points.Count > 1 &&
                      packet.Flags.HasFlagFast(UniversalSplineFlag.CatmullRom))
             {
-                AddCurve(time, obj, packet.Position.ToVector3(), points.AsSpan(), moveTime);
+                AddCurve(time, obj, packet.Position.ToVector3(), points.AsSpan(), moveTime, goesRound);
             }
             else if (totalDistance > 0)
             {
@@ -701,17 +721,61 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         return base.Process(in basePacket, in packet);
     }
 
+    /// <summary>Somebody who comes into sight on their way: the server tells the way they are on and how much of it
+    /// is done. Without it they stood where they were seen first, until they began another way - and who goes round
+    /// and round (a drake over a camp) never does.</summary>
+    private unsafe void AddWayOfCreated(long time, SniffObject obj, MovementSplineMoveData* way)
+    {
+        var points = way->Points.AsSpan();
+        bool smooth = way->Flags.HasFlagFast(UniversalSplineFlag.CatmullRom);
+        // a curve is told with one more place at each end, which only bend it
+        if (smooth && points.Length >= 4)
+            points = points.Slice(1, points.Length - 2);
+        if (points.Length < 2 || way->Duration == 0 || way->Flags.HasFlagFast(UniversalSplineFlag.Parabolic))
+            return;
+        bool goesRound = smooth && way->Flags.HasFlagFast(UniversalSplineFlag.Cyclic);
+        long began = time - Math.Max(0, way->Elapsed);
+        if (!goesRound && began + way->Duration <= time)
+            return;
+        float distance = 0;
+        for (int i = 1; i < points.Length; ++i)
+            distance += Vector3.Distance(points[i - 1].ToVector3(), points[i].ToVector3());
+        if (distance <= 0)
+            return;
+        float speed = distance / (way->Duration / 1000f);
+        obj.IsRunning.Add(time, speed > 4.5f);
+        obj.MoveSpeed.Add(time, speed);
+        if (!goesRound)
+            obj.MoveSpeed.Add(began + way->Duration, 0);
+        obj.IsFlying.Add(time, way->Flags.HasFlagFast(UniversalSplineFlag.Flying));
+        AddCurve(began, obj, points[0].ToVector3(), points.Slice(1), way->Duration, goesRound, smooth, time);
+    }
+
     private const int CurveSteps = 6;
     private readonly List<Vector3> curve = new();
 
     /// <summary>A way which is flown is a curve through its places, not straight lines with corners between them:
     /// who goes it turns all the time.</summary>
-    private void AddCurve(long time, SniffObject obj, Vector3 from, ReadOnlySpan<Vec3> points, float moveTime)
+    /// <param name="time">when the way began</param>
+    /// <param name="obj">who goes it</param>
+    /// <param name="from">where it begins</param>
+    /// <param name="points">the places it goes through</param>
+    /// <param name="moveTime">how long it takes, in milliseconds</param>
+    /// <param name="goesRound">it is gone again and again</param>
+    /// <param name="smooth">a curve; else straight from place to place</param>
+    /// <param name="since">what was before this time is not recorded: the object was not seen then</param>
+    private void AddCurve(long time, SniffObject obj, Vector3 from, ReadOnlySpan<Vec3> points, float moveTime, bool goesRound,
+        bool smooth = true, long since = long.MinValue)
     {
         curve.Clear();
         curve.Add(from);
         for (int i = 0; i < points.Length; ++i)
         {
+            if (!smooth)
+            {
+                curve.Add(points[i].ToVector3());
+                continue;
+            }
             // the places next to the two between which it is, at an end the end itself
             var before = i == 0 ? from : i == 1 ? from : points[i - 2].ToVector3();
             var start = i == 0 ? from : points[i - 1].ToVector3();
@@ -731,15 +795,34 @@ public class SniffReplayBuilder : PacketProcessor<bool>
             total += Vector3.Distance(curve[i - 1], curve[i]);
         if (total <= 0)
             return;
+        var round = goesRound ? new SniffRound { Start = time, Lap = moveTime, Since = since } : null;
         float distance = 0;
         for (int i = 1; i < curve.Count; ++i)
         {
             var step = curve[i] - curve[i - 1];
-            if (step.X != 0 || step.Y != 0)
-                obj.Orientation.Add((long)(time + distance / total * moveTime), MathF.Atan2(step.Y, step.X));
+            float facing = step.X != 0 || step.Y != 0 ? MathF.Atan2(step.Y, step.X) : float.NaN;
+            long turned = (long)(time + distance / total * moveTime);
+            if (!float.IsNaN(facing) && turned > since)
+                obj.Orientation.Add(turned, facing);
+            round?.Steps.Add((distance / total, curve[i - 1], facing));
             distance += step.Length();
-            obj.AddPosition((long)(time + distance / total * moveTime), curve[i]);
+            long arrived = (long)(time + distance / total * moveTime);
+            if (arrived > since)
+                obj.AddPosition(arrived, curve[i]);
         }
+        if (round != null && moveTime >= MinLapMs)
+            rounds[obj] = round;
+    }
+
+    private const float MinLapMs = 500;
+    private readonly Dictionary<SniffObject, SniffRound> rounds = new();
+
+    /// <summary>The object stops going round: something else is said of where it is, or it is gone. The laps it made
+    /// since the first one are recorded now, they are all before what comes.</summary>
+    private void EndRounds(SniffObject obj, long until)
+    {
+        if (rounds.Remove(obj, out var round))
+            round.AddLaps(obj, until);
     }
 
     private const int JumpSteps = 12;
