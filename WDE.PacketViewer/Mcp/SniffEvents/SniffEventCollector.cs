@@ -259,6 +259,45 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
         return base.Process(in basePacket, in packet);
     }
 
+    // the scenes which were played, only the first packet of a scene tells which one it is
+    private readonly Dictionary<uint, uint> sceneInstances = new();
+
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketScene packet)
+    {
+        var e = Add(basePacket, packet.Event switch
+        {
+            SceneEvent.ScenePlay => "scene_play",
+            SceneEvent.SceneTrigger => "scene_trigger",
+            SceneEvent.SceneComplete => "scene_complete",
+            SceneEvent.SceneSkipped => "scene_skipped",
+            _ => "scene_cancel"
+        }, null);
+        if (packet.Event == SceneEvent.ScenePlay)
+        {
+            sceneInstances[packet.InstanceId] = packet.SceneId;
+            e.Position = Vec(packet.Position);
+            e.Orientation = packet.Facing;
+            e.Text = $"script package {packet.ScriptPackageId}, flags {packet.Flags}" + (packet.Movie != 0 ? $", movie {packet.Movie}" : "");
+        }
+        else if (packet.Event == SceneEvent.SceneTrigger)
+            e.Text = packet.Trigger.ToString();
+        if (sceneInstances.TryGetValue(packet.InstanceId, out var scene) && scene != 0)
+            e.Id = scene;
+        return base.Process(in basePacket, in packet);
+    }
+
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketTriggerMovie packet)
+    {
+        Add(basePacket, packet.IsCinematic ? "cinematic" : "movie", null).Id = packet.Id;
+        return base.Process(in basePacket, in packet);
+    }
+
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketPlayMusic packet)
+    {
+        Add(basePacket, "music", packet.Target).Sound = packet.Music;
+        return base.Process(in basePacket, in packet);
+    }
+
     // ---- auras / spells -----------------------------------------------------------------------
 
     /// <summary>The auras a unit has when it comes in sight are sent right after it.</summary>

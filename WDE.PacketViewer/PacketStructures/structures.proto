@@ -96,6 +96,8 @@ message PacketHolder {
     PacketGameObjectDespawn gameObjectDespawn = 57;
     PacketGameObjectAnimKit gameObjectAnimKit = 58;
     PacketPlaySpellVisual playSpellVisual = 59;
+    PacketScene scene = 60;
+    PacketTriggerMovie triggerMovie = 61;
   }
 }
 
@@ -448,6 +450,37 @@ message PacketPlaySpellVisual {
   bool speedAsTime = 7;
   // in seconds
   float launchDelay = 8;
+}
+
+enum SceneEvent {
+  ScenePlay = 0;
+  // the server stops it
+  SceneCancel = 1;
+  // the script of the scene tells the server that something happened in it
+  SceneTrigger = 2;
+  SceneComplete = 3;
+  // the player skipped it
+  SceneSkipped = 4;
+}
+
+// A scene which only the client plays. Only the first event tells which one it is, the others have the instance
+message PacketScene {
+  SceneEvent event = 1;
+  uint32 instanceId = 2;
+  // 0 when it was started by its package alone
+  uint32 sceneId = 3;
+  uint32 scriptPackageId = 4;
+  uint32 flags = 5;
+  Vec3 position = 6;
+  float facing = 7;
+  uint32 movie = 8;
+  string trigger = 9;
+}
+
+message PacketTriggerMovie {
+  uint32 id = 1;
+  // CinematicSequences, otherwise Movie
+  bool isCinematic = 2;
 }
 
 message PacketPlaySpellVisualKit {

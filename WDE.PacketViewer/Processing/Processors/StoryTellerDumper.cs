@@ -286,6 +286,25 @@ namespace WDE.PacketViewer.Processing.Processors
             return base.Process(in basePacket, in packet);
         }
 
+        protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketScene packet)
+        {
+            AppendLine(basePacket, playerGuidFollower.PlayerGuid, packet.Event switch
+            {
+                SceneEvent.ScenePlay => $"scene {packet.SceneId} (script package {packet.ScriptPackageId}) starts, instance {packet.InstanceId}",
+                SceneEvent.SceneTrigger => $"scene instance {packet.InstanceId} triggers the event \"{packet.Trigger}\"",
+                SceneEvent.SceneComplete => $"scene instance {packet.InstanceId} is over",
+                SceneEvent.SceneSkipped => $"scene instance {packet.InstanceId} is skipped by the player",
+                _ => $"scene instance {packet.InstanceId} is cancelled by the server"
+            });
+            return base.Process(in basePacket, in packet);
+        }
+
+        protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketTriggerMovie packet)
+        {
+            AppendLine(basePacket, playerGuidFollower.PlayerGuid, $"{(packet.IsCinematic ? "cinematic" : "movie")} {packet.Id} starts");
+            return base.Process(in basePacket, in packet);
+        }
+
         protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketPlayObjectSound packet)
         {
             if (chatProcessor.IsSoundForChat(basePacket))
