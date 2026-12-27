@@ -156,7 +156,9 @@ public sealed class GroundClutterSystem : IDisposable
             fadeStart = settings.Distance * 0.7f,
             fadeEnd = settings.Distance
         };
-        if (!data.Equals(material.MaterialData))
+        // field by field: Equals of a struct which doesn't have its own makes objects of both, every frame
+        var shown = material.MaterialData;
+        if (shown.alphaTest != data.alphaTest || shown.fadeStart != data.fadeStart || shown.fadeEnd != data.fadeEnd)
             material.SetMaterialData(ref data);
 
         var camera = cameraManager.Position;

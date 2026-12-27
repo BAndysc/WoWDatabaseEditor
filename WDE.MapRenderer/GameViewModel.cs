@@ -289,13 +289,20 @@ namespace WDE.MapRenderer
             // the stats string is a large interpolated allocation; the numbers are rolling averages, so
             // rebuilding it a few times a second (instead of every frame) is visually identical and
             // avoids a per-frame string+PropertyChanged churn when the overlay is shown
-            private const float StatsRefreshInterval = 0.25f;
+            private const float StatsRefreshInterval = 250; // milliseconds, as the time which Update is given
             private float statsRefreshTimer;
+
+            private Vector3 shownCameraPosition = new(float.NaN);
 
             public void Update(float delta)
             {
+                // told only when the camera moved: who listens (the map of the world) draws itself again each time
                 var wowPos = cameraManager.Position;
-                vm.cameraViewModel.UpdatePosition(wowPos.X, wowPos.Y, wowPos.Z);
+                if (wowPos != shownCameraPosition)
+                {
+                    shownCameraPosition = wowPos;
+                    vm.cameraViewModel.UpdatePosition(wowPos.X, wowPos.Y, wowPos.Z);
+                }
 
                 statsRefreshTimer -= delta;
                 if (statsRefreshTimer <= 0)
