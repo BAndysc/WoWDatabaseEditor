@@ -1,3 +1,4 @@
+using Prism.Events;
 using TheMaths;
 using WDE.Common.Database;
 
@@ -21,6 +22,20 @@ public sealed class WaypointImportRequest
 
     /// <summary>Where to look for the attach target - usually the path's first point.</summary>
     public Vector3 AttachHint { get; init; }
+
+    /// <summary>When set, the path is for exactly this creature spawn of <see cref="Map"/>, and the import waits until the
+    /// map is loaded. The creature gets the path when it is saved, not before.</summary>
+    public uint AttachGuid { get; init; }
+    public int Map { get; init; }
+
+    /// <summary>With <see cref="AttachGuid"/>: the path belongs to the entry of the creature, not to the spawn.</summary>
+    public bool OfEntry { get; init; }
+
+    /// <summary>For a path which has a place for it and no comment yet.</summary>
+    public string? Comment { get; init; }
+
+    /// <summary>Drawn as long as the imported path is open, for comparison.</summary>
+    public IReadOnlyList<IReadOnlyList<Vector3>> Others { get; init; } = Array.Empty<IReadOnlyList<Vector3>>();
 }
 
 /// <summary>
@@ -32,3 +47,6 @@ public sealed class WaypointPreviewPath
     public required IReadOnlyList<Vector3> Points { get; init; }
     public Vector4 Color { get; init; } = new(0.8f, 0.4f, 1.0f, 1.0f);
 }
+
+/// <summary>From the documents: a path to open in the waypoint editor.</summary>
+public sealed class WaypointImportRequestedEvent : PubSubEvent<WaypointImportRequest> { }

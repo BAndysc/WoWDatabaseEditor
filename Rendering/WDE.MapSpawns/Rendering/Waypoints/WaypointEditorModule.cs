@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Hexa.NET.ImGui;
 using Hexa.NET.ImGuizmo;
+using Prism.Events;
 using TheEngine;
 using TheEngine.Components;
 using TheEngine.ECS;
@@ -47,6 +48,8 @@ public class WaypointEditorModule : IGameModule
     private readonly IGameViewOverlayService overlays;
     private readonly WaypointInspector inspector;
 
+    private readonly IEventAggregator eventAggregator;
+
     private WaypointRenderStage? renderStage;
     private bool renderStageRegistered;
 
@@ -54,6 +57,13 @@ public class WaypointEditorModule : IGameModule
     private bool projectorDecalCreated;
 
     public object? ViewModel => null;
+
+    // a proposed path is for a spawn of one map, it waits here until that map is loaded
+    private WaypointImportRequest? waitingImport;
+    private EditablePath? importedPath;
+    private readonly List<WaypointPreviewPath> importedOthers = new();
+    private SubscriptionToken? importSubscription;
+    private static readonly Vector4 OtherPathsColor = new(0.7f, 0.7f, 0.7f, 0.6f);
 
     // the read-only route preview shown for the selected creature (Select tool etc.) - this is NOT
     // loaded into the editor; editing a path is always explicit (right-click / Load / import)
@@ -115,8 +125,10 @@ public class WaypointEditorModule : IGameModule
         ISpawnsContainer spawnsContainer,
         IGameViewOverlayService overlays,
         ISpawnScriptsService spawnScriptsService,
-        IGameNotificationService notifications)
+        IGameNotificationService notifications,
+        IEventAggregator eventAggregator)
     {
+        this.eventAggregator = eventAggregator;
         this.engine = engine;
         this.gameContext = gameContext;
         this.service = service;
@@ -143,6 +155,7 @@ public class WaypointEditorModule : IGameModule
     {
         renderStage = new WaypointRenderStage(engine, service, toolService);
         overlays.SetSection(SpawnEditorTool.Waypoint, inspector);
+        importSubscription = eventAggregator.GetEvent<WaypointImportRequestedEvent>().Subscribe(service.RequestImportPath, ThreadOption.PublisherThread, true);
         // NB: the render stage is registered on the first Update (see below), not here. Stages render
         // in registration order, and every game module's Initialize runs before any module's first
         // Update (see ModuleManager.Update) - so registering on first Update appends our stage after
@@ -152,6 +165,8 @@ public class WaypointEditorModule : IGameModule
     public void Dispose()
     {
         ReleaseCapture();
+        importSubscription?.Dispose();
+        ClearImportedOthers();
         ClearPathIcons();
         ClearSelectionPreview();
         overlays.SetSection(SpawnEditorTool.Waypoint, null);
@@ -608,7 +623,60 @@ public class WaypointEditorModule : IGameModule
     private void ProcessImportRequests()
     {
         while (service.TryDequeueImport(out var request))
-            ImportPath(request).ListenErrors();
+        {
+            if (request.AttachGuid != 0)
+                waitingImport = request;
+            else
+                ImportPath(request).ListenErrors();
+        }
+
+        if (waitingImport is { } waiting && gameContext.CurrentMapId == waiting.Map && spawnsContainer.LoadedMap == waiting.Map && !spawnsContainer.IsLoading)
+        {
+            waitingImport = null;
+            ImportProposedPath(waiting).ListenErrors();
+        }
+
+        if (importedPath != null && !ReferenceEquals(service.SelectedPath, importedPath) && service.SelectedPath != null)
+            ClearImportedOthers();
+    }
+
+    private void ClearImportedOthers()
+    {
+        foreach (var other in importedOthers)
+            service.PreviewPaths.Remove(other);
+        importedOthers.Clear();
+        importedPath = null;
+    }
+
+    private async Task ImportProposedPath(WaypointImportRequest request)
+    {
+        spawnsScratch.Clear();
+        spawnsContainer.Spawns.GetChildren(spawnsScratch);
+        if (request.Points.Count == 0 || spawnsScratch.FirstOrDefault(s => s is CreatureSpawnInstance && s.Guid == request.AttachGuid) is not CreatureSpawnInstance creature)
+        {
+            Console.WriteLine($"[Waypoints] creature {request.AttachGuid} is not on map {request.Map}, its path can't be opened");
+            return;
+        }
+
+        spawnSelectionService.SelectedSpawn.Value = creature;
+        if (await service.OpenProposedPath(creature, request.OfEntry) is not { } path)
+            return;
+        path.ReplaceAllPoints(request.Points);
+        if (path.Header is { } header)
+            path.UpdateHeader(header with
+            {
+                MoveType = request.Points[0].MoveType ?? header.MoveType,
+                Comment = string.IsNullOrEmpty(header.Comment) ? request.Comment : header.Comment
+            });
+
+        ClearImportedOthers();
+        foreach (var other in request.Others)
+            importedOthers.Add(new WaypointPreviewPath { Points = other, Color = OtherPathsColor });
+        service.PreviewPaths.AddRange(importedOthers);
+        importedPath = path;
+        service.SelectedPath = path;
+        service.SelectedPointIndex = -1;
+        toolService.ActiveTool = SpawnEditorTool.Waypoint;
     }
 
     private async Task ImportPath(WaypointImportRequest request)

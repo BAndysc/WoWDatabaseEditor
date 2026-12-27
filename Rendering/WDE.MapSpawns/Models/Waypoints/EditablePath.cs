@@ -52,6 +52,9 @@ public sealed class EditablePath
     /// removes the row).</summary>
     public string? PathName { get; private set; }
 
+    /// <summary>Gives the path to its creature, a part of the next save. Null = the creature has it, or there is none.</summary>
+    public WDE.SqlQueryGenerator.IQuery? AttachQuery { get; set; }
+
     public void SetHeaderLoaded(WaypointPathHeader header) => Header = header;
 
     public void UpdateHeader(WaypointPathHeader header)

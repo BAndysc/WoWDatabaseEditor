@@ -216,7 +216,7 @@ public class WorldSpawnEditBridge
         TrySetLong(entity, "guid", guid); // both creature and gameobject spawn tables key on `guid`
         TrySetLong(entity, "id", r.Entry);
         TrySetLong(entity, "map", (uint)r.Map);
-        ApplyTransform(entity, r.IsCreature, r.Position.X, r.Position.Y, r.Position.Z, r.Orientation);
+        ApplyTransform(entity, r.IsCreature, r.Position.X, r.Position.Y, r.Position.Z, r.Orientation, r.Rotation);
 
         var spawn = new PendingSpawn(r.IsCreature, r.Entry, guid, r.Map, r.Position, r.Orientation);
         int index = doc.Entities.Count;

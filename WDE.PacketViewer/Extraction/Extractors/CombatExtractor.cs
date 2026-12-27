@@ -114,10 +114,10 @@ public class CombatExtractor : ISniffCandidateExtractor
 
             var notes = new List<string> { $"{fights[0]} fights of {units.Count} creatures" };
             foreach (var (spell, samples) in casts.Where(c => c.Value.First.Count + c.Value.Repeat.Count < GoodSampleCount))
-                notes.Add($"{spell} {spells.GetName(spell)}: only {samples.First.Count + samples.Repeat.Count} timing(s), widen the range");
+                notes.Add($"{spells.Named(spell)}: only {samples.First.Count + samples.Repeat.Count} timing(s), widen the range");
             notes.Add("Health conditions can't be seen here: a spell cast late or once can be a 'health below' event. Check the target of every spell");
             foreach (var (key, death) in onDeath)
-                notes.Add($"{key.Spell} {spells.GetName(key.Spell)}: cast in {death.Packets.Count} deaths");
+                notes.Add($"{spells.Named(key.Spell)}: cast in {death.Packets.Count} deaths");
             if (unknown.Count > 0)
                 notes.Add($"Left out, the client has no such spells: {string.Join(", ", unknown)}");
             if (hasScript)
@@ -131,7 +131,7 @@ public class CombatExtractor : ISniffCandidateExtractor
                 Id = $"combat:{entry}", Kind = Kind, Entry = entry, SniffGuids = units.Take(20).ToList(), Notes = notes,
                 Packets = casts.Values.SelectMany(s => s.Packets).Concat(onDeath.SelectMany(d => d.Value.Packets)).Order().Take(5).ToList(),
                 Confidence = !ofClass && casts.Values.All(s => s.First.Count >= GoodSampleCount) ? ExtractionConfidence.Medium : ExtractionConfidence.Low,
-                Title = $"{template.Name} ({entry}): casts {string.Join(", ", casts.Keys.Concat(onDeath.Select(d => d.Key.Spell)).Select(s => $"{s} {spells.GetName(s)}"))}",
+                Title = $"{template.Name} ({entry}): casts {string.Join(", ", casts.Keys.Concat(onDeath.Select(d => d.Key.Spell)).Select(s => spells.Named(s)))}",
                 Details = casts.Select(c => new
                 {
                     spell = c.Key, name = spells.GetName(c.Key), firstMs = c.Value.First.Order().Take(20).ToList(),

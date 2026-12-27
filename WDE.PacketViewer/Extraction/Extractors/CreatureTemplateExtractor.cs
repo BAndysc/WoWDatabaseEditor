@@ -22,9 +22,10 @@ namespace WDE.PacketViewer.Extraction.Extractors;
 public class CreatureTemplateExtractor : ISniffCandidateExtractor
 {
     // the flags which the template has to have for the creature to work. A spell click needs its spell as well (without
-    // one the cores take the flag away), and the cores add the flag of vehicles themselves
+    // one the cores take the flag away), the cores add the flag of vehicles themselves, and gossip comes with its menu
     private const uint TemplateNpcFlags = 0x7FFFFFF & ~(uint)(GameDefines.NpcFlags.Unk1 | GameDefines.NpcFlags.Unk2 |
-                                                              GameDefines.NpcFlags.SpellClick | GameDefines.NpcFlags.PlayerVehicle);
+                                                              GameDefines.NpcFlags.SpellClick | GameDefines.NpcFlags.PlayerVehicle |
+                                                              GameDefines.NpcFlags.Gossip);
     private const float SameSpeed = 0.01f;
 
     private readonly ICachedDatabaseProvider database;

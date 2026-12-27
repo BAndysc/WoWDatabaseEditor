@@ -65,7 +65,7 @@ internal abstract class BaseTrinityCreatureAddonQueryProvider : BaseCreatureAddo
     protected override IUpdateQuery Set(IUpdateQuery update, CreatureAddonUpdate diff, bool all)
     {
         var current = diff.Current;
-        update = SetNumber(update, PathColumn, null, current?.PathId, all);
+        update = SetNumber(update, PathColumn, diff.PathId, current?.PathId, all);
         update = SetNumber(update, "mount", diff.Mount, current?.Mount, all);
         if (HasMountCreature)
             update = SetNumber(update, "MountCreatureID", null, current?.MountCreatureId, all);
@@ -115,7 +115,7 @@ internal class AzerothCreatureAddonQueryProvider : BaseCreatureAddonQueryProvide
     protected override IUpdateQuery Set(IUpdateQuery update, CreatureAddonUpdate diff, bool all)
     {
         var current = diff.Current;
-        update = SetNumber(update, "path_id", null, current?.PathId, all);
+        update = SetNumber(update, "path_id", diff.PathId, current?.PathId, all);
         update = SetNumber(update, "mount", diff.Mount, current?.Mount, all);
 
         uint bytes1 = Pack(diff.StandState ?? current?.StandState, 0, diff.VisFlags ?? current?.VisFlags, diff.AnimTier ?? current?.AnimTier);

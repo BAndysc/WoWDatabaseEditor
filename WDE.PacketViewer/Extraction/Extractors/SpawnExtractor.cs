@@ -100,9 +100,10 @@ public class SpawnExtractor : ISniffCandidateExtractor
             {
                 Id = $"spawn:{item.GuidString}", Kind = Kind, Entry = item.Entry, SniffGuids = new List<string> { item.GuidString },
                 Packets = new List<int> { item.First.FirstPacket }, Notes = notes, Confidence = confidence,
-                Title = $"{(item.IsGameObject ? "Gameobject" : "Creature")} {item.Name} ({item.Entry}) is not in the database",
+                Title = $"{(item.IsGameObject ? "Gameobject" : "Creature")} {item.Name} ({item.Entry}) is not in the database ({position.X:0} {position.Y:0} {position.Z:0}, map {item.Map})",
                 Details = new { map = item.Map, x = position.X, y = position.Y, z = position.Z, o = item.First.FirstOrientation, phases },
-                CreateQuery = execute => CreateQuery(item, position, phases, execute)
+                CreateQuery = execute => CreateQuery(item, position, phases, execute),
+                Preview = MakePreview(item, position)
             });
         }
         return Task.CompletedTask;
@@ -143,6 +144,13 @@ public class SpawnExtractor : ISniffCandidateExtractor
         var (sniff, info) = item.Sightings[0];
         var shift = shifts[sniff].LastOrDefault(e => e.Packet <= info.FirstPacket);
         return shift?.Phases?.Where(p => p != 0 && p != DefaultPhase).Distinct().ToList() ?? new List<uint>();
+    }
+
+    private static SniffPreview MakePreview(SniffedObject item, Vector3 position)
+    {
+        Quaternion? rotation = item.IsGameObject && item.First.Rotation is { } r ? new Quaternion(r[0], r[1], r[2], r[3]) : null;
+        var orientation = item.First.FirstOrientation ?? (rotation is { } q ? 2 * MathF.Atan2(q.Z, q.W) : 0);
+        return new SniffPreview.Spawn(item.Map, item.Entry, !item.IsGameObject, position, orientation, rotation);
     }
 
     private async Task<IQuery?> CreateQuery(SniffedObject item, Vector3 position, List<uint> phases, bool execute)

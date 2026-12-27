@@ -59,7 +59,8 @@ public enum WorldEditCommand { Save, Undo, Redo }
 
 public readonly record struct SpawnEditRef(bool IsCreature, uint Entry, uint Guid, int Map);
 
-public readonly record struct SpawnCreateRequest(bool IsCreature, uint Entry, int Map, Vector3 Position, float Orientation);
+/// <summary>Rotation: like in <see cref="SpawnMoveRequest"/>.</summary>
+public readonly record struct SpawnCreateRequest(bool IsCreature, uint Entry, int Map, Vector3 Position, float Orientation, Quaternion? Rotation = null);
 
 public readonly record struct SpawnDuplicateRequest(bool IsCreature, uint SourceGuid, uint Entry, int Map, Vector3 Position, float Orientation);
 

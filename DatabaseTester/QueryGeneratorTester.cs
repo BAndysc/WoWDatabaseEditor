@@ -375,6 +375,9 @@ public class QueryGeneratorTester
         {
             yield return () => attachment.Attach(0xFFFFFF - 1, attachment.AllocatePathId(0xFFFFFF - 1));
             yield return () => attachment.Detach(0xFFFFFF - 1, attachment.AllocatePathId(0xFFFFFF - 1));
+            yield return () => attachment.EnableMovement(0xFFFFFF - 1);
+            if (attachment.EntryPathNeedsAddon)
+                yield return () => creatureAddon.Update(new CreatureAddonUpdate { Key = 0xFFFFFF - 1, IsTemplate = true, PathId = attachment.AllocateEntryPathId(0xFFFFFF - 1) });
         }
     }
 

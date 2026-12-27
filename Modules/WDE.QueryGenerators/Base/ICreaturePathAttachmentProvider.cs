@@ -44,4 +44,20 @@ public interface ICreaturePathAttachmentProvider
 
     /// <summary>Field updates detaching the path (see <see cref="AttachFields"/>).</summary>
     IReadOnlyList<(string column, long value)> DetachFields();
+
+    /// <summary>The table family of a path which belongs to the creature entry, not to one spawn. Such a path is used by
+    /// every spawn without an own one, so it is for entries with a single spawn.</summary>
+    WaypointTables EntryPathTable { get; }
+
+    /// <summary>The key of a new path of the entry.</summary>
+    uint AllocateEntryPathId(uint entry);
+
+    /// <summary>True when creature_template_addon has the id of the path, false when the entry itself is the key.</summary>
+    bool EntryPathNeedsAddon { get; }
+
+    /// <summary>SQL only for the waypoint movement of the spawn: it has no value for the entry in any core.</summary>
+    IQuery EnableMovement(uint creatureGuid);
+
+    /// <summary>The same as document fields, see <see cref="AttachFields"/>.</summary>
+    IReadOnlyList<(string column, long value)> EnableMovementFields();
 }

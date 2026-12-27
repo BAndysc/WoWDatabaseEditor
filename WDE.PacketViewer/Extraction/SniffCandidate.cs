@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Numerics;
 using System.Threading;
 using System.Threading.Tasks;
+using WDE.Common.Database;
 using WDE.Module.Attributes;
 using WDE.PacketViewer.Extraction.Movement;
 using WDE.SqlQueryGenerator;
@@ -31,6 +33,24 @@ public sealed class SniffCandidate
     public SniffScriptDraft? Draft { get; init; }
     /// <summary>A scene: its drafts (a script per actor) are made when they are asked for.</summary>
     public SniffSceneRange? Scene { get; init; }
+    /// <summary>What the 3D view can show and edit before it is saved.</summary>
+    public SniffPreview? Preview { get; init; }
+}
+
+/// <summary>A finding which has a place in the world.</summary>
+public abstract record SniffPreview(int Map)
+{
+    /// <summary>OfEntry: the path is for the entry, not for the spawn.</summary>
+    public sealed record Path(int Map, uint Entry, uint Guid, bool OfEntry, string Comment, IReadOnlyList<UniversalWaypoint> Points) : SniffPreview(Map);
+    public sealed record Spawn(int Map, uint Entry, bool IsCreature, Vector3 Position, float Orientation, Quaternion? Rotation) : SniffPreview(Map);
+}
+
+/// <summary>Opens findings in the editors of the 3D view, where the user can change them before saving.</summary>
+[NonUniqueProvider]
+public interface ISniffPreviewService
+{
+    /// <summary>All of them on the same map.</summary>
+    Task Show(IReadOnlyList<SniffPreview> previews);
 }
 
 /// <param name="Sniff">position in the compared sniffs</param>

@@ -10,6 +10,7 @@ using WDE.MapSpawns.Models.Solution;
 using WDE.MapSpawns.ViewModels;
 using WDE.Module.Attributes;
 using WDE.QueryGenerators.Base;
+using WDE.QueryGenerators.Models;
 using WDE.SqlQueryGenerator;
 
 namespace WDE.MapSpawns.Models.Waypoints;
@@ -29,6 +30,7 @@ public class WaypointEditorService : IWaypointEditorService
     private readonly IQueryGenerator<IMangosCreatureMovementTemplate> mangosMovementTemplateGen;
     private readonly IQueryGenerator<IWaypointPathHeader> pathHeaderGen;
     private readonly IQueryGenerator<IMangosWaypointsPathName> pathNameGen;
+    private readonly IQueryGenerator<CreatureAddonUpdate> addonGen;
 
     // paths loaded off-thread land here first and are merged into LoadedPaths on the engine
     // thread via PumpPendingLoads, so the render stage never sees the collection mutated mid-frame
@@ -92,12 +94,14 @@ public class WaypointEditorService : IWaypointEditorService
         IQueryGenerator<IMangosCreatureMovementTemplate> mangosMovementTemplateGen,
         IQueryGenerator<IWaypointPathHeader> pathHeaderGen,
         IQueryGenerator<IMangosWaypointsPathName> pathNameGen,
+        IQueryGenerator<CreatureAddonUpdate> addonGen,
         IEnumerable<ICreaturePathAttachmentProvider> attachmentProviders,
         IEnumerable<IWaypointSchemaInfoProvider> schemaInfoProviders,
         IWorldSpawnEditService worldEditService)
     {
         this.pathHeaderGen = pathHeaderGen;
         this.pathNameGen = pathNameGen;
+        this.addonGen = addonGen;
         this.databaseProvider = databaseProvider;
         this.coreVersion = coreVersion;
         this.mySqlExecutor = mySqlExecutor;
@@ -197,7 +201,7 @@ public class WaypointEditorService : IWaypointEditorService
             if (path.Unloaded) // unloaded before it was ever pumped (e.g. remove-waypoints) - skip
                 continue;
             // reuse the in-memory instance (with its staged edits) if the same path is already known
-            var target = FindLoaded(path.Source, path.Key) ?? path;
+            var target = FindLoaded(path.Source, path.Key, path.Key2) ?? path;
             if (ReferenceEquals(target, path))
                 LoadedPaths.Add(path);
             SelectedPath = target; // a freshly loaded path becomes the one open path
@@ -529,6 +533,44 @@ public class WaypointEditorService : IWaypointEditorService
                ?? NewPath(source, pathId, creature.Guid);
     }
 
+    public async Task<EditablePath?> OpenProposedPath(CreatureSpawnInstance creature, bool ofEntry)
+    {
+        if (attachmentProvider == null || creaturePathSource is not { } source)
+            return null;
+
+        uint creatureGuid = creature.Guid;
+        var attach = Queries.BeginTransaction(DataDatabaseType.World);
+        uint key, key2 = 0;
+        if (ofEntry)
+        {
+            source = WaypointSources.All.First(s => s.ToFlag() == attachmentProvider.EntryPathTable);
+            key = attachmentProvider.AllocateEntryPathId(creature.Entry);
+            if (attachmentProvider.EntryPathNeedsAddon)
+            {
+                var template = await databaseProvider.GetCreatureTemplateAddon(creature.Entry);
+                if (template is { PathId: > 0 })
+                    key = template.PathId;
+                attach.Add(addonGen.TryUpdate(new CreatureAddonUpdate { Key = creature.Entry, IsTemplate = true, RowExists = template != null, PathId = key }));
+            }
+            else
+                creatureGuid = 0;
+            attach.Add(attachmentProvider.EnableMovement(creature.Guid));
+        }
+        else
+        {
+            var own = await databaseProvider.GetCreatureAddon(creature.Entry, creature.Guid);
+            // the path of the template addon is shared, and a row of the spawn replaces the whole template addon
+            key = attachmentProvider.ResolveAttachedPathId(creature.Guid, own, creature.MovementType) ?? attachmentProvider.AllocatePathId(creature.Guid);
+            if (own == null && source == WaypointSource.TrinityWaypointData && await databaseProvider.GetCreatureTemplateAddon(creature.Entry) is { } shared)
+                attach.Add(addonGen.TryUpdate(new CreatureAddonUpdate { Key = creature.Guid, Current = shared }));
+            attach.Add(attachmentProvider.Attach(creature.Guid, key));
+        }
+
+        var path = await LoadPath(source, key, creatureGuid, key2) ?? NewPath(source, key, creatureGuid, key2);
+        path.AttachQuery = attach.Close();
+        return path;
+    }
+
     /// <summary>Opens (or creates) the creature ENTRY's shared creature_movement_template path for
     /// editing. Unlike <see cref="AttachOrLoadCreaturePath"/> this touches no per-guid state (no
     /// MovementType/addon change) - the template is entry-shared; editing it just loads/creates its
@@ -586,6 +628,17 @@ public class WaypointEditorService : IWaypointEditorService
 
     public IQuery? BuildSaveQuery(EditablePath path)
     {
+        var points = BuildPointsQuery(path);
+        if (points == null || path.AttachQuery == null)
+            return points;
+        var both = Queries.BeginTransaction(points.Database);
+        both.Add(points);
+        both.Add(path.AttachQuery);
+        return both.Close();
+    }
+
+    private IQuery? BuildPointsQuery(EditablePath path)
+    {
         // path-level extras ride the same query: the master waypoint_path metadata (only while the
         // path still exists - a removal's DeleteAll drops the row and must not resurrect it) and
         // the cmangos name row (a removal always drops it)
@@ -610,11 +663,35 @@ public class WaypointEditorService : IWaypointEditorService
         if (query == null)
             throw new Exception($"No SQL provider for waypoint source {path.Source} on the current core.");
 
-        await mainThread.Schedule(async () =>
+        // the path has a session item of its own, the rows which give it to the creature are read from the SQL
+        WorldEditQuerySave? attach = null;
+        if (path.AttachQuery != null)
         {
-            await mySqlExecutor.ExecuteSql(query);
-            return true;
-        });
+            attach = new WorldEditQuerySave(path.AttachQuery.QueryString);
+            eventAggregator.GetEvent<WorldEditQuerySavingEvent>().Publish(attach);
+            if (attach.Handled)
+                await attach.Parsed;
+        }
+
+        try
+        {
+            await mainThread.Schedule(async () =>
+            {
+                await mySqlExecutor.ExecuteSql(query);
+                return true;
+            });
+        }
+        catch
+        {
+            attach?.NotifyExecutionFailed();
+            throw;
+        }
+        attach?.NotifyExecuted();
+        path.AttachQuery = null;
+
+        // the creature was loaded without the path
+        if (attach != null && path.AutoLoadedFromCreatureGuid != 0 && path.Source == creaturePathSource)
+            sessionAttachedPaths[path.AutoLoadedFromCreatureGuid] = path.Key;
 
         // hand the just-saved path to the session (full app only; the bridge upserts the per-path
         // item — keyed by source + key — and refreshes its session query). The item is only a

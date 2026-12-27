@@ -32,4 +32,11 @@ public class SniffCandidatePacketsTests
         Assert.That(Find(null, null, 9), Is.EqualTo(((int?)null, 9)));
         Assert.That(Find(8, null, 100), Is.EqualTo(((int?)null, 100)));
     }
+
+    [Test]
+    public void AChosenPacketOfTheCandidate()
+    {
+        var candidate = new SniffCandidate { Id = "", Kind = "", Title = "", Confidence = ExtractionConfidence.Low, Entry = 5, Packets = new() { 5, 7 } };
+        Assert.That(SniffCandidatePackets.Find(Sniffs, candidate, new[] { 7 }), Is.EqualTo(((int?)1, 7)));
+    }
 }

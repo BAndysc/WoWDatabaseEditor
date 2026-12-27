@@ -56,6 +56,17 @@ internal abstract class BaseTrinityCreaturePathAttachmentProvider : ICreaturePat
         ($"creature_addon.{AddonPathColumn}", 0),
         ("MovementType", 0),
     };
+
+    public WaypointTables EntryPathTable => WaypointTables.WaypointData;
+
+    // the convention of the Trinity databases: entry * 100 + number of the path
+    public uint AllocateEntryPathId(uint entry) => entry * 100;
+
+    public bool EntryPathNeedsAddon => true;
+
+    public IQuery EnableMovement(uint creatureGuid) => MovementTypeSql.Set(creatureGuid, 2);
+
+    public IReadOnlyList<(string column, long value)> EnableMovementFields() => new (string, long)[] { ("MovementType", 2) };
 }
 
 [AutoRegister]
@@ -109,6 +120,16 @@ internal class MangosCreaturePathAttachmentProvider : ICreaturePathAttachmentPro
     {
         ("MovementType", 0),
     };
+
+    public WaypointTables EntryPathTable => WaypointTables.MangosCreatureMovementTemplate;
+
+    public uint AllocateEntryPathId(uint entry) => entry;
+
+    public bool EntryPathNeedsAddon => false;
+
+    public IQuery EnableMovement(uint creatureGuid) => MovementTypeSql.Set(creatureGuid, 2);
+
+    public IReadOnlyList<(string column, long value)> EnableMovementFields() => new (string, long)[] { ("MovementType", 2) };
 }
 
 internal static class MovementTypeSql

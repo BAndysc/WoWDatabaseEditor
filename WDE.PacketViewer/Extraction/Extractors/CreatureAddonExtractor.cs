@@ -67,13 +67,19 @@ public class CreatureAddonExtractor : ISniffCandidateExtractor
 
             var first = differences[0].diff;
             var spawnCount = context.CreatureSpawns[entry].Count;
+            // one spawn is the entry. A script gives random looks to some creatures: only what it had each time belongs to it
+            if (spawnCount <= 1 && differences.Count > 1 && differences.All(d => d.own == null))
+            {
+                first = differences.Select(d => d.diff).Aggregate(Common);
+                differences = differences.Select(d => (d.unit, d.state, d.own, first)).ToList();
+            }
             bool same = differences.All(d => d.own == null && d.diff == first) && (differences.Count > 1 || spawnCount <= 1);
             if (same)
             {
                 if (first.Any)
                     Add(entry, true, template != null, template, differences[0].state, first, differences.Select(d => d.unit).ToList(),
                         differences.Count > 1 ? ExtractionConfidence.High : ExtractionConfidence.Medium,
-                        $"The same for all {differences.Count} seen spawns ({spawnCount} in the database)");
+                        spawnCount <= 1 ? "The entry has a single spawn" : $"The same for all {differences.Count} seen spawns ({spawnCount} in the database)");
                 continue;
             }
 
@@ -102,7 +108,7 @@ public class CreatureAddonExtractor : ISniffCandidateExtractor
             var auras = Merge(current?.Auras, diff.Auras);
             if (diff.Auras.Length > 0)
                 notes.Add("Check that the auras are not given by a script, a spell of the creature or a quest: " + string.Join(", ",
-                    diff.Auras.Split(' ').Select(a => $"{a} {spells.GetName(uint.Parse(a))}")));
+                    diff.Auras.Split(' ').Select(a => spells.Named(uint.Parse(a)))));
             bool newRow = !rowExists && current == null;
             var update = new CreatureAddonUpdate
             {
@@ -155,19 +161,16 @@ public class CreatureAddonExtractor : ISniffCandidateExtractor
     private static string Merge(string? current, string added) =>
         string.IsNullOrWhiteSpace(current) ? added : added.Length == 0 ? current : current.Trim() + " " + added;
 
-    private string Named(string parameter, uint value) =>
-        parameters.Factory(parameter).Items is { } options && options.TryGetValue(value, out var option) && option.Name.Length > 0 ? $"{option.Name} ({value})" : value.ToString();
-
     private string Describe(Difference diff)
     {
         var parts = new List<string>();
-        if (diff.Emote.HasValue) parts.Add("emote " + Named("EmoteParameter", diff.Emote.Value));
-        if (diff.StandState.HasValue) parts.Add("stand state " + Named("StandStateParameter", diff.StandState.Value));
+        if (diff.Emote.HasValue) parts.Add("emote " + parameters.Named("EmoteParameter", diff.Emote.Value));
+        if (diff.StandState.HasValue) parts.Add("stand state " + parameters.Named("StandStateParameter", diff.StandState.Value));
         if (diff.Mount.HasValue) parts.Add($"mount {diff.Mount}");
-        if (diff.Sheath.HasValue) parts.Add("sheath " + Named("SheathStateParameter", diff.Sheath.Value));
-        if (diff.AnimTier.HasValue) parts.Add("anim tier " + Named("AnimTierParameter", diff.AnimTier.Value));
+        if (diff.Sheath.HasValue) parts.Add("sheath " + parameters.Named("SheathStateParameter", diff.Sheath.Value));
+        if (diff.AnimTier.HasValue) parts.Add("anim tier " + parameters.Named("AnimTierParameter", diff.AnimTier.Value));
         if (diff.VisFlags.HasValue) parts.Add($"vis flags {diff.VisFlags}");
-        if (diff.Auras.Length > 0) parts.Add("auras " + string.Join(", ", diff.Auras.Split(' ').Select(a => $"{spells.GetName(uint.Parse(a))} ({a})")));
+        if (diff.Auras.Length > 0) parts.Add("auras " + string.Join(", ", diff.Auras.Split(' ').Select(a => spells.Named(uint.Parse(a)))));
         return string.Join(", ", parts);
     }
 }

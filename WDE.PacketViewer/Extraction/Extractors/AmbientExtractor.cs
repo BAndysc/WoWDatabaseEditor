@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using WDE.Common.Database;
+using WDE.Common.Parameters;
 using WDE.Common.Services;
 using WDE.Module.Attributes;
 using WDE.PacketViewer.Extraction.Drafts;
@@ -28,10 +29,12 @@ public class AmbientExtractor : ISniffCandidateExtractor
 
     private readonly ICachedDatabaseProvider database;
     private readonly IDbcSpellService spells;
+    private readonly IParameterFactory parameters;
     private readonly IReadOnlyList<ISniffScriptDraftWriter> writers;
 
-    public AmbientExtractor(ICachedDatabaseProvider database, IDbcSpellService spells, IEnumerable<ISniffScriptDraftWriter> writers)
+    public AmbientExtractor(ICachedDatabaseProvider database, IDbcSpellService spells, IParameterFactory parameters, IEnumerable<ISniffScriptDraftWriter> writers)
     {
+        this.parameters = parameters;
         this.database = database;
         this.spells = spells;
         this.writers = writers.ToList();
@@ -150,7 +153,7 @@ public class AmbientExtractor : ISniffCandidateExtractor
                 });
                 if (max > min * MaxSpread)
                     notes.Add("The pauses are too different for a timer: rather a scene (sniff_scene_draft), or a reaction to something");
-                var what = spell == 0 ? "emotes" : $"{spell} {spells.GetName(spell)}";
+                var what = spell == 0 ? "emotes" : spells.Named(spell);
                 notes.Add($"{what}: {item.Count} times by {item.Units.Count} creature(s), every {item.Intervals.Min() / 1000f:0.#} - {item.Intervals.Max() / 1000f:0.#} s" +
                           (target.HasValue ? $", on {target} {database.GetCachedCreatureTemplate(target.Value)?.Name}" : ""));
             }
@@ -168,7 +171,7 @@ public class AmbientExtractor : ISniffCandidateExtractor
                 SniffGuids = repeated.SelectMany(r => r.Value.Units).Distinct().Take(20).ToList(),
                 Packets = repeated.SelectMany(r => r.Value.Packets).Order().Take(5).ToList(),
                 Confidence = !ofClass && repeated.All(r => r.Value.Intervals.Count >= GoodIntervals) && actions.All(a => a.RepeatMax <= a.RepeatMin * MaxSpread) ? ExtractionConfidence.Medium : ExtractionConfidence.Low,
-                Title = $"{template.Name} ({entry}): repeats {string.Join(", ", repeated.Select(r => r.Key == 0 ? "emotes " + string.Join(" ", r.Value.Emotes.Keys) : $"{r.Key} {spells.GetName(r.Key)}"))}",
+                Title = $"{template.Name} ({entry}): repeats {string.Join(", ", repeated.Select(r => r.Key == 0 ? "emotes " + string.Join(", ", r.Value.Emotes.Keys.Select(e => parameters.Named("EmoteParameter", e))) : spells.Named(r.Key)))}",
                 Details = repeated.Select(r => new
                 {
                     spell = r.Key, emotes = r.Value.Emotes, intervalsMs = r.Value.Intervals.Order().Take(30).ToList(), targets = r.Value.TargetEntries

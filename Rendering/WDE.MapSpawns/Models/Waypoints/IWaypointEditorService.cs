@@ -124,6 +124,10 @@ public interface IWaypointEditorService
     /// loads the path. Null when the core has no creature paths. Engine thread only.</summary>
     Task<EditablePath?> AttachOrLoadCreaturePath(CreatureSpawnInstance creature);
 
+    /// <summary>Opens the path of the creature (or of its entry), a new one when it has none. Nothing changes in the
+    /// database or in the spawn before the path is saved, see <see cref="EditablePath.AttachQuery"/>.</summary>
+    Task<EditablePath?> OpenProposedPath(CreatureSpawnInstance creature, bool ofEntry);
+
     /// <summary>Deletes all waypoints of the creature's attached path (through the normal save
     /// pipeline, so it lands in the session) and detaches it (MovementType=0, Trinity also
     /// creature_addon.path_id=0). Engine thread only.</summary>

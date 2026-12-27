@@ -17,6 +17,8 @@ public class CreatureAddonUpdate
     /// replaces the whole template addon, so its values are copied to the new row.</summary>
     public IBaseCreatureAddon? Current { get; init; }
 
+    /// <summary>The waypoint path, for cores which have it here.</summary>
+    public uint? PathId { get; init; }
     public uint? Mount { get; init; }
     public byte? StandState { get; init; }
     public byte? AnimTier { get; init; }

@@ -7,18 +7,22 @@ namespace WDE.PacketViewer.Extraction;
 public static class SniffCandidatePackets
 {
     /// <returns>The index of the sniff (null = it can't be told) and the packet to look at.</returns>
-    public static (int? sniff, int packet) Find(IReadOnlyList<IReadOnlyList<SniffEvent>> sniffs, SniffCandidate candidate)
+    public static (int? sniff, int packet) Find(IReadOnlyList<IReadOnlyList<SniffEvent>> sniffs, SniffCandidate candidate) =>
+        Find(sniffs, candidate, candidate.Packets);
+
+    /// <summary>The same for chosen packets of the candidate.</summary>
+    public static (int? sniff, int packet) Find(IReadOnlyList<IReadOnlyList<SniffEvent>> sniffs, SniffCandidate candidate, IReadOnlyList<int> packets)
     {
         if (sniffs.Count == 1)
-            return (0, candidate.Packets[0]);
+            return (0, packets[0]);
         // the one where this packet is about the same creature
-        foreach (var packet in candidate.Packets)
+        foreach (var packet in packets)
             for (int i = 0; i < sniffs.Count; ++i)
                 for (int j = FirstOf(sniffs[i], packet); j < sniffs[i].Count && sniffs[i][j].Packet == packet; ++j)
                     if (sniffs[i][j] is var e && (e.Guid != null && candidate.SniffGuids.Contains(e.Guid) || candidate.Entry != null && e.Entry == candidate.Entry))
                         return (i, packet);
         // not about a creature, e.g. a phase: enough when only one of them has something in this packet
-        foreach (var packet in candidate.Packets)
+        foreach (var packet in packets)
         {
             int? only = null;
             int count = 0;
@@ -31,7 +35,7 @@ public static class SniffCandidatePackets
             if (count == 1)
                 return (only, packet);
         }
-        return (null, candidate.Packets[0]);
+        return (null, packets[0]);
     }
 
     // the events are in the order of the packets
