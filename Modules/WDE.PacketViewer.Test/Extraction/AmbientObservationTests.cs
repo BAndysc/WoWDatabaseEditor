@@ -54,6 +54,15 @@ public class AmbientObservationTests
         Assert.That(record.Follows.OrderBy(f => f.Key).Select(f => (f.Key, f.Value.First, f.Value.DelayMs)), Is.EqualTo(new[] { (2u, 1u, 4550), (3u, 1u, 5050) }));
     }
 
+    [TestCase(new[] { 5000, 9000, 12000 }, false)]
+    [TestCase(new[] { 2300, 2400, 41000 }, true)]
+    public void BurstsAreNoTimer(int[] pauses, bool isIrregular)
+    {
+        var seen = new AmbientObservation();
+        seen.Intervals.AddRange(pauses);
+        Assert.That(seen.IsIrregular, Is.EqualTo(isIrregular));
+    }
+
     [Test]
     public void WhatFewCreaturesDoIsOfSomeSpawns()
     {

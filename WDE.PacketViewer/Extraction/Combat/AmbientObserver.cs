@@ -58,6 +58,11 @@ public sealed class AmbientObservation
     public int Count { get; set; }
     public int OnSelf { get; set; }
 
+    /// <summary>The longest pause of a timer is so many times its shortest one, not more.</summary>
+    public const int MaxSpread = 10;
+    /// <summary>Gestures of a talk, a dance of many steps, reactions: no timer makes such pauses.</summary>
+    public bool IsIrregular => Intervals.Count > 0 && Intervals.Max() > Intervals.Min() * MaxSpread;
+
     /// <summary>null = itself</summary>
     public uint? MostFrequentTarget => TargetEntries.Count > 0 && TargetEntries.Values.Sum() > OnSelf ? TargetEntries.MaxBy(t => t.Value).Key : null;
 }

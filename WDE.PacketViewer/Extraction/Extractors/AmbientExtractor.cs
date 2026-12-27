@@ -21,7 +21,7 @@ public class AmbientExtractor : ISniffCandidateExtractor
     private const int MinIntervals = 3;
     private const int GoodIntervals = 8;
     /// <summary>A timer is not that irregular: something else starts the action.</summary>
-    private const int MaxSpread = 10;
+    private const int MaxSpread = AmbientObservation.MaxSpread;
     private readonly ICachedDatabaseProvider database;
     private readonly IDbcSpellService spells;
     private readonly IParameterFactory parameters;
@@ -81,6 +81,11 @@ public class AmbientExtractor : ISniffCandidateExtractor
                 if (!record.IsOfEntry(key, item))
                 {
                     notes.Add($"Not in the draft: {NameOf(key, item)}. Only {item.Units.Count} of {record.UnitsWithTimeFor(item)} creatures did it, so it belongs to some spawns or to something near them: a script of the spawns, or a condition");
+                    continue;
+                }
+                if (key.Kind == AmbientKind.Emotes && item.IsIrregular)
+                {
+                    notes.Add($"Not in the draft: {NameOf(key, item)}. {item.Count} times with pauses of {item.Intervals.Min() / 1000f:0.#} - {item.Intervals.Max() / 1000f:0.#} s: rather gestures of a talk (sniff_scene_draft) or a reaction to something, no timer");
                     continue;
                 }
                 if (follows.Contains(key))
