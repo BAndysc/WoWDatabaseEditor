@@ -508,7 +508,7 @@ public sealed class PoolInspector : IInspectorSection
                 ImGui.PushID(entry.IsCreature ? (int)entry.Entry : -(int)entry.Entry);
 
                 ImGui.TableNextColumn();
-                ImGui.TextUnformatted($"{entry.Entry} {EntryName(entry)}");
+                ImGuiEx.Text($"{entry.Entry} {EntryName(entry)}");
                 if (data.Description is { Length: > 0 } entryDescription && ImGui.IsItemHovered())
                     ImGui.SetTooltip(entryDescription);
                 // an entry-pooled entry must not also have guid-pooled spawns - advisory only
@@ -637,7 +637,7 @@ public sealed class PoolInspector : IInspectorSection
             return;
 
         string name = service.PoolNames.TryGetValue(poolId, out var n) ? n : "";
-        ImGui.TextUnformatted($"Delete pool {poolId} \"{name}\"?");
+        ImGuiEx.Text($"Delete pool {poolId} \"{name}\"?");
         ImGui.TextDisabled("Member spawns stay in the world, just unpooled;\nchild pools become top-level.\nThe database rows are removed when you Save."u8);
         ImGui.Separator();
         if (ImGui.Button("Delete"u8, new Vector2(120, 0)))

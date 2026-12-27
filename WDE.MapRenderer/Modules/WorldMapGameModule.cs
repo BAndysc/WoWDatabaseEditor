@@ -235,7 +235,7 @@ public class WorldMapGameModule : IGameModule
 
             if (hoverValid)
             {
-                ImGui.Text($"{hoverWow.X:0.0} {hoverWow.Y:0.0}   tile {hoverTileX}, {hoverTileY}");
+                ImGuiEx.Text($"{hoverWow.X:0.0} {hoverWow.Y:0.0}   tile {hoverTileX}, {hoverTileY}");
                 var hoveredZone = worldMapAreaStore.FindClosest(gameContext.CurrentMapId, hoverWow.X, hoverWow.Y);
                 if (hoveredZone != null && areaTableStore.TryGetValue(hoveredZone->ZoneId, out var zone))
                 {

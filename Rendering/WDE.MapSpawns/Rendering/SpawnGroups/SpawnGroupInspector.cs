@@ -246,7 +246,7 @@ public sealed class SpawnGroupInspector : IInspectorSection
             return;
 
         string name = service.GroupNames.TryGetValue(groupId, out var n) ? n : "";
-        ImGui.TextUnformatted($"Delete group {groupId} \"{name}\"?");
+        ImGuiEx.Text($"Delete group {groupId} \"{name}\"?");
         ImGui.TextDisabled("Member spawns stay in the world, just ungrouped.\nThe database rows are removed when you Save."u8);
         ImGui.Separator();
         if (ImGui.Button("Delete"u8, new Vector2(120, 0)))

@@ -150,7 +150,7 @@ public sealed class SpellTargetInspector : IInspectorSection
             if (total == 0)
                 ImGui.TextDisabled("No spell destinations on this map."u8);
             else if (shown == 0)
-                ImGui.TextDisabled($"No destinations match \"{filter}\"");
+                ImGuiEx.TextDisabled($"No destinations match \"{filter}\"");
         }
         ImGui.EndChild();
     }
@@ -204,7 +204,7 @@ public sealed class SpellTargetInspector : IInspectorSection
         if (!ImGuiEx.BeginPopupModal("Delete spell target", ref open, ImGuiWindowFlags.AlwaysAutoResize))
             return;
 
-        ImGui.TextUnformatted($"Delete the destination of {module.DescribeSpell(row.SpellId)}?");
+        ImGuiEx.Text($"Delete the destination of {module.DescribeSpell(row.SpellId)}?");
         ImGui.TextDisabled("The database row is removed when you Save."u8);
         ImGui.Separator();
         if (ImGui.Button("Delete"u8, new Vector2(120, 0)))

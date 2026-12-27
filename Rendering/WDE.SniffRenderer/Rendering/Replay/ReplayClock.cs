@@ -1,3 +1,4 @@
+using TheEngine;
 using Hexa.NET.ImGui;
 using TheEngine.ECS;
 using TheEngine.Utils;
@@ -82,7 +83,7 @@ public sealed class ReplayClockInspector : IRefInspectorDrawer<ReplayClock>
 {
     public void Draw(Entity entity, ref ReplayClock clock)
     {
-        ImGui.TextUnformatted($"Time: {TimeSpan.FromMilliseconds(clock.Time):hh\\:mm\\:ss\\.fff}");
+        ImGuiEx.Text($"Time: {TimeSpan.FromMilliseconds(clock.Time):hh\\:mm\\:ss\\.fff}");
         bool playing = clock.Playing;
         if (ImGui.Checkbox("Playing"u8, ref playing))
             clock.SetPlaying(playing);

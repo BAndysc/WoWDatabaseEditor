@@ -1,3 +1,4 @@
+using TheEngine;
 using System.Runtime.CompilerServices;
 using Hexa.NET.ImGui;
 using TheEngine.ECS;
@@ -336,7 +337,7 @@ public sealed class ReplayObjectInspector : IRefInspectorDrawer<ReplayObject>
 {
     public void Draw(Entity entity, ref ReplayObject component)
     {
-        ImGui.TextUnformatted($"Object {component.Index}, display id: {component.Model}");
+        ImGuiEx.Text($"Object {component.Index}, display id: {component.Model}");
         ImGui.TextUnformatted(component.Entity == Entity.Empty ? "Loading"u8 : component.GoneSince != 0 ? "Gone"u8 : component.Shown ? "Shown"u8 : "Hidden"u8);
     }
 }

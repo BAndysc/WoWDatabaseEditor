@@ -222,7 +222,7 @@ public class GameViewInspector
         if (!ImGuiEx.BeginPopupModal("Revert changes", ref open, ImGuiWindowFlags.AlwaysAutoResize))
             return;
 
-        ImGui.TextUnformatted($"Discard {section.RevertScope}?");
+        ImGuiEx.Text($"Discard {section.RevertScope}?");
         ImGui.TextDisabled("The editor reloads from the database. This cannot be undone."u8);
         ImGui.Separator();
         if (ImGui.Button("Revert"u8, new Vector2(120, 0)))

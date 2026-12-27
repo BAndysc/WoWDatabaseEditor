@@ -78,7 +78,7 @@ public sealed class FormationInspector : IInspectorSection
                 service.Selected = null;
                 return;
             }
-            ImGui.TextUnformatted($"member {selected.MemberGuid}  {Lucide.ArrowRight}  leader {selected.LeaderGuid}");
+            ImGuiEx.Text($"member {selected.MemberGuid}  {Lucide.ArrowRight}  leader {selected.LeaderGuid}");
             if (DrawParams(selected))
                 return; // removed
         }
@@ -285,7 +285,7 @@ public sealed class FormationInspector : IInspectorSection
             return;
         }
 
-        ImGui.TextDisabled($"member {f.MemberGuid}  {Lucide.ArrowRight}  leader {f.LeaderGuid}");
+        ImGuiEx.TextDisabled($"member {f.MemberGuid}  {Lucide.ArrowRight}  leader {f.LeaderGuid}");
         ImGui.Separator();
         if (DrawParams(f))
             ImGui.CloseCurrentPopup();

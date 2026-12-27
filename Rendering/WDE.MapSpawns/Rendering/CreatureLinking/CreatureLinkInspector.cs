@@ -105,7 +105,7 @@ public sealed class CreatureLinkInspector : IInspectorSection
 
     private void DrawGuidLinkEditor(EditableCreatureLink link)
     {
-        ImGui.TextUnformatted($"slave {link.Guid}  {Lucide.ArrowRight}  master {link.MasterGuid}");
+        ImGuiEx.Text($"slave {link.Guid}  {Lucide.ArrowRight}  master {link.MasterGuid}");
         // edits go through the service (not the row's own mutators) so they record undo steps
         if (DrawFlags(link.Flag, out var newFlag))
             service.SetLinkFlag(link, newFlag);
@@ -114,7 +114,7 @@ public sealed class CreatureLinkInspector : IInspectorSection
 
     private void DrawTemplateLinkEditor(EditableCreatureLinkTemplate link)
     {
-        ImGui.TextUnformatted($"entry {link.Entry} (map {link.Map})  {Lucide.ArrowRight}  master entry {link.MasterEntry}");
+        ImGuiEx.Text($"entry {link.Entry} (map {link.Map})  {Lucide.ArrowRight}  master entry {link.MasterEntry}");
 
         int range = (int)link.SearchRange;
         ImGui.SetNextItemWidth(120);

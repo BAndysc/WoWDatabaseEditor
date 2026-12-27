@@ -54,6 +54,14 @@ public static class ImGuiEx
         ImGui.TextUnformatted(text);
     }
 
+    /// <summary>As <see cref="Text"/>, in the color of texts which matter less.</summary>
+    public static unsafe void TextDisabled(ref Utf8Text text)
+    {
+        ImGui.PushStyleColor(ImGuiCol.Text, *ImGui.GetStyleColorVec4(ImGuiCol.TextDisabled));
+        Text(ref text);
+        ImGui.PopStyleColor();
+    }
+
     /// <summary>Text of an interpolated string, which allocates nothing: for texts which are made every frame.</summary>
     public static unsafe void Text(ref Utf8Text text)
     {

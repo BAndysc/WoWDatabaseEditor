@@ -1,3 +1,4 @@
+using TheEngine;
 using Hexa.NET.ImGui;
 using TheEngine.ECS;
 using TheEngine.Utils;
@@ -250,9 +251,9 @@ public sealed class ReplayAnimationInspector : IRefInspectorDrawer<ReplayAnimati
 {
     public void Draw(Entity entity, ref ReplayAnimation component)
     {
-        ImGui.TextUnformatted($"Animation: {component.Current}");
+        ImGuiEx.Text($"Animation: {component.Current}");
         if (component.Cast >= 0)
-            ImGui.TextUnformatted($"Casting: {(M2AnimationType)component.Cast}");
+            ImGuiEx.Text($"Casting: {(M2AnimationType)component.Cast}");
         if (component.WasDead)
             ImGui.TextUnformatted("Dead"u8);
     }

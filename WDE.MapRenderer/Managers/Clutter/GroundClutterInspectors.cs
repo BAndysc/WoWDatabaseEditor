@@ -1,3 +1,4 @@
+using TheEngine;
 using Hexa.NET.ImGui;
 using TheEngine.ECS;
 using TheEngine.Utils;
@@ -19,8 +20,8 @@ public sealed class GroundClutterCellInspector : IRefInspectorDrawer<GroundClutt
 {
     public void Draw(Entity entity, ref GroundClutterCell component)
     {
-        ImGui.TextUnformatted($"Tile: {component.TileX}, {component.TileZ}");
-        ImGui.TextUnformatted($"Cell: {component.Row}, {component.Column}");
-        ImGui.TextUnformatted($"Plants and stones: {component.Doodads}");
+        ImGuiEx.Text($"Tile: {component.TileX}, {component.TileZ}");
+        ImGuiEx.Text($"Cell: {component.Row}, {component.Column}");
+        ImGuiEx.Text($"Plants and stones: {component.Doodads}");
     }
 }

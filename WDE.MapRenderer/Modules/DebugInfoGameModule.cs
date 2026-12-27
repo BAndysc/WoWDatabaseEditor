@@ -103,38 +103,38 @@ public class DebugInfoGameModule : IGameModule
                        ImGuiWindowFlags.NoSavedSettings))
         {
             // header: title + fps + right-aligned collapse arrow (same layout as the inspector panel)
-            ImGui.TextDisabled($"Stats · {fps:0.0} fps");
+            ImGuiEx.TextDisabled($"Stats · {fps:0.0} fps");
             ImGui.SameLine(ImGui.GetWindowWidth() - ImGui.GetFrameHeight() - 8);
             if (ImGui.ArrowButton("##collapsestats"u8, ImGuiDir.Right))
                 statsCollapsed = true;
             ImGui.Separator();
 
-            ImGui.Text($"[{w:0}x{h:0}]");
-            ImGui.Text($"Total frame time: {counters.FrameTime.Average:0.00} ms");
-            ImGui.Text($" - Update time: {counters.UpdateTime.Average:0.00} ms");
-            ImGui.Text($" - Render time: {counters.TotalRender.Average:0.00} ms");
-            ImGui.Text($"   - Wait (fence/presentwait/acquire): {counters.GpuFenceWait.Average:0.00}/{counters.GpuPresentWait.Average:0.00}/{counters.GpuAcquire.Average:0.00} ms");
-            ImGui.Text($"   - Bounds: {counters.BoundsCalc.Average:0.00}ms");
-            ImGui.Text($"   - Culling: {counters.Culling.Average:0.00}ms");
-            ImGui.Text($"   - Sorting: {counters.Sorting.Average:0.00}ms");
-            ImGui.Text($"   - Drawing: {counters.Drawing.Average:0.00}ms");
-            ImGui.Text($"   - Begin/prep: {counters.RenderBegin.Average:0.00}/{counters.RenderPrepare.Average:0.00} ms");
-            ImGui.Text($"   - Opaque/game/transp: {counters.RenderOpaquePhase.Average:0.00}/{counters.RenderGameCustom.Average:0.00}/{counters.RenderTransparentPhase.Average:0.00} ms");
-            ImGui.Text($"   - Post/gui/final/end: {counters.RenderPostProcessPhase.Average:0.00}/{counters.RenderGui.Average:0.00}/{counters.RenderFinalize.Average:0.00}/{counters.RenderEnd.Average:0.00} ms");
-            ImGui.Text($"   - Present time: {counters.PresentTime.Average:0.00} ms");
+            ImGuiEx.Text($"[{w:0}x{h:0}]");
+            ImGuiEx.Text($"Total frame time: {counters.FrameTime.Average:0.00} ms");
+            ImGuiEx.Text($" - Update time: {counters.UpdateTime.Average:0.00} ms");
+            ImGuiEx.Text($" - Render time: {counters.TotalRender.Average:0.00} ms");
+            ImGuiEx.Text($"   - Wait (fence/presentwait/acquire): {counters.GpuFenceWait.Average:0.00}/{counters.GpuPresentWait.Average:0.00}/{counters.GpuAcquire.Average:0.00} ms");
+            ImGuiEx.Text($"   - Bounds: {counters.BoundsCalc.Average:0.00}ms");
+            ImGuiEx.Text($"   - Culling: {counters.Culling.Average:0.00}ms");
+            ImGuiEx.Text($"   - Sorting: {counters.Sorting.Average:0.00}ms");
+            ImGuiEx.Text($"   - Drawing: {counters.Drawing.Average:0.00}ms");
+            ImGuiEx.Text($"   - Begin/prep: {counters.RenderBegin.Average:0.00}/{counters.RenderPrepare.Average:0.00} ms");
+            ImGuiEx.Text($"   - Opaque/game/transp: {counters.RenderOpaquePhase.Average:0.00}/{counters.RenderGameCustom.Average:0.00}/{counters.RenderTransparentPhase.Average:0.00} ms");
+            ImGuiEx.Text($"   - Post/gui/final/end: {counters.RenderPostProcessPhase.Average:0.00}/{counters.RenderGui.Average:0.00}/{counters.RenderFinalize.Average:0.00}/{counters.RenderEnd.Average:0.00} ms");
+            ImGuiEx.Text($"   - Present time: {counters.PresentTime.Average:0.00} ms");
             ImGui.Text("Shaders: " + stats.ShaderSwitches);
-            ImGui.Text($"Materials: " + stats.MaterialActivations);
-            ImGui.Text($"Meshes: " + stats.MeshSwitches);
-            ImGui.Text($"Batches: " + (stats.NonInstancedDraws + stats.InstancedDraws));
-            ImGui.Text($"Batches saved by instancing: " + stats.InstancedDrawSaved);
-            ImGui.Text($"Tris: " + stats.TrianglesDrawn);
-            ImGui.Text($"Set1 cache hits/misses: {stats.Set1CacheHits}/{stats.Set1CacheMisses}");
-            ImGui.Text($"Effects: {effects.InstanceCount} models, {effects.LastQuadCount} quads");
-            ImGui.Text($"Texture size (MB): {statsManager.TextureBytes / 1024 / 1024:0.00}");
-            ImGui.Text($"Entities (MB): {statsManager.EntitiesUnmanagedBytes / 1024 / 1024:0.00}");
-            ImGui.Text($"Buffers (MB): {statsManager.BufferBytes / 1024 / 1024:0.00}");
-            ImGui.Text($"GPU alloc/free per frame: {statsManager.GpuAllocationsPerFrame}/{statsManager.GpuFreesPerFrame}");
-            ImGui.Text($"GPU device blocks alloc/free: {statsManager.GpuDeviceAllocationsPerFrame}/{statsManager.GpuDeviceFreesPerFrame}");
+            ImGuiEx.Text($"Materials: {stats.MaterialActivations}");
+            ImGuiEx.Text($"Meshes: {stats.MeshSwitches}");
+            ImGuiEx.Text($"Batches: {(stats.NonInstancedDraws + stats.InstancedDraws)}");
+            ImGuiEx.Text($"Batches saved by instancing: {stats.InstancedDrawSaved}");
+            ImGuiEx.Text($"Tris: {stats.TrianglesDrawn}");
+            ImGuiEx.Text($"Set1 cache hits/misses: {stats.Set1CacheHits}/{stats.Set1CacheMisses}");
+            ImGuiEx.Text($"Effects: {effects.InstanceCount} models, {effects.LastQuadCount} quads");
+            ImGuiEx.Text($"Texture size (MB): {statsManager.TextureBytes / 1024 / 1024:0.00}");
+            ImGuiEx.Text($"Entities (MB): {statsManager.EntitiesUnmanagedBytes / 1024 / 1024:0.00}");
+            ImGuiEx.Text($"Buffers (MB): {statsManager.BufferBytes / 1024 / 1024:0.00}");
+            ImGuiEx.Text($"GPU alloc/free per frame: {statsManager.GpuAllocationsPerFrame}/{statsManager.GpuFreesPerFrame}");
+            ImGuiEx.Text($"GPU device blocks alloc/free: {statsManager.GpuDeviceAllocationsPerFrame}/{statsManager.GpuDeviceFreesPerFrame}");
             var winPos = ImGui.GetWindowPos();
             var winSize = ImGui.GetWindowSize();
             LastStatsRect = new TheMaths.RectangleF(winPos.X, winPos.Y, winSize.X, winSize.Y);

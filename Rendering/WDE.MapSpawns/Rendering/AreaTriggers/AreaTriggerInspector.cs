@@ -81,7 +81,7 @@ public sealed class AreaTriggerInspector : IInspectorSection
 
     private void DrawOverview()
     {
-        ImGui.TextDisabled($"{module.Triggers.Count} triggers on this map");
+        ImGuiEx.TextDisabled($"{module.Triggers.Count} triggers on this map");
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip("Trigger shapes come from AreaTrigger.dbc (client data)\nand cannot be added or moved - only their database\neffects (teleport, tavern, quest, script) are editable."u8);
 
@@ -110,7 +110,7 @@ public sealed class AreaTriggerInspector : IInspectorSection
             if (module.Triggers.Count == 0)
                 ImGui.TextDisabled("No area triggers on this map."u8);
             else if (shown == 0)
-                ImGui.TextDisabled($"No triggers match \"{filter}\"");
+                ImGuiEx.TextDisabled($"No triggers match \"{filter}\"");
         }
         ImGui.EndChild();
     }
@@ -182,7 +182,7 @@ public sealed class AreaTriggerInspector : IInspectorSection
         }
 
         var dbc = gameContext.DbcManager;
-        ImGui.TextDisabled($"Destination: {WorldPointNames.MapName(dbc, (int)fields.Map)}");
+        ImGuiEx.TextDisabled($"Destination: {WorldPointNames.MapName(dbc, (int)fields.Map)}");
 
         int targetMap = (int)fields.Map;
         ImGui.SetNextItemWidth(90);
@@ -377,7 +377,7 @@ public sealed class AreaTriggerInspector : IInspectorSection
         if (!ImGuiEx.BeginPopupModal("Delete areatrigger teleport", ref open, ImGuiWindowFlags.AlwaysAutoResize))
             return;
 
-        ImGui.TextUnformatted($"Delete the teleport of areatrigger {row.Id}?");
+        ImGuiEx.Text($"Delete the teleport of areatrigger {row.Id}?");
         ImGui.TextDisabled("The database row is removed when you Save."u8);
         ImGui.Separator();
         if (ImGui.Button("Delete"u8, new System.Numerics.Vector2(120, 0)))

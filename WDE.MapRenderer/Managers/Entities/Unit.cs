@@ -1,3 +1,4 @@
+using TheEngine;
 using Hexa.NET.ImGui;
 using TheEngine.ECS;
 using TheEngine.Utils;
@@ -19,7 +20,7 @@ public sealed class UnitInspector : IRefInspectorDrawer<Unit>
     public void Draw(Entity entity, ref Unit unit)
     {
         ImGui.TextUnformatted(unit.Entry == 0 ? "No creature entry" : $"Entry: {unit.Entry}");
-        ImGui.TextUnformatted($"Display id: {unit.DisplayId}");
-        ImGui.TextUnformatted($"Scale: {unit.BaseScale}");
+        ImGuiEx.Text($"Display id: {unit.DisplayId}");
+        ImGuiEx.Text($"Scale: {unit.BaseScale}");
     }
 }

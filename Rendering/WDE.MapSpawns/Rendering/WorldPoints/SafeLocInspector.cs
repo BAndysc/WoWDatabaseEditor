@@ -132,7 +132,7 @@ public sealed class SafeLocInspector : IInspectorSection
             if (total == 0)
                 ImGui.TextDisabled("No graveyards on this map."u8);
             else if (shown == 0)
-                ImGui.TextDisabled($"No graveyards match \"{overviewFilter}\"");
+                ImGuiEx.TextDisabled($"No graveyards match \"{overviewFilter}\"");
         }
         ImGui.EndChild();
     }
@@ -150,7 +150,7 @@ public sealed class SafeLocInspector : IInspectorSection
         if (ImGui.InputText("Name"u8, ref name, 50))
             service.SetName(loc.Id, name);
 
-        ImGui.TextDisabled($"Id {loc.Id} · {WorldPointNames.MapName(dbc, (int)loc.Map)}");
+        ImGuiEx.TextDisabled($"Id {loc.Id} · {WorldPointNames.MapName(dbc, (int)loc.Map)}");
 
         var pos = new Vector3(loc.Position.X, loc.Position.Y, loc.Position.Z);
         EditorWidgets.FitNextItem("Position"u8);
@@ -194,7 +194,7 @@ public sealed class SafeLocInspector : IInspectorSection
                 ? WorldPointNames.MapName(dbc, (int)link.GhostLoc)
                 : WorldPointNames.AreaName(dbc, link.GhostLoc);
             string kind = link.Kind == GraveyardLinkKind.Map ? "map" : "area";
-            ImGui.TextUnformatted($"{where} ({kind} {link.GhostLoc})");
+            ImGuiEx.Text($"{where} ({kind} {link.GhostLoc})");
 
             ImGui.SameLine();
             ImGui.SetNextItemWidth(90);
@@ -273,7 +273,7 @@ public sealed class SafeLocInspector : IInspectorSection
         if (!ImGuiEx.BeginPopupModal("Delete graveyard", ref open, ImGuiWindowFlags.AlwaysAutoResize))
             return;
 
-        ImGui.TextUnformatted($"Delete graveyard {loc.Id} \"{loc.Name}\"?");
+        ImGuiEx.Text($"Delete graveyard {loc.Id} \"{loc.Name}\"?");
         ImGui.TextDisabled("The database rows are removed when you Save."u8);
         ImGui.Separator();
         if (ImGui.Button("Delete"u8, new Vector2(120, 0)))

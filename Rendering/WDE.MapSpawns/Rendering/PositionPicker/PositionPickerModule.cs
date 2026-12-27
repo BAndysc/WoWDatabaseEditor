@@ -230,7 +230,7 @@ public sealed class PositionPickerModule : IGameModule, IInspectorSection
             return;
         var p = pressing ? anchor : hover;
         if (p is { } pos)
-            ImGui.TextUnformatted($"X {pos.X:0.###}   Y {pos.Y:0.###}   Z {pos.Z:0.###}");
+            ImGuiEx.Text($"X {pos.X:0.###}   Y {pos.Y:0.###}   Z {pos.Z:0.###}");
         else
             ImGui.TextDisabled("Point at the ground or an object"u8);
         if (pressing && active.Request.WithOrientation)

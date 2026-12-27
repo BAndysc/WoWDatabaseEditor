@@ -1,3 +1,4 @@
+using TheEngine;
 using Hexa.NET.ImGui;
 using TheEngine.Components;
 using TheEngine.ECS;
@@ -117,7 +118,7 @@ public sealed class GroundPictureInspector : IRefInspectorDrawer<GroundPicture>
 {
     public void Draw(Entity entity, ref GroundPicture component)
     {
-        ImGui.TextUnformatted($"Bone: {component.Shape.Bone}");
-        ImGui.TextUnformatted($"Size: {component.Shape.HalfSize.X * 2:0.0} x {component.Shape.HalfSize.Y * 2:0.0}");
+        ImGuiEx.Text($"Bone: {component.Shape.Bone}");
+        ImGuiEx.Text($"Size: {component.Shape.HalfSize.X * 2:0.0} x {component.Shape.HalfSize.Y * 2:0.0}");
     }
 }

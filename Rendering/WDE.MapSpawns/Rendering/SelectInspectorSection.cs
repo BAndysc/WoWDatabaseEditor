@@ -137,7 +137,7 @@ public class SelectInspectorSection : IInspectorSection
         else if (go != null)
             ImGui.TextColored(EditorTheme.SelectionGold, go.GameObjectTemplate.Name);
 
-        ImGui.TextDisabled($"{(creature != null ? "Creature" : "GameObject")} {spawn.Entry}  ·  guid {spawn.Header}");
+        ImGuiEx.TextDisabled($"{(creature != null ? "Creature" : "GameObject")} {spawn.Entry}  ·  guid {spawn.Header}");
 
         // unsaved state must be legible right where the user is looking (matches the world dither)
         if (editService.IsPendingDelete(creature != null, spawn.Guid))

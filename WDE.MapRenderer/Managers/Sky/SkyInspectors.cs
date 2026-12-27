@@ -1,3 +1,4 @@
+using TheEngine;
 using Hexa.NET.ImGui;
 using TheEngine.ECS;
 using TheEngine.Utils;
@@ -54,10 +55,10 @@ public class SkyboxInspector : IInspectorDrawer<Skybox>
 {
     public void Draw(Skybox skybox)
     {
-        ImGui.TextUnformatted($"LightSkybox {skybox.Definition.Id}");
+        ImGuiEx.Text($"LightSkybox {skybox.Definition.Id}");
         ImGui.TextUnformatted(skybox.Definition.Name);
-        ImGui.TextUnformatted($"Flags: {skybox.Definition.Flags}");
-        ImGui.TextUnformatted($"Parts: {skybox.Batches.Length}");
+        ImGuiEx.Text($"Flags: {skybox.Definition.Flags}");
+        ImGuiEx.Text($"Parts: {skybox.Batches.Length}");
 
         bool manual = skybox.ManualWeight.HasValue;
         if (ImGui.Checkbox("Set opacity by hand"u8, ref manual))

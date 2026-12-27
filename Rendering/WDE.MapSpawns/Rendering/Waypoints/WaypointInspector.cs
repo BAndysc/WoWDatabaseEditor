@@ -132,7 +132,7 @@ public sealed class WaypointInspector : IInspectorSection
             return;
         }
 
-        ImGui.TextDisabled($"{path.Points.Count} point{(path.Points.Count == 1 ? "" : "s")}{(path.IsDirty ? "  ·  unsaved" : "")}");
+        ImGuiEx.TextDisabled($"{path.Points.Count} point{(path.Points.Count == 1 ? "" : "s")}{(path.IsDirty ? "  ·  unsaved" : "")}");
 
         // the explicit pen-mode gate: while armed, world clicks add points to THIS path;
         // otherwise clicks only select/inspect
@@ -474,7 +474,7 @@ public sealed class WaypointInspector : IInspectorSection
             }
 
             ImGui.TableNextColumn();
-            ImGui.TextUnformatted($"{p.X:0.0}, {p.Y:0.0}, {p.Z:0.0}");
+            ImGuiEx.Text($"{p.X:0.0}, {p.Y:0.0}, {p.Z:0.0}");
 
             if (hasOrientation)
             {
@@ -482,7 +482,7 @@ public sealed class WaypointInspector : IInspectorSection
                 // null = no facing stored; cmangos also uses 100 as its "ignore" sentinel - both
                 // render as "-" instead of masquerading as a real angle
                 if (p.Orientation is { } o && o is >= 0f and < 6.2832f)
-                    ImGui.TextUnformatted($"{o:0.00}");
+                    ImGuiEx.Text($"{o:0.00}");
                 else
                     ImGui.TextDisabled("-"u8);
             }
@@ -804,7 +804,7 @@ public sealed class WaypointInspector : IInspectorSection
             return;
         }
 
-        ImGui.TextDisabled($"{path.DisplayName}  ·  point #{propsIndex + 1}");
+        ImGuiEx.TextDisabled($"{path.DisplayName}  ·  point #{propsIndex + 1}");
         ImGui.Separator();
 
         var p = path.Points[propsIndex];

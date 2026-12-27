@@ -225,7 +225,7 @@ public static class EditorWidgets
             if (total == 0)
                 ImGui.TextDisabled("Nothing to load."u8);
             else if (shown == 0)
-                ImGui.TextDisabled($"Nothing matches \"{filter}\"");
+                ImGuiEx.TextDisabled($"Nothing matches \"{filter}\"");
             ImGui.EndListBox();
         }
         if (ImGui.Button("Cancel"u8, new Vector2(120, 0)))

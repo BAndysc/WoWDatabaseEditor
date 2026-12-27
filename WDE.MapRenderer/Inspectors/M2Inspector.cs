@@ -1,3 +1,4 @@
+using TheEngine;
 using Hexa.NET.ImGui;
 using TheEngine.Interfaces;
 using WDE.MpqReader.Structures;
@@ -501,25 +502,25 @@ public class M2Inspector : IInspectorDrawer<M2>
             // Bounding Box
             ImGui.TableNextRow();
             ImGui.TableSetColumnIndex(0); ImGui.TextUnformatted("Bounding Box"u8);
-            ImGui.TableSetColumnIndex(1); ImGui.TextUnformatted($"Min: ({m2.bounding_box.min.X:F3}, {m2.bounding_box.min.Y:F3}, {m2.bounding_box.min.Z:F3})");
-            ImGui.TableSetColumnIndex(2); ImGui.TextUnformatted($"Max: ({m2.bounding_box.max.X:F3}, {m2.bounding_box.max.Y:F3}, {m2.bounding_box.max.Z:F3})");
+            ImGui.TableSetColumnIndex(1); ImGuiEx.Text($"Min: ({m2.bounding_box.min.X:F3}, {m2.bounding_box.min.Y:F3}, {m2.bounding_box.min.Z:F3})");
+            ImGui.TableSetColumnIndex(2); ImGuiEx.Text($"Max: ({m2.bounding_box.max.X:F3}, {m2.bounding_box.max.Y:F3}, {m2.bounding_box.max.Z:F3})");
 
             // Bounding Sphere
             ImGui.TableNextRow();
             ImGui.TableSetColumnIndex(0); ImGui.TextUnformatted("Bounding Sphere Radius"u8);
-            ImGui.TableSetColumnIndex(1); ImGui.TextUnformatted($"{m2.bounding_sphere_radius:F3}");
+            ImGui.TableSetColumnIndex(1); ImGuiEx.Text($"{m2.bounding_sphere_radius:F3}");
             ImGui.TableSetColumnIndex(2); ImGui.TextUnformatted("Used for detail doodad draw distance"u8);
 
             // Collision Box
             ImGui.TableNextRow();
             ImGui.TableSetColumnIndex(0); ImGui.TextUnformatted("Collision Box"u8);
-            ImGui.TableSetColumnIndex(1); ImGui.TextUnformatted($"Min: ({m2.collision_box.min.X:F3}, {m2.collision_box.min.Y:F3}, {m2.collision_box.min.Z:F3})");
-            ImGui.TableSetColumnIndex(2); ImGui.TextUnformatted($"Max: ({m2.collision_box.max.X:F3}, {m2.collision_box.max.Y:F3}, {m2.collision_box.max.Z:F3})");
+            ImGui.TableSetColumnIndex(1); ImGuiEx.Text($"Min: ({m2.collision_box.min.X:F3}, {m2.collision_box.min.Y:F3}, {m2.collision_box.min.Z:F3})");
+            ImGui.TableSetColumnIndex(2); ImGuiEx.Text($"Max: ({m2.collision_box.max.X:F3}, {m2.collision_box.max.Y:F3}, {m2.collision_box.max.Z:F3})");
 
             // Collision Sphere
             ImGui.TableNextRow();
             ImGui.TableSetColumnIndex(0); ImGui.TextUnformatted("Collision Sphere Radius"u8);
-            ImGui.TableSetColumnIndex(1); ImGui.TextUnformatted($"{m2.collision_sphere_radius:F3}");
+            ImGui.TableSetColumnIndex(1); ImGuiEx.Text($"{m2.collision_sphere_radius:F3}");
             ImGui.TableSetColumnIndex(2); ImGui.TextUnformatted("Used for collision detection"u8);
 
             ImGui.EndTable();
@@ -632,7 +633,7 @@ public class M2Inspector : IInspectorDrawer<M2>
         ImGui.BeginTable("seq_table"u8, 2, ImGuiTableFlags.SizingFixedFit);
         ImGui.TableNextRow();
         ImGui.TableSetColumnIndex(0); ImGui.TextUnformatted("id"u8);
-        ImGui.TableSetColumnIndex(1); ImGui.TextUnformatted($"{(M2AnimationType)seq.id} ({seq.id})");
+        ImGui.TableSetColumnIndex(1); ImGuiEx.Text($"{(M2AnimationType)seq.id} ({seq.id})");
         ImGui.TableNextRow();
         ImGui.TableSetColumnIndex(0); ImGui.TextUnformatted("variationIndex"u8);
         ImGui.TableSetColumnIndex(1); ImGui.TextUnformatted(seq.variationIndex.ToString());
@@ -650,7 +651,7 @@ public class M2Inspector : IInspectorDrawer<M2>
         ImGui.TableSetColumnIndex(1); ImGui.TextUnformatted(seq.frequency.ToString());
         ImGui.TableNextRow();
         ImGui.TableSetColumnIndex(0); ImGui.TextUnformatted("replay"u8);
-        ImGui.TableSetColumnIndex(1); ImGui.TextUnformatted($"{seq.replay.minimum} - {seq.replay.maximum}");
+        ImGui.TableSetColumnIndex(1); ImGuiEx.Text($"{seq.replay.minimum} - {seq.replay.maximum}");
         ImGui.TableNextRow();
         ImGui.TableSetColumnIndex(0); ImGui.TextUnformatted("blendTime"u8);
         ImGui.TableSetColumnIndex(1); ImGui.TextUnformatted(seq.BlendTime.ToString());
@@ -703,7 +704,7 @@ public class M2Inspector : IInspectorDrawer<M2>
         ImGui.BeginTable("vertex_table"u8, 2, ImGuiTableFlags.SizingFixedFit);
         ImGui.TableNextRow();
         ImGui.TableSetColumnIndex(0); ImGui.TextUnformatted("pos"u8);
-        ImGui.TableSetColumnIndex(1); ImGui.TextUnformatted($"{v.pos.X:0.###}, {v.pos.Y:0.###}, {v.pos.Z:0.###}");
+        ImGui.TableSetColumnIndex(1); ImGuiEx.Text($"{v.pos.X:0.###}, {v.pos.Y:0.###}, {v.pos.Z:0.###}");
         ImGui.TableNextRow();
         ImGui.TableSetColumnIndex(0); ImGui.TextUnformatted("bone_weights"u8);
         ImGui.TableSetColumnIndex(1); ImGui.TextUnformatted(v.bone_weights.ToString());
@@ -712,13 +713,13 @@ public class M2Inspector : IInspectorDrawer<M2>
         ImGui.TableSetColumnIndex(1); ImGui.TextUnformatted(v.bone_indices.ToString());
         ImGui.TableNextRow();
         ImGui.TableSetColumnIndex(0); ImGui.TextUnformatted("normal"u8);
-        ImGui.TableSetColumnIndex(1); ImGui.TextUnformatted($"{v.normal.X:0.###}, {v.normal.Y:0.###}, {v.normal.Z:0.###}");
+        ImGui.TableSetColumnIndex(1); ImGuiEx.Text($"{v.normal.X:0.###}, {v.normal.Y:0.###}, {v.normal.Z:0.###}");
         ImGui.TableNextRow();
         ImGui.TableSetColumnIndex(0); ImGui.TextUnformatted("tex_coord1"u8);
-        ImGui.TableSetColumnIndex(1); ImGui.TextUnformatted($"{v.tex_coord1.X:0.###}, {v.tex_coord1.Y:0.###}");
+        ImGui.TableSetColumnIndex(1); ImGuiEx.Text($"{v.tex_coord1.X:0.###}, {v.tex_coord1.Y:0.###}");
         ImGui.TableNextRow();
         ImGui.TableSetColumnIndex(0); ImGui.TextUnformatted("tex_coord2"u8);
-        ImGui.TableSetColumnIndex(1); ImGui.TextUnformatted($"{v.tex_coord2.X:0.###}, {v.tex_coord2.Y:0.###}");
+        ImGui.TableSetColumnIndex(1); ImGuiEx.Text($"{v.tex_coord2.X:0.###}, {v.tex_coord2.Y:0.###}");
         ImGui.EndTable();
     }
 
@@ -763,7 +764,7 @@ public class M2Inspector : IInspectorDrawer<M2>
         ImGui.TableSetColumnIndex(1); ImGui.TextUnformatted(att.unknown.ToString());
         ImGui.TableNextRow();
         ImGui.TableSetColumnIndex(0); ImGui.TextUnformatted("Position"u8);
-        ImGui.TableSetColumnIndex(1); ImGui.TextUnformatted($"({att.position.X:F3}, {att.position.Y:F3}, {att.position.Z:F3})");
+        ImGui.TableSetColumnIndex(1); ImGuiEx.Text($"({att.position.X:F3}, {att.position.Y:F3}, {att.position.Z:F3})");
         ImGui.EndTable();
     }
 }
@@ -855,7 +856,7 @@ public class M2ColorWindow : M2AnimationWindowBase
         {
             var color = colors[colorIdx];
             ImGui.Separator();
-            ImGui.TextUnformatted($"Color {colorIdx}");
+            ImGuiEx.Text($"Color {colorIdx}");
             DrawColorTimeline(color, selectedAnimIdx);
         }
     }
@@ -1025,7 +1026,7 @@ public class M2TextureWeightWindow : M2AnimationWindowBase
         {
             var weight = weights[idx];
             ImGui.Separator();
-            ImGui.TextUnformatted($"TextureWeight {idx}");
+            ImGuiEx.Text($"TextureWeight {idx}");
             DrawWeightTimeline(weight, selectedAnimIdx);
         }
     }
@@ -1140,7 +1141,7 @@ public class M2TextureTransformWindow : M2AnimationWindowBase
         {
             var transform = transforms[idx];
             ImGui.Separator();
-            ImGui.TextUnformatted($"TextureTransform {idx}");
+            ImGuiEx.Text($"TextureTransform {idx}");
             DrawTransformTimeline(transform, selectedAnimIdx, selectedTrack);
         }
     }
@@ -1161,7 +1162,7 @@ public class M2TextureTransformWindow : M2AnimationWindowBase
         bool hasTrack = animIdx < track.Length;
         if (!hasTrack)
         {
-            ImGui.TextUnformatted($"No {label.ToLower()} keys.");
+            ImGuiEx.Text($"No {label.ToLower()} keys.");
             return;
         }
 
@@ -1171,7 +1172,7 @@ public class M2TextureTransformWindow : M2AnimationWindowBase
 
         if (count == 0)
         {
-            ImGui.TextUnformatted($"No {label.ToLower()} keys.");
+            ImGuiEx.Text($"No {label.ToLower()} keys.");
             return;
         }
 
@@ -1234,7 +1235,7 @@ public class M2TextureTransformWindow : M2AnimationWindowBase
         bool hasTrack = animIdx < track.Length;
         if (!hasTrack)
         {
-            ImGui.TextUnformatted($"No {label.ToLower()} keys.");
+            ImGuiEx.Text($"No {label.ToLower()} keys.");
             return;
         }
 
@@ -1244,7 +1245,7 @@ public class M2TextureTransformWindow : M2AnimationWindowBase
 
         if (count == 0)
         {
-            ImGui.TextUnformatted($"No {label.ToLower()} keys.");
+            ImGuiEx.Text($"No {label.ToLower()} keys.");
             return;
         }
 

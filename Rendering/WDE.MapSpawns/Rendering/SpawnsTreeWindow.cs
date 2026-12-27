@@ -180,7 +180,7 @@ public class SpawnsTreeWindow
             {
                 // three-dot spinner + the load's current stage ("resolving areas  45,000/120,000")
                 int dots = (int)(ImGui.GetTime() * 3) % 4;
-                ImGui.TextUnformatted($"Loading spawns{new string('.', dots)}");
+                ImGuiEx.Text($"Loading spawns{new string('.', dots)}");
                 if (buildStage is { } stage)
                 {
                     int total = buildTotal;
@@ -414,7 +414,7 @@ public class SpawnsTreeWindow
     {
         if (searching && flat.Count == 0)
         {
-            ImGui.TextDisabled($"No spawns match \"{appliedSearch.Trim()}\"");
+            ImGuiEx.TextDisabled($"No spawns match \"{appliedSearch.Trim()}\"");
             return;
         }
 

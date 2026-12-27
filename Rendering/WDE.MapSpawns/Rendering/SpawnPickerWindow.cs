@@ -155,7 +155,7 @@ public class SpawnPickerWindow
             filterDirty = false;
         }
 
-        ImGui.TextDisabled($"{filtered.Count} templates");
+        ImGuiEx.TextDisabled($"{filtered.Count} templates");
 
         var avail = ImGui.GetContentRegionAvail();
         float bodyHeight = MathF.Max(avail.Y - ImGui.GetFrameHeightWithSpacing(), 0);

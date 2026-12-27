@@ -1,3 +1,4 @@
+using TheEngine;
 using Hexa.NET.ImGui;
 using TheEngine.ECS;
 using TheEngine.Utils;
@@ -86,7 +87,7 @@ public sealed class GameObjectInspector : IRefInspectorDrawer<GameObject>
     public void Draw(Entity entity, ref GameObject gameObject)
     {
         ImGui.TextUnformatted(gameObject.Entry == 0 ? "No template" : $"Entry: {gameObject.Entry}");
-        ImGui.TextUnformatted($"Display id: {gameObject.DisplayId}");
+        ImGuiEx.Text($"Display id: {gameObject.DisplayId}");
         int state = gameObject.State;
         if (ImGui.Combo("State", ref state, stateNames, stateNames.Length))
             system.SetState(entity, state, true);

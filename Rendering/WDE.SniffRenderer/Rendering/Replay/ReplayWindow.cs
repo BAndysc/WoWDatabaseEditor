@@ -92,7 +92,7 @@ public sealed class ReplayWindow
         ImGui.AlignTextToFramePadding();
         ImGuiEx.Text($"{ts:hh\\:mm\\:ss\\.fff}");
         ImGui.SameLine();
-        ImGui.TextDisabled($"/ {total:hh\\:mm\\:ss}");
+        ImGuiEx.TextDisabled($"/ {total:hh\\:mm\\:ss}");
 
         // the timeline, full width
         int v = (int)clock.Time;
@@ -117,7 +117,7 @@ public sealed class ReplayWindow
             ImGui.SameLine();
         }
         ImGui.AlignTextToFramePadding();
-        ImGui.TextDisabled($"packet #{replay.PacketId.GetValueAt(clock.Time)}");
+        ImGuiEx.TextDisabled($"packet #{replay.PacketId.GetValueAt(clock.Time)}");
 
         // speed presets (negative plays backwards)
         ImGui.AlignTextToFramePadding();
@@ -138,12 +138,12 @@ public sealed class ReplayWindow
         {
             var playerPos = scene.GetPlaceAt(playerObject, clock.Time);
             ImGui.SeparatorText("Player"u8);
-            ImGui.TextDisabled($"{TheEngine.Lucide.MapPin} {playerPos.X:0.#}, {playerPos.Y:0.#}, {playerPos.Z:0.#}");
+            ImGuiEx.TextDisabled($"{TheEngine.Lucide.MapPin} {playerPos.X:0.#}, {playerPos.Y:0.#}, {playerPos.Z:0.#}");
             if (replay.HasMapInfo)
             {
                 ImGui.SameLine();
                 if (scene.IsOnMap)
-                    ImGui.TextDisabled($"map {scene.MapId}");
+                    ImGuiEx.TextDisabled($"map {scene.MapId}");
                 else
                     ImGui.TextColored(new System.Numerics.Vector4(1, 0.75f, 0.3f, 1), $"map {scene.MapId} (the view shows {gameContext.CurrentMapId})");
             }
@@ -159,7 +159,7 @@ public sealed class ReplayWindow
             if (dayTime.Enabled && replay.GetDayTimeAt(clock.Time) is { } minutes)
             {
                 ImGui.SameLine();
-                ImGui.TextDisabled($"{minutes / 60:00}:{minutes % 60:00}");
+                ImGuiEx.TextDisabled($"{minutes / 60:00}:{minutes % 60:00}");
             }
         }
         ImGui.Spacing();
@@ -173,10 +173,10 @@ public sealed class ReplayWindow
             {
                 if (phaseNames.TryGetValue(phase, out var phaseName))
                 {
-                    ImGui.Text($" - {phaseName} ({phase})");
+                    ImGuiEx.Text($" - {phaseName} ({phase})");
                 }
                 else
-                    ImGui.Text($" - {phase}");
+                    ImGuiEx.Text($" - {phase}");
             }
         }
         if (ImGui.CollapsingHeader($"Player auras ({playerAuras.Count})###auras"))

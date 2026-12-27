@@ -1,3 +1,4 @@
+using TheEngine;
 using System.Text;
 using Hexa.NET.ImGui;
 using TheEngine.Components;
@@ -51,7 +52,7 @@ public class MdxRendererInspector : IInspectorDrawer<MdxRenderer>
         {
             ImGui.InputText("Model: \0"u8, ptr, (uint)ModelBufferString.Length);
         }
-        ImGui.Text($"Display ID: {component.DisplayId}");
+        ImGuiEx.Text($"Display ID: {component.DisplayId}");
         if (component.Owner != Entity.Empty && component.Geosets.Count > 0)
         {
             var renderers = entityManager.GetArrayComponents<MeshRenderer>(component.Owner);
