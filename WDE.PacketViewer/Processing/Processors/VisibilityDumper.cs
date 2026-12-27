@@ -129,6 +129,34 @@ namespace WDE.PacketViewer.Processing.Processors
                 : databaseProvider.GetCachedCreatureTemplate(what.Entry)?.Name) ?? "?";
         }
 
+        // who is always seen only from much nearer than the range, and often enough for it to be no chance
+        private const float NearShare = 0.6f;
+        private const int FewestNearSightings = 5;
+
+        /// <summary>What only came into sight near the player: in stealth or invisible until then, or with a short
+        /// visibility distance.</summary>
+        private void TellOfNear(StringBuilder text)
+        {
+            var near = sightings
+                .Where(pair => pair.Value.Count >= FewestNearSightings)
+                .Select(pair => (What: pair.Key, All: pair.Value.Count, Distances: pair.Value.Select(seen => seen.Distance).Order().ToList(),
+                    Range: pair.Value.Min(seen => OfMap(seen.Map).Range)))
+                // nearly all of the times: one of them can be a chance
+                .Select(entry => (entry.What, entry.All, entry.Range, Usual: entry.Distances[(int)((entry.Distances.Count - 1) * 0.9f)]))
+                .Where(entry => entry.Range > 0 && entry.Usual <= entry.Range * NearShare)
+                .OrderBy(entry => entry.What.GameObject).ThenBy(entry => entry.Usual)
+                .ToList();
+            if (near.Count == 0)
+                return;
+            text.AppendLine("Seen only from near: in stealth or invisible until then (that is from how far the player finds them),");
+            text.AppendLine("or with a short visibility distance in the database of the server.");
+            text.AppendLine();
+            text.AppendLine("kind         entry    within (yd)  sightings  name");
+            foreach (var entry in near)
+                text.AppendLine($"{(entry.What.GameObject ? "gameobject" : "creature"),-12} {entry.What.Entry,-8} {entry.Usual,-12:0} {entry.All,-10} {NameOf(entry.What)}");
+            text.AppendLine();
+        }
+
         private static void Tell(StringBuilder text, string who, SniffVisibility seen)
         {
             text.Append($"{who} saw others from about {seen.Range:0} yards");
@@ -180,6 +208,7 @@ namespace WDE.PacketViewer.Processing.Processors
                 .Select(entry => (entry.What, Far: entry.Far.Count, entry.All, Usual: entry.Far[entry.Far.Count / 2], Farthest: entry.Far[^1]))
                 .OrderBy(entry => entry.What.GameObject).ThenByDescending(entry => entry.Usual)
                 .ToList();
+            TellOfNear(text);
             if (far.Count == 0)
             {
                 text.AppendLine("No creature or gameobject was seen from further away than that.");
