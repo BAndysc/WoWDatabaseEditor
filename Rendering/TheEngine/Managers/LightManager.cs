@@ -105,6 +105,12 @@ namespace TheEngine.Managers
             job.Run(this.lights);
             mainDirectional = job.mainDirectional;
             secondaryDirectional = job.secondaryDirectional;
+            // the order in which the entities are met changes when other lights are destroyed: the main light is
+            // always the one which casts the shadows (the sun), then the brighter one
+            if (secondaryDirectional.Exists &&
+                (secondaryDirectional.CastShadows && !mainDirectional.CastShadows ||
+                 secondaryDirectional.CastShadows == mainDirectional.CastShadows && secondaryDirectional.Intensity > mainDirectional.Intensity))
+                (mainDirectional, secondaryDirectional) = (secondaryDirectional, mainDirectional);
             return job.count;
         }
 
