@@ -168,6 +168,7 @@ public class WorldManager : System.IDisposable
         CurrentWdt = null;
         CurrentWdl = null;
         // the maps laid over the one which was open are not laid over the next one
+        TerrainSwapsForgotten++;
         terrainSwaps.Clear();
         terrainSwapsAsked++;
         Array.Clear(swappedTiles);
@@ -207,6 +208,10 @@ public class WorldManager : System.IDisposable
     public int TerrainSwapsVersion { get; private set; }
 
     public IReadOnlyList<uint> TerrainSwaps => terrainSwaps;
+
+    /// <summary>Goes up when a load of a map took the laid over maps away: who had asked for them asks again
+    /// (and doesn't when it was the user who took them away)</summary>
+    public int TerrainSwapsForgotten { get; private set; }
 
     /// <summary>The folder of the map whose tile is shown here in place of the one of the open map, null = none</summary>
     public string? GetSwappedTileDirectory(int chunkX, int chunkY)

@@ -127,10 +127,11 @@ public class SniffGameModule : IGameModule
     }
 
     private List<uint>? terrainSwaps;
+    private int terrainSwapsForgotten = -1;
 
     // the ground as the player had it: the maps which the server laid over the one of the replay. They are said
     // again only when they change (or the view lost them with a load of the map): two replays in one view don't
-    // take the ground from each other every frame.
+    // take the ground from each other every frame, and what the user chose in the settings stays until then.
     private void UpdateTerrainSwaps()
     {
         if (!scene.IsOnMap)
@@ -140,10 +141,13 @@ public class SniffGameModule : IGameModule
         }
         var wanted = scene.Replay.TerrainSwaps.GetValueAt(scene.Clock.Time);
         var world = gameContext.WorldManager;
-        if (ReferenceEquals(wanted, terrainSwaps) && (wanted == null || wanted.Count == 0 || world.TerrainSwaps.Count > 0))
+        // a replay without any has nothing to say again: what the user chose stays
+        if (ReferenceEquals(wanted, terrainSwaps) && (wanted == null || wanted.Count == 0 || terrainSwapsForgotten == world.TerrainSwapsForgotten))
             return;
         terrainSwaps = wanted;
         world.SetTerrainSwaps(wanted);
+        // read after: the call itself doesn't make the view forget, a load of the map does
+        terrainSwapsForgotten = world.TerrainSwapsForgotten;
     }
 
     private void UpdateObjects()
