@@ -15,6 +15,10 @@ namespace TheEngine.Managers
 
         public ulong TextureBytes { get; internal set; }
 
+        public int Textures { get; internal set; }
+
+        public int Materials { get; internal set; }
+
         public ulong EntitiesUnmanagedBytes { get; internal set; }
 
         public long BufferBytes { get; internal set; }

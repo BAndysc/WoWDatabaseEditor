@@ -210,7 +210,10 @@ public class McpGameViewBridge : IGameModule
             WaitMs = (float)wait,
             DrawCalls = stats.InstancedDraws + stats.NonInstancedDraws,
             UpdateAllocatedBytes = (int)counters.UpdateAllocated.Average,
-            RenderAllocatedBytes = (int)counters.RenderAllocated.Average
+            RenderAllocatedBytes = (int)counters.RenderAllocated.Average,
+            Textures = gameContext.Engine.StatsManager.Textures,
+            TextureMegabytes = (int)(gameContext.Engine.StatsManager.TextureBytes >> 20),
+            Materials = gameContext.Engine.StatsManager.Materials
         };
     }
 }

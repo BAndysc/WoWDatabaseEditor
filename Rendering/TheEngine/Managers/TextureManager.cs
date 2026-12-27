@@ -124,6 +124,7 @@ namespace TheEngine.Managers
                 createCallStack[handle] = new System.Diagnostics.StackTrace(2, true);
 #endif
             engine.statsManager.TextureBytes += (ulong)texture.SizeInBytes;
+            engine.statsManager.Textures++;
             return tex;
         }
 
@@ -135,12 +136,18 @@ namespace TheEngine.Managers
             if (tex.Handle.Handle == 0)
                 return;
 
+            // already disposed (e.g. by its owner, and now again when it is collected): once is enough, a second
+            // time took its size off the statistics again
+            if (allTextures[tex.Handle.Handle - 1] == null)
+                return;
+
             var texture = ((Texture)tex);
 
             if (texture.NativeTexture != emptyTextureImpl)
             {
                 texture.NativeTexture.Dispose();
                 engine.statsManager.TextureBytes -= (ulong)texture.NativeTexture.SizeInBytes;
+                engine.statsManager.Textures--;
             }
 #if DEBUG_CREATE_CALLSTACK
             if (tex != null)

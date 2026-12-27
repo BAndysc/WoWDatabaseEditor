@@ -13,7 +13,11 @@ namespace TheEngine.Managers
         // slot-addressed: a disposed material's row is nulled and recycled via freeSlots, so
         // per-instance material clones (created/destroyed with world objects) don't grow the
         // SSBO (and the per-frame repack) forever.
-        private readonly List<Material?> materials = new();
+        // Weak: a row doesn't keep its material. The ones which draw with a material hold it (MeshRenderer has a
+        // reference of its own), and a material which nobody holds gives its row back (Material<T> has a
+        // finalizer). Held here for good, every material ever made stayed, and with it the textures it keeps:
+        // after enough of the world was seen there was no place left for a texture.
+        private readonly List<WeakReference<Material>?> materials = new();
         private readonly Stack<int> freeSlots = new();
         private readonly int stride;
         private readonly INativeBuffer<byte> buffer;
@@ -32,14 +36,17 @@ namespace TheEngine.Managers
             buffer = engine.CreateBuffer<byte>(BufferTypeEnum.StructuredBuffer, Math.Max(stride, 16));
         }
 
+        /// <summary>How many rows are taken</summary>
+        public int Count => materials.Count - freeSlots.Count;
+
         public int Add(Material material)
         {
             if (freeSlots.TryPop(out var freeIndex))
-                materials[freeIndex] = material;
+                materials[freeIndex] = material.Self;
             else
             {
                 freeIndex = materials.Count;
-                materials.Add(material);
+                materials.Add(material.Self);
             }
             MarkDirty(freeIndex);
             return freeIndex;
@@ -56,7 +63,8 @@ namespace TheEngine.Managers
         public void Remove(Material material)
         {
             int index = material.MaterialArrayIndex;
-            if (index < 0 || index >= materials.Count || !ReferenceEquals(materials[index], material))
+            // by the reference, not by its target: the target of a material which was collected is gone
+            if (index < 0 || index >= materials.Count || material.Self == null || !ReferenceEquals(materials[index], material.Self))
                 return;
             materials[index] = null;
             freeSlots.Push(index);
@@ -94,7 +102,7 @@ namespace TheEngine.Managers
             foreach (int i in repackedRows)
             {
                 var row = scratch.AsSpan(i * stride, stride);
-                if (materials[i] is { } material)
+                if (materials[i] is { } reference && reference.TryGetTarget(out var material))
                 {
                     material.DataDirty = false; // before the copy: a write during it marks the row again
                     var data = material.MaterialDataBytes;
@@ -120,7 +128,8 @@ namespace TheEngine.Managers
     internal class MaterialManager : IMaterialManager, IDisposable
     {
         private Engine engine;
-        private List<WeakReference<Material>> materials = new();
+        // by the handle; null = a material which is gone (a handle is never given twice)
+        private List<WeakReference<Material>?> materials = new();
         private Dictionary<Type, MaterialTypeArray> typeArrays = new();
 
         public MaterialManager(Engine engine)
@@ -138,6 +147,7 @@ namespace TheEngine.Managers
         public Material<T> CreateMaterial<T>(Pipeline pipeline) where T : unmanaged
         {
             var m = new Material<T>(engine, pipeline, new MaterialHandle(materials.Count));
+            m.Self = new WeakReference<Material>(m);
 
             if (!typeArrays.TryGetValue(m.GetType(), out var typeArray))
                 typeArrays[m.GetType()] = typeArray = new MaterialTypeArray(engine, Unsafe.SizeOf<T>());
@@ -151,7 +161,7 @@ namespace TheEngine.Managers
                 "one pipeline used with two different material struct types");
             m.Pipeline.MaterialArrayBuffer = typeArray.Buffer;
 
-            materials.Add(new WeakReference<Material>(m));
+            materials.Add(m.Self);
             return m;
         }
 
@@ -170,18 +180,78 @@ namespace TheEngine.Managers
         public void DisposeMaterial(Material material)
         {
             Interlocked.Increment(ref Version);
+            ReleaseRow(material);
+        }
+
+        private void ReleaseRow(Material material)
+        {
             if (material.MaterialArrayIndex >= 0 && typeArrays.TryGetValue(material.GetType(), out var typeArray))
                 typeArray.Remove(material);
             material.MaterialArrayIndex = -1;
             material.TypeArray = null;
         }
 
+        // materials which nobody holds any more, from the finalizer thread
+        private readonly object collectedLock = new();
+        private List<Material> collected = new();
+        private List<Material> collectedInWork = new();
+        private volatile bool hasCollected;
+        private volatile bool disposed;
+
+        /// <summary>Called by the finalizer of a material: its row is given back in the next frame.</summary>
+        internal void AddCollected(Material material)
+        {
+            if (disposed)
+                return;
+            lock (collectedLock)
+                collected.Add(material);
+            hasCollected = true;
+        }
+
+        private void ReleaseCollected()
+        {
+            if (!hasCollected)
+                return;
+            lock (collectedLock)
+            {
+                (collected, collectedInWork) = (collectedInWork, collected);
+                hasCollected = false;
+            }
+            // nobody draws with them (who draws with a material holds it): no need to tell the caches of indices
+            foreach (var material in collectedInWork)
+            {
+                ReleaseRow(material);
+                // the weak reference goes too: each is a handle of the GC, and one is made for every object
+                // which comes into view
+                // (only its own: one whose making failed half way was never put here, and its handle is another's)
+                int handle = material.Handle.Handle;
+                if (material.Self != null && (uint)handle < (uint)materials.Count && ReferenceEquals(materials[handle], material.Self))
+                    materials[handle] = null;
+                material.Self = null;
+            }
+            collectedInWork.Clear();
+        }
+
+        /// <summary>How many materials have a row in the buffers of their types</summary>
+        public int RowsInUse
+        {
+            get
+            {
+                int count = 0;
+                foreach (var typeArray in typeArrays.Values)
+                    count += typeArray.Count;
+                return count;
+            }
+        }
+
         /// <summary>Re-packs and re-uploads every per-type MaterialData SSBO from each material's current bytes.
         /// Called once per frame; no-op on backends without bindless support (GL doesn't use these SSBOs).</summary>
         public void Update()
         {
+            ReleaseCollected();
             foreach (var typeArray in typeArrays.Values)
                 typeArray.Repack();
+            engine.statsManager.Materials = RowsInUse;
         }
 
         /// <summary>The persistent per-type MaterialData SSBO that <paramref name="material"/>'s row lives in, or null
@@ -193,13 +263,14 @@ namespace TheEngine.Managers
 
         public void Dispose()
         {
+            disposed = true;
             materials.Clear();
             materials = null!;
         }
 
         public Material GetMaterialByHandle(MaterialHandle handle)
         {
-            if (materials[handle.Handle].TryGetTarget(out var material))
+            if (materials[handle.Handle] is { } reference && reference.TryGetTarget(out var material))
             {
                 return material;
             }

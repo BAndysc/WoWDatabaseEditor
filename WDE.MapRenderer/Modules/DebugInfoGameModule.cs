@@ -131,7 +131,7 @@ public class DebugInfoGameModule : IGameModule
             ImGuiEx.Text($"Tris: {stats.TrianglesDrawn}");
             ImGuiEx.Text($"Set1 cache hits/misses: {stats.Set1CacheHits}/{stats.Set1CacheMisses}");
             ImGuiEx.Text($"Effects: {effects.InstanceCount} models, {effects.LastQuadCount} quads");
-            ImGuiEx.Text($"Texture size (MB): {statsManager.TextureBytes / 1024 / 1024:0.00}");
+            ImGuiEx.Text($"Textures: {statsManager.Textures} ({statsManager.TextureBytes / 1024 / 1024} MB), materials: {statsManager.Materials}");
             ImGuiEx.Text($"Entities (MB): {statsManager.EntitiesUnmanagedBytes / 1024 / 1024:0.00}");
             ImGuiEx.Text($"Buffers (MB): {statsManager.BufferBytes / 1024 / 1024:0.00}");
             ImGuiEx.Text($"GPU alloc/free per frame: {statsManager.GpuAllocationsPerFrame}/{statsManager.GpuFreesPerFrame}");

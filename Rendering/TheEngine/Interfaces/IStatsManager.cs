@@ -61,6 +61,10 @@ namespace TheEngine.Interfaces
         public Vector2 PixelSize { get; }
         public ref RenderStats RenderStats { get; }
         public ulong TextureBytes { get; }
+        /// <summary>How many textures and materials are alive. Each has a place of its own in a table of the GPU: a
+        /// number which only grows while the camera goes around means that something keeps what was left behind.</summary>
+        public int Textures { get; }
+        public int Materials { get; }
         public ulong EntitiesUnmanagedBytes { get; }
         public long BufferBytes { get; }
         // GPU memory churn for the current frame (resource-level create/destroy, and the rarer

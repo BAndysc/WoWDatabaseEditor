@@ -17,6 +17,12 @@ namespace TheEngine.Entities
     {
         private static List<UniformSlotInfo> uniformData;
 
+        // nobody holds the material any more: its row in the buffer of its type is free for another one
+        ~Material()
+        {
+            engine.materialManager?.AddCollected(this);
+        }
+
         internal unsafe Material(Engine engine,
             Pipeline pipeline,
             MaterialHandle materialHandle) : base(engine, pipeline, materialHandle)
@@ -121,6 +127,10 @@ namespace TheEngine.Entities
         internal int MaterialArrayIndex = -1;
 
         internal Managers.MaterialTypeArray? TypeArray;
+
+        /// <summary>The weak reference to this material which the manager made, the same object for everyone:
+        /// it tells whose a row is also when the material itself is already gone.</summary>
+        internal WeakReference<Material>? Self;
 
         /// <summary>Whoever writes into this span has to call <see cref="MarkDataDirty"/>, or the GPU won't see it.</summary>
         internal Span<byte> MaterialDataBytes => materialDataBytes;

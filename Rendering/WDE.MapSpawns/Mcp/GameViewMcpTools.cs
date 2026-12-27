@@ -81,6 +81,10 @@ public sealed class FrameTimesDto
     [Description("Bytes which the game thread allocated in a frame, in the game logic and in rendering (the GUI included). Should be close to zero.")]
     public int UpdateAllocatedBytes { get; init; }
     public int RenderAllocatedBytes { get; init; }
+    [Description("Textures and materials which are alive, and the megabytes of the textures. They go up and down with what is around the camera; numbers which only grow from place to place mean a leak.")]
+    public int Textures { get; init; }
+    public int TextureMegabytes { get; init; }
+    public int Materials { get; init; }
 }
 
 // ---- game_view_status ----------------------------------------------------------------------------
