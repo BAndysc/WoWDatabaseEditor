@@ -38,6 +38,14 @@ namespace WDE.Common.Avalonia.Components
 
         public static readonly AttachedProperty<object?> MenuIconProperty = AvaloniaProperty.RegisterAttached<AvaloniaObject, object?>("MenuIcon", typeof(WdeImage));
 
+        public WdeImage()
+        {
+            // An icon without a picture for screens of a high density is drawn bigger than it is: smoothed, or its
+            // pixels show as blocks. (The classic look is made of sharp pixels, there they stay.)
+            if (SystemTheme.EffectiveTheme != SystemThemeOptions.Windows9x)
+                RenderOptions.SetBitmapInterpolationMode(this, BitmapInterpolationMode.HighQuality);
+        }
+
         static WdeImage()
         {
             AffectsRender<WdeImage>(ImageProperty);
