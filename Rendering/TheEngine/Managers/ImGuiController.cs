@@ -170,6 +170,10 @@ public class ImGuiController : IDisposable
         ImGui.SetCurrentContext(imGuiContext);
         var io = ImGui.GetIO();
         io.ConfigFlags |= ImGuiConfigFlags.DockingEnable;
+        // a window whose code threw in the middle is closed by the GUI at the end of the frame, with a line in
+        // its log, and not with an assert which would end the process
+        io.ConfigErrorRecovery = true;
+        io.ConfigErrorRecoveryEnableAssert = false;
 
         // Default the docked game/scene tab to "3D". The game ("3D") and scene ("Scene View")
         // windows share one dock node; only the active tab renders. The saved imgui.ini

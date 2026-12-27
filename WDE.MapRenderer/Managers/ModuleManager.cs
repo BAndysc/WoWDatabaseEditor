@@ -112,7 +112,7 @@ namespace WDE.MapRenderer.Managers
                     // one module which can't cope with its data (a sniff which was not understood, a broken row)
                     // must not take the whole editor down with everything which is not saved in it: an exception
                     // which leaves the game loop ends the process
-                    ReportFailure(module.Item2, e);
+                    ReportFailure(failingModules, "Update", module.Item2, e);
                 }
             }
         }
@@ -122,14 +122,16 @@ namespace WDE.MapRenderer.Managers
         // the first failure is told with all it has, then one line from time to time: it can come in every frame
         private const int FailuresBetweenReports = 600;
 
-        private void ReportFailure(IGameModule module, Exception e)
+        private readonly Dictionary<IGameModule, int> failingGuis = new();
+
+        private static void ReportFailure(Dictionary<IGameModule, int> failing, string what, IGameModule module, Exception e)
         {
-            failingModules.TryGetValue(module, out int failures);
-            failingModules[module] = failures + 1;
+            failing.TryGetValue(module, out int failures);
+            failing[module] = failures + 1;
             if (failures == 0)
-                Console.WriteLine($"Update of {module.GetType().Name} failed, the module goes on in the next frame:\n{e}");
+                Console.WriteLine($"{what} of {module.GetType().Name} failed, the module goes on in the next frame:\n{e}");
             else if (failures % FailuresBetweenReports == 0)
-                Console.WriteLine($"Update of {module.GetType().Name} still fails ({failures} times in a row): {e.Message}");
+                Console.WriteLine($"{what} of {module.GetType().Name} still fails ({failures} times in a row): {e.Message}");
         }
 
         private void GameViewOnModuleRemoved(Func<IContainerProvider, IGameModule> m)
@@ -164,7 +166,20 @@ namespace WDE.MapRenderer.Managers
         public void RenderGUI()
         {
             foreach (var module in modules)
-                module.Item2.RenderGUI();
+            {
+                try
+                {
+                    module.Item2.RenderGUI();
+                    if (failingGuis.Count > 0)
+                        failingGuis.Remove(module.Item2);
+                }
+                catch (Exception e)
+                {
+                    // as in Update. The windows which the module left open are closed by the GUI itself when the
+                    // frame ends (its error recovery, see ImGuiController).
+                    ReportFailure(failingGuis, "GUI", module.Item2, e);
+                }
+            }
         }
 
         public void RenderTransparent()
