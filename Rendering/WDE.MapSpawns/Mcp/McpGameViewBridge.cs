@@ -206,7 +206,9 @@ public class McpGameViewBridge : IGameModule
         {
             FrameMs = (float)counters.FrameTime.Average,
             UpdateMs = (float)counters.UpdateTime.Average,
-            RenderMs = (float)(counters.TotalRender.Average - wait),
+            // the waits (for the last frame, for the next image, for the display) are before the part which is
+            // measured as rendering, not in it: taken off it, they made it less than nothing with vsync on
+            RenderMs = (float)counters.TotalRender.Average,
             WaitMs = (float)wait,
             DrawCalls = stats.InstancedDraws + stats.NonInstancedDraws,
             UpdateAllocatedBytes = (int)counters.UpdateAllocated.Average,
