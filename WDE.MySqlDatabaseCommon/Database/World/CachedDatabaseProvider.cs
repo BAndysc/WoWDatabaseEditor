@@ -371,6 +371,8 @@ namespace WDE.MySqlDatabaseCommon.Database.World
 
         public Task<IReadOnlyList<ICreature>> GetCreaturesAsync() => WaitForCache(nonCachedDatabase.GetCreaturesAsync());
 
+        public Task<uint> GetMaxCreatureGuid() => nonCachedDatabase.GetMaxCreatureGuid();
+        public Task<uint> GetMaxGameObjectGuid() => nonCachedDatabase.GetMaxGameObjectGuid();
         public Task<IReadOnlyList<IGameObject>> GetGameObjectsAsync() => WaitForCache(nonCachedDatabase.GetGameObjectsAsync());
 
         public Task<IReadOnlyList<ICreature>> GetCreaturesAsync(IEnumerable<SpawnKey> guids) => nonCachedDatabase.GetCreaturesAsync(guids);

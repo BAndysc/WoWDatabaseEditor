@@ -18,6 +18,7 @@
 
     <ItemGroup>
       <ProjectReference Include="..\WoWDatabaseEditor.Common\WDE.Common\WDE.Common.csproj" />
+      <ProjectReference Include="..\WDE.MySqlDatabaseCommon\WDE.MySqlDatabaseCommon.csproj" />
     </ItemGroup>
 
 </Project>
