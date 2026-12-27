@@ -110,7 +110,7 @@ namespace WDE.MapRenderer
         public string Name => "3D world renderer";
         public ImageUri Icon { get; } = new ImageUri("Icons/document_3d.png");
         public string ShortDescription =>
-            "Client data files (3.3.5, 4.3.4, 5.4.8 and 7.3.5) and how the 3D world view is rendered.";
+            "Client data files (3.3.5, 4.3.4, 5.4.8, 7.3.5 and 11.x) and how the 3D world view is rendered.";
         public bool IsModified { get; set; }
         public bool IsRestartRequired => true;
         public ConfigurableGroup Group => ConfigurableGroup.Basic;
