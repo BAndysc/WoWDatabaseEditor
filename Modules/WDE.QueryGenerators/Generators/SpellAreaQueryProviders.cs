@@ -16,6 +16,7 @@ internal static class TrinityQuestStatusMask
     private const int Failed = 1 << 5;
     private const int Rewarded = 1 << 6;
     private const int None = 1;
+    public const int AnyGender = 2;
 
     public static int Start(SpellAreaUpdate area) => area.QuestStartActive ? Complete | Incomplete | Rewarded : Rewarded;
     /// <summary>The states of the end quest in which the aura stays.</summary>
@@ -39,8 +40,8 @@ internal static class TrinityQuestStatusMask
 [RequiresCore("TrinityWrath", "Azeroth")]
 internal class TrinityWrathSpellAreaQueryProvider : BaseInsertQueryProvider<SpellAreaUpdate>
 {
-    // (the rest of the key are conditions which these rows do not have)
-    protected override string[] RowKey => ["spell", "quest_start", "area"];
+    // the whole key: a row of the spell with other conditions stays
+    protected override string[] RowKey => ["spell", "quest_start", "area", "aura_spell", "racemask", "gender"];
 
     protected override object Convert(SpellAreaUpdate area) => new
     {
@@ -48,6 +49,9 @@ internal class TrinityWrathSpellAreaQueryProvider : BaseInsertQueryProvider<Spel
         area = area.Area,
         quest_start = area.QuestStart,
         quest_end = area.QuestEnd,
+        aura_spell = 0,
+        racemask = 0,
+        gender = TrinityQuestStatusMask.AnyGender,
         autocast = 1,
         quest_start_status = TrinityQuestStatusMask.Start(area),
         quest_end_status = TrinityQuestStatusMask.End,
@@ -62,8 +66,8 @@ internal class TrinityWrathSpellAreaQueryProvider : BaseInsertQueryProvider<Spel
 [RequiresCore("TrinityCata", "TrinityMaster")]
 internal class TrinityCataSpellAreaQueryProvider : BaseInsertQueryProvider<SpellAreaUpdate>
 {
-    // (the rest of the key are conditions which these rows do not have)
-    protected override string[] RowKey => ["spell", "quest_start", "area"];
+    // the whole key: a row of the spell with other conditions stays
+    protected override string[] RowKey => ["spell", "quest_start", "area", "aura_spell", "racemask", "gender"];
 
     protected override object Convert(SpellAreaUpdate area) => new
     {
@@ -71,6 +75,9 @@ internal class TrinityCataSpellAreaQueryProvider : BaseInsertQueryProvider<Spell
         area = area.Area,
         quest_start = area.QuestStart,
         quest_end = area.QuestEnd,
+        aura_spell = 0,
+        racemask = 0,
+        gender = TrinityQuestStatusMask.AnyGender,
         flags = 1,
         quest_start_status = TrinityQuestStatusMask.Start(area),
         quest_end_status = TrinityQuestStatusMask.End,
@@ -85,8 +92,8 @@ internal class TrinityCataSpellAreaQueryProvider : BaseInsertQueryProvider<Spell
 [RequiresCore("CMaNGOS-WoTLK", "CMaNGOS-TBC", "CMaNGOS-Classic")]
 internal class MangosSpellAreaQueryProvider : BaseInsertQueryProvider<SpellAreaUpdate>
 {
-    // (the rest of the key are conditions which these rows do not have)
-    protected override string[] RowKey => ["spell", "quest_start", "quest_start_active", "area"];
+    // the whole key: a row of the spell with other conditions stays
+    protected override string[] RowKey => ["spell", "quest_start", "quest_start_active", "area", "aura_spell", "racemask", "gender"];
 
     protected override object Convert(SpellAreaUpdate area) => new
     {
@@ -95,6 +102,9 @@ internal class MangosSpellAreaQueryProvider : BaseInsertQueryProvider<SpellAreaU
         quest_start = area.QuestStart,
         quest_start_active = area.QuestStartActive ? 1 : 0,
         quest_end = area.QuestEnd,
+        aura_spell = 0,
+        racemask = 0,
+        gender = TrinityQuestStatusMask.AnyGender,
         autocast = 1,
         __comment = area.Comment
     };
