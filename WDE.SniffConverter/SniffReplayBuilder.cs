@@ -518,6 +518,14 @@ public class SniffReplayBuilder : PacketProcessor<bool>
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketChat packet)
     {
         var time = (long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds;
+        // who speaks is named with what they say: for many the only word of their name in the sniff
+        if (packet.SenderName.ToString() is { Length: > 0 } name)
+        {
+            if (packet.Sender.Type is UniversalHighGuid.Player)
+                reply.PlayerNames.TryAdd(packet.Sender, name);
+            else if (packet.Sender.Type is UniversalHighGuid.Creature or UniversalHighGuid.Vehicle)
+                reply.CreatureNames.TryAdd(packet.Sender.Entry, name);
+        }
         if (!TryGetObject(packet.Sender, out var obj))
             return false;
         var text = packet.Text.ToString() ?? "";
