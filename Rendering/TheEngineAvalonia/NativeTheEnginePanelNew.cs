@@ -45,12 +45,20 @@ public class NativeTheEnginePanel : Panel, IWindowHost, IDisposable
     protected override void OnLostFocus(FocusChangedEventArgs e)
     {
         base.OnLostFocus(e);
-        // only force-release when the pointer left the view too: focus blinks away on world clicks
-        // (hosted documents activating) and releasing held WASD there kills the camera mid-flight;
-        // while the pointer stays over the view, the window-wide key-up handler covers real releases
+        // the focus blinks away on clicks in the world (hosted documents activating): releasing held WASD then would
+        // stop the camera in the middle of a flight, so with the pointer over the view it has a moment to come back
         if (!IsPointerOver)
-            engine?.inputManager.keyboard.ReleaseAllKeys();
+            ReleaseKeys(false);
+        else
+            DispatcherTimer.RunOnce(() =>
+            {
+                if (!IsKeyboardFocusWithin)
+                    ReleaseKeys(false);
+            }, TimeSpan.FromMilliseconds(200));
     }
+
+    // goes the way of the key presses: called directly, a press which still waits for its frame would come after it
+    private void ReleaseKeys(bool modifiers) => PushEvent(new InputEvent { type = modifiers ? InputEvent.Type.ReleaseAll : InputEvent.Type.ReleaseKeys });
 
     protected override void OnKeyDown(KeyEventArgs e)
     {
@@ -147,7 +155,11 @@ public class NativeTheEnginePanel : Panel, IWindowHost, IDisposable
     private volatile bool windowActive = true;
     private Window? attachedWindow;
     private void OnWindowActivated(object? sender, EventArgs e) => windowActive = true;
-    private void OnWindowDeactivated(object? sender, EventArgs e) => windowActive = false;
+    private void OnWindowDeactivated(object? sender, EventArgs e)
+    {
+        windowActive = false;
+        ReleaseKeys(true); // the releases go to another window or application
+    }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
@@ -221,6 +233,8 @@ public class NativeTheEnginePanel : Panel, IWindowHost, IDisposable
             Letter,
             Up,
             Down,
+            ReleaseKeys,
+            ReleaseAll,
             MouseDown,
             MouseUp,
             MouseWheel,
@@ -246,6 +260,7 @@ public class NativeTheEnginePanel : Panel, IWindowHost, IDisposable
         //if (delayedDispose)
         //    base.OnDetachedFromVisualTree(e);
         //delayedDispose = false;
+        ReleaseKeys(true);
         globalKeyUpDisposable?.Dispose();
         globalKeyDownDisposable?.Dispose();
         globalKeyUpDisposable = null;
@@ -340,6 +355,10 @@ public class NativeTheEnginePanel : Panel, IWindowHost, IDisposable
                                 break;
                             case InputEvent.Type.Down:
                                 parent.engine.inputManager.keyboard.KeyDown(e.key);
+                                break;
+                            case InputEvent.Type.ReleaseKeys:
+                            case InputEvent.Type.ReleaseAll:
+                                parent.engine.inputManager.keyboard.ReleaseAllKeysOnFocusLoss(e.type == InputEvent.Type.ReleaseAll);
                                 break;
                             case InputEvent.Type.MouseMove:
                                 parent.engine.inputManager.mouse.PointerMoved(e.mouseMoveOrWheel.X, e.mouseMoveOrWheel.Y, e.mouseMoveOrWheel.Z, e.mouseMoveOrWheel.W);

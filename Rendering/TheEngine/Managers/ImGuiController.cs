@@ -377,6 +377,12 @@ public class ImGuiController : IDisposable
         io.MouseWheel = engine.inputManager.mouse.WheelDelta.Y;
         io.MouseWheelH = engine.inputManager.mouse.WheelDelta.X;
 
+        if (engine.inputManager.keyboard.focusLost)
+        {
+            io.ClearInputKeys();
+            engine.inputManager.keyboard.focusLost = false;
+        }
+
         for (int i = 0; i < engine.inputManager.keyboard.justTextInputIndex; ++i)
         {
             var text = engine.inputManager.keyboard.justTextInput[i];

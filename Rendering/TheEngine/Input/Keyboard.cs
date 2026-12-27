@@ -84,9 +84,22 @@ namespace TheEngine.Input
             return axis * (RawIsDown(positive) ? 1 : 0) + axis * (RawIsDown(negative) ? -1 : 0);
         }
 
+        /// <summary>True for one frame after the keys were released because the view lost the focus: ImGui has its own state
+        /// of the keys and has to forget it too.</summary>
+        internal bool focusLost;
+
+        /// <param name="modifiers">the whole window lost the focus: not even the release of a modifier will arrive</param>
+        internal void ReleaseAllKeysOnFocusLoss(bool modifiers)
+        {
+            ReleaseAllKeys();
+            if (modifiers)
+                Array.Clear(downKeys);
+            focusLost = true;
+        }
+
         public void ReleaseAllKeys()
         {
-            // Called on focus loss to prevent stuck movement keys (their KeyUp will never arrive).
+            // prevents stuck movement keys (their KeyUp will never arrive)
             // Modifiers are KEPT: focus often blinks away for a moment mid-interaction (first spawn
             // creates the hosted documents, a toast pops, ...) and modifiers don't autorepeat, so a
             // force-released held Shift stayed "up" until physically re-pressed - which silently
