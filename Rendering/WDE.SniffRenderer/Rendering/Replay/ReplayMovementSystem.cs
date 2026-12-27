@@ -18,6 +18,11 @@ public struct ReplayPlacement : IComponentData
     public bool Tilted;
     /// <summary>The size which the unit was given last, 0 = the one of its template</summary>
     public float Scale;
+    /// <summary>How the ground lies under a vehicle (zero = not known or not near), and where that was looked at:
+    /// it is asked again only after the vehicle went on a bit, to look costs a few rays through the world</summary>
+    public Vector3 GroundNormal;
+    public Vector3 GroundAt;
+    public bool GroundLooked;
 
     public static readonly Vector4 Nowhere = new(float.NaN);
 
@@ -36,6 +41,9 @@ public sealed class ReplayMovementSystem
     private const float SlopeProbe = 1.5f;
     private const float MaxSlope = 1.2f;
     private const float MaxGroundDifference = 6;
+    // a vehicle has to go this far before the ground under it is looked at again, and to be this near to who looks
+    private const float GroundStep = 1;
+    private const float LeanDistance = 120;
 
     private readonly ReplayScene scene;
     private readonly WDE.MapRenderer.Managers.IGameContext gameContext;
@@ -48,17 +56,21 @@ public sealed class ReplayMovementSystem
 
     /// <summary>How a vehicle with wheels or legs stands on the ground at a place: turned as it faces and leaned as
     /// the ground does. Null where the ground is not known or not near (in the air, on a bridge of a building).</summary>
-    private Quaternion? GetLeanOnGround(Vector4 place)
+    private Quaternion? GetLeanOnGround(ref ReplayPlacement placement, Vector4 place)
     {
-        var chunks = gameContext.ChunkManager;
-        float? Height(float dx, float dy) => chunks.HeightAtPosition(place.X + dx, place.Y + dy, place.Z);
-        if (Height(0, 0) is not { } here || MathF.Abs(here - place.Z) > MaxGroundDifference ||
-            Height(SlopeProbe, 0) is not { } east || Height(-SlopeProbe, 0) is not { } west ||
-            Height(0, SlopeProbe) is not { } north || Height(0, -SlopeProbe) is not { } south)
+        // far from the one who looks nobody sees how a wagon leans
+        if (Vector3.DistanceSquared(place.XYZ(), gameContext.CameraManager.Position) > LeanDistance * LeanDistance)
             return null;
-        float slopeX = Math.Clamp((east - west) / (2 * SlopeProbe), -MaxSlope, MaxSlope);
-        float slopeY = Math.Clamp((north - south) / (2 * SlopeProbe), -MaxSlope, MaxSlope);
-        var normal = Vector3.Normalize(new Vector3(-slopeX, -slopeY, 1));
+        if (!placement.GroundLooked || Vector3.DistanceSquared(place.XYZ(), placement.GroundAt) > GroundStep * GroundStep)
+        {
+            placement.GroundAt = place.XYZ();
+            placement.GroundNormal = FindGroundNormal(place);
+            // no ground (its tile may still load): asked again the next time it moves, however little
+            placement.GroundLooked = placement.GroundNormal != default;
+        }
+        var normal = placement.GroundNormal;
+        if (normal == default)
+            return null;
         var facing = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, place.W);
         var axis = Vector3.Cross(Vector3.UnitZ, normal);
         float length = axis.Length();
@@ -66,6 +78,19 @@ public sealed class ReplayMovementSystem
             return facing;
         var lean = Quaternion.CreateFromAxisAngle(axis / length, MathF.Asin(Math.Clamp(length, 0, 1)));
         return Quaternion.Concatenate(facing, lean); // first turned, then leaned
+    }
+
+    // zero where the ground is not known or not near
+    private Vector3 FindGroundNormal(Vector4 place)
+    {
+        var chunks = gameContext.ChunkManager;
+        if (chunks.HeightAtPosition(place.X, place.Y, place.Z) is not { } here || MathF.Abs(here - place.Z) > MaxGroundDifference ||
+            chunks.HeightAtPosition(place.X + SlopeProbe, place.Y, place.Z) is not { } east ||
+            chunks.HeightAtPosition(place.X, place.Y + SlopeProbe, place.Z) is not { } north)
+            return default;
+        float slopeX = Math.Clamp((east - here) / SlopeProbe, -MaxSlope, MaxSlope);
+        float slopeY = Math.Clamp((north - here) / SlopeProbe, -MaxSlope, MaxSlope);
+        return Vector3.Normalize(new Vector3(-slopeX, -slopeY, 1));
     }
 
     public unsafe void Update(in ReplayClock clock, ReplayVehicleSystem vehicles)
@@ -116,7 +141,7 @@ public sealed class ReplayMovementSystem
                     unit.LocalToWorld = Matrix.CreateScale(unit.BaseScale);
                 }
                 // a vehicle stands on the ground as the ground lies, and what rides it leans with it
-                if (obj.VehicleId.GetValueAt(clock.Time) != 0 && !obj.IsFlying.GetValueAt(clock.Time) && GetLeanOnGround(place) is { } lean)
+                if (obj.VehicleId.GetValueAt(clock.Time) != 0 && !obj.IsFlying.GetValueAt(clock.Time) && GetLeanOnGround(ref placement, place) is { } lean)
                 {
                     unit.LocalToWorld = Utilities.TRS(place.XYZ(), lean, unit.BaseScale * Vector3.One);
                     placement.Tilted = true;

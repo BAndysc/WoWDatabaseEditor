@@ -20,6 +20,12 @@ public struct ReplayAnimation : IComponentData
     public bool WasDead;
     /// <summary>The last of the things which are played once, -1 = none was looked at yet</summary>
     public int LastSwing, LastHit, LastEmote, LastAnimKit;
+    /// <summary>Whether the mount was high above the ground where that was looked at last: it is asked again only
+    /// after it went on a bit, to look costs a ray through the world</summary>
+    public bool Airborne, AirborneLooked;
+    public Vector3 AirborneAt;
+    /// <summary>Frames since a look which found no ground at all (it may not be loaded yet), -1 = it was found</summary>
+    public int FramesWithoutGround;
 
     public static ReplayAnimation Create() => new() { Cast = -1, LastSwing = -1, LastHit = -1, LastEmote = -1, LastAnimKit = -1 };
 }
@@ -43,6 +49,10 @@ public sealed unsafe class ReplayAnimationSystem
     private readonly ChunkManager chunks;
     // a mount which is higher than this above the ground flies (a jump doesn't get that high)
     private const float FlightHeight = 3;
+    // and it is looked at again only after the mount went this far
+    private const float FlightStep = 0.75f;
+    // where there was no ground (the tile may still load) one which stays in its place looks again after this many frames
+    private const int FramesToLookForGroundAgain = 60;
 
     /// <summary>What a mount does in the air: the animations of flying which its model has, null when it has none
     /// (it then runs in the air as it does on the ground).</summary>
@@ -148,10 +158,20 @@ public sealed unsafe class ReplayAnimationSystem
                     : obj.IsRunning.GetValueAt(clock.Time) || placement.Speed > WalkSpeedLimit ? M2AnimationType.Run : M2AnimationType.Walk;
                 float rate = 1;
                 // players don't tell that they fly: who is high above the ground on a mount with wings does
-                var place = placement.Place;
-                if (chunks.HeightAtPosition(place.X, place.Y, place.Z) is { } ground && place.Z - ground > FlightHeight &&
-                    GetFlight(unit, placement.Moving) is { } flight)
-                    ofMount = flight;
+                var place = new Vector3(placement.Place.X, placement.Place.Y, placement.Place.Z);
+                // only a mount which can fly is worth the look at the ground
+                var flight = GetFlight(unit, placement.Moving);
+                if (flight.HasValue && (!animation.AirborneLooked || Vector3.DistanceSquared(place, animation.AirborneAt) > FlightStep * FlightStep ||
+                                        animation.FramesWithoutGround >= 0 && ++animation.FramesWithoutGround > FramesToLookForGroundAgain))
+                {
+                    animation.AirborneLooked = true;
+                    animation.AirborneAt = place;
+                    var ground = chunks.HeightAtPosition(place.X, place.Y, place.Z);
+                    animation.FramesWithoutGround = ground.HasValue ? -1 : 0;
+                    animation.Airborne = ground.HasValue && place.Z - ground.Value > FlightHeight;
+                }
+                if (flight.HasValue && animation.Airborne)
+                    ofMount = flight.Value;
                 else if (placement.Moving && placement.Speed > MinSpeed && unit.GetMountMoveSpeed(ofMount) is > MinSpeed and var authored)
                     rate = Math.Clamp(placement.Speed / authored, MinRate, MaxRate);
                 unit.SetMountAnimation(ofMount, clock.Playing ? clock.Speed * rate : placement.Moving ? 0 : 1);
