@@ -72,6 +72,9 @@ public sealed class ReplaySelection : IDisposable
         showSniffedPathsCommand = new DelegateCommand(() => pathsRequested = menuTarget);
     }
 
+    /// <summary>-1 = nothing</summary>
+    public void Select(int index) => Selected = index;
+
     public void Update(SniffPathsWindow pathsWindow)
     {
         Hovered = PickObject();

@@ -1,6 +1,9 @@
 using System.Windows.Input;
 using TheEngine.Interfaces;
 using TheEngine.Structures;
+using TheMaths;
+using WDE.PacketViewer.Utils;
+using WowPacketParser.Proto;
 using WDE.Common.Database;
 using WDE.Common.Services;
 using WDE.MapRenderer;
@@ -134,6 +137,25 @@ public class SniffGameModule : IGameModule
         scene.Clock.EndUpdate();
     }
 
+    /// <summary>The unit or gameobject of an entry which is there at a time, the nearest to a place; -1 when there is none.</summary>
+    private int FindNearest(uint entry, long time, Vector3 from)
+    {
+        int nearest = -1;
+        float nearestDistance = float.MaxValue;
+        foreach (var (guid, obj) in scene.Replay.AllObjects)
+        {
+            if (guid.Entry != entry || guid.Type is UniversalHighGuid.Player || !obj.Exists.GetValueAt(time))
+                continue;
+            float distance = Vector3.DistanceSquared(scene.GetPlaceAt(obj, time).XYZ(), from);
+            if (distance < nearestDistance && scene.IndexOf(guid) is var index and >= 0)
+            {
+                nearest = index;
+                nearestDistance = distance;
+            }
+        }
+        return nearest;
+    }
+
     /// <summary>sniff_replay_control: the same actions as the replay window's buttons.</summary>
     private void ServeMcpRequests()
     {
@@ -159,6 +181,13 @@ public class SniffGameModule : IGameModule
             if (player.HasValue && (request.GoToPlayer || request.FollowPlayer == true))
                 camera.GoTo(player.Value);
 
+            if (request.SelectEntry is { } entry)
+                selection.Select(entry == 0 ? -1 : FindNearest(entry, clock.Time, player?.XYZ() ?? gameContext.CameraManager.Position));
+            Vector4? selected = selection.Selected >= 0 ? scene.GetPlaceAt(scene.GetObject(selection.Selected), clock.Time) : null;
+            if (request.GoToSelected && selected.HasValue)
+                camera.GoTo(selected.Value);
+            var selectedGuid = selected.HasValue ? scene.GetGuid(selection.Selected) : default;
+
             request.Done.TrySetResult(new SniffReplayControlOutput
             {
                 SniffName = sniffDocument.SniffName,
@@ -169,7 +198,11 @@ public class SniffGameModule : IGameModule
                 FollowPlayer = camera.FollowsPlayer,
                 ReplayMapId = scene.MapId,
                 ViewMapId = gameContext.CurrentMapId,
-                PlayerPosition = player is { } place ? [place.X, place.Y, place.Z] : null
+                PlayerPosition = player is { } place ? [place.X, place.Y, place.Z] : null,
+                SelectedGuid = selected.HasValue ? selectedGuid.ToHexString() : null,
+                SelectedEntry = selected.HasValue ? selectedGuid.Entry : null,
+                SelectedName = selected.HasValue ? window.GetName(selectedGuid) : null,
+                SelectedPosition = selected is { } at ? [at.X, at.Y, at.Z] : null
             });
         }
     }

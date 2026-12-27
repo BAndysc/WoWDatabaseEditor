@@ -16,6 +16,8 @@ public sealed class SniffReplayControlRequest
     public bool GoToPlayer { get; init; }
     public bool ToNextEvent { get; init; }
     public bool ToPreviousEvent { get; init; }
+    public uint? SelectEntry { get; init; }
+    public bool GoToSelected { get; init; }
     public TaskCompletionSource<SniffReplayControlOutput> Done { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 }
 
@@ -53,6 +55,12 @@ public sealed class SniffReplayControlInput
 
     [Description("Like ToNextEvent, to the previous such moment")]
     public bool ToPreviousEvent { get; init; }
+
+    [Description("Select the unit or gameobject of this entry which is there at this time of the replay, the nearest to the player (the replay window shows what it does); 0 clears the selection")]
+    public uint? SelectEntry { get; init; }
+
+    [Description("Move the camera to the selected unit or gameobject")]
+    public bool GoToSelected { get; init; }
 }
 
 public sealed class SniffReplayControlOutput
@@ -66,6 +74,10 @@ public sealed class SniffReplayControlOutput
     public int ReplayMapId { get; init; }
     public int ViewMapId { get; init; }
     public float[]? PlayerPosition { get; init; }
+    public string? SelectedGuid { get; init; }
+    public uint? SelectedEntry { get; init; }
+    public string? SelectedName { get; init; }
+    public float[]? SelectedPosition { get; init; }
 }
 
 [AutoRegister]
@@ -80,7 +92,7 @@ public class SniffReplayControlTool : McpTool<SniffReplayControlInput, SniffRepl
     }
 
     public override string Name => "sniff_replay_control";
-    public override string Description => "Controls the sniff replay shown in the 3D view (start one with packet_dump and the 'Sniff Replay' dumper): seek, jump to the next or previous quest event or text, play/pause, speed, follow or go to the sniffing player. All arguments are optional - with none it only returns the replay state.";
+    public override string Description => "Controls the sniff replay shown in the 3D view (start one with packet_dump and the 'Sniff Replay' dumper): seek, jump to the next or previous quest event or text, play/pause, speed, follow or go to the sniffing player, select a unit or gameobject by its entry and go to it. All arguments are optional - with none it only returns the replay state (with what is selected, if anything).";
     public override bool Mutating => true;
 
     protected override async Task<SniffReplayControlOutput> Execute(SniffReplayControlInput input, CancellationToken token)
@@ -93,7 +105,9 @@ public class SniffReplayControlTool : McpTool<SniffReplayControlInput, SniffRepl
             FollowPlayer = input.FollowPlayer,
             GoToPlayer = input.GoToPlayer,
             ToNextEvent = input.ToNextEvent,
-            ToPreviousEvent = input.ToPreviousEvent
+            ToPreviousEvent = input.ToPreviousEvent,
+            SelectEntry = input.SelectEntry,
+            GoToSelected = input.GoToSelected
         };
         broker.Enqueue(request);
         var winner = await Task.WhenAny(request.Done.Task, Task.Delay(5000, token));

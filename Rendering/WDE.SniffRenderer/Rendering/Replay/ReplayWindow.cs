@@ -225,7 +225,8 @@ public sealed class ReplayWindow
         }
     }
 
-    private string GetName(UniversalGuid guid)
+    /// <summary>The name of a player of the sniff, or of the creature or the gameobject in the database</summary>
+    public string GetName(UniversalGuid guid)
     {
         if (guid.Type is UniversalHighGuid.Player)
             return replay.PlayerNames.GetValueOrDefault(guid) ?? "Player";
