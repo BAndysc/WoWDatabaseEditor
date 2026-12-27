@@ -278,14 +278,18 @@ namespace WDE.MapRenderer
                         }, DispatcherPriority.Background);
                     });
 
+                // the first value comes inline as well. When it is the map of the game already it is not a request:
+                // it would be served later and undo a change of the map made until then (a replay opened with the view)
+                bool subscribing = true;
                 mapSub = vm
                     .ToObservable(i => i.SelectedMap)
-                    .Where(map => map != null && !showingMapOfGame)
+                    .Where(map => map != null && !showingMapOfGame && !(subscribing && map.Id == currentMapId))
                     .ObserveOnGameLoop()
                     .SubscribeAction(map =>
                     {
                         gameContext.SetMap((int)map!.Id);
                     });
+                subscribing = false;
             }
 
             // the stats string is a large interpolated allocation; the numbers are rolling averages, so
