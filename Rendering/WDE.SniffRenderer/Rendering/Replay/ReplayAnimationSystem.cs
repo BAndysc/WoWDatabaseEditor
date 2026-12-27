@@ -159,7 +159,7 @@ public sealed unsafe class ReplayAnimationSystem
             // the rider sits, the mount is the one which runs
             if (current == M2AnimationType.Mount)
             {
-                var tier = obj.AnimTier.GetValueAt(clock.Time) is >= 0 and <= 4 and var known ? (AnimTier)known : AnimTier.Ground;
+                var tier = obj.IsSwimming.GetValueAt(clock.Time) ? AnimTier.Swim : obj.AnimTier.GetValueAt(clock.Time) is >= 0 and <= 4 and var known ? (AnimTier)known : AnimTier.Ground;
                 var ofMount = !placement.Moving ? M2AnimationType.Stand
                     : tier == AnimTier.Swim ? M2AnimationType.Swim
                     : obj.IsRunning.GetValueAt(clock.Time) || placement.Speed > WalkSpeedLimit ? M2AnimationType.Run : M2AnimationType.Walk;
@@ -177,7 +177,8 @@ public sealed unsafe class ReplayAnimationSystem
                     animation.FramesWithoutGround = ground.HasValue ? -1 : 0;
                     animation.Airborne = ground.HasValue && place.Z - ground.Value > FlightHeight;
                 }
-                if (flight.HasValue && animation.Airborne)
+                // who says that it flies does, however low
+                if (flight.HasValue && (animation.Airborne || obj.IsFlying.GetValueAt(clock.Time)))
                     ofMount = flight.Value;
                 else if (placement.Moving && placement.Speed > MinSpeed && unit.GetMountMoveSpeed(ofMount) is > MinSpeed and var authored)
                     rate = Math.Clamp(placement.Speed / authored, MinRate, MaxRate);
@@ -242,7 +243,7 @@ public sealed unsafe class ReplayAnimationSystem
         if (dead)
             return M2AnimationType.Dead;
 
-        var tier = obj.AnimTier.GetValueAt(time) is >= 0 and <= 4 and var known ? (AnimTier)known : AnimTier.Ground;
+        var tier = obj.IsSwimming.GetValueAt(time) ? AnimTier.Swim : obj.AnimTier.GetValueAt(time) is >= 0 and <= 4 and var known ? (AnimTier)known : AnimTier.Ground;
         if (moving)
         {
             // a player doesn't tell whether it walks: one which is as fast as a run runs

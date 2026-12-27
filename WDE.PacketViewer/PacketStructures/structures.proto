@@ -859,6 +859,9 @@ message PacketClientMove {
   // what the mover stands on (a ship, an elevator, a vehicle) and where on it
   UniversalGuid transportGuid = 3;
   Vec4 transportPosition = 4;
+  // from the movement flags, which are not the same numbers in all the clients
+  bool flying = 5;
+  bool swimming = 6;
 }
 
 message PacketClientUseGameObject {

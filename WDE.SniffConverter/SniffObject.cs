@@ -103,6 +103,8 @@ public class SniffObject
     // speed of the current spline in yards per second (0 = unknown) and whether it is a flying one
     public TimedValue<float> MoveSpeed { get; } = new();
     public TimedValue<bool> IsFlying { get; } = new();
+    // players only, as their client says it: the server tells of the others with the anim tier
+    public TimedValue<bool> IsSwimming { get; } = new();
     // UNIT_FIELD_BYTES_1 anim tier: 0 ground, 1 swim, 2 hover, 3 fly, 4 submerged
     public TimedValue<int> AnimTier { get; } = new();
     // UNIT_FIELD_BYTES_2 sheath state: 0 unarmed, 1 melee, 2 ranged
@@ -170,6 +172,7 @@ public class SniffObject
         GameObjectAnimations.Add(0, default);
         MoveSpeed.Add(0, 0);
         IsFlying.Add(0, false);
+        IsSwimming.Add(0, false);
         AnimTier.Add(0, 0);
         SheathState.Add(0, 0);
         VirtualItems.Add(0, default);

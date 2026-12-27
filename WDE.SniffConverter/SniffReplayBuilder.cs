@@ -133,6 +133,8 @@ public class SniffReplayBuilder : PacketProcessor<bool>
             obj.Orientation.Add(time, (float)Math.Atan2(dirVector.Y, dirVector.X));
         }
         obj.AddPosition(time, newPos);
+        obj.IsFlying.Add(time, packet.Flying);
+        obj.IsSwimming.Add(time, packet.Swimming);
 
         if (!onTransport && charmedGuid != default && TryGetObject(charmedGuid, out var charmedUnit))
         {
