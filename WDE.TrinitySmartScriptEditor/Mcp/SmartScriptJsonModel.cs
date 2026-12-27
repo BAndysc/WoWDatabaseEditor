@@ -719,10 +719,6 @@ internal static class SmartScriptMcpModel
             if (actionData.TargetIsSource && !onlyPosition)
                 throw new McpToolException($"{context}: {name} has no separate target - its target_type column is the object that performs the action " +
                                            "(the speaker of a talk, the creature whose data is set, the player getting the credit...). Pass it as 'source' instead of 'target'.");
-            // SELF on a targetless action is redundant but harmless - the database has many such rows and smart_script_get
-            // returns them, so the get -> update round trip must accept it
-            if (actionData.TargetTypes == SmartSourceTargetType.None && target.Id != SmartConstants.TargetSelf)
-                throw new McpToolException($"{context}: {name} does not use a target (it acts on the script's object) - remove 'target'.");
         }
         if (input.Source != null && source.Id != 0 && actionData.ImplicitSource != null &&
             smartDataManager.Contains(SmartType.SmartSource, actionData.ImplicitSource))
