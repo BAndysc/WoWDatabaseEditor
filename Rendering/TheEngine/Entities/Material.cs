@@ -121,7 +121,7 @@ namespace TheEngine.Entities
         // binding) still need a strong reference somewhere or the managed Texture is GC'd and its
         // native texture finalized, dangling the bindless slot -> GPU page fault. A material anchors
         // such textures here purely for lifetime; nothing in the descriptor path reads this list.
-        private readonly List<ITexture> keepAliveTextures = new();
+        private readonly List<object> keepAlive = new();
 
         /// <summary>Row index of this material within its type's MaterialManager.MaterialTypeArray SSBO, or -1 if not registered.</summary>
         internal int MaterialArrayIndex = -1;
@@ -186,16 +186,23 @@ namespace TheEngine.Entities
         /// material data, and this keeps the managed texture alive so its bindless slot isn't dangled.</summary>
         public void KeepAlive(ITexture texture)
         {
-            if (!keepAliveTextures.Contains(texture))
-                keepAliveTextures.Add(texture);
+            KeepAliveResource(texture);
+        }
+
+        /// <summary>Anything else which the shader reads by a number in the material data, e.g. a part of a global
+        /// buffer: it lives as long as the material (and its clones).</summary>
+        public void KeepAliveResource(object resource)
+        {
+            if (!keepAlive.Contains(resource))
+                keepAlive.Add(resource);
         }
 
         /// <summary>A clone samples the same bindless slots as its source, so it must anchor the same
         /// textures (see <see cref="KeepAlive"/>).</summary>
         internal void CopyKeepAlivesFrom(Material source)
         {
-            foreach (var texture in source.keepAliveTextures)
-                KeepAlive(texture);
+            foreach (var resource in source.keepAlive)
+                KeepAliveResource(resource);
         }
 
         public IShaderPass? GetShaderPass(ShaderPassType passType)

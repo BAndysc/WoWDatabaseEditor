@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Silk.NET.Vulkan;
 using TheEngine.Interfaces;
+using TheEngine.Utils;
 using VMASharp;
 using VkBuffer = Silk.NET.Vulkan.Buffer;
 
@@ -27,10 +28,8 @@ internal sealed unsafe class VulkanStaticGlobalBuffer<T> : VulkanGlobalBufferBas
     private VmaAllocation memory;
     private int capacitySlots;
 
-    // slab allocator: nextSlot is the high-water mark of never-yet-allocated slots; freeSlots holds
-    // returned slots (pushed only after DestroyLater confirms no in-flight frame still reads them).
-    private int nextSlot;
-    private readonly Stack<int> freeSlots = new();
+    // returned slots come back to it only after DestroyLater confirms no in-flight frame still reads them
+    private readonly SlotRanges slots = new();
 
     public int SlotElementCount => slotElementCount;
 
@@ -54,34 +53,38 @@ internal sealed unsafe class VulkanStaticGlobalBuffer<T> : VulkanGlobalBufferBas
 
     public int Allocate()
     {
-        int slot;
-        if (freeSlots.Count > 0)
-            slot = freeSlots.Pop();
-        else
-        {
-            if (nextSlot >= capacitySlots)
-                Grow(nextSlot + 1);
-            slot = nextSlot++;
-        }
+        return Allocate(slotElementCount);
+    }
+
+    public int Allocate(int elementCount)
+    {
+        int slot = slots.Allocate(SlotsFor(elementCount));
+        if (slots.End > capacitySlots)
+            Grow(slots.End);
         return slot * slotElementCount;
     }
 
+    private int SlotsFor(int elementCount) => Math.Max(1, (elementCount + slotElementCount - 1) / slotElementCount);
+
     public void Write(int elementOffset, ReadOnlySpan<T> data)
     {
-        if (elementOffset % slotElementCount != 0 || data.Length > slotElementCount)
-            throw new ArgumentOutOfRangeException(nameof(data), $"Write must target one slot ({slotElementCount} elements) at a slot start");
+        if (elementOffset % slotElementCount != 0 || elementOffset + data.Length > (long)slots.End * slotElementCount)
+            throw new ArgumentOutOfRangeException(nameof(data), $"Write must target allocated slots ({slotElementCount} elements each) from the start of a slot");
         // the slot is not referenced by any draw before the caller publishes its offset, and the copy
         // is recorded before the next submission, i.e. before any draw that can see the offset
         backend.UploadToDeviceLocal(buffer, (ulong)((long)elementOffset * Unsafe.SizeOf<T>()), MemoryMarshal.AsBytes(data));
     }
 
-    public void Free(int elementOffset)
+    public void Free(int elementOffset) => Free(elementOffset, slotElementCount);
+
+    public void Free(int elementOffset, int elementCount)
     {
         int slot = elementOffset / slotElementCount;
+        int count = SlotsFor(elementCount);
         // a draw recorded this frame (or in a still-pending frame) may reference this slot; don't
         // hand it to a new tenant until those submissions retire, or the new write corrupts an
         // in-flight read (same deferral the engine uses for buffers/textures/bindless slots).
-        ctx.DestroyLater(() => freeSlots.Push(slot));
+        ctx.DestroyLater(() => slots.Free(slot, count));
     }
 
     private void Grow(int neededSlots)

@@ -21,12 +21,18 @@ public interface IStaticGlobalBuffer<T> where T : unmanaged
     /// Grows the backing (preserving existing contents) if no free slot is available.</summary>
     int Allocate();
 
-    /// <summary>Writes the slot at <paramref name="elementOffset"/> (at most <see cref="SlotElementCount"/>
-    /// elements). Intended to be called once right after <see cref="Allocate"/>, before the offset is
+    /// <summary>Allocates as many neighbouring slots as <paramref name="elementCount"/> elements need and returns
+    /// the offset of the first element. To be given back with the same count.</summary>
+    int Allocate(int elementCount);
+
+    /// <summary>Writes the slots at <paramref name="elementOffset"/> (at most what was allocated there). Intended to be called once right after <see cref="Allocate"/>, before the offset is
     /// published to any draw; the data reaches the GPU before the next frame submission.</summary>
     void Write(int elementOffset, ReadOnlySpan<T> data);
 
     /// <summary>Frees a slot previously returned by <see cref="Allocate"/>. The slot is reused only
     /// after in-flight submissions that may still reference it have completed.</summary>
     void Free(int elementOffset);
+
+    /// <summary>Frees what <see cref="Allocate(int)"/> gave, see <see cref="Free(int)"/>.</summary>
+    void Free(int elementOffset, int elementCount);
 }
