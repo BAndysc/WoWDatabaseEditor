@@ -46,6 +46,7 @@ public partial class LootItemViewModel : ObservableBase, ITableRow
     internal LootItemParameterCell<long> BadLuckProtectionId { get; }
     internal LootItemParameterCell<string> Comment { get; }
     private bool commentWasNull;
+    private LootType lootType = LootType.Item;
     internal LootItemParameterCell<long> Build { get; }
     internal LootItemParameterCell<long> MinPatch { get; }
     internal LootItemParameterCell<long> MaxPatch { get; }
@@ -194,6 +195,8 @@ public partial class LootItemViewModel : ObservableBase, ITableRow
         Build.SetValueFromHistory(loot.Loot.Build);
         Comment.SetValueFromHistory(loot.Loot.Comment ?? "");
         commentWasNull = loot.Loot.Comment == null;
+        // currencies of Trinity master are neither items nor references
+        lootType = loot.Loot.IsReference() ? LootType.Item : loot.Loot.LootType;
         MinPatch.SetValueFromHistory(loot.Loot.MinPatch);
         MaxPatch.SetValueFromHistory(loot.Loot.MaxPatch);
         ConditionId.SetValueFromHistory(loot.Loot.ConditionId);
@@ -259,7 +262,7 @@ public partial class LootItemViewModel : ObservableBase, ITableRow
             SourceType = Parent.LootSourceType,
             Entry = (uint)Parent.LootEntry,
             ItemOrCurrencyId = (int)ItemOrCurrencyId.Value,
-            LootType = IsReference ? LootType.Reference : LootType.Item,
+            LootType = IsReference ? LootType.Reference : lootType,
             Chance = Math.Abs(Chance.Value),
             QuestRequired = Chance.Value < 0,
             LootMode = (uint)LootMode.Value,

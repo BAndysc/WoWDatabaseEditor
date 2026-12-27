@@ -16,6 +16,8 @@ public interface ILootRowProvider
     bool HasCurrencies { get; }
     /// <summary>False: <see cref="GetQuestItems"/> only knows that a quest wants the item, others may loot it as well.</summary>
     bool KnowsQuestItems { get; }
+    /// <summary>True: a loot can't have both an item and a reference with the same number in the item column.</summary>
+    bool ReferencesTakeItemNumbers { get; }
     /// <summary>Which of the items are dropped only for those who have the quest.</summary>
     Task<IReadOnlySet<int>> GetQuestItems(IReadOnlyCollection<int> items);
     /// <summary>Adds rows, the same ones are replaced. Only for creature, skinning, pickpocketing and gameobject.</summary>

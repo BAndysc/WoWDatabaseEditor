@@ -36,6 +36,8 @@ using WDE.LootEditor.Services;
 using WDE.LootEditor.Solution;
 using WDE.LootEditor.Solution.PerDatabaseTable;
 using WDE.LootEditor.Solution.PerEntity;
+using WDE.LootEditor.Solution.PerLootTemplate;
+using WDE.Common.Services.QueryParser;
 using WDE.LootEditor.Utils;
 using WDE.MVVM;
 using WDE.MVVM.Observable;
@@ -43,7 +45,7 @@ using WDE.SqlQueryGenerator;
 
 namespace WDE.LootEditor.Editor.ViewModels;
 
-public partial class LootEditorViewModel : ObservableBase, ISolutionItemDocument
+public partial class LootEditorViewModel : ObservableBase, ISolutionItemDocument, ISolutionItemManualUpdateSessionOnSave
 {
     public IDbcStore DbcStore { get; }
     public IItemStore ItemStore { get; }
@@ -68,6 +70,7 @@ public partial class LootEditorViewModel : ObservableBase, ISolutionItemDocument
     private readonly IMySqlExecutor mySqlExecutor;
     private readonly ICurrentCoreVersion currentCoreVersion;
     private readonly ISessionService sessionService;
+    private readonly IQueryParserService queryParserService;
 
     public LootEditingMode LootEditingMode => currentCoreVersion.Current.LootEditingMode;
     public ICommand Undo { get; }
@@ -161,6 +164,7 @@ public partial class LootEditorViewModel : ObservableBase, ISolutionItemDocument
         ICurrentCoreVersion currentCoreVersion,
         ILootCrossReferencesService crossReferencesService,
         ISessionService sessionService,
+        IQueryParserService queryParserService,
         PerDatabaseTableLootSolutionItem? perDbSolutionItem = null,
         PerEntityLootSolutionItem? perEntitySolutionItem = null)
     {
@@ -193,6 +197,7 @@ public partial class LootEditorViewModel : ObservableBase, ISolutionItemDocument
         this.mySqlExecutor = mySqlExecutor;
         this.currentCoreVersion = currentCoreVersion;
         this.sessionService = sessionService;
+        this.queryParserService = queryParserService;
 
         Debug.Assert(perEntitySolutionItem != null && LootEditingMode == LootEditingMode.PerLogicalEntity ||
                      perEntitySolutionItem == null && LootEditingMode == LootEditingMode.PerDatabaseTable);
@@ -239,16 +244,20 @@ public partial class LootEditorViewModel : ObservableBase, ISolutionItemDocument
         
         Save = new AsyncAutoCommand(async () =>
         {
-            await WarnIfSessionActive();
             await taskRunner.ScheduleTask($"Export {Title} to database",
                 async progress =>
                 {
                     try
                     {
                         var query = (await GenerateQuery()).QueryString;
+                        // before the SQL is executed: it needs the old values
+                        var sessionItems = await GetSessionItems();
                         await mySqlExecutor.ExecuteSql(query);
+                        foreach (var item in sessionItems)
+                            await sessionService.UpdateQuery(item);
                         History.MarkAsSaved();
                         SetAsSaved();
+                        savedRoots = Roots;
                         statusBar.PublishNotification(new PlainNotification(NotificationType.Success,"Saved to database"));
                         progress.ReportFinished();
                     }
@@ -559,13 +568,27 @@ public partial class LootEditorViewModel : ObservableBase, ISolutionItemDocument
         IsInitialLoading = true;
     }
 
-    async Task WarnIfSessionActive()
+    private async Task<List<ISolutionItem>> GetSessionItems()
     {
-        if (sessionService.IsOpened && !sessionService.IsPaused)
+        var items = new List<ISolutionItem>();
+        if (!sessionService.IsOpened || sessionService.IsPaused)
+            return items;
+
+        if (GenerateUpdateLootIds() is { } updateLootIds)
+            items.AddRange((await queryParserService.GenerateItemsForQuery(updateLootIds.QueryString)).items);
+
+        foreach (var group in Loots)
         {
-            await messageBoxService.SimpleDialog("Warning", "No session support", "The loot editor doesn't support sessions, but you have a session opened. This means when you save this window, it won't get saved to the current session.\n\nThis is because I didn't know people use this feature with sessions enabled.\n\nPlease let me know that you use both the loot editor and sessions and I'll do my best to add support for sessions.\n\n\n(but this will be saved to your database anyway)");
+            var changed = group.GetChangedItems();
+            if (changed is { Count: 0 } && !group.IsGroupModified || changed == null && !group.IsModified)
+                continue;
+            var item = new LootTemplateSolutionItem(group.LootSourceType, (uint)group.LootEntry, preferences.SessionsHaveWholeLoot ? null : changed);
+            items.Add(item.Merge(sessionService.Find(item) as LootTemplateSolutionItem));
         }
+        return items;
     }
+
+    internal long GetItemKey(ILootEntry loot) => queryGenerator.GetItemKey(loot);
 
     public Task BeginLoad()
     {
@@ -822,7 +845,8 @@ public partial class LootEditorViewModel : ObservableBase, ISolutionItemDocument
         using var pause = HistoryHandler.Pause();
         try
         {
-            var entries = await lootLoader.GetLootEntries(perEntitySolutionItem.Type, perEntitySolutionItem.Entry, perEntitySolutionItem.Difficulty);
+            var (entries, isInDatabase) = await lootLoader.GetLootEntries(perEntitySolutionItem.Type, perEntitySolutionItem.Entry, perEntitySolutionItem.Difficulty);
+            savedRoots = isInDatabase ? entries.Where(e => (uint)e > 0).ToList() : null;
             foreach (var entry in entries)
             {
                 if ((uint)entry > 0)
@@ -1117,12 +1141,8 @@ public partial class LootEditorViewModel : ObservableBase, ISolutionItemDocument
             throw new LootDuplicateKeysException("Some loot items are duplicated, which is illegal. The duplicate rows have been marked red and selected. Please fix it and save again.");
         
         var transaction = Queries.BeginTransaction(DataDatabaseType.World);
-        if (LootEditingMode == LootEditingMode.PerLogicalEntity)
-        {
-            Debug.Assert(perEntitySolutionItem != null);
-            var updateQuery = queryGenerator.GenerateUpdateLootIds(LootSourceType, perEntitySolutionItem.Entry, perEntitySolutionItem.Difficulty, Roots);
-            transaction.Add(updateQuery);
-        }
+        if (GenerateUpdateLootIds() is { } updateLootIds)
+            transaction.Add(updateLootIds);
         
         foreach (var group in Loots)
         {
@@ -1137,10 +1157,23 @@ public partial class LootEditorViewModel : ObservableBase, ISolutionItemDocument
         return transaction.Close();
     }
 
+    /// <summary>Loot ids of the entity in the database, null when it has none.</summary>
+    private IReadOnlyList<LootEntry>? savedRoots;
+
+    private IQuery? GenerateUpdateLootIds()
+    {
+        if (LootEditingMode != LootEditingMode.PerLogicalEntity)
+            return null;
+        Debug.Assert(perEntitySolutionItem != null);
+        if (savedRoots != null && savedRoots.SequenceEqual(Roots))
+            return null;
+        return queryGenerator.GenerateUpdateLootIds(LootSourceType, perEntitySolutionItem.Entry, perEntitySolutionItem.Difficulty, Roots);
+    }
+
     private bool VerifyDuplicateKeys()
     {
         List<LootItemViewModel> duplicates = new List<LootItemViewModel>();
-        HashSet<(long item, long minPatch)> keys = new();
+        HashSet<(LootType type, long item, long minPatch)> keys = new();
         for (var groupIndex = 0; groupIndex < Loots.Count; groupIndex++)
         {
             var lootGroup = Loots[groupIndex];
@@ -1151,7 +1184,8 @@ public partial class LootEditorViewModel : ObservableBase, ISolutionItemDocument
                 loot.IsDuplicate = false;
                 var item = loot.IsReference ? loot.ReferenceEntry : loot.ItemOrCurrencyId.Value;
                 var minPatch = loot.MinPatch.Value;
-                if (!keys.Add((item, minPatch)))
+                var type = LootEditorFeatures.ItemTypeIsPartOfKey ? loot.ToModel().Loot.LootType : LootType.Item;
+                if (!keys.Add((type, item, minPatch)))
                 {
                     if (duplicates.Count == 0)
                         MultiSelection.Clear();
@@ -1240,7 +1274,7 @@ public partial class LootEditorViewModel : ObservableBase, ISolutionItemDocument
             throw new Exception("Cannot edit two different loot type at once. Please open a new loot editor.");
         
         var wasSavedBeforeLoading = historyManager.IsSaved;
-        var entries = await lootLoader.GetLootEntries(lootType, entityEntry, difficultyId);
+        var (entries, _) = await lootLoader.GetLootEntries(lootType, entityEntry, difficultyId);
         var bulk = HistoryHandler.WithinBulk("Add loot");
         foreach (var entry in entries)
             await AddLootId(entry, originalEntry, originalDifficulty);

@@ -20,6 +20,8 @@ public abstract class BaseTrinityLootEditorFeatures : ILootEditorFeatures
 
     public abstract bool ItemCanBeCurrency { get; }
 
+    public virtual bool ItemTypeIsPartOfKey => false;
+
     public bool HasCommentField(LootSourceType lootType) => true;
     
     public bool LootGroupHasName(LootSourceType lootType) => false;
@@ -41,6 +43,7 @@ public abstract class BaseTrinityLootEditorFeatures : ILootEditorFeatures
             case LootSourceType.Disenchant: return 2;
             case LootSourceType.Milling: return 7;
             case LootSourceType.Pickpocketing: return 8;
+            case LootSourceType.Prospecting: return 9;
             default:
                 throw new ArgumentOutOfRangeException(nameof(type), type, null);
         }
@@ -67,6 +70,7 @@ public abstract class BaseTrinityLootEditorFeatures : ILootEditorFeatures
             case LootSourceType.Reference: return "reference_loot_template";
             case LootSourceType.Disenchant: return "disenchant_loot_template";
             case LootSourceType.Milling: return "milling_loot_template";
+            case LootSourceType.Prospecting: return "prospecting_loot_template";
             case LootSourceType.Pickpocketing: return "pickpocketing_loot_template";
             default:
                 throw new ArgumentOutOfRangeException(nameof(type), type, null);
@@ -89,11 +93,21 @@ public abstract class BaseTrinityLootEditorFeatures : ILootEditorFeatures
     };
 }
 
-[RequiresCore("TrinityMaster", "TrinityWrath", "Azeroth")]
+[RequiresCore("TrinityWrath", "Azeroth")]
 [AutoRegister]
 [SingleInstance]
 public class TrinityLootEditorFeatures : BaseTrinityLootEditorFeatures
 {
+    public override bool ItemCanBeCurrency => false;
+}
+
+[RequiresCore("TrinityMaster")]
+[AutoRegister]
+[SingleInstance]
+public class TrinityMasterLootEditorFeatures : BaseTrinityLootEditorFeatures
+{
+    public override bool ItemTypeIsPartOfKey => true;
+
     public override bool ItemCanBeCurrency => false;
 }
 

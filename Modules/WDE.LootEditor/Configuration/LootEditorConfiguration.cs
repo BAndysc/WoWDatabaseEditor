@@ -32,6 +32,7 @@ public partial class LootEditorConfiguration : ObservableBase, IConfigurable, ID
     public ILootEditorFeatures EditorFeatures { get; }
     private readonly ILootEditorPreferences preferences;
     [Notify] private bool isModified;
+    [Notify] private bool sessionsHaveWholeLoot;
     
     public ICommand Save { get; }
     public ImageUri Icon { get; } = new ImageUri("Icons/document_moneybagbitcoin_big.png");
@@ -80,6 +81,7 @@ public partial class LootEditorConfiguration : ObservableBase, IConfigurable, ID
         Save = new DelegateCommand(() =>
         {
             preferences.SaveButtons(Buttons.Select(x => x.ToDefinition()));
+            preferences.SessionsHaveWholeLoot = SessionsHaveWholeLoot;
             IsModified = false;
         });
 
@@ -114,6 +116,9 @@ public partial class LootEditorConfiguration : ObservableBase, IConfigurable, ID
         {
             Buttons.Add(new LootEditorButtonSettingViewModel(this, def));
         }
+
+        sessionsHaveWholeLoot = preferences.SessionsHaveWholeLoot;
+        On(() => SessionsHaveWholeLoot, _ => IsModified = true);
 
         IsModified = false;
     }

@@ -11,6 +11,8 @@ public interface ILootEditorFeatures
     bool HasConditionId { get; }
     bool HasBadLuckProtectionId { get; }
     bool ItemCanBeCurrency { get; }
+    /// <summary>One loot can have an item, a reference and a currency with the same number.</summary>
+    bool ItemTypeIsPartOfKey => false;
     bool LootGroupHasName(LootSourceType lootType);
     bool LootGroupHasFlags(LootSourceType lootType);
     int GetConditionSourceTypeFor(LootSourceType type);

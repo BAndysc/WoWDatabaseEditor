@@ -7,6 +7,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using System.Windows.Input;
 using AvaloniaStyles.Controls.FastTableView;
+using Newtonsoft.Json;
 using Prism.Commands;
 using PropertyChanged.SourceGenerator;
 using WDE.Common.CoreVersion;
@@ -284,8 +285,28 @@ public partial class LootGroup : ObservableBase, ITableRowGroup
         return OnBeforeReferenceLootChanged.Raise(sender, e);
     }
 
+    // rows of the item numbers as they are in the database
+    private Dictionary<long, string> savedItems = new();
+
+    private Dictionary<long, string> SerializeItems() => LootItems
+        .Select(x => x.ToModel())
+        .GroupBy(x => ParentVm.GetItemKey(x.Loot))
+        .ToDictionary(g => g.Key, g => JsonConvert.SerializeObject(g));
+
+    /// <summary>The item numbers whose rows were added, changed or removed since the last save. Null = all, it had none.</summary>
+    public IReadOnlyList<long>? GetChangedItems()
+    {
+        if (savedItems.Count == 0)
+            return null;
+        var current = SerializeItems();
+        return current.Where(x => !savedItems.TryGetValue(x.Key, out var saved) || saved != x.Value).Select(x => x.Key)
+            .Concat(savedItems.Keys.Where(x => !current.ContainsKey(x)))
+            .ToList();
+    }
+
     public void SetAsSaved()
     {
+        savedItems = SerializeItems();
         foreach (var option in LootItems)
             option.SetAsSaved();
         IsGroupModified = false;

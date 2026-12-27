@@ -77,6 +77,17 @@ internal class LootEditorPreferences : ILootEditorPreferences
     {
         public Dictionary<string, double> ColumnWidths { get; set; }
         public List<LootButtonDefinition> Buttons { get; set; }
+        public bool SessionsHaveWholeLoot { get; set; }
+    }
+
+    public bool SessionsHaveWholeLoot
+    {
+        get => data.SessionsHaveWholeLoot;
+        set
+        {
+            data.SessionsHaveWholeLoot = value;
+            settings.Update(data);
+        }
     }
     
     public bool TryGetColumnWidth(string id, out double width)

@@ -179,6 +179,7 @@
   <Project Path="DBCD/DBCD.IO/DBCD.IO.csproj" />
   <Project Path="DBCD/DBCD/DBCD.csproj" />
   <Project Path="Modules/WDE.AnniversaryInfo/WDE.AnniversaryInfo.csproj" />
+  <Project Path="Modules/WDE.LootEditor.Test/WDE.LootEditor.Test.csproj" />
   <Project Path="Modules/WDE.PacketViewer.Test/WDE.PacketViewer.Test.csproj" />
   <Project Path="Prism.Avalonia/src/Prism.Avalonia/Prism.Avalonia.csproj" />
   <Project Path="Prism.Avalonia/src/Prism.Unity.Avalonia/Prism.Unity.Avalonia.csproj" />

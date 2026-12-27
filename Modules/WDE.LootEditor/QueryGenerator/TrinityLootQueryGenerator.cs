@@ -37,17 +37,33 @@ public abstract class BaseTrinityLootQueryGenerator : ILootQueryGenerator
             var tableName = editorFeatures.GetTableNameFor(type);
             var entry = (uint)group.Entry;
             
-            transaction.Table(tableName)
-                .Where(row => row.Column<uint>("Entry") == entry)
-                .Delete();
-            
-            transaction.Add(conditionQueryGenerator.BuildDeleteQuery(new IDatabaseProvider.ConditionKey(conditionSourceType, (int)entry, null, null)));
+            var items = group.Items;
+            if (group.OnlyItems is { } only)
+            {
+                items = items.Where(x => only.Contains(GetItemKey(x.Loot))).ToArray();
+                if (only.Count == 0)
+                    continue;
+
+                transaction.Table(tableName)
+                    .Where(row => row.Column<uint>("Entry") == entry)
+                    .WhereIn("Item", only.Order())
+                    .Delete();
+                foreach (var item in only.Order())
+                    transaction.Add(conditionQueryGenerator.BuildDeleteQuery(new IDatabaseProvider.ConditionKey(conditionSourceType, (int)entry, (int)item, null)));
+            }
+            else
+            {
+                transaction.Table(tableName)
+                    .Where(row => row.Column<uint>("Entry") == entry)
+                    .Delete();
+                transaction.Add(conditionQueryGenerator.BuildDeleteQuery(new IDatabaseProvider.ConditionKey(conditionSourceType, (int)entry, null, null)));
+            }
 
             transaction.Table(tableName)
-                .BulkInsert(group.Items.Select(CreateDatabaseObjectRow));
+                .BulkInsert(items.Select(CreateDatabaseObjectRow));
 
-            var conditions = group.Items.SelectMany(g => g.Conditions
-                    .Select(c => new AbstractConditionLine(conditionSourceType, (int)entry, g.Loot.ItemOrCurrencyId, 0, c)))
+            var conditions = items.SelectMany(g => g.Conditions
+                    .Select(c => new AbstractConditionLine(conditionSourceType, (int)entry, (int)GetItemKey(g.Loot), 0, c)))
                 .ToList();
             transaction.Add(conditionQueryGenerator.BuildInsertQuery(conditions));
             transaction.BlankLine();
@@ -57,6 +73,8 @@ public abstract class BaseTrinityLootQueryGenerator : ILootQueryGenerator
     }
 
     protected abstract object CreateDatabaseObjectRow(LootModel x);
+
+    public virtual long GetItemKey(ILootEntry loot) => loot.GetItemColumn();
 
     public IQuery GenerateUpdateLootIds(LootSourceType sourceType, uint solutionEntry, uint difficultyId, IReadOnlyList<LootEntry> rootLootEntries)
     {
@@ -71,62 +89,38 @@ public abstract class BaseTrinityLootQueryGenerator : ILootQueryGenerator
         switch (sourceType)
         {
             case LootSourceType.Creature:
-                if (difficultyId == 0)
-                {
-                    return Queries.Table(DatabaseTable.WorldTable("creature_template"))
-                        .Where(row => row.Column<uint>("entry") == solutionEntry)
-                        .Set("lootid", lootId)
-                        .Update();                    
-                }
-                else
-                {
-                    return Queries.Table(DatabaseTable.WorldTable("creature_template_difficulty"))
-                        .Where(row => row.Column<uint>("Entry") == solutionEntry &&
-                                      row.Column<uint>("DifficultyID") == difficultyId)
-                        .Set("LootID", lootId)
-                        .Update();
-                }
+                return UpdateCreature(solutionEntry, difficultyId, "lootid", "LootID", lootId);
             case LootSourceType.GameObject:
                 return Queries.Table(DatabaseTable.WorldTable("gameobject_template"))
                     .Where(row => row.Column<uint>("entry") == solutionEntry)
                     .Set("data1", lootId)
                     .Update();
             case LootSourceType.Skinning:
-                if (difficultyId == 0)
-                {
-                    return Queries.Table(DatabaseTable.WorldTable("creature_template"))
-                        .Where(row => row.Column<uint>("entry") == solutionEntry)
-                        .Set("skinloot", lootId)
-                        .Update();
-                }
-                else
-                {
-                    return Queries.Table(DatabaseTable.WorldTable("creature_template_difficulty"))
-                        .Where(row => row.Column<uint>("Entry") == solutionEntry &&
-                                      row.Column<uint>("DifficultyID") == difficultyId)
-                        .Set("SkinLootID", lootId)
-                        .Update();
-                }
+                return UpdateCreature(solutionEntry, difficultyId, "skinloot", "SkinLootID", lootId);
             case LootSourceType.Pickpocketing:
-                if (difficultyId == 0)
-                {
-                    return Queries.Table(DatabaseTable.WorldTable("creature_template"))
-                        .Where(row => row.Column<uint>("entry") == solutionEntry)
-                        .Set("pickpocketloot", lootId)
-                        .Update();
-                }
-                else
-                {
-                    return Queries.Table(DatabaseTable.WorldTable("creature_template_difficulty"))
-                        .Where(row => row.Column<uint>("Entry") == solutionEntry &&
-                                      row.Column<uint>("DifficultyID") == difficultyId)
-                        .Set("PickPocketLootID", lootId)
-                        .Update();
-                }
+                return UpdateCreature(solutionEntry, difficultyId, "pickpocketloot", "PickPocketLootID", lootId);
             default:
                 throw new ArgumentOutOfRangeException(nameof(sourceType), sourceType, null);
         }
     }
+
+    protected virtual IQuery UpdateCreature(uint entry, uint difficultyId, string templateColumn, string difficultyColumn, uint lootId)
+    {
+        if (difficultyId != 0)
+            return UpdateCreatureDifficulty(entry, difficultyId, difficultyColumn, lootId);
+
+        return Queries.Table(DatabaseTable.WorldTable("creature_template"))
+            .Where(row => row.Column<uint>("entry") == entry)
+            .Set(templateColumn, lootId)
+            .Update();
+    }
+
+    protected static IQuery UpdateCreatureDifficulty(uint entry, uint difficultyId, string column, uint lootId) =>
+        Queries.Table(DatabaseTable.WorldTable("creature_template_difficulty"))
+            .Where(row => row.Column<uint>("Entry") == entry &&
+                          row.Column<uint>("DifficultyID") == difficultyId)
+            .Set(column, lootId)
+            .Update();
 }
 
 [RequiresCore("TrinityWrath", "Azeroth")]
@@ -143,7 +137,7 @@ public class TrinityLootQueryGenerator : BaseTrinityLootQueryGenerator
         return new
         {
             Entry = x.Loot.Entry,
-            Item = x.Loot.IsReference() && x.Loot.ItemOrCurrencyId == 0 ? (long)x.Loot.Reference : x.Loot.ItemOrCurrencyId,
+            Item = GetItemKey(x.Loot),
             Reference = x.Loot.ReferenceIsNegative ? -(long)x.Loot.Reference : x.Loot.Reference,
             Chance = x.Loot.Chance,
             QuestRequired = x.Loot.QuestRequired,
@@ -165,12 +159,26 @@ public class TrinityMasterLootQueryGenerator : BaseTrinityLootQueryGenerator
     {
     }
 
+    public override long GetItemKey(ILootEntry loot) => loot.IsReference() ? loot.Reference : loot.ItemOrCurrencyId;
+
+    // creature_template has no loot columns here
+    protected override IQuery UpdateCreature(uint entry, uint difficultyId, string templateColumn, string difficultyColumn, uint lootId)
+    {
+        var transaction = Queries.BeginTransaction(DataDatabaseType.World);
+        // a creature without the default difficulty is the same as one with the default values
+        if (difficultyId == 0)
+            transaction.Table(DatabaseTable.WorldTable("creature_template_difficulty"))
+                .InsertIgnore(new { Entry = entry, DifficultyID = difficultyId });
+        transaction.Add(UpdateCreatureDifficulty(entry, difficultyId, difficultyColumn, lootId));
+        return transaction.Close();
+    }
+
     protected override object CreateDatabaseObjectRow(LootModel x)
     {
         return new
         {
             Entry = x.Loot.Entry,
-            Item = x.Loot.LootType == LootType.Reference ? x.Loot.Reference : (long)x.Loot.ItemOrCurrencyId,
+            Item = GetItemKey(x.Loot),
             ItemType = (int)x.Loot.LootType,
             Chance = x.Loot.Chance,
             QuestRequired = x.Loot.QuestRequired,
@@ -197,7 +205,7 @@ public class TrinityCataLootQueryGenerator : BaseTrinityLootQueryGenerator
         return new
         {
             Entry = x.Loot.Entry,
-            Item = x.Loot.IsReference() && x.Loot.ItemOrCurrencyId == 0 ? (long)x.Loot.Reference : Math.Abs(x.Loot.ItemOrCurrencyId),
+            Item = GetItemKey(x.Loot),
             IsCurrency = x.Loot.ItemOrCurrencyId < 0,
             Reference = x.Loot.ReferenceIsNegative ? -(long)x.Loot.Reference : x.Loot.Reference,
             Chance = x.Loot.Chance,

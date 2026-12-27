@@ -20,11 +20,10 @@ internal abstract class BaseLootRowProvider : ILootRowProvider
 
     public virtual bool HasCurrencies => false;
     public virtual bool KnowsQuestItems => true;
+    public virtual bool ReferencesTakeItemNumbers => false;
 
     protected abstract object Convert(uint lootId, LootRow row);
     protected virtual string[] RowKey => ["Entry", "Reference", "Item"];
-    /// <summary>A reference to other loot can have the number of an item: that row is something else and has to stay.</summary>
-    protected virtual IWhere NotReference(IWhere where) => where;
     protected abstract string LootIdColumn(LootSourceType type);
 
     // an item which starts a quest is of the same class, but everybody gets it
@@ -55,7 +54,7 @@ internal abstract class BaseLootRowProvider : ILootRowProvider
         var transaction = Queries.BeginTransaction(DataDatabaseType.World);
         var inserted = rows.Select(r => Convert(lootId, r)).ToList();
         foreach (var where in transaction.Table(TableOf(type)).WhereRows(inserted, RowKey))
-            NotReference(where).Delete();
+            where.Delete();
         transaction.Table(TableOf(type)).BulkInsert(inserted);
         return transaction.Close();
     }
@@ -67,21 +66,24 @@ internal abstract class BaseLootRowProvider : ILootRowProvider
     }
 
     public IQuery SetMoney(uint entry, uint min, uint max) =>
-        Queries.Table(CreatureTable)
+        WithRow(entry, Queries.Table(CreatureTable)
             .Where(row => row.Column<uint>("entry") == entry)
             .Set(MoneyColumns.Min, min)
             .Set(MoneyColumns.Max, max)
-            .Update();
+            .Update());
+
+    /// <summary>The update, after a query which makes the row when it can be missing.</summary>
+    protected virtual IQuery WithRow(uint entry, IQuery update) => update;
 
     /// <summary>The table with the loot ids and with the money. Trinity master has a row per difficulty there.</summary>
     protected virtual DatabaseTable CreatureTable => DatabaseTable.WorldTable("creature_template");
     protected virtual (string Min, string Max) MoneyColumns => ("mingold", "maxgold");
 
     public IQuery SetCreatureLootId(LootSourceType type, uint entry, uint lootId) =>
-        Queries.Table(CreatureTable)
+        WithRow(entry, Queries.Table(CreatureTable)
             .Where(row => row.Column<uint>("entry") == entry)
             .Set(LootIdColumn(type), lootId)
-            .Update();
+            .Update());
 }
 
 [AutoRegister]
@@ -153,6 +155,15 @@ internal class TrinityMasterLootRowProvider : BaseLootRowProvider
     protected override DatabaseTable CreatureTable => DatabaseTable.WorldTable("creature_template_difficulty");
     protected override (string Min, string Max) MoneyColumns => ("GoldMin", "GoldMax");
 
+    // a creature without a row is the same as a row with the default values
+    protected override IQuery WithRow(uint entry, IQuery update)
+    {
+        var transaction = Queries.BeginTransaction(DataDatabaseType.World);
+        transaction.Table(CreatureTable).InsertIgnore(new { Entry = entry, DifficultyID = 0 });
+        transaction.Add(update);
+        return transaction.Close();
+    }
+
     protected override object Convert(uint lootId, LootRow row) => new
     {
         Entry = lootId, ItemType = row.IsCurrency ? ItemTypeCurrency : ItemTypeItem, Item = row.Item, row.Chance, row.QuestRequired, LootMode = 1, GroupId = 0,
@@ -169,7 +180,7 @@ internal class MangosLootRowProvider : BaseLootRowProvider
 
     protected override (string Min, string Max) MoneyColumns => ("MinLootGold", "MaxLootGold");
     protected override string[] RowKey => ["entry", "item"];
-    protected override IWhere NotReference(IWhere where) => where.Where(row => row.Column<int>("mincountOrRef") > 0);
+    public override bool ReferencesTakeItemNumbers => true;
 
     protected override string LootIdColumn(LootSourceType type) => type switch
     {

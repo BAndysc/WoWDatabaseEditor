@@ -12,6 +12,8 @@ internal interface ILootEditorPreferences
     void SaveColumnsWidth(IEnumerable<(string, double)> widths);
     void SaveButtons(IEnumerable<LootButtonDefinition> buttons);
     IReadOnlyReactiveProperty<IEnumerable<LootButtonDefinition>> Buttons { get; }
+    /// <summary>False: a session has only the changed rows of a loot. True: it deletes and inserts all the rows.</summary>
+    bool SessionsHaveWholeLoot { get; set; }
 }
 
 public struct LootButtonDefinition

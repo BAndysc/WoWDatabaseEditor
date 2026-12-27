@@ -37,9 +37,20 @@ public class CmangosLootQueryGenerator : ILootQueryGenerator
             var entry = (int)(uint)group.Entry;
             var name = group.Name;
             
-            transaction.Table(tableName)
-                .Where(row => row.Column<uint>("entry") == entry)
-                .Delete();
+            var items = group.Items;
+            if (group.OnlyItems is { } only)
+            {
+                items = items.Where(x => only.Contains(GetItemKey(x.Loot))).ToArray();
+                if (only.Count > 0)
+                    transaction.Table(tableName)
+                        .Where(row => row.Column<uint>("entry") == entry)
+                        .WhereIn("item", only.Order())
+                        .Delete();
+            }
+            else
+                transaction.Table(tableName)
+                    .Where(row => row.Column<uint>("entry") == entry)
+                    .Delete();
 
             if (type == LootSourceType.Reference)
             {
@@ -61,30 +72,30 @@ public class CmangosLootQueryGenerator : ILootQueryGenerator
             if (editorFeatures.HasCommentField(type))
             {
                 transaction.Table(tableName)
-                    .BulkInsert(group.Items.Select(x => new
+                    .BulkInsert(items.Select(x => new
                     {
                         entry = x.Loot.Entry,
-                        item = x.Loot.IsReference() && x.Loot.ItemOrCurrencyId == 0 ? (long)x.Loot.Reference : x.Loot.ItemOrCurrencyId,
+                        item = GetItemKey(x.Loot),
                         ChanceOrQuestChance = (x.Loot.QuestRequired ? -1 : 1) * x.Loot.Chance,
                         groupid = x.Loot.GroupId,
                         mincountOrRef = x.Loot.IsReference() ? -(int)x.Loot.Reference : x.Loot.MinCount,
                         maxcount = x.Loot.MaxCount,
-                        condition_id = 0,
+                        condition_id = x.Loot.ConditionId,
                         comments = x.Loot.Comment
                     }));
             }
             else
             {
                 transaction.Table(tableName)
-                    .BulkInsert(group.Items.Select(x => new
+                    .BulkInsert(items.Select(x => new
                     {
                         entry = x.Loot.Entry,
-                        item = x.Loot.ItemOrCurrencyId,
+                        item = GetItemKey(x.Loot),
                         ChanceOrQuestChance = (x.Loot.QuestRequired ? -1 : 1) * x.Loot.Chance,
                         groupid = x.Loot.GroupId,
                         mincountOrRef = x.Loot.IsReference() ? -(int)x.Loot.Reference : x.Loot.MinCount,
                         maxcount = x.Loot.MaxCount,
-                        condition_id = 0
+                        condition_id = x.Loot.ConditionId
                     }));
             }
 
@@ -93,6 +104,8 @@ public class CmangosLootQueryGenerator : ILootQueryGenerator
 
         return transaction.Close();
     }
+
+    public long GetItemKey(ILootEntry loot) => loot.GetItemColumn();
 
     public IQuery GenerateUpdateLootIds(LootSourceType sourceType, uint solutionEntry, uint difficultyId, IReadOnlyList<LootEntry> rootLootEntries)
     {

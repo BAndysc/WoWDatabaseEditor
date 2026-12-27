@@ -147,6 +147,7 @@ jobs:
             Modules/WDE.WorldStateExpressions.Test/WDE.WorldStateExpressions.Test.csproj \
             Modules/WDE.DatabaseEditors.Test/WDE.DatabaseEditors.Test.csproj \
             Modules/WDE.Debugger.Test/WDE.Debugger.Test.csproj \
+            Modules/WDE.LootEditor.Test/WDE.LootEditor.Test.csproj \
             Modules/WDE.PacketViewer.Test/WDE.PacketViewer.Test.csproj \
             Rendering/TheEngine.Test/TheEngine.Test.csproj \
             WoWDatabaseEditor.Common/WDE.DbcStore.Test/WDE.DbcStore.Test.csproj \

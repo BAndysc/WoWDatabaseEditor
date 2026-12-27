@@ -60,7 +60,6 @@ public class CmangosLootEditorFeatures : ILootEditorFeatures
                 LootSourceType.Mail,
                 LootSourceType.Fishing,
                 LootSourceType.Skinning,
-                LootSourceType.Spell,
                 LootSourceType.Reference,
                 LootSourceType.Disenchant,
                 LootSourceType.Prospecting,
@@ -108,6 +107,7 @@ public class CmangosLootEditorFeatures : ILootEditorFeatures
             case LootSourceType.Reference: return "reference_loot_template";
             case LootSourceType.Disenchant: return "disenchant_loot_template";
             case LootSourceType.Milling: return "milling_loot_template";
+            case LootSourceType.Prospecting: return "prospecting_loot_template";
             case LootSourceType.Pickpocketing: return "pickpocketing_loot_template";
             default:
                 throw new ArgumentOutOfRangeException(nameof(type), type, null);

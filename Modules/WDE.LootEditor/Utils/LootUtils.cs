@@ -20,10 +20,10 @@ public static class LootUtils
             case LootSourceType.Alter:
             case LootSourceType.Mail:
             case LootSourceType.Disenchant: // it is not, but disenchantId is in dbc and can't be edited
+            case LootSourceType.Skinning: // many creatures share one, it is opened by the loot id
                 return true;
             case LootSourceType.Creature:
             case LootSourceType.GameObject:
-            case LootSourceType.Skinning:
             case LootSourceType.Treasure:
             case LootSourceType.Pickpocketing:
             case LootSourceType.Mission:
@@ -34,6 +34,10 @@ public static class LootUtils
         }
     }
     
+    /// <summary>The number in the item column. Rows of references may have none.</summary>
+    public static long GetItemColumn(this ILootEntry loot) =>
+        loot.IsReference() && loot.ItemOrCurrencyId == 0 ? loot.Reference : Math.Abs((long)loot.ItemOrCurrencyId);
+
     public static bool CanUpdateSourceLootEntry(this LootSourceType type)
     {
         switch (type)
@@ -48,6 +52,7 @@ public static class LootUtils
             case LootSourceType.Alter:
             case LootSourceType.Mail:
             case LootSourceType.Obliterate:
+            case LootSourceType.Skinning:
                 return false;
             // because loot entry = disenchantId which is in dbc
             case LootSourceType.Disenchant:
@@ -56,7 +61,6 @@ public static class LootUtils
             case LootSourceType.GameObject:
                 return false;
             case LootSourceType.Creature:
-            case LootSourceType.Skinning:
             case LootSourceType.Treasure:
             case LootSourceType.Pickpocketing:
                 return true;

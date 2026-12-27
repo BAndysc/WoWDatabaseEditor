@@ -6,6 +6,7 @@ using WDE.Common.Database;
 using WDE.Common.Exceptions;
 using WDE.LootEditor.Editor;
 using WDE.LootEditor.Models;
+using WDE.LootEditor.Utils;
 using WDE.Module.Attributes;
 
 namespace WDE.LootEditor.DataLoaders;
@@ -23,7 +24,7 @@ public class LootLoader : ILootLoader
         this.editorFeatures = editorFeatures;
     }
 
-    public async Task<IReadOnlyList<LootEntry>> GetLootEntries(LootSourceType type, uint solutionItemEntry, uint difficulty)
+    public async Task<(IReadOnlyList<LootEntry> entries, bool isInDatabase)> GetLootEntries(LootSourceType type, uint solutionItemEntry, uint difficulty)
     {
         switch (type)
         {
@@ -43,11 +44,11 @@ public class LootLoader : ILootLoader
                     var difficulties = await databaseProvider.GetCreatureTemplateDifficulties(solutionItemEntry);
                     var defaultDifficulty = difficulties.FirstOrDefault(x => x.DifficultyId == difficulty);
                     if (defaultDifficulty != null || difficulty > 0)
-                        return new LootEntry[] { new LootEntry(defaultDifficulty?.LootId ?? 0) };
+                        return (new LootEntry[] { new LootEntry(defaultDifficulty?.LootId ?? 0) }, true);
                     
-                    return new LootEntry[] { new LootEntry(solutionItemEntry) }; // default to creature entry
+                    return (new LootEntry[] { new LootEntry(solutionItemEntry) }, false); // default to creature entry
                 }
-                return loots;
+                return (loots, true);
             }
             case LootSourceType.Mission:
             {
@@ -56,7 +57,7 @@ public class LootLoader : ILootLoader
                     throw new UserException("Couldn't find garrison mission template with entry " + solutionItemEntry);
 
                 var lootId = template.LootId;
-                return new LootEntry[] { new LootEntry(lootId) };
+                return (new LootEntry[] { new LootEntry(lootId) }, true);
             }
             // case LootSourceType.Skinning:
             // {
@@ -85,10 +86,10 @@ public class LootLoader : ILootLoader
                     var difficulties = await databaseProvider.GetCreatureTemplateDifficulties(solutionItemEntry);
                     var defaultDifficulty = difficulties.FirstOrDefault(x => x.DifficultyId == difficulty);
                     if (defaultDifficulty != null || difficulty > 0)
-                        return new LootEntry[] { new(defaultDifficulty?.PickpocketLootId ?? 0) };
+                        return (new LootEntry[] { new(defaultDifficulty?.PickpocketLootId ?? 0) }, true);
                 }
                 
-                return new LootEntry[] { new(template.PickpocketLootId) };
+                return (new LootEntry[] { new(template.PickpocketLootId) }, true);
             }
             case LootSourceType.GameObject:
             {
@@ -100,7 +101,7 @@ public class LootLoader : ILootLoader
                 if (!lootId.HasValue)
                     throw new UserException($"Gameobject {template.Name} ({template.Entry}) is {template.Type} and doesn't have loot");
 
-                return new LootEntry[] { new(lootId.Value) };
+                return (new LootEntry[] { new(lootId.Value) }, true);
             }
             case LootSourceType.Mail:
             case LootSourceType.Fishing:
@@ -112,10 +113,10 @@ public class LootLoader : ILootLoader
             case LootSourceType.Alter:
             case LootSourceType.Treasure:
             case LootSourceType.Skinning:
-                return new LootEntry[] { new(solutionItemEntry) };
+                return (new LootEntry[] { new(solutionItemEntry) }, true);
             case LootSourceType.Disenchant:
             case LootSourceType.Obliterate:
-                return new LootEntry[] { }; // note: this should be loaded from dbc itemsparse
+                return (new LootEntry[] { }, true); // note: this should be loaded from dbc itemsparse
             default:
                 throw new ArgumentOutOfRangeException(nameof(type), type, null);
         }
@@ -133,7 +134,7 @@ public class LootLoader : ILootLoader
         
         foreach (var lootEntry in loot)
         {
-            if (conditions.TryGetValue(lootEntry.ItemOrCurrencyId, out var cond))
+            if (conditions.TryGetValue((int)lootEntry.GetItemColumn(), out var cond))
                 result.Add(new LootModel(new AbstractLootEntry(lootEntry), cond?.Select(x => new AbstractCondition(x)).ToList()));
             else
                 result.Add(new LootModel(new AbstractLootEntry(lootEntry)));

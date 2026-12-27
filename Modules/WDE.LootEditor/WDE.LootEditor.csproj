@@ -11,6 +11,10 @@
         <ProjectReference Include="..\..\WDE.MVVM\WDE.MVVM.csproj" />
         <ProjectReference Include="..\..\WoWDatabaseEditor.Common\WDE.Common\WDE.Common.csproj" />
     </ItemGroup>
+    <ItemGroup>
+        <InternalsVisibleTo Include="WDE.LootEditor.Test" />
+        <InternalsVisibleTo Include="DynamicProxyGenAssembly2" />
+    </ItemGroup>
     <Import Project="..\..\Avalonia.props" />
     <PropertyGroup>
         <OutputPath>..\..\bin\$(Configuration)\</OutputPath>

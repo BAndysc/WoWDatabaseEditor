@@ -33,7 +33,7 @@ using WDE.SqlQueryGenerator;
 
 namespace WDE.LootEditor.Editor.Standalone;
 
-public partial class StandaloneLootEditorViewModel : ObservableBase, IDialog, IWindowViewModel, IClosableDialog, ISolutionItemDocument
+public partial class StandaloneLootEditorViewModel : ObservableBase, IDialog, IWindowViewModel, IClosableDialog, ISolutionItemDocument, ISolutionItemManualUpdateSessionOnSave
 {
     private readonly IContainerProvider containerProvider;
     private readonly ICreatureEntryOrGuidProviderService creaturePicker;

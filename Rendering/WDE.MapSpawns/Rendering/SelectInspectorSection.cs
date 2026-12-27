@@ -206,13 +206,13 @@ public class SelectInspectorSection : IInspectorSection
 
     private void DrawLootJumps(SpawnInstance spawn, CreatureSpawnInstance? creature, GameObjectSpawnInstance? go)
     {
-        void LootRow(string label, string tooltip, LootSourceType type)
+        void LootRow(string label, string tooltip, LootSourceType type, uint? lootId = null)
         {
             LinkRow(label, tooltip, () =>
                 eventAggregator.GetEvent<OpenLootEditorEvent>().Publish(new OpenLootEditorRequest
                 {
                     Type = type,
-                    Entry = spawn.Entry,
+                    Entry = lootId ?? spawn.Entry,
                 }));
         }
 
@@ -220,7 +220,7 @@ public class SelectInspectorSection : IInspectorSection
         {
             LootRow($"{Lucide.Gem} loot##lootkill", "Opens the loot editor for this creature's kill loot", LootSourceType.Creature);
             if (creature.CreatureTemplate.SkinningLootId != 0)
-                LootRow($"{Lucide.Gem} skinning loot##lootskin", "Opens the loot editor for this creature's skinning loot", LootSourceType.Skinning);
+                LootRow($"{Lucide.Gem} skinning loot##lootskin", "Opens the loot editor for this creature's skinning loot", LootSourceType.Skinning, creature.CreatureTemplate.SkinningLootId); // opened by the loot id
             if (creature.CreatureTemplate.PickpocketLootId != 0)
                 LootRow($"{Lucide.Gem} pickpocket loot##lootpick", "Opens the loot editor for this creature's pickpocketing loot", LootSourceType.Pickpocketing);
         }

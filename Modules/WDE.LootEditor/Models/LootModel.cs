@@ -33,4 +33,7 @@ public class LootGroupModel
     public string? Name { get; }
     public bool DontLoadRecursively { get; }
     public LootModel[] Items { get; } = Array.Empty<LootModel>();
+
+    /// <summary>Only the rows of these items are written, the others stay as they are. Null = the whole loot is replaced.</summary>
+    public IReadOnlyCollection<long>? OnlyItems { get; init; }
 }

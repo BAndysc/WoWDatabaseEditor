@@ -138,6 +138,12 @@ public class LootExtractor : ISniffCandidateExtractor
             var missing = seen.Items.Where(i => !known.Contains(i.Key)).OrderByDescending(i => i.Value.Times).ToList();
             var unknown = missing.RemoveAll(i => !Exists(i.Key.Item, i.Key.IsCurrency));
             var currencies = rows.HasCurrencies ? 0 : missing.RemoveAll(i => i.Key.IsCurrency);
+            var taken = 0;
+            if (rows.ReferencesTakeItemNumbers && missing.Count > 0 && ids.Count > 0)
+            {
+                var references = (await database.GetLoot(type, ids[0])).Where(l => l.IsReference()).Select(l => l.ItemOrCurrencyId).ToHashSet();
+                taken = missing.RemoveAll(i => references.Contains(i.Key.Item));
+            }
             // seen money of a creature which has none
             var setMoney = type == LootSourceType.Creature && seen.MaxCoins > 0 && await rows.GetMaxMoney(entry) == 0;
             if (missing.Count == 0 && !setMoney && !context.IncludeExisting)
@@ -160,6 +166,8 @@ public class LootExtractor : ISniffCandidateExtractor
                 notes.Add($"The difficulties have loot of their own ({string.Join(", ", ids)}) and the sniff does not tell which one it is: the rows go to {ids[0]}");
             if (unknown > 0)
                 notes.Add($"{unknown} items left out, the editor does not have them");
+            if (taken > 0)
+                notes.Add($"{taken} items left out, a reference in the loot has the same number");
             if (currencies > 0)
                 notes.Add($"{currencies} currencies left out, this core has none in loot");
             if (type == LootSourceType.Creature && seen.MaxCoins > 0)
@@ -172,8 +180,8 @@ public class LootExtractor : ISniffCandidateExtractor
             if (setLootId && !isGameObject)
             {
                 // the entry is the usual id, unless another creature has it already
-                var taken = await database.GetLoot(type, entry);
-                if (taken.Count > 0)
+                var existing = await database.GetLoot(type, entry);
+                if (existing.Count > 0)
                     notes.Add($"There is loot with the id {entry} already, check whose it is: it will be used");
             }
             result.Add(new SniffCandidate

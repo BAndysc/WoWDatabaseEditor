@@ -24,6 +24,11 @@ using WDE.DatabaseEditors.Data.Structs;
 using WDE.DatabaseEditors.Factories;
 using WDE.DatabaseEditors.Loaders;
 using WDE.DatabaseEditors.Services;
+using WDE.LootEditor;
+using WDE.LootEditor.Editor;
+using WDE.LootEditor.Models;
+using WDE.LootEditor.QueryGenerator;
+using WDE.LootEditor.Solution.PerLootTemplate;
 using WDE.Module;
 using WDE.MySqlDatabaseCommon.Database;
 using WDE.MySqlDatabaseCommon.Providers;
@@ -219,6 +224,10 @@ public class Program
         var queryGeneratorModule = new QueryGeneratorModule();
         queryGeneratorModule.InitializeCore(core.Tag);
         queryGeneratorModule.RegisterTypes(new UnityContainerRegistry(ioc, new UnityContainerExtension(ioc)));
+
+        var lootEditorModule = new LootEditorModule();
+        lootEditorModule.InitializeCore(core.Tag);
+        lootEditorModule.RegisterTypes(new UnityContainerRegistry(ioc, new UnityContainerExtension(ioc)));
         
         var worldDb = ioc.Resolve<T>();
         ioc.RegisterInstance<IDatabaseProvider>(worldDb);
@@ -305,13 +314,19 @@ public class Program
         var sessionErrors = new SortedSet<string>();
 
         // what the editor generates has to be understood by the session, before it is executed
-        async Task CheckSession(IQuery query)
+        // paths and spawn groups without a table editor are read by the parsers of the 3D view, which is not referenced here
+        var waypointSchema = ioc.Resolve<IEnumerable<IWaypointSchemaInfoProvider>>().FirstOrDefault();
+        var tablesOf3D = Enum.GetValues<WaypointTables>().Select(t => waypointSchema?.TableName(t)).Where(t => t != null)
+            .Append(ioc.Resolve<IQueryGenerator<ISpawnGroupTemplate>>().TableName?.Table).Append(ioc.Resolve<IQueryGenerator<ISpawnGroupSpawn>>().TableName?.Table).ToHashSet();
+        async Task<IList<ISolutionItem>> CheckSession(IQuery query)
         {
-            var context = new QueryParserService.Context(ioc.Resolve<IQueryEvaluator>(), new[] { ioc.Resolve<IQueryParserProvider>("table") });
-            var (_, errors) = await context.GenerateItemsForQuery(query.QueryString);
+            var parsers = ioc.ResolveAll<IQueryParserProvider>().ToList();
+            var context = new QueryParserService.Context(ioc.Resolve<IQueryEvaluator>(), parsers);
+            var (items, errors) = await context.GenerateItemsForQuery(query.QueryString);
             // the test uses rows which do not have to exist
-            foreach (var error in errors.Where(e => !e.EndsWith("not found, no update")))
+            foreach (var error in errors.Where(e => !e.EndsWith("not found, no update") && !tablesOf3D.Any(t => e.StartsWith($"Table `World.{t}` "))))
                 sessionErrors.Add(error);
+            return items;
         }
 
         // a transaction can be rolled back only in InnoDB
@@ -389,6 +404,30 @@ public class Program
             }
         }
         
+        // loot in a session: all rows and only one item of an existing loot
+        var lootItems = ioc.Resolve<LootTemplateSolutionItemProviders>();
+        foreach (var type in ioc.Resolve<ILootEditorFeatures>().SupportedTypes)
+        {
+            var updateLootId = ioc.Resolve<ILootQueryGenerator>().GenerateUpdateLootIds(type, 1, 0, new[] { new LootEntry(1) });
+            await CheckSession(updateLootId);
+            await executor.ExecuteSql(updateLootId, true);
+
+            var table = ioc.Resolve<ILootEditorFeatures>().GetTableNameFor(type).Table;
+            var some = await executor.ExecuteSelectSql($"SELECT `entry`, `item` FROM `{table}` ORDER BY `entry` DESC LIMIT 1");
+            if (some.Rows == 0)
+                continue;
+            var lootId = Convert.ToUInt32(some.Value(0, 0));
+            foreach (var changed in new[] { null, new[] { Convert.ToInt64(some.Value(0, 1)) } })
+            {
+                var item = new LootTemplateSolutionItem(type, lootId, changed);
+                var query = await lootItems.GenerateSql(item);
+                var parsed = (await CheckSession(query)).OfType<LootTemplateSolutionItem>().FirstOrDefault(i => i.Equals(item));
+                if (parsed == null || (parsed.ChangedItems == null) != (changed == null) || changed != null && !parsed.ChangedItems!.SetEquals(changed))
+                    sessionErrors.Add($"{type} loot {lootId} is not the same after reading its own SQL");
+                await executor.ExecuteSql(query, true);
+            }
+        }
+
         foreach (var error in sessionErrors)
             Console.WriteLine(" [ ERROR ] Session: " + error);
 
@@ -466,7 +505,14 @@ public class Program
             }
         }
         
-        return 0;
+        // 0 is answered without a query
+        await worldDb.GetCreatureLootCrossReference(1);
+        await worldDb.GetCreatureSkinningLootCrossReference(1);
+        await worldDb.GetCreaturePickPocketLootCrossReference(1);
+        await worldDb.GetGameObjectLootCrossReference(1);
+        await worldDb.GetReferenceLootCrossReference(1);
+        
+        return sessionErrors.Count == 0 ? 0 : -1;
     }
     
     public static void FixCurrentDirectory()
