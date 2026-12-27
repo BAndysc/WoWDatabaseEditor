@@ -122,7 +122,7 @@ public sealed class SpellVisualManager : System.IDisposable
             data = new SpellVisualData();
             return;
         }
-        bool legion = gameFiles.WoWVersion == GameFilesVersion.Legion_7_3_5;
+        bool legion = gameFiles.WoWVersion >= GameFilesVersion.Legion_7_3_5;
         var files = new Dictionary<string, byte[]?>();
         foreach (var name in legion ? SpellVisualData.LegionTables : ClassicTables)
         {

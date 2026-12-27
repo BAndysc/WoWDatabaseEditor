@@ -162,7 +162,7 @@ public sealed class SpellVisualData
 
     /// <summary>true when this client version keeps the tables in a format read here.</summary>
     public static bool IsSupported(GameFilesVersion version) =>
-        version is GameFilesVersion.Wrath_3_3_5a or GameFilesVersion.Cataclysm_4_3_4 or GameFilesVersion.Legion_7_3_5;
+        version is GameFilesVersion.Wrath_3_3_5a or GameFilesVersion.Cataclysm_4_3_4 or >= GameFilesVersion.Legion_7_3_5;
 
     /// <summary>Tables which <see cref="LoadLegion"/> reads.</summary>
     // SpellVisualKit.Flags
@@ -189,7 +189,7 @@ public sealed class SpellVisualData
     // SpellVisualEvent.TargetType: where it shows
     private const int EventOnCaster = 1;
 
-    /// <summary>The tables of Legion: there a visual is a list of events (the cast, the impact, an aura...), each of which
+    /// <summary>The tables of Legion and of the clients after it: there a visual is a list of events (the cast, the impact, an aura...), each of which
     /// starts a kit, and a kit is a list of effects (a model, an animation...).</summary>
     /// <param name="open">rows of a table by its name, null when it is missing. The rows are read once, in order.</param>
     public static SpellVisualData LoadLegion(Func<string, IEnumerable<IWdcIterator>?> open)
@@ -205,7 +205,7 @@ public sealed class SpellVisualData
         var models = new Dictionary<int, SpellVisualKitEffect>();
         foreach (var row in open("SpellVisualKitModelAttach") ?? [])
         {
-            models[row.Id] = new SpellVisualKitEffect(row.GetSByte("AttachmentID"), row.GetUShort("SpellVisualEffectNameID"),
+            models[row.Id] = new SpellVisualKitEffect(row.GetSByte("AttachmentID"), row.GetUInt("SpellVisualEffectNameID"),
                 new Vector3(row.GetFloat("Offset", 0), row.GetFloat("Offset", 1), row.GetFloat("Offset", 2)), row.GetFloat("Yaw"), row.GetFloat("Scale"));
         }
 
@@ -248,14 +248,14 @@ public sealed class SpellVisualData
         var missiles = new Dictionary<uint, (uint Model, int Attachment, int DestinationAttachment)>();
         foreach (var row in open("SpellVisualMissile") ?? [])
         {
-            missiles.TryAdd(row.GetUShort("SpellVisualMissileSetID"),
-                (row.GetUShort("SpellVisualEffectNameID"), row.GetSByte("Attachment"), row.GetSByte("DestinationAttachment")));
+            missiles.TryAdd(row.GetUInt("SpellVisualMissileSetID"),
+                (row.GetUInt("SpellVisualEffectNameID"), row.GetSByte("Attachment"), row.GetSByte("DestinationAttachment")));
         }
 
         foreach (var row in open("SpellVisual") ?? [])
         {
             var visual = data.visuals[(uint)row.Id] = new SpellVisual();
-            if (missiles.TryGetValue(row.GetUShort("SpellVisualMissileSetID"), out var missile))
+            if (missiles.TryGetValue(row.GetUInt("SpellVisualMissileSetID"), out var missile))
             {
                 visual.MissileModel = missile.Model;
                 visual.MissileAttachment = missile.Attachment;
@@ -309,7 +309,7 @@ public sealed class SpellVisualData
             if (row.GetByte("DifficultyID") != 0)
                 continue;
             var spell = row.GetUInt("SpellID");
-            int priority = (row.GetUShort("CasterPlayerConditionID") == 0 && row.GetUShort("CasterUnitConditionID") == 0 ? 1000 : 0) - row.GetByte("Priority");
+            int priority = (row.GetUInt("CasterPlayerConditionID") == 0 && row.GetUInt("CasterUnitConditionID") == 0 ? 1000 : 0) - row.GetInt("Priority");
             if (priorities.TryGetValue(spell, out var known) && known >= priority)
                 continue;
             priorities[spell] = priority;
