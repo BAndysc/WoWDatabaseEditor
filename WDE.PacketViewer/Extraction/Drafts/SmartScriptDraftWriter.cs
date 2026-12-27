@@ -18,7 +18,7 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
         EventAreaTrigger = 46, EventJustSummoned = 54, EventGossipSelect = 62, EventGossipHello = 64, EventSpellClick = 73, EventFriendlyHealth = 74;
     private const int FlagNotRepeatable = 1;
     private const int ActionSetData = 45, ActionSetRun = 59;
-    protected const int ActionTalk = 1, ActionSound = 4, ActionEmote = 5, ActionRandomEmote = 10, ActionCast = 11, ActionDespawn = 41, ActionMove = 69, ActionJump = 97;
+    protected const int ActionTalk = 1, ActionSound = 4, ActionEmote = 5, ActionRandomEmote = 10, ActionCast = 11, ActionFlee = 25, ActionDespawn = 41, ActionMove = 69, ActionJump = 97;
     private const int ActionSetFaction = 2, ActionSummon = 12, ActionEmoteState = 17, ActionTurn = 66, ActionAddNpcFlags = 82, ActionRemoveNpcFlags = 83, ActionSetBytes1 = 90, ActionRemoveBytes1 = 91;
     private const int SummonTimedOrDead = 1, SummonedFor = 300000;
     // the editor's own actions: an inline timed action list and the pauses in it
@@ -92,17 +92,63 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
         Arguments = new { entryOrGuid = entry, scriptType = type, script = new { events = events.ToList() } }
     };
 
-    /// <summary>The parameters of the event for a hurt friend, the cores have their own.</summary>
     /// <summary>The target jumps, to its own coordinates.</summary>
     protected virtual object JumpTo(float[] to, JumpSpeed speed) => new
     {
         id = ActionJump, @params = new[] { Yards(speed.Horizontal), Yards(speed.Vertical) }, source = new { id = TargetSelf, x = to[0], y = to[1], z = to[2] }
     };
     protected static long Yards(float value) => Math.Max(1, (long)MathF.Round(value));
+    /// <summary>The parameters of the event for a hurt friend, the cores have their own.</summary>
     protected virtual long[] FriendlyHealth(CombatSpell spell) => new long[] { 0, spell.HealthPct, spell.RepeatMin, spell.RepeatMax, FriendDistance };
     protected virtual (long healthPct, long repeatMin, long repeatMax) ReadFriendlyHealth(ISmartScriptLine line) => (line.EventParam2, line.EventParam3, line.EventParam4);
 
-    public SniffScriptDraft Combat(uint entry, IReadOnlyList<CombatSpell> spells)
+    /// <summary>The texts of a creature: a line gets the group which has it already, or a new one.</summary>
+    private sealed class Texts
+    {
+        private readonly uint entry;
+        private readonly IReadOnlyList<ICreatureText> existing;
+        private readonly Dictionary<string, IBroadcastText> broadcastTexts;
+        private readonly List<object> added;
+        private readonly Dictionary<string, long> newGroups = new();
+        private readonly HashSet<string> addedTexts = new();
+        private readonly Dictionary<long, long> nextIds = new();
+        private long nextGroup;
+
+        // the rows of the new texts go to added
+        public Texts(uint entry, IReadOnlyList<ICreatureText> existing, long nextGroup, Dictionary<string, IBroadcastText> broadcastTexts, List<object> added)
+        {
+            this.entry = entry;
+            this.existing = existing;
+            this.broadcastTexts = broadcastTexts;
+            this.added = added;
+            this.nextGroup = Math.Max(existing.Count > 0 ? existing.Max(t => t.GroupId) + 1 : 0, nextGroup);
+        }
+
+        // known = the text of the database, null = the group is new
+        public long GroupOf(SceneStep line, out ICreatureText? known)
+        {
+            var variants = (line.OtherTexts ?? new()).Prepend(line.Text ?? "").ToList();
+            var found = known = existing.FirstOrDefault(t => variants.Any(v => SceneText.Same(t.Text, v)));
+            if (!newGroups.TryGetValue(variants[0], out var group))
+                group = newGroups[variants[0]] = found?.GroupId ?? nextGroup++;
+            // the texts of a group are said at random
+            if (!nextIds.TryGetValue(group, out var nextId))
+                nextId = existing.Where(t => t.GroupId == group).Select(t => t.Id + 1L).DefaultIfEmpty(0).Max();
+            foreach (var variant in variants)
+                if (!existing.Any(t => t.GroupId == group && SceneText.Same(t.Text, variant)) && addedTexts.Add(variant))
+                    added.Add(NewText(entry, group, nextId++, variant, line, broadcastTexts.GetValueOrDefault(variant)));
+            nextIds[group] = nextId;
+            return group;
+        }
+    }
+
+    private static SniffScriptDraft InsertTexts(List<object> texts, List<string> notes)
+    {
+        notes.Add("Add the new texts before the scripts, the scripts use their groups");
+        return new SniffScriptDraft { Tool = "table_change", Arguments = new { table = "creature_text", operation = "Insert", rows = texts } };
+    }
+
+    public async Task<IReadOnlyList<SniffScriptDraft>> Combat(uint entry, IReadOnlyList<CombatSpell> spells, IReadOnlyList<CombatLine> lines, List<string> notes)
     {
         static int ToTarget(CombatTarget target) => target switch
         {
@@ -118,6 +164,16 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
         var onAggro = spells.Where(s => s.Cast == CombatCast.Aggro).Select(Cast).ToList();
         if (onAggro.Count > 0)
             events.Add(new { id = EventAggro, actions = onAggro });
+        var newTexts = new List<object>();
+        if (lines.Count > 0)
+        {
+            var spoken = lines.Where(l => l.Line.Text != null).ToList();
+            var texts = new Texts(entry, await database.GetCreatureTextsByEntryAsync(entry), (await UsedBy(entry)).nextGroup, await SceneBroadcastTexts.Find(database, spoken.Select(l => l.Line)), newTexts);
+            foreach (var line in spoken)
+                events.Add(new { id = line.When == CombatCast.Death ? EventDeath : EventAggro, chance = line.Chance, actions = new[] { Action(ActionTalk, null, texts.GroupOf(line.Line, out _)) } });
+            foreach (var flee in lines.Where(l => l.When == CombatCast.LowHealth))
+                events.Add(new { id = EventHealth, flags = FlagNotRepeatable, @params = new long[] { 0, flee.HealthPct, 0, 0 }, actions = new[] { Action(ActionFlee, null, 1) } });
+        }
         // the same event = cast together
         foreach (var together in spells.Where(s => s.Cast is not (CombatCast.Aggro or CombatCast.Death))
                      .GroupBy(s => s with { Spell = s.Cast == CombatCast.FriendWithoutBuff ? s.Spell : 0, Target = default, CastFlags = 0, IsMainSpell = false }))
@@ -139,7 +195,7 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
             .Select(s => Action(ActionCast, Target(s.Target == CombatTarget.Self ? TargetSelf : TargetInvoker), s.Spell, CastTriggered)).ToList();
         if (onDeath.Count > 0)
             events.Add(new { id = EventDeath, actions = onDeath });
-        return Draft(entry, events);
+        return newTexts.Count > 0 ? new[] { InsertTexts(newTexts, notes), Draft(entry, events) } : new[] { Draft(entry, events) };
     }
 
     public async Task<ILookup<uint, CombatPrecedent>> PrecedentsOf(IReadOnlyCollection<uint> spells)
@@ -282,11 +338,7 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
         var broadcastTexts = await SceneBroadcastTexts.Find(database, steps);
         foreach (var entrySteps in steps.GroupBy(s => s.Entry).OrderBy(g => g.Key != mainEntry))
         {
-            var texts = await database.GetCreatureTextsByEntryAsync(entrySteps.Key);
-            var newGroups = new Dictionary<string, long>();
-            var addedTexts = new HashSet<string>();
-            var nextIds = new Dictionary<long, long>();
-            long nextGroup = Math.Max(texts.Count > 0 ? texts.Max(t => t.GroupId) + 1 : 0, used[entrySteps.Key].nextGroup);
+            var texts = new Texts(entrySteps.Key, await database.GetCreatureTextsByEntryAsync(entrySteps.Key), used[entrySteps.Key].nextGroup, broadcastTexts, newTexts);
             var events = new List<object>();
             if (startsInScene && trigger!.Entry == entrySteps.Key)
                 events.Add(startsMain!);
@@ -313,17 +365,7 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
                     switch (step.Kind)
                     {
                         case SceneStepKind.Talk:
-                            var variants = (step.OtherTexts ?? new()).Prepend(step.Text ?? "").ToList();
-                            var known = texts.FirstOrDefault(t => variants.Any(v => SceneText.Same(t.Text, v)));
-                            if (!newGroups.TryGetValue(variants[0], out var group))
-                                group = newGroups[variants[0]] = known?.GroupId ?? nextGroup++;
-                            // the texts of a group are said at random
-                            if (!nextIds.TryGetValue(group, out var nextId))
-                                nextId = texts.Where(t => t.GroupId == group).Select(t => t.Id + 1L).DefaultIfEmpty(0).Max();
-                            foreach (var variant in variants)
-                                if (!texts.Any(t => t.GroupId == group && SceneText.Same(t.Text, variant)) && addedTexts.Add(variant))
-                                    newTexts.Add(NewText(entrySteps.Key, group, nextId++, variant, step, broadcastTexts.GetValueOrDefault(variant)));
-                            nextIds[group] = nextId;
+                            var group = texts.GroupOf(step, out var known);
                             actions.Add(Action(ActionTalk, null, group));
                             // a new text gets the emote with it
                             if (step.Id != 0 && known is { Emote: 0 })
@@ -412,10 +454,7 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
             await NoteExistingScript(entry, type, notes);
         }
         if (newTexts.Count > 0)
-        {
-            notes.Add("Add the new texts before the scripts, the scripts use their groups");
-            result.Insert(0, new SniffScriptDraft { Tool = "table_change", Arguments = new { table = "creature_text", operation = "Insert", rows = newTexts } });
-        }
+            result.Insert(0, InsertTexts(newTexts, notes));
         return result;
     }
 }

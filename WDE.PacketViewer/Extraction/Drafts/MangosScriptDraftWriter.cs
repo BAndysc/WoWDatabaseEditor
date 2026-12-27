@@ -22,6 +22,10 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
     private const int FlagCombatAction = 1024;
     private const int MaxActions = 3;
     private const int ActionEmote = 5, ActionRandomEmote = 10, ActionCast = 11, ActionStartRelay = 53, ActionSetRangedMode = 57;
+    private const int ActionText = 1, ActionFlee = 25;
+    private const int MaxTextsOfEvent = 3;
+    /// <summary>%s attempts to run away in fear!</summary>
+    private const int TextFlee = 1150;
     private const int MaxRandomEmotes = 3;
     private const int TargetSelf = 0, TargetVictim = 1, TargetRandom = 4, TargetRandomNotTop = 5, TargetInvoker = 6, TargetOfEvent = 12, TargetNone = 15;
     private const int CastTriggered = 2, CastMainSpell = 256;
@@ -92,7 +96,7 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
 
     private static object[] Params(params long[] values) => values.Select((value, index) => (object)new { index, value }).ToArray();
 
-    public SniffScriptDraft Combat(uint entry, IReadOnlyList<CombatSpell> spells)
+    public async Task<IReadOnlyList<SniffScriptDraft>> Combat(uint entry, IReadOnlyList<CombatSpell> spells, IReadOnlyList<CombatLine> lines, List<string> notes)
     {
         static int ToTarget(CombatTarget target) => target switch
         {
@@ -110,6 +114,24 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
             onAggro = onAggro.Prepend(new { id = ActionSetRangedMode, @params = Params(RangedModeCaster, RangedModeDistance) });
         foreach (var actions in onAggro.Chunk(MaxActions))
             events.Add(new { id = EventAggro, actions });
+        var texts = await SceneBroadcastTexts.Find(database, lines.Select(l => l.Line));
+        void Speak(CombatCast when, int id)
+        {
+            foreach (var line in lines.Where(l => l.When == when))
+            {
+                var said = (line.Line.OtherTexts ?? new()).Prepend(line.Line.Text!).ToList();
+                foreach (var unknown in said.Where(t => !texts.ContainsKey(t)))
+                    notes.Add($"broadcast_text has no '{unknown}': add it and then the text to the script");
+                var ids = said.Where(texts.ContainsKey).Select(t => (long)texts[t].Id).ToArray();
+                if (ids.Length > MaxTextsOfEvent)
+                    notes.Add($"The creature says {ids.Length} texts, the draft has the {MaxTextsOfEvent} most frequent ones: an action takes no more");
+                if (ids.Length > 0)
+                    events.Add(new { id, chance = line.Chance, actions = new[] { new { id = ActionText, @params = Params(ids.Take(MaxTextsOfEvent).ToArray()) } } });
+            }
+        }
+        Speak(CombatCast.Aggro, EventAggro);
+        foreach (var flee in lines.Where(l => l.When == CombatCast.LowHealth))
+            events.Add(new { id = EventHealth, @params = Params(flee.HealthPct, 0, 0, 0), actions = new[] { new { id = ActionFlee, @params = Params() }, new { id = ActionText, @params = Params(TextFlee) } } });
         foreach (var spell in spells)
         {
             (int id, long[] parameters)? e = spell.Cast switch
@@ -128,7 +150,9 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
         foreach (var onDeath in spells.Where(s => s.Cast == CombatCast.Death)
                      .Select(s => (object)new { id = ActionCast, @params = Params(s.Spell, s.Target == CombatTarget.Self ? TargetSelf : TargetInvoker, CastTriggered) }).Chunk(MaxActions))
             events.Add(new { id = EventDeath, actions = onDeath });
-        return new SniffScriptDraft { Tool = "eventai_update", Arguments = new { entryOrGuid = entry, script = new { events } } };
+        Speak(CombatCast.Death, EventDeath);
+        return events.Count == 0 ? Array.Empty<SniffScriptDraft>()
+            : new[] { new SniffScriptDraft { Tool = "eventai_update", Arguments = new { entryOrGuid = entry, script = new { events } } } };
     }
 
     public async Task<ILookup<uint, CombatPrecedent>> PrecedentsOf(IReadOnlyCollection<uint> spells)

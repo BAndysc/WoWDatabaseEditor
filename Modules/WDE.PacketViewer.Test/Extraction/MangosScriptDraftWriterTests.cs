@@ -48,15 +48,15 @@ public class MangosScriptDraftWriterTests
     }
 
     [Test]
-    public void CombatEvents()
+    public async Task CombatEvents()
     {
-        var draft = Writer(new OpenRelays()).Combat(7, new[]
+        var draft = (await Writer(new OpenRelays()).Combat(7, new[]
         {
             new CombatSpell { Spell = 1, Cast = CombatCast.Range, RangeMax = 40, RepeatMin = 2000, RepeatMax = 3000, IsMainSpell = true },
             new CombatSpell { Spell = 2, Cast = CombatCast.LowHealth, Target = CombatTarget.Self, HealthPct = 30 },
             new CombatSpell { Spell = 3, Cast = CombatCast.HurtFriend, Target = CombatTarget.Friend, HealthPct = 60, RepeatMin = 9000, RepeatMax = 12000 },
             new CombatSpell { Spell = 4, Cast = CombatCast.FriendWithoutBuff, Target = CombatTarget.Friend, RepeatMin = 9000, RepeatMax = 12000 }
-        });
+        }, System.Array.Empty<CombatLine>(), new List<string>())).Single();
 
         Assert.That(Events(draft), Is.EqualTo("4 0 [] 57(2 35); 9 1025 [0 40 2000 3000] 11(1 1 256); 2 1024 [30 0 0 0] 11(2 0 0); " +
                                               "14 1025 [40 40 9000 12000 1] 11(3 12 0); 16 1025 [4 40 9000 12000] 11(4 12 0)"));
@@ -71,6 +71,32 @@ public class MangosScriptDraftWriterTests
         var step = new SceneStep { Kind = SceneStepKind.Emote, Entry = 7, Time = 0, Id = 5 };
         var drafts = await writer.Scene(7, new[] { step }, null, null, new List<string>());
         return (long)JObject.FromObject(drafts.Single().Arguments)["id"]!;
+    }
+
+    public class OneText : SmartScriptDraftWriterTests.EmptyDatabase
+    {
+        protected override object? Invoke(MethodInfo? method, object?[]? args)
+        {
+            if (method!.Name != nameof(IDatabaseProvider.GetBroadcastTextsByTextAsync) || (string)args![0]! != "Die!")
+                return base.Invoke(method, args);
+            var text = NSubstitute.Substitute.For<IBroadcastText>();
+            NSubstitute.SubstituteExtensions.Returns(text.Id, 5u);
+            return Task.FromResult<IReadOnlyList<IBroadcastText>>(new[] { text });
+        }
+    }
+
+    [Test]
+    public async Task SpeaksInFights()
+    {
+        CombatLine Line(CombatCast when, int chance, string? text, int health = 0, params string[] others) =>
+            new(when, chance, health, new SceneStep { Kind = SceneStepKind.Talk, Entry = 7, Time = 0, Text = text, OtherTexts = others.ToList() });
+        var writer = new MangosScriptDraftWriter(DispatchProxy.Create<IDatabaseProvider, OneText>(), DispatchProxy.Create<IMySqlExecutor, NoRows>(), new OpenRelays());
+        var notes = new List<string>();
+        var draft = (await writer.Combat(7, new CombatSpell[0], new[] { Line(CombatCast.Aggro, 40, "Die!", 0, "What?"), Line(CombatCast.LowHealth, 100, null, 15), Line(CombatCast.Death, 100, "Argh") }, notes)).Single();
+
+        Assert.That(Events(draft), Is.EqualTo("4 0 [] 1(5); 2 0 [15 0 0 0] 25(), 1(1150)"));
+        Assert.That((int)JObject.FromObject(draft.Arguments).SelectToken("script.events[0].chance")!, Is.EqualTo(40));
+        Assert.That(notes, Has.Count.EqualTo(2), "the texts which broadcast_text does not have");
     }
 
     [Test]

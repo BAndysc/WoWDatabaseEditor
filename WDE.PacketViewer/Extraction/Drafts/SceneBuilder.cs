@@ -99,7 +99,7 @@ public static class SceneBuilder
                 },
                 TargetsSelf = e.Target == null || e.Target == e.Guid,
                 TargetsPlayer = targetInfo?.ObjectType == "Player",
-                TargetEntry = targetInfo is { Entry: > 0 } ? targetInfo.Entry : null
+                TargetEntry = targetInfo is { Entry: > 0, ObjectType: "Creature" or "Vehicle" } ? targetInfo.Entry : null
             });
         }
         return steps;

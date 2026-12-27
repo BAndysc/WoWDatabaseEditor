@@ -208,6 +208,7 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
         e.Emote = chatProcessor.GetEmoteForChat(basePacket);
         e.Sound = chatProcessor.GetSoundForChat(basePacket);
         e.Target = Guid(packet.Target);
+        e.HealthPct = HealthOf(packet.Sender);
         return base.Process(in basePacket, in packet);
     }
 
@@ -401,10 +402,12 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
         if ((updateObjectFollower.GetIntOrDefault(caster, "UNIT_FIELD_FLAGS", 0) & (long)GameDefines.UnitFlags.PlayerControlled) != 0 ||
             updateObjectFollower.TryGetGuid(caster, "UNIT_FIELD_CHARMEDBY", out var charmer) && charmer.Type == UniversalHighGuid.Player)
             e.ByPlayer = true;
-        if (updateObjectFollower.TryGetInt(caster, "UNIT_FIELD_HEALTH", out var health) &&
-            updateObjectFollower.TryGetInt(caster, "UNIT_FIELD_MAXHEALTH", out var maxHealth) && maxHealth > 0)
-            e.HealthPct = MathF.Round(health * 100f / maxHealth, 1);
+        e.HealthPct = HealthOf(caster);
     }
+
+    private float? HealthOf(UniversalGuid guid) => guid.Type is UniversalHighGuid.Creature or UniversalHighGuid.Vehicle &&
+        updateObjectFollower.TryGetInt(guid, "UNIT_FIELD_HEALTH", out var health) && updateObjectFollower.TryGetInt(guid, "UNIT_FIELD_MAXHEALTH", out var maxHealth) && maxHealth > 0
+        ? MathF.Round(health * 100f / maxHealth, 1) : null;
 
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketSpellStart packet)
     {
@@ -1044,7 +1047,7 @@ public sealed class SniffEvent
     public bool? InCombat { get; set; }
     /// <summary>true = the player controls the creature, e.g. drives the vehicle.</summary>
     public bool? ByPlayer { get; set; }
-    /// <summary>The health of the creature when it cast.</summary>
+    /// <summary>The health of the creature when it cast or spoke.</summary>
     public float? HealthPct { get; set; }
     public string? Target { get; set; }
     public List<string>? Targets { get; set; }

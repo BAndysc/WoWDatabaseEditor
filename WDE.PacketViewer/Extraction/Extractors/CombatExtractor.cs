@@ -63,6 +63,7 @@ public class CombatExtractor : ISniffCandidateExtractor
     public async Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
     {
         var entries = new Dictionary<uint, Casts>();
+        var talk = new CombatTalk();
         var deathSpells = DeathSpell.Find(context.Sniffs.Select(sniff => sniff.Events));
         foreach (var sniff in context.Sniffs)
         {
@@ -91,6 +92,7 @@ public class CombatExtractor : ISniffCandidateExtractor
                 if (e.Guid == null || e.Entry is not { } entry || e.ObjectType is not ("Creature" or "Vehicle") ||
                     context.OnlyEntry.HasValue && entry != context.OnlyEntry)
                     continue;
+                talk.Add(e);
                 if (fights.TryGetValue(e.Guid, out var current))
                     current.End = e.TimeMs;
                 if (e.InCombat == true && current == null)
@@ -118,7 +120,10 @@ public class CombatExtractor : ISniffCandidateExtractor
             }
             foreach (var guid in fights.Keys.ToList())
                 End(guid);
+            talk.EndOfSniff();
         }
+        foreach (var entry in talk.Entries)
+            entries.TryAdd(entry, new Casts());
 
         var precedents = writers.Count > 0 ? await writers[0].PrecedentsOf(entries.Values.SelectMany(e => e.Spells.Keys).ToHashSet()) : null;
 
@@ -135,7 +140,9 @@ public class CombatExtractor : ISniffCandidateExtractor
             foreach (var spell in unknown)
                 casts.Remove(spell);
             var onDeath = deathSpells.Where(d => d.Key.Entry == entry && !d.Value.OfPlayer && !triggered.Contains(d.Key.Spell) && (spells.SpellCount == 0 || spells.Exists(d.Key.Spell))).ToList();
-            if (casts.Count == 0 && onDeath.Count == 0)
+            var lineNotes = new List<string>();
+            var lines = talk.LinesOf(entry, lineNotes);
+            if (casts.Count == 0 && onDeath.Count == 0 && lines.Count == 0)
                 continue;
             if (database.GetCachedCreatureTemplate(entry) is not { } template)
                 continue;
@@ -158,7 +165,9 @@ public class CombatExtractor : ISniffCandidateExtractor
                 notes.Add($"{spells.Named(spell)}: cast on {string.Join(", ", creatures.Take(5).Select(c => $"{database.GetCachedCreatureTemplate(c)!.Name} ({c})"))}");
             foreach (var (spell, samples) in casts.Where(c => c.Value.First.Count + c.Value.Repeat.Count < GoodSampleCount))
                 notes.Add($"{spells.Named(spell)}: only {samples.First.Count + samples.Repeat.Count} timing(s) seen, the times are wider than that");
-            notes.Add("What made the creature cast is a guess: check the event, the health and the target of every spell");
+            if (combat.Count > 0)
+                notes.Add("What made the creature cast is a guess: check the event, the health and the target of every spell");
+            notes.AddRange(lineNotes);
             foreach (var (key, death) in onDeath)
                 notes.Add($"{spells.Named(key.Spell)}: cast in {death.Packets.Count} deaths");
             if (unknown.Count > 0)
@@ -169,19 +178,27 @@ public class CombatExtractor : ISniffCandidateExtractor
             if (context.PlayerSummons.NoteOf(entry, out var ofClass) is { } summon)
                 notes.Insert(0, summon);
 
+            var does = casts.Keys.Concat(onDeath.Select(d => d.Key.Spell)).Select(s => spells.Named(s)).ToList();
+            var title = new List<string>();
+            if (does.Count > 0)
+                title.Add($"casts {string.Join(", ", does)}");
+            if (lines.Any(l => l.Line.Text != null))
+                title.Add($"speaks in fights: \"{lines[0].Line.Text}\"");
+            if (lines.Any(l => l.When == CombatCast.LowHealth))
+                title.Add("runs for help");
             result.Add(new SniffCandidate
             {
                 Id = $"combat:{entry}", Kind = Kind, Entry = entry, SniffGuids = data.Units.Take(20).ToList(), Notes = notes,
                 Packets = casts.Keys.SelectMany(s => data.Packets[s]).Concat(onDeath.SelectMany(d => d.Value.Packets)).Order().Take(5).ToList(),
-                Confidence = !ofClass && casts.Values.All(s => s.First.Count >= GoodSampleCount) ? ExtractionConfidence.Medium : ExtractionConfidence.Low,
-                Title = $"{template.Name} ({entry}): casts {string.Join(", ", casts.Keys.Concat(onDeath.Select(d => d.Key.Spell)).Select(s => spells.Named(s)))}",
+                Confidence = !ofClass && casts.Count > 0 && casts.Values.All(s => s.First.Count >= GoodSampleCount) ? ExtractionConfidence.Medium : ExtractionConfidence.Low,
+                Title = $"{template.Name} ({entry}): {string.Join("; ", title)}",
                 Details = casts.Select(c => new
                 {
                     spell = c.Key, name = spells.GetName(c.Key), firstMs = c.Value.First.Order().Take(20).ToList(),
                     repeatMs = c.Value.Repeat.Order().Take(20).ToList(), onSelf = c.Value.OnSelf, onOthers = c.Value.OnOthers,
                     healthPct = c.Value.Health.Order().Take(20).ToList(), longestWithoutMs = c.Value.LongestWithout
                 }).ToList(),
-                Drafts = writers.Count > 0 ? new[] { writers[0].Combat(entry, combat) } : Array.Empty<SniffScriptDraft>()
+                Drafts = writers.Count > 0 ? await writers[0].Combat(entry, combat, lines, notes) : Array.Empty<SniffScriptDraft>()
             });
         }
     }

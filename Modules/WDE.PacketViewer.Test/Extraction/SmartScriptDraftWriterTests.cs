@@ -150,7 +150,7 @@ public class SmartScriptDraftWriterTests
     {
         CombatSpell Cast(uint spell, int first) => new() { Spell = spell, FirstMin = first, FirstMax = first + 2000, RepeatMin = 9000, RepeatMax = 12000 };
 
-        var script = JObject.FromObject(Writer.Combat(1, new[] { Cast(10, 3000), Cast(20, 5000), Cast(11, 3000) }).Arguments);
+        var script = JObject.FromObject(Writer.Combat(1, new[] { Cast(10, 3000), Cast(20, 5000), Cast(11, 3000) }, System.Array.Empty<CombatLine>(), new List<string>()).Result.Single().Arguments);
 
         Assert.That(script.SelectTokens("script.events[*]").Select(e => string.Join(" ", e["actions"]!.Select(a => a["params"]![0]))), Is.EqualTo(new[] { "10 11", "20" }));
     }
@@ -161,7 +161,7 @@ public class SmartScriptDraftWriterTests
         {
             new CombatSpell { Spell = 10, Cast = CombatCast.LowHealth, Target = CombatTarget.Self, HealthPct = 30 },
             new CombatSpell { Spell = 11, Cast = CombatCast.HurtFriend, Target = CombatTarget.Friend, HealthPct = 50, RepeatMin = 9000, RepeatMax = 12000 }
-        }).Arguments);
+        }, System.Array.Empty<CombatLine>(), new List<string>()).Result.Single().Arguments);
 
         Assert.That(script.SelectTokens("script.events[*]").Select(e => $"{e["id"]} {e["flags"]} {string.Join(" ", e["params"]!)}"), Is.EqualTo(new[] { "2 1 0 30 0 0", "74 0 0 50 9000 12000 40" }));
     }
@@ -172,7 +172,7 @@ public class SmartScriptDraftWriterTests
         string Event(SmartScriptDraftWriter writer) => string.Join(" ", JObject.FromObject(writer.Combat(1, new[]
         {
             new CombatSpell { Spell = 11, Cast = CombatCast.HurtFriend, Target = CombatTarget.Friend, HealthPct = 50, RepeatMin = 9000, RepeatMax = 12000 }
-        }).Arguments).SelectToken("script.events[0].params")!);
+        }, System.Array.Empty<CombatLine>(), new List<string>()).Result.Single().Arguments).SelectToken("script.events[0].params")!);
 
         Assert.That(Event(new CataSmartScriptDraftWriter(database, new NoMcpToolCaller())), Is.EqualTo("0 50 40 9000 12000"));
         Assert.That(Event(new AzerothSmartScriptDraftWriter(database, new NoMcpToolCaller())), Is.EqualTo("0 0 9000 12000 50 40"));

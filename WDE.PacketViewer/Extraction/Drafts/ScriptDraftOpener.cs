@@ -19,7 +19,7 @@ public interface IScriptDraftOpener
     bool CanOpen(SniffCandidate candidate);
     /// <param name="candidate">a candidate with a draft or a scene</param>
     /// <param name="documentIndex">the document with the sniff of the scene</param>
-    /// <returns>the SQL of what is no script: the texts of a scene. Empty = nothing</returns>
+    /// <returns>the SQL of what is no script: new texts. Empty = nothing</returns>
     /// <exception cref="McpToolException">the editor did not take the draft</exception>
     Task<string> Open(SniffCandidate candidate, int documentIndex);
 }
@@ -41,20 +41,19 @@ public class ScriptDraftOpener : IScriptDraftOpener
         this.documentManager = documentManager;
     }
 
-    public bool CanOpen(SniffCandidate candidate) => candidate.Scene != null ? tools.Has(SceneTool) : candidate.Drafts.Count > 0 && candidate.Drafts.All(draft => tools.Has(OtherTool(draft.Tool, "_open")));
+    public bool CanOpen(SniffCandidate candidate) => candidate.Scene != null ? tools.Has(SceneTool) : candidate.Drafts.Count > 0 && candidate.Drafts.All(draft => tools.Has(draft.Tool.EndsWith(Update) ? OtherTool(draft.Tool, "_open") : draft.Tool));
 
     public async Task<string> Open(SniffCandidate candidate, int documentIndex)
     {
-        foreach (var draft in candidate.Drafts)
-            await Open(draft.Tool, JsonSerializer.SerializeToNode(draft.Arguments, draft.Arguments.GetType())!.AsObject());
-        if (candidate.Scene is not { } scene)
-            return "";
-        var answer = await tools.Call(SceneTool, new { documentIndex, scene.FromPacket, scene.ToPacket, scene.Actors });
-        var sql = new StringBuilder();
-        foreach (var draft in JsonNode.Parse(answer)!["drafts"]!.AsArray())
+        var drafts = candidate.Drafts.Select(draft => (tool: draft.Tool, arguments: JsonSerializer.SerializeToNode(draft.Arguments, draft.Arguments.GetType())!.AsObject())).ToList();
+        if (candidate.Scene is { } scene)
         {
-            var tool = (string)draft!["tool"]!;
-            var arguments = draft["arguments"]!.AsObject();
+            var answer = await tools.Call(SceneTool, new { documentIndex, scene.FromPacket, scene.ToPacket, scene.Actors });
+            drafts.AddRange(JsonNode.Parse(answer)!["drafts"]!.AsArray().Select(draft => ((string)draft!["tool"]!, draft["arguments"]!.AsObject())));
+        }
+        var sql = new StringBuilder();
+        foreach (var (tool, arguments) in drafts)
+        {
             if (tool.EndsWith(Update))
                 await Open(tool, arguments);
             else // without 'execute' it only answers with the SQL

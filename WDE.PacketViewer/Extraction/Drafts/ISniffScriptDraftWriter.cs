@@ -106,7 +106,7 @@ public sealed record SceneRepeat(int Min, int Max);
 [NonUniqueProvider]
 public interface ISniffScriptDraftWriter
 {
-    SniffScriptDraft Combat(uint entry, IReadOnlyList<CombatSpell> spells);
+    Task<IReadOnlyList<SniffScriptDraft>> Combat(uint entry, IReadOnlyList<CombatSpell> spells, IReadOnlyList<CombatLine> lines, List<string> notes);
 
     /// <summary>How the scripts of the database cast these spells in combat.</summary>
     Task<ILookup<uint, CombatPrecedent>> PrecedentsOf(IReadOnlyCollection<uint> spells);
