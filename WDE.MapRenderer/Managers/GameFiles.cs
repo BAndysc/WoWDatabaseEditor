@@ -312,6 +312,10 @@ public class GameFiles : IGameFiles, IDisposable
         ? OrNone(GetMapContents(mapName)?[x, y].Lod ?? 0)
         : $"World\\Maps\\{mapName}\\{mapName}_{x}_{y}_lod.adt";
 
+    public FileId? Minimap(string mapName, int x, int y) => HasNumberedFiles(mapName)
+        ? OrNone(GetMapContents(mapName)?[x, y].Minimap ?? 0)
+        : default(FileId?); // a bare null would become a name
+
     public FileId Wdt(string mapName)
     {
         lock (mapFiles)

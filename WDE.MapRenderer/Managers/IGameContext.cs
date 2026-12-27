@@ -35,6 +35,9 @@ namespace WDE.MapRenderer.Managers
         FileId AdtLod0(string mapName, int x, int y);
         FileId Wdt(string mapName);
         FileId Wdl(string mapName);
+        /// <summary>The picture of a piece of a map as it is seen from above, in the clients whose files have no names;
+        /// null where such pictures are found by their names</summary>
+        FileId? Minimap(string mapName, int x, int y) => null;
         /// <summary>In the clients whose files have no names: the file which tells what a map is made of. The files
         /// of the map are then found through it, not by the name of the map.</summary>
         void SetMapFile(string mapName, uint wdtFileId) { }

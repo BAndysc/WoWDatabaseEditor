@@ -164,12 +164,12 @@ public class WorldMapGameModule : IGameModule
                         var tileMin = origin + new Vector2(x, y) * tileSize;
                         var tileMax = tileMin + new Vector2(tileSize, tileSize);
 
-                        var minimapFile = MinimapTilePath(x, y);
+                        FileId? minimapFile = MinimapTilePath(x, y);
 
                         ITexture? texture = null;
                         bool loadFinished = minimapFile != null && tileTextures.TryGetValue((x, y), out texture);
                         if (minimapFile != null && !loadFinished)
-                            RequestTileLoad(x, y, minimapFile);
+                            RequestTileLoad(x, y, minimapFile.Value);
 
                         var hasAdt = worldManager.IsChunkPresent(x, y, out var adtType);
                         if (texture != null)
@@ -269,12 +269,14 @@ public class WorldMapGameModule : IGameModule
 
     // Two minimap storage schemes: pre-Cata clients dedup all-water tiles via textures\minimap\md5translate.trs
     // (md5-named files), Cata+ ships plain World\Minimaps\<mapdir>\mapXX_YY.blp files and has no trs at all.
-    private string? MinimapTilePath(int x, int y)
+    private FileId? MinimapTilePath(int x, int y)
     {
+        if (currentMapDirectory != null && gameFiles.Minimap(currentMapDirectory, x, y) is { } numbered)
+            return numbered.FileType == FileId.Type.FileId ? numbered : default(FileId?);
         if (currentMapTiles != null)
-            return currentMapTiles.TryGetValue((x, y), out var md5Name) ? "textures\\minimap\\" + md5Name : null;
+            return currentMapTiles.TryGetValue((x, y), out var md5Name) ? new FileId("textures\\minimap\\" + md5Name) : default(FileId?);
         if (trs != null && currentMapDirectory != null)
-            return $"World\\Minimaps\\{currentMapDirectory}\\map{x:00}_{y:00}.blp";
+            return new FileId($"World\\Minimaps\\{currentMapDirectory}\\map{x:00}_{y:00}.blp");
         return null;
     }
 
@@ -372,7 +374,7 @@ public class WorldMapGameModule : IGameModule
         return true;
     }
 
-    private void RequestTileLoad(int x, int y, string file)
+    private void RequestTileLoad(int x, int y, FileId file)
     {
         if (tilesBeingLoaded.Count >= MaxConcurrentTileLoads || tilesBeingLoaded.Contains((x, y)))
             return;
@@ -380,7 +382,7 @@ public class WorldMapGameModule : IGameModule
         LoadTileAsync(x, y, file, loadGeneration).ListenErrors();
     }
 
-    private async Task LoadTileAsync(int x, int y, string file, int generation)
+    private async Task LoadTileAsync(int x, int y, FileId file, int generation)
     {
         ITexture? texture = null;
         var bytes = await gameFiles.ReadFile(file, true);
