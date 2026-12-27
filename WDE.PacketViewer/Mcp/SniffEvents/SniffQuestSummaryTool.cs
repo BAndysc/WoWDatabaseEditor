@@ -9,6 +9,7 @@ using WDE.Common.Managers;
 using WDE.Common.Services;
 using WDE.Common.Services.Mcp;
 using WDE.Module.Attributes;
+using WDE.PacketViewer.Extraction.Drafts;
 
 namespace WDE.PacketViewer.Mcp.SniffEvents;
 
@@ -82,6 +83,8 @@ public sealed class SniffQuestSummaryOutput
     public int? RewardedPacket { get; init; }
     [Description("Player actions in the window: items used, gameobjects used, spell clicks, areatriggers, gossip options, spells the player cast")]
     public required List<SummaryCount> Player { get; init; }
+    [Description("Own spells the player casts also outside of this quest: fights, mounts, auras. Hardly ever a part of the quest")]
+    public string? PlayerRoutine { get; init; }
     [Description("How the quest went on, in order: objective credits, scenes and their triggers, movies, phases of the player which came (+) and went (-), other quests taken or rewarded")]
     public required List<SummaryStep> Steps { get; init; }
     [Description("Scenes of the window which scene_template doesn't have")]
@@ -156,6 +159,8 @@ public class SniffQuestSummaryTool : McpTool<SniffQuestSummaryInput, SniffQuestS
 
         // the player
         var player = new List<string>();
+        var routine = RoutineCasts(events, playerGuid, from, to);
+        var routineCasts = new List<string>();
         foreach (var e in window)
         {
             switch (e.Type)
@@ -166,7 +171,7 @@ public class SniffQuestSummaryTool : McpTool<SniffQuestSummaryInput, SniffQuestS
                 case "player_enter_areatrigger": player.Add($"enter areatrigger {e.Id}"); break;
                 case "player_leave_areatrigger": break;
                 case "gossip_select": player.Add($"gossip option \"{e.Text}\" (menu {e.Id}) on {e.Entry} {NameOf(e.ObjectType, e.Entry ?? 0)}".TrimEnd()); break;
-                case "spell_cast" when e.Guid != null && e.Guid == playerGuid: player.Add($"cast {SpellName(e.Spell)}"); break;
+                case "spell_cast" when e.Guid != null && e.Guid == playerGuid: (routine.Contains(e.Spell ?? 0) ? routineCasts : player).Add($"cast {SpellName(e.Spell)}"); break;
             }
         }
 
@@ -187,7 +192,6 @@ public class SniffQuestSummaryTool : McpTool<SniffQuestSummaryInput, SniffQuestS
             var list = group.ToList();
             var isCreature = objectType == "Creature";
             var texts = isCreature && usages == null ? await databaseProvider.GetCreatureTextsByEntryAsync(entry) : Array.Empty<ICreatureText>();
-            var textSet = texts.Select(t => (t.Text ?? "").Trim()).ToHashSet();
 
             var lines = list.Where(e => e.Type == "chat" && e.Text != null)
                 .GroupBy(e => e.Text!)
@@ -197,7 +201,7 @@ public class SniffQuestSummaryTool : McpTool<SniffQuestSummaryInput, SniffQuestS
                     return new SummaryLine
                     {
                         Text = g.Key, ChatType = g.First().ChatType, Emote = g.First().Emote, Count = g.Count(),
-                        InDatabase = usages != null ? usage?.Scripts.Count > 0 : textSet.Contains(g.Key.Trim()),
+                        InDatabase = usages != null ? usage?.Scripts.Count > 0 : texts.Any(t => SceneText.Same(t.Text, g.Key)),
                         BroadcastTextId = usage?.BroadcastTextId, SaidBy = usage?.Scripts is { Count: > 0 } scripts ? scripts : null
                     };
                 }).ToList();
@@ -264,12 +268,32 @@ public class SniffQuestSummaryTool : McpTool<SniffQuestSummaryInput, SniffQuestS
             CompletedPacket = completed,
             RewardedPacket = rewarded,
             Player = player.GroupBy(p => p).Select(g => new SummaryCount { What = g.Key, Count = g.Count() }).ToList(),
+            PlayerRoutine = routineCasts.Count == 0 ? null : string.Join(", ", routineCasts.GroupBy(p => p).Select(g => $"{g.Key["cast ".Length..]} x{g.Count()}")),
             Steps = steps,
             MissingScenes = missingScenes.Count > 0 ? missingScenes : null,
             Objects = objects
                 .OrderByDescending(o => (o.Missing?.Count ?? 0) * 1000 + (o.Lines?.Sum(l => l.Count) ?? 0) + (o.SpellsCast?.Sum(s => s.Count) ?? 0) + o.Spawned + o.Deaths)
                 .ToList()
         };
+    }
+
+    /// <summary>What the player casts all the time (fights, mounts, own auras) says nothing about the quest: the spells
+    /// which are cast also outside of the range, and not through an item.</summary>
+    public static HashSet<uint> RoutineCasts(IEnumerable<SniffEvent> events, string? player, int from, int to)
+    {
+        const int casts = 3;
+        var outside = new Dictionary<uint, int>();
+        var ofItems = new HashSet<uint>();
+        foreach (var e in events)
+        {
+            if (e.Spell is not { } spell)
+                continue;
+            if (e.Type == "player_use_item")
+                ofItems.Add(spell);
+            else if (e.Type == "spell_cast" && e.Guid != null && e.Guid == player && (e.Packet < from || e.Packet > to))
+                outside[spell] = outside.GetValueOrDefault(spell) + 1;
+        }
+        return outside.Where(o => o.Value >= casts && !ofItems.Contains(o.Key)).Select(o => o.Key).ToHashSet();
     }
 
     private async Task<(List<SummaryStep> steps, List<string> missingScenes)> FindSteps(List<SniffEvent> window, uint? windowQuest)
