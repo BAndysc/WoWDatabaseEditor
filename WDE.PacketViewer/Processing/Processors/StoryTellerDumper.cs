@@ -63,6 +63,8 @@ namespace WDE.PacketViewer.Processing.Processors
         private readonly IAuraSlotTracker auraSlotTracker;
         private readonly IContainerProvider containerProvider;
         private readonly HighLevelUpdateDump highLevelUpdateDump;
+        private readonly IParameter<long> itemParameter;
+        private readonly IParameter<long> currencyParameter;
         private readonly IDespawnDetector despawnDetector;
         private WriterBuilder? writer = null;
         private Dictionary<UniversalGuid, WriterBuilder>? perGuidWriter = null;
@@ -106,6 +108,8 @@ namespace WDE.PacketViewer.Processing.Processors
             this.dbcStore = dbcStore;
             this.spellStore = spellStore;
             this.mapAreaStore = mapAreaStore;
+            itemParameter = parameterFactory.Factory("ItemParameter");
+            currencyParameter = parameterFactory.Factory("CurrencyTypeParameter");
             this.waypointProcessor = waypointProcessor;
             this.chatProcessor = chatProcessor;
             this.randomMovementDetector = randomMovementDetector;
@@ -766,6 +770,23 @@ namespace WDE.PacketViewer.Processing.Processors
         protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketClientUseItem packet)
         {
             AppendLine(basePacket, null, "Player uses item in backpack and cast spell " + GetSpellName(packet.SpellId));
+            return base.Process(in basePacket, in packet);
+        }
+
+        protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketLootResponse packet)
+        {
+            if (packet.Items.Count > 0 || packet.Coins > 0)
+            {
+                var found = new List<string>();
+                foreach (ref readonly var item in packet.Items.AsSpan())
+                {
+                    var name = (item.IsCurrency ? currencyParameter : itemParameter).ToString(item.Item);
+                    found.Add(item.Quantity > 1 ? $"{name} x{item.Quantity}" : name);
+                }
+                if (packet.Coins > 0)
+                    found.Add($"{packet.Coins} copper");
+                AppendLine(basePacket, packet.Owner, "Player finds in " + NiceGuid(packet.Owner) + ": " + string.Join(", ", found));
+            }
             return base.Process(in basePacket, in packet);
         }
 
