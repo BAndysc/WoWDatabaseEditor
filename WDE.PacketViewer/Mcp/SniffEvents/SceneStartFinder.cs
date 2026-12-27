@@ -13,7 +13,6 @@ namespace WDE.PacketViewer.Mcp.SniffEvents;
 internal sealed class SceneStartFinder(IDatabaseProvider database, IDbcSpellService spells)
 {
     private const int MaxPlays = 10;
-    private const int MsPerSecond = 1000;
 
     /// <summary>What starts the scene. The steps before it are left out.</summary>
     public async Task<SceneTrigger?> Find(DraftedScene scene)
@@ -69,10 +68,9 @@ internal sealed class SceneStartFinder(IDatabaseProvider database, IDbcSpellServ
         SceneRepeat? repeat = null;
         if (scene.Plays.Count > 1)
         {
-            var pauses = scene.Plays.Zip(scene.Plays.Skip(1), (a, b) => (int)(b.TimeMs - a.TimeMs)).ToList();
-            var (min, max) = (pauses.Min() / MsPerSecond, pauses.Max() / MsPerSecond);
-            repeat = new SceneRepeat(min * MsPerSecond, (pauses.Max() + MsPerSecond - 1) / MsPerSecond * MsPerSecond);
-            scene.Notes.Add($"The scene is played {scene.Plays.Count} times, it starts at packets {string.Join(", ", scene.Plays.Take(MaxPlays).Select(p => p.Packet))}, every {min} - {max} s: " +
+            var pauses = PlayPauses.Of(scene.Plays, scene.Sniff.Events);
+            repeat = pauses.Repeat;
+            scene.Notes.Add($"The scene is played {scene.Plays.Count} times, it starts at packets {string.Join(", ", scene.Plays.Take(MaxPlays).Select(p => p.Packet))}, {pauses.Describe()}: " +
                             (trigger == null && !scene.NeedsPlayer ? "the draft starts it with a timer. " : "") + "Compare the plays, one can have a step the others don't have");
         }
         if (trigger != null || !scene.NeedsPlayer)
