@@ -642,6 +642,11 @@ public class SniffReplayBuilder : PacketProcessor<bool>
                 AddJump(time, obj, packet.Position.ToVector3(), packet.Points[^1].ToVector3(), moveTime, packet.Jump->Gravity,
                     Math.Max(packet.Jump->StartTime, packet.Jump->Duration));
             }
+            else if (totalDistance > 0 && packet.PackedPoints.Count == 0 && points.Count > 1 &&
+                     packet.Flags.HasFlagFast(UniversalSplineFlag.CatmullRom))
+            {
+                AddCurve(time, obj, packet.Position.ToVector3(), points.AsSpan(), moveTime);
+            }
             else if (totalDistance > 0)
             {
                 float distance = 0;
@@ -694,6 +699,47 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         }
 
         return base.Process(in basePacket, in packet);
+    }
+
+    private const int CurveSteps = 6;
+    private readonly List<Vector3> curve = new();
+
+    /// <summary>A way which is flown is a curve through its places, not straight lines with corners between them:
+    /// who goes it turns all the time.</summary>
+    private void AddCurve(long time, SniffObject obj, Vector3 from, ReadOnlySpan<Vec3> points, float moveTime)
+    {
+        curve.Clear();
+        curve.Add(from);
+        for (int i = 0; i < points.Length; ++i)
+        {
+            // the places next to the two between which it is, at an end the end itself
+            var before = i == 0 ? from : i == 1 ? from : points[i - 2].ToVector3();
+            var start = i == 0 ? from : points[i - 1].ToVector3();
+            var end = points[i].ToVector3();
+            var after = i + 1 < points.Length ? points[i + 1].ToVector3() : end;
+            for (int step = 1; step <= CurveSteps; ++step)
+            {
+                float t = step / (float)CurveSteps;
+                float t2 = t * t, t3 = t2 * t;
+                curve.Add(0.5f * (2 * start + t * (end - before) + t2 * (2 * before - 5 * start + 4 * end - after) +
+                                  t3 * (3 * start - before - 3 * end + after)));
+            }
+        }
+
+        float total = 0;
+        for (int i = 1; i < curve.Count; ++i)
+            total += Vector3.Distance(curve[i - 1], curve[i]);
+        if (total <= 0)
+            return;
+        float distance = 0;
+        for (int i = 1; i < curve.Count; ++i)
+        {
+            var step = curve[i] - curve[i - 1];
+            if (step.X != 0 || step.Y != 0)
+                obj.Orientation.Add((long)(time + distance / total * moveTime), MathF.Atan2(step.Y, step.X));
+            distance += step.Length();
+            obj.AddPosition((long)(time + distance / total * moveTime), curve[i]);
+        }
     }
 
     private const int JumpSteps = 12;
