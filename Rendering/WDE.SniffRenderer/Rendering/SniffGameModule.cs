@@ -125,6 +125,7 @@ public class SniffGameModule : IGameModule
         window.QuestMarks = questMarks;
         mapDots = new ReplayMapDots(scene, window, camera, selection);
         worldMapLayers.Add(mapDots);
+        mcpBroker.Opened(this, sniffDocument.SniffName);
     }
 
     public void Update(float delta)
@@ -299,7 +300,7 @@ public class SniffGameModule : IGameModule
     /// <summary>sniff_replay_control: the same actions as the replay window's buttons.</summary>
     private void ServeMcpRequests()
     {
-        while (mcpBroker.TryTake(out var request))
+        while (mcpBroker.TryTake(this, out var request))
         {
             if (request.Done.Task.IsCompleted)
                 continue; // timed out
@@ -406,6 +407,7 @@ public class SniffGameModule : IGameModule
 
     public void Dispose()
     {
+        mcpBroker.Closed(this);
         worldMapLayers.Remove(mapDots);
         pathsWindow.Close();
         selectedPath.Hide();

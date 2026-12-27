@@ -9,6 +9,7 @@ namespace WDE.SniffRenderer.Rendering;
 /// which answers with the replay state.</summary>
 public sealed class SniffReplayControlRequest
 {
+    public string? Sniff { get; init; }
     public double? SeekSeconds { get; init; }
     public bool? Playing { get; init; }
     public float? Speed { get; init; }
@@ -28,20 +29,68 @@ public sealed class SniffReplayControlRequest
     public TaskCompletionSource<SniffReplayControlOutput> Done { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 }
 
-/// <summary>Hands MCP requests (any thread) to the open sniff replay (game thread). Requests nobody takes time out.</summary>
+/// <summary>Hands MCP requests (any thread) to the open sniff replay (game thread): of more than one to the one which was
+/// asked for, else to the one opened last. Requests nobody takes time out.</summary>
 [AutoRegister]
 [SingleInstance]
 public class SniffReplayMcpBroker
 {
     private readonly ConcurrentQueue<SniffReplayControlRequest> pending = new();
+    // in the order they were opened
+    private readonly List<(object Replay, string SniffName)> open = new();
 
     public void Enqueue(SniffReplayControlRequest request) => pending.Enqueue(request);
 
-    public bool TryTake(out SniffReplayControlRequest request) => pending.TryDequeue(out request!);
+    public void Opened(object replay, string sniffName)
+    {
+        lock (open)
+            open.Add((replay, sniffName));
+    }
+
+    public void Closed(object replay)
+    {
+        lock (open)
+            open.RemoveAll(o => ReferenceEquals(o.Replay, replay));
+    }
+
+    public string[] OpenSniffs
+    {
+        get
+        {
+            lock (open)
+                return open.Select(o => o.SniffName).ToArray();
+        }
+    }
+
+    /// <summary>The next request, if it is for this replay</summary>
+    public bool TryTake(object replay, out SniffReplayControlRequest request)
+    {
+        request = null!;
+        if (!pending.TryPeek(out var next))
+            return false;
+        lock (open)
+        {
+            int index = next.Sniff == null
+                ? open.Count - 1
+                : open.FindLastIndex(o => o.SniffName.Contains(next.Sniff, StringComparison.OrdinalIgnoreCase));
+            // of a sniff which was closed meanwhile: whoever is here takes it away, it is not theirs
+            if (index < 0)
+            {
+                pending.TryDequeue(out _);
+                return false;
+            }
+            if (!ReferenceEquals(open[index].Replay, replay))
+                return false;
+        }
+        return pending.TryDequeue(out request!);
+    }
 }
 
 public sealed class SniffReplayControlInput
 {
+    [Description("When the replays of more sniffs are open: (a part of) the name of the sniff whose replay is meant, by default the one opened last")]
+    public string? Sniff { get; init; }
+
     [Description("Jump to this time of the replay, in seconds from the start")]
     public double? SeekSeconds { get; init; }
 
@@ -159,8 +208,11 @@ public class SniffReplayControlTool : McpTool<SniffReplayControlInput, SniffRepl
 
     protected override async Task<SniffReplayControlOutput> Execute(SniffReplayControlInput input, CancellationToken token)
     {
+        if (input.Sniff != null && broker.OpenSniffs is { Length: > 0 } sniffs && !sniffs.Any(s => s.Contains(input.Sniff, StringComparison.OrdinalIgnoreCase)))
+            throw new McpToolException($"No replay of the sniff '{input.Sniff}' is open, there are: {string.Join(", ", sniffs)}");
         var request = new SniffReplayControlRequest
         {
+            Sniff = input.Sniff,
             SeekSeconds = input.SeekSeconds,
             Playing = input.Playing,
             Speed = input.Speed,
