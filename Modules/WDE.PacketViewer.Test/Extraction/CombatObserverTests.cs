@@ -145,6 +145,26 @@ public class CombatObserverTests
         Assert.That(new UnexplainedLine("a", [new(9000, 99), new(31000, 97)]).ToString(), Does.Not.Contain("rather"));
     }
 
+    [TestCase(17000, 17000, true)]
+    [TestCase(17000, 40000, false)]
+    [TestCase(1000, 2000, false)]
+    public void LinesWithEvenPausesAreATimer(int pause, int longestPause, bool isTimer)
+    {
+        Add(SniffEventType.CombatEnter, 0);
+        long time = 8000;
+        foreach (var (text, next) in new[] { ("One", pause), ("Two", longestPause), ("Three", pause), ("One", pause) })
+        {
+            Say(text, time);
+            time += next;
+        }
+        Add(SniffEventType.Death, time + 5000);
+        var record = Observe();
+        Assert.That(record.Lines.Any(l => l.When == CombatCast.Timed), Is.EqualTo(isTimer));
+        Assert.That(record.SpellLines.Others.Count, Is.EqualTo(isTimer ? 0 : 3));
+        if (isTimer)
+            Assert.That((record.Lines[0].Line.Texts, record.Lines[0].Timer!.First), Is.EqualTo((new[] { "One", "Two", "Three" }, new[] { 8000 })));
+    }
+
     [Test]
     public void ALineWithACastBelongsToTheSpell()
     {

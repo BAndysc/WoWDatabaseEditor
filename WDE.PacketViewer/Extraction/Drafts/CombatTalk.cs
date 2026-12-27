@@ -5,14 +5,22 @@ using WDE.PacketViewer.Mcp.SniffEvents;
 
 namespace WDE.PacketViewer.Extraction.Drafts;
 
-/// <summary>What a creature says when it spawns (Spawn), when a fight begins (Aggro), or when it dies (Death). LowHealth = it runs for help.
+/// <summary>When a creature says something again and again in its fights, in milliseconds.</summary>
+/// <param name="First">from the beginning of each fight</param>
+/// <param name="Pauses">between the lines</param>
+public sealed record LineTimer(IReadOnlyList<int> First, IReadOnlyList<int> Pauses);
+
+/// <summary>What a creature says when it spawns (Spawn), when a fight begins (Aggro), or when it dies (Death). LowHealth = it runs for help, Timed = again and again.
 /// The line has the other texts it says instead, no text = none.</summary>
 public sealed record CombatLine(CombatCast When, int Chance, int HealthPct, SceneStep Line)
 {
+    /// <summary>Only when it is timed.</summary>
+    public LineTimer? Timer { get; init; }
+
     /// <summary>The moment of a line.</summary>
     public static string NameOf(CombatCast when) => when switch
     {
-        CombatCast.Aggro => "at the beginning of a fight", CombatCast.Death => "when it dies", CombatCast.Spawn => "when it spawns", _ => ""
+        CombatCast.Aggro => "at the beginning of a fight", CombatCast.Death => "when it dies", CombatCast.Spawn => "when it spawns", CombatCast.Timed => "again and again in fights", _ => ""
     };
 }
 

@@ -437,6 +437,11 @@ public sealed class CreatureVerifier
                 else
                     Check(line.Place, what, VerificationResult.Confirmed);
             }
+            else if (line.RepeatInFights is { } repeat && fights.Lines.FirstOrDefault(l => l.When == CombatCast.Timed && TextsOf(l).Any(t => IsOneOf(line.Texts, t))) is { Timer: { } timer })
+            {
+                var wrong = line.Chance == Always ? CompareTimes(timer.Pauses, repeat) : null;
+                Check(line.Place, $"{what} every {repeat} in fights", wrong == null ? VerificationResult.Confirmed : VerificationResult.Differs, wrong, faults: wrong == null ? ScriptFaults.None : ScriptFaults.Repeat);
+            }
             else if (line.When is { } then && fights.SaidAt.Any(s => s.When == then && IsOneOf(line.Texts, s.Text)))
                 Check(line.Place, what, VerificationResult.CantTell, "It was said then, but at other moments as often");
             else if (fights.Said.Where(s => IsOneOf(line.Texts, s.Key)).Sum(s => s.Value) is > 0 and var times)
@@ -447,7 +452,8 @@ public sealed class CreatureVerifier
                 Check(line.Place, what, VerificationResult.CantTell, "Not heard, and nothing tells if it had to be");
         }
 
-        foreach (var line in fights.Lines.Where(l => l.Line.Text != null))
+        // (an action takes only some of many random lines)
+        foreach (var line in fights.Lines.Where(l => l.Line.Text != null && !(l.When == CombatCast.Timed && TextsOf(l).Any(script.Says))))
             foreach (var text in TextsOf(line).Where(t => !script.Says(t)))
                 missing.Add(new MissingInScript { What = $"a line {CombatLine.NameOf(line.When)}", Text = text });
         foreach (var (spell, texts) in fights.SpellLines.OfSpells.Select(l => (l.Key, l.SelectMany(line => line.Texts))))

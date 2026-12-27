@@ -130,7 +130,10 @@ public class EventAiScriptReader : ISniffScriptReader
                             EventAiEventType.Death => CombatCast.Death,
                             EventAiEventType.Spawned => CombatCast.Spawn,
                             _ => null
-                        }, texts));
+                        }, texts)
+                        {
+                            RepeatInFights = e.Id == EventAiEventType.TimerInCombat && !isInPhase && !isRandom && e.Params[3] > 0 && e.Flags?.HasFlag(EventAiEventFlags.Repeatable) == true ? new TimeRange((int)e.Params[2], (int)e.Params[3]) : null
+                        });
                     break;
                 case EventAiActionType.Flee:
                     creature.Flights.Add(new ScriptedFlight(place, e.Id == EventAiEventType.Health ? (int)e.Params[0] : 0));

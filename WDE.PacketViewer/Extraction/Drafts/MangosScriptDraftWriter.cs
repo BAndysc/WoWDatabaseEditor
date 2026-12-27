@@ -154,6 +154,12 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
             else if (spell.Cast == CombatCast.Aggro && said.Count > 0)
                 events.Add(new EventAiEvent { Id = EventAiEventType.Aggro, Actions = said });
         }
+        foreach (var chatter in lines)
+            if (chatter is { When: CombatCast.Timed, Timer: { } timer } && Say(chatter.Line, texts, notes) is { } speaks)
+            {
+                var times = CombatPlanner.TimesOf(timer);
+                events.Add(new EventAiEvent { Id = EventAiEventType.TimerInCombat, Flags = EventAiEventFlags.Repeatable, Params = [times.FirstMin, times.FirstMax, times.RepeatMin, times.RepeatMax], Actions = [speaks] });
+            }
         // the dead cast only what is triggered, and have no victim
         // (an event for each: a script which has one of them already takes only the others)
         foreach (var onDeath in spells.Where(s => s.Cast == CombatCast.Death))

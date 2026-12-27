@@ -168,7 +168,10 @@ public class SniffCreatureDraftTool : McpTool<SniffCreatureDraftInput, SniffCrea
         var ambient = script.Ambient.Where(a => a.Place == place).Select(a => CreatureVerifier.Describe(a.Action, spells.Value)).ToList();
         var does = casts.Select(c => $"{CreatureVerifier.Describe(c)} {spells.Value.Named(c.Spell)}")
             .Concat(ambient).Concat(subjects.Where(s => s.Kind != ScriptSubjectKind.Spell && !(ambient.Count > 0 && IsAmbient(s.Kind))).Select(Describe)).Distinct();
-        var texts = script.Lines.Where(l => l.Place == place).SelectMany(l => l.Texts).Distinct().Select(t => $"'{t}'").ToList();
+        var lines = script.Lines.Where(l => l.Place == place).ToList();
+        if (subjects.Count == 0)
+            does = does.Concat(lines.Select(l => l.When is { } when ? $"a line {CombatLine.NameOf(when)}" : l.RepeatInFights is { } repeat ? $"every {repeat} in fights a line" : "a line").Distinct());
+        var texts = lines.SelectMany(l => l.Texts).Distinct().Select(t => $"'{t}'").ToList();
         return string.Join(", ", does) + (texts.Count > 0 ? $": {string.Join(" or ", texts)}" : "");
     }
 
@@ -183,6 +186,7 @@ public class SniffCreatureDraftTool : McpTool<SniffCreatureDraftInput, SniffCrea
         ScriptSubjectKind.AggroLine => $"a line {CombatLine.NameOf(CombatCast.Aggro)}",
         ScriptSubjectKind.DeathLine => $"a line {CombatLine.NameOf(CombatCast.Death)}",
         ScriptSubjectKind.SpawnLine => $"a line {CombatLine.NameOf(CombatCast.Spawn)}",
+        ScriptSubjectKind.FightLine => $"a line {CombatLine.NameOf(CombatCast.Timed)}",
         _ => "runs for help"
     };
 }

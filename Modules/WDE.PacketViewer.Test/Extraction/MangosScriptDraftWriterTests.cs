@@ -132,6 +132,14 @@ public class MangosScriptDraftWriterTests
     }
 
     [Test]
+    public async Task SpeaksAgainAndAgain()
+    {
+        var line = new CombatLine(CombatCast.Timed, 100, 0, new SceneStep { Kind = SceneStepKind.Talk, Entry = 7, Time = 0, Text = "Die!" }) { Timer = new LineTimer([8000], [17000, 17000, 17000]) };
+        var writer = new MangosScriptDraftWriter(DispatchProxy.Create<IDatabaseProvider, OneText>(), DispatchProxy.Create<IMySqlExecutor, NoRows>(), new OpenRelays());
+        Assert.That(Events((await writer.Combat(7, [], [line], new List<string>())).Single()), Is.EqualTo("0 1 [6000 10000 17000 17000] 1(5)"));
+    }
+
+    [Test]
     public async Task SpeaksInFights()
     {
         CombatLine Line(CombatCast when, int chance, string? text, int health = 0, params string[] others) =>

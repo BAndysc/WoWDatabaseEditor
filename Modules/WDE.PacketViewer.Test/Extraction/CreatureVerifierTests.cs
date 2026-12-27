@@ -63,6 +63,15 @@ public class CreatureVerifierTests
         Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result));
     }
 
+    [TestCase(15000, 20000, VerificationResult.Confirmed)]
+    [TestCase(60000, 70000, VerificationResult.Differs)]
+    public void ThePausesOfLinesAreCompared(int repeatMin, int repeatMax, VerificationResult result)
+    {
+        fights.Lines = [new CombatLine(CombatCast.Timed, 100, 0, new SceneStep { Kind = SceneStepKind.Talk, Entry = Entry, Time = 0, Text = "Die!" }) { Timer = new LineTimer([8000], [16000, 17000, 18000]) }];
+        script.Lines.Add(new ScriptedLine(new ScriptPlace(ScriptPart.Event, 0), 100, null, ["Die!"]) { RepeatInFights = new TimeRange(repeatMin, repeatMax) });
+        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result));
+    }
+
     [Test]
     public void TheSameTimesAreConfirmed()
     {

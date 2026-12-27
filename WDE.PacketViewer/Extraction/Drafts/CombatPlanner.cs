@@ -315,7 +315,15 @@ public static class CombatPlanner
 
     private static (int, int) Wider(int min, int max) => (Round(min * 3 / 4, false), Round(max * 5 / 4, true));
 
-    private static (int, int) Range(List<int> samples)
+    /// <summary>The first time and the pauses, in the order of the parameters of a timer in combat.</summary>
+    public static (int FirstMin, int FirstMax, int RepeatMin, int RepeatMax) TimesOf(LineTimer timer)
+    {
+        var first = timer.First.Count >= EnoughSamples ? Range(timer.First) : Wider(timer.First.Min(), timer.First.Max());
+        var pauses = Range(timer.Pauses);
+        return (first.Item1, first.Item2, pauses.Item1, pauses.Item2);
+    }
+
+    private static (int, int) Range(IReadOnlyCollection<int> samples)
     {
         var sorted = samples.Order().ToList();
         // a busy creature casts later, but never earlier than its timer

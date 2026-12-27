@@ -200,7 +200,10 @@ public class SmartScriptReader : ISniffScriptReader
                             SmartEventType.Death => CombatCast.Death,
                             SmartEventType.Respawn or SmartEventType.JustSummoned => CombatCast.Spawn,
                             _ => null
-                        }, lines));
+                        }, lines)
+                        {
+                            RepeatInFights = e.Id == SmartEventType.UpdateInCombat && !isInPhase && !isInList && e.Params[3] > 0 && e.Flags?.HasFlag(SmartEventFlags.NotRepeatable) != true ? new TimeRange((int)e.Params[2], (int)e.Params[3]) : null
+                        });
                     break;
                 case SmartActionType.FleeForAssist:
                     creature.Flights.Add(new ScriptedFlight(place, e.Id == SmartEventType.Health ? (int)e.Params[1] : 0));

@@ -12,6 +12,7 @@ public enum ScriptSubjectKind
     AggroLine,
     DeathLine,
     SpawnLine,
+    FightLine,
     Flight,
     AmbientSpell,
     AmbientEmotes,
@@ -93,7 +94,7 @@ public static class CreatureScriptMerger
             }
             // only lines, and another event says them already
             var lines = draft.Lines.Where(l => l.Place == new ScriptPlace(ScriptPart.Event, i)).ToList();
-            if (lines.Count > 0 && subjects.All(s => s.Kind is ScriptSubjectKind.AggroLine or ScriptSubjectKind.DeathLine or ScriptSubjectKind.SpawnLine) && lines.All(l => l.Texts.All(script.Says)))
+            if (lines.Count > 0 && subjects.All(s => s.Kind is ScriptSubjectKind.AggroLine or ScriptSubjectKind.DeathLine or ScriptSubjectKind.SpawnLine or ScriptSubjectKind.FightLine) && lines.All(l => l.Texts.All(script.Says)))
                 continue;
             // a script which this one starts plays them already
             if (draft.Ambient.Where(a => a.Place == new ScriptPlace(ScriptPart.Event, i)).ToList() is { Count: > 0 } ambient && ambient.All(a => a.Action.Kind switch
@@ -164,6 +165,8 @@ public static class CreatureScriptMerger
         foreach (var line in script.Lines)
             if (line.When is { } when)
                 yield return Of(line.Place, when switch { CombatCast.Aggro => ScriptSubjectKind.AggroLine, CombatCast.Spawn => ScriptSubjectKind.SpawnLine, _ => ScriptSubjectKind.DeathLine });
+            else if (line.RepeatInFights != null)
+                yield return Of(line.Place, ScriptSubjectKind.FightLine);
         foreach (var flight in script.Flights)
             yield return Of(flight.Place, ScriptSubjectKind.Flight);
         foreach (var ambient in script.Ambient)

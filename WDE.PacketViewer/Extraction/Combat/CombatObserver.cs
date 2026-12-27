@@ -372,6 +372,13 @@ public sealed class CombatObserver
         record.SaidAt = talk.SaidAt(record.Entry);
         record.Spawns = talk.SpawnsOf(record.Entry);
         record.SpellLines = SpellLines.Find(record.Entry, record.Fights, record.Spells.Keys.ToList(), record.Lines.SelectMany(l => l.Line.Texts).ToHashSet());
+        var chatter = FightChatter.Find(record.Entry, record.Fights, record.Lines.SelectMany(l => l.Line.Texts).Concat(record.SpellLines.OfSpells.SelectMany(l => l).SelectMany(line => line.Texts)).ToHashSet());
+        if (chatter?.Timer is { } timer)
+        {
+            record.Lines = [.. record.Lines, chatter];
+            record.SpellLines = record.SpellLines with { Others = [] };
+            notes.Add($"Speaks in fights every {timer.Pauses.Min() / 1000f:0.#} - {timer.Pauses.Max() / 1000f:0.#} s ({timer.Pauses.Count} pauses), so rather a timer with a random line than its health: {string.Join(", ", chatter.Line.Texts.Select(text => $"'{text}'"))}");
+        }
         foreach (var lines in record.SpellLines.OfSpells)
             notes.Add($"Says {string.Join(" and ", lines.Select(line => string.Join(" or ", line.Texts.Select(t => $"'{t}'"))))} when it casts {spells.Named(lines.Key)}");
         if (record.SpellLines.Others.Count > 0)

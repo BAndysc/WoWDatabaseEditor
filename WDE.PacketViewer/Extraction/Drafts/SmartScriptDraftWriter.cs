@@ -143,8 +143,8 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
             foreach (var line in spoken)
                 events.Add(new SmartEvent
                 {
-                    Id = line.When switch { CombatCast.Death => SmartEventType.Death, CombatCast.Spawn => SmartEventType.Respawn, _ => SmartEventType.Aggro }, Chance = line.Chance,
-                    Actions = [Action(SmartActionType.Talk, null, [texts.GroupOf(line.Line, out _)])]
+                    Id = line.When switch { CombatCast.Death => SmartEventType.Death, CombatCast.Spawn => SmartEventType.Respawn, CombatCast.Timed => SmartEventType.UpdateInCombat, _ => SmartEventType.Aggro },
+                    Chance = line.Chance, Params = ParametersOf(line.Timer), Actions = [Action(SmartActionType.Talk, null, [texts.GroupOf(line.Line, out _)])]
                 });
             foreach (var flee in lines.Where(l => l.When == CombatCast.LowHealth))
                 events.Add(new SmartEvent
@@ -170,6 +170,14 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
         if (onDeath.Count > 0)
             events.Add(new SmartEvent { Id = SmartEventType.Death, Actions = onDeath });
         return newTexts.Count > 0 ? [InsertTexts(newTexts, notes), Draft(entry, events)] : [Draft(entry, events)];
+    }
+
+    private static ScriptParameters ParametersOf(LineTimer? timer)
+    {
+        if (timer == null)
+            return default;
+        var times = CombatPlanner.TimesOf(timer);
+        return [times.FirstMin, times.FirstMax, times.RepeatMin, times.RepeatMax];
     }
 
     private (SmartEventType id, ScriptParameters parameters) EventOf(CombatSpell spell) => spell.Cast switch

@@ -37,7 +37,11 @@ public sealed record ScriptedCast(ScriptPlace Place, int Chance, uint Spell, Com
 }
 
 /// <summary>One of the texts is said. No When = at another time than the beginning of a fight or a death.</summary>
-public sealed record ScriptedLine(ScriptPlace Place, int Chance, CombatCast? When, IReadOnlyList<string> Texts);
+public sealed record ScriptedLine(ScriptPlace Place, int Chance, CombatCast? When, IReadOnlyList<string> Texts)
+{
+    /// <summary>The pauses when it is said again and again in fights, null = it is not, or in a way which is not compared.</summary>
+    public TimeRange? RepeatInFights { get; init; }
+}
 
 /// <summary>It runs for help below the health.</summary>
 public sealed record ScriptedFlight(ScriptPlace Place, int HealthPct);
