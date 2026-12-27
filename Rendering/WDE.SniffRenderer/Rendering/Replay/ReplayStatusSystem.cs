@@ -34,6 +34,8 @@ public sealed class ReplayStatusSystem
     public bool ShowHealth = true;
     /// <summary>Off = no names of spells which are cast</summary>
     public bool ShowCasts = true;
+    /// <summary>Off = no names of units which have nothing to draw (triggers): a script can have a crowd of them in one place</summary>
+    public bool ShowNamesOfUnseen = true;
 
     public ReplayStatusSystem(ReplayScene scene, IGameContext gameContext, ISpellService spellService)
     {
@@ -85,7 +87,14 @@ public sealed class ReplayStatusSystem
     /// <summary>Has to be called every frame.</summary>
     public void Draw(long time)
     {
-        if (!ShowHealth && !ShowCasts || !scene.IsOnMap)
+        if (!scene.IsOnMap)
+            return;
+        foreach (var index in scene.Units)
+        {
+            if (scene.GetShownUnit(index) is { DrawsNothing: true } unseen)
+                unseen.SetNameHidden(!ShowNamesOfUnseen);
+        }
+        if (!ShowHealth && !ShowCasts)
             return;
 
         Span<char> text = stackalloc char[MaxSpellNameLength + 16];

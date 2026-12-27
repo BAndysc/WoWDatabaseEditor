@@ -20,6 +20,8 @@ public sealed class SniffReplayControlRequest
     public string? SelectGuid { get; init; }
     public bool GoToSelected { get; init; }
     public bool? SniffDayTime { get; init; }
+    public bool? NamesOfUnseen { get; init; }
+    public bool? DatabaseSpawns { get; init; }
     public TaskCompletionSource<SniffReplayControlOutput> Done { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 }
 
@@ -69,6 +71,12 @@ public sealed class SniffReplayControlInput
 
     [Description("true = the 3D view has the time of the day which it was in the sniff, false = the time of the view stays as it is set there")]
     public bool? SniffDayTime { get; init; }
+
+    [Description("false = no names above units which have nothing to draw (triggers and other helpers of scripts), true = they are shown again")]
+    public bool? NamesOfUnseen { get; init; }
+
+    [Description("false = the spawns of the database are hidden while the replay is open, so that only what the sniff has is seen; true = they are shown again")]
+    public bool? DatabaseSpawns { get; init; }
 }
 
 public sealed class SniffReplayControlOutput
@@ -122,7 +130,9 @@ public class SniffReplayControlTool : McpTool<SniffReplayControlInput, SniffRepl
             SelectEntry = input.SelectEntry,
             SelectGuid = input.SelectGuid,
             GoToSelected = input.GoToSelected,
-            SniffDayTime = input.SniffDayTime
+            SniffDayTime = input.SniffDayTime,
+            NamesOfUnseen = input.NamesOfUnseen,
+            DatabaseSpawns = input.DatabaseSpawns
         };
         broker.Enqueue(request);
         var winner = await Task.WhenAny(request.Done.Task, Task.Delay(5000, token));

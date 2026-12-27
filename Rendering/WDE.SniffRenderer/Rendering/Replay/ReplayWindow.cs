@@ -25,6 +25,7 @@ public sealed class ReplayWindow
     private readonly ReplayCamera camera;
     private readonly ReplayDayTime dayTime;
     private readonly ReplayStatusSystem status;
+    private readonly ReplayDatabaseSpawns databaseSpawns;
     private readonly ReplayTimeline timeline;
     private readonly IGameContext gameContext;
     private readonly ICachedDatabaseProvider databaseProvider;
@@ -32,7 +33,7 @@ public sealed class ReplayWindow
     private readonly Dictionary<uint, string> phaseNames;
     private bool closeRequested;
 
-    public ReplayWindow(FakeSniffDocumentViewModel sniffDocument, ReplayScene scene, ReplayCamera camera, ReplayDayTime dayTime, ReplayStatusSystem status, ReplayTimeline timeline, IGameContext gameContext,
+    public ReplayWindow(FakeSniffDocumentViewModel sniffDocument, ReplayScene scene, ReplayCamera camera, ReplayDayTime dayTime, ReplayStatusSystem status, ReplayDatabaseSpawns databaseSpawns, ReplayTimeline timeline, IGameContext gameContext,
         ICachedDatabaseProvider databaseProvider, ISpellService spellService)
     {
         this.sniffDocument = sniffDocument;
@@ -40,6 +41,7 @@ public sealed class ReplayWindow
         this.camera = camera;
         this.dayTime = dayTime;
         this.status = status;
+        this.databaseSpawns = databaseSpawns;
         this.gameContext = gameContext;
         this.databaseProvider = databaseProvider;
         this.spellService = spellService;
@@ -157,6 +159,10 @@ public sealed class ReplayWindow
         }
         ImGui.Checkbox("Health above those who are hurt"u8, ref status.ShowHealth);
         ImGui.Checkbox("Spells above those who cast them"u8, ref status.ShowCasts);
+        ImGui.Checkbox("Names of those who can't be seen"u8, ref status.ShowNamesOfUnseen);
+        bool showSpawns = databaseSpawns.Shown;
+        if (ImGui.Checkbox("Spawns of the database"u8, ref showSpawns))
+            databaseSpawns.Shown = showSpawns;
         if (dayTime.IsKnown)
         {
             ImGui.Checkbox("Time of the day from the sniff"u8, ref dayTime.Enabled);

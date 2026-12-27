@@ -72,6 +72,8 @@ public class SpawnViewer : IGameModule
     private readonly ICommand addCreatureCommand;
     private readonly ICommand addGameObjectCommand;
 
+    /// <summary>The name of the layer which everything of the spawns is drawn in</summary>
+    public const string RenderLayerName = "Map Spawns";
     private RenderLayer renderLayer;
 
     private Entity selectionDecal;
@@ -225,7 +227,7 @@ public class SpawnViewer : IGameModule
         spawnsTreeWindow.AttachContextMenu(spawnContextMenu); // tree right-clicks reuse the 3D menu
 
         overlays.SetSection(SpawnEditorTool.Select, selectSection);
-        renderLayer = gameContext.Engine.RenderManager.RegisterRenderLayer("Map Spawns");
+        renderLayer = gameContext.Engine.RenderManager.RegisterRenderLayer(RenderLayerName);
         gameContext.Engine.RenderManager.AddPostprocess(postProcess);
 
         selectionDecalTexture = BuildSelectionCircleTexture();

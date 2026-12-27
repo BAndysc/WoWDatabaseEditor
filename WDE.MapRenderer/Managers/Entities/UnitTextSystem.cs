@@ -78,6 +78,17 @@ public sealed class UnitTextSystem
         entityManager.GetComponent<UnitText>(unit) = texts;
     }
 
+    /// <summary>Hides the name and the title of a unit, or shows them again when the unit itself is shown.</summary>
+    public void SetNameHidden(Entity unit, bool hidden)
+    {
+        var texts = entityManager.GetComponent<UnitText>(unit);
+        hidden |= !gameContext.ModelEntities.IsVisible(unit);
+        if (texts.Name != Entity.Empty)
+            texts.Name.SetDisabledObject(entityManager, hidden);
+        if (texts.Title != Entity.Empty)
+            texts.Title.SetDisabledObject(entityManager, hidden);
+    }
+
     /// <summary>How much space the name and the title take over the place where the texts begin, in the space of labels</summary>
     public static float GetNamesHeight(in UnitText texts) =>
         NameSize * LineHeight + (texts.Title == Entity.Empty ? 0 : TitleSize * LineHeight) + Gap;

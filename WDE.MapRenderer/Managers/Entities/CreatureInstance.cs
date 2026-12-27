@@ -170,6 +170,16 @@ public class CreatureInstance : WorldObjectInstance
 
     public ValueTask LoadMount(uint mountDisplayId) => gameContext.Mounts.SetMount(objectEntity, mountDisplayId);
 
+    /// <summary>Its model has nothing which is drawn, the way of triggers and other helpers of scripts</summary>
+    public bool DrawsNothing => Mdx is { materials.Length: 0 };
+
+    /// <summary>Hides the name and the title above the unit, or shows them again.</summary>
+    public void SetNameHidden(bool hidden)
+    {
+        if (objectEntity != Entity.Empty)
+            gameContext.UnitTexts.SetNameHidden(objectEntity, hidden);
+    }
+
     public void Say(CreatureTextType textType, string text) => gameContext.UnitTexts.Say(objectEntity, textType, text);
 
     public void StopSaying() => gameContext.UnitTexts.StopSaying(objectEntity);

@@ -46,6 +46,7 @@ public class SniffGameModule : IGameModule
     private ReplayCamera camera = null!;
     private ReplayDayTime dayTime = null!;
     private ReplayStatusSystem status = null!;
+    private ReplayDatabaseSpawns databaseSpawns = null!;
     private ReplayTimeline timeline = null!;
     private ReplaySelection selection = null!;
     private ReplayWindow window = null!;
@@ -95,11 +96,12 @@ public class SniffGameModule : IGameModule
         speech = new ReplaySpeechSystem(scene, chat, databaseProvider, spellService);
         spells = new ReplaySpellSystem(scene, gameContext, chat, databaseProvider, spellService);
         status = new ReplayStatusSystem(scene, gameContext, spellService);
+        databaseSpawns = new ReplayDatabaseSpawns(gameContext.Engine.RenderManager);
         camera = new ReplayCamera(scene, gameContext);
         dayTime = new ReplayDayTime(scene, gameContext.TimeManager);
         selection = new ReplaySelection(scene, gameContext, inputManager, interaction, spawnEditService, databaseProvider);
         timeline = new ReplayTimeline(scene.Replay);
-        window = new ReplayWindow(sniffDocument, scene, camera, dayTime, status, timeline, gameContext, databaseProvider, spellService);
+        window = new ReplayWindow(sniffDocument, scene, camera, dayTime, status, databaseSpawns, timeline, gameContext, databaseProvider, spellService);
     }
 
     public void Update(float delta)
@@ -198,6 +200,10 @@ public class SniffGameModule : IGameModule
                 camera.FollowsPlayer = follow;
             if (request.SniffDayTime is { } sniffDayTime)
                 dayTime.Enabled = sniffDayTime;
+            if (request.NamesOfUnseen is { } namesOfUnseen)
+                status.ShowNamesOfUnseen = namesOfUnseen;
+            if (request.DatabaseSpawns is { } showDatabaseSpawns)
+                databaseSpawns.Shown = showDatabaseSpawns;
 
             var player = camera.PlayerPlace;
             if (player.HasValue && (request.GoToPlayer || request.FollowPlayer == true))
@@ -258,6 +264,7 @@ public class SniffGameModule : IGameModule
         pathsWindow.Update(); // withdraws our preview ribbons from the waypoint render stage
         selection.Dispose();
         dayTime.Dispose();
+        databaseSpawns.Dispose();
         spells.Dispose();
         scene.Dispose();
         gameContext.Engine.RenderManager.UnregisterRenderLayer(renderLayer);
