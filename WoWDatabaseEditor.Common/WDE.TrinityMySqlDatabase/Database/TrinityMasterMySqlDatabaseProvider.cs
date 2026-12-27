@@ -702,7 +702,7 @@ public class TrinityMasterMySqlDatabaseProvider : BaseTrinityMySqlDatabaseProvid
             await database.MillingMasterLootTemplate.Where(x => x.ItemOrCurrencyId == lootId && x.LootType == LootType.Reference).ToListAsync<ILootEntry>(),
             await database.MailMasterLootTemplate.Where(x => x.ItemOrCurrencyId == lootId && x.LootType == LootType.Reference).ToListAsync<ILootEntry>(),
             await database.SpellMasterLootTemplate.Where(x => x.ItemOrCurrencyId == lootId && x.LootType == LootType.Reference).ToListAsync<ILootEntry>(),
-            await database.ReferenceLootTemplate.Where(x => x.ItemOrCurrencyId == lootId && x.LootType == LootType.Reference).ToListAsync<ILootEntry>(),
+            await database.ReferenceMasterLootTemplate.Where(x => x.ItemOrCurrencyId == lootId && x.LootType == LootType.Reference).ToListAsync<ILootEntry>(),
         };
         return loot.SelectMany(x => x).ToList();
     }

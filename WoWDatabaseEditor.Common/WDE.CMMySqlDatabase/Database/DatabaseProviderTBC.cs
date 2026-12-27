@@ -18,6 +18,9 @@ public class DatabaseProviderTBC : BaseDatabaseProvider<TBCDatabase>
     {
     }
     
+    protected override bool SupportsSpellLootTemplate => false;
+    protected override bool SupportsMillingLootTemplate => false;
+
     public override void ConnectOrThrow()
     {
         using var model = Database();

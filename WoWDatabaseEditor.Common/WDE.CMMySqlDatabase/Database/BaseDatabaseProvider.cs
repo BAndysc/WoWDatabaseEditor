@@ -533,6 +533,8 @@ namespace WDE.CMMySqlDatabase.Database
         public abstract Task<(IReadOnlyList<ICreatureTemplate>, IReadOnlyList<ICreatureTemplateDifficulty>)> GetCreaturePickPocketLootCrossReference(uint lootId);
 
         protected virtual bool SupportsProspectingLootTemplate => true;
+        protected virtual bool SupportsSpellLootTemplate => true;
+        protected virtual bool SupportsMillingLootTemplate => true;
         
         public async Task<IReadOnlyList<ILootEntry>> GetReferenceLootCrossReference(uint lootId)
         {
@@ -549,6 +551,8 @@ namespace WDE.CMMySqlDatabase.Database
                 await database.SkinningLootTemplate.Where(x => x.MinCountOrReference == minCountOrRef).ToListAsync<ILootEntry>(),
                 await database.DisenchantLootTemplate.Where(x => x.MinCountOrReference == minCountOrRef).ToListAsync<ILootEntry>(),
                 SupportsProspectingLootTemplate ? await database.ProspectingLootTemplate.Where(x => x.MinCountOrReference == minCountOrRef).ToListAsync<ILootEntry>() : new List<ILootEntry>(),
+                SupportsSpellLootTemplate ? await database.SpellLootTemplate.Where(x => x.MinCountOrReference == minCountOrRef).ToListAsync<ILootEntry>() : new List<ILootEntry>(),
+                SupportsMillingLootTemplate ? await database.MillingLootTemplate.Where(x => x.MinCountOrReference == minCountOrRef).ToListAsync<ILootEntry>() : new List<ILootEntry>(),
                 await database.MailLootTemplate.Where(x => x.MinCountOrReference == minCountOrRef).ToListAsync<ILootEntry>(),
                 await database.ReferenceLootTemplate.Where(x => x.MinCountOrReference == minCountOrRef).ToListAsync<ILootEntry>()
             };
@@ -611,6 +615,25 @@ namespace WDE.CMMySqlDatabase.Database
                         .ThenBy(x => x.GroupId)
                         .ThenBy(x => x.ItemOrCurrencyId)
                         .ToListAsync<ILootEntry>();
+                case LootSourceType.Pickpocketing:
+                    return await database.PickpocketingLootTemplate.OrderBy(x => x.Entry)
+                        .ThenBy(x => x.GroupId)
+                        .ThenBy(x => x.ItemOrCurrencyId)
+                        .ToListAsync<ILootEntry>();
+                case LootSourceType.Spell:
+                    if (!SupportsSpellLootTemplate)
+                        return Array.Empty<ILootEntry>();
+                    return await database.SpellLootTemplate.OrderBy(x => x.Entry)
+                        .ThenBy(x => x.GroupId)
+                        .ThenBy(x => x.ItemOrCurrencyId)
+                        .ToListAsync<ILootEntry>();
+                case LootSourceType.Milling:
+                    if (!SupportsMillingLootTemplate)
+                        return Array.Empty<ILootEntry>();
+                    return await database.MillingLootTemplate.OrderBy(x => x.Entry)
+                        .ThenBy(x => x.GroupId)
+                        .ThenBy(x => x.ItemOrCurrencyId)
+                        .ToListAsync<ILootEntry>();
                 default:
                     throw new ArgumentOutOfRangeException(nameof(type), type, null);
             }
@@ -641,6 +664,16 @@ namespace WDE.CMMySqlDatabase.Database
                     return await database.CreatureLootTemplate.Where(x => x.Entry == entry).ToListAsync<ILootEntry>();
                 case LootSourceType.Mail:
                     return await database.MailLootTemplate.Where(x => x.Entry == entry).ToListAsync<ILootEntry>();
+                case LootSourceType.Pickpocketing:
+                    return await database.PickpocketingLootTemplate.Where(x => x.Entry == entry).ToListAsync<ILootEntry>();
+                case LootSourceType.Spell:
+                    if (!SupportsSpellLootTemplate)
+                        return Array.Empty<ILootEntry>();
+                    return await database.SpellLootTemplate.Where(x => x.Entry == entry).ToListAsync<ILootEntry>();
+                case LootSourceType.Milling:
+                    if (!SupportsMillingLootTemplate)
+                        return Array.Empty<ILootEntry>();
+                    return await database.MillingLootTemplate.Where(x => x.Entry == entry).ToListAsync<ILootEntry>();
                 default:
                     throw new ArgumentOutOfRangeException(nameof(type), type, null);
             }

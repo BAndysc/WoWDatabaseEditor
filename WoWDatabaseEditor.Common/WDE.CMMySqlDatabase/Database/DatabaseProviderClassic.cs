@@ -321,4 +321,5 @@ public class DatabaseProviderClassic : BaseDatabaseProvider<ClassicDatabase>
     }
 
     protected override bool SupportsProspectingLootTemplate => false;
+    protected override bool SupportsMillingLootTemplate => false;
 }
