@@ -40,6 +40,7 @@ public sealed class SpellVisualManager : System.IDisposable
         public Matrix Placement;        // used when there is no owner (or it went away)
         public float RemainingMs;       // PositiveInfinity = until the group is stopped
         public bool DurationFromModel;  // one shot whose length comes from the model once it is loaded
+        public bool StaysChecked;       // a model which stays was looked at: has it anything to do while it stays?
         public bool Fading;
         public float FadeRemainingMs;
         // missile
@@ -308,6 +309,14 @@ public sealed class SpellVisualManager : System.IDisposable
             }
             else
             {
+                // A model which is to stay as long as an aura does, but has no animation of standing (only of
+                // appearing): played on and on, what was meant to show once flashed above the unit for ever.
+                if (!record.StaysChecked && float.IsPositiveInfinity(record.RemainingMs))
+                {
+                    record.StaysChecked = true;
+                    if (instance.Model is { } stays && stays.sequences.Length > 0 && stays.GetAnimationIndexByAnimationId(0) == null)
+                        record.DurationFromModel = true;
+                }
                 if (record.DurationFromModel)
                 {
                     record.DurationFromModel = false;
@@ -363,6 +372,7 @@ public sealed class SpellVisualManager : System.IDisposable
         }
         var record = freeRecords.Count > 0 ? freeRecords.Pop() : new ActiveEffect();
         record.Instance = instance;
+        record.StaysChecked = false;
         record.Group = 0;
         record.Owner = null;
         record.Target = null;
