@@ -27,6 +27,7 @@ public sealed class PhaseOutlines
     // the names far away would only cover each other
     private const float LabelDistance = 180;
     private const float LabelHeight = 1.5f;
+    private const float LabelSpacing = 70;
     private const float LabelLift = 0.35f;
 
     private static readonly Vector4 AreaColor = new(1f, 1f, 1f, 0.55f);
@@ -46,7 +47,7 @@ public sealed class PhaseOutlines
     private readonly Dictionary<uint, Vector4> colors = new();
     private readonly List<PhaseUsage> nearby = new();
     private readonly List<SpawnInstance> spawnsScratch = new();
-    private readonly List<(List<Vector3> points, Vector4 color, string? label, float lift)> toMeasure = new();
+    private readonly List<(List<Vector3> points, Vector4 color, string label, float lift)> toMeasure = new();
     private readonly List<(string text, Vector3 position, Vector4 color, float lift)> nextLabels = new(), labels = new();
     private int measuredLines, measuredPoints;
     private readonly List<WaypointPreviewPath> next = new();
@@ -175,10 +176,10 @@ public sealed class PhaseOutlines
         }
 
         if (ShowAreas && phases.WorkingPhase is { } working && phases.AreasOf(working) is { Areas.Count: > 0 } areas)
-            AddAreas(areas.Areas, center);
+            AddAreas(areas.Areas, center, $"Areas with phase {phases.NameOf(working)}");
     }
 
-    private void AddAreas(IReadOnlyList<uint> areas, Vector3 center)
+    private void AddAreas(IReadOnlyList<uint> areas, Vector3 center, string name)
     {
         // the squares of the world in which the areas are stored
         float originX = (MathF.Floor(center.X / AreaSquare) - AreaSquares / 2) * AreaSquare;
@@ -201,7 +202,7 @@ public sealed class PhaseOutlines
             var line = new List<Vector3>(parts + 1);
             for (int i = 0; i <= parts; i++)
                 line.Add(Vector3.Lerp(from, to, i / (float)parts));
-            toMeasure.Add((line, AreaColor, null, 0));
+            toMeasure.Add((line, AreaColor, name, 0));
         }
     }
 
@@ -217,6 +218,24 @@ public sealed class PhaseOutlines
             area = data->ParentAreaId;
         }
         return false;
+    }
+
+    /// <summary>A long line has its name in many places: who stands inside sees only a part of it.</summary>
+    private void AddLabels(List<Vector3> points, Vector4 color, string label, float lift, bool isArea)
+    {
+        var up = new Vector3(0, 0, LabelHeight);
+        // the border of an area is made of many lines, an outline is one
+        int first = isArea ? 0 : nextLabels.Count;
+        if (!isArea && points.Count > 0)
+            nextLabels.Add((label, points.MinBy(p => Vector3.DistanceSquared(p, builtFor.position)) + up, color, lift));
+        foreach (var point in points)
+        {
+            bool isFar = true;
+            for (int i = first; i < nextLabels.Count && isFar; i++)
+                isFar = nextLabels[i].text != label || Vector3.DistanceSquared(nextLabels[i].position, point + up) > LabelSpacing * LabelSpacing;
+            if (isFar)
+                nextLabels.Add((label, point + up, color, lift));
+        }
     }
 
     private void Measure()
@@ -247,8 +266,7 @@ public sealed class PhaseOutlines
             if (measuredPoints < points.Count)
                 return;
             next.Add(new WaypointPreviewPath { Points = points, Color = color, IsOutline = true });
-            if (label != null && points.Count > 0)
-                nextLabels.Add((label, points.MinBy(p => Vector3.DistanceSquared(p, builtFor.position)) + new Vector3(0, 0, LabelHeight), color, lift));
+            AddLabels(points, color, label, lift, isArea);
             measuredLines++;
             measuredPoints = 0;
         }
