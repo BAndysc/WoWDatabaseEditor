@@ -94,17 +94,21 @@ namespace TheEngine.Managers
         public void Dispose()
         {
             emptyTextureImpl.Dispose();
+            int stillAlive = 0;
             foreach (var tex in allTextures)
             {
                 if (tex == null || !tex.TryGetTarget(out var target))
                     continue;
                 #if DEBUG_CREATE_CALLSTACK
                 Console.WriteLine("Texture not disposed! Created: " + createCallStack[target.Handle].ToString());
-                #else
-                Console.WriteLine("Texture not disposed!");
                 #endif
+                stillAlive++;
                 target.NativeTexture.Dispose();
             }
+            // Usual when a game ends: its textures live as long as what draws with them, and nobody takes a world
+            // apart piece by piece before the engine goes. One line, not one for each of them.
+            if (stillAlive > 0)
+                Console.WriteLine($"{stillAlive} textures were freed with the engine.");
             allTextures.Clear();
             texturesByPath.Clear();
 #if DEBUG_CREATE_CALLSTACK
