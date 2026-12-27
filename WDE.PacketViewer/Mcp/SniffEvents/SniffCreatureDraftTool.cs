@@ -43,7 +43,7 @@ public sealed class CreatureDraftDto
     public int? ScoreBefore { get; init; }
     [Description("What was changed: events are counted from 0")]
     public required IReadOnlyList<string> Changes { get; init; }
-    [Description("Whole scripts for the named tools, in this order")]
+    [Description("Whole scripts for the named tools, in this order. Empty = the script which is there has problems, but they have to be changed by hand: see the notes")]
     public required IReadOnlyList<SniffScriptDraft> Drafts { get; init; }
     [Description("The check of the draft: only what is still wrong or missing")]
     public required CreatureVerification Verification { get; init; }
@@ -54,7 +54,11 @@ public sealed class SniffCreatureDraftOutput
 {
     public required int Total { get; init; }
     public required IReadOnlyList<CreatureDraftDto> Creatures { get; init; }
+    [Description("The entries which were asked for and have no draft")]
+    public IReadOnlyList<CreatureWithoutDraft>? WithoutDraft { get; init; }
 }
+
+public sealed record CreatureWithoutDraft(uint Entry, string Why);
 
 [AutoRegister]
 [SingleInstance]
@@ -83,7 +87,7 @@ public class SniffCreatureDraftTool : McpTool<SniffCreatureDraftInput, SniffCrea
     }
 
     public override string Name => "sniff_creature_draft";
-    public override string Description => "Writes the script of creatures from the sniffs in one step: spells and lines of fights, running for help, and what they repeat outside of combat (SmartScript or EventAI). A script which is there already is checked against the sniffs first (sniff_verify_creature): what is confirmed, or can't be seen in a sniff, stays; what differs is replaced and what is missing is added. The result is checked again. Give the drafts to the named script tools, first with execute=false; when you change one, check it with sniff_verify_creature (drafts). Read the notes: what makes a creature cast can't be seen in a sniff, only guessed. Scenes are drafted with sniff_scene_draft.";
+    public override string Description => "Writes the script of creatures from the sniffs in one step: spells and lines of fights, running for help, and what they repeat outside of combat (SmartScript or EventAI). A script which is there already is checked against the sniffs first (sniff_verify_creature): what is confirmed, or can't be seen in a sniff, stays; what differs is replaced and what is missing is added. The result is checked again. Give the drafts to the named script tools, first with execute=false; when you change one, check it with sniff_verify_creature (drafts). Creatures whose scripts have problems which can't be solved so come without drafts, with notes. Read the notes: what makes a creature cast can't be seen in a sniff, only guessed. Scenes are drafted with sniff_scene_draft.";
 
     protected override async Task<SniffCreatureDraftOutput> Execute(SniffCreatureDraftInput input, CancellationToken token)
     {
@@ -106,7 +110,13 @@ public class SniffCreatureDraftTool : McpTool<SniffCreatureDraftInput, SniffCrea
             if (await Draft(candidate.Key, candidate.ToList(), checker, input.IgnoreExisting) is { } creature)
                 creatures.Add(creature);
         }
-        return new SniffCreatureDraftOutput { Total = creatures.Count, Creatures = creatures.Skip(input.Offset).Take(input.Limit).ToList() };
+        var found = candidates.Select(c => c.Entry!.Value).ToHashSet();
+        var without = entries?.Except(creatures.Select(c => c.Entry)).Order()
+            .Select(entry => new CreatureWithoutDraft(entry, found.Contains(entry) ? "The sniffs show nothing which its script does in another way, or only with less confidence" : "The sniffs show nothing that a script does: no spells, lines or repeated actions of its own")).ToList();
+        return new SniffCreatureDraftOutput
+        {
+            Total = creatures.Count, Creatures = creatures.Skip(input.Offset).Take(input.Limit).ToList(), WithoutDraft = without is { Count: > 0 } ? without : null
+        };
     }
 
     /// <returns>null = the script is good already</returns>
@@ -119,9 +129,9 @@ public class SniffCreatureDraftTool : McpTool<SniffCreatureDraftInput, SniffCrea
         if (!ignoreExisting && !existing.IsEmpty)
         {
             var plan = CreatureScriptMerger.Plan(existing, before, await checker.Read(entry, null, ScriptDrafts.Of(drafts)));
-            if (plan.IsEmpty)
+            if (plan.IsEmpty && !before.HasProblems)
                 return null;
-            drafts = await composer.Merge(CreatureChecker.ScriptIdOf(entry, null), drafts, plan);
+            drafts = plan.IsEmpty ? [] : await composer.Merge(CreatureChecker.ScriptIdOf(entry, null), drafts, plan);
             var added = existing.Events;
             changes = [.. plan.Taken.Select(t => t.InsteadOf is { } old ? $"Event {old} replaced: {t.Why}" : $"Event {added++} added: {string.Join(", ", t.Subjects.Select(Describe))}")];
             planNotes = plan.Notes;
