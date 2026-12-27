@@ -67,14 +67,11 @@ internal static class SpawnTreeBuilder
 {
     private enum GroupAnchor : byte { Area, Zone, Map }
 
-    // how long the areas of the spawns are looked up in one frame, and how often the clock is looked at
-    private const long SliceMs = 4;
-    private const int RowsBetweenClockChecks = 31;
+    private const int RowsInChunk = 2048;
 
     public static async Task<List<SpawnRow>> LoadRowsAsync(
         IDatabaseProvider db, DbcManager dbc, ZoneAreaManager zoneArea,
-        Action<string, int, int>? progress = null,
-        Func<Task>? yieldEveryChunk = null)
+        Action<string, int, int>? progress = null)
     {
         // on the thread pool: awaited straight from the game loop, the rows of these big tables were read there in
         // pieces and stopped the frames
@@ -86,45 +83,37 @@ internal static class SpawnTreeBuilder
             (await db.GetCreatureTemplatesAsync()).GroupBy(x => x.Entry).ToDictionary(x => x.Key, x => x.First()),
             (await db.GetGameObjectTemplatesAsync()).GroupBy(x => x.Entry).ToDictionary(x => x.Key, x => x.First())));
 
-        var rows = new List<SpawnRow>(creatures.Count + gameobjects.Count);
-        int total = creatures.Count + gameobjects.Count;
+        // Away from the game loop and on a few threads: the area of a spawn is looked for in all buildings of its map.
+        // The areas are loaded by now (the caller waits for them) and only read.
+        var rows = new SpawnRow[creatures.Count + gameobjects.Count];
         int done = 0;
-
-        // When the caller runs on the game loop, the rest of the frame is given back after a few milliseconds of
-        // work (awaits resume on the game loop, not a pool thread). By the time and not by the count of rows:
-        // a few thousand rows in a frame, as it was, stopped it for a hundred milliseconds.
-        var slice = System.Diagnostics.Stopwatch.StartNew();
-        foreach (var c in creatures)
-        {
-            if ((++done & RowsBetweenClockChecks) == 1 && slice.ElapsedMilliseconds >= SliceMs)
+        void Resolve(int count, Func<int, SpawnRow> toRow, int first) =>
+            Parallel.For(0, (count + RowsInChunk - 1) / RowsInChunk, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2) }, chunk =>
             {
-                progress?.Invoke("resolving areas", done, total);
-                if (yieldEveryChunk != null)
-                    await yieldEveryChunk();
-                slice.Restart();
-            }
-            var (zone, area) = ResolveZoneArea(dbc, zoneArea, c.Map, new Vector3(c.X, c.Y, c.Z));
-            creatureTemplates.TryGetValue(c.Entry, out var tpl);
-            rows.Add(new SpawnRow(true, c.Entry, c.Guid, c.Map, new Vector3(c.X, c.Y, c.Z),
-                zone, area, tpl?.Name ?? "Unknown"));
-        }
-
-        foreach (var o in gameobjects)
+                int start = chunk * RowsInChunk, end = Math.Min(count, start + RowsInChunk);
+                for (int i = start; i < end; ++i)
+                    rows[first + i] = toRow(i);
+                progress?.Invoke("resolving areas", Interlocked.Add(ref done, end - start), rows.Length);
+            });
+        await Task.Run(() =>
         {
-            if ((++done & RowsBetweenClockChecks) == 1 && slice.ElapsedMilliseconds >= SliceMs)
+            Resolve(creatures.Count, i =>
             {
-                progress?.Invoke("resolving areas", done, total);
-                if (yieldEveryChunk != null)
-                    await yieldEveryChunk();
-                slice.Restart();
-            }
-            var (zone, area) = ResolveZoneArea(dbc, zoneArea, o.Map, new Vector3(o.X, o.Y, o.Z));
-            goTemplates.TryGetValue(o.Entry, out var tpl);
-            rows.Add(new SpawnRow(false, o.Entry, o.Guid, o.Map, new Vector3(o.X, o.Y, o.Z),
-                zone, area, tpl?.Name ?? "Unknown"));
-        }
+                var c = creatures[i];
+                var position = new Vector3(c.X, c.Y, c.Z);
+                var (zone, area) = ResolveZoneArea(dbc, zoneArea, c.Map, position);
+                return new SpawnRow(true, c.Entry, c.Guid, c.Map, position, zone, area, creatureTemplates.GetValueOrDefault(c.Entry)?.Name ?? "Unknown");
+            }, 0);
+            Resolve(gameobjects.Count, i =>
+            {
+                var o = gameobjects[i];
+                var position = new Vector3(o.X, o.Y, o.Z);
+                var (zone, area) = ResolveZoneArea(dbc, zoneArea, o.Map, position);
+                return new SpawnRow(false, o.Entry, o.Guid, o.Map, position, zone, area, goTemplates.GetValueOrDefault(o.Entry)?.Name ?? "Unknown");
+            }, creatures.Count);
+        });
 
-        return rows;
+        return new List<SpawnRow>(rows);
     }
 
     /// <summary>Loads the spawn-group membership straight from the DB (guid->group + id->name),

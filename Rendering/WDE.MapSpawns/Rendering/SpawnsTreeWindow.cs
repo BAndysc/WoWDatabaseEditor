@@ -1261,12 +1261,8 @@ public class SpawnsTreeWindow
                 await gameContext.Engine.NextFrame;
             }
 
-            // awaits here resume ON THE GAME LOOP (TheEngineSynchronizationContext), not the thread
-            // pool - so the per-spawn area-resolve loop yields a frame every chunk (it can't hop to
-            // the thread pool: ZoneAreaManager may still be generating its area tables concurrently)
             var rows = await SpawnTreeBuilder.LoadRowsAsync(databaseProvider, dbc, gameContext.ZoneAreaManager,
-                (stage, done, total) => { buildDone = done; buildTotal = total; buildStage = stage; },
-                async () => await gameContext.Engine.NextFrame);
+                (stage, done, total) => { buildDone = done; buildTotal = total; buildStage = stage; });
             cachedRows = rows;
             buildStage = "loading groups and pools";
             buildTotal = 0;

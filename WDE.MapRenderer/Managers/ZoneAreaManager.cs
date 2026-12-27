@@ -89,13 +89,14 @@ public class ZoneAreaManager : IDisposable
     /// <summary>
     /// The area of the closest floor below the position: of a building or a cave when it has its own, of the terrain
     /// otherwise. Where there is neither (most of the dungeons), the area of the whole object or of the map.
+    /// Can be called on any thread when nothing <see cref="IsLoading"/>.
     /// </summary>
     public unsafe int? GetAreaId(int map, Vector3 wowPosition)
     {
         int areaId;
         var insideWmo = false;
         WmoFloor floor = default;
-        if (wmoFloors != null && wmoFloors.TryGetFloor(map, wowPosition, out floor))
+        if (wmoFloors is { } floors && floors.TryGetFloor(map, wowPosition, out floor))
         {
             insideWmo = true;
             areaId = wmoAreas.GetAreaId(floor.WmoId, floor.NameSet, floor.GroupId);

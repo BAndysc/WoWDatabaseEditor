@@ -106,7 +106,8 @@ public sealed unsafe class WmoFloorsFile : IDisposable
 
     private readonly MemoryMappedFile file;
     private readonly MemoryMappedViewAccessor view;
-    private byte* data;
+    private readonly byte* data;
+    private bool isDisposed;
 
     private readonly WmoFloorsWmo[] wmos;
     private readonly WmoFloorsGroup[] groups;
@@ -167,6 +168,30 @@ public sealed unsafe class WmoFloorsFile : IDisposable
 
     /// <summary>Finds what is under the position: false when it is the terrain or nothing known</summary>
     public bool TryGetFloor(int mapId, Vector3 position, out WmoFloor floor)
+    {
+        floor = default;
+        // other threads ask too: the memory has to stay when the file is closed meanwhile
+        var memory = view.SafeMemoryMappedViewHandle;
+        bool isHeld = false;
+        try
+        {
+            if (memory.IsClosed)
+                return false;
+            memory.DangerousAddRef(ref isHeld);
+            return FindFloor(mapId, position, out floor);
+        }
+        catch (ObjectDisposedException)
+        {
+            return false;
+        }
+        finally
+        {
+            if (isHeld)
+                memory.DangerousRelease();
+        }
+    }
+
+    private bool FindFloor(int mapId, Vector3 position, out WmoFloor floor)
     {
         floor = default;
         if (!maps.TryGetValue(mapId, out var map))
@@ -344,10 +369,9 @@ public sealed unsafe class WmoFloorsFile : IDisposable
 
     public void Dispose()
     {
-        if (data == null)
+        if (isDisposed)
             return;
-        data = null;
-        maps.Clear(); // nothing is found anymore
+        isDisposed = true;
         view.SafeMemoryMappedViewHandle.ReleasePointer();
         view.Dispose();
         file.Dispose();
