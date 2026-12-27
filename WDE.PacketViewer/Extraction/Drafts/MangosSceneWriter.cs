@@ -1,0 +1,272 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using WDE.PacketViewer.Extraction.Drafts.Models;
+using static WDE.PacketViewer.Extraction.Drafts.MangosDrafts;
+
+namespace WDE.PacketViewer.Extraction.Drafts;
+
+/// <summary>Writes the steps of a scene as a relay. When its source leaves before the end, the rest is a relay of another actor.</summary>
+internal sealed class MangosSceneWriter(uint mainEntry, SceneTrigger? trigger, SceneBroadcastTexts texts, MangosFreeIds freeIds, List<string> notes)
+{
+    /// <summary>What most of the scripts give a summon which nothing despawns.</summary>
+    private const int SummonedFor = 300000;
+
+    /// <summary>One of the actors: several can have the same entry.</summary>
+    private readonly record struct Actor(uint Entry, int Number)
+    {
+        public static Actor Of(SceneStep step) => new(step.Entry, step.Number);
+    }
+
+    /// <summary>Who does a step, and on whom.</summary>
+    private readonly record struct Roles(DbScriptObject Source, DbScriptObject Target, DbScriptBuddy? Buddy)
+    {
+        /// <summary>The actor is not the source of the script.</summary>
+        public bool IsByBuddy => Source == DbScriptObject.Buddy;
+    }
+
+    /// <summary>A script which the player did not start has no player.</summary>
+    private readonly bool hasPlayer = trigger is { Kind: not SceneTriggerKind.Spawn } or { SummonedByPlayer: true };
+    private readonly Dictionary<Actor, bool> runs = new();
+    /// <summary>Creatures can go the same way together.</summary>
+    private readonly List<(SceneRoute Route, long Path)> routes = new();
+    private readonly List<SniffScriptDraft> paths = new(), relays = new();
+    private List<DbScriptRow> rows = new();
+    /// <summary>Who the relay belongs to.</summary>
+    private Actor leader = new(mainEntry, 1);
+    private long time = -(trigger?.DelayMs ?? 0);
+    private long firstRelay, currentRelay, newestRelay;
+
+    public async Task<IReadOnlyList<SniffScriptDraft>> Write(IReadOnlyList<SceneStep> steps, long relay)
+    {
+        firstRelay = currentRelay = newestRelay = relay;
+        for (int i = 0; i < steps.Count; ++i)
+        {
+            var step = steps[i];
+            if (step.Time > time)
+                rows.Add(DbScriptRow.Wait(step.Time - time));
+            time = step.Time;
+            if (step.Kind == SceneStepKind.Despawn && Actor.Of(step) == leader && FindSuccessor(steps, i) is { } next)
+                await GoOnWith(next, step.Time);
+            else
+                await Write(step, RolesOf(step));
+        }
+        FinishRelay();
+        return [.. paths, .. relays];
+    }
+
+    /// <summary>The relay of an event has who made it happen as its source, and the creature as its target.</summary>
+    private void FinishRelay()
+    {
+        var isReversed = currentRelay == firstRelay && trigger?.IsPlayerTheSource(mainEntry) == true;
+        relays.Add(DbScript(DbScriptTable.Relay, currentRelay, isReversed ? [.. rows.Select(row => row.Reversed())] : rows));
+    }
+
+    // ---- one step ----------------------------------------------------------------------------------
+
+    /// <summary>A step can have one buddy: the actor when it is not the source, else the target.</summary>
+    private Roles RolesOf(SceneStep step)
+    {
+        var hasTarget = step.Kind is SceneStepKind.Cast or SceneStepKind.Turn && !step.TargetsSelf;
+        var isOnSelf = step.Kind == SceneStepKind.Cast && step.TargetsSelf;
+        if (Actor.Of(step) != leader)
+            return new Roles(DbScriptObject.Buddy, isOnSelf ? DbScriptObject.Buddy
+                : hasTarget && step.TargetEntry == leader.Entry ? DbScriptObject.OriginalSource : DbScriptObject.OriginalTarget, BuddyOf(step));
+        var buddy = hasTarget && step.TargetEntry is { } target ? Nearest(target, step.TargetSearchDistance) : null;
+        return new Roles(DbScriptObject.OriginalSource, isOnSelf ? DbScriptObject.OriginalSource : buddy != null ? DbScriptObject.Buddy : DbScriptObject.OriginalTarget, buddy);
+    }
+
+    private static DbScriptBuddy BuddyOf(SceneStep step) => step.SpawnGuid is { } guid ? new DbScriptBuddy(DbScriptBuddyMode.ByGuid, step.Entry, guid) : Nearest(step.Entry, step.SearchDistance);
+
+    private void Add(Roles roles, DbScriptCommand command, params (string Name, double Value)[] parameters) => AddVariant(roles, command, null, parameters);
+
+    private void AddVariant(Roles roles, DbScriptCommand command, string? variant, params (string Name, double Value)[] parameters) => rows.Add(new DbScriptRow
+    {
+        Kind = DbScriptRowKind.Step, Command = command, Variant = variant, Source = roles.Source, Target = roles.Target, Buddy = roles.Buddy,
+        Params = [.. parameters.Select(p => new DbScriptParameter(p.Name, p.Value))]
+    });
+
+    private async Task Write(SceneStep step, Roles roles)
+    {
+        switch (step.Kind)
+        {
+            case SceneStepKind.Talk:
+                Talk(step, roles);
+                break;
+            // the command knows which emotes are states, and 0 resets them
+            case SceneStepKind.Emote or SceneStepKind.EmoteState:
+                Add(roles, DbScriptCommand.Emote, (DbScriptParameters.Emote, step.Id));
+                break;
+            case SceneStepKind.Sound:
+                Add(roles, DbScriptCommand.Sound, (DbScriptParameters.Sound, step.Id));
+                break;
+            case SceneStepKind.Cast:
+                await Cast(step, roles);
+                break;
+            case SceneStepKind.Move when step.Route is { } route:
+                await FollowPath(step, route, roles);
+                break;
+            case SceneStepKind.Move when step.Position is { } position:
+                Move(step, position, roles);
+                break;
+            case SceneStepKind.Jump when step.Position is { } p:
+                var jump = step.Jump ?? JumpSpeed.Default;
+                AddVariant(roles, DbScriptCommand.SetMovement, DbScriptParameters.JumpVariant, (DbScriptParameters.X, p[0]), (DbScriptParameters.Y, p[1]),
+                    (DbScriptParameters.Z, p[2]), (DbScriptParameters.Speed, jump.Horizontal), (DbScriptParameters.VerticalSpeed, jump.Vertical));
+                break;
+            case SceneStepKind.Turn:
+                Turn(step, roles);
+                break;
+            case SceneStepKind.StandState:
+                Add(roles, DbScriptCommand.StandState, (DbScriptParameters.StandState, step.Id));
+                break;
+            case SceneStepKind.AnimKit or SceneStepKind.AnimKitState:
+                notes.Add(SceneNotes.NoAnimKit(step));
+                break;
+            case SceneStepKind.AddNpcFlags or SceneStepKind.RemoveNpcFlags:
+                var mode = step.Kind == SceneStepKind.AddNpcFlags ? DbScriptNpcFlagsMode.Add : DbScriptNpcFlagsMode.Remove;
+                Add(roles, DbScriptCommand.NpcFlags, (DbScriptParameters.NpcFlags, step.Id), (DbScriptParameters.Mode, (int)mode));
+                break;
+            case SceneStepKind.Faction:
+                Add(roles, DbScriptCommand.Faction, (DbScriptParameters.Faction, step.Id));
+                break;
+            case SceneStepKind.KillCredit:
+                if (!hasPlayer)
+                    notes.Add($"The credit {step.Id} needs the player as the target of the script: start the relay from what the player does");
+                Add(roles, DbScriptCommand.KillCredit, (DbScriptParameters.Creature, step.Id));
+                break;
+            case SceneStepKind.Summon when step.Position is { } p:
+                Add(roles, DbScriptCommand.Summon, (DbScriptParameters.Creature, step.Id), (DbScriptParameters.DespawnDelay, SummonedFor),
+                    (DbScriptParameters.X, p[0]), (DbScriptParameters.Y, p[1]), (DbScriptParameters.Z, p[2]), (DbScriptParameters.O, step.Orientation ?? 0));
+                break;
+            case SceneStepKind.Despawn:
+                Despawn(roles);
+                break;
+        }
+    }
+
+    /// <summary>The command despawns its target.</summary>
+    private void Despawn(Roles roles) =>
+        Add(roles with { Source = DbScriptObject.OriginalSource, Target = roles.Source }, DbScriptCommand.Despawn, (DbScriptParameters.DespawnDelay, 0));
+
+    private void Talk(SceneStep step, Roles roles)
+    {
+        var hasVoice = false;
+        if (texts.Of(step.Text ?? "") is { } text)
+        {
+            var parameters = new List<(string, double)> { (DbScriptParameters.Text, text.Id) };
+            foreach (var other in step.OtherTexts)
+                if (parameters.Count < DbScriptParameters.MaxTexts && texts.Of(other) is { } otherText)
+                    parameters.Add((DbScriptParameters.RandomText(parameters.Count + 1), otherText.Id));
+                else
+                    notes.Add($"The random text '{other}' is left out: not in broadcast_text, or more than {DbScriptParameters.MaxTexts} texts");
+            Add(roles, DbScriptCommand.Talk, [.. parameters]);
+            NoteOtherChatType(step.Text, step.ChatType, text, notes);
+            hasVoice = text.SoundEntriesId != 0 || text.Sound1 != 0 || text.Sound2 != 0;
+            if (step.Id != 0 && text.EmoteId1 == 0)
+                Add(roles, DbScriptCommand.Emote, (DbScriptParameters.Emote, step.Id));
+        }
+        else
+        {
+            rows.Add(DbScriptRow.Comment($"{step.Entry} says: {step.Text}"));
+            notes.Add($"broadcast_text has no '{step.Text}': add it and replace the comment by a Talk step");
+        }
+        if (step.Voice != 0 && !hasVoice)
+            Add(roles, DbScriptCommand.Sound, (DbScriptParameters.Sound, step.Voice));
+    }
+
+    private async Task Cast(SceneStep step, Roles roles)
+    {
+        var hasNoRow = roles is { IsByBuddy: true, Target: DbScriptObject.OriginalTarget } && !step.TargetsPlayer;
+        if (hasNoRow && step.TargetEntry is { } target)
+        {
+            // a row has only one buddy: the caster gets a relay of its own, where the other one is the buddy
+            var ofCaster = newestRelay = await freeIds.FindRelay(mainEntry, newestRelay + 1);
+            relays.Add(DbScript(DbScriptTable.Relay, ofCaster, [new DbScriptRow
+            {
+                Kind = DbScriptRowKind.Step, Command = DbScriptCommand.Cast, Source = DbScriptObject.OriginalSource, Target = DbScriptObject.Buddy,
+                Buddy = Nearest(target, step.TargetSearchDistance), Params = [new DbScriptParameter(DbScriptParameters.Spell, step.Id)]
+            }]));
+            Add(roles, DbScriptCommand.StartRelay, (DbScriptParameters.Relay, ofCaster));
+            return;
+        }
+        if (hasNoRow)
+            notes.Add($"{step.Entry} casts {step.Id} on something unknown: the draft casts it on the target of the script, fix the target");
+        Add(roles, DbScriptCommand.Cast, (DbScriptParameters.Spell, step.Id));
+    }
+
+    private async Task FollowPath(SceneStep step, SceneRoute route, Roles roles)
+    {
+        var same = routes.FindIndex(p => p.Route.Points.SequenceEqual(route.Points));
+        var path = same != -1 ? routes[same].Path : await freeIds.FindPath(step.Entry, routes.Count > 0 ? routes[^1].Path + 1 : 0);
+        if (same == -1)
+        {
+            routes.Add((route, path));
+            paths.Add(SniffScriptDraft.Insert(MangosWaypointRow.Table,
+                route.Points.Select((point, i) => new MangosWaypointRow { PathId = path, Point = i + 1, X = point.X, Y = point.Y, Z = point.Z }).ToList()));
+            notes.Add($"{step.Entry} goes on a path of {route.Points.Count} points (packet {step.Packet}), " +
+                      $"up to {route.Deviation:0} yd away from the straight line: the draft adds it as the {MangosWaypointRow.Table} {path}{step.FacingAfterPath}");
+        }
+        runs[Actor.Of(step)] = step.Runs;
+        AddVariant(roles, DbScriptCommand.SetMovement, DbScriptParameters.SplineVariant, (DbScriptParameters.PathId, path),
+            (DbScriptParameters.Flags, (int)DbScriptMovementFlags.WaypointPath),
+            (DbScriptParameters.ForcedMovement, (int)(step.Runs ? DbScriptForcedMovement.Run : DbScriptForcedMovement.Walk)),
+            (DbScriptParameters.Speed, route.IsSmooth ? Math.Round(route.Speed, 2) : 0));
+    }
+
+    private void Move(SceneStep step, float[] position, Roles roles)
+    {
+        if (!runs.TryGetValue(Actor.Of(step), out var running) || running != step.Runs)
+            Add(roles, DbScriptCommand.SetRun, (DbScriptParameters.Run, step.Runs ? 1 : 0));
+        runs[Actor.Of(step)] = step.Runs;
+        (string, double)[] place = [(DbScriptParameters.X, position[0]), (DbScriptParameters.Y, position[1]), (DbScriptParameters.Z, position[2])];
+        Add(roles, DbScriptCommand.Move, step.Orientation is { } o ? [.. place, (DbScriptParameters.O, o)] : place);
+    }
+
+    private void Turn(SceneStep step, Roles roles)
+    {
+        if (roles is { IsByBuddy: true, Target: DbScriptObject.OriginalSource } or { IsByBuddy: false, Buddy: not null } || step.TargetsPlayer && hasPlayer)
+            Add(roles, DbScriptCommand.Face);
+        else if (step.Orientation is { } facing)
+            // a move to nowhere; the target means nothing to it
+            Add(new Roles(roles.Source, DbScriptObject.OriginalTarget, roles.IsByBuddy ? roles.Buddy : null), DbScriptCommand.Move, (DbScriptParameters.O, facing));
+    }
+
+    // ---- the source leaves -------------------------------------------------------------------------
+
+    /// <summary>A script stops without its source, so somebody else gets the rest.</summary>
+    private async Task GoOnWith(SceneStep next, long leavesAt)
+    {
+        var rest = newestRelay = await freeIds.FindRelay(mainEntry, newestRelay + 1);
+        var isThere = next.AppearedAt is not { } appears || appears <= leavesAt;
+        if (isThere)
+            Add(new Roles(DbScriptObject.Buddy, DbScriptObject.OriginalTarget, BuddyOf(next)), DbScriptCommand.StartRelay, (DbScriptParameters.Relay, rest));
+        else
+            time = next.AppearedAt!.Value;
+        Despawn(new Roles(DbScriptObject.OriginalSource, DbScriptObject.OriginalTarget, null));
+        FinishRelay();
+        notes.Add($"{leader.Entry} leaves before the end and a script stops without its source: the rest is the relay {rest} of {next.Entry}, " + (isThere ? "check that it is there by then"
+            : $"which comes {(time - leavesAt) / 1000f:0.#} s later. Nothing in the draft starts it: do it when the creature is spawned, or draft it as a scene of its own"));
+        (rows, currentRelay, leader) = ([], rest, Actor.Of(next));
+    }
+
+    /// <summary>Who goes on with the scene after the step in which its actor leaves: rather one who acted already, then one who is there.</summary>
+    /// <returns>null = nobody does anything after it</returns>
+    private static SceneStep? FindSuccessor(IReadOnlyList<SceneStep> steps, int leaves)
+    {
+        SceneStep? any = null;
+        for (int i = leaves + 1; i < steps.Count; ++i)
+        {
+            var step = steps[i];
+            if (Actor.Of(step) == Actor.Of(steps[leaves]))
+                continue;
+            if (any == null || any.AppearedAt > steps[leaves].Time && !(step.AppearedAt > steps[leaves].Time))
+                any = step;
+            for (int j = 0; j < leaves; ++j)
+                if (Actor.Of(steps[j]) == Actor.Of(step))
+                    return step;
+        }
+        return any;
+    }
+}

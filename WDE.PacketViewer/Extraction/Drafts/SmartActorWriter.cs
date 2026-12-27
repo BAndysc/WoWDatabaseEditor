@@ -1,0 +1,167 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using WDE.PacketViewer.Extraction.Drafts.Models;
+using static WDE.PacketViewer.Extraction.Drafts.SmartDrafts;
+
+namespace WDE.PacketViewer.Extraction.Drafts;
+
+/// <summary>What all actors of a scene need of it.</summary>
+/// <param name="Dialect">of the core</param>
+/// <param name="Paths">which the scene adds</param>
+/// <param name="Others">the first step of each actor but the main one</param>
+/// <param name="LastSignal">which other scenes use: the actors of this one have the numbers after it</param>
+/// <param name="Notes">for who reads the draft</param>
+internal sealed record SmartSceneContext(ISmartScriptDialect Dialect, SmartScenePaths Paths, IReadOnlyList<SceneStep> Others, long LastSignal, List<string> Notes);
+
+/// <summary>Writes the steps of one actor as an inline action list.</summary>
+/// <param name="scene">of the actor</param>
+/// <param name="texts">of its entry</param>
+/// <param name="player">who takes part in the scene</param>
+/// <param name="startsAt">when its list starts</param>
+/// <param name="toStart">the actors which it starts, as soon as they are there</param>
+internal sealed class SmartActorWriter(SmartSceneContext scene, SmartCreatureTexts texts, SmartTarget player, long startsAt, Queue<SceneStep> toStart)
+{
+    private const int SummonedFor = 300000;
+
+    private readonly List<string> notes = scene.Notes;
+    private readonly List<SmartAction> actions = [Meta(SmartActionType.BeginInlineActionList, [(long)SmartActionListTimer.Always, 0])];
+    private long time = startsAt;
+    private int point = 1;
+    private bool? runs;
+
+    public async Task<List<SmartAction>> Write(IEnumerable<SceneStep> steps)
+    {
+        StartOthers(time);
+        foreach (var step in steps)
+        {
+            StartOthers(step.Time);
+            WaitUntil(step.Time);
+            await Write(step);
+        }
+        StartOthers(long.MaxValue);
+        return actions;
+    }
+
+    private void WaitUntil(long moment)
+    {
+        if (moment > time)
+            actions.Add(Meta(SmartActionType.After, [moment - time, moment - time]));
+        time = Math.Max(time, moment);
+    }
+
+    private void StartOthers(long until)
+    {
+        while (toStart.TryPeek(out var other) && (other.AppearedAt ?? long.MinValue) <= until)
+        {
+            toStart.Dequeue();
+            if (other.AppearedAt is { } appears)
+                WaitUntil(appears);
+            actions.Add(SetData(other.Entry, scene.LastSignal + other.Number, other.SpawnGuid, other.SearchDistance));
+        }
+    }
+
+    // ---- one step ----------------------------------------------------------------------------------
+
+    private void Add(SmartActionType id, ScriptParameters parameters) => actions.Add(Action(id, null, parameters));
+
+    private void Add(SmartActionType id, SmartTarget target, ScriptParameters parameters) => actions.Add(Action(id, target, parameters));
+
+    private async Task Write(SceneStep step)
+    {
+        switch (step.Kind)
+        {
+            case SceneStepKind.Talk:
+                Talk(step);
+                break;
+            case SceneStepKind.Emote:
+                Add(SmartActionType.Emote, [step.Id]);
+                break;
+            case SceneStepKind.Sound:
+                Add(SmartActionType.Sound, [step.Id]);
+                break;
+            case SceneStepKind.Cast:
+                Add(SmartActionType.Cast, step.TargetsPlayer ? player : step.TargetsSelf ? Self
+                    : step.TargetEntry is { } target ? Closest(target, step.TargetSearchDistance)
+                    : new SmartTarget(SmartTargetType.Victim), [step.Id]); // (the pet of a player)
+                break;
+            case SceneStepKind.Move when step.Route is { } route:
+                actions.Add(scene.Dialect.StartPath(await scene.Paths.Of(step, route), step.Runs) with { Source = Self });
+                runs = step.Runs;
+                break;
+            case SceneStepKind.Move when step.Position is { } p:
+                if (runs != step.Runs)
+                    Add(SmartActionType.SetRun, [step.Runs ? 1 : 0]);
+                runs = step.Runs;
+                Add(SmartActionType.MoveToPosition, SmartTarget.At(p[0], p[1], p[2], step.Orientation ?? 0), [point++]);
+                break;
+            case SceneStepKind.Jump when step.Position is { } p:
+                actions.Add(scene.Dialect.JumpTo(p, step.Jump ?? JumpSpeed.Default));
+                break;
+            case SceneStepKind.Turn when step.TargetsPlayer:
+                Add(SmartActionType.SetOrientation, player, default);
+                break;
+            case SceneStepKind.Turn when step is { TargetEntry: { } faced, TargetsSelf: false }:
+                Add(SmartActionType.SetOrientation, Closest(faced, step.TargetSearchDistance), default);
+                break;
+            case SceneStepKind.Turn when step.Orientation is { } facing:
+                Add(SmartActionType.SetOrientation, SmartTarget.At(0, 0, 0, facing), default);
+                break;
+            case SceneStepKind.StandState:
+                // some cores add and remove the bits of the state
+                if (step.Previous != 0)
+                    Add(SmartActionType.RemoveUnitBytes1, [step.Previous, 0]);
+                if (step.Id != 0)
+                    Add(SmartActionType.SetUnitBytes1, [step.Id, 0]);
+                break;
+            case SceneStepKind.EmoteState:
+                Add(SmartActionType.SetEmoteState, [step.Id]);
+                break;
+            case SceneStepKind.AnimKit or SceneStepKind.AnimKitState when scene.Dialect.HasAnimKits:
+                Add(SmartActionType.PlayAnimKit, [step.Id, (long)(step.Kind == SceneStepKind.AnimKit ? SmartAnimKitType.OneShot : SmartAnimKitType.Ai)]);
+                break;
+            case SceneStepKind.AnimKit or SceneStepKind.AnimKitState:
+                notes.Add(SceneNotes.NoAnimKit(step));
+                break;
+            case SceneStepKind.AddNpcFlags or SceneStepKind.RemoveNpcFlags:
+                Add(step.Kind == SceneStepKind.AddNpcFlags ? SmartActionType.AddNpcFlags : SmartActionType.RemoveNpcFlags, [step.Id]);
+                break;
+            case SceneStepKind.Faction:
+                Add(SmartActionType.SetFaction, [step.Id]);
+                break;
+            case SceneStepKind.KillCredit:
+                // the editor writes the one who gets it as the source
+                actions.Add(new SmartAction(SmartActionType.CallKilledMonster, [step.Id]) { Source = player });
+                break;
+            case SceneStepKind.Summon when step.Position is { } p:
+                Add(SmartActionType.Summon, SmartTarget.At(p[0], p[1], p[2], step.Orientation ?? 0), [step.Id, (long)SmartSummonType.TimedOrDeadDespawn, SummonedFor]);
+                if (scene.Others.FirstOrDefault(o => o.Entry == step.Id && o.Number == step.SummonedNumber) is { } appeared)
+                    actions.Add(SetData(step.Id, scene.LastSignal + step.SummonedNumber, yards: appeared.SearchDistance));
+                break;
+            case SceneStepKind.Despawn:
+                Add(SmartActionType.Despawn, [0]);
+                break;
+        }
+    }
+
+    private void Talk(SceneStep step)
+    {
+        var group = texts.GroupOf(step, out var known);
+        Add(SmartActionType.Talk, [group]);
+        // a new text gets the emote and the voice with it
+        if (known == null)
+            return;
+        if (step.Id != 0 && known.Emote == 0)
+            Add(SmartActionType.Emote, [step.Id]);
+        if (step.Voice == 0 || step.Voice == known.Sound)
+            return;
+        if (known.Sound != 0)
+            notes.Add($"creature_text {step.Entry} group {group} has the sound {known.Sound}, its voice in the sniff is {step.Voice} (packet {step.Packet})");
+        // the broadcast text can have it: the core would play it twice
+        else if (known.BroadcastTextId == 0)
+            Add(SmartActionType.Sound, [step.Voice]);
+        else
+            notes.Add($"creature_text {step.Entry} group {group} has no sound, its voice is {step.Voice}");
+    }
+}

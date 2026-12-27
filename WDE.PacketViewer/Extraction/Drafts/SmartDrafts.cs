@@ -1,0 +1,32 @@
+using System.Collections.Generic;
+using System.Linq;
+using WDE.Common.Database;
+using WDE.PacketViewer.Extraction.Drafts.Models;
+
+namespace WDE.PacketViewer.Extraction.Drafts;
+
+/// <summary>The parts of which the drafts of SmartScripts are made.</summary>
+internal static class SmartDrafts
+{
+    /// <summary>The data id of the event which starts an actor.</summary>
+    public const int StartData = 1;
+
+    public static readonly SmartTarget Self = new(SmartTargetType.Self);
+
+    public static SmartTarget Closest(uint entry, int yards = SceneStep.UsualSearch) => new(SmartTargetType.ClosestCreature, [entry, yards]);
+
+    // actions like talk are done by the source and accept no target at all
+    public static SmartAction Action(SmartActionType id, SmartTarget? target, ScriptParameters parameters) => new(id, parameters) { Source = Self, Target = target };
+
+    /// <summary>The actions which only exist in the editor have no source and no target.</summary>
+    public static SmartAction Meta(SmartActionType id, ScriptParameters parameters) => new(id, parameters);
+
+    /// <summary>Starts an actor: each of an entry has its own number.</summary>
+    public static SmartAction SetData(uint entry, long signal, uint? spawnGuid = null, int yards = SceneStep.UsualSearch) => new(SmartActionType.SetData, [StartData, signal])
+    {
+        Source = spawnGuid is { } guid ? new SmartTarget(SmartTargetType.CreatureGuid, [guid, entry]) : Closest(entry, yards)
+    };
+
+    public static SniffScriptDraft Draft(uint entry, IEnumerable<SmartEvent> events, SmartScriptType type = SmartScriptType.Creature) =>
+        new() { Tool = ScriptTools.SmartScriptUpdate, Arguments = new SmartScriptDraft(entry, type, new SmartScript(events.ToList())) };
+}
