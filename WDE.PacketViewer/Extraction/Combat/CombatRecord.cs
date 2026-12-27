@@ -1,0 +1,121 @@
+using System.Collections.Generic;
+using System.Linq;
+using WDE.PacketViewer.Extraction.Drafts;
+using WDE.PacketViewer.Extraction.Extractors;
+
+namespace WDE.PacketViewer.Extraction.Combat;
+
+/// <summary>What the creatures of one entry did in their fights.</summary>
+public sealed class CombatRecord
+{
+    public required uint Entry { get; init; }
+    public List<Fight> Fights { get; } = new();
+    public HashSet<string> Units { get; } = new();
+    public int Deaths { get; internal set; }
+    public int Spawns { get; internal set; }
+    /// <summary>All its lines, with how many times it said them.</summary>
+    public Dictionary<string, int> Said { get; } = new();
+    /// <summary>How many lines it said in a language which the player does not understand.</summary>
+    public int UnclearLines { get; internal set; }
+    /// <summary>What a script can cast in a fight.</summary>
+    public IReadOnlyDictionary<uint, CombatObservation> Spells { get; internal set; } = new Dictionary<uint, CombatObservation>();
+    /// <summary>What it casts in the moment of its death.</summary>
+    public DeathSpells DeathSpells { get; internal set; } = DeathSpells.None;
+    public IReadOnlyList<CombatLine> Lines { get; internal set; } = [];
+    /// <summary>All lines of these moments, also the ones which it says at any time.</summary>
+    public IReadOnlyList<(CombatCast When, string Text)> SaidAt { get; internal set; } = [];
+    public IReadOnlyList<string> LineNotes { get; internal set; } = [];
+    /// <summary>What it says in the middle of fights.</summary>
+    public SpellLines SpellLines { get; internal set; } = SpellLines.None;
+    /// <summary>The ones which other creatures cast in their death, too, but which come with most of its deaths.</summary>
+    public IEnumerable<DeathSpell> UsualSpellsOfMany => DeathSpells.Because(DeathSpellReason.OfMany).Where(d => d.Deaths >= MinOfMany && d.Deaths * 2 >= Deaths);
+    private const int MinOfMany = 3;
+    /// <summary>What it casts only right before it despawns or dies: the end of its event, and not of a fight.</summary>
+    public IReadOnlyList<uint> FarewellSpells { get; internal set; } = [];
+    /// <summary>The spells which always follow another one at once, with that one: it casts them.</summary>
+    public IReadOnlyDictionary<uint, uint> FollowingSpells { get; internal set; } = new Dictionary<uint, uint>();
+    /// <summary>The packets of all casts on its own, in fights and outside of them.</summary>
+    public SpellPackets AllCasts { get; } = new();
+    /// <summary>The packets of the casts which an aura or another spell made.</summary>
+    public SpellPackets TriggeredCasts { get; } = new();
+    /// <summary>The spell which made it cast the other one, as the packets tell it.</summary>
+    public Dictionary<uint, uint> Causes { get; } = new();
+    /// <summary>All auras which were on it, of anybody.</summary>
+    public HashSet<uint> Auras { get; } = new();
+    /// <summary>The ones which it got in the moment of its spawn. (its cast is not in the sniff: nobody saw the creature yet)</summary>
+    public HashSet<uint> SpawnAuras { get; } = new();
+    public List<Surrender> Surrenders { get; } = new();
+    /// <summary>What nothing here compares nor drafts: the scene tools do. null = it never gives up.</summary>
+    public string? SurrenderNote => Surrenders is [var first, ..]
+        ? $"Gives up in {Surrenders.Count} of {Fights.Count} fights instead of dying: it takes the faction {first.Faction} (packets {string.Join(", ", Surrenders.Take(MaxShownSurrenders).Select(s => s.Packet))}). " +
+          $"That is not in this draft, nor checked here: sniff_scene_draft of the packets {first.Packet} - {first.LastPacket} with the actor {first.Guid} drafts it"
+        : null;
+    private const int MaxShownSurrenders = 3;
+    /// <summary>In which moments each spell was cast.</summary>
+    internal Dictionary<uint, CastMoments> Moments { get; } = new();
+    /// <summary>What it casts only when it spawns: an aura which it always has, or an event of its spawn, and not of a fight.</summary>
+    public IReadOnlyDictionary<uint, SpawnSpell> SpawnSpells { get; internal set; } = new Dictionary<uint, SpawnSpell>();
+    /// <summary>What it casts in fights, but as often outside of them: the fight is not the reason.</summary>
+    public IReadOnlyList<uint> SpellsOfAnyTime { get; internal set; } = [];
+    /// <summary>What it casts after a spell of another creature hit it: an event of that hit, and not of a fight.</summary>
+    public IReadOnlyDictionary<uint, SpellReaction> Reactions { get; internal set; } = new Dictionary<uint, SpellReaction>();
+    internal SpellReactions Hits { get; } = new();
+    /// <summary>What the player who controls the creature cast.</summary>
+    public HashSet<uint> CastByPlayer { get; } = new();
+    /// <summary>Credits of quests and such: no part of the fight.</summary>
+    public IReadOnlyList<uint> NoCombatSpells { get; internal set; } = [];
+    /// <summary>The spells which the client doesn't have, the sniff is of a newer one.</summary>
+    public IReadOnlyList<uint> UnknownSpells { get; internal set; } = [];
+    /// <summary>The creatures which a spell was cast on.</summary>
+    public Dictionary<uint, HashSet<uint>> TargetEntries { get; } = new();
+
+    /// <summary>So many times it was cast in the moment of a spawn.</summary>
+    public int SpawnsWith(uint spell) => Moments.TryGetValue(spell, out var moments) ? moments.AtSpawn : 0;
+
+    /// <returns>null = it is not cast in the moment of its death, or for another reason</returns>
+    public DeathSpell? DeathSpellOf(uint spell, DeathSpellReason reason) => DeathSpells.Of(Entry, spell, reason);
+
+    /// <summary>All difficulties the fights were in, null = not known.</summary>
+    public DungeonModes? Modes => Fights.Count == 0 || Fights.Any(f => f.Mode == null) ? null : Fights.Aggregate(DungeonModes.None, (all, fight) => all | fight.Mode!.Value);
+
+    /// <summary>The difficulties in which the spell was cast, null = one is not known.</summary>
+    public DungeonModes? ModesOf(uint spell)
+    {
+        DungeonModes modes = DungeonModes.None;
+        foreach (var fight in Fights)
+            if (fight.Casts.Any(cast => cast.Spell == spell))
+            {
+                if (fight.Mode is not { } mode)
+                    return null;
+                modes |= mode;
+            }
+        return modes;
+    }
+
+    public IEnumerable<int> PacketsOf(uint spell) => Fights.SelectMany(f => f.Casts).Where(c => c.Spell == spell).Select(c => c.Packet);
+}
+
+/// <summary>A creature gave up in a fight: it changed its faction and did not die.</summary>
+/// <param name="Packet">of the change</param>
+/// <param name="LastPacket">of its despawn, or the one of the change when it stayed</param>
+/// <param name="Faction">the new one</param>
+/// <param name="Guid">the creature</param>
+public readonly record struct Surrender(int Packet, int LastPacket, uint Faction, string Guid);
+
+/// <summary>What a creature casts only when it spawns.</summary>
+/// <param name="Spell">the spell</param>
+/// <param name="Times">how many times</param>
+/// <param name="IsOfScript">an event of the spawn can do it: on itself, nearly every time, and no buff which has to be renewed</param>
+public readonly record struct SpawnSpell(uint Spell, int Times, bool IsOfScript);
+
+/// <summary>How many times a spell was cast in the moments which are no part of a fight.</summary>
+internal sealed class CastMoments
+{
+    public int All;
+    /// <summary>Far from any fight, or right after one.</summary>
+    public int InPeace;
+    public int AtSpawn;
+    public int OnSelf;
+    /// <summary>Right before the creature despawned or died.</summary>
+    public int AtEnd;
+}
