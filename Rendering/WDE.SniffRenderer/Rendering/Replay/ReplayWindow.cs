@@ -155,6 +155,9 @@ public sealed class ReplayWindow
                 ImGui.SameLine();
                 if (scene.IsOnMap)
                     ImGuiEx.TextDisabled($"map {scene.MapId}");
+                else if (!MapIsInClient(scene.MapId))
+                    // a sniff of a newer game on an older client: there is nowhere to show it
+                    ImGui.TextColored(new System.Numerics.Vector4(1, 0.45f, 0.35f, 1), $"map {scene.MapId} is not in this client");
                 else
                     ImGui.TextColored(new System.Numerics.Vector4(1, 0.75f, 0.3f, 1), $"map {scene.MapId} (the view shows {gameContext.CurrentMapId})");
             }
@@ -342,6 +345,8 @@ public sealed class ReplayWindow
         }
         ImGui.End();
     }
+
+    private unsafe bool MapIsInClient(int map) => gameContext.DbcManager.MapStore.TryGetValue(map, out _);
 
     private void DrawAuras(SmallList<uint> auras)
     {
