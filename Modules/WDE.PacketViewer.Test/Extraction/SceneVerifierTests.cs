@@ -51,6 +51,31 @@ public class SceneVerifierTests
 
     private SceneVerification Verify(params ScriptedScene[] others) => SceneVerifier.Verify(script, others, seen, [Actor], spells);
 
+    [TestCase(TurnTo.Player, true, VerificationResult.Confirmed)]
+    [TestCase(TurnTo.Player, false, VerificationResult.Differs)]
+    [TestCase(TurnTo.Home, true, VerificationResult.Differs)]
+    [TestCase(TurnTo.Home, false, VerificationResult.CantTell)]
+    public void ATurnHasItsTarget(TurnTo to, bool toPlayer, VerificationResult result)
+    {
+        script.Steps.Add(Step(script, 0, SceneStepKind.Turn) with { TurnsTo = to });
+        seen.Add(new SceneStep { Kind = SceneStepKind.Turn, Entry = Actor, Time = 0, Orientation = 1, TargetsPlayer = toPlayer });
+        Assert.That(Verify().Steps.Single().Result, Is.EqualTo(result));
+    }
+
+    [TestCase(null, -18000)]
+    [TestCase(0, 0)]
+    public void TheTriggerTellsTheStart(int? triggeredAt, int start)
+    {
+        // most of the steps come too late in the script
+        ScriptSays(0, "a");
+        ScriptSays(20000, "b");
+        ScriptSays(22000, "c");
+        Says(0, "a");
+        Says(2000, "b");
+        Says(4000, "c");
+        Assert.That(SceneVerifier.Verify(script, [], seen, [Actor], spells, null, triggeredAt).StartsAt, Is.EqualTo(start));
+    }
+
     [Test]
     public void TheResultCanBeSentAsJson()
     {

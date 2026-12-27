@@ -18,6 +18,16 @@ public class TriggerCheckTests
 
     private static TriggerCheck Check(ScriptedTrigger trigger, params List<SniffEvent> events) => TriggerCheck.Of(trigger, events, Actor, Start);
 
+    [TestCase(false, VerificationResult.Confirmed)]
+    [TestCase(true, VerificationResult.Differs)]
+    public void AChosenOptionIsNoHello(bool isChosen, VerificationResult result)
+    {
+        List<SniffEvent> events = [Event(SniffEventType.GossipHello, Start - 2000)];
+        if (isChosen)
+            events.Add(Event(SniffEventType.GossipSelect, Start - 10));
+        Assert.That(Check(new ScriptedTrigger(SceneTriggerKind.GossipHello), events).Result, Is.EqualTo(result));
+    }
+
     [Test]
     public void TheQuestIsCompared()
     {

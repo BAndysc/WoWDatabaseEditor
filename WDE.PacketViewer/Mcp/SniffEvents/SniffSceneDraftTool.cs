@@ -150,7 +150,7 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
         return new SniffSceneDraftOutput
         {
             Existing = existing, Timeline = timeline, Drafts = drafts, Notes = notes.Distinct().ToList(),
-            Verification = verification == null ? null : scene.Content.WithTrigger(verification, scene.Sniff, input.FromPacket, input.ToPacket).OnlyProblems(),
+            Verification = verification == null ? null : scene.Content.WithTrigger(verification).OnlyProblems(),
             DraftProblems = await DraftValidator.Validate(tools, written, token) is { Count: > 0 } problems ? problems : null
         };
     }

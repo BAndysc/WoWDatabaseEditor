@@ -35,6 +35,8 @@ public interface ISmartScriptDialect
     /// <summary>New rows for the path.</summary>
     IReadOnlyList<SniffScriptDraft> DraftPath(uint path, SceneRoute route, bool runs);
     SmartAction StartPath(uint path, bool runs);
+    /// <summary>What <see cref="SmartActionType.WaypointStart"/> says about it, null = it moves as before.</summary>
+    bool? RunsOnPath(ScriptParameters action);
 }
 
 /// <param name="Id">of the point</param>
@@ -68,7 +70,7 @@ public static class SmartWaypoints
         }).ToList())
     ];
 
-    public static SmartAction Start(uint path, bool runs) => new(SmartActionType.WaypointStart, [runs ? 1 : 0, path, 0, 0, 0, Aggressive]);
+    public static SmartAction Start(uint path, long movement) => new(SmartActionType.WaypointStart, [movement, path, 0, 0, 0, Aggressive]);
 }
 
 public readonly record struct FriendlyHealthEvent(int HealthPct, int RepeatMin, int RepeatMax);
@@ -123,6 +125,8 @@ public class WrathSmartScriptDialect : ISmartScriptDialect
 
     public virtual SmartAction StartPath(uint path, bool runs) => new(SmartActionType.WaypointStart, [runs ? 1 : 0, path]);
 
+    public virtual bool? RunsOnPath(ScriptParameters action) => action[0] != 0;
+
     protected static WaypointMoveType MoveTypeOf(bool runs) => runs ? WaypointMoveType.Run : WaypointMoveType.Walk;
 
     protected static long Yards(float value) => Math.Max(1, (long)MathF.Round(value));
@@ -160,7 +164,7 @@ public class CataSmartScriptDialect : WrathSmartScriptDialect
     public override Task<IReadOnlyList<SmartPathPoint>> PathOf(IDatabaseProvider database, uint path) => SmartPathPoint.OfSmartAi(database, path);
     public override IReadOnlyList<SmartPathPoint> PathOf(ScriptDrafts drafts, uint path) => SmartWaypoints.PathOf(drafts, path);
     public override IReadOnlyList<SniffScriptDraft> DraftPath(uint path, SceneRoute route, bool runs) => SmartWaypoints.DraftPath(path, route, true);
-    public override SmartAction StartPath(uint path, bool runs) => SmartWaypoints.Start(path, runs);
+    public override SmartAction StartPath(uint path, bool runs) => SmartWaypoints.Start(path, runs ? 1 : 0);
 }
 
 [AutoRegister]
@@ -175,5 +179,11 @@ public class AzerothSmartScriptDialect : WrathSmartScriptDialect
     public override Task<IReadOnlyList<SmartPathPoint>> PathOf(IDatabaseProvider database, uint path) => SmartPathPoint.OfSmartAi(database, path);
     public override IReadOnlyList<SmartPathPoint> PathOf(ScriptDrafts drafts, uint path) => SmartWaypoints.PathOf(drafts, path);
     public override IReadOnlyList<SniffScriptDraft> DraftPath(uint path, SceneRoute route, bool runs) => SmartWaypoints.DraftPath(path, route, false);
-    public override SmartAction StartPath(uint path, bool runs) => SmartWaypoints.Start(path, runs);
+    public override SmartAction StartPath(uint path, bool runs) => SmartWaypoints.Start(path, (long)(runs ? AzerothForcedMovement.Run : AzerothForcedMovement.Walk));
+    public override bool? RunsOnPath(ScriptParameters action) => (AzerothForcedMovement)action[0] switch
+    {
+        AzerothForcedMovement.Walk => false,
+        AzerothForcedMovement.Run => true,
+        _ => null
+    };
 }

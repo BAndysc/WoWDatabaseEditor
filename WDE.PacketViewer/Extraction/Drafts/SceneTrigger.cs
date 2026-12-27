@@ -20,7 +20,9 @@ public enum SceneTriggerKind
     /// <summary>Only of scripts: a fight begins with it, but what comes then is no scene for a draft.</summary>
     Aggro,
     /// <summary>Only of scripts.</summary>
-    Death
+    Death,
+    /// <summary>Only of scripts: the player begins to talk to it.</summary>
+    GossipHello
 }
 
 /// <summary>What happened right before a scene, so what probably starts it.</summary>

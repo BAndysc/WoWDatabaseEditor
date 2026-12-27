@@ -91,7 +91,7 @@ public sealed class CreatureVerifier
     {
         foreach (var casts in script.Casts.GroupBy(c => c.Spell).Select(c => c.ToList()))
             for (int i = 0; i < casts.Count; ++i)
-                if (casts[i] is { How: { Cast: not CombatCast.Death } how } cast && casts.FindIndex(0, i, c => c.How == how && c.Chance == cast.Chance) is >= 0 and var same)
+                if (casts[i] is { How: { Cast: not CombatCast.Death } how } cast && script.IsAlwaysCast(cast) && casts.FindIndex(0, i, c => c.How == how && c.Chance == cast.Chance && script.IsAlwaysCast(c)) is >= 0 and var same)
                     Check(cast.Place, $"{Describe(cast)} {spells.Named(cast.Spell)}", VerificationResult.Differs, $"{casts[same].Place.Part} {casts[same].Place.Index} does the same, so it would be cast twice");
                 else
                     VerifyCast(casts[i], casts.Count == 1);
@@ -236,7 +236,7 @@ public sealed class CreatureVerifier
                 Check(cast.Place, what, VerificationResult.Differs, $"It was cast in {death.Deaths} of {fights.Deaths} deaths, the script does it in {cast.Chance}%", packets: death.Packets, faults: ScriptFaults.Chance);
                 return;
             }
-            var isTwice = script.Casts.Count(c => c.Spell == cast.Spell && c.Chance == Always && c.How is { Cast: CombatCast.Death }) > 1;
+            var isTwice = script.Casts.Count(c => c.Spell == cast.Spell && c.Chance == Always && c.How is { Cast: CombatCast.Death } && script.IsAlwaysCast(c)) > 1;
             Check(cast.Place, what, isTwice ? VerificationResult.Differs : VerificationResult.Confirmed, isTwice ? "Several events cast it at the death, it was cast once" : null, packets: death.Packets);
         }
         else if (fights.DeathSpellOf(cast.Spell, DeathSpellReason.Unclear) is { } unclear)
@@ -287,7 +287,7 @@ public sealed class CreatureVerifier
     private static string? WrongTarget(ScriptedCast cast, CombatObservation seen)
     {
         if (cast.How is { Target: CombatTarget.Nobody })
-            return "The event has no such target: the server casts nothing";
+            return "The cast has no target, or one which the event does not have: the server casts nothing";
         if (cast.How is not { } how || !cast.TargetIsKnown || seen.IsAroundCaster)
             return null;
         if (how.Cast is CombatCast.HurtFriend or CombatCast.FriendWithoutBuff)
@@ -297,6 +297,8 @@ public sealed class CreatureVerifier
                 CombatTarget.Self => seen.OnOthers > 0 ? $"The event finds a friend, but the script casts it on itself. It was cast on others {seen.OnOthers} of {seen.OnOthers + seen.OnSelf} times: the target has to be the one of the event" : null,
                 _ => "The event finds a friend, but the script casts it on its enemy: the target has to be the one of the event"
             };
+        if (how.Target == CombatTarget.Friend)
+            return seen.IsShot ? "The script casts it on a friend, but it is for enemies" : null;
         if (how.Target == CombatTarget.Self && seen.OnOthers > seen.OnSelf)
             return $"The script casts it on itself, it was cast on others {seen.OnOthers} of {seen.OnOthers + seen.OnSelf} times";
         if (how.Target is CombatTarget.Victim or CombatTarget.RandomEnemy or CombatTarget.RandomEnemyButVictim && (seen.IsHeal || seen.IsForFriends) && seen.OnOthers > 0)

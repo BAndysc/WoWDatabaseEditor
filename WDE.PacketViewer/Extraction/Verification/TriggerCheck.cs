@@ -24,6 +24,7 @@ public sealed record ScriptedTrigger(SceneTriggerKind Kind, uint Id = 0, uint Op
         (_, SmartEventType.AcceptedQuest) => new ScriptedTrigger(SceneTriggerKind.QuestAccept, (uint)e.Params[0]),
         (_, SmartEventType.RewardQuest) => new ScriptedTrigger(SceneTriggerKind.QuestReward, (uint)e.Params[0]),
         (_, SmartEventType.GossipSelect) => new ScriptedTrigger(SceneTriggerKind.GossipSelect, (uint)e.Params[0], (uint)e.Params[1]),
+        (SmartScriptType.Creature, SmartEventType.GossipHello) => new ScriptedTrigger(SceneTriggerKind.GossipHello),
         (SmartScriptType.Creature, SmartEventType.SpellHit) => new ScriptedTrigger(SceneTriggerKind.UseItem, (uint)e.Params[0]),
         (SmartScriptType.Creature, SmartEventType.SpellClick) => new ScriptedTrigger(SceneTriggerKind.SpellClick, Entry: script.EntryOrGuid > 0 ? (uint)script.EntryOrGuid : null),
         (SmartScriptType.Creature, SmartEventType.JustSummoned or SmartEventType.Respawn) => new ScriptedTrigger(SceneTriggerKind.Spawn),
@@ -61,6 +62,7 @@ public sealed record ScriptedTrigger(SceneTriggerKind Kind, uint Id = 0, uint Op
         SceneTriggerKind.AreaTrigger => $"the player enters areatrigger {Id}",
         SceneTriggerKind.Aggro => "it begins to fight",
         SceneTriggerKind.Death => "it dies",
+        SceneTriggerKind.GossipHello => "the player begins to talk to it",
         _ => "it spawns"
     };
 }
@@ -86,6 +88,30 @@ public sealed record TriggerCheck
     /// <param name="startMs">when the script had to start</param>
     public static TriggerCheck Of(ScriptedTrigger trigger, IReadOnlyList<SniffEvent> events, string mainActor, long startMs)
     {
+        var (same, sameKind, other) = Search(trigger, events, mainActor, startMs);
+        var found = same ?? sameKind ?? other;
+        return new TriggerCheck
+        {
+            Script = trigger.ToString(), Why = found == null ? $"Nothing happened in the {NearMs / 1000} s before and after the start of the script" : null, Packet = found?.Packet, Sniff = same != null || found == null ? null : SceneTrigger.Of(found)?.Description,
+            // it was there before, or the player did something else: a sniff has all what the player does
+            Result = same != null ? VerificationResult.Confirmed : sameKind != null || trigger.Kind is not (SceneTriggerKind.UseItem or SceneTriggerKind.AreaTrigger) ? VerificationResult.Differs : VerificationResult.CantTell
+        };
+    }
+
+    /// <summary>When it happened, null = it didn't around this time.</summary>
+    /// <param name="trigger">of the script</param>
+    /// <param name="events">of the sniff, in the order of time</param>
+    /// <param name="mainActor">who has the script</param>
+    /// <param name="aroundMs">the start of the scene</param>
+    public static long? TimeOf(ScriptedTrigger trigger, IReadOnlyList<SniffEvent> events, string mainActor, long aroundMs) => Search(trigger, events, mainActor, aroundMs).Same?.TimeMs;
+
+    /// <param name="Same">the trigger itself</param>
+    /// <param name="SameKind">e.g. another quest</param>
+    /// <param name="Other">something else which can start a script</param>
+    private readonly record struct Found(SniffEvent? Same, SniffEvent? SameKind, SniffEvent? Other);
+
+    private static Found Search(ScriptedTrigger trigger, IReadOnlyList<SniffEvent> events, string mainActor, long startMs)
+    {
         SniffEvent? same = null, sameKind = null, other = null;
         for (int i = SceneTrigger.LowerBound(events, startMs - NearMs); i < events.Count && events[i].TimeMs <= startMs + NearMs; ++i)
         {
@@ -102,13 +128,10 @@ public sealed record TriggerCheck
                     other = Closer(other, e, startMs);
             }
         }
-        var found = same ?? sameKind ?? other;
-        return new TriggerCheck
-        {
-            Script = trigger.ToString(), Why = found == null ? $"Nothing happened in the {NearMs / 1000} s before and after the start of the script" : null, Packet = found?.Packet, Sniff = same != null || found == null ? null : SceneTrigger.Of(found)?.Description,
-            // it was there before, or the player did something else: a sniff has all what the player does
-            Result = same != null ? VerificationResult.Confirmed : sameKind != null || trigger.Kind is not (SceneTriggerKind.UseItem or SceneTriggerKind.AreaTrigger) ? VerificationResult.Differs : VerificationResult.CantTell
-        };
+        // the player read the menu and then chose something
+        if (trigger.Kind == SceneTriggerKind.GossipHello && other is { Type: SniffEventType.GossipSelect } chosen && same?.TimeMs < chosen.TimeMs && chosen.TimeMs <= startMs + SceneBuilder.SameMomentMs)
+            same = null;
+        return new Found(same, sameKind, other);
     }
 
     private static SniffEvent Closer(SniffEvent? one, SniffEvent other, long time) => one == null || Math.Abs(other.TimeMs - time) < Math.Abs(one.TimeMs - time) ? other : one;
@@ -119,6 +142,7 @@ public sealed record TriggerCheck
         SceneTriggerKind.UseItem => e.Type == SniffEventType.SpellCast && (trigger.Id == 0 || e.Spell == trigger.Id) && (e.Target == mainActor || e.Targets?.Contains(mainActor) == true),
         SceneTriggerKind.Aggro => e.Type is SniffEventType.CombatEnter or SniffEventType.AiReaction && e.Guid == mainActor,
         SceneTriggerKind.Death => e.Type == SniffEventType.Death && e.Guid == mainActor,
+        SceneTriggerKind.GossipHello => e.Type == SniffEventType.GossipHello && e.Guid == mainActor,
         _ => false
     };
 

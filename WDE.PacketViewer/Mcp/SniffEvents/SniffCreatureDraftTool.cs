@@ -156,7 +156,7 @@ public class SniffCreatureDraftTool : McpTool<SniffCreatureDraftInput, SniffCrea
         {
             Entry = entry, Name = database.GetCachedCreatureTemplate(entry)?.Name, Confidence = candidates.Min(c => c.Confidence), Existing = existing.Origin, ScoreBefore = existing.IsEmpty ? null : before.Score,
             Changes = changes, Drafts = drafts, Verification = checker.Verify(entry, await checker.Read(entry, null, ScriptDrafts.Of(drafts))).OnlyProblems(),
-            Notes = [.. planNotes, .. candidates.SelectMany(c => c.Notes).Where(n => !n.EndsWith(SniffCandidate.MergeHint) && n != CombatExtractor.MomentsAreGuesses).Distinct()]
+            Notes = [.. ServerScript.NoteOf(await database.GetCreatureTemplate(entry)) is { } onServer ? [onServer] : Array.Empty<string>(), .. planNotes, .. candidates.SelectMany(c => c.Notes).Where(n => !n.EndsWith(SniffCandidate.MergeHint) && n != CombatExtractor.MomentsAreGuesses).Distinct()]
         };
     }
 

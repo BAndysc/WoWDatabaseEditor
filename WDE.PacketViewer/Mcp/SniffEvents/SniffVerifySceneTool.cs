@@ -120,7 +120,7 @@ public class SniffVerifySceneTool : McpTool<SniffVerifySceneInput, SniffVerifySc
                 : "No script was found: draft one with sniff_scene_draft, or give the script");
         else
         {
-            results[0] = scene.WithTrigger(results[0], sniff, input.FromPacket, input.ToPacket);
+            results[0] = scene.WithTrigger(results[0]);
             if (results[0].Trigger == null)
                 notes.Add($"What starts {results[0].Script} is not known, or nothing which a sniff shows: the score is only about its steps. Check on your own that something starts it");
             notes.AddRange(scene.NotSummoned(results, spells.Value));

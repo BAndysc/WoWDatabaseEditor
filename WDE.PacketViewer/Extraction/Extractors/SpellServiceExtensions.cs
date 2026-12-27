@@ -49,6 +49,17 @@ internal static class SpellServiceExtensions
         spells.HasEffect(spell, e => e is SpellEffectType.Heal or SpellEffectType.HealMaxHealth or SpellEffectType.HealPct or SpellEffectType.HealMechanical) &&
         !spells.HasTarget(spell, IsOneEnemy);
 
+    /// <summary>The target flies away.</summary>
+    public static bool ThrowsTarget(this IDbcSpellService spells, uint spell) => spells.Exists(spell) && spells.HasEffect(spell, e => e is SpellEffectType.KnockBack or SpellEffectType.KnockBackDest);
+
+    /// <summary>The caster jumps or runs to where the spell goes.</summary>
+    public static bool MovesCaster(this IDbcSpellService spells, uint spell) => spells.Exists(spell) &&
+        spells.HasEffect(spell, e => e is SpellEffectType.Leap or SpellEffectType.LeapBack or SpellEffectType.Jump or SpellEffectType.JumpDest or SpellEffectType.Charge or SpellEffectType.ChargeDest);
+
+    /// <summary>Its aura stays until something removes it.</summary>
+    public static bool IsEndlessAura(this IDbcSpellService spells, uint spell) => spells.Exists(spell) &&
+        spells.GetSpellDuration(spell) == TimeSpan.MaxValue && spells.HasEffect(spell, e => e == SpellEffectType.ApplyAura);
+
     /// <summary>The caster kills itself.</summary>
     public static bool IsSuicide(this IDbcSpellService spells, uint spell) => spells.Exists(spell) &&
         spells.HasEffect(spell, e => e == SpellEffectType.InstaKill) && spells.HasTarget(spell, t => t == SpellTarget.UnitCaster);
@@ -64,10 +75,10 @@ internal static class SpellServiceExtensions
         return false;
     }
 
-    /// <summary>Part of a quest or of a scene, not of a fight: a credit, the animation of the spawn, a signal to another creature, the way into a vehicle.</summary>
+    /// <summary>Part of a quest or of a scene, not of a fight: a credit, the animation of the spawn, a signal to another creature or its death, the way into a vehicle.</summary>
     public static bool IsNoCombatSpell(this IDbcSpellService spells, uint spell) => spells.Exists(spell) &&
         (spells.HasEffect(spell, e => e is SpellEffectType.KillCredit or SpellEffectType.KillCredit2 or SpellEffectType.QuestComplete or SpellEffectType.Spawn) ||
-         spells.IsBoarding(spell) || !spells.HasEffect(spell, e => e is not (SpellEffectType.None or SpellEffectType.Dummy)) && spells.HasTarget(spell, t => t == SpellTarget.UnitNearbyEntry));
+         spells.IsBoarding(spell) || !spells.HasEffect(spell, e => e is not (SpellEffectType.None or SpellEffectType.Dummy or SpellEffectType.InstaKill)) && spells.HasTarget(spell, t => t == SpellTarget.UnitNearbyEntry));
 
     /// <summary>The caster gets into a vehicle.</summary>
     private static bool IsBoarding(this IDbcSpellService spells, uint spell)

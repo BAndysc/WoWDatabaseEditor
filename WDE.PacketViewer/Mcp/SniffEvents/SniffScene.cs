@@ -18,7 +18,9 @@ namespace WDE.PacketViewer.Mcp.SniffEvents;
 /// <param name="Steps">in the order of time</param>
 /// <param name="Appeared">the actors which came, nothing tells if a script has to summon them</param>
 /// <param name="Places">where the actors are</param>
-public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string, SniffObjectInfo> Objects, List<SceneStep> Steps, IReadOnlyList<SceneStep> Appeared, ActorPlaces Places)
+/// <param name="Events">of the whole sniff</param>
+/// <param name="StartMs">in the time of the sniff</param>
+public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string, SniffObjectInfo> Objects, List<SceneStep> Steps, IReadOnlyList<SceneStep> Appeared, ActorPlaces Places, IReadOnlyList<SniffEvent> Events, long StartMs)
 {
     private const int MaxShown = 10;
 
@@ -34,14 +36,15 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
         if (creatures != null && scenes.Count > 0)
             foreach (var entry in entries)
                 own.Add(ScriptedScene.OfCreature(entry, await creatures.ReadCreature(entry, entry, scripts.Drafts)));
-        return scenes.Select(s => SceneVerifier.Verify(s, [.. scenes.Where(other => other != s), .. own], [.. Steps.Concat(Appeared).OrderBy(s => s.Time)], Actors.Select(a => Objects[a].Entry), spells, Places))
+        return scenes.Select(s => SceneVerifier.Verify(s, [.. scenes.Where(other => other != s), .. own], [.. Steps.Concat(Appeared).OrderBy(s => s.Time)], Actors.Select(a => Objects[a].Entry), spells, Places,
+                s.Trigger is { } trigger ? TriggerCheck.TimeOf(trigger, Events, Actors[0], StartMs) - StartMs : null))
             .OrderByDescending(r => r.Matched).ThenByDescending(r => r.Score).ToList();
     }
 
     /// <summary>The result with what the sniff tells about the start of the script.</summary>
-    public SceneVerification WithTrigger(SceneVerification result, SniffEventCollector sniff, int fromPacket, int toPacket) => result.NeverStarts is { } never
+    public SceneVerification WithTrigger(SceneVerification result) => result.NeverStarts is { } never
         ? result.With(new TriggerCheck { Script = result.StartedBy?.ToString() ?? "nothing", Result = VerificationResult.Differs, Why = never })
-        : result.StartedBy is { } trigger ? result.With(TriggerCheck.Of(trigger, sniff.Events, Actors[0], SceneBuilder.StartOf(sniff.Events, Actors.ToHashSet(), fromPacket, toPacket) + result.StartsAt))
+        : result.StartedBy is { } trigger ? result.With(TriggerCheck.Of(trigger, Events, Actors[0], StartMs + result.StartsAt))
         : result;
 
     /// <param name="sniff">the events</param>
@@ -83,12 +86,14 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
             KillCredits.Add(steps, start, sniff.Events, fromPacket, toPacket, spells, notes);
         foreach (var left in SceneFights.RemoveMoves(steps, sniff.Events, start))
             notes.Add($"Left out: {left.Count} moves of {left.Entry} in its fight (from packet {left.FirstPacket}), it goes to its enemy");
+        foreach (var jump in SceneJumps.RemoveOfSpells(steps, sniff.Events, start, spells))
+            notes.Add($"Left out: the jump of {jump.Entry} (packet {jump.Packet}), {spells.Named(jump.Spell)} makes it");
         await FindSummons(objects[actors[0]].Entry, steps, objects, spells, database);
         var places = new ActorPlaces(sniff.Events, actors, objects, start);
         foreach (var step in steps)
             if (step.Actor != actors[0])
                 step.FromMain = places.FarthestOf(objects[actors[0]].Entry, step.Entry, 0, step.Time);
-        return new SniffScene(actors, objects, steps.Where(s => !s.IsSummonerUnknown || s.NeedsSummon).ToList(), [.. steps.Where(s => s.IsSummonerUnknown && !s.NeedsSummon), .. FindSpawns(sniff, actors, objects, steps, start, toPacket)], places);
+        return new SniffScene(actors, objects, steps.Where(s => !s.IsSummonerUnknown || s.NeedsSummon).ToList(), [.. steps.Where(s => s.IsSummonerUnknown && !s.NeedsSummon), .. FindSpawns(sniff, actors, objects, steps, start, toPacket)], places, sniff.Events, start);
     }
 
     /// <summary>The spawns of the actors which are no steps: they came by a spell, or just before the scene.</summary>

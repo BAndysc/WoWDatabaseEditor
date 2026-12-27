@@ -19,7 +19,16 @@ public enum SmartEventType
     Range = 9,
     /// <summary>Every time it spawns, the first one too.</summary>
     Respawn = 11,
+    /// <summary>A friend has lost so much health, not in percent. Not all cores have it any more.</summary>
+    FriendlyHealthDeficit = 14,
     FriendlyMissingBuff = 16,
+    /// <summary>These four are only for the scripts of quests.</summary>
+    QuestAccepted = 47,
+    QuestObjectiveCompleted = 48,
+    QuestCompleted = 49,
+    QuestRewarded = 50,
+    /// <summary>The time of a line is over.</summary>
+    TextOver = 52,
     TimedEventTriggered = 59,
     AcceptedQuest = 19,
     RewardQuest = 20,
@@ -68,6 +77,7 @@ public enum SmartActionType
     MoveToPosition = 69,
     TriggerTimedEvent = 73,
     CallTimedActionList = 80,
+    SetNpcFlags = 81,
     AddNpcFlags = 82,
     RemoveNpcFlags = 83,
     SimpleTalk = 84,
@@ -105,6 +115,7 @@ public enum SmartTargetType
     CreatureDistance = 11,
     ClosestCreature = 19,
     ClosestPlayer = 21,
+    ClosestFriend = 26,
     OwnerOrSummoner = 23
 }
 
@@ -113,7 +124,11 @@ public enum SmartTargetType
 public enum SmartEventFlags
 {
     None = 0,
-    NotRepeatable = 0x1
+    NotRepeatable = 0x1,
+    /// <summary>In dungeons, one flag for each difficulty. Some cores do not use them any more.</summary>
+    Difficulties = 0x1E,
+    /// <summary>Only in debug builds of the server.</summary>
+    DebugOnly = 0x80
 }
 
 [Flags]
@@ -132,6 +147,15 @@ public enum SmartActionListTimer
     OutOfCombat = 0,
     InCombat = 1,
     Always = 2
+}
+
+/// <summary>How AzerothCore moves a creature on its path.</summary>
+public enum AzerothForcedMovement
+{
+    /// <summary>As it moves already.</summary>
+    None = 0,
+    Walk = 1,
+    Run = 2
 }
 
 /// <summary>How long an animation kit is played.</summary>

@@ -67,6 +67,21 @@ public class SmartScriptSceneReaderTests
         Assert.That(scenes.Select(s => s.NeverStarts != null), Is.EqualTo(new[] { false, false, isRefused }));
     }
 
+    [TestCase(1, 5, true)]
+    [TestCase(2, 5, false)]
+    [TestCase(1, 6, false)]
+    public async Task TheSameEventMustNotBeThereTwice(int quest, int emote, bool isTwice)
+    {
+        var script = new SmartScript([On(SmartEventType.AcceptedQuest, [1], Do(SmartActionType.Emote, 5)), On(SmartEventType.AcceptedQuest, [quest], Do(SmartActionType.Emote, emote))]);
+        var drafts = ScriptDrafts.Of([new SniffScriptDraft { Tool = ScriptTools.SmartScriptUpdate, Arguments = new SmartScriptDraft(Entry, SmartScriptType.Creature, script) }]);
+
+        var scenes = await new SmartScriptSceneReader(Substitute.For<IDatabaseProvider>(), new NoScripts(), Substitute.For<ISmartScriptDialect>())
+            .Read(new SceneScripts(null, null, drafts), new SceneContent(Entry, [Entry], []));
+
+        Assert.That(scenes.Select(s => s.NeverStarts != null), Is.EqualTo(new[] { false, isTwice }));
+        Assert.That(scenes[0].Notes, Has.Count.EqualTo(isTwice ? 1 : 0));
+    }
+
     [TestCase(SmartEventType.AcceptedQuest, true)]
     [TestCase(SmartEventType.Respawn, false)]
     public async Task AnEventOfAPlayerHasToBeRepeatable(SmartEventType type, bool isTold)
@@ -119,6 +134,7 @@ public class SmartScriptSceneReaderTests
             Do(SmartActionType.MoveToPosition, 1) with { Target = SmartTarget.At(500, 0, 0, 0) })]);
         var dialect = Substitute.For<ISmartScriptDialect>();
         dialect.PathOf(Arg.Any<IDatabaseProvider>(), Path).Returns([new(1, new(0, 0, 0), 0), new(2, new(70, 0, 0), 0)]);
+        dialect.RunsOnPath(Arg.Any<ScriptParameters>()).Returns(true);
         var drafts = ScriptDrafts.Of([new SniffScriptDraft { Tool = ScriptTools.SmartScriptUpdate, Arguments = new SmartScriptDraft(Entry, SmartScriptType.Creature, script) }]);
 
         var scenes = await new SmartScriptSceneReader(Substitute.For<IDatabaseProvider>(), new NoScripts(), dialect)
@@ -146,6 +162,60 @@ public class SmartScriptSceneReaderTests
         var steps = scenes[0].Steps;
         Assert.That(steps.Select(s => (s.Kind, s.Runs)), Is.EquivalentTo(new[] { (SceneStepKind.Emote, (bool?)null), (SceneStepKind.Move, true) }));
         Assert.That(steps.Single(s => s.Kind == SceneStepKind.Emote).Ids, Is.EqualTo(new[] { 5u }));
+    }
+
+    private static SniffScriptDraft Draft(long id, SmartScriptType type, params SmartEvent[] events) =>
+        new() { Tool = ScriptTools.SmartScriptUpdate, Arguments = new SmartScriptDraft(id, type, new SmartScript(events)) };
+
+    private static async Task<ScriptedScene> ReadFirst(params SniffScriptDraft[] drafts) =>
+        (await new SmartScriptSceneReader(Substitute.For<IDatabaseProvider>(), new NoScripts(), Substitute.For<ISmartScriptDialect>())
+            .Read(new SceneScripts(null, null, ScriptDrafts.Of(drafts)), new SceneContent(Entry, [Entry], [])))[0];
+
+    [TestCase(0, 2, LostReason.ListIsRefused)]
+    [TestCase(1, 2, LostReason.None)]
+    [TestCase(0, 1, LostReason.OnlyInFight)]
+    public async Task AListCanBeRefusedOrStandStill(int canReplace, int timer, LostReason second)
+    {
+        const long list = 700;
+        var call = Do(SmartActionType.CallTimedActionList, list, timer, canReplace);
+        SmartAction[] calls = second == LostReason.OnlyInFight ? [call] : [call, call];
+        var scene = await ReadFirst(Draft(Entry, SmartScriptType.Creature, On(SmartEventType.AcceptedQuest, [1], calls)),
+            Draft(list, SmartScriptType.TimedActionList, On(SmartEventType.UpdateInCombat, [1000, 1000], Do(SmartActionType.Emote, 5))));
+        Assert.That(scene.Steps[^1].Lost, Is.EqualTo(second));
+    }
+
+    [TestCase(1, 0)]
+    [TestCase(2, 1)]
+    public async Task ASignalWhichNobodyWaitsForIsTold(int data, int notes)
+    {
+        var scene = await ReadFirst(Draft(Entry, SmartScriptType.Creature,
+            On(SmartEventType.AcceptedQuest, [1], Do(SmartActionType.SetData, 1, data), Do(SmartActionType.Emote, 6)), On(SmartEventType.DataSet, [1, 1], Do(SmartActionType.Emote, 5))));
+        Assert.That(scene.Notes.Count(n => n.Contains("sends the data")), Is.EqualTo(notes));
+    }
+
+    [Test]
+    public async Task TimedEventsGoOnWithTheScene()
+    {
+        var scene = await ReadFirst(Draft(Entry, SmartScriptType.Creature,
+            On(SmartEventType.AcceptedQuest, [1], Do(SmartActionType.CreateTimedEvent, 1, 2000, 3000)), On(SmartEventType.TimedEventTriggered, [1], Do(SmartActionType.Emote, 5))));
+        Assert.That(scene.Steps.Single().Time, Is.EqualTo(new TimeRange(2000, 3000)));
+    }
+
+    [TestCase(true, LostReason.None)]
+    [TestCase(false, LostReason.NoFighter)]
+    public async Task ACreditToItselfIsForAFighter(bool toInvoker, LostReason lost)
+    {
+        var scene = await ReadFirst(Draft(Entry, SmartScriptType.Creature,
+            On(SmartEventType.GossipSelect, [1, 0], Do(SmartActionType.CallKilledMonster, 28) with { Target = toInvoker ? new SmartTarget(SmartTargetType.Invoker) : null })));
+        Assert.That(scene.Steps.Single().Lost, Is.EqualTo(lost));
+    }
+
+    [Test]
+    public void AzerothCoreHasItsOwnRunFlag()
+    {
+        var dialect = new AzerothSmartScriptDialect();
+        Assert.That((dialect.StartPath(1, false).Params[0], dialect.StartPath(1, true).Params[0]), Is.EqualTo(((long)AzerothForcedMovement.Walk, (long)AzerothForcedMovement.Run)));
+        Assert.That((dialect.RunsOnPath([0]), dialect.RunsOnPath([1]), dialect.RunsOnPath([2])), Is.EqualTo(((bool?)null, (bool?)false, (bool?)true)));
     }
 
     [Test]

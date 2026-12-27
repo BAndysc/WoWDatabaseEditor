@@ -830,15 +830,22 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
             return base.Process(in basePacket, in packet);
         }
 
-        if (!waypointProcessor.State.TryGetValue(packet.Mover, out var state))
-            return base.Process(in basePacket, in packet);
-        bool random = randomMovementDetector.RandomMovementPacketRatio(packet.Mover) > MinRandomRatio && CanWander(state.Paths);
+        AddMove(basePacket, packet.Mover);
+        return base.Process(in basePacket, in packet);
+    }
+
+    /// <summary>The path which begins with the packet.</summary>
+    private void AddMove(PacketBase basePacket, UniversalGuid mover)
+    {
+        if (!waypointProcessor.State.TryGetValue(mover, out var state))
+            return;
+        bool random = randomMovementDetector.RandomMovementPacketRatio(mover) > MinRandomRatio && CanWander(state.Paths);
         var number = basePacket.Number;
         var path = state.Paths.FirstOrDefault(p => p.FirstPacketNumber == number);
         if (path == null)
-            return base.Process(in basePacket, in packet);
+            return;
 
-        var move = Add(basePacket, random ? SniffEventType.MoveRandom : SniffEventType.Move, packet.Mover);
+        var move = Add(basePacket, random ? SniffEventType.MoveRandom : SniffEventType.Move, mover);
         move.DurationMs = path.TotalMoveTime;
         if (path.Segments.Count > 0)
         {
@@ -859,7 +866,6 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
                 move.Points = points;
         }
         move.Waits = path.Segments.Where(s => s.Wait.HasValue).Select(s => (uint)s.Wait!.Value.TotalMilliseconds).ToList() is { Count: > 0 } waits ? waits : null;
-        return base.Process(in basePacket, in packet);
     }
 
     // ---- spawns / despawns / deaths / combat -----------------------------------------------------
@@ -993,7 +999,12 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
                 }
             }
             if (created.Guid.Type is UniversalHighGuid.Creature or UniversalHighGuid.Vehicle)
+            {
                 TakeInitialState(basePacket, in created, info, spawned);
+                // its script lets it go in the moment of its spawn
+                if (spawned && created.Movement != null && created.Movement->SplineData != null && created.Movement->SplineData->MoveData != null)
+                    AddMove(basePacket, created.Guid);
+            }
             if (info.FirstPosition == null && pos.HasValue)
             {
                 info.FirstPosition = Vec(pos.Value);

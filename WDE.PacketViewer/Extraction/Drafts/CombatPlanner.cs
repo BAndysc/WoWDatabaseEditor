@@ -113,7 +113,13 @@ public sealed class CombatObservation
     /// <summary>The same, only of the fights whose beginning was seen.</summary>
     public int WholeFightsWith { get; set; }
     public List<int> WholeWithoutMs { get; init; } = new();
+    /// <summary>0 = it has none, or it never ends.</summary>
     public int DurationMs { get; init; }
+    /// <summary>The creature has it once, and until the end of the fight.</summary>
+    public bool IsEndlessAura { get; init; }
+
+    /// <summary>It gives itself an aura which stays, and never did it twice in a fight.</summary>
+    public bool IsOncePerFight => IsEndlessAura && OnSelf > OnOthers && Repeat.Count == 0;
 }
 
 /// <summary>
@@ -253,6 +259,8 @@ public static class CombatPlanner
             return CombatCast.Range;
         if (IsOfLowHealth(seen) || seen.IsHeal && seen.Health.Count > 0 && seen.Health.Max() <= LowHealthPct && seen.OnSelf > seen.OnOthers)
             return CombatCast.LowHealth;
+        if (seen.IsOncePerFight && seen.First.Count > 0 && seen.First.Max() <= 2 * AggroMs)
+            return CombatCast.Aggro;
         if (seen.Repeat.Count == 0 && seen.First.Count > 0 && seen.First.Max() <= AggroMs && (seen.First.Count >= EnoughSamples || seen.LongestWithout >= UsualRepeatMin))
             return CombatCast.Aggro;
         return CombatCast.Timed;
@@ -277,6 +285,8 @@ public static class CombatPlanner
         var (min, max) = seen.Repeat.Count > 0 ? Range(seen.Repeat) : (0, 0);
         if (seen.Repeat.Count >= EnoughSamples)
             return (min, max);
+        if (seen.IsOncePerFight)
+            return (0, 0);
         // on itself it is not cast again while the aura is still there
         var aura = seen.OnSelf > seen.OnOthers ? Math.Min(seen.DurationMs, LongestAura) : 0;
         if (likeThis != null)

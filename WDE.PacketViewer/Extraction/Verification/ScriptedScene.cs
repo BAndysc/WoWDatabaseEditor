@@ -20,7 +20,19 @@ public enum LostReason
     /// <summary>It is for a player, and neither the source nor the target is one: the server skips it.</summary>
     NoPlayer,
     /// <summary>The database has no spawn with the guid of the buddy.</summary>
-    NoSuchSpawn
+    NoSuchSpawn,
+    /// <summary>Its timed list goes on only in a fight.</summary>
+    OnlyInFight,
+    /// <summary>The credit is for who fought the creature, and nobody did.</summary>
+    NoFighter,
+    /// <summary>The creature runs a timed list already, the second one is refused.</summary>
+    ListIsRefused
+}
+
+public enum TurnTo
+{
+    Home,
+    Player
 }
 
 /// <summary>A creature which a script summons, itself or with a spell.</summary>
@@ -61,6 +73,8 @@ public sealed record ScriptedStep
     public uint? Runner { get; init; }
     /// <summary>The spell is cast on the caster. null = the script does not tell it.</summary>
     public bool? OnSelf { get; init; }
+    /// <summary>What a turn is to: back to where it looked at its spawn, or to a player.</summary>
+    public TurnTo? TurnsTo { get; init; }
     /// <summary>null = as it moved before.</summary>
     public bool? Runs { get; init; }
     /// <summary>It is done only sometimes: under a condition or with a chance.</summary>

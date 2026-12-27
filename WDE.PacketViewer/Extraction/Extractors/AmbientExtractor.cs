@@ -102,7 +102,7 @@ public class AmbientExtractor : ISniffCandidateExtractor
                 if (max > min * MaxSpread)
                     notes.Add("The pauses are too different for a timer: rather a scene (sniff_scene_draft), or a reaction to something");
                 var what = NameOf(key, item);
-                if (record.ShareOf(item) == AmbientShare.Some)
+                if (item.Units.Count * 2 < record.UnitsWithTimeFor(item))
                     notes.Add($"{what}: only {item.Units.Count} of {record.UnitsWithTimeFor(item)} creatures did it. Check if they have something in common, with the draft all of them do it");
                 notes.Add($"{what}: {item.Count} times by {item.Units.Count} creature(s), every {item.Intervals.Min() / 1000f:0.#} - {item.Intervals.Max() / 1000f:0.#} s" +
                           (target.HasValue ? $", on {target} {database.GetCachedCreatureTemplate(target.Value)?.Name}" : ""));

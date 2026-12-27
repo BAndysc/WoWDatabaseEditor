@@ -53,7 +53,9 @@ public static class ScriptedSpells
                 SmartTargetType.Self => CombatTarget.Self,
                 SmartTargetType.Random => CombatTarget.RandomEnemy,
                 SmartTargetType.RandomNotTop => CombatTarget.RandomEnemyButVictim,
-                SmartTargetType.Invoker when id is SmartEventType.FriendlyHealth or SmartEventType.FriendlyMissingBuff => CombatTarget.Friend,
+                SmartTargetType.Invoker when id is SmartEventType.FriendlyHealth or SmartEventType.FriendlyHealthDeficit or SmartEventType.FriendlyMissingBuff => CombatTarget.Friend,
+                SmartTargetType.ClosestFriend => CombatTarget.Friend,
+                SmartTargetType.None => CombatTarget.Nobody,
                 _ => CombatTarget.Victim
             }
         };
@@ -75,6 +77,8 @@ public static class ScriptedSpells
                 return flags.HasFlag(SmartEventFlags.NotRepeatable) ? cast : cast with { RepeatMin = range.RepeatMin, RepeatMax = range.RepeatMax };
             case SmartEventType.FriendlyMissingBuff:
                 return cast with { Cast = CombatCast.FriendWithoutBuff };
+            case SmartEventType.FriendlyHealthDeficit:
+                return cast with { Cast = CombatCast.HurtFriend };
             case SmartEventType.FriendlyHealth:
                 var friend = dialect.ReadFriendlyHealth(e);
                 cast = cast with { Cast = CombatCast.HurtFriend, HealthPct = friend.HealthPct };

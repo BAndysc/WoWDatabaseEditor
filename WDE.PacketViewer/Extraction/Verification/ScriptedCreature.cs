@@ -73,7 +73,9 @@ public enum DeadEventReason
     /// <summary>It is only for debug builds of the server.</summary>
     DebugOnly,
     /// <summary>The highest value of its range is less than the lowest one.</summary>
-    EmptyRange
+    EmptyRange,
+    /// <summary>The server allows it only in the scripts of quests.</summary>
+    QuestOnly
 }
 
 public static class DeadEventReasons
@@ -82,6 +84,7 @@ public static class DeadEventReasons
     {
         DeadEventReason.RangedMode => "It never runs: it is only for the ranged mode, which the script never turns on",
         DeadEventReason.DebugOnly => "It never runs on a usual server: its flags allow it only in debug builds",
+        DeadEventReason.QuestOnly => "It never runs: the server allows this event only in the scripts of quests, a creature has the ones for its quest giver (19 accepted, 20 rewarded)",
         DeadEventReason.EmptyRange => "It never runs: the highest health of its range is less than the lowest one, maybe they are swapped",
         DeadEventReason.TimedEvent => "It never runs: it waits for a timed event with an id which the script never creates",
         _ => "It never runs: its phases leave out every one which the script comes to"
@@ -112,6 +115,8 @@ public sealed class ScriptedCreature
     public HashSet<uint> Auras { get; } = new();
     public List<ScriptedOther> Others { get; } = new();
     public Dictionary<int, DeadEventReason> EventsWhichNeverRun { get; } = new();
+    /// <summary>The events which run only under conditions or in some difficulties: two of them can do the same.</summary>
+    public HashSet<int> LimitedEvents { get; } = new();
     /// <summary>The events which do something that is not compared. They must not be replaced as a whole.</summary>
     public HashSet<int> EventsWithMore { get; } = new();
     /// <summary>The events which can't do one more thing at the same moment.</summary>
@@ -120,6 +125,8 @@ public sealed class ScriptedCreature
     public bool IsEmpty => Events == 0 && Casts.Count == 0;
     /// <summary>The script, or one which it starts, says the line of a sniff at some time.</summary>
     public bool Says(string sniffed) => Lines.SelectMany(l => l.Texts).Concat(Started.Values.SelectMany(s => s.Lines)).Any(text => SceneText.Same(text, sniffed));
+    /// <summary>Another event with the same cast makes a second one.</summary>
+    public bool IsAlwaysCast(ScriptedCast cast) => cast.Place.Part != ScriptPart.Event || !LimitedEvents.Contains(cast.Place.Index);
     /// <summary>What is cast by the scripts which this one starts, and the auras.</summary>
     public IEnumerable<uint> CastsElsewhere => Started.Values.SelectMany(s => s.Casts).Concat(Auras);
     public IEnumerable<uint> EmotesElsewhere => Started.Values.SelectMany(s => s.Emotes);

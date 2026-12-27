@@ -18,7 +18,9 @@ namespace WDE.PacketViewer.Extraction.Verification;
 public class SmartScriptSceneReader : ISniffSceneReader
 {
     /// <summary>Creatures can signal each other for ever.</summary>
-    private const int MaxDepth = 6;
+    private const int MaxDepth = 20;
+    /// <summary>Random lists can start each other in many ways.</summary>
+    private const int MaxSteps = 500;
     /// <summary>Paths can start each other for ever.</summary>
     private const int MaxPaths = 50;
     private const int Always = 100;
@@ -62,12 +64,15 @@ public class SmartScriptSceneReader : ISniffSceneReader
         }
         else
         {
-            var dead = SmartScriptReader.DeadEventsOf(events).ToDictionary(e => e.Index, e => e.Reason);
+            var dead = reference.ScriptType == SmartScriptType.Creature ? await library.DeadEventsOf(events) : new Dictionary<int, DeadEventReason>();
             for (int i = 0; i < events.Count; ++i)
             {
                 if (reference.Event.HasValue && reference.Event != i)
                     continue;
-                var scene = new ScriptedScene { Name = $"{reference.ScriptType} {reference.EntryOrGuid} event {i}", Origin = origin, Trigger = ScriptedTrigger.Of(events[i], reference), NeverStarts = dead.TryGetValue(i, out var reason) ? reason.Describe() : WhyRefused(events, i) };
+                var scene = new ScriptedScene { Name = $"{reference.ScriptType} {reference.EntryOrGuid} event {i}", Origin = origin, Trigger = ScriptedTrigger.Of(events[i], reference), NeverStarts = dead.TryGetValue(i, out var reason) ? reason.Describe() : TwinOf(events, i)?.Why };
+                for (int other = i + 1; other < events.Count; ++other)
+                    if (!dead.ContainsKey(other) && TwinOf(events, other)?.First == i)
+                        scene.Notes.Add($"Event {other} is started by the same: remove it, or make one event of both");
                 if (events[i].Chance is { } chance and < Always)
                     scene.Notes.Add($"The event starts it only with a chance of {chance}%");
                 if (SmartScriptReader.LimitsOf(events[i]) is { } limits)
@@ -75,7 +80,7 @@ public class SmartScriptSceneReader : ISniffSceneReader
                 if (events[i] is { Flags: { } flags, Id: SmartEventType.AcceptedQuest or SmartEventType.RewardQuest or SmartEventType.GossipSelect or SmartEventType.GossipHello or SmartEventType.SpellClick or SmartEventType.SpellHit or SmartEventType.DataSet } &&
                     flags.HasFlag(SmartEventFlags.NotRepeatable))
                     scene.Notes.Add("The event is not repeatable: only the first player gets the scene, until the creature respawns or resets after a fight");
-                var expansion = new Expansion(library, scene);
+                var expansion = new Expansion(library, scene) { IsInPeace = events[i].Id is SmartEventType.AcceptedQuest or SmartEventType.RewardQuest or SmartEventType.GossipSelect or SmartEventType.GossipHello };
                 await expansion.Add(events[i], $"{reference.ScriptType} {reference.EntryOrGuid}", i, main, default, false, 0);
                 await expansion.FollowPaths();
                 scenes.Add(scene);
@@ -90,15 +95,33 @@ public class SmartScriptSceneReader : ISniffSceneReader
         return scenes.Where(s => s.Steps.Count > 0 || s.IsBroken).ToList();
     }
 
+    /// <summary>Why an event should not be there next to an earlier one.</summary>
+    private readonly record struct Twin(int First, string Why);
+
+    private static Twin? TwinOf(IReadOnlyList<SmartEvent> events, int index) => RefusedAfter(events, index) ?? SameAs(events, index);
+
     /// <summary>A creature runs one timed list at a time: when the same thing starts two events, the list of the second one is refused.</summary>
-    private static string? WhyRefused(IReadOnlyList<SmartEvent> events, int index)
+    private static Twin? RefusedAfter(IReadOnlyList<SmartEvent> events, int index)
     {
         if (ListOf(events[index]) is not { CanReplace: false })
             return null;
         for (int i = 0; i < index; ++i)
             if (events[i].Id == events[index].Id && events[i].Params == events[index].Params && events[i].Chance is null or Always && SmartScriptReader.LimitsOf(events[i]) == null &&
                 events[i].Phases is null or 0 && ListOf(events[i]) != null)
-                return $"Event {i} is started by the same and has a timed list, too: a creature runs one list at a time, the server refuses the second one. Make one list of both";
+                return new Twin(i, $"Event {i} is started by the same and has a timed list, too: a creature runs one list at a time, the server refuses the second one. Make one list of both");
+        return null;
+    }
+
+    /// <summary>The first event does the same already.</summary>
+    private static Twin? SameAs(IReadOnlyList<SmartEvent> events, int index)
+    {
+        // (its list replaces the one of the first event)
+        if (ListOf(events[index]) != null)
+            return null;
+        for (int i = 0; i < index; ++i)
+            if (events[i] is { Phases: null or 0, Actions: { Count: > 0 } actions } && events[i].Id == events[index].Id && events[i].Params == events[index].Params && events[i].Chance is null or Always &&
+                SmartScriptReader.LimitsOf(events[i]) == null && events[index].Actions is { } others && actions.SequenceEqual(others))
+                return new Twin(i, $"Event {i} is started by the same and does the same: everything would happen twice");
         return null;
     }
 
@@ -133,6 +156,13 @@ public class SmartScriptSceneReader : ISniffSceneReader
             var current = await reader.tools.TryRead<SmartScriptContent>(ScriptTools.SmartScriptGet, script);
             return scripts[script] = (current?.Events ?? [], current?.FromOpenDocument == true ? ScriptOrigin.OpenDocument : ScriptOrigin.Database);
         }
+
+        /// <param name="events">of the script of a creature</param>
+        public async Task<Dictionary<int, DeadEventReason>> DeadEventsOf(IReadOnlyList<SmartEvent> events) =>
+            SmartScriptReader.DeadEventsOf(events, await SmartScriptReader.ActionsOfLists(events, async list => (await EventsOf(new SmartScriptReference(list, SmartScriptType.TimedActionList))).events))
+                .ToDictionary(e => e.Index, e => e.Reason);
+
+        public bool? RunsOnPath(SmartAction start) => reader.dialect.RunsOnPath(start.Params);
 
         /// <summary>A spawn can have its own script instead of the one of its entry.</summary>
         public async Task<(IReadOnlyList<SmartEvent> events, long entryOrGuid)> EventsOf(SmartActor actor)
@@ -186,6 +216,12 @@ public class SmartScriptSceneReader : ISniffSceneReader
         private readonly Queue<Walk> newWalks = new();
         /// <summary>The one whose points are visited now.</summary>
         private Walk? current;
+        /// <summary>When the last timed list of each creature ends.</summary>
+        private readonly Dictionary<SmartActor, TimeRange> busyUntil = new();
+        private LostReason lost;
+
+        /// <summary>A player who does not fight starts it.</summary>
+        public bool IsInPeace { get; init; }
 
         /// <summary>The events which came at the points of paths, by the creature.</summary>
         public Dictionary<SmartActor, HashSet<int>> EventsOfPaths { get; } = new();
@@ -294,9 +330,27 @@ public class SmartScriptSceneReader : ISniffSceneReader
             }
         }
 
+        /// <summary>A list which an action starts: it can be refused, or its timer can stand still.</summary>
+        private async Task CallTimedList(SmartAction action, SmartActor actor, TimeRange time, bool isOptional, int depth)
+        {
+            var before = lost;
+            var (events, _) = await library.EventsOf(new SmartScriptReference(action.Params[0], SmartScriptType.TimedActionList));
+            if (action.Params[2] == 0 && busyUntil.TryGetValue(actor, out var busy) && time.Min <= busy.Min)
+                lost = LostReason.ListIsRefused;
+            else
+            {
+                if (IsInPeace && (SmartActionListTimer)action.Params[1] == SmartActionListTimer.InCombat)
+                    lost = LostReason.OnlyInFight;
+                if (!isOptional && events.Count > 0)
+                    busyUntil[actor] = events.Aggregate(time, (end, row) => end.Later(new TimeRange((int)row.Params[0], (int)row.Params[1])));
+            }
+            await AddTimedList(action.Params[0], actor, time, isOptional, depth + 1);
+            lost = before;
+        }
+
         private async Task Add(SmartAction action, ScriptRow place, SmartActor self, TimeRange time, bool isOptional, int depth)
         {
-            if (depth > MaxDepth)
+            if (depth > MaxDepth || scene.Steps.Count > MaxSteps)
             {
                 scene.Notes.Add("The scripts start each other for ever, the rest is left out");
                 return;
@@ -308,7 +362,7 @@ public class SmartScriptSceneReader : ISniffSceneReader
             switch (action.Id)
             {
                 case SmartActionType.CallTimedActionList when actor.Entry != 0:
-                    await AddTimedList(action.Params[0], actor, time, isOptional, depth + 1);
+                    await CallTimedList(action, actor, time, isOptional, depth);
                     return;
                 case SmartActionType.CallRandomTimedActionList or SmartActionType.CallRandomRangeTimedActionList when actor.Entry != 0:
                     foreach (var list in action.RandomLists())
@@ -317,10 +371,18 @@ public class SmartScriptSceneReader : ISniffSceneReader
                 case SmartActionType.SetData:
                     // the editor writes the one who gets it as the source
                     var receiver = action.Target is { Id: not SmartTargetType.None } ? action.Target : action.Source;
-                    await Start(receiver.ActorOf(self), SmartEventType.DataSet, e => e.Params[0] == action.Params[0] && e.Params[1] == action.Params[1], time, isOptional, depth);
+                    var receivedBy = receiver.ActorOf(self);
+                    if ((await Start(receivedBy, SmartEventType.DataSet, e => e.Params[0] == action.Params[0] && e.Params[1] == action.Params[1], time, isOptional, depth)).Count == 0)
+                        scene.Notes.Add($"{place.Script}, row {place.Row} sends the data {action.Params[0]} {action.Params[1]} to {(receivedBy.Entry == 0 ? "something which is no known creature" : receivedBy.Entry)}, and no event of its SmartScript waits for it");
+                    return;
+                case SmartActionType.CreateTimedEvent:
+                    await Start(self, SmartEventType.TimedEventTriggered, e => e.Params[0] == action.Params[0], time.Later(new TimeRange((int)action.Params[1], (int)action.Params[2])), isOptional || action.Params[5] is > 0 and < Always, depth);
+                    return;
+                case SmartActionType.TriggerTimedEvent:
+                    await Start(self, SmartEventType.TimedEventTriggered, e => e.Params[0] == action.Params[0], time, isOptional, depth);
                     return;
                 case SmartActionType.WaypointStart when actor.Entry != 0:
-                    runs[actor] = action.Params[0] != 0;
+                    runs[actor] = library.RunsOnPath(action) ?? runs.GetValueOrDefault(actor);
                     if (action.Params[2] != 0)
                         scene.Notes.Add($"The path {action.Params[1]} is walked again and again, only the first time is compared");
                     newWalks.Enqueue(walks[actor] = new Walk { Actor = actor, Path = (uint)action.Params[1], IsEscort = true, Source = SmartPathSource.SmartAi, IsOptional = isOptional, Runs = runs[actor], From = Leave(actor), GoesAt = time });
@@ -354,7 +416,17 @@ public class SmartScriptSceneReader : ISniffSceneReader
                 places[actor] = position;
             if (step.Kind == SceneStepKind.Despawn)
                 time = time.Later((int)action.Params[0]);
-            scene.Steps.Add(step with { Place = place, Time = time, IsOptional = isOptional || step.IsOptional, IsOfAll = action.Source.IsAllCreatures(), Runner = self.Entry });
+            var isForFighter = IsInPeace && step.Kind == SceneStepKind.KillCredit && action.Source is null or { Id: SmartTargetType.None or SmartTargetType.Self } && action.Target is null or { Id: SmartTargetType.None or SmartTargetType.Self };
+            step = step with
+            {
+                Place = place, Time = time, IsOptional = isOptional || step.IsOptional, IsOfAll = action.Source.IsAllCreatures(), Runner = self.Entry,
+                Lost = lost != LostReason.None ? lost : isForFighter ? LostReason.NoFighter : LostReason.None
+            };
+            scene.Steps.Add(step);
+            if (action.Id == SmartActionType.SetNpcFlags)
+                scene.Steps.Add(step with { Kind = SceneStepKind.RemoveNpcFlags, Ids = [~(uint)action.Params[0]], IsOptional = true });
+            if (action.Id == SmartActionType.Talk && !isOptional)
+                await Start(self, SmartEventType.TextOver, e => e.Params[0] == action.Params[0] && (e.Params[1] == 0 || e.Params[1] == actor.Entry), time.Later((int)action.Params[1]), isOptional, depth);
             if (step is { Kind: SceneStepKind.Summon, Position: { } spawnedAt })
                 places[new SmartActor(step.Ids[0])] = spawnedAt;
             if (step.Kind == SceneStepKind.Summon)
@@ -385,7 +457,7 @@ public class SmartScriptSceneReader : ISniffSceneReader
             for (int i = 0; i < events.Count; ++i)
                 if (events[i].Id == id && isIt(events[i]))
                 {
-                    dead ??= SmartScriptReader.DeadEventsOf(events).ToDictionary(e => e.Index, e => e.Reason);
+                    dead ??= await library.DeadEventsOf(events);
                     if (dead.TryGetValue(i, out var reason))
                     {
                         scene.Notes.Add($"Event {i} of {entryOrGuid} would go on with the scene. {reason.Describe()}");
@@ -404,8 +476,8 @@ public class SmartScriptSceneReader : ISniffSceneReader
             var step = new ScriptedStep { Place = default, Entry = actor.Entry, Time = default, Kind = default };
             var id = (uint)action.Params[0];
             uint? on = action.Target is { Id: not (SmartTargetType.None or SmartTargetType.Self or SmartTargetType.Position) } && action.Target.ActorOf(actor) is { Entry: not 0 } creature ? creature.Entry : null;
-            // the one who jumps can carry the place
-            var at = action.Target is { Id: SmartTargetType.Position } ? action.Target : action.Source is { X: not (null or 0) } ? action.Source : null;
+            // the one who jumps can carry the place, or a target which is nobody
+            var at = action.Target is { Id: SmartTargetType.Position } or { Id: SmartTargetType.None, X: not (null or 0) } ? action.Target : action.Source is { X: not (null or 0) } ? action.Source : null;
             ScenePosition? position = at == null ? null : new ScenePosition((float)(at.X ?? 0), (float)(at.Y ?? 0), (float)(at.Z ?? 0));
             switch (action.Id)
             {
@@ -438,12 +510,23 @@ public class SmartScriptSceneReader : ISniffSceneReader
                 case SmartActionType.Jump when position.HasValue:
                     return step with { Kind = SceneStepKind.Jump, Position = position };
                 case SmartActionType.SetOrientation:
-                    return step with { Kind = SceneStepKind.Turn, TargetEntry = on, Orientation = action.Target is { Id: SmartTargetType.Position, O: { } o } ? (float)o : null };
+                    return step with
+                    {
+                        Kind = SceneStepKind.Turn, TargetEntry = on, Orientation = action.Target is { Id: SmartTargetType.Position, O: { } o } ? (float)o : null,
+                        TurnsTo = action.Target?.Id switch
+                        {
+                            SmartTargetType.Self => TurnTo.Home,
+                            SmartTargetType.Invoker or SmartTargetType.ClosestPlayer => TurnTo.Player,
+                            _ => null
+                        }
+                    };
                 // it stands up, or it is only before the next state
                 case SmartActionType.RemoveUnitBytes1 when action.Params[1] == 0:
                     return step with { Kind = SceneStepKind.StandState, Ids = [0], IsOptional = true };
                 case SmartActionType.SetUnitBytes1 when action.Params[1] == 0:
                     return step with { Kind = SceneStepKind.StandState, Ids = [id] };
+                case SmartActionType.SetNpcFlags:
+                    return step with { Kind = SceneStepKind.AddNpcFlags, Ids = [id], IsOptional = true };
                 case SmartActionType.AddNpcFlags:
                     return step with { Kind = SceneStepKind.AddNpcFlags, Ids = [id] };
                 case SmartActionType.RemoveNpcFlags:

@@ -66,10 +66,11 @@ public sealed class SceneVerifier
     /// <param name="actors">the entries whose steps were taken from the sniff, also the ones which did nothing</param>
     /// <param name="spells">for the names</param>
     /// <param name="places">where the actors are, null = not known</param>
-    public static SceneVerification Verify(ScriptedScene script, IReadOnlyList<ScriptedScene> others, IReadOnlyList<SceneStep> seen, IEnumerable<uint> actors, IDbcSpellService spells, ActorPlaces? places = null)
+    /// <param name="triggeredAt">when the thing happened which starts the script, null = not known</param>
+    public static SceneVerification Verify(ScriptedScene script, IReadOnlyList<ScriptedScene> others, IReadOnlyList<SceneStep> seen, IEnumerable<uint> actors, IDbcSpellService spells, ActorPlaces? places = null, long? triggeredAt = null)
     {
         var verifier = new SceneVerifier(script.Steps.OrderBy(s => s.Time.Min).ToList(), seen, actors, spells, places, others.Prepend(script).SelectMany(s => s.Summons));
-        var start = verifier.FindStart();
+        var start = verifier.FindStart(triggeredAt);
         verifier.Match(start);
         var checks = verifier.Check(start);
         if (places != null)
@@ -137,7 +138,8 @@ public sealed class SceneVerifier
     private static float DistanceOf(ScriptedStep script, SceneStep step) => script.Position is { } a && ScenePosition.Of(step.Position) is { } b ? a.DistanceTo(b) : 0;
 
     /// <summary>The scene can start before or after the script: most of the steps tell when.</summary>
-    private long FindStart()
+    /// <param name="triggeredAt">then the script starts, when one of the steps agrees</param>
+    private long FindStart(long? triggeredAt)
     {
         var offsets = new List<long>();
         foreach (var onlyDistinctive in new[] { true, false })
@@ -150,6 +152,8 @@ public sealed class SceneVerifier
         }
         if (offsets.Count == 0)
             return 0;
+        if (triggeredAt is { } trigger && offsets.Exists(o => Math.Abs(o - trigger) <= TimeTolerance))
+            offsets.RemoveAll(o => Math.Abs(o - trigger) > TimeTolerance);
         // the one with the most others around it, the closest ones count more; then the closest to the start
         return offsets.Distinct().OrderByDescending(o => offsets.Sum(other => Math.Max(0, TimeTolerance - Math.Abs(other - o)))).ThenBy(Math.Abs).First();
     }
@@ -207,6 +211,9 @@ public sealed class SceneVerifier
         LostReason.NoCondition => "The script does not do it: its condition does not exist, the server skips the step",
         LostReason.NoSuchSpawn => "The script does not do it: the database has no spawn with the guid of its buddy",
         LostReason.NoPlayer => "The script does not do it: it is for a player, and neither its source nor its target is one. The server skips the step",
+        LostReason.OnlyInFight => "The script does not do it: its timed list goes on only in a fight, and nobody fights here (update type 1, use 2 = always)",
+        LostReason.NoFighter => "Nobody gets it: with the creature itself as the target the credit is for the player who fought it. Give it to the one who started the script (target 7)",
+        LostReason.ListIsRefused => "The script does not do it: the creature runs a timed list already, and the server refuses a second one",
         LostReason.Terminated => "The script does not do it: it is terminated before",
         _ => null
     };
@@ -253,6 +260,11 @@ public sealed class SceneVerifier
                 var moved = match.Time - MiddleOf(step.Time);
                 if (next is { } n && IsInTime(scripted[n], seen[matches[n]], moved) && !IsInTime(scripted[n], seen[matches[n]], offset))
                     offsets[step.Place.Script] = moved;
+            }
+            if (problems.Count == 0 && step.TurnsTo == TurnTo.Home && match.Orientation is { } facing)
+            {
+                checks.Add(check with { Result = VerificationResult.CantTell, Why = $"It turns to {facing:0.##} in the sniff: right only when it looks there at its spawn", SeenAt = match.Time, Packet = match.Packet != 0 ? match.Packet : null });
+                continue;
             }
             if (problems.Count == 0 && notSummoned.Contains(step.Entry))
             {
@@ -333,6 +345,8 @@ public sealed class SceneVerifier
             yield return $"It is cast on {(match.TargetsPlayer ? "the player" : match.TargetEntry?.ToString() ?? "something else")} in the sniff, the script casts it on the caster";
         if (step is { Kind: SceneStepKind.Cast or SceneStepKind.Turn, TargetEntry: { } wanted } && !match.TargetsSelf && match.TargetEntry != wanted && (match.TargetsPlayer || match.TargetEntry != null))
             yield return $"In the sniff it {(step.Kind == SceneStepKind.Cast ? "is cast on" : "turns to")} {(match.TargetsPlayer ? "the player" : match.TargetEntry)}, not {wanted}";
+        if (step.TurnsTo is { } to && (match.TargetEntry != null && !match.TargetsSelf || match.TargetsPlayer != (to == TurnTo.Player)))
+            yield return $"In the sniff it turns to {(match.TargetsPlayer ? "the player" : match.TargetEntry != null && !match.TargetsSelf ? match.TargetEntry : $"the orientation {match.Orientation:0.##}")}, not {(to == TurnTo.Player ? "to a player" : "back to where it looked at its spawn")}";
         if (step.Kind == SceneStepKind.Turn && step.Orientation is { } a && match.Orientation is { } b && MathF.Abs(MathF.IEEERemainder(a - b, MathF.Tau)) > FacingTolerance)
             yield return $"It faces {b:0.##} in the sniff";
     }
@@ -350,6 +364,8 @@ public sealed class SceneVerifier
             return check with { Result = VerificationResult.Differs, Why = lost };
         if (step.Kind == SceneStepKind.Despawn && !step.IsOptional && FindLater(step.Entry, step.Time.Max + offset + TimeTolerance) is { } later)
             return check with { Result = VerificationResult.Differs, Why = $"It is still there in the sniff: {Describe(later)}{(later.Packet != 0 ? $" (packet {later.Packet})" : "")}" };
+        if (step.Kind == SceneStepKind.Summon && !step.Ids.Any(actors.Contains))
+            return check with { Result = VerificationResult.CantTell, Why = $"{step.Ids[0]} is not one of the actors: add it to compare when it comes" };
         if (!actors.Contains(step.Entry))
             return check with { Result = VerificationResult.CantTell, Why = $"{step.Entry} is not one of the actors: add it to compare what it does" };
         if (step.IsOptional)
