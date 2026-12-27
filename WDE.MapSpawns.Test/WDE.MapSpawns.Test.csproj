@@ -19,6 +19,7 @@
         <ProjectReference Include="..\Rendering\WDE.MapSpawns\WDE.MapSpawns.csproj" />
         <ProjectReference Include="..\Modules\WDE.Sessions\WDE.Sessions.csproj" />
         <ProjectReference Include="..\WDE.SniffConverter\WDE.SniffConverter.csproj" />
+        <ProjectReference Include="..\Rendering\WDE.SniffRenderer\WDE.SniffRenderer.csproj" />
     </ItemGroup>
 
 </Project>

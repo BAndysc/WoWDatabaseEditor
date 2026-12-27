@@ -1,0 +1,342 @@
+using System.Runtime.CompilerServices;
+using Hexa.NET.ImGui;
+using TheEngine.ECS;
+using TheEngine.Structures;
+using TheEngine.Utils;
+using TheMaths;
+using WDE.Common.Database;
+using WDE.Common.Utils;
+using WDE.MapRenderer.Managers;
+using WDE.MapRenderer.Managers.Entities;
+using WDE.PacketViewer.Utils;
+using WowPacketParser.Proto;
+
+namespace WDE.SniffRenderer.Rendering;
+
+/// <summary>An object of the sniff which is in the replay now. Its model is another entity, because it is loaded
+/// later and changes with the look of the object.</summary>
+public struct ReplayObject : IComponentData
+{
+    /// <summary>Which object of the sniff it is, see <see cref="ReplayScene"/></summary>
+    public int Index;
+    /// <summary>The recorded display id</summary>
+    public int Model;
+    /// <summary>Entity of the model, empty while it is being loaded</summary>
+    public Entity Entity;
+    public bool Shown;
+    /// <summary>When the object went away (0 = it is there). The model stays for a while, it could come back.</summary>
+    public long GoneSince;
+}
+
+/// <summary>On the entity of the model: which object of the sniff it shows</summary>
+public struct ReplayModel : IComponentData
+{
+    public int Index;
+}
+
+/// <summary>The objects of the sniff and the entities of those which exist at the time of the replay.
+/// The recorded data doesn't change, everything that does is in the components.</summary>
+public sealed class ReplayScene : IDisposable
+{
+    // objects which are gone for a while are unloaded, a few in a frame
+    private const long UnloadAfterMs = 15000;
+    private const int MaxUnloadsPerFrame = 4;
+
+    private struct Slot
+    {
+        // most objects of a long sniff exist only for a short part of it
+        public long From, To;
+        public Entity Entity;
+        public UniversalGuid Guid;
+        public SniffObject Object;
+        public WorldObjectInstance? Instance;
+        public PlayerAppearance? Appearance;
+    }
+
+    private readonly IGameContext gameContext;
+    private readonly IEntityManager entityManager;
+    private readonly ICachedDatabaseProvider databaseProvider;
+    private readonly RenderLayer renderLayer;
+    private readonly Archetype unitArchetype;
+    private readonly Archetype gameObjectArchetype;
+    private readonly Entity clock;
+    private readonly Slot[] slots;
+    private readonly Dictionary<UniversalGuid, int> indices;
+
+    public readonly SniffReplay Replay;
+    /// <summary>Units and gameobjects which exist now and have their models loaded</summary>
+    public readonly List<int> Units = new();
+    public readonly List<int> GameObjects = new();
+    /// <summary>Some models are not ready yet</summary>
+    public bool IsLoading { get; private set; }
+    /// <summary>The object is about to be hidden or unloaded</summary>
+    public event Action<int>? Leaving;
+
+    public ReplayScene(SniffReplay replay, IGameContext gameContext, ICachedDatabaseProvider databaseProvider, RenderLayer renderLayer)
+    {
+        Replay = replay;
+        this.gameContext = gameContext;
+        this.databaseProvider = databaseProvider;
+        this.renderLayer = renderLayer;
+        entityManager = gameContext.EntityManager;
+
+        clock = entityManager.CreateEntity(entityManager.NewArchetype().WithComponentData<ReplayClock>(), "Sniff replay"u8);
+        Clock = ReplayClock.Create();
+        unitArchetype = entityManager.NewArchetype()
+            .WithComponentData<ReplayObject>()
+            .WithComponentData<ReplayPlacement>()
+            .WithComponentData<ReplayRide>()
+            .WithComponentData<ReplayAnimation>()
+            .WithComponentData<ReplayGear>()
+            .WithComponentData<ReplayAuras>()
+            .WithComponentData<ReplaySpeech>();
+        gameObjectArchetype = entityManager.NewArchetype()
+            .WithComponentData<ReplayObject>()
+            .WithComponentData<ReplayGameObject>();
+
+        slots = new Slot[replay.AllObjects.Count];
+        indices = new Dictionary<UniversalGuid, int>(slots.Length);
+        int i = 0;
+        foreach (var (guid, obj) in replay.AllObjects)
+        {
+            slots[i] = new Slot
+            {
+                Guid = guid,
+                Object = obj,
+                From = obj.Exists.FirstTimestamp ?? long.MaxValue,
+                To = obj.Exists.LastValue ? long.MaxValue : obj.Exists.LastTimestamp ?? 0
+            };
+            indices[guid] = i++;
+        }
+    }
+
+    public ref ReplayClock Clock => ref entityManager.GetComponent<ReplayClock>(clock);
+
+    // the sniff's map at the current replay time; the view's map when the sniff doesn't say
+    public int MapId => Replay.HasMapInfo ? Replay.MapId.GetValueAt(Clock.Time) : gameContext.CurrentMapId;
+
+    // objects of a sniff on another map must not be drawn at their coordinates on the map the view shows
+    public bool IsOnMap => MapId == gameContext.CurrentMapId;
+
+    /// <summary>-1 when the sniff doesn't have it</summary>
+    public int IndexOf(UniversalGuid guid) => !guid.IsEmpty() && indices.TryGetValue(guid, out var index) ? index : -1;
+
+    public SniffObject GetObject(int index) => slots[index].Object;
+
+    public UniversalGuid GetGuid(int index) => slots[index].Guid;
+
+    /// <summary>Component of an object which is in the replay now</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ref T Get<T>(int index) where T : unmanaged, IComponentData => ref entityManager.GetComponent<T>(slots[index].Entity);
+
+    public bool Has(int index) => slots[index].Entity != Entity.Empty;
+
+    public CreatureInstance GetUnit(int index) => (CreatureInstance)slots[index].Instance!;
+
+    public GameObjectInstance GetGameObject(int index) => (GameObjectInstance)slots[index].Instance!;
+
+    /// <summary>The unit when it exists now and its model is loaded</summary>
+    public CreatureInstance? GetPresentUnit(int index)
+    {
+        if (index < 0 || !Has(index) || slots[index].Instance is not CreatureInstance unit)
+            return null;
+        ref readonly var state = ref Get<ReplayObject>(index);
+        return state.Entity == Entity.Empty || state.GoneSince != 0 ? null : unit;
+    }
+
+    /// <summary>The unit when it can be seen</summary>
+    public CreatureInstance? GetShownUnit(int index)
+    {
+        return GetPresentUnit(index) is { } unit && Get<ReplayObject>(index).Shown ? unit : null;
+    }
+
+    public CreatureInstance? GetShownUnit(UniversalGuid guid) => GetShownUnit(IndexOf(guid));
+
+    public void Show(int index, bool shown)
+    {
+        ref var state = ref Get<ReplayObject>(index);
+        if (state.Shown == shown)
+            return;
+        state.Shown = shown;
+        slots[index].Instance!.EnableRendering = shown;
+    }
+
+    /// <summary>Where the object is at the time: position and orientation. This is where the server has it, a passenger
+    /// is drawn on its seat.</summary>
+    public Vector4 GetPlaceAt(SniffObject obj, long time, int depth = 0)
+    {
+        var ride = obj.Vehicle.GetValueAt(time);
+        if (ride.Vehicle.IsEmpty() || depth > 4 || !Replay.AllObjects.TryGetValue(ride.Vehicle, out var vehicle))
+            return new Vector4(obj.Position.GetValueAt(time), obj.Orientation.GetValueAt(time));
+
+        // on a vehicle the sniffed place is relative to it
+        var place = GetPlaceAt(vehicle, time, depth + 1);
+        var (sin, cos) = MathF.SinCos(place.W);
+        return new Vector4(
+            place.X + ride.offset.X * cos - ride.offset.Y * sin,
+            place.Y + ride.offset.X * sin + ride.offset.Y * cos,
+            place.Z + ride.offset.Z,
+            place.W + ride.offset.W);
+    }
+
+    /// <summary>Loads what appeared, hides what went away and finds which objects are to be updated</summary>
+    public void Update(bool isOnMap)
+    {
+        Units.Clear();
+        GameObjects.Clear();
+        IsLoading = false;
+        long time = Clock.Time;
+        long now = Environment.TickCount64;
+        int unloadsLeft = MaxUnloadsPerFrame;
+        for (int i = 0; i < slots.Length; ++i)
+        {
+            ref var slot = ref slots[i];
+            bool inLifetime = isOnMap && time >= slot.From && time < slot.To;
+            if (!inLifetime && slot.Entity == Entity.Empty)
+                continue;
+
+            if (!inLifetime || !slot.Object.Exists.GetValueAt(time))
+            {
+                if (slot.Entity != Entity.Empty)
+                    Leave(i, now, ref unloadsLeft);
+                continue;
+            }
+
+            int model = slot.Object.Model.GetValueAt(time);
+            var appearance = slot.Object.Appearance.GetValueAt(time); // players only; a new object when the look changed
+            if (slot.Entity == Entity.Empty || Get<ReplayObject>(i).Model != model || !ReferenceEquals(slot.Appearance, appearance))
+            {
+                Unload(i);
+                if (!Load(i, model, appearance))
+                    continue;
+            }
+
+            ref var state = ref Get<ReplayObject>(i);
+            state.GoneSince = 0;
+            if (state.Entity == Entity.Empty)
+            {
+                state.Entity = slot.Instance!.WorldObjectEntity;
+                if (state.Entity == Entity.Empty)
+                {
+                    IsLoading = true;
+                    continue;
+                }
+                entityManager.AddComponent(state.Entity, new ReplayModel { Index = i });
+            }
+            (slot.Instance is GameObjectInstance ? GameObjects : Units).Add(i);
+        }
+    }
+
+    private void Leave(int index, long now, ref int unloadsLeft)
+    {
+        ref var state = ref Get<ReplayObject>(index);
+        if (state.Entity == Entity.Empty)
+        {
+            Unload(index); // still loading: it would show up at the map origin once it is ready
+        }
+        else if (state.GoneSince == 0)
+        {
+            state.GoneSince = now;
+            Leaving?.Invoke(index);
+            Show(index, false);
+        }
+        else if (now - state.GoneSince > UnloadAfterMs && unloadsLeft > 0)
+        {
+            unloadsLeft--;
+            Unload(index);
+        }
+    }
+
+    private bool Load(int index, int model, PlayerAppearance? appearance)
+    {
+        ref var slot = ref slots[index];
+        string name;
+        bool isGameObject = false;
+        float scale = 0;
+        switch (slot.Guid.Type)
+        {
+            case UniversalHighGuid.Vehicle or UniversalHighGuid.Creature:
+            {
+                var template = databaseProvider.GetCachedCreatureTemplate(slot.Guid.Entry);
+                if (template == null)
+                    return false;
+                var unit = new CreatureInstance(gameContext, template, (uint)model, renderLayer);
+                unit.Load().FireAndForget();
+                slot.Instance = unit;
+                name = template.Name;
+                break;
+            }
+            case UniversalHighGuid.Player:
+            {
+                name = Replay.PlayerNames.GetValueOrDefault(slot.Guid) ?? "Player";
+                var unit = SniffPlayerModels.Create(gameContext, name, (uint)model, appearance, renderLayer);
+                unit.Load().FireAndForget();
+                slot.Instance = unit;
+                break;
+            }
+            case UniversalHighGuid.GameObject:
+            {
+                // the sniffed display id is enough to draw it; the template only adds the name and the default size
+                var template = databaseProvider.GetCachedGameObjectTemplate(slot.Guid.Entry);
+                var displayId = model > 0 ? (uint)model : template?.DisplayId ?? 0;
+                if (displayId == 0)
+                    return false;
+                scale = slot.Object.Scale.GetValueAt(Clock.Time);
+                var gameObject = new GameObjectInstance(gameContext, template, displayId, scale > 0 ? scale : null, renderLayer);
+                gameObject.Load().FireAndForget();
+                slot.Instance = gameObject;
+                name = template?.Name ?? "Gameobject";
+                isGameObject = true;
+                break;
+            }
+            default:
+                return false; // transports and other guid types have no renderer (yet)
+        }
+
+        slot.Appearance = appearance;
+        slot.Entity = entityManager.CreateEntity(isGameObject ? gameObjectArchetype : unitArchetype, name);
+        entityManager.SetParent(slot.Entity, clock);
+        Get<ReplayObject>(index) = new ReplayObject { Index = index, Model = model };
+        if (isGameObject)
+            Get<ReplayGameObject>(index) = ReplayGameObject.Create(scale);
+        else
+        {
+            Get<ReplayPlacement>(index) = ReplayPlacement.Create();
+            Get<ReplayRide>(index) = ReplayRide.Create();
+            Get<ReplayAnimation>(index) = ReplayAnimation.Create();
+            Get<ReplayGear>(index) = default;
+            Get<ReplayAuras>(index) = ReplayAuras.Create();
+            Get<ReplaySpeech>(index) = ReplaySpeech.Create();
+        }
+        return true;
+    }
+
+    private void Unload(int index)
+    {
+        ref var slot = ref slots[index];
+        if (slot.Entity == Entity.Empty)
+            return;
+        Leaving?.Invoke(index);
+        entityManager.DestroyEntity(slot.Entity);
+        slot.Entity = Entity.Empty;
+        slot.Instance!.Dispose();
+        slot.Instance = null;
+        slot.Appearance = null;
+    }
+
+    public void Dispose()
+    {
+        for (int i = 0; i < slots.Length; ++i)
+            Unload(i);
+        entityManager.DestroyEntity(clock);
+    }
+}
+
+public sealed class ReplayObjectInspector : IRefInspectorDrawer<ReplayObject>
+{
+    public void Draw(Entity entity, ref ReplayObject component)
+    {
+        ImGui.TextUnformatted($"Object {component.Index}, display id: {component.Model}");
+        ImGui.TextUnformatted(component.Entity == Entity.Empty ? "Loading"u8 : component.GoneSince != 0 ? "Gone"u8 : component.Shown ? "Shown"u8 : "Hidden"u8);
+    }
+}

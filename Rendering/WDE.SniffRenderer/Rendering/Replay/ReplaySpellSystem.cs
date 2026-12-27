@@ -1,0 +1,277 @@
+using System.Runtime.CompilerServices;
+using TheEngine.ECS;
+using WDE.MapRenderer.Managers;
+using WDE.MapRenderer.Managers.Effects;
+using WDE.MapRenderer.Managers.Entities;
+using WDE.MpqReader.Structures;
+using WDE.PacketViewer.Utils;
+
+namespace WDE.SniffRenderer.Rendering;
+
+/// <summary>Effects which are shown on the unit because of its auras</summary>
+public struct ReplayAuras : IComponentData
+{
+    public const int MaxVisuals = 16;
+
+    public struct Visual
+    {
+        public uint Spell;
+        /// <summary>See <see cref="SpellVisualManager.StopGroup"/></summary>
+        public int Group;
+    }
+
+    [InlineArray(MaxVisuals)]
+    public struct VisualArray
+    {
+        private Visual first;
+    }
+
+    public VisualArray Visuals;
+    public int VisualsCount;
+    /// <summary>Which of the recorded lists of auras is shown, -1 = none</summary>
+    public int Shown;
+    /// <summary>Some aura has effects, but the unit was too far to show them</summary>
+    public bool Incomplete;
+
+    public static ReplayAuras Create() => new() { Shown = -1 };
+}
+
+/// <summary>Shows casts, missiles, auras and the spells lying on the ground.</summary>
+public sealed class ReplaySpellSystem : IDisposable
+{
+    private const int MaxImpacts = 8;
+    // how far back to look for casts which are still going on after a jump
+    private const int MaxCastsBack = 64;
+    // units which were too far to show effects are tried again once in that many updates
+    private const int RetryInterval = 32;
+
+    private readonly record struct CastInProgress(SniffSpellCast Cast, int Caster, int Animation, int PrecastGroup);
+
+    private readonly ReplayScene scene;
+    private readonly SpellVisualManager visuals;
+    private readonly SpellAreaSystem areas;
+    private readonly M2EffectsManager effects;
+    private readonly Entity[] areaEntities;
+    // casts are taken in time order while the replay plays forward
+    private readonly List<CastInProgress> castsInProgress = new();
+    private int nextCast;
+    private int updates;
+
+    public ReplaySpellSystem(ReplayScene scene, IGameContext gameContext)
+    {
+        this.scene = scene;
+        visuals = gameContext.SpellVisualManager;
+        areas = gameContext.SpellAreas;
+        effects = gameContext.EffectsManager;
+        areaEntities = new Entity[scene.Replay.SpellAreas.Count];
+        scene.Leaving += StopAuras;
+    }
+
+    /// <summary>A jump in time: nothing of the old moment may stay (missiles in flight, impact effects,
+    /// particles). Aura and cast visuals of the new moment are put back by the next update.</summary>
+    public void Restart(long time)
+    {
+        visuals.Clear();
+        areas.Restart();
+        effects.ClearAll();
+        castsInProgress.Clear();
+        foreach (var index in scene.Units)
+        {
+            scene.Get<ReplayAuras>(index) = ReplayAuras.Create();
+            scene.Get<ReplayAnimation>(index).Cast = -1;
+        }
+
+        // first cast that starts after the new time; the ones still casting at it get their precast visual back
+        var casts = scene.Replay.SpellCasts;
+        int lo = 0, hi = casts.Count;
+        while (lo < hi)
+        {
+            int mid = (lo + hi) / 2;
+            if (casts[mid].StartTime <= time)
+                lo = mid + 1;
+            else
+                hi = mid;
+        }
+        nextCast = lo;
+        for (int i = lo - 1; i >= 0 && i >= lo - MaxCastsBack; --i)
+        {
+            if (casts[i].IsCastingAt(time))
+                BeginCast(casts[i]);
+        }
+    }
+
+    public void Update(in ReplayClock clock, bool isOnMap)
+    {
+        updates++;
+        foreach (var index in scene.Units)
+            UpdateAuras(index, clock.Time);
+        if (isOnMap)
+            UpdateCasts(in clock);
+        UpdateAreas(clock.Time, isOnMap);
+    }
+
+    private void UpdateCasts(in ReplayClock clock)
+    {
+        var casts = scene.Replay.SpellCasts;
+        while (nextCast < casts.Count && casts[nextCast].StartTime <= clock.Time)
+        {
+            var cast = casts[nextCast++];
+            if (!clock.Steady)
+                continue;
+            if (cast.Went && cast.GoTime <= clock.Time)
+                SpellWent(cast); // instant
+            else if (cast.IsCastingAt(clock.Time))
+                BeginCast(cast);
+        }
+
+        for (int i = castsInProgress.Count - 1; i >= 0; --i)
+        {
+            var (cast, caster, animation, precastGroup) = castsInProgress[i];
+            bool isCasting = cast.IsCastingAt(clock.Time);
+            // also when it is casting: the caster could have been loaded only now
+            if (scene.GetPresentUnit(caster) != null)
+                scene.Get<ReplayAnimation>(caster).Cast = isCasting ? animation : -1;
+            if (isCasting)
+                continue;
+            castsInProgress.RemoveAt(i);
+            visuals.StopGroup(precastGroup);
+            if (clock.Steady && cast.Went && cast.GoTime <= clock.Time)
+                SpellWent(cast);
+        }
+    }
+
+    private void BeginCast(SniffSpellCast cast)
+    {
+        var caster = scene.IndexOf(cast.Caster);
+        if (caster < 0 || visuals.Data is not { } data)
+            return;
+        int group = 0;
+        int animation = (int)(cast.Target.IsEmpty() ? M2AnimationType.ReadySpellOmni : M2AnimationType.ReadySpellDirected);
+        if (data.TryGetSpell(cast.Spell, out var visual, out _))
+        {
+            if (data.TryGetKit(visual.PrecastKit, out var kit) && kit.Animation >= 0)
+                animation = kit.Animation;
+            if (scene.GetShownUnit(caster) is { } unit)
+                group = visuals.PlayKit(visual.PrecastKit, unit, true);
+        }
+        castsInProgress.Add(new CastInProgress(cast, caster, animation, group));
+        if (scene.GetPresentUnit(caster) != null)
+            scene.Get<ReplayAnimation>(caster).Cast = animation;
+    }
+
+    private void SpellWent(SniffSpellCast cast)
+    {
+        if (visuals.Data is not { } data || !data.TryGetSpell(cast.Spell, out var visual, out var missileSpeed))
+            return;
+        var caster = scene.GetShownUnit(cast.Caster);
+        if (caster != null)
+        {
+            visuals.PlayKit(visual.CastKit, caster, false);
+            visuals.PlayKit(visual.CasterImpactKit, caster, false);
+            if (data.TryGetKit(visual.CastKit, out var castKit) && castKit.Animation > 0)
+                caster.OneShotAnimation = (M2AnimationType)castKit.Animation;
+        }
+
+        var mainTarget = !cast.Target.IsEmpty() ? cast.Target : cast.HitTargets.Length > 0 ? cast.HitTargets[0] : default;
+        if (caster != null && visual.MissileModel != 0 && missileSpeed > 0 && mainTarget != cast.Caster)
+        {
+            var target = scene.GetShownUnit(mainTarget);
+            if (target != null || cast.TargetPosition.HasValue)
+            {
+                visuals.LaunchMissile(visual, missileSpeed, caster, target, cast.TargetPosition);
+                return;
+            }
+        }
+
+        // no missile: the impact shows at once on everything hit
+        int shown = 0;
+        for (int i = 0; i < cast.HitTargets.Length && shown < MaxImpacts; ++i)
+        {
+            if (scene.GetShownUnit(cast.HitTargets[i]) is not { } hit)
+                continue;
+            visuals.PlayKit(visual.ImpactKit, hit, false);
+            visuals.PlayKit(visual.TargetImpactKit, hit, false);
+            shown++;
+        }
+        if (shown == 0 && scene.GetShownUnit(mainTarget) is { } single)
+            visuals.PlayKit(visual.ImpactKit, single, false);
+    }
+
+    private void UpdateAuras(int index, long time)
+    {
+        var recorded = scene.GetObject(index).Auras;
+        ref var shown = ref scene.Get<ReplayAuras>(index);
+        int current = Math.Max(0, recorded.GetIndexAt(time));
+        if (current == shown.Shown && !(shown.Incomplete && (updates + index) % RetryInterval == 0))
+            return;
+        if (visuals.Data is not { } data)
+            return; // tables still loading, try again on the next update
+
+        var auras = recorded.GetEntry(current).Value;
+        for (int i = shown.VisualsCount - 1; i >= 0; --i)
+        {
+            if (auras.Contains(shown.Visuals[i].Spell))
+                continue;
+            visuals.StopGroup(shown.Visuals[i].Group);
+            shown.Visuals[i] = shown.Visuals[--shown.VisualsCount];
+        }
+
+        var unit = scene.GetUnit(index);
+        shown.Shown = current;
+        shown.Incomplete = false;
+        for (int i = 0; i < auras.Count; ++i)
+        {
+            if (HasVisual(in shown, auras[i]) || !data.TryGetSpell(auras[i], out var visual, out _) || visual.StateKit == 0)
+                continue;
+            int group = shown.VisualsCount < ReplayAuras.MaxVisuals ? visuals.PlayKit(visual.StateKit, unit, true) : 0;
+            if (group == 0)
+                shown.Incomplete = true;
+            else
+                shown.Visuals[shown.VisualsCount++] = new ReplayAuras.Visual { Spell = auras[i], Group = group };
+        }
+    }
+
+    private static bool HasVisual(in ReplayAuras auras, uint spell)
+    {
+        for (int i = 0; i < auras.VisualsCount; ++i)
+            if (auras.Visuals[i].Spell == spell)
+                return true;
+        return false;
+    }
+
+    private void StopAuras(int index)
+    {
+        if (scene.GetGuid(index).Type == WowPacketParser.Proto.UniversalHighGuid.GameObject)
+            return;
+        ref var shown = ref scene.Get<ReplayAuras>(index);
+        for (int i = 0; i < shown.VisualsCount; ++i)
+            visuals.StopGroup(shown.Visuals[i].Group);
+        shown = ReplayAuras.Create();
+    }
+
+    private void UpdateAreas(long time, bool visible)
+    {
+        for (int i = 0; i < areaEntities.Length; ++i)
+        {
+            var area = scene.Replay.SpellAreas[i];
+            bool exists = visible && area.ExistsAt(time);
+            if (exists == (areaEntities[i] != Entity.Empty))
+                continue;
+            if (exists)
+                areaEntities[i] = areas.Create(area.Spell, area.Position, area.Orientation, area.Radius);
+            else
+            {
+                areas.Destroy(areaEntities[i]);
+                areaEntities[i] = Entity.Empty;
+            }
+        }
+    }
+
+    public void Dispose()
+    {
+        scene.Leaving -= StopAuras;
+        UpdateAreas(0, false);
+        visuals.Clear();
+        visuals.TimeScale = 1;
+    }
+}

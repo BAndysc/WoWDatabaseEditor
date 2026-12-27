@@ -1,0 +1,249 @@
+using Hexa.NET.ImGui;
+using TheEngine.ECS;
+using TheEngine.Utils;
+using WDE.Common.Database;
+using WDE.MapRenderer.Managers;
+using WDE.MapRenderer.Managers.Entities;
+using WDE.MpqReader.DBC;
+using WDE.MpqReader.Structures;
+using WowPacketParser.Proto;
+
+namespace WDE.SniffRenderer.Rendering;
+
+public struct ReplayAnimation : IComponentData
+{
+    /// <summary>What the unit loops</summary>
+    public M2AnimationType Current;
+    /// <summary>Animation of the spell being cast, -1 = none</summary>
+    public int Cast;
+    public bool WasDead;
+    /// <summary>The last of the things which are played once, -1 = none was looked at yet</summary>
+    public int LastSwing, LastHit, LastEmote;
+
+    public static ReplayAnimation Create() => new() { Cast = -1, LastSwing = -1, LastHit = -1, LastEmote = -1 };
+}
+
+/// <summary>Chooses what the units play from everything that is known about them.</summary>
+public sealed unsafe class ReplayAnimationSystem
+{
+    // a swing or an emote which is older is not started, e.g. when the unit has just been loaded
+    private const long MaxEventAgeMs = 1000;
+    private const float MinRate = 0.4f, MaxRate = 2.5f;
+    private const float MinSpeed = 0.1f;
+
+    private readonly ReplayScene scene;
+    private readonly ReplayVehicleSystem vehicles;
+    private readonly AnimationSystem animationSystem;
+    private readonly EmoteStore emoteStore;
+
+    public ReplayAnimationSystem(ReplayScene scene, ReplayVehicleSystem vehicles, AnimationSystem animationSystem, EmoteStore emoteStore)
+    {
+        this.scene = scene;
+        this.vehicles = vehicles;
+        this.animationSystem = animationSystem;
+        this.emoteStore = emoteStore;
+    }
+
+    public void Update(in ReplayClock clock)
+    {
+        foreach (var index in scene.Units)
+        {
+            var obj = scene.GetObject(index);
+            var unit = scene.GetUnit(index);
+            ref var animation = ref scene.Get<ReplayAnimation>(index);
+            ref var ride = ref scene.Get<ReplayRide>(index);
+            ref readonly var placement = ref scene.Get<ReplayPlacement>(index);
+            var seat = vehicles.GetSeat(ride.Seat);
+
+            bool dead = obj.IsDead.GetValueAt(clock.Time);
+            // one which is dead from the beginning is lying already
+            if (dead && !animation.WasDead && clock.Steady && animation.LastSwing >= 0)
+                unit.OneShotAnimation = M2AnimationType.Death;
+            animation.WasDead = dead;
+
+            var loop = GetRideAnimation(in ride, seat);
+            if (loop < 0)
+            {
+                bool mounted = scene.Get<ReplayGear>(index).HasMount && unit.Mount != null; // not every mount can be shown by this client
+                loop = (int)(mounted ? M2AnimationType.Mount : GetOwnAnimation(obj, unit, in animation, placement.Moving, dead, clock.Time));
+            }
+            if (loop == (int)M2AnimationType.Stand && ride.RiddenAnimation >= 0)
+                loop = ride.RiddenAnimation;
+
+            if (ride.HasChange)
+                PlayRideChange(obj, unit, ref ride, in clock);
+            PlayEmote(obj, unit, ref animation, in clock);
+            PlayMelee(obj, unit, ref animation, in clock, !dead && seat == null);
+
+            var current = (M2AnimationType)loop;
+            animation.Current = current;
+            unit.Animation = current;
+            // the legs run, the arms cast
+            unit.UpperBodyAnimation =
+                animation.Cast >= 0 && AnimationSplit.IsSplit(loop, animation.Cast) ? (M2AnimationType)animation.Cast
+                : seat != null && !ride.Changing && seat->Flags.HasFlagFast(VehicleSeatFlags.HasRideUpperAnimation) && seat->RideUpperAnimationLoop >= 0 ? (M2AnimationType)seat->RideUpperAnimationLoop
+                : null;
+
+            // paused: idle animations go on, but nobody runs on the spot
+            unit.AnimationSpeed = clock.Playing ? clock.Speed * GetRate(unit, current, in placement) : placement.Moving ? 0 : 1;
+        }
+    }
+
+    /// <summary>Movement animations play at the rate the unit really moves, so the feet don't slide.</summary>
+    private static float GetRate(CreatureInstance unit, M2AnimationType animation, in ReplayPlacement placement)
+    {
+        if (!placement.Moving || placement.Speed <= MinSpeed || animation is not (M2AnimationType.Walk or M2AnimationType.Run or M2AnimationType.Swim))
+            return 1;
+        var authored = unit.GetAnimationMoveSpeed(animation);
+        return authored > MinSpeed ? Math.Clamp(placement.Speed / authored, MinRate, MaxRate) : 1;
+    }
+
+    /// <returns>-1 when it does what it would do on the ground</returns>
+    private int GetRideAnimation(in ReplayRide ride, VehicleSeat* seat)
+    {
+        if (ride.Changing)
+        {
+            ref readonly var changing = ref *vehicles.GetSeat(ride.ChangingSeat);
+            int animation = -1;
+            if (ride.Phase == VehicleSeatTransition.Phase.Waiting)
+            {
+                if (!ride.Riding && changing.Flags.HasFlagFast(VehicleSeatFlags.HasRideAnimation))
+                    animation = changing.RideAnimationLoop;
+            }
+            else if (ride.Riding)
+            {
+                if (changing.Flags.HasFlagFast(VehicleSeatFlags.HasEnterAnimation))
+                    animation = changing.EnterAnimationLoop;
+            }
+            else if (changing.Flags.HasFlagFast(VehicleSeatFlags.HasExitAnimation))
+                animation = changing.ExitAnimationLoop;
+
+            if (animation >= 0 || ride.Phase == VehicleSeatTransition.Phase.Waiting)
+                return animation;
+        }
+        return seat != null && seat->Flags.HasFlagFast(VehicleSeatFlags.HasRideAnimation) ? seat->RideAnimationLoop : -1;
+    }
+
+    private M2AnimationType GetOwnAnimation(SniffObject obj, CreatureInstance unit, in ReplayAnimation animation, bool moving, bool dead, long time)
+    {
+        if (dead)
+            return M2AnimationType.Dead;
+
+        var tier = obj.AnimTier.GetValueAt(time) is >= 0 and <= 4 and var known ? (AnimTier)known : AnimTier.Ground;
+        if (moving)
+            return tier == AnimTier.Swim ? M2AnimationType.Swim : obj.IsRunning.GetValueAt(time) ? M2AnimationType.Run : M2AnimationType.Walk;
+
+        var idle = M2AnimationType.Stand;
+        if (animation.Cast >= 0)
+            idle = (M2AnimationType)animation.Cast;
+        else if (obj.IsCastingSpell.GetValueAt(time))
+            idle = M2AnimationType.ReadySpellOmni;
+        else if (obj.IsInCombat.GetValueAt(time))
+            idle = unit.ReadyAnimation;
+        else if (tier == AnimTier.Swim)
+            idle = M2AnimationType.SwimIdle;
+        else if (tier != AnimTier.Ground)
+            idle = animationSystem.GetAnimationType(unit.Model, null, null, tier) ?? M2AnimationType.Stand;
+        if (idle != M2AnimationType.Stand)
+            return idle;
+
+        if (obj.EmoteState.GetValueAt(time) is var emoteState && emoteState != 0)
+            return emoteStore.TryGetValue((uint)emoteState, out var emote) ? (M2AnimationType)emote->AnimId : M2AnimationType.Stand;
+
+        return obj.StandState.GetValueAt(time) switch
+        {
+            1 => M2AnimationType.SitGround,
+            2 => M2AnimationType.SitChairMed,
+            3 => M2AnimationType.Sleep,
+            4 => M2AnimationType.SitChairLow,
+            5 => M2AnimationType.SitChairMed,
+            6 => M2AnimationType.SitChairHigh,
+            7 => M2AnimationType.Dead,
+            8 => M2AnimationType.KneelLoop,
+            9 => M2AnimationType.Submerged,
+            _ => M2AnimationType.Stand
+        };
+    }
+
+    /// <summary>Animations which are played once at the turning points of the way to or off a seat.</summary>
+    private void PlayRideChange(SniffObject obj, CreatureInstance unit, ref ReplayRide ride, in ReplayClock clock)
+    {
+        ref readonly var seat = ref *vehicles.GetSeat(ride.ChangingSeat);
+        if (clock.Steady && ride.Riding && clock.ShownTime < ride.ChangeTime && clock.Time >= ride.ChangeTime &&
+            seat.Flags.HasFlagFast(VehicleSeatFlags.HasVehicleEnterAnimation) && seat.VehicleEnterAnimation > 0 &&
+            scene.GetShownUnit(obj.Vehicle.GetValueAt(clock.Time).Vehicle) is { } vehicle)
+            vehicle.OneShotAnimation = (M2AnimationType)seat.VehicleEnterAnimation;
+
+        if (ride.AnimatedPhase == ride.Phase)
+            return;
+        ride.AnimatedPhase = ride.Phase;
+        if (!clock.Steady)
+            return;
+        bool moving = ride.Phase == VehicleSeatTransition.Phase.Moving;
+        int once = -1;
+        if (ride.Riding && moving && seat.Flags.HasFlagFast(VehicleSeatFlags.HasEnterAnimation))
+            once = seat.EnterAnimationStart;
+        else if (ride.Riding && !moving && seat.Flags.HasFlagFast(VehicleSeatFlags.HasRideAnimation))
+            once = seat.RideAnimationStart;
+        else if (!ride.Riding && seat.Flags.HasFlagFast(VehicleSeatFlags.HasExitAnimation))
+            once = moving ? seat.ExitAnimationStart : seat.ExitAnimationEnd;
+        if (once > 0)
+            unit.OneShotAnimation = (M2AnimationType)once;
+    }
+
+    private void PlayEmote(SniffObject obj, CreatureInstance unit, ref ReplayAnimation animation, in ReplayClock clock)
+    {
+        if (TryGetNew(obj.OneShotEmotes, ref animation.LastEmote, in clock, out var emote) && !emote.IsEmpty &&
+            emoteStore.TryGetValue((uint)emote.EmoteId, out var definition))
+            unit.OneShotAnimation = (M2AnimationType)definition->AnimId;
+    }
+
+    private static void PlayMelee(SniffObject obj, CreatureInstance unit, ref ReplayAnimation animation, in ReplayClock clock, bool canFight)
+    {
+        bool swings = TryGetNew(obj.Swings, ref animation.LastSwing, in clock, out var swing) && !swing.IsEmpty;
+        bool isHit = TryGetNew(obj.HitsTaken, ref animation.LastHit, in clock, out var hit) && !hit.IsEmpty;
+        if (!canFight)
+            return;
+
+        if (swings && !swing.NoAnimation)
+            unit.Attack(swing.OffHand);
+        if (!isHit)
+            return;
+        MeleeDefense? defense = hit.VictimState switch
+        {
+            MeleeVictimState.MeleeVictimDodge => MeleeDefense.Dodge,
+            MeleeVictimState.MeleeVictimParry => MeleeDefense.Parry,
+            MeleeVictimState.MeleeVictimBlock => MeleeDefense.Block,
+            _ when hit.Damage > 0 => hit.Critical ? MeleeDefense.CriticallyWounded : MeleeDefense.Wounded,
+            _ => null
+        };
+        if (defense.HasValue)
+            unit.Defend(defense.Value);
+    }
+
+    /// <summary>true when something happened since the last time and it is to be played. After a jump in time it is only remembered.</summary>
+    private static bool TryGetNew<T>(TimedValue<T> events, ref int last, in ReplayClock clock, out T value)
+    {
+        value = default!;
+        int index = Math.Max(0, events.GetIndexAt(clock.Time));
+        if (index == last)
+            return false;
+        last = index;
+        if (!clock.Steady || events.Count == 0)
+            return false;
+        (var time, value) = events.GetEntry(index);
+        return clock.Time - time <= MaxEventAgeMs;
+    }
+}
+
+public sealed class ReplayAnimationInspector : IRefInspectorDrawer<ReplayAnimation>
+{
+    public void Draw(Entity entity, ref ReplayAnimation component)
+    {
+        ImGui.TextUnformatted($"Animation: {component.Current}");
+        if (component.Cast >= 0)
+            ImGui.TextUnformatted($"Casting: {(M2AnimationType)component.Cast}");
+        if (component.WasDead)
+            ImGui.TextUnformatted("Dead"u8);
+    }
+}
