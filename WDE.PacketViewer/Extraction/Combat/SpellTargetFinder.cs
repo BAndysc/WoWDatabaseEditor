@@ -1,0 +1,122 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using WDE.Common.Services;
+using WDE.PacketViewer.Extraction.Extractors;
+using WDE.PacketViewer.Mcp.SniffEvents;
+using WDE.QueryGenerators.Base;
+using WowPacketParser.Proto;
+
+namespace WDE.PacketViewer.Extraction.Combat;
+
+/// <summary>How a spell finds its targets by their entry.</summary>
+/// <param name="EffectMask">the effects which do it, 1 = the first one</param>
+/// <param name="IsNearby">it takes the closest one, and fails when the database does not say which entry</param>
+/// <param name="HasOtherTargets">its other effects hit somebody, too</param>
+public readonly record struct SpellTargetSearch(uint EffectMask, bool IsNearby, bool HasOtherTargets)
+{
+    /// <returns>null = the spell does not look for an entry</returns>
+    public static SpellTargetSearch? Of(IDbcSpellService spells, uint spell)
+    {
+        if (!spells.Exists(spell))
+            return null;
+        var (mask, isNearby, hasOthers) = (0u, false, false);
+        for (int i = 0, count = spells.GetSpellEffectsCount(spell); i < count; ++i)
+        {
+            var (a, b) = spells.GetSpellEffectTargetType(spell, i);
+            if (a.IsOfEntry() || b.IsOfEntry())
+            {
+                mask |= 1u << i;
+                isNearby |= a.IsNearbyEntry() || b.IsNearbyEntry();
+            }
+            else if (a is not (SpellTarget.NoTarget or SpellTarget.UnitCaster or SpellTarget.SrcCaster or SpellTarget.DestCaster) || b != SpellTarget.NoTarget)
+                hasOthers = true;
+        }
+        return mask == 0 ? null : new SpellTargetSearch(mask, isNearby, hasOthers);
+    }
+}
+
+/// <summary>Whom a spell hit which finds its targets by their entry.</summary>
+public sealed class SeenSpellTargets
+{
+    public required uint Spell { get; init; }
+    public required SpellTargetSearch Search { get; init; }
+    public int Casts { get; set; }
+    public Dictionary<SpellTargetEntry, int> Hits { get; } = new();
+    /// <summary>It has no list of targets, only a place: they stood there.</summary>
+    public bool IsFoundByPlace { get; set; }
+    public HashSet<uint> Casters { get; } = new();
+    public List<int> Packets { get; } = new();
+}
+
+public static class SpellTargetFinder
+{
+    /// <summary>In yards, from the place where the spell went.</summary>
+    private const float SamePlace = 1;
+
+    /// <param name="sniffs">the events</param>
+    /// <param name="spells">of the client</param>
+    /// <param name="wanted">null = all spells</param>
+    public static IReadOnlyCollection<SeenSpellTargets> Find(IReadOnlyList<SniffEventCollector> sniffs, IDbcSpellService spells, IReadOnlySet<uint>? wanted = null)
+    {
+        var searches = new Dictionary<uint, SpellTargetSearch?>();
+        var found = new Dictionary<uint, SeenSpellTargets>();
+        foreach (var sniff in sniffs)
+        {
+            var objects = sniff.ObjectsByGuid();
+            foreach (var cast in sniff.Events)
+            {
+                if (cast is not { Type: SniffEventType.SpellCast, Spell: > 0 and var spell } || wanted?.Contains(spell) == false)
+                    continue;
+                if (!searches.TryGetValue(spell, out var search))
+                    search = searches[spell] = SpellTargetSearch.Of(spells, spell);
+                if (search is not { } how)
+                    continue;
+                if (!found.TryGetValue(spell, out var seen))
+                    seen = found[spell] = new SeenSpellTargets { Spell = spell, Search = how };
+                seen.Casts++;
+                seen.Packets.Add(cast.Packet);
+                if (cast.IsOfCreature && cast.Entry is > 0 and var caster)
+                    seen.Casters.Add(caster);
+                AddTargets(seen, cast, objects);
+            }
+        }
+        return found.Values;
+    }
+
+    private static void AddTargets(SeenSpellTargets seen, SniffEvent cast, IReadOnlyDictionary<string, SniffObjectInfo> objects)
+    {
+        var hasHit = false;
+        foreach (var guid in cast.Targets ?? [])
+            if (guid != cast.Guid && objects.TryGetValue(guid, out var hit) && EntryOf(hit) is { } entry)
+            {
+                seen.Hits[entry] = seen.Hits.GetValueOrDefault(entry) + 1;
+                hasHit = true;
+            }
+        if (hasHit || !seen.Search.IsNearby || cast.Position is not { } place || StandsAt(place, cast, objects) is not { } there)
+            return;
+        seen.Hits[there] = seen.Hits.GetValueOrDefault(there) + 1;
+        seen.IsFoundByPlace = true;
+    }
+
+    /// <returns>null = nothing, or something which moves</returns>
+    private static SpellTargetEntry? StandsAt(float[] place, SniffEvent cast, IReadOnlyDictionary<string, SniffObjectInfo> objects)
+    {
+        SpellTargetEntry? closest = null;
+        var distance = SamePlace;
+        foreach (var item in objects.Values)
+            if (item.FirstPosition is { } at && item.Map == cast.Map && item.Guid != cast.Guid && item.FirstPacket <= cast.Packet && (item.DespawnPacket ?? item.LastPacket) >= cast.Packet &&
+                MathF.Sqrt((at[0] - place[0]) * (at[0] - place[0]) + (at[1] - place[1]) * (at[1] - place[1]) + (at[2] - place[2]) * (at[2] - place[2])) is var away && away < distance &&
+                EntryOf(item) is { Kind: not SpellTargetKind.Player } entry)
+                (closest, distance) = (entry, away);
+        return closest;
+    }
+
+    private static SpellTargetEntry? EntryOf(SniffObjectInfo item) => item switch
+    {
+        { IsCreature: true, Entry: > 0 } => new SpellTargetEntry(SpellTargetKind.Creature, item.Entry),
+        { ObjectType: UniversalHighGuid.GameObject, Entry: > 0 } => new SpellTargetEntry(SpellTargetKind.GameObject, item.Entry),
+        { ObjectType: UniversalHighGuid.Player } => new SpellTargetEntry(SpellTargetKind.Player, 0),
+        _ => null
+    };
+}

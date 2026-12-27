@@ -9,6 +9,7 @@ using WDE.Common.Managers;
 using WDE.Common.Services;
 using WDE.Common.Services.Mcp;
 using WDE.Module.Attributes;
+using WDE.PacketViewer.Extraction.Extractors;
 using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Drafts.Models;
 using WDE.PacketViewer.Extraction.Verification;
@@ -77,17 +78,19 @@ public class SniffVerifySceneTool : McpTool<SniffVerifySceneInput, SniffVerifySc
     private readonly IDocumentManager documentManager;
     private readonly SniffEventIndexService index;
     private readonly Lazy<IDbcSpellService> spells;
+    private readonly Lazy<SpellTargetCheck> spellTargets;
     private readonly ISniffSceneReader? reader;
     private readonly ISniffScriptReader? creatureReader;
     private readonly IMcpToolCaller tools;
 
-    public SniffVerifySceneTool(ICachedDatabaseProvider database, IDocumentManager documentManager, SniffEventIndexService index, Lazy<IDbcSpellService> spells, IEnumerable<ISniffSceneReader> readers, IEnumerable<ISniffScriptReader> creatureReaders, IMcpToolCaller tools)
+    public SniffVerifySceneTool(ICachedDatabaseProvider database, IDocumentManager documentManager, SniffEventIndexService index, Lazy<IDbcSpellService> spells, Lazy<SpellTargetCheck> spellTargets, IEnumerable<ISniffSceneReader> readers, IEnumerable<ISniffScriptReader> creatureReaders, IMcpToolCaller tools)
     {
         this.tools = tools;
         this.database = database;
         this.documentManager = documentManager;
         this.index = index;
         this.spells = spells;
+        this.spellTargets = spellTargets;
         reader = readers.FirstOrDefault();
         creatureReader = creatureReaders.FirstOrDefault();
     }
@@ -124,6 +127,7 @@ public class SniffVerifySceneTool : McpTool<SniffVerifySceneInput, SniffVerifySc
             if (results[0].Trigger == null)
                 notes.Add($"What starts {results[0].Script} is not known, or nothing which a sniff shows: the score is only about its steps. Check on your own that something starts it");
             notes.AddRange(scene.NotSummoned(results, spells.Value));
+            notes.AddRange(await spellTargets.Value.NotesOf([sniff], scene.Casts));
         }
         return new SniffVerifySceneOutput
         {

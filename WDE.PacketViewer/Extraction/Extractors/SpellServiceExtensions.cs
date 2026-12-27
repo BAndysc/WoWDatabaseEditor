@@ -153,11 +153,17 @@ internal static class SpellServiceExtensions
         return any;
     }
 
+    /// <summary>The database has to say which entry.</summary>
+    internal static bool IsOfEntry(this SpellTarget target) => target.IsNearbyEntry() || target is SpellTarget.UnitSrcAreaEntry or SpellTarget.UnitDestAreaEntry or SpellTarget.UnitConeEntry or SpellTarget.UnitConeEntry110;
+
+    /// <summary>The closest one of an entry.</summary>
+    internal static bool IsNearbyEntry(this SpellTarget target) => target is SpellTarget.UnitNearbyEntry or SpellTarget.GameobjectNearbyEntry or SpellTarget.DestNearbyEntry or SpellTarget.DestNearbyEntryOrSelfPos;
+
     private static bool IsOneEnemy(SpellTarget target) => target is SpellTarget.UnitTargetEnemy or SpellTarget.DestTargetEnemy;
 
     private static bool IsCasterOrAround(SpellTarget target) => target is SpellTarget.UnitCaster or SpellTarget.SrcCaster or SpellTarget.DestCaster
         or SpellTarget.UnitSrcAreaEnemy or SpellTarget.UnitSrcAreaAlly or SpellTarget.UnitSrcAreaParty or SpellTarget.UnitSrcAreaEntry
-        or SpellTarget.UnitCasterAreaParty or SpellTarget.UnitCasterAreaRaid or SpellTarget.DestCasterSummon || IsCone(target) || IsPlaceNextToCaster(target);
+        or SpellTarget.UnitCasterAreaParty or SpellTarget.UnitCasterAreaRaid or SpellTarget.DestCasterSummon || target.IsNearbyEntry() || IsCone(target) || IsPlaceNextToCaster(target);
 
     /// <summary>In front of the caster, wherever it looks.</summary>
     private static bool IsCone(SpellTarget target) => target is SpellTarget.UnitConeEnemy24 or SpellTarget.UnitConeEnemy54 or SpellTarget.UnitConeEnemy104

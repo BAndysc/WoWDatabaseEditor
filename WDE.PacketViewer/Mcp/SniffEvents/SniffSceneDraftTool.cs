@@ -74,6 +74,7 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
     private readonly IDocumentManager documentManager;
     private readonly SniffEventIndexService index;
     private readonly Lazy<IDbcSpellService> spells;
+    private readonly Lazy<SpellTargetCheck> spellTargets;
     private readonly IReadOnlyList<ISniffScriptDraftWriter> writers;
     private readonly ISniffScriptUsageProvider? scriptUsage;
     private readonly ISniffSceneReader? sceneReader;
@@ -82,7 +83,7 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
     private readonly ICachedDatabaseProvider database;
     private readonly IMcpToolCaller tools;
 
-    public SniffSceneDraftTool(ICachedDatabaseProvider database, IDocumentManager documentManager, SniffEventIndexService index, Lazy<IDbcSpellService> spells, IEnumerable<ISniffScriptDraftWriter> writers,
+    public SniffSceneDraftTool(ICachedDatabaseProvider database, IDocumentManager documentManager, SniffEventIndexService index, Lazy<IDbcSpellService> spells, Lazy<SpellTargetCheck> spellTargets, IEnumerable<ISniffScriptDraftWriter> writers,
         IEnumerable<ISniffScriptUsageProvider> scriptUsage, IEnumerable<ISniffSceneReader> sceneReaders, IEnumerable<ISniffScriptReader> creatureReaders, IEnumerable<ISniffScriptComposer> composers, IMcpToolCaller tools)
     {
         this.tools = tools;
@@ -94,6 +95,7 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
         this.documentManager = documentManager;
         this.index = index;
         this.spells = spells;
+        this.spellTargets = spellTargets;
         this.writers = writers.ToList();
     }
 
@@ -146,6 +148,7 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
         var repeat = FindRepeat(scene, trigger);
         notes.AddRange(SceneNotes.OfSummons(steps));
         notes.AddRange(SceneNotes.OfUnknownSpells(steps, spells.Value));
+        notes.AddRange(await spellTargets.Value.NotesOf([scene.Sniff], scene.Content.Casts));
         notes.AddRange(SceneNotes.OfLateActors(steps, scene.Content.Objects, spells.Value));
         notes.AddRange(SceneNotes.OfPlayer(scene.Sniff.Events, scene.Actors, input.FromPacket, input.ToPacket, Math.Max(scene.StartMs, trigger?.TimeMs ?? 0)));
         if (spells.Value.WarningOfMissingData() is { } warning)

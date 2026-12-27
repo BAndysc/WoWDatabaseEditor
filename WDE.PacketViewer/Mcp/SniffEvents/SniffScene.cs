@@ -27,6 +27,9 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
 
     public uint MainEntry => Objects[Actors[0]].Entry;
 
+    /// <summary>The spells of the actors.</summary>
+    public IEnumerable<uint> Casts => Steps.Where(s => s.Kind == SceneStepKind.Cast).Select(s => s.Id);
+
     /// <summary>The scripts which can do the scene, the most similar one first.</summary>
     public async Task<IReadOnlyList<SceneVerification>> Compare(ISniffSceneReader reader, ISniffScriptReader? creatures, SceneScripts scripts, IDbcSpellService spells)
     {

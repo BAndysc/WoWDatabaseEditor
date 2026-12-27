@@ -177,6 +177,7 @@ public sealed class ScriptedCreature
         return part;
     }
 
+    public IEnumerable<uint> AllCasts => Casts.Select(c => c.Spell).Concat(Ambient.Where(a => a.Action.Kind == AmbientKind.Spell).Select(a => a.Action.Spell)).Concat(CastsElsewhere).Distinct();
     /// <summary>What is cast by the scripts which this one starts, and the auras.</summary>
     public IEnumerable<uint> CastsElsewhere => Started.Values.SelectMany(s => s.Casts).Concat(Auras);
     public IEnumerable<uint> EmotesElsewhere => Started.Values.SelectMany(s => s.Emotes);

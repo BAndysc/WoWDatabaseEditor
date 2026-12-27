@@ -71,17 +71,19 @@ public class SniffVerifyCreatureTool : McpTool<SniffVerifyCreatureInput, SniffVe
     private readonly IDocumentManager documentManager;
     private readonly SniffEventIndexService index;
     private readonly Lazy<IDbcSpellService> spells;
+    private readonly Lazy<SpellTargetCheck> spellTargets;
     private readonly ISniffScriptReader? reader;
     private readonly ISniffSceneReader? sceneReader;
     private readonly IMcpToolCaller tools;
 
-    public SniffVerifyCreatureTool(ICachedDatabaseProvider database, IDocumentManager documentManager, SniffEventIndexService index, Lazy<IDbcSpellService> spells, IEnumerable<ISniffScriptReader> readers, IEnumerable<ISniffSceneReader> sceneReaders, IMcpToolCaller tools)
+    public SniffVerifyCreatureTool(ICachedDatabaseProvider database, IDocumentManager documentManager, SniffEventIndexService index, Lazy<IDbcSpellService> spells, Lazy<SpellTargetCheck> spellTargets, IEnumerable<ISniffScriptReader> readers, IEnumerable<ISniffSceneReader> sceneReaders, IMcpToolCaller tools)
     {
         this.tools = tools;
         this.database = database;
         this.documentManager = documentManager;
         this.index = index;
         this.spells = spells;
+        this.spellTargets = spellTargets;
         reader = readers.FirstOrDefault();
         sceneReader = sceneReaders.FirstOrDefault();
     }
@@ -124,6 +126,8 @@ public class SniffVerifyCreatureTool : McpTool<SniffVerifyCreatureInput, SniffVe
             var script = await checker.Read(entry, input.SpawnGuid, drafts);
             if (entries == null && !input.IncludeWithoutScript && script.IsEmpty)
                 continue;
+            if (entries != null)
+                script.Notes.AddRange(await spellTargets.Value.NotesOf(sniffs, script.AllCasts));
             creatures.Add(new VerifiedCreatureDto { Entry = entry, Name = template.Name, Verification = checker.Verify(entry, script), Scenes = plays == null ? null : await plays.Verify(entry, documents, drafts, token) });
         }
 

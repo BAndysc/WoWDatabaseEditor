@@ -26,6 +26,7 @@ public partial class SniffSuggestionCategory : ObservableBase
         ("vendor", "Vendors", "document_dollar"),
         ("loot", "Loot", "document_loot"),
         ("spellclick", "Spell clicks", "document_npc_spellclick_spell"),
+        ("spelltarget", "Spell targets", "document_spell_conditions"),
         ("phase", "Phase auras", "document_spell_phase"),
         ("areaphase", "Area phases", "document_phasing"),
         ("scene", "Scenes", "document_movie"),

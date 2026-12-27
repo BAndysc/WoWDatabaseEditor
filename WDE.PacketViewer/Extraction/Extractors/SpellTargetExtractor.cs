@@ -1,0 +1,93 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using WDE.Common.Database;
+using WDE.Common.Services;
+using WDE.Module.Attributes;
+using WDE.PacketViewer.Extraction.Combat;
+using WDE.PacketViewer.Extraction.Movement;
+using WDE.QueryGenerators.Base;
+
+namespace WDE.PacketViewer.Extraction.Extractors;
+
+/// <summary>Spells which look for a creature or an object of an entry: the client does not know which one, the sniff shows it.</summary>
+[AutoRegister]
+[SingleInstance]
+public class SpellTargetExtractor : ISniffCandidateExtractor
+{
+    public const string CandidateKind = "spelltarget";
+    private const int EnoughCasts = 3;
+
+    private readonly ICachedDatabaseProvider database;
+    private readonly IDbcSpellService spells;
+    private readonly SpellTargetCheck check;
+    private readonly ISpellTargetProvider? targets;
+
+    public SpellTargetExtractor(ICachedDatabaseProvider database, IDbcSpellService spells, SpellTargetCheck check, IEnumerable<ISpellTargetProvider> targets)
+    {
+        this.database = database;
+        this.spells = spells;
+        this.check = check;
+        this.targets = targets.FirstOrDefault();
+    }
+
+    public string Kind => CandidateKind;
+    public string Description => "Spells which look for a creature or an object of some entry, and the database does not say which: they hit nothing, or everything";
+
+    /// <summary>For the reader of the suggestion.</summary>
+    public sealed record SeenTargets(uint Spell, int Casts, uint EffectMask, IReadOnlyCollection<uint> Casters, IReadOnlyList<SeenTarget> Targets, IReadOnlyCollection<SpellTargetEntry> Database);
+    public readonly record struct SeenTarget(SpellTargetKind Kind, uint Entry, int Times);
+
+    public async Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
+    {
+        if (targets == null)
+            return;
+        foreach (var seen in SpellTargetFinder.Find(context.Sniffs, spells).OrderBy(s => s.Spell))
+        {
+            token.ThrowIfCancellationRequested();
+            if (context.OnlyEntry is { } only && !seen.Casters.Contains(only) && !seen.Hits.ContainsKey(new SpellTargetEntry(SpellTargetKind.Creature, only)) || await check.Compare(seen) is not { } compared)
+                continue;
+            // (the rows of another kind can allow them, too)
+            if ((compared.Missing.Count == 0 || compared.Known.HasOther) && !context.IncludeExisting)
+                continue;
+
+            var (_, hits, known, missing) = compared;
+            var name = spells.Named(seen.Spell);
+            var scripts = await database.GetSpellScriptNames((int)seen.Spell);
+            result.Add(new SniffCandidate
+            {
+                Id = compared.Id, Kind = Kind, Subject = name, Packets = seen.Packets.Take(SpellTargetCheck.MaxShown).ToList(), Notes = [.. NotesOf(compared, scripts)], Confidence = ConfidenceOf(compared, scripts.Count > 0),
+                Title = $"{name}: looks for {string.Join(", ", (missing.Count > 0 ? missing : hits.Select(h => h.Target)).Take(SpellTargetCheck.MaxShown).Select(check.Describe))}",
+                Details = new SeenTargets(seen.Spell, seen.Casts, seen.Search.EffectMask, seen.Casters, hits.Select(h => new SeenTarget(h.Target.Kind, h.Target.Entry, h.Times)).ToList(), known.Targets),
+                CreateQuery = missing.Count == 0 || known.HasOther ? null : async _ => await targets.Add(seen.Spell, seen.Search.EffectMask, missing, name)
+            });
+        }
+    }
+
+    private static ExtractionConfidence ConfidenceOf(CheckedSpellTargets compared, bool hasServerScript)
+    {
+        var seen = compared.Seen;
+        if (compared.HitsAll || !compared.Known.IsEmpty || seen.Search.HasOtherTargets || hasServerScript)
+            return ExtractionConfidence.Low;
+        return seen.Search.IsNearby && !seen.IsFoundByPlace && seen.Casts >= EnoughCasts ? ExtractionConfidence.High : ExtractionConfidence.Medium;
+    }
+
+    private IEnumerable<string> NotesOf(CheckedSpellTargets compared, IReadOnlyList<ISpellScriptName> scripts)
+    {
+        const int shown = SpellTargetCheck.MaxShown;
+        var (seen, hits, known, _) = compared;
+        yield return known.IsEmpty ? $"The database does not say what the spell looks for: {SpellTargetCheck.EffectOf(seen.Search)}"
+            : $"The database has {(known.Targets.Count > 0 ? string.Join(", ", known.Targets.Take(shown).Select(check.Describe)) : "no entries")}{(known.HasOther ? " and rows which choose the targets in another way" : "")}";
+        yield return $"In {seen.Casts} casts it hit {string.Join(", ", hits.Take(shown).Select(h => $"{check.Describe(h.Target)} {h.Times} times"))}{(hits.Count > shown ? $" and {hits.Count - shown} more" : "")}";
+        if (seen.IsFoundByPlace)
+            yield return "The packet has only a place, not whom the spell hit: the targets are what stood there";
+        if (seen.Search.HasOtherTargets)
+            yield return "Other effects of the spell have targets of their own: check that these are not the ones of them";
+        if (compared.HitsAll)
+            yield return "It hit players and creatures alike: rather it hits everybody and needs no rows";
+        if (scripts.Count > 0)
+            yield return $"The spell has a script on the server ({string.Join(", ", scripts.Select(s => s.ScriptName))}), it can choose the targets as well";
+    }
+}

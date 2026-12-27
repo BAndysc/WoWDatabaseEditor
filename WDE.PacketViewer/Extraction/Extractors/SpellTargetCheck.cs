@@ -1,0 +1,88 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using WDE.Common.Database;
+using WDE.Common.Services;
+using WDE.Module.Attributes;
+using WDE.PacketViewer.Extraction.Combat;
+using WDE.PacketViewer.Mcp.SniffEvents;
+using WDE.QueryGenerators.Base;
+
+namespace WDE.PacketViewer.Extraction.Extractors;
+
+/// <summary>The targets which were seen next to the ones of the database.</summary>
+/// <param name="Seen">all of the sniff</param>
+/// <param name="Hits">the ones which the database can have, the most frequent first</param>
+/// <param name="Known">what the database has</param>
+/// <param name="Missing">the hit ones which it does not have</param>
+public sealed record CheckedSpellTargets(SeenSpellTargets Seen, IReadOnlyList<(SpellTargetEntry Target, int Times)> Hits, KnownSpellTargets Known, IReadOnlyList<SpellTargetEntry> Missing)
+{
+    /// <summary>Players and creatures alike: it works without any rows.</summary>
+    public bool HitsAll => !Seen.Search.IsNearby && Known.IsEmpty && Seen.Hits.Keys.Select(h => h.Kind).Distinct().Count() > 1;
+
+    public string Id => $"{SpellTargetExtractor.CandidateKind}:{Seen.Spell}";
+}
+
+/// <summary>Compares whom the spells hit with what the database lets them look for.</summary>
+[AutoRegister]
+[SingleInstance]
+public class SpellTargetCheck
+{
+    public const int MaxShown = 5;
+
+    private readonly ICachedDatabaseProvider database;
+    private readonly IDbcSpellService spells;
+    private readonly ISpellTargetProvider? targets;
+
+    public SpellTargetCheck(ICachedDatabaseProvider database, IDbcSpellService spells, IEnumerable<ISpellTargetProvider> targets)
+    {
+        this.database = database;
+        this.spells = spells;
+        this.targets = targets.FirstOrDefault();
+    }
+
+    /// <returns>null = nobody was seen whom the database could have</returns>
+    public async Task<CheckedSpellTargets?> Compare(SeenSpellTargets seen)
+    {
+        if (targets == null)
+            return null;
+        var hits = seen.Hits.Where(h => targets.Supports(h.Key.Kind) && Exists(h.Key)).OrderByDescending(h => h.Value).Select(h => (h.Key, h.Value)).ToList();
+        if (hits.Count == 0)
+            return null;
+        var known = await targets.GetTargets(seen.Spell);
+        return new CheckedSpellTargets(seen, hits, known, hits.Select(h => h.Key).Where(h => !known.Targets.Contains(h)).ToList());
+    }
+
+    /// <summary>For the reader of a script: its casts are right, but on the server they hit nobody.</summary>
+    /// <param name="sniffs">the events</param>
+    /// <param name="casts">the spells of the script</param>
+    public async Task<IReadOnlyList<string>> NotesOf(IReadOnlyList<SniffEventCollector> sniffs, IEnumerable<uint> casts)
+    {
+        var notes = new List<string>();
+        if (targets == null || casts.Where(s => SpellTargetSearch.Of(spells, s) != null).ToHashSet() is not { Count: > 0 } wanted)
+            return notes;
+        foreach (var seen in SpellTargetFinder.Find(sniffs, spells, wanted))
+            if (await Compare(seen) is { Known.IsEmpty: true, HitsAll: false } check)
+                notes.Add($"{spells.Named(seen.Spell)} looks for its targets by their entry, but the database does not say which one: {EffectOf(seen.Search)}. " +
+                          $"In the sniff it hit {string.Join(", ", check.Hits.Take(MaxShown).Select(h => Describe(h.Target)))}: sniff_apply_candidates with '{check.Id}' adds that");
+        return notes;
+    }
+
+    /// <summary>What the server does without the rows.</summary>
+    public static string EffectOf(SpellTargetSearch search) => search.IsNearby ? "on the server it finds nothing" : "on the server it hits everything around, or nothing";
+
+    private bool Exists(SpellTargetEntry target) => target.Kind switch
+    {
+        SpellTargetKind.Creature => database.GetCachedCreatureTemplate(target.Entry) != null,
+        SpellTargetKind.GameObject => database.GetCachedGameObjectTemplate(target.Entry) != null,
+        _ => true
+    };
+
+    public string Describe(SpellTargetEntry target) => target.Kind switch
+    {
+        SpellTargetKind.Creature => $"{database.GetCachedCreatureTemplate(target.Entry)?.Name} ({target.Entry})",
+        SpellTargetKind.GameObject => $"the object {database.GetCachedGameObjectTemplate(target.Entry)?.Name} ({target.Entry})",
+        _ => "players"
+    };
+}
