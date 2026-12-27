@@ -61,6 +61,14 @@ public sealed class ReplayScene : IDisposable
     private readonly Archetype unitArchetype;
     private readonly Archetype gameObjectArchetype;
     private readonly Entity clock;
+    private readonly Entity creatures, players, gameObjects;
+
+    private Entity CreateGroup(string name)
+    {
+        var group = entityManager.CreateEntity(entityManager.NewArchetype(), name);
+        entityManager.SetParent(group, clock);
+        return group;
+    }
     private readonly Slot[] slots;
     private readonly Dictionary<UniversalGuid, int> indices;
 
@@ -73,7 +81,7 @@ public sealed class ReplayScene : IDisposable
     /// <summary>The object is about to be hidden or unloaded</summary>
     public event Action<int>? Leaving;
 
-    public ReplayScene(SniffReplay replay, IGameContext gameContext, ICachedDatabaseProvider databaseProvider, RenderLayer renderLayer)
+    public ReplayScene(SniffReplay replay, IGameContext gameContext, ICachedDatabaseProvider databaseProvider, RenderLayer renderLayer, string? name = null)
     {
         Replay = replay;
         this.gameContext = gameContext;
@@ -81,7 +89,13 @@ public sealed class ReplayScene : IDisposable
         this.renderLayer = renderLayer;
         entityManager = gameContext.EntityManager;
 
-        clock = entityManager.CreateEntity(entityManager.NewArchetype().WithComponentData<ReplayClock>(), "Sniff replay"u8);
+        // In the tree of the scene: the replay at the top, below it its creatures, players and gameobjects, each
+        // of them with its model (and what is on it: its mount, its items, the effects of spells) below it.
+        clock = entityManager.CreateEntity(entityManager.NewArchetype().WithComponentData<ReplayClock>(),
+            string.IsNullOrEmpty(name) ? "Sniff replay" : "Sniff " + name);
+        creatures = CreateGroup("Creatures");
+        players = CreateGroup("Players");
+        gameObjects = CreateGroup("Gameobjects");
         Clock = ReplayClock.Create();
         unitArchetype = entityManager.NewArchetype()
             .WithComponentData<ReplayObject>()
@@ -249,6 +263,8 @@ public sealed class ReplayScene : IDisposable
                     continue;
                 }
                 entityManager.AddComponent(state.Entity, new ReplayModel { Index = i });
+                // (the model is of the one who shows it: it goes with them, see Unload)
+                entityManager.SetParent(state.Entity, slot.Entity);
             }
             (slot.Instance is GameObjectInstance ? GameObjects : Units).Add(i);
         }
@@ -324,8 +340,11 @@ public sealed class ReplayScene : IDisposable
         }
 
         slot.Appearance = appearance;
-        slot.Entity = entityManager.CreateEntity(isGameObject ? gameObjectArchetype : unitArchetype, name);
-        entityManager.SetParent(slot.Entity, clock);
+        // (with the entry: many have the same name)
+        uint shownEntry = slot.Object.Entry != 0 ? slot.Object.Entry : slot.Guid.Entry;
+        slot.Entity = entityManager.CreateEntity(isGameObject ? gameObjectArchetype : unitArchetype,
+            shownEntry != 0 ? $"{name} ({shownEntry})" : name);
+        entityManager.SetParent(slot.Entity, isGameObject ? gameObjects : slot.Guid.Type is UniversalHighGuid.Player ? players : creatures);
         Get<ReplayObject>(index) = new ReplayObject { Index = index, Model = model };
         if (isGameObject)
             Get<ReplayGameObject>(index) = ReplayGameObject.Create(scale);
@@ -347,10 +366,12 @@ public sealed class ReplayScene : IDisposable
         if (slot.Entity == Entity.Empty)
             return;
         Leaving?.Invoke(index);
-        entityManager.DestroyEntity(slot.Entity);
-        slot.Entity = Entity.Empty;
+        // the model first: it is below the entity in the tree, and what is destroyed takes all below it along,
+        // which would leave the model destroyed twice
         slot.Instance!.Dispose();
         slot.Instance = null;
+        entityManager.DestroyEntity(slot.Entity);
+        slot.Entity = Entity.Empty;
         slot.Appearance = null;
     }
 

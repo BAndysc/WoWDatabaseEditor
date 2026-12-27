@@ -77,6 +77,30 @@ public abstract class WorldObjectInstance : System.IDisposable
             gameContext.ModelEntities.SetTranslucent(objectEntity, translucent);
     }
 
+    // Entities of others which are kept below this one in the tree of the scene (an effect on a unit). They are
+    // not its own: they are let go before it is destroyed, or they would be destroyed with it under the hands of
+    // who owns them.
+    private List<Entity>? guests;
+
+    /// <summary>Puts an entity of somebody else below this one in the tree of the scene; nothing when this one is
+    /// not loaded yet.</summary>
+    public bool TakeIn(Entity guest)
+    {
+        if (objectEntity == Entity.Empty || disposed)
+            return false;
+        (guests ??= new()).Add(guest);
+        gameContext.EntityManager.SetParent(guest, objectEntity);
+        return true;
+    }
+
+    /// <summary>The entity which was taken in goes below another one (or to the top of the tree)</summary>
+    public void LetGo(Entity guest, Entity newParent)
+    {
+        guests?.Remove(guest);
+        if (gameContext.EntityManager.Exist(guest))
+            gameContext.EntityManager.SetParent(guest, newParent);
+    }
+
     public virtual void Dispose()
     {
         if (disposed)
@@ -84,6 +108,15 @@ public abstract class WorldObjectInstance : System.IDisposable
         disposed = true;
         if (objectEntity == Entity.Empty)
             return; // not yet loaded: Load() bails out when it resumes
+        if (guests != null)
+        {
+            foreach (var guest in guests)
+            {
+                if (gameContext.EntityManager.Exist(guest))
+                    gameContext.EntityManager.SetParent(guest, Entity.Empty);
+            }
+            guests.Clear();
+        }
         // everything attached goes with it, and the components give back what they own
         gameContext.EntityManager.DestroyEntity(objectEntity);
         objectEntity = Entity.Empty;

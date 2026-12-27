@@ -95,7 +95,7 @@ public class SniffGameModule : IGameModule
         renderLayer = gameContext.Engine.RenderManager.RegisterRenderLayer(sniffDocument.SniffName);
         gameContext.SpellVisualManager.RenderLayer = renderLayer;
         ReplayTransports.Place(sniffDocument.Replay, dbcManager, databaseProvider);
-        scene = new ReplayScene(sniffDocument.Replay, gameContext, databaseProvider, renderLayer);
+        scene = new ReplayScene(sniffDocument.Replay, gameContext, databaseProvider, renderLayer, sniffDocument.SniffName);
         gameObjects = new ReplayGameObjectSystem(scene);
         vehicles = new ReplayVehicleSystem(scene, dbcManager);
         movement = new ReplayMovementSystem(scene, gameContext);

@@ -41,6 +41,9 @@ public sealed class SpellVisualManager : System.IDisposable
         public SpellEffectInstance Instance = null!;
         public int Group;
         public WorldObjectInstance? Owner;
+        // where the effect is in the tree of the scene: below the one it is on (Host), or with the other effects
+        public bool InTree;
+        public WorldObjectInstance? Host;
         public int Attachment;
         public Vector3 Offset;
         public float Yaw;
@@ -290,6 +293,8 @@ public sealed class SpellVisualManager : System.IDisposable
         {
             var record = active[i];
             var instance = record.Instance;
+            if (!record.InTree && instance.WorldObjectEntity != Entity.Empty)
+                PutInTree(record);
             if (instance.LoadFailed)
             {
                 Release(i);
@@ -422,6 +427,32 @@ public sealed class SpellVisualManager : System.IDisposable
             record.FadeRemainingMs = 0;
     }
 
+    // The effects in the tree of the scene: one which is on somebody is below them, the others (and the ones which
+    // wait to be used again) are together below one entity.
+    private Entity effectsRoot = Entity.Empty;
+
+    private Entity EffectsRoot()
+    {
+        if (effectsRoot == Entity.Empty)
+            effectsRoot = gameContext.EntityManager.CreateEntity(gameContext.EntityManager.NewArchetype(), "Spell effects");
+        return effectsRoot;
+    }
+
+    private void PutInTree(ActiveEffect record)
+    {
+        var entity = record.Instance.WorldObjectEntity;
+        if (record.Owner != null && record.Owner.TakeIn(entity))
+            record.Host = record.Owner;
+        else
+        {
+            // (its owner is not loaded yet: it is moved below it when it is)
+            if (record.Owner != null && record.Owner.WorldObjectEntity == Entity.Empty)
+                return;
+            gameContext.EntityManager.SetParent(entity, EffectsRoot());
+        }
+        record.InTree = true;
+    }
+
     private ActiveEffect? Start(SpellVisualEffectName name)
     {
         if (active.Count >= MaxActive)
@@ -440,6 +471,8 @@ public sealed class SpellVisualManager : System.IDisposable
         }
         var record = freeRecords.Count > 0 ? freeRecords.Pop() : new ActiveEffect();
         record.Instance = instance;
+        record.InTree = false;
+        record.Host = null;
         record.StaysChecked = false;
         record.LoopsStand = false;
         record.Stage = EffectStage.None;
@@ -467,6 +500,11 @@ public sealed class SpellVisualManager : System.IDisposable
         active.RemoveAt(active.Count - 1);
 
         var instance = record.Instance;
+        // back with the other effects: who it was on doesn't take it along when it goes
+        if (record.Host != null && instance.WorldObjectEntity != Entity.Empty)
+            record.Host.LetGo(instance.WorldObjectEntity, EffectsRoot());
+        record.Host = null;
+        record.InTree = false;
         record.Instance = null!;
         record.Owner = null;
         record.Target = null;
@@ -615,5 +653,9 @@ public sealed class SpellVisualManager : System.IDisposable
             while (stack.Count > 0)
                 stack.Pop().Dispose();
         pool.Clear();
+        // (after the effects themselves: what is below it would be destroyed with it)
+        if (effectsRoot != Entity.Empty && gameContext.EntityManager.Exist(effectsRoot))
+            gameContext.EntityManager.DestroyEntity(effectsRoot);
+        effectsRoot = Entity.Empty;
     }
 }
