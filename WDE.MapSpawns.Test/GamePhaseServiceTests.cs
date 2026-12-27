@@ -25,6 +25,7 @@ public class GamePhaseServiceTests
         var phaseStore = Substitute.For<IPhaseStore>();
         phaseStore.GetPhaseXPhaseGroupById(5).Returns(new PhaseXPhaseGroup(5, new ushort[] { 300 }));
         var core = Substitute.For<ICurrentCoreVersion>();
+        phaseStore.GetPhaseXPhaseGroupById(6).Returns(new PhaseXPhaseGroup(6, new ushort[] { 169, 300 }));
         core.Current.PhasingType.Returns(PhasingType.PhaseIds);
         service = new GamePhaseService(dbcStore, phaseStore, new EventAggregator(), core, Enumerable.Empty<ISpawnPhaseProvider>());
     }
@@ -86,6 +87,16 @@ public class GamePhaseServiceTests
         Assert.IsTrue(service.IsPhaseActive(new SmallReadOnlyList<int>(0), 5));
         Activate(226);
         Assert.IsFalse(service.IsPhaseActive(new SmallReadOnlyList<int>(0), 5));
+    }
+
+    [Test]
+    public void PhaseGroupWithTheDefaultPhase_VisibleWithoutPhases()
+    {
+        Activate();
+        Assert.IsTrue(service.IsPhaseActive(new SmallReadOnlyList<int>(0), 6));
+        Assert.IsFalse(service.IsPhaseActive(new SmallReadOnlyList<int>(0), 5));
+        Activate(226);
+        Assert.IsFalse(service.IsPhaseActive(new SmallReadOnlyList<int>(0), 6));
     }
 
     [Test]

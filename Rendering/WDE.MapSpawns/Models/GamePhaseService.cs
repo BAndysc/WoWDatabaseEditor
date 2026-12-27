@@ -80,8 +80,9 @@ public class GamePhaseService : IGamePhaseService
             var phaseGroupEntry = phaseStore.GetPhaseXPhaseGroupById(phaseGroup!.Value);
             if (phaseGroupEntry != null)
             {
+                // (a group with the default phase is seen without any phase too)
                 foreach (var phaseId in phaseGroupEntry.Phases)
-                    if (activePhases.Any(x => x.Entry == phaseId))
+                    if (activePhases.Any(x => x.Entry == phaseId) || phaseId == DefaultPhase && activePhases.Length == 0)
                         return true;
             }
         }
