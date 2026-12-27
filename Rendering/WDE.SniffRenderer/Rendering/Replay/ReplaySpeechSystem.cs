@@ -65,8 +65,9 @@ public sealed class ReplaySpeechSystem
         var speakerName = speaker?.Name ?? (guid.Type is UniversalHighGuid.Player
             ? replay.PlayerNames.GetValueOrDefault(guid) ?? "Player"
             : replay.CreatureNames.GetValueOrDefault(guid.Entry) ?? "Creature");
-        bool isPlayerFemale = replay.AllObjects.GetValueOrDefault(replay.PlayerGuid)?.Appearance.GetValueAt(time)?.Sex == 1;
-        var text = ChatText.Fill(message.Text, speakerName, replay.PlayerNames.GetValueOrDefault(replay.PlayerGuid) ?? "Player", isPlayerFemale);
+        var player = replay.AllObjects.GetValueOrDefault(replay.PlayerGuid)?.Appearance.GetValueAt(time);
+        var text = ChatText.Fill(message.Text, speakerName, replay.PlayerNames.GetValueOrDefault(replay.PlayerGuid) ?? "Player",
+            player?.Sex == 1, player?.Race ?? 0, player?.Class ?? 0);
         scene.GetUnit(index).Say(message.TextType, text);
         // the text of an emote has the name in it
         if (message.TextType is CreatureTextType.Emote or CreatureTextType.BossEmote)

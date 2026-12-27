@@ -14,4 +14,14 @@ public class ChatTextTests
     {
         Assert.AreEqual(expected, ChatText.Fill(text, "Gnoll", "Bob", female));
     }
+
+    [TestCase("Do something, you useless $r.", 3, 7, "Do something, you useless dwarf.")]
+    [TestCase("A $R and a $C, here?", 22, 11, "A Worgen and a Druid, here?")]
+    [TestCase("Well met, $c.", 4, 6, "Well met, death knight.")]
+    [TestCase("Well met, $c the $r.", 0, 0, "Well met, $c the $r.")]
+    [TestCase("Well met, $r.", 23, 1, "Well met, $r.")]
+    public void FillsRaceAndClass(string text, int race, int @class, string expected)
+    {
+        Assert.AreEqual(expected, ChatText.Fill(text, "Gnoll", "Bob", false, race, @class));
+    }
 }
