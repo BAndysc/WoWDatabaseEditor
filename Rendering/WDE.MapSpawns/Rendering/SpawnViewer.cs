@@ -456,10 +456,12 @@ public class SpawnViewer : IGameModule
             {
                 // same flow as the context menu's "Edit creature/gameobject": save-confirm, open the
                 // 1:1 editor, reload the spawn from the DB after it closes
-                mainThread.Dispatch(() => spawnContextMenu.EditRowCommand.Execute(spawn));
+                OpenEditor(spawn);
             }
         }
     }
+
+    private void OpenEditor(SpawnInstance spawn) => mainThread.Dispatch(() => spawnContextMenu.EditRowCommand.Execute(spawn));
 
     public IEnumerable<(string, ICommand, object?)>? GenerateContextMenu()
     {

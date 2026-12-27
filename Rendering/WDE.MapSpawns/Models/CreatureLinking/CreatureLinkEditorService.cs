@@ -146,6 +146,16 @@ public class CreatureLinkEditorService : ICreatureLinkEditorService
             history.Clear();
         }
 
+        if (!pendingGuid.IsEmpty || !pendingTemplate.IsEmpty)
+            AddPendingLinks();
+
+        if (indexDirty)
+            RebuildIndex();
+    }
+
+    // apart from the method which runs in every frame: the lambdas capture, and that is allocated on entry
+    private void AddPendingLinks()
+    {
         while (pendingGuid.TryDequeue(out var link))
         {
             if (GuidLinks.Any(x => x.Guid == link.Guid))
@@ -161,9 +171,6 @@ public class CreatureLinkEditorService : ICreatureLinkEditorService
             TemplateLinks.Add(link);
             originalTemplates.Add(key);
         }
-
-        if (indexDirty)
-            RebuildIndex();
     }
 
     // reused every traversal so FlatTreeList.GetChildren never allocates iterators (see GetChildren(List<C>))

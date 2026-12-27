@@ -70,9 +70,9 @@ public class SniffReplayMcpBroker
             return false;
         lock (open)
         {
-            int index = next.Sniff == null
-                ? open.Count - 1
-                : open.FindLastIndex(o => o.SniffName.Contains(next.Sniff, StringComparison.OrdinalIgnoreCase));
+            int index = open.Count - 1;
+            while (index >= 0 && next.Sniff != null && !open[index].SniffName.Contains(next.Sniff, StringComparison.OrdinalIgnoreCase))
+                index--;
             // of a sniff which was closed meanwhile: whoever is here takes it away, it is not theirs
             if (index < 0)
             {

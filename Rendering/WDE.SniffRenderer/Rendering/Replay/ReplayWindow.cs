@@ -60,6 +60,8 @@ public sealed class ReplayWindow
         phaseNames = databaseProvider.GetPhaseNames()?.ToDictionary(x => x.Id, x => x.Name) ?? [];
     }
 
+    private string? windowTitle;
+
     public void RenderGUI(int selected)
     {
         // without a position both this window and Chat opened at ImGui's default (60, 60), Chat covering this one;
@@ -71,8 +73,8 @@ public sealed class ReplayWindow
         ImGui.SetNextWindowSizeConstraints(new System.Numerics.Vector2(Width, 0),
             new System.Numerics.Vector2(Width, Math.Max(200, viewport.Size.Y - 110 - ReplayChatWindow.Height - 90)));
         bool replayOpen = true;
-        var sniffName = sniffDocument.SniffName.StartsWith("Sniff ") ? sniffDocument.SniffName["Sniff ".Length..] : sniffDocument.SniffName;
-        ImGui.Begin($"{TheEngine.Lucide.Play} Sniff replay - {sniffName}###SniffReplay", ref replayOpen,
+        windowTitle ??= $"{TheEngine.Lucide.Play} Sniff replay - {(sniffDocument.SniffName.StartsWith("Sniff ") ? sniffDocument.SniffName["Sniff ".Length..] : sniffDocument.SniffName)}###SniffReplay";
+        ImGui.Begin(windowTitle, ref replayOpen,
             ImGuiWindowFlags.AlwaysAutoResize);
         if (!replayOpen && !closeRequested)
         {
