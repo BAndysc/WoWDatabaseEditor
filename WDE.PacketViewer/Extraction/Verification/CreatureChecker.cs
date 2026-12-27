@@ -46,6 +46,8 @@ public sealed class CreatureChecker
             foreach (var aura in auras.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
                 if (uint.TryParse(aura, out var spell))
                     script.CastsElsewhere.Add(spell);
+        if (ServerScript.NoteOf(await database.GetCreatureTemplate(entry)) is { } note)
+            script.Notes.Add(note);
         return script;
     }
 

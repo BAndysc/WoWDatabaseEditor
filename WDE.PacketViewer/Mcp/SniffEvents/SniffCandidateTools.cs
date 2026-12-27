@@ -398,6 +398,9 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
             foreach (var (entry, count) in kept)
                 notes.Add($"The draft of {entry} begins with the {count} events which it has already: an update replaces the whole script");
         }
+        foreach (var entry in steps.Select(s => s.Entry).Distinct())
+            if (ServerScript.NoteOf(await database.GetCreatureTemplate(entry)) is { } note)
+                notes.Insert(0, note);
         var existing = await FindExisting(content, notes);
         return new SniffSceneDraftOutput { Existing = existing, Timeline = timeline, Drafts = drafts, Notes = notes.Distinct().ToList() };
     }
