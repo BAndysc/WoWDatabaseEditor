@@ -1,0 +1,81 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using WDE.Common.Database;
+using WDE.Common.Parameters;
+using WDE.Module.Attributes;
+using WDE.PacketViewer.Extraction.Movement;
+using WDE.PacketViewer.Mcp.SniffEvents;
+using WDE.PacketViewer.Utils;
+using WDE.QueryGenerators.Base;
+using WDE.SqlQueryGenerator;
+
+namespace WDE.PacketViewer.Extraction.Extractors;
+
+/// <summary>Creatures which the player clicked, and the spell the click cast.</summary>
+[AutoRegister]
+[SingleInstance]
+public class SpellClickExtractor : ISniffCandidateExtractor
+{
+    private readonly ICachedDatabaseProvider database;
+    private readonly IParameterFactory parameters;
+    private readonly ISpellClickProvider? spellClicks;
+
+    public SpellClickExtractor(ICachedDatabaseProvider database, IParameterFactory parameters, IEnumerable<ISpellClickProvider> spellClicks)
+    {
+        this.database = database;
+        this.parameters = parameters;
+        this.spellClicks = spellClicks.FirstOrDefault();
+    }
+
+    public string Kind => "spellclick";
+    public string Description => "Creatures the player clicked in the sniff (vehicles, quest objects) and the spell it cast, which the database does not cast";
+
+    public async Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
+    {
+        if (spellClicks == null)
+            return;
+        var spells = parameters.Factory("SpellParameter");
+        foreach (var clicks in context.Sniffs.SelectMany(s => SpellClicks.Find(s.Events, s.PlayerGuid is { } player ? player.ToHexString() : null)).GroupBy(c => c.Entry))
+        {
+            token.ThrowIfCancellationRequested();
+            var entry = clicks.Key;
+            if (context.OnlyEntry is { } only && entry != only || database.GetCachedCreatureTemplate(entry) is not { } template)
+                continue;
+            var known = await spellClicks.GetSpells(entry);
+            // the spell most of the clicks cast. What they cast on each other counts first
+            var best = clicks.Where(c => c.Spell.HasValue).GroupBy(c => (Spell: c.Spell!.Value, c.Flags))
+                .OrderByDescending(g => g.Any(c => c.BetweenBoth)).ThenByDescending(g => g.Count()).FirstOrDefault();
+            // the database knows better which spell it is: any of the found ones is right
+            var agrees = known.Any(k => clicks.Any(c => c.Spell == k.Spell));
+            if ((known.Count > 0 || best == null) && !context.IncludeExisting)
+                continue;
+
+            var name = best == null ? null : spells.ToString(best.Key.Spell);
+            bool exists = best != null && (spells.Items is not { Count: > 0 } all || all.ContainsKey(best.Key.Spell));
+            bool between = best != null && best.Any(c => c.BetweenBoth);
+            int times = best?.Count() ?? 0, total = clicks.Count();
+            var notes = new List<string>();
+            if (known.Count > 0)
+                notes.Add($"The database casts {string.Join(", ", known.Select(k => spells.ToString(k.Spell)))}{(agrees ? "" : ", which was not seen after the click")}");
+            else if (times < total)
+                notes.Add($"Seen after {times} of {total} clicks");
+            if (best != null && !between)
+                notes.Add("Not cast between the player and the creature: it was the first spell of the one after the click, it can be of something else");
+            if (best != null && !exists)
+                notes.Add("The editor does not have the spell");
+            result.Add(new SniffCandidate
+            {
+                Id = $"spellclick:{entry}", Kind = Kind, Entry = entry, Notes = notes,
+                SniffGuids = clicks.Select(c => c.Guid).Distinct().Take(20).ToList(),
+                Packets = clicks.Select(c => c.Packet).Take(5).ToList(),
+                Confidence = !between ? times > 0 && best!.Key.Flags.HasFlag(NpcSpellClickFlags.CasterClicker) && times * 2 >= total ? ExtractionConfidence.Medium : ExtractionConfidence.Low : times >= 2 && times * 2 >= total ? ExtractionConfidence.High : ExtractionConfidence.Medium,
+                Title = best == null ? $"{template.Name} ({entry}): a click cast nothing that was seen" : $"{template.Name} ({entry}): a click casts {name}{(best.Key.Flags.HasFlag(NpcSpellClickFlags.CasterClicker) ? " by the player" : " by the creature")}{(!between ? "" : best.Key.Flags.HasFlag(NpcSpellClickFlags.TargetClicker) ? " on the player" : " on the creature")}",
+                Details = new { clicks = total, spell = best?.Key.Spell, castFlags = (int?)best?.Key.Flags, betweenBoth = between, agrees, database = known.Select(k => new { spell = k.Spell, castFlags = (int)k.Flags }).ToList() },
+                CreateQuery = best == null || !exists || known.Count > 0 ? null : _ => Task.FromResult<IQuery?>(spellClicks.Add(entry, best.Key.Spell, best.Key.Flags, template.Name))
+            });
+        }
+    }
+}

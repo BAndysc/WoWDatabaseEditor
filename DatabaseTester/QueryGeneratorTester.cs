@@ -42,6 +42,7 @@ public class QueryGeneratorTester
     private readonly IEnumerable<ILootRowProvider> lootRows;
     private readonly IEnumerable<IQuestTextProvider> questTexts;
     private readonly IEnumerable<ICreatureEquipmentProvider> equipment;
+    private readonly IEnumerable<ISpellClickProvider> spellClicks;
     private readonly IQueryGenerator<CreatureTemplateUpdate> creatureTemplates;
 
     public QueryGeneratorTester(IQueryGenerator<CreatureSpawnModelEssentials> creature,
@@ -78,9 +79,11 @@ public class QueryGeneratorTester
         IEnumerable<ILootRowProvider> lootRows,
         IEnumerable<IQuestTextProvider> questTexts,
         IEnumerable<ICreatureEquipmentProvider> equipment,
+        IEnumerable<ISpellClickProvider> spellClicks,
         IQueryGenerator<CreatureTemplateUpdate> creatureTemplates)
     {
         this.equipment = equipment;
+        this.spellClicks = spellClicks;
         this.creatureTemplates = creatureTemplates;
         this.questRelations = questRelations;
         this.vendorItems = vendorItems;
@@ -347,6 +350,12 @@ public class QueryGeneratorTester
             // the second set of a creature which has one, a set which another creature has
             yield return () => held.Add(68, new[] { new EquipmentItems(1899, 143, 0) }, "it's").GetAwaiter().GetResult();
         }
+        foreach (var spellClick in spellClicks)
+            yield return () =>
+            {
+                spellClick.GetSpells(1).GetAwaiter().GetResult();
+                return spellClick.Add(0xFFFFFF - 1, 46598, NpcSpellClickFlags.CasterClicker, "it's");
+            };
         yield return () => creatureTemplates.Update(new CreatureTemplateUpdate { Entry = 0xFFFFFF - 1, Faction = 35, AddNpcFlags = 3, SpeedWalk = 1.2f, SpeedRun = 1.14286f, Comment = "it's" });
         foreach (var attachment in pathAttachments)
         {

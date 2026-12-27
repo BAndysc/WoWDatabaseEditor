@@ -1,0 +1,57 @@
+using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
+using WDE.Common.Database;
+using WDE.PacketViewer.Extraction;
+using WDE.PacketViewer.Mcp.SniffEvents;
+
+namespace WDE.PacketViewer.Test.Extraction;
+
+public class SpellClicksTests
+{
+    private static SniffEvent Click(long time, string on = "C") => new() { TimeMs = time, Type = "player_spell_click", Guid = on, Entry = 5 };
+
+    private static SniffEvent Cast(long time, string caster, uint spell, string? target = null) =>
+        new() { TimeMs = time, Type = "spell_cast", Guid = caster, Spell = spell, Target = target };
+
+    private static (uint? Spell, NpcSpellClickFlags Flags, bool BetweenBoth) FindOne(params SniffEvent[] events)
+    {
+        var click = SpellClicks.Find(events, "P").Single();
+        return (click.Spell, click.Flags, click.BetweenBoth);
+    }
+
+    [Test]
+    public void SpellBetweenBothIsTheOne()
+    {
+        Assert.That(FindOne(Click(0), Cast(10, "X", 1, "C"), Cast(20, "P", 2), Cast(30, "P", 3, "C")), Is.EqualTo(((uint?)3, NpcSpellClickFlags.CasterClicker, true)));
+        Assert.That(FindOne(Click(0), Cast(20, "C", 2, "P")), Is.EqualTo(((uint?)2, NpcSpellClickFlags.TargetClicker, true)));
+    }
+
+    [Test]
+    public void SpellWithoutTarget()
+    {
+        Assert.That(FindOne(Click(0), Cast(20, "P", 2)), Is.EqualTo(((uint?)2, NpcSpellClickFlags.CasterClicker, false)));
+        Assert.That(FindOne(Click(0), Cast(20, "P", 2, "X"), Cast(1600, "P", 3)), Is.EqualTo(((uint?)null, default(NpcSpellClickFlags), false)));
+    }
+
+    [Test]
+    public void WhatThePlayerAlsoCastsAloneIsNotOfTheClick()
+    {
+        Assert.That(FindOne(Cast(0, "P", 7, "X"), Click(5000), Cast(5010, "P", 7, "C"), Cast(5020, "P", 8, "C")).Spell, Is.EqualTo(8));
+    }
+
+    [Test]
+    public void RideWithoutItsSpell()
+    {
+        var ride = new SniffEvent { TimeMs = 100, Type = "vehicle_enter", Guid = "P", Target = "C" };
+        Assert.That(FindOne(Click(0), ride), Is.EqualTo(((uint?)SpellClicks.RideVehicle, NpcSpellClickFlags.CasterClicker, true)));
+    }
+
+    [Test]
+    public void EachClickHasItsOwnSpell()
+    {
+        var events = new List<SniffEvent> { Click(0), Click(100, "D"), Cast(200, "P", 2, "C"), Cast(210, "P", 3, "D") };
+        Assert.That(SpellClicks.Find(events, "P").Select(c => c.Spell), Is.EqualTo(new uint?[] { null, 3 }));
+        Assert.That(SpellClicks.Find(events, null), Is.Empty);
+    }
+}

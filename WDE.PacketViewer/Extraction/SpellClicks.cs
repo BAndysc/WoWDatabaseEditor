@@ -1,0 +1,72 @@
+using System.Collections.Generic;
+using System.Linq;
+using WDE.Common.Database;
+using WDE.PacketViewer.Mcp.SniffEvents;
+
+namespace WDE.PacketViewer.Extraction;
+
+/// <summary>Finds the spell which the server cast because the player clicked a creature.</summary>
+public static class SpellClicks
+{
+    /// <summary>The spell which only puts somebody on a vehicle. It is not among the events, the ride is.</summary>
+    public const uint RideVehicle = 46598;
+    private const int AnswerMs = 1500;
+
+    /// <param name="Packet">the click</param>
+    /// <param name="Entry">the clicked creature</param>
+    /// <param name="Guid">the clicked creature</param>
+    /// <param name="Spell">null = nothing was cast that could come from it</param>
+    /// <param name="Flags">who cast it on whom</param>
+    /// <param name="BetweenBoth">the clicked creature and the player are the caster and the target: it is hardly something else</param>
+    public readonly record struct Click(int Packet, uint Entry, string Guid, uint? Spell, NpcSpellClickFlags Flags, bool BetweenBoth);
+
+    public static List<Click> Find(IReadOnlyList<SniffEvent> events, string? player)
+    {
+        var result = new List<Click>();
+        if (player == null)
+            return result;
+        // what the player also casts without a click is a spell of the player
+        var ownSpells = new HashSet<uint>();
+        long lastClick = long.MinValue / 2;
+        foreach (var e in events)
+        {
+            if (e.Type == "player_spell_click")
+                lastClick = e.TimeMs;
+            else if (IsCast(e) && e.Guid == player && e.TimeMs - lastClick > AnswerMs)
+                ownSpells.Add(e.Spell!.Value);
+        }
+
+        for (int i = 0; i < events.Count; ++i)
+        {
+            var click = events[i];
+            if (click.Type != "player_spell_click" || click.Entry is not { } entry || click.Guid is not { } clicked)
+                continue;
+            SniffEvent? between = null, alone = null;
+            bool rides = false;
+            for (int j = i + 1; j < events.Count && events[j].TimeMs - click.TimeMs <= AnswerMs && events[j].Type != "player_spell_click"; ++j)
+            {
+                var e = events[j];
+                if (e.Type == "vehicle_enter")
+                    rides |= e.Guid == player && e.Target == clicked;
+                if (!IsCast(e) || e.Guid != player && e.Guid != clicked || ownSpells.Contains(e.Spell!.Value))
+                    continue;
+                var other = e.Guid == player ? clicked : player;
+                if (e.Target == other || e.Targets is { Count: 1 } && e.Targets[0] == other)
+                    between ??= e;
+                else if (e.Target == null || e.Target == e.Guid)
+                    alone ??= e;
+            }
+            // (also of a spell without a target, e.g. a summon: this is how the databases have them)
+            const NpcSpellClickFlags playerOnCreature = NpcSpellClickFlags.CasterClicker | NpcSpellClickFlags.TargetClickee;
+            if (between != null)
+                result.Add(new Click(click.Packet, entry, clicked, between.Spell, between.Guid == player ? playerOnCreature : NpcSpellClickFlags.CasterClickee | NpcSpellClickFlags.TargetClicker, true));
+            else if (rides)
+                result.Add(new Click(click.Packet, entry, clicked, RideVehicle, playerOnCreature, true));
+            else
+                result.Add(new Click(click.Packet, entry, clicked, alone?.Spell, alone?.Guid == player ? playerOnCreature : default, false));
+        }
+        return result;
+    }
+
+    private static bool IsCast(SniffEvent e) => e.Type is "spell_cast" or "spell_cast_start" && e.Spell.HasValue;
+}
