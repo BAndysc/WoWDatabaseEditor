@@ -85,6 +85,7 @@ namespace WDE.MapRenderer.Managers
         Mod_Depth,
         Illum,
         Mod_Mod_Mod_Const,
+        Mod_Mod_Depth,
 
         Wrath_Opaque = 50,
         Wrath_Opaque_Opaque,
@@ -1667,7 +1668,17 @@ namespace WDE.MapRenderer.Managers
             (ModelPixelShader.Mod_Masked_Dual_Crossfade, ModelVertexShader.Diffuse_T1_T2),
             (ModelPixelShader.Opaque_Alpha, ModelVertexShader.Diffuse_T1_T1),
             (ModelPixelShader.Opaque_Mod2xNA_Alpha_UnshAlpha, ModelVertexShader.Diffuse_T1_Env_T2),
-            (ModelPixelShader.Mod_Depth, ModelVertexShader.Diffuse_EdgeFade_Env)
+            (ModelPixelShader.Mod_Depth, ModelVertexShader.Diffuse_EdgeFade_Env),
+            (ModelPixelShader.Guild, ModelVertexShader.Diffuse_T1_T2_T1),
+            (ModelPixelShader.Guild_NoBorder, ModelVertexShader.Diffuse_T1_T2),
+            (ModelPixelShader.Guild_Opaque, ModelVertexShader.Diffuse_T1_T2_T1),
+            (ModelPixelShader.Illum, ModelVertexShader.Diffuse_T1_T1),
+            (ModelPixelShader.Mod_Mod_Mod_Const, ModelVertexShader.Diffuse_T1_T2_T3),
+            (ModelPixelShader.Mod_Mod_Mod_Const, ModelVertexShader.Color_T1_T2_T3),
+            (ModelPixelShader.Opaque, ModelVertexShader.Diffuse_T1),
+            (ModelPixelShader.Mod_Mod2x, ModelVertexShader.Diffuse_EdgeFade_T1_T2),
+            (ModelPixelShader.Mod, ModelVertexShader.Diffuse_EdgeFade_T1),
+            (ModelPixelShader.Mod_Mod_Depth, ModelVertexShader.Diffuse_EdgeFade_T1_T2)
         };
         
         private ModelPixelShader GetNewPixelShaderID(short shaderId, ushort textureCount)

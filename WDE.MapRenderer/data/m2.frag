@@ -146,6 +146,31 @@ vec4 ShadeCModel(int pixelId, vec4 tex1, vec4 tex2, vec4 tex3, vec4 tex4, vec4 w
     } else if (pixelId == 29) { //Combiners_Opaque_Alpha
         result.rgb = diffuseColor.rgb * mix(tex1.rgb, tex2.rgb, tex2.a);
     }
+    else if (pixelId == 30 || pixelId == 32) //Guild, Guild_Opaque: a tabard, the colors of the guild are not known
+    {
+        result.rgb = diffuseColor.rgb * mix(tex1.rgb * mix(vec3(1.0), tex2.rgb, tex2.a), tex3.rgb, tex3.a);
+        result.a = pixelId == 30 ? tex1.a : 1.0;
+    }
+    else if (pixelId == 31) //Guild_NoBorder
+    {
+        result.rgb = diffuseColor.rgb * tex1.rgb * mix(vec3(1.0), tex2.rgb, tex2.a);
+        result.a = tex1.a;
+    }
+    else if (pixelId == 34) //Illum
+    {
+        result.rgb = diffuseColor.rgb * tex1.rgb;
+        result.a = tex1.a;
+    }
+    else if (pixelId == 35) //Combiners_Mod_Mod_Mod_Const
+    {
+        result.rgb = diffuseColor.rgb * tex1.rgb * tex2.rgb * tex3.rgb;
+        result.a = tex1.a * tex2.a * tex3.a;
+    }
+    else if (pixelId == 36) //Combiners_Mod_Mod_Depth
+    {
+        result.rgb = diffuseColor.rgb * tex1.rgb * tex2.rgb;
+        result.a = tex1.a * tex2.a;
+    }
     else if (pixelId == 33) //Combiners_Mod_Depth
     {
         result.rgb = diffuseColor.rgb * 2.0 * tex1.rgb;
