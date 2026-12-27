@@ -725,6 +725,8 @@ message CreateObject {
   optional int32 textStartOffset = 9 [AsWellKnownWrapper = true];
   optional int32 textLength = 10 [AsWellKnownWrapper = true];
   optional string text = 11;
+  // of a transport: how far on its path it is, in milliseconds (not yet cut to the time of one round)
+  optional uint32 pathTimer = 12;
 }
 
 message UpdateObject {
@@ -852,6 +854,9 @@ message PacketClientQuestGiverChooseReward {
 message PacketClientMove {
   UniversalGuid mover = 1;
   Vec4 position = 2;
+  // what the mover stands on (a ship, an elevator, a vehicle) and where on it
+  UniversalGuid transportGuid = 3;
+  Vec4 transportPosition = 4;
 }
 
 message PacketClientUseGameObject {
