@@ -47,7 +47,6 @@ public class CombatTalkTests
         Event(20100, "a", SniffEventType.Chat, "Dig");
         talk.EndOfSniff();
         Assert.That(Lines(), Is.Empty);
-        Assert.That(talk.Entries, Is.EqualTo(new uint[] { 7 }));
     }
 
     [Test]

@@ -89,6 +89,8 @@ public static class CombatPlanner
     private const int EnoughSamples = 3;
     /// <summary>With so many samples the extreme ones are left out.</summary>
     private const int ManySamples = 5;
+    /// <summary>One of so many can be wrong.</summary>
+    private const int OutliersOf = 10;
     /// <summary>Of a spell which was seen once per fight: half of the spells in curated scripts repeat within these.</summary>
     private const int UsualRepeatMin = 9000, UsualRepeatMax = 20000;
     /// <summary>A fight which went on so long without another cast: the spell is cast once.</summary>
@@ -200,8 +202,10 @@ public static class CombatPlanner
     private static (int, int) Range(List<int> samples)
     {
         var sorted = samples.Order().ToList();
-        var skipped = sorted.Count >= ManySamples ? Math.Max(1, sorted.Count / 10) : 0;
-        return (Round(sorted[skipped], false), Round(sorted[^(1 + skipped)], true));
+        // a busy creature casts later, but never earlier than its timer
+        var tooEarly = sorted.Count / OutliersOf;
+        var tooLate = sorted.Count >= ManySamples ? Math.Max(1, tooEarly) : 0;
+        return (Round(sorted[tooEarly], false), Round(sorted[^(1 + tooLate)], true));
     }
 
     private static int Round(int ms, bool up) => (up ? (ms + 499) / 500 : ms / 500) * 500;

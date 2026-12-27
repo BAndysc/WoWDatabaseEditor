@@ -1,0 +1,128 @@
+using System.Collections.Generic;
+using System.Linq;
+using NSubstitute;
+using NUnit.Framework;
+using WDE.Common.Services;
+using WDE.PacketViewer.Extraction.Combat;
+using WDE.PacketViewer.Extraction.Drafts;
+using WDE.PacketViewer.Extraction.Verification;
+
+namespace WDE.PacketViewer.Test.Extraction;
+
+public class CreatureVerifierTests
+{
+    private const uint Entry = 7, Bolt = 100, Shield = 200;
+    private const int FightLength = 30000;
+
+    private readonly IDbcSpellService spells = Substitute.For<IDbcSpellService>();
+    private CombatRecord fights = null!;
+    private ScriptedCreature script = null!;
+
+    [SetUp]
+    public void Clear()
+    {
+        fights = new CombatRecord { Entry = Entry };
+        script = new ScriptedCreature { Origin = ScriptOrigin.Draft, Events = 1 };
+    }
+
+    /// <summary>Fights in which the spell was cast at these times.</summary>
+    private void Fought(uint spell, params int[][] casts)
+    {
+        var seen = new CombatObservation { Spell = spell };
+        foreach (var times in casts)
+        {
+            var fight = new Fight { Guid = "c", FirstPacket = 1, StartMs = 0, EndMs = FightLength };
+            fight.Casts.AddRange(times.Select(t => new FightCast(spell, t, t, 100, false)));
+            fights.Fights.Add(fight);
+            seen.First.AddRange(times.Take(1));
+            seen.Repeat.AddRange(times.Zip(times.Skip(1), (a, b) => b - a));
+            seen.OnOthers += times.Length;
+        }
+        if (seen.OnOthers > 0)
+            fights.Spells = new Dictionary<uint, CombatObservation> { [spell] = seen };
+    }
+
+    private void Casts(CombatSpell how, int chance = 100) => script.Casts.Add(new ScriptedCast(new ScriptPlace(ScriptPart.Event, 0), chance, how.Spell, how));
+
+    private static CombatSpell Timed(int firstMin, int firstMax, int repeatMin, int repeatMax) => new()
+    {
+        Spell = Bolt, Cast = CombatCast.Timed, Target = CombatTarget.Victim, FirstMin = firstMin, FirstMax = firstMax, RepeatMin = repeatMin, RepeatMax = repeatMax
+    };
+
+    private CreatureVerification Verify() => CreatureVerifier.Verify(script, fights, null, spells);
+
+    [Test]
+    public void TheSameTimesAreConfirmed()
+    {
+        Fought(Bolt, [3000, 13000, 24000], [4000, 15000, 25000]);
+        Casts(Timed(3000, 4000, 10000, 11000));
+        var result = Verify();
+        Assert.That(result.Checks.Single().Result, Is.EqualTo(VerificationResult.Confirmed));
+        Assert.That(result.Score, Is.EqualTo(100));
+        Assert.That(result.HasProblems, Is.False);
+    }
+
+    [Test]
+    public void CastsBeforeTheTimerDiffer()
+    {
+        Fought(Bolt, [3000, 8000, 13000, 18000, 23000, 28000]);
+        Casts(Timed(3000, 4000, 10000, 11000));
+        var check = Verify().Checks.Single();
+        Assert.That(check.Result, Is.EqualTo(VerificationResult.Differs));
+        Assert.That(check.Why, Does.Contain("The next casts"));
+        Assert.That(check.Seen!.Repeat, Is.EqualTo(new TimeRange(5000, 5000)));
+    }
+
+    [Test]
+    public void ACreatureWhichWasBusyCastsLater()
+    {
+        Fought(Bolt, [3000, 13000], [6500, 17500]);
+        Casts(Timed(3000, 4000, 10000, 11000));
+        Assert.That(Verify().Checks.Single().Why, Is.Null);
+    }
+
+    [Test]
+    public void ASpellNeverCastInLongFights()
+    {
+        Fought(Bolt, [], [], []);
+        Casts(Timed(3000, 4000, 10000, 11000));
+        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(VerificationResult.NotSeen));
+    }
+
+    [Test]
+    public void TooFewFightsTellNothing()
+    {
+        Fought(Bolt, []);
+        Casts(Timed(3000, 4000, 10000, 11000));
+        var result = Verify();
+        Assert.That(result.Checks.Single().Result, Is.EqualTo(VerificationResult.CantTell));
+        Assert.That(result.Score, Is.Null);
+    }
+
+    [Test]
+    public void TheTargetIsCompared()
+    {
+        Fought(Bolt, [3000]);
+        Casts(Timed(3000, 4000, 40000, 40000) with { Target = CombatTarget.Self });
+        Assert.That(Verify().Checks.Single().Why, Does.Contain("on itself"));
+    }
+
+    [Test]
+    public void WhatTheScriptLacks()
+    {
+        Fought(Bolt, [3000]);
+        spells.Exists(Shield).Returns(true);
+        var result = Verify();
+        Assert.That(result.Missing.Single().Spell, Is.EqualTo(Bolt));
+        Assert.That(result.Score, Is.Zero);
+    }
+
+    [Test]
+    public void SeveralEventsOfOneSpellShareTheCasts()
+    {
+        Fought(Bolt, [500, 9000]);
+        Casts(new CombatSpell { Spell = Bolt, Cast = CombatCast.Aggro, Target = CombatTarget.Victim });
+        Casts(Timed(9000, 9000, 40000, 40000));
+        Assert.That(Verify().Checks.Select(c => c.Result), Is.All.EqualTo(VerificationResult.Confirmed));
+    }
+}

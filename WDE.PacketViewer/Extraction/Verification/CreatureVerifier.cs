@@ -1,0 +1,313 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using WDE.Common.Services;
+using WDE.PacketViewer.Extraction.Combat;
+using WDE.PacketViewer.Extraction.Drafts;
+using WDE.PacketViewer.Extraction.Extractors;
+using WDE.PacketViewer.Extraction.Movement;
+
+namespace WDE.PacketViewer.Extraction.Verification;
+
+/// <summary>Compares what the script of a creature does on its own with what the creatures did in the sniffs. The fights of
+/// a sniff are short and few, so what was not seen is only a mistake when it had to be seen.</summary>
+public sealed class CreatureVerifier
+{
+    /// <summary>With less occasions nothing can be told.</summary>
+    private const int EnoughOccasions = 3;
+    /// <summary>What happens at the beginning of a fight comes in this time.</summary>
+    private const int AggroMs = 2500;
+    private const int HealthTolerance = 5;
+    /// <summary>Percent points.</summary>
+    private const int ChanceTolerance = 30;
+    private const int Always = 100;
+    private const int ShownPackets = 5, ShownHealth = 10;
+    /// <summary>So many pauses are needed to call something regular.</summary>
+    private const int RegularIntervals = 3;
+
+    private readonly IDbcSpellService spells;
+    private readonly CombatRecord fights;
+    private readonly AmbientRecord? ambient;
+    private readonly ScriptedCreature script;
+    private readonly List<ScriptCheck> checks = new();
+    private readonly List<MissingInScript> missing = new();
+
+    private CreatureVerifier(ScriptedCreature script, CombatRecord fights, AmbientRecord? ambient, IDbcSpellService spells)
+    {
+        this.script = script;
+        this.fights = fights;
+        this.ambient = ambient;
+        this.spells = spells;
+    }
+
+    public static CreatureVerification Verify(ScriptedCreature script, CombatRecord fights, AmbientRecord? ambient, IDbcSpellService spells)
+    {
+        var verifier = new CreatureVerifier(script, fights, ambient, spells);
+        verifier.VerifyCasts();
+        verifier.VerifyLines();
+        verifier.VerifyFlight();
+        verifier.VerifyAmbient();
+        return verifier.Result();
+    }
+
+    private CreatureVerification Result()
+    {
+        var confirmed = checks.Count(c => c.Result == VerificationResult.Confirmed);
+        var compared = checks.Count(c => c.Result != VerificationResult.CantTell) + missing.Count;
+        return new CreatureVerification
+        {
+            Origin = script.Origin, Events = script.Events, Fights = fights.Fights.Count, Deaths = fights.Deaths, Score = compared == 0 ? null : confirmed * 100 / compared,
+            Checks = checks.OrderBy(c => c.Place.Part).ThenBy(c => c.Place.Index).ToList(), Missing = missing, Notes = script.Notes.Concat(fights.LineNotes).Distinct().ToList()
+        };
+    }
+
+    private void Check(ScriptPlace place, string what, VerificationResult result, string? why = null, SeenTimes? seen = null, IEnumerable<int>? packets = null) => checks.Add(new ScriptCheck
+    {
+        Place = place, What = what, Result = result, Why = why, Seen = seen, Packets = Shown(packets)
+    });
+
+    private static IReadOnlyList<int>? Shown(IEnumerable<int>? packets) => packets?.Take(ShownPackets).ToList() is { Count: > 0 } some ? some : null;
+
+    private static SeenTimes TimesOf(CombatObservation seen) => new()
+    {
+        Count = seen.OnSelf + seen.OnOthers, First = TimeRange.Of(seen.First), Repeat = TimeRange.Of(seen.Repeat),
+        HealthPct = seen.Health.Count > 0 ? seen.Health.Take(ShownHealth).Select(h => (int)MathF.Round(h)).ToList() : null
+    };
+
+    // ---- spells of fights --------------------------------------------------------------------------------
+
+    private void VerifyCasts()
+    {
+        foreach (var casts in script.Casts.GroupBy(c => c.Spell))
+            foreach (var cast in casts)
+                VerifyCast(cast, casts.Count() == 1);
+
+        var scripted = script.Casts.Select(c => c.Spell).ToHashSet();
+        // a spell which a scripted one casts
+        scripted.UnionWith(scripted.SelectMany(spells.TriggeredSpells).ToList());
+        foreach (var (spell, seen) in fights.Spells)
+            if (!scripted.Contains(spell))
+                missing.Add(new MissingInScript { What = $"casts {spells.Named(spell)} in fights", Spell = spell, Seen = TimesOf(seen), Packets = Shown(fights.PacketsOf(spell)) });
+        foreach (var (spell, seen) in fights.DeathSpells)
+            if (!scripted.Contains(spell))
+                missing.Add(new MissingInScript { What = $"casts {spells.Named(spell)} when it dies", Spell = spell, Packets = Shown(seen.Packets) });
+    }
+
+    private void VerifyCast(ScriptedCast cast, bool isOnlyOne)
+    {
+        var what = $"{Describe(cast)} {spells.Named(cast.Spell)}";
+        if (spells.SpellCount > 0 && !spells.Exists(cast.Spell))
+        {
+            Check(cast.Place, what, VerificationResult.Differs, "The client has no such spell");
+            return;
+        }
+        if (cast.How is { Cast: CombatCast.Death })
+        {
+            VerifyDeathCast(cast, what);
+            return;
+        }
+        if (!fights.Spells.TryGetValue(cast.Spell, out var seen))
+        {
+            if (fights.DeathSpells.TryGetValue(cast.Spell, out var death))
+                Check(cast.Place, what, VerificationResult.Differs, "It was cast only in the moment of the death", packets: death.Packets);
+            else if (Occasions(cast) is var occasions and >= EnoughOccasions && cast.Chance == Always)
+                Check(cast.Place, what, VerificationResult.NotSeen, $"It had to be cast in {occasions} fights, but never was");
+            else
+                Check(cast.Place, what, VerificationResult.CantTell, "Not seen, the fights were too short or too few for it");
+            return;
+        }
+
+        var problems = Problems(cast, seen, isOnlyOne).ToList();
+        Check(cast.Place, what, problems.Count == 0 ? VerificationResult.Confirmed : VerificationResult.Differs, problems.Count == 0 ? null : string.Join("; ", problems),
+            TimesOf(seen), fights.PacketsOf(cast.Spell));
+    }
+
+    private static string Describe(ScriptedCast cast) => cast.How switch
+    {
+        null => "casts",
+        { Cast: CombatCast.Timed } how => $"after {new TimeRange(how.FirstMin, how.FirstMax)}{Repeats(how)} casts",
+        { Cast: CombatCast.Aggro } => "at the beginning of the fight casts",
+        { Cast: CombatCast.Death } => "when it dies casts",
+        { Cast: CombatCast.LowHealth } how => $"below {how.HealthPct}% health{Repeats(how)} casts",
+        { Cast: CombatCast.Range } how => $"from {how.RangeMin} - {how.RangeMax} yd{Repeats(how)} casts",
+        { Cast: CombatCast.HurtFriend } how => $"for a hurt friend{Repeats(how)} casts",
+        { } how => $"for a friend without the aura{Repeats(how)} casts"
+    };
+
+    private static string Repeats(CombatSpell how) => how.RepeatMax > 0 ? $", every {new TimeRange(how.RepeatMin, how.RepeatMax)}," : "";
+
+    private void VerifyDeathCast(ScriptedCast cast, string what)
+    {
+        if (fights.DeathSpells.TryGetValue(cast.Spell, out var death))
+            Check(cast.Place, what, VerificationResult.Confirmed, packets: death.Packets);
+        else if (fights.Spells.TryGetValue(cast.Spell, out var seen))
+            Check(cast.Place, what, VerificationResult.Differs, "It was cast in the middle of fights", TimesOf(seen), fights.PacketsOf(cast.Spell));
+        else
+            Unseen(cast.Place, what, cast.Chance, fights.Deaths, "deaths");
+    }
+
+    /// <summary>In how many fights the spell had to be cast.</summary>
+    private int Occasions(ScriptedCast cast) => cast.How switch
+    {
+        { Cast: CombatCast.Timed } how => fights.Fights.Count(f => f.StartMs is { } start && TimerComparison.IsOver(f.EndMs - start, how.FirstMax)),
+        { Cast: CombatCast.Aggro } => fights.Fights.Count(f => f.StartMs is { } start && f.EndMs - start > AggroMs),
+        _ => 0
+    };
+
+    private IEnumerable<string> Problems(ScriptedCast cast, CombatObservation seen, bool isOnlyOne)
+    {
+        if (cast.How is not { } how)
+            yield break;
+        if (cast.TargetIsKnown && !seen.IsAroundCaster && how.Cast is not (CombatCast.HurtFriend or CombatCast.FriendWithoutBuff))
+        {
+            if (how.Target == CombatTarget.Self && seen.OnOthers > seen.OnSelf)
+                yield return $"The script casts it on itself, it was cast on others {seen.OnOthers} of {seen.OnOthers + seen.OnSelf} times";
+            else if (how.Target != CombatTarget.Self && seen.OnSelf > seen.OnOthers)
+                yield return $"It was cast on itself {seen.OnSelf} of {seen.OnOthers + seen.OnSelf} times";
+        }
+        // several events share the casts
+        if (!isOnlyOne)
+            yield break;
+        switch (how.Cast)
+        {
+            case CombatCast.Timed when TimerComparison.Compare(seen.First, new TimeRange(how.FirstMin, how.FirstMax)) is { } first:
+                yield return $"The first cast: {first}";
+                break;
+            case CombatCast.Aggro when seen.First.Count(f => f > AggroMs) is > 0 and var late && late * 2 >= seen.First.Count:
+                yield return $"{late} of {seen.First.Count} first casts came later in the fight, after up to {seen.First.Max() / 1000f:0.#} s: rather a timer";
+                break;
+            case CombatCast.LowHealth when seen.Health.Count(h => h > how.HealthPct + HealthTolerance) is > 0 and var healthy && healthy * 3 > seen.Health.Count:
+                yield return $"{healthy} of {seen.Health.Count} casts were at more health, up to {seen.Health.Max():0}%";
+                break;
+        }
+        if (how.RepeatMax > 0)
+        {
+            if (TimerComparison.Compare(seen.Repeat, new TimeRange(how.RepeatMin, how.RepeatMax)) is { } repeat)
+                yield return $"The next casts: {repeat}";
+        }
+        else if (seen.Repeat.Count > 0)
+            yield return $"The script casts it once, it was cast again after {TimeRange.Of(seen.Repeat)}";
+        if (how.Cast == CombatCast.Timed && cast.Chance == Always)
+        {
+            // the end of a fight after the last cast counts, too
+            var silent = fights.Fights.Count(f => IsSilent(f, how));
+            var withCast = fights.Fights.Count(f => f.Casts.Any(c => c.Spell == cast.Spell));
+            if (silent >= EnoughOccasions && silent > withCast)
+                yield return $"{silent} fights were long enough for it and had no cast (or no next one), {withCast} fights had one";
+        }
+    }
+
+    private static bool IsSilent(Fight fight, CombatSpell how)
+    {
+        long? last = null;
+        foreach (var cast in fight.Casts)
+            if (cast.Spell == how.Spell)
+                last = cast.TimeMs;
+        return last is { } time ? how.RepeatMax > 0 && TimerComparison.IsOver(fight.EndMs - time, how.RepeatMax)
+            : fight.StartMs is { } start && TimerComparison.IsOver(fight.EndMs - start, how.FirstMax);
+    }
+
+    /// <summary>It was not seen: whether it had to be depends on its chance and the occasions.</summary>
+    private void Unseen(ScriptPlace place, string what, int chance, int occasions, string whatOccasions)
+    {
+        // as often as it would be seen three times
+        if (occasions * chance >= EnoughOccasions * Always)
+            Check(place, what, VerificationResult.NotSeen, $"Never seen in {occasions} {whatOccasions}");
+        else
+            Check(place, what, VerificationResult.CantTell, $"Not seen, there were only {occasions} {whatOccasions}");
+    }
+
+    // ---- lines -------------------------------------------------------------------------------------------
+
+    private void VerifyLines()
+    {
+        foreach (var line in script.Lines)
+        {
+            var what = $"says {string.Join(" or ", line.Texts.Take(3).Select(t => $"'{t}'"))}" + line.When switch
+            {
+                CombatCast.Aggro => " at the beginning of fights", CombatCast.Death => " when it dies", _ => ""
+            };
+            var seen = line.When is { } when ? fights.Lines.FirstOrDefault(l => l.When == when && TextsOf(l).Any(t => IsOneOf(line.Texts, t))) : null;
+            if (seen != null)
+            {
+                var occasions = OccasionsOf(seen.When);
+                // the chances of all events with the lines
+                var chance = Math.Min(Always, script.Lines.Where(l => l.When == line.When && l.Texts.Any(t => TextsOf(seen).Any(s => SceneText.Same(t, s)))).Sum(l => l.Chance));
+                if (occasions >= EnoughOccasions && Math.Abs(chance - seen.Chance) > ChanceTolerance)
+                    Check(line.Place, what, VerificationResult.Differs, $"Said in {seen.Chance}% of {occasions} cases, the script says it in {chance}%");
+                else
+                    Check(line.Place, what, VerificationResult.Confirmed);
+            }
+            else if (fights.Said.Where(s => IsOneOf(line.Texts, s.Key)).Sum(s => s.Value) is > 0 and var times)
+                Check(line.Place, what, line.When == null ? VerificationResult.Confirmed : VerificationResult.Differs, line.When == null ? null : $"Said {times} times, but at other moments");
+            else if (line.When is { } at)
+                Unseen(line.Place, what, line.Chance, OccasionsOf(at), at == CombatCast.Death ? "deaths" : "fights");
+            else
+                Check(line.Place, what, VerificationResult.CantTell, "Not heard, and nothing tells if it had to be");
+        }
+
+        foreach (var line in fights.Lines.Where(l => l.Line.Text != null))
+            foreach (var text in TextsOf(line).Where(t => !script.Lines.Any(l => IsOneOf(l.Texts, t))))
+                missing.Add(new MissingInScript { What = line.When == CombatCast.Death ? "a line when it dies" : "a line at the beginning of a fight", Text = text });
+    }
+
+    private static IEnumerable<string> TextsOf(CombatLine line) => line.Line.Text == null ? [] : (line.Line.OtherTexts ?? []).Prepend(line.Line.Text);
+
+    private static bool IsOneOf(IReadOnlyList<string> texts, string sniffed) => texts.Any(t => SceneText.Same(t, sniffed));
+
+    private int OccasionsOf(CombatCast when) => when == CombatCast.Death ? fights.Deaths : fights.Fights.Count;
+
+    private void VerifyFlight()
+    {
+        var seen = fights.Lines.FirstOrDefault(l => l.When == CombatCast.LowHealth);
+        foreach (var flight in script.Flights)
+        {
+            var what = $"runs for help below {flight.HealthPct}% health";
+            if (seen == null)
+                Check(flight.Place, what, VerificationResult.CantTell, "Not seen: newer clients get no message about it, and a creature which is killed fast has no time for it");
+            else if (flight.HealthPct > 0 && Math.Abs(seen.HealthPct - flight.HealthPct) > 2 * HealthTolerance)
+                Check(flight.Place, what, VerificationResult.Differs, $"It ran at {seen.HealthPct}% health");
+            else
+                Check(flight.Place, what, VerificationResult.Confirmed);
+        }
+        if (seen != null && script.Flights.Count == 0)
+            missing.Add(new MissingInScript { What = $"runs for help below {seen.HealthPct}% health", Text = CombatTalk.FleeText });
+    }
+
+    // ---- outside of combat -------------------------------------------------------------------------------
+
+    private void VerifyAmbient()
+    {
+        foreach (var scripted in script.Ambient)
+        {
+            var action = scripted.Action;
+            var isSpell = action.Spell != AmbientRecord.Emotes;
+            var timer = new TimeRange(action.RepeatMin, action.RepeatMax);
+            var what = $"outside of fights every {timer} " + (isSpell ? $"casts {spells.Named(action.Spell)}" : $"plays the emotes {string.Join(", ", action.Emotes)}");
+            if (ambient?.Actions.TryGetValue(action.Spell, out var seen) == true && (isSpell || action.Emotes.Any(seen.Emotes.ContainsKey)))
+            {
+                var problems = new List<string>();
+                if (scripted.IsRegular && script.Ambient.Count(a => a.Action.Spell == action.Spell) == 1 && TimerComparison.Compare(seen.Intervals, timer) is { } wrong)
+                    problems.Add($"The pauses: {wrong}");
+                if (action.Emotes.Where(e => !seen.Emotes.ContainsKey(e)).ToList() is { Count: > 0 } never && seen.Count >= EnoughOccasions * action.Emotes.Count)
+                    problems.Add($"It never played {string.Join(", ", never)}");
+                Check(scripted.Place, what, problems.Count == 0 ? VerificationResult.Confirmed : VerificationResult.Differs, problems.Count == 0 ? null : string.Join("; ", problems),
+                    new SeenTimes { Count = seen.Count, Repeat = TimeRange.Of(seen.Intervals) }, seen.Packets);
+            }
+            else
+                Unseen(scripted.Place, what, scripted.IsRegular ? Always : 0, ambient?.SeenFor.Count(time => TimerComparison.IsOver(time, action.RepeatMax)) ?? 0, "times it was in sight for long enough");
+        }
+
+        foreach (var (spell, seen) in ambient?.Actions ?? [])
+        {
+            var isSpell = spell != AmbientRecord.Emotes;
+            if (seen.Intervals.Count < RegularIntervals || script.Ambient.Any(a => a.Action.Spell == spell) || isSpell && (!spells.Exists(spell) || script.Casts.Any(c => c.Spell == spell)))
+                continue;
+            missing.Add(new MissingInScript
+            {
+                What = "outside of fights " + (isSpell ? $"casts {spells.Named(spell)}" : $"plays the emotes {string.Join(", ", seen.Emotes.Keys)}") + " again and again", Spell = isSpell ? spell : null,
+                Seen = new SeenTimes { Count = seen.Count, Repeat = TimeRange.Of(seen.Intervals) }, Packets = Shown(seen.Packets)
+            });
+        }
+    }
+}

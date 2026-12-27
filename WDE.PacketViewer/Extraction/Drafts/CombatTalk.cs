@@ -18,7 +18,7 @@ public sealed class CombatTalk
     /// <summary>With less fights the chance can't be told.</summary>
     private const int FightsToTellChance = 3;
     private const int DefaultFleeHealth = 15;
-    private const string FleeText = "%s attempts to run away in fear!";
+    public const string FleeText = "%s attempts to run away in fear!";
 
     private sealed class OfEntry
     {
@@ -41,8 +41,6 @@ public sealed class CombatTalk
     private readonly Dictionary<string, Fight> fights = new();
     /// <summary>The last line of a creature, when nothing tells yet what it is for.</summary>
     private readonly Dictionary<string, SniffEvent> pending = new();
-
-    public IEnumerable<uint> Entries => entries.Where(e => e.Value.Fled > 0 || e.Value.Lines.Values.Any(l => l.Count > 0)).Select(e => e.Key);
 
     public void Add(SniffEvent e)
     {

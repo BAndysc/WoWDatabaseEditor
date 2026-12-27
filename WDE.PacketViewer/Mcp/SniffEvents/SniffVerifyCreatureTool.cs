@@ -1,0 +1,133 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Linq;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+using WDE.Common.Database;
+using WDE.Common.Managers;
+using WDE.Common.Services;
+using WDE.Common.Services.Mcp;
+using WDE.Module.Attributes;
+using WDE.PacketViewer.Extraction.Combat;
+using WDE.PacketViewer.Extraction.Verification;
+
+namespace WDE.PacketViewer.Mcp.SniffEvents;
+
+public sealed class ScriptDraftInput
+{
+    [Description("The tool it is for: eventai_update, dbscript_update, smart_script_update or table_change")]
+    public required string Tool { get; init; }
+    [Description("The arguments for this tool")]
+    public required JsonElement Arguments { get; init; }
+
+    public static ScriptDrafts Read(IReadOnlyList<ScriptDraftInput>? drafts) => drafts is { Count: > 0 } ? new ScriptDrafts([.. drafts.Select(d => (d.Tool, d.Arguments))]) : ScriptDrafts.None;
+}
+
+public class SniffVerifyCreatureInput
+{
+    [Description("Packet viewer documents (packet_documents). More sniffs with the creature = more fights to compare with")]
+    public required List<int> DocumentIndexes { get; init; }
+    [Description("Creature entries to check, with all details. Omitted = all creatures which fought, spoke or died in the sniffs, only with what is wrong, the worst first")]
+    public List<uint>? Entries { get; init; }
+    [Description("Check the script of this spawn instead of the one of the entry (with exactly one entry)")]
+    public uint? SpawnGuid { get; init; }
+    [Description("Scripts which are not saved yet, checked instead of the ones in the editor: the 'drafts' of sniff_extract_candidates, or your changed version of them")]
+    public List<ScriptDraftInput>? Drafts { get; init; }
+    [Description("Without entries: also the creatures without a script")]
+    public bool IncludeWithoutScript { get; init; }
+    [Description("Without entries: max creatures to return (default 30)")]
+    public int Limit { get; init; } = 30;
+}
+
+public sealed class VerifiedCreatureDto
+{
+    public required uint Entry { get; init; }
+    public string? Name { get; init; }
+    public required CreatureVerification Verification { get; init; }
+}
+
+public sealed class SniffVerifyCreatureOutput
+{
+    [Description("How many creatures were checked")]
+    public required int Checked { get; init; }
+    [Description("In how many of them something is wrong or missing")]
+    public required int WithProblems { get; init; }
+    public required IReadOnlyList<VerifiedCreatureDto> Creatures { get; init; }
+}
+
+[AutoRegister]
+[SingleInstance]
+public class SniffVerifyCreatureTool : McpTool<SniffVerifyCreatureInput, SniffVerifyCreatureOutput>
+{
+    private readonly ICachedDatabaseProvider database;
+    private readonly IDocumentManager documentManager;
+    private readonly SniffEventIndexService index;
+    private readonly Lazy<IDbcSpellService> spells;
+    private readonly ISniffScriptReader? reader;
+
+    public SniffVerifyCreatureTool(ICachedDatabaseProvider database, IDocumentManager documentManager, SniffEventIndexService index, Lazy<IDbcSpellService> spells, IEnumerable<ISniffScriptReader> readers)
+    {
+        this.database = database;
+        this.documentManager = documentManager;
+        this.index = index;
+        this.spells = spells;
+        reader = readers.FirstOrDefault();
+    }
+
+    public override string Name => "sniff_verify_creature";
+    public override string Description => "Checks the scripts of creatures (SmartScript, or EventAI and spell lists) against what the creatures did in the sniffs: which spells they cast in fights and when, on whom, at which health, what they say at the beginning of a fight and when they die, running for help, and what they repeat outside of combat. Every part of the script is Confirmed, Differs (with the reason and the times which were seen), NotSeen (it had to happen but never did) or CantTell (the sniff has no occasion for it); 'missing' is what the sniff shows and the script lacks. Use it after sniff_extract_candidates to check a draft before saving it, to find mistakes in existing scripts, and again after each fix until nothing is wrong. A sniff has few and short fights: prefer times which hold for all fights over the exact ones of a single fight, and look at the packets with sniff_events when in doubt.";
+
+    protected override async Task<SniffVerifyCreatureOutput> Execute(SniffVerifyCreatureInput input, CancellationToken token)
+    {
+        if (reader == null)
+            throw new McpToolException("No script system for this core");
+        if (input.DocumentIndexes.Count == 0)
+            throw new McpToolException("Give at least one packet document index");
+        var entries = input.Entries is { Count: > 0 } ? input.Entries.Distinct().ToList() : null;
+        if (input.SpawnGuid.HasValue && entries is not { Count: 1 })
+            throw new McpToolException("spawnGuid needs exactly one entry, the one of the spawn");
+
+        var sniffs = new List<SniffEventCollector>();
+        foreach (var document in input.DocumentIndexes.Distinct())
+            sniffs.Add((await SniffQueryHelpers.Load(documentManager, index, document, token)).Item2);
+        await database.WaitForCache();
+        var only = entries is [var single] ? single : (uint?)null;
+        var (fights, ambient) = await Task.Run(() => (
+            new CombatObserver(database, spells.Value).Observe(sniffs, only, token).ToDictionary(r => r.Entry),
+            new AmbientObserver(spells.Value).Observe(sniffs, only).ToDictionary(r => r.Entry)), token);
+
+        if (entries?.FirstOrDefault(e => !ambient.ContainsKey(e)) is { } absent and not 0)
+            throw new McpToolException($"The creature {absent} is not in the sniffs");
+
+        var drafts = ScriptDraftInput.Read(input.Drafts);
+        var creatures = new List<VerifiedCreatureDto>();
+        foreach (var entry in entries ?? fights.Keys.Order().ToList())
+        {
+            token.ThrowIfCancellationRequested();
+            if (database.GetCachedCreatureTemplate(entry) is not { } template)
+            {
+                if (entries != null)
+                    throw new McpToolException($"The database has no creature {entry}");
+                continue;
+            }
+            var script = await reader.ReadCreature(input.SpawnGuid is { } guid ? -(long)guid : entry, entry, drafts);
+            if (entries == null && !input.IncludeWithoutScript && script.IsEmpty)
+                continue;
+            creatures.Add(new VerifiedCreatureDto
+            {
+                Entry = entry, Name = template.Name,
+                Verification = CreatureVerifier.Verify(script, fights.GetValueOrDefault(entry) ?? new CombatRecord { Entry = entry }, ambient.GetValueOrDefault(entry), spells.Value)
+            });
+        }
+
+        var wrong = creatures.Where(c => c.Verification.HasProblems).ToList();
+        return new SniffVerifyCreatureOutput
+        {
+            Checked = creatures.Count, WithProblems = wrong.Count,
+            Creatures = entries != null ? creatures : wrong.OrderBy(c => c.Verification.Score).ThenBy(c => c.Entry).Take(input.Limit)
+                .Select(c => new VerifiedCreatureDto { Entry = c.Entry, Name = c.Name, Verification = c.Verification.OnlyProblems() }).ToList()
+        };
+    }
+}

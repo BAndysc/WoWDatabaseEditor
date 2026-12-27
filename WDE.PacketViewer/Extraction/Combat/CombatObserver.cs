@@ -29,6 +29,9 @@ public sealed class CombatRecord
     public required uint Entry { get; init; }
     public List<Fight> Fights { get; } = new();
     public HashSet<string> Units { get; } = new();
+    public int Deaths { get; internal set; }
+    /// <summary>All its lines, with how many times it said them.</summary>
+    public Dictionary<string, int> Said { get; } = new();
     /// <summary>What a script can cast in a fight.</summary>
     public IReadOnlyDictionary<uint, CombatObservation> Spells { get; internal set; } = new Dictionary<uint, CombatObservation>();
     /// <summary>What it casts in the moment of its death.</summary>
@@ -64,7 +67,7 @@ public sealed class CombatObserver
         this.spells = spells;
     }
 
-    /// <summary>The creatures which cast or spoke in fights, or only fought.</summary>
+    /// <summary>All creatures which fought, spoke or died.</summary>
     public IReadOnlyList<CombatRecord> Observe(IReadOnlyList<SniffEventCollector> sniffs, uint? onlyEntry, CancellationToken token)
     {
         var records = new Dictionary<uint, CombatRecord>();
@@ -76,8 +79,6 @@ public sealed class CombatObserver
             Record(sniff, onlyEntry, deathSpells, talk, records);
             talk.EndOfSniff();
         }
-        foreach (var entry in talk.Entries)
-            records.TryAdd(entry, new CombatRecord { Entry = entry });
         foreach (var record in records.Values)
         {
             token.ThrowIfCancellationRequested();
@@ -93,10 +94,11 @@ public sealed class CombatObserver
         // the casts with a cast bar which are not done yet
         var started = new HashSet<(string guid, uint spell)>();
 
+        CombatRecord RecordOf(uint entry) => records.TryGetValue(entry, out var record) ? record : records[entry] = new CombatRecord { Entry = entry };
+
         Fight Begin(string guid, uint entry, SniffEvent e, long? start)
         {
-            if (!records.TryGetValue(entry, out var record))
-                record = records[entry] = new CombatRecord { Entry = entry };
+            var record = RecordOf(entry);
             started.RemoveWhere(s => s.guid == guid);
             record.Units.Add(guid);
             var fight = current[guid] = new Fight { Guid = guid, FirstPacket = e.Packet, StartMs = start, EndMs = e.TimeMs };
@@ -113,8 +115,14 @@ public sealed class CombatObserver
                 fight.EndMs = e.TimeMs;
             else if (e.InCombat == true)
                 fight = Begin(e.Guid, entry, e, null);
+            if (e.Type == SniffEventType.Death)
+                RecordOf(entry).Deaths++;
             switch (e.Type)
             {
+                case SniffEventType.Chat when !string.IsNullOrEmpty(e.Text):
+                    var said = RecordOf(entry).Said;
+                    said[e.Text] = said.GetValueOrDefault(e.Text) + 1;
+                    break;
                 case SniffEventType.CombatEnter:
                     Begin(e.Guid, entry, e, e.TimeMs);
                     break;

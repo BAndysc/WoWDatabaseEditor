@@ -1,0 +1,71 @@
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Linq;
+using System.Text.Json.Serialization;
+
+namespace WDE.PacketViewer.Extraction.Verification;
+
+public enum VerificationResult
+{
+    /// <summary>The sniff shows the same.</summary>
+    Confirmed,
+    /// <summary>The sniff shows it in another way.</summary>
+    Differs,
+    /// <summary>It had to happen in the sniff, but did not.</summary>
+    NotSeen,
+    /// <summary>The sniff has no occasion in which it would happen.</summary>
+    CantTell
+}
+
+public sealed record SeenTimes
+{
+    public required int Count { get; init; }
+    [Description("From the beginning of the fight to the first time, in ms")]
+    public TimeRange? First { get; init; }
+    [Description("Between two times, in ms")]
+    public TimeRange? Repeat { get; init; }
+    [Description("The health of the creature then, in percent")]
+    public IReadOnlyList<int>? HealthPct { get; init; }
+}
+
+public sealed record ScriptCheck
+{
+    [Description("Which line of the script: Event = events[index] of the script tool, SpellList = the position in the spell list of the creature")]
+    public required ScriptPlace Place { get; init; }
+    public required string What { get; init; }
+    public required VerificationResult Result { get; init; }
+    public string? Why { get; init; }
+    public SeenTimes? Seen { get; init; }
+    [Description("Some packets with it, for sniff_events or packet_list")]
+    public IReadOnlyList<int>? Packets { get; init; }
+}
+
+/// <summary>The sniff shows it, the script does not do it.</summary>
+public sealed record MissingInScript
+{
+    public required string What { get; init; }
+    public uint? Spell { get; init; }
+    public string? Text { get; init; }
+    public SeenTimes? Seen { get; init; }
+    public IReadOnlyList<int>? Packets { get; init; }
+}
+
+public sealed record CreatureVerification
+{
+    [Description("Where the script is from. None = there is no script")]
+    public required ScriptOrigin Origin { get; init; }
+    public required int Events { get; init; }
+    public required int Fights { get; init; }
+    public required int Deaths { get; init; }
+    [Description("How much of what could be compared is the same, in percent. Omitted = nothing could be compared")]
+    public required int? Score { get; init; }
+    public required IReadOnlyList<ScriptCheck> Checks { get; init; }
+    [Description("What the creature did in the sniff and the script does not do")]
+    public required IReadOnlyList<MissingInScript> Missing { get; init; }
+    public required IReadOnlyList<string> Notes { get; init; }
+
+    [JsonIgnore]
+    public bool HasProblems => Score is < 100;
+
+    public CreatureVerification OnlyProblems() => this with { Checks = [.. Checks.Where(c => c.Result is VerificationResult.Differs or VerificationResult.NotSeen)] };
+}

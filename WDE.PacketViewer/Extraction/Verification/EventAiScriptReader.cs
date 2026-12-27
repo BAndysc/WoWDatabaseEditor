@@ -1,0 +1,139 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using WDE.Common.Database;
+using WDE.Common.Services.Mcp;
+using WDE.Module.Attributes;
+using WDE.PacketViewer.Extraction.Drafts;
+using WDE.PacketViewer.Extraction.Drafts.Models;
+
+namespace WDE.PacketViewer.Extraction.Verification;
+
+/// <summary>EventAI and the spell lists.</summary>
+[AutoRegister]
+[SingleInstance]
+[RequiresCore("CMaNGOS-WoTLK", "CMaNGOS-TBC", "CMaNGOS-Classic")]
+public class EventAiScriptReader : ISniffScriptReader
+{
+    /// <summary>In the spell lists it is only the attack itself.</summary>
+    private const uint SpellAttack = 2;
+
+    private enum SpellListTarget
+    {
+        Victim = 1,
+        Self = 2,
+        RandomPlayer = 100,
+        RandomPlayerNotTop = 101
+    }
+
+    private readonly IDatabaseProvider database;
+    private readonly IMySqlExecutor executor;
+    private readonly IMcpToolCaller tools;
+
+    public EventAiScriptReader(IDatabaseProvider database, IMySqlExecutor executor, IMcpToolCaller tools)
+    {
+        this.database = database;
+        this.executor = executor;
+        this.tools = tools;
+    }
+
+    private sealed record EventAiContent(EventAiScript Script, bool FromOpenDocument);
+    private sealed record EventAiReference(long EntryOrGuid);
+
+    public async Task<ScriptedCreature> ReadCreature(long entryOrGuid, uint entry, ScriptDrafts drafts)
+    {
+        var draft = drafts.Of<EventAiDraft>(ScriptTools.EventAiUpdate).FirstOrDefault(d => d.EntryOrGuid == entryOrGuid);
+        var current = draft == null ? await tools.TryRead<EventAiContent>(ScriptTools.EventAiGet, new EventAiReference(entryOrGuid)) : null;
+        var events = draft?.Script.Events ?? current?.Script.Events ?? [];
+        var creature = new ScriptedCreature
+        {
+            Events = events.Count,
+            Origin = draft != null ? ScriptOrigin.Draft : events.Count == 0 ? ScriptOrigin.None : current!.FromOpenDocument ? ScriptOrigin.OpenDocument : ScriptOrigin.Database
+        };
+        for (int i = 0; i < events.Count; ++i)
+            await Read(creature, events[i], new ScriptPlace(ScriptPart.Event, i));
+        await ReadSpellList(creature, entry);
+        return creature;
+    }
+
+    private async Task Read(ScriptedCreature creature, EventAiEvent e, ScriptPlace place)
+    {
+        var chance = e.Chance ?? EventAiEvent.Always;
+        var isInPhase = e.PhaseMask is not (null or 0);
+        var isRandom = e.Flags?.HasFlag(EventAiEventFlags.RandomAction) == true;
+        foreach (var action in e.Actions ?? [])
+        {
+            switch (action.Id)
+            {
+                case EventAiActionType.Cast when e.Id == EventAiEventType.TimerOutOfCombat:
+                case EventAiActionType.Emote or EventAiActionType.RandomEmote when e.Id == EventAiEventType.TimerOutOfCombat:
+                    if (e.Flags?.HasFlag(EventAiEventFlags.Repeatable) == true)
+                        creature.Ambient.Add(new ScriptedAmbient(place, new AmbientAction
+                        {
+                            Spell = action.Id == EventAiActionType.Cast ? (uint)action.Params[0] : 0,
+                            Emotes = action.Id == EventAiActionType.Cast ? [] : [.. action.Params.Where(p => p != 0).Select(p => (uint)p).Distinct()],
+                            TargetEntry = null, RepeatMin = (int)e.Params[2], RepeatMax = (int)e.Params[3]
+                        }, !isInPhase && !isRandom && chance == EventAiEvent.Always));
+                    break;
+                case EventAiActionType.Cast:
+                    var how = isInPhase || isRandom ? null : e.Id == EventAiEventType.Death
+                        ? new CombatSpell { Spell = (uint)action.Params[0], Cast = CombatCast.Death } : ScriptedSpells.Read(e, action);
+                    creature.Casts.Add(new ScriptedCast(place, chance, (uint)action.Params[0], how));
+                    break;
+                case EventAiActionType.Text:
+                    var texts = new List<string>();
+                    foreach (var id in action.Params.Where(p => p != 0))
+                    {
+                        if (id > 0 && await database.GetBroadcastTextByIdAsync((uint)id) is { } text)
+                            texts.AddRange(new[] { text.Text, text.Text1 }.OfType<string>().Where(t => t.Length > 0).Distinct());
+                        else
+                            creature.Notes.Add($"Event {place.Index} says the text {id}, which is not in broadcast_text");
+                    }
+                    if (texts.Count > 0 && !texts.Contains(CombatTalk.FleeText))
+                        creature.Lines.Add(new ScriptedLine(place, chance, isInPhase || isRandom ? null : e.Id switch
+                        {
+                            EventAiEventType.Aggro => CombatCast.Aggro,
+                            EventAiEventType.Death => CombatCast.Death,
+                            _ => null
+                        }, texts));
+                    break;
+                case EventAiActionType.Flee:
+                    creature.Flights.Add(new ScriptedFlight(place, e.Id == EventAiEventType.Health ? (int)e.Params[0] : 0));
+                    break;
+                case EventAiActionType.StartRelayScript:
+                    creature.Notes.Add($"Event {place.Index} starts the relay {action.Params[0]}: compare it with sniff_verify_scene");
+                    break;
+            }
+        }
+    }
+
+    private async Task ReadSpellList(ScriptedCreature creature, uint entry)
+    {
+        var rows = await executor.ExecuteSelectSql(
+            "SELECT l.`Position`, l.`SpellId`, l.`CombatCondition`, l.`TargetId`, l.`Availability`, l.`InitialMin`, l.`InitialMax`, l.`RepeatMin`, l.`RepeatMax` " +
+            $"FROM `creature_spell_list` l JOIN `creature_template` t ON t.`SpellList` = l.`Id` WHERE t.`Entry` = {entry} ORDER BY l.`Position`");
+        foreach (var row in rows)
+        {
+            int Column(int column) => Convert.ToInt32(rows.Value(row, column));
+            var spell = (uint)Column(1);
+            if (spell == SpellAttack)
+                continue;
+            CombatTarget? target = (SpellListTarget)Column(3) switch
+            {
+                SpellListTarget.Victim => CombatTarget.Victim,
+                SpellListTarget.Self => CombatTarget.Self,
+                SpellListTarget.RandomPlayer => CombatTarget.RandomEnemy,
+                SpellListTarget.RandomPlayerNotTop => CombatTarget.RandomEnemyButVictim,
+                _ => null
+            };
+            var hasCondition = Column(2) != NoCondition;
+            creature.Casts.Add(new ScriptedCast(new ScriptPlace(ScriptPart.SpellList, Column(0)), Column(4), spell, hasCondition ? null : new CombatSpell
+            {
+                Spell = spell, Cast = CombatCast.Timed, Target = target ?? CombatTarget.Victim, FirstMin = Column(5), FirstMax = Column(6), RepeatMin = Column(7), RepeatMax = Column(8)
+            }, target.HasValue));
+        }
+    }
+
+    private const int NoCondition = -1;
+}

@@ -1,0 +1,65 @@
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json;
+using System.Threading.Tasks;
+using WDE.Common.Services.Mcp;
+using WDE.Module.Attributes;
+using WDE.PacketViewer.Extraction.Drafts.Models;
+
+namespace WDE.PacketViewer.Extraction.Verification;
+
+/// <summary>Reads the scripts of the core in a form which can be compared with sniffs.</summary>
+[NonUniqueProvider]
+public interface ISniffScriptReader
+{
+    /// <param name="entryOrGuid">a negative one is the guid of a spawn</param>
+    /// <param name="entry">of the creature</param>
+    /// <param name="drafts">they come before what is in the editor and the database</param>
+    Task<ScriptedCreature> ReadCreature(long entryOrGuid, uint entry, ScriptDrafts drafts);
+}
+
+/// <summary>Drafts as they come from the MCP client: the arguments of the update tools.</summary>
+public sealed class ScriptDrafts
+{
+    public static readonly ScriptDrafts None = new([]);
+
+    private readonly IReadOnlyList<(string tool, JsonElement arguments)> drafts;
+
+    public ScriptDrafts(IReadOnlyList<(string tool, JsonElement arguments)> drafts)
+    {
+        this.drafts = drafts;
+    }
+
+    /// <summary>The arguments for the tool, read as its type.</summary>
+    /// <exception cref="McpToolException">they have another shape</exception>
+    public IEnumerable<T> Of<T>(string tool) => drafts.Where(d => d.tool == tool).Select(d =>
+    {
+        try
+        {
+            return DraftJson.Read<T>(d.arguments);
+        }
+        catch (JsonException e)
+        {
+            throw new McpToolException($"The draft for {tool} can't be read: {e.Message}");
+        }
+    });
+}
+
+/// <summary>The answers of the tools which return scripts.</summary>
+public static class ScriptToolCalls
+{
+    /// <returns>default = there is no such script, or no such tool on this core</returns>
+    public static async Task<T?> TryRead<T>(this IMcpToolCaller tools, string tool, object arguments) where T : class
+    {
+        if (!tools.Has(tool))
+            return null;
+        try
+        {
+            return DraftJson.Read<T>(await tools.Call(tool, arguments));
+        }
+        catch (McpToolException) // it does not exist
+        {
+            return null;
+        }
+    }
+}

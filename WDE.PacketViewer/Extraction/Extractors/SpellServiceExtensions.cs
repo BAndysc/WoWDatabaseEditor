@@ -77,5 +77,12 @@ internal static class SpellServiceExtensions
 
     private static bool IsCasterOrAround(SpellTarget target) => target is SpellTarget.UnitCaster or SpellTarget.SrcCaster or SpellTarget.DestCaster
         or SpellTarget.UnitSrcAreaEnemy or SpellTarget.UnitSrcAreaAlly or SpellTarget.UnitSrcAreaParty or SpellTarget.UnitSrcAreaEntry
-        or SpellTarget.UnitCasterAreaParty or SpellTarget.UnitCasterAreaRaid or SpellTarget.DestCasterSummon;
+        or SpellTarget.UnitCasterAreaParty or SpellTarget.UnitCasterAreaRaid or SpellTarget.DestCasterSummon || IsCone(target) || IsPlaceNextToCaster(target);
+
+    /// <summary>In front of the caster, wherever it looks.</summary>
+    private static bool IsCone(SpellTarget target) => target is SpellTarget.UnitConeEnemy24 or SpellTarget.UnitConeEnemy54 or SpellTarget.UnitConeEnemy104
+        or SpellTarget.UnitConeAlly or SpellTarget.UnitConeEntry or SpellTarget.UnitConeEntry110;
+
+    private static bool IsPlaceNextToCaster(SpellTarget target) => target is >= SpellTarget.DestCasterFrontRight and <= SpellTarget.DestCasterFrontLeft
+        or >= SpellTarget.DestCasterFront and <= SpellTarget.DestCasterLeft or SpellTarget.DestCasterRandom or SpellTarget.DestCasterRadius;
 }
