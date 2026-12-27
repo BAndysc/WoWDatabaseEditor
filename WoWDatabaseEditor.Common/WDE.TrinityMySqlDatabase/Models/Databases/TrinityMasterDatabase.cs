@@ -10,6 +10,7 @@ public class TrinityMasterDatabase : BaseTrinityDatabase
     public ITable<CreatureTemplateModel> CreatureTemplateModel => this.GetTable<CreatureTemplateModel>();
     public ITable<MySqlCreatureMaster> Creature => this.GetTable<MySqlCreatureMaster>();
     public ITable<MySqlBroadcastText> BroadcastTexts => this.GetTable<MySqlBroadcastText>();
+    public ITable<MySqlNpcTextMaster> NpcTextsMaster => this.GetTable<MySqlNpcTextMaster>();
     public ITable<TrinityString> Strings => this.GetTable<TrinityString>();
     public ITable<TrinityMasterMySqlServersideSpell> SpellDbc => this.GetTable<TrinityMasterMySqlServersideSpell>();
     public ITable<MySqlGameObjectCata> GameObject => this.GetTable<MySqlGameObjectCata>();

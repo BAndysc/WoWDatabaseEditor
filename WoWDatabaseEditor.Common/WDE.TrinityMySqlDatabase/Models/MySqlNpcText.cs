@@ -18,4 +18,19 @@ namespace WDE.TrinityMySqlDatabase.Models
         [Column(Name = "text0_1")]
         public string? Text0_1 { get; set; }
     }
+
+    /// <summary>Only the broadcast texts are there</summary>
+    [Table(Name = "npc_text")]
+    public class MySqlNpcTextMaster : INpcText
+    {
+        [PrimaryKey]
+        [Column(Name = "ID")]
+        public uint Id { get; set; }
+
+        [Column(Name = "BroadcastTextID0")]
+        public uint BroadcastTextId { get; set; }
+
+        public string? Text0_0 => null;
+        public string? Text0_1 => null;
+    }
 }

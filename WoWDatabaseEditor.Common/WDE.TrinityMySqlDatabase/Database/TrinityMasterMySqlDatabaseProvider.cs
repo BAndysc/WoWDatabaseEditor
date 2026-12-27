@@ -140,6 +140,12 @@ public class TrinityMasterMySqlDatabaseProvider : BaseTrinityMySqlDatabaseProvid
         return model.GossipMenuOptionsMaster.Where(option => option.MenuId == menuId).ToList<IGossipMenuOption>();
     }
     
+    public override async Task<INpcText?> GetNpcText(uint entry)
+    {
+        await using var model = Database();
+        return await model.NpcTextsMaster.FirstOrDefaultAsync(text => text.Id == entry);
+    }
+
     public override async Task<IReadOnlyList<IBroadcastText>> GetBroadcastTextsAsync()
     {
         return await Task.FromResult(new List<IBroadcastText>());

@@ -141,7 +141,7 @@ namespace WDE.CMMySqlDatabase.Database
             }
 
             return gossips.GroupBy(g => g.MenuId)
-                .Select(t => new GossipMenuWoTLK(t.Key, t.Where(t => t.Text != null).Select(t => t.Text!).ToList()))
+                .Select(t => new GossipMenuWoTLK(t.Key, TextsOf(t)))
                 .ToList<IGossipMenu>();
         }
         
@@ -163,9 +163,13 @@ namespace WDE.CMMySqlDatabase.Database
             }
 
             return gossips.GroupBy(g => g.MenuId)
-                .Select(t => new GossipMenuWoTLK(t.Key, t.Where(t => t.Text != null).Select(t => t.Text!).ToList()))
+                .Select(t => new GossipMenuWoTLK(t.Key, TextsOf(t)))
                 .ToList<IGossipMenu>();
         }
+
+        /// <summary>The texts which are not in npc_text (or the core has only their broadcast texts) have just the id.</summary>
+        private static List<INpcText> TextsOf(IEnumerable<GossipMenuLineWoTLK> lines) => lines.OrderBy(line => line.Text == null)
+            .Select(line => line.Text ?? new AbstractNpcText { Id = line.TextId }).ToList();
 
         public async Task<IGossipMenu?> GetGossipMenuAsync(uint menuId)
         {
@@ -188,7 +192,7 @@ namespace WDE.CMMySqlDatabase.Database
             if (gossips.Count == 0)
                 return null;
 
-            return new GossipMenuWoTLK(menuId, gossips.Where(t => t.Text != null).Select(t => t.Text!).ToList());
+            return new GossipMenuWoTLK(menuId, TextsOf(gossips));
         }
 
         public abstract Task<IReadOnlyList<IGossipMenuOption>> GetGossipMenuOptionsAsync(uint menuId);

@@ -159,7 +159,7 @@ namespace WDE.TrinityMySqlDatabase.Database
             }
 
             return gossips.GroupBy(g => g.MenuId)
-                .Select(t => new MySqlGossipMenu(t.Key, t.Where(t => t.Text != null).Select(t => t.Text!).ToList()))
+                .Select(t => new MySqlGossipMenu(t.Key, TextsOf(t)))
                 .ToList<IGossipMenu>();
         }
         
@@ -181,9 +181,13 @@ namespace WDE.TrinityMySqlDatabase.Database
             }
 
             return gossips.GroupBy(g => g.MenuId)
-                .Select(t => new MySqlGossipMenu(t.Key, t.Where(t => t.Text != null).Select(t => t.Text!).ToList()))
+                .Select(t => new MySqlGossipMenu(t.Key, TextsOf(t)))
                 .ToList<IGossipMenu>();
         }
+
+        /// <summary>The texts which are not in npc_text (or the core has only their broadcast texts) have just the id.</summary>
+        private static List<INpcText> TextsOf(IEnumerable<MySqlGossipMenuLine> lines) => lines.OrderBy(line => line.Text == null)
+            .Select(line => line.Text ?? new AbstractNpcText { Id = line.TextId }).ToList();
 
         public async Task<IGossipMenu?> GetGossipMenuAsync(uint menuId)
         {
@@ -206,13 +210,13 @@ namespace WDE.TrinityMySqlDatabase.Database
             if (gossips.Count == 0)
                 return null;
 
-            return new MySqlGossipMenu(menuId, gossips.Where(t => t.Text != null).Select(t => t.Text!).ToList());
+            return new MySqlGossipMenu(menuId, TextsOf(gossips));
         }
 
         public abstract Task<IReadOnlyList<IGossipMenuOption>> GetGossipMenuOptionsAsync(uint menuId);
         public abstract List<IGossipMenuOption> GetGossipMenuOptions(uint menuId);
 
-        public async Task<INpcText?> GetNpcText(uint entry)
+        public virtual async Task<INpcText?> GetNpcText(uint entry)
         {
             if (!Supports<INpcText>())
                 return null;
