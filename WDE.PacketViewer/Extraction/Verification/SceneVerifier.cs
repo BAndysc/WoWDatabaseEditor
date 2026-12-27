@@ -410,7 +410,7 @@ public sealed class SceneVerifier
                     DoneBy = seen[i].Kind is SceneStepKind.Turn or SceneStepKind.Despawn ? null : others.Where(s => IsSame(s, seen[i])).MinBy(s => DistanceOf(s, seen[i]))?.Place
                 });
         for (int i = 0; i < scripted.Count; ++i)
-            if (scripted[i].HasLineEmote == false && matches[i] != -1 && seen[matches[i]] is { Id: > 0 } line && !HasEmoteAt(line, start))
+            if (scripted[i].HasLineEmote == false && matches[i] != -1 && seen[matches[i]] is { Id: > 0 } line && !partsTaken.Contains((line, false)) && !HasEmoteAt(line, start))
                 missing.Add(new MissingSceneStep
                 {
                     What = $"{line.Entry}: Emote {line.Id} with the line '{Shorten(line.Text ?? "")}', its broadcast_text has none", SeenAt = line.Time, Packet = line.Packet != 0 ? line.Packet : null

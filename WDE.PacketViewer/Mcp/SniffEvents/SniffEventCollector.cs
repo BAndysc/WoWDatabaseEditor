@@ -855,6 +855,17 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
         return base.Process(in basePacket, in packet);
     }
 
+    private const float MinRise = 2;
+
+    /// <summary>It rises or lands: nobody wanders like that.</summary>
+    private static bool IsMostlyVertical(IWaypointProcessor.Path path)
+    {
+        if (path.Segments is not [{ InitialNpcPosition: var from }, ..] || path.Segments[^1].Waypoints is not [.., var to])
+            return false;
+        var (x, y, z) = (to.X - from.X, to.Y - from.Y, MathF.Abs(to.Z - from.Z));
+        return z >= MinRise && z * z > x * x + y * y;
+    }
+
     /// <summary>The path which begins with the packet.</summary>
     private void AddMove(PacketBase basePacket, UniversalGuid mover)
     {
@@ -865,6 +876,7 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
         var path = state.Paths.FirstOrDefault(p => p.FirstPacketNumber == number);
         if (path == null)
             return;
+        random &= !IsMostlyVertical(path);
 
         var move = Add(basePacket, random ? SniffEventType.MoveRandom : SniffEventType.Move, mover);
         move.DurationMs = path.TotalMoveTime;

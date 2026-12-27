@@ -69,17 +69,25 @@ public sealed record SceneTrigger
     /// <summary>The last thing the player did before the start, or the spawn of the main actor. The events are in the order of time.</summary>
     public static SceneTrigger? Find(IReadOnlyList<SniffEvent> events, string mainActor, IReadOnlySet<string> actors, long start)
     {
-        SceneTrigger? spawn = null, otherSpawn = null, action = null;
+        SceneTrigger? spawn = null, otherSpawn = null, action = null, beforeObject = null;
+        string? usedObject = null;
         for (int i = LowerBound(events, start - MaxDelay); i < events.Count && events[i].TimeMs <= start; ++i)
         {
             var e = events[i];
             if (Of(e) is not { } found)
             {
+                // it was only opened for what is in it
+                if (e.Type == SniffEventType.Loot && usedObject != null && e.Guid == usedObject && action?.Kind == SceneTriggerKind.UseGameObject)
+                    (action, usedObject) = (beforeObject, null);
                 if (action is { Kind: SceneTriggerKind.UseItem } item && e.Spell == item.Id && e.Type is SniffEventType.SpellCast && (e.Target == mainActor || e.Targets?.Contains(mainActor) == true))
                     action = item with { HitsMainActor = true, TimeMs = e.TimeMs }; // the event of the script comes with the hit
             }
             else if (found.Kind != SceneTriggerKind.Spawn)
+            {
+                if (found.Kind == SceneTriggerKind.UseGameObject)
+                    (beforeObject, usedObject) = (action, e.Guid);
                 action = found;
+            }
             else if (e.Guid == mainActor)
                 spawn = found;
             else if (e.Guid != null && actors.Contains(e.Guid))
