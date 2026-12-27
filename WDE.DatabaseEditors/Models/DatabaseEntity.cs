@@ -83,6 +83,13 @@ namespace WDE.DatabaseEditors.Models
             OnPropertyChanged(nameof(MangosUnitConditions));
         }
 
+        // the whole comments of the auto-commented columns, whose cells have only the part of the user
+        private Dictionary<ColumnFullName, DatabaseComment>? databaseComments;
+
+        public DatabaseComment? GetDatabaseComment(ColumnFullName column) => databaseComments != null && databaseComments.TryGetValue(column, out var comment) ? comment : null;
+
+        public void SetDatabaseComment(ColumnFullName column, DatabaseComment comment) => (databaseComments ??= new Dictionary<ColumnFullName, DatabaseComment>())[column] = comment;
+
         public event System.Action<IHistoryAction>? OnAction;
         public event Action<DatabaseEntity, ColumnFullName, Action<IValueHolder>, Action<IValueHolder>>? FieldValueChanged;
 
@@ -233,6 +240,11 @@ namespace WDE.DatabaseEditors.Models
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
         }
     }
+
+    /// <summary>A comment as it is in the database.</summary>
+    /// <param name="Text">the whole comment</param>
+    /// <param name="Generated">what the generated part was when the row was loaded</param>
+    public readonly record struct DatabaseComment(string? Text, string Generated);
 
     [Flags]
     public enum EntityChangeFlags
