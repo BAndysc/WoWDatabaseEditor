@@ -887,6 +887,9 @@ public class TableChangeTool : McpTool<TableChangeInput, TableChangeOutput>
         var data = await TableLoad.LoadForEdit(tableDataProvider, commentGenerator, definition.Id, where, null, null, keys);
         if (data == null || data.Entities.Count == 0)
             throw new McpToolException("No rows matched the given key/where");
+        // the loader makes a new row for a key which doesn't exist
+        if (data.Entities.FirstOrDefault(e => !e.ExistInDatabase) is { } missing)
+            throw new McpToolException($"{definition.TableName} has no row {missing.GenerateKey(definition)}: use Insert to add it");
 
         foreach (var entity in data.Entities)
             ApplyFields(definition, entity, input.Fields);
