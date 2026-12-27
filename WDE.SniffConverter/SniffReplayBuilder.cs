@@ -209,7 +209,8 @@ public class SniffReplayBuilder : PacketProcessor<bool>
                     // a ship is told at the origin, its place is its path
                     bool hasPlace = create.Stationary != null &&
                         (create.Guid.Type != UniversalHighGuid.Transport || create.Stationary->Position.ToVector3() != default);
-                    if (create.Guid.Type is UniversalHighGuid.Transport && create.Stationary != null && !hasPlace)
+                    // (the parsers of the older clients leave out a place at the origin altogether)
+                    if (create.Guid.Type is UniversalHighGuid.Transport && create.Movement == null && !hasPlace)
                         obj.FollowsPath = true;
                     obj.SetCreatePlacement(time,
                         create.Movement != null ? create.Movement->Position.ToVector3() : null,
