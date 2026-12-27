@@ -49,53 +49,55 @@ namespace TheEngine.PhysicsSystem
             return destinationList;
         }
         
+        // What the ray in hand is asked for and what it has found. A ray is asked for many times in a frame (the
+        // ground under units, the camera): nothing is made anew for one. One ray at a time (asking), the threads
+        // which look for it write what they found one at a time (found) - they find something only a few times.
+        private readonly object asking = new();
+        private readonly object found = new();
+        private Ray askedRay;
+        private Vector3? askedOrigin;
+        private uint askedMask;
+        private bool askedOnlyRendered;
+        private List<(Entity, Vector3)>? allFound;
+        private bool anyFound;
+        private float nearestDistance;
+        private Entity nearestEntity;
+        private Vector3 nearestPoint;
+
         public void RaycastAll(Ray ray, Vector3? customOrigin, List<(Entity, Vector3)> destinationList, uint collisionMask = 0)
         {
-            ThreadLocal<List<(Entity, Vector3)>?> localEntities = new ThreadLocal<List<(Entity, Vector3)>?>(true);
-            colliders.ParallelForEachRRRROArray<MeshRenderer, LegacyCollider, WorldMeshBounds, LocalToWorld, DisabledObjectBit>((itr, thread, start, end, renderers, colliders, meshBounds, localToWorld, disableAccess) =>
+            lock (asking)
             {
-                List<(Entity, Vector3)>? result = null;
-                for (int i = start; i < end; ++i)
+                askedRay = ray;
+                askedOrigin = customOrigin;
+                askedMask = collisionMask;
+                allFound = destinationList;
+                colliders.ParallelForEachRRRROArrayState<RaycastSystem, MeshRenderer, LegacyCollider, WorldMeshBounds, LocalToWorld, DisabledObjectBit>(this, static (self, itr, thread, start, end, renderers, colliders, meshBounds, localToWorld, disableAccess) =>
                 {
-                    if (collisionMask != 0 && (colliders[i].CollisionMask & collisionMask) == 0)
-                        continue;
-                    if (disableAccess != null && disableAccess.Value[i])
-                        continue;
-                    //if (!doRender[i])
-                    //    continue;
-                    var intersects = IntersectsBoundingBox(in ray, ref meshBounds[i]);
-                    if (intersects)
+                    var ray = self.askedRay;
+                    uint collisionMask = self.askedMask;
+                    for (int i = start; i < end; ++i)
                     {
+                        if (collisionMask != 0 && (colliders[i].CollisionMask & collisionMask) == 0)
+                            continue;
+                        if (disableAccess != null && disableAccess.Value[i])
+                            continue;
+                        if (!IntersectsBoundingBox(in ray, ref meshBounds[i]))
+                            continue;
                         var renderers_ = renderers[i];
                         for (int j = 0; j < renderers_.Length; ++j)
                         {
-                            var mesh = meshManager.GetMeshByHandle(renderers_[j].MeshHandle);
+                            var mesh = self.meshManager.GetMeshByHandle(renderers_[j].MeshHandle);
                             if (Physics.RayIntersectsObject(mesh, renderers_[j].SubMeshId, localToWorld[i], ray,
-                                    customOrigin, out var inter))
+                                    self.askedOrigin, out var inter))
                             {
-                                result ??= new();
-                                result.Add((itr[i], inter));
+                                lock (self.found)
+                                    self.allFound!.Add((itr[i], inter));
                             }
                         }
                     }
-                }
-
-                if (result != null)
-                {
-                    if (localEntities.IsValueCreated && localEntities.Value != null)
-                        localEntities.Value.AddRange(result);
-                    else
-                        localEntities.Value = result;
-                }
-            });
-
-            if (localEntities.Values.Count == 0)
-                return;
-
-            for (int i = 0; i < localEntities.Values.Count; ++i)
-            {
-                if (localEntities.Values[i] != null)
-                    destinationList.AddRange(localEntities.Values[i]);
+                });
+                allFound = null;
             }
         }
         
@@ -108,64 +110,66 @@ namespace TheEngine.PhysicsSystem
         
         public (Entity, Vector3)? Raycast(Ray ray, Vector3? customOrigin, bool onlyRendered = false, uint collisionMask = 0)
         {
-            ThreadLocal<(Entity, float, Vector3)> localEntities = new ThreadLocal<(Entity, float, Vector3)>(true);
-            colliders.ParallelForEachRRRROOArray<MeshRenderer, LegacyCollider, WorldMeshBounds, LocalToWorld, RenderEnabledBit, DisabledObjectBit>((itr, thread, start, end, renderers, colliders, meshBounds, localToWorld, renderEnabledAccess, disabledAccess) =>
+            lock (asking)
             {
-                Entity? touchEntity = null;
-                float minDist = float.MaxValue;
-                Vector3 intersectionPoint = default;
-                for (int i = start; i < end; ++i)
+                askedRay = ray;
+                askedOrigin = customOrigin;
+                askedMask = collisionMask;
+                askedOnlyRendered = onlyRendered;
+                anyFound = false;
+                nearestDistance = float.MaxValue;
+                colliders.ParallelForEachRRRROOArrayState<RaycastSystem, MeshRenderer, LegacyCollider, WorldMeshBounds, LocalToWorld, RenderEnabledBit, DisabledObjectBit>(this, static (self, itr, thread, start, end, renderers, colliders, meshBounds, localToWorld, renderEnabledAccess, disabledAccess) =>
                 {
-                    if (collisionMask != 0 && (colliders[i].CollisionMask & collisionMask) == 0)
-                        continue;
-                    if (onlyRendered && renderEnabledAccess != null && !renderEnabledAccess.Value[i])
-                        continue;
-                    if (disabledAccess.HasValue && disabledAccess.Value[i])
-                        continue;
-                    var intersects = IntersectsBoundingBox(in ray, ref meshBounds[i]);
-                    if (intersects)
+                    var ray = self.askedRay;
+                    uint collisionMask = self.askedMask;
+                    bool onlyRendered = self.askedOnlyRendered;
+                    Entity touchEntity = default;
+                    bool touched = false;
+                    float minDist = float.MaxValue;
+                    Vector3 intersectionPoint = default;
+                    for (int i = start; i < end; ++i)
                     {
+                        if (collisionMask != 0 && (colliders[i].CollisionMask & collisionMask) == 0)
+                            continue;
+                        if (onlyRendered && renderEnabledAccess != null && !renderEnabledAccess.Value[i])
+                            continue;
+                        if (disabledAccess.HasValue && disabledAccess.Value[i])
+                            continue;
+                        if (!IntersectsBoundingBox(in ray, ref meshBounds[i]))
+                            continue;
                         var renderers_ = renderers[i];
                         for (int j = 0; j < renderers_.Length; ++j)
                         {
-                            var mesh = meshManager.GetMeshByHandle(renderers_[j].MeshHandle);
-                            if (Physics.RayIntersectsObject(mesh, renderers_[j].SubMeshId, localToWorld[i], ray, customOrigin, out var inter))
+                            var mesh = self.meshManager.GetMeshByHandle(renderers_[j].MeshHandle);
+                            if (Physics.RayIntersectsObject(mesh, renderers_[j].SubMeshId, localToWorld[i], ray, self.askedOrigin, out var inter))
                             {
                                 var dist = (ray.Position - inter).LengthSquared();
                                 if (dist < minDist)
                                 {
                                     minDist = dist;
                                     touchEntity = itr[i];
+                                    touched = true;
                                     intersectionPoint = inter;
                                 }
                             }
                         }
                     }
-                }
 
-                if (touchEntity.HasValue && (!localEntities.IsValueCreated || localEntities.Value.Item2 > minDist))
-                {
-                    localEntities.Value = (touchEntity.Value, minDist, intersectionPoint);
-                }
-            });
-
-            if (localEntities.Values.Count == 0)
-                return null;
-
-            float minDist = float.MaxValue;
-            Entity minEntity = default;
-            Vector3 intersectionPoint = default;
-            foreach (var pair in localEntities.Values)
-            {
-                if (pair.Item2 < minDist)
-                {
-                    minDist = pair.Item2;
-                    intersectionPoint = pair.Item3;
-                    minEntity = pair.Item1;
-                }
+                    if (!touched)
+                        return;
+                    lock (self.found)
+                    {
+                        if (minDist < self.nearestDistance)
+                        {
+                            self.anyFound = true;
+                            self.nearestDistance = minDist;
+                            self.nearestEntity = touchEntity;
+                            self.nearestPoint = intersectionPoint;
+                        }
+                    }
+                });
+                return anyFound ? (nearestEntity, nearestPoint) : null;
             }
-
-            return (minEntity, intersectionPoint);
         }
 
         private static bool IntersectsBoundingBox(in Ray ray, ref WorldMeshBounds worldMeshBounds)
