@@ -36,6 +36,11 @@ internal sealed unsafe class SniffPackets
         Type = Written.UniversalHighGuid.Creature, Entry = entry, Guid128 = new Written.UniversalGuid128 { Low = low, High = 0x2000000000000000UL | entry }
     };
 
+    public static Written.UniversalGuid Vehicle(uint entry, ulong low) => new()
+    {
+        Type = Written.UniversalHighGuid.Vehicle, Entry = entry, Guid128 = new Written.UniversalGuid128 { Low = low, High = 0x3000000000000000UL | entry }
+    };
+
     public static Written.Vec3 Point(float x, float y, float z) => new() { X = x, Y = y, Z = z };
 
     /// <summary>The server shows a unit at a place</summary>

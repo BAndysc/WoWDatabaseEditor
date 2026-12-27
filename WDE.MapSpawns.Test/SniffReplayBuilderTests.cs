@@ -2,6 +2,7 @@ extern alias parser;
 using System.Linq;
 using System.Numerics;
 using NUnit.Framework;
+using WDE.PacketViewer.Utils;
 using Written = parser::WowPacketParser.Proto;
 
 namespace WDE.MapSpawns.Test;
@@ -236,5 +237,39 @@ public class SniffReplayBuilderTests
         var obj = replay.AllObjects.Single().Value;
         Assert.That(obj.Chats.GetValueAt(1500).Text, Is.EqualTo("Hello"));
         Assert.That(replay.PlayerNames.Values, Does.Contain("Aggara"));
+    }
+
+    [Test]
+    public void WhoGetsOnAVehicleSitsOnItsSeatUntilTheyGetOff()
+    {
+        var rider = SniffPackets.Player(2);
+        var kodo = SniffPackets.Vehicle(41744, 9);
+        var on = new Written.PacketMonsterMove
+        {
+            Mover = rider, Position = SniffPackets.Point(100, 100, 10), MoveTime = 500,
+            Flags = Written.UniversalSplineFlag.TransportEnter, TransportGuid = kodo, VehicleSeat = 1
+        };
+        on.Points.Add(SniffPackets.Point(0, 1, 2));
+        var off = new Written.PacketMonsterMove
+        {
+            Mover = rider, Position = SniffPackets.Point(150, 100, 10), MoveTime = 500,
+            Flags = Written.UniversalSplineFlag.TransportExit
+        };
+        off.Points.Add(SniffPackets.Point(152, 100, 10));
+        var replay = new SniffPackets()
+            .Create(0, kodo, 105, 100, 10)
+            .Create(0, rider, 100, 100, 10)
+            .Add(1000, p => p.MonsterMove = on)
+            .Add(9000, p => p.MonsterMove = off)
+            .Build();
+
+        var obj = replay.AllObjects.Single(o => o.Key.Type == WowPacketParser.Proto.UniversalHighGuid.Player).Value;
+        Assert.That(obj.Vehicle.GetValueAt(500).Vehicle.IsEmpty(), Is.True);
+        var ride = obj.Vehicle.GetValueAt(5000);
+        Assert.That(ride.Vehicle.Type, Is.EqualTo(WowPacketParser.Proto.UniversalHighGuid.Vehicle));
+        Assert.That(ride.Seat, Is.EqualTo(1));
+        Assert.That(new Vector3(ride.offset.X, ride.offset.Y, ride.offset.Z), Is.EqualTo(new Vector3(0, 1, 2)));
+        Assert.That(obj.Vehicle.GetValueAt(9500).Vehicle.IsEmpty(), Is.True);
+        Assert.That(obj.Position.GetValueAt(9500), Is.EqualTo(new Vector3(152, 100, 10)));
     }
 }
