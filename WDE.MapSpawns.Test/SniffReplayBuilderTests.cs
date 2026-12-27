@@ -272,4 +272,53 @@ public class SniffReplayBuilderTests
         Assert.That(obj.Vehicle.GetValueAt(9500).Vehicle.IsEmpty(), Is.True);
         Assert.That(obj.Position.GetValueAt(9500), Is.EqualTo(new Vector3(152, 100, 10)));
     }
+
+    private static Written.PacketUpdateObject CreatedOn(Written.UniversalGuid who, Written.UniversalGuid ship, float x, float y, float z)
+    {
+        var update = new Written.PacketUpdateObject();
+        update.Created.Add(new Written.CreateObject
+        {
+            Guid = who,
+            Values = new Written.UpdateValues { Legacy = new Written.UpdateValuesLegacy() },
+            Movement = new Written.MovementUpdate
+            {
+                Mover = who, Position = SniffPackets.Point(2000 + x, 3000 + y, 20 + z),
+                Transport = new Written.MovementUpdateTransport { TransportGuid = ship, Position = SniffPackets.Place(x, y, z, 1) }
+            }
+        });
+        return update;
+    }
+
+    [Test]
+    public void TheCrewOfAShipStaysOnItWhileItWalksAndLeavesItWhenItGoesFar()
+    {
+        var ship = SniffPackets.Transport(7);
+        var sailor = SniffPackets.Creature(25075, 5);
+        // told with the ship: a walk on the deck
+        var onDeck = new Written.PacketMonsterMove { Mover = sailor, Position = SniffPackets.Point(1, 2, 3), MoveTime = 1000, TransportGuid = ship };
+        onDeck.Points.Add(SniffPackets.Point(5, 2, 3));
+        // told without it (some clients are read so), but from where it stands on the deck: still on it
+        var stillOnDeck = new Written.PacketMonsterMove { Mover = sailor, Position = SniffPackets.Point(5, 2, 3), MoveTime = 1000 };
+        stillOnDeck.Points.Add(SniffPackets.Point(5, 6, 3));
+        // from a place which is nowhere near the deck: a place of the world
+        var ashore = new Written.PacketMonsterMove { Mover = sailor, Position = SniffPackets.Point(2100, 3100, 20), MoveTime = 1000 };
+        ashore.Points.Add(SniffPackets.Point(2110, 3100, 20));
+        var replay = new SniffPackets()
+            .Add(0, p => p.UpdateObject = CreatedOn(sailor, ship, 1, 2, 3))
+            .Add(1000, p => p.MonsterMove = onDeck)
+            .Add(5000, p => p.MonsterMove = stillOnDeck)
+            .Add(9000, p => p.MonsterMove = ashore)
+            .Build();
+
+        var obj = replay.AllObjects.Single(o => o.Key.Type == WowPacketParser.Proto.UniversalHighGuid.Creature).Value;
+        Assert.That(obj.Transport.GetValueAt(500).Type, Is.EqualTo(WowPacketParser.Proto.UniversalHighGuid.Transport));
+        Assert.That(obj.Position.GetValueAt(500), Is.EqualTo(new Vector3(1, 2, 3)));
+        Assert.That(obj.Position.GetValueAt(1500).X, Is.EqualTo(3).Within(0.01f));
+        Assert.That(obj.Transport.GetValueAt(5500).Type, Is.EqualTo(WowPacketParser.Proto.UniversalHighGuid.Transport));
+        Assert.That(obj.Position.GetValueAt(5500).Y, Is.EqualTo(4).Within(0.01f));
+        Assert.That(obj.Transport.GetValueAt(9500).IsEmpty(), Is.True);
+        Assert.That(obj.Position.GetValueAt(9500).X, Is.EqualTo(2105).Within(0.01f));
+        // not on the way from the deck to the shore in between: the two places are told from different things
+        Assert.That(obj.Position.GetValueAt(8000), Is.EqualTo(new Vector3(5, 6, 3)));
+    }
 }
