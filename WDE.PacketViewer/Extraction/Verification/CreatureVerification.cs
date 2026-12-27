@@ -48,7 +48,14 @@ public sealed record SeenTimes
     public int RepeatCount { get; init; }
     [Description("The health of the creature then, in percent")]
     public IReadOnlyList<int>? HealthPct { get; init; }
+    [Description("On whom it was cast: the victim is the one which the creature hit with its weapon then. Omitted = not known")]
+    public SeenAims? Aims { get; init; }
 }
+
+/// <param name="OnVictim">as a script does with the target "victim"</param>
+/// <param name="OnVictimOfSeveral">the ones of them when others fought with the creature, too</param>
+/// <param name="OnSomebodyElse">as a script does with a random target</param>
+public sealed record SeenAims(int OnVictim, int OnVictimOfSeveral, int OnSomebodyElse);
 
 public sealed record ScriptCheck
 {

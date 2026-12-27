@@ -137,6 +137,7 @@ public sealed class CreatureVerifier
 
     private static SeenTimes TimesOf(CombatObservation seen) => new()
     {
+        Aims = seen.OnVictim + seen.OnOtherEnemy > 0 ? new SeenAims(seen.OnVictim, seen.OnVictimOfSeveral, seen.OnOtherEnemy) : null,
         Count = seen.OnSelf + seen.OnOthers, First = TimeRange.Of(seen.First), Repeat = TimeRange.Of(seen.Repeat), FirstCount = seen.First.Count, RepeatCount = seen.Repeat.Count,
         HealthPct = seen.Health.Count > 0 ? seen.Health.Take(ShownHealth).Select(h => (int)MathF.Round(h)).ToList() : null
     };
