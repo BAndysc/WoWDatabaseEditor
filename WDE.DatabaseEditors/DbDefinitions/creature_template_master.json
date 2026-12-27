@@ -22,6 +22,12 @@
       "foreign_key": [
         "entry"
       ]
+    },
+    {
+      "table_name": "creature_template_movement",
+      "foreign_key": [
+        "CreatureId"
+      ]
     }
   ],
   "groups": [
@@ -91,6 +97,18 @@
         {
           "name": "Edit difficulties",
           "meta": "tableByKey:creature_template_difficulty;entry"
+        },
+        {
+          "name": "Models",
+          "meta": "tableByKey:creature_template_model;entry"
+        },
+        {
+          "name": "Spells",
+          "meta": "tableByKey:creature_template_spell;entry"
+        },
+        {
+          "name": "Sparring",
+          "meta": "tableByKey:creature_template_sparring;entry"
         },
         {
           "name": "Gossip menus",
@@ -383,6 +401,39 @@
           "db_column_name": "auras",
           "foreign_table": "creature_template_addon",
           "value_type": "MultiSpellParameter",
+          "can_be_null": true
+        }
+      ]
+    },
+    {
+      "group_name": "Movement",
+      "fields": [
+        {
+          "name": "Hover Initially Enabled",
+          "db_column_name": "HoverInitiallyEnabled",
+          "foreign_table": "creature_template_movement",
+          "value_type": "BoolParameter",
+          "can_be_null": true
+        },
+        {
+          "name": "Chase",
+          "db_column_name": "Chase",
+          "foreign_table": "creature_template_movement",
+          "value_type": "MovementChaseStateParameter",
+          "can_be_null": true
+        },
+        {
+          "name": "Random",
+          "db_column_name": "Random",
+          "foreign_table": "creature_template_movement",
+          "value_type": "MovementRandomMoveStateParameter",
+          "can_be_null": true
+        },
+        {
+          "name": "Interaction Pause Timer",
+          "db_column_name": "InteractionPauseTimer",
+          "foreign_table": "creature_template_movement",
+          "value_type": "uint",
           "can_be_null": true
         }
       ]

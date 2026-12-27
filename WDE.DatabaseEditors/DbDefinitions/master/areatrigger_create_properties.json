@@ -1,0 +1,232 @@
+{
+  "id": "areatrigger_create_properties",
+  "compatibility": [
+    "TrinityMaster"
+  ],
+  "name": "Area Trigger Create Properties",
+  "single_solution_name": "Area Trigger Create Properties",
+  "multi_solution_name": "Area Trigger Create Properties",
+  "description": "The shape, the way and the look of an area trigger",
+  "table_name": "areatrigger_create_properties",
+  "table_index_name": "Id",
+  "record_mode": "SingleRow",
+  "skip_quick_load": true,
+  "group_name": "Area triggers",
+  "icon_path": "Icons/document_areatrigger.png",
+  "reload_command": "reload areatrigger_template",
+  "primary_key": [
+    "Id",
+    "IsCustom"
+  ],
+  "groups": [
+    {
+      "group_name": "group",
+      "fields": [
+        {
+          "name": "Id",
+          "db_column_name": "Id",
+          "value_type": "uint"
+        },
+        {
+          "name": "Is Custom",
+          "db_column_name": "IsCustom",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Area Trigger Id",
+          "db_column_name": "AreaTriggerId",
+          "value_type": "uint"
+        },
+        {
+          "name": "Is Areatrigger Custom",
+          "db_column_name": "IsAreatriggerCustom",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Flags",
+          "db_column_name": "Flags",
+          "value_type": "AreaTriggerCreatePropertiesFlagParameter"
+        },
+        {
+          "name": "Move Curve Id",
+          "db_column_name": "MoveCurveId",
+          "value_type": "uint"
+        },
+        {
+          "name": "Scale Curve Id",
+          "db_column_name": "ScaleCurveId",
+          "value_type": "uint"
+        },
+        {
+          "name": "Morph Curve Id",
+          "db_column_name": "MorphCurveId",
+          "value_type": "uint"
+        },
+        {
+          "name": "Facing Curve Id",
+          "db_column_name": "FacingCurveId",
+          "value_type": "uint"
+        },
+        {
+          "name": "Anim Id",
+          "db_column_name": "AnimId",
+          "value_type": "int",
+          "default": -1
+        },
+        {
+          "name": "Anim Kit Id",
+          "db_column_name": "AnimKitId",
+          "value_type": "int"
+        },
+        {
+          "name": "Decal Properties Id",
+          "db_column_name": "DecalPropertiesId",
+          "value_type": "uint"
+        },
+        {
+          "name": "Spell For Visuals",
+          "db_column_name": "SpellForVisuals",
+          "value_type": "SpellParameter",
+          "can_be_null": true
+        },
+        {
+          "name": "Max Summons",
+          "db_column_name": "MaxSummons",
+          "value_type": "int",
+          "can_be_null": true
+        },
+        {
+          "name": "Max Units",
+          "db_column_name": "MaxUnits",
+          "value_type": "int",
+          "can_be_null": true
+        },
+        {
+          "name": "Positional Sound Kit Id",
+          "db_column_name": "PositionalSoundKitId",
+          "value_type": "SoundParameter"
+        },
+        {
+          "name": "Time To Target Scale",
+          "db_column_name": "TimeToTargetScale",
+          "value_type": "uint"
+        },
+        {
+          "name": "Speed",
+          "db_column_name": "Speed",
+          "value_type": "float",
+          "default": 1
+        },
+        {
+          "name": "Speed Is Time",
+          "db_column_name": "SpeedIsTime",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Shape",
+          "db_column_name": "Shape",
+          "value_type": "AreaTriggerShapeParameter"
+        },
+        {
+          "name": "Shape Data 0",
+          "db_column_name": "ShapeData0",
+          "value_type": "float"
+        },
+        {
+          "name": "Shape Data 1",
+          "db_column_name": "ShapeData1",
+          "value_type": "float"
+        },
+        {
+          "name": "Shape Data 2",
+          "db_column_name": "ShapeData2",
+          "value_type": "float"
+        },
+        {
+          "name": "Shape Data 3",
+          "db_column_name": "ShapeData3",
+          "value_type": "float"
+        },
+        {
+          "name": "Shape Data 4",
+          "db_column_name": "ShapeData4",
+          "value_type": "float"
+        },
+        {
+          "name": "Shape Data 5",
+          "db_column_name": "ShapeData5",
+          "value_type": "float"
+        },
+        {
+          "name": "Shape Data 6",
+          "db_column_name": "ShapeData6",
+          "value_type": "float"
+        },
+        {
+          "name": "Shape Data 7",
+          "db_column_name": "ShapeData7",
+          "value_type": "float"
+        },
+        {
+          "name": "Roll",
+          "db_column_name": "Roll",
+          "value_type": "float"
+        },
+        {
+          "name": "Pitch",
+          "db_column_name": "Pitch",
+          "value_type": "float"
+        },
+        {
+          "name": "Yaw",
+          "db_column_name": "Yaw",
+          "value_type": "float"
+        },
+        {
+          "name": "Target Roll",
+          "db_column_name": "TargetRoll",
+          "value_type": "float",
+          "can_be_null": true
+        },
+        {
+          "name": "Target Pitch",
+          "db_column_name": "TargetPitch",
+          "value_type": "float",
+          "can_be_null": true
+        },
+        {
+          "name": "Target Yaw",
+          "db_column_name": "TargetYaw",
+          "value_type": "float",
+          "can_be_null": true
+        },
+        {
+          "name": "Script Name",
+          "db_column_name": "ScriptName",
+          "value_type": "string"
+        },
+        {
+          "name": "Verified Build",
+          "db_column_name": "VerifiedBuild",
+          "value_type": "uint"
+        },
+        {
+          "name": "Spline points",
+          "meta": "table:areatrigger_create_properties_spline_point;`AreaTriggerCreatePropertiesId` = {Id} AND `IsCustom` = {IsCustom}"
+        },
+        {
+          "name": "Polygon",
+          "meta": "table:areatrigger_create_properties_polygon_vertex;`AreaTriggerCreatePropertiesId` = {Id} AND `IsCustom` = {IsCustom}"
+        },
+        {
+          "name": "Orbit",
+          "meta": "table:areatrigger_create_properties_orbit;`AreaTriggerCreatePropertiesId` = {Id} AND `IsCustom` = {IsCustom}"
+        },
+        {
+          "name": "Spawns",
+          "meta": "table:areatrigger;`AreaTriggerCreatePropertiesId` = {Id} AND `IsCustom` = {IsCustom}"
+        }
+      ]
+    }
+  ]
+}

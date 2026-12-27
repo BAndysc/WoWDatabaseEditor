@@ -1,7 +1,8 @@
 {
   "id": "spawn_group_template",
   "compatibility": [
-    "TrinityWrath", "TrinityCata"
+    "TrinityWrath", "TrinityCata",
+    "TrinityMaster"
   ],
   "name": "Spawn Group Template",
   "single_solution_name": "Spawn Group Template",

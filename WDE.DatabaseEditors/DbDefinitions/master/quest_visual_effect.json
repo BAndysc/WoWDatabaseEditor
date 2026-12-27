@@ -1,0 +1,48 @@
+{
+  "id": "quest_visual_effect",
+  "compatibility": [
+    "TrinityMaster"
+  ],
+  "name": "Quest Visual Effect",
+  "single_solution_name": "Quest Visual Effect",
+  "multi_solution_name": "Quest Visual Effect",
+  "description": "Effects shown on the targets of an objective",
+  "table_name": "quest_visual_effect",
+  "table_index_name": "ID",
+  "record_mode": "SingleRow",
+  "skip_quick_load": true,
+  "group_name": "Quests",
+  "icon_path": "Icons/document_quest_visual.png",
+  "reload_command": "reload quest_template",
+  "primary_key": [
+    "ID",
+    "Index"
+  ],
+  "groups": [
+    {
+      "group_name": "group",
+      "fields": [
+        {
+          "name": "ID",
+          "db_column_name": "ID",
+          "value_type": "uint"
+        },
+        {
+          "name": "Index",
+          "db_column_name": "Index",
+          "value_type": "uint"
+        },
+        {
+          "name": "Visual Effect",
+          "db_column_name": "VisualEffect",
+          "value_type": "int"
+        },
+        {
+          "name": "Verified Build",
+          "db_column_name": "VerifiedBuild",
+          "value_type": "int"
+        }
+      ]
+    }
+  ]
+}

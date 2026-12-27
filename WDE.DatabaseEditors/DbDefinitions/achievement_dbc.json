@@ -1,7 +1,8 @@
 {
   "id": "achievement_dbc",
   "compatibility": [
-    "TrinityWrath", "TrinityCata"
+    "TrinityWrath", "TrinityCata",
+    "TrinityMaster"
   ],
   "name": "Achievement Dbc",
   "single_solution_name": "Achievement Dbc",

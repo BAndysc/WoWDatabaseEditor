@@ -1,0 +1,58 @@
+{
+  "id": "creature_summoned_data",
+  "compatibility": [
+    "TrinityMaster"
+  ],
+  "name": "Creature Summoned Data",
+  "single_solution_name": "{name} summoned data",
+  "multi_solution_name": "Creature Summoned Data",
+  "description": "Creatures seen only by their summoner, and mounts",
+  "table_name": "creature_summoned_data",
+  "table_index_name": "CreatureID",
+  "record_mode": "MultiRecord",
+  "skip_quick_load": true,
+  "group_name": "Templates",
+  "icon_path": "Icons/document_creature_template.png",
+  "picker": "CreatureParameter",
+  "primary_key": [
+    "CreatureID"
+  ],
+  "groups": [
+    {
+      "group_name": "group",
+      "fields": [
+        {
+          "name": "Creature ID",
+          "db_column_name": "CreatureID",
+          "value_type": "CreatureParameter",
+          "read_only": true
+        },
+        {
+          "name": "Creature ID Visible To Summoner",
+          "db_column_name": "CreatureIDVisibleToSummoner",
+          "value_type": "CreatureParameter",
+          "can_be_null": true,
+          "preferred_width": 250
+        },
+        {
+          "name": "Ground Mount Display ID",
+          "db_column_name": "GroundMountDisplayID",
+          "value_type": "CreatureModelDataParameter",
+          "can_be_null": true
+        },
+        {
+          "name": "Flying Mount Display ID",
+          "db_column_name": "FlyingMountDisplayID",
+          "value_type": "CreatureModelDataParameter",
+          "can_be_null": true
+        },
+        {
+          "name": "Despawn On Quests Removed",
+          "db_column_name": "DespawnOnQuestsRemoved",
+          "value_type": "string",
+          "can_be_null": true
+        }
+      ]
+    }
+  ]
+}

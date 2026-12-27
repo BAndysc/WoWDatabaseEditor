@@ -1,0 +1,75 @@
+{
+  "id": "conversation_actors",
+  "compatibility": [
+    "TrinityMaster"
+  ],
+  "name": "Conversation Actors",
+  "single_solution_name": "Conversation Actors",
+  "multi_solution_name": "Conversation Actors",
+  "description": "Who speaks in a conversation: a creature near the player (by its guid), a creature by its entry, or the player",
+  "table_name": "conversation_actors",
+  "table_index_name": "ConversationId",
+  "record_mode": "SingleRow",
+  "skip_quick_load": true,
+  "group_name": "Common scripting tables",
+  "icon_path": "Icons/document_conversation.png",
+  "reload_command": "reload conversation_template",
+  "primary_key": [
+    "ConversationId",
+    "Idx"
+  ],
+  "groups": [
+    {
+      "group_name": "group",
+      "fields": [
+        {
+          "name": "Conversation Id",
+          "db_column_name": "ConversationId",
+          "value_type": "ConversationParameter"
+        },
+        {
+          "name": "Conversation Actor Id",
+          "db_column_name": "ConversationActorId",
+          "value_type": "uint"
+        },
+        {
+          "name": "Conversation Actor Guid",
+          "db_column_name": "ConversationActorGuid",
+          "value_type": "uint"
+        },
+        {
+          "name": "Idx",
+          "db_column_name": "Idx",
+          "value_type": "uint"
+        },
+        {
+          "name": "Creature Id",
+          "db_column_name": "CreatureId",
+          "value_type": "CreatureParameter"
+        },
+        {
+          "name": "Creature Display Info Id",
+          "db_column_name": "CreatureDisplayInfoId",
+          "value_type": "CreatureModelDataParameter"
+        },
+        {
+          "name": "No Actor Object",
+          "db_column_name": "NoActorObject",
+          "value_type": "BoolParameter",
+          "can_be_null": true
+        },
+        {
+          "name": "Active Player Object",
+          "db_column_name": "ActivePlayerObject",
+          "value_type": "BoolParameter",
+          "can_be_null": true
+        },
+        {
+          "name": "Verified Build",
+          "db_column_name": "VerifiedBuild",
+          "value_type": "uint"
+        }
+      ]
+    }
+  ]
+}

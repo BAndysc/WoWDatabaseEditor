@@ -1,0 +1,113 @@
+{
+  "id": "quest_poi",
+  "compatibility": [
+    "TrinityMaster"
+  ],
+  "name": "Quest POI",
+  "single_solution_name": "Quest POI",
+  "multi_solution_name": "Quest POI",
+  "description": "The areas of quests on the map",
+  "table_name": "quest_poi",
+  "table_index_name": "QuestID",
+  "record_mode": "SingleRow",
+  "skip_quick_load": true,
+  "group_name": "Quests",
+  "icon_path": "Icons/document_point_of_interest.png",
+  "reload_command": "reload quest_poi",
+  "primary_key": [
+    "QuestID",
+    "BlobIndex",
+    "Idx1"
+  ],
+  "groups": [
+    {
+      "group_name": "group",
+      "fields": [
+        {
+          "name": "Quest ID",
+          "db_column_name": "QuestID",
+          "value_type": "QuestParameter"
+        },
+        {
+          "name": "Blob Index",
+          "db_column_name": "BlobIndex",
+          "value_type": "int"
+        },
+        {
+          "name": "Idx 1",
+          "db_column_name": "Idx1",
+          "value_type": "int"
+        },
+        {
+          "name": "Objective Index",
+          "db_column_name": "ObjectiveIndex",
+          "value_type": "int"
+        },
+        {
+          "name": "Quest Objective ID",
+          "db_column_name": "QuestObjectiveID",
+          "value_type": "int"
+        },
+        {
+          "name": "Quest Object ID",
+          "db_column_name": "QuestObjectID",
+          "value_type": "int"
+        },
+        {
+          "name": "Map ID",
+          "db_column_name": "MapID",
+          "value_type": "MapParameter"
+        },
+        {
+          "name": "Ui Map ID",
+          "db_column_name": "UiMapID",
+          "value_type": "int"
+        },
+        {
+          "name": "Priority",
+          "db_column_name": "Priority",
+          "value_type": "int"
+        },
+        {
+          "name": "Flags",
+          "db_column_name": "Flags",
+          "value_type": "int"
+        },
+        {
+          "name": "World Effect ID",
+          "db_column_name": "WorldEffectID",
+          "value_type": "int"
+        },
+        {
+          "name": "Player Condition ID",
+          "db_column_name": "PlayerConditionID",
+          "value_type": "PlayerConditionParameter"
+        },
+        {
+          "name": "Navigation Player Condition ID",
+          "db_column_name": "NavigationPlayerConditionID",
+          "value_type": "PlayerConditionParameter"
+        },
+        {
+          "name": "Spawn Tracking ID",
+          "db_column_name": "SpawnTrackingID",
+          "value_type": "int"
+        },
+        {
+          "name": "Always Allow Merging Blobs",
+          "db_column_name": "AlwaysAllowMergingBlobs",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Verified Build",
+          "db_column_name": "VerifiedBuild",
+          "value_type": "int"
+        },
+        {
+          "name": "Points",
+          "meta": "tableByKey:quest_poi_points;QuestID"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "id": "event_script_names",
+  "compatibility": [
+    "TrinityMaster"
+  ],
+  "name": "Event Script Names",
+  "single_solution_name": "Event Script Names",
+  "multi_solution_name": "Event Script Names",
+  "description": "The C++ script of an event which is sent by a spell or a gameobject",
+  "table_name": "event_script_names",
+  "table_index_name": "Id",
+  "record_mode": "SingleRow",
+  "skip_quick_load": true,
+  "group_name": "Common scripting tables",
+  "icon_path": "Icons/document_event.png",
+  "primary_key": [
+    "Id"
+  ],
+  "groups": [
+    {
+      "group_name": "group",
+      "fields": [
+        {
+          "name": "Id",
+          "db_column_name": "Id",
+          "value_type": "uint"
+        },
+        {
+          "name": "Script Name",
+          "db_column_name": "ScriptName",
+          "value_type": "string",
+          "preferred_width": 300
+        }
+      ]
+    }
+  ]
+}

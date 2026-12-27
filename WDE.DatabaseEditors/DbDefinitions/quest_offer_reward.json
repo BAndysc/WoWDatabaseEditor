@@ -1,7 +1,8 @@
 {
   "id": "quest_offer_reward",
   "compatibility": [
-    "TrinityWrath", "TrinityCata"
+    "TrinityWrath", "TrinityCata",
+    "TrinityMaster"
   ],
   "name": "Quest Offer Reward",
   "single_solution_name": "Quest Offer Reward Table",

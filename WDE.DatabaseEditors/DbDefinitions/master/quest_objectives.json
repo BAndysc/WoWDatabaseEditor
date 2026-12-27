@@ -1,0 +1,115 @@
+{
+  "id": "quest_objectives",
+  "compatibility": [
+    "TrinityMaster"
+  ],
+  "name": "Quest Objectives",
+  "single_solution_name": "Quest Objectives",
+  "multi_solution_name": "Quest Objectives",
+  "description": "What has to be done in a quest",
+  "table_name": "quest_objectives",
+  "table_index_name": "ID",
+  "record_mode": "SingleRow",
+  "skip_quick_load": true,
+  "group_name": "Quests",
+  "icon_path": "Icons/document_quest_2.png",
+  "reload_command": "reload quest_template",
+  "primary_key": [
+    "ID"
+  ],
+  "groups": [
+    {
+      "group_name": "group",
+      "fields": [
+        {
+          "name": "ID",
+          "db_column_name": "ID",
+          "value_type": "uint"
+        },
+        {
+          "name": "Quest ID",
+          "db_column_name": "QuestID",
+          "value_type": "QuestParameter",
+          "preferred_width": 250
+        },
+        {
+          "name": "Type",
+          "db_column_name": "Type",
+          "value_type": "QuestObjectiveTypeParameter"
+        },
+        {
+          "name": "Order",
+          "db_column_name": "Order",
+          "value_type": "uint"
+        },
+        {
+          "name": "Storage Index",
+          "db_column_name": "StorageIndex",
+          "value_type": "int"
+        },
+        {
+          "name": "Object ID",
+          "db_column_name": "ObjectID",
+          "value_type": "QuestObjectiveObjectParameter",
+          "preferred_width": 260
+        },
+        {
+          "name": "Amount",
+          "db_column_name": "Amount",
+          "value_type": "int"
+        },
+        {
+          "name": "Conditional Amount",
+          "db_column_name": "ConditionalAmount",
+          "value_type": "int"
+        },
+        {
+          "name": "Flags",
+          "db_column_name": "Flags",
+          "value_type": "QuestObjectiveFlagParameter"
+        },
+        {
+          "name": "Flags 2",
+          "db_column_name": "Flags2",
+          "value_type": "QuestObjectiveFlag2Parameter"
+        },
+        {
+          "name": "Progress Bar Weight",
+          "db_column_name": "ProgressBarWeight",
+          "value_type": "float"
+        },
+        {
+          "name": "Parent Objective ID",
+          "db_column_name": "ParentObjectiveID",
+          "value_type": "int"
+        },
+        {
+          "name": "Visible",
+          "db_column_name": "Visible",
+          "value_type": "BoolParameter",
+          "default": 1
+        },
+        {
+          "name": "Description",
+          "db_column_name": "Description",
+          "value_type": "string",
+          "can_be_null": true,
+          "preferred_width": 300
+        },
+        {
+          "name": "Verified Build",
+          "db_column_name": "VerifiedBuild",
+          "value_type": "int"
+        },
+        {
+          "name": "On completion",
+          "meta": "table:quest_objectives_completion_effect;`ObjectiveID` = {ID}"
+        },
+        {
+          "name": "Visual effects",
+          "meta": "table:quest_visual_effect;`ID` = {ID}"
+        }
+      ]
+    }
+  ]
+}

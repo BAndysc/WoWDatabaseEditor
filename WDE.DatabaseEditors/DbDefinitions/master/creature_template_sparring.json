@@ -1,0 +1,40 @@
+{
+  "id": "creature_template_sparring",
+  "compatibility": [
+    "TrinityMaster"
+  ],
+  "name": "Creature Template Sparring",
+  "single_solution_name": "{name} sparring",
+  "multi_solution_name": "Creature Template Sparring",
+  "description": "Creatures which fight each other without anybody dying: no damage by creatures below this part of the health",
+  "table_name": "creature_template_sparring",
+  "table_index_name": "Entry",
+  "record_mode": "MultiRecord",
+  "skip_quick_load": true,
+  "group_name": "Templates",
+  "icon_path": "Icons/document_creature_template.png",
+  "reload_command": "reload creature_template",
+  "picker": "CreatureParameter",
+  "primary_key": [
+    "Entry",
+    "NoNPCDamageBelowHealthPct"
+  ],
+  "groups": [
+    {
+      "group_name": "group",
+      "fields": [
+        {
+          "name": "Entry",
+          "db_column_name": "Entry",
+          "value_type": "CreatureParameter",
+          "read_only": true
+        },
+        {
+          "name": "No NPC Damage Below Health Pct",
+          "db_column_name": "NoNPCDamageBelowHealthPct",
+          "value_type": "float"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,3462 @@
+{
+  "id": "gameobject_template",
+  "compatibility": [
+    "TrinityMaster"
+  ],
+  "name": "Gameobject Template",
+  "description": "Edit existing gameobject templates",
+  "table_name": "gameobject_template",
+  "table_index_name": "entry",
+  "table_name_source_field": "name",
+  "single_solution_name": "Gameobject {name} template",
+  "multi_solution_name": "Multiple gameobjects template",
+  "picker": "GameobjectParameter",
+  "icon_path": "Icons/document_gameobject_template.png",
+  "group_name": "Gameobjects",
+  "foreign_tables": [
+    {
+      "table_name": "gameobject_template_addon",
+      "foreign_key": [
+        "entry"
+      ]
+    }
+  ],
+  "primary_key": [
+    "entry"
+  ],
+  "groups": [
+    {
+      "group_name": "General",
+      "fields": [
+        {
+          "name": "Entry",
+          "db_column_name": "entry",
+          "value_type": "uint",
+          "read_only": true
+        },
+        {
+          "name": "Name",
+          "db_column_name": "name",
+          "value_type": "string"
+        },
+        {
+          "name": "Type",
+          "db_column_name": "type",
+          "value_type": "GameobjectTypeMasterParameter"
+        },
+        {
+          "name": "Faction",
+          "db_column_name": "faction",
+          "value_type": "FactionTemplateParameter",
+          "foreign_table": "gameobject_template_addon"
+        },
+        {
+          "name": "Flags",
+          "db_column_name": "flags",
+          "value_type": "GameObjectFlagParameter",
+          "foreign_table": "gameobject_template_addon"
+        }
+      ]
+    },
+    {
+      "group_name": "Visual",
+      "fields": [
+        {
+          "name": "Display",
+          "db_column_name": "displayId",
+          "value_type": "GameObjectDisplayInfoParameter"
+        },
+        {
+          "name": "Size",
+          "db_column_name": "size",
+          "value_type": "float"
+        },
+        {
+          "name": "Icon name",
+          "db_column_name": "IconName",
+          "value_type": "GameObjectIconNameParameter"
+        },
+        {
+          "name": "Cast bar caption",
+          "db_column_name": "castBarCaption",
+          "value_type": "GameObjectCastBarCaptionParameter"
+        },
+        {
+          "name": "Unk 1",
+          "db_column_name": "unk1",
+          "value_type": "string"
+        }
+      ]
+    },
+    {
+      "group_name": "Type: door",
+      "show_if": {
+        "value": 0,
+        "db_column_name": "type"
+      },
+      "fields": [
+        {
+          "name": "Start Open",
+          "db_column_name": "Data0",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Open",
+          "db_column_name": "Data1",
+          "value_type": "LockParameter"
+        },
+        {
+          "name": "Auto Close (ms)",
+          "db_column_name": "Data2",
+          "value_type": "int"
+        },
+        {
+          "name": "No Damage Immune",
+          "db_column_name": "Data3",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Open Text ID",
+          "db_column_name": "Data4",
+          "value_type": "BroadcastTextParameter"
+        },
+        {
+          "name": "Close Text ID",
+          "db_column_name": "Data5",
+          "value_type": "BroadcastTextParameter"
+        },
+        {
+          "name": "Ignored By Pathing",
+          "db_column_name": "Data6",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Condition ID1",
+          "db_column_name": "Data7",
+          "value_type": "PlayerConditionParameter"
+        },
+        {
+          "name": "Door is Opaque (Disable portal on close)",
+          "db_column_name": "Data8",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Gigantic AOI",
+          "db_column_name": "Data9",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Infinite AOI",
+          "db_column_name": "Data10",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Not LOS Blocking",
+          "db_column_name": "Data11",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Interact Radius Override (Yards * 100)",
+          "db_column_name": "Data12",
+          "value_type": "int"
+        },
+        {
+          "name": "Collision update delay(ms) after open",
+          "db_column_name": "Data13",
+          "value_type": "int"
+        }
+      ]
+    },
+    {
+      "group_name": "Type: button",
+      "show_if": {
+        "value": 1,
+        "db_column_name": "type"
+      },
+      "fields": [
+        {
+          "name": "Start Open",
+          "db_column_name": "Data0",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Open",
+          "db_column_name": "Data1",
+          "value_type": "LockParameter"
+        },
+        {
+          "name": "Auto Close (ms)",
+          "db_column_name": "Data2",
+          "value_type": "int"
+        },
+        {
+          "name": "Linked Trap",
+          "db_column_name": "Data3",
+          "value_type": "GameobjectParameter"
+        },
+        {
+          "name": "No Damage Immune",
+          "db_column_name": "Data4",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Gigantic AOI",
+          "db_column_name": "Data5",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Open Text ID",
+          "db_column_name": "Data6",
+          "value_type": "BroadcastTextParameter"
+        },
+        {
+          "name": "Close Text ID",
+          "db_column_name": "Data7",
+          "value_type": "BroadcastTextParameter"
+        },
+        {
+          "name": "Require LOS",
+          "db_column_name": "Data8",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Condition ID1",
+          "db_column_name": "Data9",
+          "value_type": "PlayerConditionParameter"
+        },
+        {
+          "name": "Interact Radius Override (Yards * 100)",
+          "db_column_name": "Data10",
+          "value_type": "int"
+        }
+      ]
+    },
+    {
+      "group_name": "Type: questgiver",
+      "show_if": {
+        "value": 2,
+        "db_column_name": "type"
+      },
+      "fields": [
+        {
+          "name": "Open",
+          "db_column_name": "Data0",
+          "value_type": "LockParameter"
+        },
+        {
+          "name": "Quest Giver",
+          "db_column_name": "Data1",
+          "value_type": "int"
+        },
+        {
+          "name": "Page Material",
+          "db_column_name": "Data2",
+          "value_type": "PageTextMaterialParameter"
+        },
+        {
+          "name": "Gossip ID",
+          "db_column_name": "Data3",
+          "value_type": "GossipMenuParameter"
+        },
+        {
+          "name": "Custom Anim",
+          "db_column_name": "Data4",
+          "value_type": "int"
+        },
+        {
+          "name": "No Damage Immune",
+          "db_column_name": "Data5",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Open Text ID",
+          "db_column_name": "Data6",
+          "value_type": "BroadcastTextParameter"
+        },
+        {
+          "name": "Require LOS",
+          "db_column_name": "Data7",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Allow Mounted",
+          "db_column_name": "Data8",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Gigantic AOI",
+          "db_column_name": "Data9",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Condition ID1",
+          "db_column_name": "Data10",
+          "value_type": "PlayerConditionParameter"
+        },
+        {
+          "name": "Never Usable While Mounted",
+          "db_column_name": "Data11",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Interact Radius Override (Yards * 100)",
+          "db_column_name": "Data12",
+          "value_type": "int"
+        }
+      ]
+    },
+    {
+      "group_name": "Type: chest",
+      "show_if": {
+        "value": 3,
+        "db_column_name": "type"
+      },
+      "fields": [
+        {
+          "name": "Open",
+          "db_column_name": "Data0",
+          "value_type": "LockParameter"
+        },
+        {
+          "name": "Chest Loot (legacy/classic)",
+          "db_column_name": "Data1",
+          "value_type": "LootGameObjectParameter"
+        },
+        {
+          "name": "Chest Restock Time",
+          "db_column_name": "Data2",
+          "value_type": "int"
+        },
+        {
+          "name": "Unused",
+          "db_column_name": "Data3",
+          "value_type": "int"
+        },
+        {
+          "name": "Min Restock",
+          "db_column_name": "Data4",
+          "value_type": "int"
+        },
+        {
+          "name": "Max Restock",
+          "db_column_name": "Data5",
+          "value_type": "int"
+        },
+        {
+          "name": "Triggered Event",
+          "db_column_name": "Data6",
+          "value_type": "EventScriptParameter"
+        },
+        {
+          "name": "Linked Trap",
+          "db_column_name": "Data7",
+          "value_type": "GameobjectParameter"
+        },
+        {
+          "name": "Quest ID",
+          "db_column_name": "Data8",
+          "value_type": "QuestParameter"
+        },
+        {
+          "name": "Interact Radius Override (Yards * 100)",
+          "db_column_name": "Data9",
+          "value_type": "int"
+        },
+        {
+          "name": "Unused",
+          "db_column_name": "Data10",
+          "value_type": "int"
+        },
+        {
+          "name": "Unused",
+          "db_column_name": "Data11",
+          "value_type": "int"
+        },
+        {
+          "name": "Unused",
+          "db_column_name": "Data12",
+          "value_type": "int"
+        },
+        {
+          "name": "Unused",
+          "db_column_name": "Data13",
+          "value_type": "int"
+        },
+        {
+          "name": "Open Text ID",
+          "db_column_name": "Data14",
+          "value_type": "BroadcastTextParameter"
+        },
+        {
+          "name": "Unused",
+          "db_column_name": "Data15",
+          "value_type": "int"
+        },
+        {
+          "name": "Unused",
+          "db_column_name": "Data16",
+          "value_type": "int"
+        },
+        {
+          "name": "Condition ID1",
+          "db_column_name": "Data17",
+          "value_type": "PlayerConditionParameter"
+        },
+        {
+          "name": "Xp Level",
+          "db_column_name": "Data18",
+          "value_type": "int"
+        },
+        {
+          "name": "Xp Difficulty",
+          "db_column_name": "Data19",
+          "value_type": "int",
+          "help": "0 = No Exp, 1 = Trivial, 2 = Very Small, 3 = Small, 4 = Substandard, 5 = Standard, 6 = High, 7 = Epic, 8 = Dungeon, 9 = 5"
+        },
+        {
+          "name": "Chest Flags",
+          "db_column_name": "Data20",
+          "value_type": "int"
+        },
+        {
+          "name": "One Time Chest Character Flag",
+          "db_column_name": "Data21",
+          "value_type": "int"
+        },
+        {
+          "name": "One Time Chest Account Flag",
+          "db_column_name": "Data22",
+          "value_type": "int"
+        },
+        {
+          "name": "Trivial Skill Low",
+          "db_column_name": "Data23",
+          "value_type": "int"
+        },
+        {
+          "name": "Trivial Skill High",
+          "db_column_name": "Data24",
+          "value_type": "int"
+        },
+        {
+          "name": "Dungeon Encounter",
+          "db_column_name": "Data25",
+          "value_type": "DungeonEncounterParameter"
+        },
+        {
+          "name": "Spell",
+          "db_column_name": "Data26",
+          "value_type": "SpellParameter"
+        },
+        {
+          "name": "Unused",
+          "db_column_name": "Data27",
+          "value_type": "int"
+        },
+        {
+          "name": "Unused",
+          "db_column_name": "Data28",
+          "value_type": "int"
+        },
+        {
+          "name": "Spawn Vignette",
+          "db_column_name": "Data29",
+          "value_type": "VignetteParameter"
+        },
+        {
+          "name": "Chest Personal Loot",
+          "db_column_name": "Data30",
+          "value_type": "LootGameObjectParameter"
+        },
+        {
+          "name": "Unused",
+          "db_column_name": "Data31",
+          "value_type": "int"
+        },
+        {
+          "name": "Unused",
+          "db_column_name": "Data32",
+          "value_type": "int"
+        },
+        {
+          "name": "Chest Push Loot",
+          "db_column_name": "Data33",
+          "value_type": "LootGameObjectParameter"
+        },
+        {
+          "name": "Unused",
+          "db_column_name": "Data34",
+          "value_type": "int"
+        },
+        {
+          "name": "Content Tuning Id",
+          "db_column_name": "ContentTuningId",
+          "value_type": "int"
+        },
+        {
+          "name": "Required Level",
+          "db_column_name": "RequiredLevel",
+          "value_type": "int"
+        }
+      ]
+    },
+    {
+      "group_name": "Type: binder",
+      "show_if": {
+        "value": 4,
+        "db_column_name": "type"
+      },
+      "fields": [
+        {
+          "name": "Interact Radius Override (Yards * 100)",
+          "db_column_name": "Data0",
+          "value_type": "int"
+        }
+      ]
+    },
+    {
+      "group_name": "Type: generic",
+      "show_if": {
+        "value": 5,
+        "db_column_name": "type"
+      },
+      "fields": [
+        {
+          "name": "Floating Tooltip",
+          "db_column_name": "Data0",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Highlight",
+          "db_column_name": "Data1",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Server Only",
+          "db_column_name": "Data2",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Gigantic AOI",
+          "db_column_name": "Data3",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Float On Water",
+          "db_column_name": "Data4",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Quest ID",
+          "db_column_name": "Data5",
+          "value_type": "QuestParameter"
+        },
+        {
+          "name": "Condition ID1",
+          "db_column_name": "Data6",
+          "value_type": "PlayerConditionParameter"
+        },
+        {
+          "name": "Large AOI",
+          "db_column_name": "Data7",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Use Garrison Owner Guild Colors",
+          "db_column_name": "Data8",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Interact Radius Override (Yards * 100)",
+          "db_column_name": "Data9",
+          "value_type": "int"
+        }
+      ]
+    },
+    {
+      "group_name": "Type: trap",
+      "show_if": {
+        "value": 6,
+        "db_column_name": "type"
+      },
+      "fields": [
+        {
+          "name": "Open",
+          "db_column_name": "Data0",
+          "value_type": "LockParameter"
+        },
+        {
+          "name": "Unused",
+          "db_column_name": "Data1",
+          "value_type": "int"
+        },
+        {
+          "name": "Radius",
+          "db_column_name": "Data2",
+          "value_type": "int"
+        },
+        {
+          "name": "Spell",
+          "db_column_name": "Data3",
+          "value_type": "SpellParameter"
+        },
+        {
+          "name": "Charges",
+          "db_column_name": "Data4",
+          "value_type": "int"
+        },
+        {
+          "name": "Cooldown",
+          "db_column_name": "Data5",
+          "value_type": "int"
+        },
+        {
+          "name": "Auto Close (ms)",
+          "db_column_name": "Data6",
+          "value_type": "int"
+        },
+        {
+          "name": "Start Delay",
+          "db_column_name": "Data7",
+          "value_type": "int"
+        },
+        {
+          "name": "Server Only",
+          "db_column_name": "Data8",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Stealthed",
+          "db_column_name": "Data9",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Gigantic AOI",
+          "db_column_name": "Data10",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Stealth Affected",
+          "db_column_name": "Data11",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Open Text ID",
+          "db_column_name": "Data12",
+          "value_type": "BroadcastTextParameter"
+        },
+        {
+          "name": "Close Text ID",
+          "db_column_name": "Data13",
+          "value_type": "BroadcastTextParameter"
+        },
+        {
+          "name": "Ignore Totems",
+          "db_column_name": "Data14",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Condition ID1",
+          "db_column_name": "Data15",
+          "value_type": "PlayerConditionParameter"
+        },
+        {
+          "name": "Player Cast",
+          "db_column_name": "Data16",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Summoner Triggered",
+          "db_column_name": "Data17",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Require LOS",
+          "db_column_name": "Data18",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Trigger Condition",
+          "db_column_name": "Data19",
+          "value_type": "PlayerConditionParameter"
+        },
+        {
+          "name": "Check all units (spawned traps only check players)",
+          "db_column_name": "Data20",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Interact Radius Override (Yards * 100)",
+          "db_column_name": "Data21",
+          "value_type": "int"
+        }
+      ]
+    },
+    {
+      "group_name": "Type: chair",
+      "show_if": {
+        "value": 7,
+        "db_column_name": "type"
+      },
+      "fields": [
+        {
+          "name": "Chairslots",
+          "db_column_name": "Data0",
+          "value_type": "int"
+        },
+        {
+          "name": "Chairheight",
+          "db_column_name": "Data1",
+          "value_type": "int"
+        },
+        {
+          "name": "Only Creator Use",
+          "db_column_name": "Data2",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Triggered Event",
+          "db_column_name": "Data3",
+          "value_type": "EventScriptParameter"
+        },
+        {
+          "name": "Condition ID1",
+          "db_column_name": "Data4",
+          "value_type": "PlayerConditionParameter"
+        },
+        {
+          "name": "Interact Radius Override (Yards * 100)",
+          "db_column_name": "Data5",
+          "value_type": "int"
+        },
+        {
+          "name": "Custom Sit Anim Kit",
+          "db_column_name": "Data6",
+          "value_type": "int"
+        },
+        {
+          "name": "Custom Sit Height Offset (inches)",
+          "db_column_name": "Data7",
+          "value_type": "int"
+        }
+      ]
+    },
+    {
+      "group_name": "Type: spell focus",
+      "show_if": {
+        "value": 8,
+        "db_column_name": "type"
+      },
+      "fields": [
+        {
+          "name": "Spell Focus Type",
+          "db_column_name": "Data0",
+          "value_type": "SpellFocusObjectParameter"
+        },
+        {
+          "name": "Radius",
+          "db_column_name": "Data1",
+          "value_type": "int"
+        },
+        {
+          "name": "Linked Trap",
+          "db_column_name": "Data2",
+          "value_type": "GameobjectParameter"
+        },
+        {
+          "name": "Server Only",
+          "db_column_name": "Data3",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Quest ID",
+          "db_column_name": "Data4",
+          "value_type": "QuestParameter"
+        },
+        {
+          "name": "Gigantic AOI",
+          "db_column_name": "Data5",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Floating Tooltip",
+          "db_column_name": "Data6",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Float On Water",
+          "db_column_name": "Data7",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Condition ID1",
+          "db_column_name": "Data8",
+          "value_type": "PlayerConditionParameter"
+        },
+        {
+          "name": "Interact Radius Override (Yards * 100)",
+          "db_column_name": "Data9",
+          "value_type": "int"
+        },
+        {
+          "name": "Gossip ID",
+          "db_column_name": "Data10",
+          "value_type": "GossipMenuParameter"
+        },
+        {
+          "name": "Spell Focus Type 2",
+          "db_column_name": "Data11",
+          "value_type": "SpellFocusObjectParameter"
+        },
+        {
+          "name": "Spell Focus Type 3",
+          "db_column_name": "Data12",
+          "value_type": "SpellFocusObjectParameter"
+        },
+        {
+          "name": "Spell Focus Type 4",
+          "db_column_name": "Data13",
+          "value_type": "SpellFocusObjectParameter"
+        },
+        {
+          "name": "Profession",
+          "db_column_name": "Data14",
+          "value_type": "int",
+          "help": "0 = First Aid, 1 = Blacksmithing, 2 = Leatherworking, 3 = Alchemy, 4 = Herbalism, 5 = Cooking, 6 = Mining, 7 = Tailoring, 8 = Engineering, 9 = Enchanting, 10 = Fishing, 11 = Skinning, 12 = Jewelcrafting, 13 = Inscription, 14 = Archaeology"
+        },
+        {
+          "name": "Profession 2",
+          "db_column_name": "Data15",
+          "value_type": "int",
+          "help": "0 = First Aid, 1 = Blacksmithing, 2 = Leatherworking, 3 = Alchemy, 4 = Herbalism, 5 = Cooking, 6 = Mining, 7 = Tailoring, 8 = Engineering, 9 = Enchanting, 10 = Fishing, 11 = Skinning, 12 = Jewelcrafting, 13 = Inscription, 14 = Archaeology"
+        },
+        {
+          "name": "Profession 3",
+          "db_column_name": "Data16",
+          "value_type": "int",
+          "help": "0 = First Aid, 1 = Blacksmithing, 2 = Leatherworking, 3 = Alchemy, 4 = Herbalism, 5 = Cooking, 6 = Mining, 7 = Tailoring, 8 = Engineering, 9 = Enchanting, 10 = Fishing, 11 = Skinning, 12 = Jewelcrafting, 13 = Inscription, 14 = Archaeology"
+        }
+      ]
+    },
+    {
+      "group_name": "Type: text",
+      "show_if": {
+        "value": 9,
+        "db_column_name": "type"
+      },
+      "fields": [
+        {
+          "name": "Page ID",
+          "db_column_name": "Data0",
+          "value_type": "int"
+        },
+        {
+          "name": "Language",
+          "db_column_name": "Data1",
+          "value_type": "LanguageParameter"
+        },
+        {
+          "name": "Page Material",
+          "db_column_name": "Data2",
+          "value_type": "PageTextMaterialParameter"
+        },
+        {
+          "name": "Allow Mounted",
+          "db_column_name": "Data3",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Condition ID1",
+          "db_column_name": "Data4",
+          "value_type": "PlayerConditionParameter"
+        },
+        {
+          "name": "Never Usable While Mounted",
+          "db_column_name": "Data5",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Interact Radius Override (Yards * 100)",
+          "db_column_name": "Data6",
+          "value_type": "int"
+        }
+      ]
+    },
+    {
+      "group_name": "Type: goober",
+      "show_if": {
+        "value": 10,
+        "db_column_name": "type"
+      },
+      "fields": [
+        {
+          "name": "Open",
+          "db_column_name": "Data0",
+          "value_type": "LockParameter"
+        },
+        {
+          "name": "Quest ID",
+          "db_column_name": "Data1",
+          "value_type": "QuestParameter"
+        },
+        {
+          "name": "Event ID",
+          "db_column_name": "Data2",
+          "value_type": "EventScriptParameter"
+        },
+        {
+          "name": "Auto Close (ms)",
+          "db_column_name": "Data3",
+          "value_type": "int"
+        },
+        {
+          "name": "Custom Anim",
+          "db_column_name": "Data4",
+          "value_type": "int"
+        },
+        {
+          "name": "Consumable",
+          "db_column_name": "Data5",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Cooldown",
+          "db_column_name": "Data6",
+          "value_type": "int"
+        },
+        {
+          "name": "Page ID",
+          "db_column_name": "Data7",
+          "value_type": "int"
+        },
+        {
+          "name": "Language",
+          "db_column_name": "Data8",
+          "value_type": "LanguageParameter"
+        },
+        {
+          "name": "Page Material",
+          "db_column_name": "Data9",
+          "value_type": "PageTextMaterialParameter"
+        },
+        {
+          "name": "Spell",
+          "db_column_name": "Data10",
+          "value_type": "SpellParameter"
+        },
+        {
+          "name": "No Damage Immune",
+          "db_column_name": "Data11",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Linked Trap",
+          "db_column_name": "Data12",
+          "value_type": "GameobjectParameter"
+        },
+        {
+          "name": "Gigantic AOI",
+          "db_column_name": "Data13",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Open Text ID",
+          "db_column_name": "Data14",
+          "value_type": "BroadcastTextParameter"
+        },
+        {
+          "name": "Close Text ID",
+          "db_column_name": "Data15",
+          "value_type": "BroadcastTextParameter"
+        },
+        {
+          "name": "Require LOS",
+          "db_column_name": "Data16",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Allow Mounted",
+          "db_column_name": "Data17",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Floating Tooltip",
+          "db_column_name": "Data18",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Gossip ID",
+          "db_column_name": "Data19",
+          "value_type": "GossipMenuParameter"
+        },
+        {
+          "name": "Allow Multi-Interact",
+          "db_column_name": "Data20",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Float On Water",
+          "db_column_name": "Data21",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Condition ID1",
+          "db_column_name": "Data22",
+          "value_type": "PlayerConditionParameter"
+        },
+        {
+          "name": "Player Cast",
+          "db_column_name": "Data23",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Spawn Vignette",
+          "db_column_name": "Data24",
+          "value_type": "VignetteParameter"
+        },
+        {
+          "name": "Start Open",
+          "db_column_name": "Data25",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Dont Play Open Anim",
+          "db_column_name": "Data26",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Ignore Bounding Box",
+          "db_column_name": "Data27",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Never Usable While Mounted",
+          "db_column_name": "Data28",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Sort Far Z",
+          "db_column_name": "Data29",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Sync Animation to Object Lifetime (global track only)",
+          "db_column_name": "Data30",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "No Fuzzy Hit",
+          "db_column_name": "Data31",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Large AOI",
+          "db_column_name": "Data32",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Interact Radius Override (Yards * 100)",
+          "db_column_name": "Data33",
+          "value_type": "int"
+        }
+      ]
+    },
+    {
+      "group_name": "Type: transport",
+      "show_if": {
+        "value": 11,
+        "db_column_name": "type"
+      },
+      "fields": [
+        {
+          "name": "Time to 2nd floor (ms)",
+          "db_column_name": "Data0",
+          "value_type": "int"
+        },
+        {
+          "name": "Start Open",
+          "db_column_name": "Data1",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Auto Close (ms)",
+          "db_column_name": "Data2",
+          "value_type": "int"
+        },
+        {
+          "name": "Reached 1st floor",
+          "db_column_name": "Data3",
+          "value_type": "EventScriptParameter"
+        },
+        {
+          "name": "Reached 2nd floor",
+          "db_column_name": "Data4",
+          "value_type": "EventScriptParameter"
+        },
+        {
+          "name": "Spawn Map",
+          "db_column_name": "Data5",
+          "value_type": "MapParameter"
+        },
+        {
+          "name": "Time to 3rd floor (ms)",
+          "db_column_name": "Data6",
+          "value_type": "int"
+        },
+        {
+          "name": "Reached 3rd floor",
+          "db_column_name": "Data7",
+          "value_type": "EventScriptParameter"
+        },
+        {
+          "name": "Time to 4th floor (ms)",
+          "db_column_name": "Data8",
+          "value_type": "int"
+        },
+        {
+          "name": "Reached 4th floor",
+          "db_column_name": "Data9",
+          "value_type": "EventScriptParameter"
+        },
+        {
+          "name": "Time to 5th floor (ms)",
+          "db_column_name": "Data10",
+          "value_type": "int"
+        },
+        {
+          "name": "Reached 5th floor",
+          "db_column_name": "Data11",
+          "value_type": "EventScriptParameter"
+        },
+        {
+          "name": "Time to 6th floor (ms)",
+          "db_column_name": "Data12",
+          "value_type": "int"
+        },
+        {
+          "name": "Reached 6th floor",
+          "db_column_name": "Data13",
+          "value_type": "EventScriptParameter"
+        },
+        {
+          "name": "Time to 7th floor (ms)",
+          "db_column_name": "Data14",
+          "value_type": "int"
+        },
+        {
+          "name": "Reached 7th floor",
+          "db_column_name": "Data15",
+          "value_type": "EventScriptParameter"
+        },
+        {
+          "name": "Time to 8th floor (ms)",
+          "db_column_name": "Data16",
+          "value_type": "int"
+        },
+        {
+          "name": "Reached 8th floor",
+          "db_column_name": "Data17",
+          "value_type": "EventScriptParameter"
+        },
+        {
+          "name": "Time to 9th floor (ms)",
+          "db_column_name": "Data18",
+          "value_type": "int"
+        },
+        {
+          "name": "Reached 9th floor",
+          "db_column_name": "Data19",
+          "value_type": "EventScriptParameter"
+        },
+        {
+          "name": "Time to 10th floor (ms)",
+          "db_column_name": "Data20",
+          "value_type": "int"
+        },
+        {
+          "name": "Reached 10th floor",
+          "db_column_name": "Data21",
+          "value_type": "EventScriptParameter"
+        },
+        {
+          "name": "Only charge height check. (yards)",
+          "db_column_name": "Data22",
+          "value_type": "int"
+        },
+        {
+          "name": "Only charge time check",
+          "db_column_name": "Data23",
+          "value_type": "int"
+        },
+        {
+          "name": "Interact Radius Override (Yards * 100)",
+          "db_column_name": "Data24",
+          "value_type": "int"
+        }
+      ]
+    },
+    {
+      "group_name": "Type: areadamage",
+      "show_if": {
+        "value": 12,
+        "db_column_name": "type"
+      },
+      "fields": [
+        {
+          "name": "Open",
+          "db_column_name": "Data0",
+          "value_type": "LockParameter"
+        },
+        {
+          "name": "Radius",
+          "db_column_name": "Data1",
+          "value_type": "int"
+        },
+        {
+          "name": "Damage Min",
+          "db_column_name": "Data2",
+          "value_type": "int"
+        },
+        {
+          "name": "Damage Max",
+          "db_column_name": "Data3",
+          "value_type": "int"
+        },
+        {
+          "name": "Damage School",
+          "db_column_name": "Data4",
+          "value_type": "int"
+        },
+        {
+          "name": "Auto Close (ms)",
+          "db_column_name": "Data5",
+          "value_type": "int"
+        },
+        {
+          "name": "Open Text ID",
+          "db_column_name": "Data6",
+          "value_type": "BroadcastTextParameter"
+        },
+        {
+          "name": "Close Text ID",
+          "db_column_name": "Data7",
+          "value_type": "BroadcastTextParameter"
+        },
+        {
+          "name": "Interact Radius Override (Yards * 100)",
+          "db_column_name": "Data8",
+          "value_type": "int"
+        }
+      ]
+    },
+    {
+      "group_name": "Type: camera",
+      "show_if": {
+        "value": 13,
+        "db_column_name": "type"
+      },
+      "fields": [
+        {
+          "name": "Open",
+          "db_column_name": "Data0",
+          "value_type": "LockParameter"
+        },
+        {
+          "name": "Camera",
+          "db_column_name": "Data1",
+          "value_type": "int"
+        },
+        {
+          "name": "Event ID",
+          "db_column_name": "Data2",
+          "value_type": "EventScriptParameter"
+        },
+        {
+          "name": "Open Text ID",
+          "db_column_name": "Data3",
+          "value_type": "BroadcastTextParameter"
+        },
+        {
+          "name": "Condition ID1",
+          "db_column_name": "Data4",
+          "value_type": "PlayerConditionParameter"
+        },
+        {
+          "name": "Interact Radius Override (Yards * 100)",
+          "db_column_name": "Data5",
+          "value_type": "int"
+        }
+      ]
+    },
+    {
+      "group_name": "Type: map obj transport",
+      "show_if": {
+        "value": 15,
+        "db_column_name": "type"
+      },
+      "fields": [
+        {
+          "name": "Taxi Path ID",
+          "db_column_name": "Data0",
+          "value_type": "TaxiPathParameter"
+        },
+        {
+          "name": "Move Speed",
+          "db_column_name": "Data1",
+          "value_type": "int"
+        },
+        {
+          "name": "Accel Rate",
+          "db_column_name": "Data2",
+          "value_type": "int"
+        },
+        {
+          "name": "Start Event ID",
+          "db_column_name": "Data3",
+          "value_type": "EventScriptParameter"
+        },
+        {
+          "name": "Stop Event ID",
+          "db_column_name": "Data4",
+          "value_type": "EventScriptParameter"
+        },
+        {
+          "name": "Transport Physics",
+          "db_column_name": "Data5",
+          "value_type": "int"
+        },
+        {
+          "name": "Spawn Map",
+          "db_column_name": "Data6",
+          "value_type": "MapParameter"
+        },
+        {
+          "name": "World State 1",
+          "db_column_name": "Data7",
+          "value_type": "WorldStateNameParameter"
+        },
+        {
+          "name": "Allow stopping",
+          "db_column_name": "Data8",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Init Stopped",
+          "db_column_name": "Data9",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "True Infinite AOI (programmer only!)",
+          "db_column_name": "Data10",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Interact Radius Override (Yards * 100)",
+          "db_column_name": "Data11",
+          "value_type": "int"
+        },
+        {
+          "name": "Allow area exploration while on this transport",
+          "db_column_name": "Data12",
+          "value_type": "BoolParameter"
+        }
+      ]
+    },
+    {
+      "group_name": "Type: duel arbiter",
+      "show_if": {
+        "value": 16,
+        "db_column_name": "type"
+      },
+      "fields": [
+        {
+          "name": "Interact Radius Override (Yards * 100)",
+          "db_column_name": "Data0",
+          "value_type": "int"
+        },
+        {
+          "name": "Will this duel go until a player dies?",
+          "db_column_name": "Data1",
+          "value_type": "BoolParameter"
+        }
+      ]
+    },
+    {
+      "group_name": "Type: fishingnode",
+      "show_if": {
+        "value": 17,
+        "db_column_name": "type"
+      },
+      "fields": [
+        {
+          "name": "Interact Radius Override (Yards * 100)",
+          "db_column_name": "Data0",
+          "value_type": "int"
+        }
+      ]
+    },
+    {
+      "group_name": "Type: ritual",
+      "show_if": {
+        "value": 18,
+        "db_column_name": "type"
+      },
+      "fields": [
+        {
+          "name": "Casters",
+          "db_column_name": "Data0",
+          "value_type": "int"
+        },
+        {
+          "name": "Spell",
+          "db_column_name": "Data1",
+          "value_type": "SpellParameter"
+        },
+        {
+          "name": "Anim Spell",
+          "db_column_name": "Data2",
+          "value_type": "SpellParameter"
+        },
+        {
+          "name": "Ritual Persistent",
+          "db_column_name": "Data3",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Caster Target Spell",
+          "db_column_name": "Data4",
+          "value_type": "SpellParameter"
+        },
+        {
+          "name": "Caster Target Spell Targets",
+          "db_column_name": "Data5",
+          "value_type": "int"
+        },
+        {
+          "name": "Casters Grouped",
+          "db_column_name": "Data6",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Ritual No Target Check",
+          "db_column_name": "Data7",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Condition ID1",
+          "db_column_name": "Data8",
+          "value_type": "PlayerConditionParameter"
+        },
+        {
+          "name": "Interact Radius Override (Yards * 100)",
+          "db_column_name": "Data9",
+          "value_type": "int"
+        },
+        {
+          "name": "Allow unfriendly cross faction party members to collaborate on a ritual",
+          "db_column_name": "Data10",
+          "value_type": "BoolParameter"
+        }
+      ]
+    },
+    {
+      "group_name": "Type: mailbox",
+      "show_if": {
+        "value": 19,
+        "db_column_name": "type"
+      },
+      "fields": [
+        {
+          "name": "Condition ID1",
+          "db_column_name": "Data0",
+          "value_type": "PlayerConditionParameter"
+        },
+        {
+          "name": "Interact Radius Override (Yards * 100)",
+          "db_column_name": "Data1",
+          "value_type": "int"
+        }
+      ]
+    },
+    {
+      "group_name": "Type: guardpost",
+      "show_if": {
+        "value": 21,
+        "db_column_name": "type"
+      },
+      "fields": [
+        {
+          "name": "Creature ID",
+          "db_column_name": "Data0",
+          "value_type": "CreatureParameter"
+        },
+        {
+          "name": "Charges",
+          "db_column_name": "Data1",
+          "value_type": "int"
+        },
+        {
+          "name": "Prefer only if in line of sight (expensive)",
+          "db_column_name": "Data2",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Interact Radius Override (Yards * 100)",
+          "db_column_name": "Data3",
+          "value_type": "int"
+        }
+      ]
+    },
+    {
+      "group_name": "Type: spellcaster",
+      "show_if": {
+        "value": 22,
+        "db_column_name": "type"
+      },
+      "fields": [
+        {
+          "name": "Spell",
+          "db_column_name": "Data0",
+          "value_type": "SpellParameter"
+        },
+        {
+          "name": "Charges",
+          "db_column_name": "Data1",
+          "value_type": "int"
+        },
+        {
+          "name": "Party Only",
+          "db_column_name": "Data2",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Allow Mounted",
+          "db_column_name": "Data3",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Gigantic AOI",
+          "db_column_name": "Data4",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Condition ID1",
+          "db_column_name": "Data5",
+          "value_type": "PlayerConditionParameter"
+        },
+        {
+          "name": "Player Cast",
+          "db_column_name": "Data6",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Never Usable While Mounted",
+          "db_column_name": "Data7",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Interact Radius Override (Yards * 100)",
+          "db_column_name": "Data8",
+          "value_type": "int"
+        }
+      ]
+    },
+    {
+      "group_name": "Type: meetingstone",
+      "show_if": {
+        "value": 23,
+        "db_column_name": "type"
+      },
+      "fields": [
+        {
+          "name": "Unused",
+          "db_column_name": "Data0",
+          "value_type": "int"
+        },
+        {
+          "name": "Unused",
+          "db_column_name": "Data1",
+          "value_type": "int"
+        },
+        {
+          "name": "Area ID",
+          "db_column_name": "Data2",
+          "value_type": "ZoneAreaParameter"
+        },
+        {
+          "name": "Interact Radius Override (Yards * 100)",
+          "db_column_name": "Data3",
+          "value_type": "int"
+        },
+        {
+          "name": "Prevent meeting stone from targeting an unfriendly party member outside of instances",
+          "db_column_name": "Data4",
+          "value_type": "BoolParameter"
+        }
+      ]
+    },
+    {
+      "group_name": "Type: flagstand",
+      "show_if": {
+        "value": 24,
+        "db_column_name": "type"
+      },
+      "fields": [
+        {
+          "name": "Open",
+          "db_column_name": "Data0",
+          "value_type": "LockParameter"
+        },
+        {
+          "name": "Pickup Spell",
+          "db_column_name": "Data1",
+          "value_type": "SpellParameter"
+        },
+        {
+          "name": "Radius",
+          "db_column_name": "Data2",
+          "value_type": "int"
+        },
+        {
+          "name": "Return Aura",
+          "db_column_name": "Data3",
+          "value_type": "SpellParameter"
+        },
+        {
+          "name": "Return Spell",
+          "db_column_name": "Data4",
+          "value_type": "SpellParameter"
+        },
+        {
+          "name": "No Damage Immune",
+          "db_column_name": "Data5",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Open Text ID",
+          "db_column_name": "Data6",
+          "value_type": "BroadcastTextParameter"
+        },
+        {
+          "name": "Require LOS",
+          "db_column_name": "Data7",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Condition ID1",
+          "db_column_name": "Data8",
+          "value_type": "PlayerConditionParameter"
+        },
+        {
+          "name": "Player Cast",
+          "db_column_name": "Data9",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Gigantic AOI",
+          "db_column_name": "Data10",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Infinite AOI",
+          "db_column_name": "Data11",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Cooldown",
+          "db_column_name": "Data12",
+          "value_type": "int"
+        },
+        {
+          "name": "Interact Radius Override (Yards * 100)",
+          "db_column_name": "Data13",
+          "value_type": "int"
+        }
+      ]
+    },
+    {
+      "group_name": "Type: fishinghole",
+      "show_if": {
+        "value": 25,
+        "db_column_name": "type"
+      },
+      "fields": [
+        {
+          "name": "Radius",
+          "db_column_name": "Data0",
+          "value_type": "int"
+        },
+        {
+          "name": "Chest Loot (legacy/classic)",
+          "db_column_name": "Data1",
+          "value_type": "LootGameObjectParameter"
+        },
+        {
+          "name": "Min Restock",
+          "db_column_name": "Data2",
+          "value_type": "int"
+        },
+        {
+          "name": "Max Restock",
+          "db_column_name": "Data3",
+          "value_type": "int"
+        },
+        {
+          "name": "Open",
+          "db_column_name": "Data4",
+          "value_type": "LockParameter"
+        },
+        {
+          "name": "Interact Radius Override (Yards * 100)",
+          "db_column_name": "Data5",
+          "value_type": "int"
+        }
+      ]
+    },
+    {
+      "group_name": "Type: flagdrop",
+      "show_if": {
+        "value": 26,
+        "db_column_name": "type"
+      },
+      "fields": [
+        {
+          "name": "Open",
+          "db_column_name": "Data0",
+          "value_type": "LockParameter"
+        },
+        {
+          "name": "Event ID",
+          "db_column_name": "Data1",
+          "value_type": "EventScriptParameter"
+        },
+        {
+          "name": "Pickup Spell",
+          "db_column_name": "Data2",
+          "value_type": "SpellParameter"
+        },
+        {
+          "name": "No Damage Immune",
+          "db_column_name": "Data3",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Open Text ID",
+          "db_column_name": "Data4",
+          "value_type": "BroadcastTextParameter"
+        },
+        {
+          "name": "Player Cast",
+          "db_column_name": "Data5",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Expire Duration",
+          "db_column_name": "Data6",
+          "value_type": "int"
+        },
+        {
+          "name": "Gigantic AOI",
+          "db_column_name": "Data7",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Infinite AOI",
+          "db_column_name": "Data8",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Cooldown",
+          "db_column_name": "Data9",
+          "value_type": "int"
+        },
+        {
+          "name": "Interact Radius Override (Yards * 100)",
+          "db_column_name": "Data10",
+          "value_type": "int"
+        }
+      ]
+    },
+    {
+      "group_name": "Type: control zone",
+      "show_if": {
+        "value": 29,
+        "db_column_name": "type"
+      },
+      "fields": [
+        {
+          "name": "Radius",
+          "db_column_name": "Data0",
+          "value_type": "int"
+        },
+        {
+          "name": "Spell",
+          "db_column_name": "Data1",
+          "value_type": "SpellParameter"
+        },
+        {
+          "name": "World State 1",
+          "db_column_name": "Data2",
+          "value_type": "WorldStateNameParameter"
+        },
+        {
+          "name": "Worldstate 2",
+          "db_column_name": "Data3",
+          "value_type": "WorldStateNameParameter"
+        },
+        {
+          "name": "Capture Event (Horde)",
+          "db_column_name": "Data4",
+          "value_type": "EventScriptParameter"
+        },
+        {
+          "name": "Capture Event (Alliance)",
+          "db_column_name": "Data5",
+          "value_type": "EventScriptParameter"
+        },
+        {
+          "name": "Contested Event (Horde)",
+          "db_column_name": "Data6",
+          "value_type": "EventScriptParameter"
+        },
+        {
+          "name": "Contested Event (Alliance)",
+          "db_column_name": "Data7",
+          "value_type": "EventScriptParameter"
+        },
+        {
+          "name": "Progress Event (Horde)",
+          "db_column_name": "Data8",
+          "value_type": "EventScriptParameter"
+        },
+        {
+          "name": "Progress Event (Alliance)",
+          "db_column_name": "Data9",
+          "value_type": "EventScriptParameter"
+        },
+        {
+          "name": "Neutral Event (Horde)",
+          "db_column_name": "Data10",
+          "value_type": "EventScriptParameter"
+        },
+        {
+          "name": "Neutral Event (Alliance)",
+          "db_column_name": "Data11",
+          "value_type": "EventScriptParameter"
+        },
+        {
+          "name": "Neutral Percent",
+          "db_column_name": "Data12",
+          "value_type": "int"
+        },
+        {
+          "name": "Worldstate 3",
+          "db_column_name": "Data13",
+          "value_type": "WorldStateNameParameter"
+        },
+        {
+          "name": "Min Superiority",
+          "db_column_name": "Data14",
+          "value_type": "int"
+        },
+        {
+          "name": "Max Superiority",
+          "db_column_name": "Data15",
+          "value_type": "int"
+        },
+        {
+          "name": "Min Time",
+          "db_column_name": "Data16",
+          "value_type": "int"
+        },
+        {
+          "name": "Max Time",
+          "db_column_name": "Data17",
+          "value_type": "int"
+        },
+        {
+          "name": "Gigantic AOI",
+          "db_column_name": "Data18",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Highlight",
+          "db_column_name": "Data19",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Starting Value",
+          "db_column_name": "Data20",
+          "value_type": "int"
+        },
+        {
+          "name": "Unidirectional",
+          "db_column_name": "Data21",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Kill bonus time %",
+          "db_column_name": "Data22",
+          "value_type": "int"
+        },
+        {
+          "name": "Speed World State 1",
+          "db_column_name": "Data23",
+          "value_type": "WorldStateNameParameter"
+        },
+        {
+          "name": "Speed World State 2",
+          "db_column_name": "Data24",
+          "value_type": "WorldStateNameParameter"
+        },
+        {
+          "name": "Uncontested Time",
+          "db_column_name": "Data25",
+          "value_type": "int"
+        },
+        {
+          "name": "Frequent Heartbeat",
+          "db_column_name": "Data26",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Enabling World State Expression",
+          "db_column_name": "Data27",
+          "value_type": "int"
+        },
+        {
+          "name": "Interact Radius Override (Yards * 100)",
+          "db_column_name": "Data28",
+          "value_type": "int"
+        }
+      ]
+    },
+    {
+      "group_name": "Type: aura generator",
+      "show_if": {
+        "value": 30,
+        "db_column_name": "type"
+      },
+      "fields": [
+        {
+          "name": "Start Open",
+          "db_column_name": "Data0",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Radius",
+          "db_column_name": "Data1",
+          "value_type": "int"
+        },
+        {
+          "name": "Aura ID1",
+          "db_column_name": "Data2",
+          "value_type": "SpellParameter"
+        },
+        {
+          "name": "Condition ID1",
+          "db_column_name": "Data3",
+          "value_type": "PlayerConditionParameter"
+        },
+        {
+          "name": "Aura ID2",
+          "db_column_name": "Data4",
+          "value_type": "SpellParameter"
+        },
+        {
+          "name": "Condition ID2",
+          "db_column_name": "Data5",
+          "value_type": "PlayerConditionParameter"
+        },
+        {
+          "name": "Server Only",
+          "db_column_name": "Data6",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Interact Radius Override (Yards * 100)",
+          "db_column_name": "Data7",
+          "value_type": "int"
+        }
+      ]
+    },
+    {
+      "group_name": "Type: dungeon difficulty",
+      "show_if": {
+        "value": 31,
+        "db_column_name": "type"
+      },
+      "fields": [
+        {
+          "name": "Instance Type",
+          "db_column_name": "Data0",
+          "value_type": "int",
+          "help": "0 = Not Instanced, 1 = Party Dungeon, 2 = Raid Dungeon, 3 = PVP Battlefield, 4 = Arena Battlefield, 5 = Scenario, 6 = WoWLabs, 7 = House Interior, 8 = House Neighborhood"
+        },
+        {
+          "name": "Difficulty Normal",
+          "db_column_name": "Data1",
+          "value_type": "int"
+        },
+        {
+          "name": "Difficulty Heroic",
+          "db_column_name": "Data2",
+          "value_type": "int"
+        },
+        {
+          "name": "Difficulty Epic",
+          "db_column_name": "Data3",
+          "value_type": "int"
+        },
+        {
+          "name": "Difficulty Legendary",
+          "db_column_name": "Data4",
+          "value_type": "int"
+        },
+        {
+          "name": "Heroic Attachment",
+          "db_column_name": "Data5",
+          "value_type": "GameObjectDisplayInfoParameter"
+        },
+        {
+          "name": "Challenge Attachment",
+          "db_column_name": "Data6",
+          "value_type": "GameObjectDisplayInfoParameter"
+        },
+        {
+          "name": "Difficulty Animations",
+          "db_column_name": "Data7",
+          "value_type": "int"
+        },
+        {
+          "name": "Large AOI",
+          "db_column_name": "Data8",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Gigantic AOI",
+          "db_column_name": "Data9",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Legacy",
+          "db_column_name": "Data10",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Interact Radius Override (Yards * 100)",
+          "db_column_name": "Data11",
+          "value_type": "int"
+        }
+      ]
+    },
+    {
+      "group_name": "Type: barber chair",
+      "show_if": {
+        "value": 32,
+        "db_column_name": "type"
+      },
+      "fields": [
+        {
+          "name": "Chairheight",
+          "db_column_name": "Data0",
+          "value_type": "int"
+        },
+        {
+          "name": "Custom Sit Height Offset (inches)",
+          "db_column_name": "Data1",
+          "value_type": "int"
+        },
+        {
+          "name": "Custom Sit Anim Kit",
+          "db_column_name": "Data2",
+          "value_type": "int"
+        },
+        {
+          "name": "Interact Radius Override (Yards * 100)",
+          "db_column_name": "Data3",
+          "value_type": "int"
+        },
+        {
+          "name": "Customization Feature Mask",
+          "db_column_name": "Data4",
+          "value_type": "int"
+        },
+        {
+          "name": "Prevent teleporting the player out of the barbershop chair",
+          "db_column_name": "Data5",
+          "value_type": "BoolParameter"
+        }
+      ]
+    },
+    {
+      "group_name": "Type: destructible building",
+      "show_if": {
+        "value": 33,
+        "db_column_name": "type"
+      },
+      "fields": [
+        {
+          "name": "Unused",
+          "db_column_name": "Data0",
+          "value_type": "int"
+        },
+        {
+          "name": "Credit Proxy Creature",
+          "db_column_name": "Data1",
+          "value_type": "CreatureParameter"
+        },
+        {
+          "name": "Health Rec",
+          "db_column_name": "Data2",
+          "value_type": "int"
+        },
+        {
+          "name": "Intact Event",
+          "db_column_name": "Data3",
+          "value_type": "EventScriptParameter"
+        },
+        {
+          "name": "PVP Enabling",
+          "db_column_name": "Data4",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Interior Visible",
+          "db_column_name": "Data5",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Interior Light",
+          "db_column_name": "Data6",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Unused",
+          "db_column_name": "Data7",
+          "value_type": "int"
+        },
+        {
+          "name": "Unused",
+          "db_column_name": "Data8",
+          "value_type": "int"
+        },
+        {
+          "name": "Damaged Event",
+          "db_column_name": "Data9",
+          "value_type": "EventScriptParameter"
+        },
+        {
+          "name": "Unused",
+          "db_column_name": "Data10",
+          "value_type": "int"
+        },
+        {
+          "name": "Unused",
+          "db_column_name": "Data11",
+          "value_type": "int"
+        },
+        {
+          "name": "Unused",
+          "db_column_name": "Data12",
+          "value_type": "int"
+        },
+        {
+          "name": "Unused",
+          "db_column_name": "Data13",
+          "value_type": "int"
+        },
+        {
+          "name": "Destroyed Event",
+          "db_column_name": "Data14",
+          "value_type": "EventScriptParameter"
+        },
+        {
+          "name": "Unused",
+          "db_column_name": "Data15",
+          "value_type": "int"
+        },
+        {
+          "name": "Rebuilding: Time (secs)",
+          "db_column_name": "Data16",
+          "value_type": "int"
+        },
+        {
+          "name": "Unused",
+          "db_column_name": "Data17",
+          "value_type": "int"
+        },
+        {
+          "name": "Destructible Model Rec",
+          "db_column_name": "Data18",
+          "value_type": "int"
+        },
+        {
+          "name": "Rebuilding: Event",
+          "db_column_name": "Data19",
+          "value_type": "EventScriptParameter"
+        },
+        {
+          "name": "Unused",
+          "db_column_name": "Data20",
+          "value_type": "int"
+        },
+        {
+          "name": "Unused",
+          "db_column_name": "Data21",
+          "value_type": "int"
+        },
+        {
+          "name": "Damage Event",
+          "db_column_name": "Data22",
+          "value_type": "EventScriptParameter"
+        },
+        {
+          "name": "Display mouseover as a nameplate",
+          "db_column_name": "Data23",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "The x offset (in hundredths) of the destructible nameplate",
+          "db_column_name": "Data24",
+          "value_type": "int"
+        },
+        {
+          "name": "The y offset (in hundredths) of the destructible nameplate",
+          "db_column_name": "Data25",
+          "value_type": "int"
+        },
+        {
+          "name": "The z offset (in hundredths) of the destructible nameplate",
+          "db_column_name": "Data26",
+          "value_type": "int"
+        },
+        {
+          "name": "Interact Radius Override (Yards * 100)",
+          "db_column_name": "Data27",
+          "value_type": "int"
+        }
+      ]
+    },
+    {
+      "group_name": "Type: guild bank",
+      "show_if": {
+        "value": 34,
+        "db_column_name": "type"
+      },
+      "fields": [
+        {
+          "name": "Condition ID1",
+          "db_column_name": "Data0",
+          "value_type": "PlayerConditionParameter"
+        },
+        {
+          "name": "Interact Radius Override (Yards * 100)",
+          "db_column_name": "Data1",
+          "value_type": "int"
+        }
+      ]
+    },
+    {
+      "group_name": "Type: trapdoor",
+      "show_if": {
+        "value": 35,
+        "db_column_name": "type"
+      },
+      "fields": [
+        {
+          "name": "Auto Link",
+          "db_column_name": "Data0",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Start Open",
+          "db_column_name": "Data1",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Auto Close (ms)",
+          "db_column_name": "Data2",
+          "value_type": "int"
+        },
+        {
+          "name": "Blocks Paths Down",
+          "db_column_name": "Data3",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Path Blocker Bump (ft)",
+          "db_column_name": "Data4",
+          "value_type": "int"
+        },
+        {
+          "name": "Gigantic AOI",
+          "db_column_name": "Data5",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Infinite AOI",
+          "db_column_name": "Data6",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Door is Opaque (Disable portal on close)",
+          "db_column_name": "Data7",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Interact Radius Override (Yards * 100)",
+          "db_column_name": "Data8",
+          "value_type": "int"
+        }
+      ]
+    },
+    {
+      "group_name": "Type: new flag",
+      "show_if": {
+        "value": 36,
+        "db_column_name": "type"
+      },
+      "fields": [
+        {
+          "name": "Open",
+          "db_column_name": "Data0",
+          "value_type": "LockParameter"
+        },
+        {
+          "name": "Pickup Spell",
+          "db_column_name": "Data1",
+          "value_type": "SpellParameter"
+        },
+        {
+          "name": "Open Text ID",
+          "db_column_name": "Data2",
+          "value_type": "BroadcastTextParameter"
+        },
+        {
+          "name": "Require LOS",
+          "db_column_name": "Data3",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Condition ID1",
+          "db_column_name": "Data4",
+          "value_type": "PlayerConditionParameter"
+        },
+        {
+          "name": "Gigantic AOI",
+          "db_column_name": "Data5",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Infinite AOI",
+          "db_column_name": "Data6",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Expire Duration",
+          "db_column_name": "Data7",
+          "value_type": "int"
+        },
+        {
+          "name": "Respawn Time",
+          "db_column_name": "Data8",
+          "value_type": "int"
+        },
+        {
+          "name": "Flag Drop",
+          "db_column_name": "Data9",
+          "value_type": "GameobjectParameter"
+        },
+        {
+          "name": "Exclusive Category (B Gs Only)",
+          "db_column_name": "Data10",
+          "value_type": "int"
+        },
+        {
+          "name": "World State 1",
+          "db_column_name": "Data11",
+          "value_type": "WorldStateNameParameter"
+        },
+        {
+          "name": "Return on Defender Interact",
+          "db_column_name": "Data12",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Spawn Vignette",
+          "db_column_name": "Data13",
+          "value_type": "VignetteParameter"
+        },
+        {
+          "name": "Interact Radius Override (Yards * 100)",
+          "db_column_name": "Data14",
+          "value_type": "int"
+        }
+      ]
+    },
+    {
+      "group_name": "Type: new flag drop",
+      "show_if": {
+        "value": 37,
+        "db_column_name": "type"
+      },
+      "fields": [
+        {
+          "name": "Open",
+          "db_column_name": "Data0",
+          "value_type": "LockParameter"
+        },
+        {
+          "name": "Spawn Vignette",
+          "db_column_name": "Data1",
+          "value_type": "VignetteParameter"
+        },
+        {
+          "name": "Interact Radius Override (Yards * 100)",
+          "db_column_name": "Data2",
+          "value_type": "int"
+        }
+      ]
+    },
+    {
+      "group_name": "Type: garrison building",
+      "show_if": {
+        "value": 38,
+        "db_column_name": "type"
+      },
+      "fields": [
+        {
+          "name": "Spawn Map",
+          "db_column_name": "Data0",
+          "value_type": "MapParameter"
+        },
+        {
+          "name": "Interact Radius Override (Yards * 100)",
+          "db_column_name": "Data1",
+          "value_type": "int"
+        }
+      ]
+    },
+    {
+      "group_name": "Type: garrison plot",
+      "show_if": {
+        "value": 39,
+        "db_column_name": "type"
+      },
+      "fields": [
+        {
+          "name": "Plot Instance",
+          "db_column_name": "Data0",
+          "value_type": "int"
+        },
+        {
+          "name": "Spawn Map",
+          "db_column_name": "Data1",
+          "value_type": "MapParameter"
+        },
+        {
+          "name": "Interact Radius Override (Yards * 100)",
+          "db_column_name": "Data2",
+          "value_type": "int"
+        }
+      ]
+    },
+    {
+      "group_name": "Type: client creature",
+      "show_if": {
+        "value": 40,
+        "db_column_name": "type"
+      },
+      "fields": [
+        {
+          "name": "Creature Display Info",
+          "db_column_name": "Data0",
+          "value_type": "CreatureModelDataParameter"
+        },
+        {
+          "name": "Anim Kit",
+          "db_column_name": "Data1",
+          "value_type": "int"
+        },
+        {
+          "name": "Creature ID",
+          "db_column_name": "Data2",
+          "value_type": "CreatureParameter"
+        }
+      ]
+    },
+    {
+      "group_name": "Type: client item",
+      "show_if": {
+        "value": 41,
+        "db_column_name": "type"
+      },
+      "fields": [
+        {
+          "name": "Item",
+          "db_column_name": "Data0",
+          "value_type": "ItemParameter"
+        }
+      ]
+    },
+    {
+      "group_name": "Type: capture point",
+      "show_if": {
+        "value": 42,
+        "db_column_name": "type"
+      },
+      "fields": [
+        {
+          "name": "Capture Time (ms)",
+          "db_column_name": "Data0",
+          "value_type": "int"
+        },
+        {
+          "name": "Gigantic AOI",
+          "db_column_name": "Data1",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Highlight",
+          "db_column_name": "Data2",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Open",
+          "db_column_name": "Data3",
+          "value_type": "LockParameter"
+        },
+        {
+          "name": "Assault Broadcast (Horde)",
+          "db_column_name": "Data4",
+          "value_type": "BroadcastTextParameter"
+        },
+        {
+          "name": "Capture Broadcast (Horde)",
+          "db_column_name": "Data5",
+          "value_type": "BroadcastTextParameter"
+        },
+        {
+          "name": "Defended Broadcast (Horde)",
+          "db_column_name": "Data6",
+          "value_type": "BroadcastTextParameter"
+        },
+        {
+          "name": "Assault Broadcast (Alliance)",
+          "db_column_name": "Data7",
+          "value_type": "BroadcastTextParameter"
+        },
+        {
+          "name": "Capture Broadcast (Alliance)",
+          "db_column_name": "Data8",
+          "value_type": "BroadcastTextParameter"
+        },
+        {
+          "name": "Defended Broadcast (Alliance)",
+          "db_column_name": "Data9",
+          "value_type": "BroadcastTextParameter"
+        },
+        {
+          "name": "World State 1",
+          "db_column_name": "Data10",
+          "value_type": "WorldStateNameParameter"
+        },
+        {
+          "name": "Contested Event (Horde)",
+          "db_column_name": "Data11",
+          "value_type": "EventScriptParameter"
+        },
+        {
+          "name": "Capture Event (Horde)",
+          "db_column_name": "Data12",
+          "value_type": "EventScriptParameter"
+        },
+        {
+          "name": "Defended Event (Horde)",
+          "db_column_name": "Data13",
+          "value_type": "EventScriptParameter"
+        },
+        {
+          "name": "Contested Event (Alliance)",
+          "db_column_name": "Data14",
+          "value_type": "EventScriptParameter"
+        },
+        {
+          "name": "Capture Event (Alliance)",
+          "db_column_name": "Data15",
+          "value_type": "EventScriptParameter"
+        },
+        {
+          "name": "Defended Event (Alliance)",
+          "db_column_name": "Data16",
+          "value_type": "EventScriptParameter"
+        },
+        {
+          "name": "Spell Visual 1",
+          "db_column_name": "Data17",
+          "value_type": "int"
+        },
+        {
+          "name": "Spell Visual 2",
+          "db_column_name": "Data18",
+          "value_type": "int"
+        },
+        {
+          "name": "Spell Visual 3",
+          "db_column_name": "Data19",
+          "value_type": "int"
+        },
+        {
+          "name": "Spell Visual 4",
+          "db_column_name": "Data20",
+          "value_type": "int"
+        },
+        {
+          "name": "Spell Visual 5",
+          "db_column_name": "Data21",
+          "value_type": "int"
+        },
+        {
+          "name": "Spawn Vignette",
+          "db_column_name": "Data22",
+          "value_type": "VignetteParameter"
+        },
+        {
+          "name": "Interact Radius Override (Yards * 100)",
+          "db_column_name": "Data23",
+          "value_type": "int"
+        }
+      ]
+    },
+    {
+      "group_name": "Type: phaseable mo",
+      "show_if": {
+        "value": 43,
+        "db_column_name": "type"
+      },
+      "fields": [
+        {
+          "name": "Spawn Map",
+          "db_column_name": "Data0",
+          "value_type": "MapParameter"
+        },
+        {
+          "name": "Area Name Set (Index)",
+          "db_column_name": "Data1",
+          "value_type": "int"
+        },
+        {
+          "name": "Doodad Set A",
+          "db_column_name": "Data2",
+          "value_type": "int"
+        },
+        {
+          "name": "Doodad Set B",
+          "db_column_name": "Data3",
+          "value_type": "int"
+        },
+        {
+          "name": "Interact Radius Override (Yards * 100)",
+          "db_column_name": "Data4",
+          "value_type": "int"
+        }
+      ]
+    },
+    {
+      "group_name": "Type: garrison monument",
+      "show_if": {
+        "value": 44,
+        "db_column_name": "type"
+      },
+      "fields": [
+        {
+          "name": "Trophy Type ID",
+          "db_column_name": "Data0",
+          "value_type": "int"
+        },
+        {
+          "name": "Trophy Instance ID",
+          "db_column_name": "Data1",
+          "value_type": "int"
+        },
+        {
+          "name": "Interact Radius Override (Yards * 100)",
+          "db_column_name": "Data2",
+          "value_type": "int"
+        }
+      ]
+    },
+    {
+      "group_name": "Type: garrison shipment",
+      "show_if": {
+        "value": 45,
+        "db_column_name": "type"
+      },
+      "fields": [
+        {
+          "name": "Shipment Container",
+          "db_column_name": "Data0",
+          "value_type": "CharShipmentContainerParameter"
+        },
+        {
+          "name": "Gigantic AOI",
+          "db_column_name": "Data1",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Large AOI",
+          "db_column_name": "Data2",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Interact Radius Override (Yards * 100)",
+          "db_column_name": "Data3",
+          "value_type": "int"
+        }
+      ]
+    },
+    {
+      "group_name": "Type: garrison monument plaque",
+      "show_if": {
+        "value": 46,
+        "db_column_name": "type"
+      },
+      "fields": [
+        {
+          "name": "Trophy Instance ID",
+          "db_column_name": "Data0",
+          "value_type": "int"
+        },
+        {
+          "name": "Interact Radius Override (Yards * 100)",
+          "db_column_name": "Data1",
+          "value_type": "int"
+        }
+      ]
+    },
+    {
+      "group_name": "Type: item forge",
+      "show_if": {
+        "value": 47,
+        "db_column_name": "type"
+      },
+      "fields": [
+        {
+          "name": "Condition ID1",
+          "db_column_name": "Data0",
+          "value_type": "PlayerConditionParameter"
+        },
+        {
+          "name": "Large AOI",
+          "db_column_name": "Data1",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Ignore Bounding Box",
+          "db_column_name": "Data2",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Camera Mode",
+          "db_column_name": "Data3",
+          "value_type": "int"
+        },
+        {
+          "name": "Fade Region Radius",
+          "db_column_name": "Data4",
+          "value_type": "int"
+        },
+        {
+          "name": "Forge Type",
+          "db_column_name": "Data5",
+          "value_type": "int",
+          "help": "0 = Artifact Forge, 1 = Relic Forge, 2 = Heart Forge, 3 = Soulbind Forge, 4 = Anima Reservoir"
+        },
+        {
+          "name": "Interact Radius Override (Yards * 100)",
+          "db_column_name": "Data6",
+          "value_type": "int"
+        },
+        {
+          "name": "Garr Talent Tree ID",
+          "db_column_name": "Data7",
+          "value_type": "int"
+        }
+      ]
+    },
+    {
+      "group_name": "Type: ui link",
+      "show_if": {
+        "value": 48,
+        "db_column_name": "type"
+      },
+      "fields": [
+        {
+          "name": "UI Link Type(Deprecated)",
+          "db_column_name": "Data0",
+          "value_type": "int",
+          "help": "0 = Adventure Journal, 1 = Obliterum Forge, 2 = Scrapping Machine, 3 = Item Interaction, 4 = Cornerstone Interaction"
+        },
+        {
+          "name": "Allow Mounted",
+          "db_column_name": "Data1",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Gigantic AOI",
+          "db_column_name": "Data2",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Spell Focus Type",
+          "db_column_name": "Data3",
+          "value_type": "SpellFocusObjectParameter"
+        },
+        {
+          "name": "Radius",
+          "db_column_name": "Data4",
+          "value_type": "int"
+        },
+        {
+          "name": "Interact Radius Override (Yards * 100)",
+          "db_column_name": "Data5",
+          "value_type": "int"
+        },
+        {
+          "name": "Item Interaction ID",
+          "db_column_name": "Data6",
+          "value_type": "int"
+        },
+        {
+          "name": "Player Interaction Type",
+          "db_column_name": "Data7",
+          "value_type": "int",
+          "help": "0 = None, 1 = TradePartner, 2 = Item, 3 = Gossip, 4 = QuestGiver, 5 = Merchant, 6 = TaxiNode, 7 = Trainer, 8 = Banker, 9 = AlliedRaceDetailsGiver, 10 = GuildBanker, 11 = Registrar, 12 = Vendor, 13 = PetitionVendor, 14 = GuildTabardVendor, 15 = TalentMaster, 16 = SpecializationMaster, 17 = MailInfo, 18 = SpiritHealer, 19 = AreaSpiritHealer, 20 = Binder, 21 = Auctioneer, 22 = StableMaster, 23 = BattleMaster, 24 = Transmogrifier, 25 = LFGDungeon, 26 = VoidStorageBanker, 27 = BlackMarketAuctioneer, 28 = AdventureMap, 29 = WorldMap, 30 = GarrArchitect, 31 = GarrTradeskill, 32 = GarrMission, 33 = ShipmentCrafter, 34 = GarrRecruitment, 35 = GarrTalent, 36 = Trophy, 37 = PlayerChoice, 38 = ArtifactForge, 39 = ObliterumForge, 40 = ScrappingMachine, 41 = ContributionCollector, 42 = AzeriteRespec, 43 = IslandQueue, 44 = ItemInteraction, 45 = ChromieTime, 46 = CovenantPreview, 47 = AnimaDiversion, 48 = LegendaryCrafting, 49 = WeeklyRewards, 50 = Soulbind, 51 = CovenantSanctum, 52 = NewPlayerGuide, 53 = ItemUpgrade, 54 = AdventureJournal, 55 = Renown, 56 = AzeriteForge, 57 = PerksProgramVendor, 58 = ProfessionsCraftingOrder, 59 = Professions, 60 = ProfessionsCustomerOrder, 61 = TraitSystem, 62 = BarbersChoice, 63 = JailersTowerBuffs, 64 = MajorFactionRenown, 65 = PersonalTabardVendor, 66 = ForgeMaster, 67 = CharacterBanker, 68 = AccountBanker, 69 = ProfessionRespec, 70 = CornerstoneInteraction, 71 = RenameNeighborhood, 72 = HousingBulletinBoard, 73 = HousingPedestal, 74 = CreateGuildNeighborhood, 75 = NeighborhoodCharter, 76 = GuildRename, 77 = OpenNeighborhoodCharterConfirmation, 78 = OpenHouseFinder, 79 = TieredEntrance"
+        },
+        {
+          "name": "Spell",
+          "db_column_name": "Data8",
+          "value_type": "SpellParameter"
+        }
+      ]
+    },
+    {
+      "group_name": "Type: keystone receptacle",
+      "show_if": {
+        "value": 49,
+        "db_column_name": "type"
+      },
+      "fields": [
+        {
+          "name": "Interact Radius Override (Yards * 100)",
+          "db_column_name": "Data0",
+          "value_type": "int"
+        }
+      ]
+    },
+    {
+      "group_name": "Type: gathering node",
+      "show_if": {
+        "value": 50,
+        "db_column_name": "type"
+      },
+      "fields": [
+        {
+          "name": "Open",
+          "db_column_name": "Data0",
+          "value_type": "LockParameter"
+        },
+        {
+          "name": "Chest Loot (legacy/classic)",
+          "db_column_name": "Data1",
+          "value_type": "LootGameObjectParameter"
+        },
+        {
+          "name": "Unused",
+          "db_column_name": "Data2",
+          "value_type": "int"
+        },
+        {
+          "name": "Not In Combat",
+          "db_column_name": "Data3",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Trivial Skill Low",
+          "db_column_name": "Data4",
+          "value_type": "int"
+        },
+        {
+          "name": "Trivial Skill High",
+          "db_column_name": "Data5",
+          "value_type": "int"
+        },
+        {
+          "name": "Object Despawn Delay",
+          "db_column_name": "Data6",
+          "value_type": "int"
+        },
+        {
+          "name": "Triggered Event",
+          "db_column_name": "Data7",
+          "value_type": "EventScriptParameter"
+        },
+        {
+          "name": "Require LOS",
+          "db_column_name": "Data8",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Open Text ID",
+          "db_column_name": "Data9",
+          "value_type": "BroadcastTextParameter"
+        },
+        {
+          "name": "Floating Tooltip",
+          "db_column_name": "Data10",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Condition ID1",
+          "db_column_name": "Data11",
+          "value_type": "PlayerConditionParameter"
+        },
+        {
+          "name": "Unused",
+          "db_column_name": "Data12",
+          "value_type": "int"
+        },
+        {
+          "name": "Xp Difficulty",
+          "db_column_name": "Data13",
+          "value_type": "int",
+          "help": "0 = No Exp, 1 = Trivial, 2 = Very Small, 3 = Small, 4 = Substandard, 5 = Standard, 6 = High, 7 = Epic, 8 = Dungeon, 9 = 5"
+        },
+        {
+          "name": "Spell",
+          "db_column_name": "Data14",
+          "value_type": "SpellParameter"
+        },
+        {
+          "name": "Gigantic AOI",
+          "db_column_name": "Data15",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Large AOI",
+          "db_column_name": "Data16",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Spawn Vignette",
+          "db_column_name": "Data17",
+          "value_type": "VignetteParameter"
+        },
+        {
+          "name": "Max Number of Loots",
+          "db_column_name": "Data18",
+          "value_type": "int"
+        },
+        {
+          "name": "Log loot",
+          "db_column_name": "Data19",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Linked Trap",
+          "db_column_name": "Data20",
+          "value_type": "GameobjectParameter"
+        },
+        {
+          "name": "Play Open Animation on Opening",
+          "db_column_name": "Data21",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Turn personal loot security off",
+          "db_column_name": "Data22",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Clear Object Vignette on Opening",
+          "db_column_name": "Data23",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Interact Radius Override (Yards * 100)",
+          "db_column_name": "Data24",
+          "value_type": "int"
+        },
+        {
+          "name": "Override minimap tracking icon",
+          "db_column_name": "Data25",
+          "value_type": "int"
+        }
+      ]
+    },
+    {
+      "group_name": "Type: challenge mode reward",
+      "show_if": {
+        "value": 51,
+        "db_column_name": "type"
+      },
+      "fields": [
+        {
+          "name": "Unused",
+          "db_column_name": "Data0",
+          "value_type": "int"
+        },
+        {
+          "name": "When Available",
+          "db_column_name": "Data1",
+          "value_type": "GameObjectDisplayInfoParameter"
+        },
+        {
+          "name": "Open",
+          "db_column_name": "Data2",
+          "value_type": "LockParameter"
+        },
+        {
+          "name": "Open Text ID",
+          "db_column_name": "Data3",
+          "value_type": "BroadcastTextParameter"
+        },
+        {
+          "name": "Interact Radius Override (Yards * 100)",
+          "db_column_name": "Data4",
+          "value_type": "int"
+        }
+      ]
+    },
+    {
+      "group_name": "Type: multi",
+      "show_if": {
+        "value": 52,
+        "db_column_name": "type"
+      },
+      "fields": [
+        {
+          "name": "Multi Properties",
+          "db_column_name": "Data0",
+          "value_type": "int"
+        }
+      ]
+    },
+    {
+      "group_name": "Type: siegeable multi",
+      "show_if": {
+        "value": 53,
+        "db_column_name": "type"
+      },
+      "fields": [
+        {
+          "name": "Multi Properties",
+          "db_column_name": "Data0",
+          "value_type": "int"
+        },
+        {
+          "name": "Initial Damage",
+          "db_column_name": "Data1",
+          "value_type": "int",
+          "help": "0 = None, 1 = Raw, 2 = Ratio"
+        }
+      ]
+    },
+    {
+      "group_name": "Type: siegeable mo",
+      "show_if": {
+        "value": 54,
+        "db_column_name": "type"
+      },
+      "fields": [
+        {
+          "name": "Siegeable Properties",
+          "db_column_name": "Data0",
+          "value_type": "int"
+        },
+        {
+          "name": "Doodad Set A",
+          "db_column_name": "Data1",
+          "value_type": "int"
+        },
+        {
+          "name": "Doodad Set B",
+          "db_column_name": "Data2",
+          "value_type": "int"
+        },
+        {
+          "name": "Doodad Set C",
+          "db_column_name": "Data3",
+          "value_type": "int"
+        },
+        {
+          "name": "Spawn Map",
+          "db_column_name": "Data4",
+          "value_type": "MapParameter"
+        },
+        {
+          "name": "Area Name Set (Index)",
+          "db_column_name": "Data5",
+          "value_type": "int"
+        },
+        {
+          "name": "Interact Radius Override (Yards * 100)",
+          "db_column_name": "Data6",
+          "value_type": "int"
+        }
+      ]
+    },
+    {
+      "group_name": "Type: pvp reward",
+      "show_if": {
+        "value": 55,
+        "db_column_name": "type"
+      },
+      "fields": [
+        {
+          "name": "Unused",
+          "db_column_name": "Data0",
+          "value_type": "int"
+        },
+        {
+          "name": "When Available",
+          "db_column_name": "Data1",
+          "value_type": "GameObjectDisplayInfoParameter"
+        },
+        {
+          "name": "Open",
+          "db_column_name": "Data2",
+          "value_type": "LockParameter"
+        },
+        {
+          "name": "Open Text ID",
+          "db_column_name": "Data3",
+          "value_type": "BroadcastTextParameter"
+        },
+        {
+          "name": "Interact Radius Override (Yards * 100)",
+          "db_column_name": "Data4",
+          "value_type": "int"
+        }
+      ]
+    },
+    {
+      "group_name": "Type: player choice chest",
+      "show_if": {
+        "value": 56,
+        "db_column_name": "type"
+      },
+      "fields": [
+        {
+          "name": "Spell",
+          "db_column_name": "Data0",
+          "value_type": "SpellParameter"
+        },
+        {
+          "name": "When Available",
+          "db_column_name": "Data1",
+          "value_type": "GameObjectDisplayInfoParameter"
+        },
+        {
+          "name": "Gigantic AOI",
+          "db_column_name": "Data2",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Player Choice",
+          "db_column_name": "Data3",
+          "value_type": "PlayerChoiceParameter"
+        },
+        {
+          "name": "Maw Power Filter",
+          "db_column_name": "Data4",
+          "value_type": "int"
+        },
+        {
+          "name": "Script",
+          "db_column_name": "Data5",
+          "value_type": "int"
+        },
+        {
+          "name": "Spell Visual 1",
+          "db_column_name": "Data6",
+          "value_type": "int"
+        },
+        {
+          "name": "Interact Radius Override (Yards * 100)",
+          "db_column_name": "Data7",
+          "value_type": "int"
+        },
+        {
+          "name": "Don't update player interactability",
+          "db_column_name": "Data8",
+          "value_type": "BoolParameter"
+        }
+      ]
+    },
+    {
+      "group_name": "Type: legendary forge",
+      "show_if": {
+        "value": 57,
+        "db_column_name": "type"
+      },
+      "fields": [
+        {
+          "name": "Player Choice",
+          "db_column_name": "Data0",
+          "value_type": "PlayerChoiceParameter"
+        },
+        {
+          "name": "Custom Item Bonus Filter",
+          "db_column_name": "Data1",
+          "value_type": "int"
+        },
+        {
+          "name": "Interact Radius Override (Yards * 100)",
+          "db_column_name": "Data2",
+          "value_type": "int"
+        }
+      ]
+    },
+    {
+      "group_name": "Type: garr talent tree",
+      "show_if": {
+        "value": 58,
+        "db_column_name": "type"
+      },
+      "fields": [
+        {
+          "name": "Ui Map ID",
+          "db_column_name": "Data0",
+          "value_type": "int"
+        },
+        {
+          "name": "Garr Talent Tree ID",
+          "db_column_name": "Data1",
+          "value_type": "int"
+        },
+        {
+          "name": "Interact Radius Override (Yards * 100)",
+          "db_column_name": "Data2",
+          "value_type": "int"
+        }
+      ]
+    },
+    {
+      "group_name": "Type: weekly reward chest",
+      "show_if": {
+        "value": 59,
+        "db_column_name": "type"
+      },
+      "fields": [
+        {
+          "name": "When Available",
+          "db_column_name": "Data0",
+          "value_type": "GameObjectDisplayInfoParameter"
+        },
+        {
+          "name": "Open",
+          "db_column_name": "Data1",
+          "value_type": "LockParameter"
+        },
+        {
+          "name": "Interact Radius Override (Yards * 100)",
+          "db_column_name": "Data2",
+          "value_type": "int"
+        },
+        {
+          "name": "Expansion Level",
+          "db_column_name": "Data3",
+          "value_type": "int"
+        }
+      ]
+    },
+    {
+      "group_name": "Type: client model",
+      "show_if": {
+        "value": 60,
+        "db_column_name": "type"
+      },
+      "fields": [
+        {
+          "name": "Large AOI",
+          "db_column_name": "Data0",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Gigantic AOI",
+          "db_column_name": "Data1",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Infinite AOI",
+          "db_column_name": "Data2",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "True Infinite AOI (programmer only!)",
+          "db_column_name": "Data3",
+          "value_type": "BoolParameter"
+        }
+      ]
+    },
+    {
+      "group_name": "Type: crafting table",
+      "show_if": {
+        "value": 61,
+        "db_column_name": "type"
+      },
+      "fields": [
+        {
+          "name": "Profession",
+          "db_column_name": "Data0",
+          "value_type": "int",
+          "help": "0 = First Aid, 1 = Blacksmithing, 2 = Leatherworking, 3 = Alchemy, 4 = Herbalism, 5 = Cooking, 6 = Mining, 7 = Tailoring, 8 = Engineering, 9 = Enchanting, 10 = Fishing, 11 = Skinning, 12 = Jewelcrafting, 13 = Inscription, 14 = Archaeology"
+        }
+      ]
+    },
+    {
+      "group_name": "Type: perks program chest",
+      "show_if": {
+        "value": 62,
+        "db_column_name": "type"
+      },
+      "fields": [
+        {
+          "name": "Script",
+          "db_column_name": "Data0",
+          "value_type": "int"
+        },
+        {
+          "name": "Auto Close (ms)",
+          "db_column_name": "Data1",
+          "value_type": "int"
+        }
+      ]
+    },
+    {
+      "group_name": "Type: assist action",
+      "show_if": {
+        "value": 64,
+        "db_column_name": "type"
+      },
+      "fields": [
+        {
+          "name": "Assist Action Type",
+          "db_column_name": "Data0",
+          "value_type": "int",
+          "help": "0 = None, 1 = Lounging Player, 2 = Grave Marker, 3 = Placed VO, 4 = Player Guardian, 5 = Player Slayer, 6 = Captured Buff"
+        },
+        {
+          "name": "Cooldown",
+          "db_column_name": "Data1",
+          "value_type": "int"
+        },
+        {
+          "name": "Gossip ID",
+          "db_column_name": "Data2",
+          "value_type": "GossipMenuParameter"
+        },
+        {
+          "name": "Spell",
+          "db_column_name": "Data3",
+          "value_type": "SpellParameter"
+        },
+        {
+          "name": "Player Cast",
+          "db_column_name": "Data4",
+          "value_type": "BoolParameter"
+        }
+      ]
+    },
+    {
+      "group_name": "Scripts",
+      "fields": [
+        {
+          "name": "AI name",
+          "db_column_name": "AIName",
+          "value_type": "string"
+        },
+        {
+          "name": "Script name",
+          "db_column_name": "ScriptName",
+          "value_type": "string"
+        },
+        {
+          "name": "String Id",
+          "db_column_name": "StringId",
+          "value_type": "string",
+          "can_be_null": true
+        },
+        {
+          "name": "Verified build",
+          "db_column_name": "VerifiedBuild",
+          "value_type": "int",
+          "can_be_null": true
+        }
+      ]
+    },
+    {
+      "group_name": "Addon",
+      "fields": [
+        {
+          "name": "Min gold",
+          "db_column_name": "mingold",
+          "value_type": "MoneyParameter",
+          "foreign_table": "gameobject_template_addon",
+          "help": "Minimum money, in copper, that the gameobject can drop when accessed / used."
+        },
+        {
+          "name": "Max gold",
+          "db_column_name": "maxgold",
+          "value_type": "MoneyParameter",
+          "foreign_table": "gameobject_template_addon",
+          "help": "Maximum money, in copper, that the gameobject can drop when accessed / used."
+        },
+        {
+          "name": "Art kit 0",
+          "db_column_name": "artkit0",
+          "value_type": "int",
+          "foreign_table": "gameobject_template_addon"
+        },
+        {
+          "name": "Art kit 1",
+          "db_column_name": "artkit1",
+          "value_type": "int",
+          "foreign_table": "gameobject_template_addon"
+        },
+        {
+          "name": "Art kit 2",
+          "db_column_name": "artkit2",
+          "value_type": "int",
+          "foreign_table": "gameobject_template_addon"
+        },
+        {
+          "name": "Art kit 3",
+          "db_column_name": "artkit3",
+          "value_type": "int",
+          "foreign_table": "gameobject_template_addon"
+        },
+        {
+          "name": "Artkit 4",
+          "db_column_name": "artkit4",
+          "foreign_table": "gameobject_template_addon",
+          "value_type": "int"
+        },
+        {
+          "name": "World Effect ID",
+          "db_column_name": "WorldEffectID",
+          "foreign_table": "gameobject_template_addon",
+          "value_type": "uint"
+        },
+        {
+          "name": "AI Anim Kit ID",
+          "db_column_name": "AIAnimKitID",
+          "foreign_table": "gameobject_template_addon",
+          "value_type": "uint"
+        }
+      ]
+    }
+  ]
+}

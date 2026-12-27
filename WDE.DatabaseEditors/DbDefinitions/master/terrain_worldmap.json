@@ -1,0 +1,45 @@
+{
+  "id": "terrain_worldmap",
+  "compatibility": [
+    "TrinityMaster"
+  ],
+  "name": "Terrain World Map",
+  "single_solution_name": "Terrain World Map",
+  "multi_solution_name": "Terrain World Map",
+  "description": "The map shown to the player in a terrain swap",
+  "table_name": "terrain_worldmap",
+  "table_index_name": "TerrainSwapMap",
+  "record_mode": "SingleRow",
+  "skip_quick_load": true,
+  "group_name": "Phasing",
+  "icon_path": "Icons/document_phasing.png",
+  "primary_key": [
+    "TerrainSwapMap",
+    "UiMapPhaseId"
+  ],
+  "groups": [
+    {
+      "group_name": "group",
+      "fields": [
+        {
+          "name": "Terrain Swap Map",
+          "db_column_name": "TerrainSwapMap",
+          "value_type": "MapParameter",
+          "preferred_width": 300
+        },
+        {
+          "name": "Ui Map Phase Id",
+          "db_column_name": "UiMapPhaseId",
+          "value_type": "uint"
+        },
+        {
+          "name": "Comment",
+          "db_column_name": "Comment",
+          "value_type": "string",
+          "can_be_null": true,
+          "preferred_width": 300
+        }
+      ]
+    }
+  ]
+}

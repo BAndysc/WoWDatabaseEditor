@@ -1,0 +1,60 @@
+{
+  "id": "world_state",
+  "compatibility": [
+    "TrinityMaster"
+  ],
+  "name": "World State",
+  "single_solution_name": "World State",
+  "multi_solution_name": "World State",
+  "description": "World states with their first value and the maps and areas they are for",
+  "table_name": "world_state",
+  "table_index_name": "ID",
+  "record_mode": "SingleRow",
+  "skip_quick_load": true,
+  "group_name": "World states",
+  "icon_path": "Icons/document_event.png",
+  "primary_key": [
+    "ID"
+  ],
+  "groups": [
+    {
+      "group_name": "group",
+      "fields": [
+        {
+          "name": "ID",
+          "db_column_name": "ID",
+          "value_type": "int"
+        },
+        {
+          "name": "Default Value",
+          "db_column_name": "DefaultValue",
+          "value_type": "int"
+        },
+        {
+          "name": "Map I Ds",
+          "db_column_name": "MapIDs",
+          "value_type": "string",
+          "can_be_null": true
+        },
+        {
+          "name": "Area I Ds",
+          "db_column_name": "AreaIDs",
+          "value_type": "string",
+          "can_be_null": true
+        },
+        {
+          "name": "Script Name",
+          "db_column_name": "ScriptName",
+          "value_type": "string"
+        },
+        {
+          "name": "Comment",
+          "db_column_name": "Comment",
+          "value_type": "string",
+          "can_be_null": true,
+          "preferred_width": 300
+        }
+      ]
+    }
+  ]
+}

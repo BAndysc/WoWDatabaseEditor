@@ -1,0 +1,54 @@
+{
+  "id": "scene_template",
+  "compatibility": [
+    "TrinityMaster"
+  ],
+  "name": "Scene Template",
+  "single_solution_name": "Scene Template",
+  "multi_solution_name": "Scene Template",
+  "description": "Scenes which the client plays, e.g. started by a script. ScriptName SmartScene lets a SmartScript react to it",
+  "table_name": "scene_template",
+  "table_index_name": "SceneId",
+  "record_mode": "SingleRow",
+  "skip_quick_load": true,
+  "group_name": "Common scripting tables",
+  "icon_path": "Icons/document_cinematic.png",
+  "reload_command": "reload scene_template",
+  "primary_key": [
+    "SceneId"
+  ],
+  "groups": [
+    {
+      "group_name": "group",
+      "fields": [
+        {
+          "name": "Scene Id",
+          "db_column_name": "SceneId",
+          "value_type": "uint"
+        },
+        {
+          "name": "Flags",
+          "db_column_name": "Flags",
+          "value_type": "SceneFlagParameter",
+          "preferred_width": 250
+        },
+        {
+          "name": "Script Package ID",
+          "db_column_name": "ScriptPackageID",
+          "value_type": "SceneScriptParameter",
+          "preferred_width": 300
+        },
+        {
+          "name": "Encrypted",
+          "db_column_name": "Encrypted",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Script Name",
+          "db_column_name": "ScriptName",
+          "value_type": "string"
+        }
+      ]
+    }
+  ]
+}

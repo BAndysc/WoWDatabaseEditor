@@ -1,0 +1,137 @@
+{
+  "id": "playerchoice_response",
+  "compatibility": [
+    "TrinityMaster"
+  ],
+  "name": "Player Choice Response",
+  "single_solution_name": "Player Choice Response",
+  "multi_solution_name": "Player Choice Response",
+  "description": "The options of a player choice",
+  "table_name": "playerchoice_response",
+  "table_index_name": "ChoiceId",
+  "record_mode": "SingleRow",
+  "skip_quick_load": true,
+  "group_name": "Player choices",
+  "icon_path": "Icons/document_player_choice.png",
+  "primary_key": [
+    "ChoiceId",
+    "ResponseId"
+  ],
+  "groups": [
+    {
+      "group_name": "group",
+      "fields": [
+        {
+          "name": "Choice Id",
+          "db_column_name": "ChoiceId",
+          "value_type": "PlayerChoiceParameter"
+        },
+        {
+          "name": "Response Id",
+          "db_column_name": "ResponseId",
+          "value_type": "int"
+        },
+        {
+          "name": "Index",
+          "db_column_name": "Index",
+          "value_type": "uint"
+        },
+        {
+          "name": "Choice Art File Id",
+          "db_column_name": "ChoiceArtFileId",
+          "value_type": "int"
+        },
+        {
+          "name": "Flags",
+          "db_column_name": "Flags",
+          "value_type": "PlayerChoiceResponseFlagParameter"
+        },
+        {
+          "name": "Widget Set ID",
+          "db_column_name": "WidgetSetID",
+          "value_type": "uint"
+        },
+        {
+          "name": "Ui Texture Atlas Element ID",
+          "db_column_name": "UiTextureAtlasElementID",
+          "value_type": "uint"
+        },
+        {
+          "name": "Sound Kit ID",
+          "db_column_name": "SoundKitID",
+          "value_type": "SoundParameter"
+        },
+        {
+          "name": "Group ID",
+          "db_column_name": "GroupID",
+          "value_type": "uint"
+        },
+        {
+          "name": "Ui Texture Kit ID",
+          "db_column_name": "UiTextureKitID",
+          "value_type": "int"
+        },
+        {
+          "name": "Header",
+          "db_column_name": "Header",
+          "value_type": "string",
+          "preferred_width": 200
+        },
+        {
+          "name": "Sub Header",
+          "db_column_name": "SubHeader",
+          "value_type": "string"
+        },
+        {
+          "name": "Button Tooltip",
+          "db_column_name": "ButtonTooltip",
+          "value_type": "string"
+        },
+        {
+          "name": "Answer",
+          "db_column_name": "Answer",
+          "value_type": "string",
+          "preferred_width": 200
+        },
+        {
+          "name": "Description",
+          "db_column_name": "Description",
+          "value_type": "string",
+          "preferred_width": 300
+        },
+        {
+          "name": "Confirmation",
+          "db_column_name": "Confirmation",
+          "value_type": "string"
+        },
+        {
+          "name": "Reward Quest ID",
+          "db_column_name": "RewardQuestID",
+          "value_type": "QuestParameter",
+          "can_be_null": true
+        },
+        {
+          "name": "Verified Build",
+          "db_column_name": "VerifiedBuild",
+          "value_type": "int"
+        },
+        {
+          "name": "Reward",
+          "meta": "table:playerchoice_response_reward;`ChoiceId` = {ChoiceId} AND `ResponseId` = {ResponseId}"
+        },
+        {
+          "name": "Reward items",
+          "meta": "table:playerchoice_response_reward_item;`ChoiceId` = {ChoiceId} AND `ResponseId` = {ResponseId}"
+        },
+        {
+          "name": "Reward currencies",
+          "meta": "table:playerchoice_response_reward_currency;`ChoiceId` = {ChoiceId} AND `ResponseId` = {ResponseId}"
+        },
+        {
+          "name": "Reward factions",
+          "meta": "table:playerchoice_response_reward_faction;`ChoiceId` = {ChoiceId} AND `ResponseId` = {ResponseId}"
+        }
+      ]
+    }
+  ]
+}

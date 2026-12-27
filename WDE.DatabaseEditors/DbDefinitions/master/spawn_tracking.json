@@ -1,0 +1,54 @@
+{
+  "id": "spawn_tracking",
+  "compatibility": [
+    "TrinityMaster"
+  ],
+  "name": "Spawn Tracking",
+  "single_solution_name": "Spawn Tracking",
+  "multi_solution_name": "Spawn Tracking",
+  "description": "The spawns which belong to a tracking",
+  "table_name": "spawn_tracking",
+  "table_index_name": "SpawnTrackingId",
+  "record_mode": "SingleRow",
+  "skip_quick_load": true,
+  "group_name": "Spawn tracking",
+  "icon_path": "Icons/document_creatures.png",
+  "primary_key": [
+    "SpawnTrackingId",
+    "SpawnType",
+    "SpawnId"
+  ],
+  "groups": [
+    {
+      "group_name": "group",
+      "fields": [
+        {
+          "name": "Spawn Tracking Id",
+          "db_column_name": "SpawnTrackingId",
+          "value_type": "uint"
+        },
+        {
+          "name": "Spawn Type",
+          "db_column_name": "SpawnType",
+          "value_type": "SpawnObjectTypeMasterParameter"
+        },
+        {
+          "name": "Spawn Id",
+          "db_column_name": "SpawnId",
+          "value_type": "SpawnTrackingSpawnIdParameter",
+          "preferred_width": 260
+        },
+        {
+          "name": "Quest Objective Ids",
+          "db_column_name": "QuestObjectiveIds",
+          "value_type": "string",
+          "can_be_null": true
+        },
+        {
+          "name": "States",
+          "meta": "table:spawn_tracking_state;`SpawnType` = {SpawnType} AND `SpawnId` = {SpawnId}"
+        }
+      ]
+    }
+  ]
+}

@@ -1,7 +1,8 @@
 {
   "id": "quest_details",
   "compatibility": [
-    "TrinityWrath", "TrinityCata"
+    "TrinityWrath", "TrinityCata",
+    "TrinityMaster"
   ],
   "name": "Quest Details",
   "single_solution_name": "Quest Details Table",

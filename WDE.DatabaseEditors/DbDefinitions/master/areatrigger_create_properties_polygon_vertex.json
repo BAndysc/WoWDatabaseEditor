@@ -1,0 +1,71 @@
+{
+  "id": "areatrigger_create_properties_polygon_vertex",
+  "compatibility": [
+    "TrinityMaster"
+  ],
+  "name": "Area Trigger Polygon",
+  "single_solution_name": "Area Trigger Polygon",
+  "multi_solution_name": "Area Trigger Polygon",
+  "description": "The corners of area triggers in the shape of a polygon",
+  "table_name": "areatrigger_create_properties_polygon_vertex",
+  "table_index_name": "AreaTriggerCreatePropertiesId",
+  "record_mode": "SingleRow",
+  "skip_quick_load": true,
+  "group_name": "Area triggers",
+  "icon_path": "Icons/document_areatrigger.png",
+  "reload_command": "reload areatrigger_template",
+  "primary_key": [
+    "AreaTriggerCreatePropertiesId",
+    "IsCustom",
+    "Idx"
+  ],
+  "groups": [
+    {
+      "group_name": "group",
+      "fields": [
+        {
+          "name": "Area Trigger Create Properties Id",
+          "db_column_name": "AreaTriggerCreatePropertiesId",
+          "value_type": "uint"
+        },
+        {
+          "name": "Is Custom",
+          "db_column_name": "IsCustom",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Idx",
+          "db_column_name": "Idx",
+          "value_type": "uint"
+        },
+        {
+          "name": "Vertice X",
+          "db_column_name": "VerticeX",
+          "value_type": "float"
+        },
+        {
+          "name": "Vertice Y",
+          "db_column_name": "VerticeY",
+          "value_type": "float"
+        },
+        {
+          "name": "Vertice Target X",
+          "db_column_name": "VerticeTargetX",
+          "value_type": "float",
+          "can_be_null": true
+        },
+        {
+          "name": "Vertice Target Y",
+          "db_column_name": "VerticeTargetY",
+          "value_type": "float",
+          "can_be_null": true
+        },
+        {
+          "name": "Verified Build",
+          "db_column_name": "VerifiedBuild",
+          "value_type": "uint"
+        }
+      ]
+    }
+  ]
+}

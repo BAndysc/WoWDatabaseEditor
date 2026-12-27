@@ -1,7 +1,8 @@
 {
   "id": "creature_trainer",
   "compatibility": [
-    "TrinityCata"
+    "TrinityCata",
+    "TrinityMaster"
   ],
   "name": "Creature trainer",
   "single_solution_name": "Creature {name} trainer",

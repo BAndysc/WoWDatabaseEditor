@@ -1,0 +1,12 @@
+{
+    "name": "AreaTriggerActionValueParameter",
+    "simple_switch": {
+        "column": "ActionType",
+        "default": "Parameter",
+        "values": {
+            "0": "SpellParameter",
+            "1": "SpellParameter",
+            "2": "WorldSafeLocParameter"
+        }
+    }
+}

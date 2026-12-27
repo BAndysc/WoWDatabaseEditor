@@ -1,0 +1,83 @@
+{
+  "id": "jump_charge_params",
+  "compatibility": [
+    "TrinityMaster"
+  ],
+  "name": "Jump Charge Params",
+  "single_solution_name": "Jump Charge Params",
+  "multi_solution_name": "Jump Charge Params",
+  "description": "How a creature or a player flies in a jump charge",
+  "table_name": "jump_charge_params",
+  "table_index_name": "id",
+  "record_mode": "SingleRow",
+  "skip_quick_load": true,
+  "group_name": "Spells",
+  "icon_path": "Icons/document_magic.png",
+  "primary_key": [
+    "id"
+  ],
+  "groups": [
+    {
+      "group_name": "group",
+      "fields": [
+        {
+          "name": "Id",
+          "db_column_name": "id",
+          "value_type": "uint"
+        },
+        {
+          "name": "Speed",
+          "db_column_name": "speed",
+          "value_type": "float",
+          "default": 42
+        },
+        {
+          "name": "Treat Speed As Move Time Seconds",
+          "db_column_name": "treatSpeedAsMoveTimeSeconds",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Unlimited Speed",
+          "db_column_name": "unlimitedSpeed",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Min Height",
+          "db_column_name": "minHeight",
+          "value_type": "float",
+          "can_be_null": true
+        },
+        {
+          "name": "Max Height",
+          "db_column_name": "maxHeight",
+          "value_type": "float",
+          "can_be_null": true
+        },
+        {
+          "name": "Spell Visual Id",
+          "db_column_name": "spellVisualId",
+          "value_type": "int",
+          "can_be_null": true
+        },
+        {
+          "name": "Progress Curve Id",
+          "db_column_name": "progressCurveId",
+          "value_type": "int",
+          "can_be_null": true
+        },
+        {
+          "name": "Parabolic Curve Id",
+          "db_column_name": "parabolicCurveId",
+          "value_type": "int",
+          "can_be_null": true
+        },
+        {
+          "name": "Trigger Spell Id",
+          "db_column_name": "triggerSpellId",
+          "value_type": "SpellParameter",
+          "can_be_null": true
+        }
+      ]
+    }
+  ]
+}

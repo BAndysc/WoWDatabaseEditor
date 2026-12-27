@@ -1,7 +1,8 @@
 {
   "id": "spell_group",
   "compatibility": [
-    "TrinityWrath", "TrinityCata"
+    "TrinityWrath", "TrinityCata",
+    "TrinityMaster"
   ],
   "name": "Spell Group",
   "single_solution_name": "Spell Group table",

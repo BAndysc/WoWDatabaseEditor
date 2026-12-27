@@ -1,0 +1,57 @@
+{
+  "id": "playerchoice_response_reward_faction",
+  "compatibility": [
+    "TrinityMaster"
+  ],
+  "name": "Player Choice Reward Faction",
+  "single_solution_name": "Player Choice Reward Faction",
+  "multi_solution_name": "Player Choice Reward Faction",
+  "description": "What an option of a player choice gives",
+  "table_name": "playerchoice_response_reward_faction",
+  "table_index_name": "ChoiceId",
+  "record_mode": "SingleRow",
+  "skip_quick_load": true,
+  "group_name": "Player choices",
+  "icon_path": "Icons/document_player_choice.png",
+  "primary_key": [
+    "ChoiceId",
+    "ResponseId"
+  ],
+  "groups": [
+    {
+      "group_name": "group",
+      "fields": [
+        {
+          "name": "Choice Id",
+          "db_column_name": "ChoiceId",
+          "value_type": "PlayerChoiceParameter"
+        },
+        {
+          "name": "Response Id",
+          "db_column_name": "ResponseId",
+          "value_type": "int"
+        },
+        {
+          "name": "Index",
+          "db_column_name": "Index",
+          "value_type": "uint"
+        },
+        {
+          "name": "Faction Id",
+          "db_column_name": "FactionId",
+          "value_type": "FactionParameter"
+        },
+        {
+          "name": "Quantity",
+          "db_column_name": "Quantity",
+          "value_type": "int"
+        },
+        {
+          "name": "Verified Build",
+          "db_column_name": "VerifiedBuild",
+          "value_type": "int"
+        }
+      ]
+    }
+  ]
+}

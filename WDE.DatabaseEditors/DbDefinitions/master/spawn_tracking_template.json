@@ -1,0 +1,64 @@
+{
+  "id": "spawn_tracking_template",
+  "compatibility": [
+    "TrinityMaster"
+  ],
+  "name": "Spawn Tracking Template",
+  "single_solution_name": "Spawn Tracking Template",
+  "multi_solution_name": "Spawn Tracking Template",
+  "description": "Creatures and gameobjects which look different while a quest objective is not done yet",
+  "table_name": "spawn_tracking_template",
+  "table_index_name": "SpawnTrackingId",
+  "record_mode": "SingleRow",
+  "skip_quick_load": true,
+  "group_name": "Spawn tracking",
+  "icon_path": "Icons/document_creatures.png",
+  "primary_key": [
+    "SpawnTrackingId"
+  ],
+  "groups": [
+    {
+      "group_name": "group",
+      "fields": [
+        {
+          "name": "Spawn Tracking Id",
+          "db_column_name": "SpawnTrackingId",
+          "value_type": "uint"
+        },
+        {
+          "name": "Map Id",
+          "db_column_name": "MapId",
+          "value_type": "MapParameter"
+        },
+        {
+          "name": "Phase Id",
+          "db_column_name": "PhaseId",
+          "value_type": "DbcPhaseParameter"
+        },
+        {
+          "name": "Phase Group",
+          "db_column_name": "PhaseGroup",
+          "value_type": "PhaseGroupParameter"
+        },
+        {
+          "name": "Phase Use Flags",
+          "db_column_name": "PhaseUseFlags",
+          "value_type": "PhaseUseFlagsParameter"
+        },
+        {
+          "name": "Verified Build",
+          "db_column_name": "VerifiedBuild",
+          "value_type": "int"
+        },
+        {
+          "name": "Objectives",
+          "meta": "table:spawn_tracking_quest_objective;`SpawnTrackingId` = {SpawnTrackingId}"
+        },
+        {
+          "name": "Spawns",
+          "meta": "table:spawn_tracking;`SpawnTrackingId` = {SpawnTrackingId}"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+    "name": "SpawnTrackingSpawnIdParameter",
+    "simple_switch": {
+        "column": "SpawnType",
+        "default": "Parameter",
+        "values": {
+            "0": "CreatureGUIDParameter",
+            "1": "GameobjectGUIDParameter"
+        }
+    }
+}

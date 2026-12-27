@@ -1,0 +1,51 @@
+{
+  "id": "creature_template_spell",
+  "compatibility": [
+    "TrinityMaster"
+  ],
+  "name": "Creature Template Spell",
+  "single_solution_name": "{name} spells",
+  "multi_solution_name": "Creature Template Spell",
+  "description": "The spells on the bar of a creature which is controlled",
+  "table_name": "creature_template_spell",
+  "table_index_name": "CreatureID",
+  "record_mode": "MultiRecord",
+  "skip_quick_load": true,
+  "group_name": "Templates",
+  "icon_path": "Icons/document_creature_template.png",
+  "reload_command": "reload creature_template",
+  "picker": "CreatureParameter",
+  "primary_key": [
+    "CreatureID",
+    "Index"
+  ],
+  "groups": [
+    {
+      "group_name": "group",
+      "fields": [
+        {
+          "name": "Creature ID",
+          "db_column_name": "CreatureID",
+          "value_type": "CreatureParameter",
+          "read_only": true
+        },
+        {
+          "name": "Index",
+          "db_column_name": "Index",
+          "value_type": "uint"
+        },
+        {
+          "name": "Spell",
+          "db_column_name": "Spell",
+          "value_type": "SpellParameter",
+          "preferred_width": 300
+        },
+        {
+          "name": "Verified Build",
+          "db_column_name": "VerifiedBuild",
+          "value_type": "int"
+        }
+      ]
+    }
+  ]
+}

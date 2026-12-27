@@ -1,0 +1,125 @@
+{
+  "id": "playerchoice",
+  "compatibility": [
+    "TrinityMaster"
+  ],
+  "name": "Player Choice",
+  "single_solution_name": "Player Choice",
+  "multi_solution_name": "Player Choice",
+  "description": "Windows in which the player chooses one of several options",
+  "table_name": "playerchoice",
+  "table_index_name": "ChoiceId",
+  "record_mode": "SingleRow",
+  "skip_quick_load": true,
+  "group_name": "Player choices",
+  "icon_path": "Icons/document_player_choice.png",
+  "primary_key": [
+    "ChoiceId"
+  ],
+  "groups": [
+    {
+      "group_name": "group",
+      "fields": [
+        {
+          "name": "Choice Id",
+          "db_column_name": "ChoiceId",
+          "value_type": "uint"
+        },
+        {
+          "name": "Ui Texture Kit Id",
+          "db_column_name": "UiTextureKitId",
+          "value_type": "int"
+        },
+        {
+          "name": "Sound Kit Id",
+          "db_column_name": "SoundKitId",
+          "value_type": "SoundParameter"
+        },
+        {
+          "name": "Close Sound Kit Id",
+          "db_column_name": "CloseSoundKitId",
+          "value_type": "SoundParameter"
+        },
+        {
+          "name": "Duration",
+          "db_column_name": "Duration",
+          "value_type": "int",
+          "can_be_null": true
+        },
+        {
+          "name": "Pending Choice Text",
+          "db_column_name": "PendingChoiceText",
+          "value_type": "string"
+        },
+        {
+          "name": "Question",
+          "db_column_name": "Question",
+          "value_type": "string",
+          "can_be_null": true,
+          "preferred_width": 300
+        },
+        {
+          "name": "Hide Warboard Header",
+          "db_column_name": "HideWarboardHeader",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Keep Open After Choice",
+          "db_column_name": "KeepOpenAfterChoice",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Show Choices As List",
+          "db_column_name": "ShowChoicesAsList",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Requires Selection",
+          "db_column_name": "RequiresSelection",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Show Choices As Grid",
+          "db_column_name": "ShowChoicesAsGrid",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Hide Answer Art",
+          "db_column_name": "HideAnswerArt",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Show Choices As Columns",
+          "db_column_name": "ShowChoicesAsColumns",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Max Responses",
+          "db_column_name": "MaxResponses",
+          "value_type": "uint",
+          "can_be_null": true
+        },
+        {
+          "name": "Script Name",
+          "db_column_name": "ScriptName",
+          "value_type": "string",
+          "can_be_null": true
+        },
+        {
+          "name": "Infinite Range",
+          "db_column_name": "InfiniteRange",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Verified Build",
+          "db_column_name": "VerifiedBuild",
+          "value_type": "int"
+        },
+        {
+          "name": "Responses",
+          "meta": "table:playerchoice_response;`ChoiceId` = {ChoiceId}"
+        }
+      ]
+    }
+  ]
+}

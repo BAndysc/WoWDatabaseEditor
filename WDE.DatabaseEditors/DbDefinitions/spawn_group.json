@@ -1,7 +1,8 @@
 {
   "id": "spawn_group",
   "compatibility": [
-    "TrinityWrath", "TrinityCata"
+    "TrinityWrath", "TrinityCata",
+    "TrinityMaster"
   ],
   "name": "Spawn Group",
   "single_solution_name": "Spawn Group",

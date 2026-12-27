@@ -1,0 +1,45 @@
+{
+  "id": "terrain_swap_defaults",
+  "compatibility": [
+    "TrinityMaster"
+  ],
+  "name": "Terrain Swap Defaults",
+  "single_solution_name": "Terrain Swap Defaults",
+  "multi_solution_name": "Terrain Swap Defaults",
+  "description": "The terrain swaps which are always on in a map",
+  "table_name": "terrain_swap_defaults",
+  "table_index_name": "MapId",
+  "record_mode": "SingleRow",
+  "skip_quick_load": true,
+  "group_name": "Phasing",
+  "icon_path": "Icons/document_phasing.png",
+  "primary_key": [
+    "MapId",
+    "TerrainSwapMap"
+  ],
+  "groups": [
+    {
+      "group_name": "group",
+      "fields": [
+        {
+          "name": "Map Id",
+          "db_column_name": "MapId",
+          "value_type": "MapParameter"
+        },
+        {
+          "name": "Terrain Swap Map",
+          "db_column_name": "TerrainSwapMap",
+          "value_type": "MapParameter",
+          "preferred_width": 300
+        },
+        {
+          "name": "Comment",
+          "db_column_name": "Comment",
+          "value_type": "string",
+          "can_be_null": true,
+          "preferred_width": 300
+        }
+      ]
+    }
+  ]
+}

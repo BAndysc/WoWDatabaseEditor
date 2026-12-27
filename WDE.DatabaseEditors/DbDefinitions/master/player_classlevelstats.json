@@ -1,0 +1,66 @@
+{
+  "id": "player_classlevelstats",
+  "compatibility": [
+    "TrinityMaster"
+  ],
+  "name": "Player class-level stats",
+  "description": "This table holds information on the base health and mana of characters when they level up. Each class has different level stats.",
+  "table_name": "player_classlevelstats",
+  "table_index_name": "class",
+  "record_mode": "SingleRow",
+  "group_name": "Advanced",
+  "picker": "Parameter",
+  "skip_quick_load": true,
+  "primary_key": [
+    "class",
+    "level"
+  ],
+  "groups": [
+    {
+      "group_name": "group",
+      "fields": [
+        {
+          "name": "Class",
+          "db_column_name": "class",
+          "value_type": "ClassParameter"
+        },
+        {
+          "name": "Level",
+          "db_column_name": "level",
+          "value_type": "uint"
+        },
+        {
+          "name": "Str",
+          "db_column_name": "str",
+          "value_type": "int"
+        },
+        {
+          "name": "Agi",
+          "db_column_name": "agi",
+          "value_type": "int"
+        },
+        {
+          "name": "Sta",
+          "db_column_name": "sta",
+          "value_type": "int"
+        },
+        {
+          "name": "Inte",
+          "db_column_name": "inte",
+          "value_type": "int"
+        },
+        {
+          "name": "Spi",
+          "db_column_name": "spi",
+          "value_type": "int"
+        },
+        {
+          "name": "Verified Build",
+          "db_column_name": "VerifiedBuild",
+          "value_type": "int"
+        }
+      ]
+    }
+  ],
+  "icon_path": "Icons/document_table1.png"
+}

@@ -1,0 +1,45 @@
+{
+  "id": "areatrigger_teleport",
+  "compatibility": [
+    "TrinityMaster"
+  ],
+  "name": "Area Trigger Teleport",
+  "single_solution_name": "Area Trigger Teleport",
+  "multi_solution_name": "Area Trigger Teleport",
+  "description": "Where the area triggers of the client teleport to",
+  "table_name": "areatrigger_teleport",
+  "table_index_name": "ID",
+  "record_mode": "SingleRow",
+  "skip_quick_load": true,
+  "group_name": "Area triggers",
+  "icon_path": "Icons/document_areatrigger.png",
+  "reload_command": "reload areatrigger_teleport",
+  "primary_key": [
+    "ID"
+  ],
+  "groups": [
+    {
+      "group_name": "group",
+      "fields": [
+        {
+          "name": "ID",
+          "db_column_name": "ID",
+          "value_type": "AreaTriggerParameter",
+          "preferred_width": 300
+        },
+        {
+          "name": "Port Loc ID",
+          "db_column_name": "PortLocID",
+          "value_type": "WorldSafeLocParameter",
+          "preferred_width": 300
+        },
+        {
+          "name": "Name",
+          "db_column_name": "Name",
+          "value_type": "string",
+          "can_be_null": true
+        }
+      ]
+    }
+  ]
+}

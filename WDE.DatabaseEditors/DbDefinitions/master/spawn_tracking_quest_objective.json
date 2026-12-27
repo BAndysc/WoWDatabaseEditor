@@ -1,0 +1,42 @@
+{
+  "id": "spawn_tracking_quest_objective",
+  "compatibility": [
+    "TrinityMaster"
+  ],
+  "name": "Spawn Tracking Quest Objective",
+  "single_solution_name": "Spawn Tracking Quest Objective",
+  "multi_solution_name": "Spawn Tracking Quest Objective",
+  "description": "The quest objectives of a tracking",
+  "table_name": "spawn_tracking_quest_objective",
+  "table_index_name": "SpawnTrackingId",
+  "record_mode": "SingleRow",
+  "skip_quick_load": true,
+  "group_name": "Spawn tracking",
+  "icon_path": "Icons/document_creatures.png",
+  "primary_key": [
+    "SpawnTrackingId",
+    "QuestObjectiveId"
+  ],
+  "groups": [
+    {
+      "group_name": "group",
+      "fields": [
+        {
+          "name": "Spawn Tracking Id",
+          "db_column_name": "SpawnTrackingId",
+          "value_type": "uint"
+        },
+        {
+          "name": "Quest Objective Id",
+          "db_column_name": "QuestObjectiveId",
+          "value_type": "uint"
+        },
+        {
+          "name": "Verified Build",
+          "db_column_name": "VerifiedBuild",
+          "value_type": "int"
+        }
+      ]
+    }
+  ]
+}

@@ -3650,5 +3650,362 @@
 			"1": "Relative offset",
 			"2": "Absolute destination"
 		}
+	},
+	"SceneFlagParameter": {
+		"name": "Scene flags",
+		"isflag": true,
+		"values": {
+			"1": {"name": "player non interactable phased"},
+			"2": {"name": "fade to blackscreen on complete"},
+			"4": {"name": "not cancelable"},
+			"8": {"name": "fade to blackscreen on cancel"},
+			"32": {"name": "ignore transport"}
+		}
+	},
+	"AreaTriggerShapeParameter": {
+		"name": "Area trigger shape",
+		"values": {
+			"0": {"name": "sphere"},
+			"1": {"name": "box"},
+			"2": {"name": "unk"},
+			"3": {"name": "polygon"},
+			"4": {"name": "cylinder"},
+			"5": {"name": "disk"},
+			"6": {"name": "bounded plane"}
+		}
+	},
+	"AreaTriggerTemplateFlagParameter": {
+		"name": "Area trigger flags",
+		"isflag": true,
+		"values": {
+			"1": {"name": "is server side"}
+		}
+	},
+	"AreaTriggerActionSetFlagParameter": {
+		"name": "Area trigger action set flags",
+		"isflag": true,
+		"values": {
+			"1": {"name": "only triggered by caster"},
+			"2": {"name": "resurrect if condition fails"},
+			"4": {"name": "obsolete"},
+			"8": {"name": "allow while ghost"},
+			"16": {"name": "allow while dead"},
+			"32": {"name": "unify all instances"},
+			"64": {"name": "suppress condition error"},
+			"128": {"name": "not triggeredby caster"},
+			"256": {"name": "creators party only"},
+			"512": {"name": "dont run on leave when expiring"},
+			"1024": {"name": "can affect uninteractible"},
+			"2048": {"name": "dont despawn with creator"},
+			"4096": {"name": "can affect beastmaster"},
+			"8192": {"name": "requires line of sight"}
+		}
+	},
+	"AreaTriggerCreatePropertiesFlagParameter": {
+		"name": "Area trigger create properties flags",
+		"isflag": true,
+		"values": {
+			"1": {"name": "has absolute orientation"},
+			"2": {"name": "has dynamic shape"},
+			"4": {"name": "has attached"},
+			"8": {"name": "has face movement dir"},
+			"16": {"name": "has follows terrain"},
+			"32": {"name": "always exterior"},
+			"64": {"name": "has target roll pitch yaw"},
+			"128": {"name": "has anim id"},
+			"256": {"name": "visual anim is decay"},
+			"512": {"name": "has anim kit id"},
+			"1024": {"name": "has circular movement"},
+			"2048": {"name": "unk5"}
+		}
+	},
+	"AreaTriggerActionTypeParameter": {
+		"name": "Area trigger action",
+		"values": {
+			"0": {"name": "cast"},
+			"1": {"name": "addaura"},
+			"2": {"name": "teleport"},
+			"3": {"name": "tavern"}
+		}
+	},
+	"AreaTriggerActionTargetParameter": {
+		"name": "Who the area trigger acts on",
+		"values": {
+			"0": {"name": "any"},
+			"1": {"name": "friend"},
+			"2": {"name": "enemy"},
+			"3": {"name": "raid"},
+			"4": {"name": "party"},
+			"5": {"name": "caster"}
+		}
+	},
+	"ConversationLineFlagParameter": {
+		"name": "Conversation line flags",
+		"isflag": true,
+		"values": {
+			"1": {"name": "notify started"}
+		}
+	},
+	"QuestObjectiveTypeParameter": {
+		"name": "Quest objective type",
+		"values": {
+			"0": {"name": "monster"},
+			"1": {"name": "item"},
+			"2": {"name": "gameobject"},
+			"3": {"name": "talkto"},
+			"4": {"name": "currency"},
+			"5": {"name": "learnspell"},
+			"6": {"name": "min reputation"},
+			"8": {"name": "money"},
+			"9": {"name": "playerkills"},
+			"10": {"name": "areatrigger"},
+			"11": {"name": "winpetbattleagainstnpc"},
+			"12": {"name": "defeatbattlepet"},
+			"13": {"name": "winpvppetbattles"},
+			"14": {"name": "criteria tree"},
+			"15": {"name": "progress bar"},
+			"16": {"name": "have currency"},
+			"17": {"name": "obtain currency"},
+			"18": {"name": "increase reputation"},
+			"19": {"name": "area trigger enter"},
+			"20": {"name": "area trigger exit"},
+			"21": {"name": "kill with label"},
+			"22": {"name": "unk 1127"}
+		}
+	},
+	"QuestObjectiveFlagParameter": {
+		"name": "Quest objective flags",
+		"isflag": true,
+		"values": {
+			"1": {"name": "tracked on minimap"},
+			"2": {"name": "sequenced"},
+			"4": {"name": "optional"},
+			"8": {"name": "hidden"},
+			"16": {"name": "hide credit msg"},
+			"32": {"name": "preserve quest items"},
+			"64": {"name": "part of progress bar"},
+			"128": {"name": "kill players same faction"},
+			"256": {"name": "no share progress"},
+			"512": {"name": "ignore soulbound items"}
+		}
+	},
+	"QuestObjectiveFlag2Parameter": {
+		"name": "Quest objective flags 2",
+		"isflag": true,
+		"values": {
+			"1": {"name": "quest bound item"}
+		}
+	},
+	"PhaseUseFlagsParameter": {
+		"name": "Phase use flags",
+		"isflag": true,
+		"values": {
+			"1": {"name": "always visible"},
+			"2": {"name": "inverse"}
+		}
+	},
+	"SpawnObjectTypeMasterParameter": {
+		"name": "Spawn type",
+		"values": {
+			"0": {"name": "creature"},
+			"1": {"name": "gameobject"},
+			"2": {"name": "areatrigger"}
+		}
+	},
+	"SpawnTrackingStateParameter": {
+		"name": "Spawn tracking state",
+		"values": {
+			"0": {"name": "none"},
+			"1": {"name": "active"},
+			"2": {"name": "complete"}
+		}
+	},
+	"QuestCompleteSpellTypeParameter": {
+		"name": "Quest reward spell type",
+		"values": {
+			"0": {"name": "legacy behavior"},
+			"1": {"name": "follower"},
+			"2": {"name": "tradeskill"},
+			"3": {"name": "ability"},
+			"4": {"name": "aura"},
+			"5": {"name": "spell"},
+			"6": {"name": "unlock"},
+			"7": {"name": "companion"},
+			"8": {"name": "questline unlock"},
+			"9": {"name": "questline reward"},
+			"10": {"name": "questline unlock part"}
+		}
+	},
+	"VendorItemTypeParameter": {
+		"name": "Vendor item type",
+		"values": {
+			"0": {"name": "none"},
+			"1": {"name": "item"},
+			"2": {"name": "currency"},
+			"3": {"name": "spell"},
+			"4": {"name": "maw power"}
+		}
+	},
+	"PlayerChoiceResponseFlagParameter": {
+		"name": "Player choice response flags",
+		"isflag": true,
+		"values": {
+			"1": {"name": "disabled button"},
+			"2": {"name": "desaturate art"},
+			"4": {"name": "disabled option"},
+			"32": {"name": "consolidate widgets"},
+			"64": {"name": "show checkmark"},
+			"128": {"name": "hide button show text"},
+			"256": {"name": "selected"}
+		}
+	},
+	"QuestFlagExParameter": {
+		"name": "Quest flags ex",
+		"isflag": true,
+		"values": {
+			"1": {"name": "no item removal"},
+			"2": {"name": "suppress gossip complete"},
+			"4": {"name": "suppress gossip accept"},
+			"8": {"name": "deny player questgiver"},
+			"16": {"name": "display class choice rewards"},
+			"32": {"name": "display spec choice rewards"},
+			"64": {"name": "remove on periodic reset"},
+			"128": {"name": "account"},
+			"256": {"name": "legendary"},
+			"512": {"name": "no guild xp"},
+			"1024": {"name": "reset cache on accept"},
+			"2048": {"name": "no abandon once begun"},
+			"4096": {"name": "recast accept spell on login"},
+			"8192": {"name": "update zone auras"},
+			"16384": {"name": "no credit for proxy"},
+			"32768": {"name": "display as daily"},
+			"65536": {"name": "display quest line"},
+			"131072": {"name": "internal builds only"},
+			"262144": {"name": "suppress spell learn text"},
+			"524288": {"name": "display as objective"},
+			"1048576": {"name": "allow all in garrison"},
+			"2097152": {"name": "remove on weekly reset"},
+			"4194304": {"name": "suppress greetings on accept"},
+			"8388608": {"name": "rewards ignore caps"},
+			"16777216": {"name": "is world quest"},
+			"33554432": {"name": "not ignorable"},
+			"67108864": {"name": "auto push"},
+			"134217728": {"name": "no spell complete effects"},
+			"268435456": {"name": "do not toast honor reward"},
+			"536870912": {"name": "keep repeatable quest on faction change"},
+			"1073741824": {"name": "keep progress on faction change"},
+			"2147483648": {"name": "push team quest using map controller"}
+		}
+	},
+	"QuestFlagEx2Parameter": {
+		"name": "Quest flags ex 2",
+		"isflag": true,
+		"values": {
+			"1": {"name": "reset on game milestone"},
+			"2": {"name": "war mode rewards opt out"},
+			"4": {"name": "award highest profession"},
+			"8": {"name": "not replayable"},
+			"16": {"name": "no replay rewards"},
+			"32": {"name": "disable waypoint pathing"},
+			"64": {"name": "reset on mythic plus season"},
+			"128": {"name": "reset on pvp season"},
+			"256": {"name": "enable override sort order"},
+			"512": {"name": "force starting loc on zone map"},
+			"1024": {"name": "bonus loot never"},
+			"2048": {"name": "bonus loot always"},
+			"4096": {"name": "hide task on main map"},
+			"8192": {"name": "hide task in tracker"},
+			"16384": {"name": "skip disabled check"},
+			"65536": {"name": "content alert"},
+			"131072": {"name": "display time remaining"},
+			"262144": {"name": "clear task progress when abandoned"},
+			"524288": {"name": "suppress greetings on complete"},
+			"1048576": {"name": "hide required items on turn in"},
+			"2097152": {"name": "ignore soulbound items"},
+			"4194304": {"name": "dont defer start effects"},
+			"8388608": {"name": "hide required items pre turn in"},
+			"67108864": {"name": "abandon on disable"}
+		}
+	},
+	"QuestSpecialFlagMasterParameter": {
+		"name": "Quest special flags",
+		"isflag": true,
+		"values": {
+			"1": {"name": "repeatable"},
+			"2": {"name": "auto push to party"},
+			"4": {"name": "auto accept"},
+			"8": {"name": "df quest"},
+			"16": {"name": "monthly"}
+		}
+	},
+	"GameobjectTypeMasterParameter": {
+		"name": "Gameobject type",
+		"values": {
+			"0": {"name": "door"},
+			"1": {"name": "button"},
+			"2": {"name": "questgiver"},
+			"3": {"name": "chest"},
+			"4": {"name": "binder"},
+			"5": {"name": "generic"},
+			"6": {"name": "trap"},
+			"7": {"name": "chair"},
+			"8": {"name": "spell focus"},
+			"9": {"name": "text"},
+			"10": {"name": "goober"},
+			"11": {"name": "transport"},
+			"12": {"name": "areadamage"},
+			"13": {"name": "camera"},
+			"14": {"name": "map object"},
+			"15": {"name": "map obj transport"},
+			"16": {"name": "duel arbiter"},
+			"17": {"name": "fishingnode"},
+			"18": {"name": "ritual"},
+			"19": {"name": "mailbox"},
+			"20": {"name": "do not use"},
+			"21": {"name": "guardpost"},
+			"22": {"name": "spellcaster"},
+			"23": {"name": "meetingstone"},
+			"24": {"name": "flagstand"},
+			"25": {"name": "fishinghole"},
+			"26": {"name": "flagdrop"},
+			"27": {"name": "mini game"},
+			"28": {"name": "do not use 2"},
+			"29": {"name": "control zone"},
+			"30": {"name": "aura generator"},
+			"31": {"name": "dungeon difficulty"},
+			"32": {"name": "barber chair"},
+			"33": {"name": "destructible building"},
+			"34": {"name": "guild bank"},
+			"35": {"name": "trapdoor"},
+			"36": {"name": "new flag"},
+			"37": {"name": "new flag drop"},
+			"38": {"name": "garrison building"},
+			"39": {"name": "garrison plot"},
+			"40": {"name": "client creature"},
+			"41": {"name": "client item"},
+			"42": {"name": "capture point"},
+			"43": {"name": "phaseable mo"},
+			"44": {"name": "garrison monument"},
+			"45": {"name": "garrison shipment"},
+			"46": {"name": "garrison monument plaque"},
+			"47": {"name": "item forge"},
+			"48": {"name": "ui link"},
+			"49": {"name": "keystone receptacle"},
+			"50": {"name": "gathering node"},
+			"51": {"name": "challenge mode reward"},
+			"52": {"name": "multi"},
+			"53": {"name": "siegeable multi"},
+			"54": {"name": "siegeable mo"},
+			"55": {"name": "pvp reward"},
+			"56": {"name": "player choice chest"},
+			"57": {"name": "legendary forge"},
+			"58": {"name": "garr talent tree"},
+			"59": {"name": "weekly reward chest"},
+			"60": {"name": "client model"},
+			"61": {"name": "crafting table"},
+			"62": {"name": "perks program chest"},
+			"63": {"name": "future patch"},
+			"64": {"name": "assist action"}
+		}
 	}
 }

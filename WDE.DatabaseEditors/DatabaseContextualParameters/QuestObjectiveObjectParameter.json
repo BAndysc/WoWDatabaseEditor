@@ -1,0 +1,25 @@
+{
+    "name": "QuestObjectiveObjectParameter",
+    "simple_switch": {
+        "column": "Type",
+        "default": "Parameter",
+        "values": {
+            "0": "CreatureParameter",
+            "1": "ItemParameter",
+            "2": "GameobjectParameter",
+            "3": "CreatureParameter",
+            "4": "CurrencyTypeParameter",
+            "5": "SpellParameter",
+            "6": "FactionParameter",
+            "7": "FactionParameter",
+            "10": "AreaTriggerParameter",
+            "11": "CreatureParameter",
+            "12": "BattlePetSpeciesParameter",
+            "16": "CurrencyTypeParameter",
+            "17": "CurrencyTypeParameter",
+            "18": "FactionParameter",
+            "19": "ServersideAreatriggerParameter",
+            "20": "ServersideAreatriggerParameter"
+        }
+    }
+}

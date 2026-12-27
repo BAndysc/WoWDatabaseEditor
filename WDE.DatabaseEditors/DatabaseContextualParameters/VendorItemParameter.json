@@ -1,0 +1,13 @@
+{
+    "name": "VendorItemParameter",
+    "simple_switch": {
+        "column": "type",
+        "default": "Parameter",
+        "values": {
+            "0": "ItemParameter",
+            "1": "ItemParameter",
+            "2": "CurrencyTypeParameter",
+            "3": "SpellParameter"
+        }
+    }
+}

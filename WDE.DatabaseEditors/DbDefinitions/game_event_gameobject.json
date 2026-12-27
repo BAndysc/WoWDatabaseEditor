@@ -1,7 +1,8 @@
 {
   "id": "game_event_gameobject",
   "compatibility": [
-    "TrinityWrath", "TrinityCata"
+    "TrinityWrath", "TrinityCata",
+    "TrinityMaster"
   ],
   "name": "Game Event Gameobject",
   "single_solution_name": "Game Event Gameobject",

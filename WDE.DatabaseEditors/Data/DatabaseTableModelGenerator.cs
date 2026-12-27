@@ -154,7 +154,7 @@ namespace WDE.DatabaseEditors.Data
                 {
                     if (columns[key] is DatabaseField<long> field)
                         return field.Current.Value;
-                    throw new Exception("");
+                    throw new Exception($"{key} is a part of the key of {tableDefinition.TableName}, but it is not a number");
                 }));
                 if (key.HasValue)
                 {

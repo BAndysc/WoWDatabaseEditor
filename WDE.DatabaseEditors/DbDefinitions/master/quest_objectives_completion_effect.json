@@ -1,0 +1,62 @@
+{
+  "id": "quest_objectives_completion_effect",
+  "compatibility": [
+    "TrinityMaster"
+  ],
+  "name": "Quest Objectives Completion Effect",
+  "single_solution_name": "Quest Objectives Completion Effect",
+  "multi_solution_name": "Quest Objectives Completion Effect",
+  "description": "What happens when an objective is completed: an event, a spell, a conversation...",
+  "table_name": "quest_objectives_completion_effect",
+  "table_index_name": "ObjectiveID",
+  "record_mode": "SingleRow",
+  "skip_quick_load": true,
+  "group_name": "Quests",
+  "icon_path": "Icons/document_quest_2.png",
+  "reload_command": "reload quest_template",
+  "primary_key": [
+    "ObjectiveID"
+  ],
+  "groups": [
+    {
+      "group_name": "group",
+      "fields": [
+        {
+          "name": "Objective ID",
+          "db_column_name": "ObjectiveID",
+          "value_type": "uint"
+        },
+        {
+          "name": "Game Event ID",
+          "db_column_name": "GameEventID",
+          "value_type": "EventScriptParameter",
+          "can_be_null": true
+        },
+        {
+          "name": "Spell ID",
+          "db_column_name": "SpellID",
+          "value_type": "SpellParameter",
+          "can_be_null": true
+        },
+        {
+          "name": "Conversation ID",
+          "db_column_name": "ConversationID",
+          "value_type": "ConversationParameter",
+          "can_be_null": true
+        },
+        {
+          "name": "Update Phase Shift",
+          "db_column_name": "UpdatePhaseShift",
+          "value_type": "BoolParameter",
+          "can_be_null": true
+        },
+        {
+          "name": "Update Zone Auras",
+          "db_column_name": "UpdateZoneAuras",
+          "value_type": "BoolParameter",
+          "can_be_null": true
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,64 @@
+{
+  "id": "areatrigger_create_properties_spline_point",
+  "compatibility": [
+    "TrinityMaster"
+  ],
+  "name": "Area Trigger Spline Points",
+  "single_solution_name": "Area Trigger Spline Points",
+  "multi_solution_name": "Area Trigger Spline Points",
+  "description": "The way of area triggers which move",
+  "table_name": "areatrigger_create_properties_spline_point",
+  "table_index_name": "AreaTriggerCreatePropertiesId",
+  "record_mode": "SingleRow",
+  "skip_quick_load": true,
+  "group_name": "Area triggers",
+  "icon_path": "Icons/document_areatrigger.png",
+  "reload_command": "reload areatrigger_template",
+  "primary_key": [
+    "AreaTriggerCreatePropertiesId",
+    "IsCustom",
+    "Idx"
+  ],
+  "groups": [
+    {
+      "group_name": "group",
+      "fields": [
+        {
+          "name": "Area Trigger Create Properties Id",
+          "db_column_name": "AreaTriggerCreatePropertiesId",
+          "value_type": "uint"
+        },
+        {
+          "name": "Is Custom",
+          "db_column_name": "IsCustom",
+          "value_type": "BoolParameter"
+        },
+        {
+          "name": "Idx",
+          "db_column_name": "Idx",
+          "value_type": "uint"
+        },
+        {
+          "name": "X",
+          "db_column_name": "X",
+          "value_type": "float"
+        },
+        {
+          "name": "Y",
+          "db_column_name": "Y",
+          "value_type": "float"
+        },
+        {
+          "name": "Z",
+          "db_column_name": "Z",
+          "value_type": "float"
+        },
+        {
+          "name": "Verified Build",
+          "db_column_name": "VerifiedBuild",
+          "value_type": "uint"
+        }
+      ]
+    }
+  ]
+}

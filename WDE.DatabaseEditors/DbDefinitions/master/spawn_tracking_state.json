@@ -1,0 +1,74 @@
+{
+  "id": "spawn_tracking_state",
+  "compatibility": [
+    "TrinityMaster"
+  ],
+  "name": "Spawn Tracking State",
+  "single_solution_name": "Spawn Tracking State",
+  "multi_solution_name": "Spawn Tracking State",
+  "description": "How a spawn looks in each state of its tracking",
+  "table_name": "spawn_tracking_state",
+  "table_index_name": "SpawnId",
+  "record_mode": "SingleRow",
+  "skip_quick_load": true,
+  "group_name": "Spawn tracking",
+  "icon_path": "Icons/document_creatures.png",
+  "primary_key": [
+    "SpawnType",
+    "SpawnId",
+    "State"
+  ],
+  "groups": [
+    {
+      "group_name": "group",
+      "fields": [
+        {
+          "name": "Spawn Type",
+          "db_column_name": "SpawnType",
+          "value_type": "SpawnObjectTypeMasterParameter"
+        },
+        {
+          "name": "Spawn Id",
+          "db_column_name": "SpawnId",
+          "value_type": "SpawnTrackingSpawnIdParameter",
+          "preferred_width": 260
+        },
+        {
+          "name": "State",
+          "db_column_name": "State",
+          "value_type": "SpawnTrackingStateParameter"
+        },
+        {
+          "name": "Visible",
+          "db_column_name": "Visible",
+          "value_type": "BoolParameter",
+          "default": 1
+        },
+        {
+          "name": "State Spell Visual Id",
+          "db_column_name": "StateSpellVisualId",
+          "value_type": "uint",
+          "can_be_null": true
+        },
+        {
+          "name": "State Anim Id",
+          "db_column_name": "StateAnimId",
+          "value_type": "uint",
+          "can_be_null": true
+        },
+        {
+          "name": "State Anim Kit Id",
+          "db_column_name": "StateAnimKitId",
+          "value_type": "uint",
+          "can_be_null": true
+        },
+        {
+          "name": "State World Effects",
+          "db_column_name": "StateWorldEffects",
+          "value_type": "string",
+          "can_be_null": true
+        }
+      ]
+    }
+  ]
+}
