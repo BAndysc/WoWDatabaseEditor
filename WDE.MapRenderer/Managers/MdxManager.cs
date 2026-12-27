@@ -738,6 +738,8 @@ namespace WDE.MapRenderer.Managers
             if (skin.FileType == FileId.Type.FileId)
                 return skin;
             // older clients have only the name, the file is next to the model
+            if (string.IsNullOrEmpty((string)skin.FileName))
+                return null; // the display doesn't give this texture
             var path = (string)modelPath.FileName;
             return path.Substring(0, path.LastIndexOf('\\') + 1) + skin.FileName + ".blp";
         }
@@ -991,6 +993,7 @@ namespace WDE.MapRenderer.Managers
                 // don't know what is the right way to determine the folder name
                 // that works for 3.3.5 tho
                 var folderPath = "ITEM\\OBJECTCOMPONENTS\\";
+                string? helmOfOtherRace = null;
                 var modelFileName = ((string)model.FileName).ToLower();
                 if (modelFileName.StartsWith("arrow") || modelFileName.StartsWith("bullet"))
                     folderPath += "AMMO\\";
@@ -1001,7 +1004,11 @@ namespace WDE.MapRenderer.Managers
                     {
                         if (racesStore.TryGetValue(race, out var raceInfo))
                         {
-                            model = Path.ChangeExtension((string)model.FileName, null) + "_" + raceInfo->ClientPrefix.ToString() + (gender == 0 ? "M" : "F") + ".M2";
+                            var helmName = Path.ChangeExtension((string)model.FileName, null);
+                            var prefix = raceInfo->ClientPrefix.ToString();
+                            model = helmName + "_" + prefix + (gender == 0 ? "M" : "F") + ".M2";
+                            if (HelmRaceInPlaceOf(prefix) is { } other)
+                                helmOfOtherRace = folderPath + helmName + "_" + other + (gender == 0 ? "M" : "F") + ".M2";
                         }
                         else
                         {
@@ -1021,6 +1028,14 @@ namespace WDE.MapRenderer.Managers
             
                 model= folderPath + model;
                 texture = folderPath + texture + ".blp";
+
+                // helms are made for the races of players: the other races wear the one of the race they are a kind of
+                if (helmOfOtherRace != null)
+                {
+                    using var there = await gameFiles.ReadFile(model, true, 4);
+                    if (there == null)
+                        model = helmOfOtherRace;
+                }
             }
 
             var m2File= await InternalLoadM2Mesh(model);
@@ -1255,6 +1270,18 @@ namespace WDE.MapRenderer.Managers
             return mdx;
         }
         
+        /// <summary>The race of players whose helms a race without helms of its own wears (by the prefixes of the client)</summary>
+        private static string? HelmRaceInPlaceOf(string prefix) => prefix switch
+        {
+            "Fo" => "Or", // fel orc
+            "Br" => "Dr", // broken
+            "Ft" or "It" => "Tr", // forest and ice trolls
+            "Tn" => "Ta", // taunka
+            "Vr" => "Hu", // vrykul
+            "Ns" or "Sk" => "Sc", // skeletons
+            _ => null
+        };
+
         private async ValueTask<InternalMesh?> InternalLoadM2Mesh(FileId path)
         {
             if (internalMeshes.TryGetValue(path, out var internalMesh))
