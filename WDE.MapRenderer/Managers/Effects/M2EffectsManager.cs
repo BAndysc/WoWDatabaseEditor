@@ -294,7 +294,9 @@ public sealed class M2EffectsManager : IRenderStage
         instance.GlobalTimeFraction -= whole;
         instance.GlobalTime += whole;
         var state = new EffectAnimationState(
-            animation._currentAnimation == -1 ? 0 : animation._animInternalIndex,
+            // nothing is played: as it stands, which is not always the first animation of the model (the first
+            // one can be an explosion, whose sparks would then fly for ever)
+            animation._currentAnimation == -1 ? instance.Model.GetAnimationIndexByAnimationId((int)M2AnimationType.Stand) ?? 0 : animation._animInternalIndex,
             (uint)MathF.Max(animation._time, 0),
             instance.GlobalTime);
 
