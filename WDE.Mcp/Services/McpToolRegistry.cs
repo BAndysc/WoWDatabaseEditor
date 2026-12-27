@@ -261,7 +261,7 @@ public class McpToolRegistry : IMcpToolRegistry
             .Select(a => a.GetType(typeName, false))
             .FirstOrDefault(t => t != null);
         if (type is { IsEnum: true })
-            return $"one of: {string.Join(", ", Enum.GetNames(type))}";
+            return $"one of: {string.Join(", ", Enum.GetValuesAsUnderlyingType(type).Cast<object>().Select(v => JsonSerializer.SerializeToElement(Enum.ToObject(type, v), type, McpToolSerialization.Options)))}";
         var fields = type?.GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance)
             .Where(p => p.CanWrite)
             .Select(p => JsonNamingPolicy.CamelCase.ConvertName(p.Name))

@@ -13,6 +13,7 @@ using WDE.Module.Attributes;
 using WDE.PacketViewer.Extraction;
 using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Movement;
+using WowPacketParser.Proto;
 
 namespace WDE.PacketViewer.Mcp.SniffEvents;
 
@@ -309,7 +310,7 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
         var objects = sniff.Objects.Values.GroupBy(o => o.Guid).ToDictionary(g => g.Key, g => g.First());
         if (actors.FirstOrDefault(a => !objects.ContainsKey(a)) is { } missing)
             throw new McpToolException($"'{missing}' is not in the sniff");
-        if (actors.FirstOrDefault(a => objects[a].ObjectType is not ("Creature" or "Vehicle")) is { } other)
+        if (actors.FirstOrDefault(a => objects[a].ObjectType is not (UniversalHighGuid.Creature or UniversalHighGuid.Vehicle)) is { } other)
             throw new McpToolException($"'{other}' is a {objects[other].ObjectType}, only creatures can be actors");
 
         var notes = new List<string>();
@@ -349,7 +350,7 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
                     notes.Add($"{script.Key} says {(script.Count() == 1 ? $"'{script.First()}'" : $"{script.Count()} of the {texts.Count} lines")} already");
         }
         var actorSet = actors.ToHashSet();
-        var firstLine = sniff.Events.FirstOrDefault(e => e.Packet >= input.FromPacket && e.Packet <= input.ToPacket && e.Type == "chat" && e.Guid != null && actorSet.Contains(e.Guid));
+        var firstLine = sniff.Events.FirstOrDefault(e => e.Packet >= input.FromPacket && e.Packet <= input.ToPacket && e.Type == SniffEventType.Chat && e.Guid != null && actorSet.Contains(e.Guid));
         var trigger = SceneTrigger.Find(sniff.Events, actors[0], actorSet, firstLine?.TimeMs ?? SceneBuilder.StartOf(sniff.Events, actorSet, input.FromPacket, input.ToPacket));
         // the player does something all the time: what starts a scene is there in most of the plays
         if (trigger != null && plays.Count > 1 &&

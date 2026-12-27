@@ -16,6 +16,7 @@ using WDE.Module.Attributes;
 using WDE.PacketViewer.Extraction;
 using WDE.PacketViewer.Processing.Processors.Paths;
 using WDE.PacketViewer.ViewModels;
+using WowPacketParser.Proto;
 
 namespace WDE.PacketViewer.Mcp.SniffEvents;
 
@@ -86,14 +87,14 @@ internal static class SniffQueryHelpers
         return (document, await task);
     }
 
-    public static string? Name(ICachedDatabaseProvider db, SniffEventCollector sniff, string objectType, uint? entry)
+    public static string? Name(ICachedDatabaseProvider db, SniffEventCollector sniff, UniversalHighGuid? objectType, uint? entry)
     {
         if (entry is not { } e || e == 0)
             return null;
         return objectType switch
         {
-            "GameObject" => db.GetCachedGameObjectTemplate(e)?.Name ?? sniff.GameObjectNames.GetValueOrDefault(e),
-            "Player" => null,
+            UniversalHighGuid.GameObject => db.GetCachedGameObjectTemplate(e)?.Name ?? sniff.GameObjectNames.GetValueOrDefault(e),
+            UniversalHighGuid.Player => null,
             _ => db.GetCachedCreatureTemplate(e)?.Name ?? sniff.CreatureNames.GetValueOrDefault(e)
         };
     }
@@ -112,7 +113,7 @@ public sealed class SniffObjectsInput
     [Description("Only this creature/gameobject entry")]
     public uint? Entry { get; init; }
     [Description("Only this object type: Creature, GameObject, Player, Vehicle, Pet")]
-    public string? ObjectType { get; init; }
+    public UniversalHighGuid? ObjectType { get; init; }
     [Description("Case-insensitive substring of the creature/gameobject name")]
     public string? Name { get; init; }
     public int Offset { get; init; }
@@ -125,7 +126,7 @@ public sealed class SniffObjectDto
     public required string Guid { get; init; }
     public uint Entry { get; init; }
     public string? Name { get; init; }
-    public required string ObjectType { get; init; }
+    public required UniversalHighGuid ObjectType { get; init; }
     public int? Map { get; init; }
     public int FirstPacket { get; init; }
     public int LastPacket { get; init; }
@@ -143,7 +144,7 @@ public sealed class SniffObjectDto
     public long? DisplayId { get; init; }
     [Description("The phase of the object (one of these): it appeared or disappeared together with the phase of the player. Omitted = nothing tells that it is phased")]
     public List<uint>? Phases { get; init; }
-    public required Dictionary<string, int> EventCounts { get; init; }
+    public required SniffEventCounts EventCounts { get; init; }
 }
 
 public sealed class SniffObjectsOutput
@@ -178,14 +179,14 @@ public class SniffObjectsTool : McpTool<SniffObjectsInput, SniffObjectsOutput>
             .Where(o => (input.FromPacket is not { } from || o.LastPacket >= from) &&
                         (input.ToPacket is not { } to || o.FirstPacket <= to) &&
                         (input.Entry is not { } entry || o.Entry == entry) &&
-                        (input.ObjectType == null || string.Equals(o.ObjectType, input.ObjectType, StringComparison.OrdinalIgnoreCase)))
+                        (input.ObjectType == null || o.ObjectType == input.ObjectType))
             .Select(o => (o, name: SniffQueryHelpers.Name(databaseProvider, collector, o.ObjectType, o.Entry)))
             .Where(p => input.Name == null || (p.name?.Contains(input.Name, StringComparison.OrdinalIgnoreCase) ?? false))
             .OrderBy(p => p.o.FirstPacket)
             .ToList();
         return new SniffObjectsOutput
         {
-            PlayerGuid = collector.PlayerGuid is { } player ? collector.Objects.Values.FirstOrDefault(o => o.ObjectType == "Player" && o.Guid == Utils.GuidExtensions.ToHexString(ref player))?.Guid ?? Utils.GuidExtensions.ToHexString(ref player) : null,
+            PlayerGuid = collector.PlayerGuid is { } player ? collector.Objects.Values.FirstOrDefault(o => o.ObjectType == UniversalHighGuid.Player && o.Guid == Utils.GuidExtensions.ToHexString(ref player))?.Guid ?? Utils.GuidExtensions.ToHexString(ref player) : null,
             Total = all.Count,
             Objects = all.Skip(Math.Max(0, input.Offset)).Take(Math.Clamp(input.Limit, 1, 1000)).Select(p => new SniffObjectDto
             {
@@ -225,7 +226,7 @@ public sealed class SniffEventsInput
     [Description("Only events of objects with this entry")]
     public uint? Entry { get; init; }
     [Description("Only these event types: chat, emote, sound, object_sound, music, scene_play (id = scene, 0 or none = started by its script package), scene_trigger (text = name of the event of the scene), scene_complete, scene_skipped (by the player), scene_cancel (by the server), cinematic, movie, anim_kit_oneshot, anim_kit_set, spell_visual_kit, spell_visual (of a spell without its cast, position = where it goes), spell_cast_start, spell_cast, spell_cast_failed, aura_applied, aura_removed, gossip_hello, gossip_menu, gossip_select, vendor_list (count = items), loot (id = 1 corpse, 2 pickpocketing, 3 fishing, 6 skinning, value = copper, options = items), quest_details (the window which offers a quest), quest_offer_reward (the window of the reward, with its text), quest_accept, quest_objectives_complete, quest_reward, quest_failed, quest_kill_credit, player_use_gameobject, player_spell_click, player_use_item, player_enter_areatrigger, player_leave_areatrigger, phase_shift, move, move_random, turn (only the facing changes), jump, vehicle_enter, vehicle_exit, spawn, in_range, despawn, out_of_range, death, combat_enter, combat_exit, ai_reaction (Hostile = the moment of aggro), gameobject_state (a door opens, something is used), gameobject_custom_anim, gameobject_anim_kit, quest_mark (the ! or ? above a quest giver changed), world_state (only changes), weather, npc_flags_changed, faction_changed, display_changed, stand_state (sits, kneels, sleeps...), emote_state (an emote which stays)")]
-    public List<string>? Types { get; init; }
+    public List<SniffEventType>? Types { get; init; }
     [Description("Drop path points from move events (only start/end), for a compact overview")]
     public bool NoPathPoints { get; init; }
     public int Offset { get; init; }
@@ -274,7 +275,7 @@ public class SniffEventsTool : McpTool<SniffEventsInput, SniffEventsOutput>
     {
         var (_, collector) = await SniffQueryHelpers.Load(documentManager, index, input.DocumentIndex, token);
         var wantedGuid = input.Guid == null ? null : SniffQueryHelpers.ResolveGuid(collector, input.Guid, input.Entry);
-        var types = input.Types?.Select(t => t.Trim().ToLowerInvariant()).ToHashSet();
+        var types = input.Types?.ToHashSet();
         var entryByGuid = collector.Objects.Values.ToDictionary(o => o.Guid, o => (o.Entry, o.ObjectType));
         var filtered = collector.Events
             .Where(e => (input.FromPacket is not { } from || e.Packet >= from) &&
@@ -297,7 +298,7 @@ public class SniffEventsTool : McpTool<SniffEventsInput, SniffEventsOutput>
             return new SniffEventDto
             {
                 Event = ev,
-                Name = SniffQueryHelpers.Name(databaseProvider, collector, e.ObjectType ?? "", e.Entry),
+                Name = SniffQueryHelpers.Name(databaseProvider, collector, e.ObjectType, e.Entry),
                 SpellName = e.Spell is { } spell && spellService.Exists(spell) ? spellService.GetName(spell) : null,
                 TargetName = targetName,
                 QuestName = e.Quest is { } quest ? databaseProvider.GetCachedQuestTemplate(quest)?.Name : null
@@ -467,7 +468,7 @@ public sealed class SpawnMatchDto
     public required string SniffGuid { get; init; }
     public uint Entry { get; init; }
     public string? Name { get; init; }
-    public required string ObjectType { get; init; }
+    public required UniversalHighGuid ObjectType { get; init; }
     public bool Spawned { get; init; }
     public float[]? SniffPosition { get; init; }
     public float? SniffOrientation { get; init; }
@@ -508,7 +509,7 @@ public class SniffSpawnMatchTool : McpTool<SniffSpawnMatchInput, SniffSpawnMatch
     {
         var (_, collector) = await SniffQueryHelpers.Load(documentManager, index, input.DocumentIndex, token);
         var objects = collector.Objects.Values
-            .Where(o => o.ObjectType is "Creature" or "GameObject" or "Vehicle" &&
+            .Where(o => o.ObjectType is UniversalHighGuid.Creature or UniversalHighGuid.GameObject or UniversalHighGuid.Vehicle &&
                         o.FirstPosition != null && o.Entry != 0 &&
                         (input.IncludeSpawned || !o.Spawned) &&
                         (input.FromPacket is not { } from || o.LastPacket >= from) &&
@@ -519,13 +520,13 @@ public class SniffSpawnMatchTool : McpTool<SniffSpawnMatchInput, SniffSpawnMatch
         var matched = new List<SpawnMatchDto>();
         var missing = new List<SpawnMatchDto>();
         var spawnCache = new Dictionary<(bool, uint), IReadOnlyList<(uint guid, int map, float x, float y, float z, SmallReadOnlyList<int>? phases)>>();
-        var gameObjectEntries = objects.Where(o => o.ObjectType == "GameObject").Select(o => o.Entry).Distinct().ToList();
+        var gameObjectEntries = objects.Where(o => o.ObjectType == UniversalHighGuid.GameObject).Select(o => o.Entry).Distinct().ToList();
         foreach (var (entry, spawns) in await GameObjectSpawns.Load(databaseProvider, gameObjectEntries, token))
             spawnCache[(true, entry)] = spawns.Select(g => (g.Guid, g.Map, g.X, g.Y, g.Z, g.PhaseId)).ToList();
         foreach (var o in objects)
         {
             token.ThrowIfCancellationRequested();
-            bool isGo = o.ObjectType == "GameObject";
+            bool isGo = o.ObjectType == UniversalHighGuid.GameObject;
             if (!spawnCache.TryGetValue((isGo, o.Entry), out var spawns))
             {
                 spawns = (await databaseProvider.GetCreaturesByEntryAsync(o.Entry)).Select(c => (c.Guid, c.Map, c.X, c.Y, c.Z, c.PhaseId)).ToList();

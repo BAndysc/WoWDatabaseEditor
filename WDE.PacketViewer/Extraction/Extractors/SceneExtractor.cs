@@ -122,11 +122,11 @@ public class SceneExtractor : ISniffCandidateExtractor
         var positions = objects.Where(o => o.FirstPosition != null).GroupBy(o => o.Guid).ToDictionary(g => g.Key, g => ToVector(g.First().FirstPosition!));
         foreach (var e in events)
         {
-            if (e.Guid == null || e.Type is not ("combat_enter" or "combat_exit" or "death"))
+            if (e.Guid == null || e.Type is not (SniffEventType.CombatEnter or SniffEventType.CombatExit or SniffEventType.Death))
                 continue;
             if (!fights.TryGetValue(e.Guid, out var list))
                 list = fights[e.Guid] = new();
-            if (e.Type == "combat_enter")
+            if (e.Type == SniffEventType.CombatEnter)
                 list.Add((e.TimeMs - CombatLineTime, long.MaxValue));
             else if (list.Count > 0 && list[^1].to == long.MaxValue)
                 list[^1] = (list[^1].from, e.TimeMs + CombatLineTime);
@@ -140,10 +140,10 @@ public class SceneExtractor : ISniffCandidateExtractor
         {
             if (e.Guid == null)
                 continue;
-            if (e.Type != "chat" || string.IsNullOrEmpty(e.Text) || e.Entry is null or 0 || e.ObjectType is not ("Creature" or "Vehicle") ||
+            if (e.Type != SniffEventType.Chat || string.IsNullOrEmpty(e.Text) || e.Entry is null or 0 || !e.IsOfCreature ||
                 fights.TryGetValue(e.Guid, out var list) && list.Any(f => e.TimeMs >= f.from && e.TimeMs <= f.to))
             {
-                if (e.Type is "move" or "jump" && e.Position is { } position)
+                if (e.Type is SniffEventType.Move or SniffEventType.Jump && e.Position is { } position)
                     positions[e.Guid] = ToVector(position);
                 continue;
             }
@@ -178,7 +178,7 @@ public class SceneExtractor : ISniffCandidateExtractor
             for (int i = SceneTrigger.LowerBound(events, start - Margin); i < events.Count && events[i].TimeMs <= end + Margin; ++i)
             {
                 var e = events[i];
-                if (e.Guid == null || !actors.Contains(e.Guid) || e.Type is not ("chat" or "emote" or "move" or "turn" or "jump" or "spell_cast" or "spell_cast_start" or "stand_state" or "emote_state" or "despawn"))
+                if (e.Guid == null || !actors.Contains(e.Guid) || !IsActing(e.Type))
                     continue;
                 from = Math.Min(from, e.Packet);
                 to = Math.Max(to, e.Packet);
@@ -194,4 +194,7 @@ public class SceneExtractor : ISniffCandidateExtractor
 
     /// <summary>string.GetHashCode is different in every run.</summary>
     private static uint StableHash(string text) => text.Aggregate(2166136261, (hash, c) => (hash ^ c) * 16777619);
+
+    private static bool IsActing(SniffEventType type) => type is SniffEventType.Chat or SniffEventType.Emote or SniffEventType.Move or SniffEventType.Turn or SniffEventType.Jump or
+        SniffEventType.SpellCast or SniffEventType.SpellCastStart or SniffEventType.StandState or SniffEventType.EmoteState or SniffEventType.Despawn;
 }

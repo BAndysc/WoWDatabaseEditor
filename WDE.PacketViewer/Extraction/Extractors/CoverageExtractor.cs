@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using WDE.Common.Database;
 using WDE.Module.Attributes;
 using WDE.PacketViewer.Extraction.Movement;
+using WDE.PacketViewer.Mcp.SniffEvents;
 
 namespace WDE.PacketViewer.Extraction.Extractors;
 
@@ -13,7 +14,11 @@ namespace WDE.PacketViewer.Extraction.Extractors;
 [SingleInstance]
 public class CoverageExtractor : ISniffCandidateExtractor
 {
-    private static readonly string[] Interesting = { "chat", "spell_cast", "emote", "anim_kit_oneshot", "anim_kit_set", "object_sound", "jump", "vehicle_enter" };
+    private static readonly SniffEventType[] Interesting =
+    [
+        SniffEventType.Chat, SniffEventType.SpellCast, SniffEventType.Emote, SniffEventType.AnimKitOneshot,
+        SniffEventType.AnimKitSet, SniffEventType.ObjectSound, SniffEventType.Jump, SniffEventType.VehicleEnter
+    ];
 
     private const int ShownPackets = 5;
 
@@ -38,7 +43,7 @@ public class CoverageExtractor : ISniffCandidateExtractor
         var firstPackets = new Dictionary<string, List<int>>();
         foreach (var e in context.Sniffs.SelectMany(s => s.Events))
         {
-            if (e.Guid == null || e.ObjectType is not ("Creature" or "Vehicle") || !Interesting.Contains(e.Type))
+            if (e.Guid == null || !e.IsOfCreature || !Interesting.Contains(e.Type))
                 continue;
             if (!firstPackets.TryGetValue(e.Guid, out var packets))
                 packets = firstPackets[e.Guid] = new List<int>();
@@ -50,10 +55,10 @@ public class CoverageExtractor : ISniffCandidateExtractor
         {
             if (database.GetCachedCreatureTemplate(group.Key) is not { } template || context.ScriptsOf(template) != null)
                 continue;
-            var counts = new Dictionary<string, int>();
+            var counts = new SniffEventCounts();
             foreach (var (type, count) in group.SelectMany(c => c.Sightings).SelectMany(s => s.info.EventCounts))
                 if (Interesting.Contains(type))
-                    counts[type] = counts.GetValueOrDefault(type) + count;
+                    counts.Increase(type, count);
             if (counts.Count == 0)
                 continue;
             var guids = group.Select(c => c.GuidString).ToHashSet();
@@ -63,8 +68,8 @@ public class CoverageExtractor : ISniffCandidateExtractor
                 Id = $"coverage:{group.Key}", Kind = Kind, Entry = group.Key, SniffGuids = guids.Take(20).ToList(), Details = counts,
                 Packets = guids.SelectMany(g => firstPackets.GetValueOrDefault(g) ?? new List<int>()).Order().Take(ShownPackets).ToList(),
                 Notes = summon == null ? new List<string>() : new List<string> { summon },
-                Confidence = ofClass ? ExtractionConfidence.Low : counts.ContainsKey("chat") ? ExtractionConfidence.High : ExtractionConfidence.Medium,
-                Title = $"{template.Name} ({group.Key}) has no script: {string.Join(", ", counts.OrderByDescending(c => c.Value).Select(c => $"{c.Value}x {c.Key}"))}"
+                Confidence = ofClass ? ExtractionConfidence.Low : counts.ContainsKey(SniffEventType.Chat) ? ExtractionConfidence.High : ExtractionConfidence.Medium,
+                Title = $"{template.Name} ({group.Key}) has no script: {string.Join(", ", counts.OrderByDescending(c => c.Value).Select(c => $"{c.Value}x {c.Key.ToName()}"))}"
             });
         }
         if (context.UnknownEntries.Count > 0)

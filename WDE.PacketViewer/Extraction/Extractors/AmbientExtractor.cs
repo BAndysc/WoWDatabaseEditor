@@ -66,30 +66,30 @@ public class AmbientExtractor : ISniffCandidateExtractor
             var answersUntil = new Dictionary<string, long>();
             foreach (var e in sniff.Events)
             {
-                if (e.Guid == null || e.Entry is not { } entry || e.ObjectType is not ("Creature" or "Vehicle") ||
+                if (e.Guid == null || e.Entry is not { } entry || !e.IsOfCreature ||
                     context.OnlyEntry.HasValue && entry != context.OnlyEntry)
                     continue;
                 switch (e.Type)
                 {
-                    case "combat_enter":
+                    case SniffEventType.CombatEnter:
                         inCombat.Add(e.Guid);
                         Forget(last, e.Guid);
                         break;
-                    case "combat_exit":
+                    case SniffEventType.CombatExit:
                         inCombat.Remove(e.Guid);
                         break;
-                    case "death" or "despawn" or "out_of_range":
+                    case SniffEventType.Death or SniffEventType.Despawn or SniffEventType.OutOfRange:
                         inCombat.Remove(e.Guid);
                         Forget(last, e.Guid);
                         break;
-                    case "emote" when e.Emote is > 0 and var emote && e.InCombat != true && !inCombat.Contains(e.Guid) &&
+                    case SniffEventType.Emote when e.Emote is > 0 and var emote && e.InCombat != true && !inCombat.Contains(e.Guid) &&
                                       e.TimeMs >= answersUntil.GetValueOrDefault(e.Guid):
                     {
                         if (Add(e, entry, 0) is { } item)
                             item.Emotes[(uint)emote] = item.Emotes.GetValueOrDefault((uint)emote) + 1;
                         break;
                     }
-                    case "spell_cast" when e.Spell is { } spell and not CombatExtractor.SpellDazed && e.InCombat != true && e.Triggered != true && e.ByPlayer != true && !spells.IsNoCombatSpell(spell) && !inCombat.Contains(e.Guid):
+                    case SniffEventType.SpellCast when e.Spell is { } spell and not CombatExtractor.SpellDazed && e.InCombat != true && e.Triggered != true && e.ByPlayer != true && !spells.IsNoCombatSpell(spell) && !inCombat.Contains(e.Guid):
                     {
                         if (Add(e, entry, spell) is not { } item)
                             break;
@@ -101,7 +101,7 @@ public class AmbientExtractor : ISniffCandidateExtractor
                         break;
                     }
                     default:
-                        if (e.Type.StartsWith("quest_") || e.Type.StartsWith("gossip_"))
+                        if (e.Type.IsQuest() || e.Type.IsGossip())
                             answersUntil[e.Guid] = e.TimeMs + AnswerTime;
                         break;
                 }

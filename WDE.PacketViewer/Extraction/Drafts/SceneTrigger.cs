@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using WDE.PacketViewer.Mcp.SniffEvents;
+using WowPacketParser.Proto;
 
 namespace WDE.PacketViewer.Extraction.Drafts;
 
@@ -45,7 +46,7 @@ public sealed record SceneTrigger
             var e = events[i];
             if (Of(e) is not { } found)
             {
-                if (action is { Kind: SceneTriggerKind.UseItem } item && e.Spell == item.Id && e.Type is "spell_cast" && (e.Target == mainActor || e.Targets?.Contains(mainActor) == true))
+                if (action is { Kind: SceneTriggerKind.UseItem } item && e.Spell == item.Id && e.Type is SniffEventType.SpellCast && (e.Target == mainActor || e.Targets?.Contains(mainActor) == true))
                     action = item with { HitsMainActor = true };
             }
             else if (found.Kind != SceneTriggerKind.Spawn)
@@ -64,21 +65,21 @@ public sealed record SceneTrigger
     {
         (SceneTriggerKind kind, uint id, string text)? found = e.Type switch
         {
-            "quest_accept" => (SceneTriggerKind.QuestAccept, e.Quest ?? 0, $"quest {e.Quest} is accepted"),
-            "quest_reward" => (SceneTriggerKind.QuestReward, e.Quest ?? 0, $"quest {e.Quest} is rewarded"),
-            "gossip_select" => (SceneTriggerKind.GossipSelect, e.Id ?? 0, $"the player selects gossip \"{e.Text}\" of menu {e.Id}"),
-            "player_use_item" => (SceneTriggerKind.UseItem, e.Spell ?? 0, $"the player uses an item, spell {e.Spell}"),
-            "player_use_gameobject" => (SceneTriggerKind.UseGameObject, 0, $"the player uses gameobject {e.Entry}"),
-            "player_spell_click" => (SceneTriggerKind.SpellClick, 0, $"the player clicks {e.Entry}"),
-            "player_enter_areatrigger" => (SceneTriggerKind.AreaTrigger, e.Id ?? 0, $"the player enters areatrigger {e.Id}"),
-            "spawn" => (SceneTriggerKind.Spawn, 0, $"{e.Entry} is spawned"),
+            SniffEventType.QuestAccept => (SceneTriggerKind.QuestAccept, e.Quest ?? 0, $"quest {e.Quest} is accepted"),
+            SniffEventType.QuestReward => (SceneTriggerKind.QuestReward, e.Quest ?? 0, $"quest {e.Quest} is rewarded"),
+            SniffEventType.GossipSelect => (SceneTriggerKind.GossipSelect, e.Id ?? 0, $"the player selects gossip \"{e.Text}\" of menu {e.Id}"),
+            SniffEventType.PlayerUseItem => (SceneTriggerKind.UseItem, e.Spell ?? 0, $"the player uses an item, spell {e.Spell}"),
+            SniffEventType.PlayerUseGameobject => (SceneTriggerKind.UseGameObject, 0, $"the player uses gameobject {e.Entry}"),
+            SniffEventType.PlayerSpellClick => (SceneTriggerKind.SpellClick, 0, $"the player clicks {e.Entry}"),
+            SniffEventType.PlayerEnterAreatrigger => (SceneTriggerKind.AreaTrigger, e.Id ?? 0, $"the player enters areatrigger {e.Id}"),
+            SniffEventType.Spawn => (SceneTriggerKind.Spawn, 0, $"{e.Entry} is spawned"),
             _ => null
         };
         if (found is not { } f)
             return null;
         return new SceneTrigger
         {
-            Kind = f.kind, Id = f.id, Option = e.OptionId ?? 0, Entry = e.Entry is > 0 ? e.Entry : null, IsGameObject = e.ObjectType == "GameObject", TimeMs = e.TimeMs, Description = f.text
+            Kind = f.kind, Id = f.id, Option = e.OptionId ?? 0, Entry = e.Entry is > 0 ? e.Entry : null, IsGameObject = e.ObjectType == UniversalHighGuid.GameObject, TimeMs = e.TimeMs, Description = f.text
         };
     }
 

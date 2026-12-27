@@ -46,22 +46,22 @@ public sealed class CombatTalk
 
     public void Add(SniffEvent e)
     {
-        if (e.Guid is not { } guid || e.Entry is not { } entry || e.Type is not ("chat" or "combat_enter" or "combat_exit" or "death"))
+        if (e.Guid is not { } guid || e.Entry is not { } entry || e.Type is not (SniffEventType.Chat or SniffEventType.CombatEnter or SniffEventType.CombatExit or SniffEventType.Death))
             return;
         if (!entries.TryGetValue(entry, out var data))
             data = entries[entry] = new OfEntry();
         switch (e.Type)
         {
-            case "combat_enter":
+            case SniffEventType.CombatEnter:
                 data.Fights++;
                 fights[guid] = new Fight { Start = e.TimeMs };
                 if (Take(guid, e.TimeMs - BeforeAggroMs) is { } before)
                     AddLine(data, fights[guid], before);
                 break;
-            case "combat_exit" when fights.TryGetValue(guid, out var over) && over.Death == null:
+            case SniffEventType.CombatExit when fights.TryGetValue(guid, out var over) && over.Death == null:
                 fights.Remove(guid);
                 break;
-            case "death":
+            case SniffEventType.Death:
                 data.Deaths++;
                 // killed by one hit: the combat flag never came
                 if (!fights.TryGetValue(guid, out var fight) || fight.Death != null)
@@ -73,11 +73,11 @@ public sealed class CombatTalk
                 if (Take(guid, e.TimeMs - BeforeDeathMs) is { } last)
                     AddLine(data, fight, last);
                 break;
-            case "chat" when e.Text == FleeText:
+            case SniffEventType.Chat when e.Text == FleeText:
                 data.Fled++;
                 data.FleeHealth = Math.Max(data.FleeHealth, e.HealthPct ?? 0);
                 break;
-            case "chat" when !string.IsNullOrEmpty(e.Text):
+            case SniffEventType.Chat when !string.IsNullOrEmpty(e.Text):
                 if (fights.TryGetValue(guid, out var current) && (e.TimeMs - current.Start <= AfterAggroMs || e.TimeMs - current.Death <= AfterDeathMs))
                     AddLine(data, current, e);
                 else

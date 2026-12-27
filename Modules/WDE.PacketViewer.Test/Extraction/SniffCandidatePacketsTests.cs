@@ -15,7 +15,7 @@ public class SniffCandidatePacketsTests
         new[] { Event(5, "D", 4), Event(5, "E", 5), Event(7, null, null), Event(9, null, null) }
     };
 
-    private static SniffEvent Event(int packet, string? guid, uint? entry) => new() { Packet = packet, Type = "x", Guid = guid, Entry = entry };
+    private static SniffEvent Event(int packet, string? guid, uint? entry) => new() { Packet = packet, Type = SniffEventType.Chat, Guid = guid, Entry = entry };
 
     private static (int?, int) Find(uint? entry, string? guid, params int[] packets) => SniffCandidatePackets.Find(Sniffs, new SniffCandidate
     {

@@ -9,10 +9,10 @@ namespace WDE.PacketViewer.Test.Extraction;
 
 public class PhaseFinderTests
 {
-    private static SniffEvent Phases(long time, params uint[] phases) => new() { Packet = (int)time, TimeMs = time, Type = "phase_shift", Phases = phases.ToList() };
-    private static SniffEvent Quest(long time, string type, uint quest) => new() { Packet = (int)time, TimeMs = time, Type = type, Quest = quest };
+    private static SniffEvent Phases(long time, params uint[] phases) => new() { Packet = (int)time, TimeMs = time, Type = SniffEventType.PhaseShift, Phases = phases.ToList() };
+    private static SniffEvent Quest(long time, SniffEventType type, uint quest) => new() { Packet = (int)time, TimeMs = time, Type = type, Quest = quest };
     private static SniffEvent Credit(long time, uint quest, uint credit) => new()
-        { Packet = (int)time, TimeMs = time, Type = "quest_kill_credit", Quest = quest, Id = credit, Count = 1, Required = 1 };
+        { Packet = (int)time, TimeMs = time, Type = SniffEventType.QuestKillCredit, Quest = quest, Id = credit, Count = 1, Required = 1 };
 
     private static FoundPhase Find(uint phase, params SniffEvent[] events) =>
         PhaseFinder.Find(events, new List<(int, int, int, int)> { (0, 1, 10, 11) }).Single(p => p.Phase == phase);
@@ -20,8 +20,8 @@ public class PhaseFinderTests
     [Test]
     public void BetweenTwoQuests()
     {
-        var phase = Find(5, Phases(1000, 1), Quest(5000, "quest_accept", 100), Phases(20000, 1, 5), Quest(20001, "quest_objectives_complete", 100),
-            Credit(20001, 100, 7), Quest(30000, "quest_reward", 100), Quest(40000, "quest_accept", 200), Phases(40100, 1));
+        var phase = Find(5, Phases(1000, 1), Quest(5000, SniffEventType.QuestAccept, 100), Phases(20000, 1, 5), Quest(20001, SniffEventType.QuestObjectivesComplete, 100),
+            Credit(20001, 100, 7), Quest(30000, SniffEventType.QuestReward, 100), Quest(40000, SniffEventType.QuestAccept, 200), Phases(40100, 1));
         Assert.That(phase.Zone, Is.EqualTo(10));
         Assert.That(phase.Contradictions, Is.Zero);
         Assert.That(phase.Conditions, Is.EqualTo(new[]
@@ -34,8 +34,8 @@ public class PhaseFinderTests
     [Test]
     public void BetweenTwoObjectivesOfAQuest()
     {
-        var phase = Find(5, Phases(1000, 1), Quest(5000, "quest_accept", 100), Credit(20000, 100, 7), Phases(20100, 1, 5), Credit(30000, 100, 8), Phases(30100, 1),
-            Quest(40000, "quest_objectives_complete", 100));
+        var phase = Find(5, Phases(1000, 1), Quest(5000, SniffEventType.QuestAccept, 100), Credit(20000, 100, 7), Phases(20100, 1, 5), Credit(30000, 100, 8), Phases(30100, 1),
+            Quest(40000, SniffEventType.QuestObjectivesComplete, 100));
         Assert.That(phase.Contradictions, Is.Zero);
         Assert.That(phase.Conditions, Is.EqualTo(new[]
         {
@@ -46,21 +46,21 @@ public class PhaseFinderTests
     [Test]
     public void OnlyWhileTheQuestIsTaken()
     {
-        var phase = Find(5, Phases(1000, 1), Quest(5000, "quest_accept", 100), Phases(5100, 1, 5), Quest(20000, "quest_objectives_complete", 100), Phases(20100, 1));
+        var phase = Find(5, Phases(1000, 1), Quest(5000, SniffEventType.QuestAccept, 100), Phases(5100, 1, 5), Quest(20000, SniffEventType.QuestObjectivesComplete, 100), Phases(20100, 1));
         Assert.That(phase.Conditions, Is.EqualTo(new[] { new FoundPhaseCondition(100, PhaseQuestStates.Taken, 0, false) }));
     }
 
     [Test]
     public void TheLastObjectiveCompletesTheQuest()
     {
-        var phase = Find(5, Phases(1000, 1), Quest(5000, "quest_accept", 100), Credit(20000, 100, 7), Phases(20100, 1, 5), Quest(30000, "quest_reward", 100));
+        var phase = Find(5, Phases(1000, 1), Quest(5000, SniffEventType.QuestAccept, 100), Credit(20000, 100, 7), Phases(20100, 1, 5), Quest(30000, SniffEventType.QuestReward, 100));
         Assert.That(phase.Conditions, Is.EqualTo(new[] { new FoundPhaseCondition(100, PhaseQuestStates.Complete | PhaseQuestStates.Rewarded, 0, false) }));
     }
 
     [Test]
     public void GoneForAMomentIsNoChange()
     {
-        var phase = Find(5, Phases(1000, 5), Phases(5000), Quest(5000, "quest_reward", 100), Phases(5200, 5));
+        var phase = Find(5, Phases(1000, 5), Phases(5000), Quest(5000, SniffEventType.QuestReward, 100), Phases(5200, 5));
         Assert.That(phase.Conditions, Is.Empty);
     }
 
@@ -68,7 +68,7 @@ public class PhaseFinderTests
     public void SeenWithoutItsQuestIsAContradiction()
     {
         // it comes again when the quest is over
-        var phase = Find(5, Phases(1000, 1), Quest(5000, "quest_accept", 100), Phases(5100, 1, 5), Quest(20000, "quest_reward", 100), Phases(20100, 1), Phases(60000, 1, 5));
+        var phase = Find(5, Phases(1000, 1), Quest(5000, SniffEventType.QuestAccept, 100), Phases(5100, 1, 5), Quest(20000, SniffEventType.QuestReward, 100), Phases(20100, 1), Phases(60000, 1, 5));
         Assert.That(phase.Contradictions, Is.EqualTo(1));
         Assert.That(phase.Unexplained, Is.EqualTo(1));
     }

@@ -44,7 +44,7 @@ public class VehicleExtractor : ISniffCandidateExtractor
         var vehicles = context.Sniffs.SelectMany(s => s.Objects).Where(o => o.Key.Type is UniversalHighGuid.Creature or UniversalHighGuid.Vehicle)
             .GroupBy(o => o.Key.Entry).ToDictionary(g => g.Key, g => g.Select(o => o.Key).Distinct().Count());
         var riding = context.Sniffs.SelectMany(s => s.Objects.Values)
-            .Where(o => o is { RidesOn.Entry: not 0, SummonedByPlayer: false, Entry: not 0, ObjectType: "Creature" or "Vehicle" })
+            .Where(o => o is { RidesOn.Entry: not 0, SummonedByPlayer: false, Entry: not 0, ObjectType: UniversalHighGuid.Creature or UniversalHighGuid.Vehicle })
             .GroupBy(o => o.RidesOn!.Value.Entry);
         foreach (var group in riding)
         {

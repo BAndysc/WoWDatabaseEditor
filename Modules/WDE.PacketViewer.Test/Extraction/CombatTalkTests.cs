@@ -9,7 +9,7 @@ namespace WDE.PacketViewer.Test.Extraction;
 public class CombatTalkTests
 {
     private CombatTalk talk = new();
-    private void Event(long time, string guid, string type, string? text = null, float? health = null) =>
+    private void Event(long time, string guid, SniffEventType type, string? text = null, float? health = null) =>
         talk.Add(new SniffEvent { TimeMs = time, Guid = guid, Entry = 7, Type = type, Text = text, HealthPct = health });
 
     private string Lines() => string.Join("; ", talk.LinesOf(7, new List<string>()).Select(l => $"{l.When} {l.Chance}% {l.HealthPct} {string.Join("|", (l.Line.OtherTexts ?? new()).Prepend(l.Line.Text))}"));
@@ -25,14 +25,14 @@ public class CombatTalkTests
             var guid = "c" + i;
             var start = i * 100000;
             if (i == 0)
-                Event(start - 100, guid, "chat", "Die!"); // the line comes first
-            Event(start, guid, "combat_enter");
+                Event(start - 100, guid, SniffEventType.Chat, "Die!"); // the line comes first
+            Event(start, guid, SniffEventType.CombatEnter);
             if (i is 1 or 2)
-                Event(start + 200, guid, "chat", i == 1 ? "Die!" : "For Loken!");
-            Event(start + 8000, guid, "chat", "In the middle");
+                Event(start + 200, guid, SniffEventType.Chat, i == 1 ? "Die!" : "For Loken!");
+            Event(start + 8000, guid, SniffEventType.Chat, "In the middle");
             if (i == 3)
-                Event(start + 9900, guid, "chat", "Argh");
-            Event(start + 10000, guid, "death");
+                Event(start + 9900, guid, SniffEventType.Chat, "Argh");
+            Event(start + 10000, guid, SniffEventType.Death);
         }
         talk.EndOfSniff();
         Assert.That(Lines(), Is.EqualTo("Aggro 75% 0 Die!|For Loken!; Death 25% 0 Argh"));
@@ -41,10 +41,10 @@ public class CombatTalkTests
     [Test]
     public void WhatItSaysAllTheTimeIsNoLineOfAFight()
     {
-        Event(0, "a", "chat", "Dig");
-        Event(10000, "a", "chat", "Dig");
-        Event(20000, "a", "combat_enter");
-        Event(20100, "a", "chat", "Dig");
+        Event(0, "a", SniffEventType.Chat, "Dig");
+        Event(10000, "a", SniffEventType.Chat, "Dig");
+        Event(20000, "a", SniffEventType.CombatEnter);
+        Event(20100, "a", SniffEventType.Chat, "Dig");
         talk.EndOfSniff();
         Assert.That(Lines(), Is.Empty);
         Assert.That(talk.Entries, Is.EqualTo(new uint[] { 7 }));
@@ -53,9 +53,9 @@ public class CombatTalkTests
     [Test]
     public void KilledByOneHit()
     {
-        Event(0, "a", "chat", "Die!");
-        Event(10, "a", "death");
-        Event(20, "a", "chat", "Argh");
+        Event(0, "a", SniffEventType.Chat, "Die!");
+        Event(10, "a", SniffEventType.Death);
+        Event(20, "a", SniffEventType.Chat, "Argh");
         talk.EndOfSniff();
         Assert.That(Lines(), Is.EqualTo("Aggro 100% 0 Die!; Death 100% 0 Argh"));
     }
@@ -63,8 +63,8 @@ public class CombatTalkTests
     [Test]
     public void RunsForHelp()
     {
-        Event(0, "a", "combat_enter");
-        Event(9000, "a", "chat", "%s attempts to run away in fear!", 17.5f);
+        Event(0, "a", SniffEventType.CombatEnter);
+        Event(9000, "a", SniffEventType.Chat, "%s attempts to run away in fear!", 17.5f);
         Assert.That(Lines(), Is.EqualTo("LowHealth 100% 20 "));
     }
 }

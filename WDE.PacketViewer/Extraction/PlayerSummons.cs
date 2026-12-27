@@ -25,7 +25,7 @@ public sealed class PlayerSummons
         {
             var me = sniff.PlayerGuid is { } player ? player.ToHexString() : null;
             foreach (var info in sniff.Objects.Values)
-                if (info.ObjectType is "Creature" or "Vehicle")
+                if (info.IsCreature)
                     Add(info, me);
         }
     }

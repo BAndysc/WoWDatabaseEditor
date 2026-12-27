@@ -8,6 +8,7 @@ using WDE.PacketViewer.Extraction.Movement;
 using WDE.PacketViewer.Mcp.SniffEvents;
 using WDE.QueryGenerators.Base;
 using WDE.SqlQueryGenerator;
+using WowPacketParser.Proto;
 
 namespace WDE.PacketViewer.Extraction.Extractors;
 
@@ -38,10 +39,10 @@ public class QuestGiverExtractor : ISniffCandidateExtractor
             foreach (var e in events)
             {
                 // the windows are enough: the player doesn't have to take the quest or the reward
-                bool starts = e.Type is "quest_accept" or "quest_details";
-                if (!starts && e.Type is not ("quest_reward" or "quest_offer_reward") || e.Quest is not { } quest || e.Entry is not { } entry || e.ObjectType is not ("Creature" or "Vehicle" or "GameObject"))
+                bool starts = e.Type is SniffEventType.QuestAccept or SniffEventType.QuestDetails;
+                if (!starts && e.Type is not (SniffEventType.QuestReward or SniffEventType.QuestOfferReward) || e.Quest is not { } quest || e.Entry is not { } entry || e.ObjectType is not (UniversalHighGuid.Creature or UniversalHighGuid.Vehicle or UniversalHighGuid.GameObject))
                     continue;
-                var relation = new Relation(starts, e.ObjectType == "GameObject", entry, quest);
+                var relation = new Relation(starts, e.ObjectType == UniversalHighGuid.GameObject, entry, quest);
                 if (!result.TryGetValue(relation, out var packets))
                     result[relation] = packets = new List<int>();
                 packets.Add(e.Packet);

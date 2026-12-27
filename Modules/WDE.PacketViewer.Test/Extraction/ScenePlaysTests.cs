@@ -9,7 +9,7 @@ namespace WDE.PacketViewer.Test.Extraction;
 public class ScenePlaysTests
 {
     private static SniffEvent Emote(int packet, long time, int emote, string guid = "actor") =>
-        new() { Packet = packet, TimeMs = time, Type = "emote", Emote = emote, Guid = guid };
+        new() { Packet = packet, TimeMs = time, Type = SniffEventType.Emote, Emote = emote, Guid = guid };
 
     private static IEnumerable<SniffEvent> Play(int packet, long time) => new[]
     {
@@ -34,7 +34,7 @@ public class ScenePlaysTests
     [Test]
     public void LinesOfOtherPlaysReplaceTheirGesture()
     {
-        static SniffEvent Chat(int packet, long time, string text, int? emote) => new() { Packet = packet, TimeMs = time, Type = "chat", Text = text, Emote = emote, Entry = 7, Guid = "actor" };
+        static SniffEvent Chat(int packet, long time, string text, int? emote) => new() { Packet = packet, TimeMs = time, Type = SniffEventType.Chat, Text = text, Emote = emote, Entry = 7, Guid = "actor" };
 
         var scene = Play(10, 1000).Where(e => e.Guid == "actor").ToList();
         // the second gesture is 2 s late in the other plays

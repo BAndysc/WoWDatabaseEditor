@@ -48,7 +48,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
         var matched = context.Creatures.Concat(context.GameObjects).Where(o => o.DatabaseGuid.HasValue)
             .Select(o => (o.IsGameObject, o.DatabaseGuid!.Value)).ToHashSet();
         var added = new Dictionary<(bool, uint, int), List<(Vector3 position, List<SniffedObject> units)>>();
-        var shifts = context.Sniffs.Select(s => s.Events.Where(e => e.Type == "phase_shift").ToList()).ToList();
+        var shifts = context.Sniffs.Select(s => s.Events.Where(e => e.Type == SniffEventType.PhaseShift).ToList()).ToList();
 
         foreach (var item in context.Creatures.Concat(context.GameObjects))
         {

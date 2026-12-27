@@ -1,0 +1,94 @@
+using System.Collections.Generic;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace WDE.PacketViewer.Mcp.SniffEvents;
+
+/// <summary>What happened in the sniff. In JSON it is written_like_this.</summary>
+[JsonConverter(typeof(SniffEventTypeConverter))]
+public enum SniffEventType
+{
+    Chat,
+    Emote,
+    Sound,
+    ObjectSound,
+    Music,
+    ScenePlay,
+    SceneTrigger,
+    SceneComplete,
+    SceneSkipped,
+    SceneCancel,
+    Cinematic,
+    Movie,
+    AnimKitOneshot,
+    AnimKitSet,
+    SpellVisualKit,
+    SpellVisual,
+    SpellCastStart,
+    SpellCast,
+    SpellCastFailed,
+    AuraApplied,
+    AuraRemoved,
+    GossipHello,
+    GossipMenu,
+    GossipSelect,
+    VendorList,
+    Loot,
+    QuestDetails,
+    QuestOfferReward,
+    QuestAccept,
+    QuestObjectivesComplete,
+    QuestReward,
+    QuestFailed,
+    QuestKillCredit,
+    PlayerUseGameobject,
+    PlayerSpellClick,
+    PlayerUseItem,
+    PlayerEnterAreatrigger,
+    PlayerLeaveAreatrigger,
+    PhaseShift,
+    Move,
+    MoveRandom,
+    Turn,
+    Jump,
+    VehicleEnter,
+    VehicleExit,
+    Spawn,
+    InRange,
+    Despawn,
+    OutOfRange,
+    Death,
+    CombatEnter,
+    CombatExit,
+    AiReaction,
+    GameobjectState,
+    GameobjectCustomAnim,
+    GameobjectAnimKit,
+    QuestMark,
+    WorldState,
+    Weather,
+    NpcFlagsChanged,
+    FactionChanged,
+    DisplayChanged,
+    StandState,
+    EmoteState
+}
+
+public sealed class SniffEventTypeConverter() : JsonStringEnumConverter<SniffEventType>(JsonNamingPolicy.SnakeCaseLower);
+
+/// <summary>How many events of each type an object has.</summary>
+public sealed class SniffEventCounts : Dictionary<SniffEventType, int>
+{
+    public void Increase(SniffEventType type, int times = 1) => this[type] = this.GetValueOrDefault(type) + times;
+}
+
+public static class SniffEventTypes
+{
+    /// <summary>The name used in the tools, e.g. spell_cast.</summary>
+    public static string ToName(this SniffEventType type) => JsonNamingPolicy.SnakeCaseLower.ConvertName(type.ToString());
+
+    public static bool IsQuest(this SniffEventType type) => type is SniffEventType.QuestDetails or SniffEventType.QuestOfferReward or SniffEventType.QuestAccept or
+        SniffEventType.QuestObjectivesComplete or SniffEventType.QuestReward or SniffEventType.QuestFailed or SniffEventType.QuestKillCredit or SniffEventType.QuestMark;
+
+    public static bool IsGossip(this SniffEventType type) => type is SniffEventType.GossipHello or SniffEventType.GossipMenu or SniffEventType.GossipSelect;
+}

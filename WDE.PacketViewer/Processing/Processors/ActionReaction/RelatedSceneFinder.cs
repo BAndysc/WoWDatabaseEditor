@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Numerics;
 using WDE.PacketViewer.Mcp.SniffEvents;
 using WDE.PacketViewer.Utils;
+using WowPacketParser.Proto;
 
 namespace WDE.PacketViewer.Processing.Processors.ActionReaction;
 
@@ -66,8 +67,8 @@ public sealed class RelatedSceneFinder
     private readonly IReadOnlyList<SniffEvent> events;
     private readonly Dictionary<string, SniffObjectInfo> objects = new();
     private readonly Dictionary<string, List<int>> eventsOf = new();
-    private readonly Dictionary<(string guid, string type, uint id), bool> habits = new();
-    private readonly Dictionary<(uint entry, string type, uint id), int> timesOfEntry = new();
+    private readonly Dictionary<(string guid, SniffEventType type, uint id), bool> habits = new();
+    private readonly Dictionary<(uint entry, SniffEventType type, uint id), int> timesOfEntry = new();
     private readonly string? player;
     private readonly IReadOnlyList<(long time, Vector3 at)> playerPath;
 
@@ -88,7 +89,7 @@ public sealed class RelatedSceneFinder
             if (!eventsOf.TryGetValue(guid, out var own))
                 own = eventsOf[guid] = new List<int>();
             own.Add(i);
-            if (e.Entry is { } entry && CanBeHabit(e.Type) && e.Type != "move")
+            if (e.Entry is { } entry && CanBeHabit(e.Type) && e.Type != SniffEventType.Move)
             {
                 var key = (entry, e.Type, IdOf(e));
                 timesOfEntry[key] = timesOfEntry.GetValueOrDefault(key) + 1;
@@ -168,7 +169,7 @@ public sealed class RelatedSceneFinder
                 Add(e.Guid);
             else
                 AddParticipants(e);
-            if (IsTrigger(e.Type) || e.Guid == finder.player && e.Type is "spell_cast" or "spell_cast_start")
+            if (IsTrigger(e.Type) || e.Guid == finder.player && e.Type is SniffEventType.SpellCast or SniffEventType.SpellCastStart)
                 IsAction = true;
             else if (e.Guid == null || e.Guid == finder.player)
                 IsMoment = true;
@@ -255,7 +256,7 @@ public sealed class RelatedSceneFinder
                     continue;
                 long end = finder.EndOf(own, k);
                 // (not what is said again and again: such lines would join an hour of a town)
-                bool line = e.Type == "chat" && !finder.IsHabit(e, true);
+                bool line = e.Type == SniffEventType.Chat && !finder.IsHabit(e, true);
                 if (end < From - MaxPause && !(line && e.TimeMs >= firstLine - MaxPauseOfTalk) ||
                     e.TimeMs > To + MaxPause && !(line && e.TimeMs <= lastLine + MaxPauseOfTalk))
                     continue;
@@ -284,7 +285,7 @@ public sealed class RelatedSceneFinder
                 if (e.Guid == finder.player)
                 {
                     // the item or the spell which the player used, on whom
-                    if (usedSpell != null && e.Spell == usedSpell && e.Type == "spell_cast" && e.TimeMs >= start && e.TimeMs <= start + TriggerDelay)
+                    if (usedSpell != null && e.Spell == usedSpell && e.Type == SniffEventType.SpellCast && e.TimeMs >= start && e.TimeMs <= start + TriggerDelay)
                         changed |= AddParticipants(e);
                     continue;
                 }
@@ -300,10 +301,10 @@ public sealed class RelatedSceneFinder
                     continue;
                 else if (Involves(e))
                     changed |= finder.IsAct(own, k) && !finder.InFight(own, k) && Add(e.Guid);
-                else if (e.Type == "spawn")
+                else if (e.Type == SniffEventType.Spawn)
                     changed |= Summoned(e, own, k) && Add(e.Guid);
                 // (what the player summoned follows it and speaks next to any scene)
-                else if (e.Type is "chat" or "gameobject_state" or "gameobject_custom_anim" or "gameobject_anim_kit")
+                else if (e.Type is SniffEventType.Chat or SniffEventType.GameobjectState or SniffEventType.GameobjectCustomAnim or SniffEventType.GameobjectAnimKit)
                     changed |= finder.objects[e.Guid] is not { SummonedByPlayer: true } && !finder.InFight(own, k) && !finder.IsHabit(e, true) &&
                                Near(finder.PlaceAt(e.Guid, e.TimeMs), e.TimeMs, TalkDistance) && Add(e.Guid);
             }
@@ -378,7 +379,7 @@ public sealed class RelatedSceneFinder
         {
             foreach (var actor in Actors)
                 if (finder.objects.TryGetValue(actor, out var info) && info.SummonedByPlayer && IsSummon(info) &&
-                    finder.eventsOf.TryGetValue(actor, out var own) && events[own[0]] is { Type: "spawn" } spawn &&
+                    finder.eventsOf.TryGetValue(actor, out var own) && events[own[0]] is { Type: SniffEventType.Spawn } spawn &&
                     spawn.TimeMs >= time && spawn.TimeMs <= time + TriggerDelay)
                     return true;
             return false;
@@ -408,9 +409,9 @@ public sealed class RelatedSceneFinder
                 var e = events[i];
                 if (e.Spell is not { } spell)
                     continue;
-                if (e.Type == "player_use_item")
+                if (e.Type == SniffEventType.PlayerUseItem)
                     used.Add(spell);
-                else if (e.Guid != null && e.Type == "spell_cast" && (Actors.Contains(e.Guid) || e.Guid == finder.player && Involves(e)))
+                else if (e.Guid != null && e.Type == SniffEventType.SpellCast && (Actors.Contains(e.Guid) || e.Guid == finder.player && Involves(e)))
                     spells.Add(spell);
             }
             for (int i = first; i <= last; ++i)
@@ -420,13 +421,13 @@ public sealed class RelatedSceneFinder
                     continue;
                 bool belongs = e.Type switch
                 {
-                    "aura_applied" or "aura_removed" => e.Spell is { } spell && (spells.Contains(spell) || used.Contains(spell)) || e.Target != null && Actors.Contains(e.Target),
-                    "spell_cast" or "spell_cast_start" or "spell_cast_failed" => e.Spell is { } spell && used.Contains(spell) || Involves(e),
-                    "player_leave_areatrigger" => false,
-                    "player_enter_areatrigger" => e.Packet == Trigger,
+                    SniffEventType.AuraApplied or SniffEventType.AuraRemoved => e.Spell is { } spell && (spells.Contains(spell) || used.Contains(spell)) || e.Target != null && Actors.Contains(e.Target),
+                    SniffEventType.SpellCast or SniffEventType.SpellCastStart or SniffEventType.SpellCastFailed => e.Spell is { } spell && used.Contains(spell) || Involves(e),
+                    SniffEventType.PlayerLeaveAreatrigger => false,
+                    SniffEventType.PlayerEnterAreatrigger => e.Packet == Trigger,
                     // the rest of what the player does is its own fight
-                    _ => e.Guid == null || e.Type is "vehicle_enter" or "vehicle_exit" or "move" or "jump" or "death" or "display_changed" or "faction_changed" ||
-                         e.Type.StartsWith("quest_", StringComparison.Ordinal)
+                    _ => e.Guid == null || e.Type is SniffEventType.VehicleEnter or SniffEventType.VehicleExit or SniffEventType.Move or SniffEventType.Jump or SniffEventType.Death or SniffEventType.DisplayChanged or SniffEventType.FactionChanged ||
+                         e.Type.IsQuest()
                 };
                 if (belongs && packets[^1] != e.Packet)
                     packets.Add(e.Packet);
@@ -435,20 +436,20 @@ public sealed class RelatedSceneFinder
         }
     }
 
-    private static bool IsTrigger(string type) => type is "quest_accept" or "quest_reward" or "gossip_select" or "player_use_item" or
-        "player_use_gameobject" or "player_spell_click" or "player_enter_areatrigger";
+    private static bool IsTrigger(SniffEventType type) => type is SniffEventType.QuestAccept or SniffEventType.QuestReward or SniffEventType.GossipSelect or SniffEventType.PlayerUseItem or
+        SniffEventType.PlayerUseGameobject or SniffEventType.PlayerSpellClick or SniffEventType.PlayerEnterAreatrigger;
 
     /// <summary>Not what every creature is sent with when it comes in sight, and not the windows which the player opens.</summary>
-    private static bool IsScripted(string type) => type is not ("in_range" or "out_of_range" or "move_random" or "turn" or "quest_mark" or "gossip_hello" or
-        "gossip_menu" or "quest_details" or "quest_offer_reward" or "vendor_list" or "loot");
+    private static bool IsScripted(SniffEventType type) => type is not (SniffEventType.InRange or SniffEventType.OutOfRange or SniffEventType.MoveRandom or SniffEventType.Turn or SniffEventType.QuestMark or SniffEventType.GossipHello or
+        SniffEventType.GossipMenu or SniffEventType.QuestDetails or SniffEventType.QuestOfferReward or SniffEventType.VendorList or SniffEventType.Loot);
 
     /// <summary>What ambient creatures do again and again.</summary>
-    private static bool CanBeHabit(string type) => type is "emote" or "sound" or "object_sound" or "anim_kit_oneshot" or "anim_kit_set" or
-        "spell_visual_kit" or "spell_visual" or "aura_applied" or "aura_removed" or "spell_cast_start" or "spell_cast" or "spell_cast_failed" or
-        "move" or "jump" or "stand_state" or "emote_state" or "gameobject_custom_anim" or "gameobject_anim_kit" or "gameobject_state" or "music";
+    private static bool CanBeHabit(SniffEventType type) => type is SniffEventType.Emote or SniffEventType.Sound or SniffEventType.ObjectSound or SniffEventType.AnimKitOneshot or SniffEventType.AnimKitSet or
+        SniffEventType.SpellVisualKit or SniffEventType.SpellVisual or SniffEventType.AuraApplied or SniffEventType.AuraRemoved or SniffEventType.SpellCastStart or SniffEventType.SpellCast or SniffEventType.SpellCastFailed or
+        SniffEventType.Move or SniffEventType.Jump or SniffEventType.StandState or SniffEventType.EmoteState or SniffEventType.GameobjectCustomAnim or SniffEventType.GameobjectAnimKit or SniffEventType.GameobjectState or SniffEventType.Music;
 
     private bool CanAct(string guid) => guid != player && objects.TryGetValue(guid, out var info) &&
-                                        info.ObjectType is not ("Player" or "Pet" or "Item" or "Corpse" or "DynamicObject" or "Transport");
+                                        info.ObjectType is not (UniversalHighGuid.Player or UniversalHighGuid.Pet or UniversalHighGuid.Item or UniversalHighGuid.Corpse or UniversalHighGuid.DynamicObject or UniversalHighGuid.Transport);
 
     private static bool IsSummon(SniffObjectInfo info) => info.Spawned && (info.SummonedBy != null || info.CreatedBySpell != null);
 
@@ -458,11 +459,11 @@ public sealed class RelatedSceneFinder
         var e = events[own[k]];
         if (!IsScripted(e.Type))
             return false;
-        if (e.Type == "aura_applied")
+        if (e.Type == SniffEventType.AuraApplied)
         {
             // the auras it had already, sent when it came in sight
             for (int before = k - 1; before >= 0 && e.TimeMs - events[own[before]].TimeMs <= InitialAurasMs; --before)
-                if (events[own[before]].Type is "in_range" or "spawn")
+                if (events[own[before]].Type is SniffEventType.InRange or SniffEventType.Spawn)
                     return false;
         }
         return !IsHabit(e) || InFight(own, k);
@@ -472,7 +473,7 @@ public sealed class RelatedSceneFinder
     /// which is played several times stay a scene.</summary>
     private bool IsHabit(SniffEvent e, bool lines = false)
     {
-        if (!(CanBeHabit(e.Type) || lines && e.Type == "chat") || e.Guid == null || !eventsOf.TryGetValue(e.Guid, out var own))
+        if (!(CanBeHabit(e.Type) || lines && e.Type == SniffEventType.Chat) || e.Guid == null || !eventsOf.TryGetValue(e.Guid, out var own))
             return false;
         var key = (e.Guid, e.Type, IdOf(e));
         if (habits.TryGetValue(key, out var habit))
@@ -480,12 +481,12 @@ public sealed class RelatedSceneFinder
         if (e.Entry is { } entry && timesOfEntry.GetValueOrDefault((entry, e.Type, key.Item3)) >= EntryHabitCount)
             return habits[key] = true;
         int count = 0;
-        bool fight = false, moves = e.Type == "move";
+        bool fight = false, moves = e.Type == SniffEventType.Move;
         for (int k = 0; k < own.Count && !habit; ++k)
         {
             var other = events[own[k]];
-            if (other.Type is "combat_enter" or "combat_exit" or "death")
-                fight = other.Type == "combat_enter";
+            if (other.Type is SniffEventType.CombatEnter or SniffEventType.CombatExit or SniffEventType.Death)
+                fight = other.Type == SniffEventType.CombatEnter;
             else if (fight || other.Type != e.Type || IdOf(other) != key.Item3)
                 continue;
             else if (!moves)
@@ -494,14 +495,14 @@ public sealed class RelatedSceneFinder
             {
                 // a patrol comes back to where it was
                 for (int earlier = 0; earlier < k && !habit; ++earlier)
-                    habit = events[own[earlier]] is { Type: "move", Position: { } before } && other.TimeMs - events[own[earlier]].TimeMs > MaxPause &&
+                    habit = events[own[earlier]] is { Type: SniffEventType.Move, Position: { } before } && other.TimeMs - events[own[earlier]].TimeMs > MaxPause &&
                             Vector3.Distance(new Vector3(end[0], end[1], end[2]), new Vector3(before[0], before[1], before[2])) <= SamePlace;
             }
         }
         return habits[key] = habit;
     }
 
-    private static uint IdOf(SniffEvent e) => e.Type == "chat" ? StableHash(e.Text) : e.Spell ?? (uint?)e.Emote ?? e.Sound ?? e.Id ?? 0;
+    private static uint IdOf(SniffEvent e) => e.Type == SniffEventType.Chat ? StableHash(e.Text) : e.Spell ?? (uint?)e.Emote ?? e.Sound ?? e.Id ?? 0;
 
     private static uint StableHash(string? text)
     {
@@ -521,11 +522,11 @@ public sealed class RelatedSceneFinder
             var e = events[own[i]];
             if (e.TimeMs > time + CombatLineTime)
                 break;
-            if (e.Type is not ("combat_enter" or "combat_exit" or "death"))
+            if (e.Type is not (SniffEventType.CombatEnter or SniffEventType.CombatExit or SniffEventType.Death))
                 continue;
             if (Math.Abs(e.TimeMs - time) <= CombatLineTime)
                 return true;
-            fight = e.Type == "combat_enter";
+            fight = e.Type == SniffEventType.CombatEnter;
         }
         return fight;
     }
@@ -536,18 +537,18 @@ public sealed class RelatedSceneFinder
         var e = events[own[k]];
         switch (e.Type)
         {
-            case "move" or "jump":
+            case SniffEventType.Move or SniffEventType.Jump:
                 return e.TimeMs + Math.Min(e.DurationMs ?? 0, MaxLife);
-            case "spell_cast_start":
+            case SniffEventType.SpellCastStart:
                 return e.TimeMs + Math.Min(e.CastTimeMs ?? 0, MaxLife);
-            case "combat_enter":
+            case SniffEventType.CombatEnter:
                 for (int next = k + 1; next < own.Count; ++next)
-                    if (events[own[next]].Type is "combat_exit" or "death" or "despawn" or "out_of_range" or "combat_enter")
+                    if (events[own[next]].Type is SniffEventType.CombatExit or SniffEventType.Death or SniffEventType.Despawn or SniffEventType.OutOfRange or SniffEventType.CombatEnter)
                         return events[own[next]].TimeMs;
                 return e.TimeMs;
-            case "spawn" when objects.TryGetValue(e.Guid!, out var info) && IsSummon(info):
+            case SniffEventType.Spawn when objects.TryGetValue(e.Guid!, out var info) && IsSummon(info):
                 for (int next = k + 1; next < own.Count && events[own[next]].TimeMs - e.TimeMs <= MaxLife; ++next)
-                    if (events[own[next]].Type == "despawn")
+                    if (events[own[next]].Type == SniffEventType.Despawn)
                         return events[own[next]].TimeMs;
                 return e.TimeMs;
             default:
@@ -570,7 +571,7 @@ public sealed class RelatedSceneFinder
             for (int i = FirstOf(own, time + 1) - 1; i >= 0; --i)
             {
                 var e = events[own[i]];
-                if (e.Type is not ("spawn" or "in_range" or "move" or "jump") || e.Position is not { } p)
+                if (e.Type is not (SniffEventType.Spawn or SniffEventType.InRange or SniffEventType.Move or SniffEventType.Jump) || e.Position is not { } p)
                     continue;
                 // on its way: about that far along the path
                 if (e is { Points: { Count: > 1 } points, DurationMs: > 0 } && time < e.TimeMs + e.DurationMs)

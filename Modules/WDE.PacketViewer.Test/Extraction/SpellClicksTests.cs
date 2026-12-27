@@ -20,10 +20,10 @@ public class VehicleRidersTests
 
 public class SpellClicksTests
 {
-    private static SniffEvent Click(long time, string on = "C") => new() { TimeMs = time, Type = "player_spell_click", Guid = on, Entry = 5 };
+    private static SniffEvent Click(long time, string on = "C") => new() { TimeMs = time, Type = SniffEventType.PlayerSpellClick, Guid = on, Entry = 5 };
 
     private static SniffEvent Cast(long time, string caster, uint spell, string? target = null) =>
-        new() { TimeMs = time, Type = "spell_cast", Guid = caster, Spell = spell, Target = target };
+        new() { TimeMs = time, Type = SniffEventType.SpellCast, Guid = caster, Spell = spell, Target = target };
 
     private static (uint? Spell, NpcSpellClickFlags Flags, bool BetweenBoth) FindOne(params SniffEvent[] events)
     {
@@ -54,7 +54,7 @@ public class SpellClicksTests
     [Test]
     public void RideWithoutItsSpell()
     {
-        var ride = new SniffEvent { TimeMs = 100, Type = "vehicle_enter", Guid = "P", Target = "C" };
+        var ride = new SniffEvent { TimeMs = 100, Type = SniffEventType.VehicleEnter, Guid = "P", Target = "C" };
         Assert.That(FindOne(Click(0), ride), Is.EqualTo(((uint?)SpellClicks.RideVehicle, NpcSpellClickFlags.CasterClicker, true)));
     }
 

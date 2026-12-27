@@ -65,7 +65,7 @@ public static class PhaseFinder
 
     public static List<FoundPhase> Find(IReadOnlyList<SniffEvent> events, IReadOnlyList<(int packet, int map, int zone, int area)> areas)
     {
-        var shifts = events.Where(e => e is { Type: "phase_shift", Phases: not null }).ToList();
+        var shifts = events.Where(e => e is { Type: SniffEventType.PhaseShift, Phases: not null }).ToList();
         var steps = new List<(long time, PhaseStep step)>();
         foreach (var e in events)
             if (e.Quest is { } quest && ToStep(e, quest) is { } step)
@@ -103,7 +103,7 @@ public static class PhaseFinder
             }
             phase.Conditions = ToConditions(phase.Begin, phase.End);
             if (phase is { Begin: null, FromTheStart: false, End: { Kind: not PhaseStepKind.Accept } end } &&
-                events.Any(e => e.Type == "quest_accept" && e.Quest == end.Quest && e.Packet < phase.Packets[0]))
+                events.Any(e => e.Type == SniffEventType.QuestAccept && e.Quest == end.Quest && e.Packet < phase.Packets[0]))
                 phase.OnlySeenWithQuest = end.Quest;
             foreach (var shift in shifts)
                 if (shift.Phases!.Contains(phase.Phase) && phase.Conditions.Any(c =>
@@ -129,10 +129,10 @@ public static class PhaseFinder
 
     private static PhaseStep? ToStep(SniffEvent e, uint quest) => e.Type switch
     {
-        "quest_accept" => new PhaseStep(quest, PhaseStepKind.Accept, 0),
-        "quest_objectives_complete" => new PhaseStep(quest, PhaseStepKind.Complete, 0),
-        "quest_reward" => new PhaseStep(quest, PhaseStepKind.Reward, 0),
-        "quest_kill_credit" when e.Id is { } credit && e.Count >= e.Required => new PhaseStep(quest, PhaseStepKind.Objective, credit),
+        SniffEventType.QuestAccept => new PhaseStep(quest, PhaseStepKind.Accept, 0),
+        SniffEventType.QuestObjectivesComplete => new PhaseStep(quest, PhaseStepKind.Complete, 0),
+        SniffEventType.QuestReward => new PhaseStep(quest, PhaseStepKind.Reward, 0),
+        SniffEventType.QuestKillCredit when e.Id is { } credit && e.Count >= e.Required => new PhaseStep(quest, PhaseStepKind.Objective, credit),
         _ => null
     };
 

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using DescriptionAttribute = System.ComponentModel.DescriptionAttribute;
 using ModelContextProtocol.Protocol;
 using NUnit.Framework;
@@ -42,6 +43,14 @@ public enum TestKind
     Alpha,
     Beta
 }
+
+[JsonConverter(typeof(SnakeCaseKindConverter))]
+public enum SnakeCaseKind
+{
+    TwoWords
+}
+
+public sealed class SnakeCaseKindConverter() : JsonStringEnumConverter<SnakeCaseKind>(JsonNamingPolicy.SnakeCaseLower);
 
 public sealed class TestInput
 {
@@ -141,6 +150,14 @@ public class McpToolRegistryTests
         var required = schema.GetProperty("required").EnumerateArray().Select(e => e.GetString()).ToList();
         Assert.That(required, Does.Contain("entry"));
         Assert.That(required, Does.Not.Contain("comment"));
+    }
+
+    [Test]
+    public void EnumsKeepTheNamesTheyAskFor()
+    {
+        Assert.AreEqual("\"Alpha\"", JsonSerializer.Serialize(TestKind.Alpha, McpToolSerialization.Options));
+        Assert.AreEqual("\"two_words\"", JsonSerializer.Serialize(SnakeCaseKind.TwoWords, McpToolSerialization.Options));
+        Assert.AreEqual(SnakeCaseKind.TwoWords, JsonSerializer.Deserialize<SnakeCaseKind>("\"two_words\"", McpToolSerialization.Options));
     }
 
     [Test]

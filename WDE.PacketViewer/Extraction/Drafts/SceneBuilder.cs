@@ -4,6 +4,7 @@ using System.Linq;
 using System.Numerics;
 using WDE.Common.Services;
 using WDE.PacketViewer.Mcp.SniffEvents;
+using WowPacketParser.Proto;
 
 namespace WDE.PacketViewer.Extraction.Drafts;
 
@@ -34,7 +35,7 @@ public static class SceneBuilder
             if (e.Packet < fromPacket || e.Packet > toPacket || e.Guid == null || !actors.Contains(e.Guid) || e.Entry is not { } entry)
                 continue;
             // a spell summons on its own
-            if (e.Type == "spawn" && start != null && mainActor != null && e.Guid != mainActor && e.Position != null &&
+            if (e.Type == SniffEventType.Spawn && start != null && mainActor != null && e.Guid != mainActor && e.Position != null &&
                 objects.GetValueOrDefault(e.Guid) is { SummonedBy: { } summoner, CreatedBySpell: null or 0 } summoned)
             {
                 var by = actors.Contains(summoner) && objects.ContainsKey(summoner) ? summoner : mainActor;
@@ -71,7 +72,7 @@ public static class SceneBuilder
             {
                 var spell = e.Spell ?? 0;
                 // casted by the spell before it, or the end of a cast which is in the scene already
-                if (triggered.Contains((e.Guid, spell)) || e.Type == "spell_cast" && steps.Any(s => s.Kind == SceneStepKind.Cast && s.Actor == e.Guid && s.Id == spell &&
+                if (triggered.Contains((e.Guid, spell)) || e.Type == SniffEventType.SpellCast && steps.Any(s => s.Kind == SceneStepKind.Cast && s.Actor == e.Guid && s.Id == spell &&
                         e.TimeMs - start - s.Time <= (spells.GetSpellCastingTime(spell)?.TotalMilliseconds ?? 0) + 500))
                     continue;
                 if (spells.Exists(spell))
@@ -98,8 +99,8 @@ public static class SceneBuilder
                     _ => 0
                 },
                 TargetsSelf = e.Target == null || e.Target == e.Guid,
-                TargetsPlayer = targetInfo?.ObjectType == "Player",
-                TargetEntry = targetInfo is { Entry: > 0, ObjectType: "Creature" or "Vehicle" } ? targetInfo.Entry : null
+                TargetsPlayer = targetInfo?.ObjectType == UniversalHighGuid.Player,
+                TargetEntry = targetInfo is { Entry: > 0, ObjectType: UniversalHighGuid.Creature or UniversalHighGuid.Vehicle } ? targetInfo.Entry : null
             });
         }
         return steps;
@@ -143,18 +144,18 @@ public static class SceneBuilder
 
     private static SceneStepKind? KindOf(SniffEvent e) => e.Type switch
     {
-        "chat" => SceneStepKind.Talk,
-        "emote" => SceneStepKind.Emote,
-        "sound" or "object_sound" => SceneStepKind.Sound,
-        "spell_cast" or "spell_cast_start" => SceneStepKind.Cast,
-        "move" => SceneStepKind.Move,
-        "jump" => SceneStepKind.Jump,
-        "despawn" => SceneStepKind.Despawn,
-        "turn" => SceneStepKind.Turn,
-        "stand_state" => SceneStepKind.StandState,
-        "emote_state" => SceneStepKind.EmoteState,
-        "npc_flags_changed" => SceneStepKind.AddNpcFlags,
-        "faction_changed" => SceneStepKind.Faction,
+        SniffEventType.Chat => SceneStepKind.Talk,
+        SniffEventType.Emote => SceneStepKind.Emote,
+        SniffEventType.Sound or SniffEventType.ObjectSound => SceneStepKind.Sound,
+        SniffEventType.SpellCast or SniffEventType.SpellCastStart => SceneStepKind.Cast,
+        SniffEventType.Move => SceneStepKind.Move,
+        SniffEventType.Jump => SceneStepKind.Jump,
+        SniffEventType.Despawn => SceneStepKind.Despawn,
+        SniffEventType.Turn => SceneStepKind.Turn,
+        SniffEventType.StandState => SceneStepKind.StandState,
+        SniffEventType.EmoteState => SceneStepKind.EmoteState,
+        SniffEventType.NpcFlagsChanged => SceneStepKind.AddNpcFlags,
+        SniffEventType.FactionChanged => SceneStepKind.Faction,
         _ => null
     };
 
@@ -172,7 +173,7 @@ public static class SceneBuilder
     {
         if (e.Orientation is { } orientation)
             return orientation;
-        if (e.Position is not { } at || target is not { ObjectType: not "Player", FirstPosition: { } to })
+        if (e.Position is not { } at || target is not { ObjectType: not UniversalHighGuid.Player, FirstPosition: { } to })
             return null;
         var angle = MathF.Atan2(to[1] - at[1], to[0] - at[0]);
         return angle < 0 ? angle + MathF.Tau : angle;
@@ -205,7 +206,7 @@ public static class SceneBuilder
             if (!firsts.TryGetValue(actor, out var first))
                 continue;
             // moves are to other places
-            if (first.Type is not ("move" or "jump") && kept.Any(k => k.Entry == first.Entry && k.Guid != first.Guid && first.TimeMs - k.TimeMs > SameLineMs && IsSame(k, first)))
+            if (first.Type is not (SniffEventType.Move or SniffEventType.Jump) && kept.Any(k => k.Entry == first.Entry && k.Guid != first.Guid && first.TimeMs - k.TimeMs > SameLineMs && IsSame(k, first)))
                 actors.Remove(actor);
             else
                 kept.Add(first);
@@ -270,7 +271,7 @@ public static class SceneBuilder
         var end = steps[^1].Time;
         foreach (var e in events)
         {
-            if (e.Type != "chat" || e.Entry is not { } entry || !entries.Contains(entry) || string.IsNullOrEmpty(e.Text))
+            if (e.Type != SniffEventType.Chat || e.Entry is not { } entry || !entries.Contains(entry) || string.IsNullOrEmpty(e.Text))
                 continue;
             var time = play.ToSceneTime(e.TimeMs) - sceneStart;
             if (time < -SameLineMs || time > end + RepeatToleranceMs ||
@@ -306,7 +307,7 @@ public static class SceneBuilder
     private static bool IsSame(SniffEvent a, SniffEvent b)
     {
         // a line which was not heard is only its gesture, and a line can be a random one of several
-        if (a.Type is "chat" or "emote" && b.Type is "chat" or "emote")
+        if (a.Type is SniffEventType.Chat or SniffEventType.Emote && b.Type is SniffEventType.Chat or SniffEventType.Emote)
             return a.Emote == b.Emote && (a.Emote is > 0 || a.Text == b.Text);
         return a.Type == b.Type && a.Id == b.Id && a.Spell == b.Spell && a.Sound == b.Sound;
     }

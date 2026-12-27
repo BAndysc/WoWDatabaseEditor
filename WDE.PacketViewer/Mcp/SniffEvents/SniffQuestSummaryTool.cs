@@ -10,6 +10,7 @@ using WDE.Common.Services;
 using WDE.Common.Services.Mcp;
 using WDE.Module.Attributes;
 using WDE.PacketViewer.Extraction.Drafts;
+using WowPacketParser.Proto;
 
 namespace WDE.PacketViewer.Mcp.SniffEvents;
 
@@ -55,7 +56,7 @@ public sealed class SummaryStep
 
 public sealed class SummaryObject
 {
-    public required string ObjectType { get; init; }
+    public required UniversalHighGuid ObjectType { get; init; }
     public required uint Entry { get; init; }
     public string? Name { get; init; }
     public required int Guids { get; init; }
@@ -120,10 +121,10 @@ public class SniffQuestSummaryTool : McpTool<SniffQuestSummaryInput, SniffQuestS
     public override string Name => "sniff_quest_summary";
     public override string Description => "Summarizes one quest of an open sniff (from its accept to its reward, or a packet range): what the player did (items, gameobjects, spell clicks, areatriggers, gossip options, own casts), its steps in order (objective credits, scenes, phase changes, other quests), and every creature/gameobject that talked, cast spells, spawned, died or showed gossip - with what the database has for it (AI, ScriptName, creature_text) and what it seems to lack (lines not in creature_text or, on CMaNGOS, not said by any script, an NPC that talks or casts without any AI). The first call when scripting a quest from a sniff.";
 
-    private static readonly HashSet<string> ActiveTypes = new()
+    private static readonly HashSet<SniffEventType> ActiveTypes = new()
     {
-        "chat", "emote", "spell_cast", "spell_cast_start", "spawn", "despawn", "death", "gossip_hello", "gossip_menu",
-        "quest_accept", "vehicle_enter", "vehicle_exit", "aura_applied", "npc_flags_changed", "faction_changed", "display_changed", "jump"
+        SniffEventType.Chat, SniffEventType.Emote, SniffEventType.SpellCast, SniffEventType.SpellCastStart, SniffEventType.Spawn, SniffEventType.Despawn, SniffEventType.Death, SniffEventType.GossipHello, SniffEventType.GossipMenu,
+        SniffEventType.QuestAccept, SniffEventType.VehicleEnter, SniffEventType.VehicleExit, SniffEventType.AuraApplied, SniffEventType.NpcFlagsChanged, SniffEventType.FactionChanged, SniffEventType.DisplayChanged, SniffEventType.Jump
     };
 
     protected override async Task<SniffQuestSummaryOutput> Execute(SniffQuestSummaryInput input, CancellationToken token)
@@ -136,7 +137,7 @@ public class SniffQuestSummaryTool : McpTool<SniffQuestSummaryInput, SniffQuestS
         int? completed = null, rewarded = null;
         if (input.Quest is { } quest)
         {
-            var accept = events.FirstOrDefault(e => e.Type == "quest_accept" && e.Quest == quest && e.Packet >= from);
+            var accept = events.FirstOrDefault(e => e.Type == SniffEventType.QuestAccept && e.Quest == quest && e.Packet >= from);
             if (accept == null && input.FromPacket == null)
                 throw new McpToolException($"Quest {quest} is not accepted in this sniff - give fromPacket/toPacket (e.g. from the 'Quest packet ranges' dumper)");
             if (accept != null)
@@ -145,8 +146,8 @@ public class SniffQuestSummaryTool : McpTool<SniffQuestSummaryInput, SniffQuestS
                 if (accept.Entry is { } giver)
                     acceptedFrom = $"{accept.ObjectType} {giver} {NameOf(collector, accept.ObjectType, giver)}".Trim();
             }
-            completed = events.FirstOrDefault(e => e.Type == "quest_objectives_complete" && e.Quest == quest && e.Packet >= from)?.Packet;
-            rewarded = events.FirstOrDefault(e => e.Type == "quest_reward" && e.Quest == quest && e.Packet >= from)?.Packet;
+            completed = events.FirstOrDefault(e => e.Type == SniffEventType.QuestObjectivesComplete && e.Quest == quest && e.Packet >= from)?.Packet;
+            rewarded = events.FirstOrDefault(e => e.Type == SniffEventType.QuestReward && e.Quest == quest && e.Packet >= from)?.Packet;
             to = input.ToPacket ?? rewarded ?? events.LastOrDefault()?.Packet ?? from;
         }
         else if (input.FromPacket == null || input.ToPacket == null)
@@ -165,35 +166,35 @@ public class SniffQuestSummaryTool : McpTool<SniffQuestSummaryInput, SniffQuestS
         {
             switch (e.Type)
             {
-                case "player_use_item": player.Add($"use item -> spell {SpellName(e.Spell)}"); break;
-                case "player_use_gameobject": player.Add($"use gameobject {e.Entry} {NameOf(collector, "GameObject", e.Entry ?? 0)}".TrimEnd()); break;
-                case "player_spell_click": player.Add($"spell click on {e.Entry} {NameOf(collector, "Creature", e.Entry ?? 0)}".TrimEnd()); break;
-                case "player_enter_areatrigger": player.Add($"enter areatrigger {e.Id}"); break;
-                case "player_leave_areatrigger": break;
-                case "gossip_select": player.Add($"gossip option \"{e.Text}\" (menu {e.Id}) on {e.Entry} {NameOf(collector, e.ObjectType, e.Entry ?? 0)}".TrimEnd()); break;
-                case "spell_cast" when e.Guid != null && e.Guid == playerGuid: (routine.Contains(e.Spell ?? 0) ? routineCasts : player).Add($"cast {SpellName(e.Spell)}"); break;
+                case SniffEventType.PlayerUseItem: player.Add($"use item -> spell {SpellName(e.Spell)}"); break;
+                case SniffEventType.PlayerUseGameobject: player.Add($"use gameobject {e.Entry} {NameOf(collector, UniversalHighGuid.GameObject, e.Entry ?? 0)}".TrimEnd()); break;
+                case SniffEventType.PlayerSpellClick: player.Add($"spell click on {e.Entry} {NameOf(collector, UniversalHighGuid.Creature, e.Entry ?? 0)}".TrimEnd()); break;
+                case SniffEventType.PlayerEnterAreatrigger: player.Add($"enter areatrigger {e.Id}"); break;
+                case SniffEventType.PlayerLeaveAreatrigger: break;
+                case SniffEventType.GossipSelect: player.Add($"gossip option \"{e.Text}\" (menu {e.Id}) on {e.Entry} {NameOf(collector, e.ObjectType, e.Entry ?? 0)}".TrimEnd()); break;
+                case SniffEventType.SpellCast when e.Guid != null && e.Guid == playerGuid: (routine.Contains(e.Spell ?? 0) ? routineCasts : player).Add($"cast {SpellName(e.Spell)}"); break;
             }
         }
 
         await databaseProvider.WaitForCache();
-        var usages = scriptUsage == null ? null : await scriptUsage.FindTexts(window.Where(e => e.Type == "chat" && e.Text != null).Select(e => e.Text!).Distinct().ToList());
+        var usages = scriptUsage == null ? null : await scriptUsage.FindTexts(window.Where(e => e.Type == SniffEventType.Chat && e.Text != null).Select(e => e.Text!).Distinct().ToList());
 
         var otherScripts = scriptUsage == null ? null
-            : await scriptUsage.FindScripts(window.Where(e => e.ObjectType == "Creature" && e.Entry is > 0).Select(e => e.Entry!.Value).Distinct().ToList());
+            : await scriptUsage.FindScripts(window.Where(e => e.ObjectType == UniversalHighGuid.Creature && e.Entry is > 0).Select(e => e.Entry!.Value).Distinct().ToList());
 
         var (steps, missingScenes) = await FindSteps(window, input.Quest);
 
         // creatures / gameobjects that did something
         var objects = new List<SummaryObject>();
-        foreach (var group in window.Where(e => e.Entry is not null && e.Guid != playerGuid && e.ObjectType is "Creature" or "GameObject" && ActiveTypes.Contains(e.Type))
-                     .GroupBy(e => (e.ObjectType!, e.Entry!.Value)))
+        foreach (var group in window.Where(e => e.Entry is not null && e.Guid != playerGuid && e.ObjectType is UniversalHighGuid.Creature or UniversalHighGuid.GameObject && ActiveTypes.Contains(e.Type))
+                     .GroupBy(e => (e.ObjectType!.Value, e.Entry!.Value)))
         {
             var (objectType, entry) = group.Key;
             var list = group.ToList();
-            var isCreature = objectType == "Creature";
+            var isCreature = objectType == UniversalHighGuid.Creature;
             var texts = isCreature && usages == null ? await databaseProvider.GetCreatureTextsByEntryAsync(entry) : Array.Empty<ICreatureText>();
 
-            var lines = list.Where(e => e.Type == "chat" && e.Text != null)
+            var lines = list.Where(e => e.Type == SniffEventType.Chat && e.Text != null)
                 .GroupBy(e => e.Text!)
                 .Select(g =>
                 {
@@ -205,12 +206,12 @@ public class SniffQuestSummaryTool : McpTool<SniffQuestSummaryInput, SniffQuestS
                         BroadcastTextId = usage?.BroadcastTextId, SaidBy = usage?.Scripts is { Count: > 0 } scripts ? scripts : null
                     };
                 }).ToList();
-            var spells = list.Where(e => e.Type == "spell_cast")
+            var spells = list.Where(e => e.Type == SniffEventType.SpellCast)
                 .GroupBy(e => e.Spell)
                 .Select(g => new SummaryCount { What = SpellName(g.Key) + (g.Any(e => e.Target == playerGuid || (e.Targets?.Contains(playerGuid!) ?? false)) ? " (on the player)" : ""), Count = g.Count() })
                 .ToList();
-            var other = list.Where(e => e.Type is "gossip_menu" or "emote" or "vehicle_enter" or "vehicle_exit" or "npc_flags_changed" or "faction_changed" or "display_changed" or "jump" or "quest_accept")
-                .GroupBy(e => e.Type + (e.Type == "gossip_menu" ? $" {e.Id}/text {e.TextId}" : e.Type == "emote" ? $" {e.Emote}" : e.Type == "quest_accept" ? $" {e.Quest}" : ""))
+            var other = list.Where(e => e.Type is SniffEventType.GossipMenu or SniffEventType.Emote or SniffEventType.VehicleEnter or SniffEventType.VehicleExit or SniffEventType.NpcFlagsChanged or SniffEventType.FactionChanged or SniffEventType.DisplayChanged or SniffEventType.Jump or SniffEventType.QuestAccept)
+                .GroupBy(e => e.Type.ToName() + (e.Type == SniffEventType.GossipMenu ? $" {e.Id}/text {e.TextId}" : e.Type == SniffEventType.Emote ? $" {e.Emote}" : e.Type == SniffEventType.QuestAccept ? $" {e.Quest}" : ""))
                 .Select(g => new SummaryCount { What = g.Key, Count = g.Count() }).ToList();
 
             string? database = null;
@@ -247,9 +248,9 @@ public class SniffQuestSummaryTool : McpTool<SniffQuestSummaryInput, SniffQuestS
                 Entry = entry,
                 Name = NameOf(collector, objectType, entry),
                 Guids = list.Select(e => e.Guid).Distinct().Count(),
-                Spawned = list.Count(e => e.Type == "spawn"),
-                Despawned = list.Count(e => e.Type == "despawn"),
-                Deaths = list.Count(e => e.Type == "death"),
+                Spawned = list.Count(e => e.Type == SniffEventType.Spawn),
+                Despawned = list.Count(e => e.Type == SniffEventType.Despawn),
+                Deaths = list.Count(e => e.Type == SniffEventType.Death),
                 Lines = lines.Count > 0 ? lines : null,
                 SpellsCast = spells.Count > 0 ? spells : null,
                 Other = other.Count > 0 ? other : null,
@@ -288,9 +289,9 @@ public class SniffQuestSummaryTool : McpTool<SniffQuestSummaryInput, SniffQuestS
         {
             if (e.Spell is not { } spell)
                 continue;
-            if (e.Type == "player_use_item")
+            if (e.Type == SniffEventType.PlayerUseItem)
                 ofItems.Add(spell);
-            else if (e.Type == "spell_cast" && e.Guid != null && e.Guid == player && (e.Packet < from || e.Packet > to))
+            else if (e.Type == SniffEventType.SpellCast && e.Guid != null && e.Guid == player && (e.Packet < from || e.Packet > to))
                 outside[spell] = outside.GetValueOrDefault(spell) + 1;
         }
         return outside.Where(o => o.Value >= casts && !ofItems.Contains(o.Key)).Select(o => o.Key).ToHashSet();
@@ -302,7 +303,7 @@ public class SniffQuestSummaryTool : McpTool<SniffQuestSummaryInput, SniffQuestS
         var missingScenes = new List<string>();
         var objectives = new Dictionary<uint, IReadOnlyList<IQuestObjective>>();
         // null = the core has no scenes
-        var scenes = window.Any(e => e.Type == "scene_play") ? (await databaseProvider.GetSceneTemplatesAsync())?.ToDictionary(s => s.SceneId) : null;
+        var scenes = window.Any(e => e.Type == SniffEventType.ScenePlay) ? (await databaseProvider.GetSceneTemplatesAsync())?.ToDictionary(s => s.SceneId) : null;
 
         string QuestName(uint? quest) => $"{quest} {(quest is { } id ? databaseProvider.GetCachedQuestTemplate(id)?.Name : null)}".TrimEnd();
 
@@ -334,18 +335,18 @@ public class SniffQuestSummaryTool : McpTool<SniffQuestSummaryInput, SniffQuestS
         {
             string? what = e.Type switch
             {
-                "quest_kill_credit" when e.Quest != null => await Credit(e),
-                "quest_objectives_complete" => $"quest {QuestName(e.Quest)} complete",
-                "quest_reward" => $"quest {QuestName(e.Quest)} rewarded",
-                "quest_accept" => $"quest {QuestName(e.Quest)} taken",
-                "quest_failed" => $"quest {QuestName(e.Quest)} failed",
-                "scene_play" => "plays " + Scene(e),
-                "scene_trigger" => $"scene {e.Id} triggers {e.Text}",
-                "scene_complete" => $"scene {e.Id} ends",
-                "scene_skipped" => $"scene {e.Id} is skipped",
-                "scene_cancel" => $"scene {e.Id} is cancelled by the server",
-                "movie" or "cinematic" => $"{e.Type} {e.Id}",
-                "phase_shift" when e.PhasesAdded != null || e.PhasesRemoved != null => "phases " +
+                SniffEventType.QuestKillCredit when e.Quest != null => await Credit(e),
+                SniffEventType.QuestObjectivesComplete => $"quest {QuestName(e.Quest)} complete",
+                SniffEventType.QuestReward => $"quest {QuestName(e.Quest)} rewarded",
+                SniffEventType.QuestAccept => $"quest {QuestName(e.Quest)} taken",
+                SniffEventType.QuestFailed => $"quest {QuestName(e.Quest)} failed",
+                SniffEventType.ScenePlay => "plays " + Scene(e),
+                SniffEventType.SceneTrigger => $"scene {e.Id} triggers {e.Text}",
+                SniffEventType.SceneComplete => $"scene {e.Id} ends",
+                SniffEventType.SceneSkipped => $"scene {e.Id} is skipped",
+                SniffEventType.SceneCancel => $"scene {e.Id} is cancelled by the server",
+                SniffEventType.Movie or SniffEventType.Cinematic => $"{e.Type} {e.Id}",
+                SniffEventType.PhaseShift when e.PhasesAdded != null || e.PhasesRemoved != null => "phases " +
                     string.Join(" ", (e.PhasesAdded ?? new()).Select(p => $"+{p}").Concat((e.PhasesRemoved ?? new()).Select(p => $"-{p}"))),
                 _ => null
             };
@@ -355,6 +356,6 @@ public class SniffQuestSummaryTool : McpTool<SniffQuestSummaryInput, SniffQuestS
         return (steps, missingScenes);
     }
 
-    private string? NameOf(SniffEventCollector collector, string? objectType, uint entry) =>
-        SniffQueryHelpers.Name(databaseProvider, collector, objectType ?? "", entry);
+    private string? NameOf(SniffEventCollector collector, UniversalHighGuid? objectType, uint entry) =>
+        SniffQueryHelpers.Name(databaseProvider, collector, objectType, entry);
 }

@@ -3,6 +3,7 @@ using System.Linq;
 using NUnit.Framework;
 using WDE.PacketViewer.Extraction.Extractors;
 using WDE.PacketViewer.Mcp.SniffEvents;
+using WowPacketParser.Proto;
 
 namespace WDE.PacketViewer.Test.Extraction;
 
@@ -10,11 +11,11 @@ public class DeathSpellTests
 {
     private static IEnumerable<SniffEvent> Fight(uint entry, string guid, long time, uint combatSpell, uint? deathSpell)
     {
-        SniffEvent Event(string type, long at, uint? spell = null) => new() { Type = type, TimeMs = at, Guid = guid, Entry = entry, ObjectType = "Creature", Spell = spell };
-        yield return Event("spell_cast", time, combatSpell);
-        yield return Event("death", time + 5000);
+        SniffEvent Event(SniffEventType type, long at, uint? spell = null) => new() { Type = type, TimeMs = at, Guid = guid, Entry = entry, ObjectType = UniversalHighGuid.Creature, Spell = spell };
+        yield return Event(SniffEventType.SpellCast, time, combatSpell);
+        yield return Event(SniffEventType.Death, time + 5000);
         if (deathSpell != null)
-            yield return Event("spell_cast", time + 5100, deathSpell);
+            yield return Event(SniffEventType.SpellCast, time + 5100, deathSpell);
     }
 
     [Test]

@@ -89,7 +89,7 @@ public class CombatExtractor : ISniffCandidateExtractor
 
             foreach (var e in sniff.Events)
             {
-                if (e.Guid == null || e.Entry is not { } entry || e.ObjectType is not ("Creature" or "Vehicle") ||
+                if (e.Guid == null || e.Entry is not { } entry || !e.IsOfCreature ||
                     context.OnlyEntry.HasValue && entry != context.OnlyEntry)
                     continue;
                 talk.Add(e);
@@ -99,15 +99,15 @@ public class CombatExtractor : ISniffCandidateExtractor
                     current = Begin(e.Guid, entry, null, e.TimeMs);
                 switch (e.Type)
                 {
-                    case "combat_enter":
+                    case SniffEventType.CombatEnter:
                         End(e.Guid);
                         Begin(e.Guid, entry, e.TimeMs, e.TimeMs);
                         break;
-                    case "combat_exit" or "death" or "despawn" or "out_of_range":
+                    case SniffEventType.CombatExit or SniffEventType.Death or SniffEventType.Despawn or SniffEventType.OutOfRange:
                         End(e.Guid);
                         break;
                     // the cast bar starts when the script casts, instant casts are only reported when they are done
-                    case "spell_cast_start" or "spell_cast" when e.Spell is { } spell && spell != SpellDazed && !deathSpells.ContainsKey((entry, spell)) && current != null:
+                    case SniffEventType.SpellCastStart or SniffEventType.SpellCast when e.Spell is { } spell && spell != SpellDazed && !deathSpells.ContainsKey((entry, spell)) && current != null:
                         // an aura or another spell casts them too, a script must not
                         if (e.Triggered == true)
                             break;
@@ -206,7 +206,7 @@ public class CombatExtractor : ISniffCandidateExtractor
     private void AddCast(Casts data, Fight fight, SniffEvent e, uint spell, Dictionary<string, uint> entryOf)
     {
         // a cast with a cast bar comes twice, at its start and when it is done. So does one which waits for the next swing
-        if (e.Type == "spell_cast_start")
+        if (e.Type == SniffEventType.SpellCastStart)
             fight.Started.Add(spell);
         else if (fight.Started.Remove(spell))
             return;

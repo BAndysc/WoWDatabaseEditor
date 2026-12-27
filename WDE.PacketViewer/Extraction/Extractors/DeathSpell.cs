@@ -26,14 +26,14 @@ public sealed class DeathSpell
         var deathsOfEntry = new Dictionary<uint, int>();
         foreach (var events in sniffs)
         {
-            var deaths = events.Where(e => e.Type == "death" && e.Guid != null).ToLookup(e => e.Guid!, e => e.TimeMs);
+            var deaths = events.Where(e => e.Type == SniffEventType.Death && e.Guid != null).ToLookup(e => e.Guid!, e => e.TimeMs);
             foreach (var e in events)
             {
-                if (e.Guid == null || e.Entry is not { } entry || e.ObjectType is not ("Creature" or "Vehicle"))
+                if (e.Guid == null || e.Entry is not { } entry || !e.IsOfCreature)
                     continue;
-                if (e.Type == "death")
+                if (e.Type == SniffEventType.Death)
                     deathsOfEntry[entry] = deathsOfEntry.GetValueOrDefault(entry) + 1;
-                else if (e is { Type: "spell_cast_start" or "spell_cast", Spell: { } spell })
+                else if (e is { Type: SniffEventType.SpellCastStart or SniffEventType.SpellCast, Spell: { } spell })
                 {
                     if (!result.TryGetValue((entry, spell), out var found))
                         found = result[(entry, spell)] = new DeathSpell();

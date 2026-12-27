@@ -30,7 +30,7 @@ public static class SpellClicks
         long lastClick = long.MinValue / 2;
         foreach (var e in events)
         {
-            if (e.Type == "player_spell_click")
+            if (e.Type == SniffEventType.PlayerSpellClick)
                 lastClick = e.TimeMs;
             else if (IsCast(e) && e.Guid == player && e.TimeMs - lastClick > AnswerMs)
                 ownSpells.Add(e.Spell!.Value);
@@ -39,14 +39,14 @@ public static class SpellClicks
         for (int i = 0; i < events.Count; ++i)
         {
             var click = events[i];
-            if (click.Type != "player_spell_click" || click.Entry is not { } entry || click.Guid is not { } clicked)
+            if (click.Type != SniffEventType.PlayerSpellClick || click.Entry is not { } entry || click.Guid is not { } clicked)
                 continue;
             SniffEvent? between = null, alone = null;
             bool rides = false;
-            for (int j = i + 1; j < events.Count && events[j].TimeMs - click.TimeMs <= AnswerMs && events[j].Type != "player_spell_click"; ++j)
+            for (int j = i + 1; j < events.Count && events[j].TimeMs - click.TimeMs <= AnswerMs && events[j].Type != SniffEventType.PlayerSpellClick; ++j)
             {
                 var e = events[j];
-                if (e.Type == "vehicle_enter")
+                if (e.Type == SniffEventType.VehicleEnter)
                     rides |= e.Guid == player && e.Target == clicked;
                 if (!IsCast(e) || e.Guid != player && e.Guid != clicked || ownSpells.Contains(e.Spell!.Value))
                     continue;
@@ -68,5 +68,5 @@ public static class SpellClicks
         return result;
     }
 
-    private static bool IsCast(SniffEvent e) => e.Type is "spell_cast" or "spell_cast_start" && e.Spell.HasValue;
+    private static bool IsCast(SniffEvent e) => e.Type is SniffEventType.SpellCast or SniffEventType.SpellCastStart && e.Spell.HasValue;
 }

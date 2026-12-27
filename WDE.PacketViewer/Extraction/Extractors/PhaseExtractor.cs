@@ -64,16 +64,16 @@ public class PhaseExtractor : ISniffCandidateExtractor
             if (sniff.PlayerGuid is not { } playerGuid)
                 continue;
             var player = playerGuid.ToHexString();
-            var questSteps = sniff.Events.Where(e => e.Type is "quest_accept" or "quest_reward" && e.Quest.HasValue).ToList();
+            var questSteps = sniff.Events.Where(e => e.Type is SniffEventType.QuestAccept or SniffEventType.QuestReward && e.Quest.HasValue).ToList();
             foreach (var e in sniff.Events)
             {
-                if (e.Guid != player || e.Spell is not { } spell || e.Type is not ("aura_applied" or "aura_removed") || e.DurationMs.HasValue || !IsPhasing(spell))
+                if (e.Guid != player || e.Spell is not { } spell || e.Type is not (SniffEventType.AuraApplied or SniffEventType.AuraRemoved) || e.DurationMs.HasValue || !IsPhasing(spell))
                     continue;
                 if (!auras.TryGetValue(spell, out var aura))
                     aura = auras[spell] = new Aura();
                 aura.Packets.Add(e.Packet);
                 var step = questSteps.Where(q => Math.Abs(q.TimeMs - e.TimeMs) <= SameMomentMs).MinBy(q => Math.Abs(q.TimeMs - e.TimeMs));
-                if (e.Type == "aura_applied")
+                if (e.Type == SniffEventType.AuraApplied)
                 {
                     aura.Applied++;
                     if (aura.Zone == 0)
@@ -81,7 +81,7 @@ public class PhaseExtractor : ISniffCandidateExtractor
                     if (step != null && aura.Start == 0)
                     {
                         aura.Start = step.Quest!.Value;
-                        aura.StartActive = step.Type == "quest_accept";
+                        aura.StartActive = step.Type == SniffEventType.QuestAccept;
                     }
                     if (e.Target != null && e.Target != player)
                         aura.Caster ??= e.Target;
@@ -89,7 +89,7 @@ public class PhaseExtractor : ISniffCandidateExtractor
                 else
                 {
                     aura.Removed++;
-                    if (step is { Type: "quest_reward" } && aura.End == 0)
+                    if (step is { Type: SniffEventType.QuestReward } && aura.End == 0)
                         aura.End = step.Quest!.Value;
                 }
             }

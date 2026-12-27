@@ -108,7 +108,7 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
 
     // ---- helpers ------------------------------------------------------------------------------
 
-    private SniffEvent Add(PacketBase basePacket, string type, UniversalGuid? guid)
+    private SniffEvent Add(PacketBase basePacket, SniffEventType type, UniversalGuid? guid)
     {
         var time = basePacket.Time.ToDateTime();
         var e = new SniffEvent
@@ -124,7 +124,7 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
             e.Entry = info.Entry != 0 ? info.Entry : null;
             e.ObjectType = info.ObjectType;
             info.LastPacket = basePacket.Number;
-            info.EventCounts[type] = info.EventCounts.TryGetValue(type, out var c) ? c + 1 : 1;
+            info.EventCounts.Increase(type);
         }
         if (currentMap >= 0)
             e.Map = currentMap;
@@ -140,7 +140,7 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
             {
                 Guid = guid.ToHexString(),
                 Entry = guid.Entry,
-                ObjectType = guid.Type.ToString(),
+                ObjectType = guid.Type,
                 FirstPacket = basePacket.Number,
                 LastPacket = basePacket.Number,
                 Map = currentMap >= 0 ? currentMap : null
@@ -178,7 +178,7 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
         // the server repeats them; the ones which change all the time are clocks
         if (before == value || worldStateChanges.GetValueOrDefault(id) >= MaxChangesOfWorldState)
             return base.Process(in basePacket, in packet);
-        var e = Add(basePacket, "world_state", null);
+        var e = Add(basePacket, SniffEventType.WorldState, null);
         e.Id = (uint)id;
         e.OldValue = before;
         e.Value = value;
@@ -189,7 +189,7 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
 
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketWeather packet)
     {
-        var e = Add(basePacket, "weather", null);
+        var e = Add(basePacket, SniffEventType.Weather, null);
         e.Id = (uint)packet.State;
         e.Value = Math.Round(packet.Intensity, 3);
         return base.Process(in basePacket, in packet);
@@ -201,7 +201,7 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
     {
         if (packet.IsAddonMessage())
             return false;
-        var e = Add(basePacket, "chat", packet.Sender);
+        var e = Add(basePacket, SniffEventType.Chat, packet.Sender);
         e.Text = chatProcessor.GetTextForChar(basePacket);
         e.ChatType = packet.Type;
         e.Language = packet.Language != 0 ? packet.Language : null;
@@ -238,7 +238,7 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
     {
         if (chatProcessor.IsEmoteForChat(basePacket))
             return false;
-        var e = Add(basePacket, "emote", packet.Sender);
+        var e = Add(basePacket, SniffEventType.Emote, packet.Sender);
         e.Emote = packet.Emote;
         e.InCombat = IsInCombat(packet.Sender);
         return base.Process(in basePacket, in packet);
@@ -248,7 +248,7 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
     {
         if (chatProcessor.IsSoundForChat(basePacket))
             return false;
-        var e = Add(basePacket, "sound", packet.Source);
+        var e = Add(basePacket, SniffEventType.Sound, packet.Source);
         e.Sound = packet.Sound;
         return base.Process(in basePacket, in packet);
     }
@@ -258,7 +258,7 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
         // the voice of a line is in the line
         if (chatProcessor.IsSoundForChat(basePacket))
             return false;
-        var e = Add(basePacket, "object_sound", packet.Source);
+        var e = Add(basePacket, SniffEventType.ObjectSound, packet.Source);
         e.Sound = packet.Sound;
         e.Target = Guid(packet.Target);
         return base.Process(in basePacket, in packet);
@@ -266,19 +266,19 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
 
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketOneShotAnimKit packet)
     {
-        Add(basePacket, "anim_kit_oneshot", packet.Unit).Id = packet.AnimKit;
+        Add(basePacket, SniffEventType.AnimKitOneshot, packet.Unit).Id = packet.AnimKit;
         return base.Process(in basePacket, in packet);
     }
 
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketSetAnimKit packet)
     {
-        Add(basePacket, "anim_kit_set", packet.Unit).Id = packet.AnimKit;
+        Add(basePacket, SniffEventType.AnimKitSet, packet.Unit).Id = packet.AnimKit;
         return base.Process(in basePacket, in packet);
     }
 
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketPlaySpellVisualKit packet)
     {
-        var e = Add(basePacket, "spell_visual_kit", packet.Unit);
+        var e = Add(basePacket, SniffEventType.SpellVisualKit, packet.Unit);
         e.Id = (uint)packet.KitRecId;
         e.DurationMs = packet.Duration;
         return base.Process(in basePacket, in packet);
@@ -286,7 +286,7 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
 
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketPlaySpellVisual packet)
     {
-        var e = Add(basePacket, "spell_visual", packet.Source);
+        var e = Add(basePacket, SniffEventType.SpellVisual, packet.Source);
         e.Id = packet.SpellVisual;
         if (!packet.Target.IsEmpty())
             e.Target = packet.Target.ToHexString();
@@ -302,11 +302,11 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
     {
         var e = Add(basePacket, packet.Event switch
         {
-            SceneEvent.ScenePlay => "scene_play",
-            SceneEvent.SceneTrigger => "scene_trigger",
-            SceneEvent.SceneComplete => "scene_complete",
-            SceneEvent.SceneSkipped => "scene_skipped",
-            _ => "scene_cancel"
+            SceneEvent.ScenePlay => SniffEventType.ScenePlay,
+            SceneEvent.SceneTrigger => SniffEventType.SceneTrigger,
+            SceneEvent.SceneComplete => SniffEventType.SceneComplete,
+            SceneEvent.SceneSkipped => SniffEventType.SceneSkipped,
+            _ => SniffEventType.SceneCancel
         }, null);
         if (packet.Event == SceneEvent.ScenePlay)
         {
@@ -324,13 +324,13 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
 
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketTriggerMovie packet)
     {
-        Add(basePacket, packet.IsCinematic ? "cinematic" : "movie", null).Id = packet.Id;
+        Add(basePacket, packet.IsCinematic ? SniffEventType.Cinematic : SniffEventType.Movie, null).Id = packet.Id;
         return base.Process(in basePacket, in packet);
     }
 
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketPlayMusic packet)
     {
-        Add(basePacket, "music", packet.Target).Sound = packet.Music;
+        Add(basePacket, SniffEventType.Music, packet.Target).Sound = packet.Music;
         return base.Process(in basePacket, in packet);
     }
 
@@ -341,7 +341,7 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
 
     private void AuraApplied(PacketBase basePacket, UniversalGuid unit, in PacketAuraUpdateEntry update)
     {
-        var e = Add(basePacket, "aura_applied", unit);
+        var e = Add(basePacket, SniffEventType.AuraApplied, unit);
         e.Spell = update.Spell;
         uint? duration = update.MaxDuration is { } max && max > 0 ? (uint)max : update.Duration is { } left && left > 0 ? (uint)left : null;
         e.DurationMs = duration;
@@ -371,7 +371,7 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
             {
                 var spellId = auraSlotTracker.GetSpellForAuraSlot(packet.Unit, update.Slot);
                 if (spellId.HasValue)
-                    Add(basePacket, "aura_removed", packet.Unit).Spell = spellId.Value;
+                    Add(basePacket, SniffEventType.AuraRemoved, packet.Unit).Spell = spellId.Value;
             }
             else
                 AuraApplied(basePacket, packet.Unit, in update);
@@ -382,7 +382,7 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
     /// <summary>The server sets these for casts which an aura or another spell made.</summary>
     private const uint TriggeredCastFlags = 0x1 | 0x4;
 
-    private void AddChange(PacketBase basePacket, string type, UniversalGuid guid, long value, long? before)
+    private void AddChange(PacketBase basePacket, SniffEventType type, UniversalGuid guid, long value, long? before)
     {
         var e = Add(basePacket, type, guid);
         e.Id = (uint)value;
@@ -417,7 +417,7 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
         // instant casts come as start + go in the same moment: only the go is reported
         if (spellCastProcessor.HasFinishedCastingAt(castGuid, basePacket))
             return false;
-        var e = Add(basePacket, spellCastProcessor.HasFailedCastingAt(castGuid, basePacket) ? "spell_cast_failed" : "spell_cast_start", packet.Data->Caster);
+        var e = Add(basePacket, spellCastProcessor.HasFailedCastingAt(castGuid, basePacket) ? SniffEventType.SpellCastFailed : SniffEventType.SpellCastStart, packet.Data->Caster);
         e.Spell = packet.Data->Spell;
         e.Target = Guid(packet.Data->TargetUnit);
         e.CastTimeMs = packet.Data->CastTime;
@@ -429,7 +429,7 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
     {
         if (packet.Data == null || packet.Data->Spell == SpellRideVehicleHardcoded)
             return false;
-        var e = Add(basePacket, "spell_cast", packet.Data->Caster);
+        var e = Add(basePacket, SniffEventType.SpellCast, packet.Data->Caster);
         e.Spell = packet.Data->Spell;
         if (packet.Data->HitTargets.Count > 0)
         {
@@ -479,7 +479,7 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
 
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketGossipHello packet)
     {
-        Add(basePacket, "gossip_hello", packet.GossipSource);
+        Add(basePacket, SniffEventType.GossipHello, packet.GossipSource);
         var helloTime = basePacket.Time.ToDateTime();
         bool again = gossipHello is { } last && last.Equals(packet.GossipSource) && helloTime - gossipHelloTime < TimeSpan.FromSeconds(1);
         gossipHellosPending = again ? gossipHellosPending + 1 : 1;
@@ -509,7 +509,7 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
         });
         gossipHellosPending = isFirst ? gossipHellosPending - 1 : 0;
         gossipSelected = null;
-        var e = Add(basePacket, "gossip_menu", packet.GossipSource);
+        var e = Add(basePacket, SniffEventType.GossipMenu, packet.GossipSource);
         e.Id = packet.MenuId;
         e.TextId = packet.TextId;
         e.Options = options.Select(o => $"{o.Key}: {o.Value}").ToList();
@@ -520,7 +520,7 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
 
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketGossipSelect packet)
     {
-        var e = Add(basePacket, "gossip_select", packet.GossipUnit);
+        var e = Add(basePacket, SniffEventType.GossipSelect, packet.GossipUnit);
         e.Id = packet.MenuId;
         e.OptionId = packet.OptionId;
         gossipSelected = (packet.GossipUnit, packet.MenuId, packet.OptionId);
@@ -537,7 +537,7 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
         if (before == state)
             return;
         gameObjectStates[guid] = state;
-        var e = Add(basePacket, "gameobject_state", guid);
+        var e = Add(basePacket, SniffEventType.GameobjectState, guid);
         e.Value = state;
         e.OldValue = before;
         e.Text = state switch { 0 => "Active (open, used)", 1 => "Ready (closed)", 2 => "Destroyed", _ => null };
@@ -545,13 +545,13 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
 
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketGameObjectCustomAnim packet)
     {
-        Add(basePacket, "gameobject_custom_anim", packet.GameObject).Id = (uint)packet.Anim;
+        Add(basePacket, SniffEventType.GameobjectCustomAnim, packet.GameObject).Id = (uint)packet.Anim;
         return base.Process(in basePacket, in packet);
     }
 
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketGameObjectAnimKit packet)
     {
-        Add(basePacket, "gameobject_anim_kit", packet.GameObject).Id = packet.AnimKit;
+        Add(basePacket, SniffEventType.GameobjectAnimKit, packet.GameObject).Id = packet.AnimKit;
         return base.Process(in basePacket, in packet);
     }
 
@@ -565,27 +565,27 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
             if (questMarks.GetValueOrDefault(status.Guid) == status.Mark)
                 continue;
             questMarks[status.Guid] = status.Mark;
-            Add(basePacket, "quest_mark", status.Guid).Text = status.Mark.ToString().Replace("QuestMark", "");
+            Add(basePacket, SniffEventType.QuestMark, status.Guid).Text = status.Mark.ToString().Replace("QuestMark", "");
         }
         return base.Process(in basePacket, in packet);
     }
 
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketQuestGiverAcceptQuest packet)
     {
-        Add(basePacket, "quest_accept", packet.QuestGiver).Quest = packet.QuestId;
+        Add(basePacket, SniffEventType.QuestAccept, packet.QuestGiver).Quest = packet.QuestId;
         return base.Process(in basePacket, in packet);
     }
 
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketQuestComplete packet)
     {
-        Add(basePacket, "quest_objectives_complete", null).Quest = packet.QuestId;
+        Add(basePacket, SniffEventType.QuestObjectivesComplete, null).Quest = packet.QuestId;
         return base.Process(in basePacket, in packet);
     }
 
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketQuestGiverQuestComplete packet)
     {
         questEnders.Remove(packet.QuestId, out var ender);
-        Add(basePacket, "quest_reward", ender).Quest = packet.QuestId;
+        Add(basePacket, SniffEventType.QuestReward, ender).Quest = packet.QuestId;
         return base.Process(in basePacket, in packet);
     }
 
@@ -615,9 +615,9 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
         foreach (ref readonly var item in packet.Items.AsSpan())
             items.Add(new VendorItemRow(item.Item, item.Type, item.ExtendedCost, item.Slot, item.MaxCount, item.PlayerConditionId, item.IgnoreFiltering));
         VendorLists.Add((basePacket.Number, packet.Entry, items));
-        var e = Add(basePacket, "vendor_list", null);
+        var e = Add(basePacket, SniffEventType.VendorList, null);
         e.Entry = packet.Entry;
-        e.ObjectType = nameof(UniversalHighGuid.Creature);
+        e.ObjectType = UniversalHighGuid.Creature;
         e.Count = (uint)items.Count;
         return base.Process(in basePacket, in packet);
     }
@@ -630,7 +630,7 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
         var items = new List<SniffedLootItem>(packet.Items.Count);
         foreach (ref readonly var item in packet.Items.AsSpan())
             items.Add(new SniffedLootItem(item.Item, item.IsCurrency, item.Quantity, item.ListId));
-        var e = Add(basePacket, "loot", packet.Owner);
+        var e = Add(basePacket, SniffEventType.Loot, packet.Owner);
         e.Id = packet.Reason;
         e.Value = packet.Coins;
         e.Count = (uint)items.Count;
@@ -645,7 +645,7 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
         var text = packet.RewardText.ToString() ?? "";
         QuestWindows.Add((basePacket.Number, QuestTextKind.OfferReward, packet.QuestId, new QuestTextRow(text, EmotesOf(packet.Emotes.AsSpan())) { Build = gameBuild }));
         AddQuestEnder(packet.QuestId, packet.QuestGiver);
-        var e = Add(basePacket, "quest_offer_reward", packet.QuestGiver);
+        var e = Add(basePacket, SniffEventType.QuestOfferReward, packet.QuestGiver);
         e.Quest = packet.QuestId;
         e.Text = text;
         return base.Process(in basePacket, in packet);
@@ -654,7 +654,7 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketQuestGiverQuestDetails packet)
     {
         QuestWindows.Add((basePacket.Number, QuestTextKind.Details, packet.QuestId, new QuestTextRow(null, EmotesOf(packet.Emotes.AsSpan())) { Build = gameBuild }));
-        Add(basePacket, "quest_details", packet.QuestGiver).Quest = packet.QuestId;
+        Add(basePacket, SniffEventType.QuestDetails, packet.QuestGiver).Quest = packet.QuestId;
         return base.Process(in basePacket, in packet);
     }
 
@@ -675,14 +675,14 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
 
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketQuestFailed packet)
     {
-        Add(basePacket, "quest_failed", null).Quest = packet.QuestId;
+        Add(basePacket, SniffEventType.QuestFailed, null).Quest = packet.QuestId;
         return base.Process(in basePacket, in packet);
     }
 
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketQuestAddKillCredit packet)
     {
         UniversalGuid? victim = packet.Victim != null ? *packet.Victim : null;
-        var e = Add(basePacket, "quest_kill_credit", victim);
+        var e = Add(basePacket, SniffEventType.QuestKillCredit, victim);
         e.Quest = packet.QuestId;
         e.Id = packet.KillCredit;
         e.Count = packet.Count;
@@ -692,25 +692,25 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
 
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketClientUseGameObject packet)
     {
-        Add(basePacket, "player_use_gameobject", packet.GameObject);
+        Add(basePacket, SniffEventType.PlayerUseGameobject, packet.GameObject);
         return base.Process(in basePacket, in packet);
     }
 
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketSpellClick packet)
     {
-        Add(basePacket, "player_spell_click", packet.Target);
+        Add(basePacket, SniffEventType.PlayerSpellClick, packet.Target);
         return base.Process(in basePacket, in packet);
     }
 
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketClientUseItem packet)
     {
-        Add(basePacket, "player_use_item", null).Spell = packet.SpellId;
+        Add(basePacket, SniffEventType.PlayerUseItem, null).Spell = packet.SpellId;
         return base.Process(in basePacket, in packet);
     }
 
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketClientAreaTrigger packet)
     {
-        var e = Add(basePacket, packet.Enter ? "player_enter_areatrigger" : "player_leave_areatrigger", null);
+        var e = Add(basePacket, packet.Enter ? SniffEventType.PlayerEnterAreatrigger : SniffEventType.PlayerLeaveAreatrigger, null);
         e.Id = packet.AreaTrigger;
         return base.Process(in basePacket, in packet);
     }
@@ -720,7 +720,7 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
 
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketPhaseShift packet)
     {
-        var e = Add(basePacket, "phase_shift", null);
+        var e = Add(basePacket, SniffEventType.PhaseShift, null);
         e.Phases = packet.Phases.AsSpan().ToArray().ToList();
         if (phases != null)
         {
@@ -740,14 +740,14 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
     {
         if (packet.Flags.HasFlagFast(UniversalSplineFlag.TransportEnter))
         {
-            var e = Add(basePacket, packet.TransportGuid.IsEmpty() ? "vehicle_exit" : "vehicle_enter", packet.Mover);
+            var e = Add(basePacket, packet.TransportGuid.IsEmpty() ? SniffEventType.VehicleExit : SniffEventType.VehicleEnter, packet.Mover);
             e.Target = Guid(packet.TransportGuid);
             e.Id = (uint)packet.VehicleSeat;
             return base.Process(in basePacket, in packet);
         }
         if (packet.Flags.HasFlagFast(UniversalSplineFlag.Parabolic) && packet.Points.Count == 1 && packet.PackedPoints.Count == 0)
         {
-            var jump = Add(basePacket, "jump", packet.Mover);
+            var jump = Add(basePacket, SniffEventType.Jump, packet.Mover);
             jump.Position = Vec(packet.Points[0]);
             jump.Points = new List<float[]> { Vec(packet.Position), jump.Position };
             jump.DurationMs = packet.MoveTime;
@@ -760,7 +760,7 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
             // it only turns; in combat it turns to its victim all the time
             if (packet.FacingCase is PacketMonsterMove.FacingOneofCase.LookOrientation or PacketMonsterMove.FacingOneofCase.LookTarget && IsInCombat(packet.Mover) != true)
             {
-                var turn = Add(basePacket, "turn", packet.Mover);
+                var turn = Add(basePacket, SniffEventType.Turn, packet.Mover);
                 if (packet.FacingCase == PacketMonsterMove.FacingOneofCase.LookOrientation)
                     turn.Orientation = packet.LookOrientation;
                 else
@@ -780,7 +780,7 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
         if (path == null)
             return base.Process(in basePacket, in packet);
 
-        var move = Add(basePacket, random ? "move_random" : "move", packet.Mover);
+        var move = Add(basePacket, random ? SniffEventType.MoveRandom : SniffEventType.Move, packet.Mover);
         move.DurationMs = path.TotalMoveTime;
         if (path.Segments.Count > 0)
         {
@@ -806,7 +806,7 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
 
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketAIReaction packet)
     {
-        Add(basePacket, "ai_reaction", packet.UnitGuid).Text = packet.Reaction.ToString();
+        Add(basePacket, SniffEventType.AiReaction, packet.UnitGuid).Text = packet.Reaction.ToString();
         return base.Process(in basePacket, in packet);
     }
 
@@ -856,7 +856,7 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
         {
             if (destroyed.Guid.Type is UniversalHighGuid.Item or UniversalHighGuid.DynamicObject or UniversalHighGuid.Transport)
                 continue;
-            var time = Add(basePacket, "despawn", destroyed.Guid).TimeMs;
+            var time = Add(basePacket, SniffEventType.Despawn, destroyed.Guid).TimeMs;
             var info = GetObject(destroyed.Guid, basePacket);
             info.DespawnPacket = basePacket.Number;
             objectPhases.Left(destroyed.Guid, time);
@@ -867,7 +867,7 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
         {
             if (outOfRange.Guid.Type is UniversalHighGuid.Item or UniversalHighGuid.DynamicObject or UniversalHighGuid.Transport)
                 continue;
-            objectPhases.Left(outOfRange.Guid, Add(basePacket, "out_of_range", outOfRange.Guid).TimeMs);
+            objectPhases.Left(outOfRange.Guid, Add(basePacket, SniffEventType.OutOfRange, outOfRange.Guid).TimeMs);
             if (Objects.TryGetValue(outOfRange.Guid, out var gone))
                 gone.Phases = objectPhases.PhasesOf(outOfRange.Guid);
         }
@@ -880,7 +880,7 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
             // (the guids of pets don't have it on old clients)
             if (created.Guid.Entry == 0 && created.Guid.Type is UniversalHighGuid.Pet && created.Values.TryGetInt("OBJECT_FIELD_ENTRY", out var entry))
                 GetObject(created.Guid, basePacket).Entry = (uint)entry;
-            var e = Add(basePacket, spawned ? "spawn" : "in_range", created.Guid);
+            var e = Add(basePacket, spawned ? SniffEventType.Spawn : SniffEventType.InRange, created.Guid);
             Vec3? pos = created.Movement != null ? created.Movement->Position : created.Stationary != null ? created.Stationary->Position : null;
             float? o = created.Movement != null ? created.Movement->Orientation : created.Stationary != null ? created.Stationary->Orientation : null;
             if (pos.HasValue)
@@ -966,7 +966,7 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
             }
             if (updated.Values.TryGetInt("UNIT_FIELD_HEALTH", out var hp) && hp == 0 &&
                 (updateObjectFollower.GetInt(updated.Guid, "UNIT_FIELD_HEALTH") ?? 1) != 0)
-                Add(basePacket, "death", updated.Guid);
+                Add(basePacket, SniffEventType.Death, updated.Guid);
 
             if (updated.Values.TryGetInt("UNIT_FIELD_FLAGS", out var unitFlags))
             {
@@ -974,36 +974,36 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
                 var inCombat = (unitFlags & (long)GameDefines.UnitFlags.InCombat) > 0;
                 var wasInCombat = (old & (long)GameDefines.UnitFlags.InCombat) > 0;
                 if (wasInCombat && !inCombat)
-                    Add(basePacket, "combat_exit", updated.Guid);
+                    Add(basePacket, SniffEventType.CombatExit, updated.Guid);
                 else if (!wasInCombat && inCombat)
-                    Add(basePacket, "combat_enter", updated.Guid);
+                    Add(basePacket, SniffEventType.CombatEnter, updated.Guid);
             }
 
             if (updated.Values.TryGetInt("UNIT_NPC_FLAGS", out var newNpcFlags) &&
                 (updateObjectFollower.GetInt(updated.Guid, "UNIT_NPC_FLAGS") ?? -1) != newNpcFlags)
-                AddChange(basePacket, "npc_flags_changed", updated.Guid, newNpcFlags, updateObjectFollower.GetInt(updated.Guid, "UNIT_NPC_FLAGS"));
+                AddChange(basePacket, SniffEventType.NpcFlagsChanged, updated.Guid, newNpcFlags, updateObjectFollower.GetInt(updated.Guid, "UNIT_NPC_FLAGS"));
 
             if (updated.Values.TryGetInt("UNIT_FIELD_FACTIONTEMPLATE", out var newFaction) &&
                 (updateObjectFollower.GetInt(updated.Guid, "UNIT_FIELD_FACTIONTEMPLATE") ?? -1) != newFaction)
-                AddChange(basePacket, "faction_changed", updated.Guid, newFaction, updateObjectFollower.GetInt(updated.Guid, "UNIT_FIELD_FACTIONTEMPLATE"));
+                AddChange(basePacket, SniffEventType.FactionChanged, updated.Guid, newFaction, updateObjectFollower.GetInt(updated.Guid, "UNIT_FIELD_FACTIONTEMPLATE"));
 
             if (updated.Guid.Type is UniversalHighGuid.Creature or UniversalHighGuid.Vehicle)
             {
                 // absent in the create packet = 0
                 if (updated.Values.TryGetInt("UNIT_NPC_EMOTESTATE", out var emoteState) &&
                     updateObjectFollower.GetIntOrDefault(updated.Guid, "UNIT_NPC_EMOTESTATE", 0) is var oldEmoteState && oldEmoteState != emoteState)
-                    AddChange(basePacket, "emote_state", updated.Guid, emoteState, oldEmoteState);
+                    AddChange(basePacket, SniffEventType.EmoteState, updated.Guid, emoteState, oldEmoteState);
 
                 if (updated.Values.TryGetInt("UNIT_FIELD_BYTES_1", out var bytes1) &&
                     (updateObjectFollower.GetIntOrDefault(updated.Guid, "UNIT_FIELD_BYTES_1", 0) & 0xFF) is var oldStandState && oldStandState != (bytes1 & 0xFF) &&
                     // the dead lie down
                     (updated.Values.TryGetInt("UNIT_FIELD_HEALTH", out var health) ? health : updateObjectFollower.GetIntOrDefault(updated.Guid, "UNIT_FIELD_HEALTH", 1)) != 0)
-                    AddChange(basePacket, "stand_state", updated.Guid, bytes1 & 0xFF, oldStandState);
+                    AddChange(basePacket, SniffEventType.StandState, updated.Guid, bytes1 & 0xFF, oldStandState);
             }
 
             if (updated.Values.TryGetInt("UNIT_FIELD_DISPLAYID", out var newDisplay) &&
                 (updateObjectFollower.GetInt(updated.Guid, "UNIT_FIELD_DISPLAYID") ?? -1) != newDisplay)
-                Add(basePacket, "display_changed", updated.Guid).Id = (uint)newDisplay;
+                Add(basePacket, SniffEventType.DisplayChanged, updated.Guid).Id = (uint)newDisplay;
         }
         return base.Process(in basePacket, in packet);
     }
@@ -1029,11 +1029,14 @@ public sealed class SniffEvent
 {
     public int Packet { get; set; }
     public long TimeMs { get; set; }
-    public string Type { get; set; } = "";
+    public required SniffEventType Type { get; set; }
     public int? Map { get; set; }
     public string? Guid { get; set; }
     public uint? Entry { get; set; }
-    public string? ObjectType { get; set; }
+    public UniversalHighGuid? ObjectType { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    [Newtonsoft.Json.JsonIgnore]
+    public bool IsOfCreature => ObjectType is UniversalHighGuid.Creature or UniversalHighGuid.Vehicle;
     public string? Text { get; set; }
     public int? ChatType { get; set; }
     public int? Language { get; set; }
@@ -1084,7 +1087,10 @@ public sealed class SniffObjectInfo
 {
     public string Guid { get; set; } = "";
     public uint Entry { get; set; }
-    public string ObjectType { get; set; } = "";
+    public UniversalHighGuid ObjectType { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    [Newtonsoft.Json.JsonIgnore]
+    public bool IsCreature => ObjectType is UniversalHighGuid.Creature or UniversalHighGuid.Vehicle;
     public int? Map { get; set; }
     public int FirstPacket { get; set; }
     public int LastPacket { get; set; }
@@ -1096,7 +1102,7 @@ public sealed class SniffObjectInfo
     public long? Faction { get; set; }
     public long? NpcFlags { get; set; }
     public long? DisplayId { get; set; }
-    public Dictionary<string, int> EventCounts { get; } = new();
+    public SniffEventCounts EventCounts { get; } = new();
     /// <summary>The phases it can be in: it appeared or disappeared together with them. Null = nothing tells that it is phased.</summary>
     public List<uint>? Phases { get; set; }
     /// <summary>Set by a spell or by another unit: the creature is a summon.</summary>
