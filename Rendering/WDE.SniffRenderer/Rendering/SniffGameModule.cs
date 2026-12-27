@@ -262,6 +262,8 @@ public class SniffGameModule : IGameModule
             var selectedTarget = selectedObject?.Target.GetValueAt(clock.Time) ?? default;
             long selectedMaxHealth = selectedObject?.MaxHealth.GetValueAt(clock.Time) ?? 0;
 
+            var shownSelected = selected.HasValue ? scene.GetShownUnit(selection.Selected) : null;
+
             request.Done.TrySetResult(new SniffReplayControlOutput
             {
                 SniffName = sniffDocument.SniffName,
@@ -281,6 +283,11 @@ public class SniffGameModule : IGameModule
                 SelectedMaxHealth = selectedMaxHealth > 0 ? selectedMaxHealth : null,
                 SelectedTargetGuid = selectedTarget.IsEmpty() ? null : selectedTarget.ToHexString(),
                 SelectedTargetName = selectedTarget.IsEmpty() ? null : window.GetName(selectedTarget),
+                SelectedAnimation = shownSelected != null ? scene.Get<ReplayAnimation>(selection.Selected).Current.ToString() : null,
+                SelectedAnimationPlayed = shownSelected is { Model: { } shownModel }
+                    ? ((WDE.MpqReader.Structures.M2AnimationType)gameContext.AnimationSystem.Resolve(shownModel, scene.Get<ReplayAnimation>(selection.Selected).Current).animId).ToString() : null,
+                SelectedMoving = shownSelected != null ? scene.Get<ReplayPlacement>(selection.Selected).Moving : null,
+                SelectedSpeed = shownSelected != null ? scene.Get<ReplayPlacement>(selection.Selected).Speed : null,
                 SniffDayTime = dayTime.Enabled && dayTime.IsKnown,
                 Nearby = request.Nearby > 0 ? ListNearby(Math.Min(request.Nearby, MaxNearbyInAnswer), clock.Time, player?.XYZ() ?? gameContext.CameraManager.Position) : null
             });

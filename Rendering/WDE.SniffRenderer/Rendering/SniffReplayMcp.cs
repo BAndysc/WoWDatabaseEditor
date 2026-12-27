@@ -119,6 +119,11 @@ public sealed class SniffReplayControlOutput
     public long? SelectedMaxHealth { get; init; }
     public string? SelectedTargetGuid { get; init; }
     public string? SelectedTargetName { get; init; }
+    [Description("Of a selected unit which is shown: the animation it loops, the one its model really has for it (after fallbacks), if it moves and how fast (yards per second).")]
+    public string? SelectedAnimation { get; init; }
+    public string? SelectedAnimationPlayed { get; init; }
+    public bool? SelectedMoving { get; init; }
+    public float? SelectedSpeed { get; init; }
     public bool SniffDayTime { get; init; }
     [Description("Only when asked for with 'nearby': the nearest first")]
     public SniffReplayNearbyObject[]? Nearby { get; init; }
