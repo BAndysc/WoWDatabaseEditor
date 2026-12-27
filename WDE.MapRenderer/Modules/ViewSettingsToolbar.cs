@@ -39,6 +39,10 @@ public class ViewSettingsToolbar : IGameModule
     /// below this instead of hardcoding the strip's height.</summary>
     public static float LastStripBottom { get; private set; }
 
+    /// <summary>Where the strip of the other side of the view was drawn the last time. In a view which is too narrow for
+    /// both this one goes below it.</summary>
+    public static RectangleF LeftStrip { get; set; }
+
     private bool textureQualityChanged;
     private bool dontLoadDoodadsChanged;
 
@@ -141,7 +145,10 @@ public class ViewSettingsToolbar : IGameModule
 
         FindTerrainSwaps();
         float contentWidth = ContentWidth + (terrainSwaps.Count > 0 ? TerrainSwapsWidth : 0);
-        ImGui.SetCursorScreenPos(new Vector2(view.Right - Margin - BackdropPad - contentWidth, view.Y + Margin + BackdropPad));
+        var strip = new Vector2(view.Right - Margin - BackdropPad - contentWidth, view.Y + Margin + BackdropPad);
+        if (strip.X - BackdropPad < LeftStrip.Right + Margin && LeftStrip.Bottom > view.Y && LeftStrip.Y < view.Bottom)
+            strip.Y = LeftStrip.Bottom + Margin + BackdropPad;
+        ImGui.SetCursorScreenPos(strip);
 
         ImGui.BeginGroup();
 

@@ -207,7 +207,9 @@ public class GameViewToolbar : WDE.MapRenderer.Managers.ISavable
         dl.ChannelsMerge();
 
         // clicks on the strip must not fall through into the world underneath
-        engine.GameView.BlockClicksOver(new RectangleF(stripMin.X, stripMin.Y, stripMax.X - stripMin.X, stripMax.Y - stripMin.Y));
+        var strip = new RectangleF(stripMin.X, stripMin.Y, stripMax.X - stripMin.X, stripMax.Y - stripMin.Y);
+        engine.GameView.BlockClicksOver(strip);
+        WDE.MapRenderer.Modules.ViewSettingsToolbar.LeftStrip = strip;
 
         ImGui.End();
 
