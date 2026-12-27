@@ -161,6 +161,19 @@ public sealed record DbScriptRow
     public static DbScriptRow Wait(long milliseconds) => new() { Kind = DbScriptRowKind.Wait, Milliseconds = milliseconds };
     public static DbScriptRow Comment(string text) => new() { Kind = DbScriptRowKind.Comment, Text = text };
 
+    /// <summary>The same for a script whose source and target are the other way round.</summary>
+    public DbScriptRow Reversed()
+    {
+        return Kind != DbScriptRowKind.Step ? this : this with { Source = Other(Source ?? DbScriptObject.OriginalSource), Target = Other(Target ?? DbScriptObject.OriginalTarget) };
+
+        static DbScriptObject Other(DbScriptObject who) => who switch
+        {
+            DbScriptObject.OriginalSource => DbScriptObject.OriginalTarget,
+            DbScriptObject.OriginalTarget => DbScriptObject.OriginalSource,
+            _ => who
+        };
+    }
+
     /// <summary>0 when the parameter is not there.</summary>
     public double this[string parameter] => Params?.FirstOrDefault(p => p.Name == parameter).Value ?? 0;
 }

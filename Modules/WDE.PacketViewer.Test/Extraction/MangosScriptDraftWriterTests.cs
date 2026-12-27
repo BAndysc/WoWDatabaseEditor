@@ -66,6 +66,9 @@ public class MangosScriptDraftWriterTests
         var trigger = new SceneTrigger { Kind = SceneTriggerKind.UseItem, Id = 3, HitsMainActor = true, TimeMs = 0, Description = "" };
         var drafts = await Writer(new OpenRelays()).Scene(7, [new SceneStep { Kind = SceneStepKind.Emote, Entry = 7, Time = 0, Id = 5 }], null, trigger, new List<string>());
         Assert.That(Events(drafts[^1]), Is.EqualTo("8 1 [3 -1 0 0] 53(700 6)"));
+        // the player is the source of the relay
+        Assert.That(Json(drafts[0]).SelectToken("rows[0].source")!.ToString(), Is.EqualTo("OriginalTarget"));
+        Assert.That(Json(drafts[0]).SelectToken("rows[0].target")!.ToString(), Is.EqualTo("OriginalSource"));
     }
 
     [Test]

@@ -80,7 +80,7 @@ public sealed class ScriptPlays(ISniffSceneReader reader, ISniffScriptReader cre
     /// <returns>null = the creature has no script with a start which a sniff shows</returns>
     public async Task<PlayedScripts?> Verify(uint entry, IReadOnlyList<SniffDocument> sniffs, ScriptDrafts drafts, CancellationToken token)
     {
-        var scenes = await reader.Read(new SceneScripts(null, null, drafts), new SceneContent(entry, [entry], []) { Spells = spells, Hits = SpellHits.Of(sniffs.Select(s => s.Sniff), entry) });
+        var scenes = await reader.Read(new SceneScripts(null, null, drafts), new SceneContent(entry, [entry], []) { Spells = spells, Hits = SpellHits.Of(sniffs.Select(s => s.Sniff), entry), SummonerEntry = sniffs.Select(s => s.Sniff.ObjectsByGuid().SummonerOf(entry)).FirstOrDefault(s => s != null) });
         var ownScripts = new Dictionary<uint, ScriptedScene>();
         var played = new List<PlayedScript>();
         var neverStarted = new List<string>();
@@ -136,11 +136,11 @@ public sealed class ScriptPlays(ISniffSceneReader reader, ISniffScriptReader cre
     {
         var events = document.Sniff.Events;
         int from = SceneTrigger.LowerBound(events, start.TimeMs - SceneBuilder.SameMomentMs), to = SceneTrigger.LowerBound(events, endMs + 1) - 1;
-        if ((start.Actor ?? FindActor(events, from, to, entry, null)) is not { } main)
+        if ((start.Actor ?? FindActor(document.Sniff, from, to, entry, start.Place)) is not { } main)
             return null;
         var actors = new List<string> { main };
         foreach (var other in scene.Steps.Select(s => s.Entry).Where(e => e != entry && e != 0).Distinct())
-            if (FindActor(events, from, to, other, PlaceOf(events, main, from, to)) is { } actor)
+            if (FindActor(document.Sniff, from, to, other, PlaceOf(events, main, from, to)) is { } actor)
                 actors.Add(actor);
         var play = new ScriptPlay { DocumentIndex = document.Document, FromPacket = events[from].Packet, ToPacket = events[to].Packet, Actors = actors };
         // the notes are about drafts
@@ -164,8 +164,10 @@ public sealed class ScriptPlays(ISniffSceneReader reader, ISniffScriptReader cre
     private static int? Percent(int part, int all) => all == 0 ? null : part * 100 / all;
 
     /// <summary>The one of the entry which acts from one event to the other: the closest one to the place, without a place the first one.</summary>
-    private static string? FindActor(IReadOnlyList<SniffEvent> events, int from, int to, uint entry, ScenePosition? near)
+    private static string? FindActor(SniffEventCollector sniff, int from, int to, uint entry, ScenePosition? near)
     {
+        var events = sniff.Events;
+        var objects = sniff.ObjectsByGuid();
         string? closest = null;
         var distance = float.MaxValue;
         for (int i = from; i <= to; ++i)
@@ -174,7 +176,7 @@ public sealed class ScriptPlays(ISniffSceneReader reader, ISniffScriptReader cre
                 continue;
             if (near is not { } place)
                 return guid;
-            var away = ScenePosition.Of(e.Position) is { } at ? at.DistanceTo(place) : float.MaxValue;
+            var away = ScenePosition.Of(e.Position ?? objects.GetValueOrDefault(guid)?.FirstPosition) is { } at ? at.DistanceTo(place) : float.MaxValue;
             if (closest == null || away < distance)
                 (closest, distance) = (guid, away);
         }

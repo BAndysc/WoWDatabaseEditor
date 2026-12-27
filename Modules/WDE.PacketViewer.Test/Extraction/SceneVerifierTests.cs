@@ -52,6 +52,26 @@ public class SceneVerifierTests
     private SceneVerification Verify(params ScriptedScene[] others) => SceneVerifier.Verify(script, others, seen, [Actor], spells);
 
     [Test]
+    public void TheEmoteOfALateLineIsLateWithIt()
+    {
+        ScriptSays(0, "a");
+        ScriptEmotes(5000, Bow);
+        ScriptSays(5000, "b");
+        Says(0, "a");
+        seen.Add(new SceneStep { Kind = SceneStepKind.Talk, Entry = Actor, Time = 6800, Text = "b", Id = Bow });
+        Assert.That(Verify().Steps.Select(s => s.Result), Is.EqualTo(new[] { VerificationResult.Confirmed, VerificationResult.Confirmed, VerificationResult.Differs }));
+    }
+
+    [Test]
+    public void NothingComesBeforeTheTrigger()
+    {
+        ScriptSays(5000, "a");
+        Says(1000, "a");
+        var verified = SceneVerifier.Verify(script, [], seen, [Actor], spells, triggeredAt: 0);
+        Assert.That((verified.StartsAt, verified.Steps.Single().Result), Is.EqualTo((0L, VerificationResult.Differs)));
+    }
+
+    [Test]
     public void TheRightEmoteIsMissingWhenAnotherOneIsScripted()
     {
         ScriptSays(0, "a");

@@ -7,6 +7,12 @@ using WDE.PacketViewer.Utils;
 
 namespace WDE.PacketViewer.Extraction.Drafts;
 
+/// <summary>An actor got on a vehicle.</summary>
+/// <param name="Entry">of the rider</param>
+/// <param name="TimeMs">from the start of the scene</param>
+/// <param name="Packet">which tells it</param>
+public readonly record struct ActorRide(uint Entry, long TimeMs, int Packet);
+
 /// <summary>Where the actors of a scene are, at any moment of it.</summary>
 public sealed class ActorPlaces
 {
@@ -22,6 +28,8 @@ public sealed class ActorPlaces
     private readonly Dictionary<string, long> deaths = new();
     /// <summary>When each guid was seen first, and if it had just spawned.</summary>
     private readonly Dictionary<string, (long TimeMs, bool Spawned)> appeared = new();
+    /// <summary>When they got on a vehicle.</summary>
+    private readonly List<ActorRide> rides = new();
     private readonly ILookup<uint, string> guidsOf;
     private readonly long start;
 
@@ -55,6 +63,8 @@ public sealed class ActorPlaces
                         break;
                     case SniffEventType.VehicleEnter:
                         vehicleOf[moved] = e.Target;
+                        if (e.TimeMs >= start)
+                            rides.Add(new ActorRide(objects[moved].Entry, e.TimeMs - start, e.Packet));
                         break;
                     case SniffEventType.VehicleExit:
                         vehicleOf.Remove(moved);
@@ -72,6 +82,9 @@ public sealed class ActorPlaces
                     ways[rider].Add(way);
         }
     }
+
+    /// <summary>When the ones of the entry got on a vehicle.</summary>
+    public IEnumerable<ActorRide> RidesOf(uint entry) => rides.Where(r => r.Entry == entry);
 
     /// <returns>null = it does not tell a place</returns>
     private static Way? WayOf(SniffEvent e) => ScenePosition.Of(e.Position) is not { } to ? null : e.Type switch

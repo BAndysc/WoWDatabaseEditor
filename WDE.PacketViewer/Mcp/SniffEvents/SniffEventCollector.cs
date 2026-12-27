@@ -1222,6 +1222,19 @@ public sealed class SniffEvent
 /// <param name="SpeedRun">1 = 7 yards per second, 0 = the sniff doesn't tell</param>
 public sealed record SniffCreatureLook(uint Faction, uint NpcFlags, EquipmentItems Equipment, float SpeedWalk, float SpeedRun);
 
+public static class SniffObjectExtensions
+{
+    /// <summary>The creature which summoned the ones of the entry.</summary>
+    /// <returns>null = nobody, a player, or the sniff does not tell</returns>
+    public static uint? SummonerOf(this IReadOnlyDictionary<string, SniffObjectInfo> objects, uint entry)
+    {
+        foreach (var info in objects.Values)
+            if (info.Entry == entry && info.SummonedBy is { } by && objects.TryGetValue(by, out var summoner) && summoner is { IsCreature: true, Entry: not 0 })
+                return summoner.Entry;
+        return null;
+    }
+}
+
 public sealed class SniffObjectInfo
 {
     public string Guid { get; set; } = "";

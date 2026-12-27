@@ -75,6 +75,31 @@ public class DbScriptSceneReaderTests
         Assert.That(scene.Steps.Single().Lost, Is.EqualTo(lost));
     }
 
+    /// <summary>Who starts the relay is its source, and the creature with the event its target.</summary>
+    [TestCase(EventAiTarget.Self, "OriginalSource", Entry)]
+    [TestCase(EventAiTarget.Spawner, "OriginalSource", 8u)]
+    [TestCase(EventAiTarget.Spawner, "OriginalTarget", Entry)]
+    public async Task TheRelayOfAnEventHasTheTargetOfTheActionAsItsSource(EventAiTarget target, string source, uint actor)
+    {
+        var tools = new Scripts
+        {
+            Events = $$"""{"id": 11, "actions": [{"id": 53, "params": [{"index": 0, "value": 700}, {"index": 1, "value": {{(int)target}}}]}]}""",
+            Rows = { [new DbScriptReference(DbScriptTable.Relay, 700)] = Emote.Replace("OriginalSource", source) }
+        };
+        var scenes = await new DbScriptSceneReader(Substitute.For<IDatabaseProvider>(), Substitute.For<IMySqlExecutor>(), tools, [])
+            .Read(new SceneScripts(null, null, ScriptDrafts.None), new SceneContent(Entry, [Entry], []) { SummonerEntry = 8 });
+        Assert.That(scenes.Single().Steps.Single().Entry, Is.EqualTo(actor));
+    }
+
+    [Test]
+    public async Task ThePlayerIsTheSourceOfAUsedObject()
+    {
+        var script = new DbScriptReference(DbScriptTable.GoTemplateUse, 1);
+        static string Credit(string source, string target) => $$"""{"kind": "Step", "command": 8, "source": "{{source}}", "target": "{{target}}", "buddy": {"mode": "NearestByEntry", "entry": 9, "searchValue": 5}, "params": [{"name": "Creature", "value": 5}]}""";
+        var scene = await ReadOne(new Scripts { Rows = { [script] = $"{Credit("OriginalSource", "OriginalTarget")}, {Credit("Buddy", "OriginalTarget")}, {Credit("Buddy", "OriginalSource")}" } }, script);
+        Assert.That(scene.Steps.Select(s => s.Lost), Is.EqualTo(new[] { LostReason.None, LostReason.NoPlayer, LostReason.None }));
+    }
+
     [TestCase(Entry, Entry)]
     [TestCase(8u, 8u)]
     public async Task TheOneWithTheQuestIsTheSource(uint giver, uint source)

@@ -23,6 +23,8 @@ public sealed record SceneContent(uint MainEntry, IReadOnlyCollection<uint> Entr
     public IDbcSpellService? Spells { get; init; }
     /// <summary>For the spells which choose their targets on their own.</summary>
     public SpellHits Hits { get; init; } = SpellHits.None;
+    /// <summary>Who summoned the main creature, null = nobody, a player, or not known.</summary>
+    public uint? SummonerEntry { get; init; }
 }
 
 /// <summary>Reads the scripts of the core as scenes: with the scripts which they start, and the times of all steps.</summary>

@@ -50,6 +50,9 @@ public sealed record SceneTrigger
     /// <summary>The main actor is a summon of the player.</summary>
     public bool SummonedByPlayer { get; init; }
 
+    /// <summary>An event of the creature starts the scene, and the player made it happen.</summary>
+    public bool IsPlayerTheSource(uint mainEntry) => Kind == SceneTriggerKind.Spawn && Entry == mainEntry && SummonedByPlayer || Kind == SceneTriggerKind.UseItem && HitsMainActor;
+
     /// <summary>It is clear that it has to do with the creatures. Otherwise it can be a coincidence: the player does something all the time.</summary>
     public async Task<bool> IsAbout(IReadOnlyCollection<uint> entries, IDatabaseProvider database)
     {

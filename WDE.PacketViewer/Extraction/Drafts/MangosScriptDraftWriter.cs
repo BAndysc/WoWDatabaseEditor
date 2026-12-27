@@ -291,6 +291,9 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
         var (leader, leaderNumber) = (mainEntry, 1);
         var written = new List<SniffScriptDraft>();
         var lastRelay = relay;
+        // the relay of an event has who made it happen as its source, and the creature as its target
+        var isReversed = trigger?.IsPlayerTheSource(mainEntry) == true;
+        SniffScriptDraft Relay(long id) => DbScript(DbScriptTable.Relay, id, isReversed && id == relay ? [.. rows.Select(row => row.Reversed())] : rows);
         for (int i = 0; i < steps.Count; ++i)
         {
             var step = steps[i];
@@ -428,7 +431,7 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
                         time = next.AppearedAt!.Value;
                     target = source;
                     Step(DbScriptCommand.Despawn, (DbScriptParameters.DespawnDelay, 0));
-                    written.Add(DbScript(DbScriptTable.Relay, lastRelay, rows));
+                    written.Add(Relay(lastRelay));
                     notes.Add($"{leader} leaves before the end and a script stops without its source: the rest is the relay {rest} of {next.Entry}, " + (isThere ? "check that it is there by then"
                         : $"which comes {(time - step.Time) / 1000f:0.#} s later. Nothing in the draft starts it: do it when the creature is spawned, or draft it as a scene of its own"));
                     (rows, lastRelay, leader, leaderNumber) = ([], rest, next.Entry, next.Number);
@@ -443,7 +446,7 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
         }
         var result = new List<SniffScriptDraft>(paths);
         result.AddRange(written);
-        result.Add(DbScript(DbScriptTable.Relay, lastRelay, rows));
+        result.Add(Relay(lastRelay));
         result.AddRange(start);
         if (trigger == null && repeat != null)
             result.Add(EventStartsRelay(mainEntry, relay, EventAiEventType.TimerOutOfCombat, EventAiEventFlags.Repeatable, [repeat.Min, repeat.Max, repeat.Min, repeat.Max]));
@@ -486,7 +489,8 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
                 new DbScriptRow
                 {
                     Kind = DbScriptRowKind.Step, Command = DbScriptCommand.StartRelay, Source = isSource ? DbScriptObject.OriginalSource : DbScriptObject.Buddy,
-                    Target = DbScriptObject.OriginalTarget, Buddy = isSource ? null : Nearest(mainEntry), Params = [new DbScriptParameter(DbScriptParameters.Relay, relay)]
+                    // the player is the source of what happens to an object
+                    Target = trigger.IsGameObject ? DbScriptObject.OriginalSource : DbScriptObject.OriginalTarget, Buddy = isSource ? null : Nearest(mainEntry), Params = [new DbScriptParameter(DbScriptParameters.Relay, relay)]
                 }
             ]);
         }

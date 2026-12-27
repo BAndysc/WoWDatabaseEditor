@@ -4,6 +4,7 @@ using System.Linq;
 using WDE.Common.Database;
 using WDE.Common.Services;
 using WDE.PacketViewer.Extraction.Drafts;
+using WDE.PacketViewer.Extraction.Extractors;
 using WDE.PacketViewer.Extraction.Movement;
 
 namespace WDE.PacketViewer.Extraction.Verification;
@@ -159,6 +160,9 @@ public sealed class SceneVerifier
             if (offsets.Count > 0)
                 break;
         }
+        // nothing of the script can come before it starts
+        if (triggeredAt is { } earliest && offsets.RemoveAll(o => o < earliest - TimeTolerance) > 0 && offsets.Count == 0)
+            return earliest;
         if (offsets.Count == 0)
             return 0;
         if (triggeredAt is { } trigger && offsets.Exists(o => Math.Abs(o - trigger) <= TimeTolerance))
@@ -383,6 +387,14 @@ public sealed class SceneVerifier
 
     private SceneStepCheck Unmatched(SceneStepCheck check, ScriptedStep step, long offset)
     {
+        // the packet of the vehicle can be all that tells about it
+        if (step.Kind == SceneStepKind.Cast && step.Ids.Any(spells.IsBoarding) && places != null)
+            foreach (var ride in places.RidesOf(step.Entry))
+                if (ride.TimeMs >= step.Time.Min + offset - TimeTolerance && ride.TimeMs <= step.Time.Max + offset + TimeTolerance)
+                    return check with { SeenAt = ride.TimeMs, Packet = ride.Packet };
+        // the line is early or late, and the emote with it
+        if (IsEmote(step.Kind) && LineWith(step) is { } moved && partsTaken.Add((moved, false)))
+            return check with { SeenAt = moved.Time, Packet = moved.Packet != 0 ? moved.Packet : null };
         // an emote or a voice can be a part of the line
         if (seen.FirstOrDefault(s => s.Kind == SceneStepKind.Talk && s.Entry == step.Entry && IsInTime(step, s, offset) &&
                                      (IsEmote(step.Kind) && step.Ids.Contains(s.Id) || step.Kind == SceneStepKind.Sound && step.Ids.Contains(s.Voice)) &&
@@ -411,6 +423,16 @@ public sealed class SceneVerifier
         if (TwinOf(step, offset) is var (twin, once))
             return check with { Result = VerificationResult.Differs, Repeats = new RepeatedStep(twin.Place, step.Kind, once.Packet), Why = $"{twin.Place.Script}, row {twin.Place.Row} does the same at this time: it would happen twice, in the sniff it happened once" };
         return check with { Result = VerificationResult.NotSeen, Why = "It did not happen in the sniff, or it was something else (see 'missing')" };
+    }
+
+    /// <returns>the line in the sniff which has the emote, when the script says it together with the emote</returns>
+    private SceneStep? LineWith(ScriptedStep emote)
+    {
+        for (int i = 0; i < scripted.Count; ++i)
+            if (matches[i] != -1 && scripted[i] is { Kind: SceneStepKind.Talk } line && line.Entry == emote.Entry && line.Time == emote.Time && line.Place.Script == emote.Place.Script &&
+                emote.Ids.Contains(seen[matches[i]].Id) && !partsTaken.Contains((seen[matches[i]], false)))
+                return seen[matches[i]];
+        return null;
     }
 
     /// <returns>what the only actor of the entry does after the time, null = nothing, or there are several actors</returns>
