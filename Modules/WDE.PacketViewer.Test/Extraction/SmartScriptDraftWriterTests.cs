@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using WDE.Common.Database;
+using WDE.Common.Services.Mcp;
 using WDE.PacketViewer.Extraction.Drafts;
 
 namespace WDE.PacketViewer.Test.Extraction;
@@ -23,7 +24,39 @@ public class SmartScriptDraftWriterTests
         }
     }
 
-    private static readonly SmartScriptDraftWriter Writer = new(DispatchProxy.Create<IDatabaseProvider, EmptyDatabase>());
+    private static readonly SmartScriptDraftWriter Writer = new(DispatchProxy.Create<IDatabaseProvider, EmptyDatabase>(), new NoMcpToolCaller());
+
+    /// <summary>The scripts which are open in the editor.</summary>
+    private class OpenScripts : IMcpToolCaller
+    {
+        public Dictionary<uint, string> Events { get; } = new();
+        public bool Has(string tool) => tool == "smart_script_get";
+        public Task<string> Call(string tool, object arguments, System.Threading.CancellationToken token = default) =>
+            Events.TryGetValue((uint)JObject.FromObject(arguments)["entryOrGuid"]!, out var events) ? Task.FromResult("{\"events\": " + events + "}") : throw new McpToolException("no script");
+    }
+
+    [Test]
+    public async Task SecondSceneHasItsOwnSignalsAndTexts()
+    {
+        var open = new OpenScripts();
+        // it has two scenes, says 0 and 1, and makes another one say 7
+        open.Events[2] = """
+            [{"id": 38, "params": [{"name": "Id", "value": 1}, {"name": "Value", "value": 2}], "actions": [
+                {"id": 1, "params": [{"name": "Group", "value": 1}], "source": {"id": 1}}, {"id": 1, "params": [{"name": "Group", "value": 7}], "source": {"id": 19}}]},
+             {"id": 38, "params": [{"value": 5}, {"value": 9}], "actions": []}]
+            """;
+        SceneStep Say(uint entry) => new() { Kind = SceneStepKind.Talk, Entry = entry, Time = 0, Text = "a" };
+
+        var writer = new SmartScriptDraftWriter(DispatchProxy.Create<IDatabaseProvider, EmptyDatabase>(), open);
+        var notes = new List<string>();
+        var drafts = (await writer.Scene(1, new[] { Say(1), Say(2) }, null, null, notes)).Select(d => JObject.FromObject(d.Arguments)).ToList();
+
+        Assert.That(drafts[0].SelectTokens("$..GroupID").Select(g => (int)g), Is.EqualTo(new[] { 0, 2 }));
+        Assert.That(drafts.Skip(1).Select(d => (int)d.SelectToken("script.events[0].params[1]")!), Is.EqualTo(new[] { 3, 3 }));
+        Assert.That((int)drafts[1].SelectToken("$..actions[?(@.id == 45)].params[1]")!, Is.EqualTo(3), "the main one starts the other with the same signal");
+        Assert.That((int)drafts[2].SelectToken("$..actions[?(@.id == 1)].params[0]")!, Is.EqualTo(2));
+        Assert.That(notes, Has.Some.Contains("data set 1 3"));
+    }
 
     [Test]
     public async Task VariantsHeardLaterGetTheNextIds()
