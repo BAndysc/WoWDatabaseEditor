@@ -494,6 +494,10 @@ public sealed class SceneVerifier
             foreach (var ride in places.RidesOf(step.Entry))
                 if (ride.TimeMs >= step.Time.Min + offset - TimeTolerance && ride.TimeMs <= step.Time.Max + offset + TimeTolerance)
                     return check with { SeenAt = ride.TimeMs, Packet = ride.Packet };
+        if (step.Kind == SceneStepKind.Cast && places != null)
+            foreach (var aura in places.SpawnAurasOf(step.Entry))
+                if (step.Ids.Contains(aura.Spell) && aura.TimeMs >= step.Time.Min + offset - TimeTolerance && aura.TimeMs <= step.Time.Max + offset + TimeTolerance)
+                    return check with { SeenAt = aura.TimeMs, Packet = aura.Packet };
         if (step.Kind == SceneStepKind.Talk && places != null)
             foreach (var unclear in places.UnclearLinesOf(step.Entry))
                 if (unclear.TimeMs >= step.Time.Min + offset - TimeTolerance && unclear.TimeMs <= step.Time.Max + offset + TimeTolerance)

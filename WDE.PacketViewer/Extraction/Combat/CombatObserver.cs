@@ -104,6 +104,8 @@ public sealed class CombatRecord
     public Dictionary<uint, uint> Causes { get; } = new();
     /// <summary>All auras which were on it, of anybody.</summary>
     public HashSet<uint> Auras { get; } = new();
+    /// <summary>The ones which it got in the moment of its spawn. (its cast is not in the sniff: nobody saw the creature yet)</summary>
+    public HashSet<uint> SpawnAuras { get; } = new();
     public List<Surrender> Surrenders { get; } = new();
     /// <summary>What nothing here compares nor drafts: the scene tools do. null = it never gives up.</summary>
     public string? SurrenderNote => Surrenders is [var first, ..]
@@ -215,8 +217,8 @@ public sealed class CombatObserver
     private const int LastCastMs = 500;
     private const int MinFarewells = 2;
     private const int MinAtSpawn = 2;
-    /// <summary>The first update of the creature can be that late.</summary>
-    private const int AtSpawnMs = 500;
+    /// <summary>The first update of the creature comes about 800 ms after its spawn.</summary>
+    private const int AtSpawnMs = 1000;
     /// <summary>In percent of the spawns.</summary>
     private const int MostSpawns = 80;
     /// <summary>In percent of its duration: the aura of the last cast is there until then, the cast time can shorten the rest.</summary>
@@ -421,6 +423,8 @@ public sealed class CombatObserver
                     break;
                 case SniffEventType.AuraApplied when e.Spell is { } aura:
                     RecordOf(entry).Auras.Add(aura);
+                    if (spawnedAt.TryGetValue(e.Guid, out var appeared) && e.TimeMs - appeared <= AtSpawnMs)
+                        RecordOf(entry).SpawnAuras.Add(aura);
                     break;
                 case SniffEventType.Spawn:
                     spawnedAt[e.Guid] = e.TimeMs;

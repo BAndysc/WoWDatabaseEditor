@@ -129,6 +129,17 @@ public class CreatureVerifierTests
         Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result));
     }
 
+    [TestCase(true, VerificationResult.Confirmed)]
+    [TestCase(false, VerificationResult.NotSeen)]
+    public void ACastOfTheSpawnLeavesOnlyItsAura(bool hasAura, VerificationResult result)
+    {
+        fights.Spawns = 5;
+        if (hasAura)
+            fights.SpawnAuras.Add(Bolt);
+        Casts(new CombatSpell { Spell = Bolt, Cast = CombatCast.Spawn, Target = CombatTarget.Self });
+        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result));
+    }
+
     [Test]
     public void ACastTimeIsNotTriggered()
     {

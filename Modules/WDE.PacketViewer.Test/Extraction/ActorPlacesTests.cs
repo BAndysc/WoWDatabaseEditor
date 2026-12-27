@@ -61,6 +61,22 @@ public class ActorPlacesTests
         Assert.That(places.SpawnOf(Main), Is.Null);
     }
 
+    [TestCase(2, VerificationResult.Confirmed)]
+    [TestCase(9000, VerificationResult.NotSeen, Description = "something else gives it the aura")]
+    public void ACastOfTheSpawnLeavesOnlyItsAura(int auraMs, VerificationResult expected)
+    {
+        const uint buff = 500;
+        var objects = new Dictionary<string, SniffObjectInfo> { ["main"] = new() { Guid = "main", Entry = Main } };
+        var places = new ActorPlaces([At("main", SceneStart, SniffEventType.Spawn, 0), new SniffEvent { Guid = "main", TimeMs = SceneStart + auraMs, Type = SniffEventType.AuraApplied, Spell = buff }], ["main"], objects, SceneStart);
+        var script = new ScriptedScene { Name = "script", Origin = ScriptOrigin.Draft };
+        script.Steps.Add(new ScriptedStep { Place = new ScriptRow("script", 0), Kind = SceneStepKind.Cast, Entry = Main, Time = default, Ids = [buff] });
+        SceneStep Say(long time) => new() { Kind = SceneStepKind.Talk, Entry = Main, Time = time, Text = "x" };
+
+        var result = SceneVerifier.Verify(script, [], [Say(0), Say(9000)], [Main], Substitute.For<IDbcSpellService>(), places);
+
+        Assert.That(result.Steps.Single().Result, Is.EqualTo(expected));
+    }
+
     [Test]
     public void ASearchWhichIsTooShortDiffersOnce()
     {

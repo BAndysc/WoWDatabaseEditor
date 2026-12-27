@@ -16,6 +16,13 @@ public readonly record struct ActorRide(uint Entry, long TimeMs, int Packet);
 /// <summary>A line in a language which the player does not understand.</summary>
 public readonly record struct UnclearLine(uint Entry, long TimeMs, int Packet);
 
+/// <summary>An aura which an actor got in the moment of its spawn: nobody saw the creature yet, so the sniff has no cast.</summary>
+/// <param name="Entry">of the actor</param>
+/// <param name="Spell">of the aura</param>
+/// <param name="TimeMs">from the start of the scene</param>
+/// <param name="Packet">which tells it</param>
+public readonly record struct SpawnAura(uint Entry, uint Spell, long TimeMs, int Packet);
+
 /// <summary>Where the actors of a scene are, at any moment of it.</summary>
 public sealed class ActorPlaces
 {
@@ -36,6 +43,7 @@ public sealed class ActorPlaces
     /// <summary>When they got on a vehicle.</summary>
     private readonly List<ActorRide> rides = new();
     private readonly List<UnclearLine> unclearLines = new();
+    private readonly List<SpawnAura> spawnAuras = new();
     private readonly ILookup<uint, string> guidsOf;
     private readonly long start;
 
@@ -77,6 +85,9 @@ public sealed class ActorPlaces
                     case SniffEventType.Chat when e.UnclearText != null && e.TimeMs >= start:
                         unclearLines.Add(new UnclearLine(objects[moved].Entry, e.TimeMs - start, e.Packet));
                         break;
+                    case SniffEventType.AuraApplied when e.Spell is { } aura && appeared.TryGetValue(moved, out var came) && came.Spawned && e.TimeMs - came.TimeMs <= SceneBuilder.SameMomentMs:
+                        spawnAuras.Add(new SpawnAura(objects[moved].Entry, aura, e.TimeMs - start, e.Packet));
+                        break;
                     case SniffEventType.VehicleExit:
                         vehicleOf.Remove(moved);
                         break;
@@ -100,6 +111,8 @@ public sealed class ActorPlaces
 
     /// <summary>When the ones of the entry got on a vehicle.</summary>
     public IEnumerable<ActorRide> RidesOf(uint entry) => rides.Where(r => r.Entry == entry);
+
+    public IEnumerable<SpawnAura> SpawnAurasOf(uint entry) => spawnAuras.Where(a => a.Entry == entry);
 
     public IEnumerable<UnclearLine> UnclearLinesOf(uint entry) => unclearLines.Where(l => l.Entry == entry);
 

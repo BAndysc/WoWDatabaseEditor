@@ -262,7 +262,9 @@ public sealed partial class CreatureVerifier
 
     private void VerifySpawnCast(ScriptedCast cast, string what)
     {
-        if (!fights.AllCasts.TryGet(cast.Spell, out var casts))
+        if (fights.SpawnAuras.Contains(cast.Spell))
+            Check(cast.Place, what, VerificationResult.Confirmed, "It has the aura right after its spawn", packets: fights.PacketsOf(cast.Spell));
+        else if (!fights.AllCasts.TryGet(cast.Spell, out var casts))
             Unseen(cast.Place, what, cast.Chance, fights.Spawns, "spawns");
         else if (fights.SpawnsWith(cast.Spell) > 0)
             Check(cast.Place, what, VerificationResult.Confirmed, packets: casts);
