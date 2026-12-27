@@ -616,6 +616,7 @@ namespace WDE.PacketViewer.ViewModels
                 AllPacketsSplit?.Clear();
                 FilteredPackets.Clear();
                 VisiblePackets.Clear();
+                HeapCompaction.RequestSoon();
             });
         }
 

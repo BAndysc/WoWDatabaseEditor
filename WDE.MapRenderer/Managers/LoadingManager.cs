@@ -1,3 +1,4 @@
+using WDE.Common.Utils;
 using Hexa.NET.ImGui;
 using System.Collections;
 using TheEngine;
@@ -80,14 +81,15 @@ public class LoadingManager : IDisposable
         }
         if (gameContext.CurrentMap != null && currentLoadedMap != gameContext.CurrentMap->Id)
         {
+            bool isFirst = currentLoadedMap == null;
             currentLoadedMap = gameContext.CurrentMap->Id;
             var oldLoadingToken = loadingToken;
             loadingToken = new LoadingToken();
-            LoadingCoroutine(currentLoadedMap.Value, oldLoadingToken, loadingToken).FireAndForget();
+            LoadingCoroutine(currentLoadedMap.Value, isFirst, oldLoadingToken, loadingToken).FireAndForget();
         }
     }
 
-    private async ValueTask LoadingCoroutine(int map, LoadingToken? old, LoadingToken newToken)
+    private async ValueTask LoadingCoroutine(int map, bool isFirst, LoadingToken? old, LoadingToken newToken)
     {
         EssentialLoadingInProgress = true;
         worldManager.ClearData();
@@ -105,6 +107,8 @@ public class LoadingManager : IDisposable
             await Try("unloading world map objects", () => globalWorldMapObjectManager.Unload());
             await Try("unloading chunks", () => chunkManager.UnloadAllChunks());
             lowDetailHeightMapManager.Unload();
+            if (!isFirst)
+                HeapCompaction.CompactIfWorthIt(); // the view shows that it loads anyway
 
             await zoneAreaManager.Load();
 

@@ -29,7 +29,10 @@ public class ZoneAreaManager : IDisposable
     private bool loaded;
     private bool loading;
     private WmoFloorsFile? wmoFloors;
-    private readonly Dictionary<int, ChunkAreas?[,]> areaTables = new();
+    // of each map only the pieces which it has: hundreds of maps have a few or none of the 64x64
+    private readonly Dictionary<int, Dictionary<int, ChunkAreas>> areaTables = new();
+
+    private static int PieceKey(int y, int x) => y * 64 + x;
 
     // shared by all profiles: it only depends on the client version (every profile used to generate its own copy,
     // a few minutes each, again for every new profile)
@@ -122,15 +125,14 @@ public class ZoneAreaManager : IDisposable
         if (chunk.Item1 < 0 || chunk.Item1 >= 64 || chunk.Item2 < 0 || chunk.Item2 >= 64)
             return null;
         
-        var areaIds = areas[chunk.Item1, chunk.Item2];
-        if (!areaIds.HasValue)
+        if (!areas.TryGetValue(PieceKey(chunk.Item1, chunk.Item2), out var areaIds))
             return null;
         
         var chunkPosition = chunk.ChunkToWoWPosition();
         var relativePosition = chunkPosition - wowPosition;
         var x = Math.Clamp((int)(relativePosition.X / Constants.ChunkSize), 0, 63);
         var y = Math.Clamp((int)(relativePosition.Y / Constants.ChunkSize), 0, 63);
-        return areaIds.Value[x, y];
+        return areaIds[x, y];
     }
 
     private class GenerationProgress
@@ -356,7 +358,7 @@ public class ZoneAreaManager : IDisposable
                 continue;
             }
             
-            ChunkAreas?[,] areas = new ChunkAreas?[64, 64];
+            var areas = new Dictionary<int, ChunkAreas>();
             areaTables[mapId] = areas;
             
             var currentWdt = new FastWDTChunks(new MemoryBinaryReader(wdtBytes!));
@@ -428,9 +430,9 @@ public class ZoneAreaManager : IDisposable
                             }
 
                             if (adt.AllAreasAreSame)
-                                areas[y, x] = new ChunkAreas() { OneAreaForAll = adt.AreaIds[0, 0] };
+                                areas[PieceKey(y, x)] = new ChunkAreas() { OneAreaForAll = adt.AreaIds[0, 0] };
                             else
-                                areas[y, x] = new ChunkAreas() { Areas = adt.AreaIds };
+                                areas[PieceKey(y, x)] = new ChunkAreas() { Areas = adt.AreaIds };
                         }
                     }   
                 }
@@ -461,7 +463,7 @@ public class ZoneAreaManager : IDisposable
             var mapId = br.ReadInt32();
             var chunksCount = br.ReadUInt16();
 
-            ChunkAreas?[,] mapAreaIds = new ChunkAreas?[64, 64];
+            var mapAreaIds = new Dictionary<int, ChunkAreas>(chunksCount);
             areaTables[mapId] = mapAreaIds;
             
             for (int i = 0; i < chunksCount; ++i)
@@ -473,7 +475,7 @@ public class ZoneAreaManager : IDisposable
                 if (countOfAreas == 0) // allAreasTheSame
                 {
                     var areaId = br.ReadUInt16();
-                    mapAreaIds[y, x] = new ChunkAreas(){OneAreaForAll = areaId};
+                    mapAreaIds[PieceKey(y, x)] = new ChunkAreas(){OneAreaForAll = areaId};
                 }
                 else
                 {
@@ -500,7 +502,7 @@ public class ZoneAreaManager : IDisposable
                         countOfAreas = br.ReadByte();
                     }
 
-                    mapAreaIds[y, x] = new ChunkAreas(){Areas = areaIds};
+                    mapAreaIds[PieceKey(y, x)] = new ChunkAreas(){Areas = areaIds};
                 }
             }
         }
