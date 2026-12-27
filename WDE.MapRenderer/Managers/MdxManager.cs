@@ -624,152 +624,113 @@ namespace WDE.MapRenderer.Managers
             bool isCharacterModel = character != null;
             List<(M2AttachmentType, MdxInstance)>? attachments = character?.Attachments;
 
-            (Material, int, MdxBatchData batch)[] materials = new (Material, int, MdxBatchData)[skin.Batches.Length];
-            int j = 0;
-            foreach (var batch in skin.Batches)
-            {
-                if (batch.skinSectionIndex == ushort.MaxValue ||
-                    batch.materialIndex >= m2.materials.Length ||
-                    batch.skinSectionIndex >= skin.SubMeshes.Length)
-                {
-                    Console.WriteLine("Sth wrong with batch " + j + " in model " + displayid);
-                    continue;
-                }
-
-                if (IsBatchAlwaysInvisible(m2, in batch))
-                    continue;
-
-                var sectionSkinSectionId = skin.SubMeshes[batch.skinSectionIndex].skinSectionId;
-                var sectionIndexCount = skin.SubMeshes[batch.skinSectionIndex].indexCount;
-                var sectionIndexStart = skin.SubMeshes[batch.skinSectionIndex].indexStart;
-                
-                // titi, check if element is active
-                // loading all meshes for non humanoids (crdisplayinfoextra users), might need tob e tweaked
-                var geosetActive = !isCharacterModel || CharacterGeosets.IsActive(character!.Geosets, sectionSkinSectionId);
-                if (!geosetActive)
-                     continue;
-
-                j++;
-
-                var textures = new ITexture?[MaxBatchTextures];
-                for (int i = 0; i < (batch.textureCount > MaxBatchTextures ? 1 : batch.textureCount); ++i)
-                {
-                    if (batch.textureLookupId + i >= m2.texture_lookup_table.Length)
-                    {
-                        textures[i] = textureManager.EmptyTexture;
-                        Console.WriteLine("File " + displayid + " batch " + j + " tex " + i + " out of range");
-                        continue;
-                    }
-                    var texId = m2.texture_lookup_table[batch.textureLookupId + i];
-                    if (texId == -1)
-                    {
-                        textures[i] = textureManager.EmptyTexture;
-                    }
-                    else
-                    {
-                        var textureDefType = m2.textures[texId].type;
-                        
-                        FileId? texFile = null;
-                        ITexture? resolvedTexture = null;
-                        
-                        if (textureDefType == 0) // if texture is hardcoded
-                            texFile = m2.textures[texId].filename.AsString();
-
-                        // character models
-                        else if (isCharacterModel)
-                        {
-                            (texFile, resolvedTexture) = character!.GetTexture(textureDefType, sectionSkinSectionId);
-                        }
-
-                        // TITI, set creature texture
-                        else if (textureDefType == M2Texture.TextureType.TEX_COMPONENT_MONSTER_1) // creature skin1
-                        {
-                            unsafe
-                            {
-                                if (creatureDisplayInfoStore.TryGetValue(displayid, out var cdiForTex))
-                                {
-                                    if (cdiForTex->TextureVariation1.FileType == FileId.Type.FileId)
-                                        texFile = cdiForTex->TextureVariation1;
-                                    else
-                                        texFile = ((string)m2FilePath.FileName).Replace(((string)m2FilePath.FileName).Split('\\').Last(), cdiForTex->TextureVariation1.FileName.ToString()
-                                            + ".blp", StringComparison.InvariantCultureIgnoreCase); // replace m2 name by tetxure name
-                                }
-                            }
-                        }
-
-                        else if (textureDefType == M2Texture.TextureType.TEX_COMPONENT_MONSTER_2) // creature skin2
-                        {
-                            unsafe
-                            {
-                                if (creatureDisplayInfoStore.TryGetValue(displayid, out var cdiForTex))
-                                {
-                                    if (cdiForTex->TextureVariation2.FileType == FileId.Type.FileId)
-                                        texFile = cdiForTex->TextureVariation2;
-                                    else
-                                        texFile = ((string)m2FilePath.FileName).Replace(((string)m2FilePath.FileName).Split('\\').Last(), cdiForTex->TextureVariation2.FileName.ToString()
-                                            + ".blp", StringComparison.InvariantCultureIgnoreCase); // replace m2 name by tetxure name
-                                }
-                            }
-                        }
-
-                        else if (textureDefType == M2Texture.TextureType.TEX_COMPONENT_MONSTER_3) // creature skin3
-                        {
-                            unsafe
-                            {
-                                if (creatureDisplayInfoStore.TryGetValue(displayid, out var cdiForTex))
-                                {
-                                    if (cdiForTex->TextureVariation3.FileType == FileId.Type.FileId)
-                                        texFile = cdiForTex->TextureVariation3;
-                                    else
-                                        texFile = ((string)m2FilePath.FileName).Replace(((string)m2FilePath.FileName).Split('\\').Last(), cdiForTex->TextureVariation3.FileName.ToString()
-                                            + ".blp", StringComparison.InvariantCultureIgnoreCase); // replace m2 name by tetxure name
-                                }
-                            }
-                        }
-
-                        else
-                        {
-                            Console.WriteLine("Wasn't able to set texture for display id " + displayid);
-                            Console.WriteLine("texture type : " + textureDefType + " not implemented yet");
-                        }
-
-                        // System.Diagnostics.Debug.WriteLine($"M2 texture path :  {texFile}");
-                        // var texFile = textureDef.filename.AsString();
-                        if (texFile == default && resolvedTexture == null)
-                        {
-                            Console.WriteLine("texture path is empty for display id : " + displayid + " dispextra : " + extendedDisplayInfoId);
-                            Console.WriteLine("texture type : " + textureDefType);
-                            Console.WriteLine("skin section id : " + sectionSkinSectionId);
-                        }
-
-                        var resTex = resolvedTexture ?? await textureManager.GetTexture(texFile);
-                        textures[i] = resTex;
-                    }
-                }
-
-                var material = CreateMaterial(m2, in batch, textures);
-
-                var batchData = CreateBatchData(m2, in skin, in batch, textures, sectionSkinSectionId, geosetActive);
-
-                materials[j - 1] = (material, batch.skinSectionIndex, batchData);
-            }
-
-            if (j == 0)
-            {
-                Console.WriteLine("Model " + m2FilePath + " has 0 materials");
+            var materials = await CreateMaterials(m2, skin, m2FilePath.ToString(), character, true,
+                type => GetCreatureSkin(displayid, m2FilePath, type));
+            if (materials == null)
                 return null;
-            }
 
             return new MdxInstance
             {
                 mesh = mesh,
-                materials = materials.AsSpan(0, j).ToArray(),
+                materials = materials,
                 model = m2,
                 attachments = attachments,
                 scale = creatureModelScale,
                 fileId = m2FilePath,
                 displayId = displayid
             };
+        }
+
+        /// <summary>The materials of everything the model draws, null when it draws nothing.</summary>
+        /// <param name="name">of the model, for the log</param>
+        /// <param name="character">set = a character: only the chosen parts of the model (hair, sleeves...) are taken</param>
+        /// <param name="keepGeosets">the batches remember which part of the model they are</param>
+        /// <param name="getReplaceableTexture">the file of a texture which the model leaves to who uses it, e.g. the skin of a creature</param>
+        private async ValueTask<(Material material, int submesh, MdxBatchData batch)[]?> CreateMaterials(M2 m2, M2Skin skin, string name,
+            CharacterModelData? character, bool keepGeosets, Func<M2Texture.TextureType, FileId?>? getReplaceableTexture)
+        {
+            var materials = new (Material, int, MdxBatchData)[skin.Batches.Length];
+            int count = 0;
+            foreach (var batch in skin.Batches)
+            {
+                if (batch.skinSectionIndex == ushort.MaxValue ||
+                    batch.materialIndex >= m2.materials.Length ||
+                    batch.skinSectionIndex >= skin.SubMeshes.Length)
+                {
+                    Console.WriteLine("Model " + name + " has a batch of a part or a material it doesn't have");
+                    continue;
+                }
+
+                if (IsBatchAlwaysInvisible(m2, in batch))
+                    continue;
+
+                int geoset = keepGeosets ? skin.SubMeshes[batch.skinSectionIndex].skinSectionId : -1;
+                if (character != null && !CharacterGeosets.IsActive(character.Geosets, geoset))
+                    continue;
+
+                var textures = new ITexture?[MaxBatchTextures];
+                for (int i = 0; i < (batch.textureCount > MaxBatchTextures ? 1 : batch.textureCount); ++i)
+                {
+                    int lookup = batch.textureLookupId + i;
+                    int textureId = lookup < m2.texture_lookup_table.Length ? m2.texture_lookup_table[lookup] : -1;
+                    if (textureId < 0 || textureId >= m2.textures.Length)
+                    {
+                        textures[i] = textureManager.EmptyTexture;
+                        continue;
+                    }
+
+                    var type = m2.textures[textureId].type;
+                    FileId? file = null;
+                    ITexture? texture = null;
+                    if (type == M2Texture.TextureType.None)
+                        file = m2.textures[textureId].filename.AsString();
+                    else if (character != null)
+                        (file, texture) = character.GetTexture(type, geoset);
+                    else if (getReplaceableTexture != null)
+                        file = getReplaceableTexture(type);
+
+                    if (file == null && texture == null)
+                        Console.WriteLine("Model " + name + " has no texture of type " + type);
+                    textures[i] = texture ?? await textureManager.GetTexture(file);
+                }
+
+                materials[count++] = (CreateMaterial(m2, in batch, textures), batch.skinSectionIndex,
+                    CreateBatchData(m2, in skin, in batch, textures, geoset, true));
+            }
+
+            if (count == 0)
+            {
+                Console.WriteLine("Model " + name + " has 0 materials");
+                return null;
+            }
+            return materials.AsSpan(0, count).ToArray();
+        }
+
+        /// <summary>The file of one of the skins of a creature, null when the display doesn't have it.</summary>
+        private unsafe FileId? GetCreatureSkin(uint displayId, FileId modelPath, M2Texture.TextureType type)
+        {
+            if (!creatureDisplayInfoStore.TryGetValue(displayId, out var display))
+                return null;
+            FileId skin;
+            switch (type)
+            {
+                case M2Texture.TextureType.TEX_COMPONENT_MONSTER_1:
+                    skin = display->TextureVariation1;
+                    break;
+                case M2Texture.TextureType.TEX_COMPONENT_MONSTER_2:
+                    skin = display->TextureVariation2;
+                    break;
+                case M2Texture.TextureType.TEX_COMPONENT_MONSTER_3:
+                    skin = display->TextureVariation3;
+                    break;
+                default:
+                    return null;
+            }
+            if (skin.FileType == FileId.Type.FileId)
+                return skin;
+            // older clients have only the name, the file is next to the model
+            var path = (string)modelPath.FileName;
+            return path.Substring(0, path.LastIndexOf('\\') + 1) + skin.FileName + ".blp";
         }
 
         /// <summary>Whether the batch's texture weight (opacity) is zero in every animation. The game never
@@ -1059,66 +1020,10 @@ namespace WDE.MapRenderer.Managers
             M2 m2 = m2File.m2;
             M2Skin skin = m2File.skin;
 
-            (Material, int, MdxBatchData)[] materials = new (Material, int, MdxBatchData)[skin.Batches.Length];
-            int j = 0;
-            foreach (var batch in skin.Batches)
+            // an item has one texture of its own
+            var materials = await CreateMaterials(m2, skin, model.ToString(), null, false, _ => texture);
+            if (materials == null)
             {
-                if (batch.skinSectionIndex == ushort.MaxValue ||
-                    batch.materialIndex >= m2.materials.Length ||
-                    batch.skinSectionIndex >= skin.SubMeshes.Length)
-                {
-                    Console.WriteLine("Sth wrong with batch " + j + " in model " + model);
-                    continue;
-                }
-
-                if (IsBatchAlwaysInvisible(m2, in batch))
-                    continue;
-
-                var sectionIndexCount = skin.SubMeshes[batch.skinSectionIndex].indexCount;
-                var sectionIndexStart = skin.SubMeshes[batch.skinSectionIndex].indexStart;
-                
-                j++;
-
-                var textures = new ITexture?[MaxBatchTextures];
-                for (int i = 0; i < (batch.textureCount > MaxBatchTextures ? 1 : batch.textureCount); ++i)
-                {
-                    if (batch.textureLookupId + i >= m2.texture_lookup_table.Length)
-                    {
-                        textures[i] = textureManager.EmptyTexture;
-                        Console.WriteLine("File " + model + " batch " + j + " tex " + i + " out of range");
-                        continue;
-                    }
-                    var texId = m2.texture_lookup_table[batch.textureLookupId + i];
-                    if (texId == -1)
-                    {
-                        textures[i] = textureManager.EmptyTexture;
-                    }
-                    else
-                    {
-                        var textureDefType = m2.textures[texId].type;
-                        FileId texFile = default;
-                        if (textureDefType == 0) // if tetx is hardcoded
-                            texFile = m2.textures[texId].filename.AsString();
-                        else
-                        {
-                            if (textureDefType != M2Texture.TextureType.TEX_COMPONENT_OBJECT_SKIN)
-                                Console.WriteLine("okay, so there is model " + model + " which has texture type: " + textureDefType + ". What is it?");
-                            texFile = texture;
-                        }
-
-                        var resTex = await textureManager.GetTexture(texFile);
-                        textures[i] = resTex;
-                    }
-                }
-
-                var batchData = CreateBatchData(m2, in skin, in batch, textures, -1, true);
-
-                materials[j - 1] = (CreateMaterial(m2, in batch, textures), batch.skinSectionIndex, batchData);
-            }
-            
-            if (j == 0)
-            {
-                Console.WriteLine("Model " + model + " has 0 materials");
                 itemMeshes[key] = null;
                 completion.SetResult(null);
                 itemMeshesCurrentlyLoaded.Remove(key);
@@ -1128,7 +1033,7 @@ namespace WDE.MapRenderer.Managers
             var mdx = new MdxInstance
             {
                 mesh = mesh,
-                materials = materials.AsSpan(0, j).ToArray(),
+                materials = materials,
                 model = m2,
                 fileId = model,
                 displayId = displayid
@@ -1243,55 +1148,9 @@ namespace WDE.MapRenderer.Managers
             M2Skin skin = m2File.skin;
 
 
-            (Material, int, MdxBatchData)[] materials = new (Material, int, MdxBatchData)[skin.Batches.Length];
-            int j = 0;
-            foreach (var batch in skin.Batches)
+            var materials = await CreateMaterials(m2, skin, m2FilePath.ToString(), null, false, null);
+            if (materials == null)
             {
-                if (batch.skinSectionIndex == ushort.MaxValue ||
-                    batch.materialIndex >= m2.materials.Length ||
-                    batch.skinSectionIndex >= skin.SubMeshes.Length)
-                {
-                    Console.WriteLine("Sth wrong with batch " + j + " in model " + gameObjectDisplayId);
-                    continue;
-                }
-
-                if (IsBatchAlwaysInvisible(m2, in batch))
-                    continue;
-
-                var sectionIndexCount = skin.SubMeshes[batch.skinSectionIndex].indexCount;
-                var sectionIndexStart = skin.SubMeshes[batch.skinSectionIndex].indexStart;
-                
-                j++;
-                
-                var textures = new ITexture?[MaxBatchTextures];
-                for (int i = 0; i < (batch.textureCount > MaxBatchTextures ? 1 : batch.textureCount); ++i)
-                {
-                    if (batch.textureLookupId + i >= m2.texture_lookup_table.Length)
-                    {
-                        textures[i] = textureManager.EmptyTexture;
-                        Console.WriteLine("File " + gameObjectDisplayId + " batch " + j + " tex " + i + " out of range");
-                        continue;
-                    }
-                    var texId = m2.texture_lookup_table[batch.textureLookupId + i];
-                    if (texId == -1)
-                    {
-                        textures[i] = textureManager.EmptyTexture;
-                    }
-                    else
-                    {
-                        var texFile = m2.textures[texId].filename.AsString();
-                        var resTex = await textureManager.GetTexture(texFile);
-                        textures[i] = resTex;
-                    }
-                }
-
-                var batchData = CreateBatchData(m2, in skin, in batch, textures, -1, true);
-                materials[j - 1] = (CreateMaterial(m2, in batch, textures), batch.skinSectionIndex, batchData);
-            }
-
-            if (j == 0)
-            {
-                Console.WriteLine("Model " + m2FilePath + " has 0 materials");
                 gameObjectmeshes[gameObjectDisplayId] = null;
                 completion.SetResult(null);
                 gameObjectMeshesCurrentlyLoaded.Remove(gameObjectDisplayId);
@@ -1301,7 +1160,7 @@ namespace WDE.MapRenderer.Managers
             var mdx = new MdxInstance
             {
                 mesh = mesh,
-                materials = materials.AsSpan(0, j).ToArray(),
+                materials = materials,
                 model = m2,
                 fileId = modelName,
                 displayId = gameObjectDisplayId
@@ -1355,55 +1214,9 @@ namespace WDE.MapRenderer.Managers
             M2 m2 = m2File.m2;
             M2Skin skin = m2File.skin;
 
-            (Material, int, MdxBatchData)[] materials = new (Material, int, MdxBatchData)[skin.Batches.Length];
-            int j = 0;
-            foreach (var batch in skin.Batches)
+            var materials = await CreateMaterials(m2, skin, m2FilePath.ToString(), null, false, null);
+            if (materials == null)
             {
-                if (batch.skinSectionIndex == ushort.MaxValue ||
-                    batch.materialIndex >= m2.materials.Length ||
-                    batch.skinSectionIndex >= skin.SubMeshes.Length)
-                {
-                    Console.WriteLine("Sth wrong with batch " + j + " in model " + path);
-                    continue;
-                }
-
-                if (IsBatchAlwaysInvisible(m2, in batch))
-                    continue;
-
-                var sectionIndexCount = skin.SubMeshes[batch.skinSectionIndex].indexCount;
-                var sectionIndexStart = skin.SubMeshes[batch.skinSectionIndex].indexStart;
-
-                j++;
-
-                var textures = new ITexture?[MaxBatchTextures];
-                for (int i = 0; i < (batch.textureCount > MaxBatchTextures ? 1 : batch.textureCount); ++i)
-                {
-                    if (batch.textureLookupId + i >= m2.texture_lookup_table.Length)
-                    {
-                        textures[i] = textureManager.EmptyTexture;
-                        Console.WriteLine("File " + path + " batch " + j + " tex " + i + " out of range");
-                        continue;
-                    }
-                    var texId = m2.texture_lookup_table[batch.textureLookupId + i];
-                    if (texId == -1)
-                    {
-                        textures[i] = textureManager.EmptyTexture;
-                    }
-                    else
-                    {
-                        var texFile = m2.textures[texId].filename.AsString();
-                        var resTex = await textureManager.GetTexture(texFile);
-                        textures[i] = resTex;
-                    }
-                }
-
-                var batchData = CreateBatchData(m2, in skin, in batch, textures, -1, true);
-                materials[j - 1] = (CreateMaterial(m2, in batch, textures), batch.skinSectionIndex, batchData);
-            }
-            
-            if (j == 0)
-            {
-                Console.WriteLine("Model " + m2FilePath + " has 0 materials");
                 meshes[path] = null;
                 completion.SetResult(null);
                 meshesCurrentlyLoaded.Remove(path);
@@ -1413,7 +1226,7 @@ namespace WDE.MapRenderer.Managers
             var mdx = new MdxInstance
             {
                 mesh = mesh,
-                materials = materials.AsSpan(0, j).ToArray(),
+                materials = materials,
                 model = m2,
                 fileId = m2FilePath,
                 displayId = 0
