@@ -93,6 +93,8 @@ public sealed class SceneStep
     public uint Previous { get; init; }
     /// <summary>The guid of the summoned creature in the sniff.</summary>
     public string? SummonedActor { get; init; }
+    /// <summary>It appeared, but the sniff doesn't tell that somebody summoned it: it can be a respawn.</summary>
+    public bool IsSummonerUnknown { get; init; }
     /// <summary>The number of the summoned creature, 0 = it is no actor.</summary>
     public int SummonedNumber { get; set; }
     /// <summary>The facing after a move or a turn.</summary>

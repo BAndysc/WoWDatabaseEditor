@@ -77,6 +77,8 @@ public sealed class AmbientRecord
 {
     public required uint Entry { get; init; }
     public Dictionary<AmbientKey, AmbientObservation> Actions { get; } = new();
+    /// <summary>The emotes which came with a line. Far from the player only the emote is seen, not the line.</summary>
+    public HashSet<uint> EmotesOfLines { get; } = new();
     /// <summary>With fewer creatures it can be a chance that the others didn't do it.</summary>
     private const int FewUnits = 4;
 
@@ -138,6 +140,9 @@ public sealed class AmbientObserver
         var records = new Dictionary<uint, AmbientRecord>();
         foreach (var sniff in sniffs)
             Observe(sniff, onlyEntry, records);
+        foreach (var record in records.Values)
+            if (record.Actions.TryGetValue(AmbientKey.Emotes, out var emotes) && emotes.Emotes.Keys.All(record.EmotesOfLines.Contains))
+                record.Actions.Remove(AmbientKey.Emotes);
         return records.Values.ToList();
     }
 
@@ -157,6 +162,8 @@ public sealed class AmbientObserver
                 unit = units[e.Guid] = new Unit { Guid = e.Guid, Record = record, PeaceSince = e.InCombat == true ? null : e.TimeMs };
             unit.LastSeen = e.TimeMs;
             var inPeace = unit.PeaceSince.HasValue && e.InCombat != true;
+            if (e is { Type: SniffEventType.Chat, Emote: > 0 and var gesture })
+                record.EmotesOfLines.Add((uint)gesture);
             switch (e.Type)
             {
                 case SniffEventType.CombatEnter:

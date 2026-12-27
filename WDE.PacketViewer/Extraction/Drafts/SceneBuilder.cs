@@ -38,13 +38,13 @@ public static class SceneBuilder
                 continue;
             // a spell summons on its own
             if (e.Type == SniffEventType.Spawn && start != null && mainActor != null && e.Guid != mainActor && e.Position != null &&
-                objects.GetValueOrDefault(e.Guid) is { SummonedBy: { } summoner, CreatedBySpell: null or 0 } summoned)
+                objects.GetValueOrDefault(e.Guid) is { CreatedBySpell: null or 0 } summoned)
             {
-                var by = actors.Contains(summoner) && objects.ContainsKey(summoner) ? summoner : mainActor;
+                var by = summoned.SummonedBy is { } summoner && actors.Contains(summoner) && objects.ContainsKey(summoner) ? summoner : mainActor;
                 steps.Add(new SceneStep
                 {
                     Kind = SceneStepKind.Summon, Entry = objects[by].Entry, Actor = by, Time = lastTime = TimeOf(e), Packet = e.Packet, Id = entry, SummonedActor = e.Guid,
-                    Position = e.Position, Orientation = e.Orientation ?? summoned.FirstOrientation, TargetsSelf = true
+                    Position = e.Position, Orientation = e.Orientation ?? summoned.FirstOrientation, TargetsSelf = true, IsSummonerUnknown = summoned.SummonedBy == null
                 });
                 continue;
             }

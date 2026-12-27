@@ -16,7 +16,7 @@ namespace WDE.PacketViewer.Test.Extraction;
 public class SmartScriptSceneReaderTests
 {
     private const uint Entry = 7;
-    private const int Path = 70;
+    private const int Path = 70, OtherPath = 71;
 
     private sealed class NoScripts : IMcpToolCaller
     {
@@ -67,5 +67,46 @@ public class SmartScriptSceneReaderTests
         // a digit too much
         Assert.That(Do(SmartActionType.CallRandomRangeTimedActionList, 700, 7002000).RandomLists().Count(), Is.LessThan(100));
         Assert.That(Do(SmartActionType.CallRandomRangeTimedActionList, 700, 0).RandomLists(), Is.Empty);
+    }
+
+    [Test]
+    public async Task ASignalStartsTheScriptOfTheSpawn()
+    {
+        const uint guard = 9, spawn = 900;
+        SniffScriptDraft Script(long entryOrGuid, params SmartEvent[] events) => new() { Tool = ScriptTools.SmartScriptUpdate, Arguments = new SmartScriptDraft(entryOrGuid, SmartScriptType.Creature, new SmartScript(events)) };
+        var signal = Do(SmartActionType.SetData, 1, 1) with { Source = new SmartTarget(SmartTargetType.CreatureGuid, [spawn, guard]) };
+        var drafts = ScriptDrafts.Of([
+            Script(Entry, On(SmartEventType.AcceptedQuest, [1], signal)),
+            Script(guard, On(SmartEventType.DataSet, [1, 1], Do(SmartActionType.Emote, 5))),
+            Script(-spawn, On(SmartEventType.DataSet, [1, 1], Do(SmartActionType.Emote, 6)))
+        ]);
+
+        var scenes = await new SmartScriptSceneReader(Substitute.For<IDatabaseProvider>(), new NoScripts(), Substitute.For<ISmartScriptDialect>())
+            .Read(new SceneScripts(null, null, drafts), new SceneContent(Entry, [Entry], []));
+
+        var step = scenes.Single().Steps.Single();
+        Assert.That((step.Entry, step.Ids.Single()), Is.EqualTo((guard, 6u)));
+    }
+
+    [Test]
+    public async Task ASummonedCreatureWalksFromWhereItWasSummoned()
+    {
+        const uint summoned = 9;
+        var summon = Do(SmartActionType.Summon, summoned) with { Target = new SmartTarget(SmartTargetType.Position) { X = 1000, Y = 0, Z = 0 } };
+        var dialect = Substitute.For<ISmartScriptDialect>();
+        dialect.PathOf(Arg.Any<IDatabaseProvider>(), Path).Returns([new(1, new(1000, 0, 0), 0), new(2, new(1025, 0, 0), 0)]);
+        // it is replaced before it goes anywhere
+        dialect.PathOf(Arg.Any<IDatabaseProvider>(), OtherPath).Returns([new(1, new(9000, 0, 0), 0)]);
+        var drafts = ScriptDrafts.Of([
+            new SniffScriptDraft { Tool = ScriptTools.SmartScriptUpdate, Arguments = new SmartScriptDraft(Entry, SmartScriptType.Creature, new SmartScript([On(SmartEventType.AcceptedQuest, [1], summon)])) },
+            new SniffScriptDraft { Tool = ScriptTools.SmartScriptUpdate, Arguments = new SmartScriptDraft(summoned, SmartScriptType.Creature, new SmartScript([
+                On(SmartEventType.JustSummoned, [], Do(SmartActionType.WaypointStart, 0, OtherPath)), On(SmartEventType.JustSummoned, [], Do(SmartActionType.WaypointStart, 0, Path))
+            ])) }
+        ]);
+
+        var scenes = await new SmartScriptSceneReader(Substitute.For<IDatabaseProvider>(), new NoScripts(), dialect)
+            .Read(new SceneScripts(null, null, drafts), new SceneContent(Entry, [Entry], []));
+
+        Assert.That(scenes.Single().Steps.Single(s => s.Kind == SceneStepKind.Move).Arrival.Max, Is.LessThan(20000));
     }
 }

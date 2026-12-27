@@ -16,6 +16,12 @@ public sealed class DeathSpell
     private const int ManyDeaths = 3;
 
     private int others;
+    private bool isAlwaysTriggered = true;
+    /// <summary>The creatures in whose death it was cast.</summary>
+    private readonly HashSet<string> dead = new();
+
+    /// <summary>In so many deaths it was cast, at least once.</summary>
+    public int Deaths => dead.Count;
 
     public List<int> Packets { get; } = new();
     public bool OnSelf { get; private set; }
@@ -27,7 +33,7 @@ public sealed class DeathSpell
     /// <summary>Every cast was in the moment of a death, but too few to tell why: the fight can have ended just then.</summary>
     public bool IsUnclear { get; private set; }
 
-    public static Dictionary<(uint Entry, uint Spell), DeathSpell> Find(IEnumerable<IReadOnlyList<SniffEvent>> sniffs)
+    public static Dictionary<(uint Entry, uint Spell), DeathSpell> Find(IEnumerable<IReadOnlyList<SniffEvent>> sniffs, Func<uint, bool> isSuicide)
     {
         var result = new Dictionary<(uint Entry, uint Spell), DeathSpell>();
         var deathsOfEntry = new Dictionary<uint, int>();
@@ -47,6 +53,8 @@ public sealed class DeathSpell
                     if (deaths[e.Guid].Any(time => Math.Abs(time - e.TimeMs) <= DeathMs))
                     {
                         found.Packets.Add(e.Packet);
+                        found.dead.Add(e.Guid);
+                        found.isAlwaysTriggered &= e.Triggered == true;
                         found.OnSelf = e.Target == e.Guid || e.Target == null && e.Targets is null or { Count: 0 };
                     }
                     else
@@ -61,10 +69,19 @@ public sealed class DeathSpell
         var ofDeaths = result.Where(r => r.Value.others == 0).ToDictionary(r => r.Key, r => r.Value);
         foreach (var (key, death) in ofDeaths)
         {
-            var isInMostDeaths = death.Packets.Count > 1 && death.Packets.Count * 2 >= deathsOfEntry[key.Entry];
-            death.KillsCreature = !death.OfPlayer && !isInMostDeaths && death.Packets.Count >= ManyDeaths;
+            var isInMostDeaths = death.Deaths > 1 && death.Deaths * 2 >= deathsOfEntry[key.Entry];
+            death.KillsCreature = !death.OfPlayer && !isInMostDeaths && death.Deaths >= ManyDeaths;
             death.IsUnclear = !death.OfPlayer && !isInMostDeaths && !death.KillsCreature;
         }
+        // it kills itself: the spells which come only with that belong to the same event, and not to a death
+        foreach (var (key, suicide) in ofDeaths.Where(d => !d.Value.OfPlayer && isSuicide(d.Key.Spell)).ToList())
+            foreach (var (other, death) in ofDeaths.Where(d => d.Key.Entry == key.Entry && d.Value.dead.IsSubsetOf(suicide.dead)).ToList())
+            {
+                (death.KillsCreature, death.IsUnclear) = (true, false);
+                // another spell of the event casts them
+                if (death.isAlwaysTriggered && other != key)
+                    ofDeaths.Remove(other);
+            }
         return ofDeaths;
     }
 }

@@ -153,6 +153,9 @@ public static class SmartTargetExtensions
         _ => 0
     };
 
+    /// <returns>the guid in the database, when it is one spawn</returns>
+    public static uint? SpawnOf(this SmartTarget? target) => target is { Id: SmartTargetType.CreatureGuid } ? (uint)target.Params[0] : null;
+
     /// <summary>With a player there the creature itself speaks, to the player.</summary>
     public static uint SpeakerOf(this SmartTarget? target, uint self) => target.CreatureOf(self) is not 0 and var creature ? creature : self;
 }

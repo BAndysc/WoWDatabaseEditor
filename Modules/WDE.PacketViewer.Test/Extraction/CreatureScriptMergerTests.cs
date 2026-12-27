@@ -114,4 +114,25 @@ public class CreatureScriptMergerTests
         Assert.That(merged.Single().ToJson()["script"]!["events"]!.ToJsonString(),
             Is.EqualTo("""[{"id":0,"conditions":[{"type":5}],"actions":[{"id":11}]},{"id":6},{"id":2}]"""));
     }
+
+    private static ScriptedCreature AtDeath(params uint[] spells)
+    {
+        var script = new ScriptedCreature { Origin = ScriptOrigin.Database, Events = 1 };
+        foreach (var spell in spells)
+            script.Casts.Add(new ScriptedCast(Event(0), 100, spell, new CombatSpell { Spell = spell, Cast = CombatCast.Death }));
+        return script;
+    }
+
+    [Test]
+    public void AnEventWithOnlyAPartIsReplacedAndNotDoubled() =>
+        Assert.That(Taken(CreatureScriptMerger.Plan(AtDeath(Bolt), Check((Event(0), VerificationResult.Confirmed)), AtDeath(Bolt, Shield))), Is.EqualTo("0->0"));
+
+    [Test]
+    public void TheTargetIsKeptWhenOnlyTheTimeIsWrong()
+    {
+        var wrongTime = Check((Event(0), VerificationResult.Differs));
+        Assert.That(CreatureScriptMerger.Plan(Script((0, Bolt)), wrongTime, Script((0, Bolt))).Taken.Single().KeepsTarget);
+        var wrongTarget = wrongTime with { Checks = [wrongTime.Checks[0] with { HasWrongTarget = true }] };
+        Assert.That(CreatureScriptMerger.Plan(Script((0, Bolt)), wrongTarget, Script((0, Bolt))).Taken.Single().KeepsTarget, Is.False);
+    }
 }

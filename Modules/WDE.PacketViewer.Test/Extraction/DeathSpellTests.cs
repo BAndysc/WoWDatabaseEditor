@@ -25,7 +25,7 @@ public class DeathSpellTests
             .Concat(Fight(2, "c", 20000, 10, 30)) // once tells nothing
             .Concat(Fight(3, "d", 30000, 40, 40)).Concat(Fight(3, "e", 40000, 40, 40)).ToList(); // it is cast in the fight too
 
-        var found = DeathSpell.Find(new[] { events });
+        var found = DeathSpell.Find([events], _ => false);
 
         Assert.That(found.Keys, Is.EquivalentTo(new[] { (1u, 20u), (2u, 30u) }));
         Assert.That(found[(1, 20)] is { OfPlayer: false, KillsCreature: false, IsUnclear: false });
@@ -37,7 +37,7 @@ public class DeathSpellTests
     {
         var events = Enumerable.Range(0, 10).SelectMany(i => Fight(1, $"c{i}", i * 10000, 10, i < 4 ? 20 : null)).ToList();
 
-        var found = DeathSpell.Find(new[] { events });
+        var found = DeathSpell.Find([events], _ => false);
 
         Assert.That(found.Keys, Is.EqualTo(new[] { (1u, 20u) }));
         Assert.That(found.Values.Single().KillsCreature);
@@ -48,9 +48,30 @@ public class DeathSpellTests
     {
         var events = Fight(1, "a", 0, 10, 20).Concat(Fight(2, "b", 10000, 10, 20)).Concat(Fight(3, "c", 20000, 10, 20)).ToList();
 
-        var found = DeathSpell.Find(new[] { events });
+        var found = DeathSpell.Find([events], _ => false);
 
         Assert.That(found.Keys, Is.EquivalentTo(new[] { (1u, 20u), (2u, 20u), (3u, 20u) }));
         Assert.That(found.Values.All(d => d.OfPlayer), Is.True);
+    }
+
+    [Test]
+    public void WhatComesWithASuicideDoesNotComeWithTheDeath()
+    {
+        const uint suicide = 50, credit = 51, blood = 52, always = 53;
+        var events = new List<SniffEvent>();
+        for (int i = 0; i < 6; ++i)
+        {
+            SniffEvent Event(SniffEventType type, uint? spell = null, bool? triggered = null) => new() { Type = type, TimeMs = i * 10000, Guid = $"c{i}", Entry = 1, ObjectType = UniversalHighGuid.Creature, Spell = spell, Triggered = triggered };
+            events.Add(Event(SniffEventType.SpellCast, always));
+            if (i < 5)
+                events.AddRange([Event(SniffEventType.SpellCast, credit), Event(SniffEventType.SpellCast, blood, true), Event(SniffEventType.SpellCast, suicide)]);
+            events.Add(Event(SniffEventType.Death));
+        }
+
+        var found = DeathSpell.Find([events], spell => spell == suicide);
+
+        Assert.That(found.Where(d => d.Value.KillsCreature).Select(d => d.Key.Spell), Is.EquivalentTo(new[] { suicide, credit }));
+        Assert.That(found.Keys.Select(k => k.Spell), Does.Not.Contain(blood));
+        Assert.That(found[(1, always)] is { KillsCreature: false, IsUnclear: false, Deaths: 6 });
     }
 }

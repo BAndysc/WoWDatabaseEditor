@@ -103,7 +103,7 @@ public sealed class CombatObserver
     {
         var records = new Dictionary<uint, CombatRecord>();
         var talk = new CombatTalk();
-        var deathSpells = DeathSpell.Find(sniffs.Select(sniff => sniff.Events));
+        var deathSpells = DeathSpell.Find(sniffs.Select(sniff => sniff.Events), spells.IsSuicide);
         foreach (var sniff in sniffs)
         {
             token.ThrowIfCancellationRequested();
@@ -140,6 +140,28 @@ public sealed class CombatObserver
             var fight = current[guid] = new Fight { Guid = guid, FirstPacket = e.Packet, StartMs = start, EndMs = e.TimeMs, DeathsInSniff = deaths };
             record.Fights.Add(fight);
             return fight;
+        }
+
+        // what they do after they saw an enemy, until the client is told that they fight
+        var openings = new Dictionary<string, List<SniffEvent>>();
+
+        // an aura or another spell casts them too, a script must not
+        void Cast(Fight fight, uint entry, SniffEvent e)
+        {
+            if (e is not { Spell: { } spell and not SpellDazed, Guid: { } guid } || e.Triggered == true || e.ByPlayer == true || deathSpells.ContainsKey((entry, spell)))
+                return;
+            // a cast with a cast bar comes twice, at its start and when it is done. So does one which waits for the next swing
+            if (e.Type == SniffEventType.SpellCast)
+            {
+                if (!started.Remove((guid, spell)))
+                    AddCast(RecordOf(entry), fight, e, spell, entryOf);
+                return;
+            }
+            // it is started again when it was interrupted, or when the swing it waits for doesn't come
+            if (started.TryGetValue((guid, spell), out var before) && (e.CastTimeMs == 0 || e.TimeMs - before <= RestartMs))
+                return;
+            started[(guid, spell)] = e.TimeMs;
+            AddCast(RecordOf(entry), fight, e, spell, entryOf);
         }
 
         foreach (var e in sniff.Events)
@@ -179,27 +201,25 @@ public sealed class CombatObserver
                 case SniffEventType.Emote when e.Emote is > 0 and var emote:
                     fight?.Emotes.Add(new FightEmote((uint)emote, e.TimeMs, e.Packet));
                     break;
+                case SniffEventType.AiReaction when fight == null:
+                    openings[e.Guid] = [e];
+                    break;
                 case SniffEventType.CombatEnter:
-                    Begin(e.Guid, entry, e, e.TimeMs);
+                    var opening = openings.Remove(e.Guid, out var before) && e.TimeMs - before[0].TimeMs <= SameCastMs ? before : [];
+                    fight = Begin(e.Guid, entry, e, opening.Count > 0 ? opening[0].TimeMs : e.TimeMs);
+                    foreach (var cast in opening)
+                        Cast(fight, entry, cast);
                     break;
                 case SniffEventType.CombatExit or SniffEventType.Death or SniffEventType.Despawn or SniffEventType.OutOfRange:
                     current.Remove(e.Guid);
+                    openings.Remove(e.Guid);
                     break;
-                // an aura or another spell casts them too, a script must not
-                case SniffEventType.SpellCastStart or SniffEventType.SpellCast when fight != null && e.Spell is { } spell and not SpellDazed && e.Triggered != true && !deathSpells.ContainsKey((entry, spell)):
-                    if (e.ByPlayer == true)
-                        break;
-                    // a cast with a cast bar comes twice, at its start and when it is done. So does one which waits for the next swing
-                    if (e.Type == SniffEventType.SpellCastStart)
-                    {
-                        // it is started again when it was interrupted, or when the swing it waits for doesn't come
-                        if (started.TryGetValue((e.Guid, spell), out var before) && (e.CastTimeMs == 0 || e.TimeMs - before <= RestartMs))
-                            break;
-                        started[(e.Guid, spell)] = e.TimeMs;
-                        AddCast(records[entry], fight, e, spell, entryOf);
-                    }
-                    else if (!started.Remove((e.Guid, spell)))
-                        AddCast(records[entry], fight, e, spell, entryOf);
+                // (a cast can fail in the moment in which it starts, e.g. when the creature dies)
+                case SniffEventType.SpellCastStart or SniffEventType.SpellCast or SniffEventType.SpellCastFailed:
+                    if (fight != null)
+                        Cast(fight, entry, e);
+                    else if (openings.TryGetValue(e.Guid, out var sinceAggro))
+                        sinceAggro.Add(e);
                     break;
             }
         }
@@ -253,7 +273,7 @@ public sealed class CombatObserver
             notes.Add($"Says in the middle of fights, nothing tells why: {string.Join(", ", record.SpellLines.Others.OrderByDescending(l => l.Value).Take(ShownLines).Select(l => $"'{l.Key}' ({l.Value})"))}. See sniff_events: health, a timer, a scene?");
         notes.AddRange(FightEmotes.Describe(record.Fights, spells));
         foreach (var (spell, death) in record.UnclearDeathSpells)
-            notes.Add($"{spells.Named(spell)} was cast only in the moment of a death (packet {death.Packets[0]}), too few times to tell if the death makes it: it is not in the script");
+            notes.Add($"{spells.Named(spell)} was cast only in the moment of a death (packet {death.Packets[0]}), too few times to tell if the death makes it: it is not drafted");
         record.LineNotes = notes;
     }
 

@@ -35,6 +35,10 @@ internal static class SpellServiceExtensions
         spells.HasEffect(spell, e => e is SpellEffectType.Heal or SpellEffectType.HealMaxHealth or SpellEffectType.HealPct or SpellEffectType.HealMechanical) &&
         !spells.HasTarget(spell, IsOneEnemy);
 
+    /// <summary>The caster kills itself.</summary>
+    public static bool IsSuicide(this IDbcSpellService spells, uint spell) => spells.Exists(spell) &&
+        spells.HasEffect(spell, e => e == SpellEffectType.InstaKill) && spells.HasTarget(spell, t => t == SpellTarget.UnitCaster);
+
     /// <summary>Part of a quest or of a scene, not of a fight: a credit, the animation of the spawn, a signal to another creature.</summary>
     public static bool IsNoCombatSpell(this IDbcSpellService spells, uint spell) => spells.Exists(spell) &&
         (spells.HasEffect(spell, e => e is SpellEffectType.KillCredit or SpellEffectType.KillCredit2 or SpellEffectType.QuestComplete or SpellEffectType.Spawn) ||

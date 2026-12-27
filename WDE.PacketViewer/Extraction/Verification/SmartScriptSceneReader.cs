@@ -92,6 +92,14 @@ public class SmartScriptSceneReader : ISniffSceneReader
             return scripts[script] = (current?.Events ?? [], current?.FromOpenDocument == true ? ScriptOrigin.OpenDocument : ScriptOrigin.Database);
         }
 
+        /// <summary>A spawn can have its own script instead of the one of its entry.</summary>
+        public async Task<(IReadOnlyList<SmartEvent> events, long entryOrGuid)> EventsOf(uint entry, uint? spawn)
+        {
+            if (spawn is { } guid && (await EventsOf(new SmartScriptReference(-(long)guid, SmartScriptType.Creature))).events is { Count: > 0 } own)
+                return (own, -(long)guid);
+            return ((await EventsOf(new SmartScriptReference(entry, SmartScriptType.Creature))).events, entry);
+        }
+
         public Task<IReadOnlyList<SmartPathPoint>> PathOf(long path) => reader.dialect.PathOf(reader.database, (uint)path);
         public Task<ScenePosition?> SpawnOf(uint entry) => PathTravel.SpawnOf(reader.database, entry);
         public Task<ICreatureTemplate?> TemplateOf(uint entry) => reader.database.GetCreatureTemplate(entry);
@@ -134,6 +142,9 @@ public class SmartScriptSceneReader : ISniffSceneReader
 
         private async Task Follow(Walk walk)
         {
+            // another one was started in the same moment: it never goes there
+            if (walks[walk.Entry] is var last && last != walk && last.GoesAt.Min <= walk.GoesAt.Min)
+                return;
             var name = $"path {walk.Path}";
             var points = await library.PathOf(walk.Path);
             if (points.Count == 0)
@@ -230,8 +241,8 @@ public class SmartScriptSceneReader : ISniffSceneReader
                     return;
                 case SmartActionType.SetData:
                     // the editor writes the one who gets it as the source
-                    var receiver = action.Target is { Id: not SmartTargetType.None } target ? target.CreatureOf(self) : actor;
-                    await Start(receiver, SmartEventType.DataSet, e => e.Params[0] == action.Params[0] && e.Params[1] == action.Params[1], time, isOptional, depth);
+                    var receiver = action.Target is { Id: not SmartTargetType.None } ? action.Target : action.Source;
+                    await Start(receiver.CreatureOf(self), SmartEventType.DataSet, e => e.Params[0] == action.Params[0] && e.Params[1] == action.Params[1], time, isOptional, depth, receiver.SpawnOf());
                     return;
                 case SmartActionType.WaypointStart when actor != 0:
                     runs[actor] = action.Params[0] != 0;
@@ -256,22 +267,24 @@ public class SmartScriptSceneReader : ISniffSceneReader
             if (step.Kind == SceneStepKind.Despawn)
                 time = time.Later((int)action.Params[0]);
             scene.Steps.Add(step with { Place = place, Time = time, IsOptional = isOptional || step.IsOptional });
+            if (step is { Kind: SceneStepKind.Summon, Position: { } spawnedAt })
+                places[step.Ids[0]] = spawnedAt;
             if (step.Kind == SceneStepKind.Summon)
                 await Start(step.Ids[0], SmartEventType.JustSummoned, _ => true, time, isOptional, depth);
         }
 
         /// <returns>the events which were started</returns>
-        private async Task<IReadOnlyList<int>> Start(uint entry, SmartEventType id, Func<SmartEvent, bool> isIt, TimeRange time, bool isOptional, int depth)
+        private async Task<IReadOnlyList<int>> Start(uint entry, SmartEventType id, Func<SmartEvent, bool> isIt, TimeRange time, bool isOptional, int depth, uint? spawn = null)
         {
             if (entry == 0)
                 return [];
             var started = new List<int>();
-            var (events, _) = await library.EventsOf(new SmartScriptReference(entry, SmartScriptType.Creature));
+            var (events, entryOrGuid) = await library.EventsOf(entry, spawn);
             for (int i = 0; i < events.Count; ++i)
                 if (events[i].Id == id && isIt(events[i]))
                 {
                     started.Add(i);
-                    await Add(events[i], $"{SmartScriptType.Creature} {entry}", i, entry, time, isOptional, depth + 1);
+                    await Add(events[i], $"{SmartScriptType.Creature} {entryOrGuid}", i, entry, time, isOptional, depth + 1);
                 }
             return started;
         }

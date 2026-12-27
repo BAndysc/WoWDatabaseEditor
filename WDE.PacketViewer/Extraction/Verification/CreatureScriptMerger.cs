@@ -21,7 +21,12 @@ public enum ScriptSubjectKind
 public readonly record struct ScriptSubject(ScriptSubjectKind Kind, uint Id = 0);
 
 /// <summary>An event of the draft in the place of one of the script, or after them when there is none. From 0.</summary>
-public readonly record struct TakenEvent(int Draft, int? InsteadOf, IReadOnlyList<ScriptSubject> Subjects, string? Why = null);
+/// <param name="Draft">the index in the draft</param>
+/// <param name="InsteadOf">the index in the script</param>
+/// <param name="Subjects">what it is about</param>
+/// <param name="Why">what was wrong with the replaced one</param>
+/// <param name="KeepsTarget">the target of the replaced one: the sniff has nothing against it, and the one of the draft is a guess</param>
+public readonly record struct TakenEvent(int Draft, int? InsteadOf, IReadOnlyList<ScriptSubject> Subjects, string? Why = null, bool KeepsTarget = false);
 
 /// <summary>How to put the draft of a sniff into a script which is there already.</summary>
 public sealed record MergePlan(IReadOnlyList<TakenEvent> Taken, IReadOnlyList<string> Notes)
@@ -32,6 +37,8 @@ public sealed record MergePlan(IReadOnlyList<TakenEvent> Taken, IReadOnlyList<st
 /// <summary>Keeps what the sniff confirms, or tells nothing about, and takes the rest from the draft.</summary>
 public static class CreatureScriptMerger
 {
+    private const int Always = 100;
+
     /// <param name="script">the script which is there</param>
     /// <param name="check">what the sniff tells about it</param>
     /// <param name="draft">the script made from the sniff</param>
@@ -56,7 +63,7 @@ public static class CreatureScriptMerger
             var subjects = ownSubjects[index].Distinct().ToList();
             var better = drafted.Where(d => d.Count() == 1 && subjects.Contains(d.First())).Select(d => (int?)d.Key).FirstOrDefault();
             if (better is { } draftEvent && subjects.Count == 1 && known[subjects[0]].Count() == 1 && !script.EventsWithMore.Contains(index))
-                taken.Add(new TakenEvent(draftEvent, index, subjects, why));
+                taken.Add(new TakenEvent(draftEvent, index, subjects, why, !differing.Any(d => d.HasWrongTarget)));
             else
                 notes.Add($"Event {index} differs, but it does several things, or shares them with other events. Change it by hand: {why}");
         }
@@ -66,6 +73,12 @@ public static class CreatureScriptMerger
             var subjects = drafted[i].ToList();
             if (taken.Any(t => t.Draft == i) || subjects.Count > 0 && subjects.All(known.Contains))
                 continue;
+            // the script has a part of it at the same moment: the event of the draft does that, and the rest
+            if (EventWithPartOf(i) is { } part)
+            {
+                taken.Add(new TakenEvent(i, part, subjects, "right, but it did not do all of it"));
+                continue;
+            }
             // only lines, and another event says them already
             var lines = draft.Lines.Where(l => l.Place == new ScriptPlace(ScriptPart.Event, i)).ToList();
             if (lines.Count > 0 && subjects.All(s => s.Kind is ScriptSubjectKind.AggroLine or ScriptSubjectKind.DeathLine or ScriptSubjectKind.SpawnLine) && lines.All(l => l.Texts.All(script.Says)))
@@ -92,6 +105,18 @@ public static class CreatureScriptMerger
         foreach (var unseen in check.Checks.Where(c => c.Result == VerificationResult.NotSeen))
             notes.Add($"{(unseen.Place.Part == ScriptPart.Event ? "Event" : "Spell list position")} {unseen.Place.Index} is kept, but {unseen.What}: {unseen.Why}");
         return new MergePlan(taken, notes);
+
+        int? EventWithPartOf(int draftEvent)
+        {
+            var casts = draft.Casts.Where(c => c.Place == new ScriptPlace(ScriptPart.Event, draftEvent)).ToList();
+            if (casts.Count < 2 || casts[0].How is not { } how)
+                return null;
+            foreach (var old in casts.SelectMany(c => known[new ScriptSubject(ScriptSubjectKind.Spell, c.Spell)]).OfType<int>().Distinct())
+                if (!script.EventsWithMore.Contains(old) && !taken.Any(t => t.InsteadOf == old) && ownSubjects[old].All(drafted[draftEvent].Contains) &&
+                    script.Casts.Where(c => c.Place == new ScriptPlace(ScriptPart.Event, old)).All(c => c.Chance == Always && c.How?.Cast == how.Cast))
+                    return old;
+            return null;
+        }
     }
 
     /// <summary>Event null = in the spell list, or in a script which this one starts.</summary>

@@ -114,10 +114,10 @@ public class CombatExtractor : ISniffCandidateExtractor
         foreach (var (spell, first) in record.FollowingSpells)
             notes.Add($"Left out, {spells.Named(first)} casts it: {spells.Named(spell)}. It always comes at the same time");
         foreach (var (spell, death) in record.KillingSpells)
-            notes.Add($"Left out: {spells.Named(spell)} comes only with {death.Packets.Count} of {record.Deaths} deaths, so it kills the creature. See what happens before it with sniff_events (packets {string.Join(", ", death.Packets.Take(5))}) and make an event of it");
+            notes.Add($"Left out: {spells.Named(spell)} comes with {death.Deaths} of {record.Deaths} deaths, and kills the creature or belongs to what does. See what happens before it with sniff_events (packets {string.Join(", ", death.Packets.Take(5))}) and make an event of it");
         notes.AddRange(record.LineNotes);
         foreach (var (spell, death) in record.DeathSpells)
-            notes.Add($"{spells.Named(spell)}: cast in {death.Packets.Count} deaths");
+            notes.Add($"{spells.Named(spell)}: cast in {death.Deaths} of {record.Deaths} deaths");
         if (record.UnknownSpells.Count > 0)
             notes.Add($"Left out, the client has no such spells: {string.Join(", ", record.UnknownSpells)}");
     }

@@ -77,7 +77,7 @@ public sealed class SceneVerifier
 
     private static bool IsSame(ScriptedStep script, SceneStep step)
     {
-        if (script.Entry != step.Entry || script.Kind != step.Kind && !(IsEmote(script.Kind) && IsEmote(step.Kind)))
+        if (script.Entry != step.Entry && !step.IsSummonerUnknown || script.Kind != step.Kind && !(IsEmote(script.Kind) && IsEmote(step.Kind)))
             return false;
         if (script.Route != null) // they are not paired one by one
             return false;
@@ -222,6 +222,8 @@ public sealed class SceneVerifier
                                      (IsEmote(step.Kind) && step.Ids.Contains(s.Id) || step.Kind == SceneStepKind.Sound && step.Ids.Contains(s.Voice)) &&
                                      !partsTaken.Contains((s, step.Kind == SceneStepKind.Sound))) is { } line && partsTaken.Add((line, step.Kind == SceneStepKind.Sound)))
             return check with { SeenAt = line.Time, Packet = line.Packet != 0 ? line.Packet : null };
+        if (step.Kind == SceneStepKind.Cast && Enumerable.Range(0, scripted.Count).Any(i => matches[i] != -1 && scripted[i].Kind == SceneStepKind.Cast && scripted[i].Entry == step.Entry && scripted[i].Time == step.Time && scripted[i].Ids.Any(step.Ids.Contains)))
+            return check with { Result = VerificationResult.CantTell, Why = "The same cast several times in one moment is compared once" };
         if (step.IsOptional)
             return check with { Result = VerificationResult.CantTell, Why = "Not in this play of the scene, but the script does it only sometimes" };
         if (step.Time.Max + offset < -TimeTolerance || seen.Count == 0 || step.Time.Max + offset > seen[^1].Time + TimeTolerance)
@@ -235,7 +237,7 @@ public sealed class SceneVerifier
     {
         var missing = new List<MissingSceneStep>();
         for (int i = 0; i < seen.Count; ++i)
-            if (!isTaken[i])
+            if (!isTaken[i] && !seen[i].IsSummonerUnknown)
                 missing.Add(new MissingSceneStep
                 {
                     What = Describe(seen[i]), SeenAt = seen[i].Time, Packet = seen[i].Packet != 0 ? seen[i].Packet : null,

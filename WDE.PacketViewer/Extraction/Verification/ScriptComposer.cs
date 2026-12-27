@@ -32,13 +32,15 @@ public readonly record struct KeptEvents(long EntryOrGuid, int Count);
 
 public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptComposer
 {
-    private const string EntryOrGuid = "entryOrGuid", Script = "script", Events = "events", Conditions = "conditions", ScriptType = "scriptType";
+    private const string EntryOrGuid = "entryOrGuid", Script = "script", Events = "events", Conditions = "conditions", ScriptType = "scriptType", Actions = "actions", Target = "target";
     /// <summary>Only for the reader, the update tools don't take them.</summary>
     private static readonly string[] OnlyForReading = ["readable", "line"];
 
     protected abstract string UpdateTool { get; }
     protected abstract string GetTool { get; }
     protected abstract object ReferenceOf(long entryOrGuid);
+    /// <summary>Not e.g. a timed list.</summary>
+    protected virtual bool IsOfCreature(JsonObject arguments) => true;
     /// <summary>In the answer of the get tool.</summary>
     protected abstract JsonArray? EventsOf(JsonObject answer);
 
@@ -76,7 +78,7 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
         {
             var arguments = draft.ToJson();
             // the ids of timed lists are new ones
-            if (draft.Tool != UpdateTool || arguments[ScriptType] is { } type && DraftJson.Read<SmartScriptType>(type.ToJsonString()) != SmartScriptType.Creature)
+            if (draft.Tool != UpdateTool || !IsOfCreature(arguments))
             {
                 result.Add(draft);
                 continue;
@@ -124,6 +126,8 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
             {
                 if (events[old]![Conditions] is { } conditions)
                     e[Conditions] = conditions.DeepClone();
+                if (taken.KeepsTarget && events[old]![Actions] is JsonArray { Count: 1 } before && e[Actions] is JsonArray { Count: 1 } after && before[0]![Target] is { } target)
+                    after[0]![Target] = target.DeepClone();
                 events[old] = e;
             }
             else
@@ -170,5 +174,6 @@ public class SmartScriptComposer(IMcpToolCaller tools) : ScriptComposerBase(tool
     protected override string UpdateTool => ScriptTools.SmartScriptUpdate;
     protected override string GetTool => ScriptTools.SmartScriptGet;
     protected override object ReferenceOf(long entryOrGuid) => new SmartScriptReference(entryOrGuid, SmartScriptType.Creature);
+    protected override bool IsOfCreature(JsonObject arguments) => DraftJson.Read<SmartScriptReference>(arguments.ToJsonString()).ScriptType == SmartScriptType.Creature;
     protected override JsonArray? EventsOf(JsonObject answer) => answer["events"]?.AsArray();
 }

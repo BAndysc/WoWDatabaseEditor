@@ -61,9 +61,9 @@ public sealed class CreatureVerifier
         };
     }
 
-    private void Check(ScriptPlace place, string what, VerificationResult result, string? why = null, SeenTimes? seen = null, IEnumerable<int>? packets = null) => checks.Add(new ScriptCheck
+    private void Check(ScriptPlace place, string what, VerificationResult result, string? why = null, SeenTimes? seen = null, IEnumerable<int>? packets = null, bool hasWrongTarget = false) => checks.Add(new ScriptCheck
     {
-        Place = place, What = what, Result = result, Why = why, Seen = seen, Packets = Shown(packets)
+        Place = place, What = what, Result = result, Why = why, Seen = seen, Packets = Shown(packets), HasWrongTarget = hasWrongTarget
     });
 
     private static IReadOnlyList<int>? Shown(IEnumerable<int>? packets) => packets?.Take(ShownPackets).ToList() is { Count: > 0 } some ? some : null;
@@ -118,13 +118,15 @@ public sealed class CreatureVerifier
             else if (cast.How == null && fights.AllCasts.TryGetValue(cast.Spell, out var casts))
                 Check(cast.Place, what, VerificationResult.Confirmed, packets: casts);
             else if (fights.KillingSpells.TryGetValue(cast.Spell, out var killing))
-                Check(cast.Place, what, VerificationResult.Differs, "It was cast only when it killed the creature", packets: killing.Packets);
+                Check(cast.Place, what, cast.How == null ? VerificationResult.Confirmed : VerificationResult.Differs, cast.How == null ? null : "It was cast only when it killed the creature", packets: killing.Packets);
             else if (fights.SpellsOfAnyTime.Contains(cast.Spell))
                 Check(cast.Place, what, VerificationResult.CantTell, "It was cast outside of fights as often as in them, so rather something else makes it cast", packets: fights.AllCasts[cast.Spell]);
             else if (fights.CastByPlayer.Contains(cast.Spell))
                 Check(cast.Place, what, VerificationResult.CantTell, "Cast by the player who controls the creature");
             else if (cast.How != null && fights.FollowingSpells.TryGetValue(cast.Spell, out var first))
                 Check(cast.Place, what, VerificationResult.CantTell, $"It always comes at once after {spells.Named(first)}: that spell casts it, or both belong to one event");
+            else if (cast.How is { Target: CombatTarget.RandomEnemyButVictim })
+                Check(cast.Place, what, VerificationResult.CantTell, "Not seen, but it needs a second enemy, and nothing tells if there was one");
             else if (Occasions(cast) is var occasions and >= EnoughOccasions && cast.Chance == Always)
                 Check(cast.Place, what, VerificationResult.NotSeen, $"It had to be cast in {occasions} fights, but never was");
             else
@@ -139,13 +141,23 @@ public sealed class CreatureVerifier
             return;
         }
 
+        var wrongTarget = WrongTarget(cast, seen);
         var problems = Problems(cast, seen, isOnlyOne).ToList();
+        if (wrongTarget != null)
+            problems.Insert(0, wrongTarget);
+        if (problems.Count == 0 && cast is { Chance: Always, How: { RepeatMax: > 0 } timer } && seen.Repeat.Count == 0 && TimerComparison.IsOver(seen.LongestWithout, timer.RepeatMax))
+        {
+            Check(cast.Place, what, VerificationResult.CantTell, $"The first cast is right, but the next one had to come after {timer.RepeatMax / 1000f:0.#} s, and a fight went on for {seen.LongestWithout / 1000f:0.#} s without it: rather the repeat time is longer",
+                TimesOf(seen), fights.PacketsOf(cast.Spell));
+            return;
+        }
         var guess = problems.Count == 0 && cast.How is { RepeatMax: > 0 } && seen.Repeat.Count == 0 ? "The first cast. No fight had a second one, so nothing tells if the repeat time is right" : null;
         Check(cast.Place, what, problems.Count == 0 ? VerificationResult.Confirmed : VerificationResult.Differs, problems.Count == 0 ? guess : string.Join("; ", problems),
-            TimesOf(seen), fights.PacketsOf(cast.Spell));
+            TimesOf(seen), fights.PacketsOf(cast.Spell), wrongTarget != null);
     }
 
-    private static string Describe(ScriptedCast cast) => cast.How switch
+    /// <summary>When it is cast, without the spell: "after 2 - 5 s, every 10 s, casts".</summary>
+    public static string Describe(ScriptedCast cast) => cast.How switch
     {
         null => "casts",
         { Cast: CombatCast.Timed } how => $"after {new TimeRange(how.FirstMin, how.FirstMax)}{Repeats(how)} casts",
@@ -180,19 +192,20 @@ public sealed class CreatureVerifier
         _ => 0
     };
 
+    /// <returns>null = nothing is wrong with it</returns>
+    private static string? WrongTarget(ScriptedCast cast, CombatObservation seen)
+    {
+        if (cast.How is not { } how || !cast.TargetIsKnown || seen.IsAroundCaster || how.Cast is CombatCast.HurtFriend or CombatCast.FriendWithoutBuff)
+            return null;
+        if (how.Target == CombatTarget.Self && seen.OnOthers > seen.OnSelf)
+            return $"The script casts it on itself, it was cast on others {seen.OnOthers} of {seen.OnOthers + seen.OnSelf} times";
+        return how.Target != CombatTarget.Self && seen.OnSelf > seen.OnOthers ? $"It was cast on itself {seen.OnSelf} of {seen.OnOthers + seen.OnSelf} times" : null;
+    }
+
     private IEnumerable<string> Problems(ScriptedCast cast, CombatObservation seen, bool isOnlyOne)
     {
-        if (cast.How is not { } how)
-            yield break;
-        if (cast.TargetIsKnown && !seen.IsAroundCaster && how.Cast is not (CombatCast.HurtFriend or CombatCast.FriendWithoutBuff))
-        {
-            if (how.Target == CombatTarget.Self && seen.OnOthers > seen.OnSelf)
-                yield return $"The script casts it on itself, it was cast on others {seen.OnOthers} of {seen.OnOthers + seen.OnSelf} times";
-            else if (how.Target != CombatTarget.Self && seen.OnSelf > seen.OnOthers)
-                yield return $"It was cast on itself {seen.OnSelf} of {seen.OnOthers + seen.OnSelf} times";
-        }
         // several events share the casts
-        if (!isOnlyOne)
+        if (cast.How is not { } how || !isOnlyOne)
             yield break;
         switch (how.Cast)
         {
@@ -264,7 +277,7 @@ public sealed class CreatureVerifier
                     Check(line.Place, what, VerificationResult.Confirmed);
             }
             else if (fights.Said.Where(s => IsOneOf(line.Texts, s.Key)).Sum(s => s.Value) is > 0 and var times)
-                Check(line.Place, what, line.When == null ? VerificationResult.Confirmed : VerificationResult.Differs, line.When == null ? null : $"Said {times} times, but at other moments");
+                Check(line.Place, what, line.When == null ? VerificationResult.Confirmed : VerificationResult.Differs, line.When == null ? $"Said {times} times. When it is said is not compared, see sniff_events" : $"Said {times} times, but at other moments");
             else if (line.When is { } at)
                 Unseen(line.Place, what, line.Chance, OccasionsOf(at), at switch { CombatCast.Death => "deaths", CombatCast.Spawn => "spawns", _ => "fights" });
             else

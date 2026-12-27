@@ -148,4 +148,18 @@ public class CombatObserverTests
         Assert.That(notes.Single(n => n.Contains("emote 15")), Does.Contain("somebody dies"));
         Assert.That(notes.Any(n => n.Contains("emote 1 ")), Is.False);
     }
+
+    [Test]
+    public void ACastBeforeTheClientKnowsOfTheFightBelongsToIt()
+    {
+        Add(SniffEventType.AiReaction, 1000);
+        Add(SniffEventType.SpellCastStart, 1000, Rush, 2500);
+        Add(SniffEventType.CombatEnter, 1100);
+        Add(SniffEventType.SpellCast, 3500, Rush);
+        // it dies while it casts
+        Add(SniffEventType.SpellCastFailed, 9000, Rush, 2500);
+        var seen = Observe().Spells[Rush];
+        Assert.That(seen.First, Is.EqualTo(new[] { 0 }));
+        Assert.That(seen.Repeat, Is.EqualTo(new[] { 8000 }));
+    }
 }

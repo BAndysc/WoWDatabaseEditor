@@ -13,7 +13,8 @@ namespace WDE.PacketViewer.Mcp.SniffEvents;
 /// <param name="Actors">their guids, the main one first</param>
 /// <param name="Objects">all objects of the sniff by the guid</param>
 /// <param name="Steps">in the order of time</param>
-public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string, SniffObjectInfo> Objects, List<SceneStep> Steps)
+/// <param name="Appeared">the actors which came, nothing tells if somebody summoned them</param>
+public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string, SniffObjectInfo> Objects, List<SceneStep> Steps, IReadOnlyList<SceneStep> Appeared)
 {
     private const int MaxShown = 10;
 
@@ -29,7 +30,7 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
         if (creatures != null && scenes.Count > 0)
             foreach (var entry in entries)
                 own.Add(ScriptedScene.OfCreature(entry, await creatures.ReadCreature(entry, entry, scripts.Drafts)));
-        return scenes.Select(s => SceneVerifier.Verify(s, [.. scenes.Where(other => other != s), .. own], Steps, spells))
+        return scenes.Select(s => SceneVerifier.Verify(s, [.. scenes.Where(other => other != s), .. own], [.. Steps.Concat(Appeared).OrderBy(s => s.Time)], spells))
             .OrderByDescending(r => r.Matched).ThenByDescending(r => r.Score).ToList();
     }
 
@@ -51,7 +52,8 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
             throw new McpToolException($"'{other}' is a {objects[other].ObjectType}, only creatures can be actors");
         if (SceneBuilder.RemoveRepeatingActors(actors, sniff.Events, fromPacket, toPacket) is > 0 and var removed)
             notes.Add($"{removed} other creatures of the same entry do the same later in this range (a reaction of each of them): only the first one is taken");
-        return new SniffScene(actors, objects, SceneBuilder.Build(sniff, actors.ToHashSet(), objects, fromPacket, toPacket, spells, actors[0]));
+        var steps = SceneBuilder.Build(sniff, actors.ToHashSet(), objects, fromPacket, toPacket, spells, actors[0]);
+        return new SniffScene(actors, objects, steps.Where(s => !s.IsSummonerUnknown).ToList(), steps.Where(s => s.IsSummonerUnknown).ToList());
     }
 
     /// <returns>null = it is no entry of a creature which acts in the packets</returns>

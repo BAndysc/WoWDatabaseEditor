@@ -183,4 +183,32 @@ public class SceneVerifierTests
         script.Steps.Add(Step(script, 0, SceneStepKind.Cast) with { Ids = [5], OnSelf = true });
         Assert.That(Verify().Steps.Single().Why, Does.Contain("on the player"));
     }
+
+    [Test]
+    public void ACreatureWhichAppearsCanBeTheSummonedOne()
+    {
+        const uint summoned = Actor + 1;
+        SceneStep Appears(long time, float x) => new() { Kind = SceneStepKind.Summon, Entry = Actor + 2, Time = time, Id = summoned, Position = [x, 0, 0], IsSummonerUnknown = true };
+        Says(0, "One");
+        seen.Add(Appears(2000, 5));
+        seen.Add(Appears(2000, 50));
+        ScriptSays(0, "One");
+        script.Steps.Add(Step(script, 2000, SceneStepKind.Summon) with { Ids = [summoned], Position = new ScenePosition(5, 0, 0) });
+        var result = Verify();
+        Assert.That(Results(result), Is.EqualTo("Confirmed Confirmed"));
+        // the other one can be a respawn
+        Assert.That(result.Missing, Is.Empty);
+    }
+
+    [Test]
+    public void TheSameCastInOneMomentIsComparedOnce()
+    {
+        const uint blood = 100;
+        seen.Add(new SceneStep { Kind = SceneStepKind.Cast, Entry = Actor, Time = 0, Id = blood });
+        Says(5000, "One");
+        script.Steps.Add(Step(script, 0, SceneStepKind.Cast) with { Ids = [blood] });
+        script.Steps.Add(Step(script, 0, SceneStepKind.Cast) with { Ids = [blood] });
+        ScriptSays(5000, "One");
+        Assert.That(Results(Verify()).Split(' '), Is.EquivalentTo(new[] { "Confirmed", "CantTell", "Confirmed" }));
+    }
 }
