@@ -387,6 +387,21 @@ public class SniffReplayBuilderTests
     }
 
     [Test]
+    public void SizeIsTheOneOfTheObjectTimesTheOneOfItsModel()
+    {
+        var unit = SniffPackets.Creature(1, 2);
+        var replay = new SniffPackets()
+            .Create(0, unit, 100, 100, 10)
+            .Add(1000, p => p.UpdateObject = Told(unit, new() { Fields = new() { Scale = 2, Unit = new() { DisplayScale = 1.5f } } }))
+            .Add(2000, p => p.UpdateObject = Told(unit, new() { Fields = new() { Scale = 4 } }))
+            .Add(3000, p => p.UpdateObject = Told(unit, new() { Fields = new() { Unit = new() { DisplayScale = 1 } } }))
+            .Build();
+
+        var scale = replay.AllObjects.Single().Value.Scale;
+        Assert.That(new[] { 500, 1500, 2500, 3500 }.Select(t => scale.GetValueAt(t)), Is.EqualTo(new[] { 0f, 3f, 6f, 4f }));
+    }
+
+    [Test]
     public void ChannelOfNewerClientsIsKnownToo()
     {
         var caster = SniffPackets.Player(2);

@@ -70,11 +70,14 @@ public class SniffObject
     // players only: race, sex, customization and visible items
     public TimedValue<PlayerAppearance?> Appearance { get; } = new();
     // gameobjects only: the full rotation of the create block (null = only Orientation is known) and the GO state
-    // byte (0 active/open, 1 ready/closed, 2 alternative). Units too: OBJECT_FIELD_SCALE_X (0 = not sent)
+    // byte (0 active/open, 1 ready/closed, 2 alternative). Units too: how big it is (0 = not sent)
     public TimedValue<Quaternion?> Rotation { get; } = new();
     public TimedValue<int> GameObjectState { get; } = new();
     public TimedValue<GameObjectAnimation> GameObjectAnimations { get; } = new();
     public TimedValue<float> Scale { get; } = new();
+    // the last sent parts of Scale: of the object, and of its model (sent since 8.x)
+    internal float ObjectScale = 1;
+    internal float DisplayScale = 1;
 
     // the maps of the game end long before this
     private const float FarthestPlace = 100_000;

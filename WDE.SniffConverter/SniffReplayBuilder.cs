@@ -609,8 +609,14 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         if (IsGameObject(unitGuid.Type) && values.TryGetGameObjectState(out var state))
             obj.GameObjectState.Add(time, state);
         // gameobjects and units: a unit can grow or shrink, e.g. by a spell
-        if (values.TryGetFloat("OBJECT_FIELD_SCALE_X", out var scale) && scale > 0)
-            obj.Scale.Add(time, scale);
+        var hasScale = values.TryGetFloat("OBJECT_FIELD_SCALE_X", out var scale) && scale > 0;
+        if (hasScale)
+            obj.ObjectScale = scale;
+        var hasDisplayScale = values.TryGetFloat("UNIT_FIELD_DISPLAY_SCALE", out var displayScale) && displayScale > 0;
+        if (hasDisplayScale)
+            obj.DisplayScale = displayScale;
+        if (hasScale || hasDisplayScale)
+            obj.Scale.Add(time, obj.ObjectScale * obj.DisplayScale);
         if (values.TryGetInt("UNIT_FIELD_DISPLAYID", out var displayId))
         {
             obj.Model.Add(time, (int)displayId);
