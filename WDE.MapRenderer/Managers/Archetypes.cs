@@ -59,6 +59,7 @@ public class M2AnimationComponentData : IManagedComponentRemoved
     public int _currentAnimation;
     public uint _length;
     public int _animInternalIndex;
+    public int _repeats; // how many times the sequence still plays before another variation
     public float _time;
     public float _globalTime; // clock of the tracks bound to global sequences, ms
     public AnimationFade _bodyFade;

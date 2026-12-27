@@ -171,4 +171,13 @@ public class AnimationAndWeaponTests
     {
         Assert.AreEqual(expected, BlendedLight.GetAreaWeight(distance, 10, 20), 0.001f);
     }
+
+    [Test]
+    public void AVariationPlaysAsOftenAsTheModelSays()
+    {
+        Assert.That(AnimationSystem.GetRepeats(0, 0, 0.9f), Is.EqualTo(1), "most models have no range");
+        Assert.That(AnimationSystem.GetRepeats(5, 15, 0), Is.EqualTo(5));
+        Assert.That(AnimationSystem.GetRepeats(5, 15, 0.99f), Is.EqualTo(14));
+        Assert.That(AnimationSystem.GetRepeats(2, 2, 0.5f), Is.EqualTo(2));
+    }
 }

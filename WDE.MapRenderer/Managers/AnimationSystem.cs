@@ -335,9 +335,20 @@ public partial class AnimationSystem
         return index;
     }
 
-    // idle units look around, scratch and so on: every variation has its chance each time the loop ends
+    /// <summary>How many times a variation plays before the next one is chosen, the model gives the range.</summary>
+    /// <param name="random">0 to 1, without 1</param>
+    public static int GetRepeats(uint minimum, uint maximum, float random) =>
+        Math.Max(1, (int)(minimum + (maximum - (double)minimum) * random));
+
+    private static int RollRepeats(in M2Sequence sequence) =>
+        sequence.replay.maximum <= 1 ? 1 : GetRepeats(sequence.replay.minimum, sequence.replay.maximum, Random.Shared.NextSingle());
+
+    // idle units look around, scratch and so on: every variation has its chance each time the last one played often enough
     private static void PlayNextVariation(M2AnimationComponentData animation)
     {
+        if (--animation._repeats > 0)
+            return;
+
         var model = animation.Model;
         if (model.GetAnimationIndexByAnimationId(animation._currentAnimation) is not { } first ||
             model.sequences[first].variationNext < 0)
@@ -358,6 +369,7 @@ public partial class AnimationSystem
         }
 
         chosen = ResolveAlias(model, chosen);
+        animation._repeats = RollRepeats(in model.sequences[chosen]);
         if (chosen == animation._animInternalIndex || model.sequences[chosen].duration == 0)
             return;
         model.bones.LoadAnimation(chosen);
@@ -408,6 +420,7 @@ public partial class AnimationSystem
         animation._animInternalIndex = index;
         animation._length = sequence.duration;
         animation._currentAnimation = body;
+        animation._repeats = RollRepeats(in sequence);
         animation._time = (flags & AnimationDataFlags.FallbackPlayBackwards) != 0 ? sequence.duration : 0;
         return true;
     }
