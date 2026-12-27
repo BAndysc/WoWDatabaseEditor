@@ -44,6 +44,8 @@ public class SniffGameModule : IGameModule
     private ReplaySpeechSystem speech = null!;
     private ReplaySpellSystem spells = null!;
     private ReplayCamera camera = null!;
+    private ReplaySelectedPath selectedPath = null!;
+    private readonly IWaypointEditorService waypointEditorService;
     private ReplayDayTime dayTime = null!;
     private ReplayStatusSystem status = null!;
     private ReplayDatabaseSpawns databaseSpawns = null!;
@@ -79,6 +81,7 @@ public class SniffGameModule : IGameModule
         this.interaction = interaction;
         this.mcpBroker = mcpBroker;
         pathsWindow = new SniffPathsWindow(sniffDocument.Replay, databaseProvider, waypointEditorService);
+        this.waypointEditorService = waypointEditorService;
     }
 
     public void Initialize()
@@ -102,10 +105,12 @@ public class SniffGameModule : IGameModule
         status = new ReplayStatusSystem(scene, gameContext, spellService);
         databaseSpawns = new ReplayDatabaseSpawns(gameContext.Engine.RenderManager);
         camera = new ReplayCamera(scene, gameContext);
+        selectedPath = new ReplaySelectedPath(scene, waypointEditorService);
         dayTime = new ReplayDayTime(scene, gameContext.TimeManager);
         selection = new ReplaySelection(scene, gameContext, inputManager, interaction, spawnEditService, databaseProvider);
         timeline = new ReplayTimeline(scene.Replay);
         window = new ReplayWindow(sniffDocument, scene, camera, dayTime, status, databaseSpawns, timeline, gameContext, databaseProvider, spellService);
+        window.SelectedPath = selectedPath;
     }
 
     public void Update(float delta)
@@ -113,6 +118,7 @@ public class SniffGameModule : IGameModule
         ServeMcpRequests();
         selection.Update(pathsWindow);
         pathsWindow.Update();
+        selectedPath.Update(selection.Selected);
 
         scene.Clock.Advance(delta, scene.Replay.MaxMilliseconds);
         camera.Update(delta);
@@ -350,6 +356,7 @@ public class SniffGameModule : IGameModule
     public void Dispose()
     {
         pathsWindow.Close();
+        selectedPath.Hide();
         pathsWindow.Update(); // withdraws our preview ribbons from the waypoint render stage
         selection.Dispose();
         dayTime.Dispose();

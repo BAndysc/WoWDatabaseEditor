@@ -31,6 +31,8 @@ public sealed class ReplayWindow
     private readonly ReplayCamera camera;
     private readonly ReplayDayTime dayTime;
     private readonly ReplayStatusSystem status;
+    /// <summary>Draws where the selected object goes, null = nobody does</summary>
+    public ReplaySelectedPath? SelectedPath;
     private readonly ReplayDatabaseSpawns databaseSpawns;
     private readonly ReplayTimeline timeline;
     private readonly IGameContext gameContext;
@@ -186,6 +188,8 @@ public sealed class ReplayWindow
             ImGui.Checkbox("Spells above those who cast them"u8, ref status.ShowCasts);
             ImGui.Checkbox("Hits above those who take them"u8, ref status.ShowHits);
             ImGui.Checkbox("Names of those who can't be seen"u8, ref status.ShowNamesOfUnseen);
+            if (SelectedPath != null)
+                ImGui.Checkbox("The way of the one who is selected"u8, ref SelectedPath.Enabled);
             bool showSpawns = databaseSpawns.Shown;
             if (ImGui.Checkbox("Spawns of the database"u8, ref showSpawns))
                 databaseSpawns.Shown = showSpawns;
