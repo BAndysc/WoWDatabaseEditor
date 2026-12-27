@@ -67,6 +67,12 @@ namespace WDE.PacketViewer.Services
         {
         }
 
+        public FilterData(IReadOnlyFilterData other) : this(other.MinPacketNumber, other.MaxPacketNumber,
+            other.ExcludedEntries?.ToList(), other.IncludedEntries?.ToList(), other.ExcludedGuids?.ToList(), other.IncludedGuids?.ToList(),
+            other.ExcludedOpcodes?.ToList(), other.IncludedOpcodes?.ToList(), other.ForceIncludePacketNumbers?.ToList())
+        {
+        }
+
         public FilterData(
             int? minPacketNumber, int? maxPacketNumber,
             ICollection<uint>? excludedEntries,

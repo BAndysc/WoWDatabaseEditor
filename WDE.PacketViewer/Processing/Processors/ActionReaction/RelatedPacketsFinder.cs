@@ -1,11 +1,11 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
+using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
-using WDE.Common;
-using WDE.Common.Services.MessageBox;
 using WDE.Module.Attributes;
+using WDE.PacketViewer.Mcp.SniffEvents;
 using WDE.PacketViewer.Services;
 using WDE.PacketViewer.Utils;
 using WDE.PacketViewer.ViewModels;
@@ -15,171 +15,121 @@ namespace WDE.PacketViewer.Processing.Processors.ActionReaction
 {
     public interface IRelatedPacketsFinder
     {
+        /// <exception cref="RelatedPacketsFinder.NoRelatedActionsException">Nothing belongs to the packet, the message tells why.</exception>
         IFilterData Find(ulong gameBuild, IList<PacketViewModel> packets, IList<PacketViewModel> unfilteredPackets, int start, CancellationToken token);
     }
-    
+
     [AutoRegister]
     [SingleInstance]
     public class RelatedPacketsFinder : IRelatedPacketsFinder
     {
-        private readonly IActionReactionProcessorCreator actionReactionProcessorCreator;
+        private readonly Func<SniffEventCollector> collectorCreator;
+        // the events of a sniff are collected once, until its packets are split again or the document is closed
+        private readonly ConditionalWeakTable<IList<PacketViewModel>, Index> indexes = new();
 
-        public RelatedPacketsFinder(IActionReactionProcessorCreator actionReactionProcessorCreator)
+        private sealed record Index(int Count, DateTime Start, RelatedSceneFinder Finder, Dictionary<string, UniversalGuid> Guids);
+
+        public RelatedPacketsFinder(Func<SniffEventCollector> collectorCreator)
         {
-            this.actionReactionProcessorCreator = actionReactionProcessorCreator;
+            this.collectorCreator = collectorCreator;
         }
 
         public class NoRelatedActionsException : Exception
         {
-            
+            public NoRelatedActionsException(string message) : base(message)
+            {
+            }
         }
-        
+
         public IFilterData Find(ulong gameBuild, IList<PacketViewModel> packets, IList<PacketViewModel> unfilteredPackets, int start, CancellationToken token)
         {
-            var processor = actionReactionProcessorCreator.Create();
-            EventHappened? happenReason = null;
+            // all the packets: what a filter hides can belong to the scene too
+            var index = GetIndex(gameBuild, unfilteredPackets, token);
+            if (FindPacket(unfilteredPackets, start) is not { } selected)
+                throw new NoRelatedActionsException("The selected packet is not in the sniff.");
 
-            processor.Initialize(gameBuild);
-            
-            foreach (var f in packets)
-            {
-                processor.PreProcess(ref f.Packet);
-                if (token.IsCancellationRequested)
-                    throw new TaskCanceledException();
-            }
-
-            int i = 0;
-            int j = 0;
-            for (var index = 0; index < packets.Count; index++)
-            {
-                var packet = packets[index];
-
-                while (j < unfilteredPackets.Count && unfilteredPackets[j].Id < packet.Id)
-                    processor.ProcessUnfiltered(ref unfilteredPackets[j++].Packet);
-
-                i++;
-                j++;
-                processor.Process(ref packet.Packet);
-                if (token.IsCancellationRequested)
-                    throw new TaskCanceledException();
-            }
-
-            // Firstly we go backwards to find first ever possible event
-            // This will be treated as a general reason of packet
-            int pid = start;
-            happenReason = processor.GetPossibleActionsForEvent(start).Select(s => s.happened).FirstOrDefault();
-            HashSet<int> visited = new();
-            while (true)
-            {
-                if (!visited.Add(pid))
-                    throw new NoRelatedActionsException();
-                
-                var action = processor.GetAction(pid);
-                if (action == null)
-                    break;
-
-                var any = false;
-                foreach (var reason in processor.GetPossibleEventsForAction(pid))
+            var time = (long)(selected.Time - index.Start).TotalMilliseconds;
+            string? selectedActor = null;
+            if (selected.MainActor is { } mainActor)
+                selectedActor = mainActor.ToHexString();
+            var scene = index.Finder.Find(start, time, selectedActor, out var failure);
+            if (scene == null)
+                throw new NoRelatedActionsException(failure switch
                 {
-                    var probability = reason.rate.Value;
-                    
-                    if (reason.@event.Kind == EventType.Movement && probability > 0.75 ||
-                        reason.@event.Kind != EventType.Movement && probability > 0.55)
-                    {
-                        any = true;
-                        happenReason = reason.@event;
-                        pid = happenReason.Value.PacketNumber;
-                        break;
-                    }
-                    else if (probability <= 0.55)
-                        break; // reasons are sorted by value, so we can discard rest
-                }
-
-                if (!any)
-                    break;
-            }
-
-            if (!happenReason.HasValue)
-                throw new NoRelatedActionsException();
-            
-            Dictionary<int, PacketViewModel> idToPacket = new();
-            foreach (var f in packets)
-                idToPacket[f.Id] = f;
-
-            LOG.LogInformation("First event in chain: {@description} (@number)",  happenReason!.Value.Description, happenReason.Value.PacketNumber);
-            Queue<int> reasons = new Queue<int>();
-            HashSet<int> usedReasons = new();
-            List<int> relatedPacketsWithoutActors = new();
-            HashSet<UniversalGuid> relatedActors = new HashSet<UniversalGuid>();
-            if (happenReason.Value.MainActor != null)
-                relatedActors.Add(happenReason.Value.MainActor.Value);
-            
-            if (idToPacket.TryGetValue(happenReason.Value.PacketNumber, out var pvm) && 
-                (pvm.MainActor == null || !pvm.MainActor.Equals(happenReason.Value.MainActor)))
-                relatedPacketsWithoutActors.Add(pvm.Id);
-            
-            if (happenReason.Value.AdditionalActors != null)
-                foreach (var r in happenReason.Value.AdditionalActors)
-                    relatedActors.Add(r);
-            usedReasons.Add(happenReason.Value.PacketNumber);
-            reasons.Enqueue(happenReason.Value.PacketNumber);
-            while (reasons.Count != 0)
-            {
-                var reason = reasons.Dequeue();
-                foreach (var action in processor.GetPossibleActionsForEvent(reason))
-                {
-                    var actionHappened = processor.GetAction(action.packetId)!;
-                    bool isMovement = action.happened.Kind == EventType.Movement ||
-                                      actionHappened.Value.Kind == ActionType.StartMovement;
-                    if (!(isMovement && action.chance > 0.75 ||
-                          !isMovement && action.chance > 0.55))
-                        continue;
-
-                    if (!usedReasons.Add(action.packetId))
-                        continue;
-                    
-                    reasons.Enqueue(action.packetId);
-                    if (actionHappened!.Value.MainActor != null)
-                    {
-                        if (relatedActors.Add(actionHappened.Value.MainActor.Value))
-                        {
-                            LOG.LogInformation("Taking {@actor} from packet {@packet} linked by {@reason}", actionHappened.Value.MainActor.ToWowParserString(), action.packetId, reason);
-                        }
-                    }
-
-                    if (idToPacket.TryGetValue(action.packetId, out var packetViewModel) &&
-                        (packetViewModel.MainActor == null ||
-                         !packetViewModel.MainActor.Equals(actionHappened.Value.MainActor)))
-                        relatedPacketsWithoutActors.Add(action.packetId);
-
-                    if (actionHappened.Value.AdditionalActors != null)
-                    {
-                        foreach (var r in actionHappened.Value.AdditionalActors)
-                        {
-                            if (relatedActors.Add(r))
-                            {
-                                LOG.LogInformation(
-                                    "Taking {@actor} from packet {@packet} (extra) linked by {@reason}", r.ToWowParserString(), action.packetId, reason);
-                            }
-                        }
-                    }
-                }
-            }
+                    RelatedSceneFailure.NothingToStartFrom => "This packet is not about a creature or a gameobject, and it is not something the player does which can start a scene (a quest, a gossip option, a spell, an item, an area trigger).\n\nSelect a packet of the scene itself, e.g. a text, a spell or a move of a creature.",
+                    RelatedSceneFailure.NothingFollows => $"Nothing follows this action of the player within {RelatedSceneFinder.TriggerDelay / 1000} seconds: nothing is summoned and no creature near speaks, and who it was done with does nothing within {RelatedSceneFinder.MaxPause / 1000} seconds.",
+                    _ => $"Nothing else happens around this packet: within {RelatedSceneFinder.MaxPause / 1000} seconds before and after it no creature or gameobject of the packet does anything more, and nobody acts on them or speaks next to them."
+                });
 
             var filterData = new FilterData();
-            var min = usedReasons.Min();
-            var max = usedReasons.Max();
-            filterData.SetMinMax(min, max);
-            foreach (var actor in relatedActors)
-            {
-                filterData.IncludeGuid(actor);
-            }
-            foreach (var packet in relatedPacketsWithoutActors)
-            {
+            filterData.SetMinMax(scene.FromPacket, scene.ToPacket);
+            foreach (var actor in scene.Actors)
+                if (index.Guids.TryGetValue(actor, out var guid))
+                    filterData.IncludeGuid(guid);
+            foreach (var packet in scene.Packets)
                 filterData.IncludePacketNumber(packet);
+            return filterData;
+        }
+
+        private Index GetIndex(ulong gameBuild, IList<PacketViewModel> all, CancellationToken token)
+        {
+            lock (indexes)
+            {
+                if (indexes.TryGetValue(all, out var known) && known.Count == all.Count)
+                    return known;
             }
 
-            return filterData;
+            var collector = collectorCreator();
+            collector.Initialize(gameBuild);
+            foreach (var packet in all)
+            {
+                collector.PreProcess(ref packet.Packet);
+                if (token.IsCancellationRequested)
+                    throw new TaskCanceledException();
+            }
+            collector.PostProcessFirstStep().GetAwaiter().GetResult();
+            var start = all.Count > 0 ? all[0].Time : default;
+            var playerPath = new List<(long, Vector3)>();
+            foreach (var packet in all)
+            {
+                collector.Process(ref packet.Packet);
+                if (packet.Packet.KindCase == PacketHolder.KindOneofCase.ClientMove)
+                {
+                    var at = packet.Packet.ClientMove.Position;
+                    playerPath.Add(((long)(packet.Time - start).TotalMilliseconds, new Vector3(at.X, at.Y, at.Z)));
+                }
+                if (token.IsCancellationRequested)
+                    throw new TaskCanceledException();
+            }
+
+            var guids = new Dictionary<string, UniversalGuid>(collector.Objects.Count);
+            foreach (var (guid, info) in collector.Objects)
+                guids[info.Guid] = guid;
+            string? player = null;
+            if (collector.PlayerGuid is { } playerGuid)
+                player = playerGuid.ToHexString();
+            var index = new Index(all.Count, start, new RelatedSceneFinder(collector.Events, collector.Objects.Values, player, playerPath), guids);
+            lock (indexes)
+                indexes.AddOrUpdate(all, index);
+            return index;
+        }
+
+        // the packets are in the order of their numbers
+        private static PacketViewModel? FindPacket(IList<PacketViewModel> all, int number)
+        {
+            int low = 0, high = all.Count - 1;
+            while (low <= high)
+            {
+                int middle = (low + high) / 2;
+                int id = all[middle].Id;
+                if (id == number)
+                    return all[middle];
+                if (id < number)
+                    low = middle + 1;
+                else
+                    high = middle - 1;
+            }
+            return null;
         }
     }
 }

@@ -63,6 +63,7 @@ namespace WDE.PacketViewer.ViewModels
         private readonly ITextDocumentService textDocumentService;
         private readonly IActionReactionProcessorCreator actionReactionProcessorCreator;
         private readonly IRelatedPacketsFinder relatedPacketsFinder;
+        private readonly HistoryHandler filterHistory;
         private readonly ISniffLoader sniffLoader;
         private readonly IStreamSniffParser streamSniffParser;
         private readonly ISnifferProxy snifferProxy;
@@ -127,6 +128,7 @@ namespace WDE.PacketViewer.ViewModels
             Watch(this, t => t.FilteringProgress, nameof(ProgressUnknown));
 
             AutoDispose(history.AddHandler(new SelectedPacketHistory(this)));
+            filterHistory = history.AddHandler(new HistoryHandler());
             
             //filteredPackets = visiblePackets = AllPackets;
             ApplyFilterCommand = new AsyncCommand(async () =>
@@ -151,7 +153,7 @@ namespace WDE.PacketViewer.ViewModels
                 filteringToken?.Cancel();
                 filteringToken = null;
                 currentActionToken = null;
-                await FilterPackets(FilterText.ToString());
+                await (currentFiltering = FilterPackets(FilterText.ToString()));
             });
 
             SaveToFileCommand = new AsyncCommand(async () =>
@@ -204,6 +206,9 @@ namespace WDE.PacketViewer.ViewModels
             On(() => SplitUpdate, _ =>
             {
                 SplitPacketsIfNeededAsync().Wait();
+                // the same packet in the other list (the rows are still the old ones, it can't be selected yet)
+                if (selectedPacket != null)
+                    selectAfterFiltering = InCurrentPackets(selectedPacket);
                 ((ICommand)ApplyFilterCommand).Execute(null);
             });
             
@@ -379,24 +384,28 @@ namespace WDE.PacketViewer.ViewModels
                 if (selectedPacket == null)
                     return;
 
+                // (another number after the split, and the filter can hide it)
+                var toFind = selectedPacket;
                 if (!await EnsureSplitOrDismiss())
                     return;
+                toFind = selectedPacket ?? InCurrentPackets(toFind) ?? toFind;
 
                 FilteringInProgress = true;
                 FilteringProgress = -1;
                 var tokenSource = new CancellationTokenSource();
                 AssertNoOnGoingTask();
                 currentActionToken = tokenSource;
-                IFilterData? newFilterData = await GetRelatedFilters(selectedPacket.Packet.BaseData.Number, tokenSource.Token);
+                IFilterData? newFilterData = await GetRelatedFilters(toFind.Packet.BaseData.Number, tokenSource.Token);
                 FilteringInProgress = false;
                 currentActionToken = null;
 
                 if (newFilterData == null)
                     return;
 
+                var previous = FilterData;
                 if (!FilterData.IsEmpty)
                 {
-                    if (await messageBoxService.ShowDialog(new MessageBoxFactory<bool>()
+                    if (!await messageBoxService.ShowDialog(new MessageBoxFactory<bool>()
                         .SetTitle("Find related packets")
                         .SetMainInstruction("Your current filter data is not empty")
                         .SetContent("Do you want to override current filter data?")
@@ -404,23 +413,25 @@ namespace WDE.PacketViewer.ViewModels
                         .WithButton("Merge", false)
                         .Build()))
                     {
-                        FilterData = newFilterData;
-                    }
-                    else
-                    {
-                        FilterData.SetMinMax(Min(FilterData.MinPacketNumber, newFilterData.MinPacketNumber),
-                            Max(FilterData.MaxPacketNumber, newFilterData.MaxPacketNumber));
+                        // (into a copy: undo gives the old one back)
+                        var merged = new FilterData(previous);
+                        merged.SetMinMax(Min(previous.MinPacketNumber, newFilterData.MinPacketNumber),
+                            Max(previous.MaxPacketNumber, newFilterData.MaxPacketNumber));
                         if (newFilterData.IncludedGuids != null)
                             foreach (var guid in newFilterData.IncludedGuids)
-                                FilterData.IncludeGuid(guid);
+                                merged.IncludeGuid(guid);
                         if (newFilterData.ForceIncludePacketNumbers != null)
                             foreach (var packet in newFilterData.ForceIncludePacketNumbers)
-                                FilterData.IncludePacketNumber(packet);
+                                merged.IncludePacketNumber(packet);
+                        newFilterData = merged;
                     }
                 }
-                else
-                    FilterData = newFilterData;
 
+                // (the text which was typed to find the packet would hide the rest of the scene)
+                var previousText = FilterText.ToString();
+                FilterData = newFilterData;
+                FilterText.FromString("");
+                filterHistory.PushAction(new AnonymousHistoryAction("Find related packets", () => RestoreFilter(previous, previousText), () => RestoreFilter(newFilterData, "")));
                 await ApplyFilterCommand.ExecuteAsync();
                 
             });
@@ -719,7 +730,7 @@ namespace WDE.PacketViewer.ViewModels
                             {
                                 foreach (var split in splitted)
                                 {
-                                    var splitPacketViewModel = packetViewModelCreator.Process(split.Item1, split.Item1.Value.BaseData.Number)!;
+                                    var splitPacketViewModel = packetViewModelCreator.Process(split.Item1, split.Item2)!;
                                     splitPacketViewModel.Diff = AllPacketsSplit!.Count == 0 ? 0 : (int)split.Item1.Value.BaseData.Time.ToDateTime().Subtract(AllPacketsSplit[^1].Time).TotalMilliseconds;
                                     AllPacketsSplit!.Add(splitPacketViewModel);
                                     if (filteringService.IsMatched(splitPacketViewModel, packetStore, DisableFilters ? "" : FilterText.ToString(), DisableFilters ? null : FilterData))
@@ -760,6 +771,13 @@ namespace WDE.PacketViewer.ViewModels
             };
         }
 
+        /// <summary>The packet, or its first part, after the splitting was turned on or off.</summary>
+        private PacketViewModel? InCurrentPackets(PacketViewModel packet) =>
+            (splitUpdate && AllPacketsSplit != null ? AllPacketsSplit : AllPackets).FirstOrDefault(p => p.OriginalId == packet.OriginalId);
+
+        private Task? currentFiltering;
+        private PacketViewModel? selectAfterFiltering;
+
         private async Task<bool> EnsureSplitOrDismiss()
         {
             using var _ = memoryAllocator.Increment();
@@ -778,6 +796,9 @@ namespace WDE.PacketViewer.ViewModels
                 splitUpdate = true;
                 await SplitPacketsIfNeededAsync();
                 RaisePropertyChanged(nameof(SplitUpdate));
+                // it filters the packets again, nothing else can run meanwhile
+                while (currentFiltering is { IsCompleted: false } filtering)
+                    await filtering;
             }
 
             return true;
@@ -1262,17 +1283,38 @@ namespace WDE.PacketViewer.ViewModels
             {
                 return null;
             }
-            catch (RelatedPacketsFinder.NoRelatedActionsException)
+            catch (RelatedPacketsFinder.NoRelatedActionsException e)
             {
                 await messageBoxService.ShowDialog(new MessageBoxFactory<bool>()
-                    .SetTitle("Related packets finder")
-                    .SetMainInstruction("No action found")
-                    .SetContent("Couldn't find any action recognized by the editor in the selected packed ;(")
+                    .SetTitle("Find related packets")
+                    .SetMainInstruction("Nothing related to this packet was found")
+                    .SetContent(e.Message + "\n\nThe filter was not changed.")
+                    .WithOkButton(true)
+                    .Build());
+            }
+            catch (Exception e)
+            {
+                // (the command would stay "in progress" forever)
+                LOG.LogError(e, "Error while finding related packets");
+                await messageBoxService.ShowDialog(new MessageBoxFactory<bool>()
+                    .SetTitle("Find related packets")
+                    .SetMainInstruction("Finding related packets failed")
+                    .SetContent(e.Message)
                     .WithOkButton(true)
                     .Build());
             }
 
             return null;
+        }
+
+        private void RestoreFilter(IFilterData filterData, string text)
+        {
+            // (something else runs, e.g. a dump: it would be cancelled)
+            if (currentActionToken != filteringToken)
+                return;
+            FilterData = filterData;
+            FilterText.FromString(text);
+            ((ICommand)ApplyFilterCommand).Execute(null);
         }
         
         private async Task FilterPackets(string filter)
@@ -1287,19 +1329,23 @@ namespace WDE.PacketViewer.ViewModels
 
             try
             {
-                var previouslySelected = selectedPacket;
+                var previouslySelected = selectAfterFiltering ?? selectedPacket;
+                selectAfterFiltering = null;
                 var result = await filteringService.Filter(splitUpdate && AllPacketsSplit != null ? AllPacketsSplit : AllPackets, packetStore, DisableFilters ? "" : filter, DisableFilters ? null : FilterData, tokenSource.Token, this);
                 if (result != null)
                 {
-                    using var __ = FilteredPackets.SuspendNotifications();
-                    using var ___ = VisiblePackets.SuspendNotifications();
-                    FilteredPackets.Clear();
-                    FilteredPackets.AddRange(result);
-                    VisiblePackets.Clear();
-                    if (hidePlayerMove)
-                        VisiblePackets.AddRange(result.Where(r => !IsPlayerMovePacket(r)));
-                    else
-                        VisiblePackets.AddRange(result);
+                    using (FilteredPackets.SuspendNotifications())
+                    using (VisiblePackets.SuspendNotifications())
+                    {
+                        FilteredPackets.Clear();
+                        FilteredPackets.AddRange(result);
+                        VisiblePackets.Clear();
+                        if (hidePlayerMove)
+                            VisiblePackets.AddRange(result.Where(r => !IsPlayerMovePacket(r)));
+                        else
+                            VisiblePackets.AddRange(result);
+                    }
+                    // (the view takes the selection away when the rows are changed)
                     SelectedPacket = previouslySelected;
                     if (VisiblePackets.Count > 0)
                     {
