@@ -1313,7 +1313,40 @@ namespace WDE.MpqReader.Structures
         
         public static MutableM2Array<T> ReadMutableArray<T>(this IBinaryReader binaryReader, System.Func<IBinaryReader, T> read)
         {
-            return ReadMutableArrayDataFromSeparateReader(binaryReader, binaryReader, (_, br) => read(br));
+            // written out, not through the method below: a lambda around "read" is an object and a delegate for
+            // every array, and a model has one array for every track of every bone in every animation
+            var size = binaryReader.ReadInt32();
+            var offset = binaryReader.ReadInt32();
+            var currentOffset = binaryReader.Offset;
+
+            binaryReader.Offset = offset;
+            T[] array = new T[size];
+            for (int i = 0; i < size; ++i)
+                array[i] = read(binaryReader);
+
+            binaryReader.Offset = currentOffset;
+            return new MutableM2Array<T>(size, offset, array);
+        }
+
+        /// <summary>The arrays of a track, one for an animation: read when the animation has its data in this file,
+        /// only where they are (size and offset) when the data is in a file of its own.</summary>
+        public static MutableM2Array<MutableM2Array<T>> ReadMutableArraysOfSequences<T>(this IBinaryReader binaryReader, BitArray embeddedValues, System.Func<IBinaryReader, T> read)
+        {
+            var size = binaryReader.ReadInt32();
+            var offset = binaryReader.ReadInt32();
+            var currentOffset = binaryReader.Offset;
+
+            binaryReader.Offset = offset;
+            var array = new MutableM2Array<T>[size];
+            for (int i = 0; i < size; ++i)
+            {
+                array[i] = embeddedValues[i]
+                    ? binaryReader.ReadMutableArray(read)
+                    : new MutableM2Array<T>(binaryReader.ReadInt32(), binaryReader.ReadInt32(), null!);
+            }
+
+            binaryReader.Offset = currentOffset;
+            return new MutableM2Array<MutableM2Array<T>>(size, offset, array);
         }
         
         public static MutableM2Array<T> ReadMutableArrayContent<T>(this IBinaryReader binaryReader, int size, int offset, System.Func<IBinaryReader, T> read)
@@ -1420,24 +1453,8 @@ namespace WDE.MpqReader.Structures
         {
             var interpolation_type = reader.ReadUInt16();
             var global_sequence = reader.ReadUInt16();
-            var timestamps = reader.ReadMutableArrayDataFromSeparateReader(reader, (idx, r) =>
-            {
-                if (embeddedValues[idx])
-                {
-                    return r.ReadMutableArray(r2 => r2.ReadUInt32());
-                }
-                else
-                {
-                    return new MutableM2Array<uint>(r.ReadInt32(), r.ReadInt32(), null!);
-                }
-            });
-            var values = reader.ReadMutableArrayDataFromSeparateReader(reader, (idx, r) =>
-            {
-                if (embeddedValues[idx])
-                    return r.ReadMutableArray(read);
-                else
-                    return new MutableM2Array<T>(r.ReadInt32(), r.ReadInt32(), null!);
-            });
+            var timestamps = reader.ReadMutableArraysOfSequences(embeddedValues, static r => r.ReadUInt32());
+            var values = reader.ReadMutableArraysOfSequences(embeddedValues, read);
             return new MutableM2Track<T>()
             {
                 interpolation_type = interpolation_type,
