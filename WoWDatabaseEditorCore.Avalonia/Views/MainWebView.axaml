@@ -4,6 +4,7 @@
              xmlns:mvvm="http://prismlibrary.com/"
              xmlns:utils="clr-namespace:WDE.Common.Avalonia.Utils;assembly=WDE.Common.Avalonia"
              xmlns:views="clr-namespace:WoWDatabaseEditorCore.Avalonia.Views"
+             xmlns:styles="clr-namespace:AvaloniaStyles;assembly=AvaloniaStyles"
              xmlns:controls="clr-namespace:AvaloniaStyles.Controls;assembly=AvaloniaStyles"
              xmlns:idc="clr-namespace:Dock.Avalonia.Controls;assembly=Dock.Avalonia"
              xmlns:docking="clr-namespace:WoWDatabaseEditorCore.Avalonia.Docking"
@@ -52,11 +53,12 @@
     </UserControl.Resources>
 
     <UserControl.Styles>
-        <Style Selector="views|MainWebView.win10 :is(Control).HideWin10">
-            <Setter Property="IsVisible" Value="False" />
+        <!-- no classes of the window in the selector: every control ever shown would listen to them and stay in the memory -->
+        <Style Selector=":is(Control).HideWin10">
+            <Setter Property="IsVisible" Value="{x:Static styles:SystemTheme.IsWindows11Style}" />
         </Style>
-        <Style Selector="views|MainWebView.win11 :is(Control).HideWin11">
-            <Setter Property="IsVisible" Value="False" />
+        <Style Selector=":is(Control).HideWin11">
+            <Setter Property="IsVisible" Value="{x:Static styles:SystemTheme.IsClassicStyle}" />
         </Style>
     </UserControl.Styles>
 

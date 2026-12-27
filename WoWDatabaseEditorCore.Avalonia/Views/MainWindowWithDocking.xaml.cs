@@ -123,15 +123,6 @@ namespace WoWDatabaseEditorCore.Avalonia.Views
             if (OperatingSystem.IsMacOS())
                 ToolTip.SetTip(this.GetControl<Button>("GlobalSearchButton"), "Press to open global search. Or use shortcut \u2318R");
             mainWindowHolder.RootWindow = this;
-            if (SystemTheme.EffectiveTheme is SystemThemeOptions.LightWindows11 or SystemThemeOptions.DarkWindows11)
-            {
-                this.Classes.Add("win11");
-            }
-            else
-            {
-                this.Classes.Add("win10");
-            }
-
             PersistentDockDataTemplate.DocumentManager = documentManager;
 
             tempToolbarButtonStyleService.ToObservable(x => x.Style)
@@ -183,6 +174,7 @@ namespace WoWDatabaseEditorCore.Avalonia.Views
             }
 
             dock.Layout = avaloniaDockAdapter.Initialize(serializedDock);
+            avaloniaDockAdapter.ForgetClosedViews(dock);
 
             var lastSize = userSettings.Get<WindowLastSize>();
             

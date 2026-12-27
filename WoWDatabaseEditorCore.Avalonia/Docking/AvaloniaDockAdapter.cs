@@ -1,4 +1,8 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
+using Avalonia.Controls.Recycling;
+using Avalonia.Threading;
+using Dock.Avalonia.Controls;
 using Dock.Model.Controls;
 using Dock.Model.Core;
 using WDE.Common.Managers;
@@ -22,6 +26,16 @@ namespace WoWDatabaseEditorCore.Avalonia.Docking
         private IDock? currentLayout;
         private IRootDock? rootLayout;
         private DockSerializer dockSerializer;
+        private event Action<IDockable>? closed;
+
+        /// <summary>The dock keeps the view of everything it ever showed, so that a tab comes back as it was. What is
+        /// closed doesn't come back: without it the views of all documents opened in the session stay in the memory.</summary>
+        public void ForgetClosedViews(DockControl dock)
+        {
+            // once the dock is done with closing
+            closed += dockable => Dispatcher.UIThread.Post(() =>
+                (ControlRecyclingDataTemplate.GetControlRecycling(dock) as ControlRecycling)?.Remove(dockable), DispatcherPriority.Background);
+        }
 
         private void ActivateDocument(IDocument document)
         {
@@ -107,6 +121,7 @@ namespace WoWDatabaseEditorCore.Avalonia.Docking
                         dockable.CanReallyClose = true;
                         factory.CloseDockable(dockable);
                         documents.Remove(e.Item);
+                        closed?.Invoke(dockable);
                     }
                 }
             });
@@ -140,6 +155,7 @@ namespace WoWDatabaseEditorCore.Avalonia.Docking
                                 factory.CloseDockable(dockable);
                             }
                             tools.Remove(tool);
+                            closed?.Invoke(dockable);
                         }
                     }
                 });

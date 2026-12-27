@@ -34,15 +34,6 @@ public partial class MainWebView : UserControl
         PersistentDockDataTemplate.DocumentManager = documentManager;
         InitializeComponent();
 
-        if (SystemTheme.EffectiveTheme is SystemThemeOptions.LightWindows11 or SystemThemeOptions.DarkWindows11)
-        {
-            this.Classes.Add("win11");
-        }
-        else
-        {
-            this.Classes.Add("win10");
-        }
-
         tempToolbarButtonStyleService.ToObservable(x => x.Style)
             .SubscribeAction(style =>
             {
@@ -56,5 +47,6 @@ public partial class MainWebView : UserControl
         AvaloniaXamlLoader.Load(this);
         DockControl dock = this.GetControl<DockControl>("DockControl");
         dock.Layout = avaloniaDockAdapter.Initialize(null);
+        avaloniaDockAdapter.ForgetClosedViews(dock);
     }
 }

@@ -14,7 +14,8 @@ public partial class VirtualizedVeryFastTableView
     {
         if (old != null)
             old.Changed -= InvalidateVisual;
-        if (@new != null)
+        // the default value is one object shared by all tables, it would keep each closed table in the memory
+        if (@new != null && !ReferenceEquals(@new, MultiSelectionProperty.GetDefaultValue(this)))
             @new.Changed += InvalidateVisual;
         InvalidateVisual();
     }

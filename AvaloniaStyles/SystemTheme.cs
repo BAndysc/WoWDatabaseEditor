@@ -39,6 +39,8 @@ namespace AvaloniaStyles
 
         public static SystemThemeOptions EffectiveTheme { get; private set; }
         public static bool EffectiveThemeIsDark { get; private set; }
+        public static bool IsWindows11Style => EffectiveTheme is SystemThemeOptions.LightWindows11 or SystemThemeOptions.DarkWindows11;
+        public static bool IsClassicStyle => !IsWindows11Style;
         
         public static Avalonia.Media.Color ForegroundColor => EffectiveThemeIsDark ? Avalonia.Media.Colors.White : Avalonia.Media.Colors.Black;
         
