@@ -37,6 +37,10 @@ namespace WDE.MapRenderer.Managers
         // lava shines: brighter than white where the view shows such colors
         private const float MagmaGlow = 1.5f;
 
+        private readonly record struct ColoredWater(Material<water_material_data_t> Material, Vector4 Deep, Vector4 Shallow);
+        private readonly Dictionary<uint, ColoredWater> coloredWaters = new();
+        private readonly TheEngine.Resources.Pipeline waterPipeline;
+
         private sealed class AnimatedLiquid
         {
             public required Material<LiquidMaterialData> Material;
@@ -108,6 +112,7 @@ namespace WDE.MapRenderer.Managers
                     DepthTestEnabled = true
                 }
             }, false);
+            waterPipeline = pipeline;
             WaterMaterial = materialManager.CreateMaterial<water_material_data_t>(pipeline);
             // WaterMaterial.Culling = CullingMode.Off;
             // WaterMaterial.ZWrite = false;
@@ -132,9 +137,35 @@ namespace WDE.MapRenderer.Managers
         /// <summary>The material of a liquid of LiquidType: its own for lava and slime, the one of water for everything else.</summary>
         public Material GetLiquidMaterial(uint liquidType)
         {
+            if (coloredWaters.TryGetValue(liquidType, out var colored))
+                return colored.Material;
+            if (liquidTypeStore.TryGetValue((int)liquidType, out var type) &&
+                type.MaterialId == LiquidType.ColoredWaterMaterial && type.Color0 != 0)
+            {
+                // water like any other, but of the colors of its type and not of those of the sea of the place
+                colored = new ColoredWater(materialManager.CreateMaterial<water_material_data_t>(waterPipeline), ToColor(type.Color1), ToColor(type.Color0));
+                coloredWaters[liquidType] = colored;
+                return colored.Material;
+            }
+
             if (!liquids.TryGetValue(liquidType, out var liquid))
                 liquids[liquidType] = liquid = CreateAnimatedLiquid(liquidType);
             return liquid == null ? WaterMaterial : liquid.Material;
+        }
+
+        private static Vector4 ToColor(uint argb) =>
+            new(((argb >> 16) & 0xFF) / 255f, ((argb >> 8) & 0xFF) / 255f, (argb & 0xFF) / 255f, 1);
+
+        private void SetWaterColors(Material<water_material_data_t> material, Vector4 deep, Vector4 shallow)
+        {
+            water_material_data_t data = default;
+            data.color = new Vector4(0.28f, 1, 0.95f, 0.4f);
+            data.deepColor = deep with { W = 0.55f };
+            data.shallowColor = shallow with { W = 0.85f };
+            data.waterTexIndex = textureManager.GetBindlessIndex(waterTexture);
+            data.sceneColorIndex = renderManager.OpaqueTextureBindlessIndex;
+            data.depthTexIndex = renderManager.DepthTextureBindlessIndex;
+            material.SetMaterialData(ref data);
         }
 
         private AnimatedLiquid? CreateAnimatedLiquid(uint liquidType)
@@ -208,17 +239,11 @@ namespace WDE.MapRenderer.Managers
             var light = lightingManager.CurrentLight;
             if (light.HasLight)
             {
-                var oceanShallow = light.GetColor(LightIntParamType.OceanShallow);
-                var oceanDeep = light.GetColor(LightIntParamType.OceanDeep);
-                water_material_data_t data = default;
-                data.color = new Vector4(0.28f, 1, 0.95f, 0.4f);
-                data.deepColor = oceanDeep with { W = 0.55f };
-                data.shallowColor = oceanShallow with { W = 0.85f };
-                data.waterTexIndex = textureManager.GetBindlessIndex(waterTexture);
-                data.sceneColorIndex = renderManager.OpaqueTextureBindlessIndex;
-                data.depthTexIndex = renderManager.DepthTextureBindlessIndex;
-                WaterMaterial.SetMaterialData(ref data);
+                SetWaterColors(WaterMaterial, light.GetColor(LightIntParamType.OceanDeep), light.GetColor(LightIntParamType.OceanShallow));
             }
+            // the pictures of the scene which the water looks through can change, e.g. with the size of the view
+            foreach (var colored in coloredWaters.Values)
+                SetWaterColors(colored.Material, colored.Deep, colored.Shallow);
         }
         
         public Material<water_material_data_t> WaterMaterial { get; }

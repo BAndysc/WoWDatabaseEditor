@@ -13,6 +13,9 @@ public enum LiquidKind
 
 public class LiquidType
 {
+    /// <summary>The material of water which has colors of its own: ley lines, the water of Suramar, the void</summary>
+    public const uint ColoredWaterMaterial = 12;
+
     public readonly int Id;
     public readonly string Name;
     public readonly LiquidKind Kind;
@@ -24,6 +27,9 @@ public class LiquidType
     public readonly string Texture3;
     public readonly string Texture4;
     public readonly string Texture5;
+    /// <summary>The colors of a liquid which has its own (0xAARRGGBB, the bright one and the dark one), 0 when it has none</summary>
+    public readonly uint Color0;
+    public readonly uint Color1;
     
     public LiquidType(IDbcIterator row)
     {
@@ -53,6 +59,8 @@ public class LiquidType
         Texture3 = row.GetString("Texture", 3);
         Texture4 = row.GetString("Texture", 4);
         Texture5 = row.GetString("Texture", 5);
+        Color0 = (uint)row.GetInt("Color", 0);
+        Color1 = (uint)row.GetInt("Color", 1);
     }
 }
 
