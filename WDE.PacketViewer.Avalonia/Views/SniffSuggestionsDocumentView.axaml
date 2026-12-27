@@ -113,19 +113,19 @@
                         <ToggleButton IsChecked="{CompiledBinding ShowHigh}" ToolTip.Tip="Show what is almost certain">
                             <StackPanel Orientation="Horizontal" Spacing="5">
                                 <Ellipse Classes="confidence high" />
-                                <TextBlock MinWidth="52" Text="{CompiledBinding HighCount, StringFormat='Sure {0}'}" />
+                                <TextBlock MinWidth="72" Text="{CompiledBinding HighCount, StringFormat='Sure {0}'}" />
                             </StackPanel>
                         </ToggleButton>
                         <ToggleButton IsChecked="{CompiledBinding ShowMedium}" ToolTip.Tip="Show what is likely: worth a look before it is applied">
                             <StackPanel Orientation="Horizontal" Spacing="5">
                                 <Ellipse Classes="confidence medium" />
-                                <TextBlock MinWidth="52" Text="{CompiledBinding MediumCount, StringFormat='Likely {0}'}" />
+                                <TextBlock MinWidth="72" Text="{CompiledBinding MediumCount, StringFormat='Likely {0}'}" />
                             </StackPanel>
                         </ToggleButton>
                         <ToggleButton IsChecked="{CompiledBinding ShowLow}" ToolTip.Tip="Show what is a guess, the notes tell why">
                             <StackPanel Orientation="Horizontal" Spacing="5">
                                 <Ellipse Classes="confidence" />
-                                <TextBlock MinWidth="52" Text="{CompiledBinding LowCount, StringFormat='Guess {0}'}" />
+                                <TextBlock MinWidth="72" Text="{CompiledBinding LowCount, StringFormat='Guess {0}'}" />
                             </StackPanel>
                         </ToggleButton>
                         <Button Command="{CompiledBinding ExpandAllCommand}">Expand all</Button>
