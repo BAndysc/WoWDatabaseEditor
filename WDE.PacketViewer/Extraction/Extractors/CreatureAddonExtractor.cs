@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using WDE.Common.Database;
+using WDE.Common.Parameters;
 using WDE.Common.Services;
 using WDE.Module.Attributes;
 using WDE.PacketViewer.Extraction.Movement;
@@ -23,14 +24,16 @@ public class CreatureAddonExtractor : ISniffCandidateExtractor
 
     private readonly ICachedDatabaseProvider database;
     private readonly IDbcSpellService spells;
+    private readonly IParameterFactory parameters;
     private readonly IQueryGenerator<CreatureAddonUpdate> addons;
     private readonly CreatureAddonColumns columns;
 
-    public CreatureAddonExtractor(ICachedDatabaseProvider database, IDbcSpellService spells,
+    public CreatureAddonExtractor(ICachedDatabaseProvider database, IDbcSpellService spells, IParameterFactory parameters,
         IQueryGenerator<CreatureAddonUpdate> addons, IEnumerable<ICreatureAddonSchemaInfoProvider> schema)
     {
         this.database = database;
         this.spells = spells;
+        this.parameters = parameters;
         this.addons = addons;
         columns = schema.Aggregate(CreatureAddonColumns.None, (all, s) => all | s.Columns);
     }
@@ -138,16 +141,19 @@ public class CreatureAddonExtractor : ISniffCandidateExtractor
     private static string Merge(string? current, string added) =>
         string.IsNullOrWhiteSpace(current) ? added : added.Length == 0 ? current : current.Trim() + " " + added;
 
-    private static string Describe(Difference diff)
+    private string Named(string parameter, uint value) =>
+        parameters.Factory(parameter).Items is { } options && options.TryGetValue(value, out var option) && option.Name.Length > 0 ? $"{option.Name} ({value})" : value.ToString();
+
+    private string Describe(Difference diff)
     {
         var parts = new List<string>();
-        if (diff.Emote.HasValue) parts.Add($"emote {diff.Emote}");
-        if (diff.StandState.HasValue) parts.Add($"stand state {diff.StandState}");
+        if (diff.Emote.HasValue) parts.Add("emote " + Named("EmoteParameter", diff.Emote.Value));
+        if (diff.StandState.HasValue) parts.Add("stand state " + Named("StandStateParameter", diff.StandState.Value));
         if (diff.Mount.HasValue) parts.Add($"mount {diff.Mount}");
-        if (diff.Sheath.HasValue) parts.Add($"sheath {diff.Sheath}");
-        if (diff.AnimTier.HasValue) parts.Add($"anim tier {diff.AnimTier}");
+        if (diff.Sheath.HasValue) parts.Add("sheath " + Named("SheathStateParameter", diff.Sheath.Value));
+        if (diff.AnimTier.HasValue) parts.Add("anim tier " + Named("AnimTierParameter", diff.AnimTier.Value));
         if (diff.VisFlags.HasValue) parts.Add($"vis flags {diff.VisFlags}");
-        if (diff.Auras.Length > 0) parts.Add($"auras {diff.Auras}");
+        if (diff.Auras.Length > 0) parts.Add("auras " + string.Join(", ", diff.Auras.Split(' ').Select(a => $"{spells.GetName(uint.Parse(a))} ({a})")));
         return string.Join(", ", parts);
     }
 }
