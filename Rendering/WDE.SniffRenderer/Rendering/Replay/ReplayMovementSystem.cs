@@ -93,6 +93,9 @@ public sealed class ReplayMovementSystem
         return Vector3.Normalize(new Vector3(-slopeX, -slopeY, 1));
     }
 
+    // somebody who stands in the same place is not looked at: there is no way to them
+    private const float MinDistanceToTurn = 0.1f;
+
     public unsafe void Update(in ReplayClock clock, ReplayVehicleSystem vehicles)
     {
         foreach (var index in scene.Units)
@@ -128,6 +131,21 @@ public sealed class ReplayMovementSystem
                 placement.Moving = moved > MinDistance;
                 if (placement.Moving)
                     placement.Speed = moved * 1000 / since;
+            }
+            // A creature which stands and has somebody as its target looks at them: the game turns it on its own, the
+            // server says nothing about it. Players turn themselves and say so.
+            if (!placement.Moving && !ride.Riding && !ride.Changing && !ReplayScene.IsPlayer(scene.GetGuid(index)) &&
+                !obj.IsDead.GetValueAt(clock.Time))
+            {
+                var aimed = obj.Target.GetValueAt(clock.Time);
+                if (!ReplayScene.IsNobody(aimed) && scene.Replay.AllObjects.TryGetValue(aimed, out var target) &&
+                    target.ExistsAt(clock.Time) && scene.IsPlaced(target, clock.Time))
+                {
+                    var there = scene.GetPlaceAt(target, clock.Time);
+                    float aheadX = there.X - place.X, aheadY = there.Y - place.Y;
+                    if (aheadX * aheadX + aheadY * aheadY > MinDistanceToTurn * MinDistanceToTurn)
+                        place.W = MathF.Atan2(aheadY, aheadX);
+                }
             }
             placement.Place = place;
 

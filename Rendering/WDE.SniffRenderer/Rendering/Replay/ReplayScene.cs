@@ -141,6 +141,11 @@ public sealed class ReplayScene : IDisposable
     public UniversalGuid GetGuid(int index) => slots[index].Guid;
 
     /// <summary>A gameobject, also one which carries others (a ship): it has no life, no auras, no gear</summary>
+    public static bool IsPlayer(UniversalGuid guid) => guid.Type is UniversalHighGuid.Player;
+
+    /// <summary>A guid which names nobody</summary>
+    public static bool IsNobody(UniversalGuid guid) => guid.IsEmpty();
+
     public static bool IsGameObject(UniversalGuid guid) => guid.Type is UniversalHighGuid.GameObject or UniversalHighGuid.Transport;
 
     /// <summary>Component of an object which is in the replay now</summary>
