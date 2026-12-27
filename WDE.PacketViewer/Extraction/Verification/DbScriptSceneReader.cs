@@ -209,8 +209,8 @@ public class DbScriptSceneReader : ISniffSceneReader
             }
         }
 
-        /// <summary>Goes along a path once, with the scripts and the pauses of its points.</summary>
-        public async Task Follow(CreaturePath path, Actor actor, TimeRange start, bool isOptional, int depth)
+        /// <summary>Goes along a path once, with the scripts and the pauses of its points. Speed 0 = the one of the creature.</summary>
+        public async Task Follow(CreaturePath path, Actor actor, TimeRange start, bool isOptional, int depth, float speed = 0)
         {
             var points = await path.Read(reader.executor);
             if (points.Count == 0)
@@ -242,7 +242,7 @@ public class DbScriptSceneReader : ISniffSceneReader
                         route.Add(from);
                     }
                     route.Add(point.Position);
-                    time = time.Later(PathTravel.TimeOf(distance, isRunning, template));
+                    time = time.Later(PathTravel.TimeOf(distance, speed > 0 ? speed : PathTravel.SpeedOf(isRunning, template)));
                     // it goes without a stop to where it stops
                     if (point.WaitMs != 0 || point.Script != 0 || i == points.Count - 1)
                     {
@@ -311,7 +311,8 @@ public class DbScriptSceneReader : ISniffSceneReader
                 if ((DbScriptForcedMovement)row[DbScriptParameters.ForcedMovement] is var forced and (DbScriptForcedMovement.Walk or DbScriptForcedMovement.Run))
                     runs[source] = forced == DbScriptForcedMovement.Run;
                 var isShared = ((DbScriptMovementFlags)row[DbScriptParameters.Flags]).HasFlag(DbScriptMovementFlags.WaypointPath);
-                await Follow(new CreaturePath(isShared ? null : source.Entry, (long)row[DbScriptParameters.PathId]), source, time, isOptional, depth);
+                await Follow(new CreaturePath(isShared ? null : source.Entry, (long)row[DbScriptParameters.PathId]), source, time, isOptional, depth,
+                    row.Variant == DbScriptParameters.SplineVariant ? (float)row[DbScriptParameters.Speed] : 0);
                 return;
             }
             // the target of the command is the one who does it

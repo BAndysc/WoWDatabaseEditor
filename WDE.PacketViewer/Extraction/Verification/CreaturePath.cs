@@ -17,9 +17,13 @@ public static class PathTravel
     /// <summary>A path is not walked as exactly as it is computed, in percent.</summary>
     private const int Tolerance = 15;
 
-    public static TimeRange TimeOf(float yards, bool isRunning, ICreatureTemplate? template)
+    /// <summary>In yards per second.</summary>
+    public static float SpeedOf(bool isRunning, ICreatureTemplate? template) => isRunning ? RunSpeed * FactorOf(template?.SpeedRun) : WalkSpeed * FactorOf(template?.SpeedWalk);
+
+    public static TimeRange TimeOf(float yards, bool isRunning, ICreatureTemplate? template) => TimeOf(yards, SpeedOf(isRunning, template));
+
+    public static TimeRange TimeOf(float yards, float speed)
     {
-        var speed = isRunning ? RunSpeed * FactorOf(template?.SpeedRun) : WalkSpeed * FactorOf(template?.SpeedWalk);
         var travel = (int)(yards / speed * 1000);
         return new TimeRange(travel * (100 - Tolerance) / 100, travel * (100 + Tolerance) / 100);
     }
