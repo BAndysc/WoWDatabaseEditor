@@ -400,10 +400,12 @@ public class SniffReplayBuilder : PacketProcessor<bool>
     private const float MaxStepOnTransport = 80;
 
     /// <summary>Somebody on a ship says where in the world they are and where on the ship: that tells where the ship
-    /// is. Its path tells it better, but the path of a ship is not always known.</summary>
+    /// is. Its path tells it better, but the path of a ship is not always known. A lift is told where it was made
+    /// and goes up and down from there: who rides it tells where it is now (without that the rider stayed at the
+    /// bottom, its place is told from the lift).</summary>
     private void AddTransportPlace(long time, UniversalGuid transport, Vector3 inWorld, float facingInWorld, Vec4 onTransport)
     {
-        if (!TryGetObject(transport, out var obj) || !obj.FollowsPath || !SniffObject.IsPlace(inWorld) || inWorld == default)
+        if (!TryGetObject(transport, out var obj) || !SniffObject.IsPlace(inWorld) || inWorld == default)
             return;
         // nobody said where it was for long: it didn't go straight from there to here
         if (obj.Position.LastTimestamp is { } last && time - last > MaxTransportGapMs)
@@ -414,7 +416,9 @@ public class SniffReplayBuilder : PacketProcessor<bool>
             inWorld.X - (onTransport.X * cos - onTransport.Y * sin),
             inWorld.Y - (onTransport.X * sin + onTransport.Y * cos),
             inWorld.Z - onTransport.Z));
-        obj.Orientation.Add(time, facing);
+        // (a lift doesn't turn: it keeps the way it was made)
+        if (obj.FollowsPath)
+            obj.Orientation.Add(time, facing);
     }
 
     // what the replay shows

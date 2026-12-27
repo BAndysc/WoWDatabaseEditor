@@ -321,4 +321,36 @@ public class SniffReplayBuilderTests
         // not on the way from the deck to the shore in between: the two places are told from different things
         Assert.That(obj.Position.GetValueAt(8000), Is.EqualTo(new Vector3(5, 6, 3)));
     }
+
+    [Test]
+    public void ALiftGoesUpWithWhoRidesIt()
+    {
+        var player = SniffPackets.Player(1);
+        var lift = SniffPackets.Transport(9);
+        var made = new Written.PacketUpdateObject();
+        made.Created.Add(new Written.CreateObject
+        {
+            Guid = lift, Values = new Written.UpdateValues { Legacy = new Written.UpdateValuesLegacy() },
+            Stationary = new Written.StationaryPositionData { Position = SniffPackets.Point(1757, -4397, 60), Orientation = 0 }
+        });
+        Written.PacketClientMove Riding(float height) => new()
+        {
+            Mover = player, Position = SniffPackets.Place(1758, -4396, height + 0.4f),
+            TransportGuid = lift, TransportPosition = SniffPackets.Place(1, 1, 0.4f)
+        };
+        var replay = new SniffPackets()
+            .Add(0, p => p.UpdateObject = made)
+            .Add(100000, p => p.ClientMove = Riding(79))
+            .Add(101000, p => p.ClientMove = Riding(85))
+            .Build();
+
+        var obj = replay.AllObjects.Single(o => o.Key.Type == WowPacketParser.Proto.UniversalHighGuid.Transport).Value;
+        Assert.That(obj.FollowsPath, Is.False);
+        // where it was made until somebody tells where it is, then where they tell
+        Assert.That(obj.Position.GetValueAt(50000).Z, Is.EqualTo(60).Within(0.01f));
+        Assert.That(obj.Position.GetValueAt(100000), Is.EqualTo(new Vector3(1757, -4397, 79)));
+        Assert.That(obj.Position.GetValueAt(100500).Z, Is.EqualTo(82).Within(0.01f));
+        var rider = replay.AllObjects[replay.PlayerGuid];
+        Assert.That(rider.Position.GetValueAt(100500), Is.EqualTo(new Vector3(1, 1, 0.4f)));
+    }
 }
