@@ -309,6 +309,12 @@ public class QueryGeneratorTester
             };
         }
         foreach (var loot in lootRows)
+            yield return () =>
+            {
+                loot.GetMaxMoney(1).GetAwaiter().GetResult();
+                return loot.SetMoney(0xFFFFFF - 1, 1, 2);
+            };
+        foreach (var loot in lootRows)
             foreach (var type in new[] { LootSourceType.Creature, LootSourceType.Skinning, LootSourceType.Pickpocketing, LootSourceType.GameObject })
             {
                 yield return () =>

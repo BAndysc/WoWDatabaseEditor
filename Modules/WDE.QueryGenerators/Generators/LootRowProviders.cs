@@ -54,8 +54,25 @@ internal abstract class BaseLootRowProvider : ILootRowProvider
         return transaction.Close();
     }
 
-    public virtual IQuery SetCreatureLootId(LootSourceType type, uint entry, uint lootId) =>
-        Queries.Table(DatabaseTable.WorldTable("creature_template"))
+    public async Task<uint> GetMaxMoney(uint entry)
+    {
+        var rows = await executor.ExecuteSelectSql($"SELECT MAX(`{MoneyColumns.Max}`) FROM `{CreatureTable.Table}` WHERE `entry` = {entry}");
+        return rows.Rows == 0 || rows.IsNull(0, 0) ? 0 : System.Convert.ToUInt32(rows.Value(0, 0));
+    }
+
+    public IQuery SetMoney(uint entry, uint min, uint max) =>
+        Queries.Table(CreatureTable)
+            .Where(row => row.Column<uint>("entry") == entry)
+            .Set(MoneyColumns.Min, min)
+            .Set(MoneyColumns.Max, max)
+            .Update();
+
+    /// <summary>The table with the loot ids and with the money. Trinity master has a row per difficulty there.</summary>
+    protected virtual DatabaseTable CreatureTable => DatabaseTable.WorldTable("creature_template");
+    protected virtual (string Min, string Max) MoneyColumns => ("mingold", "maxgold");
+
+    public IQuery SetCreatureLootId(LootSourceType type, uint entry, uint lootId) =>
+        Queries.Table(CreatureTable)
             .Where(row => row.Column<uint>("entry") == entry)
             .Set(LootIdColumn(type), lootId)
             .Update();
@@ -124,12 +141,9 @@ internal class TrinityMasterLootRowProvider : BaseLootRowProvider
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, null)
     };
 
-    // of every difficulty: it is only called when none of them has loot
-    public override IQuery SetCreatureLootId(LootSourceType type, uint entry, uint lootId) =>
-        Queries.Table(DatabaseTable.WorldTable("creature_template_difficulty"))
-            .Where(row => row.Column<uint>("Entry") == entry)
-            .Set(LootIdColumn(type), lootId)
-            .Update();
+    // every difficulty is written: it is only done when none of them has loot
+    protected override DatabaseTable CreatureTable => DatabaseTable.WorldTable("creature_template_difficulty");
+    protected override (string Min, string Max) MoneyColumns => ("GoldMin", "GoldMax");
 
     protected override object Convert(uint lootId, LootRow row) => new
     {
@@ -144,6 +158,8 @@ internal class TrinityMasterLootRowProvider : BaseLootRowProvider
 internal class MangosLootRowProvider : BaseLootRowProvider
 {
     public MangosLootRowProvider(IMySqlExecutor executor) : base(executor) { }
+
+    protected override (string Min, string Max) MoneyColumns => ("MinLootGold", "MaxLootGold");
 
     protected override string LootIdColumn(LootSourceType type) => type switch
     {

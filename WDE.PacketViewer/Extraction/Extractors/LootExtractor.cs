@@ -138,7 +138,9 @@ public class LootExtractor : ISniffCandidateExtractor
             var missing = seen.Items.Where(i => !known.Contains(i.Key)).OrderByDescending(i => i.Value.Times).ToList();
             var unknown = missing.RemoveAll(i => !Exists(i.Key.Item, i.Key.IsCurrency));
             var currencies = rows.HasCurrencies ? 0 : missing.RemoveAll(i => i.Key.IsCurrency);
-            if (missing.Count == 0 && !context.IncludeExisting)
+            // seen money of a creature which has none
+            var setMoney = type == LootSourceType.Creature && seen.MaxCoins > 0 && await rows.GetMaxMoney(entry) == 0;
+            if (missing.Count == 0 && !setMoney && !context.IncludeExisting)
                 continue;
 
             var questItems = await rows.GetQuestItems(missing.Where(i => !i.Key.IsCurrency).Select(i => i.Key.Item).ToList());
@@ -161,12 +163,12 @@ public class LootExtractor : ISniffCandidateExtractor
             if (currencies > 0)
                 notes.Add($"{currencies} currencies left out, this core has none in loot");
             if (type == LootSourceType.Creature && seen.MaxCoins > 0)
-                notes.Add($"Money: {seen.MinCoins} - {seen.MaxCoins} copper");
+                notes.Add($"Money: {seen.MinCoins} - {seen.MaxCoins} copper{(setMoney ? ", none in the database. A group shares it" : "")}");
             if (isGameObject && ids.Count == 0)
                 notes.Add("The template has no loot id: nothing to add the rows to");
 
             var lootId = ids.Count > 0 ? ids[0] : entry;
-            var setLootId = ids.Count == 0;
+            var setLootId = ids.Count == 0 && missing.Count > 0;
             if (setLootId && !isGameObject)
             {
                 // the entry is the usual id, unless another creature has it already
@@ -180,20 +182,21 @@ public class LootExtractor : ISniffCandidateExtractor
                 Packets = seen.Packets.Take(5).ToList(),
                 Confidence = seen.Openings >= GoodSample ? ExtractionConfidence.High : ExtractionConfidence.Medium,
                 Title = $"{name} ({entry}){(type is LootSourceType.Creature or LootSourceType.GameObject ? "" : $", {type.ToString().ToLowerInvariant()}")}: " +
-                        (missing.Count == 0 ? "drops what the database has" : $"{missing.Count} dropped {(missing.Count == 1 ? "item is" : "items are")} not in its loot"),
+                        (missing.Count > 0 ? $"{missing.Count} dropped {(missing.Count == 1 ? "item is" : "items are")} not in its loot" : setMoney ? "has money, but none in the database" : "drops what the database has"),
                 Details = new
                 {
                     opened = seen.Openings, coins = seen.MaxCoins > 0 ? new[] { seen.MinCoins, seen.MaxCoins } : null, inDatabase = known.Count,
                     missing = missing.Select(i => new { item = i.Key.Item, currency = i.Key.IsCurrency, name = NameOf(i.Key.Item, i.Key.IsCurrency), times = i.Value.Times, min = i.Value.MinCount, max = i.Value.MaxCount }).ToList()
                 },
-                CreateQuery = missing.Count == 0 || isGameObject && setLootId ? null : _ =>
+                CreateQuery = missing.Count == 0 && !setMoney || isGameObject && setLootId ? null : _ =>
                 {
-                    var insert = rows.Insert(type, lootId, newRows);
-                    if (!setLootId)
-                        return Task.FromResult<IQuery?>(insert);
                     var transaction = Queries.BeginTransaction(DataDatabaseType.World);
-                    transaction.Add(rows.SetCreatureLootId(type, entry, lootId));
-                    transaction.Add(insert);
+                    if (setLootId)
+                        transaction.Add(rows.SetCreatureLootId(type, entry, lootId));
+                    if (setMoney)
+                        transaction.Add(rows.SetMoney(entry, Math.Max(1, seen.MinCoins), seen.MaxCoins));
+                    if (newRows.Count > 0)
+                        transaction.Add(rows.Insert(type, lootId, newRows));
                     return Task.FromResult<IQuery?>(transaction.Close());
                 }
             });

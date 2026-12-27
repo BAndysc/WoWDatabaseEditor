@@ -22,4 +22,7 @@ public interface ILootRowProvider
     IQuery Insert(LootSourceType type, uint lootId, IReadOnlyList<LootRow> rows);
     /// <summary>Gives a creature which has no loot of this type a loot id.</summary>
     IQuery SetCreatureLootId(LootSourceType type, uint entry, uint lootId);
+    /// <summary>The most copper a creature can have, 0 = it has no money.</summary>
+    Task<uint> GetMaxMoney(uint entry);
+    IQuery SetMoney(uint entry, uint min, uint max);
 }
