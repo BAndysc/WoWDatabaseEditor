@@ -239,6 +239,8 @@ public class SniffGameModule : IGameModule
                 status.ShowNamesOfUnseen = namesOfUnseen;
             if (request.DatabaseSpawns is { } showDatabaseSpawns)
                 databaseSpawns.Shown = showDatabaseSpawns;
+            if (request.FightTexts is { } fightTexts)
+                status.ShowHealth = status.ShowCasts = status.ShowHits = fightTexts;
 
             var player = camera.PlayerPlace;
             if (request.GoToPlayer || request.FollowPlayer == true)

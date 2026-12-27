@@ -22,6 +22,7 @@ public sealed class SniffReplayControlRequest
     public bool? SniffDayTime { get; init; }
     public bool? NamesOfUnseen { get; init; }
     public bool? DatabaseSpawns { get; init; }
+    public bool? FightTexts { get; init; }
     public int Nearby { get; init; }
     public TaskCompletionSource<SniffReplayControlOutput> Done { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 }
@@ -78,6 +79,9 @@ public sealed class SniffReplayControlInput
 
     [Description("false = the spawns of the database are hidden while the replay is open, so that only what the sniff has is seen; true = they are shown again")]
     public bool? DatabaseSpawns { get; init; }
+
+    [Description("false = nothing is written above the units of a fight (the health of the hurt, the spell which is cast, the hits which are taken), e.g. for a clean screenshot; true = it is written again")]
+    public bool? FightTexts { get; init; }
 
     [Description("Also return this many of the units and gameobjects of the sniff which are the nearest to the player at this time of the replay (at most 100)")]
     public int Nearby { get; init; }
@@ -152,6 +156,7 @@ public class SniffReplayControlTool : McpTool<SniffReplayControlInput, SniffRepl
             SniffDayTime = input.SniffDayTime,
             NamesOfUnseen = input.NamesOfUnseen,
             DatabaseSpawns = input.DatabaseSpawns,
+            FightTexts = input.FightTexts,
             Nearby = input.Nearby
         };
         broker.Enqueue(request);
