@@ -21,10 +21,8 @@ public enum WmoPixelShader
     TwoLayerDiffuseMod2x = 15,
     TwoLayerDiffuseMod2xNA = 16,
     TwoLayerDiffuseAlpha = 17,
-    /// <summary>The first two of four layers</summary>
-    Layers = 18,
-    /// <summary>The other two of four layers, added to the first two</summary>
-    LayersRest = 19
+    /// <summary>Four layers which the vertices and the heights of the layers mix</summary>
+    Layers = 18
 }
 
 /// <summary>Where the coordinates of the textures come from, see wmo.vert</summary>
@@ -39,7 +37,9 @@ public enum WmoVertexShader
     /// <summary>The second texture lies on the ground the same way everywhere</summary>
     Terrain = 3,
     /// <summary>The third texture is a reflection</summary>
-    ThirdReflection = 4
+    ThirdReflection = 4,
+    /// <summary>Four sets of coordinates and a reflection in place of the usual third</summary>
+    Layers = 5
 }
 
 public static class WmoShaders
@@ -70,7 +70,7 @@ public static class WmoShaders
         (WmoVertexShader.Plain, WmoPixelShader.TwoLayerDiffuseAlpha),
         (WmoVertexShader.Plain, WmoPixelShader.Diffuse), // seen from far away
         (WmoVertexShader.Plain, WmoPixelShader.Diffuse), // layers with depth: the first one for now
-        (WmoVertexShader.Plain, WmoPixelShader.Layers),
+        (WmoVertexShader.Layers, WmoPixelShader.Layers),
     };
 
     public static WmoPixelShader GetPixelShader(uint shader) => shader < Shaders.Length ? Shaders[shader].Pixel : WmoPixelShader.Diffuse;
@@ -79,5 +79,5 @@ public static class WmoShaders
 
     public static bool UsesThirdTexture(int pixelShader) => (WmoPixelShader)pixelShader is WmoPixelShader.TwoLayerEnvMetal or
         WmoPixelShader.MaskedEnvMetal or WmoPixelShader.EnvMetalEmissive or WmoPixelShader.AdditiveMaskedEnvMetal or
-        WmoPixelShader.TwoLayerDiffuseMod2x or WmoPixelShader.TwoLayerDiffuseAlpha;
+        WmoPixelShader.TwoLayerDiffuseMod2x or WmoPixelShader.TwoLayerDiffuseAlpha or WmoPixelShader.Layers;
 }

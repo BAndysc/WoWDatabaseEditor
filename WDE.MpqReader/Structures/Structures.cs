@@ -65,6 +65,12 @@ namespace WDE.MpqReader.Structures
 /*0x128*/  public readonly M2ParticleEmitter[] particle_emitters;                 // empty when the layout is unknown or the data is broken
            public M2Array<ushort>? textureCombinerCombos { get; init; }
         public readonly FileId skinFileId;
+
+        // the files of all of the skins; those after the first num_skin_profiles are simpler and simpler
+        private readonly uint[]? skinFileIds;
+
+        /// <summary>The skins with fewer triangles, for when the model is seen from further and further away</summary>
+        public ReadOnlySpan<uint> SimplerSkinFileIds => skinFileIds == null || skinFileIds.Length <= num_skin_profiles ? default : skinFileIds.AsSpan((int)num_skin_profiles);
 #if DEBUG
         public FileId debugPath; // for debugging purposes, the path to the file that was read
 #endif
@@ -144,7 +150,11 @@ namespace WDE.MpqReader.Structures
                     }
                     else if (chunkName == "SFID")
                     {
-                        skinFileId = reader.ReadUInt32();
+                        skinFileIds = new uint[size / 4];
+                        for (int i = 0; i < skinFileIds.Length; ++i)
+                            skinFileIds[i] = reader.ReadUInt32();
+                        if (skinFileIds.Length > 0)
+                            skinFileId = skinFileIds[0];
                     }
                     else if (chunkName == "SKID")
                     {

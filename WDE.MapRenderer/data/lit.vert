@@ -22,8 +22,10 @@ layout(std430, set = 1, binding = 16) readonly buffer InstancingMaterialIndex { 
 #define LIT_MATERIAL_INDEX max(materialIndices[INSTANCE_SLOT], 0)
 
 // TexCoord + ChunkId are needed by the depth pass too (terrain hole lookup); the rest is forward-only.
+#ifndef SOLID_DEPTH_PASS
 layout(location = 1) out vec4 TexCoord;
 layout(location = 5) flat out int ChunkId;
+#endif
 #ifndef DEPTH_PASS
 layout(location = 0) out vec4 Color;
 layout(location = 2) out vec4 WorldPos;
@@ -45,12 +47,16 @@ void main()
     // the per-vertex terrain data is indexed by the vertex's position within its tile mesh
     int localVertex = gl_VertexIndex - gl_BaseVertexARB;
     vec4 normalHeight = heightsNormalData[materials[matIdx].heightsOffset + localVertex];
+#ifndef SOLID_DEPTH_PASS
     ChunkId = localVertex / 145;
+#endif
 
     // the terrain height offset must be applied in every pass so the depth matches the forward pass
     vec4 worldPos = model * vec4(position.xyz + vec3(0.0, 0.0, normalHeight.w), 1.0);
     gl_Position = projection * view * worldPos;
+#ifndef SOLID_DEPTH_PASS
     TexCoord = vec4(uv1, 0.0, 0.0);
+#endif
 #ifndef DEPTH_PASS
     // four elements for a chunk: textures of the layers, their height textures, and how much the heights count
     int splat = materials[matIdx].splatOffset + ChunkId * 4;

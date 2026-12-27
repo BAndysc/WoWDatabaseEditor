@@ -45,6 +45,8 @@ namespace WDE.MapRenderer
         private LightingManager lightingManager = null!;
         private SkyManager skyManager = null!;
         private GroundClutterSystem groundClutter = null!;
+        private BuildingDetailSystem buildingDetail = null!;
+        private ModelDetailSystem modelDetail = null!;
         private AreaTriggerManager areaTriggerManager = null!;
         private UpdateManager updateLoop = null!;
         private WorldManager worldManager = null!;
@@ -188,6 +190,8 @@ namespace WDE.MapRenderer
             spellAreas = ResolveOrCreate<SpellAreaSystem>();
             skyManager = ResolveOrCreate<SkyManager>();
             groundClutter = ResolveOrCreate<GroundClutterSystem>();
+            buildingDetail = ResolveOrCreate<BuildingDetailSystem>();
+            modelDetail = ResolveOrCreate<ModelDetailSystem>();
 
             UiManager.OnMenuBarDraw += OnDrawMenuBar;
 
@@ -270,6 +274,8 @@ namespace WDE.MapRenderer
                 chunkManager.Update(delta);
 
             groundClutter.Update();
+            buildingDetail.Update();
+            modelDetail.Update(delta);
 
             if (enableModuleManager)
                 moduleManager.Update(delta);

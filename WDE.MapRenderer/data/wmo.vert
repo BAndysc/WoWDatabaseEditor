@@ -1,7 +1,15 @@
 #version 450
 #include "../internalShaders/theengine.cginc"
+#ifndef DEPTH_PASS
+// gl_BaseVertexARB: mesh vertices live in a shared pool, so gl_VertexIndex includes the mesh's base vertex
+#extension GL_ARB_shader_draw_parameters : require
+// a vertex has two sets of coordinates, the buildings of the newest clients have four
+layout(std430, set = 3, binding = 5) readonly buffer moreCoordinates { vec4 moreCoordinatesData[]; };
+#endif
 
+#ifndef SOLID_DEPTH_PASS
 layout(location = 1) out vec2 TexCoord;
+#endif
 #ifndef DEPTH_PASS
 layout(location = 0) out vec4 Color;
 layout(location = 2) out vec2 TexCoord2;
@@ -11,6 +19,7 @@ layout(location = 5) out vec3 Normal;
 layout(location = 6) flat out int instanceID;
 layout(location = 7) out vec2 TexCoord3;
 layout(location = 8) out vec4 Color2;
+layout(location = 9) out vec4 TexCoord34;
 
 struct MaterialData
 {
@@ -26,6 +35,14 @@ struct MaterialData
     int texture3Index;
     int vertex_shader;
     int one_layer;
+    int texture4Index;
+    int height1Index;
+    int height2Index;
+    int height3Index;
+    int height4Index;
+    int reflectionIndex;
+    int more_uv; // where the third and the fourth coordinates of the group are in moreCoordinates, -1 = it has none
+    int wmo_pad;
 };
 layout(std430, set = 1, binding = 16) readonly buffer InstancingMaterialIndex { int materialIndices[]; };
 layout(std430, set = 1, binding = 0) readonly buffer MaterialDataArray { MaterialData materials[]; };
@@ -48,7 +65,9 @@ void main()
 
     vec4 worldPos = model * vec4(position.xyz, 1.0);
     gl_Position = projection * view * worldPos;
+#ifndef SOLID_DEPTH_PASS
     TexCoord = uv1;
+#endif
 #ifndef DEPTH_PASS
     instanceID = INSTANCE_SLOT;
     WorldPos = worldPos;
@@ -57,7 +76,10 @@ void main()
     TexCoord2 = uv2;
     TexCoord3 = uv2;
     // the names are those of WmoVertexShader
-    int shader = materials[max(materialIndices[instanceSlot], 0)].vertex_shader;
+    int material = max(materialIndices[instanceSlot], 0);
+    int shader = materials[material].vertex_shader;
+    int more = materials[material].more_uv;
+    TexCoord34 = shader == 5 && more >= 0 ? moreCoordinatesData[more + gl_VertexIndex - gl_BaseVertexARB] : vec4(0.0);
     if (shader != 0)
     {
         vec3 viewPos = (view * worldPos).xyz;
@@ -68,7 +90,7 @@ void main()
             TexCoord2 = sphereMap(viewPos, viewNormal);
         else if (shader == 3) // Terrain
             TexCoord2 = viewPos.xy * TERRAIN_TEXTURE_SCALE;
-        else if (shader == 4) // ThirdReflection
+        else if (shader == 4 || shader == 5) // ThirdReflection, Layers
             TexCoord3 = sphereMap(viewPos, viewNormal);
     }
     Normal = mat3(transpose(inverseModel)) * normalize(normal.xyz);

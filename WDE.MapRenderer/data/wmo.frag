@@ -11,6 +11,7 @@ layout(location = 5) in vec3 Normal;
 layout(location = 6) flat in int instanceID;
 layout(location = 7) in vec2 TexCoord3;
 layout(location = 8) in vec4 Color2;
+layout(location = 9) in vec4 TexCoord34;
 layout (location = 0) out vec4 FragColor;
 layout (location = 1) out uint ObjectIndexOutputBuffer;
 #endif
@@ -29,6 +30,14 @@ struct MaterialData
     int texture3Index;
     int vertex_shader;
     int one_layer;
+    int texture4Index;
+    int height1Index;
+    int height2Index;
+    int height3Index;
+    int height4Index;
+    int reflectionIndex;
+    int more_uv; // where the third and the fourth coordinates of the group are in moreCoordinates, -1 = it has none
+    int wmo_pad;
 };
 layout(std430, set = 1, binding = 0) readonly buffer MaterialDataArray { MaterialData materials[]; };
 #define M(field) materials[MATERIAL_INDEX].field
@@ -120,26 +129,32 @@ void main()
         diffuse = mix(tex.rgb, tex.rgb * tex2.rgb * 2.0, blend);
     else if (shader == 17) // TwoLayerDiffuseAlpha
         diffuse = mix(mix(tex.rgb, tex2.rgb, tex2.a), tex.rgb, tex3.a) * tex3.rgb * 2.0;
-
-    else if (shader == 18 || shader == 19) // Layers, LayersRest
+    else if (shader == 18) // Layers
     {
-        // Four layers, each with coordinates of its own, as much of each as the vertices say. They are drawn in
-        // two goes, two layers a go: a vertex has two sets of coordinates.
-        vec3 first = Color2.rgb;
-        vec4 weights = vec4(first, 1.0 - clamp(first.r + first.g + first.b, 0.0, 1.0));
+        // Four layers, each with coordinates of its own, as much of each as the vertices say: the first three in the
+        // color, the fourth has the rest. The alpha is how dark it is in the corners.
+        vec4 weights = vec4(Color2.rgb, 1.0 - clamp(Color2.r + Color2.g + Color2.b, 0.0, 1.0));
         int mask = M(layer_mask);
         weights *= vec4(float(mask & 1), float((mask >> 1) & 1), float((mask >> 2) & 1), float((mask >> 3) & 1));
+        // the layer which is higher at a place shows there: the edges follow the stones instead of fading over them
+        vec4 heights = vec4(
+            SAMPLE_BINDLESS(M(height1Index), TexCoord.xy).a, SAMPLE_BINDLESS(M(height2Index), TexCoord2.xy).a,
+            SAMPLE_BINDLESS(M(height3Index), TexCoord34.xy).a, SAMPLE_BINDLESS(M(height4Index), TexCoord34.zw).a);
+        weights *= max(heights, vec4(0.004));
+        float highest = max(max(weights.x, weights.y), max(weights.z, weights.w));
+        weights *= 1.0 - clamp(vec4(highest) - weights, 0.0, 1.0);
         float all = weights.x + weights.y + weights.z + weights.w;
         // nothing of the layers it has: the first one then
-        weights = all > 0.0001 ? weights / all : vec4(1.0, 0.0, 0.0, 0.0);
-        vec2 mine = shader == 18 ? weights.xy : weights.zw;
-        diffuse = tex.rgb * mine.x + SAMPLE_BINDLESS(M(texture2Index), TexCoord2.xy).rgb * mine.y;
+        weights = all > 0.00001 ? weights / all : vec4(1.0, 0.0, 0.0, 0.0);
+        vec4 mixed = tex * weights.x + tex2 * weights.y + SAMPLE_BINDLESS(M(texture3Index), TexCoord34.xy) * weights.z +
+            SAMPLE_BINDLESS(M(texture4Index), TexCoord34.zw) * weights.w;
+        diffuse = mixed.rgb * (1.0 - Color2.a);
+        glow = mixed.rgb * mixed.a * SAMPLE_BINDLESS(M(reflectionIndex), TexCoord3.xy).rgb;
     }
 
-    uint decalPickId = 0u;
-    vec3 decalGlow = vec3(0.0);
-    if (shader != 19)
-        diffuse = ApplyDecals(diffuse, Normal.xyz, WorldPos.xyz, false, decalGlow, decalPickId);
+    uint decalPickId;
+    vec3 decalGlow;
+    diffuse = ApplyDecals(diffuse, Normal.xyz, WorldPos.xyz, false, decalGlow, decalPickId);
 
     vec3 lighted = lighting(diffuse, Normal.xyz, WorldPos.xyz);
     vec3 interiorLight = diffuse * max3(Color.rgb, vec3(0.3));
@@ -147,12 +162,6 @@ void main()
     finalColor = mix(finalColor, diffuse, float(orInt(M(brightAtNight), M(unlit))));
 
     FragColor = ApplyFog(vec4(finalColor + glow + decalGlow, 1.0), WorldPos.xyz);
-    if (shader == 19)
-    {
-        // added to what the first go drew: only what these layers bring, not the light and the fog once more
-        vec3 nothing = mix(lighting(vec3(0.0), Normal.xyz, WorldPos.xyz), vec3(0.0), float(max(M(interior), orInt(M(brightAtNight), M(unlit)))));
-        FragColor = vec4(max(FragColor.rgb - ApplyFog(vec4(nothing, 1.0), WorldPos.xyz).rgb, vec3(0.0)), 1.0);
-    }
     ObjectIndexOutputBuffer = decalPickId != 0u ? decalPickId : objectIndex;
 }
 

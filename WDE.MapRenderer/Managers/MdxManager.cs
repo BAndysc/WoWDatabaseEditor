@@ -201,6 +201,10 @@ namespace WDE.MapRenderer.Managers
             public (Material material, int submesh, MdxBatchData batch)[] materials;
             public M2 model;
             public float scale = 1;
+            /// <summary>How many times the mesh has all of its parts once more, each time with fewer triangles: the part
+            /// i of the n-th simpler look is the part i + n * <see cref="partsOfLook"/></summary>
+            public int simplerLooks;
+            public int partsOfLook;
             public FileId fileId;
             public uint displayId;
             private bool? hasAnimations;
@@ -303,6 +307,7 @@ namespace WDE.MapRenderer.Managers
         {
             public M2 m2;
             public M2Skin skin;
+            public List<M2Skin> simplerSkins = new();
         }
 
         private class InternalMesh
@@ -310,6 +315,7 @@ namespace WDE.MapRenderer.Managers
             public IMesh mesh;
             public M2 m2;
             public M2Skin skin;
+            public int simplerLooks;
         }
 
         private Dictionary<FileId, WeakReference<M2WithSkin>?> m2s = new();
@@ -417,6 +423,30 @@ namespace WDE.MapRenderer.Managers
                 }
             }
         }
+
+        // for what never lets anything be seen through it, by whether it is seen from both sides
+        private readonly Dictionary<bool, Pipeline> solidPipelines = new();
+
+        private Pipeline GetSolidPipeline(bool twoSided)
+        {
+            if (!solidPipelines.TryGetValue(twoSided, out var pipeline))
+            {
+                solidPipelines[twoSided] = pipeline = CreatePipeline(M2Blend.M2BlendOpaque, twoSided, true);
+                pipeline.Solid = true;
+            }
+            return pipeline;
+        }
+
+        // which of the shaders of models write an alpha of 1 whatever the textures are (see m2.frag)
+        private static bool IsAlphaOne(ModelPixelShader shader) => shader is ModelPixelShader.Opaque or ModelPixelShader.Opaque_Mod2xNA or
+            ModelPixelShader.Opaque_Opaque or ModelPixelShader.Opaque_Mod2xNA_Alpha or ModelPixelShader.Opaque_AddAlpha or
+            ModelPixelShader.Opaque_AddAlpha_Alpha or ModelPixelShader.Opaque_Mod2xNA_Alpha_Add or ModelPixelShader.Opaque_Alpha_Alpha or
+            ModelPixelShader.Opaque_Mod2xNA_Alpha_3s or ModelPixelShader.Opaque_AddAlpha_Wgt or ModelPixelShader.Opaque_ModNA_Alpha or
+            ModelPixelShader.Opaque_Mod_Add_Wgt or ModelPixelShader.Opaque_Mod2xNA_Alpha_UnshAlpha or
+            ModelPixelShader.Opaque_Mod2xNA_Alpha_Alpha or ModelPixelShader.Opaque_Alpha or ModelPixelShader.Guild_Opaque or
+            ModelPixelShader.Wrath_Opaque or ModelPixelShader.Wrath_Opaque_Opaque or ModelPixelShader.Wrath_Opaque_Mod2xNA or
+            ModelPixelShader.Wrath_Opaque_AddNA or ModelPixelShader.Wrath_Opaque_AddAlpha or
+            ModelPixelShader.Wrath_Opaque_AddAlpha_Alpha or ModelPixelShader.Wrath_Opaque_Mod2xNA_Alpha;
 
         private Pipeline GetPipeline(M2Blend blend, bool twoSided, bool skinned)
         {
@@ -688,8 +718,9 @@ namespace WDE.MapRenderer.Managers
         /// <param name="getReplaceableTexture">the file of a texture which the model leaves to who uses it, e.g. the skin of a creature</param>
         /// <param name="m2">the model</param>
         /// <param name="skin">which parts of the model are drawn and with which materials</param>
+        /// <param name="neverFades">for what stands in the world as it is: objects which come, go and become see-through are not such</param>
         private async ValueTask<(Material material, int submesh, MdxBatchData batch)[]?> CreateMaterials(M2 m2, M2Skin skin, string name,
-            CharacterModelData? character, bool keepGeosets, Func<M2Texture.TextureType, FileId?>? getReplaceableTexture)
+            CharacterModelData? character, bool keepGeosets, Func<M2Texture.TextureType, FileId?>? getReplaceableTexture, bool neverFades = false)
         {
             var materials = new (Material, int, MdxBatchData)[skin.Batches.Length];
             int count = 0;
@@ -740,7 +771,7 @@ namespace WDE.MapRenderer.Managers
                     textures[i] = texture ?? await textureManager.GetTexture(file);
                 }
 
-                materials[count++] = (CreateMaterial(m2, in batch, textures), batch.skinSectionIndex,
+                materials[count++] = (CreateMaterial(m2, in batch, textures, neverFades), batch.skinSectionIndex,
                     CreateBatchData(m2, in skin, in batch, textures, geoset, true));
             }
 
@@ -857,24 +888,18 @@ namespace WDE.MapRenderer.Managers
                 : engine.TextureManager.GetBindlessIndex(loaded);
         }
 
-        private Material<MdxMaterialData> CreateMaterial(M2 m2, in M2Batch batch, ITexture?[] textures)
+        private Material<MdxMaterialData> CreateMaterial(M2 m2, in M2Batch batch, ITexture?[] textures, bool neverFades)
         {
             ref readonly var materialDef = ref m2.materials[batch.materialIndex];
             var skinned = !(m2.bones.Length == 0 || m2.bones.Length == 1 && m2.bones[0].flags == 0);
             // @TODO, overriding skinned to true, because in order to render attachments, we need to have bones
             //        this is poor way, there should be a way to dynamcially set skinned or not, but atm there is not, so this is a workaround
             skinned = true;
-            var material = materialManager.CreateMaterial<MdxMaterialData>(GetPipeline(materialDef.blending_mode, materialDef.flags.HasFlagFast(M2MaterialFlags.TwoSided), skinned));
-
             // textures are sampled bindlessly (texture1Index..texture4Index below); keep them alive only
             var tex1 = textures[0] ?? textureManager.EmptyTexture;
             var tex2 = textures[1] ?? textureManager.EmptyTexture;
             var tex3 = textures[2] ?? textureManager.EmptyTexture;
             var tex4 = textures[3] ?? textureManager.EmptyTexture;
-            material.KeepAlive(tex1);
-            material.KeepAlive(tex2);
-            material.KeepAlive(tex3);
-            material.KeepAlive(tex4);
 
             MdxMaterialData data = default;
 
@@ -899,6 +924,15 @@ namespace WDE.MapRenderer.Managers
                 data.uvSources = GetTexCoordSources(vertexShader);
                 edgeFade = vertexShader is ModelVertexShader.Diffuse_EdgeFade_T1 or ModelVertexShader.Diffuse_EdgeFade_T1_T2 or ModelVertexShader.Diffuse_EdgeFade_Env;
             }
+
+            bool twoSided = materialDef.flags.HasFlagFast(M2MaterialFlags.TwoSided);
+            bool solid = neverFades && materialDef.blending_mode == M2Blend.M2BlendOpaque && !edgeFade &&
+                         IsAlphaOne((ModelPixelShader)data.pixel_shader) && m2.IsAlwaysOpaque(in batch);
+            var material = materialManager.CreateMaterial<MdxMaterialData>(solid ? GetSolidPipeline(twoSided) : GetPipeline(materialDef.blending_mode, twoSided, skinned));
+            material.KeepAlive(tex1);
+            material.KeepAlive(tex2);
+            material.KeepAlive(tex3);
+            material.KeepAlive(tex4);
             //Console.WriteLine(path + " INDEX: " + j + " Pixel shader: " + M2GetPixelShaderID(batch.textureCount, batch.shader_id) + " tex count: " + batch.textureCount + " shader id: " + batch.shader_id + " blend: " + materialDef.blending_mode + " priority " + batch.priorityPlane + " start ");
 
             data.highlight = 0;
@@ -1315,7 +1349,7 @@ namespace WDE.MapRenderer.Managers
             M2 m2 = m2File.m2;
             M2Skin skin = m2File.skin;
 
-            var materials = await CreateMaterials(m2, skin, m2FilePath.ToString(), null, false, null);
+            var materials = await CreateMaterials(m2, skin, m2FilePath.ToString(), null, false, null, neverFades: true);
             if (materials == null)
             {
                 meshes[path] = null;
@@ -1326,6 +1360,8 @@ namespace WDE.MapRenderer.Managers
 
             var mdx = new MdxInstance
             {
+                simplerLooks = m2File.simplerLooks,
+                partsOfLook = skin.SubMeshes.Length,
                 mesh = mesh,
                 materials = materials,
                 model = m2,
@@ -1378,9 +1414,9 @@ namespace WDE.MapRenderer.Managers
 
             var m2FilePath = path;
 
-            var m2File = await LoadM2File(m2FilePath);
+            var m2File = await LoadM2WithSkins(m2FilePath);
 
-            if (!m2File.HasValue)
+            if (m2File == null)
             {
                 Console.WriteLine("Cannot find model " + path);
                 internalMeshes[path] = null;
@@ -1389,8 +1425,8 @@ namespace WDE.MapRenderer.Managers
                 return null;
             }
 
-            M2 m2 = m2File.Value.Item1;
-            M2Skin skin = m2File.Value.Item2;
+            M2 m2 = m2File.m2;
+            M2Skin skin = m2File.skin;
             
             Vector3[] vertices = null!;
             Vector3[] normals = null!;
@@ -1418,12 +1454,19 @@ namespace WDE.MapRenderer.Managers
                 boneWeights[i] = vert.bone_weights;
                 boneIndices[i] = vert.bone_indices;
             }
+            var simplerLooks = new List<ushort[][]>();
+            foreach (var simpler in m2File.simplerSkins)
+            {
+                if (simplerLooks.Count + 2 > SortKey.MaxSubMeshes / Math.Max(1, skin.SubMeshes.Length) || SimplerSkin.TryMatch(in skin, in simpler) is not { } parts)
+                    break;
+                simplerLooks.Add(parts);
+            }
             await engine.EnterGameLoop;
             
             var md = new MeshData(vertices, normals, uv1, new ushort[] { }, null, null, uv2, boneWeights, boneIndices);
             
             var mesh = meshManager.CreateMesh(md);
-            mesh.SetSubmeshCount(skin.SubMeshes.Length);
+            mesh.SetSubmeshCount(skin.SubMeshes.Length * (1 + simplerLooks.Count));
 
             int j = 0;
             foreach (var subMesh in skin.SubMeshes)
@@ -1433,13 +1476,17 @@ namespace WDE.MapRenderer.Managers
                 var indices = skin.Indices.AsSpan(sectionIndexStart, Math.Min(sectionIndexCount, skin.Indices.Length - sectionIndexStart));
                 mesh.SetIndices(indices, j++);
             }
+            foreach (var look in simplerLooks)
+                foreach (var part in look)
+                    mesh.SetIndices(part, j++);
             mesh.RebuildIndices();
 
             var internalMesh_ = new InternalMesh()
             {
                 mesh = mesh,
                 m2 = m2,
-                skin = skin
+                skin = skin,
+                simplerLooks = simplerLooks.Count
             };
             internalMeshes[path] = new WeakReference<InternalMesh>(internalMesh_);
             completion.SetResult(internalMesh_);
@@ -1459,7 +1506,13 @@ namespace WDE.MapRenderer.Managers
         }
         
         public async ValueTask<(M2, M2Skin)?> LoadM2File(FileId path)
-        {          
+        {
+            var file = await LoadM2WithSkins(path);
+            return file == null ? null : (file.m2, file.skin);
+        }
+
+        private async ValueTask<M2WithSkin?> LoadM2WithSkins(FileId path)
+        {
             path = path.Replace("mdx", "M2", StringComparison.InvariantCultureIgnoreCase);
             path = path.Replace("mdl", "M2", StringComparison.InvariantCultureIgnoreCase); // apparently there are still some MDL models	
             
@@ -1468,14 +1521,13 @@ namespace WDE.MapRenderer.Managers
                 if (m2Data == null)
                     return null;
                 if (m2Data.TryGetTarget(out var target))
-                    return (target.m2, target.skin);
+                    return target;
                 m2s.Remove(path);
             }
 
             if (m2sCurrentlyLoaded.TryGetValue(path, out var loadInProgress))
             {
-                var loaded = await loadInProgress;
-                return loaded == null ? null : (loaded.m2, loaded.skin);
+                return await loadInProgress;
             }
 
             var completion = new TaskCompletionSource<M2WithSkin?>();
@@ -1567,10 +1619,18 @@ namespace WDE.MapRenderer.Managers
                 m2 = m2,
                 skin = skin
             };
+            for (int i = 0; i < m2.SimplerSkinFileIds.Length; ++i)
+            {
+                uint simpler = m2.SimplerSkinFileIds[i];
+                if (simpler == 0 || await gameFiles.ReadFile(simpler, true) is not { } simplerFile)
+                    break;
+                m2WithSkin.simplerSkins.Add(new M2Skin(new MemoryBinaryReader(simplerFile)));
+                simplerFile.Dispose();
+            }
             m2s[path] = new WeakReference<M2WithSkin>(m2WithSkin);
             completion.SetResult(m2WithSkin);
             m2sCurrentlyLoaded.Remove(path);
-            return (m2, skin);
+            return m2WithSkin;
 
             }
             catch (Exception e)

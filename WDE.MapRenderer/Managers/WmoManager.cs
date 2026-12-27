@@ -39,6 +39,14 @@ namespace WDE.MapRenderer.Managers
             public BindlessTextureId texture3Index;
             public int vertex_shader;
             public int one_layer;
+            public BindlessTextureId texture4Index;
+            public BindlessTextureId height1Index;
+            public BindlessTextureId height2Index;
+            public BindlessTextureId height3Index;
+            public BindlessTextureId height4Index;
+            public BindlessTextureId reflectionIndex;
+            public int more_uv;
+            public int wmo_pad;
         };
 
         public class WmoInstance
@@ -48,6 +56,15 @@ namespace WDE.MapRenderer.Managers
             public IEnumerable<(IMesh, Material[])> Meshes => meshes;
 
             public WMO wmoData;
+
+            /// <summary>The simpler looks of the building, for when it is seen from further and further away
+            /// (see <see cref="LoadSimplerLooks"/>); each has all of the building. Null until they are loaded.</summary>
+            public List<List<(IMesh, Material[])>>? simplerLooks;
+
+            internal Task? loadingSimplerLooks;
+
+            /// <summary>The water: the simpler looks have none in their files</summary>
+            internal readonly List<(IMesh, Material[])> water = new();
 
             public WmoInstance()
             {
@@ -61,6 +78,15 @@ namespace WDE.MapRenderer.Managers
                 }
 
                 meshes.Clear();
+                water.Clear(); // (they were among the meshes)
+
+                if (simplerLooks != null)
+                {
+                    foreach (var look in simplerLooks)
+                        foreach (var mesh in look)
+                            meshManager.DisposeMesh(mesh.Item1);
+                    simplerLooks = null;
+                }
             }
         }
 
@@ -172,6 +198,8 @@ namespace WDE.MapRenderer.Managers
                     }
                 }
             }, false);
+            // (these have no alpha test, see CreateMaterial)
+            pipelines[(blendMode, unculled)].Solid = blendMode == GxBlendMode.GxBlend_Opaque;
         }
 
         private Pipeline GetPipeline(GxBlendMode blendMode, bool unculled)
@@ -212,15 +240,65 @@ namespace WDE.MapRenderer.Managers
             var wmo = WMO.Read(new MemoryBinaryReader(bytes), gameFiles.WoWVersion);
             bytes.Dispose();
 
+            var groups = await LoadGroups(wmo, path, 0);
+
+            var wmoInstance = new WmoInstance()
+            {
+                wmoData = wmo
+            };
+
+            await MakeMeshes(wmo, groups, wmoInstance.meshes, wmoInstance.water);
+
+            meshes.Add(path, new WeakReference<WmoInstance>(wmoInstance));
+            completion.SetResult(wmoInstance);
+            meshesCurrentlyLoaded.Remove(path);
+            return wmoInstance;
+        }
+
+        /// <summary>Loads the simpler looks of a building, if it has any: they come after the building itself, which can
+        /// be seen without them.</summary>
+        public Task LoadSimplerLooks(WmoInstance building) => building.loadingSimplerLooks ??= LoadSimplerLooksOnce(building);
+
+        private async Task LoadSimplerLooksOnce(WmoInstance building)
+        {
+            var wmo = building.wmoData;
+            var looks = new List<List<(IMesh, Material[])>>();
+            try
+            {
+                for (int level = 1; level < (wmo.GroupFileDataIdsPerLods?.GetLength(0) ?? 1); ++level)
+                {
+                    var look = new List<(IMesh, Material[])>();
+                    await MakeMeshes(wmo, await LoadGroups(wmo, default, level), look, null);
+                    if (look.Count == 0)
+                        break;
+                    look.AddRange(building.water);
+                    looks.Add(look);
+                }
+            }
+            catch (Exception e)
+            {
+                // the building is then drawn in full, or by the looks which could be read
+                await engine.EnterGameLoop; // the throw may have happened on the thread pool
+                Console.WriteLine("Cannot load the simpler looks of a building: " + e);
+            }
+            building.simplerLooks = looks;
+        }
+
+        private async ValueTask<List<WorldMapObjectGroup>> LoadGroups(WMO wmo, FileId path, int level)
+        {
             List<WorldMapObjectGroup> groups = new();
             for (int i = 0; i < wmo.Header.nGroups; ++i)
             {
                 FileId groupFile;
                 if (wmo.GroupFileDataIdsPerLods != null)
-                    groupFile = wmo.GroupFileDataIdsPerLods[0, i];
+                    groupFile = wmo.GroupFileDataIdsPerLods[level, i];
                 else
                     groupFile = path.Replace(".wmo", "_" + i.ToString().PadLeft(3, '0') + ".wmo", StringComparison.OrdinalIgnoreCase);
                 
+                // (a building seen from afar has no groups which are only inside of it)
+                if (groupFile.FileType == FileId.Type.FileId && groupFile.FileDataId == 0)
+                    continue;
+
                 var bytesGroup = await gameFiles.ReadFile(groupFile);
                 if (bytesGroup == null)
                     continue;
@@ -237,11 +315,11 @@ namespace WDE.MapRenderer.Managers
                 groups.Add(group);
             }
 
-            var wmoInstance = new WmoInstance()
-            {
-                wmoData = wmo
-            };
+            return groups;
+        }
 
+        private async ValueTask MakeMeshes(WMO wmo, List<WorldMapObjectGroup> groups, List<(IMesh, Material[])> result, List<(IMesh, Material[])>? water)
+        {
             foreach (var group in groups)
             {
                 if (group.Batches == null)
@@ -258,19 +336,16 @@ namespace WDE.MapRenderer.Managers
                     indices, group.Vertices.Length, group.Indices.Length,
                     group.UVs.Count >= 2 ? group.UVs[1].AsArray() : null, group.VertexColors?.AsArray(),
                     // older buildings blend their layers with the only colors they have
-                    LayerColors(group) ?? (group.VertexColors2 ?? group.VertexColors)?.AsArray());
-                // the other two layers of the materials of four: the same shape with their coordinates
-                MeshData? restOfLayers = group.LayerWeights != null && group.UVs.Count >= 4 && HasLayers(wmo, group)
-                    ? new MeshData(wmoMeshData.Vertices, wmoMeshData.Normals, group.UVs[2].AsArray(), indices, group.Vertices.Length,
-                        group.Indices.Length, group.UVs[3].AsArray(), wmoMeshData.Colors, wmoMeshData.Colors2)
-                    : null;
+                    LayerColors(wmo, group) ?? (group.VertexColors2 ?? group.VertexColors)?.AsArray());
+                // the third and the fourth coordinates of the materials of four layers: a vertex has room for two
+                Vector4[]? moreCoordinates = group.UVs.Count >= 4 && HasLayers(wmo, group) ? MoreCoordinates(group) : null;
                 await engine.EnterGameLoop;
 
                 var wmoMesh = meshManager.CreateMesh(wmoMeshData);
                 
                 wmoMesh.SetSubmeshCount(group.Batches.Length + 1); // + 1 for collision only submesh
                 int j = 0;
-                List<(Material Material, int Start, int Count)>? restMaterials = null;
+                LayerCoordinates? layerCoordinates = moreCoordinates == null ? null : new LayerCoordinates(this, moreCoordinates);
                 Material[] materials = new Material[group.Batches.Length];
                 foreach (var batch in group.Batches)
                 {
@@ -301,58 +376,46 @@ namespace WDE.MapRenderer.Managers
                     }
                     if (data.shader_id == (int)WmoPixelShader.Layers)
                     {
-                        var third = wmo.Materials[batch.material_id].texture3Name;
                         var fourth = wmo.Materials[batch.material_id].texture4Name;
+                        var heights = wmo.Materials[batch.material_id].layerHeights;
+                        var reflection = wmo.Materials[batch.material_id].reflectionName;
                         data.layer_mask = (tex1 != null ? 1 : 0) | (tex2 != null ? 2 : 0);
-                        if (restOfLayers != null)
-                            data.layer_mask |= (third != null ? 4 : 0) | (fourth != null ? 8 : 0);
-                        if ((data.layer_mask & 12) != 0)
+                        if (layerCoordinates != null)
                         {
-                            var rest = materialManager.CreateMaterial<WmoMaterialData>(GetPipeline(GxBlendMode.GxBlend_Add,
-                                flags.HasFlagFast(WorldMapObjectMaterial.Flags.unculled)));
-                            var restData = data;
-                            restData.shader_id = (int)WmoPixelShader.LayersRest;
-                            restData.alphaTest = -1;
-                            if (third != null)
-                            {
-                                var tex = await textureManager.GetTexture(third.Value);
-                                rest.KeepAlive(tex);
-                                restData.texture1Index = engine.TextureManager.GetBindlessIndex(tex, wrapU, wrapV);
-                            }
-                            if (fourth != null)
-                            {
-                                var tex = await textureManager.GetTexture(fourth.Value);
-                                rest.KeepAlive(tex);
-                                restData.texture2Index = engine.TextureManager.GetBindlessIndex(tex, wrapU, wrapV);
-                            }
-                            rest.SetMaterialData(ref restData);
-                            (restMaterials ??= new()).Add((rest, (int)batch.startIndex, batch.count));
+                            mat.KeepAliveResource(layerCoordinates);
+                            data.more_uv = layerCoordinates.Offset;
+                            data.layer_mask |= (tex3 != null ? 4 : 0) | (fourth != null ? 8 : 0);
                         }
+
+                        async ValueTask<BindlessTextureId> Load(FileId file)
+                        {
+                            var tex = await textureManager.GetTexture(file);
+                            mat.KeepAlive(tex);
+                            return engine.TextureManager.GetBindlessIndex(tex, wrapU, wrapV);
+                        }
+                        if (fourth != null)
+                            data.texture4Index = await Load(fourth.Value);
+                        if (reflection != null)
+                            data.reflectionIndex = await Load(reflection.Value);
+                        if (heights.First != 0)
+                            data.height1Index = await Load(new FileId(heights.First));
+                        if (heights.Second != 0)
+                            data.height2Index = await Load(new FileId(heights.Second));
+                        if (heights.Third != 0)
+                            data.height3Index = await Load(new FileId(heights.Third));
+                        if (heights.Fourth != 0)
+                            data.height4Index = await Load(new FileId(heights.Fourth));
                     }
                     mat.SetMaterialData(ref data);
 
                     materials[j - 1] = mat;
                 }
 
-                if (restMaterials != null)
-                {
-                    var restMesh = meshManager.CreateMesh(restOfLayers!.Value);
-                    restMesh.SetSubmeshCount(restMaterials.Count);
-                    var restOnly = new Material[restMaterials.Count];
-                    for (int rest = 0; rest < restOnly.Length; ++rest)
-                    {
-                        restMesh.SetSubmeshIndicesRange(rest, restMaterials[rest].Start, restMaterials[rest].Count);
-                        restOnly[rest] = restMaterials[rest].Material;
-                    }
-                    restMesh.RebuildIndices();
-                    wmoInstance.meshes.Add((restMesh, restOnly));
-                }
-
                 if (group.CollisionOnlyIndices.Length > 0)
                     wmoMesh.SetSubmeshIndicesRange(j++, group.Indices.Length, group.CollisionOnlyIndices.Length);
 
                 wmoMesh.RebuildIndices();
-                wmoInstance.meshes.Add((wmoMesh, materials));
+                result.Add((wmoMesh, materials));
 
                 if (group.Header.flags.HasFlagFast(WorldMapObjectGroupFlags.HasWater))
                 {
@@ -360,16 +423,12 @@ namespace WDE.MapRenderer.Managers
                     var waterMesh = meshManager.CreateMesh(liquidVertices, liquidIndices);
                     Material[] liquidMaterials = new Material[1];
                     liquidMaterials[0] = woWMeshManager.GetLiquidMaterial(group.Liquid.realLiquidType);
-                    wmoInstance.meshes.Add((waterMesh, liquidMaterials));
+                    result.Add((waterMesh, liquidMaterials));
+                    water?.Add((waterMesh, liquidMaterials));
                 }
 
                 group.Dispose();
             }
-
-            meshes.Add(path, new WeakReference<WmoInstance>(wmoInstance));
-            completion.SetResult(wmoInstance);
-            meshesCurrentlyLoaded.Remove(path);
-            return wmoInstance;
         }
 
         private static bool HasLayers(WMO wmo, WorldMapObjectGroup group)
@@ -382,16 +441,70 @@ namespace WDE.MapRenderer.Managers
 
         /// <summary>The second colors of a group which has materials of several layers: how much of each layer, and
         /// in the alpha what the other materials lay their two layers by. Null for the groups without such materials.</summary>
-        private static TheMaths.Color[]? LayerColors(WorldMapObjectGroup group)
+        private static TheMaths.Color[]? LayerColors(WMO wmo, WorldMapObjectGroup group)
         {
             if (group.LayerWeights == null)
                 return null;
             var weights = group.LayerWeights.AsArray();
             var blend = group.VertexColors2?.AsArray();
-            var colors = new TheMaths.Color[group.Vertices.Length];
+            var colors = new TheMaths.Color[group.Vertices!.Length];
             for (int i = 0; i < colors.Length && i < group.LayerWeights.Length; ++i)
                 colors[i] = new TheMaths.Color(weights[i].R, weights[i].G, weights[i].B, blend != null ? blend[i].A : (byte)255);
+            // the vertices of the materials of several layers have in the alpha how dark it is in the corners
+            foreach (var batch in group.Batches!)
+            {
+                if (wmo.Materials[batch.material_id].shader != WorldMapObjectMaterial.LayeredShader)
+                    continue;
+                for (int i = 0; i < batch.count; ++i)
+                {
+                    int vertex = group.Indices![(int)batch.startIndex + i];
+                    if (vertex < colors.Length && vertex < group.LayerWeights.Length)
+                        colors[vertex] = weights[vertex];
+                }
+            }
             return colors;
+        }
+
+        private static Vector4[] MoreCoordinates(WorldMapObjectGroup group)
+        {
+            var third = group.UVs[2];
+            var fourth = group.UVs[3];
+            var result = new Vector4[Math.Min(third.Length, fourth.Length)];
+            for (int i = 0; i < result.Length; ++i)
+                result[i] = new Vector4(third[i], fourth[i].X, fourth[i].Y);
+            return result;
+        }
+
+        // has to match wmo.vert; one slot = 16 kB
+        private const uint MoreCoordinatesBinding = 5;
+        private const int MoreCoordinatesSlot = 1024;
+        private IStaticGlobalBuffer<Vector4>? moreCoordinatesBuffer;
+        private readonly System.Collections.Concurrent.ConcurrentQueue<(int Offset, int Count)> forgottenCoordinates = new();
+
+        /// <summary>The part of the global buffer with the coordinates of a group. The materials which use it hold it;
+        /// with the last of them it goes back.</summary>
+        private sealed class LayerCoordinates
+        {
+            private readonly WmoManager manager;
+            private readonly int count;
+            public readonly int Offset;
+
+            public LayerCoordinates(WmoManager manager, Vector4[] coordinates)
+            {
+                this.manager = manager;
+                count = coordinates.Length;
+                // what nobody uses any more is given back here and not in the finalizer, which has a thread of its own
+                while (manager.forgottenCoordinates.TryDequeue(out var forgotten))
+                    manager.moreCoordinatesBuffer!.Free(forgotten.Offset, forgotten.Count);
+                manager.moreCoordinatesBuffer ??= manager.engine.CreateStaticGlobalBuffer<Vector4>(MoreCoordinatesBinding, MoreCoordinatesSlot, 256);
+                Offset = manager.moreCoordinatesBuffer.Allocate(count);
+                manager.moreCoordinatesBuffer.Write(Offset, coordinates);
+            }
+
+            ~LayerCoordinates()
+            {
+                manager.forgottenCoordinates.Enqueue((Offset, count));
+            }
         }
 
         private Material<WmoMaterialData> CreateMaterial(WMO wmo, WorldMapObjectGroup group, int materialId, out FileId? tex1, out FileId? tex2, out FileId? tex3)
@@ -456,6 +569,15 @@ namespace WDE.MapRenderer.Managers
             mat.KeepAlive(textureManager.NoTexture);
             data.texture2Index = engine.TextureManager.GetBindlessIndex(textureManager.NoTexture);
             data.texture3Index = data.texture2Index;
+            data.texture4Index = data.texture2Index;
+            data.reflectionIndex = data.texture2Index;
+            // a layer without a height is as high as can be, which a picture which is not see-through says
+            mat.KeepAlive(textureManager.UntexturedTexture);
+            data.height1Index = engine.TextureManager.GetBindlessIndex(textureManager.UntexturedTexture);
+            data.height2Index = data.height1Index;
+            data.height3Index = data.height1Index;
+            data.height4Index = data.height1Index;
+            data.more_uv = -1;
 
             mat.SetMaterialData(ref data);
             return mat;
@@ -465,7 +587,7 @@ namespace WDE.MapRenderer.Managers
         {
             foreach (var wmo in meshes.Values)
             {
-                if (wmo.TryGetTarget(out var target))
+                if (wmo != null && wmo.TryGetTarget(out var target)) // null = a building which can't be read
                     target.Dispose(meshManager);
             }
             meshes.Clear();

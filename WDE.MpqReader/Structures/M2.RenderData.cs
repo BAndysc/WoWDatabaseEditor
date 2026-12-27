@@ -46,6 +46,23 @@ public partial class M2
 
     public int GetColorSlotIndex(in M2Batch batch) => Array.IndexOf(colorSlots, GetColorSlot(in batch));
 
+    /// <summary>Whether none of the animations of the model makes the batch see-through</summary>
+    public bool IsAlwaysOpaque(in M2Batch batch)
+    {
+        var slot = GetColorSlot(in batch);
+        return (slot.Color < 0 || IsAlwaysOne(in colors[slot.Color].alpha)) &&
+               (!slot.WeightInAlpha || slot.Weight1 < 0 || IsAlwaysOne(in textureWeights[slot.Weight1].weight));
+    }
+
+    private static bool IsAlwaysOne(in M2Track<Fixed16> track)
+    {
+        for (int i = 0; i < track.values.Length; ++i)
+            for (int j = 0; j < track.values[i].Length; ++j)
+                if (track.values[i][j].Value < 0.999f)
+                    return false;
+        return true;
+    }
+
     private M2ColorSlot GetColorSlot(in M2Batch batch)
     {
         const int alphaIgnoresWeight = 0x40;

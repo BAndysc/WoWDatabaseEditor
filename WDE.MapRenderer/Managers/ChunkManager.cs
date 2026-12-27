@@ -345,6 +345,7 @@ namespace WDE.MapRenderer.Managers
 
         private ShaderHandle shader;
         private Pipeline pipeline;
+        private Pipeline pipelineWithoutHoles;
 
         // Static set-3 global buffers shared by every loaded terrain tile (one slot per tile). Bindings
         // must match lit.vert: 3 = heightsNormal, 4 = chunkToSplat. Each tile's vertex data is a fixed
@@ -403,7 +404,11 @@ namespace WDE.MapRenderer.Managers
             this.engine = engine;
 
             shader = engine.ShaderManager.LoadShader("data/lit.json");
-            pipeline = engine.PipelineManager.CreatePipeline(shader, PrimitiveTopology.TriangleList, new GraphicsPipelineDescription()
+            pipeline = CreateTerrainPipeline();
+            pipelineWithoutHoles = CreateTerrainPipeline();
+            pipelineWithoutHoles.Solid = true;
+
+            Pipeline CreateTerrainPipeline() => engine.PipelineManager.CreatePipeline(shader, PrimitiveTopology.TriangleList, new GraphicsPipelineDescription()
             {
                 BlendState = BlendStateDescription.SingleDisabled,
                 DepthStencilState = DepthStencilStateDescription.DepthOnlyLessEqual,
@@ -593,6 +598,7 @@ namespace WDE.MapRenderer.Managers
             public Vector4[] HeightsNormal = null!;
             public Rgba32[] SplatAtlas = null!;
             public Rgba32[] HolesAtlas = null!;
+            public bool HasHoles;
             /// <summary>Vertices of each chunk and the indices which are the same for all of them, both from the array pools</summary>
             public Vector3[][] SubVertices = null!;
             public ushort[] ColliderIndices = null!;
@@ -806,6 +812,7 @@ namespace WDE.MapRenderer.Managers
                 HeightsNormal = heightsNormal,
                 SplatAtlas = splatAtlas,
                 HolesAtlas = holesAtlas,
+                HasHoles = holesAtlas.AsSpan(0, HolesAtlasSize * HolesAtlasSize).ContainsAnyExcept(default(Rgba32), new Rgba32(0, 0, 0)),
                 SubVertices = subVertices,
                 ColliderIndices = colliderIndices,
                 MinHeight = minHeight,
@@ -844,7 +851,7 @@ namespace WDE.MapRenderer.Managers
             float minHeight = terrain.MinHeight, maxHeight = terrain.MaxHeight;
             var chunkToSplatIdxBindless = new Int4[ChunkToSplatSlotElements];
             int chnk = 0;
-            var material = materialManager.CreateMaterial<LitMaterialData_t>(pipeline);
+            var material = materialManager.CreateMaterial<LitMaterialData_t>(terrain.HasHoles ? pipeline : pipelineWithoutHoles);
             chunk.material = material;
             // material data (incl. the global-buffer slot offsets) is written below, once the slots
             // are allocated and the per-tile heights/splat data has been uploaded.
@@ -1365,6 +1372,8 @@ namespace WDE.MapRenderer.Managers
                 entityManager.SetParent(entity, parent);
                 entityManager.SetManagedComponent(entity, new MdxRenderer(m){ Owner = entity });
                 AttachEffects(entity, m.model, m.HasAnimations);
+                if (m.simplerLooks > 0)
+                    entityManager.AddComponent(entity, new ModelDetail { Looks = m.simplerLooks, PartsOfLook = m.partsOfLook });
 
                 if (m.model.lights.Length > 0)
                 {
@@ -1490,6 +1499,7 @@ namespace WDE.MapRenderer.Managers
             // Stage 2: finalize each prepared WMO on the render thread under the shared per-frame budget.
             // see LoadM2: drop the stage-1 refcount of entries not yet recorded in chunk.wmos if anything throws
             int firstUnowned = 0;
+            var made = new List<(Entity entity, WmoManager.WmoInstance building, Matrix matrix, string name)>(pending.Count);
             try
             {
                 // as in LoadM2: a building which a neighbour waits for is made also when this chunk is gone
@@ -1542,6 +1552,7 @@ namespace WDE.MapRenderer.Managers
 
                     // re-read: a sibling chunk may have incremented the refcount since stage 1
                     loadedWmos[wmoReference.Id] = loadedWmos[wmoReference.Id] with { Entity = entity, ColliderEntity = entityCollider };
+                    made.Add((entity, wmoInstance, wmoMatrix, wmoReference.Id.ToString()));
 
                     if (LoadBudgetExceeded())
                         await engine.NextFrame;
@@ -1557,6 +1568,46 @@ namespace WDE.MapRenderer.Managers
                     ReleaseWmo(pending[k].wmoRef.Id);
                 throw;
             }
+
+            // only after everything is there to be seen: these make it faster to draw, nothing else
+            foreach (var (entity, building, matrix, name) in made)
+            {
+                if (cancellationToken.IsCancellationRequested)
+                    return;
+                if (!entityManager.Exist(entity))
+                    continue;
+                await AddSimplerLooks(entity, building, matrix, name);
+            }
+        }
+
+        /// <summary>The simpler looks of a building are entities under it, of which one or the building itself is seen
+        /// (see <see cref="BuildingDetailSystem"/>)</summary>
+        private async ValueTask AddSimplerLooks(Entity entity, WmoManager.WmoInstance building, Matrix matrix, string name)
+        {
+            await wmoManager.LoadSimplerLooks(building);
+            if (building.simplerLooks is not { Count: > 0 } looks || !entityManager.Exist(entity))
+                return;
+
+            var localToWorld = new LocalToWorld() { Matrix = matrix };
+            var bounds = new BoundingBox(new Vector3(float.MaxValue), new Vector3(float.MinValue));
+            foreach (var (mesh, _) in building.meshes)
+                bounds = BoundingBox.Merge(bounds, RenderManager.LocalToWorld(new MeshBounds() { box = mesh.Bounds }, in localToWorld).box);
+
+            for (int i = 0; i < looks.Count; ++i)
+            {
+                var look = entityManager.CreateEntity(archetypes.WorldObjectMeshRendererArchetype, $"{name} from afar {i + 1}");
+                entityManager.GetComponent<LocalToWorld>(look) = localToWorld;
+                entityManager.SetParent(look, entity);
+                foreach (var (mesh, materials) in looks[i])
+                    for (int j = 0; j < materials.Length; ++j)
+                        look.SetRenderer(entityManager, mesh, j, materials[j]);
+                look.SetForceDisabledRendering(entityManager, true); // until it is known from where it is looked at
+                entityManager.AddComponent(look, BuildingDetail.Of(in bounds, i + 1, looks.Count));
+            }
+            entityManager.AddComponent(entity, BuildingDetail.Of(in bounds, 0, looks.Count));
+
+            if (LoadBudgetExceeded())
+                await engine.NextFrame;
         }
 
         /// <summary>The entities of a building: the one which draws it, with its lights (and later its doodads) under it,

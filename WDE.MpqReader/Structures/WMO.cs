@@ -328,6 +328,11 @@ namespace WDE.MpqReader.Structures
         public FileId? texture3Name { get; init; }
         /// <summary>The fourth layer of a material of several layers</summary>
         public FileId? texture4Name { get; init; }
+        /// <summary>What the shiny parts of a material of several layers reflect</summary>
+        public FileId? reflectionName { get; init; }
+        /// <summary>The numbers of the textures whose alpha is the height of each layer, 0 = it has none. The higher
+        /// one of two layers shows where they meet: moss in the gaps between stones</summary>
+        public (uint First, uint Second, uint Third, uint Fourth) layerHeights { get; init; }
     
         /// <param name="textures">the names of the textures by where they are in the list of names; null in the
         /// clients whose files have no names: there a texture is the number of its file</param>
@@ -345,8 +350,8 @@ namespace WDE.MpqReader.Structures
             texture_3 = reader.ReadUInt32();
             color_2 = reader.ReadUInt32();
             flags_2 = reader.ReadUInt32();
-            reader.Offset += 4 * 4;
-            //runTimeData = new uint[] { reader.ReadUInt32(), reader.ReadUInt32(), reader.ReadUInt32(), reader.ReadUInt32() };
+            // nothing in most materials, in those of several layers the texture with the height of every layer
+            uint height1 = reader.ReadUInt32(), height2 = reader.ReadUInt32(), height3 = reader.ReadUInt32(), height4 = reader.ReadUInt32();
 
             // (a bare null would be taken for a name which is null)
             texture1Name = default(FileId?);
@@ -364,6 +369,8 @@ namespace WDE.MpqReader.Structures
                 // first texture, two of them where other materials keep a color and flags.
                 if (shader == LayeredShader)
                 {
+                    reflectionName = texture1Name;
+                    layerHeights = (height1, height2, height3, height4);
                     texture1Name = texture2Name;
                     texture2Name = texture3Name;
                     texture3Name = color_2 != 0 ? new FileId(color_2) : default(FileId?);

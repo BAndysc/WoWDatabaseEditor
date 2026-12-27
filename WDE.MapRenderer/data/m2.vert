@@ -36,11 +36,13 @@ layout(std430, set = 1, binding = 0) readonly buffer MaterialDataArray { Materia
 
 // TexCoord/TexCoord2/VertexColor feed the combiner that produces the cutout alpha, so the depth
 // pass needs them too; the rest is forward-only.
+#ifndef SOLID_DEPTH_PASS
 layout(location = 1) out vec2 TexCoord;
 layout(location = 2) out vec2 TexCoord2;
 layout(location = 6) out vec4 VertexColor;
 layout(location = 8) out vec2 TexCoord3;
 layout(location = 9) flat out vec4 TextureWeights;
+#endif
 #ifndef DEPTH_PASS
 layout(location = 0) out vec4 Color;
 layout(location = 3) out vec4 WorldPos;
@@ -78,6 +80,7 @@ void main()
 {
     VERTEX_SETUP_INSTANCING;
 
+#ifndef SOLID_DEPTH_PASS
     // upper-bound the indices too (see boneCount note below): Metal won't catch an overrun.
     // two values per color slot: the tint and the weights of the batch's textures
     bool hasColor = drawDataX >= 0 && drawDataX + 1 < vertexColorsData.length();
@@ -98,6 +101,8 @@ void main()
             textureTransformsArray[i] = mat4(1.0);
         }
     }
+
+#endif
 
     int boneIndices[4];
     boneIndices[0] = int(color2.x * 255.0);
@@ -122,14 +127,14 @@ void main()
 
     mat4 boneTransform = boneMatricesArray[0] * boneWeights[0] + boneMatricesArray[1] * boneWeights[1] + boneMatricesArray[2] * boneWeights[2] + boneMatricesArray[3] * boneWeights[3];
 
-    int materialIndex = max(materialIndices[instanceSlot], 0);
-    int uvSources = materials[materialIndex].uvSources;
-
     // identical skinned clip position in every pass so the depth pass matches the forward pass
     vec4 worldPos = model * (boneTransform * vec4(position.xyz, 1.0));
+    gl_Position = projection * view * worldPos;
+#ifndef SOLID_DEPTH_PASS
     vec3 worldNormal = mat3(transpose(inverseModel)) * (mat3(boneTransform) * normal.xyz);
     worldNormal /= max(length(worldNormal), 0.0001);
-    gl_Position = projection * view * worldPos;
+    int materialIndex = max(materialIndices[instanceSlot], 0);
+    int uvSources = materials[materialIndex].uvSources;
     if ((materials[materialIndex].flags & FLAG_SKY) != 0)
         gl_Position.z = gl_Position.w; // farther than everything
     if (VertexColor.a < 0.0001)
@@ -141,6 +146,7 @@ void main()
     TexCoord = Coordinates(uvSources & 3, textureTransformsArray[0], environment, vec2(0.0));
     TexCoord2 = Coordinates((uvSources >> 2) & 3, textureTransformsArray[1], environment, TexCoord);
     TexCoord3 = Coordinates((uvSources >> 4) & 3, textureTransformsArray[1], environment, TexCoord);
+#endif
 #ifndef DEPTH_PASS
     instanceID = INSTANCE_SLOT;
     WorldPos = worldPos;

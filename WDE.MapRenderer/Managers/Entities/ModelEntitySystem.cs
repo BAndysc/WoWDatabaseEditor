@@ -105,6 +105,7 @@ public sealed class ModelEntitySystem
             clone = gameContext.Engine.MaterialManager.CloneMaterial(wmo);
         else
             return shared;
+        clone.CanBeCutOut = true; // objects fade and become see-through, unlike what they are clones of
         resources.Materials.Add(clone);
         return clone;
     }
