@@ -20,6 +20,8 @@ namespace WDE.MangosEventAiEditor.Mcp
     /// </summary>
     internal static class EventAiMcpModelBuilder
     {
+        private const uint ActionStartRelay = 53;
+
         /// <summary>
         /// Finds an open EventAI editor document for the given entry/guid, so tools can operate
         /// on the live (possibly unsaved) in-memory model instead of the database state.
@@ -257,12 +259,29 @@ namespace WDE.MangosEventAiEditor.Mcp
             }
         }
 
-        // The inspections are synchronous and never looked the texts up: ACTION_T_TEXT of a text id that doesn't
-        // exist passed validation and said nothing in game.
-        internal static async Task<List<EventAiProblemJson>> MissingTexts(EventAiScript script,
-            WDE.Common.Parameters.IParameterFactory parameterFactory, WDE.Common.Database.IDatabaseProvider database)
+        // The inspections are synchronous and never looked the texts and relays up: ACTION_T_TEXT of a text id that
+        // doesn't exist passed validation and said nothing in game.
+        internal static async Task<List<EventAiProblemJson>> MissingReferences(EventAiScript script,
+            WDE.Common.Parameters.IParameterFactory parameterFactory, WDE.Common.Database.IMangosDatabaseProvider database)
         {
             var problems = new List<EventAiProblemJson>();
+            foreach (var action in script.Events.SelectMany(e => e.Actions).Where(a => a.Id == ActionStartRelay))
+            {
+                // a negative id is a random template
+                var relay = action.GetParameter(0).Value;
+                if (relay >= 0
+                        ? relay <= uint.MaxValue && (await database.GetDbScript("dbscripts_on_relay", (uint)relay)).Count > 0
+                        : await database.GetScriptRandomTemplates((uint)-relay, WDE.Common.Database.IMangosDatabaseProvider.RandomTemplateType.RelayScript) is not { Count: 0 })
+                    continue;
+                problems.Add(new EventAiProblemJson
+                {
+                    Severity = "Warning",
+                    Message = relay >= 0
+                        ? $"`{action.GetParameter(0).Name}`: relay {relay} has no script in dbscripts_on_relay, nothing will happen (dbscript_update, type Relay)."
+                        : $"`{action.GetParameter(0).Name}`: dbscript_random_templates has no relay template {-relay}, nothing will happen.",
+                    Line = action.LineId
+                });
+            }
             if (!parameterFactory.IsRegisteredLong("BroadcastTextParameter"))
                 return problems;
             var textParameter = parameterFactory.Factory("BroadcastTextParameter");

@@ -111,11 +111,23 @@ public sealed class DbScriptListIdsInput
 {
     [Description("Script table (CreatureDeath, CreatureMovement, Event, GoUse, GoTemplateUse, Gossip, QuestStart, QuestEnd, Spell, Relay)")]
     public required DbScriptType Type { get; init; }
+    [Description("Only ids from this one on")]
+    public uint From { get; init; }
+    [Description("At most this many ids (default 200)")]
+    public int Limit { get; init; } = 200;
+}
+
+public sealed class DbScriptListIdsOutput
+{
+    public required int Total { get; init; }
+    [Description("The first free id from 'from' on (at least 1): can be used for a new script")]
+    public required uint FreeId { get; init; }
+    public required IReadOnlyList<uint> Ids { get; init; }
 }
 
 [AutoRegister]
 [SingleInstance]
-public class DbScriptListIdsTool : McpTool<DbScriptListIdsInput, IReadOnlyList<uint>>
+public class DbScriptListIdsTool : McpTool<DbScriptListIdsInput, DbScriptListIdsOutput>
 {
     private readonly Lazy<IDbScriptDatabaseProvider> database;
 
@@ -125,10 +137,20 @@ public class DbScriptListIdsTool : McpTool<DbScriptListIdsInput, IReadOnlyList<u
     }
 
     public override string Name => "dbscript_list_ids";
-    public override string Description => "Lists all script ids present in a given dbscripts_on_* table.";
+    public override string Description => "Lists the script ids present in a given dbscripts_on_* table and tells a free one, e.g. for a new relay ('from': creature entry * 100 gives an id which belongs to the creature).";
 
-    protected override Task<IReadOnlyList<uint>> Execute(DbScriptListIdsInput input, CancellationToken token)
-        => database.Value.GetScriptIds(input.Type);
+    protected override async Task<DbScriptListIdsOutput> Execute(DbScriptListIdsInput input, CancellationToken token)
+    {
+        var all = await database.Value.GetScriptIds(input.Type);
+        var taken = all.ToHashSet();
+        var free = Math.Max(input.From, 1);
+        while (taken.Contains(free))
+            free++;
+        return new DbScriptListIdsOutput
+        {
+            Total = all.Count, FreeId = free, Ids = all.Where(id => id >= input.From).Order().Take(Math.Max(input.Limit, 0)).ToList()
+        };
+    }
 }
 
 public enum DbScriptRowKind
@@ -591,7 +613,7 @@ public abstract class DbScriptModelToolBase<TInput, TOutput> : McpTool<TInput, T
 
     // The inspections are synchronous and never looked texts up: a Talk of a text id that doesn't exist passed
     // validation and said nothing in game.
-    protected static async Task<List<DbScriptProblem>> MissingTexts(EditableDbScript script, WDE.Common.Database.IDatabaseProvider database)
+    protected static async Task<List<DbScriptProblem>> MissingReferences(EditableDbScript script, WDE.Common.Database.IDatabaseProvider database, IDbScriptDatabaseProvider relays, long? startedRelay)
     {
         var problems = new List<DbScriptProblem>();
         var steps = script.Steps;
@@ -602,11 +624,24 @@ public abstract class DbScriptModelToolBase<TInput, TOutput> : McpTool<TInput, T
             var (parameters, _, _) = command.Resolve(steps[i].ToLine()); // the variant's parameters
             foreach (var parameter in parameters)
             {
-                if (parameter.Type != "DbScriptTextParameter")
+                if (parameter.Type is not ("DbScriptTextParameter" or DbScriptEditableParameter.RelayType))
                     continue;
                 var value = steps[i].GetLongColumn(parameter.Destination).Value;
                 if (value == 0)
                     continue;
+                if (parameter.Type == DbScriptEditableParameter.RelayType)
+                {
+                    // the script itself can start itself again
+                    if (value > 0 && value <= uint.MaxValue && value != startedRelay && (await relays.GetScript(DbScriptType.Relay, (uint)value)).Count == 0)
+                        problems.Add(new DbScriptProblem
+                        {
+                            StepIndex = i,
+                            Step = steps[i].Readable,
+                            Severity = "Warning",
+                            Message = $"{parameter.Name}: relay {value} has no script in dbscripts_on_relay, nothing will happen."
+                        });
+                    continue;
+                }
                 if (value < 0 || value > uint.MaxValue || await database.GetBroadcastTextByIdAsync((uint)value) == null)
                     problems.Add(new DbScriptProblem
                     {
@@ -694,7 +729,7 @@ public class DbScriptValidateTool : DbScriptModelToolBase<DbScriptValidateInput,
         else
             (script, _) = await LoadScript(input.Type, input.Id);
         var problems = InspectScript(script);
-        problems.AddRange(await MissingTexts(script, worldDatabase.Value));
+        problems.AddRange(await MissingReferences(script, worldDatabase.Value, Database.Value, input.Type == DbScriptType.Relay ? input.Id : null));
         return problems;
     }
 }
@@ -773,14 +808,14 @@ public class DbScriptUpdateTool : DbScriptModelToolBase<DbScriptUpdateInput, DbS
                 AppliedToOpenDocument = true,
                 Sql = exporter.Value.GenerateSql(open.script).QueryString,
                 Executed = false,
-                Problems = InspectScript(open.script).Concat(await MissingTexts(open.script, worldDatabase.Value)).ToList()
+                Problems = InspectScript(open.script).Concat(await MissingReferences(open.script, worldDatabase.Value, Database.Value, input.Type == DbScriptType.Relay ? input.Id : null)).ToList()
             };
         }
 
         var script = new EditableDbScript(input.Type, input.Id, DataManager.Value, ParameterFactory.Value);
         BuildRows(script, input.Rows);
         var problems = InspectScript(script);
-        problems.AddRange(await MissingTexts(script, worldDatabase.Value));
+        problems.AddRange(await MissingReferences(script, worldDatabase.Value, Database.Value, input.Type == DbScriptType.Relay ? input.Id : null));
         var query = exporter.Value.GenerateSql(script);
         if (input.Execute)
         {

@@ -46,7 +46,7 @@ namespace WDE.MangosEventAiEditor.Mcp
         private readonly Lazy<IEventAiInspectorService> inspectorService;
         private readonly Lazy<IDocumentManager> documentManager;
         private readonly Lazy<WDE.Common.Parameters.IParameterFactory> parameterFactory;
-        private readonly Lazy<WDE.Common.Database.IDatabaseProvider> worldDatabase;
+        private readonly Lazy<WDE.Common.Database.IMangosDatabaseProvider> worldDatabase;
 
         public EventAiValidateTool(Lazy<IEventAiFactory> factory,
             Lazy<IEventAiDataManager> dataManager,
@@ -55,7 +55,7 @@ namespace WDE.MangosEventAiEditor.Mcp
             Lazy<IEventAiInspectorService> inspectorService,
             Lazy<IDocumentManager> documentManager,
             Lazy<WDE.Common.Parameters.IParameterFactory> parameterFactory,
-            Lazy<WDE.Common.Database.IDatabaseProvider> worldDatabase)
+            Lazy<WDE.Common.Database.IMangosDatabaseProvider> worldDatabase)
         {
             this.factory = factory;
             this.dataManager = dataManager;
@@ -96,7 +96,7 @@ namespace WDE.MangosEventAiEditor.Mcp
                 EventCount = script.Events.Count,
                 FromOpenDocument = fromOpenDocument,
                 Problems = EventAiMcpModelBuilder.ToProblems(inspections)
-                    .Concat(await EventAiMcpModelBuilder.MissingTexts(script, parameterFactory.Value, worldDatabase.Value))
+                    .Concat(await EventAiMcpModelBuilder.MissingReferences(script, parameterFactory.Value, worldDatabase.Value))
                     .ToList()
             };
         }

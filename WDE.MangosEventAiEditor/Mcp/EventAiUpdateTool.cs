@@ -56,7 +56,7 @@ namespace WDE.MangosEventAiEditor.Mcp
         private readonly Lazy<IMySqlExecutor> mySqlExecutor;
         private readonly Lazy<IDocumentManager> documentManager;
         private readonly Lazy<WDE.Common.Parameters.IParameterFactory> parameterFactory;
-        private readonly Lazy<WDE.Common.Database.IDatabaseProvider> worldDatabase;
+        private readonly Lazy<WDE.Common.Database.IMangosDatabaseProvider> worldDatabase;
 
         private readonly System.Lazy<WDE.Common.Services.Mcp.IMcpWriteRecorder> writeRecorder;
 
@@ -67,7 +67,7 @@ namespace WDE.MangosEventAiEditor.Mcp
             Lazy<IMySqlExecutor> mySqlExecutor,
             Lazy<IDocumentManager> documentManager,
             Lazy<WDE.Common.Parameters.IParameterFactory> parameterFactory,
-            Lazy<WDE.Common.Database.IDatabaseProvider> worldDatabase,
+            Lazy<WDE.Common.Database.IMangosDatabaseProvider> worldDatabase,
             System.Lazy<WDE.Common.Services.Mcp.IMcpWriteRecorder> writeRecorder)
         {
             this.writeRecorder = writeRecorder;
@@ -110,14 +110,14 @@ namespace WDE.MangosEventAiEditor.Mcp
                     AppliedToOpenDocument = true,
                     Note = "The changes were applied to the open EventAI editor document as a single undoable edit. No SQL was executed - the user can review them and save the document (document_save or Ctrl+S), or undo them.",
                     Problems = EventAiMcpModelBuilder.ToProblems(inspectorService.Value.GenerateInspections(openScript))
-                        .Concat(await EventAiMcpModelBuilder.MissingTexts(openScript, parameterFactory.Value, worldDatabase.Value))
+                        .Concat(await EventAiMcpModelBuilder.MissingReferences(openScript, parameterFactory.Value, worldDatabase.Value))
                         .ToList()
                 };
             }
 
             var script = EventAiMcpModelBuilder.FromJson(input.EntryOrGuid, input.Script, factory.Value, dataManager.Value);
             var problems = EventAiMcpModelBuilder.ToProblems(inspectorService.Value.GenerateInspections(script));
-            problems.AddRange(await EventAiMcpModelBuilder.MissingTexts(script, parameterFactory.Value, worldDatabase.Value));
+            problems.AddRange(await EventAiMcpModelBuilder.MissingReferences(script, parameterFactory.Value, worldDatabase.Value));
 
             var item = new EventAiSolutionItem(input.EntryOrGuid);
             var query = await exporter.Value.GenerateSql(item, script);

@@ -64,7 +64,7 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
 
     public async Task<IReadOnlyList<SniffScriptDraft>> Scene(uint mainEntry, IReadOnlyList<SceneStep> steps, SceneRepeat? repeat, List<string> notes)
     {
-        notes.Add($"The source of the script is {mainEntry}. Choose a free relay id (dbscript_list_ids)" + (repeat != null
+        notes.Add($"The source of the script is {mainEntry}. Choose a free relay id (dbscript_list_ids tells one)" + (repeat != null
             ? ", put it into both drafts: the timer of the creature starts the relay" : " and start the relay from the real trigger"));
         var runs = new Dictionary<uint, bool>();
         var rows = new List<object>();
