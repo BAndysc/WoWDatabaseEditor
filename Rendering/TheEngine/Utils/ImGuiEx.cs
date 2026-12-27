@@ -54,6 +54,15 @@ public static class ImGuiEx
         ImGui.TextUnformatted(text);
     }
 
+    /// <summary>Text of an interpolated string, which allocates nothing: for texts which are made every frame.</summary>
+    public static unsafe void Text(ref Utf8Text text)
+    {
+        // with the zero after it the text is never an empty span, which would have no address
+        var bytes = text.AsNullTerminated();
+        fixed (byte* start = bytes)
+            ImGui.TextUnformatted(start, start + bytes.Length - 1);
+    }
+
     public static unsafe bool MenuItem(ReadOnlySpan<byte> label, ReadOnlySpan<byte> shortcut, ref bool p_selected)
     {
         VerifyCString(label);

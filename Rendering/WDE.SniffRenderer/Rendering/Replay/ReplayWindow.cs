@@ -1,5 +1,6 @@
 using Hexa.NET.ImGui;
 using TheEngine.Utils;
+using TheEngine;
 using TheMaths;
 using WDE.Common.Database;
 using WDE.Common.Services;
@@ -89,7 +90,7 @@ public sealed class ReplayWindow
         var ts = TimeSpan.FromMilliseconds(clock.Time);
         var total = TimeSpan.FromMilliseconds(replay.MaxMilliseconds);
         ImGui.AlignTextToFramePadding();
-        ImGui.TextUnformatted($"{ts:hh\\:mm\\:ss\\.fff}");
+        ImGuiEx.Text($"{ts:hh\\:mm\\:ss\\.fff}");
         ImGui.SameLine();
         ImGui.TextDisabled($"/ {total:hh\\:mm\\:ss}");
 
@@ -120,7 +121,7 @@ public sealed class ReplayWindow
 
         // speed presets (negative plays backwards)
         ImGui.AlignTextToFramePadding();
-        ImGui.TextUnformatted($"{TheEngine.Lucide.Gauge} Speed");
+        ImGuiEx.Text($"{TheEngine.Lucide.Gauge} Speed");
         foreach (var preset in SpeedPresets)
         {
             ImGui.SameLine();
@@ -197,13 +198,13 @@ public sealed class ReplayWindow
         ImGui.Begin("##HoveredUnitInfo"u8, ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav | ImGuiWindowFlags.NoInputs);
         var guid = scene.GetGuid(index);
         if (guid == replay.PlayerGuid)
-            ImGui.TextUnformatted($"{GetName(guid)} (the sniffing character)");
+            ImGuiEx.Text($"{GetName(guid)} (the sniffing character)");
         else if (guid.Type is UniversalHighGuid.Player)
-            ImGui.TextUnformatted($"Player: {GetName(guid)}");
+            ImGuiEx.Text($"Player: {GetName(guid)}");
         else if (guid.Type is UniversalHighGuid.GameObject)
-            ImGui.TextUnformatted($"Gameobject: {GetName(guid)} ({guid.Entry})");
+            ImGuiEx.Text($"Gameobject: {GetName(guid)} ({guid.Entry})");
         else
-            ImGui.TextUnformatted($"Unit: {GetName(guid)} ({guid.Entry})");
+            ImGuiEx.Text($"Unit: {GetName(guid)} ({guid.Entry})");
         var auras = scene.GetObject(index).Auras.GetValueAt(scene.Clock.Time);
         if (auras.Count > 0)
         {
@@ -218,9 +219,9 @@ public sealed class ReplayWindow
         for (int i = 0; i < auras.Count; ++i)
         {
             if (spellService.Exists(auras[i]) && spellService.GetName(auras[i]) is { } auraName)
-                ImGui.TextUnformatted($" - {auraName} ({auras[i]})");
+                ImGuiEx.Text($" - {auraName} ({auras[i]})");
             else
-                ImGui.TextUnformatted($" - {auras[i]} (unknown spell)");
+                ImGuiEx.Text($" - {auras[i]} (unknown spell)");
         }
     }
 
@@ -260,54 +261,54 @@ public sealed class ReplayWindow
         }
 
         var place = scene.GetPlaceAt(obj, time);
-        ImGui.TextUnformatted($"Position: {place.X:0.##}, {place.Y:0.##}, {place.Z:0.##}, {place.W:0.###}");
+        ImGuiEx.Text($"Position: {place.X:0.##}, {place.Y:0.##}, {place.Z:0.##}, {place.W:0.###}");
         float scale = obj.Scale.GetValueAt(time);
         ImGui.TextUnformatted(scale > 0 ? $"Display: {obj.Model.GetValueAt(time)}, scale {scale:0.##}" : $"Display: {obj.Model.GetValueAt(time)}");
         if (isGameObject)
         {
-            ImGui.TextUnformatted($"State: {obj.GameObjectState.GetValueAt(time)}");
+            ImGuiEx.Text($"State: {obj.GameObjectState.GetValueAt(time)}");
             return;
         }
 
         if (scene.GetPresentUnit(index) != null)
-            ImGui.TextUnformatted($"Animation: {scene.Get<ReplayAnimation>(index).Current}");
+            ImGuiEx.Text($"Animation: {scene.Get<ReplayAnimation>(index).Current}");
         if (obj.IsDead.GetValueAt(time))
             ImGui.TextUnformatted("Dead"u8);
         else if (obj.IsInCombat.GetValueAt(time))
             ImGui.TextUnformatted("In combat"u8);
         if (obj.ChannelSpell.GetValueAt(time) is var channel && channel != 0)
-            ImGui.TextUnformatted($"Keeps up: {GetSpellName(channel)} ({channel})");
+            ImGuiEx.Text($"Keeps up: {GetSpellName(channel)} ({channel})");
         else if (obj.IsCastingSpell.GetValueAt(time))
             ImGui.TextUnformatted("Casts a spell"u8);
         if (obj.EmoteState.GetValueAt(time) is var emoteState && emoteState != 0)
-            ImGui.TextUnformatted($"Emote state: {emoteState}");
+            ImGuiEx.Text($"Emote state: {emoteState}");
         if (obj.StandState.GetValueAt(time) is var standState && standState != 0)
-            ImGui.TextUnformatted($"Stand state: {standState}");
+            ImGuiEx.Text($"Stand state: {standState}");
         if (obj.AiAnimKit.GetValueAt(time) is var animKit && animKit != 0)
-            ImGui.TextUnformatted($"Animation kit: {animKit}");
+            ImGuiEx.Text($"Animation kit: {animKit}");
 
         var mount = obj.Mount.GetValueAt(time);
         if (mount.Creature != 0)
-            ImGui.TextUnformatted($"Mount: {databaseProvider.GetCachedCreatureTemplate(mount.Creature)?.Name ?? UnknownName} ({mount.Creature})");
+            ImGuiEx.Text($"Mount: {databaseProvider.GetCachedCreatureTemplate(mount.Creature)?.Name ?? UnknownName} ({mount.Creature})");
         else if (mount.DisplayId != 0)
-            ImGui.TextUnformatted($"Mount: display {mount.DisplayId}");
+            ImGuiEx.Text($"Mount: display {mount.DisplayId}");
         var vehicle = obj.Vehicle.GetValueAt(time);
         if (!vehicle.Vehicle.IsEmpty())
-            ImGui.TextUnformatted($"Rides: {GetName(vehicle.Vehicle)} ({vehicle.Vehicle.Entry}), seat {vehicle.Seat}");
+            ImGuiEx.Text($"Rides: {GetName(vehicle.Vehicle)} ({vehicle.Vehicle.Entry}), seat {vehicle.Seat}");
         if (obj.VehicleId.GetValueAt(time) is var vehicleId && vehicleId != 0)
-            ImGui.TextUnformatted($"Is a vehicle: {vehicleId}");
+            ImGuiEx.Text($"Is a vehicle: {vehicleId}");
 
         var auras = obj.Auras.GetValueAt(time);
         if (auras.Count > 0)
         {
-            ImGui.TextUnformatted($"Auras ({auras.Count}):");
+            ImGuiEx.Text($"Auras ({auras.Count}):");
             DrawAuras(auras);
         }
         var chat = obj.Chats.GetValueAt(time);
         if (!chat.IsEmpty)
         {
             ImGui.PushTextWrapPos(0);
-            ImGui.TextUnformatted($"Says: {chat.Text}");
+            ImGuiEx.Text($"Says: {chat.Text}");
             ImGui.PopTextWrapPos();
         }
     }
