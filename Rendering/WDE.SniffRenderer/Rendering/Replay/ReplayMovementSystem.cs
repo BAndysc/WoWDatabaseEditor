@@ -29,14 +29,43 @@ public sealed class ReplayMovementSystem
 {
     private const float MinSpeed = 0.1f;
     // the movement of the player is only a changing position; after a jump the time just before says if it moves
-    private const long LookBackMs = 100;
-    private const float MinDistance = 0.01f;
+    private const long LookBackMs = 300;
+    private const float MinDistance = 0.05f;
+
+    // how far to the sides the ground is looked at to tell how it leans, and the steepest a vehicle leans with it
+    private const float SlopeProbe = 1.5f;
+    private const float MaxSlope = 1.2f;
+    private const float MaxGroundDifference = 6;
 
     private readonly ReplayScene scene;
+    private readonly WDE.MapRenderer.Managers.IGameContext gameContext;
 
-    public ReplayMovementSystem(ReplayScene scene)
+    public ReplayMovementSystem(ReplayScene scene, WDE.MapRenderer.Managers.IGameContext gameContext)
     {
         this.scene = scene;
+        this.gameContext = gameContext;
+    }
+
+    /// <summary>How a vehicle with wheels or legs stands on the ground at a place: turned as it faces and leaned as
+    /// the ground does. Null where the ground is not known or not near (in the air, on a bridge of a building).</summary>
+    private Quaternion? GetLeanOnGround(Vector4 place)
+    {
+        var chunks = gameContext.ChunkManager;
+        float? Height(float dx, float dy) => chunks.HeightAtPosition(place.X + dx, place.Y + dy, place.Z);
+        if (Height(0, 0) is not { } here || MathF.Abs(here - place.Z) > MaxGroundDifference ||
+            Height(SlopeProbe, 0) is not { } east || Height(-SlopeProbe, 0) is not { } west ||
+            Height(0, SlopeProbe) is not { } north || Height(0, -SlopeProbe) is not { } south)
+            return null;
+        float slopeX = Math.Clamp((east - west) / (2 * SlopeProbe), -MaxSlope, MaxSlope);
+        float slopeY = Math.Clamp((north - south) / (2 * SlopeProbe), -MaxSlope, MaxSlope);
+        var normal = Vector3.Normalize(new Vector3(-slopeX, -slopeY, 1));
+        var facing = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, place.W);
+        var axis = Vector3.Cross(Vector3.UnitZ, normal);
+        float length = axis.Length();
+        if (length < 0.0001f)
+            return facing;
+        var lean = Quaternion.CreateFromAxisAngle(axis / length, MathF.Asin(Math.Clamp(length, 0, 1)));
+        return Quaternion.Concatenate(facing, lean); // first turned, then leaned
     }
 
     public unsafe void Update(in ReplayClock clock, ReplayVehicleSystem vehicles)
@@ -63,10 +92,14 @@ public sealed class ReplayMovementSystem
                 placement.Moving = true;
             else
             {
-                var before = clock.Steady && clock.TimeChanged && !float.IsNaN(placement.PlacedAt.X)
-                    ? placement.PlacedAt.XYZ()
-                    : obj.Position.GetValueAt(Math.Max(0, clock.Time - LookBackMs));
-                placement.Moving = Vector3.Distance(place.XYZ(), before) > MinDistance;
+                // Against where it was a moment ago, not in the last frame: what a player drives (a wagon, a
+                // mount) has its place from their packets, a few in a second, and between two frames it often
+                // doesn't change - it "stopped" and "went" many times a second and its wheels never turned.
+                long since = Math.Min(LookBackMs, clock.Time);
+                float moved = since > 0 ? Vector3.Distance(place.XYZ(), obj.Position.GetValueAt(clock.Time - since)) : 0;
+                placement.Moving = moved > MinDistance;
+                if (placement.Moving)
+                    placement.Speed = moved * 1000 / since;
             }
             placement.Place = place;
 
@@ -82,8 +115,17 @@ public sealed class ReplayMovementSystem
                     placement.Tilted = false;
                     unit.LocalToWorld = Matrix.CreateScale(unit.BaseScale);
                 }
-                unit.Position = place.XYZ();
-                unit.Orientation = place.W;
+                // a vehicle stands on the ground as the ground lies, and what rides it leans with it
+                if (obj.VehicleId.GetValueAt(clock.Time) != 0 && !obj.IsFlying.GetValueAt(clock.Time) && GetLeanOnGround(place) is { } lean)
+                {
+                    unit.LocalToWorld = Utilities.TRS(place.XYZ(), lean, unit.BaseScale * Vector3.One);
+                    placement.Tilted = true;
+                }
+                else
+                {
+                    unit.Position = place.XYZ();
+                    unit.Orientation = place.W;
+                }
                 placement.PlacedAt = place;
             }
 
