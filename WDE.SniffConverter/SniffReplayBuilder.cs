@@ -248,6 +248,7 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         obj.Mount.Add(time, default);
         obj.IsInCombat.Add(time, false);
         obj.IsCastingSpell.Add(time, false);
+        obj.ChannelSpell.Add(time, 0);
         obj.MoveSpeed.Add(time, 0);
         if (guid.Type != UniversalHighGuid.Player) // theirs come from the appearance, which is kept
             obj.VirtualItems.Add(time, default);
@@ -302,6 +303,11 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         if (values.TryGetInt("UNIT_FIELD_FLAGS", out var unitFlags))
         {
             obj.IsInCombat.Add(time, (unitFlags & (int)GameDefines.UnitFlags.InCombat) != 0);
+        }
+        // the field has another name since Legion
+        if (values.TryGetInt("UNIT_CHANNEL_SPELL", out var channelSpell) || values.TryGetInt("UNIT_FIELD_CHANNEL_DATA", out channelSpell))
+        {
+            obj.ChannelSpell.Add(time, (uint)channelSpell);
         }
         if (values.TryGetInt("UNIT_NPC_EMOTESTATE", out var emoteState))
         {

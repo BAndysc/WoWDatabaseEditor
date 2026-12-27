@@ -56,6 +56,8 @@ public class SniffObject
     public TimedValue<bool> IsDead { get; } = new();
     public TimedValue<bool> IsInCombat { get; } = new();
     public TimedValue<bool> IsCastingSpell { get; } = new();
+    // the spell which the unit keeps up after casting it, e.g. a drain: 0 = none
+    public TimedValue<uint> ChannelSpell { get; } = new();
     public TimedValue<int> EmoteState { get; } = new();
     public TimedValue<OneShotEmote> OneShotEmotes { get; } = new();
     // animation kits (since Cataclysm): the one which the unit keeps playing (0 = none) and the ones played once
@@ -87,6 +89,7 @@ public class SniffObject
         IsDead.Add(0, false);
         IsInCombat.Add(0, false);
         IsCastingSpell.Add(0, false);
+        ChannelSpell.Add(0, 0);
         EmoteState.Add(0, 0);
         IsRunning.Add(0, false);
         StandState.Add(0, 0);

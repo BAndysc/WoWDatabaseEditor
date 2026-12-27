@@ -35,6 +35,9 @@ public struct ReplayAuras : IComponentData
     public int Shown;
     /// <summary>Some aura has effects, but the unit was too far to show them</summary>
     public bool Incomplete;
+    /// <summary>The spell which the unit keeps up (0 = none) and the effects shown for it</summary>
+    public uint ChannelSpell;
+    public int ChannelGroup;
 
     public static ReplayAuras Create() => new() { Shown = -1 };
 }
@@ -124,6 +127,9 @@ public sealed class ReplaySpellSystem : IDisposable
             UpdateCasts(in clock);
             UpdateKits(in clock);
         }
+        // after the casts: a spell which is kept up goes on when its cast is over
+        foreach (var index in scene.Units)
+            UpdateChannel(index, clock.Time);
         UpdateAreas(clock.Time, isOnMap);
     }
 
@@ -296,6 +302,30 @@ public sealed class ReplaySpellSystem : IDisposable
         }
     }
 
+    private void UpdateChannel(int index, long time)
+    {
+        uint spell = scene.GetObject(index).ChannelSpell.GetValueAt(time);
+        ref var shown = ref scene.Get<ReplayAuras>(index);
+        if (spell != shown.ChannelSpell && visuals.Data is { } data)
+        {
+            visuals.StopGroup(shown.ChannelGroup);
+            if (shown.ChannelSpell != 0)
+                scene.Get<ReplayAnimation>(index).Cast = -1;
+            shown.ChannelSpell = spell;
+            shown.ChannelGroup = spell != 0 && data.TryGetSpell(spell, out var visual, out _)
+                ? visuals.PlayKit(visual.ChannelKit, scene.GetUnit(index), true)
+                : 0;
+        }
+
+        if (shown.ChannelSpell == 0 || visuals.Data is not { } tables)
+            return;
+        // every time: the end of the cast took the animation away
+        int animation = (int)M2AnimationType.ChannelCastOmni;
+        if (tables.TryGetSpell(shown.ChannelSpell, out var channel, out _) && tables.TryGetKit(channel.ChannelKit, out var kit) && kit.Animation >= 0)
+            animation = kit.Animation;
+        scene.Get<ReplayAnimation>(index).Cast = animation;
+    }
+
     private static bool HasVisual(in ReplayAuras auras, uint spell)
     {
         for (int i = 0; i < auras.VisualsCount; ++i)
@@ -311,6 +341,7 @@ public sealed class ReplaySpellSystem : IDisposable
         ref var shown = ref scene.Get<ReplayAuras>(index);
         for (int i = 0; i < shown.VisualsCount; ++i)
             visuals.StopGroup(shown.Visuals[i].Group);
+        visuals.StopGroup(shown.ChannelGroup);
         shown = ReplayAuras.Create();
     }
 
