@@ -160,7 +160,10 @@ public sealed unsafe class ReplayAnimationSystem
             if (current == M2AnimationType.Mount)
             {
                 var tier = obj.IsSwimming.GetValueAt(clock.Time) ? AnimTier.Swim : obj.AnimTier.GetValueAt(clock.Time) is >= 0 and <= 4 and var known ? (AnimTier)known : AnimTier.Ground;
-                var ofMount = !placement.Moving ? M2AnimationType.Stand
+                // the mounts of the newer clients have animations of their own for the water
+                var ofMount = tier == AnimTier.Swim && unit.MountHasAnimation(placement.Moving ? M2AnimationType.MountSwimRun : M2AnimationType.MountSwimIdle)
+                        ? placement.Moving ? M2AnimationType.MountSwimRun : M2AnimationType.MountSwimIdle
+                    : !placement.Moving ? M2AnimationType.Stand
                     : tier == AnimTier.Swim ? M2AnimationType.Swim
                     : obj.IsRunning.GetValueAt(clock.Time) || placement.Speed > WalkSpeedLimit ? M2AnimationType.Run : M2AnimationType.Walk;
                 float rate = 1;
