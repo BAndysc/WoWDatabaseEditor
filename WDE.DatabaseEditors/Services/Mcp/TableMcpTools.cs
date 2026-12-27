@@ -520,6 +520,9 @@ public sealed class TableChangeInput
     [Description("Column -> value map (full column names as in table_describe)")]
     public Dictionary<string, JsonElement>? Fields { get; init; }
 
+    [Description("For insert: several new rows at once, each like fields (with the key columns); use it instead of fields. All or none are inserted")]
+    public List<Dictionary<string, JsonElement>>? Rows { get; init; }
+
     [Description("When true, the generated SQL is also executed against the database. Default: false = only return the SQL for review")]
     public bool Execute { get; init; }
 }
@@ -573,6 +576,13 @@ public class TableChangeTool : McpTool<TableChangeInput, TableChangeOutput>
     {
         var definition = TableResolver.Resolve(definitionProvider, input.Table);
         TableResolver.ThrowIfConditionsOnly(definition);
+        if (input.Rows is { Count: > 0 } newRows)
+        {
+            if (input.Operation != TableOperation.Insert || ForeignTableNamed(definition, input.Table) != null)
+                throw new McpToolException("rows is only for Insert into the main table of a definition; use fields");
+            if (input.Fields is { Count: > 0 } || input.Key is { Count: > 0 } && newRows.Count > 1)
+                throw new McpToolException("Give either fields or rows; the rows have their key columns in them");
+        }
 
         // creature_template_addon is a foreign table of creature_template: the name resolves to the main definition,
         // and a Delete by key deleted the creature_template row. The change applies to the foreign table only.
@@ -678,14 +688,14 @@ public class TableChangeTool : McpTool<TableChangeInput, TableChangeOutput>
     {
         if (input.Key is { Count: > 0 } key)
             return string.Join("/", key);
-        if (input.Fields is { Count: > 0 } fields)
+        if ((input.Fields ?? input.Rows?.FirstOrDefault()) is { Count: > 0 } fields)
         {
             var values = definition.PrimaryKey
                 .Select(column => fields.TryGetValue(column.ColumnName, out var value) ? value.ToString() : null)
                 .TakeWhile(value => value != null)
                 .ToList();
             if (values.Count > 0)
-                return string.Join("/", values);
+                return string.Join("/", values) + (input.Rows is { Count: > 1 } rows ? $" and {rows.Count - 1} more" : "");
         }
         return input.Where ?? "";
     }
@@ -764,30 +774,41 @@ public class TableChangeTool : McpTool<TableChangeInput, TableChangeOutput>
 
     private async Task<IQuery> GenerateInsert(DatabaseTableDefinitionJson definition, TableChangeInput input)
     {
-        if (input.Fields == null || input.Fields.Count == 0)
-            throw new McpToolException("Insert requires fields");
-
-        var key = ResolveKey(definition, input, input.Fields);
-        var entity = modelGenerator.CreateEmptyEntity(definition, key, false);
-        ApplyFields(definition, entity, input.Fields);
+        var newRows = input.Rows is { Count: > 0 } several ? several : input.Fields is { Count: > 0 } one ? new() { one } : throw new McpToolException("Insert requires fields or rows");
+        var added = new List<(DatabaseKey key, DatabaseEntity entity)>();
+        foreach (var fields in newRows)
+        {
+            var newKey = ResolveKey(definition, input, fields);
+            var newEntity = modelGenerator.CreateEmptyEntity(definition, newKey, false);
+            ApplyFields(definition, newEntity, fields);
+            added.Add((newKey, newEntity));
+        }
+        if (newRows.Count > 1 && added.Select(a => string.Join("\u001f", PrimaryKeyValues(definition, a.entity))).Distinct().Count() < added.Count)
+            throw new McpToolException("Two of the rows have the same primary key");
+        var keys = added.Select(a => a.key).Distinct().ToArray();
 
         // The insert SQL replaces (DELETE + INSERT): an "insert" of an existing creature_template entry wiped the
         // whole row (and its addon/movement rows), one row of a multi-record group deleted the group's other rows.
         if (definition.RecordMode == RecordMode.MultiRecord)
         {
-            // keep the group's rows: the new row is added to them
-            var existing = await TableLoad.LoadForEdit(tableDataProvider, commentGenerator, definition.Id, null, null, null, new[] { key });
+            // keep the rows of the groups: the new ones are added to them
+            var existing = await TableLoad.LoadForEdit(tableDataProvider, commentGenerator, definition.Id, null, null, null, keys);
             var rows = existing?.Entities.ToList() ?? new List<DatabaseEntity>();
-            var newRowKey = PrimaryKeyValues(definition, entity);
-            if (rows.Any(r => PrimaryKeyValues(definition, r).SequenceEqual(newRowKey)))
-                throw new McpToolException($"A row with this primary key already exists in {definition.TableName}; use operation Update to change it.");
-            rows.Add(entity);
-            return queryGenerator.GenerateQuery(new[] { key }, null, new DatabaseTableData(definition, rows));
+            var known = rows.Select(r => string.Join("\u001f", PrimaryKeyValues(definition, r))).ToHashSet();
+            foreach (var (_, entity) in added)
+            {
+                var rowKey = PrimaryKeyValues(definition, entity);
+                if (known.Contains(string.Join("\u001f", rowKey)))
+                    throw new McpToolException($"A row with the primary key {string.Join("/", rowKey)} already exists in {definition.TableName}; use operation Update to change it.");
+                rows.Add(entity);
+            }
+            return queryGenerator.GenerateQuery(keys, null, new DatabaseTableData(definition, rows));
         }
 
-        if (await RowExists(definition, entity))
-            throw new McpToolException($"{definition.TableName} already has a row with this key; use operation Update to change it (Insert would replace the whole row).");
-        return queryGenerator.GenerateInsertQuery(new[] { key }, new DatabaseTableData(definition, new List<DatabaseEntity> { entity }));
+        foreach (var (_, entity) in added)
+            if (await RowExists(definition, entity))
+                throw new McpToolException($"{definition.TableName} already has a row with the key {string.Join("/", PrimaryKeyValues(definition, entity))}; use operation Update to change it (Insert would replace the whole row).");
+        return queryGenerator.GenerateInsertQuery(keys, new DatabaseTableData(definition, added.Select(a => a.entity).ToList()));
     }
 
     private static List<string> PrimaryKeyValues(DatabaseTableDefinitionJson definition, DatabaseEntity entity) =>

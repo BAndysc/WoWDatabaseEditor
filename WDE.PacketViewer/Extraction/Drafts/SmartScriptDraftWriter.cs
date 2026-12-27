@@ -75,17 +75,10 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
         }));
     }
 
-    private async Task<SniffScriptDraft> NewText(uint entry, long group, long id, string text, SceneStep step) => new()
+    private async Task<object> NewText(uint entry, long group, long id, string text, SceneStep step) => new
     {
-        Tool = "table_change",
-        Arguments = new
-        {
-            table = "creature_text", operation = "Insert", fields = new
-            {
-                CreatureID = entry, GroupID = group, ID = id, Text = text, Type = step.ChatType ?? (int)CreatureTextType.Say, Language = step.Language ?? 0, Probability = 100, Emote = step.Id,
-                BroadcastTextId = (await database.GetBroadcastTextByTextAsync(text))?.Id ?? 0
-            }
-        }
+        CreatureID = entry, GroupID = group, ID = id, Text = text, Type = step.ChatType ?? (int)CreatureTextType.Say, Language = step.Language ?? 0, Probability = 100, Emote = step.Id,
+        BroadcastTextId = (await database.GetBroadcastTextByTextAsync(text))?.Id ?? 0
     };
 
     private static object SetData(uint entry) => new { id = ActionSetData, @params = new long[] { 1, 1 }, source = Target(TargetClosestCreature, entry, SearchDistance) };
@@ -140,6 +133,7 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
         else if (repeat == null)
             notes.Add("The scene starts with 'data set 1 1': set it from the real trigger, or replace the event");
         var result = new List<SniffScriptDraft>();
+        var newTexts = new List<object>();
         foreach (var actor in steps.GroupBy(s => s.Entry).OrderBy(g => g.Key != mainEntry))
         {
             var texts = await database.GetCreatureTextsByEntryAsync(actor.Key);
@@ -170,7 +164,7 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
                         long nextId = texts.Where(t => t.GroupId == group).Select(t => t.Id + 1L).DefaultIfEmpty(0).Max();
                         foreach (var variant in variants)
                             if (!texts.Any(t => t.GroupId == group && SceneText.Same(t.Text, variant)) && addedTexts.Add(variant))
-                                result.Add(await NewText(actor.Key, group, nextId++, variant, step));
+                                newTexts.Add(await NewText(actor.Key, group, nextId++, variant, step));
                         actions.Add(Action(ActionTalk, null, group));
                         // a new text gets the emote with it
                         if (step.Id != 0 && known is { Emote: 0 })
@@ -222,9 +216,11 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
             result.Add(Draft(entry, new[] { startsMain }, type.ToString()));
             await NoteExistingScript(entry, type, notes);
         }
-        if (result.Any(d => d.Tool == "table_change"))
+        if (newTexts.Count > 0)
+        {
             notes.Add("Add the new texts before the scripts, the scripts use their groups");
-        // OrderBy is stable
-        return result.OrderBy(d => d.Tool != "table_change").ToList();
+            result.Insert(0, new SniffScriptDraft { Tool = "table_change", Arguments = new { table = "creature_text", operation = "Insert", rows = newTexts } });
+        }
+        return result;
     }
 }
