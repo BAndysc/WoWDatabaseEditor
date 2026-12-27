@@ -76,6 +76,8 @@ public sealed class CombatRecord
     public IReadOnlyDictionary<uint, uint> FollowingSpells { get; internal set; } = new Dictionary<uint, uint>();
     /// <summary>The packets of all casts on its own, in fights and outside of them.</summary>
     public Dictionary<uint, List<int>> AllCasts { get; } = new();
+    /// <summary>The packets of the casts which an aura or another spell made.</summary>
+    public Dictionary<uint, List<int>> TriggeredCasts { get; } = new();
     /// <summary>All auras which were on it, of anybody.</summary>
     public HashSet<uint> Auras { get; } = new();
     /// <summary>How many times each spell was cast far from any fight.</summary>
@@ -233,6 +235,14 @@ public sealed class CombatObserver
                     if (fight == null && !fightsOf[e.Guid].Any(start => start >= e.TimeMs && start - e.TimeMs <= OpensFightMs))
                         ofEntry.CastsInPeace[any] = ofEntry.CastsInPeace.GetValueOrDefault(any) + 1;
                 }
+            }
+            else if (e is { Type: SniffEventType.SpellCast, Spell: { } effect })
+            {
+                var casts = RecordOf(entry).TriggeredCasts;
+                if (casts.TryGetValue(effect, out var packets))
+                    packets.Add(e.Packet);
+                else
+                    casts[effect] = [e.Packet];
             }
             switch (e.Type)
             {

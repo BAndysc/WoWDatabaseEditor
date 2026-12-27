@@ -191,7 +191,13 @@ public class SceneExtractor : ISniffCandidateExtractor
                 from = Math.Min(from, e.Packet);
                 to = Math.Max(to, e.Packet);
             }
-            result.Add(new Scene { Sniff = sniff, Lines = lines, FromPacket = from, ToPacket = to, StartMs = start, Trigger = SceneTrigger.Find(events, lines[0].Guid!, actors, start) });
+            var trigger = SceneTrigger.Find(events, lines[0].Guid!, actors, start);
+            // all what they do since then, e.g. the gossip flag is removed at once
+            if (trigger != null)
+                for (int i = SceneTrigger.LowerBound(events, trigger.TimeMs); i < events.Count && events[i].Packet < from; ++i)
+                    if (events[i] is { Guid: { } guid } e && actors.Contains(guid) && SceneBuilder.IsStep(e))
+                        from = e.Packet;
+            result.Add(new Scene { Sniff = sniff, Lines = lines, FromPacket = from, ToPacket = to, StartMs = start, Trigger = trigger });
         }
         return result;
     }

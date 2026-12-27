@@ -19,7 +19,7 @@ namespace WDE.PacketViewer.Mcp.SniffEvents;
 
 public class SniffCreatureDraftInput
 {
-    [Description("Packet viewer documents (packet_documents). More sniffs with the creature = more fights to learn from")]
+    [Description("The 'index' of the open sniffs in packet_documents, a list. More sniffs with the creature = more fights to learn from")]
     public required List<int> DocumentIndexes { get; init; }
     [Description("Creature entries. Omitted = all creatures of the sniffs whose scripts can be made better")]
     public List<uint>? Entries { get; init; }

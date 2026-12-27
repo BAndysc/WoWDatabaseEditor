@@ -107,17 +107,20 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
         public long GroupOf(SceneStep line, out ICreatureText? known)
         {
             var variants = (line.OtherTexts ?? new()).Prepend(line.Text ?? "").ToList();
-            var found = known = existing.FirstOrDefault(t => variants.Any(v => SceneText.Same(t.Text, v)));
+            var found = known = existing.FirstOrDefault(t => variants.Any(v => IsSame(t, v)));
             if (!newGroups.TryGetValue(variants[0], out var group))
                 group = newGroups[variants[0]] = found?.GroupId ?? nextGroup++;
             // the texts of a group are said at random
             if (!nextIds.TryGetValue(group, out var nextId))
                 nextId = existing.Where(t => t.GroupId == group).Select(t => t.Id + 1L).DefaultIfEmpty(0).Max();
             foreach (var variant in variants)
-                if (!existing.Any(t => t.GroupId == group && SceneText.Same(t.Text, variant)) && addedTexts.Add(variant))
+                if (!existing.Any(t => t.GroupId == group && IsSame(t, variant)) && addedTexts.Add(variant))
                     added.Add(NewText(entry, group, nextId++, variant, line, broadcastTexts.GetValueOrDefault(variant)));
             nextIds[group] = nextId;
             return group;
+
+            // (the text of the database can have a typo which the broadcast text does not have)
+            bool IsSame(ICreatureText text, string line) => SceneText.Same(text.Text, line) || text.BroadcastTextId != 0 && broadcastTexts.TryGetValue(line, out var known) && known.Id == text.BroadcastTextId;
         }
     }
 
@@ -150,9 +153,8 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
                 });
         }
         IEnumerable<SmartAction> LinesOf(IEnumerable<CombatSpell> cast) => cast.SelectMany(s => s.Lines).Select(line => Action(SmartActionType.Talk, null, [texts!.GroupOf(line, out _)]));
-        var onAggro = spells.Where(s => s.Cast == CombatCast.Aggro).ToList();
-        if (onAggro.Count > 0)
-            events.Insert(0, new SmartEvent { Id = SmartEventType.Aggro, Actions = [.. onAggro.Select(Cast), .. LinesOf(onAggro)] });
+        events.InsertRange(0, spells.Where(s => s.Cast == CombatCast.Aggro).GroupBy(s => s.Chance).OrderByDescending(g => g.Key)
+            .Select(onAggro => new SmartEvent { Id = SmartEventType.Aggro, Chance = onAggro.Key == CombatSpell.Always ? null : onAggro.Key, Actions = [.. onAggro.Select(Cast), .. LinesOf(onAggro)] }).ToList());
         // the same event = cast together
         foreach (var together in spells.Where(s => s.Cast is not (CombatCast.Aggro or CombatCast.Death))
                      .GroupBy(s => s with { Spell = s.Cast == CombatCast.FriendWithoutBuff ? s.Spell : 0, Target = default, CastFlags = 0, IsMainSpell = false, NeedsNoAura = false, OnlyPlayers = false, Lines = [] }))
@@ -265,11 +267,22 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
         _ => null
     };
 
+    private const int MaxShownSpawns = 5;
+
     private async Task NoteExistingScript(uint entry, SmartScriptType type, List<string> notes)
     {
         var lines = await database.GetScriptForAsync(entry, (int)entry, type);
         if (lines.Count > 0)
-            notes.Add($"{type} {entry} has a script of {lines.Count} lines: the draft would replace it, add the events to the ones of smart_script_get");
+            notes.Add($"{type} {entry} has a script of {lines.Count} lines");
+        if (type != SmartScriptType.Creature)
+            return;
+        var ofSpawns = (await database.GetSmartScriptEntriesByType(type)).Where(id => id < 0).ToHashSet();
+        if (ofSpawns.Count == 0)
+            return;
+        var spawns = (await database.GetCreaturesByEntryAsync(entry)).Where(s => ofSpawns.Contains(-(int)s.Guid)).Select(s => s.Guid).ToList();
+        if (spawns.Count > 0)
+            notes.Add($"{spawns.Count} spawns of {entry} have a script of their own ({string.Join(", ", spawns.Take(MaxShownSpawns).Select(guid => $"-{guid}"))}{(spawns.Count > MaxShownSpawns ? "..." : "")}): " +
+                      "they don't run the one of the entry, so look at it (smart_script_get) and add the events there when the actor is one of them");
     }
 
     // a script per actor: they all start at the same moment, so the pauses count from the start of the scene
@@ -330,11 +343,10 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
             {
                 bool isMain = entrySteps.Key == mainEntry && actor.Key == 1;
                 var actions = new List<SmartAction> { Meta(SmartActionType.BeginInlineActionList, [(long)SmartActionListTimer.Always, 0]) };
-                // the main actor starts the others
-                if (isMain)
-                    foreach (var other in others.Where(o => !summons.ContainsKey((o.Entry, o.Number))))
-                        actions.Add(SetData(other.Entry, signals + other.Number, other.SpawnGuid, other.SearchDistance));
-                long time = summons.TryGetValue((entrySteps.Key, actor.Key), out var summoned) ? summoned : -(trigger?.DelayMs ?? 0);
+                // the main actor starts the others, as soon as they are there
+                var toStart = new Queue<SceneStep>(isMain ? others.Where(o => !summons.ContainsKey((o.Entry, o.Number))).OrderBy(o => o.AppearedAt ?? long.MinValue) : []);
+                long time = summons.TryGetValue((entrySteps.Key, actor.Key), out var summoned) ? summoned : actor.First().AppearedAt ?? -(trigger?.DelayMs ?? 0);
+                StartOthers(time);
                 // the player who started the scene, not another one who stands closer
                 var player = trigger switch
                 {
@@ -346,9 +358,8 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
                 bool? runs = null;
                 foreach (var step in actor)
                 {
-                    if (step.Time > time)
-                        actions.Add(Meta(SmartActionType.After, [step.Time - time, step.Time - time]));
-                    time = step.Time;
+                    StartOthers(step.Time);
+                    WaitUntil(step.Time);
                     switch (step.Kind)
                     {
                         case SceneStepKind.Talk:
@@ -374,7 +385,8 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
                             break;
                         case SceneStepKind.Cast:
                             actions.Add(Action(SmartActionType.Cast, step.TargetsPlayer ? player
-                                : step.TargetEntry is { } target && !step.TargetsSelf ? Closest(target) : Self, [step.Id]));
+                                : step.TargetsSelf ? Self
+                                : step.TargetEntry is { } target ? Closest(target) : new SmartTarget(SmartTargetType.Victim), [step.Id])); // (the pet of a player)
                             break;
                         case SceneStepKind.Move when step.Route is { } route:
                             var same = pathOf.FindIndex(p => p.Runs == step.Runs && p.Route.Points.SequenceEqual(route.Points));
@@ -445,12 +457,32 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
                             break;
                     }
                 }
+                StartOthers(long.MaxValue);
                 if (isMain && MainEvent(actions) is { } mainEvent)
                     events.Add(mainEvent);
                 else
                     events.Add(trigger == null && repeat != null && isMain
                         ? new SmartEvent { Id = SmartEventType.UpdateOutOfCombat, Params = [repeat.Min, repeat.Max, repeat.Min, repeat.Max], Actions = actions }
                         : new SmartEvent { Id = SmartEventType.DataSet, Params = [StartData, signals + actor.Key], Actions = actions });
+                continue;
+
+                void WaitUntil(long moment)
+                {
+                    if (moment > time)
+                        actions.Add(Meta(SmartActionType.After, [moment - time, moment - time]));
+                    time = Math.Max(time, moment);
+                }
+
+                void StartOthers(long until)
+                {
+                    while (toStart.TryPeek(out var other) && (other.AppearedAt ?? long.MinValue) <= until)
+                    {
+                        toStart.Dequeue();
+                        if (other.AppearedAt is { } appears)
+                            WaitUntil(appears);
+                        actions.Add(SetData(other.Entry, signals + other.Number, other.SpawnGuid, other.SearchDistance));
+                    }
+                }
             }
             result.Add(Draft(entrySteps.Key, events));
             await NoteExistingScript(entrySteps.Key, SmartScriptType.Creature, notes);

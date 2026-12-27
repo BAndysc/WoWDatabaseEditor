@@ -14,6 +14,9 @@ public static class KillCredits
     /// <summary>What gives a credit comes so shortly before it, or right after it.</summary>
     private const int CauseBeforeMs = 1500, CauseAfterMs = 300;
 
+    /// <summary>The answer of a script comes at once.</summary>
+    private const int SpellBeforeMs = 300;
+
     private const int MaxShownPackets = 5;
 
     /// <summary>Adds a step for each credit next to a step of the scene. The packet does not tell who gives it: it is the actor
@@ -50,8 +53,19 @@ public static class KillCredits
             var (first, count) = (same.First().Credit, same.Count());
             var packets = string.Join(", ", same.Take(MaxShownPackets).Select(f => f.Credit.Packet)) + (count > MaxShownPackets ? "..." : "");
             notes.Add($"The player gets the credit {first.Id} of the quest {first.Quest} {(count == 1 ? $"at {first.TimeMs - sceneStart} ms (packet {packets})" : $"{count} times (packets {packets})")}, no death and no spell gives it: " +
-                      (same.Key.Giver is { } giver ? $"the draft gives it with the script of {giver}" : "no actor does something in this moment, find out what gives it"));
+                      (same.Key.Giver is { } giver ? $"the draft gives it with the script of {giver}" : "no actor does something in this moment, find out what gives it") +
+                      (FindSpellOfPlayer(first, events) is { } spell ? $". Right before it the player casts {spells.Named(spell)} (packet {first.Packet} is the credit): rather a script answers to this spell, check it" : ""));
         }
+    }
+
+    /// <summary>The last spell of a player before the credit, null = none.</summary>
+    private static uint? FindSpellOfPlayer(SniffEvent credit, IReadOnlyList<SniffEvent> events)
+    {
+        uint? found = null;
+        for (int i = SceneTrigger.LowerBound(events, credit.TimeMs - SpellBeforeMs); i < events.Count && events[i].TimeMs <= credit.TimeMs; ++i)
+            if (SceneTrigger.IsSpellOfPlayer(events[i]))
+                found = events[i].Spell;
+        return found;
     }
 
     private static bool IsOfScript(SniffEvent e, uint credit, IReadOnlyList<SniffEvent> events, IDbcSpellService spells)

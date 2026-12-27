@@ -33,6 +33,8 @@ public sealed class CombatTalk
         public int Fights, Deaths, Spawns, Fled, KilledAtOnce;
         public float FleeHealth;
         public Dictionary<CombatCast, Dictionary<string, (SniffEvent first, int count)>> Lines { get; } = new() { [CombatCast.Aggro] = new(), [CombatCast.Death] = new(), [CombatCast.Spawn] = new() };
+        /// <summary>What was said right after a spawn, also when a fight began then.</summary>
+        public HashSet<string> SaidAfterSpawn { get; } = new();
         /// <summary>The lines at other times.</summary>
         public Dictionary<string, int> Elsewhere { get; } = new();
     }
@@ -90,6 +92,9 @@ public sealed class CombatTalk
                 data.FleeHealth = Math.Max(data.FleeHealth, e.HealthPct ?? 0);
                 break;
             case SniffEventType.Chat when !string.IsNullOrEmpty(e.Text):
+                // (a fight can begin with the spawn)
+                if (spawned.TryGetValue(guid, out var since) && e.TimeMs - since <= AfterSpawnMs)
+                    data.SaidAfterSpawn.Add(e.Text);
                 if (fights.TryGetValue(guid, out var current) && (e.TimeMs - current.Start <= AfterAggroMs || e.TimeMs - current.Death <= AfterDeathMs))
                     AddLine(data, current, e);
                 else if (spawned.Remove(guid, out var spawnTime) && e.TimeMs - spawnTime <= AfterSpawnMs)
@@ -137,7 +142,7 @@ public sealed class CombatTalk
     }
 
     /// <summary>What was said at these moments, no matter if it was said at others, too.</summary>
-    public IReadOnlyList<(CombatCast When, string Text)> SaidAt(uint entry) => entries.TryGetValue(entry, out var data) ? [.. data.Lines.SelectMany(l => l.Value.Keys.Select(text => (l.Key, text)))] : [];
+    public IReadOnlyList<(CombatCast When, string Text)> SaidAt(uint entry) => entries.TryGetValue(entry, out var data) ? [.. data.Lines.SelectMany(l => l.Value.Keys.Select(text => (l.Key, text))), .. data.SaidAfterSpawn.Select(text => (CombatCast.Spawn, text))] : [];
 
     public int SpawnsOf(uint entry) => entries.TryGetValue(entry, out var data) ? data.Spawns : 0;
 

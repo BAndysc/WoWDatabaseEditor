@@ -42,11 +42,12 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
 
     protected abstract string UpdateTool { get; }
     protected abstract string GetTool { get; }
-    protected abstract object ReferenceOf(long entryOrGuid);
+    /// <summary>What the get tool takes, for the arguments of the update tool.</summary>
+    protected abstract object ReferenceOf(JsonObject arguments);
     /// <summary>The action of the core which says something.</summary>
     protected abstract int SpeakAction { get; }
     /// <summary>Not e.g. a timed list.</summary>
-    protected virtual bool IsOfCreature(JsonObject arguments) => true;
+    protected virtual bool CanExist(JsonObject arguments) => true;
     /// <summary>The texts of an event which only says something, null = it does more.</summary>
     protected abstract IReadOnlyList<long>? OnlyLinesOf(JsonNode e);
     /// <summary>The texts which the creature says in the drafts.</summary>
@@ -88,13 +89,13 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
         {
             var arguments = draft.ToJson();
             // the ids of timed lists are new ones
-            if (draft.Tool != UpdateTool || !IsOfCreature(arguments))
+            if (draft.Tool != UpdateTool || !CanExist(arguments))
             {
                 result.Add(draft);
                 continue;
             }
             var entryOrGuid = (long)arguments[EntryOrGuid]!;
-            var events = await ReadEvents(entryOrGuid);
+            var events = await ReadEvents(ReferenceOf(arguments));
             var drafted = arguments[Script]![Events]!.AsArray();
             var replaced = RemoveSaidTwice(events, drafted, LinesOf(ScriptDrafts.Of(drafts), entryOrGuid).ToHashSet());
             if (events.Count + replaced > 0)
@@ -121,12 +122,12 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
         return removed;
     }
 
-    private async Task<JsonArray> ReadEvents(long entryOrGuid)
+    private async Task<JsonArray> ReadEvents(object reference)
     {
         JsonArray? events;
         try
         {
-            events = EventsOf(JsonNode.Parse(await tools.Call(GetTool, ReferenceOf(entryOrGuid)))!.AsObject())?.DeepClone().AsArray();
+            events = EventsOf(JsonNode.Parse(await tools.Call(GetTool, reference))!.AsObject())?.DeepClone().AsArray();
         }
         catch (McpNotFoundException) // it has no script
         {
@@ -144,7 +145,7 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
             return joined;
         var arguments = joined[index].ToJson();
         var drafted = arguments[Script]![Events]!.AsArray();
-        var events = await ReadEvents(entryOrGuid);
+        var events = await ReadEvents(ReferenceOf(arguments));
         // (first, the added events come after the ones which are there)
         foreach (var lines in plan.Lines)
             foreach (var action in drafted[lines.Draft]![Actions]!.AsArray().Where(a => (int)a![Id]! == SpeakAction))
@@ -161,6 +162,8 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
         return [.. joined.Select((draft, i) => i == index ? new SniffScriptDraft { Tool = UpdateTool, Arguments = arguments } : draft)];
     }
 
+    /// <summary>Of the event, for the reader.</summary>
+    private const string Name = "name";
     private const ScriptFaults Times = ScriptFaults.FirstTime | ScriptFaults.Repeat;
     /// <summary>The slots of all events which are compared.</summary>
     private const int FirstMin = 0, FirstMax = 1, RepeatMin = 2, RepeatMax = 3;
@@ -177,6 +180,7 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
         if (!isSameMoment)
         {
             result[Id] = draft[Id]!.DeepClone();
+            result.Remove(Name); // of the old one
             result[Params] = draft[Params]?.DeepClone();
         }
         else if ((faults & Times) != 0)
@@ -254,7 +258,7 @@ public class EventAiComposer(IMcpToolCaller tools) : ScriptComposerBase(tools)
     protected override string UpdateTool => ScriptTools.EventAiUpdate;
     protected override string GetTool => ScriptTools.EventAiGet;
     protected override int SpeakAction => (int)EventAiActionType.Text;
-    protected override object ReferenceOf(long entryOrGuid) => new EventAiReference(entryOrGuid);
+    protected override object ReferenceOf(JsonObject arguments) => new EventAiReference((long)arguments[EntryOrGuid]!);
 
     protected override IReadOnlyList<long>? OnlyLinesOf(JsonNode e)
     {
@@ -296,7 +300,7 @@ public class SmartScriptComposer(IMcpToolCaller tools) : ScriptComposerBase(tool
     protected override string UpdateTool => ScriptTools.SmartScriptUpdate;
     protected override string GetTool => ScriptTools.SmartScriptGet;
     protected override int SpeakAction => (int)SmartActionType.Talk;
-    protected override object ReferenceOf(long entryOrGuid) => new SmartScriptReference(entryOrGuid, SmartScriptType.Creature);
+    protected override object ReferenceOf(JsonObject arguments) => DraftJson.Read<SmartScriptReference>(arguments.ToJsonString());
 
     protected override IReadOnlyList<long>? OnlyLinesOf(JsonNode e)
     {
@@ -329,6 +333,6 @@ public class SmartScriptComposer(IMcpToolCaller tools) : ScriptComposerBase(tool
 
     private static bool IsOwnLine(SmartAction action) => action.Id == SmartActionType.Talk && action.Source.SpeakerOf(0) == 0;
 
-    protected override bool IsOfCreature(JsonObject arguments) => DraftJson.Read<SmartScriptReference>(arguments.ToJsonString()).ScriptType == SmartScriptType.Creature;
+    protected override bool CanExist(JsonObject arguments) => DraftJson.Read<SmartScriptReference>(arguments.ToJsonString()).ScriptType != SmartScriptType.TimedActionList;
     protected override JsonArray? EventsOf(JsonObject answer) => answer[Events]?.AsArray();
 }

@@ -125,11 +125,13 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
     public async Task<IReadOnlyList<SniffScriptDraft>> Combat(uint entry, IReadOnlyList<CombatSpell> spells, IReadOnlyList<CombatLine> lines, List<string> notes)
     {
         var events = new List<EventAiEvent>();
-        var onAggro = spells.Where(s => s.Cast == CombatCast.Aggro).Select(Cast);
+        var onAggro = spells.Where(s => s is { Cast: CombatCast.Aggro, Chance: CombatSpell.Always }).Select(Cast);
         if (spells.Any(s => s.IsMainSpell))
             onAggro = onAggro.Prepend(new EventAiAction(EventAiActionType.SetRangedMode, [RangedModeCaster, RangedModeDistance]));
         foreach (var actions in onAggro.Chunk(EventAiEvent.MaxActions))
             events.Add(new EventAiEvent { Id = EventAiEventType.Aggro, Actions = actions });
+        foreach (var sometimes in spells.Where(s => s is { Cast: CombatCast.Aggro, Chance: not CombatSpell.Always }))
+            events.Add(new EventAiEvent { Id = EventAiEventType.Aggro, Chance = sometimes.Chance, Actions = [Cast(sometimes)] });
         var texts = await SceneBroadcastTexts.Find(database, lines.Select(l => l.Line).Concat(spells.SelectMany(s => s.Lines)));
         void Speak(CombatCast when, EventAiEventType id)
         {

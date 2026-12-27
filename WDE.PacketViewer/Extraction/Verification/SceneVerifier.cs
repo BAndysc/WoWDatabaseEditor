@@ -312,8 +312,8 @@ public sealed class SceneVerifier
             return check with { Result = VerificationResult.CantTell, Why = $"{step.Entry} is not one of the actors: add it to compare what it does" };
         if (step.IsOptional)
             return check with { Result = VerificationResult.CantTell, Why = "Not in this play of the scene, but the script does it only sometimes" };
-        if (step.Time.Max + offset < -TimeTolerance || seen.Count == 0 || step.Time.Max + offset > seen[^1].Time + TimeTolerance)
-            return check with { Result = VerificationResult.CantTell, Why = "Before or after the packet range" };
+        if (step.Time.Max + offset < -SceneBuilder.SameMomentMs || seen.Count == 0 || step.Time.Max + offset > seen[^1].Time + TimeTolerance)
+            return check with { Result = VerificationResult.CantTell, Why = "It comes before the first or after the last packet of the range: give a wider range to compare it" };
         if (IsState(step.Kind))
             return check with { Result = VerificationResult.CantTell, Why = "The sniff shows only changes: it can have been so already" };
         return check with { Result = VerificationResult.NotSeen, Why = "It did not happen in the sniff, or it was something else (see 'missing')" };

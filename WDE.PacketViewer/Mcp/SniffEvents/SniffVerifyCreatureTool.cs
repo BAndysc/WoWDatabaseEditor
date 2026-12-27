@@ -26,7 +26,7 @@ public sealed class ScriptDraftInput
 
 public class SniffVerifyCreatureInput
 {
-    [Description("Packet viewer documents (packet_documents). More sniffs with the creature = more fights to compare with")]
+    [Description("The 'index' of the open sniffs in packet_documents, a list. More sniffs with the creature = more fights to compare with")]
     public required List<int> DocumentIndexes { get; init; }
     [Description("Creature entries to check, with all details. Omitted = all creatures which fought, spoke or died in the sniffs, only with what is wrong, the worst first")]
     public List<uint>? Entries { get; init; }

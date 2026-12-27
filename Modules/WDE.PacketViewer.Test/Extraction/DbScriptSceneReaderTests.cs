@@ -118,6 +118,25 @@ public class DbScriptSceneReaderTests
     }
 
     [Test]
+    public async Task TheCastsOfATimedRelayAreRepeated()
+    {
+        var tools = new Scripts
+        {
+            Events = """{"id": 1, "flags": 1, "params": [{"index": 0, "value": 5000}, {"index": 1, "value": 6000}, {"index": 2, "value": 7000}, {"index": 3, "value": 8000}], "actions": [{"id": 53, "params": [{"index": 0, "value": 5}]}]}""",
+            Rows =
+            {
+                [new DbScriptReference(DbScriptTable.Relay, 5)] = """
+                    {"kind": "Step", "command": 15, "source": "OriginalSource", "target": "OriginalSource", "params": [{"name": "Spell", "value": 50}]}, {"kind": "Wait", "milliseconds": 1000},
+                    {"kind": "Step", "command": 15, "source": "OriginalSource", "target": "Buddy", "buddy": {"mode": "NearestByEntry", "entry": 9, "searchValue": 50}, "params": [{"name": "Spell", "value": 51}]}
+                    """
+            }
+        };
+        var creature = await new EventAiScriptReader(Substitute.For<IDatabaseProvider>(), Substitute.For<IMySqlExecutor>(), tools).ReadCreature(Entry, Entry, ScriptDrafts.None);
+        Assert.That(creature.Ambient.Select(a => (a.Action.Spell, a.Action.TargetEntry, a.Action.RepeatMin, a.Action.RepeatMax)), Is.EqualTo(new[] { (50u, (uint?)null, 7000, 8000), (51u, 9u, 7000, 8000) }));
+        Assert.That(creature.Started, Is.Empty);
+    }
+
+    [Test]
     public async Task TheEventsOfTheSpawnAreAScene()
     {
         var tools = new Scripts

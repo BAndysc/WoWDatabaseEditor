@@ -162,9 +162,10 @@ public static class CombatPlanner
         var (repeatMin, repeatMax) = cast is CombatCast.Aggro or CombatCast.Death ? (0, 0) : Repeats(seen, likeThis, cast, notes, name);
         if (repeatMax > 0) // 0 = only once
             repeatMin = Math.Max(repeatMin, ShortestRepeat);
-        var chance = cast == CombatCast.Timed ? ChanceOf(seen, firstMax) : CombatSpell.Always;
+        var comesUntil = cast == CombatCast.Aggro ? AggroMs : firstMax;
+        var chance = cast is CombatCast.Timed or CombatCast.Aggro ? ChanceOf(seen, comesUntil) : CombatSpell.Always;
         if (chance != CombatSpell.Always)
-            notes.Add($"{name}: only {seen.FightsWith} of {seen.FightsWith + seen.WithoutMs.Count(ms => TimerComparison.IsOver(ms, firstMax))} fights which were long enough had it. The chance stands for that, the reason can be another one: a distance, the health");
+            notes.Add($"{name}: only {seen.FightsWith} of {seen.FightsWith + seen.WithoutMs.Count(ms => TimerComparison.IsOver(ms, comesUntil))} fights which were long enough had it. The chance stands for that, the reason can be another one: a distance, the health");
         else if (cast == CombatCast.Timed && seen.FightsWithout >= EnoughSamples && seen.FightsWithout > seen.FightsWith)
             notes.Add($"{name}: only {seen.FightsWith} of {seen.FightsWith + seen.FightsWithout} fights had it: it may need a chance, a later first cast or a condition");
         if (likeThis != null)

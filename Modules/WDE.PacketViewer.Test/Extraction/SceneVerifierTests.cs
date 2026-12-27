@@ -52,6 +52,17 @@ public class SceneVerifierTests
     }
 
     [Test]
+    public void AStepBeforeTheRangeCanBeCutOff()
+    {
+        ScriptEmotes(0, 9);
+        ScriptSays(1000, "a");
+        ScriptSays(5000, "b");
+        Says(0, "a");
+        Says(4000, "b");
+        Assert.That(Results(Verify()), Is.EqualTo("CantTell Confirmed Confirmed"));
+    }
+
+    [Test]
     public void ADetourOfThePathDiffers()
     {
         ScenePosition Place(float x, float y) => new(x, y, 0);

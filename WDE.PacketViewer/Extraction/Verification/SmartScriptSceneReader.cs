@@ -59,11 +59,17 @@ public class SmartScriptSceneReader : ISniffSceneReader
             scenes.Add(scene);
         }
         else
+        {
+            var dead = SmartScriptReader.DeadEventsOf(events).ToDictionary(e => e.Index, e => e.Reason);
             for (int i = 0; i < events.Count; ++i)
             {
                 if (reference.Event.HasValue && reference.Event != i)
                     continue;
-                var scene = new ScriptedScene { Name = $"{reference.ScriptType} {reference.EntryOrGuid} event {i}", Origin = origin, Trigger = ScriptedTrigger.Of(events[i], reference) };
+                var scene = new ScriptedScene { Name = $"{reference.ScriptType} {reference.EntryOrGuid} event {i}", Origin = origin, Trigger = ScriptedTrigger.Of(events[i], reference), NeverStarts = dead.TryGetValue(i, out var reason) ? reason.Describe() : null };
+                if (events[i].Chance is { } chance and < Always)
+                    scene.Notes.Add($"The event starts it only with a chance of {chance}%");
+                if (SmartScriptReader.LimitsOf(events[i]) is { } limits)
+                    scene.Notes.Add($"The event {limits}");
                 var expansion = new Expansion(library, scene);
                 await expansion.Add(events[i], $"{reference.ScriptType} {reference.EntryOrGuid}", i, main, default, false, 0);
                 await expansion.FollowPaths();
@@ -72,6 +78,7 @@ public class SmartScriptSceneReader : ISniffSceneReader
                     startedEvents.UnionWith(started);
                 sceneOf[i] = scene;
             }
+        }
         foreach (var i in startedEvents)
             if (sceneOf.TryGetValue(i, out var ofPath))
                 scenes.Remove(ofPath);
@@ -281,6 +288,8 @@ public class SmartScriptSceneReader : ISniffSceneReader
                     return;
                 case SmartActionType.WaypointStart when actor.Entry != 0:
                     runs[actor] = action.Params[0] != 0;
+                    if (action.Params[2] != 0)
+                        scene.Notes.Add($"The path {action.Params[1]} is walked again and again, only the first time is compared");
                     newWalks.Enqueue(walks[actor] = new Walk { Actor = actor, Path = (uint)action.Params[1], IsEscort = true, Source = SmartPathSource.SmartAi, IsOptional = isOptional, Runs = runs[actor], From = Leave(actor), GoesAt = time });
                     return;
                 case SmartActionType.MovementPathStart when actor.Entry != 0:
@@ -361,7 +370,11 @@ public class SmartScriptSceneReader : ISniffSceneReader
                 case SmartActionType.PlayAnimKit when (SmartAnimKitType)action.Params[1] is SmartAnimKitType.OneShot or SmartAnimKitType.Ai:
                     return step with { Kind = (SmartAnimKitType)action.Params[1] == SmartAnimKitType.OneShot ? SceneStepKind.AnimKit : SceneStepKind.AnimKitState, Ids = [id] };
                 case SmartActionType.Cast or SmartActionType.SelfCast or SmartActionType.CrossCast or SmartActionType.InvokerCast:
-                    return step with { Kind = SceneStepKind.Cast, Ids = [id] };
+                    return step with
+                    {
+                        Kind = SceneStepKind.Cast, Ids = [id],
+                        OnSelf = action.Id == SmartActionType.SelfCast || action.Id == SmartActionType.Cast && action.Source is null or { Id: SmartTargetType.None or SmartTargetType.Self } && action.Target is { Id: SmartTargetType.Self } ? true : null
+                    };
                 case SmartActionType.Summon when position.HasValue:
                     return step with { Kind = SceneStepKind.Summon, Ids = [id], Position = position };
                 case SmartActionType.MoveToPosition when position.HasValue:

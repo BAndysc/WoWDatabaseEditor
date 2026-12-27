@@ -379,6 +379,8 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
         return base.Process(in basePacket, in packet);
     }
 
+    private readonly HashSet<UniversalGuid> castsWithBar = new();
+
     /// <summary>The server sets these for casts which an aura or another spell made.</summary>
     private const uint TriggeredCastFlags = 0x1 | 0x4;
 
@@ -422,6 +424,13 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
         e.Target = Guid(packet.Data->TargetUnit);
         e.CastTimeMs = packet.Data->CastTime;
         AddStateOfCaster(e, packet.Data);
+        // what an aura or another spell casts has no cast bar
+        if (packet.Data->CastTime > 0 && e.Triggered == true)
+        {
+            e.Triggered = null;
+            if (castGuid is { } own)
+                castsWithBar.Add(own);
+        }
         return base.Process(in basePacket, in packet);
     }
 
@@ -441,6 +450,8 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
         if (packet.Data->DstLocation != null)
             e.Position = Vec(*packet.Data->DstLocation);
         AddStateOfCaster(e, packet.Data);
+        if (packet.Data->IdKindCase == PacketSpellData.IdKindOneofCase.CastGuid && castsWithBar.Remove(packet.Data->CastGuid))
+            e.Triggered = null;
         return base.Process(in basePacket, in packet);
     }
 
@@ -736,6 +747,17 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
 
     // ---- movement ----------------------------------------------------------------------------
 
+    private const float MinRandomRatio = 0.65f;
+    /// <summary>Fewer moves don't tell on their own that they are random.</summary>
+    private const int MovesToTellRandom = 6;
+    /// <summary>In yards per second, a walk is 2.5.</summary>
+    private const float FastestWalk = 4.5f;
+
+    /// <summary>Who wanders walks: a creature which ran in one of its few moves was sent there.</summary>
+    public static bool CanWander(IReadOnlyList<IWaypointProcessor.Path> paths) => paths.Count >= MovesToTellRandom || !paths.Any(IsRun);
+
+    private static bool IsRun(IWaypointProcessor.Path path) => path.TotalMoveTime is > 0 and var time && path.Segments.Sum(s => s.OriginalDistance) * 1000 / time > FastestWalk;
+
     /// <summary>A jump can have a short run before it.</summary>
     private const int MinPartInTheAir = 3;
 
@@ -778,9 +800,9 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
             return base.Process(in basePacket, in packet);
         }
 
-        bool random = randomMovementDetector.RandomMovementPacketRatio(packet.Mover) > 0.65f;
         if (!waypointProcessor.State.TryGetValue(packet.Mover, out var state))
             return base.Process(in basePacket, in packet);
+        bool random = randomMovementDetector.RandomMovementPacketRatio(packet.Mover) > MinRandomRatio && CanWander(state.Paths);
         var number = basePacket.Number;
         var path = state.Paths.FirstOrDefault(p => p.FirstPacketNumber == number);
         if (path == null)

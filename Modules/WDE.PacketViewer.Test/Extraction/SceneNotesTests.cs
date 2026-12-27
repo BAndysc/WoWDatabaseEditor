@@ -1,0 +1,44 @@
+using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
+using WDE.PacketViewer.Extraction.Drafts;
+using WDE.PacketViewer.Mcp.SniffEvents;
+using WowPacketParser.Proto;
+
+namespace WDE.PacketViewer.Test.Extraction;
+
+public class SceneNotesTests
+{
+    private const uint Spell = 500;
+
+    private static SniffEvent Of(int packet, long time, SniffEventType type, string guid = "a") =>
+        new() { Packet = packet, TimeMs = time, Type = type, Guid = guid, Entry = 7, ObjectType = UniversalHighGuid.Creature, Text = "x" };
+
+    private static SniffEvent Cast(int packet, long time, string target) =>
+        new() { Packet = packet, TimeMs = time, Type = SniffEventType.SpellCast, Guid = "p", ObjectType = UniversalHighGuid.Player, Spell = Spell, Target = target };
+
+    private static List<string> NotesOf(params SniffEvent[] events) => SceneNotes.OfPlayer(events, new HashSet<string> { "a" }, 1, 100, 0).ToList();
+
+    [Test]
+    public void TheSpellsWhichTheActorsAnswerAreOneNote()
+    {
+        var notes = NotesOf(Of(1, 0, SniffEventType.Chat), Cast(2, 5000, "a"), Of(3, 5100, SniffEventType.Chat), Cast(4, 9000, "a"), Of(5, 9100, SniffEventType.Chat));
+        Assert.That(notes.Single(), Does.Contain("5000 ms (packet 2), 9000 ms (packet 4)"));
+    }
+
+    [Test]
+    public void WhatHasNoAnswerOrBelongsToAFightIsNotTold()
+    {
+        Assert.That(NotesOf(Of(1, 0, SniffEventType.Chat), Cast(2, 5000, "a"), Of(3, 9000, SniffEventType.Chat)), Is.Empty);
+        Assert.That(NotesOf(Of(1, 0, SniffEventType.Chat), Cast(2, 5000, "b"), Of(3, 5100, SniffEventType.Chat)), Is.Empty);
+        Assert.That(NotesOf(Of(1, 0, SniffEventType.Chat), Cast(2, 5000, "a"), Of(3, 5100, SniffEventType.CombatEnter), Of(4, 5200, SniffEventType.Chat)), Is.Empty);
+    }
+
+    [Test]
+    public void TheSpellOfAPlayerRightBeforeStartsTheScene()
+    {
+        SceneTrigger? Find(long time) => SceneTrigger.Find([Cast(1, time, "a"), Of(2, 5000, SniffEventType.Emote), Of(3, 6000, SniffEventType.Chat)], "a", new HashSet<string> { "a" }, 6000);
+        Assert.That(Find(4900), Is.EqualTo(Find(4900)! with { Kind = SceneTriggerKind.UseItem, Id = Spell, HitsMainActor = true }));
+        Assert.That(Find(3000), Is.Null);
+    }
+}

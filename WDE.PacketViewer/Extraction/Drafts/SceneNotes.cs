@@ -8,6 +8,8 @@ namespace WDE.PacketViewer.Extraction.Drafts;
 public static class SceneNotes
 {
     private const int MaxShown = 5;
+    /// <summary>What an actor does that long after the player can be the answer.</summary>
+    private const int AnswerMs = 1500;
 
     public static string NoAnimKit(SceneStep step) => $"{step.Entry} plays the animation kit {step.Id} at {step.Time} ms (packet {step.Packet}): the scripts of this core can't do it, it is left out";
 
@@ -20,6 +22,53 @@ public static class SceneNotes
         for (int i = SceneTrigger.LowerBound(events, startMs - SceneTrigger.MaxDelay); i < events.Count && events[i].TimeMs <= startMs; ++i)
             if (events[i] is { Type: SniffEventType.Spawn, Guid: { } guid } e && guid != actors[0] && actors.Contains(guid))
                 yield return $"{e.Entry} is spawned {(startMs - e.TimeMs) / 1000f:0.#} s before the first step (packet {e.Packet}): the draft doesn't summon it, check that something does";
+    }
+
+    /// <summary>Actors which come later, and which no step of the draft summons.</summary>
+    /// <param name="steps">of the scene</param>
+    public static IEnumerable<string> OfLateActors(IReadOnlyList<SceneStep> steps)
+    {
+        var summoned = steps.Select(s => s.SummonedActor).OfType<string>().ToHashSet();
+        foreach (var step in steps.Where(s => s is { AppearedAt: > SceneBuilder.SameMomentMs, Actor: not null } && !summoned.Contains(s.Actor)).DistinctBy(s => s.Actor))
+            yield return $"{step.Entry} is spawned at {step.AppearedAt} ms, by a spell: the draft doesn't summon it, check that a cast of the scene does. Without it, its steps don't happen";
+    }
+
+    /// <summary>What the player does in the middle of the scene: it goes on when the player did it, and not at a fixed time.</summary>
+    /// <param name="events">of the sniff</param>
+    /// <param name="actors">the guids</param>
+    /// <param name="fromPacket">the first packet of the scene</param>
+    /// <param name="toPacket">the last packet of the scene</param>
+    /// <param name="startMs">when the draft starts in the sniff</param>
+    public static IEnumerable<string> OfPlayer(IReadOnlyList<SniffEvent> events, IReadOnlySet<string> actors, int fromPacket, int toPacket, long startMs)
+    {
+        var found = new List<(string What, SniffEvent Event)>();
+        // (the spells of a fight are no answers to a scene)
+        var fightsFrom = events.Where(e => e.Type == SniffEventType.CombatEnter && e.Packet >= fromPacket && e.Packet <= toPacket && e.Guid != null && actors.Contains(e.Guid))
+            .Select(e => e.TimeMs - AnswerMs).DefaultIfEmpty(long.MaxValue).Min();
+        for (int i = SceneTrigger.LowerBound(events, startMs + SceneBuilder.SameMomentMs); i < events.Count && events[i].Packet <= toPacket; ++i)
+            if (events[i] is var e && e.Packet >= fromPacket && !(SceneTrigger.IsSpellOfPlayer(e) && e.TimeMs >= fightsFrom) && DescribeOfPlayer(e, actors) is { } what && HasAnswer(i))
+                found.Add((what, e));
+        foreach (var same in found.GroupBy(f => f.What, f => f.Event).Take(MaxShown))
+            yield return $"{same.Key} at {string.Join(", ", same.Take(MaxShown).Select(e => $"{e.TimeMs - startMs} ms (packet {e.Packet})"))}{(same.Count() > MaxShown ? "..." : "")}, in the middle of the scene: " +
+                         "if the actors wait for it, the steps after it need an event of their own, the draft plays them at a fixed time";
+
+        bool HasAnswer(int index)
+        {
+            for (int i = index + 1; i < events.Count && events[i].TimeMs - events[index].TimeMs <= AnswerMs; ++i)
+                if (events[i] is { Guid: { } guid } e && actors.Contains(guid) && SceneBuilder.IsStep(e))
+                    return true;
+            return false;
+        }
+    }
+
+    /// <returns>null = it has nothing to do with the actors</returns>
+    private static string? DescribeOfPlayer(SniffEvent e, IReadOnlySet<string> actors)
+    {
+        if (SceneTrigger.IsSpellOfPlayer(e))
+            return e.InCombat != true && (e.Target ?? e.Targets?.FirstOrDefault(actors.Contains)) is { } target && actors.Contains(target) ? $"The player casts {e.Spell} on an actor" : null;
+        if (e.Guid == null || !actors.Contains(e.Guid) || SceneTrigger.Of(e) is not { Kind: not SceneTriggerKind.Spawn } action)
+            return null;
+        return char.ToUpperInvariant(action.Description[0]) + action.Description[1..];
     }
 
     /// <summary>A fight has no fixed times: what the actors do in one, and after somebody dies, must not wait for the steps before it.</summary>

@@ -42,12 +42,54 @@ public class SmartScriptReader : ISniffScriptReader
         var texts = await SmartTexts.Of(database, entry, drafts);
         for (int i = 0; i < events.Count; ++i)
             await Read(creature, events[i], new ScriptPlace(ScriptPart.Event, i), texts, drafts);
-        // a script which it starts can set the phase, too
-        if (creature.Started.Count == 0 && !events.SelectMany(e => e.Actions ?? []).Any(a => a.Id is SmartActionType.SetPhase or SmartActionType.ChangePhase or SmartActionType.RandomPhase or SmartActionType.RandomPhaseOfRange))
-            for (int i = 0; i < events.Count; ++i)
-                if (events[i].Phases is not (null or 0))
-                    creature.EventsWhichNeverRun[i] = DeadEventReason.Phase;
+        foreach (var (index, reason) in DeadEventsOf(events))
+            creature.EventsWhichNeverRun[index] = reason;
+        foreach (var limits in events.Index().Where(e => LimitsOf(e.Item) != null).GroupBy(e => LimitsOf(e.Item)!, e => e.Index))
+            creature.Notes.Add($"Event {string.Join(", ", limits)}: {limits.Key}");
         return creature;
+    }
+
+    /// <summary>What decides if an event runs and is not compared, null = nothing.</summary>
+    public static string? LimitsOf(SmartEvent e) => (e.Conditions is { Count: > 0 }, e.Difficulties is { Count: > 0 }) switch
+    {
+        (true, true) => "runs only under conditions and in some difficulties, check on your own that they are right",
+        (true, false) => "runs only under conditions, check on your own that they can be true",
+        (false, true) => "runs only in some difficulties, check on your own that they are right",
+        _ => null
+    };
+
+    /// <summary>The events which nothing in the script lets run.</summary>
+    /// <param name="events">of one script</param>
+    public static IEnumerable<(int Index, DeadEventReason Reason)> DeadEventsOf(IReadOnlyList<SmartEvent> events)
+    {
+        // a script which it starts can set the phase and create the events, too
+        if (events.SelectMany(e => e.Actions ?? []).Any(a => a.Id is SmartActionType.CallTimedActionList or SmartActionType.CallRandomTimedActionList or SmartActionType.CallRandomRangeTimedActionList))
+            yield break;
+        // null = nobody knows which ones it comes to
+        long? phases = 0;
+        var timedEvents = new HashSet<long>();
+        var isAnyTimedEvent = false;
+        foreach (var action in events.SelectMany(e => e.Actions ?? []))
+            switch (action.Id)
+            {
+                case SmartActionType.SetPhase:
+                    phases |= action.Params[0] is > 0 and var phase ? 1L << (int)(phase - 1) : 0;
+                    break;
+                case SmartActionType.ChangePhase or SmartActionType.RandomPhase or SmartActionType.RandomPhaseOfRange:
+                    phases = null;
+                    break;
+                case SmartActionType.CreateTimedEvent or SmartActionType.TriggerTimedEvent:
+                    timedEvents.Add(action.Params[0]);
+                    break;
+                case SmartActionType.TriggerRandomTimedEvent:
+                    isAnyTimedEvent = true;
+                    break;
+            }
+        for (int i = 0; i < events.Count; ++i)
+            if (phases is { } reached && events[i].Phases is not (null or 0) and var mask && (mask & reached) == 0)
+                yield return (i, DeadEventReason.Phase);
+            else if (events[i].Id == SmartEventType.TimedEventTriggered && !isAnyTimedEvent && !timedEvents.Contains(events[i].Params[0]))
+                yield return (i, DeadEventReason.TimedEvent);
     }
 
     private async Task ReadList(StartedScript started, long list, ILookup<long, string> texts, ScriptDrafts drafts)
@@ -107,7 +149,7 @@ public class SmartScriptReader : ISniffScriptReader
                             Emotes = action.Id == SmartActionType.Cast ? [] : [.. action.Params.Where(p => p != 0).Select(p => (uint)p).Distinct()],
                             TargetEntry = action.Target is { Id: SmartTargetType.ClosestCreature } target ? (uint)target.Params[0] : null,
                             RepeatMin = (int)e.Params[2], RepeatMax = (int)e.Params[3]
-                        }, !isInPhase && chance == Always));
+                        }, !isInPhase && chance == Always) { KnowsTarget = action.Target is null or { Id: SmartTargetType.None or SmartTargetType.Self or SmartTargetType.ClosestCreature } });
                     else
                         AddElsewhere(creature.StartedBy(place), action, texts);
                     break;
@@ -117,7 +159,7 @@ public class SmartScriptReader : ISniffScriptReader
                         ? new CombatSpell { Spell = (uint)action.Params[0], Cast = CombatCast.Death }
                         : ScriptedSpells.Read(e.Id, e.Flags ?? SmartEventFlags.None, e.Params, action.Params, on, dialect);
                     creature.Casts.Add(new ScriptedCast(place, chance, (uint)action.Params[0], how,
-                        on is SmartTargetType.Self or SmartTargetType.Victim or SmartTargetType.Random or SmartTargetType.RandomNotTop or SmartTargetType.Invoker));
+                        on is SmartTargetType.Self or SmartTargetType.Victim or SmartTargetType.Random or SmartTargetType.RandomNotTop or SmartTargetType.Invoker) { IsOnPlayers = on == SmartTargetType.ClosestPlayer });
                     break;
                 case SmartActionType.Talk:
                     var lines = texts[action.Params[0]].ToList();

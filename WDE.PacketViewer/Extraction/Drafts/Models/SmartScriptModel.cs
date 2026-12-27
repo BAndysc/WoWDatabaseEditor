@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using System.Collections.Generic;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using WDE.Common.Database;
 
@@ -19,6 +20,7 @@ public enum SmartEventType
     /// <summary>Every time it spawns, the first one too.</summary>
     Respawn = 11,
     FriendlyMissingBuff = 16,
+    TimedEventTriggered = 59,
     AcceptedQuest = 19,
     RewardQuest = 20,
     DataSet = 38,
@@ -60,7 +62,9 @@ public enum SmartActionType
     WaypointPause = 54,
     SetRun = 59,
     SetOrientation = 66,
+    CreateTimedEvent = 67,
     MoveToPosition = 69,
+    TriggerTimedEvent = 73,
     CallTimedActionList = 80,
     AddNpcFlags = 82,
     RemoveNpcFlags = 83,
@@ -74,6 +78,7 @@ public enum SmartActionType
     Jump = 97,
     /// <summary>Only from Cataclysm on.</summary>
     PlayAnimKit = 128,
+    TriggerRandomTimedEvent = 125,
     InvokerCast = 134,
     /// <summary>Only AzerothCore: the path is one which creatures walk without a script, too.</summary>
     MovementPathStart = 232,
@@ -227,6 +232,10 @@ public sealed record SmartEvent
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public ScriptParameters Params { get; init; }
     public IReadOnlyList<SmartAction>? Actions { get; init; }
+    /// <summary>What has to be true, null = nothing.</summary>
+    public IReadOnlyList<JsonElement>? Conditions { get; init; }
+    /// <summary>Where it runs, null = in all of them.</summary>
+    public IReadOnlyList<long>? Difficulties { get; init; }
 }
 
 public sealed record SmartScript(IReadOnlyList<SmartEvent> Events);

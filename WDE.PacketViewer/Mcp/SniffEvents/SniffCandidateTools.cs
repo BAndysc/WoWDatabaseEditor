@@ -22,7 +22,7 @@ namespace WDE.PacketViewer.Mcp.SniffEvents;
 
 public class SniffExtractCandidatesInput
 {
-    [Description("Packet viewer documents (packet_documents). Give all sniffs of the same content together: a path seen only in parts is joined")]
+    [Description("The 'index' of the open sniffs in packet_documents, a list. Give all sniffs of the same content together: a path seen only in parts is joined")]
     public required List<int> DocumentIndexes { get; init; }
     [Description("Only these kinds: addon, ambient, areaphase, combat, coverage, gossip, loot, patrol, phase, questgiver, questtext, scene, spawn, vendor, visibility, wander. Omitted = all")]
     public List<string>? Kinds { get; init; }
@@ -260,7 +260,7 @@ public class SniffSceneDraftInput
     public required int ToPacket { get; init; }
     [Description("The actors: full guids of sniff_objects, their last hex digits, or the entry when only one creature of it acts in these packets. Take one guid per actor. The first one is the main actor")]
     public required List<string> Actors { get; init; }
-    [Description("Other open sniffs with the same scene: lines which the player of this sniff did not hear are taken from them")]
+    [Description("The 'index' of other open sniffs with the same scene: lines which the player of this sniff did not hear are taken from them")]
     public List<int>? OtherDocumentIndexes { get; init; }
     [Description("Leave out steps of these kinds")]
     public List<SceneStepKind>? Skip { get; init; }
@@ -413,6 +413,8 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
             repeat = null; // a timer has no player
             notes.Add("Something in the scene happens to the player, but what the player did to start it was not found: start the script with an event which has the player as its target");
         }
+        notes.AddRange(SceneNotes.OfLateActors(steps));
+        notes.AddRange(SceneNotes.OfPlayer(sniff.Events, actorSet, input.FromPacket, input.ToPacket, Math.Max(startMs, trigger?.TimeMs ?? 0)));
         var drafts = await writers[0].Scene(mainEntry, steps, repeat, trigger, notes);
         if (composer != null)
         {

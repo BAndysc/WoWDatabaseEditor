@@ -30,7 +30,11 @@ public readonly record struct ScriptPlace(ScriptPart Part, int Index);
 
 /// <summary>A spell which the script casts, with the chance in percent. No How = the event tells nothing which a sniff could show,
 /// e.g. it is in a phase of the fight. The target is not known when the script chooses it in a way which is not compared.</summary>
-public sealed record ScriptedCast(ScriptPlace Place, int Chance, uint Spell, CombatSpell? How, bool TargetIsKnown = true);
+public sealed record ScriptedCast(ScriptPlace Place, int Chance, uint Spell, CombatSpell? How, bool TargetIsKnown = true)
+{
+    /// <summary>The script chooses only players.</summary>
+    public bool IsOnPlayers { get; init; }
+}
 
 /// <summary>One of the texts is said. No When = at another time than the beginning of a fight or a death.</summary>
 public sealed record ScriptedLine(ScriptPlace Place, int Chance, CombatCast? When, IReadOnlyList<string> Texts);
@@ -41,6 +45,9 @@ public sealed record ScriptedFlight(ScriptPlace Place, int HealthPct);
 /// <summary>An action repeated outside of fights. Not regular = the timer is in a phase or has a chance: only that it happens is compared.</summary>
 public sealed record ScriptedAmbient(ScriptPlace Place, AmbientAction Action, bool IsRegular)
 {
+    /// <summary>The target is the one of the action. Otherwise only the server can find it.</summary>
+    public bool KnowsTarget { get; init; }
+
     public static AmbientAction Saying(IReadOnlyList<string> texts, int repeatMin, int repeatMax) => new()
     {
         Kind = AmbientKind.Lines, RepeatMin = repeatMin, RepeatMax = repeatMax,
@@ -60,7 +67,9 @@ public enum DeadEventReason
     /// <summary>It waits for a phase which the script never comes to.</summary>
     Phase,
     /// <summary>It waits for the ranged mode, which the script never turns on.</summary>
-    RangedMode
+    RangedMode,
+    /// <summary>It waits for a timed event, which the script never creates.</summary>
+    TimedEvent
 }
 
 public static class DeadEventReasons
@@ -68,6 +77,7 @@ public static class DeadEventReasons
     public static string Describe(this DeadEventReason reason) => reason switch
     {
         DeadEventReason.RangedMode => "It never runs: it is only for the ranged mode, which the script never turns on",
+        DeadEventReason.TimedEvent => "It never runs: it waits for a timed event with an id which the script never creates",
         _ => "It never runs: its phases leave out every one which the script comes to"
     };
 }

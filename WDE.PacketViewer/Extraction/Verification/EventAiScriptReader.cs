@@ -92,7 +92,7 @@ public class EventAiScriptReader : ISniffScriptReader
                             Kind = action.Id == EventAiActionType.Cast ? AmbientKind.Spell : AmbientKind.Emotes, Spell = action.Id == EventAiActionType.Cast ? (uint)action.Params[0] : 0,
                             Emotes = action.Id == EventAiActionType.Cast ? [] : [.. action.Params.Where(p => p != 0).Select(p => (uint)p).Distinct()],
                             RepeatMin = (int)e.Params[2], RepeatMax = (int)e.Params[3]
-                        }, !isInPhase && !isRandom && chance == EventAiEvent.Always));
+                        }, !isInPhase && !isRandom && chance == EventAiEvent.Always) { KnowsTarget = (EventAiTarget)action.Params[1] == EventAiTarget.Self });
                     break;
                 case EventAiActionType.Cast:
                     var how = isInPhase || isRandom ? null : e.Id == EventAiEventType.Death
@@ -125,6 +125,11 @@ public class EventAiScriptReader : ISniffScriptReader
                 case EventAiActionType.Flee:
                     creature.Flights.Add(new ScriptedFlight(place, e.Id == EventAiEventType.Health ? (int)e.Params[0] : 0));
                     break;
+                case EventAiActionType.StartRelayScript when e.Id == EventAiEventType.TimerOutOfCombat && e.Flags?.HasFlag(EventAiEventFlags.Repeatable) == true &&
+                                                             action.Params[0] > 0 && ReadTimedCasts(await RowsOf(action.Params[0], drafts), e) is { Count: > 0 } timed:
+                    foreach (var cast in timed)
+                        creature.Ambient.Add(new ScriptedAmbient(place, cast, !isInPhase && !isRandom && chance == EventAiEvent.Always) { KnowsTarget = true });
+                    break;
                 case EventAiActionType.StartRelayScript:
                     creature.EventsWithMore.Add(place.Index);
                     creature.Notes.Add($"Event {place.Index} starts the relay {action.Params[0]}: compare it with sniff_verify_scene");
@@ -151,6 +156,28 @@ public class EventAiScriptReader : ISniffScriptReader
         }
     }
 
+    private async Task<IReadOnlyList<DbScriptRow>> RowsOf(long relay, ScriptDrafts drafts) =>
+        drafts.Of<DbScriptDraft>(ScriptTools.DbScriptUpdate).FirstOrDefault(d => d.Type == DbScriptTable.Relay && d.Id == relay)?.Rows
+        ?? (await tools.TryRead<DbScriptContent>(ScriptTools.DbScriptGet, new DbScriptReference(DbScriptTable.Relay, relay)))?.Rows ?? [];
+
+    /// <summary>The casts of a relay which a timer starts: each of them comes as often as the timer.</summary>
+    /// <returns>empty = the relay does more than to cast spells on itself or on another creature</returns>
+    private static IReadOnlyList<AmbientAction> ReadTimedCasts(IReadOnlyList<DbScriptRow> rows, EventAiEvent timer)
+    {
+        var casts = new List<AmbientAction>();
+        foreach (var row in rows)
+            if (row.Kind == DbScriptRowKind.Step && row is { Command: DbScriptCommand.Cast, Source: null or DbScriptObject.OriginalSource, InIf: not true } && row[DbScriptParameters.RandomSpell(1)] == 0 &&
+                (row.Target == DbScriptObject.OriginalSource || row is { Target: DbScriptObject.Buddy, Buddy: { Mode: DbScriptBuddyMode.NearestByEntry, IsGameObject: not true } }))
+                casts.Add(new AmbientAction
+                {
+                    Kind = AmbientKind.Spell, Spell = (uint)row[DbScriptParameters.Spell], TargetEntry = row.Target == DbScriptObject.Buddy ? (uint)row.Buddy!.Entry : null,
+                    RepeatMin = (int)timer.Params[2], RepeatMax = (int)timer.Params[3]
+                });
+            else if (row.Kind is not (DbScriptRowKind.Wait or DbScriptRowKind.Comment))
+                return [];
+        return casts;
+    }
+
     /// <summary>A negative relay is a random template of relays.</summary>
     private async Task ReadRelay(StartedScript started, long relay, ScriptDrafts drafts, HashSet<long> read)
     {
@@ -163,9 +190,7 @@ public class EventAiScriptReader : ISniffScriptReader
         // a relay can start itself again
         if (relay == 0 || !read.Add(relay))
             return;
-        var rows = drafts.Of<DbScriptDraft>(ScriptTools.DbScriptUpdate).FirstOrDefault(d => d.Type == DbScriptTable.Relay && d.Id == relay)?.Rows
-                   ?? (await tools.TryRead<DbScriptContent>(ScriptTools.DbScriptGet, new DbScriptReference(DbScriptTable.Relay, relay)))?.Rows ?? [];
-        foreach (var row in rows)
+        foreach (var row in await RowsOf(relay, drafts))
             switch (row.Command)
             {
                 case DbScriptCommand.Cast or DbScriptCommand.CastWithValues:

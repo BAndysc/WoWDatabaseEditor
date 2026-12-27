@@ -62,6 +62,48 @@ public class CreatureVerifierTests
         Assert.That(result.HasProblems, Is.False);
     }
 
+    [Test]
+    public void WhatOnlyAnAuraCastsIsTold()
+    {
+        Fought(Shield, [], [], [], []);
+        fights.TriggeredCasts[Bolt] = [11, 12];
+        Casts(Timed(3000, 4000, 10000, 11000));
+        var check = Verify().Checks.Single();
+        Assert.That((check.Result, check.Packets), Is.EqualTo((VerificationResult.NotSeen, new[] { 11, 12 })));
+        Assert.That(check.Why, Does.Contain("cast 2 times"));
+    }
+
+    [TestCase(3, VerificationResult.Confirmed)]
+    [TestCase(9, VerificationResult.Differs)]
+    public void ACastOfFewBeginningsNeedsAChance(int without, VerificationResult expected)
+    {
+        Fought(Bolt, [0], [0], [0], [0]);
+        fights.Spells[Bolt].FightsWith = 4;
+        fights.Spells[Bolt].WithoutMs.AddRange(Enumerable.Repeat(FightLength, without));
+        Casts(new CombatSpell { Spell = Bolt, Cast = CombatCast.Aggro, Target = CombatTarget.Victim });
+        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(expected));
+    }
+
+    [TestCase(9u, false, VerificationResult.Confirmed)]
+    [TestCase(10u, false, VerificationResult.Differs)]
+    [TestCase(null, false, VerificationResult.Confirmed)]
+    [TestCase(null, true, VerificationResult.Differs)]
+    public void TheTargetOutsideOfFightsIsCompared(uint? target, bool needsTarget, VerificationResult expected)
+    {
+        var seen = new AmbientObservation { Count = 4 };
+        seen.Intervals.AddRange([5000, 6000, 5500]);
+        seen.TargetEntries[9] = 4;
+        var record = new AmbientRecord { Entry = Entry, Actions = { [AmbientKey.Of(Bolt)] = seen } };
+        if (needsTarget)
+        {
+            spells.Exists(Bolt).Returns(true);
+            spells.GetSpellEffectsCount(Bolt).Returns(1);
+            spells.GetSpellEffectTargetType(Bolt, 0).Returns((SpellTarget.UnitTargetAny, SpellTarget.NoTarget));
+        }
+        script.Ambient.Add(new ScriptedAmbient(new ScriptPlace(ScriptPart.Event, 0), new AmbientAction { Kind = AmbientKind.Spell, Spell = Bolt, TargetEntry = target, RepeatMin = 5000, RepeatMax = 6000 }, true) { KnowsTarget = true });
+        Assert.That(CreatureVerifier.Verify(script, fights, record, spells).Checks.Single().Result, Is.EqualTo(expected));
+    }
+
     private void CastsOf(int index, CombatSpell how) => script.Casts.Add(new ScriptedCast(new ScriptPlace(ScriptPart.Event, index), 100, how.Spell, how));
 
     [Test]

@@ -29,6 +29,9 @@ public sealed record SceneTrigger
     /// <summary>The scene starts that long after it.</summary>
     public const int MaxDelay = 5000;
 
+    /// <summary>A script answers to the spell of a player at once.</summary>
+    private const int MaxAnswerMs = 500;
+
     public required SceneTriggerKind Kind { get; init; }
     /// <summary>The quest, the gossip menu, the spell of the item or the area trigger.</summary>
     public required uint Id { get; init; }
@@ -82,8 +85,28 @@ public sealed record SceneTrigger
         }
         if (spawn != null && action != null)
             return spawn with { Description = $"{spawn.Description} ({action.Description})" };
-        return spawn ?? action ?? otherSpawn;
+        return spawn ?? action ?? otherSpawn ?? FindSpell(events, mainActor, start);
     }
+
+    /// <summary>A spell of a player on the main actor, right before it does the first thing.</summary>
+    private static SceneTrigger? FindSpell(IReadOnlyList<SniffEvent> events, string mainActor, long line)
+    {
+        SniffEvent? spell = null, step = null;
+        for (int i = LowerBound(events, line - MaxDelay); i < events.Count && events[i].TimeMs <= line; ++i)
+        {
+            var e = events[i];
+            if (IsSpellOfPlayer(e) && e.Target == mainActor)
+                (spell, step) = (e, null);
+            else if (e.Guid == mainActor && SceneBuilder.IsStep(e))
+                step ??= e;
+        }
+        return spell == null || (step?.TimeMs ?? line) - spell.TimeMs > MaxAnswerMs ? null : new SceneTrigger
+        {
+            Kind = SceneTriggerKind.UseItem, Id = spell.Spell!.Value, TimeMs = spell.TimeMs, HitsMainActor = true, Description = $"the player casts {spell.Spell} on the main actor"
+        };
+    }
+
+    public static bool IsSpellOfPlayer(SniffEvent e) => e is { Type: SniffEventType.SpellCast, ObjectType: UniversalHighGuid.Player, Spell: > 0 };
 
     /// <summary>The main actor belongs to the player, or comes from a spell which a player cast right before.</summary>
     public static bool IsSummonOfPlayer(SniffObjectInfo actor, IReadOnlyList<SniffEvent> events, long spawnTime)

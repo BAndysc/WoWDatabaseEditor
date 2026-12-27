@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -90,7 +91,8 @@ namespace WDE.PacketViewer.Processing.Processors
         private Dictionary<int, int> PacketToOriginalSplinePacket { get; } = new();
         public Dictionary<UniversalGuid, IWaypointProcessor.UnitMovementState> State { get; } = new();
         private HashSet<UniversalGuid> notRandom = new();
-        private Dictionary<UniversalGuid, float> cachedRatios = new();
+        // several readers can ask at the same time, when the sniff is processed
+        private readonly ConcurrentDictionary<UniversalGuid, float> cachedRatios = new();
 
         private IWaypointProcessor.UnitMovementState Get(UniversalGuid guid)
         {

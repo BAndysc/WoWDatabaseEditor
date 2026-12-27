@@ -30,6 +30,17 @@ public class SceneExtractorTests
     }
 
     [Test]
+    public void ItBeginsWithWhatComesAtOnceAfterTheTrigger()
+    {
+        var events = new List<SniffEvent>
+        {
+            Event(1, 900, SniffEventType.NpcFlagsChanged, "a"), Event(2, 1000, SniffEventType.QuestAccept, "a", quest: 77), Event(3, 1000, SniffEventType.NpcFlagsChanged, "a"),
+            Event(4, 3000, SniffEventType.Chat, "a", "Hello"), Event(5, 9000, SniffEventType.Chat, "a", "Go away")
+        };
+        Assert.That(SceneExtractor.Find(events, new[] { At("a", 0) }, 0).Single().FromPacket, Is.EqualTo(3));
+    }
+
+    [Test]
     public void TheSpawnOfTheMainActorWinsOverTheQuest()
     {
         var events = new List<SniffEvent> { Event(1, 1000, SniffEventType.QuestAccept, "b", quest: 77), Event(2, 1500, SniffEventType.Spawn, "a"), Event(3, 1600, SniffEventType.Spawn, "c") };

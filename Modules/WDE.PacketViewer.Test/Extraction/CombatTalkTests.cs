@@ -50,6 +50,16 @@ public class CombatTalkTests
     }
 
     [Test]
+    public void ALineOfAFightRightAfterTheSpawnIsOneOfBoth()
+    {
+        Event(0, "a", SniffEventType.Spawn);
+        Event(10, "a", SniffEventType.CombatEnter);
+        Event(150, "a", SniffEventType.Chat, "Die!");
+        talk.EndOfSniff();
+        Assert.That(talk.SaidAt(7), Is.EquivalentTo(new[] { (CombatCast.Aggro, "Die!"), (CombatCast.Spawn, "Die!") }));
+    }
+
+    [Test]
     public void KilledByOneHit()
     {
         Event(0, "a", SniffEventType.Chat, "Die!");
