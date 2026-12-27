@@ -93,12 +93,28 @@ public enum DbScriptNpcFlagsMode
     Add = 1
 }
 
+/// <summary>Of the movement on a path.</summary>
+[Flags]
+public enum DbScriptMovementFlags
+{
+    PassTarget = 1,
+    /// <summary>The path is in waypoint_path, not one of the creature.</summary>
+    WaypointPath = 2
+}
+
+public enum DbScriptForcedMovement
+{
+    None = 0,
+    Walk = 1,
+    Run = 2
+}
+
 /// <summary>The names which the editor gives to the parameters of the commands.</summary>
 public static class DbScriptParameters
 {
     public const string Text = "Text", Emote = "Emote", Sound = "Sound", Spell = "Spell", Run = "Run", X = "X", Y = "Y", Z = "Z", O = "O", Speed = "Speed", VerticalSpeed = "Vertical speed",
         StandState = "Stand state", NpcFlags = "NPC flags", Mode = "Mode", Faction = "Faction", Creature = "Creature", DespawnDelay = "Despawn delay", Relay = "Relay", ResetFacing = "Reset facing",
-        RandomTemplate = "Random template";
+        RandomTemplate = "Random template", PathId = "Path id", Flags = "Flags", ForcedMovement = "Forced movement";
 
     /// <param name="number">from 2, the first one is <see cref="Text"/></param>
     public static string RandomText(int number) => $"Random text {number}";
@@ -110,7 +126,7 @@ public static class DbScriptParameters
     public static string RandomEmote(int number) => $"Random emote {number}";
     public const int MaxRandom = 4;
 
-    public const string JumpVariant = "Movement: Jump", TeleportVariant = "Teleport to position", ResetFacingVariant = "Reset facing";
+    public const string JumpVariant = "Movement: Jump", WaypointVariant = "Movement: Waypoint", TeleportVariant = "Teleport to position", ResetFacingVariant = "Reset facing";
 }
 
 public readonly record struct DbScriptParameter(string Name, double Value);

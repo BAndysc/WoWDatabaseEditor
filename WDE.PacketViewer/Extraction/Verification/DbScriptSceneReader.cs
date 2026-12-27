@@ -31,6 +31,9 @@ public class DbScriptSceneReader : ISniffSceneReader
 
     private readonly record struct Actors(Actor Source, Actor Target);
 
+    /// <summary>Where a scene starts: a script, or a path of a creature with scripts at its points.</summary>
+    private readonly record struct Root(DbScriptReference? Script, CreaturePath? Path);
+
     private readonly IDatabaseProvider database;
     private readonly IMySqlExecutor executor;
     private readonly IMcpToolCaller tools;
@@ -49,22 +52,37 @@ public class DbScriptSceneReader : ISniffSceneReader
         if (scripts.SmartScript != null)
             throw new McpToolException("This core has no SmartScript: use dbScript");
         var drafts = scripts.Drafts.Of<DbScriptDraft>(ScriptTools.DbScriptUpdate).ToDictionary(d => new DbScriptReference(d.Type, d.Id), d => d.Rows);
-        var references = scripts.DbScript is { } wanted ? [wanted] : drafts.Count > 0 ? NotStartedByOthers(drafts) : await Find(content);
+        var roots = scripts.DbScript is { } wanted ? [new Root(wanted, null)] : await JoinPaths(drafts.Count > 0 ? NotStartedByOthers(drafts) : await Find(content), content.MainEntry);
         var scenes = new List<ScriptedScene>();
-        foreach (var reference in references.Take(MaxScripts))
+        foreach (var root in roots.Take(MaxScripts))
         {
-            var scene = new ScriptedScene { Name = NameOf(reference), Origin = drafts.ContainsKey(reference) ? ScriptOrigin.Draft : ScriptOrigin.Database };
-            var player = new Actor(0);
-            await new Expansion(this, scene, drafts).Add(reference, new Actors(new Actor(content.MainEntry), player), default, false, 0);
+            var isDraft = root.Script is { } script ? drafts.ContainsKey(script) : drafts.Count > 0;
+            var scene = new ScriptedScene { Name = root.Path?.ToString() ?? NameOf(root.Script!), Origin = isDraft ? ScriptOrigin.Draft : ScriptOrigin.Database };
+            var expansion = new Expansion(this, scene, drafts);
+            var actor = new Actor(content.MainEntry);
+            if (root.Path is { } path)
+                await expansion.Follow(path, actor, default, false, 0);
+            else
+                await expansion.Add(root.Script!, new Actors(actor, new Actor(0)), default, false, 0);
             if (scene.Steps.Count > 0)
                 scenes.Add(scene);
             else if (scripts.DbScript != null)
-                throw new McpToolException($"{scene.Name} does not exist, or it has no steps which can be compared: {string.Join("; ", scene.Notes)}");
+                throw new McpToolException(expansion.Scripts == 0 ? $"{scene.Name} does not exist" : $"{scene.Name} has no steps which can be compared. {string.Join("; ", scene.Notes)}");
         }
         return scenes;
     }
 
     private static string NameOf(DbScriptReference script) => new SniffScriptUse(script.Type, script.Id).ToString();
+
+    /// <summary>The scripts at the points of one path are one scene.</summary>
+    private async Task<IReadOnlyList<Root>> JoinPaths(IReadOnlyList<DbScriptReference> scripts, uint entry)
+    {
+        var atPoints = scripts.Where(s => s.Type == DbScriptTable.CreatureMovement).Select(s => s.Id).ToList();
+        if (atPoints.Count == 0)
+            return [.. scripts.Select(s => new Root(s, null))];
+        var pathOf = await CreaturePath.WithScripts(executor, entry, atPoints);
+        return [.. scripts.Select(s => s.Type == DbScriptTable.CreatureMovement && pathOf.TryGetValue(s.Id, out var path) ? new Root(null, path) : new Root(s, null)).Distinct()];
+    }
 
     private static IReadOnlyList<DbScriptReference> NotStartedByOthers(IReadOnlyDictionary<DbScriptReference, IReadOnlyList<DbScriptRow>> drafts)
     {
@@ -121,7 +139,59 @@ public class DbScriptSceneReader : ISniffSceneReader
     /// <summary>Writes the rows of a script and of the relays it starts on one line of time.</summary>
     private sealed class Expansion(DbScriptSceneReader reader, ScriptedScene scene, IReadOnlyDictionary<DbScriptReference, IReadOnlyList<DbScriptRow>> drafts)
     {
+        /// <summary>A path is not walked as exactly as it is computed, in percent.</summary>
+        private const int TravelTolerance = 15;
+        /// <summary>It is there already.</summary>
+        private const float SamePlaceYards = 1;
+
         private readonly Dictionary<Actor, bool> runs = new();
+        private readonly Dictionary<Actor, ScenePosition> places = new();
+
+        /// <summary>0 = the one of its model.</summary>
+        private static float SpeedOf(float? template) => template is > 0 and var speed ? speed : 1;
+
+        /// <summary>How many of the scripts exist.</summary>
+        public int Scripts { get; private set; }
+
+        /// <summary>Goes along a path once, with the scripts and the pauses of its points.</summary>
+        public async Task Follow(CreaturePath path, Actor actor, TimeRange start, bool isOptional, int depth)
+        {
+            var points = await path.Read(reader.executor);
+            if (points.Count == 0)
+            {
+                scene.Notes.Add($"{path} does not exist");
+                return;
+            }
+            scene.Notes.Add($"The times on {path} are computed from the distances and the speed");
+            var template = await reader.database.GetCreatureTemplate(actor.Entry);
+            if (!places.ContainsKey(actor))
+            {
+                if (await reader.database.GetCreaturesByEntryAsync(actor.Entry) is { Count: 1 } spawns)
+                    places[actor] = new ScenePosition(spawns[0].X, spawns[0].Y, spawns[0].Z);
+                else
+                    scene.Notes.Add($"Where {actor.Entry} comes from is not known, it starts at the first point of the path");
+            }
+            var time = start;
+            for (int i = 0; i < points.Count; ++i)
+            {
+                var point = points[i];
+                if (places.TryGetValue(actor, out var from) && from.DistanceTo(point.Position) is > SamePlaceYards and var distance)
+                {
+                    var isRunning = runs.GetValueOrDefault(actor);
+                    scene.Steps.Add(new ScriptedStep
+                    {
+                        Place = new ScriptRow(path.ToString(), i), Kind = SceneStepKind.Move, Entry = actor.Entry, Time = time, Position = point.Position, Runs = isRunning, IsOptional = isOptional
+                    });
+                    var speed = isRunning ? CreaturePath.RunSpeed * SpeedOf(template?.SpeedRun) : CreaturePath.WalkSpeed * SpeedOf(template?.SpeedWalk);
+                    var travel = (int)(distance / speed * 1000);
+                    time = time.Later(new TimeRange(travel * (100 - TravelTolerance) / 100, travel * (100 + TravelTolerance) / 100));
+                }
+                places[actor] = point.Position;
+                if (point.Script != 0)
+                    await Add(new DbScriptReference(DbScriptTable.CreatureMovement, point.Script), new Actors(actor, actor), time, isOptional, depth + 1);
+                time = time.Later(point.WaitMs);
+            }
+        }
 
         public async Task Add(DbScriptReference script, Actors actors, TimeRange start, bool isOptional, int depth)
         {
@@ -137,6 +207,7 @@ public class DbScriptSceneReader : ISniffSceneReader
                 scene.Notes.Add($"{name} does not exist");
                 return;
             }
+            Scripts++;
             var time = start;
             for (int i = 0; i < rows.Count; ++i)
             {
@@ -165,6 +236,14 @@ public class DbScriptSceneReader : ISniffSceneReader
                 runs[source] = row[DbScriptParameters.Run] != 0;
                 return;
             }
+            if (row is { Command: DbScriptCommand.SetMovement, Variant: DbScriptParameters.WaypointVariant } && source.Entry != 0)
+            {
+                if ((DbScriptForcedMovement)row[DbScriptParameters.ForcedMovement] is var forced and (DbScriptForcedMovement.Walk or DbScriptForcedMovement.Run))
+                    runs[source] = forced == DbScriptForcedMovement.Run;
+                var isShared = ((DbScriptMovementFlags)row[DbScriptParameters.Flags]).HasFlag(DbScriptMovementFlags.WaypointPath);
+                await Follow(new CreaturePath(isShared ? null : source.Entry, (long)row[DbScriptParameters.PathId]), source, time, isOptional, depth);
+                return;
+            }
             // the target of the command is the one who does it
             var actor = row.Command == DbScriptCommand.Despawn ? target : source;
             if (actor.Entry == 0)
@@ -174,6 +253,8 @@ public class DbScriptSceneReader : ISniffSceneReader
                 scene.Notes.Add($"Not compared: {row.CommandName ?? row.Command?.ToString()}{(row.Variant != null ? $" ({row.Variant})" : "")}");
                 return;
             }
+            if (step is { Kind: SceneStepKind.Move or SceneStepKind.Jump, Position: { } position })
+                places[actor] = position;
             scene.Steps.Add(step with
             {
                 Place = place, Entry = actor.Entry, IsOptional = isOptional,

@@ -201,7 +201,7 @@ public sealed class SceneVerifier
                 {
                     What = Describe(seen[i]), SeenAt = seen[i].Time, Packet = seen[i].Packet != 0 ? seen[i].Packet : null,
                     // (every script turns and despawns somebody)
-                    DoneBy = seen[i].Kind is SceneStepKind.Turn or SceneStepKind.Despawn ? null : others.SelectMany(o => o.Steps).FirstOrDefault(s => IsSame(s, seen[i]))?.Place
+                    DoneBy = seen[i].Kind is SceneStepKind.Turn or SceneStepKind.Despawn ? null : others.SelectMany(o => o.Steps).Where(s => IsSame(s, seen[i])).MinBy(s => DistanceOf(s, seen[i]))?.Place
                 });
         return missing;
     }

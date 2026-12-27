@@ -736,6 +736,12 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
 
     // ---- movement ----------------------------------------------------------------------------
 
+    /// <summary>A jump can have a short run before it.</summary>
+    private const int MinPartInTheAir = 3;
+
+    private static bool IsMostlyInTheAir(ref readonly PacketMonsterMove packet) =>
+        packet.Jump != null && packet.Jump->StartTime < packet.MoveTime && (packet.MoveTime - packet.Jump->StartTime) * MinPartInTheAir >= packet.MoveTime;
+
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketMonsterMove packet)
     {
         if (packet.Flags.HasFlagFast(UniversalSplineFlag.TransportEnter))
@@ -745,7 +751,7 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
             e.Id = (uint)packet.VehicleSeat;
             return base.Process(in basePacket, in packet);
         }
-        if (packet.Flags.HasFlagFast(UniversalSplineFlag.Parabolic) && packet.Points.Count == 1 && packet.PackedPoints.Count == 0)
+        if (packet.Flags.HasFlagFast(UniversalSplineFlag.Parabolic) && packet.Points.Count == 1 && (packet.PackedPoints.Count == 0 || IsMostlyInTheAir(in packet)))
         {
             var jump = Add(basePacket, SniffEventType.Jump, packet.Mover);
             jump.Position = Vec(packet.Points[0]);
