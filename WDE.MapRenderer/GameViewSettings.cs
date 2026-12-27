@@ -46,6 +46,16 @@ namespace WDE.MapRenderer
             }
         }
 
+        public bool DisableFog
+        {
+            get => current.DisableFog;
+            set
+            {
+                current.DisableFog = value;
+                settings.Update(current);
+            }
+        }
+
         public bool DisableAmbientOcclusion
         {
             get => current.DisableAmbientOcclusion;
@@ -232,6 +242,7 @@ namespace WDE.MapRenderer
         {
             public bool OverrideLighting;
             public bool DisableShadows;
+            public bool DisableFog;
             public bool DisableAmbientOcclusion;
             public bool DisableAntiAliasing;
             public bool DisableHdr;

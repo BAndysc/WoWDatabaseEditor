@@ -186,6 +186,11 @@ namespace WDE.MapRenderer.Managers
                 }
             }
 
+            // also when the light above is not the one of the map, then the fog stays as it was; it has no end before the first one
+            var shownFog = gameContext.Engine.CameraManager.MainCamera.Fog;
+            shownFog.Enabled = !gameProperties.DisableFog && shownFog.End > 0;
+            gameContext.Engine.CameraManager.MainCamera.Fog = shownFog;
+
             float timeOfDay = (timeManager.Time.TotalMinutes + timeManager.MinuteFraction) / 1440.0f;
             float angle = (timeOfDay - 8 / 24.0f) * (float)Math.PI * 2;
             var sin = (float)Math.Sin(angle);

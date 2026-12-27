@@ -13,6 +13,7 @@ public interface IGameProperties
     /// <summary>Turns off the directional-light cascaded shadow maps (LightingManager pushes this
     /// into the CascadeShadowMap entity's Disabled flag).</summary>
     bool DisableShadows { get; set; }
+    bool DisableFog { get; set; }
     bool DisableAmbientOcclusion { get; set; }
     bool DisableAntiAliasing { get; set; }
     bool DisableHdr { get; set; }
@@ -54,6 +55,7 @@ public class GameProperties : IGameProperties
 
     private bool overrideLighting;
     private bool disableShadows;
+    private bool disableFog;
     private bool disableAmbientOcclusion;
     private bool disableAntiAliasing;
     private bool disableHdr;
@@ -78,6 +80,7 @@ public class GameProperties : IGameProperties
         this.mainThread = mainThread;
         overrideLighting = settings.OverrideLighting;
         disableShadows = settings.DisableShadows;
+        disableFog = settings.DisableFog;
         disableAmbientOcclusion = settings.DisableAmbientOcclusion;
         disableAntiAliasing = settings.DisableAntiAliasing;
         disableHdr = settings.DisableHdr;
@@ -118,6 +121,16 @@ public class GameProperties : IGameProperties
         {
             disableShadows = value;
             Persist(() => settings.DisableShadows = value);
+        }
+    }
+
+    public bool DisableFog
+    {
+        get => disableFog;
+        set
+        {
+            disableFog = value;
+            Persist(() => settings.DisableFog = value);
         }
     }
 

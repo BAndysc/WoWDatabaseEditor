@@ -287,6 +287,10 @@ public class ViewSettingsToolbar : IGameModule
         if (ImGui.Checkbox("Disable shadows"u8, ref disableShadows))
             properties.DisableShadows = disableShadows;
 
+        bool disableFog = properties.DisableFog;
+        if (ImGui.Checkbox("Disable fog"u8, ref disableFog))
+            properties.DisableFog = disableFog;
+
         bool disableAmbientOcclusion = properties.DisableAmbientOcclusion;
         if (ImGui.Checkbox("Disable ambient occlusion"u8, ref disableAmbientOcclusion))
             properties.DisableAmbientOcclusion = disableAmbientOcclusion;
