@@ -174,6 +174,43 @@ public class SceneVerifierTests
         Assert.That(Results(Verify()), Is.EqualTo("CantTell Confirmed Confirmed"));
     }
 
+    [TestCase(false, "second", VerificationResult.Differs)]
+    [TestCase(true, "second", VerificationResult.Confirmed)]
+    [TestCase(true, "first", VerificationResult.Differs)]
+    [TestCase(null, "second", VerificationResult.Confirmed, Description = "the script does not tell it")]
+    public void OneOfTwoCreaturesOfAnEntryDoesIt(bool? isByAnother, string actor, VerificationResult expected)
+    {
+        foreach (var (time, text, who) in new[] { (0, "a", "first"), (4000, "b", "first"), (8000, "c", actor) })
+        {
+            script.Steps.Add(Step(script, time, SceneStepKind.Talk) with { Texts = [text], IsByAnother = text == "c" ? isByAnother : false });
+            seen.Add(new SceneStep { Kind = SceneStepKind.Talk, Entry = Actor, Actor = who, Time = time, Text = text });
+        }
+        Assert.That(Verify().Steps[2].Result, Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void ACreatureWhichDoesTheSameAsTheOtherIsNotTheWrongOne()
+    {
+        foreach (var (time, text) in new[] { (0, "a"), (4000, "b"), (8000, "c") })
+        {
+            script.Steps.Add(Step(script, time, SceneStepKind.Talk) with { Texts = [text], IsByAnother = false });
+            seen.Add(new SceneStep { Kind = SceneStepKind.Talk, Entry = Actor, Actor = "first", Time = time, Text = text });
+        }
+        seen.Insert(2, new SceneStep { Kind = SceneStepKind.Talk, Entry = Actor, Actor = "second", Time = 8000, Text = "c" });
+        Assert.That(Results(Verify()), Is.EqualTo("Confirmed Confirmed Confirmed"));
+    }
+
+    [TestCase(20f, VerificationResult.Confirmed)]
+    [TestCase(5f, VerificationResult.Differs)]
+    [TestCase(null, VerificationResult.Confirmed)]
+    public void TheSpeedOnAPathIsCompared(float? speed, VerificationResult expected)
+    {
+        ScenePosition from = new(0, 0, 0), to = new(60, 0, 0);
+        seen.Add(new SceneStep { Kind = SceneStepKind.Move, Entry = Actor, Time = 0, Position = [60, 0, 0], Route = new SceneRoute(from, [to], 0, 19.99f, false) });
+        script.Steps.Add(Step(script, 0, SceneStepKind.Move) with { Route = [from, to], Position = to, Arrival = new TimeRange(9000, 9000), Speed = speed });
+        Assert.That(Verify().Steps.Single().Result, Is.EqualTo(expected));
+    }
+
     [Test]
     public void ADetourOfThePathDiffers()
     {

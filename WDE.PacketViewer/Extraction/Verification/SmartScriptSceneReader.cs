@@ -40,7 +40,7 @@ public class SmartScriptSceneReader : ISniffSceneReader
     {
         if (scripts.DbScript != null)
             throw new McpToolException("This core has no dbscripts: use smartScript");
-        var library = new Library(this, scripts.Drafts, content.Spells, content.Hits);
+        var library = new Library(this, scripts.Drafts, content.Spells, content.Hits, content.MainEntry);
         var reference = scripts.SmartScript ?? new SmartSceneReference(content.MainEntry, SmartScriptType.Creature);
         var (events, origin) = await library.EventsOf(new SmartScriptReference(reference.EntryOrGuid, reference.ScriptType));
         if (scripts.SmartScript != null && events.Count == 0)
@@ -69,7 +69,7 @@ public class SmartScriptSceneReader : ISniffSceneReader
             {
                 if (reference.Event.HasValue && reference.Event != i)
                     continue;
-                var scene = new ScriptedScene { Name = $"{reference.ScriptType} {reference.EntryOrGuid} event {i}", Origin = origin, Trigger = ScriptedTrigger.Of(events[i], reference), NeverStarts = dead.TryGetValue(i, out var reason) ? reason.Describe() : TwinOf(events, i)?.Why };
+                var scene = new ScriptedScene { Name = $"{reference.ScriptType} {reference.EntryOrGuid} event {i}", Origin = origin, Trigger = ScriptedTrigger.Of(events[i], reference), Start = ScriptedStart.Of(events[i]), NeverStarts = dead.TryGetValue(i, out var reason) ? reason.Describe() : TwinOf(events, i)?.Why };
                 for (int other = i + 1; other < events.Count; ++other)
                     if (!dead.ContainsKey(other) && TwinOf(events, other)?.First == i)
                         scene.Notes.Add($"Event {other} is started by the same: remove it, or make one event of both");
@@ -150,8 +150,11 @@ public class SmartScriptSceneReader : ISniffSceneReader
     }
 
     /// <summary>The scripts and the texts, of the drafts before the ones of the editor.</summary>
-    private sealed class Library(SmartScriptSceneReader reader, ScriptDrafts drafts, IDbcSpellService? spells, SpellHits hits)
+    private sealed class Library(SmartScriptSceneReader reader, ScriptDrafts drafts, IDbcSpellService? spells, SpellHits hits, uint mainEntry)
     {
+        /// <returns>null = it has another entry than the creature with the script, or it can be any spawn</returns>
+        public bool? IsByAnother(SmartActor actor) => actor.Entry == mainEntry && (actor.IsAnother || actor.Spawn == null) ? actor.IsAnother : null;
+
         /// <summary>The ones which it hit in the sniff, when the script doesn't name them.</summary>
         public IEnumerable<SmartActor> HitBy(uint caster, uint spell) => hits.By(caster, spell).Select(entry => new SmartActor(entry));
 
@@ -511,7 +514,7 @@ public class SmartScriptSceneReader : ISniffSceneReader
 
         private async Task<ScriptedStep?> Read(SmartAction action, SmartActor actor)
         {
-            var step = new ScriptedStep { Place = default, Entry = actor.Entry, Time = default, Kind = default };
+            var step = new ScriptedStep { Place = default, Entry = actor.Entry, IsByAnother = library.IsByAnother(actor), Time = default, Kind = default };
             var id = (uint)action.Params[0];
             uint? on = action.Target is { Id: not (SmartTargetType.None or SmartTargetType.Self or SmartTargetType.Position) } && action.Target.ActorOf(actor) is { Entry: not 0 } creature ? creature.Entry : null;
             // the one who jumps can carry the place, or a target which is nobody

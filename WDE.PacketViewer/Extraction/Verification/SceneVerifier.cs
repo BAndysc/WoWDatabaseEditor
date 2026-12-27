@@ -30,6 +30,8 @@ public sealed class SceneVerifier
     private const float FacingTolerance = 0.35f;
     /// <summary>One yard away counts as much as so many milliseconds when the steps are paired.</summary>
     private const int YardMs = 300;
+    /// <summary>A part of the speed in the sniff.</summary>
+    private const float SpeedTolerance = 0.25f;
     private const int ShownText = 80;
 
     private readonly record struct Pair(int Scripted, int Seen, float Cost);
@@ -45,6 +47,8 @@ public sealed class SceneVerifier
     /// <summary>The lines whose emote or voice is one of the steps.</summary>
     private readonly HashSet<(SceneStep Line, bool IsVoice)> partsTaken = new();
     private readonly HashSet<uint> actors;
+    /// <summary>The creature of the sniff which does what the one with the script does, null = not clear.</summary>
+    private string? owner;
     private readonly ActorPlaces? places;
     /// <summary>Of the script and of the others.</summary>
     private readonly ILookup<uint, ScriptedSummon> summons;
@@ -88,9 +92,12 @@ public sealed class SceneVerifier
         var compared = checks.Count(c => c.Result != VerificationResult.CantTell) + missing.Count(m => m.DoneBy == null);
         return new SceneVerification
         {
-            Script = script.Name, Origin = script.Origin, StartedBy = script.Trigger, Summoned = [.. verifier.summons.Select(s => s.Key)], NeverStarts = script.NeverStarts, Compared = compared, Confirmed = confirmed, StartsAt = start, Steps = checks, Missing = missing, Notes = [.. script.Notes, .. verifier.LinesOfOtherTypes()]
+            Script = script.Name, Origin = script.Origin, StartedBy = script.Trigger, StartEvent = script.Start, Summoned = [.. verifier.summons.Select(s => s.Key)], NeverStarts = script.NeverStarts, Compared = compared, Confirmed = confirmed, StartsAt = start, StartSlackMs = SlackOf(script.Steps), Steps = checks, Missing = missing, Notes = [.. script.Notes, .. verifier.LinesOfOtherTypes()]
         };
     }
+
+    /// <summary>The first steps have random times: the start is known only so exactly.</summary>
+    private static int SlackOf(IReadOnlyCollection<ScriptedStep> steps) => steps.Count == 0 ? 0 : steps.Max(s => s.Time.Max - s.Time.Min) / 2;
 
     /// <summary>The scripts of some cores only choose the line: how it is said is in the database.</summary>
     private IEnumerable<string> LinesOfOtherTypes()
@@ -183,6 +190,26 @@ public sealed class SceneVerifier
         for (int i = 0; i < scripted.Count; ++i)
             if (scripted[i].IsOfAll && matches[i] != -1)
                 TakeSame(scripted[i], seen[matches[i]]);
+        owner = FindOwner();
+    }
+
+    private string? FindOwner()
+    {
+        var own = Enumerable.Range(0, scripted.Count).Where(i => matches[i] != -1 && scripted[i] is { IsByAnother: false, IsOfAll: false }).Select(i => seen[matches[i]].Actor).OfType<string>().ToList();
+        var most = own.GroupBy(a => a).MaxBy(g => g.Count());
+        return most != null && most.Count() * 2 > own.Count ? most.Key : null;
+    }
+
+    /// <summary>The script has two creatures of one entry, and gives the step to the wrong one of them.</summary>
+    private string? WhyOtherActor(ScriptedStep step, SceneStep match, long offset)
+    {
+        if (owner == null || step.IsOfAll || match.Actor is not { } actor || step.IsByAnother is not { } isByAnother || isByAnother != (actor == owner))
+            return null;
+        // the right one can do the same, then only the pair is wrong
+        for (int i = 0; i < seen.Count; ++i)
+            if (!isTaken[i] && seen[i].Actor is { } other && isByAnother != (other == owner) && IsSame(step, seen[i]) && IsInTime(step, seen[i], offset))
+                return null;
+        return isByAnother ? $"In the sniff the {step.Entry} with the script does it itself, not another one" : $"Another {step.Entry} does it in the sniff, not the one with the script: use it as the buddy or the target";
     }
 
     /// <summary>The others do the same in this moment, each once.</summary>
@@ -275,6 +302,8 @@ public sealed class SceneVerifier
             }
             var match = seen[matches[i]];
             var problems = Differences(step, match).ToList();
+            if (WhyOtherActor(step, match, offset) is { } wrongActor)
+                problems.Add(wrongActor);
             if (WhyLost(step, offset) is { } lost)
                 problems.Add(lost);
             if (step.Kind == SceneStepKind.Summon && LeavesTooEarly(step, match) is { } early)
@@ -343,7 +372,8 @@ public sealed class SceneVerifier
         var isSeenToTheEnd = step.Arrival.Max + offset + TimeTolerance < seen[^1].Time;
         var why = first.Route is { } sniffed && sniffed.DistanceFrom(route) is > SameMoveYards and var away ? $"It goes another way in the sniff, up to {away:0} yd from this one"
             : SceneRoute.FindDetour(route, way, isSeenToTheEnd) is { Yards: > SameMoveYards } detour ? $"It does not come to {detour.Place} in the sniff, that is {detour.Yards:0} yd off its way"
-            : step.Runs is { } runs && runs != first.Runs ? first.Runs ? "It runs in the sniff" : "It walks in the sniff" : null;
+            : step.Speed is { } speed && first.Route is { Speed: > 0 and var seenSpeed } && MathF.Abs(speed - seenSpeed) > seenSpeed * SpeedTolerance ? $"It moves {seenSpeed:0.#} yd/s in the sniff, the script says {speed:0.#}"
+            : step is { Runs: { } runs, Speed: null } && runs != first.Runs ? first.Runs ? "It runs in the sniff" : "It walks in the sniff" : null;
         return check with
         {
             Result = why != null ? VerificationResult.Differs : VerificationResult.Confirmed, Why = why,

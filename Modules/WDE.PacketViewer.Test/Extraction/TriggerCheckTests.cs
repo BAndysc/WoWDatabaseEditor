@@ -18,6 +18,42 @@ public class TriggerCheckTests
 
     private static TriggerCheck Check(ScriptedTrigger trigger, params List<SniffEvent> events) => TriggerCheck.Of(trigger, events, Actor, Start);
 
+    [TestCase(0, 0, VerificationResult.Confirmed)]
+    [TestCase(1000, 0, VerificationResult.Confirmed)]
+    [TestCase(2700, 0, VerificationResult.Differs)]
+    [TestCase(2700, 2000, VerificationResult.Confirmed, Description = "a random pause")]
+    public void AScriptWhichHadToStartLaterLacksAPause(int delay, int slack, VerificationResult expected)
+    {
+        var trigger = new ScriptedTrigger(SceneTriggerKind.QuestAccept, Quest);
+        Assert.That(TriggerCheck.Of(trigger, [Event(SniffEventType.QuestAccept, Start - delay, Quest)], Actor, Start, slack).Result, Is.EqualTo(expected));
+    }
+
+    [TestCase(60000, false, false, true)]
+    [TestCase(35000, false, false, false)]
+    [TestCase(60000, false, true, false, Description = "a fight stops the timer")]
+    [TestCase(10000, true, false, false, Description = "it can be the third time")]
+    [TestCase(10000, false, false, true)]
+    public void ATimerIsComparedWithTheSpawn(int timer, bool repeats, bool fights, bool isWrong)
+    {
+        List<SniffEvent> events = [Event(SniffEventType.Spawn, Start - 35000)];
+        if (fights)
+            events.Add(Event(SniffEventType.CombatEnter, Start - 20000));
+        var start = new ScriptedStart(ScriptedStartKind.Timer, new TimeRange(timer, timer), repeats);
+        Assert.That(start.Check(events, Actor, Start)?.Result, Is.EqualTo(isWrong ? VerificationResult.Differs : (VerificationResult?)null));
+        // nobody knows how long it was there
+        Assert.That(start.Check([], Actor, Start), Is.Null);
+    }
+
+    [TestCase(false, true)]
+    [TestCase(true, false)]
+    public void OnlyAFightCanBeLeft(bool fights, bool isWrong)
+    {
+        List<SniffEvent> events = [Event(SniffEventType.Spawn, Start - 35000)];
+        if (fights)
+            events.Add(Event(SniffEventType.CombatExit, Start));
+        Assert.That(new ScriptedStart(ScriptedStartKind.Evade).Check(events, Actor, Start) != null, Is.EqualTo(isWrong));
+    }
+
     [TestCase(false, VerificationResult.Confirmed)]
     [TestCase(true, VerificationResult.Differs)]
     public void AChosenOptionIsNoHello(bool isChosen, VerificationResult result)

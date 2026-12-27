@@ -22,8 +22,8 @@ public class DbScriptSceneReader : ISniffSceneReader
     private const int MaxDepth = 5;
     private const int MaxScripts = 20;
 
-    /// <summary>Entry 0 = it is no creature, or not known.</summary>
-    private readonly record struct Actor(uint Entry, long? Guid = null, bool IsGameObject = false)
+    /// <summary>Entry 0 = it is no creature, or not known. IsAnother = not the one with the script, but another one of its entry.</summary>
+    private readonly record struct Actor(uint Entry, long? Guid = null, bool IsGameObject = false, bool IsAnother = false)
     {
         public static readonly Actor GameObject = new(0, null, true);
 
@@ -388,6 +388,8 @@ public class DbScriptSceneReader : ISniffSceneReader
             scene.StartsSometimes = starting.All(index => events[index].Chance is < EventAiEvent.Always);
             if (starting.Where(i => !dead.ContainsKey(i)).Select(i => ScriptedTrigger.Of(events[i])).Distinct().ToList() is [{ } only])
                 scene.Trigger = only;
+            else if (starting.Where(i => !dead.ContainsKey(i)).ToList() is [var single])
+                scene.Start = ScriptedStart.Of(events[single]);
         }
 
         /// <summary>The other one made the event happen, or summoned the actor.</summary>
@@ -460,7 +462,7 @@ public class DbScriptSceneReader : ISniffSceneReader
                         scene.Steps.Add(new ScriptedStep
                         {
                             Place = new ScriptRow(path.ToString(), i), Kind = SceneStepKind.Move, Entry = actor.Entry, Time = leaves, Position = point.Position, Runs = isRunning, IsOptional = isOptional,
-                            Route = route, Arrival = time
+                            Route = route, Arrival = time, Speed = speed > 0 ? speed : null, IsByAnother = IsByAnother(actor)
                         });
                         route = [];
                     }
@@ -615,9 +617,11 @@ public class DbScriptSceneReader : ISniffSceneReader
             return source == target || actors.AreSame && source != DbScriptObject.Buddy && target != DbScriptObject.Buddy;
         }
 
+        private bool? IsByAnother(Actor actor) => actor.Entry == mainEntry ? actor.IsAnother : null;
+
         private async Task<ScriptedStep?> Read(DbScriptRow row, Actor actor)
         {
-            var step = new ScriptedStep { Place = default, Entry = actor.Entry, Time = default, Kind = default };
+            var step = new ScriptedStep { Place = default, Entry = actor.Entry, IsByAnother = IsByAnother(actor), Time = default, Kind = default };
             ScenePosition Position() => new((float)row[DbScriptParameters.X], (float)row[DbScriptParameters.Y], (float)row[DbScriptParameters.Z]);
             uint Id(string parameter) => (uint)row[parameter];
             uint[] OneOf(string first, Func<int, string> others) =>
@@ -667,11 +671,11 @@ public class DbScriptSceneReader : ISniffSceneReader
             }
         }
 
-        private static Actor Resolve(DbScriptObject who, DbScriptRow row, Actors actors) => who switch
+        private Actor Resolve(DbScriptObject who, DbScriptRow row, Actors actors) => who switch
         {
             DbScriptObject.OriginalSource => actors.Source,
             DbScriptObject.OriginalTarget => actors.Target,
-            _ => row.Buddy is { IsGameObject: not true } buddy ? new Actor((uint)buddy.Entry, buddy.Mode == DbScriptBuddyMode.ByGuid ? buddy.SearchValue : null) : default
+            _ => row.Buddy is { IsGameObject: not true } buddy ? new Actor((uint)buddy.Entry, buddy.Mode == DbScriptBuddyMode.ByGuid ? buddy.SearchValue : null, IsAnother: buddy.Entry == mainEntry) : default
         };
     }
 }

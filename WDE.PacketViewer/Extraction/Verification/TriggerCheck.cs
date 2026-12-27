@@ -22,6 +22,9 @@ public sealed record ScriptedTrigger(SceneTriggerKind Kind, uint Id = 0, uint Op
     /// <summary>Only the giver of the quest gets the event: it must be this creature. null = it does not matter who gives it.</summary>
     public uint? Giver { get; init; }
 
+    /// <summary>What the player does, and the packet tells the moment.</summary>
+    public bool StartsAtOnce => Kind is SceneTriggerKind.QuestAccept or SceneTriggerKind.QuestReward or SceneTriggerKind.GossipSelect or SceneTriggerKind.SpellClick or SceneTriggerKind.UseGameObject;
+
     /// <summary>The same creature does not start it again before.</summary>
     public long RestMs { get; init; }
 
@@ -101,12 +104,15 @@ public sealed record TriggerCheck
 
     /// <summary>The times of the start are not exact: the script can have pauses which the sniff has not.</summary>
     private const int NearMs = 5000;
+    /// <summary>Later than this it is no matter of the network.</summary>
+    private const int LateMs = 1500;
 
     /// <param name="trigger">of the script</param>
     /// <param name="events">of the sniff, in the order of time</param>
     /// <param name="mainActor">who has the script</param>
     /// <param name="startMs">when the script had to start</param>
-    public static TriggerCheck Of(ScriptedTrigger trigger, IReadOnlyList<SniffEvent> events, string mainActor, long startMs)
+    /// <param name="slackMs">how exact this time is</param>
+    public static TriggerCheck Of(ScriptedTrigger trigger, IReadOnlyList<SniffEvent> events, string mainActor, long startMs, int slackMs = 0)
     {
         var (same, sameKind, other) = Search(trigger, events, mainActor, startMs);
         if (same is { Entry: > 0 and var giver } && trigger.Giver is { } needed && giver != needed)
@@ -114,6 +120,13 @@ public sealed record TriggerCheck
             {
                 Script = trigger.ToString(), Result = VerificationResult.Differs, Packet = same.Packet,
                 Why = $"The quest is one of {giver}, only that one gets the event: the script has to be there, not at {needed}"
+            };
+        // the server starts the script at once
+        if (same != null && trigger.StartsAtOnce && startMs - same.TimeMs is var delay && delay > LateMs + slackMs)
+            return new TriggerCheck
+            {
+                Script = trigger.ToString(), Result = VerificationResult.Differs, Packet = same.Packet,
+                Why = $"It happened {delay / 1000f:0.#} s before the script had to start: the first pause of the script is too short by that"
             };
         // a sniff has all area triggers which the player entered
         if (same == null && trigger.Kind == SceneTriggerKind.AreaTrigger && FindAreaTrigger(events, trigger.Id) is { } elsewhere)

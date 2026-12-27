@@ -81,6 +81,10 @@ public sealed record ScriptedStep
     public bool IsOptional { get; init; }
     /// <summary>Why the server skips it, None = it doesn't.</summary>
     public LostReason Lost { get; init; }
+    /// <summary>In yards per second, null = the script does not tell it.</summary>
+    public float? Speed { get; init; }
+    /// <summary>Not the creature with the script does it, but another one of its entry. null = it has another entry.</summary>
+    public bool? IsByAnother { get; init; }
     /// <summary>All creatures of the entry around do it, not one of them.</summary>
     public bool IsOfAll { get; init; }
 }
@@ -119,6 +123,8 @@ public sealed class ScriptedScene
     public required ScriptOrigin Origin { get; init; }
     /// <summary>null = it is not known, or nothing which a sniff shows.</summary>
     public ScriptedTrigger? Trigger { get; set; }
+    /// <summary>The event which starts it, when that is no <see cref="Trigger"/>. null = nothing which can be compared.</summary>
+    public ScriptedStart? Start { get; set; }
     /// <summary>Why nothing ever starts it, null = something can.</summary>
     public string? NeverStarts { get; set; }
     /// <summary>Its start has a chance or a condition: without the scene it can be right, too.</summary>

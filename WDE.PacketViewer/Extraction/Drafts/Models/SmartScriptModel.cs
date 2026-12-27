@@ -15,6 +15,8 @@ public enum SmartEventType
     Health = 2,
     Aggro = 4,
     Death = 6,
+    /// <summary>It leaves a fight and goes home.</summary>
+    Evade = 7,
     SpellHit = 8,
     Range = 9,
     /// <summary>Every time it spawns, the first one too.</summary>

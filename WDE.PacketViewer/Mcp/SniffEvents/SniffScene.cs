@@ -76,7 +76,8 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
     /// <summary>The result with what the sniff tells about the start of the script.</summary>
     public SceneVerification WithTrigger(SceneVerification result) => result.NeverStarts is { } never
         ? result.With(new TriggerCheck { Script = result.StartedBy?.ToString() ?? "nothing", Result = VerificationResult.Differs, Why = never })
-        : result.StartedBy is { } trigger ? result.With(TriggerCheck.Of(trigger, Events, result.Leader ?? Actors[0], StartMs + result.StartsAt))
+        : result.StartedBy is { } trigger ? result.With(TriggerCheck.Of(trigger, Events, result.Leader ?? Actors[0], StartMs + result.StartsAt, result.StartSlackMs))
+        : result.StartEvent?.Check(Events, result.Leader ?? Actors[0], StartMs + result.StartsAt) is { } wrong ? result.With(wrong)
         : result;
 
     /// <param name="sniff">the events</param>
