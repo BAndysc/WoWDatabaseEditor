@@ -204,7 +204,8 @@ internal sealed unsafe class VulkanPipelineCache : IDisposable
                 : BlendAttachmentDescription.Disabled;
             blendAttachments[i] = new PipelineColorBlendAttachmentState
             {
-                BlendEnable = state.BlendEnabled,
+                // whole numbers (the ids for the picking) can't be blended, they are written as they are
+                BlendEnable = state.BlendEnabled && colorFormats[i] != VkFormat.R32Uint,
                 SrcColorBlendFactor = ToVk(state.SourceColorFactor),
                 DstColorBlendFactor = ToVk(state.DestinationColorFactor),
                 ColorBlendOp = ToVk(state.ColorFunction),
