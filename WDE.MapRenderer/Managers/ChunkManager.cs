@@ -567,6 +567,17 @@ namespace WDE.MapRenderer.Managers
                     if (vertices != null)
                         ArrayPool<Vector3>.Shared.Return(vertices);
                 ArrayPool<ushort>.Shared.Return(ColliderIndices);
+                ReturnAtlases();
+            }
+
+            /// <summary>Once the maps of the layers and of the holes are textures (or are not going to be).</summary>
+            public void ReturnAtlases()
+            {
+                if (SplatAtlas == null)
+                    return;
+                ArrayPool<Rgba32>.Shared.Return(SplatAtlas);
+                ArrayPool<Rgba32>.Shared.Return(HolesAtlas);
+                SplatAtlas = HolesAtlas = null!;
             }
         }
 
@@ -607,8 +618,11 @@ namespace WDE.MapRenderer.Managers
             chunk.heights = new float[Constants.ChunksInBlockX * 9, Constants.ChunksInBlockY * 9];
             var middleHeights = chunk.middleHeights = new float[ChunkInstance.SquaresInRow * ChunkInstance.SquaresInRow];
             var groundEffects = chunk.groundEffects = new uint[ChunkInstance.SquaresInRow * ChunkInstance.SquaresInRow];
-            var splatAtlas = new Rgba32[SplatAtlasSize * SplatAtlasSize];
-            var holesAtlas = new Rgba32[HolesAtlasSize * HolesAtlasSize];
+            // from the pool: the map of the layers alone is 4 MB for a tile, and it is garbage as soon as it is a texture
+            var splatAtlas = ArrayPool<Rgba32>.Shared.Rent(SplatAtlasSize * SplatAtlasSize);
+            var holesAtlas = ArrayPool<Rgba32>.Shared.Rent(HolesAtlasSize * HolesAtlasSize);
+            splatAtlas.AsSpan(0, SplatAtlasSize * SplatAtlasSize).Clear();
+            holesAtlas.AsSpan(0, HolesAtlasSize * HolesAtlasSize).Clear();
             var heightsNormal = new Vector4[Constants.VerticesInChunk * Constants.ChunksInBlock];
 
             // All the CPU-heavy prep (vertex grids, per-pixel splat/shadow merge, holes cells)
@@ -812,6 +826,7 @@ namespace WDE.MapRenderer.Managers
             chunk.holesMapTex = textureManager.CreateTexture(new Rgba32[][] { holesAtlas }, HolesAtlasSize, HolesAtlasSize, false);
             textureManager.SetFiltering(chunk.holesMapTex, FilteringMode.Nearest);
             textureManager.SetWrapping(chunk.holesMapTex, WrapMode.ClampToEdge);
+            terrain.ReturnAtlases();
 
             int emptyBindlessIndex = textureManager.GetBindlessIndex(woWTextureManager.EmptyTexture);
             Dictionary<string, int> textureToBindlessIndex = new();
