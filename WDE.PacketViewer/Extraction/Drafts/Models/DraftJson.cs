@@ -1,0 +1,31 @@
+using System;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
+
+namespace WDE.PacketViewer.Extraction.Drafts.Models;
+
+/// <summary>The drafts are the arguments of the MCP tools of the script editors, and what these tools return is read with
+/// the same types. (The enums tell on their own how they are written.)</summary>
+public static class DraftJson
+{
+    private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
+    private static readonly JsonSerializerOptions Indented = new(Options) { WriteIndented = true };
+
+    public static JsonObject ToJson(this SniffScriptDraft draft) => JsonSerializer.SerializeToNode(draft.Arguments, draft.Arguments.GetType(), Options)!.AsObject();
+
+    public static string ToReadableText(this SniffScriptDraft draft) => JsonSerializer.Serialize(draft.Arguments, draft.Arguments.GetType(), Indented);
+
+    public static T Read<T>(string json) => JsonSerializer.Deserialize<T>(json, Options) ?? throw new JsonException("Nothing to read");
+
+    public static T Read<T>(JsonElement json) => json.Deserialize<T>(Options) ?? throw new JsonException("Nothing to read");
+}
+
+/// <summary>The MCP tools of the script editors.</summary>
+public static class ScriptTools
+{
+    public const string EventAiUpdate = "eventai_update", EventAiGet = "eventai_get";
+    public const string DbScriptUpdate = "dbscript_update", DbScriptGet = "dbscript_get";
+    public const string SmartScriptUpdate = "smart_script_update", SmartScriptGet = "smart_script_get";
+    public const string TableChange = "table_change";
+}

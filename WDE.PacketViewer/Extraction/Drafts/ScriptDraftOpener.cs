@@ -2,12 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
-using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using WDE.Common.Managers;
 using WDE.Common.Services.Mcp;
 using WDE.Module.Attributes;
+using WDE.PacketViewer.Extraction.Drafts.Models;
 
 namespace WDE.PacketViewer.Extraction.Drafts;
 
@@ -45,7 +45,7 @@ public class ScriptDraftOpener : IScriptDraftOpener
 
     public async Task<string> Open(SniffCandidate candidate, int documentIndex)
     {
-        var drafts = candidate.Drafts.Select(draft => (tool: draft.Tool, arguments: JsonSerializer.SerializeToNode(draft.Arguments, draft.Arguments.GetType())!.AsObject())).ToList();
+        var drafts = candidate.Drafts.Select(draft => (tool: draft.Tool, arguments: draft.ToJson())).ToList();
         if (candidate.Scene is { } scene)
         {
             var answer = await tools.Call(SceneTool, new { documentIndex, scene.FromPacket, scene.ToPacket, scene.Actors });

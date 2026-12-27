@@ -1,0 +1,88 @@
+using System;
+using System.Collections.Generic;
+using System.Text.Json.Serialization;
+
+namespace WDE.PacketViewer.Extraction.Drafts.Models;
+
+[JsonConverter(typeof(JsonNumberEnumConverter<EventAiEventType>))]
+public enum EventAiEventType
+{
+    TimerInCombat = 0,
+    TimerOutOfCombat = 1,
+    Health = 2,
+    Aggro = 4,
+    Death = 6,
+    SpellHit = 8,
+    Range = 9,
+    Spawned = 11,
+    FriendlyHealth = 14,
+    FriendlyMissingBuff = 16
+}
+
+[JsonConverter(typeof(JsonNumberEnumConverter<EventAiActionType>))]
+public enum EventAiActionType
+{
+    None = 0,
+    Text = 1,
+    Sound = 4,
+    Emote = 5,
+    RandomSound = 9,
+    RandomEmote = 10,
+    Cast = 11,
+    Flee = 25,
+    StartRelayScript = 53,
+    SetRangedMode = 57
+}
+
+public enum EventAiTarget
+{
+    Self = 0,
+    Victim = 1,
+    Random = 4,
+    RandomNotTop = 5,
+    Invoker = 6,
+    /// <summary>The one the event found.</summary>
+    EventTarget = 12,
+    None = 15
+}
+
+[Flags]
+[JsonConverter(typeof(JsonNumberEnumConverter<EventAiEventFlags>))]
+public enum EventAiEventFlags
+{
+    None = 0,
+    Repeatable = 0x1,
+    /// <summary>The event waits until the cast succeeds.</summary>
+    CombatAction = 0x400
+}
+
+[Flags]
+public enum EventAiCastFlags
+{
+    None = 0,
+    Triggered = 0x2,
+    MainSpell = 0x100
+}
+
+public sealed record EventAiAction(EventAiActionType Id, [property: JsonConverter(typeof(ScriptParametersConverter.Indexed)), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] ScriptParameters Params = default);
+
+public sealed record EventAiEvent
+{
+    public const int MaxActions = 3;
+    public const int Always = 100;
+
+    public required EventAiEventType Id { get; init; }
+    public int? Chance { get; init; }
+    public EventAiEventFlags? Flags { get; init; }
+    /// <summary>The phases it does not happen in.</summary>
+    public long? PhaseMask { get; init; }
+    [JsonConverter(typeof(ScriptParametersConverter.Indexed))]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public ScriptParameters Params { get; init; }
+    public IReadOnlyList<EventAiAction>? Actions { get; init; }
+}
+
+public sealed record EventAiScript(IReadOnlyList<EventAiEvent> Events);
+
+/// <summary>The arguments of eventai_update, and what eventai_get returns.</summary>
+public sealed record EventAiDraft(long EntryOrGuid, EventAiScript Script);

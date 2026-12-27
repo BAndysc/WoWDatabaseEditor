@@ -7,12 +7,16 @@ using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using WDE.Common.Database;
 using WDE.Common.Services.Mcp;
+using WDE.PacketViewer.Extraction;
 using WDE.PacketViewer.Extraction.Drafts;
+using WDE.PacketViewer.Extraction.Drafts.Models;
 
 namespace WDE.PacketViewer.Test.Extraction;
 
 public class SmartScriptDraftWriterTests
 {
+    internal static JObject Json(SniffScriptDraft draft) => JObject.Parse(draft.ToJson().ToJsonString());
+
     /// <summary>A database without any rows.</summary>
     public class EmptyDatabase : DispatchProxy
     {
@@ -32,7 +36,7 @@ public class SmartScriptDraftWriterTests
         public Dictionary<uint, string> Events { get; } = new();
         public bool Has(string tool) => tool == "smart_script_get";
         public Task<string> Call(string tool, object arguments, System.Threading.CancellationToken token = default) =>
-            Events.TryGetValue((uint)JObject.FromObject(arguments)["entryOrGuid"]!, out var events) ? Task.FromResult("{\"events\": " + events + "}") : throw new McpToolException("no script");
+            Events.TryGetValue((uint)((SmartScriptReference)arguments).EntryOrGuid, out var events) ? Task.FromResult("{\"events\": " + events + "}") : throw new McpToolException("no script");
     }
 
     [Test]
@@ -46,7 +50,7 @@ public class SmartScriptDraftWriterTests
         };
         SceneBuilder.NumberActors(steps, new[] { "a", "b" }, 1);
         var drafts = await Writer.Scene(1, steps, null, null, new List<string>());
-        string Actions(int draft) => string.Join("; ", JObject.FromObject(drafts[draft].Arguments).SelectToken("script.events[0].actions")!
+        string Actions(int draft) => string.Join("; ", Json(drafts[draft]).SelectToken("script.events[0].actions")!
             .Select(a => $"{a["id"]} {string.Join(" ", a["params"]!)}"));
 
         Assert.That(Actions(0), Is.EqualTo("9997 2 0; 91 8 0; 90 1 0; 9996 3000 3000; 12 2 1 300000; 45 1 1"));
@@ -67,7 +71,7 @@ public class SmartScriptDraftWriterTests
 
         var writer = new SmartScriptDraftWriter(DispatchProxy.Create<IDatabaseProvider, EmptyDatabase>(), open);
         var notes = new List<string>();
-        var drafts = (await writer.Scene(1, new[] { Say(1), Say(2) }, null, null, notes)).Select(d => JObject.FromObject(d.Arguments)).ToList();
+        var drafts = (await writer.Scene(1, new[] { Say(1), Say(2) }, null, null, notes)).Select(d => Json(d)).ToList();
 
         Assert.That(drafts[0].SelectTokens("$..GroupID").Select(g => (int)g), Is.EqualTo(new[] { 0, 2 }));
         Assert.That(drafts.Skip(1).Select(d => (int)d.SelectToken("script.events[0].params[1]")!), Is.EqualTo(new[] { 3, 3 }));
@@ -83,7 +87,7 @@ public class SmartScriptDraftWriterTests
 
         var drafts = await Writer.Scene(1, new[] { Say(0, "a", "b"), Say(1000, "other"), Say(2000, "a", "c", "b") }, null, null, new List<string>());
 
-        var texts = JObject.FromObject(drafts.Single(d => d.Tool == "table_change").Arguments).SelectTokens("$..GroupID").Select(t => t.Parent!.Parent!)
+        var texts = Json(drafts.Single(d => d.Tool == "table_change")).SelectTokens("$..GroupID").Select(t => t.Parent!.Parent!)
             .Select(r => ((int)r["GroupID"]!, (int)r["ID"]!, (string)r["Text"]!));
         Assert.That(texts, Is.EqualTo(new[] { (0, 0, "a"), (0, 1, "b"), (1, 0, "other"), (0, 2, "c") }));
     }
@@ -97,7 +101,7 @@ public class SmartScriptDraftWriterTests
 
         var drafts = await Writer.Scene(1, new[] { cast }, null, trigger, new List<string>());
 
-        Assert.That((int)JObject.FromObject(drafts.Single().Arguments).SelectToken("$..actions[1].target.id")!, Is.EqualTo(target));
+        Assert.That((int)Json(drafts.Single()).SelectToken("$..actions[1].target.id")!, Is.EqualTo(target));
     }
 
     [Test]
@@ -107,9 +111,9 @@ public class SmartScriptDraftWriterTests
 
         var drafts = await Writer.Scene(1, new[] { say }, null, null, new List<string>());
 
-        var texts = JObject.FromObject(drafts.Single(d => d.Tool == "table_change").Arguments).SelectTokens("$..Sound").Select(s => (int)s);
+        var texts = Json(drafts.Single(d => d.Tool == "table_change")).SelectTokens("$..Sound").Select(s => (int)s);
         Assert.That(texts, Is.EqualTo(new[] { 5, 0 }));
-        Assert.That(JObject.FromObject(drafts.Single(d => d.Tool != "table_change").Arguments).SelectTokens("$..actions[*].id").Select(s => (int)s), Is.EqualTo(new[] { 9997, 1 }));
+        Assert.That(Json(drafts.Single(d => d.Tool != "table_change")).SelectTokens("$..actions[*].id").Select(s => (int)s), Is.EqualTo(new[] { 9997, 1 }));
     }
 
     [Test]
@@ -122,7 +126,7 @@ public class SmartScriptDraftWriterTests
         foreach (var step in steps.Where(s => s.Actor == "b"))
             step.SpawnGuid = 777;
 
-        var drafts = (await Writer.Scene(1, steps, null, null, new List<string>())).Select(d => JObject.FromObject(d.Arguments)).ToList();
+        var drafts = (await Writer.Scene(1, steps, null, null, new List<string>())).Select(d => Json(d)).ToList();
 
         // the main one starts each with its number: the spawn when it is known, else the closest
         var starts = drafts[0].SelectTokens("$..actions[?(@.id == 45)]").Select(a => ((int)a["params"]![1]!, (int)a["source"]!["id"]!, (int)a["source"]!["params"]![0]!));
@@ -139,7 +143,7 @@ public class SmartScriptDraftWriterTests
         SceneBuilder.NumberActors(steps, new[] { "main", "other" }, 1);
         Assert.That(steps.Select(s => s.Number), Is.EqualTo(new[] { 2, 1 }));
 
-        var script = JObject.FromObject((await Writer.Scene(1, steps, new SceneRepeat(5000, 6000), null, new List<string>())).Single().Arguments);
+        var script = Json((await Writer.Scene(1, steps, new SceneRepeat(5000, 6000), null, new List<string>())).Single());
 
         Assert.That(script.SelectTokens("script.events[*].id").Select(i => (int)i), Is.EqualTo(new[] { 1, 38 }));
         Assert.That(script.SelectTokens("script.events[1].params[*]").Select(i => (int)i), Is.EqualTo(new[] { 1, 2 }));
@@ -150,18 +154,18 @@ public class SmartScriptDraftWriterTests
     {
         CombatSpell Cast(uint spell, int first) => new() { Spell = spell, FirstMin = first, FirstMax = first + 2000, RepeatMin = 9000, RepeatMax = 12000 };
 
-        var script = JObject.FromObject(Writer.Combat(1, new[] { Cast(10, 3000), Cast(20, 5000), Cast(11, 3000) }, System.Array.Empty<CombatLine>(), new List<string>()).Result.Single().Arguments);
+        var script = Json(Writer.Combat(1, new[] { Cast(10, 3000), Cast(20, 5000), Cast(11, 3000) }, System.Array.Empty<CombatLine>(), new List<string>()).Result.Single());
 
         Assert.That(script.SelectTokens("script.events[*]").Select(e => string.Join(" ", e["actions"]!.Select(a => a["params"]![0]))), Is.EqualTo(new[] { "10 11", "20" }));
     }
     [Test]
     public void WhatIsCastOnceIsNotRepeatedAtOnce()
     {
-        var script = JObject.FromObject(Writer.Combat(1, new[]
+        var script = Json(Writer.Combat(1, new[]
         {
             new CombatSpell { Spell = 10, Cast = CombatCast.LowHealth, Target = CombatTarget.Self, HealthPct = 30 },
             new CombatSpell { Spell = 11, Cast = CombatCast.HurtFriend, Target = CombatTarget.Friend, HealthPct = 50, RepeatMin = 9000, RepeatMax = 12000 }
-        }, System.Array.Empty<CombatLine>(), new List<string>()).Result.Single().Arguments);
+        }, System.Array.Empty<CombatLine>(), new List<string>()).Result.Single());
 
         Assert.That(script.SelectTokens("script.events[*]").Select(e => $"{e["id"]} {e["flags"]} {string.Join(" ", e["params"]!)}"), Is.EqualTo(new[] { "2 1 0 30 0 0", "74 0 0 50 9000 12000 40" }));
     }
@@ -169,10 +173,10 @@ public class SmartScriptDraftWriterTests
     public void CoresHaveTheirOwnEventOfAHurtFriend()
     {
         var database = DispatchProxy.Create<IDatabaseProvider, EmptyDatabase>();
-        string Event(SmartScriptDraftWriter writer) => string.Join(" ", JObject.FromObject(writer.Combat(1, new[]
+        string Event(SmartScriptDraftWriter writer) => string.Join(" ", Json(writer.Combat(1, new[]
         {
             new CombatSpell { Spell = 11, Cast = CombatCast.HurtFriend, Target = CombatTarget.Friend, HealthPct = 50, RepeatMin = 9000, RepeatMax = 12000 }
-        }, System.Array.Empty<CombatLine>(), new List<string>()).Result.Single().Arguments).SelectToken("script.events[0].params")!);
+        }, System.Array.Empty<CombatLine>(), new List<string>()).Result.Single()).SelectToken("script.events[0].params")!);
 
         Assert.That(Event(new CataSmartScriptDraftWriter(database, new NoMcpToolCaller())), Is.EqualTo("0 50 40 9000 12000"));
         Assert.That(Event(new AzerothSmartScriptDraftWriter(database, new NoMcpToolCaller())), Is.EqualTo("0 0 9000 12000 50 40"));

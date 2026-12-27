@@ -1,0 +1,124 @@
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json.Serialization;
+
+namespace WDE.PacketViewer.Extraction.Drafts.Models;
+
+[JsonConverter(typeof(JsonStringEnumConverter<DbScriptTable>))]
+public enum DbScriptTable
+{
+    CreatureDeath,
+    CreatureMovement,
+    Event,
+    GoUse,
+    GoTemplateUse,
+    Gossip,
+    QuestStart,
+    QuestEnd,
+    Spell,
+    Relay
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<DbScriptRowKind>))]
+public enum DbScriptRowKind
+{
+    Step,
+    Wait,
+    Comment,
+    If
+}
+
+[JsonConverter(typeof(JsonNumberEnumConverter<DbScriptCommand>))]
+public enum DbScriptCommand
+{
+    Talk = 0,
+    Emote = 1,
+    Move = 3,
+    Summon = 10,
+    Cast = 15,
+    Sound = 16,
+    Despawn = 18,
+    SetMovement = 20,
+    Faction = 22,
+    SetRun = 25,
+    StandState = 28,
+    NpcFlags = 29,
+    Face = 36,
+    StartRelay = 45
+}
+
+/// <summary>Who does the step, and to whom.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<DbScriptObject>))]
+public enum DbScriptObject
+{
+    OriginalSource,
+    OriginalTarget,
+    Buddy
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<DbScriptBuddyMode>))]
+public enum DbScriptBuddyMode
+{
+    NearestByEntry,
+    ByGuid,
+    ByPool,
+    BySpawnGroup,
+    ByStringId,
+    Pet
+}
+
+public enum DbScriptNpcFlagsMode
+{
+    Remove = 0,
+    Add = 1
+}
+
+/// <summary>The names which the editor gives to the parameters of the commands.</summary>
+public static class DbScriptParameters
+{
+    public const string Text = "Text", Emote = "Emote", Sound = "Sound", Spell = "Spell", Run = "Run", X = "X", Y = "Y", Z = "Z", O = "O", Speed = "Speed", VerticalSpeed = "Vertical speed",
+        StandState = "Stand state", NpcFlags = "NPC flags", Mode = "Mode", Faction = "Faction", Creature = "Creature", DespawnDelay = "Despawn delay", Relay = "Relay", ResetFacing = "Reset facing",
+        RandomTemplate = "Random template";
+
+    /// <param name="number">from 2, the first one is <see cref="Text"/></param>
+    public static string RandomText(int number) => $"Random text {number}";
+    public const int MaxTexts = 4;
+
+    public const string JumpVariant = "Movement: Jump";
+}
+
+public readonly record struct DbScriptParameter(string Name, double Value);
+
+public sealed record DbScriptBuddy(DbScriptBuddyMode Mode, long Entry, long SearchValue)
+{
+    public bool? IsGameObject { get; init; }
+}
+
+public sealed record DbScriptRow
+{
+    public required DbScriptRowKind Kind { get; init; }
+    public bool? InIf { get; init; }
+    public long? Milliseconds { get; init; }
+    public string? Text { get; init; }
+    public DbScriptCommand? Command { get; init; }
+    public string? Variant { get; init; }
+    public DbScriptObject? Source { get; init; }
+    public DbScriptObject? Target { get; init; }
+    public DbScriptBuddy? Buddy { get; init; }
+    public IReadOnlyList<DbScriptParameter>? Params { get; init; }
+
+    public static DbScriptRow Wait(long milliseconds) => new() { Kind = DbScriptRowKind.Wait, Milliseconds = milliseconds };
+    public static DbScriptRow Comment(string text) => new() { Kind = DbScriptRowKind.Comment, Text = text };
+
+    /// <summary>0 when the parameter is not there.</summary>
+    public double this[string parameter] => Params?.FirstOrDefault(p => p.Name == parameter).Value ?? 0;
+}
+
+/// <summary>The arguments of dbscript_update.</summary>
+public sealed record DbScriptDraft(DbScriptTable Type, long Id, IReadOnlyList<DbScriptRow> Rows);
+
+/// <summary>What dbscript_get returns.</summary>
+public sealed record DbScriptContent(IReadOnlyList<DbScriptRow>? Rows);
+
+/// <summary>The arguments of dbscript_get.</summary>
+public sealed record DbScriptReference(DbScriptTable Type, long Id);

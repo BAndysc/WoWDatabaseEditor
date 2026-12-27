@@ -27,6 +27,7 @@ using WDE.Module.Attributes;
 using WDE.MVVM;
 using WDE.PacketViewer.Extraction;
 using WDE.PacketViewer.Extraction.Drafts;
+using WDE.PacketViewer.Extraction.Drafts.Models;
 using WDE.PacketViewer.Extraction.Movement;
 using WDE.PacketViewer.Mcp.SniffEvents;
 using WDE.PacketViewer.Solutions;
@@ -392,7 +393,7 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
         if (candidate.CreateQuery is { } create)
             return (await create(false))?.QueryString.Trim() ?? "-- not supported on this core";
         if (candidate.Drafts.Count > 0)
-            return string.Join("\n\n", candidate.Drafts.Select(draft => $"-- a draft of a script, as {draft.Tool} takes it\n" + JsonSerializer.Serialize(draft.Arguments, DraftFormat)));
+            return string.Join("\n\n", candidate.Drafts.Select(draft => $"-- a draft of a script, as {draft.Tool} takes it\n" + draft.ToReadableText()));
         return candidate.Details is { } details ? "-- what was seen\n" + JsonSerializer.Serialize(details, DraftFormat) : "";
     }
 

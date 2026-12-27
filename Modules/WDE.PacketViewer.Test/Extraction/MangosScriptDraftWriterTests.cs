@@ -9,6 +9,7 @@ using WDE.Common.Database;
 using WDE.Common.Services.Mcp;
 using WDE.PacketViewer.Extraction;
 using WDE.PacketViewer.Extraction.Drafts;
+using WDE.PacketViewer.Extraction.Drafts.Models;
 
 namespace WDE.PacketViewer.Test.Extraction;
 
@@ -24,13 +25,15 @@ public class MangosScriptDraftWriterTests
         public Dictionary<long, string> Rows { get; } = new();
         public bool Has(string tool) => tool == "dbscript_get";
         public Task<string> Call(string tool, object arguments, CancellationToken token = default) =>
-            Rows.TryGetValue((long)JObject.FromObject(arguments)["id"]!, out var rows) ? Task.FromResult("{\"rows\": " + rows + "}") : throw new McpToolException("no script");
+            Rows.TryGetValue(((DbScriptReference)arguments).Id, out var rows) ? Task.FromResult("{\"rows\": " + rows + "}") : throw new McpToolException("no script");
     }
 
     private static MangosScriptDraftWriter Writer(IMcpToolCaller tools) =>
         new(DispatchProxy.Create<IDatabaseProvider, SmartScriptDraftWriterTests.EmptyDatabase>(), DispatchProxy.Create<IMySqlExecutor, NoRows>(), tools);
 
-    private static string Events(SniffScriptDraft draft) => string.Join("; ", JObject.FromObject(draft.Arguments).SelectTokens("script.events[*]").Select(e =>
+    private static JObject Json(SniffScriptDraft draft) => SmartScriptDraftWriterTests.Json(draft);
+
+    private static string Events(SniffScriptDraft draft) => string.Join("; ", Json(draft).SelectTokens("script.events[*]").Select(e =>
         $"{e["id"]} {e["flags"] ?? 0} [{Values(e["params"])}] {string.Join(", ", e["actions"]!.Select(a => $"{a["id"]}({Values(a["params"])})"))}"));
     private static string Values(JToken? parameters) => string.Join(" ", parameters?.Select(p => p["value"]) ?? Enumerable.Empty<JToken?>());
 
@@ -42,8 +45,8 @@ public class MangosScriptDraftWriterTests
         var drafts = await Writer(new OpenRelays()).Ambient(7, new[] { Cast(10, true), Cast(11, false), Cast(12, true) });
 
         Assert.That(drafts.Select(d => d.Tool), Is.EqualTo(new[] { "dbscript_update", "dbscript_update", "eventai_update" }));
-        Assert.That(drafts.Take(2).Select(d => (long)JObject.FromObject(d.Arguments)["id"]!), Is.EqualTo(new[] { 700, 701 }));
-        Assert.That((int)JObject.FromObject(drafts[1].Arguments).SelectToken("rows[0].params[0].value")!, Is.EqualTo(12));
+        Assert.That(drafts.Take(2).Select(d => (long)Json(d)["id"]!), Is.EqualTo(new[] { 700, 701 }));
+        Assert.That((int)Json(drafts[1]).SelectToken("rows[0].params[0].value")!, Is.EqualTo(12));
         Assert.That(Events(drafts[2]), Is.EqualTo("1 1 [1000 2000 1000 2000] 53(700 0); 1 1 [1000 2000 1000 2000] 11(11 0 0); 1 1 [1000 2000 1000 2000] 53(701 0)"));
     }
 
@@ -70,7 +73,7 @@ public class MangosScriptDraftWriterTests
         var writer = Writer(tools);
         var step = new SceneStep { Kind = SceneStepKind.Emote, Entry = 7, Time = 0, Id = 5 };
         var drafts = await writer.Scene(7, new[] { step }, null, null, new List<string>());
-        return (long)JObject.FromObject(drafts.Single().Arguments)["id"]!;
+        return (long)Json(drafts.Single())["id"]!;
     }
 
     public class OneText : SmartScriptDraftWriterTests.EmptyDatabase
@@ -95,7 +98,7 @@ public class MangosScriptDraftWriterTests
         var draft = (await writer.Combat(7, new CombatSpell[0], new[] { Line(CombatCast.Aggro, 40, "Die!", 0, "What?"), Line(CombatCast.LowHealth, 100, null, 15), Line(CombatCast.Death, 100, "Argh") }, notes)).Single();
 
         Assert.That(Events(draft), Is.EqualTo("4 0 [] 1(5); 2 0 [15 0 0 0] 25(), 1(1150)"));
-        Assert.That((int)JObject.FromObject(draft.Arguments).SelectToken("script.events[0].chance")!, Is.EqualTo(40));
+        Assert.That((int)Json(draft).SelectToken("script.events[0].chance")!, Is.EqualTo(40));
         Assert.That(notes, Has.Count.EqualTo(2), "the texts which broadcast_text does not have");
     }
 
@@ -111,7 +114,7 @@ public class MangosScriptDraftWriterTests
             Step(SceneStepKind.Faction, id: 14)
         };
         var draft = (await Writer(new OpenRelays()).Scene(7, steps, null, null, new List<string>())).Single();
-        var rows = JObject.FromObject(draft.Arguments)["rows"]!.Select(r =>
+        var rows = Json(draft)["rows"]!.Select(r =>
             $"{r["command"]} {r["source"]}>{r["target"]} {r.SelectToken("buddy.entry") ?? "-"} {string.Join(",", r["params"]!.Select(p => $"{p["name"]}={p["value"]}"))}".Trim());
         Assert.That(rows, Is.EqualTo(new[]
         {
@@ -127,7 +130,7 @@ public class MangosScriptDraftWriterTests
         Assert.That(JumpSpeed.Of(18.165f, 1.038f, 19.2911f), Is.EqualTo(new JumpSpeed(17.5f, 10, 19.2911f * 1.038f * 1.038f / 8)));
         Assert.That(JumpSpeed.Of(5, 0, 19), Is.Null);
         var step = new SceneStep { Kind = SceneStepKind.Jump, Entry = 7, Time = 0, Position = new float[] { 1, 2, 3 }, Jump = new JumpSpeed(17.5f, 10, 2.6f) };
-        var row = JObject.FromObject((await Writer(new OpenRelays()).Scene(7, new[] { step }, null, null, new List<string>())).Single().Arguments)["rows"]!.Single();
+        var row = Json((await Writer(new OpenRelays()).Scene(7, new[] { step }, null, null, new List<string>())).Single())["rows"]!.Single();
         Assert.That($"{row["command"]} {row["variant"]} {string.Join(",", row["params"]!.Select(p => $"{p["name"]}={p["value"]}"))}",
             Is.EqualTo("20 Movement: Jump X=1,Y=2,Z=3,Speed=17.5,Vertical speed=10"));
     }
@@ -136,7 +139,7 @@ public class MangosScriptDraftWriterTests
     public async Task SceneDoesNotTakeTheRelayOfAnotherUnsavedOne()
     {
         Assert.That(await RelayOfNewScene(), Is.EqualTo(700));
-        Assert.That(await RelayOfNewScene((700, "[{}]"), (701, "[{}]")), Is.EqualTo(702));
+        Assert.That(await RelayOfNewScene((700, """[{"kind": "Comment"}]"""), (701, """[{"kind": "Comment"}]""")), Is.EqualTo(702));
         Assert.That(await RelayOfNewScene((700, "[]")), Is.EqualTo(700), "a new script without steps is free");
     }
 }
