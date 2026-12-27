@@ -206,7 +206,7 @@ public sealed unsafe class ReplayVehicleSystem
         if (VehicleRideChange.Find(obj, time, (long)(VehicleSeatTransition.LongestTransition * 1000)) is not { } change)
             return null;
         // off a vehicle which is gone: there is nothing to jump from
-        if (!change.From.Vehicle.IsEmpty() && !(scene.IndexOf(change.From.Vehicle) is >= 0 and var vehicle && scene.GetObject(vehicle).Exists.GetValueAt(time)))
+        if (!change.From.Vehicle.IsEmpty() && !(scene.IndexOf(change.From.Vehicle) is >= 0 and var vehicle && scene.GetObject(vehicle).ExistsAt(time)))
             return null;
         return change;
     }

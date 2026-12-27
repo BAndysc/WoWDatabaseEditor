@@ -179,7 +179,7 @@ public class SniffGameModule : IGameModule
         float nearestDistance = float.MaxValue;
         foreach (var (guid, obj) in scene.Replay.AllObjects)
         {
-            if (guid.Entry != entry || guid.Type is UniversalHighGuid.Player || !obj.Exists.GetValueAt(time))
+            if (guid.Entry != entry || guid.Type is UniversalHighGuid.Player || !obj.ExistsAt(time))
                 continue;
             float distance = Vector3.DistanceSquared(scene.GetPlaceAt(obj, time).XYZ(), from);
             if (distance < nearestDistance && scene.IndexOf(guid) is var index and >= 0)
@@ -199,7 +199,7 @@ public class SniffGameModule : IGameModule
         var all = new List<(float Distance, UniversalGuid Guid, SniffObject Object, Vector4 Place)>();
         foreach (var (guid, obj) in scene.Replay.AllObjects)
         {
-            if (guid == scene.Replay.PlayerGuid || !obj.Exists.GetValueAt(time))
+            if (guid == scene.Replay.PlayerGuid || !obj.ExistsAt(time))
                 continue;
             var place = scene.GetPlaceAt(obj, time);
             all.Add((Vector3.Distance(place.XYZ(), from), guid, obj, place));

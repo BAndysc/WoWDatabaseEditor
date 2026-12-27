@@ -150,6 +150,8 @@ public class SniffReplayBuilder : PacketProcessor<bool>
 
     // how long before the word of a new map its first objects can come
     private const long NewMapObjectsMs = 10000;
+    // when the player was created the last time: on every map anew
+    private long lastPlayerCreate = long.MinValue;
 
     // newObjectsMs: objects which are not older than this are of the new map already
     private void SetMap(long time, int mapId, long newObjectsMs = 0)
@@ -159,9 +161,13 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         // On another map nothing of the old one is left: the client drops all it knew, the server doesn't say it
         if (reply.HasMapInfo)
         {
+            // the first object of a new map is the player: what is older than that is of the old one
+            long newSince = time - newObjectsMs;
+            if (lastPlayerCreate > newSince && lastPlayerCreate <= time)
+                newSince = lastPlayerCreate;
             foreach (var (guid, obj) in reply.AllObjects)
             {
-                if (guid != reply.PlayerGuid && obj.Exists.LastValue && obj.Exists.LastTimestamp < time - newObjectsMs)
+                if (guid != reply.PlayerGuid && obj.Exists.LastValue && obj.Exists.LastTimestamp < newSince)
                     obj.Exists.Add(time, false);
             }
         }
@@ -181,6 +187,8 @@ public class SniffReplayBuilder : PacketProcessor<bool>
             {
                 var obj = GetOrCreateObject(create.Guid);
                 obj.Exists.Add(time, true);
+                if (create.Guid == reply.PlayerGuid)
+                    lastPlayerCreate = time;
                 // what it is on: a unit says it with its movement, a gameobject apart from its place
                 var carrier = create.Movement != null && create.Movement->Transport != null ? create.Movement->Transport : create.Transport;
                 bool onTransport = carrier != null && carrier->TransportGuid.Type is UniversalHighGuid.Transport;

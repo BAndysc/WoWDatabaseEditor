@@ -447,7 +447,7 @@ public sealed class ReplayWindow
         int first = vehicleTree.Count;
         foreach (var (otherGuid, other) in replay.AllObjects)
         {
-            if (other.Vehicle.Count == 0 || !other.Exists.GetValueAt(time))
+            if (other.Vehicle.Count == 0 || !other.ExistsAt(time))
                 continue;
             var ride = other.Vehicle.GetValueAt(time);
             if (ride.Vehicle == guid && scene.IndexOf(otherGuid) is >= 0 and var passenger && passenger != index)
@@ -517,7 +517,7 @@ public sealed class ReplayWindow
         if (ImGui.SmallButton("Copy##guid"u8))
             ImGui.SetClipboardText(selectedGuid);
 
-        if (!obj.Exists.GetValueAt(time))
+        if (!obj.ExistsAt(time))
         {
             ImGui.TextDisabled("Not there at this time"u8);
             return;

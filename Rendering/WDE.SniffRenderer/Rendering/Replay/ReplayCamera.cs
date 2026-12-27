@@ -83,7 +83,7 @@ public sealed class ReplayCamera
         foreach (var (guid, unit) in scene.Replay.AllObjects)
         {
             if (guid.Type is not (UniversalHighGuid.Creature or UniversalHighGuid.Vehicle or UniversalHighGuid.Pet) ||
-                unit.Position.Count == 0 || !unit.Exists.GetValueAt(time))
+                unit.Position.Count == 0 || !unit.ExistsAt(time))
                 continue;
             var place = scene.GetPlaceAt(unit, time);
             if (place.XYZ() == Vector3.Zero)

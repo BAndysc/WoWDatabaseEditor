@@ -191,7 +191,7 @@ public sealed class ReplayScene : IDisposable
         var transport = obj.Transport.GetValueAt(time);
         if (transport.IsEmpty())
             return obj.Position.Count > 0 || !obj.Vehicle.GetValueAt(time).Vehicle.IsEmpty();
-        return Replay.AllObjects.TryGetValue(transport, out var carrier) && carrier.Exists.GetValueAt(time) &&
+        return Replay.AllObjects.TryGetValue(transport, out var carrier) && carrier.ExistsAt(time) &&
                carrier.Position.Count > 0 && carrier.Position.GetValueAt(time) != default;
     }
 

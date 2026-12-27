@@ -7,6 +7,10 @@ public class SniffObject
 {
     public TimedValue<bool> Exists { get; } = new();
     public TimedValue<Vector3> Position { get; } = new(Vector3.Lerp);
+
+    /// <summary>Is the object there at the time? Before it was seen for the first time it is not.</summary>
+    public bool ExistsAt(long time) => Exists.FirstTimestamp is { } first && time >= first && Exists.GetValueAt(time);
+
     public TimedValue<float> Orientation { get; } = new(LerpAngle, 200);
 
     /// <summary>Shortest-arc angle lerp: a naive linear blend swings the long way around whenever
