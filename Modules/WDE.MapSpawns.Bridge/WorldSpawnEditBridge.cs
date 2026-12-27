@@ -87,6 +87,8 @@ public class WorldSpawnEditBridge
 
     private sealed class EditOp
     {
+        /// <summary>Sets columns which are in none of the published lists (deletes, moves, new spawns).</summary>
+        public bool SetsFields { get; init; }
         public required string Description;
         public required Action Redo;
         public required Action Undo;
@@ -661,6 +663,7 @@ public class WorldSpawnEditBridge
         ApplyOp(new EditOp
         {
             Description = r.Description,
+            SetsFields = true,
             Redo = () =>
             {
                 if (needsInsert && !doc.Entities.Contains(entity))
@@ -999,7 +1002,8 @@ public class WorldSpawnEditBridge
             PendingDeletes = pendingDeletes.ToImmutableHashSet(),
             NewSpawns = newSpawns.ToArray(),
             PendingMoves = pendingMoves.ToImmutableDictionary(),
-            HasChanges = undoStack.Count > 0,
+            // not the undo steps: a spawn which was deleted and restored leaves nothing to save
+            HasChanges = pendingDeletes.Count > 0 || newSpawns.Count > 0 || pendingMoves.Count > 0 || undoStack.Any(op => op.SetsFields),
             CanUndo = undoStack.Count > 0,
             CanRedo = redoStack.Count > 0,
             NextUndo = undoStack.Count > 0 ? undoStack[^1].Description : null,
