@@ -66,6 +66,9 @@ namespace WDE.Common.Database
         Task<IReadOnlyList<IPlayerChoiceResponse>?> GetPlayerChoiceResponsesAsync(int choiceId);
 
         Task<IBroadcastText?> GetBroadcastTextByTextAsync(string text);
+        /// <summary>All with the text, the same line often has many ids.</summary>
+        async Task<IReadOnlyList<IBroadcastText>> GetBroadcastTextsByTextAsync(string text) =>
+            await GetBroadcastTextByTextAsync(text) is { } found ? new[] { found } : Array.Empty<IBroadcastText>();
         Task<IBroadcastText?> GetBroadcastTextByIdAsync(uint id);
 
         Task<IBroadcastTextLocale?> GetBroadcastTextLocaleByTextAsync(string text);

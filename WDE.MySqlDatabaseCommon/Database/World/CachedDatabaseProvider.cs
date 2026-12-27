@@ -54,10 +54,8 @@ namespace WDE.MySqlDatabaseCommon.Database.World
 
         private IReadOnlyList<IBroadcastText>? broadcastTextsSortedCache;
         private Dictionary<uint, int>? broadcastTextIndexByIdCache;
-        // null = not cached, ask the database: the trie that filled it is disabled (too expensive), and the empty
-        // trie it was initialized with answered every lookup by text with "not found" (the creature text and
-        // gossip dumpers never got a BroadcastTextId)
-        private TrieDictionary<IBroadcastText>? broadcastTextsCache = null;
+        // null = not cached, ask the database
+        private BroadcastTextIndex? broadcastTextsByText;
         
         private IAsyncDatabaseProvider nonCachedDatabase;
         private readonly ITaskRunner taskRunner;
@@ -496,16 +494,15 @@ namespace WDE.MySqlDatabaseCommon.Database.World
 
         public Task<IReadOnlyList<IPlayerChoiceResponse>?> GetPlayerChoiceResponsesAsync(int choiceId) => WaitForCache(nonCachedDatabase.GetPlayerChoiceResponsesAsync(choiceId));
 
-        public async Task<IBroadcastText?> GetBroadcastTextByTextAsync(string text)
+        public async Task<IBroadcastText?> GetBroadcastTextByTextAsync(string text) => (await GetBroadcastTextsByTextAsync(text)).FirstOrDefault();
+
+        public async Task<IReadOnlyList<IBroadcastText>> GetBroadcastTextsByTextAsync(string text)
         {
             if (string.IsNullOrEmpty(text))
-                return null;
+                return Array.Empty<IBroadcastText>();
             await WaitForCache();
-            if (broadcastTextsCache == null)
-                return await nonCachedDatabase.GetBroadcastTextByTextAsync(text);
-            if (broadcastTextsCache.TryGetValue(text, out var val))
-                return val;
-            return null;
+            // a text which is not in the cache can be a new one
+            return broadcastTextsByText?.Find(text) is { Count: > 0 } found ? found : await nonCachedDatabase.GetBroadcastTextsByTextAsync(text);
         }
 
         public async Task<IBroadcastText?> GetBroadcastTextByIdAsync(uint id)
@@ -746,20 +743,8 @@ namespace WDE.MySqlDatabaseCommon.Database.World
                     {
                         cache.broadcastTextsSortedCache = broadcastTexts;
                         cache.broadcastTextIndexByIdCache = broadcastTexts.Select((t, i) => (t.Id, i)).ToDictionary(t => t.Id, t => t.i);
+                        cache.broadcastTextsByText = await Task.Run(() => new BroadcastTextIndex(broadcastTexts));
                     }
-                    // to expensive to cache
-                    // var cachedTrie = new StringTrie<IBroadcastText>();
-                    // await Task.Run(() =>
-                    // {
-                    //     foreach (var text in broadcastTexts)
-                    //     {
-                    //         if (text.Text != null)
-                    //             cachedTrie[text.Text] = text;
-                    //         if (text.Text1 != null)
-                    //             cachedTrie[text.Text1] = text;
-                    //     }
-                    // }).ConfigureAwait(true);
-                    //cache.broadcastTextsCache = cachedTrie;
 
                     progress.Report(11, steps, "Loading creature spawns");
                     var creatures = await cache.nonCachedDatabase.GetCreaturesAsync();

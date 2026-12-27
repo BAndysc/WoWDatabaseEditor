@@ -165,6 +165,7 @@ namespace WDE.MySqlDatabaseCommon.Database.World
         public async Task<IReadOnlyList<IPlayerChoiceResponse>?> GetPlayerChoiceResponsesAsync() => await impl.GetPlayerChoiceResponsesAsync();
 
         public Task<IBroadcastText?> GetBroadcastTextByTextAsync(string text) => impl.GetBroadcastTextByTextAsync(text);
+        public Task<IReadOnlyList<IBroadcastText>> GetBroadcastTextsByTextAsync(string text) => impl.GetBroadcastTextsByTextAsync(text);
         public Task<IBroadcastText?> GetBroadcastTextByIdAsync(uint id) => impl.GetBroadcastTextByIdAsync(id);
         public Task<IBroadcastTextLocale?> GetBroadcastTextLocaleByTextAsync(string text) => impl.GetBroadcastTextLocaleByTextAsync(text);
 
