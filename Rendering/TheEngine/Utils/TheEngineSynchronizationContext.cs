@@ -53,20 +53,41 @@ public sealed class TheEngineSynchronizationContext : SynchronizationContext
         return new TheEngineSynchronizationContext(this);
     }
 
-    // Exec will execute tasks off the task list
-    public void ExecuteTasks()
+    /// <summary>How long the queued work runs in one frame. When a map is loaded, hundreds of loads end at about
+    /// the same time: all of them continued in one frame stopped it for most of a second.</summary>
+    public static double FrameBudgetMs { get; private set; } = MinFrameBudgetMs;
+
+    private const double MinFrameBudgetMs = 8;
+    private const double MaxFrameBudgetMs = 16;
+    // of the time from a frame to the next one
+    private const double FrameBudgetShare = 0.5;
+
+    /// <summary>Frames which are far apart (a limit of frames, e.g. of a window in the background) have more time
+    /// each, or the same load would take twice as long.</summary>
+    public static void SetFrameInterval(double milliseconds) =>
+        FrameBudgetMs = Math.Clamp(milliseconds * FrameBudgetShare, MinFrameBudgetMs, MaxFrameBudgetMs);
+
+    // what was posted and has not run yet, in the order in which it came
+    private readonly Queue<WorkRequest> waiting = new();
+
+    /// <summary>Runs the work which was posted, the oldest first, until it is done or the time of the frame for it
+    /// is over: the rest waits for the next frame.</summary>
+    /// <param name="everything">no limit of time, e.g. when no frame is going to follow</param>
+    public void ExecuteTasks(bool everything = false)
     {
-        var workToDo = work.Collect();
-        try
+        var posted = work.Collect();
+        foreach (var todo in posted)
+            waiting.Enqueue(todo);
+        posted.Clear();
+
+        if (waiting.Count == 0)
+            return;
+        long start = System.Diagnostics.Stopwatch.GetTimestamp();
+        while (waiting.TryDequeue(out var todo))
         {
-            foreach (var todo in workToDo)
-            {
-                todo.Invoke();
-            }
-        }
-        finally
-        {
-            workToDo.Clear();
+            todo.Invoke();
+            if (!everything && System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds >= FrameBudgetMs)
+                break;
         }
     }
 

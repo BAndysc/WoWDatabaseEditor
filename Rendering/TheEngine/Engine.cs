@@ -290,9 +290,14 @@ namespace TheEngine
                 previousActions.Clear();
             }
 
+            // what other threads handed over runs for a part of the frame only: the rest waits for the next one
+            // (see TheEngineSynchronizationContext.FrameBudgetMs)
+            long start = System.Diagnostics.Stopwatch.GetTimestamp();
             while (multithreadedActions.TryDequeue(out var action))
             {
                 action();
+                if (System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds >= TheEngineSynchronizationContext.FrameBudgetMs)
+                    break;
             }
         }
 

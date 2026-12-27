@@ -27,7 +27,7 @@ public class GameRunner
         SynchronizationContext.SetSynchronizationContext(sc);
         try
         {
-            sc.ExecuteTasks();
+            sc.ExecuteTasks(everything: true);
         }
         finally
         {
@@ -80,6 +80,7 @@ public class GameRunner
 
         engine.UpdateGui(deltaTime);
         engine.EngineUi.BeginFrame(deltaTime* 1000);
+        TheEngineSynchronizationContext.SetFrameInterval(deltaTime * 1000);
         sc.ExecuteTasks();
         engine.ExecuteNextFrameActions();
         game?.Update(deltaTime* 1000);
