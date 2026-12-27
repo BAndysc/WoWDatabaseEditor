@@ -159,8 +159,10 @@ public sealed class PhaseInspector : IInspectorSection
             if (ImGui.SmallButton(shown ? "Hide"u8 : "Show"u8))
                 phases.Show(phase, !shown);
             ImGui.SameLine();
-            if (ImGui.SmallButton("Show only this"u8))
+            if (ImGui.SmallButton("Only"u8))
                 phases.ShowOnly(new[] { phase });
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Show only the spawns of this phase"u8);
             ImGui.PopID();
         }
     }
