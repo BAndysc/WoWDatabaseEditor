@@ -121,27 +121,46 @@ public class GameFiles : IGameFiles, IDisposable
         await semaphore.WaitAsync();
         await engine.EnterThreadPool;
 
-        // free clone, or lazily create one (serialized; the semaphore caps total clones at maxArchives)
-        IMpqArchive archive;
-        lock (archivePoolLock)
-            archive = availableArchives.Count > 0 ? availableArchives.Pop() : null!;
-        if (archive == null)
+        PooledArray<byte>? bytes = null;
+        Exception? failure = null;
+        IMpqArchive? archive = null;
+        try
         {
-            lock (cloneLock)
-                archive = mpqSync.Clone();
+            // free clone, or lazily create one (serialized; the semaphore caps total clones at maxArchives)
             lock (archivePoolLock)
-                allArchives.Add(archive);
+                archive = availableArchives.Count > 0 ? availableArchives.Pop() : null;
+            if (archive == null)
+            {
+                lock (cloneLock)
+                    archive = mpqSync.Clone();
+                lock (archivePoolLock)
+                    allArchives.Add(archive);
+            }
+
+            bytes = archive.ReadFilePool(fileId, maxReadBytes: maxReadBytes);
         }
-
-        var bytes = archive.ReadFilePool(fileId, maxReadBytes: maxReadBytes);
-
-        lock (archivePoolLock)
-            availableArchives.Push(archive);
-        semaphore.Release();
+        catch (Exception e)
+        {
+            // a file which is in the archive but can't be read: the same for the one who asked as no file at all
+            failure = e;
+        }
+        finally
+        {
+            // whatever the read did: an archive or a place in the queue which is not given back is gone for good,
+            // and after a few of them nothing is ever read again
+            if (archive != null)
+            {
+                lock (archivePoolLock)
+                    availableArchives.Push(archive);
+            }
+            semaphore.Release();
+        }
 
         await engine.EnterGameLoop;
 
-        if (bytes == null && !silent)
+        if (failure != null)
+            Console.WriteLine("File " + fileId + " is broken: " + failure.Message);
+        else if (bytes == null && !silent)
             Console.WriteLine("File " + fileId + " is unreadable");
         return bytes;
     }

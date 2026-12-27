@@ -23,16 +23,29 @@ namespace WDE.MpqReader
             if (!size.HasValue)
                 return null;
 
-            if (maxReadBytes.HasValue)
-                size = Math.Min(size.Value, maxReadBytes.Value);
+            int wanted = maxReadBytes.HasValue ? Math.Min(size.Value, maxReadBytes.Value) : size.Value;
+            // the managed reader gives a file only as a whole (it writes all of it to the buffer, however little was
+            // asked for): the start of a file is then cut out of the whole file
+            int toRead = archive.Library == MpqLibrary.Managed ? size.Value : wanted;
 
-            var buf = new PooledArray<byte>(size.Value);
-            int? read = archive.ReadFile(buf.AsArray(),  size.Value, path.ToString());
-            if (read != size)
+            var buf = new PooledArray<byte>(toRead);
+            int? read;
+            try
+            {
+                read = archive.ReadFile(buf.AsArray(), toRead, path.ToString());
+            }
+            catch
+            {
+                buf.Dispose();
+                throw;
+            }
+            if (read != toRead)
             {
                 buf.Dispose();
                 throw new Exception("Couldn't load file " + path);
             }
+            if (wanted < toRead)
+                buf.Shrink(wanted);
             return buf;
         }
     }
