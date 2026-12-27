@@ -21,6 +21,8 @@
             <Setter Property="TextElement.Foreground" Value="{DynamicResource ButtonForegroundDisabled}" />
             <Style Selector="^ /template/ commonControls|IconRenderer#PART_Icon">
                 <Setter Property="IconStyle" Value="Grayscale" />
+                <!-- a gray icon looks the same without its colors -->
+                <Setter Property="Opacity" Value="0.65" />
             </Style>
         </Style>
         <Style Selector="^:text:icon /template/ AccessText#PART_Text">
