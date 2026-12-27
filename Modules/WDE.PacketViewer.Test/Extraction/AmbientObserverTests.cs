@@ -1,0 +1,65 @@
+using System.Collections.Generic;
+using System.Linq;
+using NSubstitute;
+using NUnit.Framework;
+using WDE.Common.DBC;
+using WDE.Common.Services;
+using WDE.PacketViewer.Extraction.Combat;
+using WDE.PacketViewer.Mcp.SniffEvents;
+using WDE.PacketViewer.Processing.Processors;
+using WDE.PacketViewer.Processing.Processors.Utils;
+using WowPacketParser.Proto;
+
+namespace WDE.PacketViewer.Test.Extraction;
+
+public class AmbientObserverTests
+{
+    private const uint Entry = 7, Butchering = 100;
+    private readonly SniffEventCollector sniff = new(Substitute.For<IWaypointProcessor>(), Substitute.For<IChatEmoteSoundProcessor>(), Substitute.For<IRandomMovementDetector>(),
+        Substitute.For<IDespawnDetector>(), Substitute.For<ISpellCastProcessor>(), Substitute.For<IAuraSlotTracker>(), Substitute.For<IUpdateObjectFollower>(), Substitute.For<IPlayerGuidFollower>(), Substitute.For<IMapAreaStore>());
+
+    [SetUp]
+    public void Clear() => sniff.Events.Clear();
+
+    private void Add(SniffEventType type, long time, string guid = "a", uint? spell = null, string? text = null) => sniff.Events.Add(new SniffEvent
+    {
+        Type = type, TimeMs = time, Packet = sniff.Events.Count, Guid = guid, Entry = Entry, ObjectType = UniversalHighGuid.Creature, Spell = spell, Text = text
+    });
+
+    private AmbientRecord Observe() => new AmbientObserver(Substitute.For<IDbcSpellService>()).Observe([sniff], null).Single();
+
+    [TestCase(9000, 0, Description = "the answer goes on")]
+    [TestCase(60000, 1)]
+    public void TheNextLineOfAnAnswerIsNoTimer(long second, int lines)
+    {
+        Add(SniffEventType.QuestAccept, 0);
+        Add(SniffEventType.Chat, 3000, text: "Into the ring!");
+        Add(SniffEventType.Chat, second, text: "Here comes the fighter!");
+        Assert.That(Observe().Actions.GetValueOrDefault(AmbientKey.Lines)?.Count ?? 0, Is.EqualTo(lines));
+    }
+
+    [TestCase("$N has done it again!", 0)]
+    [TestCase("Somebody has done it again!", 1)]
+    public void ALineWithTheNameOfThePlayerIsNoTimer(string text, int lines)
+    {
+        Add(SniffEventType.InRange, 0);
+        Add(SniffEventType.Chat, 30000, text: text);
+        Assert.That(Observe().Actions.GetValueOrDefault(AmbientKey.Lines)?.Count ?? 0, Is.EqualTo(lines));
+    }
+
+    [TestCase(5, 9000, 3)]
+    [TestCase(4, 9000, null, Description = "too few lives")]
+    [TestCase(5, 4000, null, Description = "the next one could come yet")]
+    public void WhatAllDoThreeTimesInTheirLifeIsAList(int creatures, long life, int? expected)
+    {
+        for (int i = 0; i < creatures; ++i)
+        {
+            var (guid, start) = ($"c{i}", i * 10000);
+            Add(SniffEventType.Spawn, start, guid);
+            for (int cast = 1; cast <= 3; ++cast)
+                Add(SniffEventType.SpellCast, start + cast * 1200, guid, Butchering);
+            Add(SniffEventType.Despawn, start + life, guid);
+        }
+        Assert.That(Observe().Actions[AmbientKey.Of(Butchering)].TimesOfAll, Is.EqualTo(expected));
+    }
+}

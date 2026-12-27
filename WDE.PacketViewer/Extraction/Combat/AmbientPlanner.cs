@@ -167,6 +167,9 @@ internal sealed class AmbientPlanner
             plan.Notes.Add($"{what}: only {seen.Units.Count} of {record.UnitsWithTimeFor(seen)} creatures did it. " +
                            "Check if they have something in common, with the draft all of them do it");
         plan.Notes.Add($"{what}: {seen.Count} times by {seen.Units.Count} creature(s), every {PausesOf(seen)} s" + (target is { } on ? $", on {CreatureNamed(on)}" : ""));
+        if (seen.TimesOfAll is { } always)
+            plan.Notes.Add($"{what}: each creature did it exactly {always} times from its spawn to its despawn, and then nothing for at least {seen.SilentAfter.Min() / 1000f:0.#} s. " +
+                           $"The timer of the draft never stops: a list of {always} steps which begins at the spawn is closer to it");
         if (seen.UnitsWithOwnLines() is { Count: > 0 } different)
             plan.Notes.Add($"{what}: the creatures {string.Join(", ", different.Take(MaxTargetsTold))} have no line in common, " +
                            "with the draft each of them says all. Give each spawn a script with its own lines, or keep them apart with a condition");

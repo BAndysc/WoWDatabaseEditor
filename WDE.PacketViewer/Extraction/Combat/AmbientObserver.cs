@@ -109,6 +109,13 @@ public sealed class AmbientObservation
     /// <summary>How long they were in sight after the last time.</summary>
     internal List<int> SilentAfter { get; } = new();
 
+    /// <summary>How many times each creature did it from its spawn to its despawn.</summary>
+    internal List<int> TimesInLife { get; } = new();
+    private const int EnoughLives = 5;
+    /// <summary>All creatures did it so many times, and then were silent for longer than any pause: steps of a list, no endless timer. null = no such number</summary>
+    public int? TimesOfAll => TimesInLife.Count >= EnoughLives && TimesInLife[0] is > 1 and var times && TimesInLife.TrueForAll(t => t == times) &&
+                              SilentAfter.Min() > Intervals.Max() ? times : null;
+
     private const int MinStops = 3;
     /// <summary>A silence of so many of its longest pauses is no pause of the timer.</summary>
     private const int LongSilence = 3;
@@ -274,6 +281,8 @@ public sealed class AmbientObserver
         public long? ReactedAt;
         public Dictionary<AmbientKey, long> Last { get; } = new();
         public string? LastLine;
+        /// <summary>The player saw its spawn: how many times it did something since. null = it was there before</summary>
+        public Dictionary<AmbientKey, int>? TimesSinceSpawn;
         /// <summary>What it cast since then, a part of the record.</summary>
         public List<TimedCast>? Run;
     }
@@ -317,6 +326,9 @@ public sealed class AmbientObserver
                 unit = units[e.Guid] = new Unit { Guid = e.Guid, Record = record, PeaceSince = e.InCombat == true ? null : e.TimeMs };
             unit.LastSeen = e.TimeMs;
             var inPeace = unit.PeaceSince.HasValue && e.InCombat != true;
+            // the answer can have more lines
+            if (IsLine(e) && e.TimeMs < unit.AnswersUntil)
+                unit.AnswersUntil = Math.Max(unit.AnswersUntil, e.TimeMs + TalkTime);
             if (e is { Type: SniffEventType.Chat, Emote: > 0 and var gesture })
                 record.EmotesOfLines.Add((uint)gesture);
             if (e is { Type: SniffEventType.SpellCast, Spell: { } own, ByPlayer: not true } && e.Triggered != true)
@@ -335,8 +347,14 @@ public sealed class AmbientObserver
                 case SniffEventType.CombatExit:
                     unit.PeaceSince = e.TimeMs;
                     break;
+                case SniffEventType.Spawn:
+                    unit.TimesSinceSpawn = new Dictionary<AmbientKey, int>();
+                    break;
                 case SniffEventType.Death or SniffEventType.Despawn or SniffEventType.OutOfRange:
                     EndPeace(unit);
+                    if (e.Type == SniffEventType.Despawn && unit.TimesSinceSpawn != null)
+                        foreach (var (what, times) in unit.TimesSinceSpawn)
+                            record.Actions[what].TimesInLife.Add(times);
                     units.Remove(e.Guid);
                     break;
                 case SniffEventType.Emote when e.Emote is > 0 and var emote && inPeace && e.TimeMs >= unit.AnswersUntil:
@@ -388,8 +406,11 @@ public sealed class AmbientObserver
 
     private static bool IsLine(SniffEvent e) => e.Type == SniffEventType.Chat && !string.IsNullOrEmpty(e.Text) && e.IsOfCreature;
 
-    // warnings and whispers are for one player: something the player does makes them
-    private static bool IsForAll(SniffEvent e) => IsLine(e) && (CreatureTextType?)e.ChatType is null or CreatureTextType.Say or CreatureTextType.Yell or CreatureTextType.Emote;
+    /// <summary>In a text: it is said to somebody.</summary>
+    private const string PlayerName = "$n";
+
+    // warnings, whispers and lines with a name are for one player: something the player does makes them
+    private static bool IsForAll(SniffEvent e) => IsLine(e) && !e.Text!.Contains(PlayerName, StringComparison.OrdinalIgnoreCase) && (CreatureTextType?)e.ChatType is null or CreatureTextType.Say or CreatureTextType.Yell or CreatureTextType.Emote;
 
     private static bool IsInTalk(List<SniffEvent> spoken, SniffEvent line)
     {
@@ -438,6 +459,8 @@ public sealed class AmbientObserver
             if (unit.PeaceSince is { } since)
                 seen.SilentBefore.Add((int)(e.TimeMs - since));
         }
+        if (unit.TimesSinceSpawn is { } times)
+            times[what] = times.GetValueOrDefault(what) + 1;
         seen.Count++;
         seen.Units.Add(e.Guid!);
         seen.Packets.Add(e.Packet);
