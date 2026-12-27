@@ -19,6 +19,10 @@ public sealed class SniffSpellCast
     /// <summary>When a cast that never went off was given up (failure packet, a new cast or the cast time running out).</summary>
     public long FailTime = Never;
     public uint CastTime;
+    /// <summary>How long the missile flies, 0 = as its speed and the distance say</summary>
+    public uint MissileTravelTime;
+    /// <summary>The angle in which a missile which flies in an arc starts, in radians; only with <see cref="MissileTravelTime"/></summary>
+    public float MissilePitch;
     public UniversalGuid[] HitTargets = Array.Empty<UniversalGuid>();
 
     public bool Went => GoTime != Never;

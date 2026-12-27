@@ -282,6 +282,8 @@ message PacketSpellData {
   optional uint32 ammoInventoryType = 14;
   optional uint32 castCount = 15;
   optional float dstOrientation = 16;
+  optional float missilePitch = 17; // of a missile which flies in an arc
+  optional uint32 missileTravelTime = 18;
 }
 
 message PacketSpellStart {

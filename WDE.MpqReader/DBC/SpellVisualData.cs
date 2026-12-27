@@ -60,8 +60,14 @@ public sealed class SpellVisual
     public uint MissileModel;
     public int MissileAttachment = -1;
     public int MissileDestinationAttachment = -1;
+    /// <summary>More missiles which fly at the same time, e.g. from the other hand: they have nothing but the missile.</summary>
+    public SpellVisual[] MoreMissiles = Array.Empty<SpellVisual>();
     public uint CasterImpactKit;
     public uint TargetImpactKit;
+    /// <summary>Shown once in the place which the spell was cast at</summary>
+    public uint InstantAreaKit;
+    /// <summary>Shown once in the place where the missile of a spell cast at a place lands</summary>
+    public uint ImpactAreaKit;
     /// <summary>Shown where a spell with an area lies, as long as it does.</summary>
     public uint PersistentAreaKit;
 }
@@ -195,13 +201,16 @@ public sealed class SpellVisualData
     // SpellVisualEvent.StartEvent: what makes a kit start
     private const int EventPrecast = 1;
     private const int EventCast = 3;
+    private const int EventMissileEnd = 5;
     private const int EventImpact = 6;
     private const int EventAura = 7;
+    private const int EventAuraEnd = 8;
     private const int EventAreaTrigger = 9;
     private const int EventChannel = 11;
 
     // SpellVisualEvent.TargetType: where it shows
     private const int EventOnCaster = 1;
+    private const int EventInPlace = 3;
 
     /// <summary>The tables of Legion and of the clients after it: there a visual is a list of events (the cast, the impact, an aura...), each of which
     /// starts a kit, and a kit is a list of effects (a model, an animation...).</summary>
@@ -287,12 +296,15 @@ public sealed class SpellVisualData
                 kit.LoopsStand = (row.GetUInt("Flags") & KitLoopsStand) != 0;
         }
 
-        // the first missile of a set
-        var missiles = new Dictionary<uint, (uint Model, int Attachment, int DestinationAttachment)>();
+        var missiles = new Dictionary<uint, List<SpellVisual>>();
         foreach (var row in open("SpellVisualMissile") ?? [])
         {
-            missiles.TryAdd(row.GetUInt("SpellVisualMissileSetID"),
-                (row.GetUInt("SpellVisualEffectNameID"), row.GetSByte("Attachment"), row.GetSByte("DestinationAttachment")));
+            var model = row.GetUInt("SpellVisualEffectNameID");
+            if (model == 0)
+                continue;
+            if (!missiles.TryGetValue(row.GetUInt("SpellVisualMissileSetID"), out var set))
+                set = missiles[row.GetUInt("SpellVisualMissileSetID")] = new();
+            set.Add(new SpellVisual { MissileModel = model, MissileAttachment = row.GetSByte("Attachment"), MissileDestinationAttachment = row.GetSByte("DestinationAttachment") });
         }
 
         foreach (var row in open("SpellVisual") ?? [])
@@ -300,9 +312,11 @@ public sealed class SpellVisualData
             var visual = data.visuals[(uint)row.Id] = new SpellVisual();
             if (missiles.TryGetValue(row.GetUInt("SpellVisualMissileSetID"), out var missile))
             {
-                visual.MissileModel = missile.Model;
-                visual.MissileAttachment = missile.Attachment;
-                visual.MissileDestinationAttachment = missile.DestinationAttachment;
+                visual.MissileModel = missile[0].MissileModel;
+                visual.MissileAttachment = missile[0].MissileAttachment;
+                visual.MissileDestinationAttachment = missile[0].MissileDestinationAttachment;
+                if (missile.Count > 1)
+                    visual.MoreMissiles = missile.Skip(1).ToArray();
             }
         }
 
@@ -314,7 +328,8 @@ public sealed class SpellVisualData
             if (!data.visuals.TryGetValue(row.GetUInt("SpellVisualID"), out var visual))
                 continue;
             var kit = row.GetUInt("SpellVisualKitID");
-            bool onCaster = row.GetInt("TargetType") == EventOnCaster;
+            int where = row.GetInt("TargetType");
+            bool onCaster = where == EventOnCaster;
             switch (row.GetInt("StartEvent"))
             {
                 case EventPrecast when onCaster:
@@ -322,6 +337,15 @@ public sealed class SpellVisualData
                     break;
                 case EventCast when onCaster:
                     visual.CastKit = data.Join(visual.CastKit, kit);
+                    break;
+                case EventCast or EventImpact when where == EventInPlace:
+                    visual.InstantAreaKit = data.Join(visual.InstantAreaKit, kit);
+                    break;
+                case EventMissileEnd when where == EventInPlace:
+                    visual.ImpactAreaKit = data.Join(visual.ImpactAreaKit, kit);
+                    break;
+                case EventAuraEnd when where != EventInPlace:
+                    visual.StateDoneKit = data.Join(visual.StateDoneKit, kit);
                     break;
                 case EventImpact when onCaster:
                     visual.CasterImpactKit = data.Join(visual.CasterImpactKit, kit);
@@ -410,6 +434,9 @@ public sealed class SpellVisualData
     {
         0 or 1 => M2Blend.M2BlendAlphaKey,
         2 => M2Blend.M2BlendAlpha,
+        4 => M2Blend.M2BlendMod,
+        5 => M2Blend.M2BlendMod2X,
+        13 => M2Blend.M2BlendBlendAdd,
         _ => M2Blend.M2BlendAdd
     };
 
@@ -529,6 +556,8 @@ public sealed class SpellVisualData
                     CasterImpactKit = visualRows.GetUInt(i, 14),
                     TargetImpactKit = visualRows.GetUInt(i, 15),
                     MissileAttachment = visualRows.GetInt(i, 16),
+                    InstantAreaKit = visualRows.GetUInt(i, 23),
+                    ImpactAreaKit = visualRows.GetUInt(i, 24),
                     PersistentAreaKit = visualRows.GetUInt(i, 25),
                 };
             }

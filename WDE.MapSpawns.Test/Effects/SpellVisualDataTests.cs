@@ -1,3 +1,5 @@
+using System.Numerics;
+using WDE.MapRenderer.Managers.Effects;
 using WDE.MpqReader.Structures;
 using System;
 using System.Collections.Generic;
@@ -301,7 +303,8 @@ public class SpellVisualDataTests
                 new LegionRow(6, ("ParentSpellVisualKitID", 304), ("EffectType", 13), ("Effect", 500)),
                 new LegionRow(7, ("ParentSpellVisualKitID", 305), ("EffectType", 1), ("Effect", 600))
             ],
-            ["SpellVisualMissile"] = [new LegionRow(1, ("SpellVisualMissileSetID", 7), ("SpellVisualEffectNameID", 11), ("Attachment", -1), ("DestinationAttachment", 34))],
+            ["SpellVisualMissile"] = [new LegionRow(1, ("SpellVisualMissileSetID", 7), ("SpellVisualEffectNameID", 11), ("Attachment", -1), ("DestinationAttachment", 34)),
+                new LegionRow(2, ("SpellVisualMissileSetID", 7), ("SpellVisualEffectNameID", 12), ("Attachment", 2), ("DestinationAttachment", 34))],
             ["SpellVisual"] = [new LegionRow(400, ("SpellVisualMissileSetID", 7)), new LegionRow(401)],
             ["SpellVisualKit"] = [new LegionRow(300, ("Flags", 0x20)), new LegionRow(301, ("Flags", 0x4))],
             ["SpellVisualEvent"] =
@@ -313,7 +316,10 @@ public class SpellVisualDataTests
                 new LegionRow(5, ("SpellVisualID", 401), ("StartEvent", 7), ("TargetType", 2), ("SpellVisualKitID", 300)),
                 new LegionRow(6, ("SpellVisualID", 401), ("StartEvent", 7), ("TargetType", 2), ("SpellVisualKitID", 304)),
                 new LegionRow(7, ("SpellVisualID", 401), ("StartEvent", 7), ("TargetType", 1), ("SpellVisualKitID", 301)),
-                new LegionRow(8, ("SpellVisualID", 401), ("StartEvent", 11), ("TargetType", 2), ("SpellVisualKitID", 305))
+                new LegionRow(8, ("SpellVisualID", 401), ("StartEvent", 11), ("TargetType", 2), ("SpellVisualKitID", 305)),
+                new LegionRow(9, ("SpellVisualID", 401), ("StartEvent", 5), ("TargetType", 3), ("SpellVisualKitID", 300)),
+                new LegionRow(10, ("SpellVisualID", 401), ("StartEvent", 6), ("TargetType", 3), ("SpellVisualKitID", 301)),
+                new LegionRow(11, ("SpellVisualID", 401), ("StartEvent", 8), ("TargetType", 2), ("SpellVisualKitID", 302))
             ],
             ["SpellChainEffects"] = [new LegionRow(700, ("TextureFileDataID", new[] { 9000, 0, 0 }), ("StartWidth", 3f), ("BlendMode", 3), ("Red", 255), ("Alpha", 255))],
             ["BeamEffect"] = [new LegionRow(500, ("BeamID", 700), ("SourceAttachID", 22), ("DestAttachID", 34))],
@@ -342,6 +348,8 @@ public class SpellVisualDataTests
         Assert.AreEqual(303u, visual.StateKit);
         Assert.AreEqual(11u, visual.MissileModel);
         Assert.AreEqual(34, visual.MissileDestinationAttachment);
+        Assert.AreEqual(1, visual.MoreMissiles.Length);
+        Assert.AreEqual((12u, 2), (visual.MoreMissiles[0].MissileModel, visual.MoreMissiles[0].MissileAttachment));
     }
 
     [Test]
@@ -374,6 +382,7 @@ public class SpellVisualDataTests
         Assert.AreEqual((700u, 22, 34), (state.Chain, state.ChainFrom, state.ChainTo));
         Assert.IsTrue(data.TryGetKit(visual.ChannelKit, out var channel)); // only on the target
         Assert.AreEqual(700u, channel.Chain);
+        Assert.AreEqual((300u, 301u, 302u), (visual.ImpactAreaKit, visual.InstantAreaKit, visual.StateDoneKit));
         Assert.IsTrue(data.TryGetChain(700, out var chain));
         Assert.AreEqual((3f, M2Blend.M2BlendAdd), (chain.Width, chain.Blend));
     }
@@ -383,5 +392,27 @@ public class SpellVisualDataTests
     {
         var data = SpellVisualData.LoadLegion(_ => null);
         Assert.IsFalse(data.TryGetSpell(133, out _, out _));
+    }
+
+    [Test]
+    public void MissileFliesInAnArc()
+    {
+        var from = new Vector3(10, 0, 5);
+        var to = new Vector3(40, 40, 5); // 50 yards away
+        // 45 degrees: as far as it goes up at the start, a quarter of the way is the highest point
+        float height = MissileFlight.ArcHeight(from, to, MathF.PI / 4);
+        Assert.AreEqual(12.5f, height, 0.001f);
+        Assert.AreEqual(0, MissileFlight.ArcHeight(from, to, 0));
+        // thrown a bit down from a hill: it falls more and more
+        Assert.AreEqual(3.75f, MissileFlight.ArcHeight(from, to with { Z = -15 }, MathF.Atan(-0.1f)), 0.001f);
+        Assert.AreEqual(from, MissileFlight.Placement(from, to, 0, height, 1).Translation);
+        Assert.AreEqual(to, MissileFlight.Placement(from, to, 1, height, 1).Translation);
+        Assert.AreEqual(17.5f, MissileFlight.Placement(from, to, 0.5f, height, 1).Translation.Z, 0.001f);
+        // the nose goes up in the angle of the start and down in the same
+        var start = Vector3.TransformNormal(Vector3.UnitX, MissileFlight.Placement(from, to, 0, height, 1));
+        var end = Vector3.TransformNormal(Vector3.UnitX, MissileFlight.Placement(from, to, 1, height, 1));
+        Assert.AreEqual(MathF.Sin(MathF.PI / 4), start.Z, 0.001f);
+        Assert.AreEqual(-MathF.Sin(MathF.PI / 4), end.Z, 0.001f);
+        Assert.AreEqual(0.6f, start.X / MathF.Cos(MathF.PI / 4), 0.001f);
     }
 }

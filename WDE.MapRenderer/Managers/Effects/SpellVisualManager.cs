@@ -66,6 +66,9 @@ public sealed class SpellVisualManager : System.IDisposable
         public float TravelMs;
         public float ElapsedMs;
         public uint ImpactKit;
+        public uint ImpactAreaKit;
+        /// <summary>See <see cref="MissileFlight"/></summary>
+        public float ArcHeight;
     }
 
     private readonly IGameContext gameContext;
@@ -189,10 +192,10 @@ public sealed class SpellVisualManager : System.IDisposable
     }
 
     /// <summary>Shows the models of a kit in a place until <see cref="StopGroup"/>. Returns the group id (0 = nothing was started).</summary>
-    public int PlayKitAt(uint kitId, in Matrix place)
+    public int PlayKitAt(uint kitId, in Matrix place, bool once = false)
     {
         var tables = Data;
-        if (tables == null || !tables.TryGetKit(kitId, out var kit))
+        if (tables == null || !tables.TryGetKit(kitId, out var kit) || (once && !IsNearCamera(place.Translation)))
             return 0;
 
         int group = 0;
@@ -206,6 +209,12 @@ public sealed class SpellVisualManager : System.IDisposable
             record.LoopsStand = kit.LoopsStand;
             record.Scale *= effect.Scale;
             record.Placement = PlaceMatrix(effect.Offset, effect.Yaw, record.Scale) * place;
+            if (once)
+            {
+                record.LoopsStand = false;
+                record.RemainingMs = MaxOneShotMs;
+                record.DurationFromModel = true;
+            }
         }
         return group;
     }
@@ -234,13 +243,18 @@ public sealed class SpellVisualManager : System.IDisposable
 
     /// <summary>Flies the visual's missile model from the caster to the target (or a position) and plays
     /// the impact kit there on arrival. Without a missile model the impact plays at once.</summary>
-    public void LaunchMissile(SpellVisual visual, float speed, WorldObjectInstance caster, WorldObjectInstance? target, Vector3? destination)
+    /// <param name="travelTime">how long it flies (ms), 0 = as the speed says</param>
+    /// <param name="pitch">the angle in which it starts when it flies in an arc, only with the time</param>
+    public void LaunchMissile(SpellVisual visual, float speed, WorldObjectInstance caster, WorldObjectInstance? target, Vector3? destination,
+        uint travelTime = 0, float pitch = 0)
     {
         var tables = Data;
         if (tables == null)
             return;
         if (caster.WorldObjectEntity == Entity.Empty)
             return;
+        foreach (var more in visual.MoreMissiles)
+            LaunchMissile(more, speed, caster, target, destination, travelTime, pitch);
         var from = AttachmentPoint(caster, visual.MissileAttachment);
         Vector3 to;
         if (target != null && target.WorldObjectEntity != Entity.Empty)
@@ -254,11 +268,13 @@ public sealed class SpellVisualManager : System.IDisposable
             return;
 
         float distance = Vector3.Distance(from, to);
-        if (visual.MissileModel == 0 || speed <= 0.01f || distance < 0.5f ||
+        if (visual.MissileModel == 0 || (speed <= 0.01f && travelTime == 0) || distance < 0.5f ||
             !tables.TryGetEffectName(visual.MissileModel, out var name) || !IsNearCamera(from))
         {
             if (target != null)
                 PlayKit(visual.ImpactKit, target, false);
+            else
+                PlayKitAt(visual.ImpactAreaKit, Matrix.CreateTranslation(to), true);
             return;
         }
 
@@ -270,11 +286,13 @@ public sealed class SpellVisualManager : System.IDisposable
         record.From = from;
         record.To = to;
         record.Target = target;
-        record.TravelMs = MathF.Min(distance / speed * 1000, MaxMissileMs);
+        record.TravelMs = MathF.Min(travelTime != 0 ? travelTime : distance / speed * 1000, MaxMissileMs);
+        record.ArcHeight = travelTime != 0 ? MissileFlight.ArcHeight(from, to, pitch) : 0;
         record.ElapsedMs = 0;
         record.ImpactKit = visual.ImpactKit;
+        record.ImpactAreaKit = visual.ImpactAreaKit;
         record.RemainingMs = float.PositiveInfinity;
-        record.Placement = MissileMatrix(from, to, 0, record.Scale);
+        record.Placement = MissileFlight.Placement(from, to, 0, record.ArcHeight, record.Scale);
     }
 
     /// <summary>Removes everything at once (seek, map change, replay closed).</summary>
@@ -321,10 +339,12 @@ public sealed class SpellVisualManager : System.IDisposable
                 {
                     if (record.Target != null && record.Target.WorldObjectEntity != Entity.Empty)
                         PlayKit(record.ImpactKit, record.Target, false);
+                    else if (record.Target == null)
+                        PlayKitAt(record.ImpactAreaKit, Matrix.CreateTranslation(record.To), true);
                     BeginFade(record);
                     continue;
                 }
-                record.Placement = MissileMatrix(record.From, record.To, record.ElapsedMs / record.TravelMs, record.Scale);
+                record.Placement = MissileFlight.Placement(record.From, record.To, record.ElapsedMs / record.TravelMs, record.ArcHeight, record.Scale);
             }
             else
             {
@@ -649,17 +669,6 @@ public sealed class SpellVisualManager : System.IDisposable
             return Vector3.Transform(new Vector3(0, 0, (box.min.Z + box.max.Z) * 0.5f), unit.LocalToWorld);
         }
         return unit.Position;
-    }
-
-    // missile models fly along their +X axis
-    private static Matrix MissileMatrix(Vector3 from, Vector3 to, float progress, float scale)
-    {
-        var direction = to - from;
-        var position = from + direction * Math.Clamp(progress, 0, 1);
-        float yaw = MathF.Atan2(direction.Y, direction.X);
-        float horizontal = MathF.Sqrt(direction.X * direction.X + direction.Y * direction.Y);
-        float pitch = MathF.Atan2(direction.Z, horizontal);
-        return Matrix.CreateScale(scale) * Matrix.CreateRotationY(-pitch) * Matrix.CreateRotationZ(yaw) * Matrix.CreateTranslation(position);
     }
 
     public void Dispose()

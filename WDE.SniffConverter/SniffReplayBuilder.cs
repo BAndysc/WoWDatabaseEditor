@@ -682,8 +682,10 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         if (packet.Data == null || !TryGetObject(packet.Data->Caster, out var obj))
             return false;
         var hitTargets = packet.Data->HitTargets.Count == 0 ? Array.Empty<UniversalGuid>() : packet.Data->HitTargets.AsSpan().ToArray();
-        spellCasts.Go(time, packet.Data->Caster, packet.Data->Spell, packet.Data->TargetUnit,
+        var cast = spellCasts.Go(time, packet.Data->Caster, packet.Data->Spell, packet.Data->TargetUnit,
             packet.Data->DstLocation != null ? packet.Data->DstLocation->ToVector3() : null, hitTargets);
+        cast.MissileTravelTime = packet.Data->MissileTravelTime ?? 0;
+        cast.MissilePitch = packet.Data->MissilePitch ?? 0;
         obj.IsCastingSpell.Add(time, false);
         return base.Process(in basePacket, in packet);
     }

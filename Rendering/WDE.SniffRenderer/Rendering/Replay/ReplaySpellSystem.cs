@@ -334,7 +334,7 @@ public sealed class ReplaySpellSystem : IDisposable
         }
 
         var mainTarget = !cast.Target.IsEmpty() ? cast.Target : cast.HitTargets.Length > 0 ? cast.HitTargets[0] : default;
-        if (caster != null && visual.MissileModel != 0 && missileSpeed > 0 && mainTarget != cast.Caster)
+        if (caster != null && visual.MissileModel != 0 && (missileSpeed > 0 || cast.MissileTravelTime != 0) && mainTarget != cast.Caster)
         {
             // each one who is hit has a missile of its own
             int launched = 0;
@@ -342,7 +342,7 @@ public sealed class ReplaySpellSystem : IDisposable
             {
                 if (cast.HitTargets[i] == cast.Caster || scene.GetShownUnit(cast.HitTargets[i]) is not { } hit)
                     continue;
-                visuals.LaunchMissile(visual, missileSpeed, caster, hit, null);
+                visuals.LaunchMissile(visual, missileSpeed, caster, hit, null, cast.MissileTravelTime, cast.MissilePitch);
                 launched++;
             }
             if (launched > 0)
@@ -350,10 +350,13 @@ public sealed class ReplaySpellSystem : IDisposable
             var target = scene.GetShownUnit(mainTarget);
             if (target != null || cast.TargetPosition.HasValue)
             {
-                visuals.LaunchMissile(visual, missileSpeed, caster, target, cast.TargetPosition);
+                visuals.LaunchMissile(visual, missileSpeed, caster, target, cast.TargetPosition, cast.MissileTravelTime, cast.MissilePitch);
                 return;
             }
         }
+
+        if (cast.TargetPosition is { } place)
+            visuals.PlayKitAt(visual.InstantAreaKit, Matrix.CreateTranslation(place), true);
 
         // no missile: the impact shows at once on everything hit
         int shown = 0;
@@ -379,16 +382,18 @@ public sealed class ReplaySpellSystem : IDisposable
         if (visuals.Data is not { } data)
             return; // tables still loading, try again on the next update
 
+        var unit = scene.GetUnit(index);
         var auras = recorded.GetEntry(current).Value;
         for (int i = shown.VisualsCount - 1; i >= 0; --i)
         {
             if (auras.Contains(shown.Visuals[i].Spell))
                 continue;
             visuals.StopGroup(shown.Visuals[i].Group);
+            if (data.TryGetSpell(shown.Visuals[i].Spell, out var ended, out _))
+                visuals.PlayKit(ended.StateDoneKit, unit, false);
             shown.Visuals[i] = shown.Visuals[--shown.VisualsCount];
         }
 
-        var unit = scene.GetUnit(index);
         shown.Shown = current;
         shown.Incomplete = false;
         // e.g. the arm held out by one who chokes somebody: the pose is a part of the look of the aura
