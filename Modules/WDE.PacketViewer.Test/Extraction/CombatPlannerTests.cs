@@ -53,6 +53,15 @@ public class CombatPlannerTests
         Assert.That((plan.NeedsNoAura, plan.OnlyPlayers), Is.EqualTo((needsNoAura, onlyPlayers)));
     }
 
+    [TestCase(2, 25)]
+    [TestCase(4, 100)]
+    public void TheFightsSeenFromTheirBeginningTellTheChance(int whole, int chance)
+    {
+        var seen = new CombatObservation { Spell = 1, First = { 2000, 3000, 4000, 5000 }, OnOthers = 4, FightsWith = 4, FightsWithout = 12, WholeFightsWith = whole };
+        seen.WithoutMs.AddRange(Enumerable.Repeat(60000, 12));
+        Assert.That(Plan(seen, Other(5, CombatCast.Timed)).Chance, Is.EqualTo(chance));
+    }
+
     [Test]
     public void ASpellOfFewLongFightsHasAChance()
     {

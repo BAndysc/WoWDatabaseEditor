@@ -78,8 +78,8 @@ public class CreatureVerifierTests
     public void ACastOfFewBeginningsNeedsAChance(int without, VerificationResult expected)
     {
         Fought(Bolt, [0], [0], [0], [0]);
-        fights.Spells[Bolt].FightsWith = 4;
-        fights.Spells[Bolt].WithoutMs.AddRange(Enumerable.Repeat(FightLength, without));
+        fights.Spells[Bolt].WholeFightsWith = 4;
+        fights.Spells[Bolt].WholeWithoutMs.AddRange(Enumerable.Repeat(FightLength, without));
         Casts(new CombatSpell { Spell = Bolt, Cast = CombatCast.Aggro, Target = CombatTarget.Victim });
         Assert.That(Verify().Checks.Single().Result, Is.EqualTo(expected));
     }

@@ -312,18 +312,30 @@ public sealed class CreatureVerifier
             yield return new CastProblem(ScriptFaults.Repeat, $"The script casts it once, it was cast again after {TimeRange.Of(seen.Repeat)}");
         if (how.Cast == CombatCast.Aggro && cast.Chance == Always)
         {
-            var without = seen.WithoutMs.Count(ms => TimerComparison.IsOver(ms, AggroMs));
-            if (without >= EnoughOccasions && without > seen.FightsWith)
-                yield return new CastProblem(ScriptFaults.Chance, $"Only {seen.FightsWith} of {seen.FightsWith + without} fights had it: it needs a chance or a condition");
+            var without = seen.WholeWithoutMs.Count(ms => TimerComparison.IsOver(ms, AggroMs));
+            if (without >= EnoughOccasions && without > seen.WholeFightsWith)
+                yield return new CastProblem(ScriptFaults.Chance, $"Only {seen.WholeFightsWith} of {seen.WholeFightsWith + without} fights had it: it needs a chance or a condition");
         }
         if (how.Cast == CombatCast.Timed && cast.Chance == Always)
         {
             // the end of a fight after the last cast counts, too
-            var silent = fights.Fights.Count(f => IsSilent(f, how));
-            var withCast = fights.Fights.Count(f => f.Casts.Any(c => c.Spell == cast.Spell));
-            if (silent >= EnoughOccasions && silent > withCast)
+            var (silent, withCast) = CountOf(fights.Fights, how);
+            // creatures which fight each other all the time: the fights seen from their beginning tell more, when there are enough
+            var whole = CountOf(fights.Fights.Where(f => f.StartMs != null), how);
+            if (silent >= EnoughOccasions && silent > withCast && !(whole.With >= EnoughOccasions && whole.With >= whole.Silent))
                 yield return new CastProblem(ScriptFaults.FirstTime | ScriptFaults.Repeat | ScriptFaults.Chance, $"{silent} fights were long enough for it and had no cast (or no next one), {withCast} fights had one");
         }
+    }
+
+    private static (int Silent, int With) CountOf(IEnumerable<Fight> some, CombatSpell how)
+    {
+        var (silent, with) = (0, 0);
+        foreach (var fight in some)
+        {
+            silent += IsSilent(fight, how) ? 1 : 0;
+            with += fight.Casts.Any(c => c.Spell == how.Spell) ? 1 : 0;
+        }
+        return (silent, with);
     }
 
     private static string? CompareTimes(IReadOnlyCollection<int> seen, TimeRange timer) => TimerComparison.Compare(seen, timer) ?? TimerComparison.CompareWidth(seen, timer);

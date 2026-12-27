@@ -108,6 +108,9 @@ public sealed class CombatObservation
     public int FightsWithout { get; set; }
     /// <summary>How long the fights without a cast were.</summary>
     public List<int> WithoutMs { get; init; } = new();
+    /// <summary>The same, only of the fights whose beginning was seen.</summary>
+    public int WholeFightsWith { get; set; }
+    public List<int> WholeWithoutMs { get; init; } = new();
     public int DurationMs { get; init; }
 }
 
@@ -163,7 +166,7 @@ public static class CombatPlanner
         if (repeatMax > 0) // 0 = only once
             repeatMin = Math.Max(repeatMin, ShortestRepeat);
         var comesUntil = cast == CombatCast.Aggro ? AggroMs : firstMax;
-        var chance = cast is CombatCast.Timed or CombatCast.Aggro ? ChanceOf(seen, comesUntil) : CombatSpell.Always;
+        var chance = cast is CombatCast.Timed or CombatCast.Aggro ? ChanceOf(seen, comesUntil, cast == CombatCast.Aggro) : CombatSpell.Always;
         if (chance != CombatSpell.Always)
             notes.Add($"{name}: only {seen.FightsWith} of {seen.FightsWith + seen.WithoutMs.Count(ms => TimerComparison.IsOver(ms, comesUntil))} fights which were long enough had it. The chance stands for that, the reason can be another one: a distance, the health");
         else if (cast == CombatCast.Timed && seen.FightsWithout >= EnoughSamples && seen.FightsWithout > seen.FightsWith)
@@ -196,12 +199,19 @@ public static class CombatPlanner
     }
 
     /// <summary>In most of the fights it had to come and did not.</summary>
-    private static int ChanceOf(CombatObservation seen, int firstMax)
+    /// <param name="seen">all casts of the spell</param>
+    /// <param name="firstMax">when it had to come</param>
+    /// <param name="onlyWhole">a fight which was seen from the middle does not tell what came at its beginning</param>
+    private static int ChanceOf(CombatObservation seen, int firstMax, bool onlyWhole)
     {
         const int step = 5;
-        var missed = seen.WithoutMs.Count(ms => TimerComparison.IsOver(ms, firstMax));
-        return missed >= EnoughSamples && missed > seen.FightsWith && seen.FightsWith > 0
-            ? Math.Max(step, (int)Math.Round((double)CombatSpell.Always * seen.FightsWith / (seen.FightsWith + missed) / step) * step) : CombatSpell.Always;
+        // creatures which fight each other all the time: when it comes tell only the beginnings
+        var missedWhole = seen.WholeWithoutMs.Count(ms => TimerComparison.IsOver(ms, firstMax));
+        if (seen.WholeFightsWith >= EnoughSamples && seen.WholeFightsWith >= missedWhole)
+            return CombatSpell.Always;
+        var (with, missed) = onlyWhole ? (seen.WholeFightsWith, missedWhole) : (seen.FightsWith, seen.WithoutMs.Count(ms => TimerComparison.IsOver(ms, firstMax)));
+        return missed >= EnoughSamples && missed > with && with > 0
+            ? Math.Max(step, (int)Math.Round((double)CombatSpell.Always * with / (with + missed) / step) * step) : CombatSpell.Always;
     }
 
     /// <summary>The scripts of the others say something else than what the sniff shows of this creature.</summary>

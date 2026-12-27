@@ -467,11 +467,17 @@ public sealed class CombatObserver
             if (last is { } end)
                 seen.LongestWithout = Math.Max(seen.LongestWithout, (int)(fight.EndMs - end));
             if (last != null)
+            {
                 seen.FightsWith++;
+                if (fight.StartMs != null)
+                    seen.WholeFightsWith++;
+            }
             else if (fight.EndMs - fight.SeenFromMs >= ShortFightMs)
             {
                 seen.FightsWithout++;
                 seen.WithoutMs.Add((int)(fight.EndMs - fight.SeenFromMs));
+                if (fight.StartMs != null)
+                    seen.WholeWithoutMs.Add((int)(fight.EndMs - fight.SeenFromMs));
             }
         }
         return seen;
