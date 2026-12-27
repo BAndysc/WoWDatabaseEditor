@@ -72,6 +72,9 @@ public class OpenSpellAreaEditorRequest
 
 public class OpenSpellAreaEditorEvent : PubSubEvent<OpenSpellAreaEditorRequest> { }
 
+/// <summary>Game -> app: open the phase_area table editor with the phases of the area.</summary>
+public class OpenPhaseAreaEditorEvent : PubSubEvent<uint> { }
+
 /// <summary>Game -> app: open the creature_template / gameobject_template editor for the entry
 /// (a new document). Handled by the bridge on the UI thread; inert in headless hosts.</summary>
 public class OpenTemplateEditorRequest

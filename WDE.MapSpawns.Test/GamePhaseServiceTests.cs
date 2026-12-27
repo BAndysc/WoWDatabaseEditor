@@ -8,6 +8,7 @@ using WDE.Common.DBC;
 using WDE.Common.DBC.Structs;
 using WDE.Common.Utils;
 using WDE.MapSpawns.Models;
+using WDE.QueryGenerators.Base;
 
 namespace WDE.MapSpawns.Test;
 
@@ -25,7 +26,7 @@ public class GamePhaseServiceTests
         phaseStore.GetPhaseXPhaseGroupById(5).Returns(new PhaseXPhaseGroup(5, new ushort[] { 300 }));
         var core = Substitute.For<ICurrentCoreVersion>();
         core.Current.PhasingType.Returns(PhasingType.PhaseIds);
-        service = new GamePhaseService(dbcStore, phaseStore, new EventAggregator(), core);
+        service = new GamePhaseService(dbcStore, phaseStore, new EventAggregator(), core, Enumerable.Empty<ISpawnPhaseProvider>());
     }
 
     private void Activate(params uint[] ids)
@@ -53,6 +54,29 @@ public class GamePhaseServiceTests
         Assert.IsFalse(service.IsPhaseActive(new SmallReadOnlyList<int>(0), 0));
         Activate(226, 169);
         Assert.IsTrue(service.IsPhaseActive(new SmallReadOnlyList<int>(0), 0));
+    }
+
+    [Test]
+    public void PhasesOfTheDatabase_AreAddedAndNamed()
+    {
+        var core = Substitute.For<ICurrentCoreVersion>();
+        core.Current.PhasingType.Returns(PhasingType.PhaseIds);
+        var dbcStore = Substitute.For<IDbcStore>();
+        dbcStore.PhaseStore.Returns(new Dictionary<long, string> { [226] = "Phase 226" });
+        var provider = Substitute.For<ISpawnPhaseProvider>();
+        provider.GetNames().Returns(new Dictionary<uint, string> { [226] = "Westfall", [264] = "Forsaken" });
+        var phases = new GamePhaseService(dbcStore, Substitute.For<IPhaseStore>(), new EventAggregator(), core, new[] { provider });
+        Assert.That(phases.GetAllPhases().Select(p => p.Name), Is.EqualTo(new[] { "Westfall", "Forsaken" }));
+    }
+
+    [Test]
+    public void NoPhasing_HasNoPhases()
+    {
+        var core = Substitute.For<ICurrentCoreVersion>();
+        core.Current.PhasingType.Returns(PhasingType.NoPhasing);
+        var phases = new GamePhaseService(Substitute.For<IDbcStore>(), Substitute.For<IPhaseStore>(), new EventAggregator(), core, Enumerable.Empty<ISpawnPhaseProvider>());
+        Assert.That(phases.Phases, Is.Empty);
+        Assert.That(phases.IsPhaseActive(null, null), Is.True);
     }
 
     [Test]

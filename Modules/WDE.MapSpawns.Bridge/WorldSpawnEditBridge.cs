@@ -23,6 +23,8 @@ using WDE.DatabaseEditors.Models;
 using WDE.DatabaseEditors.Solution;
 using WDE.DatabaseEditors.ViewModels.SingleRow;
 using WDE.MapSpawns.Models;
+using WDE.MapSpawns.Models.Phases;
+using WDE.QueryGenerators.Base;
 using WDE.MapSpawns.Models.Solution;
 using WDE.Module.Attributes;
 
@@ -85,6 +87,8 @@ public class WorldSpawnEditBridge
     private readonly List<EditOp> undoStack = new();
     private readonly List<EditOp> redoStack = new();
 
+    private readonly ISpawnPhaseProvider? phaseProvider;
+
     private sealed class EditOp
     {
         /// <summary>Sets columns which are in none of the published lists (deletes, moves, new spawns).</summary>
@@ -110,8 +114,10 @@ public class WorldSpawnEditBridge
         WDE.Common.Tasks.IMainThread uiThread,
         Lazy<WDE.Common.Managers.IWindowManager> windowManager,
         Lazy<WDE.Common.Managers.IDocumentManager> documentManager,
-        Lazy<WDE.Common.Solution.ISolutionItemEditorRegistry> editorRegistry)
+        Lazy<WDE.Common.Solution.ISolutionItemEditorRegistry> editorRegistry,
+        IEnumerable<ISpawnPhaseProvider> phaseProviders)
     {
+        phaseProvider = phaseProviders.FirstOrDefault();
         this.windowManager = windowManager;
         this.documentManager = documentManager;
         this.editorRegistry = editorRegistry;
@@ -149,6 +155,10 @@ public class WorldSpawnEditBridge
             .Subscribe(r => Run(() => OnMove(r)), ThreadOption.UIThread, true);
         eventAggregator.GetEvent<SpawnFieldsUpdateRequestedEvent>()
             .Subscribe(r => Run(() => OnFieldsUpdate(r)), ThreadOption.UIThread, true);
+        eventAggregator.GetEvent<SpawnPhaseUpdateRequestedEvent>()
+            .Subscribe(r => Run(() => OnPhaseUpdate(r)), ThreadOption.UIThread, true);
+        eventAggregator.GetEvent<OpenPhaseAreaEditorEvent>()
+            .Subscribe(area => Run(() => OnOpenPhaseAreaEditor(area)), ThreadOption.UIThread, true);
         eventAggregator.GetEvent<WorldEditCommandRequestedEvent>()
             .Subscribe(c => Run(() => OnCommand(c)), ThreadOption.UIThread, true);
         // the game client asks for the current state when it comes online (startup ordering fix)
@@ -217,6 +227,7 @@ public class WorldSpawnEditBridge
         TrySetLong(entity, "id", r.Entry);
         TrySetLong(entity, "map", (uint)r.Map);
         ApplyTransform(entity, r.IsCreature, r.Position.X, r.Position.Y, r.Position.Z, r.Orientation, r.Rotation);
+        SetPhaseOfNewRow(entity, r.Phase);
 
         var spawn = new PendingSpawn(r.IsCreature, r.Entry, guid, r.Map, r.Position, r.Orientation);
         int index = doc.Entities.Count;
@@ -287,6 +298,7 @@ public class WorldSpawnEditBridge
         TrySetLong(entity, "id", r.Entry);
         TrySetLong(entity, "map", (uint)r.Map);
         ApplyTransform(entity, r.IsCreature, r.Position.X, r.Position.Y, r.Position.Z, r.Orientation);
+        SetPhaseOfNewRow(entity, r.Phase);
 
         var spawn = new PendingSpawn(r.IsCreature, r.Entry, guid, r.Map, r.Position, r.Orientation);
         int index = doc.Entities.Count;
@@ -529,6 +541,17 @@ public class WorldSpawnEditBridge
         await tableEditorPicker.Value.ShowTable(table, condition);
     }
 
+    private async Task OnOpenPhaseAreaEditor(uint area)
+    {
+        USAGE.Count("3d_action", ("action", "open_phase_area"));
+        var table = DatabaseTable.WorldTable("phase_area");
+        var definition = definitionProvider.GetDefinitionByTableName(table);
+        if (definition == null)
+            Notify(NotificationType.Warning, "No phase_area editor definition for the current core");
+        else
+            await tableEditorPicker.Value.ShowTable(table, null, new DatabaseKey(area));
+    }
+
     /// <summary>Opens the creature_template / gameobject_template editor for the entry in its own window, like the
     /// spawn row and loot editors (the definitions differ per core - resolved by table name). Already open in a tab:
     /// that tab is activated, so the template is never edited in two places at once.</summary>
@@ -633,6 +656,7 @@ public class WorldSpawnEditBridge
 
         var entity = FindRowByGuid(doc, r.Guid) ?? GetOrCreateSyntheticRow(r.IsCreature, r.Guid);
         bool needsInsert = !doc.Entities.Contains(entity);
+        await LoadStoredValues(r.IsCreature, new[] { entity }, r.Fields.Select(f => ColumnFullName.Parse(f.Column)).ToArray());
 
         // resolve every column + value first: an unknown column or a value of a wrong type used to be dropped
         // silently (TrySetLong swallowed it) and the caller believed it was set; now nothing is applied then
@@ -679,6 +703,161 @@ public class WorldSpawnEditBridge
             }
         });
         r.Result?.TrySetResult(Array.Empty<string>());
+    }
+
+    private async Task OnPhaseUpdate(SpawnPhaseUpdateRequest r)
+    {
+        USAGE.Count("3d_action", ("action", "spawn_phase_update"));
+        var columns = PhaseColumns(r.Phase).Select(c => (column: ColumnFullName.Parse(c.column), c.value)).ToArray();
+        var rows = new List<(SingleRowDbTableEditorViewModel doc, DatabaseEntity entity, bool needsInsert)>();
+        var changes = new List<(IDatabaseField cell, object? value, bool wasNull, object? previous)>();
+        foreach (var kind in r.Spawns.GroupBy(s => s.isCreature))
+        {
+            var doc = await EnsureDoc(kind.Key);
+            if (doc == null)
+                continue;
+            var entities = kind.Select(s => FindRowByGuid(doc, s.guid) ?? GetOrCreateSyntheticRow(kind.Key, s.guid)).ToArray();
+            await LoadStoredValues(kind.Key, entities, columns.Select(c => c.column).ToArray());
+            foreach (var entity in entities)
+            {
+                rows.Add((doc, entity, !doc.Entities.Contains(entity)));
+                foreach (var (column, value) in columns)
+                {
+                    if (entity.GetCell(column) is { } cell)
+                        changes.Add((cell, value, IsCellNull(cell), GetCellValue(cell)));
+                }
+            }
+        }
+
+        if (changes.Count == 0)
+        {
+            Notify(NotificationType.Error, "Can't change the phase: the spawn table editor has no phase columns");
+            return;
+        }
+
+        ApplyOp(new EditOp
+        {
+            Description = r.Description,
+            SetsFields = true,
+            Redo = () =>
+            {
+                foreach (var (doc, entity, needsInsert) in rows)
+                {
+                    if (needsInsert && !doc.Entities.Contains(entity))
+                        doc.ForceInsertEntity(entity, doc.Entities.Count);
+                }
+                foreach (var (cell, value, _, _) in changes)
+                    SetCellValue(cell, value);
+            },
+            Undo = () =>
+            {
+                foreach (var (cell, _, wasNull, previous) in changes)
+                    SetCellValue(cell, wasNull ? null : previous);
+                foreach (var (doc, entity, _) in rows)
+                    DiscardPlaceholderUpdates(doc, entity);
+            }
+        });
+    }
+
+    private IEnumerable<(string column, object value)> PhaseColumns(SpawnPhase phase)
+    {
+        if (phaseProvider?.MaskColumn is { } mask)
+            yield return (mask, (long)phase.Mask);
+        if (phaseProvider?.PhaseIdColumn is { } id)
+            yield return (id, (long)phase.PhaseId);
+        if (phaseProvider?.PhaseGroupColumn is { } group)
+            yield return (group, (long)phase.PhaseGroup);
+    }
+
+    private void SetPhaseOfNewRow(DatabaseEntity entity, SpawnPhase? phase)
+    {
+        if (phase == null)
+            return;
+        foreach (var (column, value) in PhaseColumns(phase.Value))
+            TrySetLong(entity, column, (long)value);
+    }
+
+    private ImmutableDictionary<(bool isCreature, uint guid), PendingPhase> CollectPendingPhases()
+    {
+        if (phaseProvider == null)
+            return ImmutableDictionary<(bool isCreature, uint guid), PendingPhase>.Empty;
+
+        long? Value(DatabaseEntity entity, string? column) =>
+            column != null && entity.GetCell(ColumnFullName.Parse(column)) is DatabaseField<long> cell && (cell.IsModified || !entity.ExistInDatabase)
+                ? cell.Current.Value
+                : null;
+
+        var result = ImmutableDictionary.CreateBuilder<(bool isCreature, uint guid), PendingPhase>();
+        foreach (var (isCreature, doc) in docs)
+        {
+            if (doc == null)
+                continue;
+            foreach (var entity in doc.Entities)
+            {
+                var phase = new PendingPhase((uint?)Value(entity, phaseProvider.MaskColumn), (int?)Value(entity, phaseProvider.PhaseIdColumn), (int?)Value(entity, phaseProvider.PhaseGroupColumn));
+                if (!phase.IsEmpty)
+                    result[(isCreature, (uint)entity.Key[0])] = phase;
+            }
+        }
+        return result.ToImmutable();
+    }
+
+    // columns of synthetic rows which have the values from the database
+    private readonly HashSet<(DatabaseEntity row, ColumnFullName column)> storedColumns = new();
+
+    /// <summary>A synthetic row has default values, not the ones from the database: setting such a column to its default
+    /// was no change for the document and nothing was saved, and undo brought the default back.</summary>
+    private async Task LoadStoredValues(bool isCreature, IReadOnlyList<DatabaseEntity> rows, IReadOnlyList<ColumnFullName> columns)
+    {
+        var synthetic = syntheticRows.Values.ToHashSet();
+        var toLoad = rows.Where(row => synthetic.Contains(row) && columns.Any(c => !storedColumns.Contains((row, c)))).ToDictionary(row => row.Key);
+        if (toLoad.Count == 0)
+            return;
+
+        IReadOnlyList<DatabaseEntity> stored;
+        try
+        {
+            stored = (await tableDataProvider.Value.Load(WorldTable(isCreature), null, null, null, toLoad.Keys.ToArray(), silent: true))?.Entities ?? new List<DatabaseEntity>();
+        }
+        catch (Exception e)
+        {
+            LOG.LogError(e, "Failed to load the stored values of the spawns");
+            return;
+        }
+
+        var doc = docs[isCreature];
+        foreach (var source in stored)
+        {
+            if (!toLoad.TryGetValue(source.Key, out var row))
+                continue;
+            foreach (var column in columns)
+            {
+                if (!storedColumns.Add((row, column)) || row.GetCell(column) is not { IsModified: false } cell || source.GetCell(column) is not { } value)
+                    continue;
+                switch (cell, value)
+                {
+                    case (DatabaseField<long> to, DatabaseField<long> from): SetStored(to, from); break;
+                    case (DatabaseField<float> to, DatabaseField<float> from): SetStored(to, from); break;
+                    case (DatabaseField<string> to, DatabaseField<string> from): SetStored(to, from); break;
+                }
+            }
+            if (doc != null)
+                DiscardPlaceholderUpdates(doc, row);
+        }
+
+        static void SetStored<T>(DatabaseField<T> to, DatabaseField<T> from) where T : IComparable<T>
+        {
+            if (from.Current.IsNull)
+            {
+                to.Original.SetNull();
+                to.Current.SetNull();
+            }
+            else
+            {
+                to.Original.Value = from.Current.Value;
+                to.Current.Value = from.Current.Value;
+            }
+        }
     }
 
     // long / float / string cells; null = NULL (only where the column can be null)
@@ -942,6 +1121,7 @@ public class WorldSpawnEditBridge
         pendingDeletes.Clear();
         pendingMoves.Clear();
         syntheticRows.Clear();
+        storedColumns.Clear();
         newSpawns.Clear();
         PublishState();
         Notify(NotificationType.Success, "Spawn changes saved to database");
@@ -1002,6 +1182,7 @@ public class WorldSpawnEditBridge
             PendingDeletes = pendingDeletes.ToImmutableHashSet(),
             NewSpawns = newSpawns.ToArray(),
             PendingMoves = pendingMoves.ToImmutableDictionary(),
+            PendingPhases = CollectPendingPhases(),
             // not the undo steps: a spawn which was deleted and restored leaves nothing to save
             HasChanges = pendingDeletes.Count > 0 || newSpawns.Count > 0 || pendingMoves.Count > 0 || undoStack.Any(op => op.SetsFields),
             CanUndo = undoStack.Count > 0,

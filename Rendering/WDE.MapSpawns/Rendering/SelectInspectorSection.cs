@@ -13,6 +13,7 @@ using WDE.MapSpawns.Models.Formations;
 using WDE.MapSpawns.Models.Solution;
 using WDE.MapSpawns.Models.SpawnGroups;
 using WDE.MapSpawns.Models.Waypoints;
+using WDE.MapSpawns.Rendering.Phases;
 using WDE.MapSpawns.Rendering.WorldPoints;
 using WDE.MapSpawns.ViewModels;
 
@@ -37,6 +38,7 @@ public class SelectInspectorSection : IInspectorSection
     private readonly IGameContext gameContext;
     private readonly IEventAggregator eventAggregator;
     private readonly IMainThread mainThread;
+    private readonly SpawnPhaseSection phaseSection;
 
     // the section is a plain container-constructed class, so injecting the visualizer would yield
     // a second transient instance - SpawnViewer attaches ITS instance (same pattern as SpawnPicker)
@@ -58,8 +60,10 @@ public class SelectInspectorSection : IInspectorSection
         Engine engine,
         IGameContext gameContext,
         IEventAggregator eventAggregator,
-        IMainThread mainThread)
+        IMainThread mainThread,
+        SpawnPhaseSection phaseSection)
     {
+        this.phaseSection = phaseSection;
         this.selectionService = selectionService;
         this.toolService = toolService;
         this.spawnGroupService = spawnGroupService;
@@ -152,6 +156,7 @@ public class SelectInspectorSection : IInspectorSection
         }
 
         DrawTransform(spawn, creature, go);
+        phaseSection.Draw(spawn);
 
         DrawEditorJumps(spawn, creature, go);
         DrawMemberships(spawn, creature);

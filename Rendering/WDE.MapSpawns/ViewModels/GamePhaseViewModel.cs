@@ -10,11 +10,20 @@ public partial class GamePhaseViewModel : ObservableBase
     public GamePhaseViewModel(uint entry, string name)
     {
         Entry = entry;
-        Name = name;
+        this.name = name;
     }
 
     public uint Entry { get; }
-    public string Name { get; }
+    private string name;
+    public string Name
+    {
+        get => name;
+        set
+        {
+            name = value;
+            displayLabel = null;
+        }
+    }
 
     private string? displayLabel;
     /// <summary>Cached: mask phases have no DBC name, id phases show "id name".</summary>

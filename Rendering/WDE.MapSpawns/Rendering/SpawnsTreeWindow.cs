@@ -13,6 +13,7 @@ using WDE.MapRenderer.Managers;
 using WDE.MapSpawns.Models;
 using WDE.MapSpawns.Models.Pools;
 using WDE.MapSpawns.Models.SpawnGroups;
+using WDE.MapSpawns.Rendering.Phases;
 using WDE.MapSpawns.ViewModels;
 
 namespace WDE.MapSpawns.Rendering;
@@ -32,7 +33,7 @@ public class SpawnsTreeWindow
     private readonly ISpawnGroupEditorService groupEditor;
     private readonly IPoolEditorService poolEditor;
     private readonly IWorldSpawnEditService editService;
-    private readonly IGamePhaseService gamePhaseService;
+    private readonly PhasesPopup phasesPopup;
     private readonly IMainThread mainThread;
     private readonly IClipboardService clipboardService;
     private readonly SpawnsTreeSettings treeSettings;
@@ -44,12 +45,12 @@ public class SpawnsTreeWindow
         ISpawnGroupEditorService groupEditor,
         IPoolEditorService poolEditor,
         IWorldSpawnEditService editService,
-        IGamePhaseService gamePhaseService,
+        PhasesPopup phasesPopup,
         IMainThread mainThread,
         IClipboardService clipboardService,
         SpawnsTreeSettings treeSettings)
     {
-        this.gamePhaseService = gamePhaseService;
+        this.phasesPopup = phasesPopup;
         this.gameContext = gameContext;
         this.databaseProvider = databaseProvider;
         this.selectionService = selectionService;
@@ -359,54 +360,7 @@ public class SpawnsTreeWindow
             }
         }
 
-        DrawPhasesButton();
-    }
-
-    private string phasesButtonLabel = "Phases";
-    private int phasesButtonCount = -1;
-
-    /// <summary>The in-game phase picker - which phases the 3D view shows. Works for both phasing
-    /// models: phase MASKS (bit checkboxes) and phase IDS (DBC list), whichever the core uses -
-    /// the service filled <see cref="IGamePhaseService.Phases"/> accordingly.</summary>
-    private void DrawPhasesButton()
-    {
-        var phases = gamePhaseService.Phases;
-        if (phases.Count == 0)
-            return;
-
-        int active = gamePhaseService.ActivePhases.Count;
-        if (active != phasesButtonCount)
-        {
-            phasesButtonCount = active;
-            phasesButtonLabel = active > 0 ? $"Phases ({active})" : "Phases";
-        }
-
-        ImGui.SameLine();
-        // at the panel's default width the row ended in a clipped "Ph": wrap instead
-        float buttonWidth = ImGui.CalcTextSize(phasesButtonLabel).X + ImGui.GetStyle().FramePadding.X * 2;
-        if (ImGui.GetContentRegionAvail().X < buttonWidth)
-            ImGui.NewLine();
-        if (ImGui.Button(phasesButtonLabel))
-            ImGui.OpenPopup("##phasespopup"u8);
-        if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("Which in-game phases the 3D view shows\n(spawns outside the active phases are hidden)"u8);
-
-        if (ImGuiEx.BeginPopup("##phasespopup"))
-        {
-            for (int i = 0; i < phases.Count; ++i)
-            {
-                var phase = phases[i];
-                bool isActive = phase.Active;
-                if (ImGui.Checkbox(phase.DisplayLabel, ref isActive))
-                {
-                    bool value = isActive;
-                    var vm = phase;
-                    // the phase VM and its Active observers live on the UI thread
-                    mainThread.Dispatch(() => vm.Active = value);
-                }
-            }
-            ImGui.EndPopup();
-        }
+        phasesPopup.DrawButton();
     }
 
     private static void CollectContainers(SpawnTreeNode node, HashSet<SpawnTreeNode> into)

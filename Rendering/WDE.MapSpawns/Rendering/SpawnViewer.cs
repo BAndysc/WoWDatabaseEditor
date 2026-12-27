@@ -35,6 +35,8 @@ public class SpawnViewer : IGameModule
     private readonly IRenderManager renderManager;
     private readonly IGameEventService gameEventService;
     private readonly IGamePhaseService gamePhaseService;
+    private readonly Models.Phases.ISpawnPhaseService phases;
+    private int lastPhaseViewRevision;
     private readonly IInputManager inputManager;
     private readonly ISpawnSelectionService spawnSelectionService;
     private readonly IWorldInteractionService worldInteraction;
@@ -167,8 +169,10 @@ public class SpawnViewer : IGameModule
         Models.Waypoints.IWaypointEditorService waypointService,
         Models.SpawnGroups.ISpawnGroupEditorService spawnGroupEditorService,
         Models.Pools.IPoolEditorService poolEditorService,
-        SpawnEditorKeymap keymap)
+        SpawnEditorKeymap keymap,
+        Models.Phases.ISpawnPhaseService phases)
     {
+        this.phases = phases;
         this.keymap = keymap;
         this.spawnGroupEditorService = spawnGroupEditorService;
         this.poolEditorService = poolEditorService;
@@ -356,8 +360,15 @@ public class SpawnViewer : IGameModule
             ProcessCommittedSave();
             SyncPendingSpawns();
             SyncPendingMoves();
+            SyncPendingPhases();
             spawnDragger.RebaselineFormations();
             RefreshPendingEditVisuals();
+        }
+
+        if (phases.ViewRevision != lastPhaseViewRevision)
+        {
+            lastPhaseViewRevision = phases.ViewRevision;
+            RefreshVisibility();
         }
 
         // context-menu duplicate requests (UI thread) -> start the phantom placement here
@@ -741,6 +752,13 @@ public class SpawnViewer : IGameModule
             return;
         lastSaveCounter = editService.SaveCounter;
         pendingSpawnInstances.Clear();
+        spawnsScratch.Clear();
+        spawnsContainer.Spawns.GetChildren(spawnsScratch);
+        foreach (var spawn in spawnsScratch)
+        {
+            if (spawn.HasPendingPhase)
+                spawn.PhaseSaved();
+        }
         foreach (var (isCreature, guid) in editService.LastSaveDeleted)
         {
             if (FindSpawn(isCreature, guid) is { } spawn)
@@ -799,6 +817,27 @@ public class SpawnViewer : IGameModule
                 gameObject.Rotation = move.Rotation ?? Quaternion.CreateFromAxisAngle(Vectors.Up, move.Orientation);
         }
     }
+
+    private void SyncPendingPhases()
+    {
+        var pending = editService.PendingPhases;
+        spawnsScratch.Clear();
+        spawnsContainer.Spawns.GetChildren(spawnsScratch);
+        foreach (var spawn in spawnsScratch)
+        {
+            if (pending.TryGetValue((spawn is CreatureSpawnInstance, spawn.Guid), out var phase))
+                spawn.SetPendingPhase(phase);
+            else if (spawn.HasPendingPhase)
+                spawn.SetPendingPhase(null);
+        }
+        RefreshVisibility();
+    }
+
+    /// <summary>Of a phase which is not shown, but drawn see-through.</summary>
+    private bool IsGhost(SpawnInstance spawn) => phases.GhostOthers && !spawn.IsVisibleInPhase(gamePhaseService);
+
+    private bool IsShown(SpawnInstance spawn) =>
+        (phases.GhostOthers || spawn.IsVisibleInPhase(gamePhaseService)) && spawn.IsVisibleInEvents(gameEventService);
 
     // mirror editService.NewSpawns -> live world instances: placing spawns them immediately,
     // undo (or delete) of a pending spawn removes it again, moves follow the bridge state.
@@ -943,7 +982,7 @@ public class SpawnViewer : IGameModule
         foreach (var spawn in spawnsScratch)
         {
             bool isCreature = spawn is CreatureSpawnInstance;
-            spawn.WorldObject?.SetTranslucent(editService.IsPendingDelete(isCreature, spawn.Guid)
+            spawn.WorldObject?.SetTranslucent(IsGhost(spawn) || editService.IsPendingDelete(isCreature, spawn.Guid)
                 || (pendingNew?.Contains((isCreature, spawn.Guid)) ?? false));
         }
     }
@@ -978,9 +1017,9 @@ public class SpawnViewer : IGameModule
             if (!spawn.IsSpawned)
                 continue;
             
-            spawn.WorldObject!.EnableRendering = spawn.IsVisibleInPhase(gamePhaseService) &&
-                                                 spawn.IsVisibleInEvents(gameEventService);
+            spawn.WorldObject!.EnableRendering = IsShown(spawn);
         }
+        RefreshPendingEditVisuals();
     }
 
     private void UpdateSelectionDecal()
@@ -1078,6 +1117,10 @@ public class SpawnViewer : IGameModule
         if (spawn.IsSpawned)
             return; // already loaded (e.g. placed this session, then its chunk load ran too)
 
+        // the change can be older than this instance (another map, a reloaded spawn)
+        if (editService.PendingPhases.TryGetValue((spawn is CreatureSpawnInstance, spawn.Guid), out var pendingPhase))
+            spawn.SetPendingPhase(pendingPhase);
+
         if (spawn is CreatureSpawnInstance creatureSpawnInstance)
         {
             var template = databaseProvider.GetCachedCreatureTemplate(spawn.Entry);
@@ -1097,10 +1140,9 @@ public class SpawnViewer : IGameModule
                 return;
             }
 
-            creatureInstance.EnableRendering = spawn.IsVisibleInPhase(gamePhaseService) &&
-                                               spawn.IsVisibleInEvents(gameEventService);
+            creatureInstance.EnableRendering = IsShown(spawn);
             creatureSpawnInstance.Creature = creatureInstance;
-            creatureInstance.SetTranslucent(editService.IsPendingDelete(true, spawn.Guid));
+            creatureInstance.SetTranslucent(IsGhost(spawn) || editService.IsPendingDelete(true, spawn.Guid));
 
             creatureInstance.Position = creatureSpawnInstance.Position;
             creatureInstance.Orientation = creatureSpawnInstance.Orientation;
@@ -1133,10 +1175,9 @@ public class SpawnViewer : IGameModule
                 return;
             }
 
-            gameobjectInstance.EnableRendering = spawn.IsVisibleInPhase(gamePhaseService) &&
-                                                 spawn.IsVisibleInEvents(gameEventService);
+            gameobjectInstance.EnableRendering = IsShown(spawn);
             gameObjectSpawnInstance.GameObject = gameobjectInstance;
-            gameobjectInstance.SetTranslucent(editService.IsPendingDelete(false, spawn.Guid));
+            gameobjectInstance.SetTranslucent(IsGhost(spawn) || editService.IsPendingDelete(false, spawn.Guid));
 
             gameobjectInstance.Position = gameObjectSpawnInstance.Position;
             gameobjectInstance.Rotation = gameObjectSpawnInstance.Rotation;
@@ -1217,8 +1258,8 @@ public class SpawnViewer : IGameModule
             if (!await DressCreature(spawn, main, instance, rider.Equipment, rider.Addon, cancellationToken))
                 return;
             gameContext.Seats.Sit(instance.WorldObjectEntity, vehicle.WorldObjectEntity, vehicleId, rider.Seat);
-            instance.EnableRendering = spawn.IsVisibleInPhase(gamePhaseService) && spawn.IsVisibleInEvents(gameEventService);
-            instance.SetTranslucent(editService.IsPendingDelete(true, spawn.Guid));
+            instance.EnableRendering = IsShown(spawn);
+            instance.SetTranslucent(IsGhost(spawn) || editService.IsPendingDelete(true, spawn.Guid));
             if (rider.Riders is { } next)
                 await LoadRiders(spawn, main, instance, rider.Template.VehicleId, next, cancellationToken);
         }

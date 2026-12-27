@@ -65,7 +65,12 @@ public class GameViewPhasesTool : McpTool<GameViewPhasesInput, GameViewPhasesOut
 
         var requested = (input.Set ?? new List<uint>()).Concat(input.Activate ?? new List<uint>()).Concat(input.Deactivate ?? new List<uint>());
         var unknown = requested.Where(id => !byId.ContainsKey(id)).Distinct().ToList();
-        if (unknown.Count > 0)
+        if (coreVersion.Value.Current.PhasingType == PhasingType.PhaseIds)
+        {
+            foreach (var id in unknown)
+                byId[id] = service.GetOrAddPhase(id);
+        }
+        else if (unknown.Count > 0)
             throw new McpToolException($"Unknown phase id(s): {string.Join(", ", unknown)}" +
                                        (service.Phases.Count == 0 ? " (no phases are loaded - is the DBC/DB2 data loaded?)" : " - search them with 'filter'"));
 

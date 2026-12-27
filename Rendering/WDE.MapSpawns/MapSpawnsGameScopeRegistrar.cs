@@ -4,6 +4,7 @@ using WDE.MapSpawns.Models;
 using WDE.MapSpawns.Models.AreaTriggers;
 using WDE.MapSpawns.Models.CreatureLinking;
 using WDE.MapSpawns.Models.Formations;
+using WDE.MapSpawns.Models.Phases;
 using WDE.MapSpawns.Models.Pools;
 using WDE.MapSpawns.Models.SpawnGroups;
 using WDE.MapSpawns.Models.Waypoints;
@@ -32,6 +33,7 @@ public class MapSpawnsGameScopeRegistrar : IGameScopeRegistrar
         gameScope.RegisterSingleton<IGameNotificationService, GameNotificationService>();
         gameScope.RegisterSingleton<ISpawnScriptsService, SpawnScriptsClient>();
         gameScope.RegisterSingleton<IWorldSpawnEditService, WorldSpawnEditClient>();
+        gameScope.RegisterSingleton<ISpawnPhaseService, SpawnPhaseService>();
         gameScope.RegisterSingleton<IWaypointEditorService, WaypointEditorService>();
         gameScope.RegisterSingleton<IFormationEditorService, FormationEditorService>();
         gameScope.RegisterSingleton<ICreatureLinkEditorService, CreatureLinkEditorService>();

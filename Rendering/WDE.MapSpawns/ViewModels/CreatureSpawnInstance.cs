@@ -1,4 +1,5 @@
 using WDE.Common.Database;
+using WDE.Common.Utils;
 using WDE.MapRenderer.Managers.Entities;
 using WDE.MapRenderer.StaticData;
 using WDE.MapSpawns.Models;
@@ -31,19 +32,10 @@ public class CreatureSpawnInstance : SpawnInstance
         CreatureTemplate = creatureTemplate;
         this.data = data;
         Header = data.Guid.ToString();
+        UpdatePhase();
     }
     
-    public override bool IsVisibleInPhase(IGamePhaseService gamePhaseService)
-    {
-        if (data.PhaseMask.HasValue)
-        {
-            return gamePhaseService.PhaseMaskOverlaps(data.PhaseMask.Value);
-        }
-        else
-        {
-            return gamePhaseService.IsPhaseActive(data.PhaseId, data.PhaseGroup);
-        }
-    }
+    protected override (uint? mask, SmallReadOnlyList<int>? ids, int? group) StoredPhase => (data.PhaseMask, data.PhaseId, data.PhaseGroup);
 
     public override void Dispose()
     {

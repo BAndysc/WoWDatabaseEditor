@@ -2,6 +2,7 @@ using System.Linq;
 using System.Collections.Generic;
 using Prism.Events;
 using TheMaths;
+using WDE.MapSpawns.Models.Phases;
 using WDE.Module.Attributes;
 
 namespace WDE.MapSpawns.Models;
@@ -37,6 +38,15 @@ public interface IWorldSpawnEditService
 
     /// <inheritdoc cref="WorldSpawnEditState.PendingMoves"/>
     IReadOnlyDictionary<(bool isCreature, uint guid), PendingMove> PendingMoves { get; }
+
+    /// <inheritdoc cref="WorldSpawnEditState.PendingPhases"/>
+    IReadOnlyDictionary<(bool isCreature, uint guid), PendingPhase> PendingPhases { get; }
+
+    /// <summary>The phase which new and duplicated spawns get, null: the default one, or the one of the source.</summary>
+    SpawnPhase? PhaseOfNewSpawns { get; set; }
+
+    /// <summary>Sets the phase of all these spawns as one undoable edit.</summary>
+    void SetSpawnPhase(IReadOnlyList<(bool isCreature, uint guid)> spawns, SpawnPhase phase, string description);
 
     /// <inheritdoc cref="WorldSpawnEditState.SaveCounter"/>
     int SaveCounter { get; }
@@ -103,6 +113,8 @@ public class WorldSpawnEditClient : IWorldSpawnEditService
     public IReadOnlySet<(bool isCreature, uint guid)> PendingDeletes => state.PendingDeletes;
     public IReadOnlyList<PendingSpawn> NewSpawns => state.NewSpawns;
     public IReadOnlyDictionary<(bool isCreature, uint guid), PendingMove> PendingMoves => state.PendingMoves;
+    public IReadOnlyDictionary<(bool isCreature, uint guid), PendingPhase> PendingPhases => state.PendingPhases;
+    public SpawnPhase? PhaseOfNewSpawns { get; set; }
     public int SaveCounter => state.SaveCounter;
     public IReadOnlyList<(bool isCreature, uint guid)> LastSaveDeleted => state.LastSaveDeleted;
 
@@ -110,10 +122,10 @@ public class WorldSpawnEditClient : IWorldSpawnEditService
         eventAggregator.GetEvent<SpawnDeleteToggleRequestedEvent>().Publish(new SpawnEditRef(isCreature, entry, guid, map));
 
     public void CreateSpawn(bool isCreature, uint entry, int map, Vector3 position, float orientation) =>
-        eventAggregator.GetEvent<SpawnCreateRequestedEvent>().Publish(new SpawnCreateRequest(isCreature, entry, map, position, orientation));
+        eventAggregator.GetEvent<SpawnCreateRequestedEvent>().Publish(new SpawnCreateRequest(isCreature, entry, map, position, orientation, Phase: PhaseOfNewSpawns));
 
     public void DuplicateSpawn(bool isCreature, uint sourceGuid, uint entry, int map, Vector3 position, float orientation) =>
-        eventAggregator.GetEvent<SpawnDuplicateRequestedEvent>().Publish(new SpawnDuplicateRequest(isCreature, sourceGuid, entry, map, position, orientation));
+        eventAggregator.GetEvent<SpawnDuplicateRequestedEvent>().Publish(new SpawnDuplicateRequest(isCreature, sourceGuid, entry, map, position, orientation, PhaseOfNewSpawns));
 
     public void MoveSpawn(bool isCreature, uint guid, Vector3 position, float orientation, Quaternion? rotation = null) =>
         eventAggregator.GetEvent<SpawnMoveRequestedEvent>().Publish(new SpawnMoveRequest(isCreature, guid, position, orientation, isCreature ? null : rotation));
@@ -128,6 +140,9 @@ public class WorldSpawnEditClient : IWorldSpawnEditService
         eventAggregator.GetEvent<SpawnFieldsUpdateRequestedEvent>().Publish(new SpawnFieldsUpdateRequest(isCreature, guid, fields, description, result));
         return result.Task;
     }
+
+    public void SetSpawnPhase(IReadOnlyList<(bool isCreature, uint guid)> spawns, SpawnPhase phase, string description) =>
+        eventAggregator.GetEvent<SpawnPhaseUpdateRequestedEvent>().Publish(new SpawnPhaseUpdateRequest(spawns, phase, description));
 
     public void Save() => eventAggregator.GetEvent<WorldEditCommandRequestedEvent>().Publish(WorldEditCommand.Save);
     public void Undo() => eventAggregator.GetEvent<WorldEditCommandRequestedEvent>().Publish(WorldEditCommand.Undo);

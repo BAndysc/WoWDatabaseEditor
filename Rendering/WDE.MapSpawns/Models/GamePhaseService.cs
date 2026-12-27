@@ -1,6 +1,9 @@
+using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
+using System.Diagnostics.CodeAnalysis;
 using System.Reactive.Linq;
 using Prism.Events;
+using WDE.Common;
 using WDE.Common.CoreVersion;
 using WDE.Common.Database;
 using WDE.Common.DBC;
@@ -9,6 +12,7 @@ using WDE.MapSpawns.ViewModels;
 using WDE.Module.Attributes;
 using WDE.MVVM;
 using WDE.MVVM.Observable;
+using WDE.QueryGenerators.Base;
 
 namespace WDE.MapSpawns.Models;
 
@@ -20,6 +24,12 @@ public interface IGamePhaseService
     IObservable<IReadOnlyList<GamePhaseViewModel>> ActivePhasesObservable { get; }
     bool IsPhaseActive(SmallReadOnlyList<int>? phaseId, int? phaseGroup);
     bool PhaseMaskOverlaps(uint phaseMask);
+    /// <summary>All phases by id, safe on every thread.</summary>
+    IReadOnlyList<GamePhaseViewModel> GetAllPhases();
+    /// <summary>Safe on every thread.</summary>
+    bool TryGetPhase(uint phase, [NotNullWhen(true)] out GamePhaseViewModel? viewModel);
+    /// <summary>Spawns can have phases which the client does not know. Main thread only.</summary>
+    GamePhaseViewModel GetOrAddPhase(uint phase);
 }
 
 [AutoRegister]
@@ -27,6 +37,7 @@ public interface IGamePhaseService
 public class GamePhaseService : IGamePhaseService
 {
     private readonly IPhaseStore phaseStore;
+    private readonly ConcurrentDictionary<uint, GamePhaseViewModel> phasesById = new();
     private uint activePhaseMask;
     public ObservableCollection<GamePhaseViewModel> Phases { get; } = new();
     public ObservableCollection<GamePhaseViewModel> ActivePhases { get; } = new();
@@ -37,7 +48,7 @@ public class GamePhaseService : IGamePhaseService
     private volatile GamePhaseViewModel[] activePhasesSnapshot = [];
 
     // TrinityCore's DEFAULT_PHASE: a spawn without PhaseId/PhaseGroup is in this phase on the server
-    private const uint DefaultPhase = 169;
+    public const uint DefaultPhase = 169;
 
     public bool IsPhaseActive(SmallReadOnlyList<int>? phaseIds, int? phaseGroup)
     {
@@ -90,7 +101,8 @@ public class GamePhaseService : IGamePhaseService
     public GamePhaseService(IDbcStore dbcStore,
         IPhaseStore phaseStore,
         IEventAggregator eventAggregator,
-        ICurrentCoreVersion currentCoreVersion)
+        ICurrentCoreVersion currentCoreVersion,
+        IEnumerable<ISpawnPhaseProvider> phaseProviders)
     {
         this.phaseStore = phaseStore;
         ActivePhasesObservable = FunctionalExtensions.Select(ActivePhases.ToCountChangedObservable(), _ => ActivePhases);
@@ -99,8 +111,10 @@ public class GamePhaseService : IGamePhaseService
         {
             DbcLoaded(dbcStore);
             eventAggregator.GetEvent<DbcLoadedEvent>().Subscribe(DbcLoaded);
+            if (phaseProviders.FirstOrDefault() is { } provider)
+                LoadNames(provider).ListenWarnings();
         }
-        else
+        else if (currentCoreVersion.Current.PhasingType != PhasingType.NoPhasing)
         {
             foreach (var phaseMask in Enum.GetValues<InGamePhase>())
                 AddPhase(new GamePhaseViewModel((uint)phaseMask, ""));
@@ -112,14 +126,51 @@ public class GamePhaseService : IGamePhaseService
     {
         foreach (var phase in dbcStore.PhaseStore)
         {
-            AddPhase(new GamePhaseViewModel((uint)phase.Key, phase.Value));
+            if (!phasesById.ContainsKey((uint)phase.Key))
+                AddPhase(new GamePhaseViewModel((uint)phase.Key, phase.Value));
         }
+        ApplyNames();
+    }
+
+    private IReadOnlyDictionary<uint, string>? names;
+
+    private async Task LoadNames(ISpawnPhaseProvider provider)
+    {
+        names = await provider.GetNames();
+        ApplyNames();
+    }
+
+    private void ApplyNames()
+    {
+        if (names == null)
+            return;
+        foreach (var (id, name) in names)
+        {
+            // some clients have no list of phases, or an older one
+            var phase = GetOrAddPhase(id);
+            if (!string.IsNullOrWhiteSpace(name))
+                phase.Name = name;
+        }
+    }
+
+    public IReadOnlyList<GamePhaseViewModel> GetAllPhases() => phasesById.Values.OrderBy(p => p.Entry).ToArray();
+
+    public bool TryGetPhase(uint phase, [NotNullWhen(true)] out GamePhaseViewModel? viewModel) => phasesById.TryGetValue(phase, out viewModel);
+
+    public GamePhaseViewModel GetOrAddPhase(uint phase)
+    {
+        if (phasesById.TryGetValue(phase, out var known))
+            return known;
+        var viewModel = new GamePhaseViewModel(phase, names?.GetValueOrDefault(phase) ?? "");
+        AddPhase(viewModel);
+        return viewModel;
     }
 
     // binds exactly the added phase - binding all Phases here again would duplicate
     // the Active handlers on every DbcLoaded
     private void AddPhase(GamePhaseViewModel e)
     {
+        phasesById[e.Entry] = e;
         Phases.Add(e);
         e.ToObservable(x => x.Active)
             .Skip(1)

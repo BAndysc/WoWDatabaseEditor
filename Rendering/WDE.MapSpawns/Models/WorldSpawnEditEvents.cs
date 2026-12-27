@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Prism.Events;
 using TheMaths;
+using WDE.MapSpawns.Models.Phases;
 
 namespace WDE.MapSpawns.Models;
 
@@ -24,6 +25,11 @@ public class SpawnMoveRequestedEvent : PubSubEvent<SpawnMoveRequest> { }
 /// table ("creature_addon.path_id"). Used e.g. for attaching/detaching creature waypoint paths, so
 /// those edits are save/undo/session first-class like any other spawn edit.</summary>
 public class SpawnFieldsUpdateRequestedEvent : PubSubEvent<SpawnFieldsUpdateRequest> { }
+
+/// <summary>Sets the phase of spawns, one undo step for all of them.</summary>
+public class SpawnPhaseUpdateRequestedEvent : PubSubEvent<SpawnPhaseUpdateRequest> { }
+
+public readonly record struct SpawnPhaseUpdateRequest(IReadOnlyList<(bool isCreature, uint guid)> Spawns, SpawnPhase Phase, string Description);
 
 /// <summary>Global pending-changes command (one Save / Undo / Redo across the hosted documents).</summary>
 public class WorldEditCommandRequestedEvent : PubSubEvent<WorldEditCommand> { }
@@ -60,9 +66,10 @@ public enum WorldEditCommand { Save, Undo, Redo }
 public readonly record struct SpawnEditRef(bool IsCreature, uint Entry, uint Guid, int Map);
 
 /// <summary>Rotation: like in <see cref="SpawnMoveRequest"/>.</summary>
-public readonly record struct SpawnCreateRequest(bool IsCreature, uint Entry, int Map, Vector3 Position, float Orientation, Quaternion? Rotation = null);
+public readonly record struct SpawnCreateRequest(bool IsCreature, uint Entry, int Map, Vector3 Position, float Orientation, Quaternion? Rotation = null, SpawnPhase? Phase = null);
 
-public readonly record struct SpawnDuplicateRequest(bool IsCreature, uint SourceGuid, uint Entry, int Map, Vector3 Position, float Orientation);
+/// <summary>Phase: null keeps the one of the source.</summary>
+public readonly record struct SpawnDuplicateRequest(bool IsCreature, uint SourceGuid, uint Entry, int Map, Vector3 Position, float Orientation, SpawnPhase? Phase = null);
 
 /// <summary>Rotation: the gameobject's full quaternion (rotation0-3 columns), null for creatures
 /// (or when only yaw is known - the bridge then derives rotation2/3 from the yaw).</summary>
@@ -93,6 +100,11 @@ public sealed class WorldSpawnEditState
     /// undone back to the DB transform, which the spawn's backing data still holds.</summary>
     public IReadOnlyDictionary<(bool isCreature, uint guid), PendingMove> PendingMoves { get; init; } =
         System.Collections.Immutable.ImmutableDictionary<(bool isCreature, uint guid), PendingMove>.Empty;
+
+    /// <summary>Unsaved phases, also of <see cref="NewSpawns"/>.</summary>
+    public IReadOnlyDictionary<(bool isCreature, uint guid), PendingPhase> PendingPhases { get; init; } =
+        System.Collections.Immutable.ImmutableDictionary<(bool isCreature, uint guid), PendingPhase>.Empty;
+
     public bool HasChanges { get; init; }
     public bool CanUndo { get; init; }
     public bool CanRedo { get; init; }

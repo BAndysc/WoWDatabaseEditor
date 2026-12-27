@@ -505,6 +505,14 @@ public class Program
             }
         }
         
+        foreach (var phases in ioc.Resolve<IEnumerable<ISpawnPhaseProvider>>())
+        {
+            var columns = string.Join(", ", new[] { phases.MaskColumn, phases.PhaseIdColumn, phases.PhaseGroupColumn }.Where(c => c != null).Select(c => $"`{c}`"));
+            await executor.ExecuteSelectSql($"SELECT {columns} FROM `creature` LIMIT 1");
+            await executor.ExecuteSelectSql($"SELECT {columns} FROM `gameobject` LIMIT 1");
+            await phases.GetNames();
+        }
+
         // 0 is answered without a query
         await worldDb.GetCreatureLootCrossReference(1);
         await worldDb.GetCreatureSkinningLootCrossReference(1);
