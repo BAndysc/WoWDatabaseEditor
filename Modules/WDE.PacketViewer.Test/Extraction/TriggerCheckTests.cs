@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using NUnit.Framework;
 using WDE.PacketViewer.Extraction.Drafts;
+using WDE.PacketViewer.Extraction.Drafts.Models;
 using WDE.PacketViewer.Extraction.Verification;
 using WDE.PacketViewer.Mcp.SniffEvents;
 using WowPacketParser.Proto;
@@ -43,6 +44,14 @@ public class TriggerCheckTests
         // nobody knows how long it was there
         Assert.That(start.Check([], Actor, Start), Is.Null);
     }
+
+    [TestCase(EventAiEventType.Timer, 0, EventAiEventFlags.None, true)]
+    [TestCase(EventAiEventType.TimerOutOfCombat, 1000, EventAiEventFlags.None, true)]
+    [TestCase(EventAiEventType.Timer, 0, EventAiEventFlags.Repeatable, false)]
+    [TestCase(EventAiEventType.Timer, 5000, EventAiEventFlags.None, false)]
+    [TestCase(EventAiEventType.TimerInCombat, 0, EventAiEventFlags.None, false)]
+    public void AShortTimerIsTheSpawn(EventAiEventType type, int first, EventAiEventFlags flags, bool isAtSpawn) =>
+        Assert.That(ScriptedStart.Of(new EventAiEvent { Id = type, Params = [first, first], Flags = flags })?.IsAtSpawn == true, Is.EqualTo(isAtSpawn));
 
     [TestCase(false, true)]
     [TestCase(true, false)]

@@ -20,6 +20,10 @@ public enum ScriptedStartKind
 public readonly record struct ScriptedStart(ScriptedStartKind Kind, TimeRange After = default, bool Repeats = false)
 {
     private const int ToleranceMs = 2000;
+    private const int AtOnceMs = 1500;
+
+    /// <summary>It is one more way to do something at the spawn.</summary>
+    public bool IsAtSpawn => Kind == ScriptedStartKind.Timer && !Repeats && Math.Max(After.Min, After.Max) <= AtOnceMs;
 
     /// <returns>null = another event, or only in some phase: nobody knows when that begins</returns>
     public static ScriptedStart? Of(EventAiEvent e) => e.PhaseMask is > 0 ? null : e.Id switch

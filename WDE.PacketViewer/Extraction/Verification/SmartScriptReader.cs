@@ -225,6 +225,7 @@ public class SmartScriptReader : ISniffScriptReader
                             SmartEventType.Aggro => CombatCast.Aggro,
                             SmartEventType.Death => CombatCast.Death,
                             SmartEventType.Respawn or SmartEventType.JustSummoned => CombatCast.Spawn,
+                            _ when ScriptedStart.Of(e) is { IsAtSpawn: true } => CombatCast.Spawn,
                             _ => null
                         }, lines)
                         {

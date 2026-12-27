@@ -134,6 +134,7 @@ public class EventAiScriptReader : ISniffScriptReader
                             EventAiEventType.Aggro => CombatCast.Aggro,
                             EventAiEventType.Death => CombatCast.Death,
                             EventAiEventType.Spawned => CombatCast.Spawn,
+                            _ when ScriptedStart.Of(e) is { IsAtSpawn: true } => CombatCast.Spawn,
                             _ => null
                         }, texts)
                         {
