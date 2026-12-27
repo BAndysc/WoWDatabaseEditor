@@ -260,6 +260,35 @@ public class SceneVerifierTests
         Assert.That(Results(Verify()), Is.EqualTo("Confirmed"));
     }
 
+    [TestCase("Watch this, $r.", true, VerificationResult.Differs)]
+    [TestCase("Watch this, $r.", null, VerificationResult.Confirmed)]
+    [TestCase("Watch this.", true, VerificationResult.Confirmed, Description = "nobody sees to whom it speaks")]
+    public void ALineWithThePlayerIsSaidToThePlayer(string text, bool? onSelf, VerificationResult expected)
+    {
+        seen.Add(new SceneStep { Kind = SceneStepKind.Talk, Entry = Actor, Time = 0, Text = text, TargetsPlayer = true });
+        script.Steps.Add(Step(script, 0, SceneStepKind.Talk) with { Texts = [text], OnSelf = onSelf });
+        Assert.That(Verify().Steps.Single().Result, Is.EqualTo(expected));
+    }
+
+    [TestCase(9u, VerificationResult.Differs)]
+    [TestCase(null, VerificationResult.Confirmed)]
+    public void ACastOnAnotherCreatureIsNotOnTheStarter(uint? target, VerificationResult expected)
+    {
+        seen.Add(new SceneStep { Kind = SceneStepKind.Cast, Entry = Actor, Time = 0, Id = Bow, TargetEntry = target, TargetsPlayer = target == null });
+        script.Steps.Add(Step(script, 0, SceneStepKind.Cast) with { Ids = [Bow], OnStarter = true });
+        Assert.That(Verify().Steps.Single().Result, Is.EqualTo(expected));
+    }
+
+    [TestCase("c", true)]
+    [TestCase("b", false)]
+    public void ARandomLineWhichWasNeverHeardIsTold(string third, bool isTold)
+    {
+        seen.Add(new SceneStep { Kind = SceneStepKind.Talk, Entry = Actor, Time = 0, Text = "a", Others = [new SpokenLine("b", 0, 0, null, null)] });
+        ScriptSays(0, "a", "b", third);
+        var step = Verify().OnlyProblems().Steps.SingleOrDefault();
+        Assert.That(step?.Result, Is.EqualTo(isTold ? VerificationResult.Confirmed : null));
+    }
+
     private static string Results(SceneVerification result) => string.Join(" ", result.Steps.Select(s => s.Result));
 
     [Test]

@@ -608,9 +608,9 @@ public class DbScriptSceneReader : ISniffSceneReader
                 gone.TryAdd(actor, time.Max + (long)row[DbScriptParameters.DespawnDelay]);
             if (step is { Kind: SceneStepKind.Move or SceneStepKind.Jump, Position: { } position })
                 places[actor] = position;
-            scene.Steps.Add(step with
+            scene.Steps.Add(WithTarget(step, target, areSame) with
             {
-                Place = place, Entry = actor.Entry != 0 ? actor.Entry : mainEntry, IsOptional = isOptional, Lost = lost, IsOfAll = row.Buddy?.AllEligible == true && (row.Command == DbScriptCommand.Despawn ? row.Target : row.Source) == DbScriptObject.Buddy, OnSelf = step.Kind == SceneStepKind.Cast && areSame ? true : null,
+                Place = place, Entry = actor.Entry != 0 ? actor.Entry : mainEntry, IsOptional = isOptional, Lost = lost, IsOfAll = row.Buddy?.AllEligible == true && (row.Command == DbScriptCommand.Despawn ? row.Target : row.Source) == DbScriptObject.Buddy,
                 Time = step.Kind == SceneStepKind.Despawn ? time.Later((int)row[DbScriptParameters.DespawnDelay]) : time
             });
             if (lost != LostReason.None)
@@ -644,6 +644,18 @@ public class DbScriptSceneReader : ISniffSceneReader
         {
             var (source, target) = (row.Source ?? DbScriptObject.OriginalSource, row.Target ?? DbScriptObject.OriginalTarget);
             return source == target || actors.AreSame && source != DbScriptObject.Buddy && target != DbScriptObject.Buddy;
+        }
+
+        /// <summary>A spell can choose its target on its own, then the one of the row says nothing.</summary>
+        private ScriptedStep WithTarget(ScriptedStep step, Actor target, bool areSame)
+        {
+            if (step.Kind is not (SceneStepKind.Talk or SceneStepKind.Cast))
+                return step;
+            if (areSame)
+                return step with { OnSelf = true };
+            if (step.Kind == SceneStepKind.Cast && !(spells != null && step.Ids.All(spells.NeedsTarget)))
+                return step;
+            return target.Entry != 0 ? step with { TargetEntry = target.Entry } : step with { OnStarter = target.CanBePlayer };
         }
 
         private bool? IsByAnother(Actor actor) => actor.Entry == mainEntry ? actor.IsAnother : null;

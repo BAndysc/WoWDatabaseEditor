@@ -48,6 +48,8 @@ public sealed class ExistingSceneScript
 
 public sealed class SniffSceneDraftOutput
 {
+    [Description("Why the drafts must not be applied as they are: a script plays the scene already, with the drafts it would run twice. Omitted = no such script was found")]
+    public string? DoNotApply { get; init; }
     [Description("The script of the editor which is the most like this scene: when it does most of the steps change it, don't add the draft. Omitted = there is none")]
     public ExistingSceneScript? Existing { get; init; }
     [Description("What happens, with milliseconds from the start of the scene")]
@@ -111,6 +113,8 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
     private sealed record DraftedScene(SniffSceneDraftInput Input, SniffEventCollector Sniff, SniffScene Content, IReadOnlyList<SceneBuilder.ScenePlay> Plays, List<string> Notes)
     {
         public List<SceneStep> Steps => Content.Steps;
+        /// <summary>The script of the editor which does most of it, null = none.</summary>
+        public string? AlreadyPlayedBy { get; set; }
         public string MainActor => Content.Actors[0];
         public uint MainEntry => Content.MainEntry;
         public IReadOnlySet<string> Actors { get; } = Content.Actors.ToHashSet();
@@ -188,11 +192,12 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
         foreach (var entry in steps.Select(s => s.Entry).Concat(trigger is { Entry: { } starter, IsGameObject: false } ? [starter] : []).Distinct())
             if (ServerScript.NoteOf(await database.GetCreatureTemplate(entry)) is { } note)
                 notes.Insert(0, note);
-        var existing = await FindExisting(scene.Content, notes);
+        var existing = await FindExisting(scene);
         var written = ScriptDrafts.Of(drafts);
         List<DraftProblem> problems = [.. await DraftValidator.Validate(tools, written, token), .. DraftedTexts.Check(written, scene.Sniff.Events)];
         return new SniffSceneDraftOutput
         {
+            DoNotApply = scene.AlreadyPlayedBy is { } script ? $"{script} plays the scene already: change that script where it differs" : null,
             Existing = existing, Timeline = timeline, Drafts = drafts, Notes = notes.Distinct().ToList(),
             Verification = verification == null ? null : scene.Content.WithTrigger(verification).OnlyProblems(),
             DraftProblems = problems.Count > 0 ? problems : null
@@ -265,7 +270,10 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
         var usages = await scriptUsage.FindTexts(texts);
         var common = texts.Count > 0 && usages.Count == texts.Count ? usages.Select(u => u.Scripts).Aggregate((a, b) => a.Intersect(b).ToList()) : [];
         if (common.Count > 0)
-            scene.Notes.Add($"All lines are said by {string.Join(", ", common)} already: compare it with this draft");
+        {
+            scene.AlreadyPlayedBy = string.Join(", ", common);
+            scene.Notes.Add($"All lines are said by {scene.AlreadyPlayedBy} already: compare it with this draft");
+        }
         else
             foreach (var script in usages.SelectMany(u => u.Scripts.Select(s => (Script: s, u.Text))).GroupBy(u => u.Script, u => u.Text))
                 scene.Notes.Add($"{script.Key} says {(script.Count() == 1 ? $"'{script.First()}'" : $"{script.Count()} of the {texts.Count} lines")} already");
@@ -367,8 +375,9 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
         return spawned.Count;
     }
 
-    private async Task<ExistingSceneScript?> FindExisting(SniffScene scene, List<string> notes)
+    private async Task<ExistingSceneScript?> FindExisting(DraftedScene drafted)
     {
+        var scene = drafted.Content;
         if (sceneReader == null || (await scene.Compare(sceneReader, creatureReader, new SceneScripts(null, null, ScriptDrafts.None), spells.Value)).FirstOrDefault() is not { Matched: >= MinMatched } best)
             return null;
         var missing = best.Missing.Where(m => m.DoneBy == null).ToList();
@@ -377,7 +386,10 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
         var lines = scene.Steps.Count(s => s.Kind == SceneStepKind.Talk);
         var saidLines = lines - missing.Count(m => m.Kind == SceneStepKind.Talk);
         if (done * 2 >= scene.Steps.Count || saidLines >= MinMatched && saidLines * 2 > lines)
-            notes.Insert(0, $"{best.Script} does {done} of the {scene.Steps.Count} steps already. With the draft the scene would run twice: change that script instead (sniff_verify_scene tells where it differs)");
+        {
+            drafted.AlreadyPlayedBy = best.Script;
+            drafted.Notes.Insert(0, $"{best.Script} does {done} of the {scene.Steps.Count} steps already. With the draft the scene would run twice: change that script instead (sniff_verify_scene tells where it differs)");
+        }
         return new ExistingSceneScript { Script = best.Script, Steps = done, Score = best.Score, Missing = missing.Take(MaxMissing).ToList() };
     }
 

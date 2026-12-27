@@ -20,6 +20,8 @@ public sealed partial class CreatureVerifier
     private const int LongRange = 30;
     /// <summary>What happens at the beginning of a fight comes in this time.</summary>
     private const int AggroMs = 2500;
+    /// <summary>What a creature does when it gets an enemy is seen even in a fight which is that short.</summary>
+    private const int OpeningMs = 500;
     private const int AtOnceMs = 100;
     private const int HealthTolerance = 5;
     /// <summary>One hit rarely takes so much, in percent.</summary>

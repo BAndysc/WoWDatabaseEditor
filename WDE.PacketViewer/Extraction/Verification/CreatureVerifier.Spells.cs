@@ -322,7 +322,7 @@ public sealed partial class CreatureVerifier
     {
         { Cast: CombatCast.Timed } how when FirstMaxOf(how, fight) is { } first => TimerComparison.CountOf(fight.EndMs - fight.SeenFromMs, first, how.RepeatMax),
         { Cast: CombatCast.Range, RangeMin: 0, RangeMax: >= LongRange, RepeatMax: > 0 } how => TimerComparison.CountOf(fight.EndMs - fight.SeenFromMs, how.RepeatMax, how.RepeatMax),
-        { Cast: CombatCast.Aggro } => fight.StartMs is { } start && fight.EndMs - start > AggroMs ? 1 : 0,
+        { Cast: CombatCast.Aggro } => fight.StartMs is { } start && fight.EndMs - start > OpeningMs ? 1 : 0,
         _ => 0
     };
 

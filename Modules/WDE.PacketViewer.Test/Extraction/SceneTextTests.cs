@@ -5,6 +5,12 @@ namespace WDE.PacketViewer.Test.Extraction;
 
 public class SceneTextTests
 {
+    [TestCase("Watch this, $r.", true)]
+    [TestCase("He$bsays $gsir:lady;", true)]
+    [TestCase("It costs 5$", false)]
+    [TestCase("First$bsecond", false)]
+    public void TheVariablesOfThePlayerAreKnown(string text, bool has) => Assert.That(SceneText.HasPlayerVariable(text), Is.EqualTo(has));
+
     [TestCase("Hello there!", "Hello  there!", true)]
     [TestCase("Well done, $n. (Go on)", "Well done, Somebody. (Go on)", true)]
     [TestCase("Well done, $n. (Go on)", "Well done!", false)]

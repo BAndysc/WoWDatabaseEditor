@@ -6,6 +6,7 @@ namespace WDE.PacketViewer.Extraction.Drafts;
 public static class SceneText
 {
     private static readonly Regex Variable = new(@"\$[gG][^;]*;|\$[a-zA-Z]", RegexOptions.Compiled);
+    private static readonly Regex PlayerVariable = new(@"\$[gGnNrRcC]", RegexOptions.Compiled);
     // a line break is $b, or a real one
     private static readonly Regex Spaces = new(@"(\s|\$[bB])+", RegexOptions.Compiled);
 
@@ -32,6 +33,9 @@ public static class SceneText
             same++;
         }
     }
+
+    /// <summary>The line has something of the player to whom it is said: the name, the race, the class or the gender.</summary>
+    public static bool HasPlayerVariable(string text) => PlayerVariable.IsMatch(text);
 
     /// <summary>The database text can have variables ($n, $c...) where the sniff has the name of the player.</summary>
     public static bool Same(string? database, string? sniffed)

@@ -67,12 +67,14 @@ public sealed record ScriptedStep
     public TimeRange Arrival { get; init; }
     /// <summary>null = the script does not tell it, e.g. it looks at somebody.</summary>
     public float? Orientation { get; init; }
-    /// <summary>The creature on which it casts, or to which it turns. null = the script does not tell it, or it is itself.</summary>
+    /// <summary>The creature on which it casts, to which it speaks or turns. null = the script does not tell it, or it is itself.</summary>
     public uint? TargetEntry { get; init; }
     /// <summary>The creature whose AI does it: it does nothing more when it is dead. null = something else does it.</summary>
     public uint? Runner { get; init; }
-    /// <summary>The spell is cast on the caster. null = the script does not tell it.</summary>
+    /// <summary>The spell is cast on the caster, or it speaks to itself. null = the script does not tell it.</summary>
     public bool? OnSelf { get; init; }
+    /// <summary>The spell is cast on the one who starts the script: a player, or a creature which is not known.</summary>
+    public bool OnStarter { get; init; }
     /// <summary>What a turn is to: back to where it looked at its spawn, or to a player.</summary>
     public TurnTo? TurnsTo { get; init; }
     /// <summary>null = as it moved before.</summary>

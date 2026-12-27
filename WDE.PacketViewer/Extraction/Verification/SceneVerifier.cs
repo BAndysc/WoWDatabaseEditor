@@ -351,11 +351,21 @@ public sealed class SceneVerifier
             }
             checks.Add(check with
             {
-                Result = problems.Count == 0 ? VerificationResult.Confirmed : VerificationResult.Differs, Why = problems.Count == 0 ? null : string.Join("; ", problems),
+                Result = problems.Count == 0 ? VerificationResult.Confirmed : VerificationResult.Differs, Why = problems.Count == 0 ? UnheardOf(step, match) : string.Join("; ", problems),
                 SeenAt = match.Time, Packet = match.Packet != 0 ? match.Packet : null
             });
         }
         return checks;
+    }
+
+    /// <summary>One of several random lines: the others were heard as well, but not this one.</summary>
+    /// <returns>null = all were heard, or only one of them</returns>
+    private static string? UnheardOf(ScriptedStep step, SceneStep match)
+    {
+        if (step.Texts.Count < 2 || match.Others.Count == 0)
+            return null;
+        var unheard = step.Texts.Where(t => !match.Texts.Any(heard => SceneText.Same(t, heard))).ToList();
+        return unheard.Count == 0 ? null : $"Never heard, though {match.Others.Count + 1} others of the random lines were: {string.Join(", ", unheard.Select(t => $"'{t}'"))}. It is a rare one, or a wrong text";
     }
 
     /// <returns>null = nothing tells that the summon is there longer than in the script</returns>
@@ -454,6 +464,11 @@ public sealed class SceneVerifier
             yield return $"It does not go straight in the sniff: on a path of {route.Points.Count} points, up to {route.Deviation:0} yd away from the straight line";
         if (step is { Kind: SceneStepKind.Cast, OnSelf: true } && !match.TargetsSelf)
             yield return $"It is cast on {(match.TargetsPlayer ? "the player" : match.TargetEntry?.ToString() ?? "something else")} in the sniff, the script casts it on the caster";
+        if (step is { Kind: SceneStepKind.Cast, OnStarter: true } && match is { TargetsSelf: false, TargetsPlayer: false, TargetEntry: { } hit })
+            yield return $"It is cast on {hit} in the sniff, the script casts it on the one who starts it";
+        // (without such a variable nobody sees to whom it speaks)
+        if (step.Kind == SceneStepKind.Talk && match.TargetsPlayer && (step.OnSelf == true || step.TargetEntry != null) && step.Texts.Any(SceneText.HasPlayerVariable))
+            yield return $"The line has a variable of the player ($n, $r, $g...), but the script says it to {step.TargetEntry?.ToString() ?? "the creature itself"}, in the sniff it is said to the player";
         if (step is { Kind: SceneStepKind.Cast or SceneStepKind.Turn, TargetEntry: { } wanted } && !match.TargetsSelf && match.TargetEntry != wanted && (match.TargetsPlayer || match.TargetEntry != null))
             yield return $"In the sniff it {(step.Kind == SceneStepKind.Cast ? "is cast on" : "turns to")} {(match.TargetsPlayer ? "the player" : match.TargetEntry)}, not {wanted}";
         if (step.TurnsTo is { } to && (match.TargetEntry != null && !match.TargetsSelf || match.TargetsPlayer != (to == TurnTo.Player)))

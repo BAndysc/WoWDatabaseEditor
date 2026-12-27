@@ -75,6 +75,16 @@ public class CreatureVerifierTests
         Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result));
     }
 
+    [TestCase(2000, VerificationResult.NotSeen)]
+    [TestCase(100, VerificationResult.CantTell, Description = "it died at once")]
+    public void AShortFightIsEnoughForItsOpening(int length, VerificationResult result)
+    {
+        for (int i = 0; i < 4; ++i)
+            fights.Fights.Add(new Fight { Guid = "c", FirstPacket = 1, StartMs = 0, SeenFromMs = 0, EndMs = length });
+        Casts(new CombatSpell { Spell = Bolt, Cast = CombatCast.Aggro, Target = CombatTarget.Self });
+        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result));
+    }
+
     [TestCase(CombatTarget.Victim, 1, 3, VerificationResult.Differs)]
     [TestCase(CombatTarget.Victim, 9, 1, VerificationResult.Confirmed)]
     [TestCase(CombatTarget.RandomEnemy, 1, 3, VerificationResult.Confirmed)]

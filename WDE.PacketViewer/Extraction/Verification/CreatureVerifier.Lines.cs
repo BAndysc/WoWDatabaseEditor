@@ -98,8 +98,8 @@ public sealed partial class CreatureVerifier
             Check(line.Place, what, VerificationResult.Differs, $"It says it when it casts {spells.Named(ofOther.Key)}, and not with {string.Join(", ", spellsOfEvent.Select(s => spells.Named(s)))}");
             return;
         }
-        if (fights.Lines.FirstOrDefault(l => l.When != CombatCast.Timed && TextsOf(l).Any(t => IsOneOf(line.Texts, t))) is { } known && !script.Lines.Any(l => l.When == known.When && l.Texts.Any(t => IsOneOf(line.Texts, t))))
-            Check(line.Place, what, times >= EnoughOccasions ? VerificationResult.Differs : VerificationResult.CantTell, $"Said {times} times {CombatLine.NameOf(known.When)}, the script says it at another moment");
+        if (fights.Lines.FirstOrDefault(l => l.When != CombatCast.Timed && (l.Times == 0 || l.Times * 2 > times) && TextsOf(l).Any(t => IsOneOf(line.Texts, t))) is { } known && !script.Lines.Any(l => l.When == known.When && l.Texts.Any(t => IsOneOf(line.Texts, t))))
+            Check(line.Place, what, times >= EnoughOccasions ? VerificationResult.Differs : VerificationResult.CantTell, $"Said {(known.Times > 0 && known.Times < times ? $"{known.Times} of {times}" : times)} times {CombatLine.NameOf(known.When)}, the script says it at another moment");
         else
             Check(line.Place, what, VerificationResult.CantTell, $"Said {times} times. When it is said is not compared, see sniff_events");
     }
