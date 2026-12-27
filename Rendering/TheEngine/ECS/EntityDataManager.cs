@@ -7,7 +7,7 @@ namespace TheEngine.ECS
     {
         private readonly StatsManager statsManager;
         private readonly Engine engine;
-        private readonly Dictionary<ulong, int> archetypeToDataIndex = new();
+        private readonly Dictionary<UInt128, int> archetypeToDataIndex = new();
         private readonly List<ChunkDataManager> data = new();
 
         public EntityDataManager(StatsManager statsManager, Engine engine)
@@ -28,7 +28,7 @@ namespace TheEngine.ECS
             data[dataIndex].AddEntity(entity, invokeOnAddedHooks);
         }
 
-        internal void RemoveEntity(Entity entity, ulong archetypeBitMask, bool isDestroyed)
+        internal void RemoveEntity(Entity entity, UInt128 archetypeBitMask, bool isDestroyed)
         {
             data[archetypeToDataIndex[archetypeBitMask]].RemoveEntity(entity, isDestroyed);
         }
@@ -52,7 +52,7 @@ namespace TheEngine.ECS
 
         internal ArchetypeIterator Archetypes => new ArchetypeIterator(this);
         
-        internal ChunkDataManager this[ulong archetypeBitMask] => data[archetypeToDataIndex[archetypeBitMask]];
+        internal ChunkDataManager this[UInt128 archetypeBitMask] => data[archetypeToDataIndex[archetypeBitMask]];
 
         public void Dispose()
         {

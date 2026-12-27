@@ -14,11 +14,11 @@ namespace TheEngine.ECS
         private EntityManager entityManager;
         public IEntityManager EntityManager => entityManager;
 
-        /// <summary>One bit per component type: unmanaged ones first, then <see cref="MaxManagedTypes"/> managed ones.</summary>
-        public ulong Hash => usedComponents | usedManagedComponents << MaxUnmanagedTypes;
+        /// <summary>One bit per component type: unmanaged ones first, then managed ones.</summary>
+        public UInt128 Hash => new(usedManagedComponents, usedComponents);
 
-        internal const int MaxUnmanagedTypes = 48;
-        internal const int MaxManagedTypes = 64 - MaxUnmanagedTypes;
+        internal const int MaxUnmanagedTypes = 64;
+        internal const int MaxManagedTypes = 64;
         
         internal Archetype(EntityManager entityManager)
         {

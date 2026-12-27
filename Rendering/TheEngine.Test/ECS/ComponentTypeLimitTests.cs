@@ -11,6 +11,7 @@ namespace TheEngine.Test.ECS
         private struct Next<T> where T : unmanaged { }
         private struct Component<T> : IComponentData where T : unmanaged { public int Value; }
         private class Managed : IManagedComponentData { }
+        private class Managed<T> : IManagedComponentData where T : unmanaged { }
 
         [Test]
         public void TypesPast32AreNotMistakenForManagedOnes()
@@ -36,6 +37,20 @@ namespace TheEngine.Test.ECS
             Assert.IsTrue(entityManager.Is(entity, last));
             Assert.IsTrue(entityManager.Is(entity, managed));
 
+            number = typeof(Zero);
+            do
+            {
+                managed = entityManager.NewArchetype().WithManagedComponentData(typeof(Managed<>).MakeGenericType(number));
+                index = managed.ManagedComponents[^1].Index;
+                number = typeof(Next<>).MakeGenericType(number);
+            } while (index < Archetype.MaxManagedTypes - 1);
+            var both = managed.Includes(last);
+            entity = entityManager.CreateEntity(both);
+            Assert.IsTrue(entityManager.Is(entity, managed));
+            Assert.IsTrue(entityManager.Is(entity, last));
+            Assert.IsFalse(managed.Contains(last));
+
+            number = typeof(Next<>).MakeGenericType(last.Components[^1].DataType.GetGenericArguments()[0]);
             Assert.Throws<Exception>(() => entityManager.NewArchetype().WithComponentData(typeof(Component<>).MakeGenericType(number)));
         }
     }

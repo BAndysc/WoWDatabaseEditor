@@ -8,7 +8,7 @@ namespace TheEngine.ECS
         int SizeBytes { get; }
         int Index { get; }
         ulong Hash { get; }
-        ulong GlobalHash { get; }
+        UInt128 GlobalHash { get; }
         bool IsArray { get; }
         OnAddedActionDelegate? OnAddedAction { get; }
         OnRemovedActionDelegate? OnRemovedAction { get; }
@@ -25,7 +25,7 @@ namespace TheEngine.ECS
         Type DataType { get; }
         int Index { get; }
         ulong Hash { get; }
-        ulong GlobalHash { get; }
+        UInt128 GlobalHash { get; }
 
         /// <summary>Constructs (via its parameterless constructor) and adds an instance of this managed component to the entity.</summary>
         void AddDefault(IEntityManager em, Entity entity);

@@ -55,7 +55,7 @@ namespace TheEngine.ECS
 
         public int Index { get; }
         public ulong Hash => 1ul << Index;
-        public ulong GlobalHash => Hash;
+        public UInt128 GlobalHash => Hash;
         public bool IsArray { get; }
         public IComponentTypeData.OnAddedActionDelegate? OnAddedAction { get; }
         public IComponentTypeData.OnRemovedActionDelegate? OnRemovedAction { get; }
@@ -112,7 +112,7 @@ namespace TheEngine.ECS
         public int Index { get; }
         public Type DataType { get; }
         public ulong Hash => 1ul << Index;
-        public ulong GlobalHash => Hash << Archetype.MaxUnmanagedTypes;
+        public UInt128 GlobalHash => new(Hash, 0);
 
         public void AddDefault(IEntityManager em, Entity entity)
         {

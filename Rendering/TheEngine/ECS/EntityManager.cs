@@ -26,7 +26,7 @@ namespace TheEngine.ECS
         private readonly Engine engine;
         private readonly List<Entity> freeEntities = new();
         private Entity[] entities = new Entity[1];
-        private ulong[] entitiesArchetype = new ulong[1];
+        private UInt128[] entitiesArchetype = new UInt128[1];
         // per-entity chunk reference so the hot accessors (GetComponent & co) skip the
         // archetype-hash dictionary lookup; chunks are stable per archetype, so the cached
         // reference only changes when the entity's archetype changes
@@ -39,7 +39,7 @@ namespace TheEngine.ECS
         private readonly Dictionary<System.Type, IComponentTypeData> typeToTypeDataMapping = new();
         private readonly Dictionary<System.Type, IManagedComponentTypeData> typeToManagedTypeDataMapping = new();
         private readonly Dictionary<System.Type, int> typeToManagedIndexMapping = new();
-        private readonly Dictionary<ulong, Archetype> archetypes = new();
+        private readonly Dictionary<UInt128, Archetype> archetypes = new();
 
         // Head of the intrusive doubly-linked list of root entities (Parent == Empty).
         private Entity firstRoot = Entity.Empty;
@@ -153,7 +153,7 @@ namespace TheEngine.ECS
 #if DEBUG
             VerifyEntity(entity);
 #endif
-            ulong currentArchetypeHash = entitiesArchetype[entity.Id];
+            UInt128 currentArchetypeHash = entitiesArchetype[entity.Id];
             var componentTypeData = TypeData<T>();
 
             var entityAlreadyHasComponent = (currentArchetypeHash & componentTypeData.GlobalHash) != 0;
@@ -180,7 +180,7 @@ namespace TheEngine.ECS
 #if DEBUG
             VerifyEntity(entity);
 #endif
-            ulong currentArchetypeHash = entitiesArchetype[entity.Id];
+            UInt128 currentArchetypeHash = entitiesArchetype[entity.Id];
             var componentTypeData = ManagedTypeData<T>();
 
             var entityAlreadyHasComponent = (currentArchetypeHash & componentTypeData.GlobalHash) != 0;
@@ -204,7 +204,7 @@ namespace TheEngine.ECS
 #if DEBUG
             VerifyEntity(entity);
 #endif
-            ulong currentArchetypeHash = entitiesArchetype[entity.Id];
+            UInt128 currentArchetypeHash = entitiesArchetype[entity.Id];
             var componentTypeData = TypeData<T>();
 
             // unlike AddComponent, having the component already is the common case here (adding another element)
