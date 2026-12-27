@@ -6,12 +6,19 @@ namespace WDE.SniffRenderer.Rendering;
 /// <summary>Moves the camera to where the replay is.</summary>
 public sealed class ReplayCamera
 {
-    private static readonly Vector3 Above = new(0, 0, 15);
+    // from where somebody is looked at: from behind and a bit above
+    private const float Distance = 12;
+    private const float Height = 5;
+    private const float LookAtHeight = 1.5f;
+    // a longer step is a teleport: the camera goes to look at the player again
+    private const float MaxFollowedStep = 60;
 
     private readonly ReplayScene scene;
     private readonly IGameContext gameContext;
     /// <summary>The camera goes with the player while the replay plays</summary>
     public bool FollowsPlayer;
+    // where the player was when the camera went with it the last time
+    private Vector3? followed;
 
     public ReplayCamera(ReplayScene scene, IGameContext gameContext)
     {
@@ -24,19 +31,32 @@ public sealed class ReplayCamera
         ? scene.GetPlaceAt(player, scene.Clock.Time)
         : null;
 
-    /// <summary>Camera above a place of the replay: switches the 3D view to the sniff's map first if needed.</summary>
+    /// <summary>Camera behind somebody who is at a place of the replay: switches the 3D view to the sniff's map first if needed.</summary>
     public void GoTo(Vector4 place)
     {
-        var position = place.XYZ() + Above;
-        if (scene.IsOnMap)
-            gameContext.CameraManager.Relocate(position);
-        else
+        var (sin, cos) = MathF.SinCos(place.W);
+        var position = place.XYZ() - new Vector3(cos, sin, 0) * Distance + new Vector3(0, 0, Height);
+        if (!scene.IsOnMap)
             gameContext.SetMap(scene.MapId, position);
+        // the load of a map only moves the camera, the direction stays
+        gameContext.CameraManager.LookAt(position, place.XYZ() + new Vector3(0, 0, LookAtHeight));
+        followed = place.XYZ();
     }
 
+    /// <summary>The camera goes along with the player and keeps looking the way it was turned.</summary>
     public void Update()
     {
-        if (FollowsPlayer && scene.Clock.Playing && PlayerPlace is { } place)
+        if (!FollowsPlayer || PlayerPlace is not { } place)
+        {
+            followed = null;
+            return;
+        }
+
+        var position = place.XYZ();
+        if (followed is not { } last || !scene.IsOnMap || Vector3.Distance(last, position) > MaxFollowedStep)
             GoTo(place);
+        else if (position != last)
+            gameContext.CameraManager.Relocate(gameContext.CameraManager.Position + position - last);
+        followed = position;
     }
 }
