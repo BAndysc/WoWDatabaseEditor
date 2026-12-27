@@ -999,6 +999,10 @@ namespace WDE.MapRenderer.Managers
 
                 model = (right ? displayInfo->RightModel : displayInfo->LeftModel);
                 texture = right ? displayInfo->RightModelTexture : displayInfo->LeftModelTexture;
+                // newer clients: the file of the model which is for this race and sex (a helm) or this side (a shoulder)
+                var resource = right ? displayInfo->RightModelResource : displayInfo->LeftModelResource;
+                if (resource != 0 && gameContext.DbcManager.ItemModelFileStore.GetFile((int)resource, (int)race, (int)gender, race != 0 ? -1 : right ? 1 : 0) is > 0 and var file)
+                    model = (uint)file;
             }
 
             if (model.FileType == FileId.Type.FileName && string.IsNullOrEmpty((string)model.FileName))

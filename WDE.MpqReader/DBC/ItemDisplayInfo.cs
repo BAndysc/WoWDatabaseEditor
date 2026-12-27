@@ -11,6 +11,10 @@ public ref struct ItemDisplayInfo
     public readonly FileId RightModel;
     public readonly FileId LeftModelTexture;
     public readonly FileId RightModelTexture;
+    /// <summary>Newer clients: the models as the tables know them, of which there can be a file for every race and sex
+    /// (the files above are then one of them, whichever)</summary>
+    public readonly uint LeftModelResource;
+    public readonly uint RightModelResource;
     public readonly ManagedString Icon1;
     public readonly ManagedString Icon2;
     public readonly int geosetGroup1;
@@ -79,6 +83,8 @@ public ref struct ItemDisplayInfo
         
         var leftModelId = dbcIterator.GetUInt("ModelResourcesID", 0);
         var rightModelId = dbcIterator.GetUInt("ModelResourcesID", 1);
+        LeftModelResource = leftModelId;
+        RightModelResource = rightModelId;
         var leftModelTextureId = dbcIterator.GetInt("ModelMaterialResourcesID", 0);
         var rightModelTextureId = dbcIterator.GetInt("ModelMaterialResourcesID", 1);
 

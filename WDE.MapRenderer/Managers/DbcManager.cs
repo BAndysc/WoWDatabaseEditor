@@ -46,6 +46,7 @@ namespace WDE.MapRenderer.Managers
         public TextureFileDataStore TextureFileDataStore { get; }
         public ItemComponentTextureStore ItemComponentTextureStore { get; } = new();
         public NpcItemDisplayStore NpcItemDisplayStore { get; } = new();
+        public ItemModelFileStore ItemModelFileStore { get; } = new();
         public ModelFileDataStore ModelFileDataStore { get; }
         public LiquidTypeStore LiquidTypeStore { get; }
         public LiquidObjectStore LiquidObjectStore { get; }
@@ -63,7 +64,7 @@ namespace WDE.MapRenderer.Managers
         {
             "AreaTable", "WMOAreaTable", "CreatureDisplayInfo", "CreatureDisplayInfoExtra", "CreatureModelData", "AnimKitSegment",
             "AnimationData", "GameObjectDisplayInfo", "ItemAppearance", "ItemModifiedAppearance", "LightData", "TextureFileData",
-            "ModelFileData", "ItemDisplayInfoMaterialRes", "ComponentTextureFileData", "NPCModelItemSlotDisplayInfo", "Item",
+            "ModelFileData", "ItemDisplayInfoMaterialRes", "ComponentTextureFileData", "ComponentModelFileData", "NPCModelItemSlotDisplayInfo", "Item",
             "CharSections", "ItemDisplayInfo", "LightParams", "Light", "VehicleSeat", "Map", "Emotes"
         };
 
@@ -74,7 +75,7 @@ namespace WDE.MapRenderer.Managers
         private static readonly string[] Tables =
         {
             "AnimationData", "AnimKitSegment", "AreaTable", "AreaTrigger", "CharacterFacialHairStyles", "CharHairGeosets",
-            "CharSections", "ChrRaces", "ComponentTextureFileData", "CreatureDisplayInfo", "CreatureDisplayInfoExtra",
+            "CharSections", "ChrRaces", "ComponentModelFileData", "ComponentTextureFileData", "CreatureDisplayInfo", "CreatureDisplayInfoExtra",
             "CreatureModelData", "CurrencyTypes", "Emotes", "FactionTemplate", "GameObjectDisplayInfo", "GroundEffectDoodad",
             "GroundEffectTexture", "HelmetGeosetVisData", "Item", "ItemAppearance", "ItemDisplayInfo", "ItemDisplayInfoMaterialRes",
             "ItemModifiedAppearance", "Light", "LightData", "LightFloatBand", "LightIntBand", "LightParams", "LightSkybox",
@@ -153,6 +154,19 @@ namespace WDE.MapRenderer.Managers
             }
             
             return opener.Open(bytes);
+        }
+
+        private ItemModelFileStore OpenItemModelFiles(IEnumerable<object> modelFiles)
+        {
+            try
+            {
+                return new ItemModelFileStore((dynamic)modelFiles, (dynamic)OpenDbc("ComponentModelFileData"));
+            }
+            catch (Exception e)
+            {
+                Console.WriteLine("Which model of an item is for whom can't be read: " + e.Message);
+                return new ItemModelFileStore();
+            }
         }
 
         private NpcItemDisplayStore OpenNpcItems()
@@ -265,7 +279,9 @@ namespace WDE.MapRenderer.Managers
                 LightDataStore = new((dynamic)OpenDbc("LightData"));
                 var textureFiles = OpenDbc("TextureFileData");
                 TextureFileDataStore = new((dynamic)textureFiles);
-                ModelFileDataStore = new((dynamic)OpenDbc("ModelFileData"));
+                var modelFiles = OpenDbc("ModelFileData");
+                ModelFileDataStore = new((dynamic)modelFiles);
+                ItemModelFileStore = OpenItemModelFiles(modelFiles);
                 ItemComponentTextureStore = OpenItemComponentTextures(textureFiles);
                 NpcItemDisplayStore = OpenNpcItems();
                 LiquidObjectStore = new((dynamic)OpenDbc("LiquidObject"));
