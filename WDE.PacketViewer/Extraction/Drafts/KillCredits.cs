@@ -75,7 +75,8 @@ public static class KillCredits
             return false;
         return !events.Any(cause => cause.TimeMs - e.TimeMs is >= -CauseBeforeMs and <= CauseAfterMs && cause.Type switch
         {
-            SniffEventType.Death => e.Guid != null && cause.Guid == e.Guid,
+            // (not every packet tells who died)
+            SniffEventType.Death => e.Guid != null ? cause.Guid == e.Guid : cause.Entry == credit && cause.IsOfCreature,
             SniffEventType.SpellCast or SniffEventType.SpellCastStart => cause.Spell is { } spell && spells.GivesCredit(spell, credit),
             _ => false
         });

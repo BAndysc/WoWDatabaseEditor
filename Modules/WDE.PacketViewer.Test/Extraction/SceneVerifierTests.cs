@@ -458,6 +458,17 @@ public class SceneVerifierTests
         Assert.That(result.Missing, Is.Empty);
     }
 
+    [TestCase(5, "Confirmed Differs")]
+    [TestCase(500, "Confirmed CantTell")]
+    public void AnotherCreatureAtThePlaceOfTheSummonDiffers(float x, string expected)
+    {
+        Says(0, "One");
+        seen.Add(new SceneStep { Kind = SceneStepKind.Summon, Entry = Actor, Time = 2000, Id = Actor + 1, Position = [5, 0, 0] });
+        ScriptSays(0, "One");
+        script.Steps.Add(Step(script, 2000, SceneStepKind.Summon) with { Ids = [Actor + 3], Position = new ScenePosition(x, 0, 0) });
+        Assert.That(Results(Verify()), Is.EqualTo(expected));
+    }
+
     [TestCase(false)]
     [TestCase(true)]
     public void AnActorWhichNothingSummonsIsTold(bool summons)

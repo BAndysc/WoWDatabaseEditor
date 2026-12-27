@@ -19,7 +19,7 @@ public sealed record ScriptedTrigger(SceneTriggerKind Kind, uint Id = 0, uint Op
     /// <summary>A spawn of the database does not start it, only a summon does.</summary>
     public bool OnlySummons { get; init; }
 
-    /// <summary>Only the giver of the quest gets the event: it must be this creature. null = it does not matter who gives it.</summary>
+    /// <summary>Only the giver of the quest, or the owner of the gossip menu, gets the event: it must be this creature. null = it does not matter.</summary>
     public uint? Giver { get; init; }
 
     /// <summary>What the player does, and the packet tells the moment.</summary>
@@ -38,7 +38,7 @@ public sealed record ScriptedTrigger(SceneTriggerKind Kind, uint Id = 0, uint Op
         (SmartScriptType.GameObject, SmartEventType.GossipHello) => new ScriptedTrigger(SceneTriggerKind.UseGameObject, Entry: script.EntryOrGuid > 0 ? (uint)script.EntryOrGuid : null),
         (_, SmartEventType.AcceptedQuest) => new ScriptedTrigger(SceneTriggerKind.QuestAccept, (uint)e.Params[0]) { RestMs = (long)Math.Max(e.Params[1], e.Params[2]), Giver = GiverOf(script) },
         (_, SmartEventType.RewardQuest) => new ScriptedTrigger(SceneTriggerKind.QuestReward, (uint)e.Params[0]) { RestMs = (long)Math.Max(e.Params[1], e.Params[2]), Giver = GiverOf(script) },
-        (_, SmartEventType.GossipSelect) => new ScriptedTrigger(SceneTriggerKind.GossipSelect, (uint)e.Params[0], (uint)e.Params[1]),
+        (_, SmartEventType.GossipSelect) => new ScriptedTrigger(SceneTriggerKind.GossipSelect, (uint)e.Params[0], (uint)e.Params[1]) { Giver = GiverOf(script) },
         (SmartScriptType.Creature, SmartEventType.GossipHello) => new ScriptedTrigger(SceneTriggerKind.GossipHello),
         (SmartScriptType.Creature, SmartEventType.SpellHit) => new ScriptedTrigger(SceneTriggerKind.UseItem, (uint)e.Params[0])
         {
@@ -119,7 +119,7 @@ public sealed record TriggerCheck
             return new TriggerCheck
             {
                 Script = trigger.ToString(), Result = VerificationResult.Differs, Packet = same.Packet,
-                Why = $"The quest is one of {giver}, only that one gets the event: the script has to be there, not at {needed}"
+                Why = $"The {(trigger.Kind == SceneTriggerKind.GossipSelect ? "option" : "quest")} is one of {giver}, only that one gets the event: the script has to be there, not at {needed}"
             };
         // the server starts the script at once
         if (same != null && trigger.StartsAtOnce && startMs - same.TimeMs is var delay && delay > LateMs + slackMs)

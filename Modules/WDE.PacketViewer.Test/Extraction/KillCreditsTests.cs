@@ -55,6 +55,7 @@ public class KillCreditsTests
     {
         const string victim = "victim";
         Assert.That(Add(Credit(2000, victim), new SniffEvent { Type = SniffEventType.Death, TimeMs = Start + 1900, Guid = victim }), Has.Count.EqualTo(4));
+        Assert.That(Add(Credit(2000), new SniffEvent { Type = SniffEventType.Death, TimeMs = Start + 1900, Guid = victim, Entry = Crusader, ObjectType = UniversalHighGuid.Creature }), Has.Count.EqualTo(4));
         Assert.That(Add(Credit(2000), new SniffEvent { Type = SniffEventType.SpellCast, TimeMs = Start + 1900, Spell = CreditSpell }), Has.Count.EqualTo(4));
         Assert.That(notes, Is.Empty);
         Assert.That(Add(Credit(2000), new SniffEvent { Type = SniffEventType.SpellCast, TimeMs = Start + 1900, Spell = OtherSpell }), Has.Count.EqualTo(5));

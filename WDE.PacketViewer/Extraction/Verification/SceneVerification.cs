@@ -35,6 +35,8 @@ public sealed record MissingSceneStep
     public int? Times { get; init; }
     [Description("Another script which does it: the scene is made of several scripts")]
     public ScriptRow? DoneBy { get; init; }
+    [JsonIgnore]
+    public SceneStepKind? Kind { get; init; }
 }
 
 public sealed record SceneVerification

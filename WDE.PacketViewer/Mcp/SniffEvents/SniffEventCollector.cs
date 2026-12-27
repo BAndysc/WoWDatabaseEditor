@@ -1132,7 +1132,7 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
 
             if (updated.Values.TryGetInt("UNIT_NPC_FLAGS", out var newNpcFlags) &&
                 (updateObjectFollower.GetInt(updated.Guid, "UNIT_NPC_FLAGS") ?? -1) != newNpcFlags)
-                AddChange(basePacket, SniffEventType.NpcFlagsChanged, updated.Guid, newNpcFlags, updateObjectFollower.GetInt(updated.Guid, "UNIT_NPC_FLAGS"));
+                AddChange(basePacket, SniffEventType.NpcFlagsChanged, updated.Guid, newNpcFlags, updateObjectFollower.GetIntOrDefault(updated.Guid, "UNIT_NPC_FLAGS", 0)); // the client gets no zeros of a new object
 
             if (updated.Values.TryGetInt("UNIT_FIELD_FACTIONTEMPLATE", out var newFaction) &&
                 (updateObjectFollower.GetInt(updated.Guid, "UNIT_FIELD_FACTIONTEMPLATE") ?? -1) != newFaction)

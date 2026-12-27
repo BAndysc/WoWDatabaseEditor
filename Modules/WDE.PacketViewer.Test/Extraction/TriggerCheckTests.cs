@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using NUnit.Framework;
 using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Drafts.Models;
+using WDE.Common.Database;
 using WDE.PacketViewer.Extraction.Verification;
 using WDE.PacketViewer.Mcp.SniffEvents;
 using WowPacketParser.Proto;
@@ -114,6 +115,17 @@ public class TriggerCheckTests
     {
         var trigger = new ScriptedTrigger(SceneTriggerKind.QuestAccept, Quest) { Giver = owner };
         Assert.That(Check(trigger, Event(SniffEventType.QuestAccept, Start - 1000, Quest)).Result, Is.EqualTo(result));
+    }
+
+    [TestCase(Entry, VerificationResult.Confirmed)]
+    [TestCase(Entry + 1, VerificationResult.Differs)]
+    public void OnlyTheOwnerOfTheGossipGetsTheEvent(uint owner, VerificationResult result)
+    {
+        var script = new SmartSceneReference((int)owner, SmartScriptType.Creature, 0);
+        var trigger = ScriptedTrigger.Of(new SmartEvent { Id = SmartEventType.GossipSelect, Params = [5, 0] }, script)!;
+        var selected = Event(SniffEventType.GossipSelect, Start - 100);
+        selected.Id = 5;
+        Assert.That(Check(trigger, selected).Result, Is.EqualTo(result));
     }
 
     [Test]

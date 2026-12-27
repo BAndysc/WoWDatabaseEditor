@@ -357,7 +357,10 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
             return null;
         var missing = best.Missing.Where(m => m.DoneBy == null).ToList();
         var done = scene.Steps.Count - missing.Count;
-        if (done * 2 >= scene.Steps.Count)
+        // the lines tell which scene it is: the rest can be other steps to the same end
+        var lines = scene.Steps.Count(s => s.Kind == SceneStepKind.Talk);
+        var saidLines = lines - missing.Count(m => m.Kind == SceneStepKind.Talk);
+        if (done * 2 >= scene.Steps.Count || saidLines >= MinMatched && saidLines * 2 > lines)
             notes.Insert(0, $"{best.Script} does {done} of the {scene.Steps.Count} steps already. With the draft the scene would run twice: change that script instead (sniff_verify_scene tells where it differs)");
         return new ExistingSceneScript { Script = best.Script, Steps = done, Score = best.Score, Missing = missing.Take(MaxMissing).ToList() };
     }
