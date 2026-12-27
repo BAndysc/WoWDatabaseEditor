@@ -542,6 +542,16 @@ internal sealed unsafe class VulkanRenderBackend : IRenderBackend
         return (samplerSlot << TextureIndexBits) | slot;
     }
 
+    public void MakeBindlessTextureUsableNow(INativeTexture texture)
+    {
+        // the binding can be written while it is bound; a texture which still needs its layout changed waits
+        // for the next frame as any other
+        if (texture is not VulkanTexture tex || tex.CurrentLayout != ImageLayout.ShaderReadOnlyOptimal ||
+            !bindlessSlots.TryGetValue(tex, out var slot) || !pendingBindlessWrites.Remove(tex))
+            return;
+        FillBindlessSlots((uint)slot, 1, tex.View);
+    }
+
     /// <summary>Assigns (or returns the existing) bindless texture-array slot for a texture and
     /// queues its descriptor write for the next <see cref="FlushBindlessTextures"/>. Sampled
     /// textures call this at creation (see FinalizeUpload) so every texture always has a slot;

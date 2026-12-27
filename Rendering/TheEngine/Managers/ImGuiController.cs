@@ -585,6 +585,9 @@ public class ImGuiController : IDisposable
                 width,
                 height,
                 false); // no mipmaps for fonts
+            // The letters of this very frame are drawn with it. Without this the GUI had no letters for one frame
+            // whenever it needed a letter or a size it had not drawn before (e.g. the first tooltip).
+            engine.Backend.MakeBindlessTextureUsableNow(((Texture)texture).NativeTexture);
 
             tex.SetTexID(new IntPtr(texture.Handle.Handle));
 
