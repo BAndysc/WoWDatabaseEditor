@@ -234,8 +234,8 @@ public class DbScriptSceneReader : ISniffSceneReader
     }
 
     /// <returns>null = not known, or one of several lines is said</returns>
-    private async Task<bool?> HasEmote(DbScriptRow row) =>
-        row[DbScriptParameters.RandomTemplate] == 0 && TextIdsOf(row).ToList() is [> 0 and var id] && await database.GetBroadcastTextByIdAsync((uint)id) is { } text ? text.EmoteId1 != 0 : null;
+    private async Task<IBroadcastText?> OnlyTextOf(DbScriptRow row) =>
+        row[DbScriptParameters.RandomTemplate] == 0 && TextIdsOf(row).ToList() is [> 0 and var id] ? await database.GetBroadcastTextByIdAsync((uint)id) : null;
 
     /// <summary>Writes the rows of a script and of the relays it starts on one line of time.</summary>
     private sealed class Expansion(DbScriptSceneReader reader, ScriptedScene scene, IReadOnlyDictionary<DbScriptReference, IReadOnlyList<DbScriptRow>> drafts, ScriptDrafts allDrafts, IDbcSpellService? spells)
@@ -566,7 +566,8 @@ public class DbScriptSceneReader : ISniffSceneReader
             {
                 case DbScriptCommand.Talk:
                     var texts = await reader.TextsOf(row, scene);
-                    return texts.Count == 0 ? null : step with { Kind = SceneStepKind.Talk, Texts = texts, HasLineEmote = await reader.HasEmote(row) };
+                    var line = await reader.OnlyTextOf(row);
+                    return texts.Count == 0 ? null : step with { Kind = SceneStepKind.Talk, Texts = texts, HasLineEmote = line == null ? null : line.EmoteId1 != 0, LineType = line == null ? null : ((MangosChatType)line.ChatTypeId).InPackets };
                 case DbScriptCommand.Emote:
                     return step with { Kind = SceneStepKind.Emote, Ids = OneOf(DbScriptParameters.Emote, DbScriptParameters.RandomEmote) };
                 case DbScriptCommand.Move when row.Variant == null && Position() == default:

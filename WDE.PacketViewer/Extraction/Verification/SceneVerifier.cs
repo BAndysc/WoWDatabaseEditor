@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using WDE.Common.Database;
 using WDE.Common.Services;
 using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Movement;
@@ -80,8 +81,16 @@ public sealed class SceneVerifier
         var compared = checks.Count(c => c.Result != VerificationResult.CantTell) + missing.Count(m => m.DoneBy == null);
         return new SceneVerification
         {
-            Script = script.Name, Origin = script.Origin, StartedBy = script.Trigger, Summoned = [.. verifier.summons.Select(s => s.Key)], NeverStarts = script.NeverStarts, Compared = compared, Confirmed = confirmed, StartsAt = start, Steps = checks, Missing = missing, Notes = script.Notes
+            Script = script.Name, Origin = script.Origin, StartedBy = script.Trigger, Summoned = [.. verifier.summons.Select(s => s.Key)], NeverStarts = script.NeverStarts, Compared = compared, Confirmed = confirmed, StartsAt = start, Steps = checks, Missing = missing, Notes = [.. script.Notes, .. verifier.LinesOfOtherTypes()]
         };
+    }
+
+    /// <summary>The scripts of some cores only choose the line: how it is said is in the database.</summary>
+    private IEnumerable<string> LinesOfOtherTypes()
+    {
+        for (int i = 0; i < scripted.Count; ++i)
+            if (matches[i] != -1 && scripted[i].LineType is { } type && seen[matches[i]] is { ChatType: { } heard, Text: { } text } && (CreatureTextType)heard != type)
+                yield return $"'{Shorten(text)}' is a {(CreatureTextType)heard} in the sniff, but a {type} in the database";
     }
 
     private static IEnumerable<SceneStepCheck> FailedSearches(IEnumerable<ScriptedSearch> searches, ActorPlaces places, long start)

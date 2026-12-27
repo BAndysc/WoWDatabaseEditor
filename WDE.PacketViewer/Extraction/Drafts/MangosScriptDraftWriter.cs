@@ -314,6 +314,8 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
                                 notes.Add($"The random text '{other}' is left out: not in broadcast_text, or more than {DbScriptParameters.MaxTexts} texts");
                         }
                         Step(DbScriptCommand.Talk, parameters.ToArray());
+                        if (((MangosChatType)text.ChatTypeId).InPackets is { } usual && step.ChatType is { } heard && (CreatureTextType)heard != usual)
+                            notes.Add($"'{step.Text}' is a {(CreatureTextType)heard} in the sniff, but the broadcast text {text.Id} is a {usual}: change its ChatTypeID");
                         hasVoice = text.SoundEntriesId != 0 || text.Sound1 != 0 || text.Sound2 != 0;
                         if (step.Id != 0 && text.EmoteId1 == 0)
                             Step(DbScriptCommand.Emote, (DbScriptParameters.Emote, step.Id));
@@ -340,7 +342,7 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
                     {
                         pathOf.Add((route, path));
                         paths.Add(SniffScriptDraft.Insert(MangosWaypointRow.Table, route.Points.Select((point, i) => new MangosWaypointRow { PathId = path, Point = i + 1, X = point.X, Y = point.Y, Z = point.Z }).ToList()));
-                        notes.Add($"{step.Entry} goes on a path of {route.Points.Count} points (packet {step.Packet}), up to {route.Deviation:0} yd away from the straight line: the draft adds it as the {MangosWaypointRow.Table} {path}");
+                        notes.Add($"{step.Entry} goes on a path of {route.Points.Count} points (packet {step.Packet}), up to {route.Deviation:0} yd away from the straight line: the draft adds it as the {MangosWaypointRow.Table} {path}{step.FacingAfterPath}");
                     }
                     runs[(step.Entry, step.Number)] = step.Runs;
                     StepOf(DbScriptCommand.SetMovement, DbScriptParameters.SplineVariant, (DbScriptParameters.PathId, path), (DbScriptParameters.Flags, (int)DbScriptMovementFlags.WaypointPath),

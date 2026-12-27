@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using NSubstitute;
 using NUnit.Framework;
+using WDE.Common.Database;
 using WDE.Common.Services;
 using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Verification;
@@ -10,6 +11,17 @@ namespace WDE.PacketViewer.Test.Extraction;
 
 public class SceneVerifierTests
 {
+    [TestCase(CreatureTextType.Yell, 0)]
+    [TestCase(CreatureTextType.Say, 1)]
+    public void ALineOfAnotherTypeIsTold(CreatureTextType type, int notes)
+    {
+        var script = new ScriptedScene { Name = "script", Origin = ScriptOrigin.Draft };
+        script.Steps.Add(new ScriptedStep { Place = new ScriptRow("script", 0), Kind = SceneStepKind.Talk, Entry = 7, Time = default, Texts = ["Halt!"], LineType = type });
+        var seen = new SceneStep { Kind = SceneStepKind.Talk, Entry = 7, Time = 0, Text = "Halt!", ChatType = (int)CreatureTextType.Yell };
+
+        Assert.That(SceneVerifier.Verify(script, [], [seen], [7], Substitute.For<IDbcSpellService>()).Notes, Has.Count.EqualTo(notes));
+    }
+
     private const uint Actor = 7;
     private const uint Bow = 2;
 

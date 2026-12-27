@@ -46,6 +46,8 @@ public sealed record ScriptedStep
     public IReadOnlyList<string> Texts { get; init; } = [];
     /// <summary>The server plays an emote with the line. null = the script does not tell it.</summary>
     public bool? HasLineEmote { get; init; }
+    /// <summary>How the line is said, null = the script does not tell it.</summary>
+    public CreatureTextType? LineType { get; init; }
     public ScenePosition? Position { get; init; }
     /// <summary>A walk on a path without a stop, from where it was: the sniff can have it in several moves.</summary>
     public IReadOnlyList<ScenePosition>? Route { get; init; }

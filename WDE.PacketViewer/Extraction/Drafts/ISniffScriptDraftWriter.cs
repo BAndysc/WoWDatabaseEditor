@@ -122,6 +122,9 @@ public sealed class SceneStep
     public JumpSpeed? Jump { get; init; }
     /// <summary>Of a move which does not go straight to the position, null = it does.</summary>
     public SceneRoute? Route { get; init; }
+
+    /// <summary>What the points of a drafted path do not tell. Every core turns the creature at the end of a path in another way.</summary>
+    public string FacingAfterPath => Route != null && Orientation is { } facing ? $". It ends with the facing {facing:0.##}, which the draft lacks: turn the creature when it is there" : "";
     /// <summary>A move faster than a walk.</summary>
     public bool Runs { get; init; }
     public bool TargetsSelf { get; init; }

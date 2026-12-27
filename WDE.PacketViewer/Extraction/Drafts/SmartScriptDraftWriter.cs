@@ -399,7 +399,7 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
                                 break;
                             pathOf.Add((route, step.Runs, path));
                             paths.AddRange(dialect.DraftPath(path, route, step.Runs));
-                            notes.Add($"{step.Entry} goes on a path of {route.Points.Count} points (packet {step.Packet}), up to {route.Deviation:0} yd away from the straight line: the draft adds it as the path {path}");
+                            notes.Add($"{step.Entry} goes on a path of {route.Points.Count} points (packet {step.Packet}), up to {route.Deviation:0} yd away from the straight line: the draft adds it as the path {path}{step.FacingAfterPath}");
                             break;
                         case SceneStepKind.Move:
                         case SceneStepKind.Jump:

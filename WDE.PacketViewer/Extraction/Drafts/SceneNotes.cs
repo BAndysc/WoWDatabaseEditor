@@ -107,6 +107,9 @@ public static class SceneNotes
         var lastStep = inScene.Where(SceneBuilder.IsStep).Select(e => e.Packet).DefaultIfEmpty().Max();
         foreach (var death in inScene.Where(e => e.Type == SniffEventType.Death && e.Packet < lastStep).Take(MaxShown))
             yield return $"{death.Entry} dies at {death.TimeMs - startMs} ms (packet {death.Packet}): the draft goes on at a fixed time. Start what comes after it from the event of the death";
+        // (what comes after a fight of the start is told by the trigger)
+        foreach (var start in inScene.Where(e => e.Type == SniffEventType.CombatEnter && e.TimeMs - startMs > SceneBuilder.SameMomentMs).DistinctBy(e => e.Guid).GroupBy(e => e.Entry!.Value).Take(MaxShown))
+            yield return $"{start.Key} begins to fight at {start.First().TimeMs - startMs} ms (packet {start.First().Packet}): the draft has no step which attacks. When nobody pulls it there, let it attack its enemy, or change its faction";
         foreach (var casts in inScene.Where(e => e is { Type: SniffEventType.SpellCast or SniffEventType.SpellCastStart, InCombat: true, Spell: not null }).GroupBy(e => e.Entry!.Value).Take(MaxShown))
             yield return $"{casts.Key} fights in these packets and casts {string.Join(", ", casts.Select(c => c.Spell!.Value).Distinct())} in the fight: rather the script of its fights casts them (sniff_creature_draft), leave them out of the scene";
     }
