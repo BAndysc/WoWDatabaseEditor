@@ -8,6 +8,7 @@ using WDE.Common.Services.Mcp;
 using WDE.Module.Attributes;
 using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Drafts.Models;
+using static WDE.PacketViewer.Extraction.Drafts.Models.ScriptJson;
 
 namespace WDE.PacketViewer.Extraction.Verification;
 
@@ -32,7 +33,6 @@ public readonly record struct KeptEvents(long EntryOrGuid, int Count);
 
 public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptComposer
 {
-    private const string EntryOrGuid = "entryOrGuid", Script = "script", Events = "events", Conditions = "conditions", ScriptType = "scriptType", Actions = "actions", Target = "target", Id = "id";
     /// <summary>Only for the reader, the update tools don't take them.</summary>
     private static readonly string[] OnlyForReading = ["readable", "line"];
 
@@ -170,7 +170,7 @@ public class EventAiComposer(IMcpToolCaller tools) : ScriptComposerBase(tools)
     protected override string GetTool => ScriptTools.EventAiGet;
     protected override int SpeakAction => (int)EventAiActionType.Text;
     protected override object ReferenceOf(long entryOrGuid) => new EventAiReference(entryOrGuid);
-    protected override JsonArray? EventsOf(JsonObject answer) => answer["script"]?["events"]?.AsArray();
+    protected override JsonArray? EventsOf(JsonObject answer) => answer[Script]?[Events]?.AsArray();
 }
 
 [AutoRegister]
@@ -183,5 +183,5 @@ public class SmartScriptComposer(IMcpToolCaller tools) : ScriptComposerBase(tool
     protected override int SpeakAction => (int)SmartActionType.Talk;
     protected override object ReferenceOf(long entryOrGuid) => new SmartScriptReference(entryOrGuid, SmartScriptType.Creature);
     protected override bool IsOfCreature(JsonObject arguments) => DraftJson.Read<SmartScriptReference>(arguments.ToJsonString()).ScriptType == SmartScriptType.Creature;
-    protected override JsonArray? EventsOf(JsonObject answer) => answer["events"]?.AsArray();
+    protected override JsonArray? EventsOf(JsonObject answer) => answer[Events]?.AsArray();
 }

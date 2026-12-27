@@ -28,9 +28,12 @@ public interface IScriptDraftOpener
 [SingleInstance]
 public class ScriptDraftOpener : IScriptDraftOpener
 {
-    private const string Update = "_update";
-    private const string SceneTool = "sniff_scene_draft";
-    private static readonly TimeSpan LoadingPatience = TimeSpan.FromSeconds(20);
+    private static readonly TimeSpan LoadingPatience = TimeSpan.FromSeconds(20), LoadingCheck = TimeSpan.FromMilliseconds(50);
+
+    private sealed record SceneRequest(int DocumentIndex, int FromPacket, int ToPacket, IReadOnlyList<string> Actors);
+    private sealed record SceneAnswer(IReadOnlyList<ToolCall> Drafts);
+    private readonly record struct ToolCall(string Tool, JsonObject Arguments);
+    private readonly record struct ChangeAnswer(string? Sql);
 
     private readonly IMcpToolCaller tools;
     private readonly IDocumentManager documentManager;
@@ -41,43 +44,41 @@ public class ScriptDraftOpener : IScriptDraftOpener
         this.documentManager = documentManager;
     }
 
-    public bool CanOpen(SniffCandidate candidate) => candidate.Scene != null ? tools.Has(SceneTool) : candidate.Drafts.Count > 0 && candidate.Drafts.All(draft => tools.Has(draft.Tool.EndsWith(Update) ? OtherTool(draft.Tool, "_open") : draft.Tool));
+    public bool CanOpen(SniffCandidate candidate) => candidate.Scene != null ? tools.Has(ScriptTools.SniffSceneDraft)
+        : candidate.Drafts.Count > 0 && candidate.Drafts.All(draft => tools.Has(ScriptTools.IsUpdate(draft.Tool) ? ScriptTools.OpenOf(draft.Tool) : draft.Tool));
 
     public async Task<string> Open(SniffCandidate candidate, int documentIndex)
     {
-        var drafts = candidate.Drafts.Select(draft => (tool: draft.Tool, arguments: draft.ToJson())).ToList();
+        var drafts = candidate.Drafts.Select(draft => new ToolCall(draft.Tool, draft.ToJson())).ToList();
         if (candidate.Scene is { } scene)
-        {
-            var answer = await tools.Call(SceneTool, new { documentIndex, scene.FromPacket, scene.ToPacket, scene.Actors });
-            drafts.AddRange(JsonNode.Parse(answer)!["drafts"]!.AsArray().Select(draft => ((string)draft!["tool"]!, draft["arguments"]!.AsObject())));
-        }
+            drafts.AddRange(DraftJson.Read<SceneAnswer>(await tools.Call(ScriptTools.SniffSceneDraft, new SceneRequest(documentIndex, scene.FromPacket, scene.ToPacket, scene.Actors))).Drafts);
         var sql = new StringBuilder();
         foreach (var (tool, arguments) in drafts)
         {
-            if (tool.EndsWith(Update))
+            if (ScriptTools.IsUpdate(tool))
                 // the AI scripts of a scene have the events which are there already
                 await Open(tool, arguments, candidate.Scene != null && tool != ScriptTools.DbScriptUpdate);
             else // without 'execute' it only answers with the SQL
-                sql.AppendLine(((string?)JsonNode.Parse(await tools.Call(tool, arguments))!["sql"])?.Trim());
+                sql.AppendLine(DraftJson.Read<ChangeAnswer>(await tools.Call(tool, arguments)).Sql?.Trim());
         }
         return sql.ToString();
     }
 
     private async Task Open(string tool, JsonObject arguments, bool isMerged)
     {
-        var script = new JsonObject(arguments.Where(a => a.Key is not ("script" or "rows")).Select(a => new KeyValuePair<string, JsonNode?>(a.Key, a.Value?.DeepClone())));
+        var script = new JsonObject(arguments.Where(a => a.Key is not (ScriptJson.Script or ScriptJson.Rows)).Select(a => new KeyValuePair<string, JsonNode?>(a.Key, a.Value?.DeepClone())));
 
-        await tools.Call(OtherTool(tool, "_open"), script);
+        await tools.Call(ScriptTools.OpenOf(tool), script);
         // the document becomes active, its script comes later
         for (var start = Environment.TickCount64; documentManager.ActiveDocument is not ISolutionItemDocument { IsLoading: false };)
         {
             if (Environment.TickCount64 - start > LoadingPatience.TotalMilliseconds)
                 throw new McpToolException("The script takes too long to load, try again when it is there.");
-            await Task.Delay(50);
+            await Task.Delay(LoadingCheck);
         }
 
         if (!isMerged)
-            AddTo(Lines(JsonNode.Parse(await tools.Call(OtherTool(tool, "_get"), script))!.AsObject()), arguments);
+            AddTo(Lines(JsonNode.Parse(await tools.Call(ScriptTools.GetOf(tool), script))!.AsObject()), arguments);
         await tools.Call(tool, arguments);
     }
 
@@ -90,7 +91,5 @@ public class ScriptDraftOpener : IScriptDraftOpener
     }
 
     // events of the AI scripts, rows of the dbscripts
-    private static JsonArray? Lines(JsonObject json) => (json["script"]?["events"] ?? json["events"] ?? json["rows"]) as JsonArray;
-
-    private static string OtherTool(string tool, string suffix) => tool[..^Update.Length] + suffix;
+    private static JsonArray? Lines(JsonObject json) => (json[ScriptJson.Script]?[ScriptJson.Events] ?? json[ScriptJson.Events] ?? json[ScriptJson.Rows]) as JsonArray;
 }

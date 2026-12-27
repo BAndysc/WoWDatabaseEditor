@@ -28,4 +28,21 @@ public static class ScriptTools
     public const string DbScriptUpdate = "dbscript_update", DbScriptGet = "dbscript_get";
     public const string SmartScriptUpdate = "smart_script_update", SmartScriptGet = "smart_script_get";
     public const string TableChange = "table_change";
+    public const string SniffSceneDraft = "sniff_scene_draft";
+
+    private const string Update = "_update", Get = "_get", Open = "_open";
+
+    /// <summary>It replaces a whole script.</summary>
+    public static bool IsUpdate(string tool) => tool.EndsWith(Update);
+    /// <summary>The tool which reads what the update tool writes.</summary>
+    public static string GetOf(string updateTool) => updateTool[..^Update.Length] + Get;
+    /// <summary>The tool which opens the editor of what the update tool writes.</summary>
+    public static string OpenOf(string updateTool) => updateTool[..^Update.Length] + Open;
+}
+
+/// <summary>The names in the arguments and the answers of the script tools, where their JSON is changed without reading it into a type.</summary>
+public static class ScriptJson
+{
+    public const string EntryOrGuid = "entryOrGuid", ScriptType = "scriptType", Script = "script", Events = "events", Rows = "rows";
+    public const string Conditions = "conditions", Actions = "actions", Target = "target", Id = "id";
 }
