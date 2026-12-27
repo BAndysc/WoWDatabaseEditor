@@ -11,6 +11,8 @@ namespace WDE.PacketViewer.Extraction.Verification;
 /// places and the rest.</summary>
 public sealed class SceneVerifier
 {
+    /// <summary>The same step again and again.</summary>
+    private const int MinPulses = 4;
     /// <summary>The timers of the servers are not exact, and the packets come late.</summary>
     private const int TimeTolerance = 1000;
     /// <summary>A move to somewhere else is another move.</summary>
@@ -267,7 +269,9 @@ public sealed class SceneVerifier
                     // (every script turns and despawns somebody)
                     DoneBy = seen[i].Kind is SceneStepKind.Turn or SceneStepKind.Despawn ? null : others.Where(s => IsSame(s, seen[i])).MinBy(s => DistanceOf(s, seen[i]))?.Place
                 });
-        return missing;
+        // a pulse is one thing which the script lacks
+        return missing.GroupBy(m => (m.What, m.DoneBy))
+            .SelectMany(same => same.Count() is >= MinPulses and var times ? [same.First() with { Times = times }] : same.AsEnumerable()).OrderBy(m => m.SeenAt).ToList();
     }
 
     private string Describe(ScriptedStep step) => Describe(step.Entry, step.Kind, step.Ids, step.Texts, step.Position) + step.Runs switch { true => ", runs", false => ", walks", _ => "" };

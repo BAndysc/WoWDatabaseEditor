@@ -25,6 +25,8 @@ public sealed record MissingSceneStep
     [Description("In ms from the start of the scene in the sniff")]
     public required long SeenAt { get; init; }
     public int? Packet { get; init; }
+    [Description("It happened so many times, this is the first one: rather one event which repeats, or an aura")]
+    public int? Times { get; init; }
     [Description("Another script which does it: the scene is made of several scripts")]
     public ScriptRow? DoneBy { get; init; }
 }

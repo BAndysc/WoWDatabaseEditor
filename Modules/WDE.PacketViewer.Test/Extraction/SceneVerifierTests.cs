@@ -42,6 +42,18 @@ public class SceneVerifierTests
     private static string Results(SceneVerification result) => string.Join(" ", result.Steps.Select(s => s.Result));
 
     [Test]
+    public void APulseIsMissingOnce()
+    {
+        Says(0, "One");
+        for (int i = 0; i < 6; ++i)
+            Emotes(1000 + i * 500, Bow);
+        ScriptSays(0, "One");
+        var result = Verify();
+        Assert.That((result.Missing.Single().Times, result.Missing.Single().SeenAt), Is.EqualTo(((int?)6, 1000L)));
+        Assert.That(result.Score, Is.EqualTo(50));
+    }
+
+    [Test]
     public void TheScriptCanStartAtAnotherTime()
     {
         Says(0, "One");
