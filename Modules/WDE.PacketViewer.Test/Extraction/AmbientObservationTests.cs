@@ -42,6 +42,19 @@ public class AmbientObservationTests
     }
 
     [Test]
+    public void ASpellWithTheSamePauseFollowsTheFirstOfTheChain()
+    {
+        var record = new AmbientRecord { Entry = 7 };
+        foreach (var spell in new uint[] { 1, 2, 3, 4 })
+            record.Actions[AmbientKey.Of(spell)] = new AmbientObservation { Count = 4 };
+        record.Pauses[(1, 2)] = [4500, 4600, 4550, 4500];
+        record.Pauses[(1, 3)] = [5000, 5100, 5050, 5000];
+        record.Pauses[(2, 3)] = [500, 500, 500, 500];
+        record.Pauses[(1, 4)] = [500, 3000, 9000, 700];
+        Assert.That(record.Follows.OrderBy(f => f.Key).Select(f => (f.Key, f.Value.First, f.Value.DelayMs)), Is.EqualTo(new[] { (2u, 1u, 4550), (3u, 1u, 5050) }));
+    }
+
+    [Test]
     public void WhatFewCreaturesDoIsOfSomeSpawns()
     {
         var record = new AmbientRecord { Entry = 7 };
@@ -56,6 +69,8 @@ public class AmbientObservationTests
         Assert.That(record.ShareOf(kicks), Is.EqualTo(AmbientShare.Few));
         kicks.Units.Add("b");
         Assert.That(record.ShareOf(kicks), Is.EqualTo(AmbientShare.Some));
+        Assert.That(record.IsOfEntry(new AmbientKey(AmbientKind.Spell, 5), kicks), Is.False);
+        Assert.That(record.IsOfEntry(AmbientKey.Emotes, kicks));
         kicks.Units.Add("c");
         Assert.That(record.ShareOf(kicks), Is.EqualTo(AmbientShare.Most));
     }

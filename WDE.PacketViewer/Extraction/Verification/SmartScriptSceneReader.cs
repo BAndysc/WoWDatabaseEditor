@@ -17,7 +17,8 @@ public class SmartScriptSceneReader : ISniffSceneReader
 {
     /// <summary>Creatures can signal each other for ever.</summary>
     private const int MaxDepth = 6;
-    private const int MaxPaths = 10;
+    /// <summary>Paths can start each other for ever.</summary>
+    private const int MaxPaths = 50;
     private const int Always = 100;
 
     private readonly IDatabaseProvider database;
@@ -155,6 +156,8 @@ public class SmartScriptSceneReader : ISniffSceneReader
             for (int i = 0; i < MaxPaths && newWalks.TryDequeue(out var walk); ++i)
                 await Follow(current = walk);
             current = null;
+            if (newWalks.Count > 0)
+                scene.Notes.Add($"More than {MaxPaths} paths are started, the rest is left out");
         }
 
         private async Task Follow(Walk walk)

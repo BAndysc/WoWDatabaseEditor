@@ -32,6 +32,17 @@ public class ScenePlaysTests
     }
 
     [Test]
+    public void WalksToOtherPlacesAreNotTheScene()
+    {
+        SniffEvent Walk(int packet, long time, float x) => new() { Packet = packet, TimeMs = time, Type = SniffEventType.Move, Guid = "actor", Position = [x, 0, 0] };
+        List<SniffEvent> Events(float offset) =>
+            [Walk(1, 0, 10), Walk(2, 5000, 20), Walk(3, 9000, 30), Walk(11, 60000, 10 + offset), Walk(12, 65000, 20 + offset), Walk(13, 69000, 30 + offset)];
+        int Plays(List<SniffEvent> events) => SceneBuilder.FindPlays(SceneBuilder.SceneOf(events, "actor", 1, 3), events, "actor").Count;
+        Assert.That(Plays(Events(1)), Is.EqualTo(2));
+        Assert.That(Plays(Events(50)), Is.EqualTo(1));
+    }
+
+    [Test]
     public void LinesOfOtherPlaysReplaceTheirGesture()
     {
         static SniffEvent Chat(int packet, long time, string text, int? emote) => new() { Packet = packet, TimeMs = time, Type = SniffEventType.Chat, Text = text, Emote = emote, Entry = 7, Guid = "actor" };

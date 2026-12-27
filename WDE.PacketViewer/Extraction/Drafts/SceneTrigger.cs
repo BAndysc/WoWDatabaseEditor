@@ -1,5 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
+using WDE.Common.Database;
 using WDE.PacketViewer.Mcp.SniffEvents;
 using WowPacketParser.Proto;
 
@@ -25,7 +27,7 @@ public enum SceneTriggerKind
 public sealed record SceneTrigger
 {
     /// <summary>The scene starts that long after it.</summary>
-    private const int MaxDelay = 5000;
+    public const int MaxDelay = 5000;
 
     public required SceneTriggerKind Kind { get; init; }
     /// <summary>The quest, the gossip menu, the spell of the item or the area trigger.</summary>
@@ -42,6 +44,22 @@ public sealed record SceneTrigger
     public bool HitsMainActor { get; init; }
     /// <summary>The main actor is a summon of the player.</summary>
     public bool SummonedByPlayer { get; init; }
+
+    /// <summary>It is clear that it has to do with the creatures. Otherwise it can be a coincidence: the player does something all the time.</summary>
+    public async Task<bool> IsAbout(IReadOnlyCollection<uint> entries, IDatabaseProvider database)
+    {
+        if (Kind == SceneTriggerKind.Spawn || HitsMainActor || !IsGameObject && Entry is { } entry && entries.Contains(entry))
+            return true;
+        // the packet has no quest giver
+        return Entry == null && Kind switch
+        {
+            SceneTriggerKind.QuestAccept => HasOneOf(await database.GetQuestStarters(Id)),
+            SceneTriggerKind.QuestReward => HasOneOf(await database.GetQuestEnders(Id)),
+            _ => false
+        };
+
+        bool HasOneOf(IReadOnlyList<IQuestRelation> relations) => relations.Any(r => r.Type == QuestRelationObjectType.Creature && entries.Contains(r.Entry));
+    }
 
     /// <summary>The last thing the player did before the start, or the spawn of the main actor. The events are in the order of time.</summary>
     public static SceneTrigger? Find(IReadOnlyList<SniffEvent> events, string mainActor, IReadOnlySet<string> actors, long start)

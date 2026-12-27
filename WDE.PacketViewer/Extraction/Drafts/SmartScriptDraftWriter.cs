@@ -218,10 +218,25 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
                 : Action(SmartActionType.RandomEmote, null, [.. action.Emotes.Take(MaxRandomEmotes)])
         };
 
-        var script = Draft(entry, actions.GroupBy(a => (a.RepeatMin, a.RepeatMax)).Select(together => new SmartEvent
+        IReadOnlyList<SmartAction> WithNext(AmbientAction action)
+        {
+            var list = new List<SmartAction> { Meta(SmartActionType.BeginInlineActionList, [(long)SmartActionListTimer.Always, 0]), ToAction(action) };
+            var time = 0;
+            foreach (var next in action.Then)
+            {
+                if (next.DelayMs > time)
+                    list.Add(Meta(SmartActionType.After, [next.DelayMs - time, next.DelayMs - time]));
+                time = next.DelayMs;
+                list.Add(Action(SmartActionType.Cast, next.TargetEntry is { } target ? Closest(target) : Self, [next.Spell]));
+            }
+            return list;
+        }
+
+        // the spell only tells the lists apart
+        var script = Draft(entry, actions.GroupBy(a => (a.RepeatMin, a.RepeatMax, List: a.Then.Count > 0 ? a.Spell : 0)).Select(together => new SmartEvent
         {
             Id = SmartEventType.UpdateOutOfCombat, Params = [together.Key.RepeatMin, together.Key.RepeatMax, together.Key.RepeatMin, together.Key.RepeatMax],
-            Actions = together.Select(ToAction).ToList()
+            Actions = together.Key.List != 0 ? WithNext(together.Single()) : together.Select(ToAction).ToList()
         }));
         return newTexts.Count > 0 ? [InsertTexts(newTexts, notes), script] : [script];
     }

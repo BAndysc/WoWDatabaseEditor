@@ -70,26 +70,34 @@ public class AmbientExtractor : ISniffCandidateExtractor
                 continue;
 
             var actions = new List<AmbientAction>();
+            var isDrafted = repeated.Where(r => record.IsOfEntry(r.Key, r.Value)).ToDictionary(r => r.Key, r => r.Value);
+            var next = record.Follows.Where(f => isDrafted.ContainsKey(AmbientKey.Of(f.Key)) && isDrafted.ContainsKey(AmbientKey.Of(f.Value.First))).ToLookup(f => f.Value.First, f => (Spell: f.Key, f.Value.DelayMs, f.Value.Times));
+            var follows = next.SelectMany(n => n).Select(n => AmbientKey.Of(n.Spell)).ToHashSet();
             var notes = new List<string>();
             foreach (var (key, item) in repeated)
             {
                 var (min, max) = Range(item.Intervals);
                 var target = item.MostFrequentTarget;
-                var share = record.ShareOf(item);
-                if (share == AmbientShare.Few)
+                if (!record.IsOfEntry(key, item))
                 {
                     notes.Add($"Not in the draft: {NameOf(key, item)}. Only {item.Units.Count} of {record.UnitsWithTimeFor(item)} creatures did it, so it belongs to some spawns or to something near them: a script of the spawns, or a condition");
                     continue;
                 }
+                if (follows.Contains(key))
+                    continue;
+                var after = key.Kind == AmbientKind.Spell ? next[key.Spell].OrderBy(n => n.DelayMs).ToList() : [];
+                foreach (var (spell, delay, times) in after)
+                    notes.Add($"{spells.Named(spell)} always comes {delay / 1000f:0.#} s after {spells.Named(key.Spell)} ({times} times): one event does both");
                 actions.Add(new AmbientAction
                 {
                     Kind = key.Kind, Spell = key.Spell, Line = key.Kind == AmbientKind.Lines ? LineOf(entry, item) : null, Emotes = item.Emotes.OrderByDescending(e => e.Value).Select(e => e.Key).ToList(),
-                    TargetEntry = target, NeedsTarget = key.Kind == AmbientKind.Spell && spells.NeedsTarget(key.Spell), RepeatMin = min, RepeatMax = max
+                    TargetEntry = target, NeedsTarget = key.Kind == AmbientKind.Spell && spells.NeedsTarget(key.Spell), RepeatMin = min, RepeatMax = max,
+                    Then = [.. after.Select(n => new AmbientFollower(n.Spell, n.DelayMs, isDrafted[AmbientKey.Of(n.Spell)].MostFrequentTarget, spells.NeedsTarget(n.Spell)))]
                 });
                 if (max > min * MaxSpread)
                     notes.Add("The pauses are too different for a timer: rather a scene (sniff_scene_draft), or a reaction to something");
                 var what = NameOf(key, item);
-                if (share == AmbientShare.Some)
+                if (record.ShareOf(item) == AmbientShare.Some)
                     notes.Add($"{what}: only {item.Units.Count} of {record.UnitsWithTimeFor(item)} creatures did it. Check if they have something in common, with the draft all of them do it");
                 notes.Add($"{what}: {item.Count} times by {item.Units.Count} creature(s), every {item.Intervals.Min() / 1000f:0.#} - {item.Intervals.Max() / 1000f:0.#} s" +
                           (target.HasValue ? $", on {target} {database.GetCachedCreatureTemplate(target.Value)?.Name}" : ""));

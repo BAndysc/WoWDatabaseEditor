@@ -491,7 +491,7 @@ public sealed class CreatureVerifier
         {
             var isSpell = key.Kind == AmbientKind.Spell;
             if (seen.Intervals.Count < RegularIntervals || script.Ambient.Any(a => a.Action.Kind == key.Kind && a.Action.Spell == key.Spell) || key.Kind == AmbientKind.Lines && seen.IsScene ||
-                key.Kind == AmbientKind.Emotes && seen.Emotes.Keys.Any(script.EmotesElsewhere.Contains) || ambient.ShareOf(seen) == AmbientShare.Few ||
+                key.Kind == AmbientKind.Emotes && seen.Emotes.Keys.Any(script.EmotesElsewhere.Contains) || !ambient.IsOfEntry(key, seen) ||
                 isSpell && (triggered.Contains(key.Spell) || !spells.Exists(key.Spell) || (script.Casts.Any(c => c.Spell == key.Spell) || script.CastsElsewhere.Contains(key.Spell))))
                 continue;
             missing.Add(new MissingInScript

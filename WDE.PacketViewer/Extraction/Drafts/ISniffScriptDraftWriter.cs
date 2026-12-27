@@ -22,7 +22,16 @@ public sealed class AmbientAction
     public bool NeedsTarget { get; init; }
     public required int RepeatMin { get; init; }
     public required int RepeatMax { get; init; }
+    /// <summary>The spells which come after it, in the order of time.</summary>
+    public IReadOnlyList<AmbientFollower> Then { get; init; } = [];
 }
+
+/// <summary>A spell which comes some time after another action.</summary>
+/// <param name="Spell">the spell</param>
+/// <param name="DelayMs">after the first action</param>
+/// <param name="TargetEntry">null = the spell is cast on itself</param>
+/// <param name="NeedsTarget">the spell does not find the target on its own</param>
+public readonly record struct AmbientFollower(uint Spell, int DelayMs, uint? TargetEntry, bool NeedsTarget);
 
 public enum SceneStepKind
 {
@@ -75,6 +84,8 @@ public sealed class SceneStep
     public required uint Entry { get; init; }
     /// <summary>The guid of the creature in the sniff, null = one of the entry.</summary>
     public string? Actor { get; init; }
+    /// <summary>When the actor came, null = it was there from the start.</summary>
+    public long? AppearedAt { get; init; }
     /// <summary>1, 2... tells the actors of one entry apart.</summary>
     public int Number { get; set; } = 1;
     /// <summary>The spawn of the actor in the database, only when several actors have the entry.</summary>

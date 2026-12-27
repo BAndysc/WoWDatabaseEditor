@@ -114,7 +114,7 @@ public sealed class CombatObserver
     private const int OpeningMs = 500;
     private const int MinInPeace = 3;
     /// <summary>From the start of such a cast to the despawn.</summary>
-    private const int FarewellMs = 3000;
+    private const int FarewellMs = 5000;
     private const int MinFarewells = 2;
     /// <summary>In percent of its duration: the aura of the last cast is there until then, the cast time can shorten the rest.</summary>
     private const int SurelyThere = 75;

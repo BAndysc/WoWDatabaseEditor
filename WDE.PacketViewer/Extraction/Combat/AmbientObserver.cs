@@ -72,6 +72,12 @@ public enum AmbientShare
     Few
 }
 
+/// <summary>A spell which always comes the same time after another one: one script does both.</summary>
+/// <param name="First">the spell before it</param>
+/// <param name="DelayMs">from that one, in the middle of what was seen</param>
+/// <param name="Times">it was seen so many times</param>
+public readonly record struct AmbientFollow(uint First, int DelayMs, int Times);
+
 /// <summary>What the creatures of one entry do outside of combat.</summary>
 public sealed class AmbientRecord
 {
@@ -100,6 +106,39 @@ public sealed class AmbientRecord
         _ => AmbientShare.Most
     };
 
+    /// <summary>A script of the entry can have it: a spell which only some do changes how they look, the others must not get it.</summary>
+    public bool IsOfEntry(AmbientKey key, AmbientObservation seen) => ShareOf(seen) switch
+    {
+        AmbientShare.Most => true,
+        AmbientShare.Some => key.Kind != AmbientKind.Spell,
+        _ => false
+    };
+
+    /// <summary>The pauses from the last cast of a spell to the next one of another.</summary>
+    internal Dictionary<(uint First, uint Then), List<int>> Pauses { get; } = new();
+
+    /// <summary>The spells which follow another one, by the spell.</summary>
+    public IReadOnlyDictionary<uint, AmbientFollow> Follows => follows ??= FindFollows();
+    private Dictionary<uint, AmbientFollow>? follows;
+
+    private const int MinFollows = 3;
+    /// <summary>In milliseconds: a timer of the server is that exact.</summary>
+    private const int SamePause = 400;
+    /// <summary>In percent of the casts of both spells: the other one can be out of sight.</summary>
+    private const int MostlyFollows = 80;
+
+    private Dictionary<uint, AmbientFollow> FindFollows()
+    {
+        int CountOf(uint spell) => Actions.TryGetValue(AmbientKey.Of(spell), out var seen) ? seen.Count : 0;
+        var result = new Dictionary<uint, AmbientFollow>();
+        // with the longest pause first: a chain hangs on its first spell
+        foreach (var ((first, then), pauses) in Pauses.OrderByDescending(p => p.Value.Average()))
+            if (pauses.Count >= MinFollows && pauses.Max() - pauses.Min() <= SamePause && pauses.Count * 100 >= Math.Max(CountOf(first), CountOf(then)) * MostlyFollows &&
+                !result.ContainsKey(first) && result.Values.All(f => f.First != then))
+                result.TryAdd(then, new AmbientFollow(first, (pauses.Min() + pauses.Max()) / 2, pauses.Count));
+        return result;
+    }
+
     /// <summary>How long each creature was seen outside of combat, in milliseconds.</summary>
     public List<long> SeenFor { get; } = new();
 }
@@ -115,6 +154,8 @@ public sealed class AmbientObserver
     private const int TalkTime = 8000;
     /// <summary>The line at the beginning of a fight can come before it.</summary>
     private const int BeforeAggro = 1500;
+    /// <summary>A script waits rarely longer than that for its next step.</summary>
+    private const int MaxFollow = 10000;
 
     private readonly IDbcSpellService spells;
 
@@ -189,6 +230,12 @@ public sealed class AmbientObserver
                 {
                     if (Add(record, unit, e, AmbientKey.Of(spell)) is not { } seen)
                         break;
+                    foreach (var (before, time) in unit.Last)
+                        if (before.Kind == AmbientKind.Spell && before.Spell != spell && e.TimeMs - time <= MaxFollow)
+                            if (record.Pauses.TryGetValue((before.Spell, spell), out var pauses))
+                                pauses.Add((int)(e.TimeMs - time));
+                            else
+                                record.Pauses[(before.Spell, spell)] = [(int)(e.TimeMs - time)];
                     var target = e.Target ?? (e.Targets is { Count: 1 } targets ? targets[0] : null);
                     if (target == null || target == e.Guid)
                         seen.OnSelf++;

@@ -373,6 +373,7 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
         var actorSet = actors.ToHashSet();
         var startMs = SceneBuilder.StartOf(sniff.Events, actorSet, input.FromPacket, input.ToPacket);
         notes.AddRange(SceneNotes.OfFights(sniff.Events, actorSet, input.FromPacket, input.ToPacket, startMs));
+        notes.AddRange(SceneNotes.OfSpawnsBefore(sniff.Events, actors, startMs));
         var firstLine = sniff.Events.FirstOrDefault(e => e.Packet >= input.FromPacket && e.Packet <= input.ToPacket && e.Type == SniffEventType.Chat && e.Guid != null && actorSet.Contains(e.Guid));
         var trigger = SceneTrigger.Find(sniff.Events, actors[0], actorSet, firstLine?.TimeMs ?? startMs);
         // the player does something all the time: what starts a scene is there in most of the plays
@@ -389,6 +390,8 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
         }
         if (trigger != null)
         {
+            if (plays.Count <= 1 && !await trigger.IsAbout(steps.Select(s => s.Entry).ToHashSet(), database))
+                notes.Add($"Nothing in the sniff links '{trigger.Description}' with the scene, it can be a coincidence: check that the scene has something to do with it before you use this start");
             var delay = startMs - trigger.TimeMs;
             // what the actors did before it has another reason
             if (delay < -SceneBuilder.SameMomentMs && steps.RemoveAll(s => s.Time < -delay) is > 0 and var before)

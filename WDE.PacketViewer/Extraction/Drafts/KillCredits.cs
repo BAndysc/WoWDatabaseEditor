@@ -14,6 +14,8 @@ public static class KillCredits
     /// <summary>What gives a credit comes so shortly before it, or right after it.</summary>
     private const int CauseBeforeMs = 1500, CauseAfterMs = 300;
 
+    private const int MaxShownPackets = 5;
+
     /// <summary>Adds a step for each credit next to a step of the scene. The packet does not tell who gives it: it is the actor
     /// the credit is for, or the one who does something in this moment.</summary>
     /// <param name="steps">of the scene, in their order</param>
@@ -25,22 +27,30 @@ public static class KillCredits
     /// <param name="notes">each credit is explained</param>
     public static void Add(List<SceneStep> steps, long sceneStart, IReadOnlyList<SniffEvent> events, int fromPacket, int toPacket, IDbcSpellService spells, List<string> notes)
     {
+        // by the entry whose script gives it, null = not known
+        var found = new List<(SniffEvent Credit, uint? Giver)>();
         foreach (var e in events)
         {
             if (e.Type != SniffEventType.QuestKillCredit || e.Packet < fromPacket || e.Packet > toPacket || e.Id is not { } credit || !IsOfScript(e, credit, events, spells))
                 continue;
             var time = e.TimeMs - sceneStart;
-            var what = $"The player gets the credit {credit} of the quest {e.Quest} at {time} ms (packet {e.Packet}), no death and no spell gives it";
             if (steps.Where(s => s.Actor != null && time - s.Time is >= -CauseAfterMs and <= CauseBeforeMs).OrderByDescending(s => s.Entry == credit).ThenBy(s => Math.Abs(time - s.Time)).FirstOrDefault() is not { } next)
             {
-                notes.Add($"{what}: no actor does something in this moment, find out what gives it");
+                found.Add((e, null));
                 continue;
             }
-            notes.Add($"{what}: the draft gives it with the script of {next.Entry}");
+            found.Add((e, next.Entry));
             if (Math.Abs(time - next.Time) < SceneBuilder.SameMomentMs)
                 time = next.Time;
             var at = steps.FindIndex(s => s.Time > time);
             steps.Insert(at == -1 ? steps.Count : at, new SceneStep { Kind = SceneStepKind.KillCredit, Entry = next.Entry, Actor = next.Actor, Time = Math.Max(time, 0), Packet = e.Packet, Id = credit, TargetsPlayer = true });
+        }
+        foreach (var same in found.GroupBy(f => (f.Credit.Id, f.Credit.Quest, f.Giver)))
+        {
+            var (first, count) = (same.First().Credit, same.Count());
+            var packets = string.Join(", ", same.Take(MaxShownPackets).Select(f => f.Credit.Packet)) + (count > MaxShownPackets ? "..." : "");
+            notes.Add($"The player gets the credit {first.Id} of the quest {first.Quest} {(count == 1 ? $"at {first.TimeMs - sceneStart} ms (packet {packets})" : $"{count} times (packets {packets})")}, no death and no spell gives it: " +
+                      (same.Key.Giver is { } giver ? $"the draft gives it with the script of {giver}" : "no actor does something in this moment, find out what gives it"));
         }
     }
 

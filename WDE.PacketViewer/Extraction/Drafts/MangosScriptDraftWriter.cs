@@ -205,17 +205,24 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
     {
         var relays = new List<SniffScriptDraft>();
         var relayOf = new Dictionary<AmbientAction, long>();
-        foreach (var action in actions.Where(a => a is { Kind: AmbientKind.Spell, NeedsTarget: true, TargetEntry: not null }))
+        static DbScriptRow CastRow(uint spell, uint? target) => new()
+        {
+            Kind = DbScriptRowKind.Step, Command = DbScriptCommand.Cast, Source = DbScriptObject.OriginalSource, Target = target.HasValue ? DbScriptObject.Buddy : DbScriptObject.OriginalSource,
+            Buddy = target is { } buddy ? Nearest(buddy) : null, Params = [new DbScriptParameter(DbScriptParameters.Spell, spell)]
+        };
+        foreach (var action in actions.Where(a => a is { Kind: AmbientKind.Spell, NeedsTarget: true, TargetEntry: not null } or { Kind: AmbientKind.Spell, Then.Count: > 0 }))
         {
             var relay = relayOf[action] = await FindFreeRelay(entry, relayOf.Count > 0 ? relayOf.Values.Max() + 1 : 0);
-            relays.Add(DbScript(DbScriptTable.Relay, relay,
-            [
-                new DbScriptRow
-                {
-                    Kind = DbScriptRowKind.Step, Command = DbScriptCommand.Cast, Source = DbScriptObject.OriginalSource, Target = DbScriptObject.Buddy,
-                    Buddy = Nearest(action.TargetEntry!.Value), Params = [new DbScriptParameter(DbScriptParameters.Spell, action.Spell)]
-                }
-            ]));
+            var rows = new List<DbScriptRow> { CastRow(action.Spell, action.NeedsTarget ? action.TargetEntry : null) };
+            var time = 0;
+            foreach (var next in action.Then)
+            {
+                if (next.DelayMs > time)
+                    rows.Add(DbScriptRow.Wait(next.DelayMs - time));
+                time = next.DelayMs;
+                rows.Add(CastRow(next.Spell, next.NeedsTarget ? next.TargetEntry : null));
+            }
+            relays.Add(DbScript(DbScriptTable.Relay, relay, rows));
         }
 
         var texts = await SceneBroadcastTexts.Find(database, actions.Select(a => a.Line).OfType<SceneStep>());
@@ -387,15 +394,20 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
                     break;
                 case SceneStepKind.Despawn when !isBuddy && FindSuccessor(steps, i) is { } next:
                     var rest = await FindFreeRelay(mainEntry, lastRelay + 1);
-                    rows.Add(new DbScriptRow
-                    {
-                        Kind = DbScriptRowKind.Step, Command = DbScriptCommand.StartRelay, Source = DbScriptObject.Buddy, Target = DbScriptObject.OriginalTarget, Buddy = BuddyOf(next),
-                        Params = [new DbScriptParameter(DbScriptParameters.Relay, rest)]
-                    });
+                    var isThere = next.AppearedAt is not { } appears || appears <= step.Time;
+                    if (isThere)
+                        rows.Add(new DbScriptRow
+                        {
+                            Kind = DbScriptRowKind.Step, Command = DbScriptCommand.StartRelay, Source = DbScriptObject.Buddy, Target = DbScriptObject.OriginalTarget, Buddy = BuddyOf(next),
+                            Params = [new DbScriptParameter(DbScriptParameters.Relay, rest)]
+                        });
+                    else
+                        time = next.AppearedAt!.Value;
                     target = source;
                     Step(DbScriptCommand.Despawn, (DbScriptParameters.DespawnDelay, 0));
                     written.Add(DbScript(DbScriptTable.Relay, lastRelay, rows));
-                    notes.Add($"{leader} leaves before the end and a script stops without its source: the rest is the relay {rest} of {next.Entry}, check that it is there by then");
+                    notes.Add($"{leader} leaves before the end and a script stops without its source: the rest is the relay {rest} of {next.Entry}, " + (isThere ? "check that it is there by then"
+                        : $"which comes {(time - step.Time) / 1000f:0.#} s later. Nothing in the draft starts it: do it when the creature is spawned, or draft it as a scene of its own"));
                     (rows, lastRelay, leader, leaderNumber) = ([], rest, next.Entry, next.Number);
                     break;
                 case SceneStepKind.Despawn:
@@ -417,7 +429,7 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
 
     private static DbScriptBuddy BuddyOf(SceneStep step) => step.SpawnGuid is { } guid ? new DbScriptBuddy(DbScriptBuddyMode.ByGuid, step.Entry, guid) : Nearest(step.Entry, step.SearchDistance);
 
-    /// <summary>Who goes on with the scene after the step in which its actor leaves: rather one who was there already.</summary>
+    /// <summary>Who goes on with the scene after the step in which its actor leaves: rather one who acted already, then one who is there.</summary>
     /// <returns>null = nobody does anything after it</returns>
     private static SceneStep? FindSuccessor(IReadOnlyList<SceneStep> steps, int leaves)
     {
@@ -427,7 +439,8 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
             var step = steps[i];
             if (step.Entry == steps[leaves].Entry && step.Number == steps[leaves].Number)
                 continue;
-            any ??= step;
+            if (any == null || any.AppearedAt > steps[leaves].Time && !(step.AppearedAt > steps[leaves].Time))
+                any = step;
             for (int j = 0; j < leaves; ++j)
                 if (steps[j].Entry == step.Entry && steps[j].Number == step.Number)
                     return step;

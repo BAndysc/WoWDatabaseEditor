@@ -11,6 +11,17 @@ public static class SceneNotes
 
     public static string NoAnimKit(SceneStep step) => $"{step.Entry} plays the animation kit {step.Id} at {step.Time} ms (packet {step.Packet}): the scripts of this core can't do it, it is left out";
 
+    /// <summary>Actors which came together with the main one: no step of the draft summons them.</summary>
+    /// <param name="events">of the sniff</param>
+    /// <param name="actors">the guids, the main one first</param>
+    /// <param name="startMs">when the scene starts in the sniff</param>
+    public static IEnumerable<string> OfSpawnsBefore(IReadOnlyList<SniffEvent> events, IReadOnlyList<string> actors, long startMs)
+    {
+        for (int i = SceneTrigger.LowerBound(events, startMs - SceneTrigger.MaxDelay); i < events.Count && events[i].TimeMs <= startMs; ++i)
+            if (events[i] is { Type: SniffEventType.Spawn, Guid: { } guid } e && guid != actors[0] && actors.Contains(guid))
+                yield return $"{e.Entry} is spawned {(startMs - e.TimeMs) / 1000f:0.#} s before the first step (packet {e.Packet}): the draft doesn't summon it, check that something does";
+    }
+
     /// <summary>A fight has no fixed times: what the actors do in one, and after somebody dies, must not wait for the steps before it.</summary>
     /// <param name="events">of the sniff</param>
     /// <param name="actors">the guids</param>

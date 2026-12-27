@@ -16,6 +16,8 @@ public static class SceneBuilder
     /// <summary>The same pause in two plays of a scene can differ that much: a walk begins somewhere else.</summary>
     private const int RepeatToleranceMs = 5000;
 
+    /// <summary>A walk of two plays ends there.</summary>
+    private const float SamePlaceYards = 5;
     /// <summary>Radians.</summary>
     private const float SameFacing = 0.05f;
     /// <summary>A line and its gesture in another play.</summary>
@@ -31,10 +33,13 @@ public static class SceneBuilder
         long lastTime = 0;
         var triggered = new HashSet<(string caster, uint spell)>();
         var facings = new Dictionary<string, (string? target, float? orientation)>();
+        var appeared = new Dictionary<string, long>();
         foreach (var e in sniff.Events)
         {
             if (e.Packet < fromPacket || e.Packet > toPacket || e.Guid == null || !actors.Contains(e.Guid) || e.Entry is not { } entry)
                 continue;
+            if (e.Type == SniffEventType.Spawn && start is { } sceneStart)
+                appeared[e.Guid] = e.TimeMs - sceneStart;
             // a spell summons on its own
             if (e.Type == SniffEventType.Spawn && start != null && mainActor != null && e.Guid != mainActor && e.Position != null &&
                 objects.GetValueOrDefault(e.Guid) is { CreatedBySpell: null or 0 } summoned)
@@ -88,7 +93,7 @@ public static class SceneBuilder
             var targetInfo = e.Target != null ? objects.GetValueOrDefault(e.Target) : null;
             steps.Add(new SceneStep
             {
-                Kind = kind.Value, Entry = entry, Actor = e.Guid, Time = time, Packet = e.Packet, Text = e.Text, Voice = kind == SceneStepKind.Talk ? e.Sound ?? 0 : 0, ChatType = e.ChatType, Language = e.Language, Position = e.Position,
+                Kind = kind.Value, Entry = entry, Actor = e.Guid, AppearedAt = appeared.TryGetValue(e.Guid, out var since) ? since : null, Time = time, Packet = e.Packet, Text = e.Text, Voice = kind == SceneStepKind.Talk ? e.Sound ?? 0 : 0, ChatType = e.ChatType, Language = e.Language, Position = e.Position,
                 Orientation = kind == SceneStepKind.Move ? FacingAfter(e, targetInfo) : kind == SceneStepKind.Turn ? e.Orientation : null, Previous = kind == SceneStepKind.StandState ? (uint)(e.OldValue ?? 0) : 0,
                 Route = kind == SceneStepKind.Move ? SceneRoute.Of(e) : null,
                 Runs = kind == SceneStepKind.Move && SceneRoute.SpeedOf(e) > FastestWalkOf(objects.GetValueOrDefault(e.Guid)),
@@ -314,6 +319,8 @@ public static class SceneBuilder
         // a line which was not heard is only its gesture, and a line can be a random one of several
         if (a.Type is SniffEventType.Chat or SniffEventType.Emote && b.Type is SniffEventType.Chat or SniffEventType.Emote)
             return a.Emote == b.Emote && (a.Emote is > 0 || a.Text == b.Text);
+        if (a.Type is SniffEventType.Move or SniffEventType.Jump && ScenePosition.Of(a.Position) is { } to && ScenePosition.Of(b.Position) is { } other && to.DistanceTo(other) > SamePlaceYards)
+            return false;
         return a.Type == b.Type && a.Id == b.Id && a.Spell == b.Spell && a.Sound == b.Sound;
     }
 }

@@ -52,6 +52,15 @@ public class MangosScriptDraftWriterTests
     }
 
     [Test]
+    public async Task SpellsAfterAnotherOneAreInItsRelay()
+    {
+        var action = new AmbientAction { Kind = AmbientKind.Spell, Spell = 10, RepeatMin = 1000, RepeatMax = 2000, Then = [new AmbientFollower(11, 500, null, false), new AmbientFollower(12, 5000, 9, true)] };
+        var drafts = await Writer(new OpenRelays()).Ambient(7, [action], new List<string>());
+        Assert.That(string.Join("; ", Json(drafts[0])["rows"]!.Select(r => r["milliseconds"] is { } wait ? $"{wait}" : $"{r["target"]} {r.SelectToken("params[0].value")}")), Is.EqualTo("OriginalSource 10; 500; OriginalSource 11; 4500; Buddy 12"));
+        Assert.That(Events(drafts[1]), Is.EqualTo("1 1 [1000 2000 1000 2000] 53(700 0)"));
+    }
+
+    [Test]
     public async Task AnotherActorGoesOnWhenTheSourceLeaves()
     {
         static SceneStep Step(uint entry, long time, SceneStepKind kind) => new() { Kind = kind, Entry = entry, Time = time, Id = 5 };
@@ -63,6 +72,17 @@ public class MangosScriptDraftWriterTests
         // 9 was there before, 8 was not
         Assert.That(Rows(drafts[0]), Is.EqualTo("1 OriginalSource; 1000; 1 Buddy 9; 1000; 45 Buddy 9; 18 OriginalSource"));
         Assert.That(Rows(drafts[1]), Is.EqualTo("1000; 1 Buddy 8; 1000; 1 OriginalSource"));
+    }
+
+    [Test]
+    public async Task WhoIsNotThereYetGetsNoRelay()
+    {
+        static SceneStep Step(uint entry, long time, SceneStepKind kind, long? appeared = null) => new() { Kind = kind, Entry = entry, Time = time, Id = 5, AppearedAt = appeared };
+        var notes = new List<string>();
+        var drafts = await Writer(new OpenRelays()).Scene(7, [Step(7, 0, SceneStepKind.Emote), Step(7, 2000, SceneStepKind.Despawn), Step(8, 9000, SceneStepKind.Emote, 6000)], null, null, notes);
+        static string Rows(SniffScriptDraft draft) => string.Join("; ", Json(draft)["rows"]!.Select(r => $"{r["milliseconds"] ?? r["command"]}"));
+        Assert.That(drafts.Select(Rows), Is.EqualTo(new[] { "1; 2000; 18", "3000; 1" }));
+        Assert.That(notes, Has.Some.Contains("comes 4 s later"));
     }
 
     [Test]

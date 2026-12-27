@@ -98,8 +98,9 @@ public class SmartScriptReader : ISniffScriptReader
                     creature.EventsWithMore.Add(place.Index);
                     creature.Notes.Add($"Event {place.Index} has a timed list: compare it with sniff_verify_scene");
                     break;
+                // (a list is repeated with its event, all of it)
                 case SmartActionType.Cast or SmartActionType.Emote or SmartActionType.RandomEmote when e.Id == SmartEventType.UpdateOutOfCombat:
-                    if (!isInList && e.Flags?.HasFlag(SmartEventFlags.NotRepeatable) != true)
+                    if (e.Flags?.HasFlag(SmartEventFlags.NotRepeatable) != true)
                         creature.Ambient.Add(new ScriptedAmbient(place, new AmbientAction
                         {
                             Kind = action.Id == SmartActionType.Cast ? AmbientKind.Spell : AmbientKind.Emotes, Spell = action.Id == SmartActionType.Cast ? (uint)action.Params[0] : 0,
