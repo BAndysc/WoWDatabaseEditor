@@ -99,6 +99,25 @@ public static unsafe class UpdateValueExtensions
         return val.HasValue;
     }
 
+    /// <summary>State of a gameobject: 0 = active (open, used), 1 = ready (closed), 2 = destroyed. False when the
+    /// update doesn't say it.</summary>
+    public static unsafe bool TryGetGameObjectState(this UpdateValues update, out int state)
+    {
+        state = 0;
+        if (update.ValuesCase == UpdateValues.ValuesOneofCase.Fields)
+        {
+            // the field itself: GAMEOBJECT_BYTES_1 which is packed of structured fields is 0 when they are absent
+            if (update.Fields.Gameobject == null || update.Fields.Gameobject->State == null)
+                return false;
+            state = update.Fields.Gameobject->State->Value & 0xFF;
+            return true;
+        }
+        if (!update.TryGetInt("GAMEOBJECT_BYTES_1", out var bytes))
+            return false;
+        state = (int)(bytes & 0xFF);
+        return true;
+    }
+
     public static long GetIntOrDefault(this UpdateValues update, string field)
     {
         if (update.TryGetInt(field, out var v))

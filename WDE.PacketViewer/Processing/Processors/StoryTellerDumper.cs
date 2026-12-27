@@ -762,6 +762,12 @@ namespace WDE.PacketViewer.Processing.Processors
             return base.Process(in basePacket, in packet);
         }
 
+        protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketGameObjectAnimKit packet)
+        {
+            AppendLine(basePacket, packet.GameObject, NiceGuid(packet.GameObject) + " plays anim kit " + packet.AnimKit);
+            return base.Process(in basePacket, in packet);
+        }
+
         protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketClientAreaTrigger packet)
         {
             AppendLine(basePacket, null, "Player " + (packet.Enter ? "enters" : "leaves") + " clientside area trigger " + packet.AreaTrigger);

@@ -1,3 +1,4 @@
+using WDE.PacketViewer.Utils;
 using WowPacketParser.Proto;
 using WowPacketParser.Proto.Processing;
 
@@ -93,6 +94,21 @@ namespace WDE.PacketViewer.Processing.Processors
         protected override UniversalGuid? Process(ref readonly PacketBase basePacket, ref readonly PacketSetAnimKit packet)
         {
             return packet.Unit;
+        }
+
+        protected override UniversalGuid? Process(ref readonly PacketBase basePacket, ref readonly PacketPlaySpellVisual packet)
+        {
+            return packet.Source.IsEmpty() ? packet.Target.IsEmpty() ? null : packet.Target : packet.Source;
+        }
+
+        protected override UniversalGuid? Process(ref readonly PacketBase basePacket, ref readonly PacketGameObjectDespawn packet)
+        {
+            return packet.GameObject;
+        }
+
+        protected override UniversalGuid? Process(ref readonly PacketBase basePacket, ref readonly PacketGameObjectAnimKit packet)
+        {
+            return packet.GameObject;
         }
 
         protected override UniversalGuid? Process(ref readonly PacketBase basePacket, ref readonly PacketPlaySpellVisualKit packet)

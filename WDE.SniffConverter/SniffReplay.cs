@@ -56,6 +56,8 @@ public class SniffReplay
     public List<SniffSpellArea> SpellAreas { get; set; } = new();
     // visuals shown on units without a spell, ordered by time
     public List<SniffSpellKit> SpellKits { get; } = new();
+    // visuals of spells shown without a cast, ordered by time
+    public List<SniffSpellVisual> SpellVisuals { get; } = new();
     /// <summary>Auras which one unit put on another, in the order of their start</summary>
     public List<SniffAuraLink> AuraLinks { get; } = new();
     /// <summary>The spells which were kept up and at whom, in the order of their start</summary>

@@ -9,6 +9,7 @@ using WDE.Common.Database;
 using WDE.Common.Utils;
 using WDE.MapRenderer.Managers;
 using WDE.MapRenderer.Managers.Entities;
+using WDE.MpqReader.Structures;
 using WDE.PacketViewer.Utils;
 using WowPacketParser.Proto;
 
@@ -27,6 +28,12 @@ public struct ReplayObject : IComponentData
     public bool Shown;
     /// <summary>When the object went away (0 = it is there). The model stays for a while, it could come back.</summary>
     public long GoneSince;
+    /// <summary>0 = not seen, 1 = all of it</summary>
+    public float Opacity;
+    /// <summary>It was there already, with another model or other clothes</summary>
+    public bool ReplacesModel;
+    /// <summary>How long it takes to go</summary>
+    public float LeavesInMs;
 }
 
 /// <summary>On the entity of the model: which object of the sniff it shows</summary>
@@ -42,6 +49,13 @@ public sealed class ReplayScene : IDisposable
     // objects which are gone for a while are unloaded, a few in a frame
     private const long UnloadAfterMs = 15000;
     private const int MaxUnloadsPerFrame = 4;
+    // who comes and who goes is not there or away from one frame to the next
+    private const float FadeInMs = 500;
+    private const float FadeOutMs = 400;
+    // with an animation of going away there is something to look at
+    private const float DespawnMs = 1200;
+    // the object is taken away right after it was said that it goes
+    private const long DespawnToldMs = 2000;
 
     private struct Slot
     {
@@ -76,6 +90,8 @@ public sealed class ReplayScene : IDisposable
     /// <summary>Units and gameobjects which exist now and have their models loaded</summary>
     public readonly List<int> Units = new();
     public readonly List<int> GameObjects = new();
+    // those whose opacity is on its way to where it should be
+    private readonly List<int> fading = new();
     /// <summary>Some models are not ready yet</summary>
     public bool IsLoading { get; private set; }
     /// <summary>The object is about to be hidden or unloaded</summary>
@@ -263,13 +279,19 @@ public sealed class ReplayScene : IDisposable
             var appearance = slot.Object.Appearance.GetValueAt(time); // players only; a new object when the look changed
             if (slot.Entity == Entity.Empty || Get<ReplayObject>(i).Model != model || !ReferenceEquals(slot.Appearance, appearance))
             {
+                bool wasThere = slot.Entity != Entity.Empty && Get<ReplayObject>(i) is { Shown: true, GoneSince: 0 };
                 Unload(i);
                 if (!Load(i, model, appearance))
                     continue;
+                Get<ReplayObject>(i).ReplacesModel = wasThere;
             }
 
             ref var state = ref Get<ReplayObject>(i);
-            state.GoneSince = 0;
+            if (state.GoneSince != 0)
+            {
+                state.GoneSince = 0;
+                Appear(i, ref state);
+            }
             if (state.Entity == Entity.Empty)
             {
                 state.Entity = slot.Instance!.WorldObjectEntity;
@@ -281,6 +303,7 @@ public sealed class ReplayScene : IDisposable
                 entityManager.AddComponent(state.Entity, new ReplayModel { Index = i });
                 // (the model is of the one who shows it: it goes with them, see Unload)
                 entityManager.SetParent(state.Entity, slot.Entity);
+                Appear(i, ref state);
             }
             (slot.Instance is GameObjectInstance ? GameObjects : Units).Add(i);
         }
@@ -297,12 +320,72 @@ public sealed class ReplayScene : IDisposable
         {
             state.GoneSince = now;
             Leaving?.Invoke(index);
-            Show(index, false);
+            if (Clock.Steady && state.Shown)
+            {
+                state.LeavesInMs = PlayDespawn(index) ? DespawnMs : FadeOutMs;
+                StartFade(index);
+            }
+            else
+                Show(index, false);
         }
+        else if (state.Shown && !Clock.Steady && Clock.TimeChanged)
+            Show(index, false); // somebody went to another time while it was going
         else if (now - state.GoneSince > UnloadAfterMs && unloadsLeft > 0)
         {
             unloadsLeft--;
             Unload(index);
+        }
+    }
+
+    private void Appear(int index, ref ReplayObject state)
+    {
+        // after a jump everything is there at once
+        if (!Clock.Steady || state.ReplacesModel)
+            state.Opacity = 1;
+        else if (!state.Shown)
+            state.Opacity = 0;
+        StartFade(index);
+    }
+
+    private bool PlayDespawn(int index)
+    {
+        if (slots[index].Instance is not GameObjectInstance gameObject)
+            return false;
+        var played = slots[index].Object.GameObjectAnimations;
+        int last = played.GetIndexAt(Clock.Time);
+        return last >= 0 && played.GetEntry(last) is var (time, animation) && animation.IsDespawn && Clock.Time - time <= DespawnToldMs &&
+               gameObject.PlayAnimation(M2AnimationType.Despawn, true);
+    }
+
+    private void StartFade(int index)
+    {
+        if (!fading.Contains(index))
+            fading.Add(index);
+    }
+
+    /// <summary>Brings the opacity of who comes and who goes a step on. It takes the time of who watches, not that
+    /// of the replay. Has to be called every frame after the objects were updated.</summary>
+    public void Fade(float delta)
+    {
+        for (int i = fading.Count - 1; i >= 0; --i)
+        {
+            int index = fading[i];
+            if (Has(index) && Get<ReplayObject>(index).Entity != Entity.Empty)
+            {
+                ref var state = ref Get<ReplayObject>(index);
+                bool leaves = state.GoneSince != 0;
+                if (leaves)
+                    state.Opacity = state.Shown ? Math.Max(0, state.Opacity - delta / state.LeavesInMs) : 0;
+                else if (state.Shown)
+                    state.Opacity = Math.Min(1, state.Opacity + delta / FadeInMs);
+                slots[index].Instance!.SetOpacity(state.Opacity);
+                if (leaves ? state.Opacity > 0 : state.Opacity < 1)
+                    continue; // also who is there but not placed yet
+                if (leaves)
+                    Show(index, false);
+            }
+            fading[i] = fading[^1];
+            fading.RemoveAt(fading.Count - 1);
         }
     }
 
@@ -361,7 +444,7 @@ public sealed class ReplayScene : IDisposable
         slot.Entity = entityManager.CreateEntity(isGameObject ? gameObjectArchetype : unitArchetype,
             shownEntry != 0 ? $"{name} ({shownEntry})" : name);
         entityManager.SetParent(slot.Entity, isGameObject ? gameObjects : slot.Guid.Type is UniversalHighGuid.Player ? players : creatures);
-        Get<ReplayObject>(index) = new ReplayObject { Index = index, Model = model };
+        Get<ReplayObject>(index) = new ReplayObject { Index = index, Model = model, Opacity = 1 };
         if (isGameObject)
             Get<ReplayGameObject>(index) = ReplayGameObject.Create(scale);
         else

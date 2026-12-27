@@ -248,6 +248,17 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
         return base.Process(in basePacket, in packet);
     }
 
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketPlaySpellVisual packet)
+    {
+        var e = Add(basePacket, "spell_visual", packet.Source);
+        e.Id = packet.SpellVisual;
+        if (!packet.Target.IsEmpty())
+            e.Target = packet.Target.ToHexString();
+        if (packet.TargetPosition.X != 0 || packet.TargetPosition.Y != 0)
+            e.Position = Vec(packet.TargetPosition);
+        return base.Process(in basePacket, in packet);
+    }
+
     // ---- auras / spells -----------------------------------------------------------------------
 
     /// <summary>The auras a unit has when it comes in sight are sent right after it.</summary>
@@ -358,6 +369,32 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
         e.OptionId = packet.OptionId;
         if (gossipOptions.TryGetValue(packet.MenuId, out var options) && options.TryGetValue(packet.OptionId, out var text))
             e.Text = text;
+        return base.Process(in basePacket, in packet);
+    }
+
+    private readonly Dictionary<UniversalGuid, int> gameObjectStates = new();
+
+    private void GameObjectStateChanged(PacketBase basePacket, UniversalGuid guid, int state)
+    {
+        int? before = gameObjectStates.TryGetValue(guid, out var known) ? known : null;
+        if (before == state)
+            return;
+        gameObjectStates[guid] = state;
+        var e = Add(basePacket, "gameobject_state", guid);
+        e.Value = state;
+        e.OldValue = before;
+        e.Text = state switch { 0 => "Active (open, used)", 1 => "Ready (closed)", 2 => "Destroyed", _ => null };
+    }
+
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketGameObjectCustomAnim packet)
+    {
+        Add(basePacket, "gameobject_custom_anim", packet.GameObject).Id = (uint)packet.Anim;
+        return base.Process(in basePacket, in packet);
+    }
+
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketGameObjectAnimKit packet)
+    {
+        Add(basePacket, "gameobject_anim_kit", packet.GameObject).Id = packet.AnimKit;
         return base.Process(in basePacket, in packet);
     }
 
@@ -588,8 +625,11 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
             {
                 if (created.Rotation != null)
                     info.Rotation ??= new[] { created.Rotation->X, created.Rotation->Y, created.Rotation->Z, created.Rotation->W };
-                if (created.Values.TryGetInt("GAMEOBJECT_BYTES_1", out var bytes))
-                    info.GameObjectState ??= (byte)(bytes & 0xFF);
+                if (created.Values.TryGetGameObjectState(out var createdState))
+                {
+                    info.GameObjectState ??= (byte)createdState;
+                    gameObjectStates[created.Guid] = createdState;
+                }
                 if (created.Values.TryGetGuid("OBJECT_FIELD_CREATED_BY", out var owner) && !owner.IsEmpty() ||
                     created.Values.TryGetGuid("GAMEOBJECT_FIELD_CREATED_BY", out owner) && !owner.IsEmpty())
                     info.SummonedBy = owner.ToHexString();
@@ -616,6 +656,12 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
         {
             if (updated.Guid.Type is UniversalHighGuid.Item or UniversalHighGuid.DynamicObject)
                 continue;
+            if (updated.Guid.Type is UniversalHighGuid.GameObject or UniversalHighGuid.Transport)
+            {
+                if (updated.Values.TryGetGameObjectState(out var newState))
+                    GameObjectStateChanged(basePacket, updated.Guid, newState);
+                continue;
+            }
             if (updated.Values.TryGetInt("UNIT_FIELD_HEALTH", out var hp) && hp == 0 &&
                 (updateObjectFollower.GetInt(updated.Guid, "UNIT_FIELD_HEALTH") ?? 1) != 0)
                 Add(basePacket, "death", updated.Guid);

@@ -160,6 +160,20 @@ public sealed class ModelEntitySystem
             SetTranslucent(child, translucent);
     }
 
+    /// <summary>Fades the object with everything attached to it, 0 = not seen at all. What has no animation at all
+    /// (a building) can't fade.</summary>
+    public void SetOpacity(Entity entity, float opacity)
+    {
+        if (entityManager.HasManagedComponent<M2AnimationComponentData>(entity) &&
+            entityManager.GetManagedComponent<M2AnimationComponentData>(entity) is { } animation && animation.Opacity != opacity)
+        {
+            animation.Opacity = opacity;
+            animation._posed = false; // also far away, where the pose is computed seldom or never
+        }
+        for (var child = FirstChild(entity); child != Entity.Empty; child = NextSibling(child))
+            SetOpacity(child, opacity);
+    }
+
     /// <summary>Drops live particles and trails of the object (it jumped to another place or time).</summary>
     public void ClearEffects(Entity entity)
     {

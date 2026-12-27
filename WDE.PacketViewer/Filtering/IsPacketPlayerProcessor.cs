@@ -50,6 +50,11 @@ namespace WDE.PacketViewer.Filtering
             return packet.Unit.Type == UniversalHighGuid.Player;
         }
 
+        protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketPlaySpellVisual packet)
+        {
+            return packet.Source.Type == UniversalHighGuid.Player;
+        }
+
         protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketPlaySpellVisualKit packet)
         {
             return packet.Unit.Type == UniversalHighGuid.Player;

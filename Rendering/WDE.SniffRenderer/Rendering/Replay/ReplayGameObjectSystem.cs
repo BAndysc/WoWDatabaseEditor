@@ -1,5 +1,7 @@
 using TheEngine.ECS;
 using TheMaths;
+using WDE.MpqReader.DBC;
+using WDE.MpqReader.Structures;
 using WDE.PacketViewer.Utils;
 using WowPacketParser.Proto;
 
@@ -24,10 +26,12 @@ public sealed class ReplayGameObjectSystem
     private const long MaxAnimatedStepMs = 1000;
 
     private readonly ReplayScene scene;
+    private readonly AnimKitStore animKits;
 
-    public ReplayGameObjectSystem(ReplayScene scene)
+    public ReplayGameObjectSystem(ReplayScene scene, AnimKitStore animKits)
     {
         this.scene = scene;
+        this.animKits = animKits;
     }
 
     public void Update(in ReplayClock clock)
@@ -86,7 +90,14 @@ public sealed class ReplayGameObjectSystem
             {
                 shown.Animation = animation;
                 var played = obj.GameObjectAnimations.GetEntry(animation).Value;
-                if (animate && !played.IsEmpty)
+                if (animate && played.IsDespawn)
+                    gameObject.PlayAnimation(M2AnimationType.Despawn, true);
+                else if (animate && played.AnimKit != 0)
+                {
+                    if (animKits.TryGetAnimation(played.AnimKit, out var ofKit) && ofKit > 0)
+                        gameObject.PlayAnimation((M2AnimationType)ofKit, played.Maintain);
+                }
+                else if (animate && !played.IsEmpty)
                     gameObject.PlayCustomAnimation(played.Animation);
             }
             scene.Show(index, true);

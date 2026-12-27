@@ -69,6 +69,7 @@ public sealed class SpellVisualManager : System.IDisposable
         public uint ImpactAreaKit;
         /// <summary>See <see cref="MissileFlight"/></summary>
         public float ArcHeight;
+        public bool StaysInPlace;       // a mark on the ground, not turned to where it goes
     }
 
     private readonly IGameContext gameContext;
@@ -255,7 +256,24 @@ public sealed class SpellVisualManager : System.IDisposable
             return;
         foreach (var more in visual.MoreMissiles)
             LaunchMissile(more, speed, caster, target, destination, travelTime, pitch);
-        var from = AttachmentPoint(caster, visual.MissileAttachment);
+        Launch(tables, visual, speed, AttachmentPoint(caster, visual.MissileAttachment), target, destination, travelTime, pitch, false);
+    }
+
+    /// <summary>The same from a place, without anybody who casts it. With a time to travel the model is shown for
+    /// that long even when it has nowhere to go, e.g. a mark on the ground.</summary>
+    public void LaunchMissile(SpellVisual visual, float speed, Vector3 from, WorldObjectInstance? target, Vector3? destination, uint travelTime = 0)
+    {
+        var tables = Data;
+        if (tables == null)
+            return;
+        foreach (var more in visual.MoreMissiles)
+            LaunchMissile(more, speed, from, target, destination, travelTime);
+        Launch(tables, visual, speed, from, target, destination, travelTime, 0, travelTime != 0);
+    }
+
+    private void Launch(SpellVisualData tables, SpellVisual visual, float speed, Vector3 from, WorldObjectInstance? target, Vector3? destination,
+        uint travelTime, float pitch, bool canStay)
+    {
         Vector3 to;
         if (target != null && target.WorldObjectEntity != Entity.Empty)
             to = AttachmentPoint(target, visual.MissileDestinationAttachment);
@@ -268,7 +286,7 @@ public sealed class SpellVisualManager : System.IDisposable
             return;
 
         float distance = Vector3.Distance(from, to);
-        if (visual.MissileModel == 0 || (speed <= 0.01f && travelTime == 0) || distance < 0.5f ||
+        if (visual.MissileModel == 0 || (speed <= 0.01f && travelTime == 0) || (distance < 0.5f && !canStay) ||
             !tables.TryGetEffectName(visual.MissileModel, out var name) || !IsNearCamera(from))
         {
             if (target != null)
@@ -292,7 +310,16 @@ public sealed class SpellVisualManager : System.IDisposable
         record.ImpactKit = visual.ImpactKit;
         record.ImpactAreaKit = visual.ImpactAreaKit;
         record.RemainingMs = float.PositiveInfinity;
-        record.Placement = MissileFlight.Placement(from, to, 0, record.ArcHeight, record.Scale);
+        record.StaysInPlace = canStay && target == null && MissileFlight.StaysInPlace(from, to);
+        record.Placement = PlaceOfMissile(record);
+    }
+
+    private static Matrix PlaceOfMissile(ActiveEffect record)
+    {
+        float progress = record.ElapsedMs / record.TravelMs;
+        return record.StaysInPlace
+            ? Matrix.CreateScale(record.Scale) * Matrix.CreateTranslation(Vector3.Lerp(record.From, record.To, Math.Clamp(progress, 0, 1)))
+            : MissileFlight.Placement(record.From, record.To, progress, record.ArcHeight, record.Scale);
     }
 
     /// <summary>Removes everything at once (seek, map change, replay closed).</summary>
@@ -344,7 +371,7 @@ public sealed class SpellVisualManager : System.IDisposable
                     BeginFade(record);
                     continue;
                 }
-                record.Placement = MissileFlight.Placement(record.From, record.To, record.ElapsedMs / record.TravelMs, record.ArcHeight, record.Scale);
+                record.Placement = PlaceOfMissile(record);
             }
             else
             {

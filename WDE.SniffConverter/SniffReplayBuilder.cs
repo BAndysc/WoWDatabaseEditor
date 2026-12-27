@@ -59,6 +59,7 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         reply.SpellCasts = spellCasts.Casts; // starts come in packet order, so already sorted
         FindChannelTargets();
         reply.SpellAreas = spellAreas.Areas;
+        reply.SpellVisuals.Sort(static (a, b) => a.Time.CompareTo(b.Time)); // some of them start later than they are told
         foreach (var guid in waypointProcessor.State.Keys)
             reply.MovementRandomness[guid] = waypointProcessor.RandomMovementPacketRatio(guid);
         return reply;
@@ -559,17 +560,8 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         {
             obj.Model.Add(time, values.Fields.Gameobject->DisplayID->Value);
         }
-        if (IsGameObject(unitGuid.Type))
-        {
-            if (values.ValuesCase == UpdateValues.ValuesOneofCase.Fields)
-            {
-                // read the field itself: the packed GAMEOBJECT_BYTES_1 of structured fields is 0 when absent
-                if (values.Fields.Gameobject != null && values.Fields.Gameobject->State != null)
-                    obj.GameObjectState.Add(time, values.Fields.Gameobject->State->Value & 0xFF);
-            }
-            else if (values.TryGetInt("GAMEOBJECT_BYTES_1", out var goBytes1))
-                obj.GameObjectState.Add(time, (int)(goBytes1 & 0xFF));
-        }
+        if (IsGameObject(unitGuid.Type) && values.TryGetGameObjectState(out var state))
+            obj.GameObjectState.Add(time, state);
         // gameobjects and units: a unit can grow or shrink, e.g. by a spell
         if (values.TryGetFloat("OBJECT_FIELD_SCALE_X", out var scale) && scale > 0)
             obj.Scale.Add(time, scale);
@@ -1163,6 +1155,24 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         return base.Process(in basePacket, in packet);
     }
 
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketGameObjectDespawn packet)
+    {
+        var time = (long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds;
+        if (!TryGetObject(packet.GameObject, out var obj))
+            return false;
+        obj.GameObjectAnimations.Add(time, new GameObjectAnimation(basePacket.Number, GameObjectAnimation.Despawn));
+        return base.Process(in basePacket, in packet);
+    }
+
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketGameObjectAnimKit packet)
+    {
+        var time = (long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds;
+        if (!TryGetObject(packet.GameObject, out var obj))
+            return false;
+        obj.GameObjectAnimations.Add(time, new GameObjectAnimation(basePacket.Number, 0, packet.AnimKit, packet.Maintain));
+        return base.Process(in basePacket, in packet);
+    }
+
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketSetAnimKit packet)
     {
         var time = (long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds;
@@ -1186,6 +1196,21 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         var time = (long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds;
         if (packet.KitRecId > 0)
             reply.SpellKits.Add(new SniffSpellKit(time, packet.Unit, (uint)packet.KitRecId, packet.Duration)); // packets come in the order of time
+        return base.Process(in basePacket, in packet);
+    }
+
+    protected override unsafe bool Process(ref readonly PacketBase basePacket, ref readonly PacketPlaySpellVisual packet)
+    {
+        const float LongestSeconds = 60; // what is longer was read wrongly
+        var time = (long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds;
+        var delay = packet.LaunchDelay is > 0 and < LongestSeconds ? packet.LaunchDelay : 0;
+        var speed = packet.TravelSpeed is > 0 and var told && float.IsFinite(told) ? told : 0;
+        if (packet.SpellVisual != 0)
+        {
+            reply.SpellVisuals.Add(new SniffSpellVisual(time + (long)(delay * 1000), packet.SpellVisual,
+                packet.Source, packet.SourcePosition.ToVector3(), packet.Target, packet.TargetPosition.ToVector3(),
+                packet.SpeedAsTime ? 0 : speed, packet.SpeedAsTime ? (uint)(Math.Min(speed, LongestSeconds) * 1000) : 0));
+        }
         return base.Process(in basePacket, in packet);
     }
 

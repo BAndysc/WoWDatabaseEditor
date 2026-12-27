@@ -93,6 +93,9 @@ message PacketHolder {
     PacketSpellCombatLog spellCombatLog = 54;
     PacketWeather weather = 55;
     PacketQuestGiverStatus questGiverStatus = 56;
+    PacketGameObjectDespawn gameObjectDespawn = 57;
+    PacketGameObjectAnimKit gameObjectAnimKit = 58;
+    PacketPlaySpellVisual playSpellVisual = 59;
   }
 }
 
@@ -431,6 +434,20 @@ message PacketOneShotAnimKit {
 message PacketSetAnimKit {
   UniversalGuid unit = 1;
   uint32 animKit = 2;
+}
+
+// The visual of a spell without a cast: from a unit, or from a place when there is no source
+message PacketPlaySpellVisual {
+  uint32 spellVisual = 1;
+  UniversalGuid source = 2;
+  Vec3 sourcePosition = 3;
+  UniversalGuid target = 4;
+  Vec3 targetPosition = 5;
+  // yards per second, or seconds of the whole way
+  float travelSpeed = 6;
+  bool speedAsTime = 7;
+  // in seconds
+  float launchDelay = 8;
 }
 
 message PacketPlaySpellVisualKit {
@@ -904,6 +921,18 @@ message PacketGameObjectCustomAnim {
   UniversalGuid gameObject = 1;
   int32 anim = 2;
   optional bool playAsDespawn = 3;
+}
+
+// The object goes away with its animation of that, the update which takes it away comes right after
+message PacketGameObjectDespawn {
+  UniversalGuid gameObject = 1;
+}
+
+message PacketGameObjectAnimKit {
+  UniversalGuid gameObject = 1;
+  uint32 animKit = 2;
+  // plays on until something else is said
+  bool maintain = 3;
 }
 
 enum PacketQuestStatusFlags {

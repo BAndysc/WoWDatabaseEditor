@@ -44,6 +44,26 @@ public sealed class GameObjectSystem
             animation.SetNewOneShotAnimation = id;
     }
 
+    /// <summary>Plays any animation once, or stays in it (when it doesn't loop, in its last frame). False when the
+    /// model doesn't have it.</summary>
+    public bool PlayAnimation(Entity gameObject, M2AnimationType type, bool stay)
+    {
+        if (!entityManager.HasManagedComponent<M2AnimationComponentData>(gameObject))
+            return false;
+        var animation = entityManager.GetManagedComponent<M2AnimationComponentData>(gameObject);
+        if (animation.Model.GetAnimationIndexByAnimationId((int)type) == null)
+            return false;
+        if (stay)
+        {
+            animation.SetNewAnimation = (int)type;
+            animation.Flags = AnimationDataFlags.FallbackHoldsLastFrame;
+            animation.SetNewOneShotAnimation = 0;
+        }
+        else
+            animation.SetNewOneShotAnimation = (int)type;
+        return true;
+    }
+
     /// <summary>Models without the matching animation keep their stand animation.</summary>
     public void SetState(Entity gameObject, int state, bool playTransition)
     {

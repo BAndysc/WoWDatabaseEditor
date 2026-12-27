@@ -75,6 +75,7 @@ public sealed class ReplaySpellSystem : IDisposable
     // visuals shown without a spell which last for some time: when they end and what to stop then
     private readonly List<(long End, int Group)> kitsInProgress = new();
     private int nextKit;
+    private int nextVisual;
     private int updates;
 
     public ReplaySpellSystem(ReplayScene scene, IGameContext gameContext, ReplayChatWindow chat, ICachedDatabaseProvider databaseProvider, ISpellService spellService)
@@ -104,6 +105,7 @@ public sealed class ReplaySpellSystem : IDisposable
         castsInProgress.Clear();
         kitsInProgress.Clear();
         nextKit = FindFirstAfter(scene.Replay.SpellKits, time);
+        nextVisual = FindFirstAfter(scene.Replay.SpellVisuals, time);
         foreach (var index in scene.Units)
         {
             scene.Get<ReplayAuras>(index) = ReplayAuras.Create();
@@ -138,6 +140,7 @@ public sealed class ReplaySpellSystem : IDisposable
         {
             UpdateCasts(in clock);
             UpdateKits(in clock);
+            UpdateVisuals(in clock);
         }
         // after the casts: a spell which is kept up goes on when its cast is over
         foreach (var index in scene.Units)
@@ -199,6 +202,41 @@ public sealed class ReplaySpellSystem : IDisposable
             visuals.StopGroup(kitsInProgress[i].Group);
             kitsInProgress.RemoveAt(i);
         }
+    }
+
+    // the visuals of spells which the server showed without a cast
+    private void UpdateVisuals(in ReplayClock clock)
+    {
+        var shown = scene.Replay.SpellVisuals;
+        if (visuals.Data is not { } data)
+            return; // the tables are still loading
+        for (; nextVisual < shown.Count && shown[nextVisual].Time <= clock.Time; ++nextVisual)
+        {
+            var visual = shown[nextVisual];
+            if (!clock.Steady || !data.TryGetVisual(visual.Visual, out var ofSpell))
+                continue;
+            var target = visual.Target.IsEmpty() ? null : scene.GetShownUnit(visual.Target);
+            Vector3? to = visual.To == default ? null : visual.To;
+            if (visual.Source.IsEmpty())
+            {
+                visuals.PlayKitAt(ofSpell.CastKit, Matrix.CreateTranslation(visual.From), true);
+                visuals.LaunchMissile(ofSpell, visual.Speed, visual.From, target, to, visual.TravelMs);
+            }
+            else if (scene.GetShownUnit(visual.Source) is { } source)
+            {
+                visuals.PlayKit(ofSpell.CastKit, source, false);
+                visuals.LaunchMissile(ofSpell, visual.Speed, source, target, to, visual.TravelMs);
+            }
+        }
+    }
+
+    /// <summary>Index of the first visual which starts after the time</summary>
+    private static int FindFirstAfter(List<SniffSpellVisual> shown, long time)
+    {
+        int found = 0;
+        while (found < shown.Count && shown[found].Time <= time)
+            ++found; // there are only a few
+        return found;
     }
 
     /// <summary>Index of the first kit which is shown after the time</summary>

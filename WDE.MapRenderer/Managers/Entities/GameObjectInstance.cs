@@ -6,6 +6,7 @@ using TheEngine.Structures;
 using TheMaths;
 using WDE.Common.Database;
 using WDE.Common.Utils;
+using WDE.MpqReader.Structures;
 
 namespace WDE.MapRenderer.Managers.Entities;
 
@@ -133,6 +134,10 @@ public class GameObjectInstance : WorldObjectInstance
         if (objectEntity != Entity.Empty)
             gameContext.GameObjects.PlayCustomAnimation(objectEntity, index);
     }
+
+    /// <inheritdoc cref="GameObjectSystem.PlayAnimation"/>
+    public bool PlayAnimation(M2AnimationType animation, bool stay) =>
+        objectEntity != Entity.Empty && gameContext.GameObjects.PlayAnimation(objectEntity, animation, stay);
 
     public Quaternion Rotation
     {

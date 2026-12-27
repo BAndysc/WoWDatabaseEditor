@@ -127,6 +127,12 @@ namespace WowPacketParser.Proto.Processing
                     return Process(in packet.BaseData, in packet.UnitMove);
                 case PacketHolder.KindOneofCase.QuestGiverStatus:
                     return Process(in packet.BaseData, in packet.QuestGiverStatus);
+                case PacketHolder.KindOneofCase.GameObjectDespawn:
+                    return Process(in packet.BaseData, in packet.GameObjectDespawn);
+                case PacketHolder.KindOneofCase.GameObjectAnimKit:
+                    return Process(in packet.BaseData, in packet.GameObjectAnimKit);
+                case PacketHolder.KindOneofCase.PlaySpellVisual:
+                    return Process(in packet.BaseData, in packet.PlaySpellVisual);
                 case PacketHolder.KindOneofCase.Weather:
                     return Process(in packet.BaseData, in packet.Weather);
                 case PacketHolder.KindOneofCase.SpellCombatLog:
@@ -193,5 +199,8 @@ namespace WowPacketParser.Proto.Processing
         protected virtual T? Process(ref readonly PacketBase basePacket, ref readonly PacketSpellCombatLog packet) => default;
         protected virtual T? Process(ref readonly PacketBase basePacket, ref readonly PacketWeather packet) => default;
         protected virtual T? Process(ref readonly PacketBase basePacket, ref readonly PacketQuestGiverStatus packet) => default;
+        protected virtual T? Process(ref readonly PacketBase basePacket, ref readonly PacketGameObjectDespawn packet) => default;
+        protected virtual T? Process(ref readonly PacketBase basePacket, ref readonly PacketGameObjectAnimKit packet) => default;
+        protected virtual T? Process(ref readonly PacketBase basePacket, ref readonly PacketPlaySpellVisual packet) => default;
     }
 }

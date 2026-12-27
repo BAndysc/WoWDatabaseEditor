@@ -19,6 +19,12 @@ public static class MissileFlight
         return MathF.Max(above / 4, 0);
     }
 
+    // what goes less than this is not a missile but something which is shown in a place for a time
+    private const float ShortWay = 2;
+
+    /// <summary>Whether it stays in its place more or less: such a one is not turned to where it goes</summary>
+    public static bool StaysInPlace(Vector3 from, Vector3 to) => Vector3.DistanceSquared(from, to) < ShortWay * ShortWay;
+
     /// <summary>Missile models fly along their +X axis</summary>
     public static Matrix Placement(Vector3 from, Vector3 to, float progress, float arcHeight, float scale)
     {

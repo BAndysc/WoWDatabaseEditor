@@ -4,6 +4,7 @@ using System.Linq;
 using System.Numerics;
 using NUnit.Framework;
 using WDE.PacketViewer.Utils;
+using WDE.SniffRenderer.Rendering;
 using Written = parser::WowPacketParser.Proto;
 
 namespace WDE.MapSpawns.Test;
@@ -446,6 +447,42 @@ public class SniffReplayBuilderTests
         int spells = obj.SpellHitsTaken.GetIndexAt(1500), swings = obj.HitsTaken.GetIndexAt(1500);
         Assert.That((obj.SpellHitsTaken.GetEntry(spells - 1).Item2.Amount, obj.SpellHitsTaken.GetEntry(spells).Item2.Amount, obj.SpellHitsTaken.GetEntry(spells).Item2.Heal), Is.EqualTo((50, 70, true)));
         Assert.That((obj.HitsTaken.GetEntry(swings - 1).Item2.Damage, obj.HitsTaken.GetEntry(swings).Item2.Damage), Is.EqualTo((5, 6)));
+    }
+
+    [Test]
+    public void VisualsWithoutACastAreKeptInTheOrderOfTheirStart()
+    {
+        var caster = SniffPackets.Creature(448, 1);
+        var visuals = new SniffPackets()
+            .Create(0, caster, 100, 100, 10)
+            .Add(1000, p => p.PlaySpellVisual = new Written.PacketPlaySpellVisual
+            {
+                SpellVisual = 5, SourcePosition = SniffPackets.Point(1, 2, 3), TargetPosition = SniffPackets.Point(1, 2, 4), TravelSpeed = 1.5f, SpeedAsTime = true, LaunchDelay = 2
+            })
+            .Add(2000, p => p.PlaySpellVisual = new Written.PacketPlaySpellVisual { SpellVisual = 6, Source = caster, TravelSpeed = 20 })
+            .Build().SpellVisuals;
+
+        Assert.That(visuals.Select(v => (v.Visual, v.Time)), Is.EqualTo(new[] { (6u, 2000L), (5u, 3000L) }));
+        Assert.That((visuals[0].Speed, visuals[0].TravelMs, visuals[0].Source.Entry), Is.EqualTo((20f, 0u, 448u)));
+        Assert.That((visuals[1].Speed, visuals[1].TravelMs, visuals[1].From), Is.EqualTo((0f, 1500u, new Vector3(1, 2, 3))));
+        Assert.That(visuals[1].Source.IsEmpty());
+    }
+
+    [Test]
+    public void AGameObjectIsToldToGoAndToPlayAnAnimKit()
+    {
+        var plant = SniffPackets.Creature(171938, 1);
+        var replay = new SniffPackets()
+            .Create(0, plant, 100, 100, 10)
+            .Add(1000, p => p.GameObjectAnimKit = new Written.PacketGameObjectAnimKit { GameObject = plant, AnimKit = 77, Maintain = true })
+            .Add(5000, p => p.GameObjectDespawn = new Written.PacketGameObjectDespawn { GameObject = plant })
+            .Build();
+
+        var played = replay.AllObjects.Values.Single().GameObjectAnimations;
+        Assert.That(played.GetValueAt(500).IsEmpty);
+        Assert.That(played.GetValueAt(2000), Is.EqualTo(new GameObjectAnimation(played.GetValueAt(2000).PacketId, 0, 77, true)));
+        Assert.That(played.GetValueAt(2000).IsDespawn, Is.False);
+        Assert.That(played.GetValueAt(5000).IsDespawn);
     }
 
     [Test]

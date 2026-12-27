@@ -77,6 +77,13 @@ public abstract class WorldObjectInstance : System.IDisposable
             gameContext.ModelEntities.SetTranslucent(objectEntity, translucent);
     }
 
+    /// <inheritdoc cref="ModelEntitySystem.SetOpacity"/>
+    public void SetOpacity(float opacity)
+    {
+        if (objectEntity != Entity.Empty)
+            gameContext.ModelEntities.SetOpacity(objectEntity, opacity);
+    }
+
     // Entities of others which are kept below this one in the tree of the scene (an effect on a unit). They are
     // not its own: they are let go before it is destroyed, or they would be destroyed with it under the hands of
     // who owns them.

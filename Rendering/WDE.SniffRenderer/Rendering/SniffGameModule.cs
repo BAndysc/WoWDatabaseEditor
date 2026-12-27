@@ -102,7 +102,7 @@ public class SniffGameModule : IGameModule
         gameContext.SpellVisualManager.RenderLayer = renderLayer;
         ReplayTransports.Place(sniffDocument.Replay, dbcManager, databaseProvider);
         scene = new ReplayScene(sniffDocument.Replay, gameContext, databaseProvider, renderLayer, sniffDocument.SniffName);
-        gameObjects = new ReplayGameObjectSystem(scene);
+        gameObjects = new ReplayGameObjectSystem(scene, dbcManager.AnimKitStore);
         vehicles = new ReplayVehicleSystem(scene, dbcManager);
         movement = new ReplayMovementSystem(scene, gameContext);
         gear = new ReplayGearSystem(scene, databaseProvider);
@@ -142,6 +142,7 @@ public class SniffGameModule : IGameModule
         // models load asynchronously: while paused nothing else would place them once they are ready
         if (scene.Clock.TimeChanged || scene.Clock.Refresh || scene.IsLoading || spells.HasTables != hadSpellTables || shownMap != gameContext.CurrentMapId)
             UpdateObjects();
+        scene.Fade(delta);
         UpdateTerrainSwaps();
         vehicles.PlaceRiders(scene.Clock.Time);
         spells.DrawChains(scene.Clock.Time);
