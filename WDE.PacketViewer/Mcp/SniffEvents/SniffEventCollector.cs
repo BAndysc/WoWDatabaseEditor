@@ -886,6 +886,12 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
                 info.NpcFlags = npcFlags;
             if (created.Values.TryGetInt("UNIT_FIELD_DISPLAYID", out var display))
                 info.DisplayId = display;
+            if (created.Guid.Type is UniversalHighGuid.Creature or UniversalHighGuid.Vehicle && created.Movement != null)
+            {
+                var (mainHand, offHand, ranged) = created.Values.GetVirtualItems((ulong)gameBuild);
+                info.Look ??= new SniffCreatureLook((uint)created.Values.GetIntOrDefault("UNIT_FIELD_FACTIONTEMPLATE"), (uint)created.Values.GetIntOrDefault("UNIT_NPC_FLAGS"),
+                    new EquipmentItems(mainHand ?? 0, offHand ?? 0, ranged ?? 0), created.Movement->WalkSpeed, created.Movement->RunSpeed);
+            }
         }
 
         foreach (ref readonly var updated in packet.Updated.AsSpan())
@@ -984,6 +990,13 @@ public sealed class SniffEvent
     public List<uint>? PhasesRemoved { get; set; }
 }
 
+/// <param name="Faction">0 = the sniff doesn't tell</param>
+/// <param name="NpcFlags">the flags which the player was shown: the server leaves some of them out, e.g. of trainers of other classes</param>
+/// <param name="Equipment">what it holds</param>
+/// <param name="SpeedWalk">1 = 2.5 yards per second, 0 = the sniff doesn't tell</param>
+/// <param name="SpeedRun">1 = 7 yards per second, 0 = the sniff doesn't tell</param>
+public sealed record SniffCreatureLook(uint Faction, uint NpcFlags, EquipmentItems Equipment, float SpeedWalk, float SpeedRun);
+
 public sealed class SniffObjectInfo
 {
     public string Guid { get; set; } = "";
@@ -1018,6 +1031,10 @@ public sealed class SniffObjectInfo
     [System.Text.Json.Serialization.JsonIgnore]
     [Newtonsoft.Json.JsonIgnore]
     public List<(int Map, float Distance)>? SeenFrom { get; set; }
+    /// <summary>What its template gives a creature, as it was when it was created the first time.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    [Newtonsoft.Json.JsonIgnore]
+    public SniffCreatureLook? Look { get; set; }
     /// <summary>The first look of a creature which was alive, out of combat and already there. Null = never seen so.</summary>
     public SniffCreatureState? State { get; set; }
 }

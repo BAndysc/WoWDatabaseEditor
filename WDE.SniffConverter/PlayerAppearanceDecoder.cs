@@ -15,9 +15,6 @@ public readonly record struct PlayerFieldLayout(int SexByteInUnitBytes0, int Fac
         build >= FirstWarlordsBuild ? 3 : 2,
         build >= FirstLegionBuild ? 3 : 0);
 
-    // 7.0 (UNIT_VIRTUAL_ITEM_SLOT_ID): two values per weapon, the item and its appearance
-    public static bool HasItemPairs(ulong build) => build >= FirstLegionBuild;
-
     // 7.0 took the options away together with their PLAYER_FLAGS
     public static bool HasHideFlags(ulong build) => build < FirstLegionBuild;
 }

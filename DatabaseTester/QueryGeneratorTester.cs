@@ -41,6 +41,8 @@ public class QueryGeneratorTester
     private readonly IEnumerable<IVendorItemProvider> vendorItems;
     private readonly IEnumerable<ILootRowProvider> lootRows;
     private readonly IEnumerable<IQuestTextProvider> questTexts;
+    private readonly IEnumerable<ICreatureEquipmentProvider> equipment;
+    private readonly IQueryGenerator<CreatureTemplateUpdate> creatureTemplates;
 
     public QueryGeneratorTester(IQueryGenerator<CreatureSpawnModelEssentials> creature,
         IQueryGenerator<GameObjectSpawnModelEssentials> gameobject,
@@ -74,8 +76,12 @@ public class QueryGeneratorTester
         IEnumerable<IQuestRelationProvider> questRelations,
         IEnumerable<IVendorItemProvider> vendorItems,
         IEnumerable<ILootRowProvider> lootRows,
-        IEnumerable<IQuestTextProvider> questTexts)
+        IEnumerable<IQuestTextProvider> questTexts,
+        IEnumerable<ICreatureEquipmentProvider> equipment,
+        IQueryGenerator<CreatureTemplateUpdate> creatureTemplates)
     {
+        this.equipment = equipment;
+        this.creatureTemplates = creatureTemplates;
         this.questRelations = questRelations;
         this.vendorItems = vendorItems;
         this.lootRows = lootRows;
@@ -335,6 +341,13 @@ public class QueryGeneratorTester
                 };
                 yield return () => questText.Update(kind, 0xFFFFFF - 1, "abc", new[] { (1, 2u) }, false, "test");
             }
+        foreach (var held in equipment)
+        {
+            yield return () => held.Add(0xFFFFFF - 1, new[] { new EquipmentItems(1, 2, 3), new EquipmentItems(0, 2, 0) }, "it's").GetAwaiter().GetResult();
+            // the second set of a creature which has one, a set which another creature has
+            yield return () => held.Add(68, new[] { new EquipmentItems(1899, 143, 0) }, "it's").GetAwaiter().GetResult();
+        }
+        yield return () => creatureTemplates.Update(new CreatureTemplateUpdate { Entry = 0xFFFFFF - 1, Faction = 35, AddNpcFlags = 3, SpeedWalk = 1.2f, SpeedRun = 1.14286f, Comment = "it's" });
         foreach (var attachment in pathAttachments)
         {
             yield return () => attachment.Attach(0xFFFFFF - 1, attachment.AllocatePathId(0xFFFFFF - 1));

@@ -657,17 +657,11 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         {
             obj.SheathState.Add(time, (int)(bytes2Value & 0xFF));
         }
-        bool hasMainHand = values.TryGetInt("UNIT_VIRTUAL_ITEM_SLOT_ID", out var mainHand);
-        // the item id is followed by its look on newer clients
-        bool pairs = values.ValuesCase != UpdateValues.ValuesOneofCase.Fields && PlayerFieldLayout.HasItemPairs(GameBuild);
-        bool hasOffHand = values.TryGetInt(pairs ? "UNIT_VIRTUAL_ITEM_SLOT_ID + 2" : "UNIT_VIRTUAL_ITEM_SLOT_ID + 1", out var offHand);
-        bool hasRanged = values.TryGetInt(pairs ? "UNIT_VIRTUAL_ITEM_SLOT_ID + 4" : "UNIT_VIRTUAL_ITEM_SLOT_ID + 2", out var ranged);
-        if (hasMainHand || hasOffHand || hasRanged)
+        var (mainHand, offHand, ranged) = values.GetVirtualItems(GameBuild);
+        if (mainHand.HasValue || offHand.HasValue || ranged.HasValue)
         {
             var items = obj.VirtualItems.LastValue;
-            obj.VirtualItems.Add(time, (hasMainHand ? (uint)mainHand : items.MainHand,
-                hasOffHand ? (uint)offHand : items.OffHand,
-                hasRanged ? (uint)ranged : items.Ranged));
+            obj.VirtualItems.Add(time, (mainHand ?? items.MainHand, offHand ?? items.OffHand, ranged ?? items.Ranged));
         }
         if (values.TryGetInt("UNIT_FIELD_MOUNTDISPLAYID", out var mountDisplayId))
         {

@@ -6,6 +6,18 @@ namespace WDE.PacketViewer.Utils;
 
 public static unsafe class UpdateValueExtensions
 {
+    // since 7.0 there are two values per weapon, the item and its appearance
+    private const ulong FirstBuildWithItemPairs = 22248;
+
+    /// <summary>What a unit holds: main hand, off hand, ranged. Null = the packet says nothing of that hand.</summary>
+    public static (uint? MainHand, uint? OffHand, uint? Ranged) GetVirtualItems(this UpdateValues values, ulong build)
+    {
+        bool pairs = values.ValuesCase != UpdateValues.ValuesOneofCase.Fields && build >= FirstBuildWithItemPairs;
+        return (values.TryGetInt("UNIT_VIRTUAL_ITEM_SLOT_ID", out var mainHand) ? (uint)mainHand : null,
+            values.TryGetInt(pairs ? "UNIT_VIRTUAL_ITEM_SLOT_ID + 2" : "UNIT_VIRTUAL_ITEM_SLOT_ID + 1", out var offHand) ? (uint)offHand : null,
+            values.TryGetInt(pairs ? "UNIT_VIRTUAL_ITEM_SLOT_ID + 4" : "UNIT_VIRTUAL_ITEM_SLOT_ID + 2", out var ranged) ? (uint)ranged : null);
+    }
+
     private static int? Unpack(Google.Protobuf.WellKnownTypes.Int32Value* ptr) => ptr != null ? ptr->Value : null;
     private static long? Unpack(Google.Protobuf.WellKnownTypes.Int64Value* ptr) => ptr != null ? ptr->Value : null;
     private static uint? Unpack(Google.Protobuf.WellKnownTypes.UInt32Value* ptr) => ptr != null ? ptr->Value : null;
