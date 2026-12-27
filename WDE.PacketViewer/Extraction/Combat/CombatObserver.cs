@@ -19,7 +19,8 @@ namespace WDE.PacketViewer.Extraction.Combat;
 /// <param name="HasStart">the client was told that the cast begins, not only that it is done. A spell which another one casts has no start</param>
 /// <param name="Target">the one it was aimed at, null = nobody, or many</param>
 /// <param name="OnCreature">the target is no player</param>
-public readonly record struct FightCast(uint Spell, long TimeMs, int Packet, float? HealthPct, bool OnSelf, bool HasStart = true, string? Target = null, bool OnCreature = false);
+/// <param name="HasBar">it takes time, this is only its start</param>
+public readonly record struct FightCast(uint Spell, long TimeMs, int Packet, float? HealthPct, bool OnSelf, bool HasStart = true, string? Target = null, bool OnCreature = false, bool HasBar = false);
 
 /// <summary>One fight of one creature, as far as the player saw it.</summary>
 public sealed class Fight
@@ -331,7 +332,7 @@ public sealed class CombatObserver
                 return;
         var onSelf = e.Target == null ? e.Targets is { Count: 1 } targets && targets[0] == e.Guid : e.Target == e.Guid;
         var target = e.Target ?? (e.Targets is [var only] ? only : null);
-        fight.Casts.Add(new FightCast(spell, e.TimeMs, e.Packet, e.HealthPct, onSelf, e.Type != SniffEventType.SpellCast, target, !onSelf && target != null && IsCreature(target)));
+        fight.Casts.Add(new FightCast(spell, e.TimeMs, e.Packet, e.HealthPct, onSelf, e.Type != SniffEventType.SpellCast, target, !onSelf && target != null && IsCreature(target), e.CastTimeMs > 0));
         if (onSelf)
             return;
         foreach (var other in e.Target != null ? [e.Target] : e.Targets ?? [])
@@ -422,7 +423,7 @@ public sealed class CombatObserver
     }
 
     /// <summary>Never told to begin, and always in the moment in which another cast begins: that spell casts it, no matter
-    /// which of them comes first. Once is enough to know it.</summary>
+    /// which of them comes first. Once is enough to know it. (With a cast bar it casts nothing when it begins.)</summary>
     private static void AddWithoutStart(IReadOnlyList<Fight> fights, Dictionary<uint, uint> following)
     {
         var parents = new Dictionary<uint, uint>();
@@ -445,10 +446,10 @@ public sealed class CombatObserver
     {
         var time = casts[index].TimeMs;
         for (int i = index - 1; i >= 0 && time - casts[i].TimeMs <= FollowsMs; --i)
-            if (casts[i].HasStart)
+            if (casts[i] is { HasStart: true, HasBar: false })
                 return casts[i].Spell;
         for (int i = index + 1; i < casts.Count && casts[i].TimeMs - time <= FollowsMs; ++i)
-            if (casts[i].HasStart)
+            if (casts[i] is { HasStart: true, HasBar: false })
                 return casts[i].Spell;
         return null;
     }

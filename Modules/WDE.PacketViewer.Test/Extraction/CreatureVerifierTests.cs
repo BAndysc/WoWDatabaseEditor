@@ -53,6 +53,16 @@ public class CreatureVerifierTests
 
     private CreatureVerification Verify() => CreatureVerifier.Verify(script, fights, null, spells);
 
+    [TestCase(CombatTarget.Friend, VerificationResult.Confirmed)]
+    [TestCase(CombatTarget.Self, VerificationResult.Differs)]
+    [TestCase(CombatTarget.Victim, VerificationResult.Differs)]
+    public void TheEventOfAFriendCastsOnTheFriend(CombatTarget target, VerificationResult result)
+    {
+        Fought(Bolt, [3000], [4000]);
+        Casts(new CombatSpell { Spell = Bolt, Cast = CombatCast.HurtFriend, Target = target, HealthPct = 50 });
+        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result));
+    }
+
     [Test]
     public void TheSameTimesAreConfirmed()
     {

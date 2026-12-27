@@ -69,7 +69,11 @@ public enum DeadEventReason
     /// <summary>It waits for the ranged mode, which the script never turns on.</summary>
     RangedMode,
     /// <summary>It waits for a timed event, which the script never creates.</summary>
-    TimedEvent
+    TimedEvent,
+    /// <summary>It is only for debug builds of the server.</summary>
+    DebugOnly,
+    /// <summary>The highest value of its range is less than the lowest one.</summary>
+    EmptyRange
 }
 
 public static class DeadEventReasons
@@ -77,6 +81,8 @@ public static class DeadEventReasons
     public static string Describe(this DeadEventReason reason) => reason switch
     {
         DeadEventReason.RangedMode => "It never runs: it is only for the ranged mode, which the script never turns on",
+        DeadEventReason.DebugOnly => "It never runs on a usual server: its flags allow it only in debug builds",
+        DeadEventReason.EmptyRange => "It never runs: the highest health of its range is less than the lowest one, maybe they are swapped",
         DeadEventReason.TimedEvent => "It never runs: it waits for a timed event with an id which the script never creates",
         _ => "It never runs: its phases leave out every one which the script comes to"
     };

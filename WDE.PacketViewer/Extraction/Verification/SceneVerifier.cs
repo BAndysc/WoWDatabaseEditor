@@ -80,7 +80,7 @@ public sealed class SceneVerifier
         var compared = checks.Count(c => c.Result != VerificationResult.CantTell) + missing.Count(m => m.DoneBy == null);
         return new SceneVerification
         {
-            Script = script.Name, Origin = script.Origin, StartedBy = script.Trigger, NeverStarts = script.NeverStarts, Compared = compared, Confirmed = confirmed, StartsAt = start, Steps = checks, Missing = missing, Notes = script.Notes
+            Script = script.Name, Origin = script.Origin, StartedBy = script.Trigger, Summoned = [.. verifier.summons.Select(s => s.Key)], NeverStarts = script.NeverStarts, Compared = compared, Confirmed = confirmed, StartsAt = start, Steps = checks, Missing = missing, Notes = script.Notes
         };
     }
 
@@ -196,6 +196,8 @@ public sealed class SceneVerifier
             $"The script does not do it: the summon {step.Entry} despawns {(step.Time.Min - leaves) / 1000f:0.#} s before it, unless it fights",
         LostReason.SourceIsGone => "The script does not do it: its source has despawned before",
         LostReason.NoCondition => "The script does not do it: its condition does not exist, the server skips the step",
+        LostReason.NoSuchSpawn => "The script does not do it: the database has no spawn with the guid of its buddy",
+        LostReason.NoPlayer => "The script does not do it: it is for a player, and neither its source nor its target is one. The server skips the step",
         LostReason.Terminated => "The script does not do it: it is terminated before",
         _ => null
     };
@@ -382,10 +384,26 @@ public sealed class SceneVerifier
                     // (every script turns and despawns somebody)
                     DoneBy = seen[i].Kind is SceneStepKind.Turn or SceneStepKind.Despawn ? null : others.Where(s => IsSame(s, seen[i])).MinBy(s => DistanceOf(s, seen[i]))?.Place
                 });
+        for (int i = 0; i < scripted.Count; ++i)
+            if (scripted[i].HasLineEmote == false && matches[i] != -1 && seen[matches[i]] is { Id: > 0 } line && !HasEmoteAt(line, start))
+                missing.Add(new MissingSceneStep
+                {
+                    What = $"{line.Entry}: Emote {line.Id} with the line '{Shorten(line.Text ?? "")}', its broadcast_text has none", SeenAt = line.Time, Packet = line.Packet != 0 ? line.Packet : null
+                });
         // a pulse is one thing which the script lacks
         return missing.GroupBy(m => (m.What, m.DoneBy))
             .SelectMany(same => same.Count() is >= MinPulses and var times ? [same.First() with { Times = times }] : same.AsEnumerable()).OrderBy(m => m.SeenAt).ToList();
     }
+
+    private bool HasEmoteAt(SceneStep line, long start)
+    {
+        foreach (var step in scripted)
+            if (IsEmote(step.Kind) && step.Entry == line.Entry && step.Ids.Contains(line.Id) && Math.Abs(MiddleOf(step.Time) + start - line.Time) <= TimeTolerance)
+                return true;
+        return false;
+    }
+
+    private static string Shorten(string text) => text.Length > ShownText ? text[..ShownText] + "..." : text;
 
     private string Describe(ScriptedStep step) => Describe(step.Entry, step.Kind, step.Ids, step.Texts, step.Position) + step.Runs switch { true => ", runs", false => ", walks", _ => "" };
 
@@ -394,5 +412,5 @@ public sealed class SceneVerifier
 
     private string Describe(uint entry, SceneStepKind kind, IReadOnlyList<uint> ids, IReadOnlyList<string> texts, ScenePosition? position) =>
         $"{entry}: {kind}" + (ids.Count > 0 ? " " + string.Join(" or ", ids.Select(id => kind == SceneStepKind.Cast ? spells.Named(id) : id.ToString())) : "") +
-        (texts.Count > 0 ? " " + string.Join(" or ", texts.Select(t => $"'{(t.Length > ShownText ? t[..ShownText] + "..." : t)}'")) : "") + (position is { } p ? $" to {p}" : "");
+        (texts.Count > 0 ? " " + string.Join(" or ", texts.Select(t => $"'{Shorten(t)}'")) : "") + (position is { } p ? $" to {p}" : "");
 }

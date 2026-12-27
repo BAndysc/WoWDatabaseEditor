@@ -115,9 +115,16 @@ public class SniffVerifySceneTool : McpTool<SniffVerifySceneInput, SniffVerifySc
         if (input.DbScript == null && input.SmartScript == null && results.All(r => r.Origin != ScriptOrigin.Draft))
             results.RemoveAll(r => r.Matched == 0);
         if (results.Count == 0)
-            notes.Add("No script was found: draft one with sniff_scene_draft, or give the script");
+            notes.Add(drafts.All.Count > 0
+                ? "The drafts have no step which can be compared: nothing in them is done by an actor. Check the source, the target and the buddy of each row, also of the ones which start another script"
+                : "No script was found: draft one with sniff_scene_draft, or give the script");
         else
+        {
             results[0] = scene.WithTrigger(results[0], sniff, input.FromPacket, input.ToPacket);
+            if (results[0].Trigger == null)
+                notes.Add($"What starts {results[0].Script} is not known, or nothing which a sniff shows: the score is only about its steps. Check on your own that something starts it");
+            notes.AddRange(scene.NotSummoned(results, spells.Value));
+        }
         return new SniffVerifySceneOutput
         {
             DraftProblems = problems.Count > 0 ? problems : null,

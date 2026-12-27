@@ -91,10 +91,18 @@ public class DbScriptSceneReader : ISniffSceneReader
                 await expansion.FindStart(startedRelay, ai.Events, dead, drafts.Count > 1 || drafts.Count > 0 && ai.Origin == ScriptOrigin.Draft);
             else if (root.Script is { } used && UserOf(used.Type) is { } user && await FindUsers(user, used.Id, scripts.Drafts) is var users)
                 (scene.Trigger, scene.NeverStarts) = users.Count > 0 ? (user.TriggerOf(users[0]), null) : (scene.Trigger, $"No row of {user.Table} has the {user.Column} {used.Id}");
+            uint? otherGiver = null;
+            if (root.Script is { Type: DbScriptTable.QuestStart or DbScriptTable.QuestEnd } && scene.Trigger is { Id: > 0 and var quest } && await FindOtherGiver(quest, root.Script.Type, content.MainEntry) is { } giver)
+            {
+                actor = new Actor(giver);
+                otherGiver = giver;
+            }
             if (root.Path is { } path)
                 await expansion.Follow(path, actor, default, false, 0);
             else
                 await expansion.Add(root.Script!, root.Script is { Type: DbScriptTable.Relay, Id: var relay } && onSelf.Contains(relay) ? Actors.Alone(actor) : new Actors(actor, new Actor(0), false), default, false, 0);
+            if (otherGiver is { } source && scene.Steps.Any(s => s.Entry == source))
+                scene.Notes.Add($"The source of {scene.Name} is the one with the quest: {source}, not {content.MainEntry}. Steps of {content.MainEntry} need it as a buddy");
             if (!expansion.IsStarted)
                 notStarted.Add(scene);
             if (isDraft)
@@ -138,6 +146,14 @@ public class DbScriptSceneReader : ISniffSceneReader
         DbScriptTable.Gossip => Gossip,
         _ => null
     };
+
+    /// <returns>null = the main actor has the quest, or it is not known who does</returns>
+    private async Task<uint?> FindOtherGiver(uint quest, DbScriptTable table, uint mainEntry)
+    {
+        var relations = table == DbScriptTable.QuestStart ? await database.GetQuestStarters(quest) : await database.GetQuestEnders(quest);
+        var givers = relations.Where(r => r.Type == QuestRelationObjectType.Creature).Select(r => r.Entry).ToList();
+        return givers.Count == 0 || givers.Contains(mainEntry) ? null : givers[0];
+    }
 
     /// <summary>The keys of the rows which have the script, with the drafts applied.</summary>
     private async Task<IReadOnlyList<IReadOnlyList<long>>> FindUsers(ScriptUser user, long script, ScriptDrafts drafts)
@@ -217,6 +233,10 @@ public class DbScriptSceneReader : ISniffSceneReader
         return texts;
     }
 
+    /// <returns>null = not known, or one of several lines is said</returns>
+    private async Task<bool?> HasEmote(DbScriptRow row) =>
+        row[DbScriptParameters.RandomTemplate] == 0 && TextIdsOf(row).ToList() is [> 0 and var id] && await database.GetBroadcastTextByIdAsync((uint)id) is { } text ? text.EmoteId1 != 0 : null;
+
     /// <summary>Writes the rows of a script and of the relays it starts on one line of time.</summary>
     private sealed class Expansion(DbScriptSceneReader reader, ScriptedScene scene, IReadOnlyDictionary<DbScriptReference, IReadOnlyList<DbScriptRow>> drafts, ScriptDrafts allDrafts, IDbcSpellService? spells)
     {
@@ -283,6 +303,8 @@ public class DbScriptSceneReader : ISniffSceneReader
         {
             if (e.Chance is > 0 and < EventAiEvent.Always and var chance)
                 scene.Notes.Add($"Event {index} of the creature runs only in {chance}% of the cases, the scene can't tell if that is right");
+            if (EventAiScriptReader.IsOfDifficulty(e))
+                scene.Notes.Add($"Event {index} of the creature {EventAiScriptReader.OnlyInDifficulties}");
         }
 
         /// <summary>Which event of the main actor starts the relay.</summary>
@@ -475,7 +497,13 @@ public class DbScriptSceneReader : ISniffSceneReader
             // the target of the command is the one who does it
             var actor = row.Command == DbScriptCommand.Despawn ? target : source;
             if (actor.Entry == 0)
+            {
+                // (what the player does is no step)
+                if (lost == LostReason.None && await Read(row, actor) is { Kind: SceneStepKind.Cast } cast)
+                    foreach (var spell in cast.Ids)
+                        await SummonBySpell(spell, time, isOptional || cast.Ids.Count > 1, depth);
                 return;
+            }
             if (await Read(row, actor) is not { } step)
             {
                 scene.Notes.Add($"Not compared: {row.CommandName ?? row.Command?.ToString()}{(row.Variant != null ? $" ({row.Variant})" : "")}");
@@ -483,6 +511,10 @@ public class DbScriptSceneReader : ISniffSceneReader
             }
             if (lost == LostReason.None && IsLost(row, actors, time))
                 lost = LostReason.SourceIsGone;
+            if (lost == LostReason.None && !await HasSpawn(row))
+                lost = LostReason.NoSuchSpawn;
+            if (lost == LostReason.None && row.Command == DbScriptCommand.KillCredit && source.Entry != 0 && target.Entry != 0)
+                lost = LostReason.NoPlayer;
             // (a buddy can be another creature of the entry)
             if (step.Kind == SceneStepKind.Despawn && !isOptional && lost == LostReason.None && row.Target != DbScriptObject.Buddy)
                 gone.TryAdd(actor, time.Max + (long)row[DbScriptParameters.DespawnDelay]);
@@ -512,6 +544,10 @@ public class DbScriptSceneReader : ISniffSceneReader
             return source == DbScriptObject.OriginalSource || source == DbScriptObject.Buddy && row.Buddy?.Mode != DbScriptBuddyMode.ByGuid && actors.AreSame;
         }
 
+        private async Task<bool> HasSpawn(DbScriptRow row) =>
+            row.Buddy is not { Mode: DbScriptBuddyMode.ByGuid, IsGameObject: not true } buddy || row.Source != DbScriptObject.Buddy && row.Target != DbScriptObject.Buddy ||
+            await reader.database.GetCreatureByGuidAsync((uint)buddy.Entry, (uint)buddy.SearchValue) != null;
+
         /// <summary>The buddy can be another creature of the same entry: it is itself only when it is both.</summary>
         private static bool AreSame(DbScriptRow row, Actors actors)
         {
@@ -530,7 +566,7 @@ public class DbScriptSceneReader : ISniffSceneReader
             {
                 case DbScriptCommand.Talk:
                     var texts = await reader.TextsOf(row, scene);
-                    return texts.Count == 0 ? null : step with { Kind = SceneStepKind.Talk, Texts = texts };
+                    return texts.Count == 0 ? null : step with { Kind = SceneStepKind.Talk, Texts = texts, HasLineEmote = await reader.HasEmote(row) };
                 case DbScriptCommand.Emote:
                     return step with { Kind = SceneStepKind.Emote, Ids = OneOf(DbScriptParameters.Emote, DbScriptParameters.RandomEmote) };
                 case DbScriptCommand.Move when row.Variant == null && Position() == default:
@@ -538,7 +574,7 @@ public class DbScriptSceneReader : ISniffSceneReader
                 case DbScriptCommand.Move when row.Variant == null:
                     return step with
                     {
-                        Kind = SceneStepKind.Move, Position = Position(), Runs = runs.TryGetValue(actor, out var run) ? run : null,
+                        Kind = SceneStepKind.Move, Position = Position(), Runs = runs.GetValueOrDefault(actor),
                         Orientation = row[DbScriptParameters.O] is not 0 and var o ? (float)o : null
                     };
                 case DbScriptCommand.SetMovement when row.Variant == DbScriptParameters.JumpVariant:

@@ -16,7 +16,7 @@ namespace WDE.PacketViewer.Mcp.SniffEvents;
 /// <param name="Actors">their guids, the main one first</param>
 /// <param name="Objects">all objects of the sniff by the guid</param>
 /// <param name="Steps">in the order of time</param>
-/// <param name="Appeared">the actors which came, nothing tells if somebody summoned them</param>
+/// <param name="Appeared">the actors which came, nothing tells if a script has to summon them</param>
 /// <param name="Places">where the actors are</param>
 public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string, SniffObjectInfo> Objects, List<SceneStep> Steps, IReadOnlyList<SceneStep> Appeared, ActorPlaces Places)
 {
@@ -88,7 +88,31 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
         foreach (var step in steps)
             if (step.Actor != actors[0])
                 step.FromMain = places.FarthestOf(objects[actors[0]].Entry, step.Entry, 0, step.Time);
-        return new SniffScene(actors, objects, steps.Where(s => !s.IsSummonerUnknown || s.NeedsSummon).ToList(), steps.Where(s => s.IsSummonerUnknown && !s.NeedsSummon).ToList(), places);
+        return new SniffScene(actors, objects, steps.Where(s => !s.IsSummonerUnknown || s.NeedsSummon).ToList(), [.. steps.Where(s => s.IsSummonerUnknown && !s.NeedsSummon), .. FindSpawns(sniff, actors, objects, steps, start, toPacket)], places);
+    }
+
+    /// <summary>The spawns of the actors which are no steps: they came by a spell, or just before the scene.</summary>
+    private static IEnumerable<SceneStep> FindSpawns(SniffEventCollector sniff, List<string> actors, IReadOnlyDictionary<string, SniffObjectInfo> objects, List<SceneStep> steps, long start, int toPacket)
+    {
+        var known = steps.Select(s => s.SummonedActor).OfType<string>().Append(actors[0]).ToHashSet();
+        for (int i = SceneTrigger.LowerBound(sniff.Events, start - SceneTrigger.MaxDelay); i < sniff.Events.Count && sniff.Events[i].Packet <= toPacket; ++i)
+            if (sniff.Events[i] is { Type: SniffEventType.Spawn, Guid: { } guid, Entry: { } entry } e && actors.Contains(guid) && known.Add(guid))
+                yield return new SceneStep
+                {
+                    Kind = SceneStepKind.Summon, Entry = objects[actors[0]].Entry, Actor = actors[0], Time = e.TimeMs - start, Packet = e.Packet, Id = entry, SummonedActor = guid, Position = e.Position, TargetsSelf = true,
+                    IsSummonerUnknown = true
+                };
+    }
+
+    /// <summary>Actors which came by a spell that no script casts: then nobody is there for their steps.</summary>
+    /// <param name="scripts">the compared ones</param>
+    /// <param name="spells">for the names</param>
+    public IEnumerable<string> NotSummoned(IReadOnlyList<SceneVerification> scripts, IDbcSpellService spells)
+    {
+        var summoned = scripts.SelectMany(s => s.Summoned).ToHashSet();
+        foreach (var together in Appeared.Where(s => !summoned.Contains(s.Id) && Objects[s.SummonedActor!].CreatedBySpell > 0).DistinctBy(s => s.Id).GroupBy(s => s.Time))
+            yield return $"No script here summons {string.Join(", ", together.Select(s => $"{s.Id} (by {spells.Named(Objects[s.SummonedActor!].CreatedBySpell!.Value)})"))}, seen at {together.Key} ms (packet {together.First().Packet}). " +
+                         "Their steps happen only when something else casts it, e.g. the quest: check it on your own";
     }
 
     /// <summary>A creature which is not in the database appears there only when somebody summons it.</summary>

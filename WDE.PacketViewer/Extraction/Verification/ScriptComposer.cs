@@ -175,7 +175,9 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
     /// <summary>The event of the user, with what the sniff has something against from the draft.</summary>
     private JsonObject Corrected(JsonObject old, JsonObject draft, ScriptFaults faults)
     {
-        var isSameMoment = (faults & ScriptFaults.Moment) == 0 && (int)old[Id]! == (int)draft[Id]! && HasUsualSlots((int)old[Id]!);
+        if ((int)old[Id]! != (int)draft[Id]!)
+            faults |= ScriptFaults.Moment;
+        var isSameMoment = (faults & ScriptFaults.Moment) == 0 && HasUsualSlots((int)old[Id]!);
         var result = old.DeepClone().AsObject();
         if (!isSameMoment)
         {
@@ -275,7 +277,7 @@ public class EventAiComposer(IMcpToolCaller tools) : ScriptComposerBase(tools)
         const int target = 1, flags = 2;
         var (values, better) = (ParametersOf(old), ParametersOf(draft));
         values = values.With(CastSpell, better[CastSpell]);
-        if ((faults & ScriptFaults.Target) != 0)
+        if ((faults & ScriptFaults.Target) != 0 || (faults & ScriptFaults.Moment) != 0 && (IsOfEvent(values[target]) || IsOfEvent(better[target])))
             values = values.With(target, better[target]);
         if ((faults & ScriptFaults.CastFlags) != 0)
             values = values.With(flags, better[flags]);
@@ -284,6 +286,9 @@ public class EventAiComposer(IMcpToolCaller tools) : ScriptComposerBase(tools)
         var result = old.DeepClone().AsObject();
         result[Params] = values.ToIndexedJson();
         return result;
+
+        // it is somebody else in every kind of event
+        static bool IsOfEvent(long who) => (EventAiTarget)who is EventAiTarget.EventTarget or EventAiTarget.Invoker;
     }
 
     protected override IEnumerable<long> LinesOf(ScriptDrafts drafts, long entryOrGuid) => drafts.Of<DbScriptDraft>(ScriptTools.DbScriptUpdate).SelectMany(d => d.Rows)
@@ -323,9 +328,12 @@ public class SmartScriptComposer(IMcpToolCaller tools) : ScriptComposerBase(tool
             values = values.With(flags, values[flags] | better[flags]);
         var result = old.DeepClone().AsObject();
         result[Params] = values.ToIndexedJson();
-        if ((faults & ScriptFaults.Target) != 0 && draft[Target] is { } target)
+        if (draft[Target] is { } target && ((faults & ScriptFaults.Target) != 0 || (faults & ScriptFaults.Moment) != 0 && (IsOfEvent(old[Target]) || IsOfEvent(target))))
             result[Target] = target.DeepClone();
         return result;
+
+        // it is somebody else in every kind of event
+        static bool IsOfEvent(JsonNode? target) => target?[Id] is { } id && (int)id == (int)SmartTargetType.Invoker;
     }
 
     protected override IEnumerable<long> LinesOf(ScriptDrafts drafts, long entryOrGuid) => drafts.Of<SmartScriptDraft>(ScriptTools.SmartScriptUpdate)

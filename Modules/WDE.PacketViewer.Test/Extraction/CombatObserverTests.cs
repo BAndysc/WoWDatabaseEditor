@@ -208,6 +208,16 @@ public class CombatObserverTests
         Assert.That(notes.Any(n => n.Contains("emote 1 ")), Is.False);
     }
 
+    [TestCase(0, true)]
+    [TestCase(3000, false)]
+    public void ASpellWithACastBarCastsNothingWhenItBegins(int castTime, bool follows)
+    {
+        Add(SniffEventType.CombatEnter, 0);
+        Add(SniffEventType.SpellCast, 9000, Cleave);
+        Add(SniffEventType.SpellCastStart, 9000, Rush, (uint)castTime);
+        Assert.That(Observe().FollowingSpells.ContainsKey(Cleave), Is.EqualTo(follows));
+    }
+
     [Test]
     public void ASpellWithoutItsOwnStartIsCastByTheOneWhichBegins()
     {

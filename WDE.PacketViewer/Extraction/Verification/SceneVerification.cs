@@ -62,6 +62,9 @@ public sealed record SceneVerification
     public ScriptedTrigger? StartedBy { get; init; }
     [JsonIgnore]
     public string? NeverStarts { get; init; }
+    /// <summary>The entries which this script or the other ones summon.</summary>
+    [JsonIgnore]
+    public IReadOnlyCollection<uint> Summoned { get; init; } = [];
     /// <summary>How many steps of the script are in the scene.</summary>
     [JsonIgnore]
     public int Matched => Steps.Count(s => s.SeenAt.HasValue);

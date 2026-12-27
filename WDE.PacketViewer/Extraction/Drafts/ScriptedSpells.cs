@@ -18,6 +18,8 @@ public static class ScriptedSpells
                 EventAiTarget.Self or EventAiTarget.None => CombatTarget.Self,
                 EventAiTarget.Random => CombatTarget.RandomEnemy,
                 EventAiTarget.RandomNotTop => CombatTarget.RandomEnemyButVictim,
+                // nobody makes these run
+                EventAiTarget.Invoker or EventAiTarget.EventTarget when e.Id is EventAiEventType.TimerInCombat or EventAiEventType.Health => CombatTarget.Nobody,
                 EventAiTarget.EventTarget => CombatTarget.Friend,
                 _ => CombatTarget.Victim
             }

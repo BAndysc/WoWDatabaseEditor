@@ -109,6 +109,24 @@ public class SmartScriptComposerTests
     }
 
     [Test]
+    public async Task TheTargetOfAnotherKindOfEventIsReplaced()
+    {
+        const string ofUser = """{"script": {"events": [{"id": 2, "flags": 1, "params": [{"index": 0, "value": 50}], "actions": [{"id": 11, "params": [{"index": 0, "value": 100}]}]}]}, "fromOpenDocument": false}""";
+        tools.Call(default!, default!).ReturnsForAnyArgs(ofUser);
+        var draft = new SniffScriptDraft
+        {
+            Tool = ScriptTools.EventAiUpdate, Arguments = new EventAiDraft(1, new EventAiScript([new EventAiEvent
+            {
+                Id = EventAiEventType.FriendlyHealth, Params = [50, 40, 7000, 9000, 1], Actions = [new EventAiAction(EventAiActionType.Cast, [Bolt, (long)EventAiTarget.EventTarget, 0])]
+            }]))
+        };
+
+        var e = EventsOf((await new EventAiComposer(tools).Merge(1, [draft], new MergePlan([new TakenEvent(0, 0, [], "why", ScriptFaults.Repeat)], []))).Single()).Single()!;
+
+        Assert.That(DraftJson.Read<EventAiEvent>(e.ToJsonString()).Actions![0].Params[1], Is.EqualTo((long)EventAiTarget.EventTarget));
+    }
+
+    [Test]
     public async Task AWrongMomentIsReplaced()
     {
         var e = await Corrected(ScriptFaults.Moment);

@@ -407,6 +407,22 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
         e.HealthPct = HealthOf(caster);
     }
 
+    /// <summary>In milliseconds: the server sends the health together with the next updates.</summary>
+    private const int HealthDelay = 10;
+
+    /// <summary>The loss of health which made the creature cast is told only after the cast.</summary>
+    private void CorrectHealth(PacketBase basePacket, UniversalGuid guid, long health, long maxHealth)
+    {
+        if (maxHealth <= 0 || guid.Type is not (UniversalHighGuid.Creature or UniversalHighGuid.Vehicle))
+            return;
+        var pct = MathF.Round(health * 100f / maxHealth, 1);
+        var time = (long)(basePacket.Time.ToDateTime() - startTime!.Value).TotalMilliseconds;
+        string? name = null;
+        for (int i = Events.Count - 1; i >= 0 && time - Events[i].TimeMs <= HealthDelay; --i)
+            if (Events[i].HealthPct > pct && Events[i].Guid == (name ??= guid.ToHexString()))
+                Events[i].HealthPct = pct;
+    }
+
     private float? HealthOf(UniversalGuid guid) => guid.Type is UniversalHighGuid.Creature or UniversalHighGuid.Vehicle &&
         updateObjectFollower.TryGetInt(guid, "UNIT_FIELD_HEALTH", out var health) && updateObjectFollower.TryGetInt(guid, "UNIT_FIELD_MAXHEALTH", out var maxHealth) && maxHealth > 0
         ? MathF.Round(health * 100f / maxHealth, 1) : null;
@@ -1011,6 +1027,9 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
             if (updated.Values.TryGetInt("UNIT_FIELD_HEALTH", out var hp) && hp == 0 &&
                 (updateObjectFollower.GetInt(updated.Guid, "UNIT_FIELD_HEALTH") ?? 1) != 0)
                 Add(basePacket, SniffEventType.Death, updated.Guid);
+
+            if (hp > 0)
+                CorrectHealth(basePacket, updated.Guid, hp, updated.Values.TryGetInt("UNIT_FIELD_MAXHEALTH", out var newMax) ? newMax : updateObjectFollower.GetIntOrDefault(updated.Guid, "UNIT_FIELD_MAXHEALTH", 0));
 
             if (updated.Values.TryGetInt("UNIT_FIELD_FLAGS", out var unitFlags))
             {

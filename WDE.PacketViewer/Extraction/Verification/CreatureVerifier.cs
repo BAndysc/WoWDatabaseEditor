@@ -157,7 +157,14 @@ public sealed class CreatureVerifier
             else if (cast.How is { Target: CombatTarget.RandomEnemyButVictim })
                 Check(cast.Place, what, VerificationResult.CantTell, "Not seen, but it needs a second enemy, and nothing tells if there was one");
             else if (cast.How != null && !fights.AllCasts.Contains(cast.Spell) && fights.TriggeredCasts.TryGet(cast.Spell, out var effects))
-                Check(cast.Place, what, VerificationResult.NotSeen, $"It was cast {effects.Count} times, but always as the effect of {(CauseOf(cast.Spell) is { } cause ? spells.Named(cause) : "an aura or of another spell")}: that one belongs to the script", packets: effects);
+            {
+                var cause = CauseOf(cast.Spell);
+                var why = $"It was cast {effects.Count} times, but always as the effect of {(cause is { } known ? spells.Named(known) : "an aura or of another spell")}: that one belongs to the script";
+                if (cause is { } right && fights.Spells.ContainsKey(right))
+                    Check(cast.Place, what, VerificationResult.Differs, why, packets: effects, faults: ScriptFaults.Action | ScriptFaults.Target, rightSpell: right);
+                else
+                    Check(cast.Place, what, VerificationResult.NotSeen, why, packets: effects);
+            }
             else if (Occasions(cast) is var occasions and >= EnoughOccasions && cast.Chance == Always)
                 Check(cast.Place, what, VerificationResult.NotSeen, $"It had to be cast at least {occasions} times in {fights.Fights.Count(f => Occasions(cast, f) > 0)} fights, but never was");
             else
@@ -279,8 +286,17 @@ public sealed class CreatureVerifier
     /// <returns>null = nothing is wrong with it</returns>
     private static string? WrongTarget(ScriptedCast cast, CombatObservation seen)
     {
-        if (cast.How is not { } how || !cast.TargetIsKnown || seen.IsAroundCaster || how.Cast is CombatCast.HurtFriend or CombatCast.FriendWithoutBuff)
+        if (cast.How is { Target: CombatTarget.Nobody })
+            return "The event has no such target: the server casts nothing";
+        if (cast.How is not { } how || !cast.TargetIsKnown || seen.IsAroundCaster)
             return null;
+        if (how.Cast is CombatCast.HurtFriend or CombatCast.FriendWithoutBuff)
+            return how.Target switch
+            {
+                CombatTarget.Friend => null,
+                CombatTarget.Self => seen.OnOthers > 0 ? $"The event finds a friend, but the script casts it on itself. It was cast on others {seen.OnOthers} of {seen.OnOthers + seen.OnSelf} times: the target has to be the one of the event" : null,
+                _ => "The event finds a friend, but the script casts it on its enemy: the target has to be the one of the event"
+            };
         if (how.Target == CombatTarget.Self && seen.OnOthers > seen.OnSelf)
             return $"The script casts it on itself, it was cast on others {seen.OnOthers} of {seen.OnOthers + seen.OnSelf} times";
         if (how.Target is CombatTarget.Victim or CombatTarget.RandomEnemy or CombatTarget.RandomEnemyButVictim && (seen.IsHeal || seen.IsForFriends) && seen.OnOthers > 0)

@@ -63,6 +63,64 @@ public class DbScriptSceneReaderTests
         Assert.That(scene.Steps[1].Time, Is.EqualTo(new TimeRange(12000, 15000)));
     }
 
+    [TestCase("OriginalTarget", LostReason.None)]
+    [TestCase("OriginalSource", LostReason.NoPlayer)]
+    public async Task ACreditNeedsAPlayer(string target, LostReason lost)
+    {
+        var script = new DbScriptReference(DbScriptTable.Event, 1);
+        var scene = await ReadOne(new Scripts
+        {
+            Rows = { [script] = $$"""{"kind": "Step", "command": 8, "source": "OriginalSource", "target": "{{target}}", "params": [{"name": "Creature", "value": 5}]}""" }
+        }, script);
+        Assert.That(scene.Steps.Single().Lost, Is.EqualTo(lost));
+    }
+
+    [TestCase(Entry, Entry)]
+    [TestCase(8u, 8u)]
+    public async Task TheOneWithTheQuestIsTheSource(uint giver, uint source)
+    {
+        var script = new DbScriptReference(DbScriptTable.QuestEnd, 3);
+        var relation = Substitute.For<IQuestRelation>();
+        relation.Entry.Returns(giver);
+        relation.Type.Returns(QuestRelationObjectType.Creature);
+        var database = Substitute.For<IDatabaseProvider>();
+        database.GetQuestEnders(3).Returns([relation]);
+        var executor = Substitute.For<IMySqlExecutor>();
+        var users = Table([3u]);
+        executor.ExecuteSelectSql(Arg.Is<string>(q => q.Contains("CompleteScript"))).Returns(users);
+
+        var scene = (await new DbScriptSceneReader(database, executor, new Scripts { Rows = { [script] = Emote } }, []).Read(new SceneScripts(script, null, ScriptDrafts.None), new SceneContent(Entry, [Entry], []))).Single();
+
+        Assert.That(scene.Steps.Single().Entry, Is.EqualTo(source));
+    }
+
+    [Test]
+    public void AnEventForDebugBuildsNeverRuns() =>
+        Assert.That(EventAiScriptReader.DeadEventsOf([new EventAiEvent { Id = EventAiEventType.Aggro, Flags = EventAiEventFlags.DebugOnly }]).Single().Reason, Is.EqualTo(DeadEventReason.DebugOnly));
+
+    [Test]
+    public void SwappedHealthNeverRuns() =>
+        Assert.That(EventAiScriptReader.DeadEventsOf([new EventAiEvent { Id = EventAiEventType.Health, Params = [30, 0] }, new EventAiEvent { Id = EventAiEventType.Health, Params = [0, 30] }]).Select(e => (e.Index, e.Reason)),
+            Is.EqualTo(new[] { (1, DeadEventReason.EmptyRange) }));
+
+    [TestCase(EventAiEventType.TimerInCombat, CombatTarget.Nobody)]
+    [TestCase(EventAiEventType.Aggro, CombatTarget.Victim)]
+    public void NobodyInvokesATimer(EventAiEventType type, CombatTarget target) =>
+        Assert.That(ScriptedSpells.Read(new EventAiEvent { Id = type }, new EventAiAction(EventAiActionType.Cast, [5, (long)EventAiTarget.Invoker]))!.Target, Is.EqualTo(target));
+
+    [Test]
+    public async Task ABuddyByGuidNeedsASpawn()
+    {
+        var script = new DbScriptReference(DbScriptTable.Event, 1);
+        var database = Substitute.For<IDatabaseProvider>();
+        database.GetCreatureByGuidAsync(8, 99).Returns((ICreature?)null);
+        var tools = new Scripts { Rows = { [script] = """{"kind": "Step", "command": 1, "source": "Buddy", "buddy": {"mode": "ByGuid", "entry": 8, "searchValue": 99}, "params": [{"name": "Emote", "value": 5}]}""" } };
+
+        var scene = (await new DbScriptSceneReader(database, Substitute.For<IMySqlExecutor>(), tools, []).Read(new SceneScripts(script, null, ScriptDrafts.None), new SceneContent(Entry, [Entry], []))).Single();
+
+        Assert.That(scene.Steps.Single().Lost, Is.EqualTo(LostReason.NoSuchSpawn));
+    }
+
     private const string Emote = """{"kind": "Step", "command": 1, "source": "OriginalSource", "params": [{"name": "Emote", "value": 5}]}""";
 
     private static async Task<ScriptedScene> ReadOne(Scripts tools, DbScriptReference script, IMySqlExecutor? executor = null) =>

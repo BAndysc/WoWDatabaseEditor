@@ -16,7 +16,11 @@ public enum LostReason
     /// <summary>The script ends before.</summary>
     Terminated,
     /// <summary>It is under a condition which does not exist: the server skips it.</summary>
-    NoCondition
+    NoCondition,
+    /// <summary>It is for a player, and neither the source nor the target is one: the server skips it.</summary>
+    NoPlayer,
+    /// <summary>The database has no spawn with the guid of the buddy.</summary>
+    NoSuchSpawn
 }
 
 /// <summary>A creature which a script summons, itself or with a spell.</summary>
@@ -40,6 +44,8 @@ public sealed record ScriptedStep
     public IReadOnlyList<uint> Ids { get; init; } = [];
     /// <summary>One of them is said.</summary>
     public IReadOnlyList<string> Texts { get; init; } = [];
+    /// <summary>The server plays an emote with the line. null = the script does not tell it.</summary>
+    public bool? HasLineEmote { get; init; }
     public ScenePosition? Position { get; init; }
     /// <summary>A walk on a path without a stop, from where it was: the sniff can have it in several moves.</summary>
     public IReadOnlyList<ScenePosition>? Route { get; init; }

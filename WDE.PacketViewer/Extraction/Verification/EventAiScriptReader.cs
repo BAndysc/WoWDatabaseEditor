@@ -58,9 +58,15 @@ public class EventAiScriptReader : ISniffScriptReader
         }
         foreach (var (index, reason) in DeadEventsOf(events))
             creature.EventsWhichNeverRun[index] = reason;
+        if (events.Index().Where(e => IsOfDifficulty(e.Item)).Select(e => e.Index).ToList() is { Count: > 0 } limited)
+            creature.Notes.Add($"Event {string.Join(", ", limited)}: {OnlyInDifficulties}");
         await ReadSpellList(creature, entry);
         return creature;
     }
+
+    internal const string OnlyInDifficulties = "runs only in some difficulties, check on your own that they are right. Outside of dungeons only the first one counts";
+
+    internal static bool IsOfDifficulty(EventAiEvent e) => ((e.Flags ?? 0) & EventAiEventFlags.Difficulties) != 0;
 
     /// <summary>A creature begins in the phase 0.</summary>
     public static IEnumerable<(int Index, DeadEventReason Reason)> DeadEventsOf(IReadOnlyList<EventAiEvent> events)
@@ -69,7 +75,11 @@ public class EventAiScriptReader : ISniffScriptReader
         var hasPhases = events.SelectMany(e => e.Actions ?? []).Any(a => a.Id is EventAiActionType.SetPhase or EventAiActionType.ChangePhase or EventAiActionType.RandomPhase or EventAiActionType.RandomPhaseOfRange);
         var hasRangedMode = events.SelectMany(e => e.Actions ?? []).Any(a => a.Id == EventAiActionType.SetRangedMode);
         for (int i = 0; i < events.Count; ++i)
-            if (!hasRangedMode && events[i].Flags?.HasFlag(EventAiEventFlags.RangedModeOnly) == true)
+            if (events[i].Flags?.HasFlag(EventAiEventFlags.DebugOnly) == true)
+                yield return (i, DeadEventReason.DebugOnly);
+            else if (events[i].Id == EventAiEventType.Health && events[i].Params[0] < events[i].Params[1])
+                yield return (i, DeadEventReason.EmptyRange);
+            else if (!hasRangedMode && events[i].Flags?.HasFlag(EventAiEventFlags.RangedModeOnly) == true)
                 yield return (i, DeadEventReason.RangedMode);
             else if (unchecked((int)(events[i].PhaseMask ?? 0)) is var never && (never == allPhases || !hasPhases && (never & firstPhase) != 0))
                 yield return (i, DeadEventReason.Phase);

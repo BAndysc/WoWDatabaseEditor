@@ -32,7 +32,9 @@ public enum CombatTarget
     /// <summary>The one the event found.</summary>
     Friend,
     RandomEnemy,
-    RandomEnemyButVictim
+    RandomEnemyButVictim,
+    /// <summary>Only in scripts which are wrong: the event has no such target, so nothing is cast.</summary>
+    Nobody
 }
 
 public static class CombatTargets

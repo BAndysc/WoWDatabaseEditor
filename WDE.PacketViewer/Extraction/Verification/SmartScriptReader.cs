@@ -90,6 +90,8 @@ public class SmartScriptReader : ISniffScriptReader
                 yield return (i, DeadEventReason.Phase);
             else if (events[i].Id == SmartEventType.TimedEventTriggered && !isAnyTimedEvent && !timedEvents.Contains(events[i].Params[0]))
                 yield return (i, DeadEventReason.TimedEvent);
+            else if (events[i].Id == SmartEventType.Health && events[i].Params[1] < events[i].Params[0])
+                yield return (i, DeadEventReason.EmptyRange);
     }
 
     private async Task ReadList(StartedScript started, long list, ILookup<long, string> texts, ScriptDrafts drafts)
