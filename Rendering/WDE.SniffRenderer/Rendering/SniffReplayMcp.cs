@@ -22,6 +22,7 @@ public sealed class SniffReplayControlRequest
     public bool? SniffDayTime { get; init; }
     public bool? NamesOfUnseen { get; init; }
     public bool? DatabaseSpawns { get; init; }
+    public int Nearby { get; init; }
     public TaskCompletionSource<SniffReplayControlOutput> Done { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 }
 
@@ -77,6 +78,22 @@ public sealed class SniffReplayControlInput
 
     [Description("false = the spawns of the database are hidden while the replay is open, so that only what the sniff has is seen; true = they are shown again")]
     public bool? DatabaseSpawns { get; init; }
+
+    [Description("Also return this many of the units and gameobjects of the sniff which are the nearest to the player at this time of the replay (at most 100)")]
+    public int Nearby { get; init; }
+}
+
+public sealed class SniffReplayNearbyObject
+{
+    public required string Guid { get; init; }
+    public uint Entry { get; init; }
+    public required string Name { get; init; }
+    public bool IsGameObject { get; init; }
+    public float Distance { get; init; }
+    public required float[] Position { get; init; }
+    [Description("null when the sniff never said the health of it")]
+    public int? HealthPercent { get; init; }
+    public bool InCombat { get; init; }
 }
 
 public sealed class SniffReplayControlOutput
@@ -99,6 +116,8 @@ public sealed class SniffReplayControlOutput
     public string? SelectedTargetGuid { get; init; }
     public string? SelectedTargetName { get; init; }
     public bool SniffDayTime { get; init; }
+    [Description("Only when asked for with 'nearby': the nearest first")]
+    public SniffReplayNearbyObject[]? Nearby { get; init; }
 }
 
 [AutoRegister]
@@ -132,7 +151,8 @@ public class SniffReplayControlTool : McpTool<SniffReplayControlInput, SniffRepl
             GoToSelected = input.GoToSelected,
             SniffDayTime = input.SniffDayTime,
             NamesOfUnseen = input.NamesOfUnseen,
-            DatabaseSpawns = input.DatabaseSpawns
+            DatabaseSpawns = input.DatabaseSpawns,
+            Nearby = input.Nearby
         };
         broker.Enqueue(request);
         var winner = await Task.WhenAny(request.Done.Task, Task.Delay(5000, token));

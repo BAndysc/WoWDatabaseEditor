@@ -161,6 +161,41 @@ public class SniffGameModule : IGameModule
         return nearest;
     }
 
+    private const int MaxNearbyInAnswer = 100;
+
+    /// <summary>What of the sniff is there at a time, the nearest to a place first.</summary>
+    private SniffReplayNearbyObject[] ListNearby(int count, long time, Vector3 from)
+    {
+        var all = new List<(float Distance, UniversalGuid Guid, SniffObject Object, Vector4 Place)>();
+        foreach (var (guid, obj) in scene.Replay.AllObjects)
+        {
+            if (guid == scene.Replay.PlayerGuid || !obj.Exists.GetValueAt(time))
+                continue;
+            var place = scene.GetPlaceAt(obj, time);
+            all.Add((Vector3.Distance(place.XYZ(), from), guid, obj, place));
+        }
+        all.Sort(static (a, b) => a.Distance.CompareTo(b.Distance));
+
+        var result = new SniffReplayNearbyObject[Math.Min(count, all.Count)];
+        for (int i = 0; i < result.Length; ++i)
+        {
+            var (distance, guid, obj, place) = all[i];
+            long maxHealth = obj.MaxHealth.GetValueAt(time);
+            result[i] = new SniffReplayNearbyObject
+            {
+                Guid = guid.ToHexString(),
+                Entry = guid.Entry,
+                Name = window.GetName(guid),
+                IsGameObject = guid.Type is UniversalHighGuid.GameObject,
+                Distance = distance,
+                Position = [place.X, place.Y, place.Z],
+                HealthPercent = maxHealth > 0 ? (int)(obj.Health.GetValueAt(time) * 100 / maxHealth) : null,
+                InCombat = obj.IsInCombat.GetValueAt(time)
+            };
+        }
+        return result;
+    }
+
     /// <summary>The object with this guid, or the only one whose guid ends with these hex digits; -1 when there is none.</summary>
     private int FindByGuid(string guid)
     {
@@ -240,7 +275,8 @@ public class SniffGameModule : IGameModule
                 SelectedMaxHealth = selectedMaxHealth > 0 ? selectedMaxHealth : null,
                 SelectedTargetGuid = selectedTarget.IsEmpty() ? null : selectedTarget.ToHexString(),
                 SelectedTargetName = selectedTarget.IsEmpty() ? null : window.GetName(selectedTarget),
-                SniffDayTime = dayTime.Enabled && dayTime.IsKnown
+                SniffDayTime = dayTime.Enabled && dayTime.IsKnown,
+                Nearby = request.Nearby > 0 ? ListNearby(Math.Min(request.Nearby, MaxNearbyInAnswer), clock.Time, player?.XYZ() ?? gameContext.CameraManager.Position) : null
             });
         }
     }
