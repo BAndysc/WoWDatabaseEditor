@@ -542,16 +542,6 @@ internal sealed unsafe class VulkanRenderBackend : IRenderBackend
         return (samplerSlot << TextureIndexBits) | slot;
     }
 
-    public void MakeBindlessTextureUsableNow(INativeTexture texture)
-    {
-        // the binding can be written while it is bound; a texture which still needs its layout changed waits
-        // for the next frame as any other
-        if (texture is not VulkanTexture tex || tex.CurrentLayout != ImageLayout.ShaderReadOnlyOptimal ||
-            !bindlessSlots.TryGetValue(tex, out var slot) || !pendingBindlessWrites.Remove(tex))
-            return;
-        FillBindlessSlots((uint)slot, 1, tex.View);
-    }
-
     /// <summary>Assigns (or returns the existing) bindless texture-array slot for a texture and
     /// queues its descriptor write for the next <see cref="FlushBindlessTextures"/>. Sampled
     /// textures call this at creation (see FinalizeUpload) so every texture always has a slot;
@@ -598,25 +588,56 @@ internal sealed unsafe class VulkanRenderBackend : IRenderBackend
         {
             if (tex.CurrentLayout != ImageLayout.ShaderReadOnlyOptimal)
                 tex.TransitionTo(cmd, ImageLayout.ShaderReadOnlyOptimal);
-            var imageInfo = new DescriptorImageInfo
-            {
-                ImageView = tex.View,
-                ImageLayout = ImageLayout.ShaderReadOnlyOptimal,
-            };
-            var write = new WriteDescriptorSet
-            {
-                SType = StructureType.WriteDescriptorSet,
-                DstSet = BindlessSet,
-                DstBinding = 0,
-                DstArrayElement = (uint)bindlessSlots[tex],
-                DescriptorCount = 1,
-                DescriptorType = DescriptorType.SampledImage,
-                PImageInfo = &imageInfo,
-            };
-            ctx.vk.UpdateDescriptorSets(ctx.Device, 1, &write, 0, null);
+            WriteBindlessTexture(tex);
         }
         pendingBindlessWrites.Clear();
+        WritePendingBindlessSamplers();
 
+        // every slot was pre-pointed at the fallback in the constructor (and retired slots are
+        // repointed there in ReleaseBindlessTexture), so the "partially bound" array never has
+        // an uninitialized entry that MoltenVK's resident argument buffer could GPU-fault on.
+    }
+
+    /// <summary>What was registered while the frame was recorded and can be drawn as it is: without this a texture
+    /// or a kind of sampling which is made and used in the same frame is drawn as the fallback in that frame (the
+    /// letters of the GUI all blank for a frame when their picture was made anew). The bindings can be written while
+    /// they are bound, until the frame is submitted. A texture whose layout still has to change waits for the
+    /// next frame: that needs a command.</summary>
+    private void FlushReadyBindless()
+    {
+        for (int i = pendingBindlessWrites.Count - 1; i >= 0; --i)
+        {
+            var tex = pendingBindlessWrites[i];
+            if (tex.CurrentLayout != ImageLayout.ShaderReadOnlyOptimal)
+                continue;
+            WriteBindlessTexture(tex);
+            pendingBindlessWrites.RemoveAt(i);
+        }
+        WritePendingBindlessSamplers();
+    }
+
+    private void WriteBindlessTexture(VulkanTexture tex)
+    {
+        var imageInfo = new DescriptorImageInfo
+        {
+            ImageView = tex.View,
+            ImageLayout = ImageLayout.ShaderReadOnlyOptimal,
+        };
+        var write = new WriteDescriptorSet
+        {
+            SType = StructureType.WriteDescriptorSet,
+            DstSet = BindlessSet,
+            DstBinding = 0,
+            DstArrayElement = (uint)bindlessSlots[tex],
+            DescriptorCount = 1,
+            DescriptorType = DescriptorType.SampledImage,
+            PImageInfo = &imageInfo,
+        };
+        ctx.vk.UpdateDescriptorSets(ctx.Device, 1, &write, 0, null);
+    }
+
+    private void WritePendingBindlessSamplers()
+    {
         foreach (var (slot, sampler) in pendingBindlessSamplerWrites)
         {
             var samplerInfo = new DescriptorImageInfo
@@ -637,10 +658,6 @@ internal sealed unsafe class VulkanRenderBackend : IRenderBackend
             ctx.vk.UpdateDescriptorSets(ctx.Device, 1, &write, 0, null);
         }
         pendingBindlessSamplerWrites.Clear();
-
-        // every slot was pre-pointed at the fallback in the constructor (and retired slots are
-        // repointed there in ReleaseBindlessTexture), so the "partially bound" array never has
-        // an uninitialized entry that MoltenVK's resident argument buffer could GPU-fault on.
     }
 
     private void CreateGpuCullLayout()
@@ -1226,6 +1243,7 @@ internal sealed unsafe class VulkanRenderBackend : IRenderBackend
         if (ProfileGpu)
             ctx.vk.CmdWriteTimestamp(frame.Cmd, PipelineStageFlags.BottomOfPipeBit, frame.TimestampPool, 1);
 
+        FlushReadyBindless();
         VulkanContext.Check(ctx.vk.EndCommandBuffer(frame.Cmd), "end frame cb");
 
         // wait/signal semaphores depend on the present target: the KHR path waits on the acquire

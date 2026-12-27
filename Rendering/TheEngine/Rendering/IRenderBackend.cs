@@ -91,9 +91,5 @@ internal interface IRenderBackend : IDisposable
     /// <summary>Registers (or returns the existing) bindless texture-array slot for a texture (Vulkan only).</summary>
     int GetBindlessTextureSlot(INativeTexture texture, WrapMode? wrapU = null, WrapMode? wrapV = null);
 
-    /// <summary>A texture which was made in this frame and is drawn in it: its slot is written now, not when the
-    /// next frame begins (until then the slot shows the empty texture). Only on the thread which renders.</summary>
-    void MakeBindlessTextureUsableNow(INativeTexture texture);
-
     long TotalBufferBytes { get; }
 }
