@@ -46,9 +46,16 @@ public class AreaPhaseExtractor : ISniffCandidateExtractor
                     phases[phase.Phase] = phase;
 
         var known = await phaseAreas.GetAreas(phases.Keys);
+        var withoutQuest = new List<FoundPhase>();
         foreach (var phase in phases.Values.OrderBy(p => p.Phase))
         {
             token.ThrowIfCancellationRequested();
+            // nothing to write of these, and a zone can have a hundred of them
+            if (phase.Conditions.Count == 0 && phase.OnlySeenWithQuest == null && !known.ContainsKey(phase.Phase))
+            {
+                withoutQuest.Add(phase);
+                continue;
+            }
             var notes = new List<string>();
             var existing = new List<string>();
             if (known.TryGetValue(phase.Phase, out var areas))
@@ -95,7 +102,21 @@ public class AreaPhaseExtractor : ISniffCandidateExtractor
                 CreateQuery = phase.Zone == 0 || conditions.Count == 0 ? null : _ => Task.FromResult<IQuery?>(phaseAreas.Insert(update))
             });
         }
+
+        foreach (var zone in withoutQuest.GroupBy(p => p.Zone))
+        {
+            var ids = zone.Select(p => p.Phase).ToList();
+            result.Add(new SniffCandidate
+            {
+                Id = $"areaphase:zone:{zone.Key}", Kind = Kind, Confidence = ExtractionConfidence.Low, Packets = zone.SelectMany(p => p.Packets.Take(1)).Distinct().Order().Take(10).ToList(),
+                Title = $"{ids.Count} phase{(ids.Count == 1 ? "" : "s")} in zone {zone.Key} which no quest switches: {string.Join(", ", ids.Take(MaxPhasesInTitle))}{(ids.Count > MaxPhasesInTitle ? ", …" : "")}",
+                Notes = ["They come and go with smaller areas, a script or an aura, or they are always there: nothing is known to write as their conditions"],
+                Details = new { zone = zone.Key, phases = zone.Select(p => new { phase = p.Phase, activeFromTheStart = p.FromTheStart, changes = p.Unexplained }).ToList() }
+            });
+        }
     }
+
+    private const int MaxPhasesInTitle = 8;
 
     private static int Rate(FoundPhase phase) => (phase.Begin != null ? 2 : 0) + (phase.End != null ? 2 : 0) - (phase.Contradictions > 0 ? 3 : 0);
 
