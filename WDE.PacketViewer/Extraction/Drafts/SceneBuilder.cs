@@ -37,7 +37,7 @@ public static class SceneBuilder
             {
                 var spell = e.Spell ?? 0;
                 // casted by the spell before it, or the end of a cast which is in the scene already
-                if (triggered.Contains((e.Guid, spell)) || e.Type == "spell_cast" && steps.Any(s => s.Kind == SceneStepKind.Cast && s.Entry == entry && s.Id == spell &&
+                if (triggered.Contains((e.Guid, spell)) || e.Type == "spell_cast" && steps.Any(s => s.Kind == SceneStepKind.Cast && s.Actor == e.Guid && s.Id == spell &&
                         e.TimeMs - start - s.Time <= (spells.GetSpellCastingTime(spell)?.TotalMilliseconds ?? 0) + 500))
                     continue;
                 if (spells.Exists(spell))
@@ -54,7 +54,7 @@ public static class SceneBuilder
             var targetInfo = e.Target != null ? objects.GetValueOrDefault(e.Target) : null;
             steps.Add(new SceneStep
             {
-                Kind = kind.Value, Entry = entry, Time = time, Text = e.Text, Voice = kind == SceneStepKind.Talk ? e.Sound ?? 0 : 0, ChatType = e.ChatType, Language = e.Language, Position = e.Position,
+                Kind = kind.Value, Entry = entry, Actor = e.Guid, Time = time, Text = e.Text, Voice = kind == SceneStepKind.Talk ? e.Sound ?? 0 : 0, ChatType = e.ChatType, Language = e.Language, Position = e.Position,
                 Orientation = kind == SceneStepKind.Move ? FacingAfter(e, targetInfo) : null, Runs = kind == SceneStepKind.Move && SpeedOf(e) > WalkMaxSpeed,
                 Id = kind switch
                 {
@@ -69,6 +69,32 @@ public static class SceneBuilder
             });
         }
         return steps;
+    }
+
+    /// <summary>Tells the actors of one entry apart, in the order of the actors: the main one is the first of its entry.
+    /// Returns the actors of the entries which have more than one.</summary>
+    public static List<SceneStep> NumberActors(IReadOnlyList<SceneStep> steps, IReadOnlyList<string> actors, uint mainEntry)
+    {
+        var numbers = new Dictionary<string, int> { [actors[0]] = 1 };
+        var counts = new Dictionary<uint, int> { [mainEntry] = 1 };
+        foreach (var step in steps.Where(s => s.Actor != null).DistinctBy(s => s.Actor).OrderBy(s => IndexOf(actors, s.Actor!)))
+        {
+            if (step.Actor == actors[0])
+                continue;
+            var number = counts[step.Entry] = counts.GetValueOrDefault(step.Entry) + 1;
+            numbers[step.Actor!] = number;
+        }
+        foreach (var step in steps)
+            step.Number = step.Actor != null ? numbers[step.Actor] : 1;
+        return steps.Where(s => s.Actor != null && counts[s.Entry] > 1).DistinctBy(s => s.Actor).OrderBy(s => s.Entry).ThenBy(s => s.Number).ToList();
+    }
+
+    private static int IndexOf(IReadOnlyList<string> actors, string actor)
+    {
+        for (int i = 0; i < actors.Count; ++i)
+            if (actors[i] == actor)
+                return i;
+        return actors.Count;
     }
 
     private static SceneStepKind? KindOf(SniffEvent e) => e.Type switch
@@ -211,7 +237,7 @@ public static class SceneBuilder
                 continue;
             }
             // the gesture is a part of the line
-            var step = new SceneStep { Kind = SceneStepKind.Talk, Entry = entry, Time = at != -1 ? steps[at].Time : Math.Max(time, 0), Id = emote, Text = e.Text,
+            var step = new SceneStep { Kind = SceneStepKind.Talk, Entry = entry, Actor = at != -1 ? steps[at].Actor : null, Time = at != -1 ? steps[at].Time : Math.Max(time, 0), Id = emote, Text = e.Text,
                 ChatType = e.ChatType, Language = e.Language, Voice = e.Sound ?? 0, TargetsSelf = true };
             if (at != -1)
                 steps[at] = step;

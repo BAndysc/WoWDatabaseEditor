@@ -50,6 +50,12 @@ public sealed class SceneStep
 {
     public required SceneStepKind Kind { get; init; }
     public required uint Entry { get; init; }
+    /// <summary>The guid of the creature in the sniff, null = one of the entry.</summary>
+    public string? Actor { get; init; }
+    /// <summary>1, 2... tells the actors of one entry apart.</summary>
+    public int Number { get; set; } = 1;
+    /// <summary>The spawn of the actor in the database, only when several actors have the entry.</summary>
+    public uint? SpawnGuid { get; set; }
     /// <summary>Milliseconds from the start of the scene.</summary>
     public required long Time { get; init; }
     /// <summary>The spell, the sound, the emote (of a line too: 0 = none).</summary>

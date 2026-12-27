@@ -282,9 +282,9 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
     private readonly Lazy<IDbcSpellService> spells;
     private readonly IReadOnlyList<ISniffScriptDraftWriter> writers;
     private readonly ISniffScriptUsageProvider? scriptUsage;
-    private readonly IDatabaseProvider database;
+    private readonly ICachedDatabaseProvider database;
 
-    public SniffSceneDraftTool(IDatabaseProvider database, IDocumentManager documentManager, SniffEventIndexService index, Lazy<IDbcSpellService> spells, IEnumerable<ISniffScriptDraftWriter> writers,
+    public SniffSceneDraftTool(ICachedDatabaseProvider database, IDocumentManager documentManager, SniffEventIndexService index, Lazy<IDbcSpellService> spells, IEnumerable<ISniffScriptDraftWriter> writers,
         IEnumerable<ISniffScriptUsageProvider> scriptUsage)
     {
         this.database = database;
@@ -315,8 +315,6 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
         var notes = new List<string>();
         if (SceneBuilder.RemoveRepeatingActors(actors, sniff.Events, input.FromPacket, input.ToPacket) is > 0 and var removed)
             notes.Add($"{removed} other creatures of the same entry do the same later in this range (a reaction of each of them): only the first one is in the draft");
-        if (actors.Select(a => objects[a].Entry).Distinct().Count() < actors.Count)
-            notes.Add("Several actors have the same entry: their steps are in one script, split them");
         var steps = SceneBuilder.Build(sniff, actors.ToHashSet(), objects, input.FromPacket, input.ToPacket, spells.Value);
         if (input.Skip is { Count: > 0 } skip)
             steps.RemoveAll(s => skip.Contains(s.Kind.ToString(), StringComparer.OrdinalIgnoreCase));
@@ -329,7 +327,12 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
             await AddUnheardLines(input, sniff, scene, plays, steps, SceneBuilder.StartOf(sniff.Events, actors.ToHashSet(), input.FromPacket, input.ToPacket),
                 actors.Select(a => objects[a].Entry).ToHashSet(), notes, token);
 
-        var timeline = steps.Select(s => $"{s.Time,7} ms  {s.Entry}: {s.Kind} {(s.Kind == SceneStepKind.Cast ? $"{s.Id} {spells.Value.GetName(s.Id)}" : s.Id != 0 ? s.Kind == SceneStepKind.Talk ? $"with emote {s.Id}: " : s.Id : "")}" +
+        var mainEntry = objects[actors[0]].Entry;
+        var sameEntry = SceneBuilder.NumberActors(steps, actors, mainEntry);
+        await FindSpawns(sniff, steps, sameEntry, mainEntry, notes, token);
+        var severalActors = sameEntry.Select(s => s.Entry).ToHashSet();
+
+        var timeline = steps.Select(s => $"{s.Time,7} ms  {s.Entry}{(severalActors.Contains(s.Entry) ? $" #{s.Number}" : "")}: {s.Kind} {(s.Kind == SceneStepKind.Cast ? $"{s.Id} {spells.Value.GetName(s.Id)}" : s.Id != 0 ? s.Kind == SceneStepKind.Talk ? $"with emote {s.Id}: " : s.Id : "")}" +
                                          $"{string.Join(" | ", (s.OtherTexts ?? new()).Prepend(s.Text))}{(s.Position is { } p ? $" to {p[0]:0.##} {p[1]:0.##} {p[2]:0.##}" : "")}{(s.Orientation is { } o ? $", facing {o:0.##}" : "")}{(s.Runs ? ", runs" : "")}" +
                                          (s.TargetsPlayer ? " on the player" : s.Kind != SceneStepKind.Move && s.TargetEntry is { } t && !s.TargetsSelf ? $" on {t}" : "")).ToList();
         if (scriptUsage != null)
@@ -373,8 +376,30 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
             notes.Add($"The scene is played {plays.Count} times, it starts at packets {string.Join(", ", plays.Take(10).Select(p => p.Packet))}, every {pauses.Min() / 1000} - {pauses.Max() / 1000} s: " +
                       (trigger == null ? "the draft starts it with a timer. " : "") + "Compare the plays, one can have a step the others don't have");
         }
-        var drafts = await writers[0].Scene(objects[actors[0]].Entry, steps, repeat, trigger, notes);
+        var drafts = await writers[0].Scene(mainEntry, steps, repeat, trigger, notes);
         return new SniffSceneDraftOutput { Timeline = timeline, Drafts = drafts, Notes = notes.Distinct().ToList() };
+    }
+
+    /// <summary>The closest creature of an entry can't be told apart from the others: such actors are started by their spawn.</summary>
+    private async Task FindSpawns(SniffEventCollector sniff, IReadOnlyList<SceneStep> steps, IReadOnlyList<SceneStep> sameEntry, uint mainEntry, List<string> notes, CancellationToken token)
+    {
+        foreach (var actors in sameEntry.GroupBy(s => s.Entry))
+        {
+            var context = await SniffExtractionContext.Create(new[] { sniff }, database, null, actors.Key, false, token);
+            var spawns = context.Creatures.Where(c => c.DatabaseGuid.HasValue).ToDictionary(c => c.GuidString, c => c.DatabaseGuid!.Value);
+            // (a line of another play has only the number)
+            foreach (var actor in actors)
+                if (spawns.TryGetValue(actor.Actor!, out var spawn))
+                    foreach (var step in steps)
+                        if (step.Entry == actor.Entry && step.Number == actor.Number)
+                            step.SpawnGuid = spawn;
+            notes.Add($"Several actors have the entry {actors.Key}, each has its own part: " +
+                      string.Join(", ", actors.Select(a => $"#{a.Number} = {(a.SpawnGuid is { } guid ? $"spawn {guid}" : a.Actor)}")));
+            if (actors.Any(a => a.SpawnGuid == null && (a.Entry != mainEntry || a.Number != 1)))
+                notes.Add($"Some of the actors {actors.Key} are not spawns of the database (summons?): the draft takes the closest creature of the entry for them, fix the targets");
+            if (actors.Key == mainEntry)
+                notes.Add($"Every creature {mainEntry} would start the scene: give the script to the guid of the main actor, or add a condition");
+        }
     }
 
     private async Task AddUnheardLines(SniffSceneDraftInput input, SniffEventCollector sniff, List<SniffEvent> scene, List<SceneBuilder.ScenePlay> plays,

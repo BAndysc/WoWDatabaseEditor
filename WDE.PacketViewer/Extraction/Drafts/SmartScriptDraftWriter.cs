@@ -17,7 +17,7 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
     private const int ActionTalk = 1, ActionSound = 4, ActionEmote = 5, ActionRandomEmote = 10, ActionCast = 11, ActionDespawn = 41, ActionMove = 69, ActionJump = 97;
     // the editor's own actions: an inline timed action list and the pauses in it
     private const int ActionAfter = 9996, ActionBeginInline = 9997;
-    private const int TargetSelf = 1, TargetVictim = 2, TargetInvoker = 7, TargetPosition = 8, TargetClosestCreature = 19, TargetClosestPlayer = 21;
+    private const int TargetSelf = 1, TargetVictim = 2, TargetInvoker = 7, TargetPosition = 8, TargetCreatureGuid = 10, TargetClosestCreature = 19, TargetClosestPlayer = 21;
     private const int SearchDistance = 50;
     private const int MaxRandomEmotes = 6;
     private const int UpdateAlways = 2;
@@ -88,7 +88,12 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
         Sound = text == step.Text ? step.Voice : 0, BroadcastTextId = (await database.GetBroadcastTextByTextAsync(text))?.Id ?? 0
     };
 
-    private static object SetData(uint entry) => new { id = ActionSetData, @params = new long[] { 1, 1 }, source = Target(TargetClosestCreature, entry, SearchDistance) };
+    /// <summary>Starts an actor: each of an entry has its own number.</summary>
+    private static object SetData(uint entry, int number = 1, uint? spawnGuid = null) => new
+    {
+        id = ActionSetData, @params = new long[] { 1, number },
+        source = spawnGuid is { } guid ? Target(TargetCreatureGuid, guid, entry) : Target(TargetClosestCreature, entry, SearchDistance)
+    };
 
     /// <summary>The event of the trigger, when a creature or a gameobject has one for it.</summary>
     private static (int id, long[] parameters)? EventOf(SceneTrigger trigger) => trigger.Kind switch
@@ -114,7 +119,7 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
     // a script per actor: they all start at the same moment, so the pauses count from the start of the scene
     public async Task<IReadOnlyList<SniffScriptDraft>> Scene(uint mainEntry, IReadOnlyList<SceneStep> steps, SceneRepeat? repeat, SceneTrigger? trigger, List<string> notes)
     {
-        var others = steps.Select(s => s.Entry).Where(e => e != mainEntry).Distinct().ToList();
+        var others = steps.Where(s => s.Entry != mainEntry || s.Number != 1).DistinctBy(s => (s.Entry, s.Number)).OrderBy(s => s.Number).ToList();
         object[]? MainEvent(List<object> actions)
         {
             if (trigger != null && EventOf(trigger) is var (id, parameters) && (trigger.Kind == SceneTriggerKind.UseItem || trigger.Entry == mainEntry && !trigger.IsGameObject))
@@ -127,7 +132,7 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
         if (trigger != null && MainEvent(new()) == null && (trigger.Entry != null || trigger.Kind == SceneTriggerKind.AreaTrigger) &&
             trigger.Kind != SceneTriggerKind.UseItem && EventOf(trigger) is var (startId, startParameters))
             startsMain = new { id = startId, @params = startParameters, actions = new[] { SetData(mainEntry) } };
-        var startsInScene = startsMain != null && trigger!.Entry != null && !trigger.IsGameObject && others.Contains(trigger.Entry.Value);
+        var startsInScene = startsMain != null && trigger!.Entry != null && !trigger.IsGameObject && others.Any(o => o.Entry == trigger.Entry);
 
         if (trigger != null)
         {
@@ -141,94 +146,99 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
             notes.Add("The scene starts with 'data set 1 1': set it from the real trigger, or replace the event");
         var result = new List<SniffScriptDraft>();
         var newTexts = new List<object>();
-        foreach (var actor in steps.GroupBy(s => s.Entry).OrderBy(g => g.Key != mainEntry))
+        foreach (var entrySteps in steps.GroupBy(s => s.Entry).OrderBy(g => g.Key != mainEntry))
         {
-            var texts = await database.GetCreatureTextsByEntryAsync(actor.Key);
+            var texts = await database.GetCreatureTextsByEntryAsync(entrySteps.Key);
             var newGroups = new Dictionary<string, long>();
             var addedTexts = new HashSet<string>();
             var nextIds = new Dictionary<long, long>();
             long nextGroup = texts.Count > 0 ? texts.Max(t => t.GroupId) + 1 : 0;
-            var actions = new List<object> { Meta(ActionBeginInline, UpdateAlways, 0) };
-            // the main actor starts the others
-            if (actor.Key == mainEntry)
-                foreach (var other in others)
-                    actions.Add(SetData(other));
-            long time = -(trigger?.DelayMs ?? 0);
-            // the player who started the scene, not another one who stands closer
-            var player = actor.Key == mainEntry && trigger is { Kind: not SceneTriggerKind.Spawn } && MainEvent(new()) != null
-                ? Target(TargetInvoker) : Target(TargetClosestPlayer, SearchDistance);
-            int point = 1;
-            bool? runs = null;
-            foreach (var step in actor)
-            {
-                if (step.Time > time)
-                    actions.Add(Meta(ActionAfter, step.Time - time, step.Time - time));
-                time = step.Time;
-                switch (step.Kind)
-                {
-                    case SceneStepKind.Talk:
-                        var variants = (step.OtherTexts ?? new()).Prepend(step.Text ?? "").ToList();
-                        var known = texts.FirstOrDefault(t => variants.Any(v => SceneText.Same(t.Text, v)));
-                        if (!newGroups.TryGetValue(variants[0], out var group))
-                            group = newGroups[variants[0]] = known?.GroupId ?? nextGroup++;
-                        // the texts of a group are said at random
-                        if (!nextIds.TryGetValue(group, out var nextId))
-                            nextId = texts.Where(t => t.GroupId == group).Select(t => t.Id + 1L).DefaultIfEmpty(0).Max();
-                        foreach (var variant in variants)
-                            if (!texts.Any(t => t.GroupId == group && SceneText.Same(t.Text, variant)) && addedTexts.Add(variant))
-                                newTexts.Add(await NewText(actor.Key, group, nextId++, variant, step));
-                        nextIds[group] = nextId;
-                        actions.Add(Action(ActionTalk, null, group));
-                        // a new text gets the emote with it
-                        if (step.Id != 0 && known is { Emote: 0 })
-                            actions.Add(Action(ActionEmote, null, step.Id));
-                        if (step.Voice != 0 && known is { Sound: 0 })
-                        {
-                            // the broadcast text can have it: the core would play it twice
-                            if (known.BroadcastTextId == 0)
-                                actions.Add(Action(ActionSound, null, step.Voice));
-                            else
-                                notes.Add($"creature_text {actor.Key} group {group} has no sound, its voice is {step.Voice}");
-                        }
-                        break;
-                    case SceneStepKind.Emote:
-                        actions.Add(Action(ActionEmote, null, step.Id));
-                        break;
-                    case SceneStepKind.Sound:
-                        actions.Add(Action(ActionSound, null, step.Id));
-                        break;
-                    case SceneStepKind.Cast:
-                        actions.Add(Action(ActionCast, step.TargetsPlayer ? player
-                            : step.TargetEntry is { } target && !step.TargetsSelf ? Target(TargetClosestCreature, target, SearchDistance)
-                            : Target(TargetSelf), step.Id));
-                        break;
-                    case SceneStepKind.Move:
-                    case SceneStepKind.Jump:
-                        if (step.Position is not { } p)
-                            break;
-                        if (step.Kind == SceneStepKind.Move && runs != step.Runs)
-                            actions.Add(Action(ActionSetRun, null, step.Runs ? 1 : 0));
-                        if (step.Kind == SceneStepKind.Move)
-                            runs = step.Runs;
-                        var position = new { id = TargetPosition, x = p[0], y = p[1], z = p[2], o = step.Orientation ?? 0 };
-                        actions.Add(step.Kind == SceneStepKind.Move ? Action(ActionMove, position, point++) : Action(ActionJump, position, 10, 10));
-                        break;
-                    case SceneStepKind.Despawn:
-                        actions.Add(Action(ActionDespawn, null, 0));
-                        break;
-                }
-            }
             var events = new List<object>();
-            if (startsInScene && trigger!.Entry == actor.Key)
+            if (startsInScene && trigger!.Entry == entrySteps.Key)
                 events.Add(startsMain!);
-            if (actor.Key == mainEntry && MainEvent(actions) is { } mainEvent)
-                events.AddRange(mainEvent);
-            else
-                events.Add(trigger == null && repeat != null && actor.Key == mainEntry
-                    ? new { id = EventOutOfCombat, @params = new long[] { repeat.Min, repeat.Max, repeat.Min, repeat.Max }, actions }
-                    : new { id = EventDataSet, @params = new long[] { 1, 1 }, actions });
-            result.Add(Draft(actor.Key, events));
-            await NoteExistingScript(actor.Key, SmartScriptType.Creature, notes);
+            // the actors of one entry have one script, each has its own event
+            foreach (var actor in entrySteps.GroupBy(s => s.Number).OrderBy(g => g.Key))
+            {
+                bool isMain = entrySteps.Key == mainEntry && actor.Key == 1;
+                var actions = new List<object> { Meta(ActionBeginInline, UpdateAlways, 0) };
+                // the main actor starts the others
+                if (isMain)
+                    foreach (var other in others)
+                        actions.Add(SetData(other.Entry, other.Number, other.SpawnGuid));
+                long time = -(trigger?.DelayMs ?? 0);
+                // the player who started the scene, not another one who stands closer
+                var player = isMain && trigger is { Kind: not SceneTriggerKind.Spawn } && MainEvent(new()) != null
+                    ? Target(TargetInvoker) : Target(TargetClosestPlayer, SearchDistance);
+                int point = 1;
+                bool? runs = null;
+                foreach (var step in actor)
+                {
+                    if (step.Time > time)
+                        actions.Add(Meta(ActionAfter, step.Time - time, step.Time - time));
+                    time = step.Time;
+                    switch (step.Kind)
+                    {
+                        case SceneStepKind.Talk:
+                            var variants = (step.OtherTexts ?? new()).Prepend(step.Text ?? "").ToList();
+                            var known = texts.FirstOrDefault(t => variants.Any(v => SceneText.Same(t.Text, v)));
+                            if (!newGroups.TryGetValue(variants[0], out var group))
+                                group = newGroups[variants[0]] = known?.GroupId ?? nextGroup++;
+                            // the texts of a group are said at random
+                            if (!nextIds.TryGetValue(group, out var nextId))
+                                nextId = texts.Where(t => t.GroupId == group).Select(t => t.Id + 1L).DefaultIfEmpty(0).Max();
+                            foreach (var variant in variants)
+                                if (!texts.Any(t => t.GroupId == group && SceneText.Same(t.Text, variant)) && addedTexts.Add(variant))
+                                    newTexts.Add(await NewText(entrySteps.Key, group, nextId++, variant, step));
+                            nextIds[group] = nextId;
+                            actions.Add(Action(ActionTalk, null, group));
+                            // a new text gets the emote with it
+                            if (step.Id != 0 && known is { Emote: 0 })
+                                actions.Add(Action(ActionEmote, null, step.Id));
+                            if (step.Voice != 0 && known is { Sound: 0 })
+                            {
+                                // the broadcast text can have it: the core would play it twice
+                                if (known.BroadcastTextId == 0)
+                                    actions.Add(Action(ActionSound, null, step.Voice));
+                                else
+                                    notes.Add($"creature_text {entrySteps.Key} group {group} has no sound, its voice is {step.Voice}");
+                            }
+                            break;
+                        case SceneStepKind.Emote:
+                            actions.Add(Action(ActionEmote, null, step.Id));
+                            break;
+                        case SceneStepKind.Sound:
+                            actions.Add(Action(ActionSound, null, step.Id));
+                            break;
+                        case SceneStepKind.Cast:
+                            actions.Add(Action(ActionCast, step.TargetsPlayer ? player
+                                : step.TargetEntry is { } target && !step.TargetsSelf ? Target(TargetClosestCreature, target, SearchDistance)
+                                : Target(TargetSelf), step.Id));
+                            break;
+                        case SceneStepKind.Move:
+                        case SceneStepKind.Jump:
+                            if (step.Position is not { } p)
+                                break;
+                            if (step.Kind == SceneStepKind.Move && runs != step.Runs)
+                                actions.Add(Action(ActionSetRun, null, step.Runs ? 1 : 0));
+                            if (step.Kind == SceneStepKind.Move)
+                                runs = step.Runs;
+                            var position = new { id = TargetPosition, x = p[0], y = p[1], z = p[2], o = step.Orientation ?? 0 };
+                            actions.Add(step.Kind == SceneStepKind.Move ? Action(ActionMove, position, point++) : Action(ActionJump, position, 10, 10));
+                            break;
+                        case SceneStepKind.Despawn:
+                            actions.Add(Action(ActionDespawn, null, 0));
+                            break;
+                    }
+                }
+                if (isMain && MainEvent(actions) is { } mainEvent)
+                    events.AddRange(mainEvent);
+                else
+                    events.Add(trigger == null && repeat != null && isMain
+                        ? new { id = EventOutOfCombat, @params = new long[] { repeat.Min, repeat.Max, repeat.Min, repeat.Max }, actions }
+                        : new { id = EventDataSet, @params = new long[] { 1, actor.Key }, actions });
+            }
+            result.Add(Draft(entrySteps.Key, events));
+            await NoteExistingScript(entrySteps.Key, SmartScriptType.Creature, notes);
         }
         if (startsMain != null && !startsInScene)
         {

@@ -62,6 +62,39 @@ public class SmartScriptDraftWriterTests
     }
 
     [Test]
+    public async Task ActorsOfOneEntryHaveTheirOwnParts()
+    {
+        SceneStep Emote(long time, uint entry, string actor, uint id) => new() { Kind = SceneStepKind.Emote, Entry = entry, Actor = actor, Time = time, Id = id };
+        var steps = new[] { Emote(0, 1, "boss", 10), Emote(100, 2, "b", 20), Emote(200, 2, "a", 21), Emote(300, 2, "b", 22) };
+        var same = SceneBuilder.NumberActors(steps, new[] { "boss", "a", "b" }, 1);
+        Assert.That(same.Select(s => (s.Actor, s.Number)), Is.EqualTo(new[] { ("a", 1), ("b", 2) }), "in the order of the actors");
+        foreach (var step in steps.Where(s => s.Actor == "b"))
+            step.SpawnGuid = 777;
+
+        var drafts = (await Writer.Scene(1, steps, null, null, new List<string>())).Select(d => JObject.FromObject(d.Arguments)).ToList();
+
+        // the main one starts each with its number: the spawn when it is known, else the closest
+        var starts = drafts[0].SelectTokens("$..actions[?(@.id == 45)]").Select(a => ((int)a["params"]![1]!, (int)a["source"]!["id"]!, (int)a["source"]!["params"]![0]!));
+        Assert.That(starts, Is.EqualTo(new[] { (1, 19, 2), (2, 10, 777) }));
+        var parts = drafts[1].SelectTokens("script.events[*]").Select(e => ((int)e["params"]![1]!, string.Join(" ", e.SelectTokens("$..actions[?(@.id == 5)].params[0]"))));
+        Assert.That(parts, Is.EqualTo(new[] { (1, "21"), (2, "20 22") }));
+    }
+
+    [Test]
+    public async Task ActorsOfTheMainEntryAreStartedByTheMainOne()
+    {
+        SceneStep Emote(long time, string actor) => new() { Kind = SceneStepKind.Emote, Entry = 1, Actor = actor, Time = time, Id = 5 };
+        var steps = new[] { Emote(0, "other"), Emote(100, "main") };
+        SceneBuilder.NumberActors(steps, new[] { "main", "other" }, 1);
+        Assert.That(steps.Select(s => s.Number), Is.EqualTo(new[] { 2, 1 }));
+
+        var script = JObject.FromObject((await Writer.Scene(1, steps, new SceneRepeat(5000, 6000), null, new List<string>())).Single().Arguments);
+
+        Assert.That(script.SelectTokens("script.events[*].id").Select(i => (int)i), Is.EqualTo(new[] { 1, 38 }));
+        Assert.That(script.SelectTokens("script.events[1].params[*]").Select(i => (int)i), Is.EqualTo(new[] { 1, 2 }));
+    }
+
+    [Test]
     public void SpellsCastTogetherAreOneEvent()
     {
         CombatSpell Cast(uint spell, int first) => new() { Spell = spell, OnSelf = false, FirstMin = first, FirstMax = first + 2000, RepeatMin = 9000, RepeatMax = 12000 };

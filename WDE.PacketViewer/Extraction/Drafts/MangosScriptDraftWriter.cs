@@ -92,7 +92,7 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
         var start = trigger != null ? await StartRelay(trigger, mainEntry, relay, notes) : new();
         notes.Add($"The source of the script is {mainEntry}, relay {relay} is free now (save it before the next scene of the creature is drafted). " + (start.Count > 0
             ? "The trigger starts the relay, check that it is the real one" : trigger == null && repeat != null ? "The timer of the creature starts the relay" : "Start the relay from the real trigger"));
-        var runs = new Dictionary<uint, bool>();
+        var runs = new Dictionary<(uint, int), bool>();
         var rows = new List<object>();
         long time = -(trigger?.DelayMs ?? 0);
         foreach (var step in steps)
@@ -102,9 +102,10 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
             time = step.Time;
 
             // one buddy per step: the actor when it is not the source, else the target
-            bool isBuddy = step.Entry != mainEntry;
+            bool isBuddy = step.Entry != mainEntry || step.Number != 1;
             var buddyEntry = isBuddy ? step.Entry : step.Kind == SceneStepKind.Cast && !step.TargetsSelf ? step.TargetEntry : null;
-            object? buddy = buddyEntry is { } b ? new { mode = "NearestByEntry", entry = b, searchValue = SearchDistance } : null;
+            object? buddy = isBuddy && step.SpawnGuid is { } guid ? new { mode = "ByGuid", entry = step.Entry, searchValue = (long)guid }
+                : buddyEntry is { } b ? new { mode = "NearestByEntry", entry = b, searchValue = SearchDistance } : null;
             var source = isBuddy ? "Buddy" : "OriginalSource";
             bool castsOnSelf = step.Kind == SceneStepKind.Cast && step.TargetsSelf;
             bool castsOnMain = step.Kind == SceneStepKind.Cast && isBuddy && !step.TargetsSelf && step.TargetEntry == mainEntry;
@@ -154,9 +155,9 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
                     Step(CommandCast, ("Spell", step.Id));
                     break;
                 case SceneStepKind.Move when step.Position is { } p:
-                    if (!runs.TryGetValue(step.Entry, out var running) || running != step.Runs)
+                    if (!runs.TryGetValue((step.Entry, step.Number), out var running) || running != step.Runs)
                         Step(CommandSetRun, ("Run", step.Runs ? 1 : 0));
-                    runs[step.Entry] = step.Runs;
+                    runs[(step.Entry, step.Number)] = step.Runs;
                     Step(CommandMove, step.Orientation is { } o
                         ? new[] { ("X", (double)p[0]), ("Y", p[1]), ("Z", p[2]), ("O", o) }
                         : new[] { ("X", (double)p[0]), ("Y", p[1]), ("Z", p[2]) });
