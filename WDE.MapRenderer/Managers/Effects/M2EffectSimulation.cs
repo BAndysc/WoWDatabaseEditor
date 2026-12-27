@@ -318,6 +318,11 @@ public sealed class M2ParticleEmitterState
             p.BaseSpin = e.BaseSpin + e.BaseSpinVary * random.NextSigned();
             p.SpinSpeed = e.Spin + e.SpinVary * random.NextSigned();
             p.RandomCell = (int)(random.NextUInt() & 0xFFFF);
+            if ((e.Flags & M2ParticleFlags.RandomSpinDirection) != 0 && (random.NextUInt() & 0x100) != 0)
+            {
+                p.BaseSpin = -p.BaseSpin;
+                p.SpinSpeed = -p.SpinSpeed;
+            }
         }
     }
 
@@ -334,17 +339,29 @@ public sealed class M2ParticleEmitterState
         float cellHeight = 1.0f / rows;
         bool follows = FollowsEmitter;
         bool flat = (e.Flags & M2ParticleFlags.XYQuad) != 0;
-        bool randomCell = (e.Flags & M2ParticleFlags.ChooseRandomTexture) != 0;
+        // a picture by chance only where nothing says which one it is at an age
+        bool randomCell = (e.Flags & M2ParticleFlags.ChooseRandomTexture) != 0 && e.HeadCellTrack.Length == 0;
+        bool blinks = e.TwinklePercent < 1;
+        float twinkleSpan = e.TwinkleScaleMax - e.TwinkleScaleMin;
+        bool twinkles = blinks || twinkleSpan != 0;
+        bool eaten = e.AlphaCutoffTrack.Length > 0;
+        float ownAlphaTest = alphaTest;
 
         for (int i = 0; i < count; ++i)
         {
             ref var p = ref particles[i];
             float life = p.Age / p.Lifespan;
-            var rgb = M2TrackSampler.Sample(in e.ColorTrack, life, new Vector3(255, 255, 255)) * (1 / 255.0f);
-            float alpha = M2TrackSampler.Sample(in e.AlphaTrack, life, 1);
+            // a number by chance which changes a few times in a second, for the particles which blink or shimmer
+            float twinkle = twinkles ? TwinkleAt(p.RandomCell, (int)(e.TwinkleSpeed * p.Age)) : 0;
+            if (blinks && twinkle > e.TwinklePercent)
+                continue;
+            var rgb = M2TrackSampler.Sample(in e.ColorTrack, life, new Vector3(255, 255, 255)) * (e.ColorMultiplier / 255.0f);
+            float alpha = M2TrackSampler.Sample(in e.AlphaTrack, life, 1) * e.AlphaMultiplier;
             if (alpha <= 0.001f)
                 continue;
-            var scale = M2TrackSampler.Sample(in e.ScaleTrack, life, Vector2.One) * p.ScaleVary * worldScale;
+            var scale = M2TrackSampler.Sample(in e.ScaleTrack, life, Vector2.One) * p.ScaleVary * (worldScale * (e.TwinkleScaleMin + twinkle * twinkleSpan));
+            if (eaten)
+                alphaTest = MathF.Max(ownAlphaTest, M2TrackSampler.Sample(in e.AlphaCutoffTrack, life, 0));
             var color = new Vector4(rgb, alpha);
 
             var position = p.Position;
@@ -401,6 +418,14 @@ public sealed class M2ParticleEmitterState
                     cell, columns, cellWidth, cellHeight, color, texture, alphaTest);
             }
         }
+    }
+
+    // 0..1, the same for a particle and a step of its time
+    private static float TwinkleAt(int particle, int step)
+    {
+        uint mixed = (uint)particle * 0x9E3779B1u + (uint)step * 0x85EBCA77u;
+        mixed = (mixed ^ mixed >> 15) * 0xC2B2AE3Du;
+        return (mixed >> 16) / 65535.0f;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

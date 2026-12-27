@@ -124,6 +124,7 @@ namespace WDE.MpqReader.Structures
             Dictionary<(ushort, ushort), uint>? animSubAnimToFileId = null;
             FileId[]? boneFileIds = null;
             FileId? skelFileId = null;
+            LimitedReader? moreOfParticles = null;
             magic = reader.ReadUInt32();
             if (magic != 0x3032444D)
             {
@@ -156,6 +157,8 @@ namespace WDE.MpqReader.Structures
                         for (int i = 0; i < textureFileIds.Length; ++i)
                             textureFileIds[i] = reader.ReadUInt32();
                     }
+                    else if (chunkName == "EXP2")
+                        moreOfParticles = new LimitedReader(reader, size);
                     else if (chunkName == "BFID")
                     {
                         boneFileIds = new FileId[size/4];
@@ -312,6 +315,8 @@ namespace WDE.MpqReader.Structures
             ribbon_emitters = M2RibbonEmitter.ReadArray(reader, sequences, bones.Length, textures.Length);
             particle_emitters = M2ParticleEmitter.ReadArray(reader, version, sequences, bones.Length, textures.Length, (uint)global_flags);
             textureCombinerCombos = (global_flags & M2Flags.FLAG_USE_TEXTURE_COMBINER_COMBOS) != 0 ? reader.ReadArrayUInt16() : null;
+            if (moreOfParticles != null)
+                M2ParticleEmitter.ReadMore(moreOfParticles, particle_emitters);
         }
 
         private static M2Array<M2Sequence> ReadOwnSequences(IBinaryReader skeletonSequences)

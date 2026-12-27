@@ -194,6 +194,57 @@ public class M2EffectSimulationTests
             Assert.AreEqual(-10f, particle.Velocity.Z, 1e-3f); // 1 s of 10 units/s² downwards
     }
 
+    private static float WidthOfFirst(M2ParticleEmitter emitter)
+    {
+        emitter.ScaleTrack = new M2FBlock<Vector2>(new[] { 0f }, new[] { new Vector2(4.2f, 4.2f) });
+        var state = new M2ParticleEmitterState(emitter, NoLoops, 1);
+        state.Update(0.05f, Matrix4x4.Identity, in Animation, true);
+        var quads = new EffectQuadBuffer();
+        state.BuildQuads(quads, in View, 1, 0);
+        return Vector3.Distance(quads.Vertices[0].Position, quads.Vertices[1].Position);
+    }
+
+    [Test]
+    public void SizeIsMultipliedByTheFactorOfTheEmitter()
+    {
+        Assert.AreEqual(8.4f, WidthOfFirst(Emitter(rate: 100, lifespan: 1)), 1e-3f);
+        var small = Emitter(rate: 100, lifespan: 1);
+        small.TwinkleScaleMin = small.TwinkleScaleMax = 0.05f;
+        Assert.AreEqual(0.42f, WidthOfFirst(small), 1e-3f);
+        var shimmering = Emitter(rate: 100, lifespan: 1);
+        shimmering.TwinkleScaleMin = 0.5f;
+        shimmering.TwinkleScaleMax = 1;
+        Assert.That(WidthOfFirst(shimmering), Is.InRange(4.2f, 8.4f));
+    }
+
+    [Test]
+    public void ABlinkingEmitterShowsAPartOfItsParticles()
+    {
+        var emitter = Emitter(rate: 1000, lifespan: 10);
+        emitter.TwinklePercent = 0.25f;
+        emitter.TwinkleSpeed = 10;
+        var state = new M2ParticleEmitterState(emitter, NoLoops, 1);
+        for (int i = 0; i < 10; ++i)
+            state.Update(0.05f, Matrix4x4.Identity, in Animation, true);
+        var quads = new EffectQuadBuffer();
+        state.BuildQuads(quads, in View, 1, 0);
+        Assert.That(quads.QuadCount / (float)state.Count, Is.InRange(0.12f, 0.4f));
+    }
+
+    [Test]
+    public void ACloudIsEatenAwayAsItAges()
+    {
+        var emitter = Emitter(rate: 20, lifespan: 1);
+        emitter.AlphaCutoffTrack = new M2FBlock<float>(new[] { 0f }, new[] { 0.6f });
+        emitter.AlphaMultiplier = 0.5f;
+        var state = new M2ParticleEmitterState(emitter, NoLoops, 1);
+        state.Update(0.05f, Matrix4x4.Identity, in Animation, true);
+        var quads = new EffectQuadBuffer();
+        state.BuildQuads(quads, in View, 1, 0.004f);
+        Assert.AreEqual(0.6f, quads.Vertices[0].AlphaTest, 1e-5f);
+        Assert.That(quads.Vertices[0].Color.W, Is.LessThanOrEqualTo(0.5f));
+    }
+
     [Test]
     public void BuildsOneQuadPerParticleWithLifeColourAndFlipBookCell()
     {

@@ -12,6 +12,7 @@ namespace WDE.MpqReader.Structures
         Unlit = 0x20,
         UseBurstMultiplier = 0x40,
         ParticlesInModelSpace = 0x80,
+        RandomSpinDirection = 0x200,    // half of the particles turn the other way
         Pinned = 0x400,
         XYQuad = 0x1000,                // flat quad on the XY plane instead of a billboard
         ClampToGround = 0x2000,
@@ -95,9 +96,11 @@ namespace WDE.MpqReader.Structures
         public M2FBlock<ushort> TailCellTrack;
         public float TailLength;
         public float TwinkleSpeed;
-        public float TwinklePercent;
-        public float TwinkleScaleMin;
-        public float TwinkleScaleMax;
+        /// <summary>The part of the time in which a particle is seen: less than 1 = it blinks</summary>
+        public float TwinklePercent = 1;
+        /// <summary>The size of a particle is multiplied by a number between these two, which changes as it lives</summary>
+        public float TwinkleScaleMin = 1;
+        public float TwinkleScaleMax = 1;
         public float BurstMultiplier;
         public float Drag;
         public float BaseSpin;
@@ -111,6 +114,11 @@ namespace WDE.MpqReader.Structures
         public float FollowSpeed2;
         public float FollowScale2;
         public M2Track<byte> EnabledIn;
+        // of the models since Legion, which have a chunk with more about their emitters
+        public float ColorMultiplier = 1;
+        public float AlphaMultiplier = 1;
+        /// <summary>What is more transparent than this is not drawn at all: a cloud which is eaten away as it ages</summary>
+        public M2FBlock<float> AlphaCutoffTrack;
 
         /// <summary>Index into M2.textures (multi-textured emitters pack three 5 bit indices, this is the first).</summary>
         public int TextureIndex => (Flags & M2ParticleFlags.MultiTexture) != 0 ? Texture & 0x1F : Texture;
@@ -237,6 +245,37 @@ namespace WDE.MpqReader.Structures
         internal static M2Track<T> ReadTrack<T>(IBinaryReader reader, in M2Array<M2Sequence> sequences, Func<IBinaryReader, T> read)
         {
             return M2Track<T>.Read(NoExternalAnims, reader, sequences, read);
+        }
+
+        private const int MoreSize = 28;
+
+        /// <summary>The chunk with more about the emitters (EXP2). Broken data changes nothing.</summary>
+        /// <param name="reader">the content of the chunk</param>
+        /// <param name="emitters">of the model</param>
+        public static void ReadMore(IBinaryReader reader, M2ParticleEmitter[] emitters)
+        {
+            try
+            {
+                var count = reader.ReadInt32();
+                var offset = reader.ReadInt32();
+                if (count != emitters.Length || (long)offset + (long)count * MoreSize > reader.Size)
+                    return;
+                for (int i = 0; i < count; ++i)
+                {
+                    reader.Offset = offset + i * MoreSize;
+                    reader.ReadFloat(); // the source, which the emitter itself has too
+                    var color = reader.ReadFloat();
+                    var alpha = reader.ReadFloat();
+                    var cutoff = M2FBlock<float>.Read(reader, r => r.ReadUInt16() / 32767.0f);
+                    emitters[i].ColorMultiplier = color;
+                    emitters[i].AlphaMultiplier = alpha;
+                    emitters[i].AlphaCutoffTrack = cutoff;
+                }
+            }
+            catch (Exception)
+            {
+                // the emitters are fine without it
+            }
         }
 
         /// <summary>Reads the emitter array at the reader (count + offset). Never throws: unknown or broken
