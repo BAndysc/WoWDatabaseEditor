@@ -37,20 +37,46 @@ public sealed class ReplayMapDots : IWorldMapLayer
 
     private readonly ReplayScene scene;
     private readonly ReplayWindow window;
+    private readonly ReplayCamera camera;
+    private readonly ReplaySelection selection;
     private FirstSeen[]? firstSeen;
 
     private int describedObject = -1;
     private bool describedAsSeen;
     private string description = "";
 
-    public ReplayMapDots(ReplayScene scene, ReplayWindow window)
+    // under the mouse, -1 = nothing
+    private int hoveredObject = -1;
+    private bool hoveredObjectIsSeen;
+
+    public ReplayMapDots(ReplayScene scene, ReplayWindow window, ReplayCamera camera, ReplaySelection selection)
     {
+        this.camera = camera;
+        this.selection = selection;
         this.scene = scene;
         this.window = window;
     }
 
+    /// <summary>Selects the object and goes to it. One which is not there now: to the time when it was seen first.</summary>
+    public bool Click()
+    {
+        int index = hoveredObject;
+        if (index < 0 || index >= scene.Count)
+            return false;
+        var obj = scene.GetObject(index);
+        if (!hoveredObjectIsSeen && obj.Exists.FirstTimestamp is { } first)
+            scene.Clock.Seek(first, scene.Replay.MaxMilliseconds);
+        // it would take the camera back at once
+        if (index != scene.IndexOf(scene.Replay.PlayerGuid))
+            camera.FollowsPlayer = false;
+        selection.Select(index);
+        camera.GoTo(scene.GetPlaceAt(obj, scene.Clock.Time));
+        return true;
+    }
+
     public void Draw(in WorldMapCanvas canvas)
     {
+        hoveredObject = -1;
         if (canvas.TileSize < MinTileSizeForSeen)
             return;
 
@@ -91,6 +117,7 @@ public sealed class ReplayMapDots : IWorldMapLayer
                 DrawSeen(player, SniffingPlayerColor, radius + 1, in canvas);
         }
 
+        (hoveredObject, hoveredObjectIsSeen) = (hovered, hoveredIsSeen);
         if (hovered >= 0)
             ImGui.SetTooltip(Describe(hovered, hoveredIsSeen));
 
@@ -127,7 +154,7 @@ public sealed class ReplayMapDots : IWorldMapLayer
         var guid = scene.GetGuid(index);
         description = guid.Type is UniversalHighGuid.Player ? window.GetName(guid) : $"{window.GetName(guid)} ({guid.Entry})";
         if (!isSeen && scene.GetObject(index).Exists.FirstTimestamp is { } first)
-            description += $"\nFirst seen at {TimeSpan.FromMilliseconds(first):h\\:mm\\:ss}";
+            description += $"\nFirst seen at {TimeSpan.FromMilliseconds(first):h\\:mm\\:ss}, click to go there";
         return description;
     }
 

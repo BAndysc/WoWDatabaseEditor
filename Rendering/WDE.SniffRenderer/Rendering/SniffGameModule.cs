@@ -123,7 +123,7 @@ public class SniffGameModule : IGameModule
         window.SelectedPath = selectedPath;
         window.VisibilityRing = visibilityRing;
         window.QuestMarks = questMarks;
-        mapDots = new ReplayMapDots(scene, window);
+        mapDots = new ReplayMapDots(scene, window, camera, selection);
         worldMapLayers.Add(mapDots);
     }
 

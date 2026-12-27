@@ -9,6 +9,10 @@ public interface IWorldMapLayer
 {
     /// <summary>Called every frame in which the window is open.</summary>
     void Draw(in WorldMapCanvas canvas);
+
+    /// <summary>The map was clicked where the mouse was in the last draw. True = it was meant for something of this layer,
+    /// the camera is not teleported.</summary>
+    bool Click() => false;
 }
 
 /// <summary>What other modules draw over the world map.</summary>
@@ -24,6 +28,15 @@ public sealed class WorldMapLayers
     {
         foreach (var layer in layers)
             layer.Draw(in canvas);
+    }
+
+    public bool Click()
+    {
+        // the last one is drawn on top
+        for (int i = layers.Count - 1; i >= 0; --i)
+            if (layers[i].Click())
+                return true;
+        return false;
     }
 }
 

@@ -289,7 +289,7 @@ public class WorldMapGameModule : IGameModule
                     ImGui.SetScrollY(ImGui.GetScrollY() - io.MouseDelta.Y);
                 }
 
-                if (ImGui.IsItemDeactivated() && !draggedSinceActivated && hoverValid)
+                if (ImGui.IsItemDeactivated() && !draggedSinceActivated && hoverValid && !layers.Click())
                 {
                     var hasTarget = worldManager.IsChunkPresent(hoverTileX, hoverTileY, out _) ||
                                     (previews.TryGetValue((hoverTileX, hoverTileY), out var hoverTex) && hoverTex != null);
