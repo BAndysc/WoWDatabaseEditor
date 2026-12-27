@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <OutputType>Library</OutputType>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+        <WarningsAsErrors>$(WarningsAsErrors),nullable</WarningsAsErrors>
+    </PropertyGroup>
+    <PropertyGroup>
+        <OutputPath>..\bin\$(Configuration)\</OutputPath>
+    </PropertyGroup>
+
+    <!-- A reader of local CASC storages in managed code only. No reference to another project and no packages on purpose,
+         so it can be used from any part of the editor and from tools. -->
+    <ItemGroup>
+        <InternalsVisibleTo Include="WDE.Casc.Test" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <None Include="THIRD-PARTY-NOTICES.md" />
+    </ItemGroup>
+</Project>
