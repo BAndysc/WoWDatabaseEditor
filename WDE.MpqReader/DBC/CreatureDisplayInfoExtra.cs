@@ -26,6 +26,8 @@ public ref struct CreatureDisplayInfoExtra
     public readonly uint Cape;
     public readonly int Flags;
     public readonly FileId Texture;
+    /// <summary>The ready skin for the model which newer clients show for the race, when there is one</summary>
+    public readonly FileId HighResTexture;
 
 
     public CreatureDisplayInfoExtra(IDbcIterator dbcIterator)
@@ -78,6 +80,7 @@ public ref struct CreatureDisplayInfoExtra
         Cape = 0;
         Flags = 0;
         Texture = dbcIterator.GetInt("BakeMaterialResourcesID");
+        HighResTexture = dbcIterator.GetInt("HDBakeMaterialResourcesID");
     }
     
     public CreatureDisplayInfoExtra()

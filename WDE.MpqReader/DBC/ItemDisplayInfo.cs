@@ -92,6 +92,11 @@ public ref struct ItemDisplayInfo
         
         if (rightModelTextureId > 0 && textureFileDataStore.TryGetValue(rightModelTextureId, out textureFileData))
             RightModelTexture = textureFileData->FileData;
+
+        Flags = dbcIterator.GetInt("Flags");
+        geosetGroup1 = dbcIterator.GetInt("GeosetGroup", 0);
+        geosetGroup2 = dbcIterator.GetInt("GeosetGroup", 1);
+        geosetGroup3 = dbcIterator.GetInt("GeosetGroup", 2);
     }
     
     public ItemDisplayInfo()

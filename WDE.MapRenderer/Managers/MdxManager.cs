@@ -1,4 +1,4 @@
-﻿using System.Collections;
+using System.Collections;
 using System.Runtime.InteropServices;
 using System.Text;
 using TheEngine.Resources;
@@ -563,6 +563,7 @@ namespace WDE.MapRenderer.Managers
             FileId m2FilePath;
             uint extendedDisplayInfoId;
             float creatureModelScale;
+            bool highResModel;
             unsafe
             {
                 if (!creatureDisplayInfoStore.TryGetValue(displayid, out var creatureDisplayInfo) ||
@@ -576,6 +577,13 @@ namespace WDE.MapRenderer.Managers
                 m2FilePath = modelData->ModelName;
                 extendedDisplayInfoId = creatureDisplayInfo->ExtendedDisplayInfoID;
                 creatureModelScale = creatureDisplayInfo->CreatureModelScale;
+                highResModel = false;
+                if (TryGetHighResModel((uint)creatureDisplayInfo->ModelId, out var newerModel) &&
+                    creatureModelDataStore.TryGetValue(newerModel, out var newerModelData))
+                {
+                    highResModel = true;
+                    m2FilePath = newerModelData->ModelName;
+                }
             }
             var m2File = await InternalLoadM2Mesh(m2FilePath);
 
@@ -617,6 +625,15 @@ namespace WDE.MapRenderer.Managers
                         bakedSkin = extra->Texture.FileType == FileId.Type.FileName
                             ? "textures\\BakedNpcTextures\\" + extra->Texture.FileName.ToString()
                             : textureFileDataStore.TryGetValue((int)extra->Texture.FileDataId, out var data) ? data->FileData : default(FileId);
+                        // the newer model has its skin laid out in another way: it has a ready one of its own
+                        if (highResModel)
+                        {
+                            // without one it is painted as the one of a player
+                            bakedSkin = extra->HighResTexture.FileType == FileId.Type.FileId &&
+                                        textureFileDataStore.TryGetValue((int)extra->HighResTexture.FileDataId, out var newer)
+                                ? newer->FileData
+                                : null;
+                        }
                     }
                 }
                 if (hasDisplayInfoExtra)

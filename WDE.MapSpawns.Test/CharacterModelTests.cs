@@ -251,6 +251,42 @@ public class CharacterModelTests
     }
 
     [Test]
+    public void WideSkin_BodyInTheLeftSquare_FaceInTheRight()
+    {
+        Assert.AreEqual((256, 0, 256, 128), CharacterTextureCompositor.GetRegion(CharacterTextureRegion.TorsoUpper, 512, true));
+        Assert.AreEqual((0, 0, 512, 512), CharacterTextureCompositor.GetRegion(CharacterTextureRegion.Whole, 512, true));
+        Assert.AreEqual((512, 0, 512, 512), CharacterTextureCompositor.GetRegion(CharacterTextureRegion.FaceLower, 512, true));
+        Assert.AreEqual((512, 0, 512, 512), CharacterTextureCompositor.GetRegion(CharacterTextureRegion.FaceUpper, 512, true));
+    }
+
+    [Test]
+    public void WideSkin_Blend()
+    {
+        const int size = 4;
+        var target = new Rgba32[size * 2 * size];
+        var red = new Rgba32(255, 0, 0, 255);
+        var green = new Rgba32(0, 255, 0, 255);
+        var blue = new Rgba32(0, 0, 255, 255);
+
+        // a square skin is only the body
+        CharacterTextureCompositor.Blend(target, size, new[] { red }, 1, 1, CharacterTextureRegion.Whole, true, true);
+        Assert.AreEqual(red, target[0]);
+        Assert.AreEqual(red, target[3 * 8 + 3]);
+        Assert.AreEqual(default(Rgba32), target[4]);
+
+        // the face fills the right square
+        CharacterTextureCompositor.Blend(target, size, new[] { green }, 1, 1, CharacterTextureRegion.FaceLower, false, true);
+        Assert.AreEqual(green, target[4]);
+        Assert.AreEqual(green, target[3 * 8 + 7]);
+        Assert.AreEqual(red, target[3 * 8 + 3]);
+
+        // a skin which is itself wide covers both
+        CharacterTextureCompositor.Blend(target, size, new[] { blue, blue }, 2, 1, CharacterTextureRegion.Whole, true, true);
+        Assert.AreEqual(blue, target[0]);
+        Assert.AreEqual(blue, target[3 * 8 + 7]);
+    }
+
+    [Test]
     public void LayersBlendIntoTheirRegionOnly()
     {
         const int size = 256;

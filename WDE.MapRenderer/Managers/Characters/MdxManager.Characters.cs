@@ -69,10 +69,11 @@ namespace WDE.MapRenderer.Managers
             {
                 if (row->Id > byte.MaxValue)
                     continue;
-                if (row->MaleDisplayId == displayId || row->FemaleDisplayId == displayId)
+                if (row->MaleDisplayId == displayId || row->FemaleDisplayId == displayId ||
+                    displayId == row->HighResMaleDisplayId || displayId == row->HighResFemaleDisplayId)
                 {
                     race = (byte)row->Id;
-                    sex = (byte)(row->MaleDisplayId == displayId ? 0 : 1);
+                    sex = (byte)(row->MaleDisplayId == displayId || row->HighResMaleDisplayId == displayId ? 0 : 1);
                     return true;
                 }
             }
@@ -84,9 +85,56 @@ namespace WDE.MapRenderer.Managers
         {
             if (!racesStore.TryGetValue(race, out var row))
                 return 0;
+            // the model of the newer clients when the race has one
+            var highRes = sex == 0 ? row->HighResMaleDisplayId : row->HighResFemaleDisplayId;
+            if (highRes > 0 && HasCreatureDisplay((uint)highRes))
+                return (uint)highRes;
             var displayId = sex == 0 ? row->MaleDisplayId : row->FemaleDisplayId;
             return displayId > 0 && creatureDisplayInfoStore.TryGetValue((uint)displayId, out _) ? (uint)displayId : 0;
         }
+
+        private ItemComponentTextureStore itemComponentTextures => gameContext.DbcManager.ItemComponentTextureStore;
+
+        // whether the model of the race is the one of the newer clients: its skin is of other rows of
+        // CharSections and is laid out in another way
+        private unsafe bool IsHighResCharacter(int race, int sex)
+        {
+            if (!racesStore.TryGetValue((uint)race, out var row))
+                return false;
+            var highRes = sex == 0 ? row->HighResMaleDisplayId : row->HighResFemaleDisplayId;
+            return highRes > 0 && GetCharacterDisplayId((byte)race, (byte)sex) == (uint)highRes &&
+                   TryFindCharSection(race, sex, HighResSections, 0, 0, out var skin, out _, out _) && !IsEmpty(skin);
+        }
+
+        private Dictionary<uint, uint>? highResModels;
+
+        /// <summary>The model (CreatureModelData) which newer clients show in place of the old model of a race:
+        /// there the old one is only what is left of it, its bones don't hold together any more.</summary>
+        private unsafe bool TryGetHighResModel(uint modelId, out uint highResModelId)
+        {
+            if (highResModels == null)
+            {
+                highResModels = new();
+                foreach (var row in racesStore)
+                {
+                    AddHighResModel(row->MaleDisplayId, row->HighResMaleDisplayId);
+                    AddHighResModel(row->FemaleDisplayId, row->HighResFemaleDisplayId);
+                }
+            }
+            return highResModels.TryGetValue(modelId, out highResModelId);
+        }
+
+        private unsafe void AddHighResModel(int displayId, int highResDisplayId)
+        {
+            if (displayId > 0 && highResDisplayId > 0 &&
+                creatureDisplayInfoStore.TryGetValue((uint)displayId, out var old) &&
+                creatureDisplayInfoStore.TryGetValue((uint)highResDisplayId, out var newer) &&
+                creatureModelDataStore.TryGetValue((uint)newer->ModelId, out _))
+                highResModels![(uint)old->ModelId] = (uint)newer->ModelId;
+        }
+
+        // skin, face, facial hair, hair and underwear of the newer models follow those of the old ones
+        private const int HighResSections = 5;
 
         public unsafe bool HasCreatureDisplay(uint displayId)
         {
@@ -140,8 +188,10 @@ namespace WDE.MapRenderer.Managers
             return mdx;
         }
 
-        private static unsafe CharacterAppearance AppearanceOf(CreatureDisplayInfoExtra* extra)
+        private unsafe CharacterAppearance AppearanceOf(CreatureDisplayInfoExtra* extra)
         {
+            var worn = gameContext.DbcManager.NpcItemDisplayStore;
+            uint id = extra->Id;
             return new CharacterAppearance
             {
                 Race = (byte)extra->Race,
@@ -151,17 +201,18 @@ namespace WDE.MapRenderer.Managers
                 HairStyle = (byte)extra->HairStyle,
                 HairColor = (byte)extra->HairColor,
                 FacialHair = (byte)extra->BeardStyle,
-                Helm = extra->Helm,
-                Shoulder = extra->Shoulder,
-                Shirt = extra->Shirt,
-                Chest = extra->Cuirass,
-                Belt = extra->Belt,
-                Legs = extra->Legs,
-                Boots = extra->Boots,
-                Wrist = extra->Wrist,
-                Gloves = extra->Gloves,
-                Tabard = extra->Tabard,
-                Cape = extra->Cape
+                // newer clients have what is worn in a table of its own
+                Helm = extra->Helm | worn.GetItem(id, NpcItemDisplayStore.Head),
+                Shoulder = extra->Shoulder | worn.GetItem(id, NpcItemDisplayStore.Shoulder),
+                Shirt = extra->Shirt | worn.GetItem(id, NpcItemDisplayStore.Shirt),
+                Chest = extra->Cuirass | worn.GetItem(id, NpcItemDisplayStore.Chest),
+                Belt = extra->Belt | worn.GetItem(id, NpcItemDisplayStore.Belt),
+                Legs = extra->Legs | worn.GetItem(id, NpcItemDisplayStore.Legs),
+                Boots = extra->Boots | worn.GetItem(id, NpcItemDisplayStore.Boots),
+                Wrist = extra->Wrist | worn.GetItem(id, NpcItemDisplayStore.Wrist),
+                Gloves = extra->Gloves | worn.GetItem(id, NpcItemDisplayStore.Gloves),
+                Tabard = extra->Tabard | worn.GetItem(id, NpcItemDisplayStore.Tabard),
+                Cape = extra->Cape | worn.GetItem(id, NpcItemDisplayStore.Cape)
             };
         }
 
@@ -256,17 +307,18 @@ namespace WDE.MapRenderer.Managers
 
         private unsafe void FindCharacterTextures(in CharacterAppearance appearance, CharacterModelData data)
         {
-            if (TryFindCharSection(appearance.Race, appearance.Sex, 0, 0, appearance.Skin, out _, out var skinExtra, out _))
+            int sections = IsHighResCharacter(appearance.Race, appearance.Sex) ? HighResSections : 0;
+            if (TryFindCharSection(appearance.Race, appearance.Sex, sections, 0, appearance.Skin, out _, out var skinExtra, out _))
                 data.SkinExtra = NullIfEmpty(skinExtra);
 
             // the hair texture of the style and color, else of any style with that color
-            if (TryFindCharSection(appearance.Race, appearance.Sex, 3, appearance.HairStyle, appearance.HairColor, out var hair, out _, out _))
+            if (TryFindCharSection(appearance.Race, appearance.Sex, sections + 3, appearance.HairStyle, appearance.HairColor, out var hair, out _, out _))
                 data.Hair = NullIfEmpty(hair);
             if (data.Hair == null)
             {
                 foreach (var row in charSectionsStore)
                 {
-                    if (row->RaceID == appearance.Race && row->SexId == appearance.Sex && row->BaseSection == 3 &&
+                    if (row->RaceID == appearance.Race && row->SexId == appearance.Sex && row->BaseSection == sections + 3 &&
                         row->ColorIndex == appearance.HairColor && !IsEmpty(row->TextureName1))
                     {
                         data.Hair = row->TextureName1;
@@ -346,8 +398,12 @@ namespace WDE.MapRenderer.Managers
 
         private unsafe bool HasItemTexture(uint itemDisplayId, CharacterTextureRegion region)
         {
-            return itemDisplayId != 0 && itemDisplayInfoStore.TryGetValue(itemDisplayId, out var info) &&
-                   !IsEmptyName(GetItemTexture(info, region));
+            if (itemDisplayId == 0 || !itemDisplayInfoStore.TryGetValue(itemDisplayId, out var info))
+                return false;
+            // the sexes have the same parts painted
+            return itemComponentTextures.IsEmpty
+                ? !IsEmptyName(GetItemTexture(info, region))
+                : itemComponentTextures.GetTexture(itemDisplayId, (int)region, 0) != 0;
         }
 
         /// <summary>The texture parts of all worn items, in the order to paint them.</summary>
@@ -366,8 +422,18 @@ namespace WDE.MapRenderer.Managers
                 {
                     var region = (CharacterTextureRegion)i;
                     var order = CharacterTextureCompositor.GetItemLayer(slot, region, in geosets, robeWorn);
+                    if (order < 0 || (bareFeet && region == CharacterTextureRegion.Foot))
+                        continue;
+                    if (!itemComponentTextures.IsEmpty)
+                    {
+                        // newer clients: a table tells the file
+                        var file = itemComponentTextures.GetTexture(itemDisplayId, i, a.Sex);
+                        if (file != 0)
+                            layers.Add(new ItemLayer(order, file, default, region));
+                        continue;
+                    }
                     var name = GetItemTexture(info, region);
-                    if (order < 0 || IsEmptyName(name) || (bareFeet && region == CharacterTextureRegion.Foot))
+                    if (IsEmptyName(name))
                         continue;
                     // a texture comes per sex (_M / _F) or for both (_U)
                     var path = "Item\\TextureComponents\\" + CharacterTextureCompositor.ItemFolder(region) + "\\" + name;
@@ -387,29 +453,31 @@ namespace WDE.MapRenderer.Managers
         private async ValueTask<ITexture?> ComposeCharacterSkin(CharacterAppearance a)
         {
             // an unknown skin color falls back to the first one of the race
-            if ((!TryFindCharSection(a.Race, a.Sex, 0, 0, a.Skin, out var skin, out _, out _) || IsEmpty(skin)) &&
-                (!TryFindCharSection(a.Race, a.Sex, 0, 0, 0, out skin, out _, out _) || IsEmpty(skin)))
+            bool wide = IsHighResCharacter(a.Race, a.Sex);
+            int sections = wide ? HighResSections : 0;
+            if ((!TryFindCharSection(a.Race, a.Sex, sections, 0, a.Skin, out var skin, out _, out _) || IsEmpty(skin)) &&
+                (!TryFindCharSection(a.Race, a.Sex, sections, 0, 0, out skin, out _, out _) || IsEmpty(skin)))
                 return null;
-            int skinColor = TryFindCharSection(a.Race, a.Sex, 0, 0, a.Skin, out _, out _, out _) ? a.Skin : 0;
+            int skinColor = TryFindCharSection(a.Race, a.Sex, sections, 0, a.Skin, out _, out _, out _) ? a.Skin : 0;
 
             var layers = new List<(FileId file, FileId alternative, CharacterTextureRegion region)>();
             AddLayer(layers, skin, CharacterTextureRegion.Whole);
-            if (TryFindCharSection(a.Race, a.Sex, 1, a.Face, skinColor, out var faceLower, out var faceUpper, out _))
+            if (TryFindCharSection(a.Race, a.Sex, sections + 1, a.Face, skinColor, out var faceLower, out var faceUpper, out _))
             {
                 AddLayer(layers, faceLower, CharacterTextureRegion.FaceLower);
                 AddLayer(layers, faceUpper, CharacterTextureRegion.FaceUpper);
             }
-            if (TryFindCharSection(a.Race, a.Sex, 2, a.FacialHair, a.HairColor, out var facialLower, out var facialUpper, out _))
+            if (TryFindCharSection(a.Race, a.Sex, sections + 2, a.FacialHair, a.HairColor, out var facialLower, out var facialUpper, out _))
             {
                 AddLayer(layers, facialLower, CharacterTextureRegion.FaceLower);
                 AddLayer(layers, facialUpper, CharacterTextureRegion.FaceUpper);
             }
-            if (TryFindCharSection(a.Race, a.Sex, 3, a.HairStyle, a.HairColor, out _, out var scalpLower, out var scalpUpper))
+            if (TryFindCharSection(a.Race, a.Sex, sections + 3, a.HairStyle, a.HairColor, out _, out var scalpLower, out var scalpUpper))
             {
                 AddLayer(layers, scalpLower, CharacterTextureRegion.FaceLower);
                 AddLayer(layers, scalpUpper, CharacterTextureRegion.FaceUpper);
             }
-            if (TryFindCharSection(a.Race, a.Sex, 4, 0, skinColor, out var pelvis, out var torso, out _))
+            if (TryFindCharSection(a.Race, a.Sex, sections + 4, 0, skinColor, out var pelvis, out var torso, out _))
             {
                 // underwear, only where no clothes are
                 if (!HasItemTexture(a.Legs, CharacterTextureRegion.LegUpper) && !HasItemTexture(a.Chest, CharacterTextureRegion.LegUpper))
@@ -448,10 +516,11 @@ namespace WDE.MapRenderer.Managers
                     var blp = new BLP(files[i]!.AsArray(), 0, files[i]!.Length);
                     if (pixels == null)
                     {
-                        size = Math.Max(512, (int)blp.RealWidth);
-                        pixels = new Rgba32[size * size];
+                        // the wide skin is two squares: the body and the face
+                        size = Math.Max(512, (int)blp.RealHeight);
+                        pixels = new Rgba32[size * size * (wide ? 2 : 1)];
                     }
-                    CharacterTextureCompositor.Blend(pixels, size, blp.Data[0], (int)blp.RealWidth, (int)blp.RealHeight, layers[i].region, i == 0);
+                    CharacterTextureCompositor.Blend(pixels, size, blp.Data[0], (int)blp.RealWidth, (int)blp.RealHeight, layers[i].region, i == 0, wide);
                 }
             }
             catch (Exception e)
@@ -472,7 +541,7 @@ namespace WDE.MapRenderer.Managers
             }
 
             CharacterTextureCompositor.MakeOpaque(pixels);
-            return await engine.TextureManager.CreateTextureAsync(new[] { pixels }, size, size, true,
+            return await engine.TextureManager.CreateTextureAsync(new[] { pixels }, wide ? size * 2 : size, size, true,
                 FilteringMode.Linear, WrapMode.Repeat);
         }
     }

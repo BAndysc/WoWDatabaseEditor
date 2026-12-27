@@ -87,9 +87,13 @@ public static class CharacterTextureCompositor
         };
     }
 
-    /// <summary>The rectangle of the region in a texture of size x size pixels.</summary>
-    public static (int X, int Y, int Width, int Height) GetRegion(CharacterTextureRegion region, int size)
+    /// <summary>The rectangle of the region in a texture of size x size pixels; in a <paramref name="wide"/> one
+    /// (twice as wide as high, of the newer character models) the body is the left square and the face the right.</summary>
+    public static (int X, int Y, int Width, int Height) GetRegion(CharacterTextureRegion region, int size, bool wide = false)
     {
+        if (wide && region is CharacterTextureRegion.FaceUpper or CharacterTextureRegion.FaceLower)
+            return (size, 0, size, size);
+
         // in 1/256 of the texture
         var (x, y, w, h) = region switch
         {
@@ -111,15 +115,19 @@ public static class CharacterTextureCompositor
     /// <summary>Blends the source image over the region of the target (size x size pixels), scaled to fit.
     /// The skin itself goes in with <paramref name="ignoreAlpha"/>: it is the bottom layer.</summary>
     public static void Blend(Span<Rgba32> target, int size, ReadOnlySpan<Rgba32> source, int sourceWidth, int sourceHeight,
-        CharacterTextureRegion region, bool ignoreAlpha = false)
+        CharacterTextureRegion region, bool ignoreAlpha = false, bool wide = false)
     {
         if (sourceWidth <= 0 || sourceHeight <= 0 || source.Length < sourceWidth * sourceHeight)
             return;
-        var (left, top, width, height) = GetRegion(region, size);
+        var (left, top, width, height) = GetRegion(region, size, wide);
+        int stride = wide ? size * 2 : size;
+        // a skin which is itself wide has the face in it
+        if (wide && region == CharacterTextureRegion.Whole && sourceWidth >= sourceHeight * 2)
+            width = stride;
         for (int y = 0; y < height; ++y)
         {
             int sourceRow = y * sourceHeight / height * sourceWidth;
-            int targetRow = (top + y) * size + left;
+            int targetRow = (top + y) * stride + left;
             for (int x = 0; x < width; ++x)
             {
                 var pixel = source[sourceRow + x * sourceWidth / width];

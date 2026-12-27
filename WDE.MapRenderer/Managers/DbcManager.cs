@@ -44,6 +44,8 @@ namespace WDE.MapRenderer.Managers
         public LightStore LightStore { get; }
         public LightSkyboxStore LightSkyboxStore { get; }
         public TextureFileDataStore TextureFileDataStore { get; }
+        public ItemComponentTextureStore ItemComponentTextureStore { get; } = new();
+        public NpcItemDisplayStore NpcItemDisplayStore { get; } = new();
         public ModelFileDataStore ModelFileDataStore { get; }
         public LiquidTypeStore LiquidTypeStore { get; }
         public LiquidObjectStore LiquidObjectStore { get; }
@@ -78,6 +80,34 @@ namespace WDE.MapRenderer.Managers
             }
             
             return opener.Open(bytes);
+        }
+
+        private NpcItemDisplayStore OpenNpcItems()
+        {
+            try
+            {
+                return new NpcItemDisplayStore((dynamic)OpenDbc("NPCModelItemSlotDisplayInfo"));
+            }
+            catch (Exception e)
+            {
+                Console.WriteLine("What the creatures wear can't be read: " + e.Message);
+                return new NpcItemDisplayStore();
+            }
+        }
+
+        // only the clothes of characters need them: the view works without
+        private ItemComponentTextureStore OpenItemComponentTextures(IEnumerable<object> textureFiles)
+        {
+            try
+            {
+                return new ItemComponentTextureStore((dynamic)OpenDbc("ItemDisplayInfoMaterialRes"), (dynamic)textureFiles,
+                    (dynamic)OpenDbc("ComponentTextureFileData"));
+            }
+            catch (Exception e)
+            {
+                Console.WriteLine("The textures of worn items can't be read: " + e.Message);
+                return new ItemComponentTextureStore();
+            }
         }
 
         // only the sniff replay uses them: the view works without
@@ -157,8 +187,11 @@ namespace WDE.MapRenderer.Managers
                 LightIntParamStore = new ();
                 LightFloatParamStore = new ();
                 LightDataStore = new((dynamic)OpenDbc("LightData"));
-                TextureFileDataStore = new((dynamic)OpenDbc("TextureFileData"));
+                var textureFiles = OpenDbc("TextureFileData");
+                TextureFileDataStore = new((dynamic)textureFiles);
                 ModelFileDataStore = new((dynamic)OpenDbc("ModelFileData"));
+                ItemComponentTextureStore = OpenItemComponentTextures(textureFiles);
+                NpcItemDisplayStore = OpenNpcItems();
                 LiquidObjectStore = new((dynamic)OpenDbc("LiquidObject"));
             }
             ItemStore = new((dynamic)OpenDbc("Item"), ItemModifiedAppearanceStore, ItemAppearanceStore);

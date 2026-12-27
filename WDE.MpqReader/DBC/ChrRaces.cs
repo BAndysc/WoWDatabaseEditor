@@ -11,6 +11,10 @@ public ref struct ChrRaces
     // public readonly int ExplorationSoundID;
     public readonly int MaleDisplayId;
     public readonly int FemaleDisplayId;
+    /// <summary>The models which newer clients show for the race (0 = the same). The old displays are still what a
+    /// server sends, but their models are only what is left of them: the bones don't hold together any more.</summary>
+    public readonly int HighResMaleDisplayId;
+    public readonly int HighResFemaleDisplayId;
     public readonly ManagedString ClientPrefix;
     // public readonly int BaseLanguage;
     // public readonly int CreatureType;
@@ -62,6 +66,15 @@ public ref struct ChrRaces
         ClientPrefix = ManagedString.Create(dbcIterator.GetString("ClientPrefix"));
         MaleDisplayId = dbcIterator.GetInt("MaleDisplayID");
         FemaleDisplayId = dbcIterator.GetInt("FemaleDisplayID");
+        try
+        {
+            HighResMaleDisplayId = dbcIterator.GetInt("HighResMaleDisplayID");
+            HighResFemaleDisplayId = dbcIterator.GetInt("HighResFemaleDisplayID");
+        }
+        catch (Exception)
+        {
+            // a client whose table doesn't have them
+        }
     }
 
     public ChrRaces()
