@@ -15,6 +15,8 @@ public class LiquidType
 {
     /// <summary>The material of water which has colors of its own: ley lines, the water of Suramar, the void</summary>
     public const uint ColoredWaterMaterial = 12;
+    /// <summary>The material of mist which lies on the ground: not a liquid to look at, only made the same way</summary>
+    public const uint MistMaterial = 10;
 
     public readonly int Id;
     public readonly string Name;

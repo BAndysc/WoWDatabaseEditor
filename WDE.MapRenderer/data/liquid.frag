@@ -16,10 +16,33 @@ struct MaterialData
     float glow;           // above 1 it shines brighter than white
     float textureSize;    // yards which one repeat of the picture covers
     float flow;           // above 0 the picture doesn't change: two layers of it go over each other instead
-    float pad1;
+    int depthIndex;       // the depth of the scene, for mist
+    vec4 mistColor;       // alpha above 0: mist of this color, and the picture says how thick it is
 };
 layout(std430, set = 1, binding = 0) readonly buffer MaterialDataArray { MaterialData materials[]; };
 #define M(field) materials[MATERIAL_INDEX].field
+
+// where in the world is what was drawn at a place of the screen with this depth
+vec3 WorldPosFromDepth(float depth, vec2 TexCoord) {
+    // native Vulkan depth: stored value is the projection's ndc z in [0,1]; TexCoord is the
+    // top-down screen uv (v=0 at top), so ndc y = 1 - 2*TexCoord.y.
+    float z = depth;
+
+    vec4 clipSpacePosition = vec4(TexCoord.x * 2.0 - 1.0, 1.0 - 2.0 * TexCoord.y, z, 1.0);
+    vec4 viewSpacePosition = projectionInv * clipSpacePosition;
+
+    // Perspective division
+    viewSpacePosition /= viewSpacePosition.w;
+
+    vec4 worldSpacePosition = viewInv * viewSpacePosition;
+
+    return worldSpacePosition.xyz;
+}
+
+// yards of mist which hide what is behind as much as it can
+const float MistFullDepth = 10.0;
+// how much of the mist is the same everywhere, the rest is by its picture
+const float MistEvenShare = 0.5;
 
 void main()
 {
@@ -35,6 +58,16 @@ void main()
     }
     else
         color = mix(SAMPLE_BINDLESS(M(textureIndex), uv).rgb, SAMPLE_BINDLESS(M(nextTextureIndex), uv).rgb, M(blend));
-    FragColor = ApplyFog(vec4(color * M(glow), M(opacity)), WorldPos.xyz);
-    FragColor.a = M(opacity);
+    float opacity = M(opacity);
+    if (M(mistColor).a > 0)
+    {
+        // as thick as there is of it between its top and the ground behind, the way the eye looks through it
+        vec2 screenPos = vec2(gl_FragCoord.x / screenWidth, gl_FragCoord.y / screenHeight);
+        vec3 ground = WorldPosFromDepth(SAMPLE_BINDLESS(M(depthIndex), screenPos).r, screenPos);
+        float thickness = clamp(distance(WorldPos.xyz, ground) / MistFullDepth, 0.0, 1.0);
+        opacity *= thickness * (MistEvenShare + (1.0 - MistEvenShare) * dot(color, vec3(0.33)));
+        color = M(mistColor).rgb;
+    }
+    FragColor = ApplyFog(vec4(color * M(glow), opacity), WorldPos.xyz);
+    FragColor.a = opacity;
 }

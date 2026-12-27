@@ -47,6 +47,8 @@ namespace WDE.MapRenderer.Managers
             public readonly List<ITexture> Frames = new();
             public float Opacity;
             public float Glow;
+            /// <summary>Mist has the color of its type, and its picture only says where it is thick</summary>
+            public Vector4 MistColor;
         }
 
         [StructLayout(LayoutKind.Sequential, Pack = 4)]
@@ -59,7 +61,8 @@ namespace WDE.MapRenderer.Managers
             public float glow;
             public float textureSize;
             public float flow;
-            public float pad1;
+            public int depthIndex; // the depth of the scene: mist is as thick as there is of it before the ground
+            public Vector4 mistColor; // alpha above 0: mist of this color, the picture says how thick
         }
 
         [StructLayout(LayoutKind.Sequential, Pack = 4)]
@@ -170,15 +173,18 @@ namespace WDE.MapRenderer.Managers
 
         private AnimatedLiquid? CreateAnimatedLiquid(uint liquidType)
         {
-            if (!liquidTypeStore.TryGetValue((int)liquidType, out var type) ||
-                type.Kind is not (LiquidKind.Magma or LiquidKind.Slime) || string.IsNullOrEmpty(type.Texture0))
+            if (!liquidTypeStore.TryGetValue((int)liquidType, out var type) || string.IsNullOrEmpty(type.Texture0))
+                return null;
+            bool mist = type.MaterialId == LiquidType.MistMaterial && type.Color0 != 0;
+            if (!mist && type.Kind is not (LiquidKind.Magma or LiquidKind.Slime))
                 return null;
 
             var liquid = new AnimatedLiquid
             {
                 Material = materialManager.CreateMaterial<LiquidMaterialData>(liquidPipeline),
-                Opacity = type.Kind == LiquidKind.Slime ? SlimeOpacity : 1,
-                Glow = type.Kind == LiquidKind.Magma ? MagmaGlow : 1
+                Opacity = mist ? MistOpacity * (type.Color0 >> 24) / 255f : type.Kind == LiquidKind.Slime ? SlimeOpacity : 1,
+                Glow = !mist && type.Kind == LiquidKind.Magma ? MagmaGlow : 1,
+                MistColor = mist ? ToColor(type.Color0) : default
             };
             ShowFrame(liquid, woWTextureManager.EmptyTexture, woWTextureManager.EmptyTexture, 0);
             LoadFrames(liquid, type.Texture0).AsTask().ListenErrors();
@@ -211,15 +217,20 @@ namespace WDE.MapRenderer.Managers
                 blend = blend,
                 opacity = liquid.Opacity,
                 glow = liquid.Glow,
-                textureSize = LiquidTextureSize,
+                textureSize = liquid.MistColor.W > 0 ? MistTextureSize : LiquidTextureSize,
                 // a liquid of one picture would stand still: it flows instead
-                flow = liquid.Frames.Count == 1 ? StillLiquidFlow : 0
+                flow = liquid.Frames.Count == 1 ? StillLiquidFlow : 0,
+                depthIndex = renderManager.DepthTextureBindlessIndex,
+                mistColor = liquid.MistColor
             };
             liquid.Material.SetMaterialData(ref data);
         }
 
         // repeats of the picture in a second
         private const float StillLiquidFlow = 0.02f;
+        // mist where it is the thickest
+        private const float MistOpacity = 0.75f;
+        private const float MistTextureSize = 12 * Constants.UnitSize;
 
         private void AnimateLiquids()
         {
