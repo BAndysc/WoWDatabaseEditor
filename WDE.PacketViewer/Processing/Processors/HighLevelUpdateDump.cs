@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using WDE.Module.Attributes;
+using WDE.PacketViewer.Utils;
 
 namespace WDE.PacketViewer.Processing.Processors
 {
@@ -28,21 +29,21 @@ namespace WDE.PacketViewer.Processing.Processors
         
         public HighLevelUpdateDump()
         {
-            Register("UNIT_FIELD_BYTES_2", IntOffset.Bytes2Sheath, 0, "Unit(s) unsheathe their weapons");
-            Register("UNIT_FIELD_BYTES_2", IntOffset.Bytes2Sheath, 1, "Unit(s) sheathe their melee weapons");
+            Register(UpdateFields.UnitBytes2, IntOffset.Bytes2Sheath, 0, "Unit(s) unsheathe their weapons");
+            Register(UpdateFields.UnitBytes2, IntOffset.Bytes2Sheath, 1, "Unit(s) sheathe their melee weapons");
             
-            Register("GAMEOBJECT_BYTES_1", IntOffset.GameobjectBytes1State, 0, "Unit(s) de-activate a game object");
-            Register("GAMEOBJECT_BYTES_1", IntOffset.GameobjectBytes1State, 1, "Unit(s) activate a game object");
+            Register(UpdateFields.GameObjectBytes1, IntOffset.GameobjectBytes1State, 0, "Unit(s) de-activate a game object");
+            Register(UpdateFields.GameObjectBytes1, IntOffset.GameobjectBytes1State, 1, "Unit(s) activate a game object");
             
-            Register("UNIT_VIRTUAL_ITEM_SLOT_ID", 0, "Reset the item in the mainhand slot for unit(s)");
-            Register("UNIT_VIRTUAL_ITEM_SLOT_ID", (o, n) => o == 0 && n != 0, "Set the item in the mainhand slot for unit(s)");
+            Register(UpdateFields.UnitVirtualItem, 0, "Reset the item in the mainhand slot for unit(s)");
+            Register(UpdateFields.UnitVirtualItem, (o, n) => o == 0 && n != 0, "Set the item in the mainhand slot for unit(s)");
             
-            RegisterFlag("UNIT_FIELD_FLAGS", 256, "Set \"Immune To PC\" flag for unit(s)", "Reset \"Immune To PC\" flag for unit(s)");
-            RegisterFlag("UNIT_FIELD_FLAGS", 512, "Set \"Immune To NPC\" flag for unit(s)", "Reset \"Immune To NPC\" flag for unit(s)");
+            RegisterFlag(UpdateFields.UnitFlags, 256, "Set \"Immune To PC\" flag for unit(s)", "Reset \"Immune To PC\" flag for unit(s)");
+            RegisterFlag(UpdateFields.UnitFlags, 512, "Set \"Immune To NPC\" flag for unit(s)", "Reset \"Immune To NPC\" flag for unit(s)");
 
-            RegisterFlag("UNIT_NPC_FLAGS", 1, "Unit(s) become a gossip", "Reset Unit(s) become a gossip");
-            RegisterFlag("UNIT_NPC_FLAGS", 2, "Unit(s) become a quest giver", "Reset Unit(s) become a quest giver");
-            RegisterFlag("UNIT_NPC_FLAGS", 16, "Unit(s) become a trainer", "Reset Unit(s) become a trainer");
+            RegisterFlag(UpdateFields.UnitNpcFlags, 1, "Unit(s) become a gossip", "Reset Unit(s) become a gossip");
+            RegisterFlag(UpdateFields.UnitNpcFlags, 2, "Unit(s) become a quest giver", "Reset Unit(s) become a quest giver");
+            RegisterFlag(UpdateFields.UnitNpcFlags, 16, "Unit(s) become a trainer", "Reset Unit(s) become a trainer");
         }
 
         public IEnumerable<string> Produce(string field, uint oldValue, uint newValue)

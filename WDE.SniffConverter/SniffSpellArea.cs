@@ -35,8 +35,8 @@ public sealed class SniffSpellAreaBuilder
         float radius;
         if (guid.Type == UniversalHighGuid.DynamicObject)
         {
-            values.TryGetInt("DYNAMICOBJECT_SPELLID", out spell);
-            values.TryGetFloat("DYNAMICOBJECT_RADIUS", out radius);
+            values.TryGetInt(UpdateFields.DynamicObjectSpellId, out spell);
+            values.TryGetFloat(UpdateFields.DynamicObjectRadius, out radius);
         }
         else
         {

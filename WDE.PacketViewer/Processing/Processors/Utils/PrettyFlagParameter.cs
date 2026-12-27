@@ -1,5 +1,6 @@
 using WDE.Common.Parameters;
 using WDE.Module.Attributes;
+using WDE.PacketViewer.Utils;
 
 namespace WDE.PacketViewer.Processing.Processors.Utils;
 
@@ -52,42 +53,42 @@ public class PrettyFlagParameter
     {
         switch (field)
         {
-            case "UNIT_VIRTUAL_ITEM_SLOT_ID":
-            case "UNIT_VIRTUAL_ITEM_SLOT_ID + 1":
-            case "UNIT_VIRTUAL_ITEM_SLOT_ID + 2":
-            case "UNIT_VIRTUAL_ITEM_SLOT_ID + 3":
-            case "UNIT_VIRTUAL_ITEM_SLOT_ID + 4":
-            case "UNIT_VIRTUAL_ITEM_SLOT_ID + 5":
+            case UpdateFields.UnitVirtualItem:
+            case UpdateFields.UnitVirtualItem + " + 1":
+            case UpdateFields.UnitVirtualItem + " + 2":
+            case UpdateFields.UnitVirtualItem + " + 3":
+            case UpdateFields.UnitVirtualItem + " + 4":
+            case UpdateFields.UnitVirtualItem + " + 5":
                 return itemName;
-            case "OBJECT_FIELD_ENTRY":
+            case UpdateFields.ObjectEntry:
                 return objectName;
-            case "UNIT_FIELD_DISPLAYID":
-            case "UNIT_FIELD_NATIVEDISPLAYID":
+            case UpdateFields.UnitDisplayId:
+            case UpdateFields.UnitNativeDisplayId:
                 return modelParameter;
-            case "UNIT_FIELD_FACTIONTEMPLATE":
-            case "GAMEOBJECT_FACTION":
+            case UpdateFields.UnitFaction:
+            case UpdateFields.GameObjectFaction:
                 return FactionTemplateParameter;
-            case "GAMEOBJECT_FLAGS":
+            case UpdateFields.GameObjectFlags:
                 return gameObjectFlags;
-            case "UNIT_FIELD_FLAGS":
+            case UpdateFields.UnitFlags:
                 return unitFlagsParameter;
-            case "UNIT_FIELD_FLAGS_2":
+            case UpdateFields.UnitFlags2:
                 return unitFlags2Parameter;
-            case "UNIT_NPC_EMOTESTATE":
+            case UpdateFields.UnitNpcEmoteState:
                 return emoteParameter;
-            case "UNIT_NPC_FLAGS":
+            case UpdateFields.UnitNpcFlags:
                 return npcFlagsParameter;
-            case "UNIT_FIELD_BYTES_0":
+            case UpdateFields.UnitBytes0:
                 return gameBuild >= 17359 ? unitBytes0PostMop : unitBytes0PreMop;
-            case "UNIT_FIELD_BYTES_1":
+            case UpdateFields.UnitBytes1:
                 return unitBytesParameters[1];
-            case "UNIT_FIELD_BYTES_2":
+            case UpdateFields.UnitBytes2:
                 return unitBytesParameters[2];
-            case "GAMEOBJECT_BYTES_1":
+            case UpdateFields.GameObjectBytes1:
                 return gameobjectBytes1Parameter;
-            case "GAMEOBJECT_DISPLAYID":
+            case UpdateFields.GameObjectDisplayId:
                 return gameobjectModel;
-            case "UNIT_CREATED_BY_SPELL":
+            case UpdateFields.UnitCreatedBySpell:
                 return spellParameter;
         }
 

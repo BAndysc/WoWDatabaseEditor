@@ -81,7 +81,7 @@ public static class PlayerAppearanceDecoder
     // 6.x+: one PLAYER_VISIBLE_ITEM field of two values per slot (item id, then appearance modifier and
     // item visual as two shorts); before that a PLAYER_VISIBLE_ITEM_<n>_ENTRYID field per slot
     private static readonly string[] packedItemFields = MakeNames(PlayerAppearance.SlotCount * 2,
-        i => i == 0 ? "PLAYER_VISIBLE_ITEM" : "PLAYER_VISIBLE_ITEM + " + i);
+        i => i == 0 ? UpdateFields.PlayerVisibleItem : UpdateFields.PlayerVisibleItem + " + " + i);
     private static readonly string[] entryItemFields = MakeNames(PlayerAppearance.SlotCount,
         i => "PLAYER_VISIBLE_ITEM_" + (i + 1) + "_ENTRYID");
 
@@ -110,12 +110,12 @@ public static class PlayerAppearanceDecoder
         }
 
         var appearance = Apply(previous, PlayerFieldLayout.ForBuild(gameBuild),
-            values.GetIntOrNull("UNIT_FIELD_BYTES_0"),
-            values.GetIntOrNull("PLAYER_BYTES"),
-            values.GetIntOrNull("PLAYER_BYTES_2"));
+            values.GetIntOrNull(UpdateFields.UnitBytes0),
+            values.GetIntOrNull(UpdateFields.PlayerBytes),
+            values.GetIntOrNull(UpdateFields.PlayerBytes2));
 
         if (PlayerFieldLayout.HasHideFlags(gameBuild))
-            appearance = ApplyFlags(appearance, values.GetIntOrNull("PLAYER_FLAGS"));
+            appearance = ApplyFlags(appearance, values.GetIntOrNull(UpdateFields.PlayerFlags));
 
         for (int slot = 0; slot < PlayerAppearance.SlotCount; ++slot)
         {

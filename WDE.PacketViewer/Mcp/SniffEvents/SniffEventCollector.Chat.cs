@@ -27,7 +27,7 @@ public unsafe partial class SniffEventCollector
         return base.Process(in basePacket, in packet);
     }
 
-    private CharacterRaces RaceOfPlayer() => PlayerGuid is { } player ? SpokenLanguages.RaceOf((byte)updateObjectFollower.GetIntOrDefault(player, "UNIT_FIELD_BYTES_0", 0)) : CharacterRaces.None;
+    private CharacterRaces RaceOfPlayer() => PlayerGuid is { } player ? SpokenLanguages.RaceOf((byte)updateObjectFollower.GetIntOrDefault(player, UpdateFields.UnitBytes0, 0)) : CharacterRaces.None;
 
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketQueryCreatureResponse packet)
     {

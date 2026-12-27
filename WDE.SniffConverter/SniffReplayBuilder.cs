@@ -373,7 +373,7 @@ public class SniffReplayBuilder : PacketProcessor<bool>
                 if (!onTransport && create.Movement != null && create.Movement->SplineData != null && create.Movement->SplineData->MoveData != null)
                     AddWayOfCreated(time, obj, create.Movement->SplineData->MoveData);
 
-                if (create.Values.TryGetInt("OBJECT_FIELD_ENTRY", out var entry))
+                if (create.Values.TryGetInt(UpdateFields.ObjectEntry, out var entry))
                     obj.Entry = (uint)entry;
                 if (create.Guid.Type is UniversalHighGuid.Transport)
                     SetPathTime(time, obj, create.Values, create.PathTimer);
@@ -490,14 +490,14 @@ public class SniffReplayBuilder : PacketProcessor<bool>
     private static void SetPathTime(long time, SniffObject obj, UpdateValues values, uint? pathTimer)
     {
         uint period = obj.PathTimes.LastValue.Period;
-        if (values.TryGetInt("GAMEOBJECT_LEVEL", out var level) && level > 0)
+        if (values.TryGetInt(UpdateFields.GameObjectLevel, out var level) && level > 0)
             period = (uint)level;
         if (!obj.FollowsPath)
         {
             // a lift: how long its round takes is not told, the client knows it
             if (pathTimer.HasValue)
                 obj.RoundClock.Add(time, (pathTimer.Value, false));
-            else if ((values.TryGetInt("OBJECT_DYNAMIC_FLAGS", out var told) || values.TryGetInt("GAMEOBJECT_DYNAMIC", out told)) &&
+            else if ((values.TryGetInt(UpdateFields.ObjectDynamicFlags, out var told) || values.TryGetInt(UpdateFields.GameObjectDynamic, out told)) &&
                      ((ulong)told >> 16 & 0xFFFF) is > 0 and < 0xFFFF and var done)
                 obj.RoundClock.Add(time, ((uint)done, true));
         }
@@ -505,7 +505,7 @@ public class SniffReplayBuilder : PacketProcessor<bool>
             return;
         if (pathTimer.HasValue)
             obj.PathTimes.Add(time, (period, pathTimer.Value % period));
-        else if (values.TryGetInt("OBJECT_DYNAMIC_FLAGS", out var flags) || values.TryGetInt("GAMEOBJECT_DYNAMIC", out flags))
+        else if (values.TryGetInt(UpdateFields.ObjectDynamicFlags, out var flags) || values.TryGetInt(UpdateFields.GameObjectDynamic, out flags))
         {
             // nothing or all of the round: not every client tells the round there
             ulong part = (ulong)flags >> 16 & 0xFFFF;
@@ -534,7 +534,7 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         obj.MoveSpeed.Add(time, 0);
         if (guid.Type != UniversalHighGuid.Player) // theirs come from the appearance, which is kept
             obj.VirtualItems.Add(time, default);
-        obj.IsDead.Add(time, !values.TryGetInt("UNIT_FIELD_HEALTH", out _) && values.TryGetInt("UNIT_FIELD_MAXHEALTH", out _));
+        obj.IsDead.Add(time, !values.TryGetInt(UpdateFields.UnitHealth, out _) && values.TryGetInt(UpdateFields.UnitMaxHealth, out _));
         obj.Health.Add(time, 0);
         obj.Target.Add(time, default);
     }
@@ -596,7 +596,7 @@ public class SniffReplayBuilder : PacketProcessor<bool>
 
     private unsafe void ProcessUpdates(long time, UniversalGuid unitGuid, SniffObject obj, UpdateValues values)
     {
-        if (values.TryGetInt("GAMEOBJECT_DISPLAYID", out var goDisplayId))
+        if (values.TryGetInt(UpdateFields.GameObjectDisplayId, out var goDisplayId))
         {
             obj.Model.Add(time, (int)goDisplayId);
         }
@@ -609,57 +609,57 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         if (IsGameObject(unitGuid.Type) && values.TryGetGameObjectState(out var state))
             obj.GameObjectState.Add(time, state);
         // gameobjects and units: a unit can grow or shrink, e.g. by a spell
-        var hasScale = values.TryGetFloat("OBJECT_FIELD_SCALE_X", out var scale) && scale > 0;
+        var hasScale = values.TryGetFloat(UpdateFields.ObjectScale, out var scale) && scale > 0;
         if (hasScale)
             obj.ObjectScale = scale;
-        var hasDisplayScale = values.TryGetFloat("UNIT_FIELD_DISPLAY_SCALE", out var displayScale) && displayScale > 0;
+        var hasDisplayScale = values.TryGetFloat(UpdateFields.UnitDisplayScale, out var displayScale) && displayScale > 0;
         if (hasDisplayScale)
             obj.DisplayScale = displayScale;
         if (hasScale || hasDisplayScale)
             obj.Scale.Add(time, obj.ObjectScale * obj.DisplayScale);
-        if (values.TryGetInt("UNIT_FIELD_DISPLAYID", out var displayId))
+        if (values.TryGetInt(UpdateFields.UnitDisplayId, out var displayId))
         {
             obj.Model.Add(time, (int)displayId);
         }
         if (unitGuid.Type == UniversalHighGuid.Player)
             ProcessPlayerAppearance(time, obj, values);
-        if (values.TryGetInt("UNIT_FIELD_HEALTH", out var health))
+        if (values.TryGetInt(UpdateFields.UnitHealth, out var health))
         {
             obj.IsDead.Add(time, health == 0);
             obj.Health.Add(time, health);
         }
-        if (values.TryGetInt("UNIT_FIELD_MAXHEALTH", out var maxHealth))
+        if (values.TryGetInt(UpdateFields.UnitMaxHealth, out var maxHealth))
             obj.MaxHealth.Add(time, maxHealth);
-        if (values.TryGetGuid("UNIT_FIELD_TARGET", out var target))
+        if (values.TryGetGuid(UpdateFields.UnitTarget, out var target))
             obj.Target.Add(time, target);
-        if (values.TryGetInt("UNIT_FIELD_FLAGS", out var unitFlags))
+        if (values.TryGetInt(UpdateFields.UnitFlags, out var unitFlags))
         {
             obj.IsInCombat.Add(time, (unitFlags & (int)GameDefines.UnitFlags.InCombat) != 0);
         }
         // the field has other names in 5.x and since Legion
-        if (values.TryGetInt("UNIT_CHANNEL_SPELL", out var channelSpell) || values.TryGetInt("UNIT_FIELD_CHANNEL_DATA", out channelSpell) ||
-            values.TryGetInt("UNIT_FIELD_CHANNEL_SPELL", out channelSpell))
+        if (values.TryGetInt(UpdateFields.UnitChannelSpellOld, out var channelSpell) || values.TryGetInt(UpdateFields.UnitChannelData, out channelSpell) ||
+            values.TryGetInt(UpdateFields.UnitChannelSpell, out channelSpell))
         {
             obj.ChannelSpell.Add(time, (uint)channelSpell);
         }
         UpdateChannel(time, unitGuid, obj, values);
-        if (values.TryGetInt("UNIT_FIELD_STATE_ANIM_ID", out var stateAnimation))
+        if (values.TryGetInt(UpdateFields.UnitStateAnimId, out var stateAnimation))
             obj.StateAnimation.Add(time, stateAnimation is > 0 and < NoStateAnimation ? (uint)stateAnimation : 0);
-        if (values.TryGetInt("UNIT_FIELD_STATE_ANIM_KIT_ID", out var stateAnimKit))
+        if (values.TryGetInt(UpdateFields.UnitStateAnimKitId, out var stateAnimKit))
             obj.StateAnimKit.Add(time, (uint)stateAnimKit);
-        if (values.TryGetInt("UNIT_FIELD_STATE_SPELL_VISUAL_ID", out var stateVisual))
+        if (values.TryGetInt(UpdateFields.UnitStateSpellVisualId, out var stateVisual))
             obj.StateVisual.Add(time, (uint)stateVisual);
-        if (values.TryGetInt("UNIT_NPC_EMOTESTATE", out var emoteState))
+        if (values.TryGetInt(UpdateFields.UnitNpcEmoteState, out var emoteState))
         {
             obj.EmoteState.Add(time, (int)emoteState);
         }
-        if (values.TryGetInt("UNIT_FIELD_BYTES_1", out var bytes1Value))
+        if (values.TryGetInt(UpdateFields.UnitBytes1, out var bytes1Value))
         {
             var bytes1 = bytes1Value.SplitBytes1();
             obj.StandState.Add(time, bytes1.standState);
             obj.AnimTier.Add(time, (int)((bytes1Value >> 24) & 0xFF));
         }
-        if (values.TryGetInt("UNIT_FIELD_BYTES_2", out var bytes2Value))
+        if (values.TryGetInt(UpdateFields.UnitBytes2, out var bytes2Value))
         {
             obj.SheathState.Add(time, (int)(bytes2Value & 0xFF));
         }
@@ -669,7 +669,7 @@ public class SniffReplayBuilder : PacketProcessor<bool>
             var items = obj.VirtualItems.LastValue;
             obj.VirtualItems.Add(time, (mainHand ?? items.MainHand, offHand ?? items.OffHand, ranged ?? items.Ranged));
         }
-        if (values.TryGetInt("UNIT_FIELD_MOUNTDISPLAYID", out var mountDisplayId))
+        if (values.TryGetInt(UpdateFields.UnitMountDisplayId, out var mountDisplayId))
         {
             obj.Mount.Add(time, (0, (uint)mountDisplayId));
         }

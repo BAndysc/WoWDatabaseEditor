@@ -65,7 +65,7 @@ public unsafe partial class SniffEventCollector
         e.OldValue = before;
     }
 
-    private bool? IsInCombat(UniversalGuid guid) => (updateObjectFollower.GetIntOrDefault(guid, "UNIT_FIELD_FLAGS", 0) & (long)GameDefines.UnitFlags.InCombat) != 0 ? true : null;
+    private bool? IsInCombat(UniversalGuid guid) => (updateObjectFollower.GetIntOrDefault(guid, UpdateFields.UnitFlags, 0) & (long)GameDefines.UnitFlags.InCombat) != 0 ? true : null;
 
     /// <summary>What anybody cast until now.</summary>
     private readonly HashSet<uint> castSpells = new();
@@ -85,8 +85,8 @@ public unsafe partial class SniffEventCollector
             e.TriggeredBy = data->TriggeredBySpell;
         if ((data->Flags & TriggeredCastFlags) != 0 || e.TriggeredBy != null)
             e.Triggered = true;
-        if ((updateObjectFollower.GetIntOrDefault(caster, "UNIT_FIELD_FLAGS", 0) & (long)GameDefines.UnitFlags.PlayerControlled) != 0 ||
-            updateObjectFollower.TryGetGuid(caster, "UNIT_FIELD_CHARMEDBY", out var charmer) && charmer.Type == UniversalHighGuid.Player)
+        if ((updateObjectFollower.GetIntOrDefault(caster, UpdateFields.UnitFlags, 0) & (long)GameDefines.UnitFlags.PlayerControlled) != 0 ||
+            updateObjectFollower.TryGetGuid(caster, UpdateFields.UnitCharmedBy, out var charmer) && charmer.Type == UniversalHighGuid.Player)
             e.ByPlayer = true;
         e.HealthPct = HealthOf(caster);
     }
@@ -108,7 +108,7 @@ public unsafe partial class SniffEventCollector
     }
 
     private float? HealthOf(UniversalGuid guid) => guid.Type is UniversalHighGuid.Creature or UniversalHighGuid.Vehicle &&
-        updateObjectFollower.TryGetInt(guid, "UNIT_FIELD_HEALTH", out var health) && updateObjectFollower.TryGetInt(guid, "UNIT_FIELD_MAXHEALTH", out var maxHealth) && maxHealth > 0
+        updateObjectFollower.TryGetInt(guid, UpdateFields.UnitHealth, out var health) && updateObjectFollower.TryGetInt(guid, UpdateFields.UnitMaxHealth, out var maxHealth) && maxHealth > 0
         ? MathF.Round(health * 100f / maxHealth, 1) : null;
 
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketSpellStart packet)

@@ -1,5 +1,7 @@
 using System;
+using System.Numerics;
 using WDE.Common.Database;
+using WDE.PacketViewer.Processing.Processors.Utils;
 using WDE.PacketViewer.Utils;
 using WDE.QueryGenerators.Base;
 using WowPacketParser.Proto;
@@ -23,27 +25,27 @@ public unsafe partial class SniffEventCollector
 
     private static void TakeInitialState(PacketBase basePacket, ref readonly CreateObject created, SniffObjectInfo info, bool spawned)
     {
-        if (created.Values.TryGetGuid("UNIT_FIELD_SUMMONEDBY", out var summoner) && !summoner.IsEmpty())
+        if (created.Values.TryGetGuid(UpdateFields.UnitSummonedBy, out var summoner) && !summoner.IsEmpty())
             SetSummoner(info, summoner);
-        else if (created.Values.TryGetGuid("UNIT_FIELD_CREATEDBY", out var creator) && !creator.IsEmpty())
+        else if (created.Values.TryGetGuid(UpdateFields.UnitCreatedBy, out var creator) && !creator.IsEmpty())
             SetSummoner(info, creator);
-        if (created.Values.TryGetInt("UNIT_CREATED_BY_SPELL", out var spell) && spell > 0)
+        if (created.Values.TryGetInt(UpdateFields.UnitCreatedBySpell, out var spell) && spell > 0)
             info.CreatedBySpell = (uint)spell;
 
         if (info.State != null || spawned)
             return;
         // absent = 0 in a create packet, but a creature without health is a corpse
-        if (created.Values.GetIntOrDefault("UNIT_FIELD_HEALTH") <= 0 ||
-            (created.Values.GetIntOrDefault("UNIT_FIELD_FLAGS") & (long)GameDefines.UnitFlags.InCombat) != 0)
+        if (created.Values.GetIntOrDefault(UpdateFields.UnitHealth) <= 0 ||
+            (created.Values.GetIntOrDefault(UpdateFields.UnitFlags) & (long)GameDefines.UnitFlags.InCombat) != 0)
             return;
-        var bytes1 = created.Values.GetIntOrDefault("UNIT_FIELD_BYTES_1");
-        var bytes2 = created.Values.GetIntOrDefault("UNIT_FIELD_BYTES_2");
+        var bytes1 = created.Values.GetIntOrDefault(UpdateFields.UnitBytes1);
+        var bytes2 = created.Values.GetIntOrDefault(UpdateFields.UnitBytes2);
         info.State = new SniffCreatureState
         {
             Time = basePacket.Time.ToDateTime(),
             Packet = basePacket.Number,
-            Emote = (uint)created.Values.GetIntOrDefault("UNIT_NPC_EMOTESTATE"),
-            Mount = (uint)created.Values.GetIntOrDefault("UNIT_FIELD_MOUNTDISPLAYID"),
+            Emote = (uint)created.Values.GetIntOrDefault(UpdateFields.UnitNpcEmoteState),
+            Mount = (uint)created.Values.GetIntOrDefault(UpdateFields.UnitMountDisplayId),
             StandState = (byte)(bytes1 & 0xFF),
             VisFlags = (byte)((bytes1 >> 16) & 0xFF),
             AnimTier = (byte)((bytes1 >> 24) & 0xFF),
@@ -56,170 +58,198 @@ public unsafe partial class SniffEventCollector
     {
         if (packet.MapId != 0)
             currentMap = (int)packet.MapId;
-
         foreach (ref readonly var destroyed in packet.Destroyed.AsSpan())
-        {
-            if (destroyed.Guid.Type is UniversalHighGuid.Item or UniversalHighGuid.DynamicObject or UniversalHighGuid.Transport)
-                continue;
-            var time = Add(basePacket, SniffEventType.Despawn, destroyed.Guid).TimeMs;
-            var info = GetObject(destroyed.Guid, basePacket);
-            info.DespawnPacket = basePacket.Number;
-            objectPhases.Left(destroyed.Guid, time);
-            info.Phases = objectPhases.PhasesOf(destroyed.Guid);
-        }
-
+            if (!IsUnnamedObject(destroyed.Guid))
+                Destroyed(basePacket, destroyed.Guid);
         foreach (ref readonly var outOfRange in packet.OutOfRange.AsSpan())
-        {
-            if (outOfRange.Guid.Type is UniversalHighGuid.Item or UniversalHighGuid.DynamicObject or UniversalHighGuid.Transport)
-                continue;
-            objectPhases.Left(outOfRange.Guid, Add(basePacket, SniffEventType.OutOfRange, outOfRange.Guid).TimeMs);
-            if (Objects.TryGetValue(outOfRange.Guid, out var gone))
-                gone.Phases = objectPhases.PhasesOf(outOfRange.Guid);
-        }
-
+            if (!IsUnnamedObject(outOfRange.Guid))
+                OutOfRange(basePacket, outOfRange.Guid);
         foreach (ref readonly var created in packet.Created.AsSpan())
-        {
-            if (created.Guid.Type is UniversalHighGuid.Item or UniversalHighGuid.DynamicObject or UniversalHighGuid.Transport)
-                continue;
-            bool spawned = created.CreateType != CreateObjectType.InRange;
-            // (the guids of pets don't have it on old clients)
-            if (created.Guid.Entry == 0 && created.Guid.Type is UniversalHighGuid.Pet && created.Values.TryGetInt("OBJECT_FIELD_ENTRY", out var entry))
-                GetObject(created.Guid, basePacket).Entry = (uint)entry;
-            var e = Add(basePacket, spawned ? SniffEventType.Spawn : SniffEventType.InRange, created.Guid);
-            Vec3? pos = created.Movement != null ? created.Movement->Position : created.Stationary != null ? created.Stationary->Position : null;
-            float? o = created.Movement != null ? created.Movement->Orientation : created.Stationary != null ? created.Stationary->Orientation : null;
-            if (pos.HasValue)
-                e.Position = Vec(pos.Value);
-            e.Orientation = o;
-            var despawnIn = despawnDetector.GetSpawnLength(created.Guid, basePacket.Number);
-            if (despawnIn.HasValue)
-                e.DurationMs = (uint)Math.Max(0, despawnIn.Value.TotalMilliseconds);
-
-            var info = GetObject(created.Guid, basePacket);
-            objectPhases.Appeared(created.Guid, e.TimeMs);
-            info.Phases = objectPhases.PhasesOf(created.Guid);
-            info.Spawned |= spawned;
-            if (!spawned)
-            {
-                info.TimesInRange++;
-                // (who stands on a ship is told from that; a place which is not fresh says nothing)
-                bool onTransport = created.Movement != null ? created.Movement->Transport != null : created.Transport != null;
-                if (pos.HasValue && !onTransport && (pos.Value.X != 0 || pos.Value.Y != 0 || pos.Value.Z != 0) &&
-                    (basePacket.Time.ToDateTime() - playerAtTime).TotalMilliseconds <= FreshPlaceMs)
-                {
-                    float distance = System.Numerics.Vector2.Distance(new System.Numerics.Vector2(pos.Value.X, pos.Value.Y),
-                        new System.Numerics.Vector2(playerAt.X, playerAt.Y));
-                    if (!VisibilityOfMaps.TryGetValue(currentMap, out var ofMap))
-                        VisibilityOfMaps[currentMap] = ofMap = new Processing.Processors.Utils.SniffVisibility();
-                    ofMap.Add(distance);
-                    (info.SeenFrom ??= new()).Add((currentMap, distance));
-                }
-            }
-            if (created.Guid.Type == UniversalHighGuid.GameObject)
-            {
-                if (created.Rotation != null)
-                    info.Rotation ??= new[] { created.Rotation->X, created.Rotation->Y, created.Rotation->Z, created.Rotation->W };
-                if (created.Values.TryGetGameObjectState(out var createdState))
-                {
-                    info.GameObjectState ??= (byte)createdState;
-                    gameObjectStates[created.Guid] = createdState;
-                }
-                if (created.Values.TryGetGuid("OBJECT_FIELD_CREATED_BY", out var owner) && !owner.IsEmpty() ||
-                    created.Values.TryGetGuid("GAMEOBJECT_FIELD_CREATED_BY", out owner) && !owner.IsEmpty())
-                    SetSummoner(info, owner);
-            }
-            if (created.Movement != null && created.Movement->Transport != null && !created.Movement->Transport->TransportGuid.IsEmpty())
-            {
-                info.IsPassenger = true;
-                if (created.Movement->Transport->TransportGuid.Type is UniversalHighGuid.Creature or UniversalHighGuid.Vehicle && info.RidesOn == null)
-                {
-                    info.RidesOn = created.Movement->Transport->TransportGuid;
-                    info.RideSeat = (int)created.Movement->Transport->Seat;
-                }
-            }
-            if (created.Guid.Type is UniversalHighGuid.Creature or UniversalHighGuid.Vehicle)
-            {
-                TakeInitialState(basePacket, in created, info, spawned);
-                // its script lets it go in the moment of its spawn
-                if (spawned && created.Movement != null && created.Movement->SplineData != null && created.Movement->SplineData->MoveData != null)
-                    AddMove(basePacket, created.Guid);
-            }
-            if (info.FirstPosition == null && pos.HasValue)
-            {
-                info.FirstPosition = Vec(pos.Value);
-                info.FirstOrientation = o;
-            }
-            info.Map ??= currentMap >= 0 ? currentMap : null;
-            if (created.Values.TryGetInt("UNIT_FIELD_FACTIONTEMPLATE", out var faction))
-                info.Faction = faction;
-            if (created.Values.TryGetInt("UNIT_NPC_FLAGS", out var npcFlags))
-                info.NpcFlags = npcFlags;
-            if (created.Values.TryGetInt("UNIT_FIELD_DISPLAYID", out var display))
-                info.DisplayId = display;
-            if (created.Guid.Type is UniversalHighGuid.Creature or UniversalHighGuid.Vehicle && created.Movement != null)
-            {
-                var (mainHand, offHand, ranged) = created.Values.GetVirtualItems((ulong)gameBuild);
-                info.Look ??= new SniffCreatureLook((uint)created.Values.GetIntOrDefault("UNIT_FIELD_FACTIONTEMPLATE"), (uint)created.Values.GetIntOrDefault("UNIT_NPC_FLAGS"),
-                    new EquipmentItems(mainHand ?? 0, offHand ?? 0, ranged ?? 0), created.Movement->WalkSpeed, created.Movement->RunSpeed);
-            }
-        }
-
+            if (!IsUnnamedObject(created.Guid))
+                Created(basePacket, in created);
         foreach (ref readonly var updated in packet.Updated.AsSpan())
-        {
-            if (updated.Guid.Type is UniversalHighGuid.Item or UniversalHighGuid.DynamicObject)
-                continue;
             if (updated.Guid.Type is UniversalHighGuid.GameObject or UniversalHighGuid.Transport)
             {
                 if (updated.Values.TryGetGameObjectState(out var newState))
                     GameObjectStateChanged(basePacket, updated.Guid, newState);
-                continue;
             }
-            if (updated.Values.TryGetInt("UNIT_FIELD_HEALTH", out var hp) && hp == 0 &&
-                (updateObjectFollower.GetInt(updated.Guid, "UNIT_FIELD_HEALTH") ?? 1) != 0)
-                Add(basePacket, SniffEventType.Death, updated.Guid);
-
-            if (hp > 0)
-                CorrectHealth(basePacket, updated.Guid, hp, updated.Values.TryGetInt("UNIT_FIELD_MAXHEALTH", out var newMax) ? newMax
-                    : updateObjectFollower.GetIntOrDefault(updated.Guid, "UNIT_FIELD_MAXHEALTH", 0));
-
-            if (updated.Values.TryGetInt("UNIT_FIELD_FLAGS", out var unitFlags))
-            {
-                updateObjectFollower.TryGetIntOrDefault(updated.Guid, "UNIT_FIELD_FLAGS", out long old);
-                var inCombat = (unitFlags & (long)GameDefines.UnitFlags.InCombat) > 0;
-                var wasInCombat = (old & (long)GameDefines.UnitFlags.InCombat) > 0;
-                if (wasInCombat && !inCombat)
-                    Add(basePacket, SniffEventType.CombatExit, updated.Guid);
-                else if (!wasInCombat && inCombat)
-                    Add(basePacket, SniffEventType.CombatEnter, updated.Guid);
-            }
-
-            if (updated.Values.TryGetInt("UNIT_NPC_FLAGS", out var newNpcFlags) &&
-                (updateObjectFollower.GetInt(updated.Guid, "UNIT_NPC_FLAGS") ?? -1) != newNpcFlags)
-                AddChange(basePacket, SniffEventType.NpcFlagsChanged, updated.Guid, newNpcFlags,
-                    updateObjectFollower.GetIntOrDefault(updated.Guid, "UNIT_NPC_FLAGS", 0)); // the client gets no zeros of a new object
-
-            if (updated.Values.TryGetInt("UNIT_FIELD_FACTIONTEMPLATE", out var newFaction) &&
-                (updateObjectFollower.GetInt(updated.Guid, "UNIT_FIELD_FACTIONTEMPLATE") ?? -1) != newFaction)
-                AddChange(basePacket, SniffEventType.FactionChanged, updated.Guid, newFaction, updateObjectFollower.GetInt(updated.Guid, "UNIT_FIELD_FACTIONTEMPLATE"));
-
-            if (updated.Guid.Type is UniversalHighGuid.Creature or UniversalHighGuid.Vehicle)
-            {
-                // absent in the create packet = 0
-                if (updated.Values.TryGetInt("UNIT_NPC_EMOTESTATE", out var emoteState) &&
-                    updateObjectFollower.GetIntOrDefault(updated.Guid, "UNIT_NPC_EMOTESTATE", 0) is var oldEmoteState && oldEmoteState != emoteState)
-                    AddChange(basePacket, SniffEventType.EmoteState, updated.Guid, emoteState, oldEmoteState);
-
-                if (updated.Values.TryGetInt("UNIT_FIELD_BYTES_1", out var bytes1) &&
-                    (updateObjectFollower.GetIntOrDefault(updated.Guid, "UNIT_FIELD_BYTES_1", 0) & 0xFF) is var oldStandState && oldStandState != (bytes1 & 0xFF) &&
-                    // the dead lie down
-                    (updated.Values.TryGetInt("UNIT_FIELD_HEALTH", out var health) ? health : updateObjectFollower.GetIntOrDefault(updated.Guid, "UNIT_FIELD_HEALTH", 1)) != 0)
-                    AddChange(basePacket, SniffEventType.StandState, updated.Guid, bytes1 & 0xFF, oldStandState);
-            }
-
-            if (updated.Values.TryGetInt("UNIT_FIELD_DISPLAYID", out var newDisplay) &&
-                (updateObjectFollower.GetInt(updated.Guid, "UNIT_FIELD_DISPLAYID") ?? -1) != newDisplay)
-                Add(basePacket, SniffEventType.DisplayChanged, updated.Guid).Id = (uint)newDisplay;
-        }
+            else if (!IsUnnamedObject(updated.Guid))
+                UnitUpdated(basePacket, in updated);
         return base.Process(in basePacket, in packet);
     }
+
+    /// <summary>What nobody makes a script of.</summary>
+    private static bool IsUnnamedObject(UniversalGuid guid) => guid.Type is UniversalHighGuid.Item or UniversalHighGuid.DynamicObject or UniversalHighGuid.Transport;
+
+    private static bool IsCreature(UniversalGuid guid) => guid.Type is UniversalHighGuid.Creature or UniversalHighGuid.Vehicle;
+
+    // ---- leaves ------------------------------------------------------------------------------------
+
+    private void Destroyed(PacketBase basePacket, UniversalGuid guid)
+    {
+        var time = Add(basePacket, SniffEventType.Despawn, guid).TimeMs;
+        var info = GetObject(guid, basePacket);
+        info.DespawnPacket = basePacket.Number;
+        objectPhases.Left(guid, time);
+        info.Phases = objectPhases.PhasesOf(guid);
+    }
+
+    private void OutOfRange(PacketBase basePacket, UniversalGuid guid)
+    {
+        objectPhases.Left(guid, Add(basePacket, SniffEventType.OutOfRange, guid).TimeMs);
+        if (Objects.TryGetValue(guid, out var gone))
+            gone.Phases = objectPhases.PhasesOf(guid);
+    }
+
+    // ---- appears -----------------------------------------------------------------------------------
+
+    private void Created(PacketBase basePacket, ref readonly CreateObject created)
+    {
+        bool spawned = created.CreateType != CreateObjectType.InRange;
+        // (the guids of pets don't have it on old clients)
+        if (created.Guid.Entry == 0 && created.Guid.Type is UniversalHighGuid.Pet && created.Values.TryGetInt(UpdateFields.ObjectEntry, out var entry))
+            GetObject(created.Guid, basePacket).Entry = (uint)entry;
+        var e = Add(basePacket, spawned ? SniffEventType.Spawn : SniffEventType.InRange, created.Guid);
+        Vec3? position = created.Movement != null ? created.Movement->Position : created.Stationary != null ? created.Stationary->Position : null;
+        float? orientation = created.Movement != null ? created.Movement->Orientation : created.Stationary != null ? created.Stationary->Orientation : null;
+        if (position is { } at)
+            e.Position = Vec(at);
+        e.Orientation = orientation;
+        if (despawnDetector.GetSpawnLength(created.Guid, basePacket.Number) is { } despawnIn)
+            e.DurationMs = (uint)Math.Max(0, despawnIn.TotalMilliseconds);
+
+        var info = GetObject(created.Guid, basePacket);
+        objectPhases.Appeared(created.Guid, e.TimeMs);
+        info.Phases = objectPhases.PhasesOf(created.Guid);
+        info.Spawned |= spawned;
+        if (!spawned)
+        {
+            info.TimesInRange++;
+            // (who stands on a ship is told from that; a place which is not fresh says nothing)
+            bool onTransport = created.Movement != null ? created.Movement->Transport != null : created.Transport != null;
+            if (position is { } seenAt && !onTransport)
+                TakeDistance(basePacket, info, seenAt);
+        }
+        if (created.Guid.Type == UniversalHighGuid.GameObject)
+            TakeGameObject(in created, info);
+        TakeRide(in created, info);
+        if (IsCreature(created.Guid))
+        {
+            TakeInitialState(basePacket, in created, info, spawned);
+            // its script lets it go in the moment of its spawn
+            if (spawned && created.Movement != null && created.Movement->SplineData != null && created.Movement->SplineData->MoveData != null)
+                AddMove(basePacket, created.Guid);
+        }
+        if (info.FirstPosition == null && position is { } first)
+        {
+            info.FirstPosition = Vec(first);
+            info.FirstOrientation = orientation;
+        }
+        info.Map ??= currentMap >= 0 ? currentMap : null;
+        TakeLook(in created, info);
+    }
+
+    /// <summary>From how far the player saw it come into range.</summary>
+    private void TakeDistance(PacketBase basePacket, SniffObjectInfo info, Vec3 position)
+    {
+        if (position is { X: 0, Y: 0, Z: 0 } || (basePacket.Time.ToDateTime() - playerAtTime).TotalMilliseconds > FreshPlaceMs)
+            return;
+        var distance = Vector2.Distance(new Vector2(position.X, position.Y), new Vector2(playerAt.X, playerAt.Y));
+        if (!VisibilityOfMaps.TryGetValue(currentMap, out var ofMap))
+            VisibilityOfMaps[currentMap] = ofMap = new SniffVisibility();
+        ofMap.Add(distance);
+        (info.SeenFrom ??= new()).Add((currentMap, distance));
+    }
+
+    private void TakeGameObject(ref readonly CreateObject created, SniffObjectInfo info)
+    {
+        if (created.Rotation != null)
+            info.Rotation ??= [created.Rotation->X, created.Rotation->Y, created.Rotation->Z, created.Rotation->W];
+        if (created.Values.TryGetGameObjectState(out var state))
+        {
+            info.GameObjectState ??= (byte)state;
+            gameObjectStates[created.Guid] = state;
+        }
+        if (created.Values.TryGetGuid(UpdateFields.ObjectCreatedBy, out var owner) && !owner.IsEmpty() ||
+            created.Values.TryGetGuid(UpdateFields.GameObjectCreatedBy, out owner) && !owner.IsEmpty())
+            SetSummoner(info, owner);
+    }
+
+    private static void TakeRide(ref readonly CreateObject created, SniffObjectInfo info)
+    {
+        if (created.Movement == null || created.Movement->Transport == null || created.Movement->Transport->TransportGuid.IsEmpty())
+            return;
+        info.IsPassenger = true;
+        if (!IsCreature(created.Movement->Transport->TransportGuid) || info.RidesOn != null)
+            return;
+        info.RidesOn = created.Movement->Transport->TransportGuid;
+        info.RideSeat = (int)created.Movement->Transport->Seat;
+    }
+
+    private void TakeLook(ref readonly CreateObject created, SniffObjectInfo info)
+    {
+        if (created.Values.TryGetInt(UpdateFields.UnitFaction, out var faction))
+            info.Faction = faction;
+        if (created.Values.TryGetInt(UpdateFields.UnitNpcFlags, out var npcFlags))
+            info.NpcFlags = npcFlags;
+        if (created.Values.TryGetInt(UpdateFields.UnitDisplayId, out var display))
+            info.DisplayId = display;
+        if (!IsCreature(created.Guid) || created.Movement == null)
+            return;
+        var (mainHand, offHand, ranged) = created.Values.GetVirtualItems((ulong)gameBuild);
+        info.Look ??= new SniffCreatureLook((uint)created.Values.GetIntOrDefault(UpdateFields.UnitFaction), (uint)created.Values.GetIntOrDefault(UpdateFields.UnitNpcFlags),
+            new EquipmentItems(mainHand ?? 0, offHand ?? 0, ranged ?? 0), created.Movement->WalkSpeed, created.Movement->RunSpeed);
+    }
+
+    // ---- changes -----------------------------------------------------------------------------------
+
+    private void UnitUpdated(PacketBase basePacket, ref readonly UpdateObject updated)
+    {
+        var guid = updated.Guid;
+        if (updated.Values.TryGetInt(UpdateFields.UnitHealth, out var health) && health == 0 && (updateObjectFollower.GetInt(guid, UpdateFields.UnitHealth) ?? 1) != 0)
+            Add(basePacket, SniffEventType.Death, guid);
+        if (health > 0)
+            CorrectHealth(basePacket, guid, health, updated.Values.TryGetInt(UpdateFields.UnitMaxHealth, out var newMax) ? newMax
+                : updateObjectFollower.GetIntOrDefault(guid, UpdateFields.UnitMaxHealth, 0));
+
+        if (updated.Values.TryGetInt(UpdateFields.UnitFlags, out var flags))
+        {
+            updateObjectFollower.TryGetIntOrDefault(guid, UpdateFields.UnitFlags, out long old);
+            var inCombat = (flags & (long)GameDefines.UnitFlags.InCombat) > 0;
+            var wasInCombat = (old & (long)GameDefines.UnitFlags.InCombat) > 0;
+            if (wasInCombat != inCombat)
+                Add(basePacket, inCombat ? SniffEventType.CombatEnter : SniffEventType.CombatExit, guid);
+        }
+
+        if (IsChanged(in updated, UpdateFields.UnitNpcFlags, out var npcFlags))
+            // the client gets no zeros of a new object
+            AddChange(basePacket, SniffEventType.NpcFlagsChanged, guid, npcFlags, updateObjectFollower.GetIntOrDefault(guid, UpdateFields.UnitNpcFlags, 0));
+        if (IsChanged(in updated, UpdateFields.UnitFaction, out var faction))
+            AddChange(basePacket, SniffEventType.FactionChanged, guid, faction, updateObjectFollower.GetInt(guid, UpdateFields.UnitFaction));
+        if (IsCreature(guid))
+            PostureUpdated(basePacket, in updated);
+        if (IsChanged(in updated, UpdateFields.UnitDisplayId, out var display))
+            Add(basePacket, SniffEventType.DisplayChanged, guid).Id = (uint)display;
+    }
+
+    /// <summary>What was not known before is a change.</summary>
+    private bool IsChanged(ref readonly UpdateObject updated, string field, out long value) =>
+        updated.Values.TryGetInt(field, out value) && (updateObjectFollower.GetInt(updated.Guid, field) ?? -1) != value;
+
+    /// <summary>The state of its emote and how it stands: absent in the create packet = 0.</summary>
+    private void PostureUpdated(PacketBase basePacket, ref readonly UpdateObject updated)
+    {
+        var guid = updated.Guid;
+        if (updated.Values.TryGetInt(UpdateFields.UnitNpcEmoteState, out var emote) &&
+            updateObjectFollower.GetIntOrDefault(guid, UpdateFields.UnitNpcEmoteState, 0) is var oldEmote && oldEmote != emote)
+            AddChange(basePacket, SniffEventType.EmoteState, guid, emote, oldEmote);
+
+        if (updated.Values.TryGetInt(UpdateFields.UnitBytes1, out var bytes1) &&
+            StandStateOf(updateObjectFollower.GetIntOrDefault(guid, UpdateFields.UnitBytes1, 0)) is var oldStandState && oldStandState != StandStateOf(bytes1) &&
+            // the dead lie down
+            (updated.Values.TryGetInt(UpdateFields.UnitHealth, out var health) ? health : updateObjectFollower.GetIntOrDefault(guid, UpdateFields.UnitHealth, 1)) != 0)
+            AddChange(basePacket, SniffEventType.StandState, guid, StandStateOf(bytes1), oldStandState);
+    }
+
+    private static byte StandStateOf(long bytes1) => (byte)bytes1;
 }

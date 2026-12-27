@@ -75,7 +75,7 @@ public abstract unsafe class BaseSpellStatsDumper : PacketProcessor<bool>
             if (state == null)
                 continue;
 
-            if (obj.Values.TryGetInt("UNIT_FIELD_FLAGS", out var flags))
+            if (obj.Values.TryGetInt(UpdateFields.UnitFlags, out var flags))
             {
                 state.InCombat = (flags & (uint)GameDefines.UnitFlags.InCombat) == (uint)GameDefines.UnitFlags.InCombat;
                 state.LastCombatEnterTime = basePacket.Time.ToDateTime();
@@ -93,7 +93,7 @@ public abstract unsafe class BaseSpellStatsDumper : PacketProcessor<bool>
             if (state == null)
                 continue;
 
-            if (obj.Values.TryGetInt("UNIT_FIELD_FLAGS", out var flags))
+            if (obj.Values.TryGetInt(UpdateFields.UnitFlags, out var flags))
             {
                 var nowInCombat = (flags & (uint)GameDefines.UnitFlags.InCombat) == (uint)GameDefines.UnitFlags.InCombat;
                 if (state.InCombat != nowInCombat)

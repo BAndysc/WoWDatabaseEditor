@@ -306,9 +306,9 @@ namespace WDE.PacketViewer.Processing.Processors.ActionReaction
                         create.Guid.Type != UniversalHighGuid.Vehicle)
                         continue;
                     
-                    bool _ = (!create.Values.TryGetGuid("UNIT_FIELD_DEMON_CREATOR", out var summoner) &&
-                     !create.Values.TryGetGuid("UNIT_FIELD_SUMMONEDBY", out summoner) &&
-                     !create.Values.TryGetGuid("UNIT_FIELD_CREATEDBY", out summoner));
+                    bool _ = (!create.Values.TryGetGuid(UpdateFields.UnitDemonCreator, out var summoner) &&
+                     !create.Values.TryGetGuid(UpdateFields.UnitSummonedBy, out summoner) &&
+                     !create.Values.TryGetGuid(UpdateFields.UnitCreatedBy, out summoner));
                     output.Add(new ActionHappened()
                     {
                         Kind = ActionType.Summon,
@@ -319,7 +319,7 @@ namespace WDE.PacketViewer.Processing.Processors.ActionReaction
                         EventLocation = unitPosition.GetPosition(create.Guid, basePacket.Time.ToDateTime()),
                         Time = basePacket.Time.ToDateTime(),
                         TimeFactor = 0.25f,
-                        CustomEntry = create.Values.TryGetInt("UNIT_CREATED_BY_SPELL", out var spellSummon) ? (int)spellSummon : null
+                        CustomEntry = create.Values.TryGetInt(UpdateFields.UnitCreatedBySpell, out var spellSummon) ? (int)spellSummon : null
                     });
                 }
                 else
@@ -360,7 +360,7 @@ namespace WDE.PacketViewer.Processing.Processors.ActionReaction
             
             foreach (ref readonly var update in packet.Updated.AsSpan())
             {
-                if (FlagChanged(update, "UNIT_NPC_FLAGS", (long)GameDefines.NpcFlags.Gossip, out var added,
+                if (FlagChanged(update, UpdateFields.UnitNpcFlags, (long)GameDefines.NpcFlags.Gossip, out var added,
                     out var removed))
                 {
                     output.Add(new ActionHappened()
@@ -374,7 +374,7 @@ namespace WDE.PacketViewer.Processing.Processors.ActionReaction
                     });
                 }
                 
-                if (FlagChanged(update, "UNIT_NPC_FLAGS", (long)GameDefines.NpcFlags.QuestGiver, out var added2,
+                if (FlagChanged(update, UpdateFields.UnitNpcFlags, (long)GameDefines.NpcFlags.QuestGiver, out var added2,
                     out var removed2))
                 {
                     output.Add(new ActionHappened()
@@ -388,7 +388,7 @@ namespace WDE.PacketViewer.Processing.Processors.ActionReaction
                     });
                 }
                 
-                if (FlagChanged(update, "UNIT_FIELD_FLAGS", (long)GameDefines.UnitFlags.InCombat, out var entersCombat,
+                if (FlagChanged(update, UpdateFields.UnitFlags, (long)GameDefines.UnitFlags.InCombat, out var entersCombat,
                     out var exitsCombat))
                 {
                     output.Add(new ActionHappened()
@@ -403,7 +403,7 @@ namespace WDE.PacketViewer.Processing.Processors.ActionReaction
                     });
                 }
                 
-                if (FlagChanged(update, "UNIT_FIELD_FLAGS", (long)GameDefines.UnitFlags.ImmuneToNpc, out var enableImmuneNpc,
+                if (FlagChanged(update, UpdateFields.UnitFlags, (long)GameDefines.UnitFlags.ImmuneToNpc, out var enableImmuneNpc,
                     out var disableImmuneNpc))
                 {
                     output.Add(new ActionHappened()
@@ -417,7 +417,7 @@ namespace WDE.PacketViewer.Processing.Processors.ActionReaction
                     });
                 }
                 
-                if (FlagChanged(update, "UNIT_FIELD_FLAGS", (long)GameDefines.UnitFlags.ImmuneToPc, out var enableImmunePc,
+                if (FlagChanged(update, UpdateFields.UnitFlags, (long)GameDefines.UnitFlags.ImmuneToPc, out var enableImmunePc,
                     out var disableImmunePc))
                 {
                     output.Add(new ActionHappened()
@@ -431,7 +431,7 @@ namespace WDE.PacketViewer.Processing.Processors.ActionReaction
                     });
                 }
 
-                if (FieldChanged(update, "UNIT_FIELD_FACTIONTEMPLATE", out var newFaction))
+                if (FieldChanged(update, UpdateFields.UnitFaction, out var newFaction))
                 {
                     output.Add(new ActionHappened()
                     {
@@ -444,7 +444,7 @@ namespace WDE.PacketViewer.Processing.Processors.ActionReaction
                     });
                 }
 
-                if (FieldChanged(update, "UNIT_NPC_EMOTESTATE", out var newValue) &&
+                if (FieldChanged(update, UpdateFields.UnitNpcEmoteState, out var newValue) &&
                     update.Guid.Type != UniversalHighGuid.Player)
                 {
                     output.Add(new ActionHappened()
@@ -458,8 +458,8 @@ namespace WDE.PacketViewer.Processing.Processors.ActionReaction
                     });
                 }
                 
-                if (update.Values.TryGetInt("GAMEOBJECT_BYTES_1", out var bytes1)
-                    && updateObjectFollower.TryGetInt(update.Guid, "GAMEOBJECT_BYTES_1", out var oldBytes))
+                if (update.Values.TryGetInt(UpdateFields.GameObjectBytes1, out var bytes1)
+                    && updateObjectFollower.TryGetInt(update.Guid, UpdateFields.GameObjectBytes1, out var oldBytes))
                 {
                     var oldState = oldBytes & 0xFF;
                     var newState = bytes1 & 0xFF;

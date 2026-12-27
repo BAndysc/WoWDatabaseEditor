@@ -13,9 +13,9 @@ public static unsafe class UpdateValueExtensions
     public static (uint? MainHand, uint? OffHand, uint? Ranged) GetVirtualItems(this UpdateValues values, ulong build)
     {
         bool pairs = values.ValuesCase != UpdateValues.ValuesOneofCase.Fields && build >= FirstBuildWithItemPairs;
-        return (values.TryGetInt("UNIT_VIRTUAL_ITEM_SLOT_ID", out var mainHand) ? (uint)mainHand : null,
-            values.TryGetInt(pairs ? "UNIT_VIRTUAL_ITEM_SLOT_ID + 2" : "UNIT_VIRTUAL_ITEM_SLOT_ID + 1", out var offHand) ? (uint)offHand : null,
-            values.TryGetInt(pairs ? "UNIT_VIRTUAL_ITEM_SLOT_ID + 4" : "UNIT_VIRTUAL_ITEM_SLOT_ID + 2", out var ranged) ? (uint)ranged : null);
+        return (values.TryGetInt(UpdateFields.UnitVirtualItem, out var mainHand) ? (uint)mainHand : null,
+            values.TryGetInt(pairs ? UpdateFields.UnitVirtualItem + " + 2" : UpdateFields.UnitVirtualItem + " + 1", out var offHand) ? (uint)offHand : null,
+            values.TryGetInt(pairs ? UpdateFields.UnitVirtualItem + " + 4" : UpdateFields.UnitVirtualItem + " + 2", out var ranged) ? (uint)ranged : null);
     }
 
     private static int? Unpack(Google.Protobuf.WellKnownTypes.Int32Value* ptr) => ptr != null ? ptr->Value : null;
@@ -29,10 +29,10 @@ public static unsafe class UpdateValueExtensions
 
     private static long? GetInt(this UpdateValuesObjectDataFields fields, string field)
     {
-        if (field == "OBJECT_FIELD_ENTRY")
+        if (field == UpdateFields.ObjectEntry)
             return Unpack(fields.EntryID);
         
-        if (field == "OBJECT_DYNAMIC_FLAGS")
+        if (field == UpdateFields.ObjectDynamicFlags)
             return Unpack(fields.DynamicFlags);
         
         if (fields.Unit != null)
@@ -60,7 +60,7 @@ public static unsafe class UpdateValueExtensions
     
     private static float? GetFloat(this UpdateValuesObjectDataFields fields, string field)
     {
-        if (field == "OBJECT_FIELD_SCALE_X")
+        if (field == UpdateFields.ObjectScale)
             return Unpack(fields.Scale);
         
         if (fields.Unit != null)
@@ -124,7 +124,7 @@ public static unsafe class UpdateValueExtensions
             state = update.Fields.Gameobject->State->Value & 0xFF;
             return true;
         }
-        if (!update.TryGetInt("GAMEOBJECT_BYTES_1", out var bytes))
+        if (!update.TryGetInt(UpdateFields.GameObjectBytes1, out var bytes))
             return false;
         state = (int)(bytes & 0xFF);
         return true;
@@ -156,8 +156,8 @@ public static unsafe class UpdateValueExtensions
     
     private static IEnumerable<System.Func<UpdateValuesObjectDataFields, (string, long?)>> objectIntGetters = new System.Func<UpdateValuesObjectDataFields, (string, long?)>[]
     {
-        fields => ("OBJECT_DYNAMIC_FLAGS", Unpack(fields.DynamicFlags)),
-        fields => ("OBJECT_FIELD_ENTRY", Unpack(fields.EntryID))
+        fields => (UpdateFields.ObjectDynamicFlags, Unpack(fields.DynamicFlags)),
+        fields => (UpdateFields.ObjectEntry, Unpack(fields.EntryID))
     };
 
     public delegate (string, long?) IntGameObjectGetterType(ref UpdateValuesGameObjectDataFields fields);
@@ -171,7 +171,7 @@ public static unsafe class UpdateValueExtensions
             var artKit = (byte)(Unpack(fields.ArtKit) ?? (byte)0);
             var animProgress = (byte)(Unpack(fields.PercentHealth) ?? (byte)0);
             var total = (state) | (typeId << 8) | (artKit << 16) | (animProgress << 24);
-            return ("GAMEOBJECT_BYTES_1", total);
+            return (UpdateFields.GameObjectBytes1, total);
         }
     };
 
@@ -187,7 +187,7 @@ public static unsafe class UpdateValueExtensions
             var @class = Unpack(fields.ClassId) ?? (byte)0;
             var gender = Unpack(fields.Sex) ?? (byte)0;
             var total = (race | (@class << 8) | (gender << 24));
-            return ("UNIT_FIELD_BYTES_0", fields.Race != null || fields.ClassId  != null || fields.Sex != null ? total : null);
+            return (UpdateFields.UnitBytes0, fields.Race != null || fields.ClassId  != null || fields.Sex != null ? total : null);
         },
         (ref UpdateValuesUnitDataFields fields) =>
         {
@@ -196,7 +196,7 @@ public static unsafe class UpdateValueExtensions
             var visFlags = Unpack(fields.VisFlags) ?? (byte)0;
             var animTier = Unpack(fields.AnimTier) ?? (byte)0;
             var total = (standState | (petTalents << 8) | (visFlags << 16) | (animTier << 24));
-            return ("UNIT_FIELD_BYTES_1", fields.StandState != null | fields.PetTalentPoints != null | fields.VisFlags != null | fields.AnimTier != null ? total : null);
+            return (UpdateFields.UnitBytes1, fields.StandState != null | fields.PetTalentPoints != null | fields.VisFlags != null | fields.AnimTier != null ? total : null);
         },
         (ref UpdateValuesUnitDataFields fields) =>
         {
@@ -205,66 +205,66 @@ public static unsafe class UpdateValueExtensions
             var petFlags = Unpack(fields.PetFlags) ?? (byte)0;
             var shapeshiftForm = Unpack(fields.ShapeshiftForm) ?? (byte)0;
             var total = (sheathState | (pvpFlags << 8) | (petFlags << 16) | (shapeshiftForm << 24));
-            return ("UNIT_FIELD_BYTES_2", fields.SheatheState != null | fields.PvpFlags != null | fields.PetTalentPoints != null | fields.ShapeshiftForm != null ? total : null);
+            return (UpdateFields.UnitBytes2, fields.SheatheState != null | fields.PvpFlags != null | fields.PetTalentPoints != null | fields.ShapeshiftForm != null ? total : null);
         },
-        (ref UpdateValuesUnitDataFields fields) => ("UNIT_FIELD_DISPLAY_POWER", Unpack(fields.DisplayPower)),
-        (ref UpdateValuesUnitDataFields fields) => ("UNIT_FIELD_HEALTH", Unpack(fields.Health)),
-        (ref UpdateValuesUnitDataFields fields) => ("UNIT_FIELD_POWER", fields.Power.Count > 0 ? fields.Power[0].Value.Value : null),
-        (ref UpdateValuesUnitDataFields fields) => ("UNIT_FIELD_POWER + 1", fields.Power.Count > 1 ? fields.Power[1].Value.Value : null),
-        (ref UpdateValuesUnitDataFields fields) => ("UNIT_FIELD_MAXHEALTH", Unpack(fields.MaxHealth)),
-        (ref UpdateValuesUnitDataFields fields) => ("UNIT_FIELD_MAXPOWER", fields.MaxPower.Count > 0 ? fields.MaxPower[0].Value.Value : null),
-        (ref UpdateValuesUnitDataFields fields) => ("UNIT_FIELD_MAXPOWER + 1", fields.MaxPower.Count > 1 ? fields.MaxPower[1].Value.Value : null),
-        (ref UpdateValuesUnitDataFields fields) => ("UNIT_FIELD_LEVEL", Unpack(fields.Level)),
-        (ref UpdateValuesUnitDataFields fields) => ("UNIT_FIELD_FACTIONTEMPLATE", Unpack(fields.FactionTemplate)),
-        (ref UpdateValuesUnitDataFields fields) => ("UNIT_VIRTUAL_ITEM_SLOT_ID", fields.VirtualItems.Count > 0 ? fields.VirtualItems[0].ItemID : null),
-        (ref UpdateValuesUnitDataFields fields) => ("UNIT_VIRTUAL_ITEM_SLOT_ID + 1", fields.VirtualItems.Count > 1 ? fields.VirtualItems[1].ItemID : null),
-        (ref UpdateValuesUnitDataFields fields) => ("UNIT_VIRTUAL_ITEM_SLOT_ID + 2", fields.VirtualItems.Count > 2 ? fields.VirtualItems[2].ItemID : null),
-        (ref UpdateValuesUnitDataFields fields) => ("UNIT_FIELD_FLAGS", Unpack(fields.Flags)),
-        (ref UpdateValuesUnitDataFields fields) => ("UNIT_FIELD_FLAGS_2", Unpack(fields.Flags2)),
-        (ref UpdateValuesUnitDataFields fields) => ("UNIT_FIELD_FLAGS_3", Unpack(fields.Flags3)),
-        (ref UpdateValuesUnitDataFields fields) => ("UNIT_FIELD_BASEATTACKTIME", fields.AttackRoundBaseTime.Count > 0 ? fields.AttackRoundBaseTime[0].Value.Value : null),
-        (ref UpdateValuesUnitDataFields fields) => ("UNIT_FIELD_RANGEDATTACKTIME", Unpack(fields.RangedAttackRoundBaseTime)),
-        (ref UpdateValuesUnitDataFields fields) => ("UNIT_FIELD_DISPLAYID", Unpack(fields.DisplayID)),
-        (ref UpdateValuesUnitDataFields fields) => ("UNIT_FIELD_NATIVEDISPLAYID", Unpack(fields.NativeDisplayID)),
-        (ref UpdateValuesUnitDataFields fields) => ("UNIT_FIELD_MOUNTDISPLAYID", Unpack(fields.MountDisplayID)),
-        (ref UpdateValuesUnitDataFields fields) => ("UNIT_FIELD_INTERACT_SPELLID", Unpack(fields.InteractSpellID)),
+        (ref UpdateValuesUnitDataFields fields) => (UpdateFields.UnitDisplayPower, Unpack(fields.DisplayPower)),
+        (ref UpdateValuesUnitDataFields fields) => (UpdateFields.UnitHealth, Unpack(fields.Health)),
+        (ref UpdateValuesUnitDataFields fields) => (UpdateFields.UnitPower, fields.Power.Count > 0 ? fields.Power[0].Value.Value : null),
+        (ref UpdateValuesUnitDataFields fields) => (UpdateFields.UnitPower + " + 1", fields.Power.Count > 1 ? fields.Power[1].Value.Value : null),
+        (ref UpdateValuesUnitDataFields fields) => (UpdateFields.UnitMaxHealth, Unpack(fields.MaxHealth)),
+        (ref UpdateValuesUnitDataFields fields) => (UpdateFields.UnitMaxPower, fields.MaxPower.Count > 0 ? fields.MaxPower[0].Value.Value : null),
+        (ref UpdateValuesUnitDataFields fields) => (UpdateFields.UnitMaxPower + " + 1", fields.MaxPower.Count > 1 ? fields.MaxPower[1].Value.Value : null),
+        (ref UpdateValuesUnitDataFields fields) => (UpdateFields.UnitLevel, Unpack(fields.Level)),
+        (ref UpdateValuesUnitDataFields fields) => (UpdateFields.UnitFaction, Unpack(fields.FactionTemplate)),
+        (ref UpdateValuesUnitDataFields fields) => (UpdateFields.UnitVirtualItem, fields.VirtualItems.Count > 0 ? fields.VirtualItems[0].ItemID : null),
+        (ref UpdateValuesUnitDataFields fields) => (UpdateFields.UnitVirtualItem + " + 1", fields.VirtualItems.Count > 1 ? fields.VirtualItems[1].ItemID : null),
+        (ref UpdateValuesUnitDataFields fields) => (UpdateFields.UnitVirtualItem + " + 2", fields.VirtualItems.Count > 2 ? fields.VirtualItems[2].ItemID : null),
+        (ref UpdateValuesUnitDataFields fields) => (UpdateFields.UnitFlags, Unpack(fields.Flags)),
+        (ref UpdateValuesUnitDataFields fields) => (UpdateFields.UnitFlags2, Unpack(fields.Flags2)),
+        (ref UpdateValuesUnitDataFields fields) => (UpdateFields.UnitFlags3, Unpack(fields.Flags3)),
+        (ref UpdateValuesUnitDataFields fields) => (UpdateFields.UnitBaseAttackTime, fields.AttackRoundBaseTime.Count > 0 ? fields.AttackRoundBaseTime[0].Value.Value : null),
+        (ref UpdateValuesUnitDataFields fields) => (UpdateFields.UnitRangedAttackTime, Unpack(fields.RangedAttackRoundBaseTime)),
+        (ref UpdateValuesUnitDataFields fields) => (UpdateFields.UnitDisplayId, Unpack(fields.DisplayID)),
+        (ref UpdateValuesUnitDataFields fields) => (UpdateFields.UnitNativeDisplayId, Unpack(fields.NativeDisplayID)),
+        (ref UpdateValuesUnitDataFields fields) => (UpdateFields.UnitMountDisplayId, Unpack(fields.MountDisplayID)),
+        (ref UpdateValuesUnitDataFields fields) => (UpdateFields.UnitInteractSpellId, Unpack(fields.InteractSpellID)),
         // UNIT_FIELD_MINDAMAGE
         // UNIT_FIELD_MAXDAMAGE
         // UNIT_FIELD_MINOFFHANDDAMAGE
         // UNIT_FIELD_MAXOFFHANDDAMAGE
-        (ref UpdateValuesUnitDataFields fields) => ("UNIT_CREATED_BY_SPELL", Unpack(fields.CreatedBySpell)),
-        (ref UpdateValuesUnitDataFields fields) => ("UNIT_NPC_FLAGS", fields.NpcFlags.Count > 0 ? fields.NpcFlags[0].Value.Value : null),
-        (ref UpdateValuesUnitDataFields fields) => ("UNIT_NPC_FLAGS + 1", fields.NpcFlags.Count > 1 ? fields.NpcFlags[1].Value.Value : null),
-        (ref UpdateValuesUnitDataFields fields) => ("UNIT_FIELD_CHANNEL_DATA", Unpack(fields.ChannelSpell)),
-        (ref UpdateValuesUnitDataFields fields) => ("UNIT_FIELD_STATE_ANIM_ID", Unpack(fields.StateAnimID)),
-        (ref UpdateValuesUnitDataFields fields) => ("UNIT_FIELD_STATE_ANIM_KIT_ID", Unpack(fields.StateAnimKitID)),
-        (ref UpdateValuesUnitDataFields fields) => ("UNIT_FIELD_STATE_SPELL_VISUAL_ID", Unpack(fields.StateSpellVisualID)),
-        (ref UpdateValuesUnitDataFields fields) => ("UNIT_NPC_EMOTESTATE", Unpack(fields.EmoteState)),
-        (ref UpdateValuesUnitDataFields fields) => ("UNIT_FIELD_BASE_MANA", Unpack(fields.BaseMana)),
-        (ref UpdateValuesUnitDataFields fields) => ("UNIT_FIELD_BASE_HEALTH", Unpack(fields.BaseHealth))
+        (ref UpdateValuesUnitDataFields fields) => (UpdateFields.UnitCreatedBySpell, Unpack(fields.CreatedBySpell)),
+        (ref UpdateValuesUnitDataFields fields) => (UpdateFields.UnitNpcFlags, fields.NpcFlags.Count > 0 ? fields.NpcFlags[0].Value.Value : null),
+        (ref UpdateValuesUnitDataFields fields) => (UpdateFields.UnitNpcFlags + " + 1", fields.NpcFlags.Count > 1 ? fields.NpcFlags[1].Value.Value : null),
+        (ref UpdateValuesUnitDataFields fields) => (UpdateFields.UnitChannelData, Unpack(fields.ChannelSpell)),
+        (ref UpdateValuesUnitDataFields fields) => (UpdateFields.UnitStateAnimId, Unpack(fields.StateAnimID)),
+        (ref UpdateValuesUnitDataFields fields) => (UpdateFields.UnitStateAnimKitId, Unpack(fields.StateAnimKitID)),
+        (ref UpdateValuesUnitDataFields fields) => (UpdateFields.UnitStateSpellVisualId, Unpack(fields.StateSpellVisualID)),
+        (ref UpdateValuesUnitDataFields fields) => (UpdateFields.UnitNpcEmoteState, Unpack(fields.EmoteState)),
+        (ref UpdateValuesUnitDataFields fields) => (UpdateFields.UnitBaseMana, Unpack(fields.BaseMana)),
+        (ref UpdateValuesUnitDataFields fields) => (UpdateFields.UnitBaseHealth, Unpack(fields.BaseHealth))
     };
     
     private static IEnumerable<FloatGetterType> floatGetters = new FloatGetterType[]
     {
-        (ref UpdateValuesUnitDataFields fields) => ("UNIT_FIELD_COMBATREACH", Unpack(fields.CombatReach)),
-        (ref UpdateValuesUnitDataFields fields) => ("UNIT_FIELD_BOUNDINGRADIUS", Unpack(fields.BoundingRadius)),
-        (ref UpdateValuesUnitDataFields fields) => ("UNIT_FIELD_DISPLAY_SCALE", Unpack(fields.DisplayScale))
+        (ref UpdateValuesUnitDataFields fields) => (UpdateFields.UnitCombatReach, Unpack(fields.CombatReach)),
+        (ref UpdateValuesUnitDataFields fields) => (UpdateFields.UnitBoundingRadius, Unpack(fields.BoundingRadius)),
+        (ref UpdateValuesUnitDataFields fields) => (UpdateFields.UnitDisplayScale, Unpack(fields.DisplayScale))
     };
 
     private static IEnumerable<GuidGetterType> guidGetters = new GuidGetterType[]
     {
-        (ref UpdateValuesUnitDataFields fields) => ("UNIT_FIELD_CHARM", Unpack(fields.Charm)),
-        (ref UpdateValuesUnitDataFields fields) => ("UNIT_FIELD_SUMMON", Unpack(fields.Summon)),
-        (ref UpdateValuesUnitDataFields fields) => ("UNIT_FIELD_CRITTER", Unpack(fields.Critter)),
-        (ref UpdateValuesUnitDataFields fields) => ("UNIT_FIELD_CHARMEDBY", Unpack(fields.CharmedBy)),
-        (ref UpdateValuesUnitDataFields fields) => ("UNIT_FIELD_SUMMONEDBY", Unpack(fields.SummonedBy)),
-        (ref UpdateValuesUnitDataFields fields) => ("UNIT_FIELD_CREATEDBY", Unpack(fields.CreatedBy)),
-        (ref UpdateValuesUnitDataFields fields) => ("UNIT_FIELD_DEMON_CREATOR", Unpack(fields.DemonCreator)),
-        (ref UpdateValuesUnitDataFields fields) => ("UNIT_FIELD_TARGET", Unpack(fields.Target)),
+        (ref UpdateValuesUnitDataFields fields) => (UpdateFields.UnitCharm, Unpack(fields.Charm)),
+        (ref UpdateValuesUnitDataFields fields) => (UpdateFields.UnitSummon, Unpack(fields.Summon)),
+        (ref UpdateValuesUnitDataFields fields) => (UpdateFields.UnitCritter, Unpack(fields.Critter)),
+        (ref UpdateValuesUnitDataFields fields) => (UpdateFields.UnitCharmedBy, Unpack(fields.CharmedBy)),
+        (ref UpdateValuesUnitDataFields fields) => (UpdateFields.UnitSummonedBy, Unpack(fields.SummonedBy)),
+        (ref UpdateValuesUnitDataFields fields) => (UpdateFields.UnitCreatedBy, Unpack(fields.CreatedBy)),
+        (ref UpdateValuesUnitDataFields fields) => (UpdateFields.UnitDemonCreator, Unpack(fields.DemonCreator)),
+        (ref UpdateValuesUnitDataFields fields) => (UpdateFields.UnitTarget, Unpack(fields.Target)),
     };
     
     private static readonly string[] ChannelTargetFields = Enumerable.Range(0, 24)
-        .Select(i => "UNIT_DYNAMIC_FIELD_CHANNEL_OBJECTS" + (i == 0 ? "" : " + " + i)).ToArray();
+        .Select(i => UpdateFields.UnitChannelObjects + (i == 0 ? "" : " + " + i)).ToArray();
 
     /// <summary>The targets of the channeled spell which this update tells: false when it tells none. An empty guid is
     /// a target which this update doesn't change.</summary>
@@ -283,7 +283,7 @@ public static unsafe class UpdateValueExtensions
         if (update.Legacy.Guids.Length == 0)
             return false;
         // one target until Legion
-        if (update.Legacy.Guids.TryGetValue("UNIT_FIELD_CHANNEL_OBJECT", out var only))
+        if (update.Legacy.Guids.TryGetValue(UpdateFields.UnitChannelObject, out var only))
         {
             targets.Add(only);
             return true;
@@ -356,7 +356,7 @@ public static unsafe class UpdateValueExtensions
         var fields = update.Fields;
         
         if (fields.Scale != null)
-            result.Add(new KeyValuePair<string, float>("OBJECT_FIELD_SCALE_X", fields.Scale->Value));
+            result.Add(new KeyValuePair<string, float>(UpdateFields.ObjectScale, fields.Scale->Value));
         
         if (fields.Unit != null)
         {

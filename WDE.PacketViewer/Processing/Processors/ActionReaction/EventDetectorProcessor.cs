@@ -601,7 +601,7 @@ namespace WDE.PacketViewer.Processing.Processors.ActionReaction
                 }
                 #endif
                 
-                create.Values.TryGetGuid("UNIT_FIELD_DEMON_CREATOR", out var summoner);
+                create.Values.TryGetGuid(UpdateFields.UnitDemonCreator, out var summoner);
                 Event(basePacket, EventType.Spawned)
                     .AddActor(create.Guid)
                     .AddActor(summoner)
@@ -611,7 +611,7 @@ namespace WDE.PacketViewer.Processing.Processors.ActionReaction
             
             foreach (ref readonly var update in packet.Updated.AsSpan())
             {
-                if (update.Values.TryGetInt("UNIT_FIELD_HEALTH", out var hp) && hp == 0)
+                if (update.Values.TryGetInt(UpdateFields.UnitHealth, out var hp) && hp == 0)
                 {
                     Event(basePacket, EventType.Death)
                         .SetDescription($"Unit {update.Guid.ToWowParserString()} dies")
@@ -619,7 +619,7 @@ namespace WDE.PacketViewer.Processing.Processors.ActionReaction
                         .Push();
                 }
                 
-                if (FieldChanged(update, "UNIT_NPC_EMOTESTATE", out var newValue) &&
+                if (FieldChanged(update, UpdateFields.UnitNpcEmoteState, out var newValue) &&
                     update.Guid.Type != UniversalHighGuid.Player)
                 {
                     Event(basePacket, EventType.EmoteState)
@@ -628,7 +628,7 @@ namespace WDE.PacketViewer.Processing.Processors.ActionReaction
                         .Push();
                 }
                 
-                if (FlagChanged(update, "UNIT_FIELD_FLAGS", (long)GameDefines.UnitFlags.InCombat, out var added, out var removed))
+                if (FlagChanged(update, UpdateFields.UnitFlags, (long)GameDefines.UnitFlags.InCombat, out var added, out var removed))
                 {
                     if (added)
                     {
@@ -647,8 +647,8 @@ namespace WDE.PacketViewer.Processing.Processors.ActionReaction
                 }
                 
 
-                if (update.Values.TryGetInt("GAMEOBJECT_BYTES_1", out var bytes1)
-                    && updateObjectFollower.TryGetInt(update.Guid, "GAMEOBJECT_BYTES_1", out var oldBytes))
+                if (update.Values.TryGetInt(UpdateFields.GameObjectBytes1, out var bytes1)
+                    && updateObjectFollower.TryGetInt(update.Guid, UpdateFields.GameObjectBytes1, out var oldBytes))
                 {
                     var oldState = oldBytes & 0xFF;
                     var newState = bytes1 & 0xFF;

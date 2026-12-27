@@ -869,18 +869,18 @@ namespace WDE.PacketViewer.Processing.Processors
             {
                 if (updated.Guid.Type is UniversalHighGuid.Item or UniversalHighGuid.DynamicObject)
                     continue;
-                if (updated.Values.TryGetInt("UNIT_FIELD_HEALTH", out var hp) &&
+                if (updated.Values.TryGetInt(UpdateFields.UnitHealth, out var hp) &&
                     hp == 0)
                 {
-                    var oldHp = updateObjectFollower.GetInt(updated.Guid, "UNIT_FIELD_HEALTH") ?? 1;
+                    var oldHp = updateObjectFollower.GetInt(updated.Guid, UpdateFields.UnitHealth) ?? 1;
                     if (oldHp != 0)
                         AppendLine(basePacket, updated.Guid, NiceGuid(updated.Guid) + " dies");
                 }
                 
-                if (updated.Values.TryGetInt("UNIT_FIELD_FLAGS", out var unitFlags))
+                if (updated.Values.TryGetInt(UpdateFields.UnitFlags, out var unitFlags))
                 {
                     long old = 0;
-                    updateObjectFollower.TryGetIntOrDefault(updated.Guid, "UNIT_FIELD_FLAGS", out old);
+                    updateObjectFollower.TryGetIntOrDefault(updated.Guid, UpdateFields.UnitFlags, out old);
 
                     var inCombat = (unitFlags & (long)GameDefines.UnitFlags.InCombat) > 0;
                     var wasInCombat = (old & (long)GameDefines.UnitFlags.InCombat) > 0;
@@ -993,7 +993,7 @@ namespace WDE.PacketViewer.Processing.Processors
         
         private long RemoveUselessFlag(string field, long value, UniversalGuid guid)
         {
-            if (field == "UNIT_FIELD_FLAGS")
+            if (field == UpdateFields.UnitFlags)
             {
                 value = value & ~ (uint)GameDefines.UnitFlags.ServerSideControlled;
                 if (guid.Type == UniversalHighGuid.Player)
@@ -1007,17 +1007,17 @@ namespace WDE.PacketViewer.Processing.Processors
         {
             switch (field)
             {
-                case "UNIT_FIELD_BYTES_0":
-                case "UNIT_FIELD_BYTES_1":
-                case "UNIT_FIELD_BYTES_2":
-                case "UNIT_FIELD_FACTIONTEMPLATE":
-                case "UNIT_FIELD_FLAGS":
-                case "UNIT_FIELD_FLAGS_2":
-                case "UNIT_NPC_EMOTESTATE":
-                case "UNIT_NPC_FLAGS":
-                case "GAMEOBJECT_BYTES_1":
+                case UpdateFields.UnitBytes0:
+                case UpdateFields.UnitBytes1:
+                case UpdateFields.UnitBytes2:
+                case UpdateFields.UnitFaction:
+                case UpdateFields.UnitFlags:
+                case UpdateFields.UnitFlags2:
+                case UpdateFields.UnitNpcEmoteState:
+                case UpdateFields.UnitNpcFlags:
+                case UpdateFields.GameObjectBytes1:
                     return true;
-                case "UNIT_CREATED_BY_SPELL":
+                case UpdateFields.UnitCreatedBySpell:
                     return !isZero;
             }
 
@@ -1025,11 +1025,11 @@ namespace WDE.PacketViewer.Processing.Processors
             {
                 switch (field)
                 {
-                    case "UNIT_FIELD_DISPLAYID":
-                    case "OBJECT_FIELD_SCALE_X":
-                    case "UNIT_FIELD_LEVEL":
-                    case "UNIT_VIRTUAL_ITEM_SLOT_ID":
-                    case "GAMEOBJECT_FACTION":
+                    case UpdateFields.UnitDisplayId:
+                    case UpdateFields.ObjectScale:
+                    case UpdateFields.UnitLevel:
+                    case UpdateFields.UnitVirtualItem:
+                    case UpdateFields.GameObjectFaction:
                         return true;
                 }
             }
@@ -1082,7 +1082,7 @@ namespace WDE.PacketViewer.Processing.Processors
         {
             if (packet.KindCase == PacketHolder.KindOneofCase.UpdateObject)
                 foreach (ref readonly var created in packet.UpdateObject.Created.AsSpan())
-                    if (created.Guid.Type is UniversalHighGuid.Pet && created.Guid.Entry == 0 && created.Values.TryGetInt("OBJECT_FIELD_ENTRY", out var entry))
+                    if (created.Guid.Type is UniversalHighGuid.Pet && created.Guid.Entry == 0 && created.Values.TryGetInt(UpdateFields.ObjectEntry, out var entry))
                         petEntries[created.Guid] = (uint)entry;
             return fromGuidSpawnTimeProcessor.Process(in packet);
         }

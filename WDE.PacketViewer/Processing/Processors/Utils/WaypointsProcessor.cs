@@ -302,7 +302,7 @@ namespace WDE.PacketViewer.Processing.Processors
 
                 var state = Get(create.Guid);
                 state.JustSpawned = create.CreateType == CreateObjectType.Spawn;
-                if (create.Values.TryGetInt("UNIT_FIELD_FLAGS", out var flags))
+                if (create.Values.TryGetInt(UpdateFields.UnitFlags, out var flags))
                     state.InCombat = (flags & (uint)GameDefines.UnitFlags.InCombat) == (uint)GameDefines.UnitFlags.InCombat;
 
                 if (create.Movement != null && create.Movement->SplineData != null && create.Movement->SplineData->MoveData != null)
@@ -312,7 +312,7 @@ namespace WDE.PacketViewer.Processing.Processors
             for (int i = 0; i < packet.Updated.Length; ++i)
             {
                 ref var update = ref packet.Updated[i];
-                if (update.Values.TryGetInt("UNIT_FIELD_FLAGS", out var flags))
+                if (update.Values.TryGetInt(UpdateFields.UnitFlags, out var flags))
                 {
                     var state = Get(update.Guid);
                     state.InCombat = (flags & (uint)GameDefines.UnitFlags.InCombat) == (uint)GameDefines.UnitFlags.InCombat;

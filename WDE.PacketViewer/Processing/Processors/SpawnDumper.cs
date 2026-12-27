@@ -211,7 +211,7 @@ public class SpawnDumper : PacketProcessor<bool>, IPacketTextDumper
 
             if (create.Guid.Type == UniversalHighGuid.GameObject)
             {
-                if (create.Values.TryGetInt("GAMEOBJECT_BYTES_1", out var bytes1))
+                if (create.Values.TryGetInt(UpdateFields.GameObjectBytes1, out var bytes1))
                 {
                     gameObjectState = (uint)(bytes1 & 0xFF);
                     gameObjectAnimProgress = (uint)(bytes1 >> 24) & 0xFF;
