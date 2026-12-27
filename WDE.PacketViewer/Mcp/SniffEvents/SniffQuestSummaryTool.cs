@@ -30,8 +30,12 @@ public sealed class SummaryLine
     public int? ChatType { get; init; }
     public int? Emote { get; init; }
     public required int Count { get; init; }
-    [Description("creature_text of the entry has this text")]
+    [Description("creature_text of the entry has this text; on CMaNGOS: a script says it")]
     public bool InDatabase { get; init; }
+    [Description("CMaNGOS: the id in broadcast_text, omitted = the text is not there")]
+    public uint? BroadcastTextId { get; init; }
+    [Description("CMaNGOS: the scripts which say it")]
+    public List<string>? SaidBy { get; init; }
 }
 
 public sealed class SummaryCount
@@ -53,7 +57,7 @@ public sealed class SummaryObject
     public List<SummaryLine>? Lines { get; init; }
     public List<SummaryCount>? SpellsCast { get; init; }
     public List<SummaryCount>? Other { get; init; }
-    [Description("What the database has: AIName / ScriptName / creature_text rows")]
+    [Description("What the database has: AIName / ScriptName / creature_text rows, on CMaNGOS the dbscripts instead of the texts")]
     public string? Database { get; init; }
     [Description("Things the database seems to lack")]
     public List<string>? Missing { get; init; }
@@ -87,18 +91,20 @@ public class SniffQuestSummaryTool : McpTool<SniffQuestSummaryInput, SniffQuestS
     private readonly SniffEventIndexService index;
     private readonly ICachedDatabaseProvider databaseProvider;
     private readonly ISpellService spellService;
+    private readonly ISniffScriptUsageProvider? scriptUsage;
 
     public SniffQuestSummaryTool(IDocumentManager documentManager, SniffEventIndexService index,
-        ICachedDatabaseProvider databaseProvider, ISpellService spellService)
+        ICachedDatabaseProvider databaseProvider, ISpellService spellService, IEnumerable<ISniffScriptUsageProvider> scriptUsage)
     {
         this.documentManager = documentManager;
         this.index = index;
         this.databaseProvider = databaseProvider;
         this.spellService = spellService;
+        this.scriptUsage = scriptUsage.FirstOrDefault();
     }
 
     public override string Name => "sniff_quest_summary";
-    public override string Description => "Summarizes one quest of an open sniff (from its accept to its reward, or a packet range): what the player did (items, gameobjects, spell clicks, areatriggers, gossip options, own casts), kill credits, and every creature/gameobject that talked, cast spells, spawned, died or showed gossip - with what the database has for it (AI, ScriptName, creature_text) and what it seems to lack (lines not in creature_text, an NPC that talks or casts without any AI). The first call when scripting a quest from a sniff.";
+    public override string Description => "Summarizes one quest of an open sniff (from its accept to its reward, or a packet range): what the player did (items, gameobjects, spell clicks, areatriggers, gossip options, own casts), kill credits, and every creature/gameobject that talked, cast spells, spawned, died or showed gossip - with what the database has for it (AI, ScriptName, creature_text) and what it seems to lack (lines not in creature_text or, on CMaNGOS, not said by any script, an NPC that talks or casts without any AI). The first call when scripting a quest from a sniff.";
 
     private static readonly HashSet<string> ActiveTypes = new()
     {
@@ -153,6 +159,12 @@ public class SniffQuestSummaryTool : McpTool<SniffQuestSummaryInput, SniffQuestS
             }
         }
 
+        await databaseProvider.WaitForCache();
+        var usages = scriptUsage == null ? null : await scriptUsage.FindTexts(window.Where(e => e.Type == "chat" && e.Text != null).Select(e => e.Text!).Distinct().ToList());
+
+        var otherScripts = scriptUsage == null ? null
+            : await scriptUsage.FindScripts(window.Where(e => e.ObjectType == "Creature" && e.Entry is > 0).Select(e => e.Entry!.Value).Distinct().ToList());
+
         // creatures / gameobjects that did something
         var objects = new List<SummaryObject>();
         foreach (var group in window.Where(e => e.Entry is not null && e.Guid != playerGuid && e.ObjectType is "Creature" or "GameObject" && ActiveTypes.Contains(e.Type))
@@ -161,15 +173,20 @@ public class SniffQuestSummaryTool : McpTool<SniffQuestSummaryInput, SniffQuestS
             var (objectType, entry) = group.Key;
             var list = group.ToList();
             var isCreature = objectType == "Creature";
-            var texts = isCreature ? await databaseProvider.GetCreatureTextsByEntryAsync(entry) : Array.Empty<ICreatureText>();
+            var texts = isCreature && usages == null ? await databaseProvider.GetCreatureTextsByEntryAsync(entry) : Array.Empty<ICreatureText>();
             var textSet = texts.Select(t => (t.Text ?? "").Trim()).ToHashSet();
 
             var lines = list.Where(e => e.Type == "chat" && e.Text != null)
                 .GroupBy(e => e.Text!)
-                .Select(g => new SummaryLine
+                .Select(g =>
                 {
-                    Text = g.Key, ChatType = g.First().ChatType, Emote = g.First().Emote, Count = g.Count(),
-                    InDatabase = textSet.Contains(g.Key.Trim())
+                    var usage = usages?.GetValueOrDefault(g.Key);
+                    return new SummaryLine
+                    {
+                        Text = g.Key, ChatType = g.First().ChatType, Emote = g.First().Emote, Count = g.Count(),
+                        InDatabase = usages != null ? usage?.Scripts.Count > 0 : textSet.Contains(g.Key.Trim()),
+                        BroadcastTextId = usage?.BroadcastTextId, SaidBy = usage?.Scripts is { Count: > 0 } scripts ? scripts : null
+                    };
                 }).ToList();
             var spells = list.Where(e => e.Type == "spell_cast")
                 .GroupBy(e => e.Spell)
@@ -186,11 +203,24 @@ public class SniffQuestSummaryTool : McpTool<SniffQuestSummaryInput, SniffQuestS
                 var template = databaseProvider.GetCachedCreatureTemplate(entry);
                 database = template == null
                     ? "no creature_template"
-                    : $"AIName '{template.AIName}', ScriptName '{template.ScriptName}', {texts.Count} creature_text rows";
-                if (lines.Any(l => !l.InDatabase && l.Text != "%s attempts to run away in fear!"))
-                    missing.Add($"{lines.Count(l => !l.InDatabase)} line(s) not in creature_text (packet_dump_apply 'Creature text (diff)')");
+                    : $"AIName '{template.AIName}', ScriptName '{template.ScriptName}'" + (usages == null ? $", {texts.Count} creature_text rows" : "") +
+                      (otherScripts != null && otherScripts.TryGetValue(entry, out var scripts) ? ", " + string.Join(", ", scripts) : "");
+                var unknownLines = lines.Where(l => !l.InDatabase && l.Text != "%s attempts to run away in fear!").ToList();
+                if (usages == null)
+                {
+                    if (unknownLines.Count > 0)
+                        missing.Add($"{unknownLines.Count} line(s) not in creature_text (packet_dump_apply 'Creature text (diff)')");
+                }
+                else
+                {
+                    if (unknownLines.Count(l => l.BroadcastTextId == null) is > 0 and var noText)
+                        missing.Add($"{noText} line(s) not in broadcast_text");
+                    // the texts of a C++ script can't be seen here
+                    if (string.IsNullOrEmpty(template?.ScriptName) && unknownLines.Count(l => l.BroadcastTextId != null) is > 0 and var unused)
+                        missing.Add($"{unused} line(s) which no EventAI script and no dbscript says (sniff_scene_draft, eventai_update, dbscript_update)");
+                }
                 if (template != null && string.IsNullOrEmpty(template.AIName) && string.IsNullOrEmpty(template.ScriptName) &&
-                    (lines.Count > 0 || spells.Count > 0))
+                    otherScripts?.ContainsKey(entry) != true && (lines.Count > 0 || spells.Count > 0))
                     missing.Add("talks/casts but has no AIName/ScriptName (a spawn ScriptName may still drive it - spawn_search)");
             }
 

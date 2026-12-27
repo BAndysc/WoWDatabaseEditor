@@ -132,8 +132,8 @@ public class AmbientExtractor : ISniffCandidateExtractor
                 .OrderBy(t => t.Key).ToList();
             if (repeated.Count == 0 || database.GetCachedCreatureTemplate(entry) is not { } template)
                 continue;
-            bool hasScript = !string.IsNullOrEmpty(template.AIName) || !string.IsNullOrEmpty(template.ScriptName);
-            if (hasScript && !context.IncludeExisting)
+            var existing = context.ScriptsOf(template);
+            if (existing != null && !context.IncludeExisting)
                 continue;
 
             var actions = new List<AmbientAction>();
@@ -156,8 +156,8 @@ public class AmbientExtractor : ISniffCandidateExtractor
             }
             if (things.ContainsKey(0))
                 notes.Add("Emotes can belong to a talk of two creatures or to the stops of a path: check with sniff_events if they come at the same places or as answers");
-            if (hasScript)
-                notes.Add("The creature has a script already: merge, the tool replaces the whole script");
+            if (existing != null)
+                notes.Add($"The creature acts by a script already ({existing}): merge, the tool replaces the whole script");
 
             result.Add(new SniffCandidate
             {

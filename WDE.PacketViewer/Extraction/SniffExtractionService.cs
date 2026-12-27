@@ -14,9 +14,12 @@ namespace WDE.PacketViewer.Extraction;
 public class SniffExtractionService
 {
     private readonly ICachedDatabaseProvider database;
+    private readonly ISniffScriptUsageProvider? scriptUsage;
 
-    public SniffExtractionService(ICachedDatabaseProvider database, IEnumerable<ISniffCandidateExtractor> extractors)
+    public SniffExtractionService(ICachedDatabaseProvider database, IEnumerable<ISniffCandidateExtractor> extractors,
+        IEnumerable<ISniffScriptUsageProvider> scriptUsage)
     {
+        this.scriptUsage = scriptUsage.FirstOrDefault();
         this.database = database;
         Extractors = extractors.OrderBy(e => e.Kind, StringComparer.Ordinal).ToList();
     }
@@ -29,7 +32,7 @@ public class SniffExtractionService
     {
         await database.GetCreatureTemplatesAsync();
         await database.GetGameObjectTemplatesAsync();
-        var context = await SniffExtractionContext.Create(sniffs, database, entry, includeExisting, token);
+        var context = await SniffExtractionContext.Create(sniffs, database, scriptUsage, entry, includeExisting, token);
         var result = new List<SniffCandidate>();
         foreach (var extractor in Extractors)
             if (kinds == null || kinds.Contains(extractor.Kind, StringComparer.OrdinalIgnoreCase))

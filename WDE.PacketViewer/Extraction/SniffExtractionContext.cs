@@ -56,12 +56,22 @@ public sealed class SniffExtractionContext
     public required IReadOnlyCollection<(bool isGameObject, uint entry)> UnknownEntries { get; init; }
     public required IReadOnlyDictionary<uint, IReadOnlyList<ICreature>> CreatureSpawns { get; init; }
     public required IReadOnlyDictionary<uint, IReadOnlyList<IGameObject>> GameObjectSpawns { get; init; }
+    /// <summary>Scripts which make creatures act though they have no script of their own, by the entry.</summary>
+    public required IReadOnlyDictionary<uint, List<string>> OtherScripts { get; init; }
     /// <summary>Also report what the database has already, to compare.</summary>
     public bool IncludeExisting { get; init; }
     public uint? OnlyEntry { get; init; }
 
+    /// <summary>The scripts which make the creature act, null = none.</summary>
+    public string? ScriptsOf(ICreatureTemplate template)
+    {
+        var other = OtherScripts.TryGetValue(template.Entry, out var scripts) ? string.Join(", ", scripts) : "";
+        var own = string.Join(" ", new[] { template.AIName, template.ScriptName }.Where(n => !string.IsNullOrEmpty(n)));
+        return own.Length + other.Length == 0 ? null : own.Length > 0 && other.Length > 0 ? $"{own}, {other}" : own + other;
+    }
+
     public static async Task<SniffExtractionContext> Create(IReadOnlyList<SniffEventCollector> sniffs, ICachedDatabaseProvider database,
-        uint? onlyEntry, bool includeExisting, CancellationToken token)
+        ISniffScriptUsageProvider? scriptUsage, uint? onlyEntry, bool includeExisting, CancellationToken token)
     {
         // right after the start the templates are still loading: every creature would look like it has none
         await database.WaitForCache();
@@ -129,6 +139,7 @@ public sealed class SniffExtractionContext
 
         return new SniffExtractionContext
         {
+            OtherScripts = scriptUsage == null ? new Dictionary<uint, List<string>>() : await scriptUsage.FindScripts(creatureSpawns.Keys),
             Sniffs = sniffs, UnknownEntries = unknownEntries, Creatures = creatures, GameObjects = gameObjects, CreatureSpawns = creatureSpawns,
             GameObjectSpawns = gameObjectSpawns, IncludeExisting = includeExisting, OnlyEntry = onlyEntry
         };

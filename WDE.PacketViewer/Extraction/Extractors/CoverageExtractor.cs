@@ -29,8 +29,7 @@ public class CoverageExtractor : ISniffCandidateExtractor
     {
         foreach (var group in context.Creatures.GroupBy(c => c.Entry))
         {
-            if (database.GetCachedCreatureTemplate(group.Key) is not { } template ||
-                !string.IsNullOrEmpty(template.AIName) || !string.IsNullOrEmpty(template.ScriptName))
+            if (database.GetCachedCreatureTemplate(group.Key) is not { } template || context.ScriptsOf(template) != null)
                 continue;
             var counts = new Dictionary<string, int>();
             foreach (var (type, count) in group.SelectMany(c => c.Sightings).SelectMany(s => s.info.EventCounts))

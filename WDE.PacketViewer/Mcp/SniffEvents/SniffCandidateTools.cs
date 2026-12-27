@@ -263,9 +263,12 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
     private readonly SniffEventIndexService index;
     private readonly Lazy<IDbcSpellService> spells;
     private readonly IReadOnlyList<ISniffScriptDraftWriter> writers;
+    private readonly ISniffScriptUsageProvider? scriptUsage;
 
-    public SniffSceneDraftTool(IDocumentManager documentManager, SniffEventIndexService index, Lazy<IDbcSpellService> spells, IEnumerable<ISniffScriptDraftWriter> writers)
+    public SniffSceneDraftTool(IDocumentManager documentManager, SniffEventIndexService index, Lazy<IDbcSpellService> spells, IEnumerable<ISniffScriptDraftWriter> writers,
+        IEnumerable<ISniffScriptUsageProvider> scriptUsage)
     {
+        this.scriptUsage = scriptUsage.FirstOrDefault();
         this.documentManager = documentManager;
         this.index = index;
         this.spells = spells;
@@ -301,6 +304,14 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
         var timeline = steps.Select(s => $"{s.Time,7} ms  {s.Entry}: {s.Kind} {(s.Kind == SceneStepKind.Cast ? $"{s.Id} {spells.Value.GetName(s.Id)}" : s.Id != 0 ? s.Id : "")}" +
                                          $"{s.Text}{(s.Position is { } p ? $" to {p[0]:0.##} {p[1]:0.##} {p[2]:0.##}" : "")}{(s.Orientation is { } o ? $", facing {o:0.##}" : "")}{(s.Runs ? ", runs" : "")}" +
                                          (s.TargetsPlayer ? " on the player" : s.Kind != SceneStepKind.Move && s.TargetEntry is { } t && !s.TargetsSelf ? $" on {t}" : "")).ToList();
+        if (scriptUsage != null)
+        {
+            foreach (var (entry, scripts) in await scriptUsage.FindScripts(steps.Select(s => s.Entry).Distinct().ToList()))
+                notes.Add($"{entry} acts in {string.Join(", ", scripts)}: check that the scene is not there already (dbscript_get)");
+            foreach (var (text, usage) in await scriptUsage.FindTexts(steps.Where(s => !string.IsNullOrEmpty(s.Text)).Select(s => s.Text!).Distinct().ToList()))
+                if (usage.Scripts.Count > 0)
+                    notes.Add($"'{text}' is said by {string.Join(", ", usage.Scripts)} already");
+        }
         SceneRepeat? repeat = null;
         var plays = SceneBuilder.FindPlays(sniff.Events, actors[0], input.FromPacket, input.ToPacket);
         if (plays.Count > 1)

@@ -1,0 +1,146 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using WDE.Common.Database;
+using WDE.Module.Attributes;
+using WDE.Common.Utils;
+
+namespace WDE.PacketViewer.Mcp.SniffEvents;
+
+public sealed class SniffTextUsage
+{
+    /// <summary>broadcast_text has the text.</summary>
+    public required uint BroadcastTextId { get; init; }
+    /// <summary>The scripts which say it, e.g. "dbscripts_on_relay 123".</summary>
+    public required List<string> Scripts { get; init; }
+}
+
+/// <summary>For cores where a creature can act without a script of its own (AIName, ScriptName) and which have no creature_text:
+/// scripts of waypoints, quests, spells, events...</summary>
+[NonUniqueProvider]
+public interface ISniffScriptUsageProvider
+{
+    /// <summary>The texts which are known, by the text.</summary>
+    Task<Dictionary<string, SniffTextUsage>> FindTexts(IReadOnlyCollection<string> texts);
+
+    /// <summary>The scripts which make creatures of the entries act, e.g. "dbscripts_on_relay 123".</summary>
+    Task<Dictionary<uint, List<string>>> FindScripts(IReadOnlyCollection<uint> entries);
+}
+
+[AutoRegister]
+[SingleInstance]
+[RequiresCore("CMaNGOS-WoTLK", "CMaNGOS-TBC", "CMaNGOS-Classic")]
+public class MangosSniffScriptUsageProvider : ISniffScriptUsageProvider
+{
+    private const int MaxScripts = 5;
+    /// <summary>buddy_entry is a spawn group, a gameobject or a string id.</summary>
+    private const int BuddyIsNoCreature = 0x100 | 0x400 | 0x800;
+    private static readonly string[] ScriptTables =
+    {
+        "dbscripts_on_creature_death", "dbscripts_on_creature_movement", "dbscripts_on_event", "dbscripts_on_go_template_use", "dbscripts_on_go_use",
+        "dbscripts_on_gossip", "dbscripts_on_quest_end", "dbscripts_on_quest_start", "dbscripts_on_relay", "dbscripts_on_spell"
+    };
+
+    private readonly IMySqlExecutor executor;
+
+    public MangosSniffScriptUsageProvider(IMySqlExecutor executor)
+    {
+        this.executor = executor;
+    }
+
+    public async Task<Dictionary<uint, List<string>>> FindScripts(IReadOnlyCollection<uint> entries)
+    {
+        var result = new Dictionary<uint, List<string>>();
+        if (entries.Count == 0)
+            return result;
+        var list = string.Join(", ", entries);
+        var rows = await executor.ExecuteSelectSql(
+            $"SELECT 'dbscripts_on_creature_movement', `Entry`, `ScriptId` FROM `creature_movement_template` WHERE `ScriptId` <> 0 AND `Entry` IN ({list}) UNION " +
+            "SELECT 'dbscripts_on_creature_movement', `c`.`id`, `m`.`ScriptId` FROM `creature` AS `c` JOIN `creature_movement` AS `m` ON `m`.`Id` = `c`.`guid` " +
+            $"WHERE `m`.`ScriptId` <> 0 AND `c`.`id` IN ({list}) UNION " +
+            // the creature which gives or ends the quest is the source of the script
+            "SELECT 'dbscripts_on_quest_start', `r`.`id`, `q`.`StartScript` FROM `creature_questrelation` AS `r` JOIN `quest_template` AS `q` ON `q`.`entry` = `r`.`quest` " +
+            $"WHERE `q`.`StartScript` <> 0 AND `r`.`id` IN ({list}) UNION " +
+            "SELECT 'dbscripts_on_quest_end', `r`.`id`, `q`.`CompleteScript` FROM `creature_involvedrelation` AS `r` JOIN `quest_template` AS `q` ON `q`.`entry` = `r`.`quest` " +
+            $"WHERE `q`.`CompleteScript` <> 0 AND `r`.`id` IN ({list}) UNION " +
+            string.Join(" UNION ", ScriptTables.Select(table =>
+                $"SELECT '{table}', `buddy_entry`, `id` FROM `{table}` WHERE `buddy_entry` IN ({list}) AND (`data_flags` & {BuddyIsNoCreature}) = 0")));
+        foreach (var row in rows)
+        {
+            var entry = Convert.ToUInt32(rows.Value(row, 1));
+            if (!result.TryGetValue(entry, out var scripts))
+                scripts = result[entry] = new();
+            if (scripts.Count < MaxScripts)
+                scripts.Add($"{rows.Value(row, 0)} {rows.Value(row, 2)}");
+        }
+        return result;
+    }
+
+    public async Task<Dictionary<string, SniffTextUsage>> FindTexts(IReadOnlyCollection<string> texts)
+    {
+        var result = new Dictionary<string, SniffTextUsage>();
+        if (texts.Count == 0)
+            return result;
+
+        var wanted = texts.ToHashSet();
+        var list = string.Join(", ", texts.Select(t => t.ToSqlEscapeString()));
+        var broadcast = await executor.ExecuteSelectSql($"SELECT `Id`, `Text`, `Text1` FROM `broadcast_text` WHERE `Text` IN ({list}) OR `Text1` IN ({list}) ORDER BY `Id`");
+        // the same text can have several ids, any of them can be the one which is used
+        var textOf = new Dictionary<long, string>();
+        foreach (var row in broadcast)
+        {
+            var id = Convert.ToInt64(broadcast.Value(row, 0));
+            foreach (var text in new[] { broadcast.Value(row, 1) as string, broadcast.Value(row, 2) as string })
+            {
+                if (string.IsNullOrEmpty(text) || !wanted.Contains(text))
+                    continue;
+                textOf[id] = text;
+                if (!result.ContainsKey(text))
+                    result[text] = new SniffTextUsage { BroadcastTextId = (uint)id, Scripts = new() };
+            }
+        }
+        if (textOf.Count == 0)
+            return result;
+
+        var ids = string.Join(", ", textOf.Keys);
+        var templates = await executor.ExecuteSelectSql($"SELECT `id`, `target_id` FROM `dbscript_random_templates` WHERE `type` = 0 AND `target_id` IN ({ids})");
+        var templateTexts = new Dictionary<long, List<long>>();
+        foreach (var row in templates)
+        {
+            var template = Convert.ToInt64(templates.Value(row, 0));
+            if (!templateTexts.TryGetValue(template, out var list2))
+                list2 = templateTexts[template] = new();
+            list2.Add(Convert.ToInt64(templates.Value(row, 1)));
+        }
+
+        // a talk command says one of its texts, or a text of its random template
+        var usesTemplate = templateTexts.Count > 0 ? $" OR `datalong` IN ({string.Join(", ", templateTexts.Keys)})" : "";
+        var scripts = await executor.ExecuteSelectSql(string.Join(" UNION ALL ", ScriptTables.Select(table =>
+            $"SELECT '{table}', `id`, `datalong`, `dataint`, `dataint2`, `dataint3`, `dataint4` FROM `{table}` WHERE `command` = 0 AND " +
+            $"(`dataint` IN ({ids}) OR `dataint2` IN ({ids}) OR `dataint3` IN ({ids}) OR `dataint4` IN ({ids}){usesTemplate})")));
+        foreach (var row in scripts)
+        {
+            var script = $"{scripts.Value(row, 0)} {scripts.Value(row, 1)}";
+            if (templateTexts.TryGetValue(Convert.ToInt64(scripts.Value(row, 2)), out var random))
+                foreach (var id in random)
+                    Add(id, script);
+            for (int i = 3; i < 7; ++i)
+                Add(Convert.ToInt64(scripts.Value(row, i)), script);
+        }
+
+        var ai = await executor.ExecuteSelectSql(string.Join(" UNION ALL ", Enumerable.Range(1, 3).Select(i =>
+            $"SELECT `creature_id`, `action{i}_param1`, `action{i}_param2`, `action{i}_param3` FROM `creature_ai_scripts` WHERE `action{i}_type` = 1 AND " +
+            $"(`action{i}_param1` IN ({ids}) OR `action{i}_param2` IN ({ids}) OR `action{i}_param3` IN ({ids}))")));
+        foreach (var row in ai)
+            for (int i = 1; i < 4; ++i)
+                Add(Convert.ToInt64(ai.Value(row, i)), $"EventAI {ai.Value(row, 0)}");
+        return result;
+
+        void Add(long id, string script)
+        {
+            if (textOf.TryGetValue(id, out var text) && result[text].Scripts is var found && found.Count < MaxScripts && !found.Contains(script))
+                found.Add(script);
+        }
+    }
+}
