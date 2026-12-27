@@ -273,7 +273,8 @@ public sealed class ReplaySpellSystem : IDisposable
     {
         if (!chat.ShowCasts || cast.Caster.Type is not (UniversalHighGuid.Creature or UniversalHighGuid.Vehicle))
             return;
-        var caster = databaseProvider.GetCachedCreatureTemplate(cast.Caster.Entry)?.Name ?? "Creature";
+        var caster = databaseProvider.GetCachedCreatureTemplate(cast.Caster.Entry)?.Name ??
+                     scene.Replay.CreatureNames.GetValueOrDefault(cast.Caster.Entry) ?? "Creature";
         var spell = spellService.Exists(cast.Spell) ? spellService.GetName(cast.Spell) : null;
         chat.AddCast($"{caster} ({cast.Caster.Entry}) casts {spell ?? "spell"} ({cast.Spell})");
     }

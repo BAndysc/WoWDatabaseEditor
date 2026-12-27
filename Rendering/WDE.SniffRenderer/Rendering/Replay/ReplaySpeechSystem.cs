@@ -62,7 +62,9 @@ public sealed class ReplaySpeechSystem
         var replay = scene.Replay;
         var guid = scene.GetGuid(index);
         var speaker = guid.Type is UniversalHighGuid.Player ? null : databaseProvider.GetCachedCreatureTemplate(guid.Entry);
-        var speakerName = speaker?.Name ?? replay.PlayerNames.GetValueOrDefault(guid) ?? "Player";
+        var speakerName = speaker?.Name ?? (guid.Type is UniversalHighGuid.Player
+            ? replay.PlayerNames.GetValueOrDefault(guid) ?? "Player"
+            : replay.CreatureNames.GetValueOrDefault(guid.Entry) ?? "Creature");
         bool isPlayerFemale = replay.AllObjects.GetValueOrDefault(replay.PlayerGuid)?.Appearance.GetValueAt(time)?.Sex == 1;
         var text = ChatText.Fill(message.Text, speakerName, replay.PlayerNames.GetValueOrDefault(replay.PlayerGuid) ?? "Player", isPlayerFemale);
         scene.GetUnit(index).Say(message.TextType, text);

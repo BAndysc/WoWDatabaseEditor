@@ -258,13 +258,14 @@ public sealed class ReplayScene : IDisposable
         {
             case UniversalHighGuid.Vehicle or UniversalHighGuid.Creature:
             {
+                // a creature which the database doesn't know is shown as the sniff has it
                 var template = databaseProvider.GetCachedCreatureTemplate(slot.Guid.Entry);
-                if (template == null)
-                    return false;
-                var unit = new CreatureInstance(gameContext, template, (uint)model, renderLayer);
+                name = template?.Name ?? Replay.CreatureNames.GetValueOrDefault(slot.Guid.Entry) ?? "Creature " + slot.Guid.Entry;
+                var unit = template != null
+                    ? new CreatureInstance(gameContext, template, (uint)model, renderLayer)
+                    : new CreatureInstance(gameContext, name, (uint)model, renderLayer);
                 unit.Load().FireAndForget();
                 slot.Instance = unit;
-                name = template.Name;
                 break;
             }
             case UniversalHighGuid.Player:
@@ -286,7 +287,7 @@ public sealed class ReplayScene : IDisposable
                 var gameObject = new GameObjectInstance(gameContext, template, displayId, scale > 0 ? scale : null, renderLayer);
                 gameObject.Load().FireAndForget();
                 slot.Instance = gameObject;
-                name = template?.Name ?? "Gameobject";
+                name = template?.Name ?? Replay.GameObjectNames.GetValueOrDefault(slot.Guid.Entry) ?? "Gameobject";
                 isGameObject = true;
                 break;
             }

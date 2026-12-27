@@ -271,6 +271,30 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         return base.Process(in basePacket, in packet);
     }
 
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketQueryCreatureResponse packet)
+    {
+        if (packet.HasData && packet.Name.ToString() is { Length: > 0 } name)
+            reply.CreatureNames[packet.Entry] = name;
+        return base.Process(in basePacket, in packet);
+    }
+
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketQueryCreatureResponses packet)
+    {
+        foreach (ref readonly var response in packet.Responses.AsSpan())
+        {
+            if (response.HasData && response.Name.ToString() is { Length: > 0 } name)
+                reply.CreatureNames[response.Entry] = name;
+        }
+        return base.Process(in basePacket, in packet);
+    }
+
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketQueryGameObjectResponse packet)
+    {
+        if (packet.HasData && packet.Name.ToString() is { Length: > 0 } name)
+            reply.GameObjectNames[packet.Entry] = name;
+        return base.Process(in basePacket, in packet);
+    }
+
     private unsafe void ProcessUpdates(long time, UniversalGuid unitGuid, SniffObject obj, UpdateValues values)
     {
         if (values.TryGetInt("GAMEOBJECT_DISPLAYID", out var goDisplayId))

@@ -455,14 +455,15 @@ public sealed class ReplayWindow
             AddToVehicleTree(passenger, depth + 1, passengerSeat, time);
     }
 
-    /// <summary>The name of a player of the sniff, or of the creature or the gameobject in the database</summary>
+    /// <summary>The name of a player of the sniff, or of the creature or the gameobject in the database, else the
+    /// one which the sniff has</summary>
     public string GetName(UniversalGuid guid)
     {
         if (guid.Type is UniversalHighGuid.Player)
             return replay.PlayerNames.GetValueOrDefault(guid) ?? "Player";
         if (guid.Type is UniversalHighGuid.GameObject)
-            return databaseProvider.GetCachedGameObjectTemplate(guid.Entry)?.Name ?? UnknownName;
-        return databaseProvider.GetCachedCreatureTemplate(guid.Entry)?.Name ?? UnknownName;
+            return databaseProvider.GetCachedGameObjectTemplate(guid.Entry)?.Name ?? replay.GameObjectNames.GetValueOrDefault(guid.Entry) ?? UnknownName;
+        return databaseProvider.GetCachedCreatureTemplate(guid.Entry)?.Name ?? replay.CreatureNames.GetValueOrDefault(guid.Entry) ?? UnknownName;
     }
 
     private string GetSpellName(uint spell) => spellService.Exists(spell) ? spellService.GetName(spell) ?? UnknownName : UnknownName;

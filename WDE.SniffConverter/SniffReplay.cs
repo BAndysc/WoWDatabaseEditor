@@ -46,6 +46,10 @@ public class SniffReplay
     public List<SniffAuraLink> AuraLinks { get; } = new();
     // names of the players the client asked for
     public Dictionary<UniversalGuid, string> PlayerNames { get; } = new();
+    /// <summary>Names of the creatures and of the gameobjects (by entry) which the server told the client: the sniff
+    /// can be of a world which the database doesn't know</summary>
+    public Dictionary<uint, string> CreatureNames { get; } = new();
+    public Dictionary<uint, string> GameObjectNames { get; } = new();
 
     // per-guid movement history from the shared WaypointsProcessor (the same segmentation the 2D
     // "sniff paths" exporter uses: combat-filtered Paths -> Segments -> exact spline points + waits).
