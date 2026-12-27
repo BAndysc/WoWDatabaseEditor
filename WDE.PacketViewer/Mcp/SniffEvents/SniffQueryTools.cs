@@ -271,7 +271,7 @@ public class SniffEventsTool : McpTool<SniffEventsInput, SniffEventsOutput>
     }
 
     public override string Name => "sniff_events";
-    public override string Description => "Returns what happened in an open sniff as structured events (JSON), filtered by packet range, object guid/entry and event types, paged: chat lines (with emote/sound), spell casts (caster, targets, destination), aura changes, gossip menus/selections, quest accept/kill credit/complete/reward, player interactions (use gameobject/item, spell click, area triggers), paths (points, waits, duration), spawns/despawns (position, despawn timer), deaths, combat and aggro, marks of quest givers, world states, weather, npcflags/faction/display changes, phase shifts (with the phases which came and went). Use it to turn a sniff into scripts: e.g. a quest's packet range + the quest giver's guid. Time is ms from the start of the sniff.";
+    public override string Description => "Returns what happened in an open sniff as structured events (JSON), filtered by packet range, object guid/entry and event types, paged: chat lines (with emote/sound), spell casts (caster, targets, destination), aura changes, gossip menus/selections, quest accept/kill credit/complete/reward, player interactions (use gameobject/item, spell click, area triggers), paths (from, points, waits, duration; not what a creature walks or turns while it fights: packet_get shows these packets), spawns/despawns (position, despawn timer), deaths, combat and aggro, marks of quest givers, world states, weather, npcflags/faction/display changes, phase shifts (with the phases which came and went). Use it to turn a sniff into scripts: e.g. a quest's packet range + the quest giver's guid. Time is ms from the start of the sniff.";
 
     protected override async Task<SniffEventsOutput> Execute(SniffEventsInput input, CancellationToken token)
     {
@@ -345,6 +345,8 @@ public sealed class SniffPathDto
     public uint DurationMs { get; init; }
     public bool FirstAfterSpawn { get; init; }
     public bool DespawnsAfterPath { get; init; }
+    [Description("Where it stood before the first point")]
+    public required float[] From { get; init; }
     [Description("Points in order; wait = ms the creature stood still before moving on from the previous point")]
     public required List<SniffPathPoint> Points { get; init; }
 }
@@ -354,6 +356,8 @@ public sealed class SniffPathPoint
     public required float[] Position { get; init; }
     public uint? WaitMs { get; init; }
     public float? Orientation { get; init; }
+    [Description("Yards per second on the way to this point and the next ones, only at the first point of each move packet")]
+    public float? Speed { get; init; }
 }
 
 public sealed class SniffPathsOutput
@@ -402,11 +406,13 @@ public class SniffPathsTool : McpTool<SniffPathsInput, SniffPathsOutput>
             DurationMs = p.TotalMoveTime,
             FirstAfterSpawn = p.IsFirstPathAfterSpawn,
             DespawnsAfterPath = p.DestroysAfterPath,
+            From = p.Segments is [var first, ..] ? [first.InitialNpcPosition.X, first.InitialNpcPosition.Y, first.InitialNpcPosition.Z] : [],
             Points = p.Segments.SelectMany(s => s.Waypoints.Select((w, i) => new SniffPathPoint
             {
                 Position = new[] { w.X, w.Y, w.Z },
                 WaitMs = i == 0 && s.Wait.HasValue ? (uint)s.Wait.Value.TotalMilliseconds : null,
-                Orientation = i == s.Waypoints.Count - 1 ? s.FinalOrientation : null
+                Orientation = i == s.Waypoints.Count - 1 ? s.FinalOrientation : null,
+                Speed = i == 0 && s.MoveTime > 0 ? MathF.Round(s.FinalLength() / s.MoveTime * 1000, 2) : null
             })).ToList()
         }).ToList();
 

@@ -86,6 +86,8 @@ public class SmartScriptReader : ISniffScriptReader
             {
                 case SmartActionType.BeginInlineActionList:
                     isInList = true;
+                    // it would be the last step of the list
+                    creature.EventsWithoutRoom.Add(place.Index);
                     creature.EventsWithMore.Add(place.Index);
                     creature.Notes.Add($"Event {place.Index} has a timed list: compare it with sniff_verify_scene");
                     break;

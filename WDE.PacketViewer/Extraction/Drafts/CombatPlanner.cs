@@ -109,6 +109,9 @@ public static class CombatPlanner
     /// <summary>A caster which repeats a spell so soon does nothing else.</summary>
     private const int MainSpellMs = 4500;
     private const int MainSpellRange = 40;
+    /// <summary>An enemy is in melee range by then.</summary>
+    private const int ReachesEnemyMs = 6000;
+    private const int MeleeRange = 5;
 
     public static CombatSpell Plan(CombatObservation seen, IReadOnlyList<CombatPrecedent> precedents, List<string> notes, string name)
     {
@@ -154,6 +157,8 @@ public static class CombatPlanner
         CombatCast.Aggro => seen.Repeat.Count == 0 && seen.First.All(f => f <= 2 * AggroMs),
         CombatCast.LowHealth => seen.Health.Count == 0 || seen.Health.Max() <= Median(precedents.Select(p => p.Cast.HealthPct)) + 5,
         CombatCast.HurtFriend or CombatCast.FriendWithoutBuff => !seen.IsAroundCaster,
+        // it would cast as soon as the enemy is there, not only later
+        CombatCast.Range => seen.First.Count < 2 || seen.First.Min() <= ReachesEnemyMs || Median(precedents.Select(p => p.Cast.RangeMin)) > MeleeRange,
         _ => true
     };
 

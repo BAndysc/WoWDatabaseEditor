@@ -50,7 +50,12 @@ public class EventAiScriptReader : ISniffScriptReader
             Origin = draft != null ? ScriptOrigin.Draft : events.Count == 0 ? ScriptOrigin.None : current!.FromOpenDocument ? ScriptOrigin.OpenDocument : ScriptOrigin.Database
         };
         for (int i = 0; i < events.Count; ++i)
+        {
+            // (one of the actions is done at random)
+            if (events[i].Actions?.Count >= EventAiEvent.MaxActions || events[i].Flags?.HasFlag(EventAiEventFlags.RandomAction) == true)
+                creature.EventsWithoutRoom.Add(i);
             await Read(creature, events[i], new ScriptPlace(ScriptPart.Event, i), drafts);
+        }
         await ReadSpellList(creature, entry);
         return creature;
     }

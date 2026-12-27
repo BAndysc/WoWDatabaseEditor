@@ -65,6 +65,8 @@ public sealed class ScriptedCreature
     public List<string> LinesElsewhere { get; } = new();
     /// <summary>The events which do something that is not compared. They must not be replaced as a whole.</summary>
     public HashSet<int> EventsWithMore { get; } = new();
+    /// <summary>The events which can't do one more thing at the same moment.</summary>
+    public HashSet<int> EventsWithoutRoom { get; } = new();
     /// <summary>Neither events nor a spell list.</summary>
     public bool IsEmpty => Events == 0 && Casts.Count == 0;
     /// <summary>The script, or one which it starts, says the line of a sniff at some time.</summary>

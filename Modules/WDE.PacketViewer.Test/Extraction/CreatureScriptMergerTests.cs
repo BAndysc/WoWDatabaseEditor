@@ -115,6 +115,33 @@ public class CreatureScriptMergerTests
             Is.EqualTo("""[{"id":0,"conditions":[{"type":5}],"actions":[{"id":11}]},{"id":6},{"id":2}]"""));
     }
 
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task ALineIsAddedToTheEventWhichCastsTheSpell(bool isFull)
+    {
+        const string text = "The ground will shake!";
+        var (script, drafted) = (Script((0, Bolt)), Script((0, Bolt)));
+        drafted.Lines.Add(new ScriptedLine(Event(0), 100, null, [text]));
+        if (isFull)
+            script.EventsWithoutRoom.Add(0);
+        var check = Check((Event(0), VerificationResult.Confirmed)) with { Missing = [new MissingInScript { What = "a line when it casts Bolt", Spell = Bolt, Text = text }] };
+        var plan = CreatureScriptMerger.Plan(script, check, drafted);
+        Assert.That(plan.IsEmpty, Is.EqualTo(isFull));
+        Assert.That(plan.Notes, Has.Count.EqualTo(isFull ? 1 : 0));
+        if (isFull)
+            return;
+
+        var draft = new SniffScriptDraft
+        {
+            Tool = ScriptTools.SmartScriptUpdate, Arguments = new SmartScriptDraft(Entry, WDE.Common.Database.SmartScriptType.Creature, new SmartScript([new SmartEvent
+            {
+                Id = SmartEventType.UpdateInCombat, Actions = [new SmartAction(SmartActionType.Cast, [Bolt]), new SmartAction(SmartActionType.Talk, [3])]
+            }]))
+        };
+        var merged = await new SmartScriptComposer(new OneScript()).Merge(Entry, [draft], plan);
+        Assert.That(merged.Single().ToJson()["script"]!["events"]![0]!["actions"]!.AsArray().Select(a => (int)a!["id"]!), Is.EqualTo(new[] { (int)SmartActionType.Cast, (int)SmartActionType.Talk }));
+    }
+
     private static ScriptedCreature AtDeath(params uint[] spells)
     {
         var script = new ScriptedCreature { Origin = ScriptOrigin.Database, Events = 1 };

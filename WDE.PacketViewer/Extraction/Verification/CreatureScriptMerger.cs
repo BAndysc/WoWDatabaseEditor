@@ -28,10 +28,17 @@ public readonly record struct ScriptSubject(ScriptSubjectKind Kind, uint Id = 0)
 /// <param name="KeepsTarget">the target of the replaced one: the sniff has nothing against it, and the one of the draft is a guess</param>
 public readonly record struct TakenEvent(int Draft, int? InsteadOf, IReadOnlyList<ScriptSubject> Subjects, string? Why = null, bool KeepsTarget = false);
 
+/// <summary>What an event of the draft says is added to one of the script, which casts the spell already. From 0.</summary>
+/// <param name="Draft">the index in the draft</param>
+/// <param name="Event">the index in the script</param>
+/// <param name="Texts">what is said</param>
+public readonly record struct TakenLines(int Draft, int Event, IReadOnlyList<string> Texts);
+
 /// <summary>How to put the draft of a sniff into a script which is there already.</summary>
 public sealed record MergePlan(IReadOnlyList<TakenEvent> Taken, IReadOnlyList<string> Notes)
 {
-    public bool IsEmpty => Taken.Count == 0;
+    public IReadOnlyList<TakenLines> Lines { get; init; } = [];
+    public bool IsEmpty => Taken.Count == 0 && Lines.Count == 0;
 }
 
 /// <summary>Keeps what the sniff confirms, or tells nothing about, and takes the rest from the draft.</summary>
@@ -92,19 +99,36 @@ public static class CreatureScriptMerger
             taken.Add(new TakenEvent(i, null, subjects));
         }
 
+        var addedLines = new List<TakenLines>();
         foreach (var line in check.Missing.Where(m => m.Text != null))
             if (line.Spell is { } spell)
             {
                 // (the event of the draft has the line already)
                 var subject = new ScriptSubject(ScriptSubjectKind.Spell, spell);
-                if (!taken.Any(t => t.Subjects.Contains(subject)))
+                if (LinesFor(spell, line.Text!) is { } lines)
+                {
+                    if (!addedLines.Any(l => l.Event == lines.Event))
+                        addedLines.Add(lines);
+                }
+                else if (!taken.Any(t => t.Subjects.Contains(subject)))
                     notes.Add($"The script lacks {line.What}: '{line.Text}'. Add it to {(known[subject].FirstOrDefault(e => e.HasValue) is { } index ? $"event {index}" : "an event with the spell, instead of the one of its spell list")}");
             }
             else if (script.Lines.Count > 0)
                 notes.Add($"The script lacks {line.What}: '{line.Text}'. Add it to the event with the other lines");
         foreach (var unseen in check.Checks.Where(c => c.Result == VerificationResult.NotSeen))
             notes.Add($"{(unseen.Place.Part == ScriptPart.Event ? "Event" : "Spell list position")} {unseen.Place.Index} is kept, but {unseen.What}: {unseen.Why}");
-        return new MergePlan(taken, notes);
+        return new MergePlan(taken, notes) { Lines = addedLines };
+
+        // null = the event which casts it is not the only one, has no place for the line, or is replaced
+        TakenLines? LinesFor(uint spell, string text)
+        {
+            if (known[new ScriptSubject(ScriptSubjectKind.Spell, spell)].ToList() is not [{ } index] || script.EventsWithoutRoom.Contains(index) || taken.Any(t => t.InsteadOf == index))
+                return null;
+            foreach (var cast in draft.Casts.Where(c => c.Spell == spell))
+                if (draft.Lines.Where(l => l.Place == cast.Place).ToList() is { Count: 1 } said && said[0].Texts.Contains(text) && !said[0].Texts.Any(script.Says))
+                    return new TakenLines(cast.Place.Index, index, said[0].Texts);
+            return null;
+        }
 
         int? EventWithPartOf(int draftEvent)
         {

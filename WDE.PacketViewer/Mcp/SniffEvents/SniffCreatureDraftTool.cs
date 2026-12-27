@@ -134,7 +134,7 @@ public class SniffCreatureDraftTool : McpTool<SniffCreatureDraftInput, SniffCrea
                 return null;
             drafts = plan.IsEmpty ? [] : await composer.Merge(CreatureChecker.ScriptIdOf(entry, null), drafts, plan);
             var added = existing.Events;
-            changes = [.. plan.Taken.Select(t => t.InsteadOf is { } old ? $"Event {old} replaced, now it {Describe(drafted, t)}. It was {t.Why}" : $"Event {added++} added: {Describe(drafted, t)}")];
+            changes = [.. plan.Lines.Select(l => $"Event {l.Event} now says {string.Join(" or ", l.Texts.Select(t => $"'{t}'"))}, too"), .. plan.Taken.Select(t => t.InsteadOf is { } old ? $"Event {old} replaced, now it {Describe(drafted, t)}. It was {t.Why}" : $"Event {added++} added: {Describe(drafted, t)}")];
             planNotes = plan.Notes;
         }
         return new CreatureDraftDto

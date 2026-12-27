@@ -32,13 +32,15 @@ public readonly record struct KeptEvents(long EntryOrGuid, int Count);
 
 public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptComposer
 {
-    private const string EntryOrGuid = "entryOrGuid", Script = "script", Events = "events", Conditions = "conditions", ScriptType = "scriptType", Actions = "actions", Target = "target";
+    private const string EntryOrGuid = "entryOrGuid", Script = "script", Events = "events", Conditions = "conditions", ScriptType = "scriptType", Actions = "actions", Target = "target", Id = "id";
     /// <summary>Only for the reader, the update tools don't take them.</summary>
     private static readonly string[] OnlyForReading = ["readable", "line"];
 
     protected abstract string UpdateTool { get; }
     protected abstract string GetTool { get; }
     protected abstract object ReferenceOf(long entryOrGuid);
+    /// <summary>The action of the core which says something.</summary>
+    protected abstract int SpeakAction { get; }
     /// <summary>Not e.g. a timed list.</summary>
     protected virtual bool IsOfCreature(JsonObject arguments) => true;
     /// <summary>In the answer of the get tool.</summary>
@@ -119,6 +121,10 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
         var arguments = joined[index].ToJson();
         var drafted = arguments[Script]![Events]!.AsArray();
         var events = await ReadEvents(entryOrGuid);
+        // (first, the added events come after the ones which are there)
+        foreach (var lines in plan.Lines)
+            foreach (var action in drafted[lines.Draft]![Actions]!.AsArray().Where(a => (int)a![Id]! == SpeakAction))
+                events[lines.Event]![Actions]!.AsArray().Add(action!.DeepClone());
         foreach (var taken in plan.Taken)
         {
             var e = drafted[taken.Draft]!.DeepClone();
@@ -162,6 +168,7 @@ public class EventAiComposer(IMcpToolCaller tools) : ScriptComposerBase(tools)
 {
     protected override string UpdateTool => ScriptTools.EventAiUpdate;
     protected override string GetTool => ScriptTools.EventAiGet;
+    protected override int SpeakAction => (int)EventAiActionType.Text;
     protected override object ReferenceOf(long entryOrGuid) => new EventAiReference(entryOrGuid);
     protected override JsonArray? EventsOf(JsonObject answer) => answer["script"]?["events"]?.AsArray();
 }
@@ -173,6 +180,7 @@ public class SmartScriptComposer(IMcpToolCaller tools) : ScriptComposerBase(tool
 {
     protected override string UpdateTool => ScriptTools.SmartScriptUpdate;
     protected override string GetTool => ScriptTools.SmartScriptGet;
+    protected override int SpeakAction => (int)SmartActionType.Talk;
     protected override object ReferenceOf(long entryOrGuid) => new SmartScriptReference(entryOrGuid, SmartScriptType.Creature);
     protected override bool IsOfCreature(JsonObject arguments) => DraftJson.Read<SmartScriptReference>(arguments.ToJsonString()).ScriptType == SmartScriptType.Creature;
     protected override JsonArray? EventsOf(JsonObject answer) => answer["events"]?.AsArray();

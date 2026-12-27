@@ -20,6 +20,20 @@ public class CombatPlannerTests
     });
 
     [Test]
+    public void ACastWhichComesLateDoesNotWaitForTheRange()
+    {
+        CombatCast After(params int[] first)
+        {
+            var seen = new CombatObservation { Spell = 1, OnOthers = first.Length };
+            seen.First.AddRange(first);
+            return Plan(seen, Other(5, CombatCast.Range), Other(6, CombatCast.Range), Other(7, CombatCast.Timed)).Cast;
+        }
+
+        Assert.That(After(3000, 9000), Is.EqualTo(CombatCast.Range));
+        Assert.That(After(9000, 11000), Is.EqualTo(CombatCast.Timed));
+    }
+
+    [Test]
     public void SeenOnceRepeatsWithAGuess()
     {
         var plan = Plan(new CombatObservation { Spell = 1, First = { 4000 }, OnOthers = 1, LongestWithout = 12000 });
