@@ -32,8 +32,11 @@ layout (std140, set = 0, binding = 0) uniform SceneData
 	float fogStart;
 	float fogEnd;
 	float fogEnabled;
-	float padding4;
+	float fogDensity; // 0 = from fogStart to fogEnd evenly
 	vec4 fogColor;
+	vec4 fogHeightParams; // the density above the height, the height, 1 / how high the change is, the distance of the end color
+	vec4 fogHeightColor;
+	vec4 fogEndColor;
 
 	float screenWidth;
 	float screenHeight;
@@ -49,7 +52,7 @@ layout (std140, set = 0, binding = 0) uniform SceneData
 	// the game view and the editor's scene view, each tile-culled against its own camera.
 	int gridSet;
 	// explicit padding so cascadeViewProj lands on the std140 16-byte boundary the GPU expects
-	// (gridSet ends at byte 440 -> matrices at 448); mirrors GridSetPad0/1 in SceneBuffer.cs.
+	// (gridSet ends at byte 488 -> matrices at 496); mirrors GridSetPad0/1 in SceneBuffer.cs.
 	int gridSetPad0;
 	int gridSetPad1;
 
@@ -568,14 +571,34 @@ vec3 lighting(vec3 col, vec3 normal, vec3 worldPos)
 	return col * min(diffuse + ambient, vec3(3.0));
 }
 
-vec4 ApplyFog(vec4 color, vec3 worldPosition)
+// how much of the place is above the height of the lower fog, 0..1
+float FogAboveHeight(vec3 worldPosition)
+{
+	return clamp((worldPosition.z - fogHeightParams.y) * fogHeightParams.z, 0.0, 1.0);
+}
+
+// 0 = nothing of the fog, 1 = only the fog
+float FogAmount(vec3 worldPosition)
 {
 	float d = distance(cameraPos.xyz, worldPosition);
+	if (fogDensity <= 0.0)
+		return fogEnabled * clamp((d - fogStart) / (fogEnd - fogStart), 0.0, 1.0);
+	float seen = mix(exp(-d * fogDensity), exp(-d * fogHeightParams.x), FogAboveHeight(worldPosition));
+	// at the end of what is loaded there is nothing more to see, however thin the fog is
+	seen = min(seen, clamp((1.0 - d / fogEnd) / 0.3, 0.0, 1.0));
+	return fogEnabled * (1.0 - seen);
+}
 
-	float fogFactor = clamp((d - fogStart) / (fogEnd - fogStart), 0.0, 1.0);
+vec3 FogColorAt(vec3 worldPosition)
+{
+	if (fogDensity <= 0.0)
+		return fogColor.rgb;
+	float far = clamp(distance(cameraPos.xyz, worldPosition) / fogHeightParams.w, 0.0, 1.0);
+	return mix(mix(fogColor.rgb, fogEndColor.rgb, far * far * far), mix(fogHeightColor.rgb, fogEndColor.rgb, far), FogAboveHeight(worldPosition));
+}
 
-	fogFactor = mix(0.0, fogFactor, fogEnabled);
-
-	return mix(color, fogColor, fogFactor);
+vec4 ApplyFog(vec4 color, vec3 worldPosition)
+{
+	return mix(color, vec4(FogColorAt(worldPosition), 1.0), FogAmount(worldPosition));
 }
 #endif

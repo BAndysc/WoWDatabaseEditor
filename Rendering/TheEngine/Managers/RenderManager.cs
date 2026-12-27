@@ -1399,6 +1399,10 @@ namespace TheEngine.Managers
             sceneData.fogStart = fog.Start;
             sceneData.fogEnd = fog.End;
             sceneData.fogColor = fog.Color;
+            sceneData.fogDensity = fog.Density;
+            sceneData.fogHeightParams = new Vector4(fog.HeightDensity, fog.Height, fog.HeightScale, Math.Max(fog.EndColorDistance, 1));
+            sceneData.fogHeightColor = fog.HeightColor;
+            sceneData.fogEndColor = fog.EndColor;
             sceneData.fogEnabled = fog.Enabled ? 1 : 0;
             sceneData.Time = (float)engine.TotalTime;
             sceneData.ZNear = camera.NearClip;

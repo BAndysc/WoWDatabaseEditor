@@ -324,10 +324,10 @@ vec4 ApplySurfaceFog(vec4 color, int fogMode)
     if (fogMode == 0)
         return vec4(fogged.rgb, color.a);
 
-    float fogFactor = fogEnabled * clamp((distance(cameraPos.xyz, WorldPos.xyz) - fogStart) / (fogEnd - fogStart), 0.0, 1.0);
+    float fogFactor = FogAmount(WorldPos.xyz);
     vec3 target = fogMode == FOG_WHITE ? vec3(1.0) :
         fogMode == FOG_GRAY ? vec3(0.5) :
-        fogMode == FOG_PREMULTIPLIED ? fogColor.rgb * color.a : vec3(0.0);
+        fogMode == FOG_PREMULTIPLIED ? FogColorAt(WorldPos.xyz) * color.a : vec3(0.0);
     return vec4(mix(color.rgb, target, fogFactor), color.a);
 }
 

@@ -253,7 +253,7 @@ float finalOcclusion()
     // some light bounces into the deepest places too: never black
     result = sqrt((result * result + DEEPEST * DEEPEST) / (1.0 + DEEPEST * DEEPEST));
     // the fog is over it
-    float fog = fogEnabled * clamp((length(viewPosition(texel, depth)) - fogStart) / (fogEnd - fogStart), 0.0, 1.0);
+    float fog = FogAmount((viewInv * vec4(viewPosition(texel, depth), 1.0)).xyz);
     return mix(result, 1.0, fog);
 }
 

@@ -29,8 +29,13 @@ namespace TheEngine.Structures
         public float fogStart;
         public float fogEnd;
         public float fogEnabled;
-        public float Align1;
+        // 0 = from fogStart to fogEnd evenly
+        public float fogDensity;
         public Vector4 fogColor;
+        // the density above the height, the height, 1 / how high the change is, the distance of the end color
+        public Vector4 fogHeightParams;
+        public Vector4 fogHeightColor;
+        public Vector4 fogEndColor;
         
         public float ScreenWidth;
         public float ScreenHeight;
@@ -46,8 +51,8 @@ namespace TheEngine.Structures
         // see Constants.SCENE_*_BINDING and theengine.cginc's lighting()/ApplyDecals().
         public int GridSet;
 
-        // std140 aligns the following mat4 array to a 16-byte boundary. GridSet ends at byte 440,
-        // so 8 bytes of explicit padding push CascadeViewProj0 to 448, matching the shader's std140
+        // std140 aligns the following mat4 array to a 16-byte boundary. GridSet ends at byte 488,
+        // so 8 bytes of explicit padding push CascadeViewProj0 to 496, matching the shader's std140
         // layout. WITHOUT this the shader reads shifted garbage matrices and shadows break. Mirrors
         // gridSetPad0/1 in theengine.cginc's SceneData block.
         public int GridSetPad0;

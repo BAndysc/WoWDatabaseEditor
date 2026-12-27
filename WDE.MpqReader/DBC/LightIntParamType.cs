@@ -19,5 +19,10 @@ public enum LightIntParamType
     OceanShallow = 14,
     OceanDeep = 15,
     RiverShallow = 16,
-    RiverDeep = 17
+    RiverDeep = 17,
+    // of the clients which have the light of a moment in one row (LightData)
+    /// <summary>The color of the fog far away</summary>
+    EndFog = 18,
+    /// <summary>The color of the fog above its height</summary>
+    HeightFog = 19
 }

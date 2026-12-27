@@ -73,9 +73,45 @@ namespace WDE.MpqReader.DBC
             OceanShallowAlpha = dbcIterator.GetFloat("OceanShallowAlpha");
             OceanDeepAlpha = dbcIterator.GetFloat("OceanDeepAlpha");
             Flags = dbcIterator.GetByte("Flags");
-            IntParams = new LightIntParam[18];
-            FloatParams = new LightFloatParam[6];
+            IntParams = new LightIntParam[20];
+            FloatParams = new LightFloatParam[11];
             LoadFromDataStore(dataStore);
+            LoadFog(dataStore);
+        }
+
+        // The fog of the clients since Legion. What a row leaves empty comes from the rest of it.
+        private void LoadFog(LightDataStore dataStore)
+        {
+            var data = dataStore.GetDataByLight((ushort)Id);
+            if (data == null)
+                return;
+            var times = data.Select(d => Time.FromHalfMinutes(d.Time)).ToArray();
+            void Float(LightFloatParamType type, Func<LightData, float> value) =>
+                FloatParams[(int)type] = new LightFloatParam(data.Select(value).ToArray(), times);
+            static bool IsBlack(CArgb color) => color.r == 0 && color.g == 0 && color.b == 0;
+
+            Float(LightFloatParamType.FogDensity, GetFogDensity);
+            Float(LightFloatParamType.FogHeight, d => Math.Clamp(d.FogHeight, -10000, 10000));
+            Float(LightFloatParamType.FogHeightScaler, d => Math.Clamp(d.FogHeightScaler, 0, 1));
+            Float(LightFloatParamType.FogHeightDensity, d => d.FogHeightScaler == 0 ? GetFogDensity(d) : d.FogHeightDensity);
+            Float(LightFloatParamType.EndFogColorDistance, d => d.EndFogColorDistance > 0 ? d.EndFogColorDistance : UsualEndOfFog);
+            IntParams[(int)LightIntParamType.EndFog] =
+                new LightIntParam(data.Select(d => IsBlack(d.EndFogColor) ? d.SkyFogColor : d.EndFogColor).ToArray(), times);
+            IntParams[(int)LightIntParamType.HeightFog] =
+                new LightIntParam(data.Select(d => IsBlack(d.FogHeightColor) ? d.SkyFogColor : d.FogHeightColor).ToArray(), times);
+        }
+
+        private const float UsualEndOfFog = 2000;
+
+        private static float GetFogDensity(LightData data)
+        {
+            if (data.FogDensity > 0)
+                return data.FogDensity;
+            // the older rows tell where the fog starts and ends: the shorter it is, the thicker
+            const float thinnest = 1.5f, thickest = 7, longest = 500;
+            float end = Math.Max(data.FogEnd, 10);
+            float length = end - end * Math.Clamp(data.FogScaler, -1, 1);
+            return length <= 0 || length > longest ? thinnest : thickest + (thinnest - thickest) * length / longest;
         }
 
         private void LoadFromDataStore(LightDataStore dataStore)

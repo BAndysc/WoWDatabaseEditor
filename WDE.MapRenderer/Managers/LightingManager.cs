@@ -40,6 +40,9 @@ namespace WDE.MapRenderer.Managers
         private Entity hdrEntity;
         private readonly List<DbcLight> mapLights = new();
         private int? mapLightsOf;
+        // the outlines of the map with lights of their own, and the light of each
+        private readonly List<ZoneLight> zones = new();
+        private readonly List<DbcLight> zoneLights = new();
 
         public LightingManager(IGameContext gameContext,
             IGameProperties gameProperties,
@@ -65,6 +68,9 @@ namespace WDE.MapRenderer.Managers
         private const float UnderwaterSight = 110;
 
         private const uint DefaultLightId = 1;
+
+        // the density of the fog in the tables is in these
+        private const float DensityPerYard = 0.0005f;
 
         private static bool HasLightWithParams(List<DbcLight> lights)
         {
@@ -94,8 +100,17 @@ namespace WDE.MapRenderer.Managers
                 // without it the map kept the light of the map which was open before and had no sky at all
                 if (!HasLightWithParams(mapLights) && lightStore.TryGetValue(DefaultLightId, out var defaultLight))
                     mapLights.Add(defaultLight);
+                zones.Clear();
+                zoneLights.Clear();
+                foreach (var zone in gameContext.DbcManager.ZoneLightStore.GetZones(mapLightsOf.Value))
+                {
+                    if (!lightStore.TryGetValue(zone.LightId, out var zoneLight) || zoneLight.LightParams[0] == null)
+                        continue;
+                    zones.Add(zone);
+                    zoneLights.Add(zoneLight);
+                }
             }
-            CurrentLight.Calculate(mapLights, cameraManager.Position, timeManager.Time);
+            CurrentLight.Calculate(mapLights, cameraManager.Position, timeManager.Time, zones, zoneLights);
 
             EnsureDirectionalLights();
             // the toggle only flips Disabled, so the rest of the (inspector-editable) shadow
@@ -148,6 +163,13 @@ namespace WDE.MapRenderer.Managers
                         Color = CurrentLight.GetColor(LightIntParamType.FogInTheBackground),
                         End = fogEnd,
                         Start = fogEnd * mult,
+                        Density = CurrentLight.GetFloat(LightFloatParamType.FogDensity) * DensityPerYard,
+                        HeightDensity = CurrentLight.GetFloat(LightFloatParamType.FogHeightDensity) * DensityPerYard,
+                        Height = CurrentLight.GetFloat(LightFloatParamType.FogHeight),
+                        HeightScale = CurrentLight.GetFloat(LightFloatParamType.FogHeightScaler),
+                        HeightColor = CurrentLight.GetColor(LightIntParamType.HeightFog),
+                        EndColor = CurrentLight.GetColor(LightIntParamType.EndFog),
+                        EndColorDistance = CurrentLight.GetFloat(LightFloatParamType.EndFogColorDistance),
                     };
                 }
             }

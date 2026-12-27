@@ -20,7 +20,8 @@ layout (location = 1) out uint ObjectIndexOutputBuffer;
 void main()
 {
     PIXEL_SETUP_INSTANCING(instanceID);
-    FragColor = fogColor;
+    // the hills far away are only fog, of the color it has there
+    FragColor = fogDensity > 0.0 ? vec4(fogEndColor.rgb, 1.0) : fogColor;
     ObjectIndexOutputBuffer = objectIndex;
 }
 

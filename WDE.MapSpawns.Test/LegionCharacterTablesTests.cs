@@ -10,7 +10,7 @@ namespace WDE.MapSpawns.Test;
 /// <summary>The tables of the newer clients which say what a character wears and which file of it is for whom.</summary>
 public class LegionCharacterTablesTests
 {
-    private sealed class Row : IWdcIterator
+    internal sealed class Row : IWdcIterator
     {
         private readonly Dictionary<string, object> values = new();
 
@@ -41,7 +41,7 @@ public class LegionCharacterTablesTests
         public float GetFloat(string field, int arrayIndex) => Convert.ToSingle(Get(field, arrayIndex));
     }
 
-    private sealed class Table : IWDC
+    internal sealed class Table : IWDC
     {
         private readonly Row[] rows;
         public Table(params Row[] rows) => this.rows = rows;

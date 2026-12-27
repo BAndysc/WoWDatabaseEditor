@@ -11,8 +11,8 @@ public readonly record struct SkyboxWeight(uint Id, float Weight);
 public class BlendedLight
 {
     public const int MaxSkyboxes = 3;
-    private const int ColorsCount = 18;
-    private const int FloatsCount = 6;
+    private const int ColorsCount = 20;
+    private const int FloatsCount = 11;
 
     private readonly Vector3[] colors = new Vector3[ColorsCount];
     private readonly float[] floats = new float[FloatsCount];
@@ -30,7 +30,12 @@ public class BlendedLight
 
     public float GetFloat(LightFloatParamType type) => floats[(int)type];
 
-    public void Calculate(List<DbcLight> mapLights, Vector3 position, Time time)
+    /// <param name="zones">the outlines with lights of their own</param>
+    /// <param name="zoneLights">the light of each of them</param>
+    /// <param name="mapLights">all the lights of the map</param>
+    /// <param name="position">the place</param>
+    /// <param name="time">the time of the day</param>
+    public void Calculate(List<DbcLight> mapLights, Vector3 position, Time time, List<ZoneLight>? zones = null, List<DbcLight>? zoneLights = null)
     {
         HasLight = false;
         skyboxesCount = 0;
@@ -66,6 +71,11 @@ public class BlendedLight
 
         HasLight = true;
         Mix(background.LightParams[0]!, 1, time);
+        if (zones != null && zoneLights != null)
+        {
+            for (int i = 0; i < zones.Count; ++i)
+                Mix(zoneLights[i].LightParams[0]!, zones[i].GetWeight(position), time);
+        }
         foreach (var (light, distance) in areas)
             Mix(light.LightParams[0]!, GetAreaWeight(distance, light.FalloffStart, light.FalloffEnd), time);
     }
