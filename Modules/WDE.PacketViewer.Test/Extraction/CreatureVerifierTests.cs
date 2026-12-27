@@ -119,6 +119,16 @@ public class CreatureVerifierTests
         Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result));
     }
 
+    [TestCase(24, 60, VerificationResult.Differs)]
+    [TestCase(24, 40, VerificationResult.Confirmed)]
+    public void ManyCastsAtMuchLessHealthAreAnotherEvent(int highest, int healthPct, VerificationResult result)
+    {
+        Fought(Bolt, [3000], [4000], [5000], [6000], [7000]);
+        fights.Spells[Bolt].Health.AddRange([18, 19, 21, 22, highest]);
+        Casts(new CombatSpell { Spell = Bolt, Cast = CombatCast.LowHealth, Target = CombatTarget.Victim, HealthPct = healthPct });
+        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result));
+    }
+
     [Test]
     public void ACastTimeIsNotTriggered()
     {

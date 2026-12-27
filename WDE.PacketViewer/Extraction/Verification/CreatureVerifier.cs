@@ -25,6 +25,8 @@ public sealed partial class CreatureVerifier
     /// <summary>One hit rarely takes so much, in percent.</summary>
     private const int MuchHealth = 20;
     private const int EnoughHealth = 2;
+    /// <summary>So many casts, all at less than half of the health: hard hits don't explain that.</summary>
+    private const int ManyHealth = 5;
     /// <summary>Percent points.</summary>
     private const int ChanceTolerance = 30;
     private const int Always = CombatSpell.Always;
