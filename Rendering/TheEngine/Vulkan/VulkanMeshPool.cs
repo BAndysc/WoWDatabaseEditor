@@ -39,6 +39,10 @@ internal sealed unsafe class VulkanMeshPool : IDisposable
     private readonly List<(long offset, long size)> free = new();
     private readonly List<(ulong submission, long offset, long size)> pendingFree = new();
     private bool disposed;
+    // the bigger buffer, made in the background when the current one is getting full: hundreds of megabytes take
+    // a tenth of a second to get
+    private Task<(VkBuffer buffer, VmaAllocation memory)>? nextBuffer;
+    private const double GetsFullAt = 0.75;
 
     public VulkanMeshPool(VulkanRenderBackend backend, VulkanContext ctx, BufferUsageFlags usage, int granularity, long initialBytes, string name)
     {
@@ -81,6 +85,11 @@ internal sealed unsafe class VulkanMeshPool : IDisposable
                 Grow(Math.Max(capacity * 2, top + bytes));
             long result = top;
             top += bytes;
+            if (nextBuffer == null && top > capacity * GetsFullAt)
+            {
+                long next = RoundUp(capacity * 2);
+                nextBuffer = Task.Run(() => CreateBuffer(next));
+            }
             return result;
         }
     }
@@ -162,12 +171,20 @@ internal sealed unsafe class VulkanMeshPool : IDisposable
 
     private void Grow(long neededBytes)
     {
-        long newCapacity = RoundUp(Math.Max(neededBytes, capacity * 2));
+        long nextCapacity = RoundUp(capacity * 2);
+        long newCapacity = RoundUp(Math.Max(neededBytes, nextCapacity));
         var oldBuffer = Buffer;
         var oldMemory = allocation;
         long oldBytes = capacity;
 
-        var (buffer, memory) = CreateBuffer(newCapacity);
+        var next = nextBuffer;
+        nextBuffer = null;
+        if (next != null && newCapacity != nextCapacity)
+        {
+            DestroyWhenMade(next, nextCapacity); // too small for what is needed
+            next = null;
+        }
+        var (buffer, memory) = next?.GetAwaiter().GetResult() ?? CreateBuffer(newCapacity);
         var allocator = ctx.Allocator;
         long oldCapacity = capacity;
         var tracker = backend;
@@ -219,7 +236,17 @@ internal sealed unsafe class VulkanMeshPool : IDisposable
             var buffer = Buffer;
             var memory = allocation;
             ctx.DestroyLater(() => Vma.DestroyBuffer(allocator, buffer, memory));
+            if (nextBuffer != null)
+                DestroyWhenMade(nextBuffer, RoundUp(capacity * 2));
+            nextBuffer = null;
         }
+    }
+
+    private void DestroyWhenMade(Task<(VkBuffer buffer, VmaAllocation memory)> unused, long bytes)
+    {
+        var (buffer, memory) = unused.GetAwaiter().GetResult();
+        Vma.DestroyBuffer(ctx.Allocator, buffer, memory);
+        Interlocked.Add(ref backend.TotalBufferBytesTracker, -bytes);
     }
 }
 
