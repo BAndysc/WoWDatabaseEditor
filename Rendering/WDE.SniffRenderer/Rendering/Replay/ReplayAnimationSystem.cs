@@ -40,8 +40,24 @@ public sealed unsafe class ReplayAnimationSystem
     private readonly EmoteStore emoteStore;
     private readonly AnimKitStore animKits;
 
-    public ReplayAnimationSystem(ReplayScene scene, ReplayVehicleSystem vehicles, AnimationSystem animationSystem, EmoteStore emoteStore, AnimKitStore animKits)
+    private readonly ChunkManager chunks;
+    // a mount which is higher than this above the ground flies (a jump doesn't get that high)
+    private const float FlightHeight = 3;
+
+    /// <summary>What a mount does in the air: the animations of flying which its model has, null when it has none
+    /// (it then runs in the air as it does on the ground).</summary>
+    private static M2AnimationType? GetFlight(CreatureInstance unit, bool moving)
     {
+        if (moving && unit.MountHasAnimation(M2AnimationType.FlyRun))
+            return M2AnimationType.FlyRun;
+        if (unit.MountHasAnimation(M2AnimationType.FlyStand))
+            return M2AnimationType.FlyStand;
+        return unit.MountHasAnimation(M2AnimationType.Fly) ? M2AnimationType.Fly : null;
+    }
+
+    public ReplayAnimationSystem(ReplayScene scene, ReplayVehicleSystem vehicles, AnimationSystem animationSystem, EmoteStore emoteStore, AnimKitStore animKits, ChunkManager chunks)
+    {
+        this.chunks = chunks;
         this.scene = scene;
         this.vehicles = vehicles;
         this.animationSystem = animationSystem;
@@ -131,7 +147,12 @@ public sealed unsafe class ReplayAnimationSystem
                     : tier == AnimTier.Swim ? M2AnimationType.Swim
                     : obj.IsRunning.GetValueAt(clock.Time) || placement.Speed > WalkSpeedLimit ? M2AnimationType.Run : M2AnimationType.Walk;
                 float rate = 1;
-                if (placement.Moving && placement.Speed > MinSpeed && unit.GetMountMoveSpeed(ofMount) is > MinSpeed and var authored)
+                // players don't tell that they fly: who is high above the ground on a mount with wings does
+                var place = placement.Place;
+                if (chunks.HeightAtPosition(place.X, place.Y, place.Z) is { } ground && place.Z - ground > FlightHeight &&
+                    GetFlight(unit, placement.Moving) is { } flight)
+                    ofMount = flight;
+                else if (placement.Moving && placement.Speed > MinSpeed && unit.GetMountMoveSpeed(ofMount) is > MinSpeed and var authored)
                     rate = Math.Clamp(placement.Speed / authored, MinRate, MaxRate);
                 unit.SetMountAnimation(ofMount, clock.Playing ? clock.Speed * rate : placement.Moving ? 0 : 1);
             }

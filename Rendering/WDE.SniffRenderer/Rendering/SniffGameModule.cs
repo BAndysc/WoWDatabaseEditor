@@ -95,7 +95,7 @@ public class SniffGameModule : IGameModule
         vehicles = new ReplayVehicleSystem(scene, dbcManager);
         movement = new ReplayMovementSystem(scene, gameContext);
         gear = new ReplayGearSystem(scene, databaseProvider);
-        animations = new ReplayAnimationSystem(scene, vehicles, gameContext.AnimationSystem, emoteStore, dbcManager.AnimKitStore);
+        animations = new ReplayAnimationSystem(scene, vehicles, gameContext.AnimationSystem, emoteStore, dbcManager.AnimKitStore, gameContext.ChunkManager);
         speech = new ReplaySpeechSystem(scene, chat, databaseProvider, spellService);
         spells = new ReplaySpellSystem(scene, gameContext, chat, databaseProvider, spellService);
         status = new ReplayStatusSystem(scene, gameContext, spellService);

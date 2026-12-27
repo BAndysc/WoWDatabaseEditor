@@ -177,6 +177,10 @@ public class CreatureInstance : WorldObjectInstance
         mount.SpeedModifier = speed;
     }
 
+    /// <summary>Whether the model of the mount has this very animation (not one in place of it); false without a mount.</summary>
+    public bool MountHasAnimation(M2AnimationType type) =>
+        Mount is { } mount && mount.model.GetAnimationIndexByAnimationId((int)type) != null;
+
     /// <summary>As <see cref="GetAnimationMoveSpeed"/>, of the mount; 0 without one.</summary>
     public float GetMountMoveSpeed(M2AnimationType type) =>
         Mount is { } mount ? gameContext.AnimationSystem.GetMoveSpeed(mount.model, type) : 0;
