@@ -14,7 +14,11 @@ public enum QuestTextKind
 }
 
 /// <summary>Text: null in the details. There are up to 4 emotes.</summary>
-public sealed record QuestTextRow(string? Text, IReadOnlyList<(int emote, uint delay)> Emotes);
+public sealed record QuestTextRow(string? Text, IReadOnlyList<(int emote, uint delay)> Emotes)
+{
+    /// <summary>The build of the client it was seen with, 0 = unknown.</summary>
+    public long Build { get; init; }
+}
 
 /// <summary>What a quest giver does and says in the windows of a quest.</summary>
 [NonUniqueProvider]

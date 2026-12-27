@@ -27,6 +27,7 @@ internal abstract class BaseQuestTextProvider : IQuestTextProvider
     protected abstract string TextColumn { get; }
     /// <summary>False: the row is the one of the quest itself, it can only be changed.</summary>
     protected abstract bool HasOwnTable { get; }
+    protected virtual string? BuildColumn => null;
 
     public async Task<QuestTextRow?> Get(QuestTextKind kind, uint quest)
     {
@@ -34,6 +35,8 @@ internal abstract class BaseQuestTextProvider : IQuestTextProvider
         var columns = Enumerable.Range(1, MaxEmotes).SelectMany(i => new[] { $"`{prefix}Emote{i}`", $"`{prefix}EmoteDelay{i}`" });
         if (kind == QuestTextKind.OfferReward)
             columns = columns.Append($"`{TextColumn}`");
+        if (BuildColumn != null)
+            columns = columns.Append($"`{BuildColumn}`");
         var rows = await executor.ExecuteSelectSql($"SELECT {string.Join(", ", columns)} FROM `{TableOf(kind)}` WHERE `{KeyColumn}` = {quest}");
         if (rows.Rows == 0)
             return null;
@@ -41,7 +44,10 @@ internal abstract class BaseQuestTextProvider : IQuestTextProvider
         for (int i = 0; i < MaxEmotes; ++i)
             if (Convert.ToInt32(rows.Value(0, i * 2)) is var emote and not 0)
                 emotes.Add((emote, Convert.ToUInt32(rows.Value(0, i * 2 + 1))));
-        return new QuestTextRow(kind == QuestTextKind.OfferReward ? rows.Value(0, MaxEmotes * 2)?.ToString() : null, emotes);
+        return new QuestTextRow(kind == QuestTextKind.OfferReward ? rows.Value(0, MaxEmotes * 2)?.ToString() : null, emotes)
+        {
+            Build = BuildColumn != null && !rows.IsNull(0, rows.Columns - 1) ? Convert.ToInt64(rows.Value(0, rows.Columns - 1)) : 0
+        };
     }
 
     public IQuery Update(QuestTextKind kind, uint quest, string? text, IReadOnlyList<(int emote, uint delay)>? emotes, bool isNew, string? comment)
@@ -92,6 +98,7 @@ internal class TrinityQuestTextProvider : BaseQuestTextProvider
     protected override string KeyColumn => "ID";
     protected override string PrefixOf(QuestTextKind kind) => "";
     protected override string TextColumn => "RewardText";
+    protected override string BuildColumn => "VerifiedBuild";
     protected override bool HasOwnTable => true;
 }
 

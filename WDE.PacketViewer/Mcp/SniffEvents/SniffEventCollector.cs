@@ -86,8 +86,11 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
         this.playerGuidFollower = playerGuidFollower;
     }
 
+    private long gameBuild;
+
     public override void Initialize(ulong gameBuild)
     {
+        this.gameBuild = (long)gameBuild;
         base.Initialize(gameBuild);
         updateObjectFollower.Initialize(gameBuild);
         playerGuidFollower.Initialize(gameBuild);
@@ -606,7 +609,7 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketQuestGiverOfferReward packet)
     {
         var text = packet.RewardText.ToString() ?? "";
-        QuestWindows.Add((basePacket.Number, QuestTextKind.OfferReward, packet.QuestId, new QuestTextRow(text, EmotesOf(packet.Emotes.AsSpan()))));
+        QuestWindows.Add((basePacket.Number, QuestTextKind.OfferReward, packet.QuestId, new QuestTextRow(text, EmotesOf(packet.Emotes.AsSpan())) { Build = gameBuild }));
         AddQuestEnder(packet.QuestId, packet.QuestGiver);
         var e = Add(basePacket, "quest_offer_reward", packet.QuestGiver);
         e.Quest = packet.QuestId;
@@ -616,7 +619,7 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
 
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketQuestGiverQuestDetails packet)
     {
-        QuestWindows.Add((basePacket.Number, QuestTextKind.Details, packet.QuestId, new QuestTextRow(null, EmotesOf(packet.Emotes.AsSpan()))));
+        QuestWindows.Add((basePacket.Number, QuestTextKind.Details, packet.QuestId, new QuestTextRow(null, EmotesOf(packet.Emotes.AsSpan())) { Build = gameBuild }));
         Add(basePacket, "quest_details", packet.QuestGiver).Quest = packet.QuestId;
         return base.Process(in basePacket, in packet);
     }

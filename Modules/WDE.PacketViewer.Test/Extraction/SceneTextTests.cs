@@ -8,6 +8,8 @@ public class SceneTextTests
     [TestCase("Hello there!", "Hello  there!", true)]
     [TestCase("Well done, $n. (Go on)", "Well done, Somebody. (Go on)", true)]
     [TestCase("Well done, $n. (Go on)", "Well done!", false)]
+    [TestCase("One.\n\nTwo", "One.$b$BTwo", true)]
+    [TestCase("Go, $gbrother:sister; of the tribe", "Go, sister of the tribe", true)]
     [TestCase("$n", "Anything", false)]
     [TestCase(null, "Anything", false)]
     [TestCase("Text", null, false)]

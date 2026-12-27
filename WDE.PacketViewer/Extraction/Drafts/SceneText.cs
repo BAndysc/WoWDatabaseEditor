@@ -5,8 +5,9 @@ namespace WDE.PacketViewer.Extraction.Drafts;
 
 public static class SceneText
 {
-    private static readonly Regex Variable = new(@"\$[a-zA-Z]", RegexOptions.Compiled);
-    private static readonly Regex Spaces = new(@"\s+", RegexOptions.Compiled);
+    private static readonly Regex Variable = new(@"\$[gG][^;]*;|\$[a-zA-Z]", RegexOptions.Compiled);
+    // a line break is $b, or a real one
+    private static readonly Regex Spaces = new(@"(\s|\$[bB])+", RegexOptions.Compiled);
 
     private static string Normalize(string text) => Spaces.Replace(text, " ").Trim();
 
