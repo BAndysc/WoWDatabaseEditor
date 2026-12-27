@@ -794,7 +794,8 @@ public class ProtobufSourceGenerator : ISourceGenerator
                     }
                     foreach (var oneOf in message.Oneofs)
                     {
-                        List<string> inner = new();
+                        // none of them set on both sides is the same too
+                        List<string> inner = new() { $"{oneOf.Name}Case == {oneOf.Name}OneofCase.None" };
                         foreach (var field in oneOf.Fields)
                         {
                             inner.Add($"{oneOf.Name}Case == {oneOf.Name}OneofCase.{field.Name} && {field.Name} == other.{field.Name}");
