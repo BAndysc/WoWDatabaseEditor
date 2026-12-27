@@ -80,9 +80,10 @@ public class McpGameViewBridge : IGameModule
             var mapChanged = gameContext.CurrentMapId != fly.Map;
             if (mapChanged)
                 gameContext.SetMap(fly.Map, fly.Position); // relocates with the fly-here framing once loaded
-            else if (fly.LookAt is { } lookAt)
+            // also on a new map: the load only moves the camera, the direction stays
+            if (fly.LookAt is { } lookAt)
                 gameContext.CameraManager.LookAt(fly.Position, lookAt);
-            else
+            else if (!mapChanged)
                 gameContext.CameraManager.Relocate(fly.Position, flyHere: fly.Fly);
             fly.Done.TrySetResult(mapChanged);
         }
