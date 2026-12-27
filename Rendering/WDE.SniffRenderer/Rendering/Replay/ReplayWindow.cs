@@ -24,7 +24,7 @@ public sealed class ReplayWindow
     private readonly ReplayScene scene;
     private readonly ReplayCamera camera;
     private readonly ReplayDayTime dayTime;
-    private readonly ReplayHealthSystem health;
+    private readonly ReplayStatusSystem status;
     private readonly ReplayTimeline timeline;
     private readonly IGameContext gameContext;
     private readonly ICachedDatabaseProvider databaseProvider;
@@ -32,14 +32,14 @@ public sealed class ReplayWindow
     private readonly Dictionary<uint, string> phaseNames;
     private bool closeRequested;
 
-    public ReplayWindow(FakeSniffDocumentViewModel sniffDocument, ReplayScene scene, ReplayCamera camera, ReplayDayTime dayTime, ReplayHealthSystem health, ReplayTimeline timeline, IGameContext gameContext,
+    public ReplayWindow(FakeSniffDocumentViewModel sniffDocument, ReplayScene scene, ReplayCamera camera, ReplayDayTime dayTime, ReplayStatusSystem status, ReplayTimeline timeline, IGameContext gameContext,
         ICachedDatabaseProvider databaseProvider, ISpellService spellService)
     {
         this.sniffDocument = sniffDocument;
         this.scene = scene;
         this.camera = camera;
         this.dayTime = dayTime;
-        this.health = health;
+        this.status = status;
         this.gameContext = gameContext;
         this.databaseProvider = databaseProvider;
         this.spellService = spellService;
@@ -155,7 +155,8 @@ public sealed class ReplayWindow
             if (ImGui.Checkbox("Follow the player"u8, ref camera.FollowsPlayer) && camera.FollowsPlayer)
                 camera.GoTo(playerPos);
         }
-        ImGui.Checkbox("Health above those who are hurt"u8, ref health.Enabled);
+        ImGui.Checkbox("Health above those who are hurt"u8, ref status.ShowHealth);
+        ImGui.Checkbox("Spells above those who cast them"u8, ref status.ShowCasts);
         if (dayTime.IsKnown)
         {
             ImGui.Checkbox("Time of the day from the sniff"u8, ref dayTime.Enabled);
@@ -309,6 +310,8 @@ public sealed class ReplayWindow
             ImGuiEx.Text($"Target: {GetName(target)}");
         if (obj.ChannelSpell.GetValueAt(time) is var channel && channel != 0)
             ImGuiEx.Text($"Keeps up: {GetSpellName(channel)} ({channel})");
+        else if (status.GetCastAt(index, time) is { } cast)
+            ImGuiEx.Text($"Casts: {GetSpellName(cast.Spell)} ({cast.Spell})");
         else if (obj.IsCastingSpell.GetValueAt(time))
             ImGui.TextUnformatted("Casts a spell"u8);
         if (obj.EmoteState.GetValueAt(time) is var emoteState && emoteState != 0)
