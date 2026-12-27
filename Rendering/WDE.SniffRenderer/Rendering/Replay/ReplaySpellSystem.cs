@@ -276,7 +276,7 @@ public sealed class ReplaySpellSystem : IDisposable
         var caster = databaseProvider.GetCachedCreatureTemplate(cast.Caster.Entry)?.Name ??
                      scene.Replay.CreatureNames.GetValueOrDefault(cast.Caster.Entry) ?? "Creature";
         var spell = spellService.Exists(cast.Spell) ? spellService.GetName(cast.Spell) : null;
-        chat.AddCast($"{caster} ({cast.Caster.Entry}) casts {spell ?? "spell"} ({cast.Spell})");
+        chat.AddCast($"{caster} ({cast.Caster.Entry}) casts {spell ?? "spell"} ({cast.Spell})", cast.Spell);
     }
 
     private void BeginCast(SniffSpellCast cast)

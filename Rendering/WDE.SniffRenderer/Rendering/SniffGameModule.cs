@@ -335,6 +335,8 @@ public class SniffGameModule : IGameModule
         if (selection.Hovered >= 0)
             window.DrawTooltip(selection.Hovered);
         chat.RenderGUI();
+        if (chat.TakeRequestedSpell() is var clickedInChat && clickedInChat != 0)
+            eventAggregator.GetEvent<WDE.Common.Events.ShowSpellInfoEvent>().Publish(clickedInChat);
         pathsWindow.RenderGUI();
     }
 

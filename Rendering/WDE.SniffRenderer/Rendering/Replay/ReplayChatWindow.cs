@@ -9,7 +9,19 @@ public sealed class ReplayChatWindow
     public const float Height = 200;
     private static readonly System.Numerics.Vector4 CastColor = new(0.55f, 0.75f, 1f, 1);
 
-    private readonly List<(System.Numerics.Vector4 Color, string Text)> messages = new();
+    // a long fight with the casts shown writes thousands of lines, and all which are kept are laid out in every frame
+    private const int MaxMessages = 1500;
+
+    private readonly List<(System.Numerics.Vector4 Color, string Text, uint Spell)> messages = new();
+    private uint requestedSpell;
+
+    /// <summary>The spell whose line was clicked since the last call, 0 = none</summary>
+    public uint TakeRequestedSpell()
+    {
+        uint spell = requestedSpell;
+        requestedSpell = 0;
+        return spell;
+    }
     private bool scrollToBottom;
 
     /// <summary>Casts of creatures are written too. A fight has many: it is off until the user wants them.</summary>
@@ -19,15 +31,17 @@ public sealed class ReplayChatWindow
 
     public void AddMessage(CreatureTextType type, string text) => Add(type.GetTextColor(), text);
 
-    public void AddCast(string text)
+    public void AddCast(string text, uint spell)
     {
         if (ShowCasts)
-            Add(CastColor, text);
+            Add(CastColor, text, spell);
     }
 
-    private void Add(System.Numerics.Vector4 color, string text)
+    private void Add(System.Numerics.Vector4 color, string text, uint spell = 0)
     {
-        messages.Add((color, text));
+        if (messages.Count >= MaxMessages)
+            messages.RemoveRange(0, MaxMessages / 4);
+        messages.Add((color, text, spell));
         scrollToBottom = true; // scrolled in the next frame
     }
 
@@ -45,11 +59,21 @@ public sealed class ReplayChatWindow
             ImGui.Checkbox("Spells which creatures cast"u8, ref ShowCasts);
             ImGui.BeginChild("ScrollRegion"u8, new System.Numerics.Vector2(0, 0), ImGuiChildFlags.None, ImGuiWindowFlags.AlwaysVerticalScrollbar);
             ImGui.PushTextWrapPos(0);
-            foreach (var (color, text) in messages)
+            foreach (var (color, text, spell) in messages)
             {
                 ImGui.PushStyleColor(ImGuiCol.Text, color);
                 ImGui.TextUnformatted(text);
                 ImGui.PopStyleColor();
+                // a line about a spell is a link to its page
+                if (spell != 0 && ImGui.IsItemHovered())
+                {
+                    ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+                    var min = ImGui.GetItemRectMin();
+                    var max = ImGui.GetItemRectMax();
+                    ImGui.GetWindowDrawList().AddLine(new System.Numerics.Vector2(min.X, max.Y), max, ImGui.GetColorU32(color), 1);
+                    if (ImGui.IsItemClicked())
+                        requestedSpell = spell;
+                }
             }
             ImGui.PopTextWrapPos();
 
