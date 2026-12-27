@@ -1106,37 +1106,14 @@ public class SpawnViewer : IGameModule
             creatureInstance.Orientation = creatureSpawnInstance.Orientation;
             creatureInstance.Animation = M2AnimationType.Stand;
 
-            if (creatureSpawnInstance.Equipment is { } eq)
-            {
-                await creatureInstance.SetVirtualItem(0, eq.Item1, cancellationToken);
-                await creatureInstance.SetVirtualItem(1, eq.Item2, cancellationToken);
-                await creatureInstance.SetVirtualItem(2, eq.Item3, cancellationToken);
-            }
-
-            // the awaits above yield frames; a map change meanwhile disposes the spawn
-            // (destroying the creature's entities) and cancels the token - and a spawn disposed on its
-            // own (a reload/regroup) drops its creature without cancelling the chunk's token
-            if (cancellationToken.IsCancellationRequested || creatureSpawnInstance.Creature != creatureInstance)
-                return;
-
-            if (creatureSpawnInstance.Addon is {} addon)
-            {
-                creatureInstance.Animation = animationSystem.GetAnimationType(creatureInstance.Model,
-                    addon.Emote, addon.StandState, (AnimTier)addon.AnimTier) ?? M2AnimationType.Stand;
-
-                if (addon.Mount != 0)
-                {
-                    var mountModel = await mdxManager.LoadCreatureModel(addon.Mount);
-                    if (mountModel is { materials.Length: > 0 } && !cancellationToken.IsCancellationRequested && creatureSpawnInstance.Creature == creatureInstance)
-                        creatureInstance.Mount = mountModel;
-                }
-            }
-
-            if (cancellationToken.IsCancellationRequested || creatureSpawnInstance.Creature != creatureInstance)
+            if (!await DressCreature(creatureSpawnInstance, creatureInstance, creatureInstance, creatureSpawnInstance.Equipment, creatureSpawnInstance.Addon, cancellationToken))
                 return;
 
             entityManager.AddManagedComponent(creatureInstance.WorldObjectEntity, spawn);
             entityManager.SetParent(creatureInstance.WorldObjectEntity, EnsureCreatureEntryNode(spawn.Entry, template.Name));
+
+            if (creatureSpawnInstance.Riders is { } riders)
+                await LoadRiders(creatureSpawnInstance, creatureInstance, creatureInstance, template.VehicleId, riders, cancellationToken);
         }
         else if (spawn is GameObjectSpawnInstance gameObjectSpawnInstance)
         {
@@ -1166,6 +1143,84 @@ public class SpawnViewer : IGameModule
 
             entityManager.AddManagedComponent(gameobjectInstance.WorldObjectEntity, spawn);
             entityManager.SetParent(gameobjectInstance.WorldObjectEntity, EnsureGameObjectEntryNode(spawn.Entry, template.Name));
+        }
+    }
+
+    /// <summary>Gives the creature its weapons, its pose and its mount.</summary>
+    /// <param name="spawn">whose creature it is</param>
+    /// <param name="main">the creature of the spawn itself</param>
+    /// <param name="creature">the same, or somebody who sits on it</param>
+    /// <param name="equipment">what it holds</param>
+    /// <param name="addon">how it stands</param>
+    /// <param name="cancellationToken">the tile is not wanted any more</param>
+    /// <returns>false when the spawn is gone meanwhile</returns>
+    private async ValueTask<bool> DressCreature(CreatureSpawnInstance spawn, CreatureInstance main, CreatureInstance creature,
+        IBaseEquipmentTemplate? equipment, IBaseCreatureAddon? addon, CancellationToken cancellationToken)
+    {
+        if (equipment != null)
+        {
+            await creature.SetVirtualItem(0, equipment.Item1, cancellationToken);
+            await creature.SetVirtualItem(1, equipment.Item2, cancellationToken);
+            await creature.SetVirtualItem(2, equipment.Item3, cancellationToken);
+        }
+
+        // the awaits above yield frames; a map change meanwhile disposes the spawn
+        // (destroying the creature's entities) and cancels the token - and a spawn disposed on its
+        // own (a reload/regroup) drops its creature without cancelling the chunk's token
+        if (cancellationToken.IsCancellationRequested || spawn.Creature != main)
+            return false;
+
+        if (addon != null)
+        {
+            creature.Animation = animationSystem.GetAnimationType(creature.Model,
+                addon.Emote, addon.StandState, (AnimTier)addon.AnimTier) ?? M2AnimationType.Stand;
+
+            if (addon.Mount != 0)
+            {
+                var mountModel = await mdxManager.LoadCreatureModel(addon.Mount);
+                if (cancellationToken.IsCancellationRequested || spawn.Creature != main)
+                    return false;
+                if (mountModel is { materials.Length: > 0 })
+                    creature.Mount = mountModel;
+            }
+        }
+        return true;
+    }
+
+    /// <summary>Loads who sits on the creature, and who sits on them.</summary>
+    /// <param name="spawn">whose creature it is</param>
+    /// <param name="main">the creature of the spawn itself</param>
+    /// <param name="vehicle">the same, or a rider which is ridden itself</param>
+    /// <param name="vehicleId">what kind of vehicle that is</param>
+    /// <param name="riders">who sits on the vehicle</param>
+    /// <param name="cancellationToken">the tile is not wanted any more</param>
+    private async ValueTask LoadRiders(CreatureSpawnInstance spawn, CreatureInstance main, CreatureInstance vehicle, uint vehicleId,
+        IReadOnlyList<VehicleRider> riders, CancellationToken cancellationToken)
+    {
+        foreach (var rider in riders)
+        {
+            var instance = new CreatureInstance(gameContext, rider.Template, null, renderLayer);
+            await instance.Load();
+            if (cancellationToken.IsCancellationRequested || spawn.Creature != main)
+            {
+                instance.Dispose();
+                return;
+            }
+            // from now on it goes away together with the spawn
+            spawn.RiderInstances.Add(instance);
+            instance.LocalToWorld = vehicle.LocalToWorld;
+            instance.Animation = M2AnimationType.Stand;
+            // below the vehicle: it is shown, hidden and made see-through together with it
+            vehicle.TakeIn(instance.WorldObjectEntity);
+            // a click on the rider selects the spawn
+            entityManager.AddManagedComponent<SpawnInstance>(instance.WorldObjectEntity, spawn);
+            if (!await DressCreature(spawn, main, instance, rider.Equipment, rider.Addon, cancellationToken))
+                return;
+            gameContext.Seats.Sit(instance.WorldObjectEntity, vehicle.WorldObjectEntity, vehicleId, rider.Seat);
+            instance.EnableRendering = spawn.IsVisibleInPhase(gamePhaseService) && spawn.IsVisibleInEvents(gameEventService);
+            instance.SetTranslucent(editService.IsPendingDelete(true, spawn.Guid));
+            if (rider.Riders is { } next)
+                await LoadRiders(spawn, main, instance, rider.Template.VehicleId, next, cancellationToken);
         }
     }
 

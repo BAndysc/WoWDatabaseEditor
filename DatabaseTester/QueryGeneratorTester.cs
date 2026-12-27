@@ -363,6 +363,7 @@ public class QueryGeneratorTester
             yield return () =>
             {
                 riders.GetRiders(1).GetAwaiter().GetResult();
+                riders.GetAll().GetAwaiter().GetResult();
                 return riders.Add(0xFFFFFF - 1, new[] { (0, 1u, "it's"), (3, 2u, "b") }).GetAwaiter().GetResult();
             };
         yield return () => creatureTemplates.Update(new CreatureTemplateUpdate { Entry = 0xFFFFFF - 1, Faction = 35, AddNpcFlags = 3, SpeedWalk = 1.2f, SpeedRun = 1.14286f, Comment = "it's" });

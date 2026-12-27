@@ -31,9 +31,25 @@ internal class TrinityVehicleAccessoryProvider : IVehicleAccessoryProvider
         return rows.Select(row => (Convert.ToInt32(rows.Value(row, 0)), Convert.ToUInt32(rows.Value(row, 1)))).ToList();
     }
 
+    public async Task<IReadOnlyList<VehicleAccessory>> GetAll()
+    {
+        var result = new List<VehicleAccessory>();
+        foreach (var (table, column, ofSpawn) in new[] { ("vehicle_template_accessory", "entry", false), ("vehicle_accessory", "guid", true) })
+        {
+            var rows = await executor.ExecuteSelectSql($"SELECT `{column}`, `seat_id`, `accessory_entry` FROM `{table}`");
+            foreach (var row in rows)
+                result.Add(new VehicleAccessory(Convert.ToUInt32(rows.Value(row, 0)), ofSpawn, Convert.ToInt32(rows.Value(row, 1)), Convert.ToUInt32(rows.Value(row, 2))));
+        }
+        return result;
+    }
+
     public async Task<IQuery> Add(uint vehicle, IReadOnlyList<(int Seat, uint Rider, string Comment)> riders)
     {
         var transaction = Queries.BeginTransaction(DataDatabaseType.World);
+        transaction.Table(DatabaseTable.WorldTable("vehicle_template_accessory"))
+            .Where(row => row.Column<uint>("entry") == vehicle)
+            .WhereIn("seat_id", riders.Select(r => r.Seat))
+            .Delete();
         transaction.Table(DatabaseTable.WorldTable("vehicle_template_accessory")).BulkInsert(riders.Select(r => new
         {
             entry = vehicle, accessory_entry = r.Rider, seat_id = r.Seat, minion = 1, description = r.Comment, summontype = SummonType, summontimer = 0
@@ -64,9 +80,19 @@ internal class MangosVehicleAccessoryProvider : IVehicleAccessoryProvider
         return rows.Select(row => (Convert.ToInt32(rows.Value(row, 0)), Convert.ToUInt32(rows.Value(row, 1)))).ToList();
     }
 
+    public async Task<IReadOnlyList<VehicleAccessory>> GetAll()
+    {
+        var rows = await executor.ExecuteSelectSql("SELECT `vehicle_entry`, `seat`, `accessory_entry` FROM `vehicle_accessory`");
+        return rows.Select(row => new VehicleAccessory(Convert.ToUInt32(rows.Value(row, 0)), false, Convert.ToInt32(rows.Value(row, 1)), Convert.ToUInt32(rows.Value(row, 2)))).ToList();
+    }
+
     public Task<IQuery> Add(uint vehicle, IReadOnlyList<(int Seat, uint Rider, string Comment)> riders)
     {
         var transaction = Queries.BeginTransaction(DataDatabaseType.World);
+        transaction.Table(DatabaseTable.WorldTable("vehicle_accessory"))
+            .Where(row => row.Column<uint>("vehicle_entry") == vehicle)
+            .WhereIn("seat", riders.Select(r => r.Seat))
+            .Delete();
         transaction.Table(DatabaseTable.WorldTable("vehicle_accessory")).BulkInsert(riders.Select(r => new
         {
             vehicle_entry = vehicle, seat = r.Seat, accessory_entry = r.Rider, comment = r.Comment

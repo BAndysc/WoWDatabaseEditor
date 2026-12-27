@@ -21,6 +21,10 @@ public class CreatureSpawnInstance : SpawnInstance
     public List<IGameEventCreature>? GameEvents { get; set; }
     public IBaseCreatureAddon? Addon { get; set; }
     public IBaseEquipmentTemplate? Equipment { get; set; }
+    /// <summary>Who comes together with it and sits on it</summary>
+    public IReadOnlyList<VehicleRider>? Riders { get; set; }
+    /// <summary>The riders which are in the world, also riders of riders</summary>
+    public List<CreatureInstance> RiderInstances { get; } = new();
 
     public CreatureSpawnInstance(ICreature data, ICreatureTemplate creatureTemplate)
     {
@@ -43,6 +47,10 @@ public class CreatureSpawnInstance : SpawnInstance
 
     public override void Dispose()
     {
+        // riders before what they sit on
+        for (int i = RiderInstances.Count - 1; i >= 0; --i)
+            RiderInstances[i].Dispose();
+        RiderInstances.Clear();
         WorldObject?.Dispose();
         Creature = null;
     }

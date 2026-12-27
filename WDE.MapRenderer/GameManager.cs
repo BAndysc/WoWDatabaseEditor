@@ -63,6 +63,7 @@ namespace WDE.MapRenderer
         private ModelEntitySystem modelEntities = null!;
         private HeldItemSystem heldItems = null!;
         private MountSystem mounts = null!;
+        private SeatSystem seats = null!;
         private UnitTextSystem unitTexts = null!;
         private GameObjectSystem gameObjects = null!;
 
@@ -96,6 +97,7 @@ namespace WDE.MapRenderer
         public ModelEntitySystem ModelEntities => modelEntities;
         public HeldItemSystem HeldItems => heldItems;
         public MountSystem Mounts => mounts;
+        public SeatSystem Seats => seats;
         public UnitTextSystem UnitTexts => unitTexts;
         public GameObjectSystem GameObjects => gameObjects;
         public Engine Engine { get; }
@@ -186,6 +188,7 @@ namespace WDE.MapRenderer
             modelEntities = ResolveOrCreate<ModelEntitySystem>();
             heldItems = ResolveOrCreate<HeldItemSystem>();
             mounts = ResolveOrCreate<MountSystem>();
+            seats = ResolveOrCreate<SeatSystem>();
             unitTexts = ResolveOrCreate<UnitTextSystem>();
             gameObjects = ResolveOrCreate<GameObjectSystem>();
             spellVisualManager = ResolveOrCreate<SpellVisualManager>();
@@ -286,6 +289,7 @@ namespace WDE.MapRenderer
             if (enableLowDetailManager)
                 lowDetailHeightMapManager.Update(delta);
 
+            seats.Update();
             statusIconsManager.Update(delta);
 
             // after the modules: they move and animate the objects the effects hang on

@@ -30,11 +30,18 @@ public static class VehicleSeatPlacement
     /// <param name="seat">the seat of the vehicle</param>
     /// <param name="vehicle">what is ridden</param>
     /// <param name="passenger">who sits there</param>
-    public static Matrix Compute(in VehicleSeat seat, CreatureInstance vehicle, CreatureInstance passenger, float facing)
+    public static Matrix Compute(in VehicleSeat seat, CreatureInstance vehicle, CreatureInstance passenger, float facing) =>
+        ComputeOnModel(in seat, vehicle.LocalToWorld, vehicle.masterAnimation, passenger.masterAnimation.Model, passenger.BaseScale, facing);
+
+    /// <param name="vehicleWorld">where the vehicle is in the world</param>
+    /// <param name="vehicleAnimation">the pose of the vehicle</param>
+    /// <param name="passenger">model of who sits there</param>
+    /// <param name="passengerScale">size of the passenger when it stands on its own</param>
+    /// <param name="seat">the seat of the vehicle</param>
+    /// <param name="facing">facing of the passenger relative to the vehicle</param>
+    public static Matrix ComputeOnModel(in VehicleSeat seat, in Matrix vehicleWorld, M2AnimationComponentData vehicleAnimation, M2 passenger, float passengerScale, float facing)
     {
-        var vehicleWorld = vehicle.LocalToWorld;
         Matrix? seatPoint = null;
-        var vehicleAnimation = vehicle.masterAnimation;
         if (GetSeatPoint(seat.AttachmentId) is { } point &&
             TryFindAttachment(vehicleAnimation.Model, (int)point, out var bone, out var position))
         {
@@ -46,9 +53,9 @@ public static class VehicleSeatPlacement
         }
 
         Vector3 anchor = default;
-        if (TryFindAttachment(passenger.masterAnimation.Model, seat.PassengerAttachmentId, out _, out var anchorPosition))
+        if (TryFindAttachment(passenger, seat.PassengerAttachmentId, out _, out var anchorPosition))
             anchor = anchorPosition;
-        return Compute(in seat, in vehicleWorld, seatPoint, anchor, passenger.BaseScale, facing);
+        return Compute(in seat, in vehicleWorld, seatPoint, anchor, passengerScale, facing);
     }
 
     /// <param name="seatPoint">model to world matrix of the seat's point, null when the model does not have it</param>

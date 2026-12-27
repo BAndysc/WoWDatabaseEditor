@@ -82,6 +82,7 @@ namespace WDE.MapRenderer.Managers
         ModelEntitySystem ModelEntities { get; }
         HeldItemSystem HeldItems { get; }
         MountSystem Mounts { get; }
+        SeatSystem Seats { get; }
         UnitTextSystem UnitTexts { get; }
         GameObjectSystem GameObjects { get; }
         Effects.SpellVisualManager SpellVisualManager { get; }

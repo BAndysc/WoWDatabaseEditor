@@ -6,6 +6,7 @@ using WDE.MapRenderer.StaticData;
 using WDE.MapSpawns.Rendering;
 using WDE.MapSpawns.ViewModels;
 using WDE.Module.Attributes;
+using WDE.QueryGenerators.Base;
 using SpawnEntry = WDE.MapSpawns.ViewModels.SpawnEntry;
 
 namespace WDE.MapSpawns.Models;
@@ -29,7 +30,9 @@ public interface ISpawnsContainer
 
 public class SpawnsContainer : ISpawnsContainer
 {
-    private readonly IDatabaseProvider databaseProvider;
+    private readonly ICachedDatabaseProvider databaseProvider;
+    // null = the core has no vehicles
+    private readonly IVehicleAccessoryProvider? vehicleAccessories;
     public bool IsLoading { get; private set; }
     public int? LoadedMap { get; private set; }
 
@@ -39,8 +42,9 @@ public class SpawnsContainer : ISpawnsContainer
     public PerChunkHolder<List<SpawnInstance>> SpawnsPerChunk => spawnsPerChunk;
     public FlatTreeList<SpawnEntry, SpawnInstance> Spawns => spawns;
 
-    public SpawnsContainer(IDatabaseProvider databaseProvider)
+    public SpawnsContainer(ICachedDatabaseProvider databaseProvider, IEnumerable<IVehicleAccessoryProvider> vehicleAccessories)
     {
+        this.vehicleAccessories = vehicleAccessories.FirstOrDefault();
         this.databaseProvider = databaseProvider;
         spawns = new FlatTreeList<SpawnEntry, SpawnInstance>(entries);
     }
@@ -129,6 +133,20 @@ public class SpawnsContainer : ISpawnsContainer
                 Dictionary<uint, IBaseEquipmentTemplate>? mangosEquipments =
                     mangosEquipmentsList?.ToDictionary(x => x.Entry, x => (IBaseEquipmentTemplate)x);
 
+                IBaseEquipmentTemplate? FindEquipment(ICreatureTemplate template, int equipmentId)
+                {
+                    var id = equipmentId == 0 ? (int?)template.EquipmentTemplateId ?? 0 : equipmentId;
+                    if (id == 0)
+                        return null;
+                    if (trinityEquipments != null && trinityEquipments.TryGetValue((template.Entry, id == -1 ? (byte)1 : (byte)id), out var eq))
+                        return eq;
+                    return mangosEquipments != null && mangosEquipments.TryGetValue((uint)id, out eq) ? eq : null;
+                }
+
+                // (a rider has no row in creature, it is as its template says: there -1 is any of the sets)
+                var riders = vehicleAccessories == null ? null : new VehicleRiderFinder(await vehicleAccessories.GetAll(), databaseProvider.GetCachedCreatureTemplate,
+                    template => (creatureTemplateAddons.GetValueOrDefault(template.Entry), FindEquipment(template, template.EquipmentTemplateId.HasValue ? 0 : -1)));
+
                 foreach (var creatureEntry in creatureSpawns.GroupBy(c => c.Entry))
                 {
                     var template = await databaseProvider.GetCreatureTemplate(creatureEntry.Key);
@@ -150,14 +168,8 @@ public class SpawnsContainer : ISpawnsContainer
                         creatureAddons.TryGetValue(creatureData.Guid, out var creatureAddon);
                         instance.Addon = (IBaseCreatureAddon?)creatureAddon ?? creatureTemplateAddon;
 
-                        if (creatureData.EquipmentId != 0 || (template.EquipmentTemplateId.HasValue && template.EquipmentTemplateId.Value != 0))
-                        {
-                            var id = creatureData.EquipmentId == 0 ? ((int?)template.EquipmentTemplateId ?? 0) : (int)creatureData.EquipmentId;
-                            if (trinityEquipments != null && trinityEquipments.TryGetValue((creatureData.Entry, id == -1 ? (byte)1 : (byte)id), out var eq))
-                                instance.Equipment = eq;
-                            else if (mangosEquipments != null && mangosEquipments.TryGetValue(((uint)id), out var eq2))
-                                instance.Equipment = eq2;   
-                        }
+                        instance.Equipment = FindEquipment(template, (int)creatureData.EquipmentId);
+                        instance.Riders = riders?.Find(creatureData.Entry, creatureData.Guid);
 
                         entry.Spawns.Add(instance);
                         builtInstances.Add(instance);
