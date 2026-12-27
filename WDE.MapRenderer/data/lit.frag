@@ -33,7 +33,7 @@ layout(std430, set = 1, binding = 0) readonly buffer MaterialDataArray { Materia
 // 16 = ChunksInBlockX; see ChunkManager). Map a chunk-local uv into this chunk's cell, clamping +
 // half-texel insetting so linear filtering never reaches across a cell seam - no bleed, and the
 // clamp reproduces the old per-array-layer ClampToEdge for the shadow PCF's off-edge taps.
-// cellTexels = the cell size in texels (64 for splat, 4 for holes).
+// cellTexels = the cell size in texels (64 for splat, 8 for holes).
 vec2 atlasUV(vec2 localUv, int chunkId, float cellTexels)
 {
     vec2 cell = vec2(float(chunkId % 16), float(chunkId / 16));
@@ -57,7 +57,7 @@ vec4 sampleSplat(int idx)
 void main()
 {
     // terrain holes are the only cutout; depth only, no color output
-    if (SAMPLE_BINDLESS(M(holesTexIndex), atlasUV(TexCoord.xy, ChunkId, 4.0)).r > 0.5)
+    if (SAMPLE_BINDLESS(M(holesTexIndex), atlasUV(TexCoord.xy, ChunkId, 8.0)).r > 0.5)
         discard;
     if (vMatIdx < -2000000000) // keep vMatIdx (vertex flat output) consumed
         discard;
@@ -67,7 +67,7 @@ void main()
 
 void main()
 {
-    vec4 hole = SAMPLE_BINDLESS(M(holesTexIndex), atlasUV(TexCoord.xy, ChunkId, 4.0));
+    vec4 hole = SAMPLE_BINDLESS(M(holesTexIndex), atlasUV(TexCoord.xy, ChunkId, 8.0));
     vec4 colSplat = SAMPLE_BINDLESS(M(splatTexIndex), atlasUV(TexCoord.xy, ChunkId, 64.0));
 
     if (hole.r > 0.5)

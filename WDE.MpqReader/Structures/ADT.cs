@@ -161,6 +161,9 @@ namespace WDE.MpqReader.Structures
         public byte[]? VertexColors { get; private set; }
         public const byte NeutralVertexColor = 127;
         private const int HasVertexColorsFlag = 0x40;
+        /// <summary>The squares of a side of a chunk which can be holes</summary>
+        public const int HolesInChunk = 8;
+        /// <summary>Where the ground of the chunk is cut out, null when nowhere</summary>
         public bool[,]? Holes { get; } = null;
         public byte[,,]? SplatMap { get; private set; }
         public ShadowMap? ShadowMap { get; private set; } = null;
@@ -279,25 +282,25 @@ namespace WDE.MpqReader.Structures
                 LoadMCLY(new LimitedReader(reader, sizeMcly));   
             }
         
-            if (holesLowRes != 0)
+            // 8x8 squares of a chunk either way: the older chunks tell their holes by 4x4 bigger squares
+            const int highResolutionHoles = 0x10000;
+            if ((chunkFlags & highResolutionHoles) != 0)
             {
-                Holes = new bool[4, 4];
-                Holes[0, 0] = (holesLowRes & 0x1) != 0;
-                Holes[1, 0] = (holesLowRes & 0x2) != 0;
-                Holes[2, 0] = (holesLowRes & 0x4) != 0;
-                Holes[3, 0] = (holesLowRes & 0x8) != 0;
-                Holes[0, 1] = (holesLowRes & 0x10) != 0;
-                Holes[1, 1] = (holesLowRes & 0x20) != 0;
-                Holes[2, 1] = (holesLowRes & 0x40) != 0;
-                Holes[3, 1] = (holesLowRes & 0x80) != 0;
-                Holes[0, 2] = (holesLowRes & 0x100) != 0;
-                Holes[1, 2] = (holesLowRes & 0x200) != 0;
-                Holes[2, 2] = (holesLowRes & 0x400) != 0;
-                Holes[3, 2] = (holesLowRes & 0x800) != 0;
-                Holes[0, 3] = (holesLowRes & 0x1000) != 0;
-                Holes[1, 3] = (holesLowRes & 0x2000) != 0;
-                Holes[2, 3] = (holesLowRes & 0x4000) != 0;
-                Holes[3, 3] = (holesLowRes & 0x8000) != 0;
+                if (holesHighRes != 0)
+                {
+                    Holes = new bool[HolesInChunk, HolesInChunk];
+                    for (int hole = 0; hole < HolesInChunk * HolesInChunk; ++hole)
+                        Holes[hole % HolesInChunk, hole / HolesInChunk] = (holesHighRes & (1UL << hole)) != 0;
+                }
+            }
+            else if (holesLowRes != 0)
+            {
+                Holes = new bool[HolesInChunk, HolesInChunk];
+                for (int hole = 0; hole < HolesInChunk * HolesInChunk; ++hole)
+                {
+                    int x = hole % HolesInChunk / 2, y = hole / HolesInChunk / 2;
+                    Holes[hole % HolesInChunk, hole / HolesInChunk] = (holesLowRes & (1 << (y * 4 + x))) != 0;
+                }
             }
 
             if (offsMCAL > 0)

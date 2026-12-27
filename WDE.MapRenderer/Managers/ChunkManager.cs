@@ -582,9 +582,9 @@ namespace WDE.MapRenderer.Managers
         // inset so linear filtering never crosses a cell seam (no bleed; matches the old per-layer
         // ClampToEdge exactly).
         private const int SplatCell = 64;
-        private const int HolesCell = 4;
+        private const int HolesCell = AdtChunk.HolesInChunk;
         private const int SplatAtlasSize = Constants.ChunksInBlockX * SplatCell; // 1024
-        private const int HolesAtlasSize = Constants.ChunksInBlockX * HolesCell; // 64
+        private const int HolesAtlasSize = Constants.ChunksInBlockX * HolesCell; // 128
 
         /// <summary>What is made of the file of a tile off the game thread; the game thread makes the terrain of it.</summary>
         private sealed class TerrainTileData
@@ -770,9 +770,9 @@ namespace WDE.MapRenderer.Managers
                     var holes = c.Holes;
                     if (holes != null)
                     {
-                        for (int hx = 0; hx < 4; hx++)
+                        for (int hx = 0; hx < HolesCell; hx++)
                         {
-                            for (int hy = 0; hy < 4; hy++)
+                            for (int hy = 0; hy < HolesCell; hy++)
                             {
                                 holesAtlas[(holesCellX + hx) + (holesCellY + hy) * HolesAtlasSize] =
                                     new Rgba32(holes[hx, hy] ? 255 : 0, 0, 0);
