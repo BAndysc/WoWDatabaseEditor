@@ -1097,28 +1097,38 @@ namespace WDE.MapRenderer.Managers
                     }
 
                     var m = await task;
-                    if (m == null)
-                    {
-                        Console.WriteLine(m2.M2Path + " is null");
-                        ReleaseM2(m2.Id);
-                        firstUnowned = i + 1;
-                        continue;
-                    }
-                    chunk.mdx.Add(m2.Id);
-                    firstUnowned = i + 1;
-
                     var t = new Transform();
                     t.Position = new Vector3(32 * Constants.BlockSize - m2.AbsolutePosition.Z, (32 * Constants.BlockSize - m2.AbsolutePosition.X), m2.AbsolutePosition.Y);
                     t.Scale = Vector3.One * m2.Scale;
                     t.Rotation = Utilities.FromEuler(m2.Rotation.X, m2.Rotation.Y + 180,  m2.Rotation.Z);
 
-                    var entity = SpawnM2Instance(m, t.LocalToWorldMatrix, m2.Id.ToString(), EnsureM2GroupNode());
+                    Entity entity;
+                    if (m == null)
+                    {
+                        // nothing to draw, but it can be smoke, mist or falling leaves
+                        var effectsModel = await LoadEffectsOnlyModel(m2.M2Path);
+                        if (effectsModel == null || cancellationToken.IsCancellationRequested)
+                        {
+                            ReleaseM2(m2.Id);
+                            firstUnowned = i + 1;
+                            continue;
+                        }
+                        entity = SpawnEffectsOnly(effectsModel, t.LocalToWorldMatrix, m2.Id.ToString(), EnsureM2GroupNode());
+                    }
+                    else
+                        entity = SpawnM2Instance(m, t.LocalToWorldMatrix, m2.Id.ToString(), EnsureM2GroupNode());
+                    chunk.mdx.Add(m2.Id);
+                    firstUnowned = i + 1;
 
                     if (entity != Entity.Empty)
                     {
                         var loadedM2 = loadedM2s[m2.Id];
                         loadedM2.Entity = entity;
                         loadedM2s[m2.Id] = loadedM2;
+                    }
+
+                    if (entity != Entity.Empty && m != null)
+                    {
                         entityManager.GetComponent<Adt_M2Object>(entity) = new Adt_M2Object()
                         {
                             AbsolutePosition = m2.AbsolutePosition,
@@ -1191,6 +1201,7 @@ namespace WDE.MapRenderer.Managers
             {
                 entityManager.SetParent(entity, parent);
                 entityManager.SetManagedComponent(entity, new MdxRenderer(m){ Owner = entity });
+                AttachEffects(entity, m.model, m.HasAnimations);
 
                 if (m.model.lights.Length > 0)
                 {
@@ -1221,6 +1232,37 @@ namespace WDE.MapRenderer.Managers
                 }
             }
 
+            return entity;
+        }
+
+        /// <summary>Gives a doodad the particles and ribbons of its model.</summary>
+        private void AttachEffects(Entity entity, M2 model, bool animated)
+        {
+            if (model.particle_emitters.Length == 0 && model.ribbon_emitters.Length == 0)
+                return;
+            var animation = animated
+                ? entityManager.GetManagedComponent<M2AnimationComponentData>(entity)
+                : ModelEntitySystem.CreateAnimation(model);
+            // a model which is not in the animation system has its bones moved by the effects
+            if (gameContext.EffectsManager.Attach(entity, animation) is { } effects)
+                effects.ManualAnimation = !animated;
+        }
+
+        /// <summary>The model when it has no surfaces but has particles or ribbons, else null.</summary>
+        private async ValueTask<M2?> LoadEffectsOnlyModel(FileId path)
+        {
+            var file = await mdxManager.LoadM2File(path);
+            if (file is not var (model, _) || model.particle_emitters.Length == 0 && model.ribbon_emitters.Length == 0)
+                return null;
+            return model;
+        }
+
+        private Entity SpawnEffectsOnly(M2 model, in Matrix worldMatrix, string name, Entity parent)
+        {
+            var entity = entityManager.CreateEntity(archetypes.EffectSourceArchetype, name);
+            entityManager.GetComponent<LocalToWorld>(entity).Matrix = worldMatrix;
+            entityManager.SetParent(entity, parent);
+            AttachEffects(entity, model, false);
             return entity;
         }
 
@@ -1409,16 +1451,21 @@ namespace WDE.MapRenderer.Managers
                     return;
 
                 var doodadMesh = await task;
-                if (doodadMesh == null)
+                var effectsModel = doodadMesh == null ? await LoadEffectsOnlyModel(doodads[d].M2Path) : null;
+                if (doodadMesh == null && effectsModel == null)
                     continue;
+                if (cancellationToken.IsCancellationRequested || !entityManager.Exist(wmoEntity))
+                    return;
 
-                ref readonly var doodad = ref doodads[d];
-                var doodadLocal = Matrix.CreateScale(doodad.Scale)
+                var doodad = doodads[d];
+                var doodadWorld = Matrix.CreateScale(doodad.Scale)
                     * Matrix.CreateFromQuaternion(doodad.Rotation)
-                    * Matrix.CreateTranslation(doodad.Position);
+                    * Matrix.CreateTranslation(doodad.Position) * wmoMatrix;
 
-                SpawnM2Instance(doodadMesh, doodadLocal * wmoMatrix,
-                    $"{wmoReference.Id} doodad {d}", wmoEntity);
+                if (doodadMesh != null)
+                    SpawnM2Instance(doodadMesh, doodadWorld, $"{wmoReference.Id} doodad {d}", wmoEntity);
+                else
+                    SpawnEffectsOnly(effectsModel!, doodadWorld, $"{wmoReference.Id} doodad {d}", wmoEntity);
 
                 if (LoadBudgetExceeded())
                     await engine.NextFrame;

@@ -106,6 +106,7 @@ public class Archetypes
     public Archetype LowLevelDetailArchetype;
 
     public Archetype EffectsArchetype; // models with particles or ribbons
+    public Archetype EffectSourceArchetype; // what a model with only particles or ribbons starts as
     public Archetype SkyArchetype;
     public Archetype SkyboxArchetype;
 
@@ -225,6 +226,10 @@ public class Archetypes
 
         LowLevelDetailArchetype = RenderEntityArchetype
             .WithComponentData<LowDetailData>();
+
+        EffectSourceArchetype = entityManager.NewArchetype()
+            .WithComponentData<RenderEnabledBit>()
+            .WithComponentData<LocalToWorld>();
 
         EffectsArchetype = entityManager.NewArchetype()
             .WithComponentData<RenderEnabledBit>()
