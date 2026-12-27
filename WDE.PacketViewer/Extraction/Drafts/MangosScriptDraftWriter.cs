@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using WDE.Common.Database;
+using WDE.Common.Services.Mcp;
 using WDE.Module.Attributes;
 
 namespace WDE.PacketViewer.Extraction.Drafts;
@@ -26,17 +28,45 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
 
     /// <summary>The scripts of a creature have ids from its entry * 100</summary>
     private const int RelaysOfCreature = 100;
+    private const string GetTool = "dbscript_get";
 
     private readonly IDatabaseProvider database;
     private readonly IMySqlExecutor executor;
+    private readonly IMcpToolCaller tools;
 
-    public MangosScriptDraftWriter(IDatabaseProvider database, IMySqlExecutor executor)
+    public MangosScriptDraftWriter(IDatabaseProvider database, IMySqlExecutor executor, IMcpToolCaller tools)
     {
+        this.tools = tools;
         this.database = database;
         this.executor = executor;
     }
 
-    private Task<long> FindFreeRelay(uint entry) => FindFree("dbscripts_on_relay", (long)entry * RelaysOfCreature);
+    private async Task<long> FindFreeRelay(uint entry)
+    {
+        var relay = (long)entry * RelaysOfCreature;
+        while (true)
+        {
+            relay = await FindFree("dbscripts_on_relay", relay);
+            // the scene drafted before can be open in the editor, not saved yet
+            if (!await IsOpenRelay(relay))
+                return relay;
+            relay++;
+        }
+    }
+
+    private async Task<bool> IsOpenRelay(long relay)
+    {
+        if (!tools.Has(GetTool))
+            return false;
+        try
+        {
+            return JsonNode.Parse(await tools.Call(GetTool, new { type = "Relay", id = relay }))?["rows"] is JsonArray { Count: > 0 };
+        }
+        catch (McpToolException) // there is no such script
+        {
+            return false;
+        }
+    }
 
     private async Task<long> FindFree(string table, long free)
     {
@@ -90,7 +120,7 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
     {
         var relay = await FindFreeRelay(mainEntry);
         var start = trigger != null ? await StartRelay(trigger, mainEntry, relay, notes) : new();
-        notes.Add($"The source of the script is {mainEntry}, relay {relay} is free now (save it before the next scene of the creature is drafted). " + (start.Count > 0
+        notes.Add($"The source of the script is {mainEntry}, relay {relay} is free now (save or open it before the next scene of the creature is drafted). " + (start.Count > 0
             ? "The trigger starts the relay, check that it is the real one" : trigger == null && repeat != null ? "The timer of the creature starts the relay" : "Start the relay from the real trigger"));
         var runs = new Dictionary<(uint, int), bool>();
         var rows = new List<object>();
