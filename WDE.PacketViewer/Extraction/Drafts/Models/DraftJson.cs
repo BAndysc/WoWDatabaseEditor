@@ -30,12 +30,14 @@ public static class ScriptTools
     public const string TableChange = "table_change";
     public const string SniffSceneDraft = "sniff_scene_draft";
 
-    private const string Update = "_update", Get = "_get", Open = "_open";
+    private const string Update = "_update", Get = "_get", Open = "_open", Validate = "_validate";
 
     /// <summary>It replaces a whole script.</summary>
     public static bool IsUpdate(string tool) => tool.EndsWith(Update);
     /// <summary>The tool which reads what the update tool writes.</summary>
     public static string GetOf(string updateTool) => updateTool[..^Update.Length] + Get;
+    /// <summary>The tool which checks what the update tool would write.</summary>
+    public static string ValidateOf(string updateTool) => updateTool[..^Update.Length] + Validate;
     /// <summary>The tool which opens the editor of what the update tool writes.</summary>
     public static string OpenOf(string updateTool) => updateTool[..^Update.Length] + Open;
 }

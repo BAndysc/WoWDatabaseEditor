@@ -30,6 +30,8 @@ public sealed class ScriptDrafts
         this.drafts = drafts;
     }
 
+    public IReadOnlyList<(string Tool, JsonElement Arguments)> All => drafts;
+
     public static ScriptDrafts Of(IEnumerable<SniffScriptDraft> drafts) => new([.. drafts.Select(d => (d.Tool, JsonSerializer.SerializeToElement(d.ToJson())))]);
 
     /// <summary>The arguments for the tool, read as its type.</summary>

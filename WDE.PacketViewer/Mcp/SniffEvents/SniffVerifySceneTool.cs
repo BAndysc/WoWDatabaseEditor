@@ -61,6 +61,8 @@ public sealed class SniffVerifySceneOutput
     [Description("Other scripts which were compared, too")]
     public IReadOnlyList<OtherSceneScript>? Others { get; init; }
     public required IReadOnlyList<string> Notes { get; init; }
+    [Description("What the script editor finds wrong in the drafts: a reference which does not exist, a missing parameter, an argument which the update tool refuses. Omitted = nothing")]
+    public IReadOnlyList<DraftProblem>? DraftProblems { get; init; }
 }
 
 [AutoRegister]
@@ -74,9 +76,11 @@ public class SniffVerifySceneTool : McpTool<SniffVerifySceneInput, SniffVerifySc
     private readonly Lazy<IDbcSpellService> spells;
     private readonly ISniffSceneReader? reader;
     private readonly ISniffScriptReader? creatureReader;
+    private readonly IMcpToolCaller tools;
 
-    public SniffVerifySceneTool(IDocumentManager documentManager, SniffEventIndexService index, Lazy<IDbcSpellService> spells, IEnumerable<ISniffSceneReader> readers, IEnumerable<ISniffScriptReader> creatureReaders)
+    public SniffVerifySceneTool(IDocumentManager documentManager, SniffEventIndexService index, Lazy<IDbcSpellService> spells, IEnumerable<ISniffSceneReader> readers, IEnumerable<ISniffScriptReader> creatureReaders, IMcpToolCaller tools)
     {
+        this.tools = tools;
         this.documentManager = documentManager;
         this.index = index;
         this.spells = spells;
@@ -98,9 +102,11 @@ public class SniffVerifySceneTool : McpTool<SniffVerifySceneInput, SniffVerifySc
             throw new McpToolException("The actors do nothing in this packet range");
         AddLinesOfOtherPlays(input, sniff, scene);
 
+        var drafts = ScriptDraftInput.Read(input.Drafts);
+        var problems = await DraftValidator.Validate(tools, drafts, token);
         var results = (await scene.Compare(reader, creatureReader,
             new SceneScripts(input.DbScript is { } db ? new DbScriptReference(db.Type, db.Id) : null,
-                input.SmartScript is { } smart ? new SmartSceneReference(smart.EntryOrGuid, smart.ScriptType, smart.Event) : null, ScriptDraftInput.Read(input.Drafts)), spells.Value)).ToList();
+                input.SmartScript is { } smart ? new SmartSceneReference(smart.EntryOrGuid, smart.ScriptType, smart.Event) : null, drafts), spells.Value)).ToList();
         // a script which was only found by one of its lines
         if (input.DbScript == null && input.SmartScript == null && results.All(r => r.Origin != ScriptOrigin.Draft))
             results.RemoveAll(r => r.Matched == 0);
@@ -108,6 +114,7 @@ public class SniffVerifySceneTool : McpTool<SniffVerifySceneInput, SniffVerifySc
             notes.Add("No script was found: draft one with sniff_scene_draft, or give the script");
         return new SniffVerifySceneOutput
         {
+            DraftProblems = problems.Count > 0 ? problems : null,
             Verification = results.FirstOrDefault(), Others = results.Count > 1 ? results.Skip(1).Take(MaxOthers).Select(r => new OtherSceneScript { Script = r.Script, Score = r.Score }).ToList() : null, Notes = notes
         };
     }

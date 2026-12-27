@@ -54,6 +54,8 @@ public sealed class SniffVerifyCreatureOutput
     [Description("In how many of them something is wrong or missing")]
     public required int WithProblems { get; init; }
     public required IReadOnlyList<VerifiedCreatureDto> Creatures { get; init; }
+    [Description("What the script editor finds wrong in the drafts: a reference which does not exist, a missing parameter, an argument which the update tool refuses. Omitted = nothing")]
+    public IReadOnlyList<DraftProblem>? DraftProblems { get; init; }
 }
 
 [AutoRegister]
@@ -65,9 +67,11 @@ public class SniffVerifyCreatureTool : McpTool<SniffVerifyCreatureInput, SniffVe
     private readonly SniffEventIndexService index;
     private readonly Lazy<IDbcSpellService> spells;
     private readonly ISniffScriptReader? reader;
+    private readonly IMcpToolCaller tools;
 
-    public SniffVerifyCreatureTool(ICachedDatabaseProvider database, IDocumentManager documentManager, SniffEventIndexService index, Lazy<IDbcSpellService> spells, IEnumerable<ISniffScriptReader> readers)
+    public SniffVerifyCreatureTool(ICachedDatabaseProvider database, IDocumentManager documentManager, SniffEventIndexService index, Lazy<IDbcSpellService> spells, IEnumerable<ISniffScriptReader> readers, IMcpToolCaller tools)
     {
+        this.tools = tools;
         this.database = database;
         this.documentManager = documentManager;
         this.index = index;
@@ -76,7 +80,7 @@ public class SniffVerifyCreatureTool : McpTool<SniffVerifyCreatureInput, SniffVe
     }
 
     public override string Name => "sniff_verify_creature";
-    public override string Description => "Checks the scripts of creatures (SmartScript, or EventAI and spell lists) against what the creatures did in the sniffs: which spells they cast in fights and when, on whom, at which health, what they say at the beginning of a fight and when they die, running for help, and what they repeat outside of combat. Every part of the script is Confirmed, Differs (with the reason and the times which were seen), NotSeen (it had to happen but never did) or CantTell (the sniff has no occasion for it); 'missing' is what the sniff shows and the script lacks. Use it after sniff_extract_candidates to check a draft before saving it, to find mistakes in existing scripts, and again after each fix until nothing is wrong. A sniff has few and short fights: prefer times which hold for all fights over the exact ones of a single fight, and look at the packets with sniff_events when in doubt.";
+    public override string Description => "Checks the scripts of creatures (SmartScript, or EventAI and spell lists) against what the creatures did in the sniffs: which spells they cast in fights and when, on whom, at which health, what they say at the beginning of a fight and when they die, running for help, and what they repeat outside of combat. Every part of the script is Confirmed, Differs (with the reason and the times which were seen), NotSeen (it had to happen but never did) or CantTell (the sniff has no occasion for it); 'missing' is what the sniff shows and the script lacks. Use it after sniff_extract_candidates to check a draft before saving it, to find mistakes in existing scripts, and again after each fix until nothing is wrong. A sniff has few and short fights: prefer times which hold for all fights over the exact ones of a single fight, and look at the packets with sniff_events when in doubt. Drafts are checked by the script editor of the core, too (draftProblems).";
 
     protected override async Task<SniffVerifyCreatureOutput> Execute(SniffVerifyCreatureInput input, CancellationToken token)
     {
@@ -114,8 +118,10 @@ public class SniffVerifyCreatureTool : McpTool<SniffVerifyCreatureInput, SniffVe
         }
 
         var wrong = creatures.Where(c => c.Verification.HasProblems).ToList();
+        var problems = await DraftValidator.Validate(tools, drafts, token);
         return new SniffVerifyCreatureOutput
         {
+            DraftProblems = problems.Count > 0 ? problems : null,
             Checked = creatures.Count, WithProblems = wrong.Count,
             Creatures = entries != null ? creatures : wrong.OrderBy(c => c.Verification.Score).ThenBy(c => c.Entry).Take(input.Limit)
                 .Select(c => new VerifiedCreatureDto { Entry = c.Entry, Name = c.Name, Verification = c.Verification.OnlyProblems() }).ToList()
