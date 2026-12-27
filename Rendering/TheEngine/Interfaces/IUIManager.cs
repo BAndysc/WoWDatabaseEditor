@@ -17,6 +17,9 @@ namespace TheEngine.Interfaces
         Entity CreateWorldText(string text, in WorldTextStyle style);
         /// <summary>A text for this frame</summary>
         void DrawWorldText(ReadOnlySpan<char> text, Vector3 position, in WorldTextStyle style);
+        /// <summary>Where a text of the world is in the view (0 - 1 of it, y goes down), to tell if the pointer is on it.
+        /// False when its place is behind the camera.</summary>
+        bool TryGetWorldTextRect(ReadOnlySpan<char> text, Vector3 position, in WorldTextStyle style, out Vector2 min, out Vector2 max);
         /// <summary>A bar for this frame, its middle above the position; fill: 0-1, how much of it is filled</summary>
         void DrawWorldBar(Vector3 position, float fill, in WorldBarStyle style);
         /// <summary>Limits of sizes of labels on the screen, for labelScale in shaders</summary>

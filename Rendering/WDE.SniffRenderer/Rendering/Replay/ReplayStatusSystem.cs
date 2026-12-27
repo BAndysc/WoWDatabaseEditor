@@ -1,3 +1,4 @@
+using Hexa.NET.ImGui;
 using TheEngine.Components;
 using TheEngine.ECS;
 using TheEngine.Interfaces;
@@ -68,6 +69,7 @@ public sealed class ReplayStatusSystem
         this.spellService = spellService;
         entityManager = gameContext.EntityManager;
         ui = gameContext.UiManager;
+        gameView = gameContext.Engine.GameView;
 
         foreach (var cast in scene.Replay.SpellCasts)
         {
@@ -138,8 +140,49 @@ public sealed class ReplayStatusSystem
     }
 
     /// <summary>Has to be called every frame.</summary>
+    private readonly TheEngine.Managers.IEngineView gameView;
+    // where the names of spells are in the view this frame: a click on one opens the page of the spell
+    private readonly List<(Vector2 Min, Vector2 Max, uint Spell)> spellTexts = new();
+
+    private void DrawSpellText(ReadOnlySpan<char> text, Vector3 place, in WorldTextStyle style, uint spell)
+    {
+        ui.DrawWorldText(text, place, in style);
+        if (ui.TryGetWorldTextRect(text, place, in style, out var min, out var max))
+            spellTexts.Add((min, max, spell));
+    }
+
+    /// <summary>Makes the names of spells in the world links, in the GUI of the frame. Gives the spell whose name was clicked, else 0.</summary>
+    public uint DrawSpellLinks()
+    {
+        if (spellTexts.Count == 0)
+            return 0;
+        // only when the pointer is on the view itself, not on a panel which lies over it
+        bool onView = ImGui.Begin("3D"u8) && ImGui.IsWindowHovered();
+        ImGui.End();
+        if (!onView)
+            return 0;
+        var view = gameView.ViewRect;
+        uint clicked = 0;
+        foreach (var (min, max, spell) in spellTexts)
+        {
+            var from = new System.Numerics.Vector2(view.X + min.X * view.Width, view.Y + min.Y * view.Height);
+            var to = new System.Numerics.Vector2(view.X + max.X * view.Width, view.Y + max.Y * view.Height);
+            if (!ImGui.IsMouseHoveringRect(from, to, false))
+                continue;
+            // the click is for the name, not for what is behind it
+            gameView.BlockClicksOver(new RectangleF(from.X, from.Y, to.X - from.X, to.Y - from.Y));
+            ImGui.GetForegroundDrawList().AddLine(new System.Numerics.Vector2(from.X, to.Y), to, 0xFFFFFFFF, 1);
+            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+            if (ImGui.IsMouseClicked(ImGuiMouseButton.Left))
+                clicked = spell;
+            break;
+        }
+        return clicked;
+    }
+
     public void Draw(long time)
     {
+        spellTexts.Clear();
         if (!scene.IsOnMap)
             return;
         foreach (var index in scene.Units)
@@ -207,13 +250,13 @@ public sealed class ReplayStatusSystem
                     ((cast.CastEndTime - time) / 1000f).TryFormat(text[length..], out int written, "0.0");
                     length += written;
                 }
-                ui.DrawWorldText(text[..length], place, new WorldTextStyle
+                DrawSpellText(text[..length], place, new WorldTextStyle
                 {
                     FontSize = TextSize,
                     Color = CastColor,
                     BackgroundColor = BackgroundColor,
                     Lift = lift
-                });
+                }, cast?.Spell ?? channel);
                 lift += LineHeight;
             }
 
@@ -228,13 +271,13 @@ public sealed class ReplayStatusSystem
                     name = name[..MaxSpellNameLength];
                 var color = CastColor;
                 color.W = CastOpacity(age);
-                ui.DrawWorldText(name, place, new WorldTextStyle
+                DrawSpellText(name, place, new WorldTextStyle
                 {
                     FontSize = TextSize,
                     Color = color,
                     BorderColor = new Vector4(0, 0, 0, color.W),
                     Lift = lift + CastRise * age / CastTextMs
-                });
+                }, wentOff[i].Spell);
             }
 
             for (int i = lastHit; i >= 0 && i > lastHit - MaxHitsShown; --i)

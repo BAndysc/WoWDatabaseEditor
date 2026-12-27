@@ -440,6 +440,15 @@ namespace TheEngine.Managers
             AppendLabel(text, style.Font, position, in data, 1);
         }
 
+        public bool TryGetWorldTextRect(ReadOnlySpan<char> text, Vector3 position, in WorldTextStyle style, out Vector2 min, out Vector2 max)
+        {
+            var camera = engine.CameraManager.MainCamera;
+            var limits = style.KeepsReadableSize ? Scaling : 0;
+            return WorldLabelMath.TryGetRect(camera.ViewMatrix, camera.ProjectionMatrix, engine.gameView.ViewRect.Height, position,
+                MeasureText(style.Font, text, style.FontSize), style.Pivot, style.Lift,
+                MinPixelsPerYard * limits, MaxPixelsPerYard * limits, out min, out max);
+        }
+
         private const string BarFont = "droidsans"; // bars go with the texts of this font: one draw for all of them
         // the frame around the filled part
         private const float BarFrame = 0.02f;

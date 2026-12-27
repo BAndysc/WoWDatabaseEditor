@@ -325,7 +325,10 @@ public class SniffGameModule : IGameModule
     public void RenderGUI()
     {
         window.RenderGUI(selection.Selected);
-        if (window.TakeRequestedSpell() is var spellToShow && spellToShow != 0)
+        uint spellToShow = window.TakeRequestedSpell();
+        if (status.DrawSpellLinks() is var clickedInWorld && clickedInWorld != 0)
+            spellToShow = clickedInWorld;
+        if (spellToShow != 0)
             eventAggregator.GetEvent<WDE.Common.Events.ShowSpellInfoEvent>().Publish(spellToShow);
         if (window.TakeRequestedSelection() is >= 0 and var requested)
             selection.Select(requested);
