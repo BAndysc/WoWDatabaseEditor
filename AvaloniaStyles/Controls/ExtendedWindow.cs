@@ -104,6 +104,7 @@ namespace AvaloniaStyles.Controls
 
         static ExtendedWindow()
         {
+            AvaloniaStyles.Utils.ToolTipAtScreenBottom.Register();
             IsActiveProperty.Changed.AddClassHandler<Window>((w, _) =>
             {
                 if (!SystemTheme.CustomScalingValue.HasValue)
