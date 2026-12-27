@@ -197,6 +197,32 @@ namespace TheEngine
 
             EngineUi = new TheEngineUi(this);
             EntityInspector = new(this);
+            AvoidLongCollections(true);
+        }
+
+        // engines which are open now, and the mode of the garbage collector from before the first one
+        private static int enginesOpen;
+        private static System.Runtime.GCLatencyMode latencyModeBefore;
+        private static readonly object latencyModeLock = new();
+        private bool closed;
+
+        /// <summary>
+        /// While a view is open the heap has gigabytes, and a full collection which stops all threads takes half a
+        /// second and more: a frame which lasts that long, e.g. when flying fast over a world which loads. In this
+        /// mode the full collections run next to the frames (unless the machine is short of memory).
+        /// </summary>
+        private static void AvoidLongCollections(bool opened)
+        {
+            lock (latencyModeLock)
+            {
+                if (opened && enginesOpen++ == 0)
+                {
+                    latencyModeBefore = System.Runtime.GCSettings.LatencyMode;
+                    System.Runtime.GCSettings.LatencyMode = System.Runtime.GCLatencyMode.SustainedLowLatency;
+                }
+                else if (!opened && --enginesOpen == 0)
+                    System.Runtime.GCSettings.LatencyMode = latencyModeBefore;
+            }
         }
         
         internal void UpdateGui(float delta)
@@ -279,6 +305,11 @@ namespace TheEngine
 
         public void Dispose()
         {
+            if (!closed)
+            {
+                closed = true;
+                AvoidLongCollections(false);
+            }
             uiManager.Dispose();
             fontManager.Dispose();
             lightManager.Dispose();
