@@ -19,6 +19,12 @@ public sealed record ScriptedTrigger(SceneTriggerKind Kind, uint Id = 0, uint Op
     /// <summary>A spawn of the database does not start it, only a summon does.</summary>
     public bool OnlySummons { get; init; }
 
+    /// <summary>The same creature does not start it again before.</summary>
+    public long RestMs { get; init; }
+
+    /// <summary>It is only once in the life of the creature.</summary>
+    private const long Once = long.MaxValue;
+
     /// <returns>null = nothing which a sniff shows, e.g. a signal of another script or a timer</returns>
     public static ScriptedTrigger? Of(SmartEvent e, SmartSceneReference script) => (script.ScriptType, e.Id) switch
     {
@@ -28,7 +34,10 @@ public sealed record ScriptedTrigger(SceneTriggerKind Kind, uint Id = 0, uint Op
         (_, SmartEventType.RewardQuest) => new ScriptedTrigger(SceneTriggerKind.QuestReward, (uint)e.Params[0]),
         (_, SmartEventType.GossipSelect) => new ScriptedTrigger(SceneTriggerKind.GossipSelect, (uint)e.Params[0], (uint)e.Params[1]),
         (SmartScriptType.Creature, SmartEventType.GossipHello) => new ScriptedTrigger(SceneTriggerKind.GossipHello),
-        (SmartScriptType.Creature, SmartEventType.SpellHit) => new ScriptedTrigger(SceneTriggerKind.UseItem, (uint)e.Params[0]),
+        (SmartScriptType.Creature, SmartEventType.SpellHit) => new ScriptedTrigger(SceneTriggerKind.UseItem, (uint)e.Params[0])
+        {
+            RestMs = e.Flags?.HasFlag(SmartEventFlags.NotRepeatable) == true ? Once : (long)Math.Max(e.Params[2], e.Params[3])
+        },
         (SmartScriptType.Creature, SmartEventType.SpellClick) => new ScriptedTrigger(SceneTriggerKind.SpellClick, Entry: script.EntryOrGuid > 0 ? (uint)script.EntryOrGuid : null),
         (SmartScriptType.Creature, SmartEventType.JustSummoned or SmartEventType.Respawn) => new ScriptedTrigger(SceneTriggerKind.Spawn) { OnlySummons = e.Id == SmartEventType.JustSummoned },
         (SmartScriptType.Creature, SmartEventType.Aggro) => new ScriptedTrigger(SceneTriggerKind.Aggro),
@@ -42,7 +51,10 @@ public sealed record ScriptedTrigger(SceneTriggerKind Kind, uint Id = 0, uint Op
         EventAiEventType.Spawned => new ScriptedTrigger(SceneTriggerKind.Spawn),
         EventAiEventType.Aggro => new ScriptedTrigger(SceneTriggerKind.Aggro),
         EventAiEventType.Death => new ScriptedTrigger(SceneTriggerKind.Death),
-        EventAiEventType.SpellHit => new ScriptedTrigger(SceneTriggerKind.UseItem, (uint)e.Params[0]),
+        EventAiEventType.SpellHit => new ScriptedTrigger(SceneTriggerKind.UseItem, (uint)e.Params[0])
+        {
+            RestMs = e.Flags?.HasFlag(EventAiEventFlags.Repeatable) == true ? (long)Math.Max(e.Params[2], e.Params[3]) : Once
+        },
         _ => null
     };
 

@@ -25,6 +25,7 @@ public static class TriggerOccurrences
     {
         var found = new List<TriggerOccurrence>();
         var lastOf = new Dictionary<string, long>();
+        var startedAt = new Dictionary<string, long>();
         foreach (var e in events)
             if (IsOfTarget(trigger.Kind))
             {
@@ -47,8 +48,12 @@ public static class TriggerOccurrences
 
         void Add(string actor, long time)
         {
-            if (!lastOf.TryGetValue(actor, out var last) || time - last > SameStartMs)
+            var isNew = !lastOf.TryGetValue(actor, out var last) || time - last > SameStartMs;
+            if (isNew && (!startedAt.TryGetValue(actor, out var started) || time - started >= trigger.RestMs))
+            {
                 found.Add(new TriggerOccurrence(actor, time));
+                startedAt[actor] = time;
+            }
             lastOf[actor] = time;
         }
 

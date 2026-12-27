@@ -36,6 +36,15 @@ public class TriggerOccurrencesTests
         Assert.That(Find(new ScriptedTrigger(SceneTriggerKind.Spawn) { OnlySummons = onlySummons }, Spawn(Actor), Spawn(Twin)), Has.Count.EqualTo(count));
     }
 
+    [TestCase(0, 3)]
+    [TestCase(15000, 2)]
+    [TestCase(long.MaxValue, 1)]
+    public void ItRestsBeforeItStartsAgain(long rest, int count)
+    {
+        SniffEvent Hit(long time) => new() { Type = SniffEventType.SpellCast, TimeMs = time, Packet = 1, Guid = Player, ObjectType = UniversalHighGuid.Player, Spell = Spell, Target = Actor };
+        Assert.That(Find(new ScriptedTrigger(SceneTriggerKind.UseItem, Spell) { RestMs = rest }, Hit(1000), Hit(11000), Hit(21000)), Has.Count.EqualTo(count));
+    }
+
     [Test]
     public void AFightBeginsOnce()
     {
