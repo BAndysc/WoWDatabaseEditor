@@ -515,10 +515,8 @@ public class SpawnViewer : IGameModule
             if (template == null)
                 return;
 
-            var instance = new CreatureSpawnInstance(fresh, template)
-            {
-                Addon = await databaseProvider.GetCreatureAddon(fresh.Entry, fresh.Guid)
-            };
+            var instance = new CreatureSpawnInstance(fresh, template);
+            spawnsContainer.Looks?.Dress(instance, fresh, template, await databaseProvider.GetCreatureAddon(fresh.Entry, fresh.Guid));
             spawnsContainer.AddExternalSpawn(instance, template, null);
             await LoadSpawnAsync(instance, CancellationToken.None);
             if (wasSelected)
@@ -886,7 +884,9 @@ public class SpawnViewer : IGameModule
                     Guid = s.Guid, Entry = s.Entry, Map = s.Map,
                     X = s.Position.X, Y = s.Position.Y, Z = s.Position.Z, O = s.Orientation
                 };
-                instance = new CreatureSpawnInstance(creatureData, template);
+                var creature = new CreatureSpawnInstance(creatureData, template);
+                spawnsContainer.Looks?.Dress(creature, creatureData, template, null);
+                instance = creature;
                 data = creatureData;
                 spawnsContainer.AddExternalSpawn(instance, template, null);
             }

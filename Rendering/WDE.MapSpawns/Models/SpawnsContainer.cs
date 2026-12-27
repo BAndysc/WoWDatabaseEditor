@@ -16,6 +16,8 @@ public interface ISpawnsContainer
 {
     bool IsLoading { get; }
     int? LoadedMap { get; }
+    /// <summary>For creatures which are made later than the ones of the map. Null: no map was loaded.</summary>
+    CreatureLooks? Looks { get; }
     void LoadMap(int mapId);
     PerChunkHolder<List<SpawnInstance>> SpawnsPerChunk { get; }
     FlatTreeList<SpawnEntry, SpawnInstance> Spawns { get; }
@@ -35,6 +37,7 @@ public class SpawnsContainer : ISpawnsContainer
     private readonly IVehicleAccessoryProvider? vehicleAccessories;
     public bool IsLoading { get; private set; }
     public int? LoadedMap { get; private set; }
+    public CreatureLooks? Looks { get; private set; }
 
     private ObservableCollection<SpawnEntry> entries = new();
     private PerChunkHolder<List<SpawnInstance>> spawnsPerChunk = new();
@@ -113,7 +116,7 @@ public class SpawnsContainer : ISpawnsContainer
             // here, the rows of a query were read in pieces on the game loop (an await inside the provider comes back
             // to the thread which started it) and the spawns of a whole map were made there in one go: both stopped
             // the frame for a hundred milliseconds and more.
-            var (builtEntries, builtInstances) = await Task.Run(async () =>
+            var (builtEntries, builtInstances, looks) = await Task.Run(async () =>
             {
                 var builtEntries = new List<SpawnEntry>();
                 var builtInstances = new List<SpawnInstance>();
@@ -123,29 +126,13 @@ public class SpawnsContainer : ISpawnsContainer
                 var creatureEvents = (await databaseProvider.GetGameEventCreaturesAsync()).GroupBy(x => x.Guid).ToDictionary(x => x.Key, x => x.ToList());
                 var gameObjectEvents = (await databaseProvider.GetGameEventGameObjectsAsync()).GroupBy(x => x.Guid).ToDictionary(x => x.Key, x => x.ToList());
 
-                var creatureTemplateAddons = (await databaseProvider.GetCreatureTemplateAddons()).ToDictionary(x => x.Entry);
                 var creatureAddons = (await databaseProvider.GetCreatureAddons()).ToDictionary(x => x.Guid);
 
-                var trinityEquipmentsList = await databaseProvider.GetCreatureEquipmentTemplates();
-                var mangosEquipmentsList = await databaseProvider.GetMangosCreatureEquipmentTemplates();
-                Dictionary<(uint, byte), IBaseEquipmentTemplate>? trinityEquipments =
-                    trinityEquipmentsList?.ToDictionary(x => (x.Entry, x.Id), x => (IBaseEquipmentTemplate)x);
-                Dictionary<uint, IBaseEquipmentTemplate>? mangosEquipments =
-                    mangosEquipmentsList?.ToDictionary(x => x.Entry, x => (IBaseEquipmentTemplate)x);
-
-                IBaseEquipmentTemplate? FindEquipment(ICreatureTemplate template, int equipmentId)
-                {
-                    var id = equipmentId == 0 ? (int?)template.EquipmentTemplateId ?? 0 : equipmentId;
-                    if (id == 0)
-                        return null;
-                    if (trinityEquipments != null && trinityEquipments.TryGetValue((template.Entry, id == -1 ? (byte)1 : (byte)id), out var eq))
-                        return eq;
-                    return mangosEquipments != null && mangosEquipments.TryGetValue((uint)id, out eq) ? eq : null;
-                }
-
-                // (a rider has no row in creature, it is as its template says: there -1 is any of the sets)
-                var riders = vehicleAccessories == null ? null : new VehicleRiderFinder(await vehicleAccessories.GetAll(), databaseProvider.GetCachedCreatureTemplate,
-                    template => (creatureTemplateAddons.GetValueOrDefault(template.Entry), FindEquipment(template, template.EquipmentTemplateId.HasValue ? 0 : -1)));
+                var looks = new CreatureLooks(await databaseProvider.GetCreatureTemplateAddons(),
+                    await databaseProvider.GetCreatureEquipmentTemplates(),
+                    await databaseProvider.GetMangosCreatureEquipmentTemplates(),
+                    vehicleAccessories == null ? null : await vehicleAccessories.GetAll(),
+                    databaseProvider.GetCachedCreatureTemplate);
 
                 foreach (var creatureEntry in creatureSpawns.GroupBy(c => c.Entry))
                 {
@@ -156,8 +143,6 @@ public class SpawnsContainer : ISpawnsContainer
                 
                     var entry = new SpawnEntry(template);
 
-                    creatureTemplateAddons.TryGetValue(entry.Entry, out var creatureTemplateAddon);
-                
                     foreach (var creatureData in creatureEntry)
                     {
                         var instance = new CreatureSpawnInstance(creatureData, template);
@@ -166,10 +151,7 @@ public class SpawnsContainer : ISpawnsContainer
                             instance.GameEvents = events;
                     
                         creatureAddons.TryGetValue(creatureData.Guid, out var creatureAddon);
-                        instance.Addon = (IBaseCreatureAddon?)creatureAddon ?? creatureTemplateAddon;
-
-                        instance.Equipment = FindEquipment(template, (int)creatureData.EquipmentId);
-                        instance.Riders = riders?.Find(creatureData.Entry, creatureData.Guid);
+                        looks.Dress(instance, creatureData, template, creatureAddon);
 
                         entry.Spawns.Add(instance);
                         builtInstances.Add(instance);
@@ -198,7 +180,7 @@ public class SpawnsContainer : ISpawnsContainer
                     builtEntries.Add(entry);
                 }
 
-                return (builtEntries, builtInstances);
+                return (builtEntries, builtInstances, looks);
             });
 
             // in one go, on the game loop: nobody sees a half of a map
@@ -207,6 +189,7 @@ public class SpawnsContainer : ISpawnsContainer
             foreach (var entry in builtEntries)
                 entries.Add(entry);
 
+            Looks = looks;
             LoadedMap = mapId;
         }
         finally
