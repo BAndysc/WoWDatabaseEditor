@@ -27,6 +27,16 @@ public sealed class ReplayCamera
     private const float MaxDistanceFromUnits = 150;
     private const int FramesBetweenLooksForUnits = 60;
 
+    // The place of the player comes from its packets, a few in a second, each with another speed: the camera goes
+    // after a point which goes after the player, and gets there in about this long (seconds)
+    private const float FollowTime = 0.3f;
+    private const float MaxBehind = 4;
+    // a wall brings the camera nearer at once (or it would look through it); it goes back out and down slowly
+    private const float EaseOutTime = 0.6f;
+    // the ground lifts the camera a bit late, it is kept higher over it than this
+    private const float MaxLateLift = 0.6f;
+    private const float LiftTime = 0.15f;
+
     private readonly ReplayScene scene;
     private readonly IGameContext gameContext;
     /// <summary>The camera goes with the player while the replay plays</summary>
@@ -36,6 +46,17 @@ public sealed class ReplayCamera
     // where the camera is kept from the player, and where it was put: nearer than the first when a wall is in the way
     private Vector3 offset;
     private Vector3 placed;
+    // the point which the camera goes with, how much the ground lifts the camera and how much of its distance a
+    // wall leaves it
+    private Vector3 smoothed;
+    private float lift;
+    private float reach = 1;
+    // what was found the last time the ground and the way to the player were looked at, and where that was
+    private const float LookStep = 0.2f;
+    private bool groundLooked, sightLooked;
+    private Vector3 groundLookedAt, sightLookedFrom, sightLookedAt;
+    private float? ground;
+    private float freeSight;
 
     public ReplayCamera(ReplayScene scene, IGameContext gameContext)
     {
@@ -106,33 +127,48 @@ public sealed class ReplayCamera
         followed = place.XYZ();
     }
 
-    /// <summary>A camera which goes down a slope with the player would end under the ground.</summary>
-    private Vector3 KeepAboveGround(Vector3 camera, float playerHeight)
+    /// <summary>How much higher the camera has to be: one which goes down a slope with the player would end under
+    /// the ground.</summary>
+    private float GetLift(Vector3 camera, float playerHeight)
     {
-        // the floor which the player is on, not a ceiling over it or another floor far below
-        if (gameContext.ChunkManager.HeightAtPosition(camera.X, camera.Y, playerHeight) is { } ground &&
-            MathF.Abs(ground - playerHeight) < MaxGroundDifference && camera.Z < ground + MinHeightOverGround)
-            camera.Z = ground + MinHeightOverGround;
-        return camera;
+        // to look at the ground costs rays through the world: it is asked again only after the camera went on a bit
+        if (!groundLooked || Vector3.DistanceSquared(camera, groundLookedAt) > LookStep * LookStep)
+        {
+            groundLooked = true;
+            groundLookedAt = camera;
+            // the floor which the player is on, not a ceiling over it or another floor far below
+            ground = gameContext.ChunkManager.HeightAtPosition(camera.X, camera.Y, playerHeight) is { } found &&
+                     MathF.Abs(found - playerHeight) < MaxGroundDifference ? found : null;
+        }
+        return ground is { } height && camera.Z < height + MinHeightOverGround ? height + MinHeightOverGround - camera.Z : 0;
     }
 
-    /// <summary>A camera behind a wall sees nothing of the player: it comes closer, to the near side of the wall.</summary>
-    private Vector3 KeepInSight(Vector3 camera, Vector3 player)
+    /// <summary>How much of its distance the camera can keep: behind a wall it sees nothing of the player, it comes
+    /// closer, to the near side of the wall.</summary>
+    private float GetReach(Vector3 camera, Vector3 eyes)
     {
-        var eyes = player + new Vector3(0, 0, LookAtHeight);
         var toCamera = camera - eyes;
         float distance = toCamera.Length();
         if (distance < MinDistance)
-            return camera;
-        var direction = toCamera / distance;
-        if (gameContext.RaycastSystem.Raycast(new Ray(eyes, direction), null, false, Collisions.COLLISION_MASK_STATIC) is not { } hit)
-            return camera;
-        float free = Vector3.Distance(hit.Item2, eyes) - WallMargin;
-        return free < distance ? eyes + direction * MathF.Max(free, MinDistance) : camera;
+            return 1;
+        if (!sightLooked || Vector3.DistanceSquared(camera, sightLookedFrom) > LookStep * LookStep ||
+            Vector3.DistanceSquared(eyes, sightLookedAt) > LookStep * LookStep)
+        {
+            sightLooked = true;
+            sightLookedFrom = camera;
+            sightLookedAt = eyes;
+            freeSight = gameContext.RaycastSystem.Raycast(new Ray(eyes, toCamera / distance), null, false, Collisions.COLLISION_MASK_STATIC) is { } hit
+                ? Vector3.Distance(hit.Item2, eyes) - WallMargin
+                : float.MaxValue;
+        }
+        return freeSight < distance ? MathF.Max(freeSight, MinDistance) / distance : 1;
     }
 
+    // how much of the way to where it should be something goes in a frame
+    private static float Share(float seconds, float time) => 1 - MathF.Exp(-seconds / time);
+
     /// <summary>The camera goes along with the player and keeps looking the way it was turned.</summary>
-    public void Update()
+    public void Update(float deltaMs)
     {
         if (!FollowsPlayer)
         {
@@ -156,17 +192,39 @@ public sealed class ReplayCamera
             GoTo(place);
             offset = gameContext.CameraManager.Position - position;
             placed = gameContext.CameraManager.Position;
+            smoothed = position;
+            lift = 0;
+            reach = 1;
+            groundLooked = sightLooked = false;
         }
         else
         {
             // moved by hand since the last frame: from now on it is kept where it was put
             if (Vector3.DistanceSquared(camera, placed) > 0.0001f)
-                offset = camera - last;
-            if (position != last || camera != placed)
             {
-                placed = KeepInSight(KeepAboveGround(position + offset, position.Z), position);
-                gameContext.CameraManager.Relocate(placed);
+                offset = camera - smoothed;
+                lift = 0;
+                reach = 1;
             }
+            float seconds = Math.Clamp(deltaMs / 1000, 0, 0.1f);
+            smoothed += (position - smoothed) * Share(seconds, FollowTime);
+            // somebody fast would leave the camera far behind
+            var behind = smoothed - position;
+            if (behind.LengthSquared() > MaxBehind * MaxBehind)
+                smoothed = position + Vector3.Normalize(behind) * MaxBehind;
+
+            var wanted = smoothed + offset;
+            float neededLift = GetLift(wanted, smoothed.Z);
+            lift += (neededLift - lift) * Share(seconds, neededLift > lift ? LiftTime : EaseOutTime);
+            lift = MathF.Max(lift, neededLift - MaxLateLift);
+            wanted.Z += lift;
+
+            var eyes = smoothed + new Vector3(0, 0, LookAtHeight);
+            float free = GetReach(wanted, eyes);
+            reach = free < reach ? free : reach + (free - reach) * Share(seconds, EaseOutTime);
+            placed = eyes + (wanted - eyes) * reach;
+            if (placed != camera)
+                gameContext.CameraManager.Relocate(placed);
         }
         followed = position;
     }

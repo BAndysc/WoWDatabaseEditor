@@ -115,7 +115,7 @@ public class SniffGameModule : IGameModule
         pathsWindow.Update();
 
         scene.Clock.Advance(delta, scene.Replay.MaxMilliseconds);
-        camera.Update();
+        camera.Update(delta);
         dayTime.Update();
         // models load asynchronously: while paused nothing else would place them once they are ready
         if (scene.Clock.TimeChanged || scene.Clock.Refresh || scene.IsLoading || shownMap != gameContext.CurrentMapId)
