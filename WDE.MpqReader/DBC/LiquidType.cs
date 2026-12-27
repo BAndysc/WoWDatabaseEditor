@@ -32,6 +32,9 @@ public class LiquidType
     /// <summary>The colors of a liquid which has its own (0xAARRGGBB, the bright one and the dark one), 0 when it has none</summary>
     public readonly uint Color0;
     public readonly uint Color1;
+    /// <summary>The pictures of its first texture one after another, by the numbers of their files, in the clients
+    /// whose files have no names (the names which the table still has lead to nothing there); null otherwise</summary>
+    public uint[]? Frames { get; internal set; }
     
     public LiquidType(IDbcIterator row)
     {
@@ -74,6 +77,35 @@ public class LiquidTypeStore : BaseDbcStore<int, LiquidType>
         {
             var o = new LiquidType(row);
             Set(o.Id, o);
+        }
+    }
+
+    /// <summary>The table which gives the textures of the liquids as files (LiquidTypeXTexture)</summary>
+    public void SetTextureFiles(IEnumerable<IWdcIterator> rows)
+    {
+        // of the first texture only: the picture of the liquid itself
+        var frames = new Dictionary<int, List<(int Order, uint File)>>();
+        foreach (var row in rows)
+        {
+            if (row.GetByte("Type") != 0)
+                continue;
+            int liquid = row.GetInt("LiquidTypeID");
+            if (!frames.TryGetValue(liquid, out var list))
+                frames[liquid] = list = new();
+            list.Add((row.GetByte("OrderIndex"), row.GetUInt("FileDataID")));
+        }
+        // a liquid without such pictures has none: its names lead to nothing
+        foreach (var type in this)
+            type.Frames = Array.Empty<uint>();
+        foreach (var (liquid, list) in frames)
+        {
+            if (!TryGetValue(liquid, out var type))
+                continue;
+            list.Sort(static (a, b) => a.Order.CompareTo(b.Order));
+            var files = new uint[list.Count];
+            for (int i = 0; i < files.Length; ++i)
+                files[i] = list[i].File;
+            type.Frames = files;
         }
     }
     

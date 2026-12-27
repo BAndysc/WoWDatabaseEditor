@@ -173,7 +173,7 @@ namespace WDE.MapRenderer.Managers
 
         private AnimatedLiquid? CreateAnimatedLiquid(uint liquidType)
         {
-            if (!liquidTypeStore.TryGetValue((int)liquidType, out var type) || string.IsNullOrEmpty(type.Texture0))
+            if (!liquidTypeStore.TryGetValue((int)liquidType, out var type) || (type.Frames == null ? string.IsNullOrEmpty(type.Texture0) : type.Frames.Length == 0))
                 return null;
             bool mist = type.MaterialId == LiquidType.MistMaterial && type.Color0 != 0;
             if (!mist && type.Kind is not (LiquidKind.Magma or LiquidKind.Slime))
@@ -187,8 +187,24 @@ namespace WDE.MapRenderer.Managers
                 MistColor = mist ? ToColor(type.Color0) : default
             };
             ShowFrame(liquid, woWTextureManager.EmptyTexture, woWTextureManager.EmptyTexture, 0);
-            LoadFrames(liquid, type.Texture0).AsTask().ListenErrors();
+            if (type.Frames != null)
+                LoadFrames(liquid, type.Frames).AsTask().ListenErrors();
+            else
+                LoadFrames(liquid, type.Texture0).AsTask().ListenErrors();
             return liquid;
+        }
+
+        // the frames by the numbers of their files
+        private async ValueTask LoadFrames(AnimatedLiquid liquid, uint[] files)
+        {
+            for (int frame = 0; frame < files.Length && frame < MaxLiquidFrames; ++frame)
+            {
+                if (files[frame] == 0)
+                    continue;
+                var loaded = await woWTextureManager.GetTexture(new FileId(files[frame]));
+                if (loaded != woWTextureManager.EmptyTexture)
+                    liquid.Frames.Add(loaded);
+            }
         }
 
         // the name of the texture has the place of the number of the frame in it, when there are frames

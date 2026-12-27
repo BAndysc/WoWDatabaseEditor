@@ -274,6 +274,8 @@ namespace WDE.MapRenderer.Managers
                     gameFiles.SetMapFile(map.Directory.ToString(), map.WdtFileId);
             }
             LiquidTypeStore = new((dynamic)OpenDbc("LiquidType"));
+            if (gameFiles.WoWVersion >= GameFilesVersion.Retail && HasDbc("LiquidTypeXTexture"))
+                LiquidTypeStore.SetTextureFiles((dynamic)OpenDbc("LiquidTypeXTexture"));
             LiquidMaterialStore = new((dynamic)OpenDbc("LiquidMaterial"));
             CurrencyTypeStore = new((dynamic)OpenDbc("CurrencyTypes"));
             if (gameFiles.WoWVersion == GameFilesVersion.Wrath_3_3_5a)
