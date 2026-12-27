@@ -141,6 +141,7 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
             var texts = await database.GetCreatureTextsByEntryAsync(actor.Key);
             var newGroups = new Dictionary<string, long>();
             var addedTexts = new HashSet<string>();
+            var nextIds = new Dictionary<long, long>();
             long nextGroup = texts.Count > 0 ? texts.Max(t => t.GroupId) + 1 : 0;
             var actions = new List<object> { Meta(ActionBeginInline, UpdateAlways, 0) };
             // the main actor starts the others
@@ -163,10 +164,12 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
                         if (!newGroups.TryGetValue(variants[0], out var group))
                             group = newGroups[variants[0]] = known?.GroupId ?? nextGroup++;
                         // the texts of a group are said at random
-                        long nextId = texts.Where(t => t.GroupId == group).Select(t => t.Id + 1L).DefaultIfEmpty(0).Max();
+                        if (!nextIds.TryGetValue(group, out var nextId))
+                            nextId = texts.Where(t => t.GroupId == group).Select(t => t.Id + 1L).DefaultIfEmpty(0).Max();
                         foreach (var variant in variants)
                             if (!texts.Any(t => t.GroupId == group && SceneText.Same(t.Text, variant)) && addedTexts.Add(variant))
                                 newTexts.Add(await NewText(actor.Key, group, nextId++, variant, step));
+                        nextIds[group] = nextId;
                         actions.Add(Action(ActionTalk, null, group));
                         // a new text gets the emote with it
                         if (step.Id != 0 && known is { Emote: 0 })
