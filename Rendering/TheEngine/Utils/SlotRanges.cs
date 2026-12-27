@@ -38,9 +38,15 @@ public sealed class SlotRanges
 
     public void Free(int start, int count)
     {
-        int at = 0;
-        while (at < free.Count && free[at].Start < start)
-            ++at;
+        int at = 0, end = free.Count;
+        while (at < end)
+        {
+            int middle = (at + end) / 2;
+            if (free[middle].Start < start)
+                at = middle + 1;
+            else
+                end = middle;
+        }
         if (at < free.Count && start + count == free[at].Start)
         {
             count += free[at].Count;

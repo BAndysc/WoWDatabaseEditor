@@ -33,18 +33,15 @@ public partial class AnimationSystem
     private const int IdentityColorCount = 2048;
     private const int IdentityTexTransformCount = 256;
 
-    // end of the used part of the global buffers; ranges given back are reused by models of the same size
-    private int _nextBoneOffset = IdentityBoneCount;
+    // the parts of the global buffers after the identity prefixes
+    private readonly SlotRanges _bones = new();
+    private readonly SlotRanges _colors = new();
+    private readonly SlotRanges _texTransforms = new();
     /// <summary>How long the buffer of bones has to be: the end of the last range which was ever given out. Ranges
     /// which come back are used again, so with a steady scene it stays where it is.</summary>
-    public int BoneSlotsEnd => _nextBoneOffset;
-    private int _nextColorOffset = IdentityColorCount;
-    private int _nextTexTransformOffset = IdentityTexTransformCount;
+    public int BoneSlotsEnd => IdentityBoneCount + _bones.End;
 
     private readonly object _slotsLock = new();
-    private readonly Dictionary<int, Stack<int>> _freeBones = new();
-    private readonly Dictionary<int, Stack<int>> _freeColors = new();
-    private readonly Dictionary<int, Stack<int>> _freeTexTransforms = new();
 
     private readonly IGlobalBuffer<Matrix> _globalBoneBuffer;
     private readonly IGlobalBuffer<Vector4> _globalColorBuffer;
@@ -77,20 +74,12 @@ public partial class AnimationSystem
         lock (_slotsLock)
         {
             // always 1 extra identity slot at the end of the tex-transform range
-            return (Take(_freeBones, model.bones.Length, ref _nextBoneOffset),
-                Take(_freeColors, GetColorCount(model), ref _nextColorOffset),
-                Take(_freeTexTransforms, model.texture_transforms.Length + 1, ref _nextTexTransformOffset));
+            return (Take(_bones, model.bones.Length, IdentityBoneCount),
+                Take(_colors, GetColorCount(model), IdentityColorCount),
+                Take(_texTransforms, model.texture_transforms.Length + 1, IdentityTexTransformCount));
         }
 
-        static int Take(Dictionary<int, Stack<int>> free, int count, ref int next)
-        {
-            if (count == 0)
-                return 0;
-            if (free.TryGetValue(count, out var ranges) && ranges.TryPop(out var range))
-                return range;
-            next += count;
-            return next - count;
-        }
+        static int Take(SlotRanges slots, int count, int prefix) => count == 0 ? 0 : prefix + slots.Allocate(count);
     }
 
     /// <summary>Gives the ranges of a destroyed entity back. Frames in flight have their own copy of the buffers.</summary>
@@ -99,20 +88,13 @@ public partial class AnimationSystem
         lock (_slotsLock)
         {
             if (animation.BoneBase >= IdentityBoneCount)
-                Return(_freeBones, animation.Model.bones.Length, animation.BoneBase);
+                _bones.Free(animation.BoneBase - IdentityBoneCount, animation.Model.bones.Length);
             if (animation.ColorBase >= IdentityColorCount)
-                Return(_freeColors, GetColorCount(animation.Model), animation.ColorBase);
+                _colors.Free(animation.ColorBase - IdentityColorCount, GetColorCount(animation.Model));
             if (animation.TexTransformBase >= IdentityTexTransformCount)
-                Return(_freeTexTransforms, animation.Model.texture_transforms.Length + 1, animation.TexTransformBase);
+                _texTransforms.Free(animation.TexTransformBase - IdentityTexTransformCount, animation.Model.texture_transforms.Length + 1);
         }
         animation.BoneBase = animation.ColorBase = animation.TexTransformBase = 0;
-
-        static void Return(Dictionary<int, Stack<int>> free, int count, int range)
-        {
-            if (!free.TryGetValue(count, out var ranges))
-                free[count] = ranges = new Stack<int>();
-            ranges.Push(range);
-        }
     }
 
     public AnimationSystem(Archetypes archetypes,
@@ -833,9 +815,9 @@ public partial class AnimationSystem
     public void UploadToGpu()
     {
         // only the animations which changed since this frame slot was written the last time are copied
-        var bonesSpan = _globalBoneBuffer.BeginWrite(_nextBoneOffset, out int frameSlot, out bool bonesLost);
-        var colorsSpan = _globalColorBuffer.BeginWrite(_nextColorOffset, out _, out bool colorsLost);
-        var texSpan = _globalTexTransformBuffer.BeginWrite(_nextTexTransformOffset, out _, out bool texLost);
+        var bonesSpan = _globalBoneBuffer.BeginWrite(IdentityBoneCount + _bones.End, out int frameSlot, out bool bonesLost);
+        var colorsSpan = _globalColorBuffer.BeginWrite(IdentityColorCount + _colors.End, out _, out bool colorsLost);
+        var texSpan = _globalTexTransformBuffer.BeginWrite(IdentityTexTransformCount + _texTransforms.End, out _, out bool texLost);
         bool uploadAll = bonesLost || colorsLost || texLost;
 
         if (uploadAll)
