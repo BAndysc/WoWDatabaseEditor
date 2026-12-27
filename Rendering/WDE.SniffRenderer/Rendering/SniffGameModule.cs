@@ -41,6 +41,7 @@ public class SniffGameModule : IGameModule
     private ReplaySpeechSystem speech = null!;
     private ReplaySpellSystem spells = null!;
     private ReplayCamera camera = null!;
+    private ReplayDayTime dayTime = null!;
     private ReplaySelection selection = null!;
     private ReplayWindow window = null!;
 
@@ -89,8 +90,9 @@ public class SniffGameModule : IGameModule
         speech = new ReplaySpeechSystem(scene, chat, databaseProvider, spellService);
         spells = new ReplaySpellSystem(scene, gameContext);
         camera = new ReplayCamera(scene, gameContext);
+        dayTime = new ReplayDayTime(scene, gameContext.TimeManager);
         selection = new ReplaySelection(scene, gameContext, inputManager, interaction, spawnEditService, databaseProvider);
-        window = new ReplayWindow(sniffDocument, scene, camera, gameContext, databaseProvider, spellService);
+        window = new ReplayWindow(sniffDocument, scene, camera, dayTime, gameContext, databaseProvider, spellService);
     }
 
     public void Update(float delta)
@@ -101,6 +103,7 @@ public class SniffGameModule : IGameModule
 
         scene.Clock.Advance(delta, scene.Replay.MaxMilliseconds);
         camera.Update();
+        dayTime.Update();
         // models load asynchronously: while paused nothing else would place them once they are ready
         if (scene.Clock.TimeChanged || scene.Clock.Refresh || scene.IsLoading || shownMap != gameContext.CurrentMapId)
             UpdateObjects();
@@ -183,6 +186,7 @@ public class SniffGameModule : IGameModule
         pathsWindow.Close();
         pathsWindow.Update(); // withdraws our preview ribbons from the waypoint render stage
         selection.Dispose();
+        dayTime.Dispose();
         spells.Dispose();
         scene.Dispose();
         gameContext.Engine.RenderManager.UnregisterRenderLayer(renderLayer);

@@ -22,22 +22,26 @@ public sealed class ReplayWindow
     private readonly SniffReplay replay;
     private readonly ReplayScene scene;
     private readonly ReplayCamera camera;
+    private readonly ReplayDayTime dayTime;
+    private readonly ReplayTimeline timeline;
     private readonly IGameContext gameContext;
     private readonly ICachedDatabaseProvider databaseProvider;
     private readonly ISpellService spellService;
     private readonly Dictionary<uint, string> phaseNames;
     private bool closeRequested;
 
-    public ReplayWindow(FakeSniffDocumentViewModel sniffDocument, ReplayScene scene, ReplayCamera camera, IGameContext gameContext,
+    public ReplayWindow(FakeSniffDocumentViewModel sniffDocument, ReplayScene scene, ReplayCamera camera, ReplayDayTime dayTime, IGameContext gameContext,
         ICachedDatabaseProvider databaseProvider, ISpellService spellService)
     {
         this.sniffDocument = sniffDocument;
         this.scene = scene;
         this.camera = camera;
+        this.dayTime = dayTime;
         this.gameContext = gameContext;
         this.databaseProvider = databaseProvider;
         this.spellService = spellService;
         replay = scene.Replay;
+        timeline = new ReplayTimeline(replay);
         phaseNames = databaseProvider.GetPhaseNames()?.ToDictionary(x => x.Id, x => x.Name) ?? [];
     }
 
@@ -93,8 +97,25 @@ public sealed class ReplayWindow
         int v = (int)clock.Time;
         ImGui.SetNextItemWidth(-1);
         ImGui.SliderInt("##timeline"u8, ref v, 0, (int)replay.MaxMilliseconds, " "u8); // no number on the bar
+        timeline.DrawMarks(end);
         if (v != (int)clock.Time)
             clock.Seek(v, end);
+
+        // to the events which are marked on the timeline
+        if (!timeline.IsEmpty)
+        {
+            if (ImGui.Button($"{TheEngine.Lucide.ChevronFirst}##previousEvent") && timeline.FindPrevious(clock.Time) is { } previous)
+                clock.Seek(previous, end);
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("To the previous quest event or text"u8);
+            ImGui.SameLine();
+            if (ImGui.Button($"{TheEngine.Lucide.ChevronLast}##nextEvent") && timeline.FindNext(clock.Time) is { } next)
+                clock.Seek(next, end);
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("To the next quest event or text"u8);
+            ImGui.SameLine();
+        }
+        ImGui.AlignTextToFramePadding();
         ImGui.TextDisabled($"packet #{replay.PacketId.GetValueAt(clock.Time)}");
 
         // speed presets (negative plays backwards)
@@ -130,6 +151,15 @@ public sealed class ReplayWindow
             ImGui.SameLine();
             if (ImGui.Checkbox("Follow the player"u8, ref camera.FollowsPlayer) && camera.FollowsPlayer)
                 camera.GoTo(playerPos);
+        }
+        if (dayTime.IsKnown)
+        {
+            ImGui.Checkbox("Time of the day from the sniff"u8, ref dayTime.Enabled);
+            if (dayTime.Enabled && replay.GetDayTimeAt(clock.Time) is { } minutes)
+            {
+                ImGui.SameLine();
+                ImGui.TextDisabled($"{minutes / 60:00}:{minutes % 60:00}");
+            }
         }
         ImGui.Spacing();
 

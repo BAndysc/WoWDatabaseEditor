@@ -575,6 +575,15 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         return base.Process(in basePacket, in packet);
     }
 
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketLoginSetTimeSpeed packet)
+    {
+        var time = (long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds;
+        if (packet.GameTime.Seconds != 0)
+            // the parser read the clock of the game as a local time and stored it as a universal one
+            reply.DayTime.Add(time, (int)packet.GameTime.ToDateTime().ToLocalTime().TimeOfDay.TotalMinutes);
+        return base.Process(in basePacket, in packet);
+    }
+
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketGameObjectCustomAnim packet)
     {
         var time = (long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds;

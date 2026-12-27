@@ -20,6 +20,10 @@ namespace WDE.MapRenderer.Managers
         public Time Time { get; private set; }
         public float MinuteFraction => minutes - Time.TotalMinutes;
 
+        /// <summary>The time of the day which is shown instead of the one of the settings, as long as it is set.
+        /// The settings keep the time which the user chose.</summary>
+        public Time? Override { get; set; }
+
         public TimeManager(Engine engine,
             IUIManager uiManager,
             IGameProperties gameProperties)
@@ -40,6 +44,13 @@ namespace WDE.MapRenderer.Managers
 
         public void Update(float delta)
         {
+            if (Override is { } shown)
+            {
+                minutes = shown.TotalMinutes;
+                Time = shown;
+                return;
+            }
+
             if (gameProperties.CurrentTime.TotalMinutes != Time.TotalMinutes)
             {
                 minutes = gameProperties.CurrentTime.TotalMinutes;

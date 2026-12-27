@@ -15,6 +15,25 @@ public class SniffReplay
     // SMSG_UPDATE_OBJECT on newer clients). Empty when the sniff carries neither.
     public TimedValue<int> MapId { get; init; } = new();
     public bool HasMapInfo => MapId.FirstTimestamp.HasValue;
+    // what time of the day the server said it is (minutes since midnight), at every login. Empty when the sniff has no login.
+    public TimedValue<int> DayTime { get; init; } = new();
+    private const int MinutesInDay = 24 * 60;
+    private const int MillisecondsInMinute = 60 * 1000;
+
+    /// <summary>Minutes since midnight in the game at a time of the sniff, null when the sniff doesn't say.</summary>
+    public int? GetDayTimeAt(long time)
+    {
+        int index = DayTime.GetIndexAt(time);
+        if (index < 0)
+        {
+            if (DayTime.Count == 0)
+                return null;
+            index = 0; // before the first login: the clock runs back from it
+        }
+        var (since, minutes) = DayTime.GetEntry(index);
+        var now = (minutes + (time - since) / MillisecondsInMinute) % MinutesInDay;
+        return (int)(now < 0 ? now + MinutesInDay : now);
+    }
     public TimedValue<PlayerUpdate> PlayerUpdates { get; } = new();
     public TimedValue<SmallList<uint>> PlayerAuras { get; } = new();
     // every spell cast of the sniff, ordered by start time
