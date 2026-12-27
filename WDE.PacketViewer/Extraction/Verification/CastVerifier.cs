@@ -1,0 +1,316 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using WDE.Common.Services;
+using WDE.PacketViewer.Extraction.Combat;
+using WDE.PacketViewer.Extraction.Drafts;
+using WDE.PacketViewer.Extraction.Extractors;
+using static WDE.PacketViewer.Extraction.Verification.VerificationLimits;
+
+namespace WDE.PacketViewer.Extraction.Verification;
+
+/// <summary>Compares the spells which the script casts in fights, at the spawn and at the death.</summary>
+internal sealed class CastVerifier(CreatureComparison comparison)
+{
+    private const int Always = CombatSpell.Always;
+    private const int EnoughSpawns = 3;
+    /// <summary>With more deaths a script which always casts can't be right when only some deaths have it.</summary>
+    private const int EnoughDeaths = 5;
+
+    private readonly ScriptedCreature script = comparison.Script;
+    private readonly CombatRecord fights = comparison.Fights;
+    private readonly IDbcSpellService spells = comparison.Spells;
+    private readonly CastTargets targets = new(comparison);
+    private readonly CastTimes times = new(comparison);
+
+    public void Verify()
+    {
+        foreach (var casts in script.Casts.GroupBy(c => c.Spell).Select(c => c.ToList()))
+            for (int i = 0; i < casts.Count; ++i)
+            {
+                var part = comparison.Part(casts[i].Place, $"{casts[i].Describe()} {spells.Named(casts[i].Spell)}");
+                if (TwinOf(casts, i) is { } twin)
+                    VerifyTwin(part, casts[i], twin);
+                else
+                    VerifyCast(part, casts[i], casts.Count == 1);
+            }
+        AddMissing();
+    }
+
+    // ---- not in the script -------------------------------------------------------------------------
+
+    private void AddMissing()
+    {
+        var scripted = script.Casts.Select(c => c.Spell).Concat(script.CastsElsewhere).Concat(script.Ambient.Where(a => a.AlsoInFights).Select(a => a.Action.Spell)).ToHashSet();
+        // a spell which a scripted one casts
+        scripted.UnionWith(scripted.SelectMany(spells.TriggeredSpells).ToList());
+
+        foreach (var (spell, seen) in fights.Spells)
+            if (!scripted.Contains(spell))
+                AddMissing(spell, $"casts {spells.Named(spell)} in fights", fights.PacketsOf(spell), TimesOf(seen));
+        foreach (var death in fights.DeathSpells.Because(DeathSpellReason.KillsCreature).Where(d => !scripted.Contains(d.Spell)))
+            if (spells.IsSuicide(death.Spell))
+                AddMissing(death.Spell, $"casts {spells.Named(death.Spell)}, which kills it", death.Packets);
+            else
+                comparison.AddNote($"Not in the script: {spells.Named(death.Spell)} came with {death.Deaths} of {fights.Deaths} deaths (packet {death.Packets[0]}). " +
+                                   "The spell itself kills nobody, so it belongs to the event which does");
+        foreach (var death in fights.UsualSpellsOfMany.Where(d => !scripted.Contains(d.Spell)))
+            comparison.AddNote($"{spells.Named(death.Spell)} came with {death.Deaths} of {fights.Deaths} deaths, and the script lacks it. " +
+                               "Other creatures cast it in their death, too: look if their scripts do it");
+        foreach (var death in fights.DeathSpells.Because(DeathSpellReason.Death).Where(d => !scripted.Contains(d.Spell)))
+            AddMissing(death.Spell, $"casts {spells.Named(death.Spell)} when it dies", death.Packets);
+        foreach (var (spell, count, isOfScript) in fights.SpawnSpells.Values)
+            if (isOfScript && !scripted.Contains(spell))
+                AddMissing(spell, $"casts {spells.Named(spell)} when it spawns ({count} of {fights.Spawns} times)", fights.AllCasts.Of(spell));
+    }
+
+    private void AddMissing(uint spell, string what, IEnumerable<int>? packets, SeenTimes? seen = null) =>
+        comparison.AddMissing(new MissingInScript { What = what, Spell = spell, Seen = seen }, packets);
+
+    // ---- several events with one spell -------------------------------------------------------------
+
+    /// <param name="casts">of one spell</param>
+    /// <param name="index">of the cast</param>
+    /// <returns>an earlier event which always does the same. null = there is none, or the sniff has the spell in pairs</returns>
+    private ScriptedCast? TwinOf(List<ScriptedCast> casts, int index)
+    {
+        var cast = casts[index];
+        return cast.How is not { Cast: not (CombatCast.Death or CombatCast.Spawn) } || fights.Spells.TryGetValue(cast.Spell, out var seen) && seen.IsTwice ? null
+            : casts.Take(index).FirstOrDefault(c => c.How == cast.How && c.Chance == cast.Chance && script.AlwaysRunTogether(c.Place, cast.Place));
+    }
+
+    private void VerifyTwin(CheckedPart part, ScriptedCast cast, ScriptedCast twin)
+    {
+        var same = $"{twin.Place.Part} {twin.Place.Index} does the same";
+        if (fights.Spells.TryGetValue(cast.Spell, out var seen) && seen.Twice > 0)
+            part.CantTell($"{same}. It was cast twice in one moment, but only {seen.Twice} of {seen.OnSelf + seen.OnOthers} times", fights.PacketsOf(cast.Spell));
+        else
+            part.Differ($"{same}, so it would be cast twice");
+    }
+
+    // ---- one cast ----------------------------------------------------------------------------------
+
+    /// <summary>Only one = no other event of the script casts the spell.</summary>
+    private void VerifyCast(CheckedPart part, ScriptedCast cast, bool isOnlyOne)
+    {
+        if (spells.SpellCount > 0 && !spells.Exists(cast.Spell))
+            VerifyUnknownSpell(part, cast.Spell);
+        else if (cast.How is { Cast: CombatCast.Range } range && spells.GetSpellRange(cast.Spell) is { Max: > 0 } reach && (range.RangeMin >= reach.Max || range.RangeMax <= reach.Min))
+            part.Differ($"The spell reaches from {reach.Min:0.#} to {reach.Max:0.#} yd: it would always fail", fights.AllCasts.Of(cast.Spell));
+        else if (cast.How is { Cast: CombatCast.Death })
+            VerifyDeathCast(part, cast);
+        else if (cast.How is { Cast: CombatCast.Spawn })
+            VerifySpawnCast(part, cast);
+        else if (cast.Answers is { } answer && ReactionOf(cast.Spell) is { } reaction)
+            VerifyAnswer(part, cast.Spell, answer, reaction);
+        else if (fights.Spells.TryGetValue(cast.Spell, out var seen))
+            VerifySeen(part, cast, seen, isOnlyOne);
+        else if (!IsCastAtOtherMoment(part, cast) && !IsCastInAnotherWay(part, cast))
+            VerifyUnseen(part, cast);
+    }
+
+    /// <summary>The client data does not have it. (Such a spell can be known to the server only)</summary>
+    private void VerifyUnknownSpell(CheckedPart part, uint spell)
+    {
+        var wasCast = fights.AllCasts.Contains(spell);
+        if (wasCast || fights.Auras.Contains(spell))
+            part.CantTell($"The client data has no such spell, but the sniff has {(wasCast ? "its cast" : "its aura on the creature")}", fights.AllCasts.Of(spell));
+        else
+            part.Differ("The client data has no such spell: the number is wrong, or only the server knows it");
+    }
+
+    private SpellReaction? ReactionOf(uint spell) =>
+        comparison.Ambient?.Answers.TryGetValue(spell, out var answer) == true ? answer.Reaction
+        : fights.Reactions.TryGetValue(spell, out var reaction) ? reaction : null;
+
+    /// <summary>The hit of a spell makes it cast this one.</summary>
+    private void VerifyAnswer(CheckedPart part, uint spell, SpellAnswer answer, SpellReaction seen)
+    {
+        var packets = fights.AllCasts.Of(spell);
+        var comes = $"{seen.Describe(spells.Named(seen.To))} ({seen.Count} times)";
+        var when = new SeenTimes { Count = seen.Count, First = seen.After };
+        if (answer.Hit != seen.To && comparison.Ambient?.WasHitBy(answer.Hit) == true)
+            part.CantTell($"{spells.Named(answer.Hit)} hit it, but the cast comes {comes}: find out with sniff_events which one it is", packets);
+        else if (answer.Hit != seen.To)
+            part.Differ($"The script waits for {spells.Named(answer.Hit)}, in the sniff it comes {comes}", packets, when);
+        else if (answer.After.Max < seen.After.Min - ListTolerance || answer.After.Min > seen.After.Max + ListTolerance)
+            part.Differ($"It comes {comes}, the script casts it {(answer.IsAtOnce ? "at once" : $"after {answer.After}")}", packets, when);
+        else
+            part.Confirm(packets: packets, seen: when);
+    }
+
+    private void VerifySpawnCast(CheckedPart part, ScriptedCast cast)
+    {
+        if (fights.SpawnAuras.Contains(cast.Spell))
+            part.Confirm("It has the aura right after its spawn", fights.PacketsOf(cast.Spell));
+        else if (!fights.AllCasts.TryGet(cast.Spell, out var casts))
+            part.Unseen(cast.Chance, fights.Spawns, "spawns");
+        else if (fights.SpawnsWith(cast.Spell) > 0)
+            part.Confirm(packets: casts);
+        else if (fights.Spawns >= EnoughSpawns)
+            part.Differ($"It was cast {casts.Count} times, but never when it spawned ({fights.Spawns} times)", casts);
+        else
+            part.CantTell($"It was cast {casts.Count} times, but its spawn was seen {fights.Spawns} times: too few to tell", casts);
+    }
+
+    private void VerifyDeathCast(CheckedPart part, ScriptedCast cast)
+    {
+        if ((fights.DeathSpellOf(cast.Spell, DeathSpellReason.Death) ?? fights.DeathSpellOf(cast.Spell, DeathSpellReason.OfMany)) is { } death)
+            VerifyDeathCast(part, cast, death);
+        else if (fights.DeathSpellOf(cast.Spell, DeathSpellReason.Unclear) is { } unclear)
+            part.Confirm("It was cast in the moment of a death, too few times to tell that the death is the reason", unclear.Packets);
+        else if (fights.DeathSpellOf(cast.Spell, DeathSpellReason.KillsCreature) is { } sometimes)
+            part.CantTell($"It came with {sometimes.Deaths} of {fights.Deaths} deaths: the script needs a chance, or something else than the death makes it", sometimes.Packets);
+        else if (fights.FarewellSpells.Contains(cast.Spell))
+            part.CantTell("It was cast only right before the creature died or despawned: nothing tells if the death makes it cast, or the end of its event", fights.PacketsOf(cast.Spell));
+        else if (fights.Spells.TryGetValue(cast.Spell, out var seen))
+            part.Differ("It was cast in the middle of fights", fights.PacketsOf(cast.Spell), TimesOf(seen));
+        else
+            part.Unseen(cast.Chance, fights.Deaths, "deaths");
+    }
+
+    private void VerifyDeathCast(CheckedPart part, ScriptedCast cast, DeathSpell death)
+    {
+        var ofDeaths = $"It was cast in {death.Deaths} of {fights.Deaths} deaths";
+        if (cast.Chance is > 0 and < Always && TimerComparison.IsTooOften(death.Deaths, fights.Deaths, cast.Chance))
+            part.Differ($"{ofDeaths}, the script does it in {cast.Chance}%", death.Packets, faults: ScriptFaults.Chance);
+        else if (cast.Chance == Always && death.IsOneOfSeveral && fights.Deaths >= EnoughDeaths && death.ChanceIn(fights.Deaths) is < Always and var chance && script.IsAlwaysCast(cast))
+            part.Differ($"{ofDeaths}, about {chance}%, the others had another spell instead of it", death.Packets, faults: ScriptFaults.Chance);
+        else if (script.Casts.Count(c => c.Spell == cast.Spell && c.Chance == Always && c.How is { Cast: CombatCast.Death } && script.IsAlwaysCast(c)) > 1)
+            part.Differ("Several events cast it at the death, it was cast once", death.Packets);
+        else
+            part.Confirm(packets: death.Packets);
+    }
+
+    // ---- not cast in fights ------------------------------------------------------------------------
+
+    /// <returns>false = it was cast at no other moment, then nothing is told</returns>
+    private bool IsCastAtOtherMoment(CheckedPart part, ScriptedCast cast)
+    {
+        var spell = cast.Spell;
+        if (fights.DeathSpellOf(spell, DeathSpellReason.Death) is { } death)
+            part.Differ("It was cast only in the moment of the death", death.Packets);
+        else if (fights.DeathSpellOf(spell, DeathSpellReason.Unclear) is { } unclear)
+            part.CantTell("It was cast only in the moment of a death, too few times to tell why", unclear.Packets);
+        else if (cast.How == null && fights.AllCasts.TryGet(spell, out var casts))
+            part.Confirm(packets: casts);
+        else if (fights.DeathSpellOf(spell, DeathSpellReason.KillsCreature) is { } killing)
+            if (cast.How == null)
+                part.Confirm(packets: killing.Packets);
+            else
+                part.Differ("It was cast only when it killed the creature", killing.Packets);
+        else if (fights.FarewellSpells.Contains(spell))
+            part.Differ("It was cast only right before the creature despawned or died", fights.PacketsOf(spell));
+        else if (fights.Reactions.TryGetValue(spell, out var reaction))
+            part.Differ($"It always comes {reaction.Describe(spells.Named(reaction.To))} ({reaction.Count} times): an event of that hit casts it", fights.PacketsOf(spell));
+        else if (fights.SpawnSpells.ContainsKey(spell))
+            part.Differ("It was cast only when the creature spawned", fights.PacketsOf(spell));
+        else if (fights.SpellsOfAnyTime.Contains(spell) && fights.AllCasts.TryGet(spell, out var ofAnyTime))
+            part.CantTell("It was cast outside of fights as often as in them, so rather something else makes it cast", ofAnyTime);
+        else
+            return false;
+        return true;
+    }
+
+    /// <summary>Another spell was cast instead, or somebody else makes it cast.</summary>
+    /// <returns>false = no, then nothing is told</returns>
+    private bool IsCastInAnotherWay(CheckedPart part, ScriptedCast cast)
+    {
+        if (!fights.AllCasts.Contains(cast.Spell) && SameNamed(cast.Spell) is { } other)
+        {
+            // (the right spell can be for somebody else, too)
+            var wrongTarget = spells.SpellCount > 0 && fights.Spells.TryGetValue(other, out var seen) ? CastTargets.Wrong(cast, seen) : null;
+            part.Differ($"Never cast, but another spell with this name was: {other}{(wrongTarget != null ? $". {wrongTarget}" : "")}", fights.PacketsOf(other),
+                faults: ScriptFaults.Moment | ScriptFaults.Action | (wrongTarget != null ? ScriptFaults.Target : ScriptFaults.None), rightSpell: other);
+        }
+        else if (fights.CastByPlayer.Contains(cast.Spell))
+            part.CantTell("Cast by the player who controls the creature");
+        else if (cast.How != null && fights.FollowingSpells.TryGetValue(cast.Spell, out var first))
+            part.CantTell($"It always comes at once after {spells.Named(first)}: that spell casts it, or both belong to one event");
+        else if (cast.How is { Target: CombatTarget.RandomEnemyButVictim })
+            part.CantTell("Not seen, but it needs a second enemy, and nothing tells if there was one");
+        else
+            return cast.How != null && part.IsOnlyEffect(cast.Spell);
+        return true;
+    }
+
+    /// <summary>What was cast in fights and has the name of the spell, but is not in the script.</summary>
+    private uint? SameNamed(uint spell)
+    {
+        // (without the data of the client all spells have the same name)
+        if (spells.SpellCount == 0 || spells.GetName(spell) is not { Length: > 0 } name)
+            return null;
+        foreach (var other in fights.Spells.Keys)
+            if (other != spell && spells.GetName(other) == name && !script.Casts.Any(c => c.Spell == other))
+                return other;
+        return null;
+    }
+
+    private void VerifyUnseen(CheckedPart part, ScriptedCast cast)
+    {
+        var occasions = times.Occasions(cast);
+        if (occasions >= EnoughOccasions && cast.Chance == Always)
+            part.NotSeen($"It had to be cast at least {occasions} times in {times.FightsWithOccasion(cast)} fights, but never was");
+        else
+            part.CantTell(WhyUnseen(cast, occasions) + (fights.AllCasts.Contains(cast.Spell) ? ". It was cast outside of fights" : ""));
+    }
+
+    private string WhyUnseen(ScriptedCast cast, int occasions) => cast.How switch
+    {
+        null => "Not seen, and nothing tells if it had to be",
+        { Cast: CombatCast.LowHealth } when fights.Deaths > 0 => $"Not seen in {fights.Deaths} fights to the death: it had so little health then, but the last hit can have taken a lot",
+        _ when occasions > 0 => $"Not seen. The timers wanted it at least {(occasions == 1 ? "once" : $"{occasions} times")}, but {(cast.Chance != Always ? "it has a chance" : "that is too few to tell")}",
+        _ => "Not seen, the fights were too short or too few for it"
+    };
+
+    // ---- cast in fights ----------------------------------------------------------------------------
+
+    private void VerifySeen(CheckedPart part, ScriptedCast cast, CombatObservation seen, bool isOnlyOne)
+    {
+        var packets = fights.PacketsOf(cast.Spell);
+        if (!isOnlyOne && cast.How is { Cast: CombatCast.LowHealth } low && seen.Health.Count > 0 && seen.Health.Min() > low.HealthPct + HealthTolerance)
+        {
+            part.CantTell($"It was never cast below {seen.Health.Min():0}% health: the casts belong to the other events with the spell", packets);
+            return;
+        }
+
+        var when = TimesOf(seen);
+        var problems = ProblemsOf(cast, seen, isOnlyOne);
+        if (problems.Count > 0)
+            part.Differ(string.Join("; ", problems.Select(p => p.Text)), packets, when, problems.Aggregate(ScriptFaults.None, (all, problem) => all | problem.Fault));
+        else if (times.WhyUnclear(cast, seen, isOnlyOne) is { } unclear)
+            part.CantTell(unclear, packets, when);
+        else if (cast is { Chance: Always, How: { RepeatMax: > 0 } endless } && seen.Stops(endless.RepeatMax))
+            part.Confirm($"But it stopped: a fight went on for {seen.LongestWithout / 1000f:0.#} s after its last cast. Rather it belongs to a phase of the fight, or to a condition", packets, when);
+        else if (cast.How == null)
+            part.CantTell(cast.InPhase == null ? "It was cast in fights, but when the script casts it is not compared" : ComparedInPhase, packets, when);
+        else if (cast.InPhase != null)
+            part.Confirm(ComparedInPhase, packets, when);
+        else if (cast.How is { RepeatMax: > 0 } && seen.Repeat.Count == 0)
+            part.Confirm("The first cast. No fight had a second one, so nothing tells if the repeat time is right", packets, when);
+        else
+            part.Confirm(isOnlyOne ? CastTimes.TooWide(cast, seen) : null, packets, when);
+    }
+
+    private const string ComparedInPhase = "It was cast in fights. The event has a phase: only the target and the shortest pauses are compared, not when the phase begins";
+
+    private List<CastProblem> ProblemsOf(ScriptedCast cast, CombatObservation seen, bool isOnlyOne)
+    {
+        var problems = targets.Problems(cast.InPhase is { } inPhase ? cast with { How = inPhase } : cast, seen).ToList();
+        // several events share the casts
+        if (isOnlyOne)
+            problems.AddRange(cast.InPhase is { } phase ? CastTimes.TooFastInPhase(phase, seen) : times.Problems(cast, seen));
+        else if (times.WhyTooMany(cast) is { } tooMany)
+            problems.Add(new CastProblem(ScriptFaults.Moment, tooMany));
+        return problems;
+    }
+
+    internal static SeenTimes TimesOf(CombatObservation seen) => new()
+    {
+        Aims = seen.OnVictim + seen.OnOtherEnemy > 0 ? new SeenAims(seen.OnVictim, seen.OnVictimOfSeveral, seen.OnOtherEnemy) : null,
+        Count = seen.OnSelf + seen.OnOthers,
+        First = TimeRange.Of(seen.First), FirstCount = seen.First.Count,
+        Repeat = TimeRange.Of(seen.Repeat), RepeatCount = seen.Repeat.Count,
+        HealthPct = seen.Health.Count > 0 ? seen.Health.Take(ShownHealth).Select(h => (int)MathF.Round(h)).ToList() : null
+    };
+}

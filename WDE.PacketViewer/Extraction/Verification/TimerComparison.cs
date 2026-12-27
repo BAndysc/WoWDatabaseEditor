@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using WDE.PacketViewer.Extraction.Drafts;
 
 namespace WDE.PacketViewer.Extraction.Verification;
 
@@ -95,6 +96,17 @@ public static class TimerComparison
             none *= (occasions - i) / (i + 1.0) * chance / (1 - chance);
         }
         return 1 - less < Unlikely;
+    }
+
+    /// <summary>After a time without luck the timer has to run once more, so the pause is at least two times as long.</summary>
+    /// <returns>null = it can be the chance of the script</returns>
+    public static string? TooOftenAgain(IReadOnlyCollection<int> pauses, TimeRange timer, int chancePct)
+    {
+        if (chancePct is <= 0 or >= CombatSpell.Always || timer.Min <= 0)
+            return null;
+        var atFirst = pauses.Count(pause => IsEarly(pause, 2 * timer.Min));
+        return IsTooOften(atFirst, pauses.Count, chancePct)
+            ? $"{atFirst} of {pauses.Count} pauses are of one timer, so the next one came nearly each time: the script does it in {chancePct}%" : null;
     }
 
     /// <summary>One missed cast can be a creature which was stunned, two are another timer.</summary>

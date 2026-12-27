@@ -1,0 +1,100 @@
+using System.Collections.Generic;
+using System.Linq;
+using WDE.Common.Services;
+using WDE.PacketViewer.Extraction.Combat;
+using WDE.PacketViewer.Extraction.Drafts;
+using WDE.PacketViewer.Extraction.Extractors;
+
+namespace WDE.PacketViewer.Extraction.Verification;
+
+/// <summary>Whether the events can run at all, and what they do besides spells and lines.</summary>
+internal sealed class EventVerifier(CreatureComparison comparison)
+{
+    private const int AtOnceMs = 100;
+
+    private readonly ScriptedCreature script = comparison.Script;
+    private readonly CombatRecord fights = comparison.Fights;
+    private readonly IDbcSpellService spells = comparison.Spells;
+
+    public void VerifyDifficulties()
+    {
+        VerifyOtherDifficulties();
+        TellSpellsOfOneDifficulty();
+    }
+
+    /// <summary>The events which can't run in the fights of the sniffs are not compared.</summary>
+    private void VerifyOtherDifficulties()
+    {
+        foreach (var (index, modes) in script.EventModes)
+        {
+            var place = new ScriptPlace(ScriptPart.Event, index);
+            if (script.EventsWhichNeverRun.ContainsKey(index))
+                continue;
+            if (!script.RunsIn(place, fights.Modes))
+            {
+                var part = comparison.Part(place, "the event");
+                if (fights.Modes == DungeonModes.Outside)
+                    part.Differ($"It runs only in {modes.Describe()}, but the creature fights in places which are no dungeons: it never runs there");
+                else
+                    part.CantTell($"It runs only in {modes.Describe()}, the fights were in {fights.Modes!.Value.Describe()}");
+            }
+            else if (fights.Modes == null)
+                comparison.AddNote($"Event {index} runs only in {modes.Describe()}: the difficulty of the fights is not known, check on your own that it is right");
+        }
+    }
+
+    /// <summary>In easier dungeons the creature can have another spell of the same name.</summary>
+    private void TellSpellsOfOneDifficulty()
+    {
+        if (fights.Modes is not { } modes || modes.Overlaps(DungeonModes.Normal | DungeonModes.Outside))
+            return;
+        var everywhere = script.Casts.Where(c => c.Place.Part == ScriptPart.Event && !script.EventModes.ContainsKey(c.Place.Index) && fights.AllCasts.Contains(c.Spell))
+            .ToLookup(c => c.Spell, c => c.Place.Index);
+        var alone = spells.WithoutNamesake([.. everywhere.Select(c => c.Key)]);
+        foreach (var cast in everywhere.Where(c => !alone.Contains(c.Key)))
+            comparison.AddNote($"{spells.Named(cast.Key)} was seen only in {modes.Describe()}, but event {string.Join(", ", cast.Distinct())} casts it in all difficulties, and other spells have the same name. " +
+                               "Find out which one belongs to the easier dungeon (spell_info), and limit the event when it is another one");
+    }
+
+    /// <summary>The scripts which it starts: only whether the sniff has something of them.</summary>
+    public void VerifyStarted()
+    {
+        foreach (var (place, started) in script.Started)
+        {
+            if (started.IsEmpty)
+                continue;
+            List<string> seen = [], unseen = [];
+            foreach (var spell in started.Casts)
+                (fights.AllCasts.Contains(spell) ? seen : unseen).Add(spells.Named(spell));
+            foreach (var emote in started.Emotes)
+                (WasPlayed(emote) ? seen : unseen).Add($"emote {emote}");
+            foreach (var text in started.Lines)
+                (fights.Said.Keys.Any(said => SceneText.Same(text, said)) ? seen : unseen).Add($"'{text}'");
+
+            var why = (seen.Count > 0 ? $"Seen: {string.Join(", ", seen)}. " : "") + (unseen.Count > 0 ? $"Not seen: {string.Join(", ", unseen)}. " : "") +
+                      "The times are not compared, see sniff_verify_scene";
+            var part = comparison.Part(place, "starts other scripts");
+            if (seen.Count > 0)
+                part.Confirm(why, started.Casts.SelectMany(spell => fights.AllCasts.Of(spell) ?? []));
+            else
+                part.CantTell(why);
+        }
+    }
+
+    private bool WasPlayed(uint emote) => comparison.Ambient?.Actions.Any(a => a.Key.Kind == AmbientKind.Emotes && a.Value.Emotes.ContainsKey(emote)) == true;
+
+    public void VerifyOthers()
+    {
+        foreach (var (index, why) in script.EventsWhichNeverRun)
+            comparison.AddNeverRun(index, why.Describe());
+        foreach (var others in script.Others.GroupBy(o => o.Place))
+        {
+            foreach (var other in others)
+                if (other.EndsFightAfterMs is { } end && fights.Fights.Count(f => f.StartMs is { } start && TimerComparison.IsOver(f.EndMs - start, end)) is > 0 and var longer)
+                    comparison.Part(other.Place, other.Name)
+                        .Differ($"It would end every fight {(end < AtOnceMs ? "at once" : $"after {end / 1000f:0.#} s")}, but {longer} of {fights.Fights.Count} went on");
+            if (others.Where(o => o.EndsFightAfterMs == null).Select(o => o.Name).Distinct().ToList() is { Count: > 0 } names)
+                comparison.Part(others.Key, $"does {string.Join(", ", names)}").CantTell("Such actions are not compared");
+        }
+    }
+}

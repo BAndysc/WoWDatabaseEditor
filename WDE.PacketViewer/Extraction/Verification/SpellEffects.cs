@@ -1,0 +1,37 @@
+using System.Linq;
+using WDE.PacketViewer.Extraction.Combat;
+using WDE.PacketViewer.Extraction.Extractors;
+
+namespace WDE.PacketViewer.Extraction.Verification;
+
+/// <summary>Spells of the script which the creature cast only as the effect of others.</summary>
+internal static class SpellEffects
+{
+    /// <returns>false = the spell was no effect of another one, or was cast without it, too. Then nothing is told</returns>
+    public static bool IsOnlyEffect(this CheckedPart part, uint spell)
+    {
+        var comparison = part.Comparison;
+        var fights = comparison.Fights;
+        if (fights.AllCasts.Contains(spell) || !fights.TriggeredCasts.TryGet(spell, out var effects))
+            return false;
+        var cause = CauseOf(comparison, spell);
+        var why = $"It was cast {effects.Count} times, but always as the effect of " +
+                  $"{(cause is { } known ? comparison.Spells.Named(known) : "an aura or of another spell")}: that one belongs to the script";
+        if (cause is { } right && fights.Spells.ContainsKey(right))
+            part.Differ(why, effects, faults: ScriptFaults.Action | ScriptFaults.Target, rightSpell: right);
+        else
+            part.NotSeen(why, effects);
+        return true;
+    }
+
+    /// <summary>The spell of the creature which makes it cast the other one, null = not known.</summary>
+    private static uint? CauseOf(CreatureComparison comparison, uint effect)
+    {
+        if (comparison.Fights.Causes.TryGetValue(effect, out var known))
+            return known;
+        foreach (var spell in comparison.Fights.AllCasts.Spells)
+            if (comparison.Spells.TriggeredSpells(spell).Contains(effect))
+                return spell;
+        return null;
+    }
+}

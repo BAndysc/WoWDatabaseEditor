@@ -1,0 +1,195 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using WDE.Common.Services;
+using WDE.PacketViewer.Extraction.Combat;
+using WDE.PacketViewer.Extraction.Drafts;
+using WDE.PacketViewer.Extraction.Extractors;
+using static WDE.PacketViewer.Extraction.Verification.VerificationLimits;
+
+namespace WDE.PacketViewer.Extraction.Verification;
+
+/// <summary>Compares what the creature does again and again outside of fights.</summary>
+internal sealed class AmbientVerifier(CreatureComparison comparison)
+{
+    /// <summary>So many pauses are needed to call something regular.</summary>
+    private const int RegularIntervals = 3;
+
+    private readonly ScriptedCreature script = comparison.Script;
+    private readonly CombatRecord fights = comparison.Fights;
+    private readonly AmbientRecord? ambient = comparison.Ambient;
+    private readonly IDbcSpellService spells = comparison.Spells;
+
+    public void Verify()
+    {
+        foreach (var scripted in script.Ambient)
+            VerifyAction(comparison.Part(scripted.Place, scripted.Action.Describe(spells, scripted.AlsoInFights)), scripted);
+        if (ambient != null)
+            AddMissing(ambient);
+    }
+
+    // ---- one action --------------------------------------------------------------------------------
+
+    private void VerifyAction(CheckedPart part, ScriptedAmbient scripted)
+    {
+        var action = scripted.Action;
+        var isSpell = action.Kind == AmbientKind.Spell;
+        if (scripted.AlsoInFights && isSpell && fights.Spells.TryGetValue(action.Spell, out var inFight))
+            part.CantTell("It was cast in fights. The timer of the event runs in and out of them, so its times are not compared", fights.PacketsOf(action.Spell), CastVerifier.TimesOf(inFight));
+        else if (ambient?.Actions.TryGetValue(new AmbientKey(action.Kind, action.Spell), out var seen) == true && DoesOneOf(action, seen))
+            VerifySeen(part, scripted, seen);
+        else if (isSpell && ambient?.Answers.TryGetValue(action.Spell, out var answer) == true)
+            part.Differ($"It comes {answer.Reaction.Describe(spells.Named(answer.Reaction.To))} ({answer.Reaction.Count} times): an event of that hit casts it", fights.AllCasts.Of(action.Spell));
+        // a spell which only triggers something is not observed as an action of its own
+        else if (isSpell && fights.AllCasts.TryGet(action.Spell, out var casts))
+            VerifyCastsOnly(part, action.Spell, casts);
+        else if (!isSpell || !part.IsOnlyEffect(action.Spell))
+            part.Unseen(scripted.IsRegular ? CombatSpell.Always : 0, ambient?.SeenFor.Count(time => TimerComparison.IsOver(time, action.RepeatMax)) ?? 0, "times it was in sight for long enough");
+    }
+
+    private static bool DoesOneOf(AmbientAction action, AmbientObservation seen) => action.Kind switch
+    {
+        AmbientKind.Spell => true,
+        AmbientKind.Emotes => action.Emotes.Any(seen.Emotes.ContainsKey),
+        _ => seen.Lines.Keys.Any(line => Says(action, line))
+    };
+
+    private static bool Says(AmbientAction action, string line) => action.Line?.Texts.Any(t => SceneText.Same(t, line)) == true;
+
+    private void VerifyCastsOnly(CheckedPart part, uint spell, IReadOnlyList<int> casts)
+    {
+        var inFights = fights.Fights.SelectMany(f => f.Casts).Where(c => c.Spell == spell).Select(c => c.Packet).ToHashSet();
+        if (casts.Where(packet => !inFights.Contains(packet)).ToList() is { Count: > 0 } inPeace)
+            part.Confirm($"Cast {inPeace.Count} times, the pauses are not compared", inPeace);
+        else
+            part.Differ($"It was cast {casts.Count} times, but only in fights", casts);
+    }
+
+    private void VerifySeen(CheckedPart part, ScriptedAmbient scripted, AmbientObservation seen)
+    {
+        var kind = scripted.Action.Kind;
+        // its other lines and emotes have pauses of their own
+        var isAll = kind switch
+        {
+            AmbientKind.Lines => seen.Lines.Keys.All(line => Says(scripted.Action, line)),
+            AmbientKind.Emotes => seen.Emotes.Keys.All(scripted.Action.Emotes.Contains),
+            _ => true
+        };
+        var problems = ProblemsOf(scripted, seen, isAll).ToList();
+        var when = new SeenTimes { Count = seen.Count, Repeat = TimeRange.Of(seen.Intervals) };
+        if (problems.Count > 0)
+            part.Differ(string.Join("; ", problems.Select(p => p.Text)), seen.Packets, when, problems.Aggregate(ScriptFaults.None, (all, problem) => all | problem.Fault));
+        else
+            part.Confirm(isAll ? null : $"It {(kind == AmbientKind.Lines ? "says other lines" : "plays other emotes")} as well, so the pauses are not compared", seen.Packets, when);
+    }
+
+    private IEnumerable<CastProblem> ProblemsOf(ScriptedAmbient scripted, AmbientObservation seen, bool isAll)
+    {
+        var action = scripted.Action;
+        if (isAll && WrongPauses(scripted, seen) is { } wrongPauses)
+            yield return wrongPauses;
+        if (seen.Count >= EnoughOccasions * action.Emotes.Count && action.Emotes.Where(e => !seen.Emotes.ContainsKey(e)).ToList() is { Count: > 0 } never)
+            yield return new CastProblem(ScriptFaults.Action, $"It never played {string.Join(", ", never)}");
+        if (WrongOrder(scripted) is { } wrongOrder)
+            yield return new CastProblem(ScriptFaults.Moment, wrongOrder);
+        if (scripted is { AlsoInFights: true, IsRegular: true } && WhyNotInFights(action) is { } onlyInPeace)
+            yield return new CastProblem(ScriptFaults.Moment, onlyInPeace);
+        if (scripted.KnowsTarget && WrongTarget(action, seen) is { } wrongTarget)
+            yield return new CastProblem(ScriptFaults.Target, wrongTarget);
+    }
+
+    private CastProblem? WrongPauses(ScriptedAmbient scripted, AmbientObservation seen)
+    {
+        var action = scripted.Action;
+        var timer = new TimeRange(action.RepeatMin, action.RepeatMax);
+        if (!scripted.IsRegular)
+            return TimerComparison.TooOftenAgain(seen.Intervals, timer, scripted.Chance) is { } often ? new CastProblem(ScriptFaults.Chance, often) : null;
+        var isOnlyOne = script.Ambient.Count(a => a.Action.Kind == action.Kind && a.Action.Spell == action.Spell) == 1;
+        if (isOnlyOne && TimerComparison.Compare(seen.Intervals, timer) is { } wrong)
+            return new CastProblem(ScriptFaults.FirstTime | ScriptFaults.Repeat, $"The pauses: {wrong}");
+        return seen.Stops ? new CastProblem(ScriptFaults.Moment, $"After it creatures were in sight for up to {seen.LongestSilence / 1000f:0.#} s without it: something starts it, and no timer") : null;
+    }
+
+    /// <returns>null = it can go on in fights, or none was long enough</returns>
+    private string? WhyNotInFights(AmbientAction action)
+    {
+        var longEnough = 0;
+        foreach (var fight in fights.Fights)
+        {
+            if (fight.Casts.Any(c => action.Kind == AmbientKind.Spell && c.Spell == action.Spell) || fight.Emotes.Any(e => action.Emotes.Contains(e.Emote)))
+                return null;
+            if (TimerComparison.IsOver(fight.EndMs - fight.SeenFromMs, action.RepeatMax))
+                longEnough++;
+        }
+        return longEnough < EnoughOccasions ? null
+            : $"The timer of the event runs in fights, too, but it never came in the {longEnough} fights which were long enough for it: use the timer outside of combat";
+    }
+
+    /// <summary>The pause between two spells of one list.</summary>
+    /// <returns>null = nothing is wrong, or no other spell of the list comes always before this one</returns>
+    private string? WrongOrder(ScriptedAmbient scripted)
+    {
+        if (scripted is not { AtMs: { } at, Action: { Kind: AmbientKind.Spell, Spell: var spell } } || !ambient!.Follows.TryGetValue(spell, out var follow))
+            return null;
+        var before = script.Ambient.FirstOrDefault(a => a.Place == scripted.Place && a is { AtMs: not null, Action.Kind: AmbientKind.Spell } && a.Action.Spell == follow.First);
+        if (before?.AtMs is not { } atBefore || Math.Abs(at - atBefore - follow.DelayMs) <= ListTolerance)
+            return null;
+        return $"It always came {follow.DelayMs / 1000f:0.#} s after {spells.Named(follow.First)} ({follow.Times} times), " +
+               $"the list casts it {Math.Abs(at - atBefore) / 1000f:0.#} s {(at < atBefore ? "before" : "after")} that";
+    }
+
+    private string? WrongTarget(AmbientAction action, AmbientObservation seen)
+    {
+        if (action.Kind != AmbientKind.Spell || seen.TargetEntries.Count == 0)
+            return null;
+        var others = $"it was cast on {string.Join(", ", seen.TargetEntries.OrderByDescending(t => t.Value).Take(ShownTexts).Select(t => t.Key))}";
+        if (action.TargetEntry is { } target)
+            return seen.TargetEntries.ContainsKey(target) ? null : $"The script casts it on {target}, {others}";
+        // many spells find their targets on their own
+        return seen.MostFrequentTarget != null && spells.NeedsTarget(action.Spell) ? $"The script casts it on itself, {others}" : null;
+    }
+
+    // ---- not in the script -------------------------------------------------------------------------
+
+    private void AddMissing(AmbientRecord record)
+    {
+        foreach (var (spell, answer) in record.Answers)
+            if (answer.IsOfScript(spells) && !script.Casts.Any(c => c.Spell == spell) && !script.CastsElsewhere.Contains(spell) && !script.Ambient.Any(a => a.Action.Spell == spell))
+                comparison.AddMissing(new MissingInScript
+                {
+                    What = $"casts {spells.Named(spell)} {answer.Reaction.Describe(spells.Named(answer.Reaction.To))}", Spell = spell,
+                    Seen = new SeenTimes { Count = answer.Seen.Count, First = answer.Reaction.After }
+                }, answer.Seen.Packets);
+
+        var triggered = record.Actions.Keys.Where(a => a.Kind == AmbientKind.Spell).SelectMany(a => spells.TriggeredSpells(a.Spell)).ToHashSet();
+        foreach (var (key, seen) in record.Actions)
+        {
+            var isBuff = key.Kind == AmbientKind.Spell && spells.BuffDurationOf(key.Spell) is { } duration && record.IsOwnBuff(seen, duration);
+            var isRepeated = seen.Intervals.Count >= RegularIntervals && !seen.Stops && record.IsOfEntry(key, seen);
+            if (!isBuff && !isRepeated || IsKnown(key, seen) || triggered.Contains(key.Spell) && key.Kind == AmbientKind.Spell)
+                continue;
+            comparison.AddMissing(new MissingInScript
+            {
+                What = $"outside of fights {Describe(key, seen)}{(isBuff ? " on itself, a long buff" : " again and again")}",
+                Spell = key.Kind == AmbientKind.Spell ? key.Spell : null,
+                Seen = new SeenTimes { Count = seen.Count, Repeat = TimeRange.Of(seen.Intervals) }
+            }, seen.Packets);
+        }
+    }
+
+    private string Describe(AmbientKey key, AmbientObservation seen) => key.Kind switch
+    {
+        AmbientKind.Spell => $"casts {spells.Named(key.Spell)}",
+        AmbientKind.Emotes => $"plays the emotes {string.Join(", ", seen.Emotes.Keys)}",
+        _ => $"says {ScriptDescriptions.OneOf(seen.Lines.Keys)}"
+    };
+
+    /// <summary>The script does it, maybe in another way, or it is nothing for a script.</summary>
+    private bool IsKnown(AmbientKey key, AmbientObservation seen) =>
+        script.Ambient.Any(a => a.Action.Kind == key.Kind && a.Action.Spell == key.Spell) || key.Kind switch
+        {
+            AmbientKind.Lines => seen.IsScene,
+            AmbientKind.Emotes => seen.IsIrregular || seen.Emotes.Keys.Any(script.EmotesElsewhere.Contains),
+            _ => !spells.Exists(key.Spell) || script.CastsElsewhere.Contains(key.Spell) || script.Casts.Any(c => c.Spell == key.Spell && c is { How: null, InPhase: null })
+        };
+}
