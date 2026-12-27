@@ -9,5 +9,6 @@ public enum PlayerUpdateKind
     QuestRewarded,
     GossipSelected,
     UseItem,
-    UseGameObject
+    UseGameObject,
+    Looted
 }

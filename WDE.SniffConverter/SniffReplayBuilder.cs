@@ -1257,6 +1257,25 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         return base.Process(in basePacket, in packet);
     }
 
+    // the same corpse can be opened again: what was left in it is not new
+    private readonly HashSet<(UniversalGuid Loot, uint Place, int Item)> looted = new();
+
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketLootResponse packet)
+    {
+        List<SniffLootItem>? items = null;
+        // new clients have a guid for each part of the loot of a corpse
+        var loot = packet.LootObject.IsEmpty() ? packet.Owner : packet.LootObject;
+        foreach (ref readonly var item in packet.Items.AsSpan())
+            if (looted.Add((loot, item.ListId, item.Item)))
+                (items ??= new List<SniffLootItem>()).Add(new SniffLootItem(item.Item, item.IsCurrency, item.Quantity));
+        if (items != null || packet.Coins > 0)
+        {
+            var time = (long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds;
+            reply.PlayerUpdates.AddEvent(time, PlayerUpdate.Looted(basePacket.Number, new SniffLoot(packet.Owner, packet.Coins, (IReadOnlyList<SniffLootItem>?)items ?? [])));
+        }
+        return base.Process(in basePacket, in packet);
+    }
+
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketQuestGiverAcceptQuest packet)
     {
         var time = (long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds;

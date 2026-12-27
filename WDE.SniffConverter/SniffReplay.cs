@@ -78,6 +78,8 @@ public class SniffReplay
     public bool TransportsPlaced { get; set; }
     /// <summary>Titles of the quests which the server told the client (asked for, or shown in a gossip)</summary>
     public Dictionary<uint, string> QuestNames { get; } = new();
+    /// <summary>Names of what was looted. Not in the sniff: who shows the replay fills them</summary>
+    public Dictionary<(int Item, bool IsCurrency), string> LootNames { get; } = new();
 
     // per-guid movement history from the shared WaypointsProcessor (the same segmentation the 2D
     // "sniff paths" exporter uses: combat-filtered Paths -> Segments -> exact spline points + waits).

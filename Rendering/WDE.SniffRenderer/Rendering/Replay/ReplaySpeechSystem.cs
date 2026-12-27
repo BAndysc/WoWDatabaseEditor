@@ -1,3 +1,4 @@
+using System.Text;
 using TheEngine.ECS;
 using WDE.Common.Database;
 using WDE.Common.Services;
@@ -114,9 +115,42 @@ public sealed class ReplaySpeechSystem
                     : $"Used item and cast spell: {update.SpellId}";
             case PlayerUpdateKind.UseGameObject:
                 return $"Used game object: {databaseProvider.GetCachedGameObjectTemplate(update.GameObject.Entry)?.Name ?? scene.Replay.GameObjectNames.GetValueOrDefault(update.GameObject.Entry) ?? UnknownName} ({update.GameObject.Entry})";
+            case PlayerUpdateKind.Looted:
+                return update.Loot == null ? null : DescribeLoot(update.Loot);
             default:
                 return null;
         }
+    }
+
+    private string DescribeLoot(SniffLoot loot)
+    {
+        var replay = scene.Replay;
+        var entry = loot.Owner.Entry;
+        var owner = loot.Owner.Type is UniversalHighGuid.GameObject
+            ? databaseProvider.GetCachedGameObjectTemplate(entry)?.Name ?? replay.GameObjectNames.GetValueOrDefault(entry)
+            : databaseProvider.GetCachedCreatureTemplate(entry)?.Name ?? replay.CreatureNames.GetValueOrDefault(entry);
+        var text = new StringBuilder(entry == 0 ? "Loot: " : $"Loot of {owner ?? UnknownName} ({entry}): ");
+        var isFirst = true;
+        foreach (var item in loot.Items)
+        {
+            text.Append(isFirst ? "" : ", ").Append(replay.LootNames.GetValueOrDefault((item.Item, item.IsCurrency)) ?? (item.IsCurrency ? "currency" : "item"))
+                .Append(" (").Append(item.Item).Append(')');
+            if (item.Count > 1)
+                text.Append(" x").Append(item.Count);
+            isFirst = false;
+        }
+        if (loot.Coins > 0)
+        {
+            text.Append(isFirst ? "" : ", ");
+            uint gold = loot.Coins / 10000, silver = loot.Coins / 100 % 100, copper = loot.Coins % 100;
+            if (gold > 0)
+                text.Append(gold).Append("g ");
+            if (silver > 0)
+                text.Append(silver).Append("s ");
+            if (copper > 0)
+                text.Append(copper).Append('c');
+        }
+        return text.ToString().TrimEnd();
     }
 
     private string QuestName(uint quest) => databaseProvider.GetCachedQuestTemplate(quest)?.Name ?? scene.Replay.QuestNames.GetValueOrDefault(quest) ?? UnknownName;

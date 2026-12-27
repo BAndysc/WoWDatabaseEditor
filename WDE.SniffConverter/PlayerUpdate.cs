@@ -21,6 +21,8 @@ public readonly record struct PlayerUpdate
     public static PlayerUpdate UseItem(int packetId, uint spellId) => new(packetId, PlayerUpdateKind.UseItem, spellId);
     public static PlayerUpdate UseGameObject(int packetId, UniversalGuid gameObject) => new(packetId, PlayerUpdateKind.UseGameObject, 0, null, gameObject);
 
+    public static PlayerUpdate Looted(int packetId, SniffLoot loot) => new(packetId, PlayerUpdateKind.Looted) { Loot = loot };
+
     private readonly uint number;
 
     public int PacketId { get; }
@@ -29,4 +31,5 @@ public readonly record struct PlayerUpdate
     public uint SpellId => number;
     public string? Text { get; }
     public UniversalGuid GameObject { get; init; }
+    public SniffLoot? Loot { get; private init; }
 }
