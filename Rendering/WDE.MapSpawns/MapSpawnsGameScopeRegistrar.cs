@@ -34,6 +34,7 @@ public class MapSpawnsGameScopeRegistrar : IGameScopeRegistrar
         gameScope.RegisterSingleton<ISpawnScriptsService, SpawnScriptsClient>();
         gameScope.RegisterSingleton<IWorldSpawnEditService, WorldSpawnEditClient>();
         gameScope.RegisterSingleton<ISpawnPhaseService, SpawnPhaseService>();
+        gameScope.RegisterSingleton<PlayerPhaseView>();
         gameScope.RegisterSingleton<IWaypointEditorService, WaypointEditorService>();
         gameScope.RegisterSingleton<IFormationEditorService, FormationEditorService>();
         gameScope.RegisterSingleton<ICreatureLinkEditorService, CreatureLinkEditorService>();

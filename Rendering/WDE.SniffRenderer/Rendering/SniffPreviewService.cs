@@ -6,9 +6,11 @@ using Prism.Events;
 using WDE.MapRenderer;
 using WDE.MapSpawns.Mcp;
 using WDE.MapSpawns.Models;
+using WDE.MapSpawns.Models.Phases;
 using WDE.MapSpawns.Models.Waypoints;
 using WDE.Module.Attributes;
 using WDE.PacketViewer.Extraction;
+using WDE.QueryGenerators.Base;
 using Vector3 = System.Numerics.Vector3;
 
 namespace WDE.SniffRenderer.Rendering;
@@ -27,9 +29,14 @@ public class SniffPreviewService : ISniffPreviewService
 
     private readonly IEventAggregator eventAggregator;
     private readonly Lazy<IGameView> gameView;
+    private readonly IGamePhaseService gamePhases;
+    private readonly IEnumerable<ISpawnPhaseProvider> phaseProviders;
 
-    public SniffPreviewService(IEventAggregator eventAggregator, Lazy<IGameView> gameView)
+    public SniffPreviewService(IEventAggregator eventAggregator, Lazy<IGameView> gameView, IGamePhaseService gamePhases,
+        IEnumerable<ISpawnPhaseProvider> phaseProviders)
     {
+        this.gamePhases = gamePhases;
+        this.phaseProviders = phaseProviders;
         this.eventAggregator = eventAggregator;
         this.gameView = gameView;
     }
@@ -58,8 +65,27 @@ public class SniffPreviewService : ISniffPreviewService
                 Map = paths[0].Map, AttachEntry = paths[0].Entry, AttachGuid = paths[0].Guid, OfEntry = paths[0].OfEntry, Comment = paths[0].Comment, Points = paths[0].Points.ToList(),
                 Others = paths.Skip(1).Where(p => p.Map == paths[0].Map).Select(p => (IReadOnlyList<Vector3>)p.Points.Select(w => new Vector3(w.X, w.Y, w.Z)).ToList()).ToList()
             });
+        // (sniffs have ids of phases, not masks)
+        bool withPhases = phaseProviders.Any(p => p.PhaseIdColumn != null);
+        if (withPhases)
+            ShowPhases(spawns);
         foreach (var spawn in spawns)
-            eventAggregator.GetEvent<SpawnCreateRequestedEvent>().Publish(new SpawnCreateRequest(spawn.IsCreature, spawn.Entry, spawn.Map, spawn.Position, spawn.Orientation, spawn.Rotation));
+            eventAggregator.GetEvent<SpawnCreateRequestedEvent>().Publish(new SpawnCreateRequest(spawn.IsCreature, spawn.Entry, spawn.Map, spawn.Position, spawn.Orientation, spawn.Rotation,
+                withPhases && spawn.Phase is { } phase ? new SpawnPhase(0, (int)phase, 0) : null));
+    }
+
+    /// <summary>The new spawns would be hidden otherwise.</summary>
+    private void ShowPhases(List<SniffPreview.Spawn> spawns)
+    {
+        foreach (var spawn in spawns)
+        {
+            if (spawn.Phase is not { } phase)
+                continue;
+            // with no phase chosen the spawns of the default one are shown, this has to stay so
+            if (gamePhases.ActivePhases.Count == 0)
+                gamePhases.GetOrAddPhase(GamePhaseService.DefaultPhase).Active = true;
+            gamePhases.GetOrAddPhase(phase).Active = true;
+        }
     }
 
     private async Task<bool> FlyTo(int map, Vector3 center, float radius)

@@ -512,6 +512,8 @@ public class Program
             await executor.ExecuteSelectSql($"SELECT {columns} FROM `gameobject` LIMIT 1");
             await phases.GetNames();
         }
+        foreach (var phaseAreas in ioc.Resolve<IEnumerable<IPhaseAreaProvider>>())
+            await phaseAreas.GetRules();
 
         // 0 is answered without a query
         await worldDb.GetCreatureLootCrossReference(1);

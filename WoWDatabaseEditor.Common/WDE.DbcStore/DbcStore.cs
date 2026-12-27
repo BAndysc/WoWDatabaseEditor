@@ -193,6 +193,8 @@ namespace WDE.DbcStore
         public IReadOnlyList<PhaseXPhaseGroup> PhaseXPhaseGroups { get; internal set; } = [];
         public Dictionary<int, PhaseXPhaseGroup> PhaseXPhaseGroupById { get; internal set; } = new();
         public PhaseXPhaseGroup? GetPhaseXPhaseGroupById(int id) => PhaseXPhaseGroupById.GetValueOrDefault(id);
+        public Dictionary<uint, int> PhaseFlags { get; internal set; } = new();
+        public bool? IsCosmetic(uint phase) => PhaseFlags.TryGetValue(phase, out var flags) ? (flags & 0x10) != 0 : null;
 
         public IReadOnlyList<IRewardPack> RewardPacks { get; internal set; } = Array.Empty<IRewardPack>();
         public Dictionary<uint, IRewardPack> RewardPackById { get; internal set; } = new();
@@ -345,6 +347,7 @@ namespace WDE.DbcStore
                 store.PhaseXPhaseGroups = data.PhaseXPhaseGroup.GroupBy(x => x.PhaseGroupId)
                     .Select(pair => new PhaseXPhaseGroup(pair.Key, pair.Select(x => x.PhaseId)))
                     .ToArray();
+                store.PhaseFlags = data.PhaseFlags;
                 store.PhaseXPhaseGroupById = store.PhaseXPhaseGroups.ToDictionary(x => x.PhaseGroupId);
 
                 foreach (var (parameterName, options) in data.parametersToRegister)

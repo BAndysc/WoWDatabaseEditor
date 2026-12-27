@@ -106,7 +106,11 @@ internal class RetailDbcLoader : BaseDbcLoader
         Load("TaxiNodes.db2",  "Name_lang", data.TaxiNodeStore);
         LoadDB2("TaxiPath.db2",  row => data.TaxiPathsStore.Add(row.ID, (row.Field<int>("FromTaxiNode"), row.Field<int>("ToTaxiNode"))));
         LoadDB2("PhaseXPhaseGroup.db2", row => data.PhaseXPhaseGroup.Add(new (row.ID, row.Field<ushort>("PhaseID"), row.Field<int>("PhaseGroupID"))));
-        LoadDB2("Phase.db2", row => data.PhaseStore[row.ID] = $"Phase {row.ID}");
+        LoadDB2("Phase.db2", row =>
+        {
+            data.PhaseStore[row.ID] = $"Phase {row.ID}";
+            data.PhaseFlags[(uint)row.ID] = row.FieldAs<int>("Flags");
+        });
         LoadDB2("Vehicle.db2", row =>
         {
             var veh = new Vehicle()

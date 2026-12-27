@@ -11,12 +11,14 @@ public class PhasesPopup
 {
     private readonly ISpawnPhaseService phases;
     private readonly IGamePhaseService gamePhases;
+    private readonly PlayerPhaseSection playerSection;
     private readonly PhaseList list;
     private string label = "Phases";
     private (int active, uint? working) labelFor = (-1, null);
 
-    public PhasesPopup(ISpawnPhaseService phases, IGamePhaseService gamePhases, IGameContext gameContext)
+    public PhasesPopup(ISpawnPhaseService phases, IGamePhaseService gamePhases, IGameContext gameContext, PlayerPhaseSection playerSection)
     {
+        this.playerSection = playerSection;
         this.phases = phases;
         this.gamePhases = gamePhases;
         list = new PhaseList(phases, gamePhases, gameContext);
@@ -73,6 +75,8 @@ public class PhasesPopup
         if (ImGui.SmallButton(phases.IsMask ? "Show only the normal phase"u8 : "Show only the default phase"u8))
             phases.ShowOnly(phases.IsMask ? phases.PhasesOf(phases.Default) : Array.Empty<uint>());
         ImGui.EndDisabled();
+
+        playerSection.DrawToggle();
 
         ImGui.Separator();
         list.Draw(560, 380, ImGui.GetFrameHeightWithSpacing(), DrawRow);

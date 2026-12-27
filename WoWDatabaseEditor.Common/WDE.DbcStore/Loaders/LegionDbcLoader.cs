@@ -24,7 +24,7 @@ internal class LegionDbcLoader : BaseDbcLoader
 
     public override DBCVersions Version => DBCVersions.LEGION_26972;
 
-    public override int StepsCount => 42;
+    public override int StepsCount => 43;
 
     protected override void LoadDbcCore(DbcData data, ITaskProgress progress)
     {
@@ -177,7 +177,7 @@ internal class LegionDbcLoader : BaseDbcLoader
             data.FactionTemplates.Add(template);
             data.FactionTemplateStore.Add(row.GetInt(0), row.GetUShort(1));
         });
-        // Load("Phase.db2", 1, 0, PhaseStore); // no names in legion :(
+        Load("Phase.db2", row => data.PhaseFlags.Add(row.GetUInt(0), row.GetUShort(1))); // no names in legion :(
         Load("SoundKitName.db2", 0, 1, data.SoundStore);
         Load("SpellFocusObject.db2", 0, 1, data.SpellFocusObjectStore);
         Load("QuestInfo.db2", 0, 1, data.QuestInfoStore);

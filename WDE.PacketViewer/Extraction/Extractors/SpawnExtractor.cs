@@ -103,7 +103,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
                 Title = $"{(item.IsGameObject ? "Gameobject" : "Creature")} {item.Name} ({item.Entry}) is not in the database ({position.X:0} {position.Y:0} {position.Z:0}, map {item.Map})",
                 Details = new { map = item.Map, x = position.X, y = position.Y, z = position.Z, o = item.First.FirstOrientation, phases },
                 CreateQuery = execute => CreateQuery(item, position, phases, execute),
-                Preview = MakePreview(item, position)
+                Preview = MakePreview(item, position, phases)
             });
         }
         return Task.CompletedTask;
@@ -146,11 +146,11 @@ public class SpawnExtractor : ISniffCandidateExtractor
         return shift?.Phases?.Where(p => p != 0 && p != DefaultPhase).Distinct().ToList() ?? new List<uint>();
     }
 
-    private static SniffPreview MakePreview(SniffedObject item, Vector3 position)
+    private static SniffPreview MakePreview(SniffedObject item, Vector3 position, List<uint> phases)
     {
         Quaternion? rotation = item.IsGameObject && item.First.Rotation is { } r ? new Quaternion(r[0], r[1], r[2], r[3]) : null;
         var orientation = item.First.FirstOrientation ?? (rotation is { } q ? 2 * MathF.Atan2(q.Z, q.W) : 0);
-        return new SniffPreview.Spawn(item.Map, item.Entry, !item.IsGameObject, position, orientation, rotation);
+        return new SniffPreview.Spawn(item.Map, item.Entry, !item.IsGameObject, position, orientation, rotation, phases.Count == 1 ? phases[0] : null);
     }
 
     private async Task<IQuery?> CreateQuery(SniffedObject item, Vector3 position, List<uint> phases, bool execute)

@@ -51,6 +51,28 @@ internal abstract class BaseTrinityPhaseAreaProvider : IPhaseAreaProvider
     public Task<IReadOnlyList<IConditionLine>> GetConditions(uint phase) =>
         database.GetConditionsForAsync(IDatabaseProvider.ConditionKeyMask.SourceGroup, new IDatabaseProvider.ConditionKey(ConditionSourcePhase, phase));
 
+    public async Task<IReadOnlyList<PhaseRule>> GetRules()
+    {
+        var rows = await executor.ExecuteSelectSql("SELECT `AreaId`, `PhaseId` FROM `phase_area` ORDER BY `AreaId`, `PhaseId`");
+        var areas = rows.Select(row => (Convert.ToUInt32(rows.Value(row, 0)), Convert.ToUInt32(rows.Value(row, 1)))).ToList();
+        var lines = await database.GetConditionsForAsync(IDatabaseProvider.ConditionKeyMask.None, new IDatabaseProvider.ConditionKey(ConditionSourcePhase));
+
+        // conditions with a negative type are rows of their own, with this type as their source
+        var references = new Dictionary<int, IReadOnlyList<IConditionLine>>();
+        var toLoad = new Queue<int>(lines.Where(l => l.ConditionType < 0).Select(l => l.ConditionType));
+        while (toLoad.TryDequeue(out var reference))
+        {
+            if (references.ContainsKey(reference))
+                continue;
+            var shared = await database.GetConditionsForAsync(IDatabaseProvider.ConditionKeyMask.None, new IDatabaseProvider.ConditionKey(reference));
+            references[reference] = shared;
+            foreach (var line in shared)
+                if (line.ConditionType < 0)
+                    toLoad.Enqueue(line.ConditionType);
+        }
+        return TrinityPhaseRules.Build(areas, lines, references);
+    }
+
     public IQuery Insert(PhaseAreaUpdate update)
     {
         var transaction = Queries.BeginTransaction(DataDatabaseType.World);

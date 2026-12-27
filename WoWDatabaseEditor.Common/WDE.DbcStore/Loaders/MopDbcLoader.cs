@@ -121,7 +121,11 @@ internal class MopDbcLoader : BaseDbcLoader
         });
         Load("ItemRandomProperties.dbc", 0, 7, data.ItemRandomPropertiesStore);
         Load("ItemRandomSuffix.dbc", 0, 1, data.ItemRandomSuffixStore);
-        Load("Phase.dbc", 0, 1, data.PhaseStore);
+        Load("Phase.dbc", row =>
+        {
+            data.PhaseStore.Add(row.GetInt(0), row.GetString(1));
+            data.PhaseFlags.Add(row.GetUInt(0), row.GetInt(2));
+        });
         Load("SoundEntries.dbc", 0, 2, data.SoundStore);
         Load("SpellFocusObject.dbc", 0, 1, data.SpellFocusObjectStore);
         Load("QuestInfo.dbc", 0, 1, data.QuestInfoStore);

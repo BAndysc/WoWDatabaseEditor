@@ -13,15 +13,17 @@ public sealed class PhaseInspector : IInspectorSection
     private readonly ISpawnPhaseService phases;
     private readonly IWorldSpawnEditService editService;
     private readonly SpawnPhaseSection phaseSection;
+    private readonly PlayerPhaseSection playerSection;
     private readonly PhaseList list;
 
     public PhaseInspector(PhaseEditorModule module, ISpawnPhaseService phases, IGamePhaseService gamePhases,
-        IWorldSpawnEditService editService, IGameContext gameContext, SpawnPhaseSection phaseSection)
+        IWorldSpawnEditService editService, IGameContext gameContext, SpawnPhaseSection phaseSection, PlayerPhaseSection playerSection)
     {
         this.module = module;
         this.phases = phases;
         this.editService = editService;
         this.phaseSection = phaseSection;
+        this.playerSection = playerSection;
         list = new PhaseList(phases, gamePhases, gameContext);
     }
 
@@ -44,6 +46,7 @@ public sealed class PhaseInspector : IInspectorSection
     {
         DrawEditedPhase();
         DrawPicked();
+        playerSection.Draw();
         DrawNearby();
         DrawView();
     }

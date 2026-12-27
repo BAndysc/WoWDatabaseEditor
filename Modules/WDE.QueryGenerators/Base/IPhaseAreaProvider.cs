@@ -19,6 +19,9 @@ public interface IPhaseAreaProvider
 
     Task<IReadOnlyList<IConditionLine>> GetConditions(uint phase);
 
+    /// <summary>All of the world, to tell which phases a player has.</summary>
+    Task<IReadOnlyList<PhaseRule>> GetRules();
+
     /// <summary>Writes the area and replaces the conditions which the phase has only in this area.</summary>
     IQuery Insert(PhaseAreaUpdate update);
 }

@@ -13,6 +13,7 @@ internal static class TrinityQuestStatusMask
     // 1 << QuestStatus: complete = 1, incomplete = 3, rewarded = 6
     private const int Complete = 1 << 1;
     private const int Incomplete = 1 << 3;
+    private const int Failed = 1 << 5;
     private const int Rewarded = 1 << 6;
     private const int None = 1;
 
@@ -23,6 +24,14 @@ internal static class TrinityQuestStatusMask
     public static int Of(PhaseQuestStates states) =>
         (states.HasFlag(PhaseQuestStates.Taken) ? Incomplete : 0) | (states.HasFlag(PhaseQuestStates.Complete) ? Complete : 0) |
         (states.HasFlag(PhaseQuestStates.Rewarded) ? Rewarded : 0);
+
+    /// <summary>1 &lt;&lt; <see cref="PlayerQuestState"/></summary>
+    public static int ToStates(long mask) =>
+        ((mask & None) != 0 ? 1 << (int)PlayerQuestState.NotTaken : 0) |
+        ((mask & Complete) != 0 ? 1 << (int)PlayerQuestState.Complete : 0) |
+        ((mask & Incomplete) != 0 ? 1 << (int)PlayerQuestState.InProgress : 0) |
+        ((mask & Failed) != 0 ? 1 << (int)PlayerQuestState.Failed : 0) |
+        ((mask & Rewarded) != 0 ? 1 << (int)PlayerQuestState.Rewarded : 0);
 }
 
 [AutoRegister]

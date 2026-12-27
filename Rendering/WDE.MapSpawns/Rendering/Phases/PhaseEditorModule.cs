@@ -46,6 +46,7 @@ public class PhaseEditorModule : IGameModule
     private readonly RaycastSystem raycastSystem;
     private readonly ISpawnSelectionService selection;
     private readonly IGameNotificationService notifications;
+    private readonly PlayerPhaseView playerView;
     private readonly PhaseInspector inspector;
 
     private readonly List<SpawnInstance> picked = new();
@@ -81,7 +82,9 @@ public class PhaseEditorModule : IGameModule
         ISpawnSelectionService selection,
         IGameNotificationService notifications,
         IWaypointEditorService paths,
-        SpawnPhaseSection phaseSection)
+        SpawnPhaseSection phaseSection,
+        PlayerPhaseView playerView,
+        PlayerPhaseSection playerSection)
     {
         this.gameContext = gameContext;
         this.toolService = toolService;
@@ -97,8 +100,10 @@ public class PhaseEditorModule : IGameModule
         this.raycastSystem = raycastSystem;
         this.selection = selection;
         this.notifications = notifications;
+        this.playerView = playerView;
         Outlines = new PhaseOutlines(phases, spawnsContainer, gameContext, paths, editService);
-        inspector = new PhaseInspector(this, phases, gamePhases, editService, gameContext, phaseSection);
+        inspector = new PhaseInspector(this, phases, gamePhases, editService, gameContext, phaseSection,
+            playerSection);
     }
 
     public void Initialize()
@@ -130,6 +135,7 @@ public class PhaseEditorModule : IGameModule
                 action();
         }
 
+        playerView.Update();
         if (toolService.ActiveTool != SpawnEditorTool.Phase)
         {
             if (picked.Count > 0)
