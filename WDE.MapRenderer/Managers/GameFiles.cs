@@ -5,6 +5,7 @@ using WDE.Common.Services.MessageBox;
 using WDE.Common.Tasks;
 using WDE.Common.Utils;
 using WDE.MpqReader;
+using WDE.MpqReader.Readers;
 using WDE.MpqReader.Structures;
 
 namespace WDE.MapRenderer.Managers;
@@ -254,17 +255,76 @@ public class GameFiles : IGameFiles, IDisposable
         return bytes;
     }
 
-    public string Adt(string mapName, int x, int y) => $"World\\Maps\\{mapName}\\{mapName}_{x}_{y}.adt";
-    
-    public string AdtTex0(string mapName, int x, int y) => $"World\\Maps\\{mapName}\\{mapName}_{x}_{y}_tex0.adt";
-    
-    public string AdtObj0(string mapName, int x, int y) => $"World\\Maps\\{mapName}\\{mapName}_{x}_{y}_obj0.adt";
-    
-    public string AdtLod0(string mapName, int x, int y) => $"World\\Maps\\{mapName}\\{mapName}_{x}_{y}_lod.adt";
-    
-    public string Wdt(string mapName) => $"World\\Maps\\{mapName}\\{mapName}.wdt";
+    // In the clients whose files have no names: the file which tells what a map is made of, by the folder of the
+    // map, and what it tells (read when a file of the map is asked for the first time).
+    private readonly Dictionary<string, uint> mapFiles = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, WdtFiles?> mapContents = new(StringComparer.OrdinalIgnoreCase);
 
-    public string Wdl(string mapName) => $"World\\Maps\\{mapName}\\{mapName}.wdl";
+    public void SetMapFile(string mapName, uint wdtFileId)
+    {
+        lock (mapFiles)
+        {
+            if (wdtFileId != 0)
+                mapFiles[mapName] = wdtFileId;
+        }
+    }
+
+    /// <summary>null = the files of the map are found by its name</summary>
+    private WdtFiles? GetMapContents(string mapName)
+    {
+        uint wdt;
+        lock (mapFiles)
+        {
+            if (mapContents.TryGetValue(mapName, out var known))
+                return known;
+            if (!mapFiles.TryGetValue(mapName, out wdt))
+                return null;
+        }
+        var bytes = ReadFileSyncLocked(new FileId(wdt), true);
+        var contents = bytes == null ? null : new WdtFiles(new MemoryBinaryReader(bytes));
+        lock (mapFiles)
+            mapContents[mapName] = contents;
+        return contents;
+    }
+
+    // a number of 0 = the map has no such file: an empty name, which is no file
+    private static FileId OrNone(uint file) => file == 0 ? new FileId("") : new FileId(file);
+
+    private bool HasNumberedFiles(string mapName)
+    {
+        lock (mapFiles)
+            return mapFiles.ContainsKey(mapName);
+    }
+
+    public FileId Adt(string mapName, int x, int y) => HasNumberedFiles(mapName)
+        ? OrNone(GetMapContents(mapName)?[x, y].Root ?? 0)
+        : $"World\\Maps\\{mapName}\\{mapName}_{x}_{y}.adt";
+
+    public FileId AdtTex0(string mapName, int x, int y) => HasNumberedFiles(mapName)
+        ? OrNone(GetMapContents(mapName)?[x, y].Tex0 ?? 0)
+        : $"World\\Maps\\{mapName}\\{mapName}_{x}_{y}_tex0.adt";
+
+    public FileId AdtObj0(string mapName, int x, int y) => HasNumberedFiles(mapName)
+        ? OrNone(GetMapContents(mapName)?[x, y].Obj0 ?? 0)
+        : $"World\\Maps\\{mapName}\\{mapName}_{x}_{y}_obj0.adt";
+
+    public FileId AdtLod0(string mapName, int x, int y) => HasNumberedFiles(mapName)
+        ? OrNone(GetMapContents(mapName)?[x, y].Lod ?? 0)
+        : $"World\\Maps\\{mapName}\\{mapName}_{x}_{y}_lod.adt";
+
+    public FileId Wdt(string mapName)
+    {
+        lock (mapFiles)
+        {
+            if (mapFiles.TryGetValue(mapName, out var wdt))
+                return new FileId(wdt);
+        }
+        return $"World\\Maps\\{mapName}\\{mapName}.wdt";
+    }
+
+    public FileId Wdl(string mapName) => HasNumberedFiles(mapName)
+        ? OrNone(GetMapContents(mapName)?.Wdl ?? 0)
+        : $"World\\Maps\\{mapName}\\{mapName}.wdl";
 
     public PooledArray<byte>? ReadFileSyncPool(FileId fileId)
     {

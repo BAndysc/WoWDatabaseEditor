@@ -41,6 +41,13 @@ namespace WDE.MPQ.Services
                 return new CascArchive(settings.Path);
             }
             
+            // the clients after it: what the launcher wrote says which
+            if (CascBuildInfo.GetMajorVersion(settings.Path) >= 8)
+            {
+                Version = GameFilesVersion.Retail;
+                return new CascArchive(settings.Path);
+            }
+
             var files = Directory.EnumerateFiles(dataPath, "*.mpq", new EnumerationOptions { RecurseSubdirectories = true, MatchType = MatchType.Win32, AttributesToSkip = 0, IgnoreInaccessible = true, MatchCasing = MatchCasing.CaseInsensitive})
                 .Where(x => !x.Contains("-update-", StringComparison.OrdinalIgnoreCase))
                 .ToList();

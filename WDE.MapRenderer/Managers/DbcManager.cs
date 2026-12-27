@@ -254,6 +254,13 @@ namespace WDE.MapRenderer.Managers
             CharacterFacialHairStylesStore = new((dynamic)OpenDbc("CharacterFacialHairStyles"), gameFiles.WoWVersion);
             CharHairGeosetsStore = new((dynamic)OpenDbc("CharHairGeosets"), gameFiles.WoWVersion);
             MapStore = new ((dynamic)OpenDbc("Map"), gameFiles.WoWVersion);
+            // the clients whose files have no names: the files of a map are found through the one its row names
+            for (int i = 0; i < MapStore.Count; ++i)
+            {
+                ref var map = ref MapStore.ElementAt(i);
+                if (map.WdtFileId != 0)
+                    gameFiles.SetMapFile(map.Directory.ToString(), map.WdtFileId);
+            }
             LiquidTypeStore = new((dynamic)OpenDbc("LiquidType"));
             LiquidMaterialStore = new((dynamic)OpenDbc("LiquidMaterial"));
             CurrencyTypeStore = new((dynamic)OpenDbc("CurrencyTypes"));

@@ -29,6 +29,9 @@ namespace WDE.Common.DBC
     public interface IWdcIterator
     {
         public int Id { get; }
+        /// <summary>Whether the table has the column in this client: the tables change from one version of the
+        /// game to the next.</summary>
+        public bool HasField(string field) => true;
         public byte GetByte(string field);
         public byte GetByte(string field, int arrayIndex);
         public sbyte GetSByte(string field);

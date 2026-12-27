@@ -29,12 +29,15 @@ namespace WDE.MapRenderer.Managers
         /// <summary>Whether reads on several threads at once are worth it: each of them needs a reader of the archives
         /// of its own, and with some kinds of archives one more reader takes a second to open.</summary>
         bool ReadsSideBySide => false;
-        string Adt(string mapName, int x, int y);
-        string AdtTex0(string mapName, int x, int y);
-        string AdtObj0(string mapName, int x, int y);
-        string AdtLod0(string mapName, int x, int y);
-        string Wdt(string mapName);
-        string Wdl(string mapName);
+        FileId Adt(string mapName, int x, int y);
+        FileId AdtTex0(string mapName, int x, int y);
+        FileId AdtObj0(string mapName, int x, int y);
+        FileId AdtLod0(string mapName, int x, int y);
+        FileId Wdt(string mapName);
+        FileId Wdl(string mapName);
+        /// <summary>In the clients whose files have no names: the file which tells what a map is made of. The files
+        /// of the map are then found through it, not by the name of the map.</summary>
+        void SetMapFile(string mapName, uint wdtFileId) { }
         bool Initialize();
         GameFilesVersion WoWVersion { get; }
     }

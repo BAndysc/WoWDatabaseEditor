@@ -30,7 +30,7 @@ namespace WDE.MpqReader.Structures
 
     public readonly struct WorldMapObjectPlacementData
     {
-        public readonly string WmoPath;
+        public readonly FileId WmoPath;
         public readonly Vector3 AbsolutePosition;
         public readonly Vector3 Rotation;
         public readonly CAaBox Bounds;
@@ -40,14 +40,19 @@ namespace WDE.MpqReader.Structures
         /// <summary>Which of the sets of names of areas of the building this one uses</summary>
         public readonly ushort NameSet;
 
-        public WorldMapObjectPlacementData(IBinaryReader reader, string[] names)
+        public WorldMapObjectPlacementData(IBinaryReader reader, string[]? names)
         {
-            WmoPath = names[reader.ReadInt32()];
+            var entry = reader.ReadUInt32();
             Id = new WmoId(reader.ReadInt32());
             AbsolutePosition = reader.ReadVector3();
             Rotation = reader.ReadVector3();
             Bounds = CAaBox.Read(reader);
-            reader.Offset += 2; // flags
+            var flags = (MODFFlags)reader.ReadUInt16();
+            // (the clients whose files have no names have no list of names at all)
+            if (flags.HasFlagFast(MODFFlags.modf_entry_is_filedata_id) || names == null)
+                WmoPath = entry;
+            else
+                WmoPath = names[entry];
             DoodadSet = reader.ReadUInt16();
             NameSet = reader.ReadUInt16();
             reader.Offset += 2; // scale, in newer clients
@@ -96,7 +101,7 @@ namespace WDE.MpqReader.Structures
         public readonly MDDFFlags Flags;
         public readonly M2Id Id;
 
-        public M2PlacementData(IBinaryReader reader, string[] names)
+        public M2PlacementData(IBinaryReader reader, string[]? names)
         {
             var entry = reader.ReadUInt32();
             Id = new M2Id(reader.ReadInt32());
@@ -104,7 +109,7 @@ namespace WDE.MpqReader.Structures
             Rotation = reader.ReadVector3();
             Scale = reader.ReadUInt16() / 1024.0f;
             Flags = (MDDFFlags)reader.ReadUInt16();
-            if (Flags.HasFlagFast(MDDFFlags.mddf_entry_is_filedata_id))
+            if (Flags.HasFlagFast(MDDFFlags.mddf_entry_is_filedata_id) || names == null)
                 M2Path = entry;
             else
                 M2Path = names[entry];
@@ -794,7 +799,10 @@ namespace WDE.MpqReader.Structures
 
     public class ADT
     {
-        public string[] Textures { get; }
+        public FileId[] Textures { get; private set; } = Array.Empty<FileId>();
+        /// <summary>The height texture of each of <see cref="Textures"/> where the client names it (the clients whose
+        /// files have no names; an empty one = none), null = it is found by the name of the texture.</summary>
+        public FileId[]? HeightTextures { get; private set; }
         /// <summary>How the height of each of <see cref="Textures"/> counts where the layers of the ground meet (since
         /// Mists of Pandaria), null = the layers just fade one into another.</summary>
         public AdtTextureHeight[]? TextureHeights { get; }
@@ -823,7 +831,7 @@ namespace WDE.MpqReader.Structures
                 var partialReader = new LimitedReader(reader, size);
 
                 if (chunkName == "MTEX")
-                    Textures = ChunkedUtils.ReadZeroTerminatedStringArrays(partialReader, false, out _);
+                    Textures = ToFiles(ChunkedUtils.ReadZeroTerminatedStringArrays(partialReader, false, out _));
                 else if (chunkName == "MCIN")
                 {
                     for (int i = 0; i < 16 * 16; ++i)
@@ -932,7 +940,11 @@ namespace WDE.MpqReader.Structures
                     var partialReader = new LimitedReader(readerTex, size);
 
                     if (chunkName == "MTEX")
-                        Textures = ChunkedUtils.ReadZeroTerminatedStringArrays(partialReader, false, out _);
+                        Textures = ToFiles(ChunkedUtils.ReadZeroTerminatedStringArrays(partialReader, false, out _));
+                    else if (chunkName == "MDID")
+                        Textures = ReadFiles(partialReader);
+                    else if (chunkName == "MHID")
+                        HeightTextures = ReadFiles(partialReader);
                     else if (chunkName == "MTXP")
                     {
                         TextureHeights = new AdtTextureHeight[size / AdtTextureHeight.SizeInFile];
@@ -976,9 +988,25 @@ namespace WDE.MpqReader.Structures
             }
         }
 
+        private static FileId[] ToFiles(string[] names)
+        {
+            var files = new FileId[names.Length];
+            for (int i = 0; i < names.Length; ++i)
+                files[i] = names[i];
+            return files;
+        }
+
+        // a list of numbers of files: 0 = none
+        private static FileId[] ReadFiles(LimitedReader reader)
+        {
+            var files = new FileId[reader.Size / 4];
+            for (int i = 0; i < files.Length; ++i)
+                files[i] = reader.ReadUInt32() is var file && file != 0 ? new FileId(file) : new FileId("");
+            return files;
+        }
+
         private M2PlacementData[] ReadM2PlacementData(LimitedReader reader, string[]? names)
         {
-            Debug.Assert(names != null);
             int i = 0;
             M2PlacementData[] data = new M2PlacementData[reader.Size / 0x24];
             while (!reader.IsFinished())
@@ -990,7 +1018,6 @@ namespace WDE.MpqReader.Structures
     
         private WorldMapObjectPlacementData[] ReadWorldMapObjectPlacementData(LimitedReader reader, string[]? names)
         {
-            Debug.Assert(names != null);
             int i = 0;
             WorldMapObjectPlacementData[] data = new WorldMapObjectPlacementData[reader.Size / 0x40];
             while (!reader.IsFinished())

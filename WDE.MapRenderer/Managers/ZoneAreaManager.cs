@@ -330,7 +330,7 @@ public class ZoneAreaManager : IDisposable
             // on every SDK (CS0214), and Map is a ref struct, so it cannot live across the awaits either
             int mapId;
             ManagedString mapDirectory;
-            string fullName;
+            FileId fullName;
             {
                 ref var map = ref mapStore.ElementAt(mapIndex);
                 mapId = map.Id;
@@ -374,7 +374,7 @@ public class ZoneAreaManager : IDisposable
                     progress.Done++;
                     if (currentWdt.Chunks[y][x])
                     {
-                        string adtName = gameFiles.Adt(mapDirectory, x, y);
+                        var adtName = gameFiles.Adt(mapDirectory, x, y);
                         using var adtBytes = await gameFiles.ReadFile(adtName);
                         if (adtBytes != null)
                         {

@@ -100,6 +100,60 @@ namespace WDE.MpqReader.Structures
         }
     }
 
+    /// <summary>The files of a piece of ground of a map, in the clients whose files have no names (0 = it has none)</summary>
+    public readonly struct WdtTileFiles
+    {
+        public readonly uint Root, Obj0, Obj1, Tex0, Lod, MapTexture, MapTextureNormals, Minimap;
+
+        public WdtTileFiles(IBinaryReader reader)
+        {
+            Root = reader.ReadUInt32();
+            Obj0 = reader.ReadUInt32();
+            Obj1 = reader.ReadUInt32();
+            Tex0 = reader.ReadUInt32();
+            Lod = reader.ReadUInt32();
+            MapTexture = reader.ReadUInt32();
+            MapTextureNormals = reader.ReadUInt32();
+            Minimap = reader.ReadUInt32();
+        }
+    }
+
+    /// <summary>Which files a map is made of, as its WDT tells it in the clients whose files have no names: there
+    /// the name of a map leads to no file, the numbers in here do.</summary>
+    public class WdtFiles
+    {
+        private readonly WdtTileFiles[] tiles = new WdtTileFiles[64 * 64];
+        /// <summary>The far view of the whole map (WDL), 0 = none</summary>
+        public uint Wdl { get; }
+        public bool HasTiles { get; }
+
+        public ref readonly WdtTileFiles this[int x, int y] => ref tiles[y * 64 + x];
+
+        public WdtFiles(IBinaryReader reader)
+        {
+            while (!reader.IsFinished())
+            {
+                var chunkName = reader.ReadChunkName();
+                var size = reader.ReadInt32();
+                var offset = reader.Offset;
+                if (chunkName == "MPHD" && size >= 32)
+                {
+                    // the flags, then the files of the lights, the occlusion, the fogs, the volumes, the textures,
+                    // the far view
+                    reader.Offset += 4 * 6;
+                    Wdl = reader.ReadUInt32();
+                }
+                else if (chunkName == "MAID" && size >= tiles.Length * 32)
+                {
+                    for (int i = 0; i < tiles.Length; ++i)
+                        tiles[i] = new WdtTileFiles(reader);
+                    HasTiles = true;
+                }
+                reader.Offset = offset + size;
+            }
+        }
+    }
+
     public struct BitVector64
     {
         private BitVector32 low;

@@ -16,6 +16,11 @@
     </ItemGroup>
     
     <ItemGroup>
+      <!-- the file of each table of the client, for the clients which have no names of files (from the manifest of WoWDBDefs) -->
+      <EmbeddedResource Include="Casc\Db2FileIds.txt" />
+    </ItemGroup>
+
+    <ItemGroup>
       <ProjectReference Include="..\WoWDatabaseEditor.Common\WDE.Common\WDE.Common.csproj" />
     </ItemGroup>
 

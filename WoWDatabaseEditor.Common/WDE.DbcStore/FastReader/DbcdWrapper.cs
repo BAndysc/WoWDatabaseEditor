@@ -41,6 +41,8 @@ public class DbcdWrapper : IWDC
         }
 
         public int Id => row.ID;
+
+        public bool HasField(string field) => System.Linq.Enumerable.Contains(row.GetDynamicMemberNames(), field);
         
         public byte GetByte(string field) => row.Field<byte>(field);
 

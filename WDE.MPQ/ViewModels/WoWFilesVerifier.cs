@@ -21,6 +21,11 @@ namespace WDE.MPQ.ViewModels
             if (!Directory.Exists(wowFolder))
                 return WoWFilesType.Invalid;
 
+            // a client which the launcher installed: the game itself is in a folder of its own (_retail_), the data
+            // and what says which version it is are beside it
+            if (Casc.CascBuildInfo.GetMajorVersion(wowFolder) >= 8 && CaseInsensitivePath.Find(wowFolder, "Data") is { } data && Directory.Exists(data))
+                return WoWFilesType.Retail;
+
             // names are matched ignoring case: on Linux the files keep their Windows names (Wow.exe, Common.MPQ)
             if (!CaseInsensitivePath.FileExists(wowFolder, "wow.exe") &&
                 !CaseInsensitivePath.DirectoryExists(wowFolder, "World of Warcraft.app"))

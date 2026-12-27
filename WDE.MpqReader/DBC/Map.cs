@@ -20,6 +20,8 @@ public ref struct Map
     public readonly int AreaTableId;
     /// <summary>The map over which this one is laid (it is the same place in another state of the world), -1 = none</summary>
     public readonly int ParentMapId = -1;
+    /// <summary>The file which tells which pieces of ground the map has, in the clients whose files have no names; 0 = found by the name of the map</summary>
+    public readonly uint WdtFileId;
 
     public Map(IDbcIterator dbcIterator, GameFilesVersion version, ref ArenaAllocator allocator)
     {
@@ -55,6 +57,8 @@ public ref struct Map
         Name = allocator.AllocString(dbcIterator.GetString("MapName_lang"));
         AreaTableId = dbcIterator.GetUShort("AreaTableID");
         ParentMapId = dbcIterator.GetShort("ParentMapID");
+        if (dbcIterator.HasField("WdtFileDataID"))
+            WdtFileId = dbcIterator.GetUInt("WdtFileDataID");
     }
 
     private static bool IsWrathTransportMap(int mapId)

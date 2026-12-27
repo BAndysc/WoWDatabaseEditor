@@ -504,7 +504,7 @@ namespace WDE.MapRenderer.Managers
 
             var WDTflag = worldManager.GetTileFlags(x, y);
 
-            string fullName, fullNameTex0, fullNameObj0, fullNameLod;
+            FileId fullName, fullNameTex0, fullNameObj0, fullNameLod;
             chunk.swappedFrom = worldManager.GetSwappedTileDirectory(x, y);
             unsafe
             {
@@ -623,7 +623,7 @@ namespace WDE.MapRenderer.Managers
 
         private int missingTilesSaidFor = -1;
 
-        private ADT ParseAdt(string name, PooledArray<byte> file, PooledArray<byte>? fileTex0, PooledArray<byte>? fileObj0, PooledArray<byte>? fileLod, WdtFlags? wdtFlags)
+        private ADT ParseAdt(FileId name, PooledArray<byte> file, PooledArray<byte>? fileTex0, PooledArray<byte>? fileObj0, PooledArray<byte>? fileLod, WdtFlags? wdtFlags)
         {
             try
             {
@@ -867,7 +867,7 @@ namespace WDE.MapRenderer.Managers
 
             // a layer which a chunk doesn't have: with no layers at all (the ground under a dungeon) this is all of it
             int emptyBindlessIndex = textureManager.GetBindlessIndex(woWTextureManager.UntexturedTexture);
-            Dictionary<string, int> textureToBindlessIndex = new();
+            Dictionary<FileId, int> textureToBindlessIndex = new();
 
             for (int i = 0; i < Constants.ChunksInBlockX; ++i)
             {
@@ -896,7 +896,18 @@ namespace WDE.MapRenderer.Managers
 
                         if (adt.TextureHeights == null || textureId >= adt.TextureHeights.Length)
                             continue;
-                        var heightPath = GetHeightTexturePath(texturePath);
+                        // by its number where the client gives it, by the name of the texture otherwise
+                        FileId heightPath;
+                        if (adt.HeightTextures != null)
+                        {
+                            if (textureId >= adt.HeightTextures.Length)
+                                continue;
+                            heightPath = adt.HeightTextures[textureId];
+                            if (heightPath.FileType == FileId.Type.FileName)
+                                continue; // none
+                        }
+                        else
+                            heightPath = GetHeightTexturePath(texturePath.FileName.ToString());
                         if (!textureToBindlessIndex.TryGetValue(heightPath, out var heightSlot))
                         {
                             var heightTex = await woWTextureManager.GetTexture(heightPath, true);

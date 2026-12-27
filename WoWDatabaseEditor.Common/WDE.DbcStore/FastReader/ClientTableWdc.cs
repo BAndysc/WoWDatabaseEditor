@@ -85,6 +85,7 @@ public sealed class ClientTableWdc : IWDC
         }
 
         public int Id => Current.Id;
+        public bool HasField(string field) => table.TryGetColumn(field, out _);
         public byte GetByte(string field) => (byte)Current.GetLong(Column(field));
         public byte GetByte(string field, int arrayIndex) => (byte)Current.GetLong(Column(field), arrayIndex);
         public sbyte GetSByte(string field) => (sbyte)Current.GetLong(Column(field));

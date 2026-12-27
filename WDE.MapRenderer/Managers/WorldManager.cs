@@ -78,7 +78,7 @@ public class WorldManager : System.IDisposable
         // view opened, the user flying around) was thrown back to the default position
         var cameraAtLoadStart = cameraManager.Position;
         var loadingMapId = gameContext.CurrentMapId;
-        string wdtPath, wdlPath;
+        FileId wdtPath, wdlPath;
         unsafe
         {
             if (gameContext.CurrentMap == null)
