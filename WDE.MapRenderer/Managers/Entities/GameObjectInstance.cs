@@ -1,9 +1,11 @@
+using TheEngine.Components;
 using TheEngine.ECS;
 using TheEngine.Entities;
 using TheEngine.Interfaces;
 using TheEngine.Structures;
 using TheMaths;
 using WDE.Common.Database;
+using WDE.Common.Utils;
 
 namespace WDE.MapRenderer.Managers.Entities;
 
@@ -67,10 +69,43 @@ public class GameObjectInstance : WorldObjectInstance
         if (m2Instance != null)
             gameContext.ModelEntities.AddModel(entity, m2Instance);
         else if (wmoInstance != null)
+        {
             gameContext.ModelEntities.AddModel(entity, wmoInstance);
+            LoadDoodads(wmoInstance).AsTask().ListenErrors();
+        }
 
         gameContext.UnitTexts.Attach(entity, gameObjectTemplate?.Name ?? "",
             m2Instance == null ? 1 : UnitTextSystem.GetHeight(m2Instance), new WorldTextStyle { FontSize = 0.22f });
+    }
+
+    // a building which is a gameobject is a small one: more than that would be a city
+    private const int MaxDoodads = 400;
+
+    /// <summary>The doodads of a building, e.g. the furniture of a house: they go and turn with it.</summary>
+    private async ValueTask LoadDoodads(WmoManager.WmoInstance building)
+    {
+        var doodads = building.wmoData.DoodadsDefinition;
+        if (doodads == null || doodads.Length == 0)
+            return;
+        // the first set: the one which every building of this kind has
+        var sets = building.wmoData.DoodadSets;
+        uint first = sets is { Length: > 0 } ? sets[0].FirstInstanceIndex : 0;
+        uint count = sets is { Length: > 0 } ? sets[0].Count : (uint)doodads.Length;
+        uint end = Math.Min(Math.Min(first + count, (uint)doodads.Length), first + MaxDoodads);
+
+        var entityManager = gameContext.EntityManager;
+        for (uint i = first; i < end; ++i)
+        {
+            var doodad = doodads[i];
+            var model = await gameContext.MdxManager.LoadM2Mesh(doodad.M2Path);
+            if (disposed || objectEntity == Entity.Empty)
+                return;
+            if (model == null)
+                continue;
+            var (child, _) = gameContext.ModelEntities.CreateAttached(objectEntity, "Doodad", model, null, null);
+            entityManager.GetComponent<CopyParentTransform>(child).Local =
+                Matrix.CreateScale(doodad.Scale) * Matrix.CreateFromQuaternion(doodad.Rotation) * Matrix.CreateTranslation(doodad.Position);
+        }
     }
 
     /// <summary>Object scale (the template size unless overridden); the model's own scale is applied on top.</summary>
