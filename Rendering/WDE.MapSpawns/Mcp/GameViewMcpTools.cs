@@ -143,12 +143,12 @@ public sealed class CameraFlyToInput
 {
     [Description("Map id to show; when it differs from the currently loaded map, the view switches maps first.")]
     public required int Map { get; set; }
-    [Description("Target X (WoW world coordinates).")]
-    public required float X { get; set; }
+    [Description("Target X (WoW world coordinates). X, Y and Z can be left out together: then the map is only opened, with the camera at the place where the view puts it by itself (the middle of the map).")]
+    public float? X { get; set; }
     [Description("Target Y (WoW world coordinates).")]
-    public required float Y { get; set; }
+    public float? Y { get; set; }
     [Description("Target Z (WoW world coordinates).")]
-    public required float Z { get; set; }
+    public float? Z { get; set; }
     [Description("True (default) = smoothly fly/frame the target like the editor's own 'fly camera here'; false = land exactly on the position, instantly. A map switch always uses the fly-here framing.")]
     public bool Fly { get; set; } = true;
     [Description("Optional point to look at: when all three are given (same map), the camera lands exactly at X/Y/Z aimed at this point - use it to frame a view.")]
@@ -187,7 +187,7 @@ public class CameraFlyToTool : McpTool<CameraFlyToInput, CameraFlyToOutput>
         var request = new CameraFlyToRequest
         {
             Map = input.Map,
-            Position = new Vector3(input.X, input.Y, input.Z),
+            Position = input.X is { } x && input.Y is { } y && input.Z is { } z ? new Vector3(x, y, z) : null,
             Fly = input.Fly,
             LookAt = input.LookAtX is { } lx && input.LookAtY is { } ly && input.LookAtZ is { } lz ? new Vector3(lx, ly, lz) : null
         };
@@ -197,6 +197,9 @@ public class CameraFlyToTool : McpTool<CameraFlyToInput, CameraFlyToOutput>
 
     protected override async Task<CameraFlyToOutput> Execute(CameraFlyToInput input, CancellationToken token)
     {
+        bool hasPlace = input.X.HasValue && input.Y.HasValue && input.Z.HasValue;
+        if (!hasPlace && (input.X.HasValue || input.Y.HasValue || input.Z.HasValue))
+            throw new McpToolException("Give all of x, y and z, or none of them.");
         var request = Publish(input);
         var (completed, mapChanged) = await McpAwait.WaitFor(request.Done.Task, 1000, token);
         bool opened = false;
@@ -218,7 +221,9 @@ public class CameraFlyToTool : McpTool<CameraFlyToInput, CameraFlyToOutput>
         return new CameraFlyToOutput
         {
             MapChanged = mapChanged,
-            Message = (opened ? "Opened the 3D game view. " : "") + (mapChanged
+            Message = (opened ? "Opened the 3D game view. " : "") + (!hasPlace
+                ? mapChanged ? $"Switching to map {input.Map}; the camera will be in the middle of it once the map loads." : $"Map {input.Map} is already open; the camera was not moved."
+                : mapChanged
                 ? $"Switching to map {input.Map}; the camera will be placed at ({input.X}, {input.Y}, {input.Z}) once the map loads."
                 : $"Camera relocated to ({input.X}, {input.Y}, {input.Z}).")
         };

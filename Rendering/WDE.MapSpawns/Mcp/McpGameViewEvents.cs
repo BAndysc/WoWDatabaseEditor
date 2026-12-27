@@ -31,7 +31,8 @@ public sealed class CameraFlyToRequest
     /// <summary>Optional point to look at (the camera lands exactly at Position, aimed at it).</summary>
     public Vector3? LookAt { get; init; }
     public required int Map { get; init; }
-    public required Vector3 Position { get; init; }
+    /// <summary>null = only open the map, the camera goes where the view puts it</summary>
+    public required Vector3? Position { get; init; }
     /// <summary>True = glide/frame the target ("fly camera here"), false = land exactly, instantly.
     /// A map switch always uses the fly-here framing (that is what <c>SetMap</c> does).</summary>
     public required bool Fly { get; init; }
