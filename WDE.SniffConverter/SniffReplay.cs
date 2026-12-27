@@ -1,4 +1,5 @@
 using WDE.Common.Utils;
+using WDE.PacketViewer.Processing.Processors.Utils;
 using WDE.PacketViewer.Processing.Processors;
 using WowPacketParser.Proto;
 

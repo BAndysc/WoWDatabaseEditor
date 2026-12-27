@@ -1,5 +1,7 @@
 extern alias parser;
+using System.Linq;
 using NUnit.Framework;
+using WDE.PacketViewer.Processing.Processors.Utils;
 using WDE.SniffRenderer.Rendering;
 using Written = parser::WowPacketParser.Proto;
 
@@ -65,5 +67,28 @@ public class SniffVisibilityTests
 
         Assert.That(replay.Visibility.Range, Is.EqualTo(100));
         Assert.That(replay.Visibility.FarRange, Is.EqualTo(0));
+    }
+
+    [Test]
+    public void TheDumperNamesWhatIsSeenFromFurtherAwayThanTheRest()
+    {
+        var player = SniffPackets.Player(1);
+        var packets = new SniffPackets();
+        for (uint i = 0; i < 40; ++i)
+        {
+            long time = 1000 + i * 1000;
+            packets.Add(time, p => p.ClientMove = new Written.PacketClientMove { Mover = player, Position = SniffPackets.Place(0, 0, 10) });
+            packets.Create(time + 100, SniffPackets.Creature(299, i + 1), 98, 0, 10, comesIntoRange: true);
+            if (i < 5)
+                packets.Create(time + 150, SniffPackets.Creature(34832, 1000 + i), 0, 395, 10, comesIntoRange: true);
+        }
+        var dumper = new WDE.PacketViewer.Processing.Processors.VisibilityDumper(NSubstitute.Substitute.For<WDE.Common.Database.ICachedDatabaseProvider>());
+        packets.Feed(dumper);
+        var text = dumper.Generate().Result;
+
+        Assert.That(text, Does.Contain("from about 100 yards"));
+        var line = text.Split('\n').Single(l => l.Contains("34832"));
+        Assert.That(line, Does.Contain("395").And.Contain("5 / 5"));
+        Assert.That(text, Does.Not.Contain(" 299 "));
     }
 }

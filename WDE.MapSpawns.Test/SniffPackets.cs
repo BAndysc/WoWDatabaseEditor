@@ -75,7 +75,15 @@ internal sealed unsafe class SniffPackets
         return this;
     }
 
-    public SniffReplay Build()
+    /// <summary>The packets, read the way the editor reads them, given to something which processes packets</summary>
+    public void Feed(WowPacketParser.Proto.Processing.IPacketProcessor<bool> processor)
+    {
+        var read = Read();
+        foreach (ref var packet in read.Packets_.AsSpan())
+            processor.Process(in packet);
+    }
+
+    private Packets Read()
     {
         var bytes = packets.ToByteArray();
         // what is read points into what it was read from: left alone for as long as the test runs
@@ -85,7 +93,12 @@ internal sealed unsafe class SniffPackets
         var read = new Packets();
         var reader = new ProtoReader(memory, bytes.Length);
         read.Read(ref reader, ref arena);
+        return read;
+    }
 
+    public SniffReplay Build()
+    {
+        var read = Read();
         var paths = Substitute.For<IWaypointProcessor>();
         paths.State.Returns(new Dictionary<UniversalGuid, IWaypointProcessor.UnitMovementState>());
         var builder = new SniffReplayBuilder(Substitute.For<IAuraSlotTracker>(), Substitute.For<IDbcSpellService>(),

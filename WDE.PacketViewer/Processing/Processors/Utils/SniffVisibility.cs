@@ -1,4 +1,4 @@
-namespace WDE.SniffRenderer.Rendering;
+namespace WDE.PacketViewer.Processing.Processors.Utils;
 
 /// <summary>From how far the player of a sniff sees others. The server tells of somebody when they come into the
 /// range of the player: how far from the player they are at that moment, counted over a whole sniff, piles up just
@@ -14,6 +14,10 @@ public sealed class SniffVisibility
     // the usual range is not longer than this; what is seen from further away is at least this much further
     private const float LongestUsualRange = 250;
     private const float GapToFar = 50;
+
+    /// <summary>A sighting from this far is one of something which is seen from far away (only when
+    /// <see cref="Range"/> is known)</summary>
+    public bool IsFar(float distance) => Range is > 0 and var range && distance >= range + GapToFar;
 
     private readonly int[] sightings = new int[(int)(Farthest / Step)];
 
