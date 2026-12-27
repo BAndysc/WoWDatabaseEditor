@@ -337,7 +337,7 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
         var (_, sniff) = await SniffQueryHelpers.Load(documentManager, index, input.DocumentIndex, token);
         var notes = new List<string>();
         var content = SniffScene.Load(sniff, input.Actors, input.FromPacket, input.ToPacket, spells.Value, notes);
-        var (actors, objects, steps, _) = content;
+        var (actors, objects, steps) = (content.Actors, content.Objects, content.Steps);
         if (input.Skip is { Count: > 0 } skip)
             steps.RemoveAll(s => skip.Contains(s.Kind));
         if (steps.Count == 0)

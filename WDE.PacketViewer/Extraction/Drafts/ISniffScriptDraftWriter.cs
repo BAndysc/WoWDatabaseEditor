@@ -114,6 +114,13 @@ public sealed class SceneStep
     public bool TargetsSelf { get; init; }
     public uint? TargetEntry { get; init; }
     public bool TargetsPlayer { get; init; }
+    /// <summary>How far away from the main actor it is done, in yards. null = not known, or it is the main actor.</summary>
+    public float? FromMain { get; set; }
+
+    /// <summary>A usual one, or a longer one when the actor was farther away.</summary>
+    public int SearchDistance => FromMain is { } yards ? Math.Max(UsualSearch, (int)MathF.Ceiling(yards / SearchStep + 1) * SearchStep) : UsualSearch;
+    public const int UsualSearch = 50;
+    private const int SearchStep = 10;
 }
 
 /// <summary>How often the scene is played, in milliseconds between the starts.</summary>

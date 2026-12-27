@@ -16,7 +16,6 @@ namespace WDE.PacketViewer.Extraction.Drafts;
 public class SmartScriptDraftWriter : ISniffScriptDraftWriter
 {
     private const int SummonedFor = 300000;
-    private const int SearchDistance = 50;
     /// <summary>Of the flee action: it says that it runs away.</summary>
     private const int WithEmote = 1;
     private const int MaxRandomEmotes = 6;
@@ -71,7 +70,7 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
 
     private static readonly SmartTarget Self = new(SmartTargetType.Self);
 
-    private static SmartTarget Closest(uint entry) => new(SmartTargetType.ClosestCreature, [entry, SearchDistance]);
+    private static SmartTarget Closest(uint entry, int yards = SceneStep.UsualSearch) => new(SmartTargetType.ClosestCreature, [entry, yards]);
 
     // actions like talk are done by the source and accept no target at all
     private static SmartAction Action(SmartActionType id, SmartTarget? target, ScriptParameters parameters) => new(id, parameters) { Source = Self, Target = target };
@@ -234,8 +233,8 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
     };
 
     /// <summary>Starts an actor: each of an entry has its own number.</summary>
-    private static SmartAction SetData(uint entry, long signal, uint? spawnGuid = null) =>
-        new(SmartActionType.SetData, [StartData, signal]) { Source = spawnGuid is { } guid ? new SmartTarget(SmartTargetType.CreatureGuid, [guid, entry]) : Closest(entry) };
+    private static SmartAction SetData(uint entry, long signal, uint? spawnGuid = null, int yards = SceneStep.UsualSearch) =>
+        new(SmartActionType.SetData, [StartData, signal]) { Source = spawnGuid is { } guid ? new SmartTarget(SmartTargetType.CreatureGuid, [guid, entry]) : Closest(entry, yards) };
 
     /// <summary>The event of the trigger, when a creature or a gameobject has one for it.</summary>
     private static (SmartEventType id, ScriptParameters parameters)? EventOf(SceneTrigger trigger) => trigger.Kind switch
@@ -302,6 +301,8 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
         var newTexts = new List<CreatureTextRow>();
         var paths = new List<SniffScriptDraft>();
         var lastPaths = new Dictionary<uint, uint>();
+        // creatures can go the same way together
+        var pathOf = new List<(SceneRoute Route, bool Runs, uint Path)>();
         var broadcastTexts = await SceneBroadcastTexts.Find(database, steps);
         foreach (var entrySteps in steps.GroupBy(s => s.Entry).OrderBy(g => g.Key != mainEntry))
         {
@@ -317,14 +318,14 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
                 // the main actor starts the others
                 if (isMain)
                     foreach (var other in others.Where(o => !summons.ContainsKey((o.Entry, o.Number))))
-                        actions.Add(SetData(other.Entry, signals + other.Number, other.SpawnGuid));
+                        actions.Add(SetData(other.Entry, signals + other.Number, other.SpawnGuid, other.SearchDistance));
                 long time = summons.TryGetValue((entrySteps.Key, actor.Key), out var summoned) ? summoned : -(trigger?.DelayMs ?? 0);
                 // the player who started the scene, not another one who stands closer
                 var player = trigger switch
                 {
                     { Kind: not SceneTriggerKind.Spawn } when isMain && MainEvent([]) != null => new SmartTarget(SmartTargetType.Invoker),
                     { Kind: SceneTriggerKind.Spawn, SummonedByPlayer: true } when isMain => new SmartTarget(SmartTargetType.OwnerOrSummoner),
-                    _ => new SmartTarget(SmartTargetType.ClosestPlayer, [SearchDistance])
+                    _ => new SmartTarget(SmartTargetType.ClosestPlayer, [SceneStep.UsualSearch])
                 };
                 int point = 1;
                 bool? runs = null;
@@ -361,10 +362,14 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
                                 : step.TargetEntry is { } target && !step.TargetsSelf ? Closest(target) : Self, [step.Id]));
                             break;
                         case SceneStepKind.Move when step.Route is { } route:
-                            var path = lastPaths[step.Entry] = await FindFreePath(step.Entry, lastPaths.TryGetValue(step.Entry, out var lastPath) ? lastPath + 1 : 0);
-                            paths.AddRange(dialect.DraftPath(path, route, step.Runs));
+                            var same = pathOf.FindIndex(p => p.Runs == step.Runs && p.Route.Points.SequenceEqual(route.Points));
+                            var path = same != -1 ? pathOf[same].Path : lastPaths[step.Entry] = await FindFreePath(step.Entry, lastPaths.TryGetValue(step.Entry, out var lastPath) ? lastPath + 1 : 0);
                             actions.Add(dialect.StartPath(path, step.Runs) with { Source = Self });
                             runs = step.Runs;
+                            if (same != -1)
+                                break;
+                            pathOf.Add((route, step.Runs, path));
+                            paths.AddRange(dialect.DraftPath(path, route, step.Runs));
                             notes.Add($"{step.Entry} goes on a path of {route.Points.Count} points (packet {step.Packet}), up to {route.Deviation:0} yd away from the straight line: the draft adds it as the path {path}");
                             break;
                         case SceneStepKind.Move:

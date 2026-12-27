@@ -119,6 +119,11 @@ public sealed class CreatureVerifier
                 Check(cast.Place, what, VerificationResult.Differs, "The client data has no such spell: the number is wrong, or only the server knows it");
             return;
         }
+        if (cast.How is { Cast: CombatCast.Range } && spells.GetSpellRange(cast.Spell) is { Max: > 0 } reach && (cast.How.RangeMin >= reach.Max || cast.How.RangeMax <= reach.Min))
+        {
+            Check(cast.Place, what, VerificationResult.Differs, $"The spell reaches from {reach.Min:0.#} to {reach.Max:0.#} yd: it would always fail", packets: fights.AllCasts.GetValueOrDefault(cast.Spell));
+            return;
+        }
         if (cast.How is { Cast: CombatCast.Death })
         {
             VerifyDeathCast(cast, what);

@@ -18,6 +18,8 @@ public sealed class SceneVerifier
     /// <summary>A move to somewhere else is another move.</summary>
     private const float SameMoveYards = 10;
     private const float PositionTolerance = 2;
+    /// <summary>In yards: where a moving creature is, is not exact.</summary>
+    private const float SearchTolerance = 5;
     /// <summary>So close to a path it is on it.</summary>
     private const float OnPathYards = 5;
     /// <summary>Radians.</summary>
@@ -55,12 +57,15 @@ public sealed class SceneVerifier
     /// <param name="seen">the steps of the scene in the sniff</param>
     /// <param name="actors">the entries whose steps were taken from the sniff, also the ones which did nothing</param>
     /// <param name="spells">for the names</param>
-    public static SceneVerification Verify(ScriptedScene script, IReadOnlyList<ScriptedScene> others, IReadOnlyList<SceneStep> seen, IEnumerable<uint> actors, IDbcSpellService spells)
+    /// <param name="places">where the actors are, null = not known</param>
+    public static SceneVerification Verify(ScriptedScene script, IReadOnlyList<ScriptedScene> others, IReadOnlyList<SceneStep> seen, IEnumerable<uint> actors, IDbcSpellService spells, ActorPlaces? places = null)
     {
         var verifier = new SceneVerifier(script.Steps.OrderBy(s => s.Time.Min).ToList(), seen, actors, spells);
         var start = verifier.FindStart();
         verifier.Match(start);
         var checks = verifier.Check(start);
+        if (places != null)
+            checks.AddRange(FailedSearches(script.Searches, places, start));
         // a script does not explain what it does too rarely itself
         var own = script.Steps.Select(s => (s.Place.Script, s.Place.Row)).ToHashSet();
         var missing = verifier.Missing(others.SelectMany(o => o.Steps).Where(s => !own.Contains((s.Place.Script, s.Place.Row))).ToList());
@@ -70,6 +75,19 @@ public sealed class SceneVerifier
         {
             Script = script.Name, Origin = script.Origin, StartedBy = script.Trigger, Score = compared == 0 ? null : confirmed * 100 / compared, StartsAt = start, Steps = checks, Missing = missing, Notes = script.Notes
         };
+    }
+
+    private static IEnumerable<SceneStepCheck> FailedSearches(IEnumerable<ScriptedSearch> searches, ActorPlaces places, long start)
+    {
+        // the other rows with the same search have the same problem
+        var failed = new HashSet<(uint, uint, int)>();
+        foreach (var search in searches)
+            if (!failed.Contains((search.From, search.For, search.Yards)) && places.DistanceOf(search.From, search.For, MiddleOf(search.Time) + start) is { } distance && distance > search.Yards + SearchTolerance && failed.Add((search.From, search.For, search.Yards)))
+                yield return new SceneStepCheck
+                {
+                    Place = search.Place, What = $"{search.From}: looks for {search.For} up to {search.Yards} yd away", At = search.Time, Result = VerificationResult.Differs,
+                    Why = $"It is {distance:0} yd away in the sniff: the script does not find it"
+                };
     }
 
     private static long MiddleOf(TimeRange time) => ((long)time.Min + time.Max) / 2;

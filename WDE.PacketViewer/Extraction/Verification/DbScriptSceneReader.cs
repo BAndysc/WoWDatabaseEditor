@@ -298,6 +298,8 @@ public class DbScriptSceneReader : ISniffSceneReader
             var source = Resolve(row.Source ?? DbScriptObject.OriginalSource, row, actors);
             var target = Resolve(row.Target ?? DbScriptObject.OriginalTarget, row, actors);
             var areSame = AreSame(row, actors);
+            if (row is { Buddy: { Mode: DbScriptBuddyMode.NearestByEntry, IsGameObject: not true, SearchValue: > 0 } buddy } && (row.Source == DbScriptObject.Buddy || row.Target == DbScriptObject.Buddy))
+                scene.Searches.Add(new ScriptedSearch(place, actors.Source.Entry, (uint)buddy.Entry, (int)buddy.SearchValue, time));
             if (row.Command == DbScriptCommand.StartRelay)
             {
                 var template = (long)row[DbScriptParameters.RandomTemplate];

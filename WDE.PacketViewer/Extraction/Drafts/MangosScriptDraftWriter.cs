@@ -27,7 +27,6 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
     private const int SpellsAtOnce = 50;
     /// <summary>What most of the scripts give a summon which nothing despawns.</summary>
     private const int SummonedFor = 300000;
-    private const int SearchDistance = 50;
     private const int AnySchool = -1;
     /// <summary>The scripts of a creature have ids from its entry * 100</summary>
     private const int RelaysOfCreature = 100;
@@ -239,7 +238,7 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
         return relays;
     }
 
-    private static DbScriptBuddy Nearest(uint entry) => new(DbScriptBuddyMode.NearestByEntry, entry, SearchDistance);
+    private static DbScriptBuddy Nearest(uint entry, int yards = SceneStep.UsualSearch) => new(DbScriptBuddyMode.NearestByEntry, entry, yards);
 
     private static EventAiAction StartRelayAction(long relay, EventAiTarget target = EventAiTarget.Self) => new(EventAiActionType.StartRelayScript, [relay, (long)target]);
 
@@ -415,7 +414,7 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
         return result;
     }
 
-    private static DbScriptBuddy BuddyOf(SceneStep step) => step.SpawnGuid is { } guid ? new DbScriptBuddy(DbScriptBuddyMode.ByGuid, step.Entry, guid) : Nearest(step.Entry);
+    private static DbScriptBuddy BuddyOf(SceneStep step) => step.SpawnGuid is { } guid ? new DbScriptBuddy(DbScriptBuddyMode.ByGuid, step.Entry, guid) : Nearest(step.Entry, step.SearchDistance);
 
     /// <summary>Who goes on with the scene after the step in which its actor leaves: rather one who was there already.</summary>
     /// <returns>null = nobody does anything after it</returns>

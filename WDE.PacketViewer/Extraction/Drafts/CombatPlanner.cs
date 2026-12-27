@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using WDE.Common.Services;
 using WDE.PacketViewer.Extraction.Verification;
 
 namespace WDE.PacketViewer.Extraction.Drafts;
@@ -82,6 +83,7 @@ public sealed class CombatObservation
     /// <summary>Damage to one enemy which is not next to the creature.</summary>
     public bool IsShot { get; init; }
     public bool IsRangedAttack { get; init; }
+    public SpellRange? Range { get; init; }
     /// <summary>The fights with a cast, and the ones which were long enough and had none.</summary>
     public int FightsWith { get; set; }
     public int FightsWithout { get; set; }
@@ -144,6 +146,10 @@ public static class CombatPlanner
         if (likeThis != null)
             notes.Add($"{name}: cast like in the scripts of {groups[0].Select(p => p.Entry).Distinct().Count()} other creature(s)");
 
+        var (rangeMin, rangeMax) = cast != CombatCast.Range ? (0, 0) : InReach(seen.Range, likeThis != null
+            ? (Median(likeThis.Select(p => p.RangeMin)), Median(likeThis.Select(p => p.RangeMax)))
+            : (isFromAfar ? MeleeRange : 0, isFromAfar ? BowRange : MainSpellRange));
+
         return new CombatSpell
         {
             Spell = seen.Spell, Cast = cast, Target = target, FirstMin = firstMin, FirstMax = firstMax, RepeatMin = repeatMin, RepeatMax = repeatMax,
@@ -153,8 +159,8 @@ public static class CombatPlanner
                 CombatCast.HurtFriend => likeThis != null && Median(likeThis.Select(p => p.HealthPct)) is > 0 and var pct ? pct : UsualHurtPct,
                 _ => 0
             },
-            RangeMin = likeThis != null ? Median(likeThis.Select(p => p.RangeMin)) : isFromAfar ? MeleeRange : 0,
-            RangeMax = likeThis != null ? Median(likeThis.Select(p => p.RangeMax)) : isFromAfar ? BowRange : isMain ? MainSpellRange : 0,
+            RangeMin = rangeMin,
+            RangeMax = rangeMax,
             IsMainSpell = isMain || likeThis?.Count(p => p.IsMainSpell) * 2 > likeThis?.Count,
             CastFlags = likeThis != null ? MostFrequent(likeThis.Select(p => p.CastFlags)) : 0
         };
@@ -171,6 +177,15 @@ public static class CombatPlanner
         CombatCast.Range => seen.First.Count < 2 || seen.First.Min() <= ReachesEnemyMs || Median(precedents.Select(p => p.Cast.RangeMin)) > MeleeRange,
         _ => !IsFromAfar(seen) && !IsOfLowHealth(seen)
     };
+
+    /// <summary>From farther away the cast would only fail.</summary>
+    private static (int min, int max) InReach(SpellRange? range, (int min, int max) usual)
+    {
+        if (range is not { Max: > 0 } reach)
+            return usual;
+        var (min, max) = (Math.Max(usual.min, (int)MathF.Ceiling(reach.Min)), Math.Min(usual.max, (int)reach.Max));
+        return min < max ? (min, max) : ((int)MathF.Ceiling(reach.Min), (int)reach.Max);
+    }
 
     /// <summary>Most of the fights have no shot: the enemy was next to it.</summary>
     private static bool IsFromAfar(CombatObservation seen) => seen.IsRangedAttack && seen.FightsWithout >= EnoughSamples && seen.FightsWithout > seen.FightsWith;

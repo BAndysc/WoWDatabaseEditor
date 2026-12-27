@@ -43,6 +43,7 @@ public class SmartScriptSceneReader : ISniffSceneReader
         if (reference.Event is { } index && (index < 0 || index >= events.Count))
             throw new McpToolException($"The script has only {events.Count} events, the first one is 0");
 
+        var main = new SmartActor(content.MainEntry, reference is { ScriptType: SmartScriptType.Creature, EntryOrGuid: < 0 } ? (uint)-reference.EntryOrGuid : null);
         var scenes = new List<ScriptedScene>();
         // the ones which another event starts are a part of its scene
         var sceneOf = new Dictionary<int, ScriptedScene>();
@@ -52,7 +53,7 @@ public class SmartScriptSceneReader : ISniffSceneReader
         {
             var scene = new ScriptedScene { Name = $"{reference.ScriptType} {reference.EntryOrGuid}", Origin = origin };
             var expansion = new Expansion(library, scene);
-            await expansion.AddTimedList(reference.EntryOrGuid, content.MainEntry, default, false, 0);
+            await expansion.AddTimedList(reference.EntryOrGuid, main, default, false, 0);
             await expansion.FollowPaths();
             scenes.Add(scene);
         }
@@ -63,10 +64,10 @@ public class SmartScriptSceneReader : ISniffSceneReader
                     continue;
                 var scene = new ScriptedScene { Name = $"{reference.ScriptType} {reference.EntryOrGuid} event {i}", Origin = origin, Trigger = ScriptedTrigger.Of(events[i], reference) };
                 var expansion = new Expansion(library, scene);
-                await expansion.Add(events[i], $"{reference.ScriptType} {reference.EntryOrGuid}", i, content.MainEntry, default, false, 0);
+                await expansion.Add(events[i], $"{reference.ScriptType} {reference.EntryOrGuid}", i, main, default, false, 0);
                 await expansion.FollowPaths();
                 scenes.Add(scene);
-                if (expansion.EventsOfPaths.TryGetValue(content.MainEntry, out var started))
+                if (expansion.EventsOfPaths.TryGetValue(main, out var started))
                     startedEvents.UnionWith(started);
                 sceneOf[i] = scene;
             }
@@ -93,11 +94,11 @@ public class SmartScriptSceneReader : ISniffSceneReader
         }
 
         /// <summary>A spawn can have its own script instead of the one of its entry.</summary>
-        public async Task<(IReadOnlyList<SmartEvent> events, long entryOrGuid)> EventsOf(uint entry, uint? spawn)
+        public async Task<(IReadOnlyList<SmartEvent> events, long entryOrGuid)> EventsOf(SmartActor actor)
         {
-            if (spawn is { } guid && (await EventsOf(new SmartScriptReference(-(long)guid, SmartScriptType.Creature))).events is { Count: > 0 } own)
+            if (actor.Spawn is { } guid && (await EventsOf(new SmartScriptReference(-(long)guid, SmartScriptType.Creature))).events is { Count: > 0 } own)
                 return (own, -(long)guid);
-            return ((await EventsOf(new SmartScriptReference(entry, SmartScriptType.Creature))).events, entry);
+            return ((await EventsOf(new SmartScriptReference(actor.Entry, SmartScriptType.Creature))).events, actor.Entry);
         }
 
         public async Task<IReadOnlyList<SmartPathPoint>> PathOf(uint path) =>
@@ -121,7 +122,7 @@ public class SmartScriptSceneReader : ISniffSceneReader
         /// <summary>A creature on a path which the script started.</summary>
         private sealed class Walk
         {
-            public required uint Entry { get; init; }
+            public required SmartActor Actor { get; init; }
             public required uint Path { get; init; }
             /// <summary>The script leads it. Otherwise it walks like a creature without a script, and the points have other events.</summary>
             public required bool IsEscort { get; init; }
@@ -136,17 +137,17 @@ public class SmartScriptSceneReader : ISniffSceneReader
             public TimeRange GoesAt { get; set; }
         }
 
-        private readonly Dictionary<uint, bool> runs = new();
+        private readonly Dictionary<SmartActor, bool> runs = new();
         /// <summary>Where they are, as far as it is known without the walks which are not followed yet.</summary>
-        private readonly Dictionary<uint, ScenePosition> places = new();
-        private readonly Dictionary<uint, ScenePosition> endsOfWalks = new();
-        private readonly Dictionary<uint, Walk> walks = new();
+        private readonly Dictionary<SmartActor, ScenePosition> places = new();
+        private readonly Dictionary<SmartActor, ScenePosition> endsOfWalks = new();
+        private readonly Dictionary<SmartActor, Walk> walks = new();
         private readonly Queue<Walk> newWalks = new();
         /// <summary>The one whose points are visited now.</summary>
         private Walk? current;
 
         /// <summary>The events which came at the points of paths, by the creature.</summary>
-        public Dictionary<uint, HashSet<int>> EventsOfPaths { get; } = new();
+        public Dictionary<SmartActor, HashSet<int>> EventsOfPaths { get; } = new();
 
         /// <summary>Goes along the paths which were started, once, with the events of their points.</summary>
         public async Task FollowPaths()
@@ -159,7 +160,7 @@ public class SmartScriptSceneReader : ISniffSceneReader
         private async Task Follow(Walk walk)
         {
             // another one was started in the same moment: it never goes there
-            if (walks[walk.Entry] is var last && last != walk && last.GoesAt.Min <= walk.GoesAt.Min)
+            if (walks[walk.Actor] is var last && last != walk && last.GoesAt.Min <= walk.GoesAt.Min)
                 return;
             var name = $"path {walk.Path}";
             var points = await (walk.Source == SmartPathSource.Movement ? library.MovementPathOf(walk.Path) : library.PathOf(walk.Path));
@@ -169,8 +170,8 @@ public class SmartScriptSceneReader : ISniffSceneReader
                 return;
             }
             scene.Notes.Add($"The times on the {name} are computed from the distances and the speed");
-            var template = await library.TemplateOf(walk.Entry);
-            var from = walk.From ?? (endsOfWalks.TryGetValue(walk.Entry, out var end) ? (ScenePosition?)end : null) ?? await library.SpawnOf(walk.Entry, points[0].Position) ?? points[0].Position;
+            var template = await library.TemplateOf(walk.Actor.Entry);
+            var from = walk.From ?? (endsOfWalks.TryGetValue(walk.Actor, out var end) ? (ScenePosition?)end : null) ?? await library.SpawnOf(walk.Actor.Entry, points[0].Position) ?? points[0].Position;
             var (reached, ended) = walk.IsEscort ? (SmartEventType.WaypointReached, SmartEventType.WaypointEnded) : (SmartEventType.MovementPathReached, SmartEventType.MovementPathEnded);
             var leaves = walk.GoesAt;
             var time = leaves;
@@ -180,7 +181,7 @@ public class SmartScriptSceneReader : ISniffSceneReader
                 var point = points[i];
                 var isRunning = point.Runs ?? walk.Runs;
                 time = time.Later(PathTravel.TimeOf(from.DistanceTo(point.Position), isRunning, template));
-                from = places[walk.Entry] = endsOfWalks[walk.Entry] = point.Position;
+                from = places[walk.Actor] = endsOfWalks[walk.Actor] = point.Position;
                 route.Add(from);
                 walk.GoesAt = time;
                 bool IsHere(SmartEvent e) => (e.Params[0] == 0 || e.Params[0] == point.Id) && (e.Params[1] == 0 || e.Params[1] == walk.Path);
@@ -193,7 +194,7 @@ public class SmartScriptSceneReader : ISniffSceneReader
                 {
                     scene.Steps.Add(new ScriptedStep
                     {
-                        Place = new ScriptRow(name, i), Kind = SceneStepKind.Move, Entry = walk.Entry, Time = leaves, Position = point.Position, Runs = isRunning, IsOptional = walk.IsOptional,
+                        Place = new ScriptRow(name, i), Kind = SceneStepKind.Move, Entry = walk.Actor.Entry, Time = leaves, Position = point.Position, Runs = isRunning, IsOptional = walk.IsOptional,
                         Route = route, Arrival = time
                     });
                     route = [from];
@@ -201,12 +202,12 @@ public class SmartScriptSceneReader : ISniffSceneReader
                 }
                 time = goes;
                 // another path instead of the rest: the clients were told about all of this one
-                if (walks[walk.Entry] is var next && next != walk && next.GoesAt.Min <= time.Min)
+                if (walks[walk.Actor] is var next && next != walk && next.GoesAt.Min <= time.Min)
                 {
                     if (route.Count > 1)
                         scene.Steps.Add(new ScriptedStep
                         {
-                            Place = new ScriptRow(name, i), Kind = SceneStepKind.Move, Entry = walk.Entry, Time = leaves, Position = points[^1].Position, Runs = isRunning, IsOptional = walk.IsOptional,
+                            Place = new ScriptRow(name, i), Kind = SceneStepKind.Move, Entry = walk.Actor.Entry, Time = leaves, Position = points[^1].Position, Runs = isRunning, IsOptional = walk.IsOptional,
                             Route = [.. route, .. points.Skip(i + 1).Select(p => p.Position)], Arrival = time
                         });
                     return;
@@ -215,15 +216,15 @@ public class SmartScriptSceneReader : ISniffSceneReader
         }
 
         /// <summary>It goes away: where it is then tells only the walk.</summary>
-        private ScenePosition? Leave(uint actor) => places.Remove(actor, out var place) ? place : null;
+        private ScenePosition? Leave(SmartActor actor) => places.Remove(actor, out var place) ? place : null;
 
         private async Task StartOfPath(Walk walk, SmartEventType id, Func<SmartEvent, bool> isIt, TimeRange time)
         {
-            var started = EventsOfPaths.TryGetValue(walk.Entry, out var known) ? known : EventsOfPaths[walk.Entry] = new();
-            started.UnionWith(await Start(walk.Entry, id, isIt, time, walk.IsOptional, 0));
+            var started = EventsOfPaths.TryGetValue(walk.Actor, out var known) ? known : EventsOfPaths[walk.Actor] = new();
+            started.UnionWith(await Start(walk.Actor, id, isIt, time, walk.IsOptional, 0));
         }
 
-        public async Task<TimeRange> Add(SmartEvent e, string script, int row, uint self, TimeRange time, bool isOptional, int depth)
+        public async Task<TimeRange> Add(SmartEvent e, string script, int row, SmartActor self, TimeRange time, bool isOptional, int depth)
         {
             isOptional |= e.Chance is < Always;
             var actions = e.Actions ?? [];
@@ -238,7 +239,7 @@ public class SmartScriptSceneReader : ISniffSceneReader
         }
 
         /// <summary>Each row waits after the one before it.</summary>
-        public async Task AddTimedList(long id, uint self, TimeRange time, bool isOptional, int depth)
+        public async Task AddTimedList(long id, SmartActor self, TimeRange time, bool isOptional, int depth)
         {
             var (events, _) = await library.EventsOf(new SmartScriptReference(id, SmartScriptType.TimedActionList));
             if (events.Count == 0)
@@ -250,36 +251,39 @@ public class SmartScriptSceneReader : ISniffSceneReader
             }
         }
 
-        private async Task Add(SmartAction action, ScriptRow place, uint self, TimeRange time, bool isOptional, int depth)
+        private async Task Add(SmartAction action, ScriptRow place, SmartActor self, TimeRange time, bool isOptional, int depth)
         {
             if (depth > MaxDepth)
             {
                 scene.Notes.Add("The scripts start each other for ever, the rest is left out");
                 return;
             }
-            var actor = action.Id == SmartActionType.Talk ? action.Source.SpeakerOf(self) : action.Source.CreatureOf(self);
+            foreach (var target in new[] { action.Source, action.Target })
+                if (target is { Id: SmartTargetType.ClosestCreature } && target.Params[1] is > 0 and var yards)
+                    scene.Searches.Add(new ScriptedSearch(place, self.Entry, (uint)target.Params[0], (int)yards, time));
+            var actor = action.Id == SmartActionType.Talk ? action.Source.SpeakerOf(self) : action.Source.ActorOf(self);
             switch (action.Id)
             {
-                case SmartActionType.CallTimedActionList when actor != 0:
+                case SmartActionType.CallTimedActionList when actor.Entry != 0:
                     await AddTimedList(action.Params[0], actor, time, isOptional, depth + 1);
                     return;
-                case SmartActionType.CallRandomTimedActionList or SmartActionType.CallRandomRangeTimedActionList when actor != 0:
+                case SmartActionType.CallRandomTimedActionList or SmartActionType.CallRandomRangeTimedActionList when actor.Entry != 0:
                     foreach (var list in action.RandomLists())
                         await AddTimedList(list, actor, time, true, depth + 1);
                     return;
                 case SmartActionType.SetData:
                     // the editor writes the one who gets it as the source
                     var receiver = action.Target is { Id: not SmartTargetType.None } ? action.Target : action.Source;
-                    await Start(receiver.CreatureOf(self), SmartEventType.DataSet, e => e.Params[0] == action.Params[0] && e.Params[1] == action.Params[1], time, isOptional, depth, receiver.SpawnOf());
+                    await Start(receiver.ActorOf(self), SmartEventType.DataSet, e => e.Params[0] == action.Params[0] && e.Params[1] == action.Params[1], time, isOptional, depth);
                     return;
-                case SmartActionType.WaypointStart when actor != 0:
+                case SmartActionType.WaypointStart when actor.Entry != 0:
                     runs[actor] = action.Params[0] != 0;
-                    newWalks.Enqueue(walks[actor] = new Walk { Entry = actor, Path = (uint)action.Params[1], IsEscort = true, Source = SmartPathSource.SmartAi, IsOptional = isOptional, Runs = runs[actor], From = Leave(actor), GoesAt = time });
+                    newWalks.Enqueue(walks[actor] = new Walk { Actor = actor, Path = (uint)action.Params[1], IsEscort = true, Source = SmartPathSource.SmartAi, IsOptional = isOptional, Runs = runs[actor], From = Leave(actor), GoesAt = time });
                     return;
-                case SmartActionType.MovementPathStart when actor != 0:
+                case SmartActionType.MovementPathStart when actor.Entry != 0:
                     newWalks.Enqueue(walks[actor] = new Walk
                     {
-                        Entry = actor, Path = (uint)action.Params[0], IsEscort = false, Source = (SmartPathSource)action.Params[2], IsOptional = isOptional, Runs = runs.GetValueOrDefault(actor), From = Leave(actor), GoesAt = time
+                        Actor = actor, Path = (uint)action.Params[0], IsEscort = false, Source = (SmartPathSource)action.Params[2], IsOptional = isOptional, Runs = runs.GetValueOrDefault(actor), From = Leave(actor), GoesAt = time
                     });
                     return;
                 case SmartActionType.WaypointPause when walks.TryGetValue(actor, out var walk):
@@ -287,14 +291,14 @@ public class SmartScriptSceneReader : ISniffSceneReader
                     return;
                 case SmartActionType.SetRun:
                     runs[actor] = action.Params[0] != 0;
-                    if (current?.Entry == actor)
+                    if (current?.Actor == actor)
                         current.Runs = runs[actor];
                     return;
             }
             // the source is the one who gets it
             if (action.Id == SmartActionType.CallKilledMonster)
                 actor = self;
-            if (actor == 0)
+            if (actor.Entry == 0)
                 return;
             if (await Read(action, actor) is not { } step)
             {
@@ -307,30 +311,30 @@ public class SmartScriptSceneReader : ISniffSceneReader
                 time = time.Later((int)action.Params[0]);
             scene.Steps.Add(step with { Place = place, Time = time, IsOptional = isOptional || step.IsOptional, IsOfAll = action.Source.IsAllCreatures() });
             if (step is { Kind: SceneStepKind.Summon, Position: { } spawnedAt })
-                places[step.Ids[0]] = spawnedAt;
+                places[new SmartActor(step.Ids[0])] = spawnedAt;
             if (step.Kind == SceneStepKind.Summon)
-                await Start(step.Ids[0], SmartEventType.JustSummoned, _ => true, time, isOptional, depth);
+                await Start(new SmartActor(step.Ids[0]), SmartEventType.JustSummoned, _ => true, time, isOptional, depth);
         }
 
         /// <returns>the events which were started</returns>
-        private async Task<IReadOnlyList<int>> Start(uint entry, SmartEventType id, Func<SmartEvent, bool> isIt, TimeRange time, bool isOptional, int depth, uint? spawn = null)
+        private async Task<IReadOnlyList<int>> Start(SmartActor actor, SmartEventType id, Func<SmartEvent, bool> isIt, TimeRange time, bool isOptional, int depth)
         {
-            if (entry == 0)
+            if (actor.Entry == 0)
                 return [];
             var started = new List<int>();
-            var (events, entryOrGuid) = await library.EventsOf(entry, spawn);
+            var (events, entryOrGuid) = await library.EventsOf(actor);
             for (int i = 0; i < events.Count; ++i)
                 if (events[i].Id == id && isIt(events[i]))
                 {
                     started.Add(i);
-                    await Add(events[i], $"{SmartScriptType.Creature} {entryOrGuid}", i, entry, time, isOptional, depth + 1);
+                    await Add(events[i], $"{SmartScriptType.Creature} {entryOrGuid}", i, actor, time, isOptional, depth + 1);
                 }
             return started;
         }
 
-        private async Task<ScriptedStep?> Read(SmartAction action, uint actor)
+        private async Task<ScriptedStep?> Read(SmartAction action, SmartActor actor)
         {
-            var step = new ScriptedStep { Place = default, Entry = actor, Time = default, Kind = default };
+            var step = new ScriptedStep { Place = default, Entry = actor.Entry, Time = default, Kind = default };
             var id = (uint)action.Params[0];
             // the one who jumps can carry the place
             var at = action.Target is { Id: SmartTargetType.Position } ? action.Target : action.Source is { X: not (null or 0) } ? action.Source : null;
@@ -338,10 +342,10 @@ public class SmartScriptSceneReader : ISniffSceneReader
             switch (action.Id)
             {
                 case SmartActionType.Talk:
-                    var texts = await library.TextsOf(actor, action.Params[0]);
+                    var texts = await library.TextsOf(actor.Entry, action.Params[0]);
                     if (texts.Count > 0)
                         return step with { Kind = SceneStepKind.Talk, Texts = texts };
-                    scene.Notes.Add($"{actor} says the group {action.Params[0]}, which is not in creature_text");
+                    scene.Notes.Add($"{actor.Entry} says the group {action.Params[0]}, which is not in creature_text");
                     return null;
                 case SmartActionType.Emote:
                     return step with { Kind = SceneStepKind.Emote, Ids = [id] };

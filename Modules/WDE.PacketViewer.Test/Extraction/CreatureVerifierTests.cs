@@ -92,6 +92,17 @@ public class CreatureVerifierTests
     }
 
     [Test]
+    public void ARangeWhereTheSpellDoesNotReachDiffers()
+    {
+        spells.GetSpellRange(Bolt).Returns(new SpellRange(8, 30));
+        CombatSpell From(int min, int max) => new() { Spell = Bolt, Cast = CombatCast.Range, RangeMin = min, RangeMax = max };
+        CastsOf(0, From(0, 5));
+        CastsOf(1, From(30, 60));
+        CastsOf(2, From(0, 40));
+        Assert.That(Verify().Checks.Select(c => c.Why?.Contains("always fail")), Is.EqualTo(new[] { true, true, false }));
+    }
+
+    [Test]
     public void AnotherSpellWithTheNameIsTold()
     {
         spells.GetName(Bolt).Returns("Bolt");

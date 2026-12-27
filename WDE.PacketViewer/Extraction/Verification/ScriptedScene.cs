@@ -60,6 +60,9 @@ public readonly record struct ScenePosition(float X, float Y, float Z)
     public override string ToString() => $"{X:0.##} {Y:0.##} {Z:0.##}";
 }
 
+/// <summary>A script looks for another creature: farther away it doesn't find it, and skips what that one had to do.</summary>
+public readonly record struct ScriptedSearch(ScriptRow Place, uint From, uint For, int Yards, TimeRange Time);
+
 /// <summary>A script with everything it starts, as one line of time.</summary>
 public sealed class ScriptedScene
 {
@@ -68,6 +71,7 @@ public sealed class ScriptedScene
     /// <summary>null = it is not known, or nothing which a sniff shows.</summary>
     public ScriptedTrigger? Trigger { get; init; }
     public List<ScriptedStep> Steps { get; } = new();
+    public List<ScriptedSearch> Searches { get; } = new();
     /// <summary>What could not be followed or compared.</summary>
     public HashSet<string> Notes { get; } = new();
 

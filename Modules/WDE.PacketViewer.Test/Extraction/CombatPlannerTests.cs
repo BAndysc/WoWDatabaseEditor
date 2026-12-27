@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
+using WDE.Common.Services;
 using WDE.PacketViewer.Extraction.Drafts;
 
 namespace WDE.PacketViewer.Test.Extraction;
@@ -48,6 +49,17 @@ public class CombatPlannerTests
 
         Assert.That((Shoots(6).Cast, Shoots(6).RangeMin, Shoots(6).IsMainSpell), Is.EqualTo((CombatCast.Range, 5, false)));
         Assert.That(Shoots(1).Cast, Is.EqualTo(CombatCast.Timed));
+    }
+
+    [Test]
+    public void ItCastsOnlyFromWhereTheSpellReaches()
+    {
+        CombatSpell Shoots(float min, float max) =>
+            Plan(new CombatObservation { Spell = 1, First = { 500 }, Repeat = { 2000, 2000 }, OnOthers = 3, IsShot = true, Range = new SpellRange(min, max) });
+
+        Assert.That((Shoots(0, 30).RangeMin, Shoots(0, 30).RangeMax), Is.EqualTo((0, 30)));
+        Assert.That((Shoots(8, 100).RangeMin, Shoots(8, 100).RangeMax), Is.EqualTo((8, 40)));
+        Assert.That((Shoots(50, 80).RangeMin, Shoots(50, 80).RangeMax), Is.EqualTo((50, 80)));
     }
 
     [Test]

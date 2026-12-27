@@ -1,0 +1,65 @@
+using System.Collections.Generic;
+using System.Linq;
+using NSubstitute;
+using NUnit.Framework;
+using WDE.Common.Services;
+using WDE.PacketViewer.Extraction.Drafts;
+using WDE.PacketViewer.Extraction.Verification;
+using WDE.PacketViewer.Mcp.SniffEvents;
+
+namespace WDE.PacketViewer.Test.Extraction;
+
+public class ActorPlacesTests
+{
+    private const uint Main = 7, Other = 8;
+    private const int SceneStart = 1000;
+
+    private static SniffEvent At(string guid, long time, SniffEventType type, float x) => new() { Guid = guid, TimeMs = time, Type = type, Position = [x, 0, 0] };
+
+    /// <summary>The main actor stands at 0, the other one walks from 20 to 120 in 10 s, a second after the start.</summary>
+    private static ActorPlaces Places(bool isPassenger = false)
+    {
+        var walk = At("other", SceneStart + 1000, SniffEventType.Move, 120);
+        (walk.From, walk.DurationMs) = ([20, 0, 0], 10000);
+        var objects = new Dictionary<string, SniffObjectInfo>
+        {
+            ["main"] = new() { Guid = "main", Entry = Main },
+            ["other"] = new() { Guid = "other", Entry = Other, IsPassenger = isPassenger }
+        };
+        return new ActorPlaces([At("main", 0, SniffEventType.InRange, 0), At("other", 0, SniffEventType.InRange, 20), walk], ["main", "other"], objects, SceneStart);
+    }
+
+    [Test]
+    public void AWalkingActorIsOnItsWay()
+    {
+        var places = Places();
+        Assert.That(places.DistanceOf(Main, Other, 0), Is.EqualTo(20));
+        Assert.That(places.DistanceOf(Main, Other, 6000), Is.EqualTo(70).Within(0.1));
+        Assert.That(places.DistanceOf(Main, Other, 60000), Is.EqualTo(120));
+        Assert.That(places.DistanceOf(Main, Main, 0), Is.Null, "there is only one");
+        Assert.That(Places(isPassenger: true).DistanceOf(Main, Other, 0), Is.Null);
+    }
+
+    [Test]
+    public void ASearchWhichIsTooShortDiffersOnce()
+    {
+        var script = new ScriptedScene { Name = "script", Origin = ScriptOrigin.Draft };
+        ScriptedSearch In(int row, int yards, int time) => new(new ScriptRow("script", row), Main, Other, yards, new TimeRange(time, time));
+        script.Searches.AddRange([In(0, 30, 0), In(1, 30, 11000), In(2, 30, 12000), In(3, 200, 12000)]);
+
+        var result = SceneVerifier.Verify(script, [], [], [Main, Other], Substitute.For<IDbcSpellService>(), Places());
+
+        var check = result.Steps.Single();
+        Assert.That((check.Place.Row, check.Result), Is.EqualTo((1, VerificationResult.Differs)));
+        Assert.That(check.Why, Does.Contain("120 yd"));
+    }
+
+    [Test]
+    public void AnActorFarAwayIsSearchedFarAway()
+    {
+        SceneStep Step(float? fromMain) => new() { Kind = SceneStepKind.Emote, Entry = Other, Time = 0, FromMain = fromMain };
+        Assert.That(Step(null).SearchDistance, Is.EqualTo(50));
+        Assert.That(Step(12).SearchDistance, Is.EqualTo(50));
+        Assert.That(Step(71).SearchDistance, Is.EqualTo(90));
+    }
+}

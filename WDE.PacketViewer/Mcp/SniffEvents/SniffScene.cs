@@ -15,7 +15,8 @@ namespace WDE.PacketViewer.Mcp.SniffEvents;
 /// <param name="Objects">all objects of the sniff by the guid</param>
 /// <param name="Steps">in the order of time</param>
 /// <param name="Appeared">the actors which came, nothing tells if somebody summoned them</param>
-public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string, SniffObjectInfo> Objects, List<SceneStep> Steps, IReadOnlyList<SceneStep> Appeared)
+/// <param name="Places">where the actors are</param>
+public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string, SniffObjectInfo> Objects, List<SceneStep> Steps, IReadOnlyList<SceneStep> Appeared, ActorPlaces Places)
 {
     private const int MaxShown = 10;
 
@@ -31,7 +32,7 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
         if (creatures != null && scenes.Count > 0)
             foreach (var entry in entries)
                 own.Add(ScriptedScene.OfCreature(entry, await creatures.ReadCreature(entry, entry, scripts.Drafts)));
-        return scenes.Select(s => SceneVerifier.Verify(s, [.. scenes.Where(other => other != s), .. own], [.. Steps.Concat(Appeared).OrderBy(s => s.Time)], Actors.Select(a => Objects[a].Entry), spells))
+        return scenes.Select(s => SceneVerifier.Verify(s, [.. scenes.Where(other => other != s), .. own], [.. Steps.Concat(Appeared).OrderBy(s => s.Time)], Actors.Select(a => Objects[a].Entry), spells, Places))
             .OrderByDescending(r => r.Matched).ThenByDescending(r => r.Score).ToList();
     }
 
@@ -64,9 +65,14 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
         foreach (var reward in QuestRewardSpells.Find(sniff.Events, objects, fromPacket, toPacket))
             if (steps.RemoveAll(s => s.Kind == SceneStepKind.Cast && s.Packet == reward.Packet) > 0)
                 notes.Add($"Left out: {spells.Named(reward.Spell)} on the player (packet {reward.Packet}) comes with the reward of the quest {reward.Quest}. The server casts it when it is the RewardSpell of the quest, a script must not");
+        var start = steps.Count > 0 ? SceneBuilder.StartOf(sniff.Events, actors.ToHashSet(), fromPacket, toPacket) : 0;
         if (steps.Count > 0)
-            KillCredits.Add(steps, SceneBuilder.StartOf(sniff.Events, actors.ToHashSet(), fromPacket, toPacket), sniff.Events, fromPacket, toPacket, spells, notes);
-        return new SniffScene(actors, objects, steps.Where(s => !s.IsSummonerUnknown).ToList(), steps.Where(s => s.IsSummonerUnknown).ToList());
+            KillCredits.Add(steps, start, sniff.Events, fromPacket, toPacket, spells, notes);
+        var places = new ActorPlaces(sniff.Events, actors, objects, start);
+        foreach (var step in steps)
+            if (step.Actor != actors[0])
+                step.FromMain = places.FarthestOf(objects[actors[0]].Entry, step.Entry, 0, step.Time);
+        return new SniffScene(actors, objects, steps.Where(s => !s.IsSummonerUnknown).ToList(), steps.Where(s => s.IsSummonerUnknown).ToList(), places);
     }
 
     /// <returns>null = it is no entry of a creature which acts in the packets</returns>

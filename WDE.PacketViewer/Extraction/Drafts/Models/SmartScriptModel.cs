@@ -184,11 +184,28 @@ public static class SmartTargetExtensions
     /// <returns>the guid in the database, when it is one spawn</returns>
     public static uint? SpawnOf(this SmartTarget? target) => target is { Id: SmartTargetType.CreatureGuid } ? (uint)target.Params[0] : null;
 
+    /// <returns>Entry 0 = no creature, or not known which one</returns>
+    public static SmartActor ActorOf(this SmartTarget? target, SmartActor self)
+    {
+        if (target is null or { Id: SmartTargetType.None or SmartTargetType.Self or SmartTargetType.Position })
+            return self;
+        var entry = target.CreatureOf(self.Entry);
+        // the closest one is never the creature itself
+        return new SmartActor(entry, target.SpawnOf(), target.Id == SmartTargetType.ClosestCreature && entry == self.Entry && !self.IsAnother);
+    }
+
     public static bool IsAllCreatures(this SmartTarget? target) => target is { Id: SmartTargetType.CreatureRange or SmartTargetType.CreatureDistance };
 
     /// <summary>With a player there the creature itself speaks, to the player.</summary>
-    public static uint SpeakerOf(this SmartTarget? target, uint self) => target.CreatureOf(self) is not 0 and var creature ? creature : self;
+    public static uint SpeakerOf(this SmartTarget? target, uint self) => target.SpeakerOf(new SmartActor(self)).Entry;
+    public static SmartActor SpeakerOf(this SmartTarget? target, SmartActor self) => target.ActorOf(self) is { Entry: not 0 } creature ? creature : self;
 }
+
+/// <summary>A creature which a script tells what to do.</summary>
+/// <param name="Entry">0 = no creature, or not known which one</param>
+/// <param name="Spawn">when the script names it</param>
+/// <param name="IsAnother">not the one with the script, but another one of its entry</param>
+public readonly record struct SmartActor(uint Entry, uint? Spawn = null, bool IsAnother = false);
 
 public sealed record SmartAction(SmartActionType Id, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] ScriptParameters Params = default)
 {
