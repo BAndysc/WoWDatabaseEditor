@@ -34,6 +34,8 @@ public sealed class SceneVerifier
     private readonly IReadOnlyList<ScriptedStep> scripted;
     private readonly IReadOnlyList<SceneStep> seen;
     private readonly IDbcSpellService spells;
+    /// <summary>Starts the script, null = not known.</summary>
+    private ScriptedTrigger? trigger;
     /// <summary>The index of the step of the sniff for each step of the script, -1 = none.</summary>
     private readonly int[] matches;
     private readonly bool[] isTaken;
@@ -69,7 +71,7 @@ public sealed class SceneVerifier
     /// <param name="triggeredAt">when the thing happened which starts the script, null = not known</param>
     public static SceneVerification Verify(ScriptedScene script, IReadOnlyList<ScriptedScene> others, IReadOnlyList<SceneStep> seen, IEnumerable<uint> actors, IDbcSpellService spells, ActorPlaces? places = null, long? triggeredAt = null)
     {
-        var verifier = new SceneVerifier(script.Steps.OrderBy(s => s.Time.Min).ToList(), seen, actors, spells, places, others.Prepend(script).SelectMany(s => s.Summons));
+        var verifier = new SceneVerifier(script.Steps.OrderBy(s => s.Time.Min).ToList(), seen, actors, spells, places, others.Prepend(script).SelectMany(s => s.Summons)) { trigger = script.Trigger };
         var start = verifier.FindStart(triggeredAt);
         verifier.Match(start);
         var checks = verifier.Check(start);
@@ -206,11 +208,20 @@ public sealed class SceneVerifier
         }
     }
 
+    /// <summary>The creature which runs the script of the step died before it.</summary>
+    private bool IsDead(ScriptedStep step, long offset, out uint runner)
+    {
+        runner = step.Runner ?? 0;
+        // (what the event of the death does at once is done, and the timer of a despawn is not one of the script)
+        return runner != 0 && places?.DeathOf(runner) is { } death && step.Time.Min + offset > death + TimeTolerance &&
+               step.Kind != SceneStepKind.Despawn && !(trigger is { Kind: SceneTriggerKind.Death } && step.Time == default);
+    }
+
     /// <param name="step">of the script</param>
     /// <param name="offset">when its script starts in the scene</param>
     private string? WhyLost(ScriptedStep step, long offset) => step.Lost switch
     {
-        LostReason.None when step.Runner is { } runner && places?.DeathOf(runner) is { } death && step.Time.Min + offset > death + TimeTolerance =>
+        LostReason.None when IsDead(step, offset, out var runner) =>
             $"The script does not do it: {runner} is dead by then, and the dead run no script. Start it from the event of the death, or let another creature do it",
         LostReason.None when LeavesAt(step.Entry) is { } leaves && step.Time.Min > leaves + TimeTolerance =>
             $"The script does not do it: the summon {step.Entry} despawns {(step.Time.Min - leaves) / 1000f:0.#} s before it, unless it fights",
@@ -379,6 +390,10 @@ public sealed class SceneVerifier
             return check with { SeenAt = line.Time, Packet = line.Packet != 0 ? line.Packet : null };
         if (step.Kind == SceneStepKind.Cast && Enumerable.Range(0, scripted.Count).Any(i => matches[i] != -1 && scripted[i].Kind == SceneStepKind.Cast && scripted[i].Entry == step.Entry && scripted[i].Place.Script == step.Place.Script && scripted[i].Time == step.Time && scripted[i].Ids.Any(step.Ids.Contains)))
             return check with { Result = VerificationResult.CantTell, Why = "The same cast several times in one moment is compared once" };
+        if (step.Lost == LostReason.None && IsDead(step, offset, out var dead))
+            return check with { Result = VerificationResult.CantTell, Why = $"{dead} died before it in the sniff, nothing tells if it would be done" };
+        if (step.Kind == SceneStepKind.Despawn && step.Runner is { } gone && places?.DeathOf(gone) is { } died && step.Time.Max + offset > died)
+            return check with { Result = VerificationResult.CantTell, Why = $"{gone} died before it in the sniff" };
         if (WhyLost(step, offset) is { } lost)
             return check with { Result = VerificationResult.Differs, Why = lost };
         if (step.Kind == SceneStepKind.Despawn && !step.IsOptional && FindLater(step.Entry, step.Time.Max + offset + TimeTolerance) is { } later)

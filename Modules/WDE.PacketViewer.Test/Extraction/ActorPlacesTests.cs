@@ -89,6 +89,21 @@ public class ActorPlacesTests
         Assert.That(result.Steps.Single().Result.ToString(), Is.EqualTo(expected));
     }
 
+    /// <summary>Nothing tells what the script would have done, but its own event of the death runs.</summary>
+    [TestCase(SceneTriggerKind.QuestAccept, "Two", 2900, "CantTell")]
+    [TestCase(SceneTriggerKind.Death, "One", 0, "Confirmed")]
+    public void AfterTheDeathOnlyItsOwnEventRuns(SceneTriggerKind kind, string says, int time, string expected)
+    {
+        var objects = new Dictionary<string, SniffObjectInfo> { ["main"] = new() { Guid = "main", Entry = Main } };
+        var places = new ActorPlaces([At("main", 0, SniffEventType.InRange, 0), At("main", SceneStart, SniffEventType.Death, 0)], ["main"], objects, SceneStart);
+        var script = new ScriptedScene { Name = "script", Origin = ScriptOrigin.Draft, Trigger = new ScriptedTrigger(kind) };
+        script.Steps.Add(new ScriptedStep { Place = new ScriptRow("script", 0), Kind = SceneStepKind.Talk, Entry = Main, Runner = Main, Time = new TimeRange(time, time), Texts = [says] });
+
+        var result = SceneVerifier.Verify(script, [], [new SceneStep { Kind = SceneStepKind.Talk, Entry = Main, Time = 3000, Text = "One" }], [Main], Substitute.For<IDbcSpellService>(), places, 3000);
+
+        Assert.That(result.Steps.Single().Result.ToString(), Is.EqualTo(expected));
+    }
+
     [Test]
     public void TheMovesOfAFightAreNoSteps()
     {
