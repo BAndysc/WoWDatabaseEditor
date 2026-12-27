@@ -220,6 +220,19 @@ namespace WDE.PacketViewer.ViewModels
             foreach (var dumper in dumperProviders)
                 Processors.Add(new(dumper));
 
+            ShowInReplayCommand = new AsyncAutoCommand<PacketViewModel?>(async vm =>
+            {
+                if (vm == null)
+                    return;
+
+                // read before the replay is made: that can load the packets again
+                var time = vm.Time;
+                var actor = vm.MainActor;
+                if (OpenReplay == null && Processors.FirstOrDefault(p => p.IsReplay) is { } replayProcessor)
+                    await QuickRunProcessor!.ExecuteAsync(replayProcessor);
+                OpenReplay?.ShowMoment(time, actor);
+            }, vm => vm != null && Processors.Any(p => p.IsReplay));
+
             QuickRunProcessor = new AsyncAutoCommand<ProcessorViewModel>(async (processor) =>
             {
                 using var _ = memoryAllocator.Increment();
@@ -497,6 +510,7 @@ namespace WDE.PacketViewer.ViewModels
                 IncludeGuidCommand.RaiseCanExecuteChanged();
                 ExcludeOpcodeCommand.RaiseCanExecuteChanged();
                 IncludeOpcodeCommand.RaiseCanExecuteChanged();
+                ShowInReplayCommand.RaiseCanExecuteChanged();
             }));
 
             ExplainSelectedPacketCommand = new AsyncAutoCommand(async () =>
@@ -623,6 +637,20 @@ namespace WDE.PacketViewer.ViewModels
                 VisiblePackets.Clear();
                 HeapCompaction.RequestSoon();
             });
+        }
+
+        /// <summary>Selects a packet, or the last one before it when the filter hides it.</summary>
+        public void SelectPacketOrPrevious(long packetNumber)
+        {
+            PacketViewModel? best = null;
+            foreach (var packet in filteredPackets)
+            {
+                if (packet.Id <= packetNumber && (best == null || packet.Id > best.Id))
+                    best = packet;
+            }
+
+            if (best != null)
+                SelectedPacket = best;
         }
 
         public void SelectPacket(long packetNumber)
@@ -902,6 +930,7 @@ namespace WDE.PacketViewer.ViewModels
         }
 
         private readonly List<IBackgroundDumperResult> backgroundResults = new();
+        private ISniffReplayResult? OpenReplay => backgroundResults.OfType<ISniffReplayResult>().LastOrDefault();
         private bool backgroundResultsCleanupRegistered;
 
         public async Task<string?> RunProcessorsThreaded(IReadOnlyList<ProcessorViewModel> processors, CancellationToken cancellationToken)
@@ -1414,6 +1443,8 @@ namespace WDE.PacketViewer.ViewModels
         public AsyncAutoCommand<PacketViewModel?> ExcludeEntryCommand { get; }
         public AsyncAutoCommand<PacketViewModel?> IncludeEntryCommand { get; }
         public AsyncAutoCommand FindRelatedPacketsCommands { get; }
+
+        public AsyncAutoCommand<PacketViewModel?> ShowInReplayCommand { get; }
         public AsyncAutoCommand ExplainSelectedPacketCommand { get; }
         public AsyncAutoCommand GoToPacketCommand { get; }
         public ICommand OpenSuggestionsCommand { get; }

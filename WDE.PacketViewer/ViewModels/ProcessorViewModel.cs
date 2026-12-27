@@ -45,5 +45,6 @@ namespace WDE.PacketViewer.ViewModels
         public Task<IPacketDocumentDumper> CreateDocumentProcessor(IParsingSettings settings) => documentProvider!.CreateDumper(settings);
         public bool IsTextDumper => textProvider != null;
         public bool IsDocumentDumper => documentProvider != null;
+        public bool IsReplay => documentProvider is { IsReplay: true };
     }
 }

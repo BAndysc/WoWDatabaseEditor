@@ -25,5 +25,7 @@ namespace WDE.PacketViewer.Processing.ProcessorProviders
     public interface IDocumentPacketDumperProvider : IPacketDumperProvider
     {
         Task<IPacketDocumentDumper> CreateDumper(IParsingSettings settings);
+        /// <summary>Its document is an <see cref="ISniffReplayResult"/></summary>
+        bool IsReplay => false;
     }
 }

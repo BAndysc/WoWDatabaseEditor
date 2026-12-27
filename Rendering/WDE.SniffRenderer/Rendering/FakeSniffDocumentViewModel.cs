@@ -14,10 +14,15 @@ namespace WDE.SniffRenderer.Rendering;
 [AutoRegister]
 // not opened as a tab any more (it was a blank one, only keeping the replay alive): shown in the 3D view, closed
 // with the "Sniff Replay" window's close button or with the sniff document
-public class FakeSniffDocumentViewModel : ObservableBase, IDocument, WDE.PacketViewer.Processing.IBackgroundDumperResult
+public class FakeSniffDocumentViewModel : ObservableBase, IDocument, WDE.PacketViewer.Processing.ISniffReplayResult
 {
     private readonly WDE.Common.Services.IGameViewService gameViewService;
     private readonly WDE.Common.Tasks.IMainThread mainThread;
+    private readonly IDocumentManager documentManager;
+    private Moment? askedMoment;
+
+    /// <summary>A time of the replay to go to, and who to look at there</summary>
+    public sealed record Moment(long Time, WowPacketParser.Proto.UniversalGuid? Actor);
 
     public SniffReplay Replay { get; }
     public ICommand Undo => AlwaysDisabledCommand.Command;
@@ -41,10 +46,12 @@ public class FakeSniffDocumentViewModel : ObservableBase, IDocument, WDE.PacketV
         IGameView gameView,
         IContainerProvider containerProvider,
         WDE.Common.Services.IGameViewService gameViewService,
-        WDE.Common.Tasks.IMainThread mainThread)
+        WDE.Common.Tasks.IMainThread mainThread,
+        IDocumentManager documentManager)
     {
         this.gameViewService = gameViewService;
         this.mainThread = mainThread;
+        this.documentManager = documentManager;
         document = packetDocument == null ? null : new WeakReference<PacketDocumentViewModel>(packetDocument);
         Replay = replay;
         Title = packetDocument == null ? "Sniff reply" : $"{packetDocument.Title} Replay";
@@ -57,6 +64,27 @@ public class FakeSniffDocumentViewModel : ObservableBase, IDocument, WDE.PacketV
         WDE.Common.USAGE.Count("3d_action", ("action", "sniff_replay_open"));
         gameViewService.Open();
     }
+
+    public void ShowMoment(DateTime time, WowPacketParser.Proto.UniversalGuid? actor)
+    {
+        // the game thread takes it: the module may not be there yet
+        Interlocked.Exchange(ref askedMoment, new Moment((long)(time - Replay.StartTime).TotalMilliseconds, actor));
+        gameViewService.Open();
+    }
+
+    /// <summary>For the game thread: the moment which was asked for since the last call.</summary>
+    public Moment? TakeAskedMoment() => askedMoment == null ? null : Interlocked.Exchange(ref askedMoment, null);
+
+    public bool HasPacketDocument => document != null && document.TryGetTarget(out _);
+
+    /// <summary>From the game thread: shows a packet in the packet list of the sniff.</summary>
+    public void ShowPacket(int packetNumber) => mainThread.Dispatch(() =>
+    {
+        if (document == null || !document.TryGetTarget(out var packets) || !documentManager.OpenedDocuments.Contains(packets))
+            return;
+        packets.SelectPacketOrPrevious(packetNumber);
+        documentManager.ActiveDocument = packets;
+    });
 
     /// <summary>From the game thread (the replay window's close button): unregisters on the UI thread, not inside
     /// the module's own frame.</summary>

@@ -131,7 +131,16 @@ public sealed class ReplayWindow
             ImGui.SameLine();
         }
         ImGui.AlignTextToFramePadding();
-        ImGuiEx.TextDisabled($"packet #{replay.PacketId.GetValueAt(clock.Time)}");
+        int packetId = replay.PacketId.GetValueAt(clock.Time);
+        ImGuiEx.TextDisabled($"packet #{packetId}");
+        if (sniffDocument.HasPacketDocument)
+        {
+            ImGui.SameLine();
+            if (ImGui.SmallButton($"{TheEngine.Lucide.List}##showPacket"))
+                sniffDocument.ShowPacket(packetId);
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Show this packet in the packet list"u8);
+        }
 
         // speed presets (negative plays backwards)
         ImGui.AlignTextToFramePadding();

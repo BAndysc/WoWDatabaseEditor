@@ -129,6 +129,7 @@ public class SniffGameModule : IGameModule
 
     public void Update(float delta)
     {
+        ShowAskedMoment();
         ServeMcpRequests();
         selection.Update(pathsWindow);
         pathsWindow.Update();
@@ -272,6 +273,27 @@ public class SniffGameModule : IGameModule
             found = scene.IndexOf(key);
         }
         return found;
+    }
+
+    /// <summary>"Show in the sniff replay" of the packet list.</summary>
+    private void ShowAskedMoment()
+    {
+        if (sniffDocument.TakeAskedMoment() is not { } moment)
+            return;
+
+        ref var clock = ref scene.Clock;
+        clock.Seek(moment.Time, scene.Replay.MaxMilliseconds);
+        clock.SetPlaying(false); // or the moment is over before it is seen
+
+        var index = moment.Actor is { } actor && actor != scene.Replay.PlayerGuid ? scene.IndexOf(actor) : -1;
+        selection.Select(index);
+        if (index >= 0 && scene.GetObject(index) is var obj && obj.ExistsAt(clock.Time))
+        {
+            camera.FollowsPlayer = false; // it would take the camera back
+            camera.GoTo(scene.GetPlaceAt(obj, clock.Time));
+        }
+        else if ((camera.PlayerPlace ?? camera.PlaceToGoTo) is { } place)
+            camera.GoTo(place);
     }
 
     /// <summary>sniff_replay_control: the same actions as the replay window's buttons.</summary>

@@ -22,6 +22,13 @@ namespace WDE.PacketViewer.Processing
         event System.Action? Disposed;
     }
 
+    /// <summary>A result which plays the sniff in time (the sniff replay): it can be asked to go to a packet.</summary>
+    public interface ISniffReplayResult : IBackgroundDumperResult
+    {
+        /// <summary>Goes to the time of a packet and to the unit or gameobject the packet is about (if any).</summary>
+        void ShowMoment(System.DateTime time, UniversalGuid? actor);
+    }
+
     public interface IPacketDocumentDumper : IPacketProcessor<bool>
     {
         bool RequiresSplitUpdateObject => false;

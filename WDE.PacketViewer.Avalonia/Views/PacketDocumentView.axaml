@@ -172,6 +172,7 @@
                                                 <MenuItem Header="Include opcode" CommandParameter="{CompiledBinding .}" Command="{Binding #Root.DataContext.IncludeOpcodeCommand}" />
                                                 <MenuItem Header="-" />
                                                 <MenuItem Header="Find related packets" Command="{Binding #Root.DataContext.FindRelatedPacketsCommands}" />
+                                                <MenuItem Header="Show in the sniff replay" CommandParameter="{CompiledBinding .}" Command="{Binding #Root.DataContext.ShowInReplayCommand}" />
                                             </FixedContextMenu>
                                         </Setter.Value>
                                     </Setter>

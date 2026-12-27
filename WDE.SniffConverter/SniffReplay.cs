@@ -9,6 +9,8 @@ public class SniffReplay
 {
     public Dictionary<UniversalGuid, SniffObject> AllObjects { get; init; } = new();
     public long MaxMilliseconds { get; set; }
+    /// <summary>The time of the first packet: the zero of all the milliseconds here</summary>
+    public DateTime StartTime { get; set; }
     public UniversalGuid PlayerGuid { get; set; } = default;
     /// <summary>From how far the player saw others, as far as the sniff tells</summary>
     public SniffVisibility Visibility { get; } = new();

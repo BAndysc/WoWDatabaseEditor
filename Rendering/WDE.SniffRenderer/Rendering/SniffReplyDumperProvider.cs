@@ -20,5 +20,6 @@ public class SniffReplyDumperProvider : IDocumentPacketDumperProvider
     public string Description => "Presents sniffs as 3D";
     public string Extension => "txt";
     public bool RequiresSplitUpdateObject => false;
+    public bool IsReplay => true;
     public Task<IPacketDocumentDumper> CreateDumper(IParsingSettings settings) => Task.FromResult<IPacketDocumentDumper>(containerProvider.Resolve<SniffReplayDumper>());
 }

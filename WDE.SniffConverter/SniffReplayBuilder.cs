@@ -95,7 +95,7 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         waypointProcessor.Process(in packet);
         if (startTime == default)
         {
-            startTime = packet.BaseData.Time.ToDateTime();
+            reply.StartTime = startTime = packet.BaseData.Time.ToDateTime();
         }
         var time = (long)(packet.BaseData.Time.ToDateTime() - startTime).TotalMilliseconds;
         reply.PacketId.Add(time, packet.BaseData.Number);
