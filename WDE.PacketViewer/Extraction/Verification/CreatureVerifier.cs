@@ -194,7 +194,8 @@ public sealed class CreatureVerifier
     /// <summary>What was cast in fights and has the name of the spell, but is not in the script.</summary>
     private uint? SameNamed(uint spell)
     {
-        if (spells.GetName(spell) is not { Length: > 0 } name)
+        // (without the data of the client all spells have the same name)
+        if (spells.SpellCount == 0 || spells.GetName(spell) is not { Length: > 0 } name)
             return null;
         foreach (var other in fights.Spells.Keys)
             if (other != spell && spells.GetName(other) == name && !script.Casts.Any(c => c.Spell == other))
@@ -254,8 +255,11 @@ public sealed class CreatureVerifier
 
     private readonly record struct CastProblem(ScriptFaults Fault, string Text);
 
-    private static IEnumerable<CastProblem> TargetProblems(ScriptedCast cast, CombatObservation seen)
+    private IEnumerable<CastProblem> TargetProblems(ScriptedCast cast, CombatObservation seen)
     {
+        // without the data nothing tells if the spell hits what is around the caster
+        if (spells.SpellCount == 0)
+            yield break;
         if (WrongTarget(cast, seen) is { } wrong)
             yield return new CastProblem(ScriptFaults.Target, wrong);
         if (cast.How is not { } how)

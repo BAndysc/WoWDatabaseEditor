@@ -9,7 +9,7 @@ namespace WDE.PacketViewer.Extraction;
 public static class ExtractionNames
 {
     public static string Named(this IDbcSpellService spells, uint spell) =>
-        spells.Exists(spell) && spells.GetName(spell) is { Length: > 0 } name ? $"{name} ({spell})" : $"spell {spell}";
+        spells.SpellCount > 0 && spells.Exists(spell) && spells.GetName(spell) is { Length: > 0 } name ? $"{name} ({spell})" : $"spell {spell}";
 
     /// <returns>e.g. "ONESHOT_TALK (1)", without the name only the number</returns>
     public static string Named(this IParameterFactory parameters, string parameter, uint value) =>

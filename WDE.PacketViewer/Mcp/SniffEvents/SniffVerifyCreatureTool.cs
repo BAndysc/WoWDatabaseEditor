@@ -10,6 +10,7 @@ using WDE.Common.Managers;
 using WDE.Common.Services;
 using WDE.Common.Services.Mcp;
 using WDE.Module.Attributes;
+using WDE.PacketViewer.Extraction.Extractors;
 using WDE.PacketViewer.Extraction.Verification;
 
 namespace WDE.PacketViewer.Mcp.SniffEvents;
@@ -53,6 +54,8 @@ public sealed class SniffVerifyCreatureOutput
     public required int Checked { get; init; }
     [Description("In how many of them something is wrong or missing")]
     public required int WithProblems { get; init; }
+    [Description("What makes all results less reliable. Omitted = nothing")]
+    public string? Warning { get; init; }
     public required IReadOnlyList<VerifiedCreatureDto> Creatures { get; init; }
     [Description("What the script editor finds wrong in the drafts: a reference which does not exist, a missing parameter, an argument which the update tool refuses. Omitted = nothing")]
     public IReadOnlyList<DraftProblem>? DraftProblems { get; init; }
@@ -122,7 +125,7 @@ public class SniffVerifyCreatureTool : McpTool<SniffVerifyCreatureInput, SniffVe
         return new SniffVerifyCreatureOutput
         {
             DraftProblems = problems.Count > 0 ? problems : null,
-            Checked = creatures.Count, WithProblems = wrong.Count,
+            Warning = spells.Value.WarningOfMissingData(), Checked = creatures.Count, WithProblems = wrong.Count,
             Creatures = entries != null ? creatures : wrong.OrderBy(c => c.Verification.Score).ThenBy(c => c.Entry).Take(input.Limit)
                 .Select(c => new VerifiedCreatureDto { Entry = c.Entry, Name = c.Name, Verification = c.Verification.OnlyProblems() }).ToList()
         };

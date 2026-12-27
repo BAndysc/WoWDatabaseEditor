@@ -53,6 +53,8 @@ public sealed class CreatureDraftDto
 public sealed class SniffCreatureDraftOutput
 {
     public required int Total { get; init; }
+    [Description("What makes all drafts less reliable. Omitted = nothing")]
+    public string? Warning { get; init; }
     public required IReadOnlyList<CreatureDraftDto> Creatures { get; init; }
     [Description("The entries which were asked for and have no draft")]
     public IReadOnlyList<CreatureWithoutDraft>? WithoutDraft { get; init; }
@@ -115,7 +117,7 @@ public class SniffCreatureDraftTool : McpTool<SniffCreatureDraftInput, SniffCrea
             .Select(entry => new CreatureWithoutDraft(entry, found.Contains(entry) ? "The sniffs show nothing which its script does in another way, or only with less confidence" : "The sniffs show nothing that a script does: no spells, lines or repeated actions of its own")).ToList();
         return new SniffCreatureDraftOutput
         {
-            Total = creatures.Count, Creatures = creatures.Skip(input.Offset).Take(input.Limit).ToList(), WithoutDraft = without is { Count: > 0 } ? without : null
+            Total = creatures.Count, Warning = spells.Value.WarningOfMissingData(), Creatures = creatures.Skip(input.Offset).Take(input.Limit).ToList(), WithoutDraft = without is { Count: > 0 } ? without : null
         };
     }
 

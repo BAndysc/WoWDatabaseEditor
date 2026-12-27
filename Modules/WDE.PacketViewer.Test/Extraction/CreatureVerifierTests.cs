@@ -21,6 +21,8 @@ public class CreatureVerifierTests
     [SetUp]
     public void Clear()
     {
+        spells.SpellCount.Returns(1);
+        spells.Exists(Arg.Any<uint>()).Returns(true);
         fights = new CombatRecord { Entry = Entry };
         script = new ScriptedCreature { Origin = ScriptOrigin.Draft, Events = 1 };
     }
@@ -166,15 +168,19 @@ public class CreatureVerifierTests
         Assert.That(Verify().Checks.Select(c => c.Why?.Contains("always fail")), Is.EqualTo(new[] { true, true, false }));
     }
 
-    [Test]
-    public void AnotherSpellWithTheNameIsTold()
+    [TestCase(true)]
+    [TestCase(false)]
+    public void AnotherSpellWithTheNameIsTold(bool hasSpellData)
     {
+        // (without data every spell "exists" and has the same name)
+        spells.Exists(Arg.Any<uint>()).Returns(true);
+        spells.SpellCount.Returns(hasSpellData ? 2 : 0);
         spells.GetName(Bolt).Returns("Bolt");
         spells.GetName(Shield).Returns("Bolt");
         Fought(Shield, [3000]);
         CastsOf(0, Timed(3000, 4000, 10000, 11000));
         var check = Verify().Checks.Single();
-        Assert.That((check.Result, check.RightSpell), Is.EqualTo((VerificationResult.Differs, (uint?)Shield)));
+        Assert.That((check.Result, check.RightSpell), Is.EqualTo(hasSpellData ? (VerificationResult.Differs, (uint?)Shield) : (VerificationResult.CantTell, null)));
     }
 
     [Test]

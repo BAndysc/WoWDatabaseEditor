@@ -12,6 +12,7 @@ using WDE.Common.Services.Mcp;
 using WDE.Module.Attributes;
 using WDE.PacketViewer.Extraction;
 using WDE.PacketViewer.Extraction.Drafts;
+using WDE.PacketViewer.Extraction.Extractors;
 using WDE.PacketViewer.Extraction.Movement;
 using WDE.PacketViewer.Extraction.Verification;
 using WowPacketParser.Proto;
@@ -415,6 +416,8 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
         }
         notes.AddRange(SceneNotes.OfLateActors(steps));
         notes.AddRange(SceneNotes.OfPlayer(sniff.Events, actorSet, input.FromPacket, input.ToPacket, Math.Max(startMs, trigger?.TimeMs ?? 0)));
+        if (spells.Value.WarningOfMissingData() is { } warning)
+            notes.Insert(0, warning);
         var drafts = await writers[0].Scene(mainEntry, steps, repeat, trigger, notes);
         if (composer != null)
         {

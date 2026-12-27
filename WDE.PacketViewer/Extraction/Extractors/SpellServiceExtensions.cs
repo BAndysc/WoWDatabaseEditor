@@ -6,6 +6,10 @@ namespace WDE.PacketViewer.Extraction.Extractors;
 
 internal static class SpellServiceExtensions
 {
+    /// <summary>For the results of tools, null = the data is there.</summary>
+    public static string? WarningOfMissingData(this IDbcSpellService spells) => spells.SpellCount > 0 ? null
+        : "The editor has no spell data: set the path of the client's DBC files in its settings. Without it nothing knows which spells exist, how far they reach, whom they are for and which ones they trigger, so much more is only a guess";
+
     public static IEnumerable<uint> TriggeredSpells(this IDbcSpellService spells, uint spell)
     {
         if (!spells.Exists(spell))
