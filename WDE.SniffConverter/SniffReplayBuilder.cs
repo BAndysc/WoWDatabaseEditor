@@ -295,6 +295,20 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         return base.Process(in basePacket, in packet);
     }
 
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketQueryQuestResponse packet)
+    {
+        if (packet.Title.ToString() is { Length: > 0 } title)
+            reply.QuestNames[packet.QuestId] = title;
+        return base.Process(in basePacket, in packet);
+    }
+
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketQuestGiverRequestItems packet)
+    {
+        if (packet.QuestTitle.ToString() is { Length: > 0 } title)
+            reply.QuestNames.TryAdd(packet.QuestId, title);
+        return base.Process(in basePacket, in packet);
+    }
+
     private unsafe void ProcessUpdates(long time, UniversalGuid unitGuid, SniffObject obj, UpdateValues values)
     {
         if (values.TryGetInt("GAMEOBJECT_DISPLAYID", out var goDisplayId))

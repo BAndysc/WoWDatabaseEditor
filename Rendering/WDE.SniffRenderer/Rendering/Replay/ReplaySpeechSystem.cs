@@ -112,11 +112,11 @@ public sealed class ReplaySpeechSystem
                     ? $"Used item and cast spell: {spellName} ({update.SpellId})"
                     : $"Used item and cast spell: {update.SpellId}";
             case PlayerUpdateKind.UseGameObject:
-                return $"Used game object: {databaseProvider.GetCachedGameObjectTemplate(update.GameObject.Entry)?.Name ?? UnknownName} ({update.GameObject.Entry})";
+                return $"Used game object: {databaseProvider.GetCachedGameObjectTemplate(update.GameObject.Entry)?.Name ?? scene.Replay.GameObjectNames.GetValueOrDefault(update.GameObject.Entry) ?? UnknownName} ({update.GameObject.Entry})";
             default:
                 return null;
         }
     }
 
-    private string QuestName(uint quest) => databaseProvider.GetCachedQuestTemplate(quest)?.Name ?? UnknownName;
+    private string QuestName(uint quest) => databaseProvider.GetCachedQuestTemplate(quest)?.Name ?? scene.Replay.QuestNames.GetValueOrDefault(quest) ?? UnknownName;
 }

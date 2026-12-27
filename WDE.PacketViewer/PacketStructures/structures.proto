@@ -88,6 +88,7 @@ message PacketHolder {
     PacketQueryCreatureResponses queryCreatureResponses = 49;
     PacketDismount dismount = 50;
     PacketAttackerStateUpdate attackerStateUpdate = 51;
+    PacketQueryQuestResponse queryQuestResponse = 52;
   }
 }
 
@@ -953,6 +954,11 @@ enum MeleeVictimState {
   MeleeVictimEvade = 6;
   MeleeVictimImmune = 7;
   MeleeVictimDeflect = 8;
+}
+
+message PacketQueryQuestResponse {
+  uint32 questId = 1;
+  string title = 2;
 }
 
 message PacketAttackerStateUpdate {

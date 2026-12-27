@@ -121,6 +121,8 @@ namespace WowPacketParser.Proto.Processing
                     return Process(in packet.BaseData, in packet.Dismount);
                 case PacketHolder.KindOneofCase.AttackerStateUpdate:
                     return Process(in packet.BaseData, in packet.AttackerStateUpdate);
+                case PacketHolder.KindOneofCase.QueryQuestResponse:
+                    return Process(in packet.BaseData, in packet.QueryQuestResponse);
                 case PacketHolder.KindOneofCase.QueryCreatureResponses:
                     return Process(in packet.BaseData, in packet.QueryCreatureResponses);
                 default:
@@ -178,5 +180,6 @@ namespace WowPacketParser.Proto.Processing
         protected virtual T? Process(ref readonly PacketBase basePacket, ref readonly PacketUpdateWorldState packet) => default;
         protected virtual T? Process(ref readonly PacketBase basePacket, ref readonly PacketDismount packet) => default;
         protected virtual T? Process(ref readonly PacketBase basePacket, ref readonly PacketAttackerStateUpdate packet) => default;
+        protected virtual T? Process(ref readonly PacketBase basePacket, ref readonly PacketQueryQuestResponse packet) => default;
     }
 }

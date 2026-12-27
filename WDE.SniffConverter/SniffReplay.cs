@@ -52,6 +52,8 @@ public class SniffReplay
     /// can be of a world which the database doesn't know</summary>
     public Dictionary<uint, string> CreatureNames { get; } = new();
     public Dictionary<uint, string> GameObjectNames { get; } = new();
+    /// <summary>Titles of the quests which the server told the client (asked for, or shown in a gossip)</summary>
+    public Dictionary<uint, string> QuestNames { get; } = new();
 
     // per-guid movement history from the shared WaypointsProcessor (the same segmentation the 2D
     // "sniff paths" exporter uses: combat-filtered Paths -> Segments -> exact spline points + waits).
