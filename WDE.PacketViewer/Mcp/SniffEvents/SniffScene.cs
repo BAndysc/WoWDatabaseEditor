@@ -38,7 +38,8 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
             foreach (var entry in entries)
                 own.Add(ScriptedScene.OfCreature(entry, await creatures.ReadCreature(entry, entry, scripts.Drafts)));
         return scenes.Select(s => Verify(s, [.. scenes.Where(other => other != s), .. own], spells, s.Trigger is { } trigger ? TriggerCheck.TimeOf(trigger, Events, Actors[0], StartMs) - StartMs : null))
-            .OrderByDescending(r => r.Matched).ThenByDescending(r => r.Score).ToList();
+            // (several objects can have the same script: the right one is the one which was used)
+            .OrderByDescending(r => r.Matched).ThenByDescending(r => r.Score).ThenByDescending(r => WithTrigger(r).Trigger is { Result: VerificationResult.Confirmed }).ToList();
     }
 
     /// <param name="script">to compare with the scene</param>
