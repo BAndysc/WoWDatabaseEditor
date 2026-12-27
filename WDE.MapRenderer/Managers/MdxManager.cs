@@ -646,6 +646,8 @@ namespace WDE.MapRenderer.Managers
         /// <param name="character">set = a character: only the chosen parts of the model (hair, sleeves...) are taken</param>
         /// <param name="keepGeosets">the batches remember which part of the model they are</param>
         /// <param name="getReplaceableTexture">the file of a texture which the model leaves to who uses it, e.g. the skin of a creature</param>
+        /// <param name="m2">the model</param>
+        /// <param name="skin">which parts of the model are drawn and with which materials</param>
         private async ValueTask<(Material material, int submesh, MdxBatchData batch)[]?> CreateMaterials(M2 m2, M2Skin skin, string name,
             CharacterModelData? character, bool keepGeosets, Func<M2Texture.TextureType, FileId?>? getReplaceableTexture)
         {

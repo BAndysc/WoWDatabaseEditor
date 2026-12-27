@@ -281,6 +281,7 @@ public sealed class SpellVisualData
     }
 
     /// <param name="readFile">raw file content by DBC name (without path and extension), null when missing</param>
+    /// <param name="version">the client the files are from</param>
     public static SpellVisualData Load(GameFilesVersion version, Func<string, byte[]?> readFile)
     {
         var data = new SpellVisualData();

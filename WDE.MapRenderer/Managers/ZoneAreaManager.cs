@@ -343,7 +343,7 @@ public class ZoneAreaManager : IDisposable
             {
                 wdtBytes = await gameFiles.ReadFile(fullName);
             }
-            catch (Exception e)
+            catch (Exception)
             {
                 Console.WriteLine("Couldn't load file: " + fullName);
                 progress.Done += 64 * 64;

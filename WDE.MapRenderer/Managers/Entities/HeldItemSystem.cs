@@ -72,6 +72,9 @@ public sealed class HeldItemSystem
 
     /// <summary>Puts an item in a weapon slot, 0 empties it.</summary>
     /// <param name="slot">0 - main hand, 1 - off hand, 2 - ranged</param>
+    /// <param name="unit">who holds it</param>
+    /// <param name="itemId">the item, 0 = nothing</param>
+    /// <param name="cancellationToken">gives up the model which is being loaded</param>
     public ValueTask SetItem(Entity unit, int slot, uint itemId, CancellationToken cancellationToken)
     {
         uint displayId = 0, inventoryType = 0, sheatheType = 0;
@@ -126,6 +129,8 @@ public sealed class HeldItemSystem
 
     /// <summary>Takes weapons out or puts them away.</summary>
     /// <param name="animate">false = it is just so, e.g. after a jump in time</param>
+    /// <param name="unit">whose weapons</param>
+    /// <param name="state">what is drawn: nothing, the melee weapons or the ranged one</param>
     public void SetSheathState(Entity unit, SheathState state, bool animate)
     {
         ref var items = ref entityManager.GetComponent<HeldItems>(unit);

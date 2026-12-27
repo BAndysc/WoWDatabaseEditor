@@ -18,6 +18,10 @@ namespace WDE.MpqReader.Structures
         public uint RealHeight { get; }
     
         /// <param name="keepCompressed">Doesn't decompress DXT textures with prepared smaller levels, see <see cref="CompressedData"/></param>
+        /// <param name="bytes">the file, or a buffer which has it</param>
+        /// <param name="start">where the file begins in the buffer</param>
+        /// <param name="length">size of the file</param>
+        /// <param name="maxSize">bigger levels of the texture are left out</param>
         public BLP(byte[] bytes, int start, int length, int maxSize = 0, bool keepCompressed = false)
         {
             var reader = new MemoryBinaryReader(bytes, start, length);

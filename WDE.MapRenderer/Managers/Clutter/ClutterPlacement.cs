@@ -38,6 +38,12 @@ public static class ClutterPlacement
     /// <summary>Terrain in a square of the height map: four triangles which meet in its middle.</summary>
     /// <param name="row">0-1, along X (down)</param>
     /// <param name="column">0-1, along Y (down)</param>
+    /// <param name="topLeft">height of the corner of the square</param>
+    /// <param name="topRight">height of the corner of the square</param>
+    /// <param name="bottomLeft">height of the corner of the square</param>
+    /// <param name="bottomRight">height of the corner of the square</param>
+    /// <param name="middle">height of the middle of the square</param>
+    /// <param name="normal">which way the ground faces there</param>
     public static float GetHeight(float middle, float topLeft, float topRight, float bottomLeft, float bottomRight, float row, float column, out Vector3 normal)
     {
         float down = row - 0.5f;

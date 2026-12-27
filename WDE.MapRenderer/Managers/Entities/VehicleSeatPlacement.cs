@@ -27,6 +27,9 @@ public static class VehicleSeatPlacement
     }
 
     /// <param name="facing">facing of the passenger relative to the vehicle</param>
+    /// <param name="seat">the seat of the vehicle</param>
+    /// <param name="vehicle">what is ridden</param>
+    /// <param name="passenger">who sits there</param>
     public static Matrix Compute(in VehicleSeat seat, CreatureInstance vehicle, CreatureInstance passenger, float facing)
     {
         var vehicleWorld = vehicle.LocalToWorld;
@@ -50,6 +53,10 @@ public static class VehicleSeatPlacement
 
     /// <param name="seatPoint">model to world matrix of the seat's point, null when the model does not have it</param>
     /// <param name="anchor">point of the passenger's model which goes on the seat</param>
+    /// <param name="seat">the seat of the vehicle</param>
+    /// <param name="vehicleWorld">where the vehicle is in the world</param>
+    /// <param name="passengerScale">size of the passenger when it stands on its own</param>
+    /// <param name="facing">which way the passenger looks, relative to the seat</param>
     public static Matrix Compute(in VehicleSeat seat, in Matrix vehicleWorld, Matrix? seatPoint, Vector3 anchor,
         float passengerScale, float facing)
     {

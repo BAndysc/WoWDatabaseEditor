@@ -51,6 +51,9 @@ public sealed class UnitTextSystem
 
     /// <summary>A text which goes along with the owner.</summary>
     /// <param name="height">in the space of the owner</param>
+    /// <param name="owner">what the text goes with</param>
+    /// <param name="text">what it says</param>
+    /// <param name="style">size and color</param>
     public Entity Attach(Entity owner, string text, float height, in WorldTextStyle style)
     {
         var entity = uiManager.CreateWorldText(text, in style);
@@ -107,6 +110,7 @@ public sealed class UnitTextSystem
 
     /// <summary>Puts the texts over the unit sitting on the mount.</summary>
     /// <param name="mount">null = it is on the ground again</param>
+    /// <param name="unit">whose texts</param>
     public void SetMount(Entity unit, M2? mount)
     {
         var texts = entityManager.GetComponent<UnitText>(unit);

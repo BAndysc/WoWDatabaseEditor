@@ -403,7 +403,7 @@ namespace WDE.MapRenderer.Utils
                 return false;
             }
             
-            if (dragging is not GizmoMode.KeyboardDrag or GizmoMode.MouseDrag && inputManager.Keyboard.JustPressed(Key.G))
+            if (dragging is not (GizmoMode.KeyboardDrag or GizmoMode.MouseDrag) && inputManager.Keyboard.JustPressed(Key.G))
             {
                 if (dragging == GizmoMode.Rotation)
                     FinishRotation();

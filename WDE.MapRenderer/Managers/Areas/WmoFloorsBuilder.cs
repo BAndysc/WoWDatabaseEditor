@@ -61,6 +61,8 @@ public sealed class WmoFloorsBuilder
     }
 
     /// <param name="readFile">called from several threads at the same time</param>
+    /// <param name="areas">which parts of which buildings have areas</param>
+    /// <param name="cancel">stops the work when the view is closed</param>
     public WmoFloorsBuilder(Func<string, PooledArray<byte>?> readFile, WmoAreaTableStore areas, CancellationToken cancel = default)
     {
         this.readFile = readFile;

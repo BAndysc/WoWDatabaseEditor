@@ -153,6 +153,8 @@ public sealed class M2ParticleEmitterState
     /// <summary>Advances the live particles and emits new ones.</summary>
     /// <param name="emitterToWorld">emitter space (bone) to world</param>
     /// <param name="emit">false = only age what is alive (effect is ending)</param>
+    /// <param name="deltaSeconds">time since the last update</param>
+    /// <param name="animation">which animation of the model plays and how far it is</param>
     public void Update(float deltaSeconds, in Matrix emitterToWorld, in EffectAnimationState animation, bool emit)
     {
         if (deltaSeconds <= 0)

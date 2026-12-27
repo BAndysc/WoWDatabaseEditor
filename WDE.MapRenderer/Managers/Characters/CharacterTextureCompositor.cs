@@ -50,6 +50,9 @@ public static class CharacterTextureCompositor
 
     /// <summary>Order in which the items are painted over a region, lower first; -1 = the item is not painted there.</summary>
     /// <param name="robeWorn">whether the chest item is a robe</param>
+    /// <param name="slot">where the item is worn</param>
+    /// <param name="region">the part of the skin texture</param>
+    /// <param name="item">which parts of the model the item changes</param>
     public static int GetItemLayer(CharacterItemSlot slot, CharacterTextureRegion region, in ItemGeosetGroups item, bool robeWorn)
     {
         return (region, slot) switch

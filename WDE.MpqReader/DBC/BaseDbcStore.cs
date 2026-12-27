@@ -94,7 +94,7 @@ public abstract class BaseDbcStore<TKey, TVal> where TKey : notnull
             val = allValues[index];
             return true;
         }
-        val = default;
+        val = default!;
         return false;
     }
 

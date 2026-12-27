@@ -35,6 +35,10 @@ public sealed class ModelEntitySystem
 
     /// <summary>Gives the entity an animated model with its particles.</summary>
     /// <param name="hideInactiveParts">for models with parts to choose from, e.g. haircuts</param>
+    /// <param name="entity">what gets the model</param>
+    /// <param name="instance">the model</param>
+    /// <param name="attachedTo">set = the model hangs on a bone of this one and moves with it</param>
+    /// <param name="attachment">where on that model it hangs</param>
     public M2AnimationComponentData AddModel(Entity entity, MdxManager.MdxInstance instance,
         M2AnimationComponentData? attachedTo = null, M2AttachmentType? attachment = null, bool hideInactiveParts = false)
     {

@@ -34,9 +34,8 @@ public ref struct Item
             if (appearanceStore.TryGetValue(modifiedAppearances->ItemAppearanceId, out var itemAppearance))
             {
                 DisplayId = itemAppearance->DisplayId;
-                if (itemAppearance->InventoryIcon.HasValue &&
-                    itemAppearance->InventoryIcon.Value.FileDataId > 0)
-                    InventoryIcon = itemAppearance->InventoryIcon;
+                if (itemAppearance->InventoryIcon is { FileDataId: > 0 } icon)
+                    InventoryIcon = icon;
             }
         }
         InventoryType = row.GetByte("InventoryType");

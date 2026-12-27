@@ -88,6 +88,8 @@ public readonly record struct GroundPictureShape(int Bone, Vector3 Center, Vecto
 
     /// <summary>The box the picture is projected in: x and y are the picture, z is up. False when it has no size now.</summary>
     /// <param name="reach">how far above and below the picture the ground may be</param>
+    /// <param name="boneToWorld">where the bone of the picture is in the world</param>
+    /// <param name="box">the space in which the picture is painted on the ground</param>
     public bool TryGetBox(in Matrix boneToWorld, float reach, out Matrix box)
     {
         box = Matrix.CreateScale(HalfSize.X, HalfSize.Y, 1) * Matrix.CreateTranslation(Center) * boneToWorld;

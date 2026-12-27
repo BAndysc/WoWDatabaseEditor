@@ -55,6 +55,11 @@ public static class VehicleSeatTransition
     }
 
     /// <param name="time">seconds since the passenger was told to change its place</param>
+    /// <param name="jump">how this seat is got on or off</param>
+    /// <param name="easeIn">the move starts slowly</param>
+    /// <param name="easeOut">the move ends slowly</param>
+    /// <param name="from">where the unit was</param>
+    /// <param name="to">where it is going</param>
     public static Matrix Compute(in VehicleSeatJump jump, bool easeIn, bool easeOut, in Matrix from, in Matrix to, float time)
     {
         var start = from.Translation;
