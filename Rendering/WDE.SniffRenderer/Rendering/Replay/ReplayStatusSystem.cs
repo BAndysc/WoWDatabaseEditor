@@ -25,7 +25,6 @@ public sealed class ReplayStatusSystem
     public const long CastTextMs = 1800;
     private const float CastRise = 1.0f;
     private const int MaxCastsShown = 4;
-    private const string UnknownSpell = "spell";
     private static readonly Vector4 FullColor = new(0.45f, 0.95f, 0.4f, 1);
     private static readonly Vector4 EmptyColor = new(1, 0.3f, 0.25f, 1);
     private static readonly Vector4 CastColor = new(1, 0.85f, 0.4f, 1);
@@ -135,7 +134,11 @@ public sealed class ReplayStatusSystem
     private string GetSpellName(uint spell)
     {
         if (!spellNames.TryGetValue(spell, out var name))
-            spellNames[spell] = name = (spellService.Exists(spell) ? spellService.GetName(spell) : null) ?? UnknownSpell;
+        {
+            // one which the client's tables don't have (of another build, or only on the server) is told by its number
+            name = spellService.Exists(spell) ? spellService.GetName(spell) : null;
+            spellNames[spell] = name = string.IsNullOrEmpty(name) ? "Spell " + spell : name;
+        }
         return name;
     }
 
