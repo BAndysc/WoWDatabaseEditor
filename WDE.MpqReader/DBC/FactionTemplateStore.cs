@@ -27,11 +27,31 @@ public ref struct FactionTemplate
         Friends = (FactionGroups)row.GetUInt(4);
         Enemies = (FactionGroups)row.GetUInt(5);
     }
+
+    /// <summary>A row of Legion</summary>
+    public FactionTemplate(IWdcIterator row)
+    {
+        Id = (uint)row.Id;
+        Groups = (FactionGroups)row.GetByte("FactionGroup");
+        Friends = (FactionGroups)row.GetByte("FriendGroup");
+        Enemies = (FactionGroups)row.GetByte("EnemyGroup");
+    }
 }
 
 public class FactionTemplateStore : NativeBaseDbcStore<uint, FactionTemplate>
 {
     public FactionTemplateStore(IDBC rows) : base(rows.RecordCount)
+    {
+        int index = 0;
+        foreach (var row in rows)
+        {
+            ref var o = ref this.ElementAt(index++);
+            o = new FactionTemplate(row);
+            Set(o.Id, ref o);
+        }
+    }
+
+    public FactionTemplateStore(IWDC rows) : base(rows.RecordCount)
     {
         int index = 0;
         foreach (var row in rows)
