@@ -124,6 +124,14 @@ namespace WDE.MapRenderer.Managers
         private const float FrameBackYards = 12f;
         private const float FrameUpYards = 4f;
         private const float FrameLeftYards = 4f;
+        // the camera which flies to something stays this high over the ground there; a floor further than that from
+        // the target up or down is another one (a cave under a hill, a bridge)
+        private const float MinHeightOverGround = 1.5f;
+        private const float MaxGroundDifference = 40f;
+
+        /// <summary>How high the ground is at x, y, the floor nearest to the given height; null where it is not
+        /// known. Given by the game, which knows the terrain.</summary>
+        public Func<float, float, float?, float?>? GroundHeight;
         private bool flyActive;
         private Vector3 flyFrom;
         private Vector3 flyTarget;
@@ -191,8 +199,24 @@ namespace WDE.MapRenderer.Managers
             Interlocked.Increment(ref placements); // the map which is drawn beside the view calls this from its own thread
             // NB: FrameFor reads Rotation, so it must only run on the game thread; flyHere is only ever
             // passed by the on-thread SetMap path, never by the off-thread minimap drag.
+            Vector3? lookAtAfter = null;
             if (flyHere)
-                pos = FrameFor(pos);
+            {
+                var target = pos;
+                pos = FrameFor(target);
+                // A camera which looks up is put below what it flies to, and near the ground that is under it: all
+                // there is to see from there is the underside of the world. It is lifted over the ground, and as
+                // the target is no longer where the camera looks, turned to it.
+                if (GroundHeight?.Invoke(pos.X, pos.Y, target.Z) is { } ground &&
+                    MathF.Abs(ground - target.Z) < MaxGroundDifference && pos.Z < ground + MinHeightOverGround)
+                {
+                    pos.Z = ground + MinHeightOverGround;
+                    lookAtAfter = target;
+                }
+            }
+
+            if (engine.IsOnGameThread && lookAtAfter is { } lookAt)
+                FaceDirection(lookAt - pos);
 
             if (engine.IsOnGameThread)
             {

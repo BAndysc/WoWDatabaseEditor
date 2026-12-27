@@ -168,6 +168,7 @@ namespace WDE.MapRenderer
             worldManager = ResolveOrCreate<WorldManager>();
             chunkManager = ResolveOrCreate<ChunkManager>();
             cameraManager = ResolveOrCreate<CameraManager>();
+            cameraManager.GroundHeight = chunkManager.HeightAtPosition;
             lightingManager = ResolveOrCreate<LightingManager>();
             areaTriggerManager = ResolveOrCreate<AreaTriggerManager>();
             raycastSystem = ResolveOrCreate<RaycastSystem>();
