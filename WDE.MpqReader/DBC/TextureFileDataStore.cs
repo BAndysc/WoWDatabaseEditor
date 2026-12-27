@@ -16,7 +16,13 @@ public class TextureFileDataStore : NativeBaseDbcStore<int, TextureFileData>
         {
             ref var o = ref this.ElementAt(index++);
             o = new TextureFileData(i);
-            Set(o.MaterialId, ref o);
+            // A material can have a few files: the one which is asked for by the material is its picture, not the
+            // glow or the shine which go with it (a glow painted as the skin is a black body with bright lines).
+            unsafe
+            {
+                if (!TryGetValue(o.MaterialId, out var known) || o.UsageType < known->UsageType)
+                    Set(o.MaterialId, ref o);
+            }
         }
     }
 }

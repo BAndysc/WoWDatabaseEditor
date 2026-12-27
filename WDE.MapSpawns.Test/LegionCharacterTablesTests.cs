@@ -91,9 +91,10 @@ public class LegionCharacterTablesTests
                 new Row(2, ("ComponentSection", 7), ("MaterialResourcesID", 10), ("ItemDisplayInfoID", 50))),
             // TextureFileData: the files of the materials
             new Table(new Row(900, ("MaterialResourcesID", 9)), new Row(901, ("MaterialResourcesID", 9)), new Row(910, ("MaterialResourcesID", 10)),
-                new Row(999, ("MaterialResourcesID", 9))),
-            // ComponentTextureFileData: 900 male, 901 female, 910 for both; 999 is not a texture of an item
-            new Table(new Row(900, ("GenderIndex", 0)), new Row(901, ("GenderIndex", 1)), new Row(910, ("GenderIndex", 2))));
+                new Row(999, ("MaterialResourcesID", 9)), new Row(950, ("MaterialResourcesID", 9), ("UsageType", 2))),
+            // ComponentTextureFileData: 900 male, 901 female, 910 for both; 999 is not a texture of an item; 950 is
+            // the glow of the male one, not its picture
+            new Table(new Row(900, ("GenderIndex", 0)), new Row(901, ("GenderIndex", 1)), new Row(910, ("GenderIndex", 2)), new Row(950, ("GenderIndex", 0))));
 
         Assert.IsFalse(store.IsEmpty);
         Assert.AreEqual(900, store.GetTexture(50, 3, 0));

@@ -28,7 +28,8 @@ public class ItemComponentTextureStore
         var filesOfMaterial = new Dictionary<int, (int Male, int Female)>((int)components.RecordCount);
         foreach (var row in files)
         {
-            if (!sexOfFile.TryGetValue(row.Id, out var sex))
+            // only the picture of the material: its other files are the shine and the glow which go with it
+            if (row.GetByte("UsageType") != 0 || !sexOfFile.TryGetValue(row.Id, out var sex))
                 continue;
             var material = row.GetInt("MaterialResourcesID");
             filesOfMaterial.TryGetValue(material, out var pair);
