@@ -79,7 +79,8 @@ public class SmartScriptSceneReaderTests
             .Read(new SceneScripts(null, null, drafts), new SceneContent(Entry, [Entry], []));
 
         Assert.That(scenes.Select(s => s.NeverStarts != null), Is.EqualTo(new[] { false, isTwice }));
-        Assert.That(scenes[0].Notes, Has.Count.EqualTo(isTwice ? 1 : 0));
+        // (another event of the same moment is only told)
+        Assert.That(scenes[0].Notes, quest == 1 ? Has.One.Contains(isTwice ? "remove it" : "both happen") : Is.Empty);
     }
 
     [TestCase(SmartEventType.AcceptedQuest, true)]
@@ -184,13 +185,26 @@ public class SmartScriptSceneReaderTests
         Assert.That(scene.Steps[^1].Lost, Is.EqualTo(second));
     }
 
+    [TestCase(1, LostReason.OnlyInFight)]
+    [TestCase(2, LostReason.None)]
+    public async Task AListInTheEventCanStandStill(int timer, LostReason expected)
+    {
+        var scene = await ReadFirst(Draft(Entry, SmartScriptType.Creature,
+            On(SmartEventType.AcceptedQuest, [1], Do(SmartActionType.Emote, 6), Do(SmartActionType.BeginInlineActionList, timer, 0), Do(SmartActionType.Emote, 5))));
+        Assert.That(scene.Steps.Select(s => s.Lost), Is.EqualTo(new[] { LostReason.None, expected }));
+    }
+
+    [Test]
+    public async Task AGroupWithoutTextsIsAFailure() =>
+        Assert.That((await ReadFirst(Draft(Entry, SmartScriptType.Creature, On(SmartEventType.AcceptedQuest, [1], Do(SmartActionType.Talk, 9), Do(SmartActionType.Emote, 5))))).Failures.Single().What, Does.Contain("Talk group 9"));
+
     [TestCase(1, 0)]
     [TestCase(2, 1)]
-    public async Task ASignalWhichNobodyWaitsForIsTold(int data, int notes)
+    public async Task ASignalWhichNobodyWaitsForIsTold(int data, int failures)
     {
         var scene = await ReadFirst(Draft(Entry, SmartScriptType.Creature,
             On(SmartEventType.AcceptedQuest, [1], Do(SmartActionType.SetData, 1, data), Do(SmartActionType.Emote, 6)), On(SmartEventType.DataSet, [1, 1], Do(SmartActionType.Emote, 5))));
-        Assert.That(scene.Notes.Count(n => n.Contains("sends the data")), Is.EqualTo(notes));
+        Assert.That(scene.Failures.Count(f => f.What.Contains("sends the data")), Is.EqualTo(failures));
     }
 
     [TestCase(1, 2)]

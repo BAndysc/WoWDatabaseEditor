@@ -77,6 +77,10 @@ internal static class SpellServiceExtensions
     public static bool IsEndlessAura(this IDbcSpellService spells, uint spell) => spells.Exists(spell) &&
         spells.GetSpellDuration(spell) == TimeSpan.MaxValue && spells.HasEffect(spell, e => e == SpellEffectType.ApplyAura);
 
+    /// <summary>In milliseconds, null = it is no aura, or one which is over soon, or never.</summary>
+    public static int? BuffDurationOf(this IDbcSpellService spells, uint spell) => spells.SpellCount > 0 && spells.Exists(spell) && spells.HasEffect(spell, e => e == SpellEffectType.ApplyAura) &&
+        spells.GetSpellDuration(spell) is { TotalMinutes: >= 1 and <= 120 } duration ? (int)duration.TotalMilliseconds : null;
+
     /// <summary>The caster kills itself.</summary>
     public static bool IsSuicide(this IDbcSpellService spells, uint spell) => spells.Exists(spell) &&
         spells.HasEffect(spell, e => e == SpellEffectType.InstaKill) && spells.HasTarget(spell, t => t == SpellTarget.UnitCaster);

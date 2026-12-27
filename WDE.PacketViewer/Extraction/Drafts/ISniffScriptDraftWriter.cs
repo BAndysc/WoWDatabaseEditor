@@ -20,6 +20,8 @@ public sealed class AmbientAction
     public uint? TargetEntry { get; init; }
     /// <summary>The spell does not find the target on its own.</summary>
     public bool NeedsTarget { get; init; }
+    /// <summary>null = the first time comes like all others.</summary>
+    public int? FirstMs { get; init; }
     public required int RepeatMin { get; init; }
     public required int RepeatMax { get; init; }
     /// <summary>The spells which come after it, in the order of time.</summary>

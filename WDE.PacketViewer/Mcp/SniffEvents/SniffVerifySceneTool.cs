@@ -107,7 +107,7 @@ public class SniffVerifySceneTool : McpTool<SniffVerifySceneInput, SniffVerifySc
         AddLinesOfOtherPlays(input, sniff, scene);
 
         var drafts = ScriptDraftInput.Read(input.Drafts);
-        var problems = await DraftValidator.Validate(tools, drafts, token);
+        List<DraftProblem> problems = [.. await DraftValidator.Validate(tools, drafts, token), .. DraftedTexts.Check(drafts, sniff.Events)];
         var results = (await scene.Compare(reader, creatureReader,
             new SceneScripts(input.DbScript is { } db ? new DbScriptReference(db.Type, db.Id) : null,
                 input.SmartScript is { } smart ? new SmartSceneReference(smart.EntryOrGuid, smart.ScriptType, smart.Event) : null, drafts), spells.Value)).ToList();

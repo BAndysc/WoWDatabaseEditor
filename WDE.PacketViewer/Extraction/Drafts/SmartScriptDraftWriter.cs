@@ -244,9 +244,9 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
         }
 
         // the spell only tells the lists apart
-        var script = Draft(entry, actions.GroupBy(a => (a.RepeatMin, a.RepeatMax, List: a.Then.Count > 0 ? a.Spell : 0)).Select(together => new SmartEvent
+        var script = Draft(entry, actions.GroupBy(a => (First: a.FirstMs, a.RepeatMin, a.RepeatMax, List: a.Then.Count > 0 ? a.Spell : 0)).Select(together => new SmartEvent
         {
-            Id = SmartEventType.UpdateOutOfCombat, Params = [together.Key.RepeatMin, together.Key.RepeatMax, together.Key.RepeatMin, together.Key.RepeatMax],
+            Id = SmartEventType.UpdateOutOfCombat, Params = [together.Key.First ?? together.Key.RepeatMin, together.Key.First ?? together.Key.RepeatMax, together.Key.RepeatMin, together.Key.RepeatMax],
             Actions = together.Key.List != 0 ? WithNext(together.Single()) : together.Select(ToAction).ToList()
         }));
         return newTexts.Count > 0 ? [InsertTexts(newTexts, notes), script] : [script];

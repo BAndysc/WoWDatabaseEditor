@@ -73,6 +73,10 @@ public class SmartScriptSceneReader : ISniffSceneReader
                 for (int other = i + 1; other < events.Count; ++other)
                     if (!dead.ContainsKey(other) && TwinOf(events, other)?.First == i)
                         scene.Notes.Add($"Event {other} is started by the same: remove it, or make one event of both");
+                if (scene.Trigger is { Kind: SceneTriggerKind.QuestAccept or SceneTriggerKind.QuestReward or SceneTriggerKind.GossipSelect or SceneTriggerKind.SpellClick } trigger && scene.NeverStarts == null &&
+                    Enumerable.Range(0, events.Count).Where(other => other != i && !dead.ContainsKey(other) && TwinOf(events, other) == null && TwinOf(events, i) == null &&
+                                                                     ScriptedTrigger.Of(events[other], reference) is { } same && (same.Kind, same.Id, same.Option) == (trigger.Kind, trigger.Id, trigger.Option)).ToList() is { Count: > 0 } together)
+                    scene.Notes.Add($"Event {string.Join(", ", together)} is started by the same, too: both happen. Check that this is wanted, e.g. that they don't say nearly the same");
                 scene.StartsSometimes = events[i].Chance is < Always || SmartScriptReader.LimitsOf(events[i]) != null;
                 if (events[i].Chance is { } chance and < Always)
                     scene.Notes.Add($"The event starts it only with a chance of {chance}%");
@@ -81,7 +85,9 @@ public class SmartScriptSceneReader : ISniffSceneReader
                 if (events[i] is { Flags: { } flags, Id: SmartEventType.AcceptedQuest or SmartEventType.RewardQuest or SmartEventType.GossipSelect or SmartEventType.GossipHello or SmartEventType.SpellClick or SmartEventType.SpellHit or SmartEventType.DataSet } &&
                     flags.HasFlag(SmartEventFlags.NotRepeatable))
                     scene.Notes.Add("The event is not repeatable: only the first player gets the scene, until the creature respawns or resets after a fight");
-                var expansion = new Expansion(library, scene) { IsInPeace = events[i].Id is SmartEventType.AcceptedQuest or SmartEventType.RewardQuest or SmartEventType.GossipSelect or SmartEventType.GossipHello };
+                if (scene.Trigger is { Kind: SceneTriggerKind.QuestAccept or SceneTriggerKind.QuestReward, RestMs: > LongCooldownMs and var rest })
+                    scene.Notes.Add($"The event has a cooldown of {rest / 1000} s: other players don't get the scene in that time");
+                var expansion = new Expansion(library, scene) { IsInPeace = content.NeverFights || events[i].Id is SmartEventType.AcceptedQuest or SmartEventType.RewardQuest or SmartEventType.GossipSelect or SmartEventType.GossipHello };
                 await expansion.Add(events[i], $"{reference.ScriptType} {reference.EntryOrGuid}", i, main, default, false, 0);
                 await expansion.FollowPaths();
                 scenes.Add(scene);
@@ -95,6 +101,9 @@ public class SmartScriptSceneReader : ISniffSceneReader
                 scenes.Remove(ofPath);
         return scenes.Where(s => s.Steps.Count > 0 || s.IsBroken).ToList();
     }
+
+    /// <summary>A shorter one is not told.</summary>
+    private const int LongCooldownMs = 30_000;
 
     /// <summary>Why an event should not be there next to an earlier one.</summary>
     private readonly record struct Twin(int First, string Why);
@@ -311,6 +320,7 @@ public class SmartScriptSceneReader : ISniffSceneReader
 
         public async Task<TimeRange> Add(SmartEvent e, string script, int row, SmartActor self, TimeRange time, bool isOptional, int depth)
         {
+            var before = lost;
             isOptional |= e.Chance is < Always;
             var actions = e.Actions ?? [];
             for (int i = 0; i < actions.Count; ++i)
@@ -319,7 +329,10 @@ public class SmartScriptSceneReader : ISniffSceneReader
                     time = time.Later(new TimeRange((int)actions[i].Params[0], (int)actions[i].Params[1]));
                 else if (actions[i].Id != SmartActionType.BeginInlineActionList)
                     await Add(actions[i], new ScriptRow(script, row, i), self, time, isOptional, depth);
+                else if (IsInPeace && (SmartActionListTimer)actions[i].Params[0] == SmartActionListTimer.InCombat)
+                    lost = LostReason.OnlyInFight;
             }
+            lost = before;
             return time;
         }
 
@@ -379,7 +392,14 @@ public class SmartScriptSceneReader : ISniffSceneReader
                     var receiver = action.Target is { Id: not SmartTargetType.None } ? action.Target : action.Source;
                     var receivedBy = receiver.ActorOf(self);
                     if ((await Start(receivedBy, SmartEventType.DataSet, e => e.Params[0] == action.Params[0] && e.Params[1] == action.Params[1], time, isOptional, depth)).Count == 0)
-                        scene.Notes.Add($"{place.Script}, row {place.Row} sends the data {action.Params[0]} {action.Params[1]} to {(receivedBy.Entry == 0 ? "something which is no known creature" : receivedBy.Entry)}, and no event of its SmartScript waits for it");
+                    {
+                        var who = receivedBy.Entry == 0 ? "something which is no known creature" : receivedBy.Entry.ToString();
+                        // (of the database: the C++ script of the other one can wait for it)
+                        if (scene.Origin == ScriptOrigin.Draft)
+                            scene.Failures.Add(new ScriptedFailure(place, time, $"{self.Entry}: sends the data {action.Params[0]} {action.Params[1]} to {who}", "No event of its SmartScript waits for it: nothing happens"));
+                        else
+                            scene.Notes.Add($"{place.Script}, row {place.Row} sends the data {action.Params[0]} {action.Params[1]} to {who}, and no event of its SmartScript waits for it");
+                    }
                     return;
                 case SmartActionType.CreateTimedEvent:
                     await Start(self, SmartEventType.TimedEventTriggered, e => e.Params[0] == action.Params[0], time.Later(new TimeRange((int)action.Params[1], (int)action.Params[2])), isOptional || action.Params[5] is > 0 and < Always, depth);
@@ -413,6 +433,11 @@ public class SmartScriptSceneReader : ISniffSceneReader
                 actor = self;
             if (actor.Entry == 0)
                 return;
+            if (action.Id == SmartActionType.Talk && (await library.TextsOf(actor.Entry, action.Params[0])).Count == 0)
+            {
+                scene.Failures.Add(new ScriptedFailure(place, time, $"{actor.Entry}: Talk group {action.Params[0]}", "The group is not in creature_text: nothing is said"));
+                return;
+            }
             if (await Read(action, actor) is not { } step)
             {
                 scene.Notes.Add($"Not compared: {action.Name ?? action.Id.ToString()}");
@@ -495,11 +520,7 @@ public class SmartScriptSceneReader : ISniffSceneReader
             switch (action.Id)
             {
                 case SmartActionType.Talk:
-                    var texts = await library.TextsOf(actor.Entry, action.Params[0]);
-                    if (texts.Count > 0)
-                        return step with { Kind = SceneStepKind.Talk, Texts = texts };
-                    scene.Notes.Add($"{actor.Entry} says the group {action.Params[0]}, which is not in creature_text");
-                    return null;
+                    return step with { Kind = SceneStepKind.Talk, Texts = await library.TextsOf(actor.Entry, action.Params[0]) };
                 case SmartActionType.Emote:
                     return step with { Kind = SceneStepKind.Emote, Ids = [id] };
                 case SmartActionType.RandomEmote:

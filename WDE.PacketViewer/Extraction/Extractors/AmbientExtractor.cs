@@ -21,6 +21,9 @@ public class AmbientExtractor : ISniffCandidateExtractor
     private const int MinIntervals = 3;
     private const int GoodIntervals = 8;
     private const int MaxTargetsTold = 5;
+    /// <summary>After the spawn, or a fight.</summary>
+    private const int BuffAfterMs = 1000;
+    private const int MsPerMinute = 60_000;
     /// <summary>A timer is not that irregular: something else starts the action.</summary>
     private const int MaxSpread = AmbientObservation.MaxSpread;
     private readonly ICachedDatabaseProvider database;
@@ -57,7 +60,7 @@ public class AmbientExtractor : ISniffCandidateExtractor
             var (entry, things) = (record.Entry, record.Actions);
             token.ThrowIfCancellationRequested();
             var triggered = things.Keys.Where(t => t.Kind == AmbientKind.Spell).SelectMany(t => spells.TriggeredSpells(t.Spell)).ToHashSet();
-            var repeated = things.Where(t => t.Value.Intervals.Count >= MinIntervals && t.Key.Kind switch
+            var repeated = things.Where(t => (t.Value.Intervals.Count >= MinIntervals || BuffDurationOf(t.Key, t.Value) != null) && t.Key.Kind switch
                 {
                     AmbientKind.Spell => !triggered.Contains(t.Key.Spell) && (spells.SpellCount == 0 || spells.Exists(t.Key.Spell)),
                     AmbientKind.Lines => !t.Value.IsScene,
@@ -71,12 +74,18 @@ public class AmbientExtractor : ISniffCandidateExtractor
                 continue;
 
             var actions = new List<AmbientAction>();
-            var isDrafted = repeated.Where(r => record.IsOfEntry(r.Key, r.Value)).ToDictionary(r => r.Key, r => r.Value);
+            var isDrafted = repeated.Where(r => record.IsOfEntry(r.Key, r.Value) && BuffDurationOf(r.Key, r.Value) == null).ToDictionary(r => r.Key, r => r.Value);
             var next = record.Follows.Where(f => isDrafted.ContainsKey(AmbientKey.Of(f.Key)) && isDrafted.ContainsKey(AmbientKey.Of(f.Value.First))).ToLookup(f => f.Value.First, f => (Spell: f.Key, f.Value.DelayMs, f.Value.Times));
             var follows = next.SelectMany(n => n).Select(n => AmbientKey.Of(n.Spell)).ToHashSet();
             var notes = new List<string>();
             foreach (var (key, item) in repeated)
             {
+                if (BuffDurationOf(key, item) is { } duration)
+                {
+                    actions.Add(new AmbientAction { Kind = key.Kind, Spell = key.Spell, FirstMs = BuffAfterMs, RepeatMin = duration, RepeatMax = duration });
+                    notes.Add($"{NameOf(key, item)}: {item.Units.Count} creatures cast it on themselves, once each. It is a buff of {duration / MsPerMinute} minutes, the draft casts it at once and again when it is over");
+                    continue;
+                }
                 var (min, max) = Range(item.Intervals);
                 var target = item.MostFrequentTarget;
                 if (!record.IsOfEntry(key, item))
@@ -130,6 +139,9 @@ public class AmbientExtractor : ISniffCandidateExtractor
             });
         }
     }
+
+    /// <returns>null = it is no buff which the creatures cast on themselves</returns>
+    private int? BuffDurationOf(AmbientKey key, AmbientObservation seen) => key.Kind == AmbientKind.Spell && spells.BuffDurationOf(key.Spell) is { } duration && seen.IsOwnBuff(duration) ? duration : null;
 
     private string NameOf(AmbientKey key, AmbientObservation seen) => key.Kind switch
     {

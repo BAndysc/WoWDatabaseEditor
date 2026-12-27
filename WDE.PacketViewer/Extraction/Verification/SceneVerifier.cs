@@ -80,6 +80,7 @@ public sealed class SceneVerifier
         var checks = verifier.Check(start);
         if (places != null)
             checks.AddRange(FailedSearches(script.Searches, places, start));
+        checks.AddRange(script.Failures.Select(f => new SceneStepCheck { Place = f.Place, What = f.What, At = f.Time, Result = VerificationResult.Differs, Why = f.Why }));
         // a script does not explain what it does too rarely itself
         var own = script.Steps.Select(s => (s.Place.Script, s.Place.Row)).ToHashSet();
         var missing = verifier.Missing(others.SelectMany(o => o.Steps).Where(s => !own.Contains((s.Place.Script, s.Place.Row))).ToList(), start);

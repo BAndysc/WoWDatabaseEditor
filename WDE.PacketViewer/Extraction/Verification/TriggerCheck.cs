@@ -30,8 +30,8 @@ public sealed record ScriptedTrigger(SceneTriggerKind Kind, uint Id = 0, uint Op
     {
         (SmartScriptType.AreaTrigger, _) => new ScriptedTrigger(SceneTriggerKind.AreaTrigger, (uint)script.EntryOrGuid),
         (SmartScriptType.GameObject, SmartEventType.GossipHello) => new ScriptedTrigger(SceneTriggerKind.UseGameObject, Entry: script.EntryOrGuid > 0 ? (uint)script.EntryOrGuid : null),
-        (_, SmartEventType.AcceptedQuest) => new ScriptedTrigger(SceneTriggerKind.QuestAccept, (uint)e.Params[0]),
-        (_, SmartEventType.RewardQuest) => new ScriptedTrigger(SceneTriggerKind.QuestReward, (uint)e.Params[0]),
+        (_, SmartEventType.AcceptedQuest) => new ScriptedTrigger(SceneTriggerKind.QuestAccept, (uint)e.Params[0]) { RestMs = (long)Math.Max(e.Params[1], e.Params[2]) },
+        (_, SmartEventType.RewardQuest) => new ScriptedTrigger(SceneTriggerKind.QuestReward, (uint)e.Params[0]) { RestMs = (long)Math.Max(e.Params[1], e.Params[2]) },
         (_, SmartEventType.GossipSelect) => new ScriptedTrigger(SceneTriggerKind.GossipSelect, (uint)e.Params[0], (uint)e.Params[1]),
         (SmartScriptType.Creature, SmartEventType.GossipHello) => new ScriptedTrigger(SceneTriggerKind.GossipHello),
         (SmartScriptType.Creature, SmartEventType.SpellHit) => new ScriptedTrigger(SceneTriggerKind.UseItem, (uint)e.Params[0])

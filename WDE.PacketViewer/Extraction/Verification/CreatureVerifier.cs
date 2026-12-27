@@ -375,10 +375,10 @@ public sealed class CreatureVerifier
             yield return new CastProblem(ScriptFaults.Target, wrong);
         if (cast.OnCreature is > 0 and var named && seen.OnCreatures * 2 > seen.OnSelf + seen.OnOthers && fights.TargetEntries.TryGetValue(cast.Spell, out var hit) && !hit.Contains(named))
             yield return new CastProblem(ScriptFaults.Target, $"The script casts it on {named}, it was cast on {string.Join(", ", hit.Take(ShownTargets))}");
-        if (cast.How is not { } how)
-            yield break;
         if (cast.IsOnPlayers && seen.OnCreatures * 2 > seen.OnSelf + seen.OnOthers)
             yield return new CastProblem(ScriptFaults.Target, $"The script casts it on players only, it was cast on creatures {seen.OnCreatures} of {seen.OnOthers + seen.OnSelf} times");
+        if (cast.How is not { } how)
+            yield break;
         if (how.IsByTarget)
             yield return new CastProblem(ScriptFaults.CastFlags, "The script lets the target cast it (cast flag), the creature cast it itself");
         if (how.IsTriggered && seen.WithBar > 0)
@@ -762,8 +762,9 @@ public sealed class CreatureVerifier
         foreach (var (key, seen) in ambient.Actions)
         {
             var isSpell = key.Kind == AmbientKind.Spell;
-            if (seen.Intervals.Count < RegularIntervals || script.Ambient.Any(a => a.Action.Kind == key.Kind && a.Action.Spell == key.Spell) || key.Kind == AmbientKind.Lines && seen.IsScene ||
-                key.Kind == AmbientKind.Emotes && (seen.IsIrregular || seen.Emotes.Keys.Any(script.EmotesElsewhere.Contains)) || !ambient.IsOfEntry(key, seen) ||
+            var isBuff = isSpell && spells.BuffDurationOf(key.Spell) is { } duration && seen.IsOwnBuff(duration);
+            if (seen.Intervals.Count < RegularIntervals && !isBuff || script.Ambient.Any(a => a.Action.Kind == key.Kind && a.Action.Spell == key.Spell) || key.Kind == AmbientKind.Lines && seen.IsScene ||
+                key.Kind == AmbientKind.Emotes && (seen.IsIrregular || seen.Emotes.Keys.Any(script.EmotesElsewhere.Contains)) || !isBuff && !ambient.IsOfEntry(key, seen) ||
                 isSpell && (triggered.Contains(key.Spell) || !spells.Exists(key.Spell) || (script.Casts.Any(c => c.Spell == key.Spell) || script.CastsElsewhere.Contains(key.Spell))))
                 continue;
             missing.Add(new MissingInScript
@@ -771,7 +772,7 @@ public sealed class CreatureVerifier
                 What = "outside of fights " + key.Kind switch
                 {
                     AmbientKind.Spell => $"casts {spells.Named(key.Spell)}", AmbientKind.Emotes => $"plays the emotes {string.Join(", ", seen.Emotes.Keys)}", _ => $"says {string.Join(" or ", seen.Lines.Keys.Select(l => $"'{l}'"))}"
-                } + " again and again",
+                } + (isBuff ? " on itself, a long buff" : " again and again"),
                 Spell = isSpell ? key.Spell : null, Seen = new SeenTimes { Count = seen.Count, Repeat = TimeRange.Of(seen.Intervals) }, Packets = Shown(seen.Packets)
             });
         }

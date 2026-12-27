@@ -109,6 +109,9 @@ public readonly record struct ScenePosition(float X, float Y, float Z)
 /// <summary>A script looks for another creature: farther away it doesn't find it, and skips what that one had to do.</summary>
 public readonly record struct ScriptedSearch(ScriptRow Place, uint From, uint For, int Yards, TimeRange Time);
 
+/// <summary>A part of a script which can't do anything, no matter what the sniff shows.</summary>
+public readonly record struct ScriptedFailure(ScriptRow Place, TimeRange Time, string What, string Why);
+
 /// <summary>A script with everything it starts, as one line of time.</summary>
 public sealed class ScriptedScene
 {
@@ -123,6 +126,7 @@ public sealed class ScriptedScene
     public List<ScriptedStep> Steps { get; } = new();
     public List<ScriptedSearch> Searches { get; } = new();
     public List<ScriptedSummon> Summons { get; } = new();
+    public List<ScriptedFailure> Failures { get; } = new();
     /// <summary>What could not be followed or compared.</summary>
     public HashSet<string> Notes { get; } = new();
     /// <summary>It starts something which does not exist, so it can be without any step.</summary>

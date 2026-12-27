@@ -63,6 +63,11 @@ public sealed class AmbientObservation
     /// <summary>Gestures of a talk, a dance of many steps, reactions: no timer makes such pauses.</summary>
     public bool IsIrregular => Intervals.Count > 0 && Intervals.Max() > Intervals.Min() * MaxSpread;
 
+    /// <summary>With fewer creatures it can be a part of a scene.</summary>
+    private const int BuffedUnits = 3;
+    /// <summary>Each of them casts a long buff on itself, and not again before it is over.</summary>
+    public bool IsOwnBuff(int durationMs) => Units.Count >= BuffedUnits && OnSelf == Count && Intervals.All(pause => pause >= durationMs / 2);
+
     /// <summary>null = itself</summary>
     public uint? MostFrequentTarget => TargetEntries.Count > 0 && TargetEntries.Values.Sum() > OnSelf ? TargetEntries.MaxBy(t => t.Value).Key : null;
 }

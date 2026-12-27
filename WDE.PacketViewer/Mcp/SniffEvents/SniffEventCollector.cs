@@ -1151,6 +1151,9 @@ public sealed class SniffCreatureState
 /// <summary>One thing that happened in the sniff. Only the fields that matter for the event type are set.</summary>
 public sealed class SniffEvent
 {
+    /// <summary>It tells that a creature of the entry fights.</summary>
+    public bool IsFightOf(uint entry) => Entry == entry && Type is SniffEventType.CombatEnter or SniffEventType.AiReaction;
+
     public int Packet { get; set; }
     public long TimeMs { get; set; }
     public required SniffEventType Type { get; set; }

@@ -208,7 +208,11 @@ public class SmartScriptReader : ISniffScriptReader
                 case SmartActionType.Talk:
                     var lines = texts[action.Params[0]].ToList();
                     if (lines.Count == 0)
+                    {
                         creature.Notes.Add($"Event {place.Index} says the group {action.Params[0]}, which is not in creature_text");
+                        if (e.Actions is { Count: 1 })
+                            creature.EventsWhichNeverRun[place.Index] = DeadEventReason.NoText;
+                    }
                     else if (e.Id == SmartEventType.UpdateOutOfCombat && !isInList && e.Flags?.HasFlag(SmartEventFlags.NotRepeatable) != true)
                         creature.Ambient.Add(new ScriptedAmbient(place, ScriptedAmbient.Saying(lines, (int)e.Params[2], (int)e.Params[3]), !isInPhase && chance == Always));
                     else

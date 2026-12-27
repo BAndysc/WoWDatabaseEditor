@@ -261,7 +261,7 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
             if (ToAction(action) is { } does)
                 events.Add(new EventAiEvent
                 {
-                    Id = EventAiEventType.TimerOutOfCombat, Flags = EventAiEventFlags.Repeatable, Params = [action.RepeatMin, action.RepeatMax, action.RepeatMin, action.RepeatMax], Actions = [does]
+                    Id = EventAiEventType.TimerOutOfCombat, Flags = EventAiEventFlags.Repeatable, Params = [action.FirstMs ?? action.RepeatMin, action.FirstMs ?? action.RepeatMax, action.RepeatMin, action.RepeatMax], Actions = [does]
                 });
         if (events.Count > 0)
             relays.Add(EventAi(entry, events));

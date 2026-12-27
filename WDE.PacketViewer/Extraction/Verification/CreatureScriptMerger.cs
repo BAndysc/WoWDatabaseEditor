@@ -54,6 +54,8 @@ public sealed record MergePlan(IReadOnlyList<TakenEvent> Taken, IReadOnlyList<st
 public static class CreatureScriptMerger
 {
     private const int Always = 100;
+    /// <summary>So few first casts, so much later than the timer, are no other timer: something kept the creature from casting.</summary>
+    private const int FewTimes = 3, FarLater = 4;
 
     /// <param name="script">the script which is there</param>
     /// <param name="check">what the sniff tells about it</param>
@@ -86,6 +88,11 @@ public static class CreatureScriptMerger
                 taken.Add(new TakenEvent(ofMode, null, drafted[ofMode].ToList()));
                 limited.Add(new LimitedEvent(index, DungeonModes.Dungeons & ~modes));
                 notes.Add($"Event {index} is limited to the other difficulties, in {modes.Describe()} a new event does it: {why}");
+                continue;
+            }
+            if (differing.All(d => (d.Faults & ~ScriptFaults.Chance) == ScriptFaults.FirstTime && d.Seen is { FirstCount: < FewTimes, First: { } first } && script.Casts.Any(c => c.Place == d.Place && c.How is { } how && first.Max > FarLater * how.FirstMax)))
+            {
+                notes.Add($"Event {index} is kept, but {why}. That is too seldom and too late to change its timer: check if it needs a chance or a condition");
                 continue;
             }
             if (better is { } draftEvent && subjects.Count == 1 && known[subjects[0]].Count() == 1 && !script.EventsWithMore.Contains(index))

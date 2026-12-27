@@ -63,6 +63,18 @@ public class AmbientObservationTests
         Assert.That(seen.IsIrregular, Is.EqualTo(isIrregular));
     }
 
+    [TestCase(3, 3, true)]
+    [TestCase(2, 2, false)]
+    [TestCase(3, 2, false)]
+    public void ABuffWhichEachCastsOnItselfIsOneOfTheScript(int units, int onSelf, bool expected)
+    {
+        var seen = new AmbientObservation { Count = units, OnSelf = onSelf };
+        seen.Units.UnionWith(Enumerable.Range(0, units).Select(i => i.ToString()));
+        Assert.That(seen.IsOwnBuff(1_800_000), Is.EqualTo(expected));
+        seen.Intervals.Add(5000);
+        Assert.That(seen.IsOwnBuff(1_800_000), Is.False);
+    }
+
     [Test]
     public void WhatFewCreaturesDoIsOfSomeSpawns()
     {

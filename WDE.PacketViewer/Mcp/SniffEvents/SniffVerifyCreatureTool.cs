@@ -128,7 +128,7 @@ public class SniffVerifyCreatureTool : McpTool<SniffVerifyCreatureInput, SniffVe
         }
 
         var wrong = creatures.Where(c => c.Verification.HasProblems).ToList();
-        var problems = await DraftValidator.Validate(tools, drafts, token);
+        List<DraftProblem> problems = [.. await DraftValidator.Validate(tools, drafts, token), .. DraftedTexts.Check(drafts, documents.SelectMany(d => d.Sniff.Events))];
         return new SniffVerifyCreatureOutput
         {
             DraftProblems = problems.Count > 0 ? problems : null,

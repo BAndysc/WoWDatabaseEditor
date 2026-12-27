@@ -25,6 +25,8 @@ public sealed record SceneContent(uint MainEntry, IReadOnlyCollection<uint> Entr
     public SpellHits Hits { get; init; } = SpellHits.None;
     /// <summary>Who summoned the main creature, null = nobody, a player, or not known.</summary>
     public uint? SummonerEntry { get; init; }
+    /// <summary>The main creature was never seen in a fight.</summary>
+    public bool NeverFights { get; init; }
 }
 
 /// <summary>Reads the scripts of the core as scenes: with the scripts which they start, and the times of all steps.</summary>

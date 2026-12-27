@@ -134,8 +134,18 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
         notes.AddRange(SceneNotes.OfVehicles(scene.Sniff.Events, scene.Actors, input.FromPacket, input.ToPacket, scene.StartMs));
         notes.AddRange(SceneNotes.OfSpawnsBefore(scene.Sniff.Events, scene.Content.Actors, steps, scene.Content.Objects, spells.Value, scene.StartMs));
         var trigger = await FindTrigger(scene);
+        if (LeaderInsteadOfMain(scene, trigger) is { } leader)
+        {
+            var draft = await Execute(new SniffSceneDraftInput
+            {
+                DocumentIndex = input.DocumentIndex, FromPacket = input.FromPacket, ToPacket = input.ToPacket, Actors = [leader, .. scene.Content.Actors.Where(a => a != leader)], OtherDocumentIndexes = input.OtherDocumentIndexes, Skip = input.Skip
+            }, token);
+            draft.Notes.Insert(0, $"{scene.MainEntry} spawns only after {trigger!.Description}: {trigger.Entry}, which was there, is the main actor of this draft");
+            return draft;
+        }
         var repeat = FindRepeat(scene, trigger);
         notes.AddRange(SceneNotes.OfSummons(steps));
+        notes.AddRange(SceneNotes.OfUnknownSpells(steps, spells.Value));
         notes.AddRange(SceneNotes.OfLateActors(steps, scene.Content.Objects, spells.Value));
         notes.AddRange(SceneNotes.OfPlayer(scene.Sniff.Events, scene.Actors, input.FromPacket, input.ToPacket, Math.Max(scene.StartMs, trigger?.TimeMs ?? 0)));
         if (spells.Value.WarningOfMissingData() is { } warning)
@@ -163,11 +173,12 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
                 notes.Insert(0, note);
         var existing = await FindExisting(scene.Content, notes);
         var written = ScriptDrafts.Of(drafts);
+        List<DraftProblem> problems = [.. await DraftValidator.Validate(tools, written, token), .. DraftedTexts.Check(written, scene.Sniff.Events)];
         return new SniffSceneDraftOutput
         {
             Existing = existing, Timeline = timeline, Drafts = drafts, Notes = notes.Distinct().ToList(),
             Verification = verification == null ? null : scene.Content.WithTrigger(verification).OnlyProblems(),
-            DraftProblems = await DraftValidator.Validate(tools, written, token) is { Count: > 0 } problems ? problems : null
+            DraftProblems = problems.Count > 0 ? problems : null
         };
     }
 
@@ -266,6 +277,12 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
             DelayMs = Math.Abs(delay) < SceneBuilder.SameMomentMs ? 0 : delay, SummonedByPlayer = SceneTrigger.IsSummonOfPlayer(scene.Content.Objects[scene.MainActor], events, trigger.TimeMs)
         };
     }
+
+    /// <summary>A script can't belong to a creature which is not there when the scene starts.</summary>
+    /// <returns>the guid of the actor which gets the trigger, null = the main actor is right</returns>
+    private static string? LeaderInsteadOfMain(DraftedScene scene, SceneTrigger? trigger) =>
+        trigger is { Entry: { } starter, IsGameObject: false } && starter != scene.MainEntry && scene.Content.Places.SpawnOf(scene.MainEntry) is { } spawn && spawn + scene.StartMs > trigger.TimeMs &&
+        scene.Content.Places.SpawnOf(starter) == null ? scene.Content.Actors.FirstOrDefault(a => scene.Content.Objects[a].Entry == starter) : null;
 
     /// <summary>The packet of a quest has no quest giver.</summary>
     private async Task<SceneTrigger> WithGiver(SceneTrigger trigger, uint mainEntry)

@@ -30,6 +30,11 @@ public static class SceneNotes
                     ? $"by {spells.Named(spell)}{CasterOf(events, i, spell)}. The draft doesn't cast it, check that something does: a cast of the script, or the quest" : "the draft doesn't summon it, check that something does");
     }
 
+    /// <summary>A server casts nothing which it does not know.</summary>
+    public static IEnumerable<string> OfUnknownSpells(IReadOnlyList<SceneStep> steps, IDbcSpellService spells) =>
+        spells.SpellCount == 0 ? [] : steps.Where(s => s.Kind == SceneStepKind.Cast && !spells.Exists(s.Id)).Select(s => (s.Entry, s.Id)).Distinct()
+            .Select(cast => $"{cast.Entry} casts {cast.Id}, which is not in the client data: the server needs the spell in its own tables, or casts nothing");
+
     /// <summary>The draft lets the main actor summon them, but the sniff doesn't tell who does it.</summary>
     /// <param name="steps">of the scene</param>
     public static IEnumerable<string> OfSummons(IReadOnlyList<SceneStep> steps)

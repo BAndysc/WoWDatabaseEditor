@@ -91,7 +91,9 @@ public enum DeadEventReason
     /// <summary>The highest value of its range is less than the lowest one.</summary>
     EmptyRange,
     /// <summary>The server allows it only in the scripts of quests.</summary>
-    QuestOnly
+    QuestOnly,
+    /// <summary>It only says a text which does not exist.</summary>
+    NoText
 }
 
 public static class DeadEventReasons
@@ -102,6 +104,7 @@ public static class DeadEventReasons
         DeadEventReason.DebugOnly => "It never runs on a usual server: its flags allow it only in debug builds",
         DeadEventReason.QuestOnly => "It never runs: the server allows this event only in the scripts of quests, a creature has the ones for its quest giver (19 accepted, 20 rewarded)",
         DeadEventReason.EmptyRange => "It never runs: the highest health of its range is less than the lowest one, maybe they are swapped",
+        DeadEventReason.NoText => "It does nothing: it only says a group which is not in creature_text",
         DeadEventReason.TimedEvent => "It never runs: it waits for a timed event with an id which the script never creates",
         _ => "It never runs: its phases leave out every one which the script comes to"
     };
