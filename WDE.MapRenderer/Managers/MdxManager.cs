@@ -204,6 +204,8 @@ namespace WDE.MapRenderer.Managers
             public uint displayId;
             private bool? hasAnimations;
             public List<(M2AttachmentType, MdxInstance)>? attachments;
+            /// <summary>Not an item at a place of the body but a part of the body itself, which moves by its bones</summary>
+            public bool skinnedByOwner;
 
             public bool HasAnimations
             {

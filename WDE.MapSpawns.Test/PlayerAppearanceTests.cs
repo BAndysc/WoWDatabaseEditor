@@ -24,6 +24,25 @@ public class PlayerAppearanceTests
     }
 
     [Test]
+    public void LegionLayoutHasTheLooksOfAClassBeforeTheFacialHair()
+    {
+        var layout = PlayerFieldLayout.ForBuild(26124);
+        // a demon hunter: tattoos 2, horns 5, blindfold 9
+        var appearance = PlayerAppearanceDecoder.Apply(null, layout, Pack(10, 12, 0, 1), Pack(1, 1, 1, 1), Pack(2, 5, 9, 3))!;
+
+        Assert.AreEqual(2, appearance.CustomDisplay0);
+        Assert.AreEqual(5, appearance.CustomDisplay1);
+        Assert.AreEqual(9, appearance.CustomDisplay2);
+        Assert.AreEqual(3, appearance.FacialHair);
+
+        // before Legion those bytes were something else
+        var older = PlayerAppearanceDecoder.Apply(null, PlayerFieldLayout.ForBuild(12340), Pack(1, 2, 1, 0), Pack(4, 4, 2, 6), Pack(5, 7, 2, 1))!;
+        Assert.AreEqual(0, older.CustomDisplay0);
+        Assert.AreEqual(0, older.CustomDisplay1);
+        Assert.AreEqual(0, older.CustomDisplay2);
+    }
+
+    [Test]
     public void OldLayoutHasSexInTheThirdByteAndFacialHairInTheFirst()
     {
         var layout = PlayerFieldLayout.ForBuild(12340);

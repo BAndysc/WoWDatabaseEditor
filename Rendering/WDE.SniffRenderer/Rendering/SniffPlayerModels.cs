@@ -52,6 +52,9 @@ internal static class SniffPlayerModels
             HairStyle = keepLook ? appearance.HairStyle : (byte)1,
             HairColor = keepLook ? appearance.HairColor : (byte)0,
             FacialHair = keepLook ? appearance.FacialHair : (byte)0,
+            CustomDisplay0 = keepLook ? appearance.CustomDisplay0 : (byte)0,
+            CustomDisplay1 = keepLook ? appearance.CustomDisplay1 : (byte)0,
+            CustomDisplay2 = keepLook ? appearance.CustomDisplay2 : (byte)0,
             // an item the client data doesn't have leaves its slot empty
             Helm = appearance.HideHelm ? 0 : models.GetItemDisplayId(appearance.GetItem(PlayerAppearance.SlotHead)),
             Shoulder = models.GetItemDisplayId(appearance.GetItem(PlayerAppearance.SlotShoulders)),

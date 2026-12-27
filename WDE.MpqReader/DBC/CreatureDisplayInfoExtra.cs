@@ -26,6 +26,10 @@ public ref struct CreatureDisplayInfoExtra
     public readonly uint Cape;
     public readonly int Flags;
     public readonly FileId Texture;
+    /// <summary>The looks which only some classes have (demon hunters: tattoos, horns, blindfold), 0 = none</summary>
+    public readonly byte CustomDisplay0;
+    public readonly byte CustomDisplay1;
+    public readonly byte CustomDisplay2;
     /// <summary>The ready skin for the model which newer clients show for the race, when there is one</summary>
     public readonly FileId HighResTexture;
 
@@ -81,6 +85,9 @@ public ref struct CreatureDisplayInfoExtra
         Flags = 0;
         Texture = dbcIterator.GetInt("BakeMaterialResourcesID");
         HighResTexture = dbcIterator.GetInt("HDBakeMaterialResourcesID");
+        CustomDisplay0 = dbcIterator.GetByte("CustomDisplayOption", 0);
+        CustomDisplay1 = dbcIterator.GetByte("CustomDisplayOption", 1);
+        CustomDisplay2 = dbcIterator.GetByte("CustomDisplayOption", 2);
     }
     
     public CreatureDisplayInfoExtra()

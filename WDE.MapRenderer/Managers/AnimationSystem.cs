@@ -516,12 +516,45 @@ public partial class AnimationSystem
         return transformMat;
     }
     
+    // the bones of a part which is worn with a body are those of the body
+    private static void CopyBonesOfBody(M2AnimationComponentData part, M2AnimationComponentData body, Span<Matrix> bones)
+    {
+        var map = part._bonesOfBody;
+        if (map == null)
+        {
+            part._bonesOfBody = map = new int[bones.Length];
+            var ofBody = body.Model.bones;
+            for (int i = 0; i < map.Length; ++i)
+            {
+                map[i] = -1;
+                int name = part.Model.bones[i].boneNameCRC;
+                for (int j = 0; j < ofBody.Length; ++j)
+                {
+                    if (ofBody[j].boneNameCRC == name)
+                    {
+                        map[i] = j;
+                        break;
+                    }
+                }
+            }
+        }
+        var posed = body._boneCache;
+        for (int i = 0; i < bones.Length; ++i)
+            bones[i] = posed != null && map[i] >= 0 && map[i] < posed.Length ? posed[map[i]] : Matrix.Identity;
+    }
+
     private static void CalculateBones(M2AnimationComponentData animation, in Matrix objectMatrix, in CameraAxes camera)
     {
         var bonesLength = animation.Model.bones.Length;
         var bones = animation._boneCache;
         if (bones == null || bones.Length < bonesLength)
             animation._boneCache = bones = new Matrix[bonesLength];
+
+        if (animation.SkinnedBy is { } body)
+        {
+            CopyBonesOfBody(animation, body, bones.AsSpan(0, bonesLength));
+            return;
+        }
 
         Span<BoneTrack> tracks = stackalloc BoneTrack[AnimationPose.RegionCount];
         bool attached = TryGetAttachmentMatrix(animation, tracks, in objectMatrix, in camera, out var attachment);

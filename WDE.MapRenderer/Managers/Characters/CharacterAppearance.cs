@@ -12,6 +12,10 @@ public struct CharacterAppearance : IEquatable<CharacterAppearance>
     public byte HairStyle;
     public byte HairColor;
     public byte FacialHair;
+    /// <summary>The looks which only some classes have (demon hunters: tattoos, horns, blindfold), 0 = none</summary>
+    public byte CustomDisplay0;
+    public byte CustomDisplay1;
+    public byte CustomDisplay2;
     public uint Helm;
     public uint Shoulder;
     public uint Shirt;
@@ -30,7 +34,8 @@ public struct CharacterAppearance : IEquatable<CharacterAppearance>
                HairStyle == other.HairStyle && HairColor == other.HairColor && FacialHair == other.FacialHair &&
                Helm == other.Helm && Shoulder == other.Shoulder && Shirt == other.Shirt && Chest == other.Chest &&
                Belt == other.Belt && Legs == other.Legs && Boots == other.Boots && Wrist == other.Wrist &&
-               Gloves == other.Gloves && Tabard == other.Tabard && Cape == other.Cape;
+               Gloves == other.Gloves && Tabard == other.Tabard && Cape == other.Cape &&
+               CustomDisplay0 == other.CustomDisplay0 && CustomDisplay1 == other.CustomDisplay1 && CustomDisplay2 == other.CustomDisplay2;
     }
 
     public readonly override bool Equals(object? obj) => obj is CharacterAppearance other && Equals(other);
@@ -40,6 +45,7 @@ public struct CharacterAppearance : IEquatable<CharacterAppearance>
         var hash = new HashCode();
         hash.Add(Race | Sex << 8 | Skin << 16 | Face << 24);
         hash.Add(HairStyle | HairColor << 8 | FacialHair << 16);
+        hash.Add(CustomDisplay0 | CustomDisplay1 << 8 | CustomDisplay2 << 16);
         hash.Add(Helm);
         hash.Add(Shoulder);
         hash.Add(Shirt);

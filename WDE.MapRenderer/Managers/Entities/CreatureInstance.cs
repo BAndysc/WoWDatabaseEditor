@@ -82,7 +82,12 @@ public class CreatureInstance : WorldObjectInstance
         if (Mdx.attachments != null)
         {
             foreach (var (attachmentType, itemModel) in Mdx.attachments)
-                models.CreateAttached(entity, "Worn item", itemModel, masterAnimation, attachmentType);
+            {
+                if (itemModel.skinnedByOwner)
+                    models.CreateAttached(entity, "Part of the body", itemModel, masterAnimation, null).Animation.SkinnedBy = masterAnimation;
+                else
+                    models.CreateAttached(entity, "Worn item", itemModel, masterAnimation, attachmentType);
+            }
         }
 
         var texts = gameContext.UnitTexts;

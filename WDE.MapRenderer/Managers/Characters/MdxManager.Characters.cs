@@ -201,6 +201,9 @@ namespace WDE.MapRenderer.Managers
                 HairStyle = (byte)extra->HairStyle,
                 HairColor = (byte)extra->HairColor,
                 FacialHair = (byte)extra->BeardStyle,
+                CustomDisplay0 = extra->CustomDisplay0,
+                CustomDisplay1 = extra->CustomDisplay1,
+                CustomDisplay2 = extra->CustomDisplay2,
                 // newer clients have what is worn in a table of its own
                 Helm = extra->Helm | worn.GetItem(id, NpcItemDisplayStore.Head),
                 Shoulder = extra->Shoulder | worn.GetItem(id, NpcItemDisplayStore.Shoulder),
@@ -263,7 +266,9 @@ namespace WDE.MapRenderer.Managers
 
             foreach (var hair in charHairGeosetsStore)
             {
-                if (hair->RaceID == appearance.Race && hair->SexId == appearance.Sex && hair->VariationId == appearance.HairStyle)
+                // where the table has more than the hair, the hair is one kind of its rows
+                if (hair->RaceID == appearance.Race && hair->SexId == appearance.Sex && hair->VariationId == appearance.HairStyle &&
+                    (itemComponentTextures.IsEmpty || hair->VariationType == CharHairGeosets.HairOfNewerClients))
                 {
                     input.HairKnown = true;
                     input.HairGeoset = hair->GeosetId;
@@ -356,6 +361,8 @@ namespace WDE.MapRenderer.Managers
                     data.Attachments.Add((M2AttachmentType.Helm, helm));
             }
 
+            await AddPartsOfOwnModels(appearance, data);
+
             if (appearance.Shoulder != 0)
             {
                 var left = await LoadItemMesh(appearance.Shoulder, false, 0, 0);
@@ -367,6 +374,69 @@ namespace WDE.MapRenderer.Managers
             }
 
             return data;
+        }
+
+        /// <summary>
+        /// The parts of the look which are not in the model of the character but in one which is worn with it and
+        /// moves by its bones: the horns and the blindfold of a demon hunter, the claws of its skin.
+        /// </summary>
+        private async ValueTask AddPartsOfOwnModels(CharacterAppearance a, CharacterModelData data)
+        {
+            if (itemComponentTextures.IsEmpty)
+                return; // only the newer clients have such parts
+
+            List<(uint File, int Geoset)>? wanted = null;
+            unsafe
+            {
+                foreach (var row in charHairGeosetsStore)
+                {
+                    if (row->CustomGeoFile == 0 || row->RaceID != a.Race || row->SexId != a.Sex)
+                        continue;
+                    int look = row->VariationType - CharHairGeosets.FirstCustomDisplay;
+                    int chosen = look == 0 ? a.CustomDisplay0 : look == 1 ? a.CustomDisplay1 : look == 2 ? a.CustomDisplay2 : 0;
+                    // a row of no kind is a part which goes with a color of the skin
+                    bool ofSkin = row->VariationType == 0 && row->ColorIndex == a.Skin;
+                    if (!ofSkin && (chosen == 0 || row->VariationId != chosen))
+                        continue;
+                    (wanted ??= new()).Add((row->CustomGeoFile, row->GeosetType * 100 + row->GeosetId));
+                }
+            }
+            if (wanted == null)
+                return;
+
+            for (int i = 0; i < wanted.Count; ++i)
+            {
+                uint file = wanted[i].File;
+                bool done = false;
+                for (int j = 0; j < i; ++j)
+                    done |= wanted[j].File == file;
+                if (done)
+                    continue;
+
+                // of this model only the chosen parts, with the skin and the hair of the character
+                var part = new CharacterModelData { SkinFile = data.SkinFile, Skin = data.Skin, SkinExtra = data.SkinExtra, Hair = data.Hair };
+                Array.Fill(part.Geosets, -1);
+                foreach (var (ofFile, geoset) in wanted)
+                {
+                    if (ofFile == file && geoset / 100 is >= 0 and < CharacterGeosets.GroupCount)
+                        part.Geosets[geoset / 100] = geoset;
+                }
+
+                var model = await InternalLoadM2Mesh(file);
+                if (model == null)
+                    continue;
+                var materials = await CreateMaterials(model.m2, model.skin, "a part of a character", part, true, null);
+                if (materials == null || materials.Length == 0)
+                    continue;
+                data.Attachments.Add((default, new MdxInstance
+                {
+                    mesh = model.mesh,
+                    materials = materials,
+                    model = model.m2,
+                    fileId = file,
+                    skinnedByOwner = true
+                }));
+            }
         }
 
         private readonly record struct ItemLayer(int Order, FileId File, FileId Alternative, CharacterTextureRegion Region);

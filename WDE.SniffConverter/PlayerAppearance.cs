@@ -30,6 +30,10 @@ public sealed class PlayerAppearance : IEquatable<PlayerAppearance>
     public byte HairStyle { get; init; }
     public byte HairColor { get; init; }
     public byte FacialHair { get; init; }
+    // the looks which only some classes have (demon hunters: tattoos, horns, blindfold), 0 = none
+    public byte CustomDisplay0 { get; init; }
+    public byte CustomDisplay1 { get; init; }
+    public byte CustomDisplay2 { get; init; }
     // interface options of the player: the item is worn, but not shown
     public bool HideHelm { get; init; }
     public bool HideCloak { get; init; }
@@ -65,6 +69,9 @@ public sealed class PlayerAppearance : IEquatable<PlayerAppearance>
         HairStyle = other.HairStyle;
         HairColor = other.HairColor;
         FacialHair = other.FacialHair;
+        CustomDisplay0 = other.CustomDisplay0;
+        CustomDisplay1 = other.CustomDisplay1;
+        CustomDisplay2 = other.CustomDisplay2;
         HideHelm = other.HideHelm;
         HideCloak = other.HideCloak;
         other.items.CopyTo(items, 0);
@@ -77,7 +84,8 @@ public sealed class PlayerAppearance : IEquatable<PlayerAppearance>
             return false;
         return Race == other.Race && Class == other.Class && Sex == other.Sex && Skin == other.Skin &&
                Face == other.Face && HairStyle == other.HairStyle && HairColor == other.HairColor &&
-               FacialHair == other.FacialHair && HideHelm == other.HideHelm && HideCloak == other.HideCloak && items.AsSpan().SequenceEqual(other.items) &&
+               FacialHair == other.FacialHair && CustomDisplay0 == other.CustomDisplay0 && CustomDisplay1 == other.CustomDisplay1 &&
+               CustomDisplay2 == other.CustomDisplay2 && HideHelm == other.HideHelm && HideCloak == other.HideCloak && items.AsSpan().SequenceEqual(other.items) &&
                itemAppearanceMods.AsSpan().SequenceEqual(other.itemAppearanceMods);
     }
 

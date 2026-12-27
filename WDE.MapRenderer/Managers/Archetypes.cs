@@ -26,6 +26,10 @@ public class M2AnimationComponentData : IManagedComponentRemoved
 {
     public readonly M2 Model;
     public M2AnimationComponentData? AttachedTo;
+    /// <summary>A part of another model which is worn with it (horns, a blindfold): it has the bones of that model
+    /// and each of them is where the bone of the same name of that model is.</summary>
+    public M2AnimationComponentData? SkinnedBy;
+    public int[]? _bonesOfBody; // for each bone the one of the model it is skinned by, -1 = none
     /// <summary>Set by the one who took ranges in the buffers of animations for an entity and has nobody else to
     /// give them back: it is done when the entity is destroyed. (Null: somebody else does it, e.g. ModelResources.)</summary>
     public AnimationSystem? GivesSlotsBackTo;

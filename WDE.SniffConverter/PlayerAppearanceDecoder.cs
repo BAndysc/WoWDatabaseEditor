@@ -37,14 +37,16 @@ public static class PlayerAppearanceDecoder
             unitBytes0.HasValue ? Byte(unitBytes0.Value, 1) : null,
             unitBytes0.HasValue ? Byte(unitBytes0.Value, layout.SexByteInUnitBytes0) : null,
             playerBytes,
-            playerBytes2.HasValue ? Byte(playerBytes2.Value, layout.FacialHairByteInPlayerBytes2) : null);
+            playerBytes2.HasValue ? Byte(playerBytes2.Value, layout.FacialHairByteInPlayerBytes2) : null,
+            // the bytes before the facial hair, where it is the last one
+            playerBytes2.HasValue && layout.FacialHairByteInPlayerBytes2 == 3 ? (int)(playerBytes2.Value & 0xFFFFFF) : null);
     }
 
     /// <summary>The same with race, class and sex as separate values, the way the structured format has them.</summary>
     public static PlayerAppearance? Apply(PlayerAppearance? previous, byte? race, byte? @class, byte? sex,
-        long? playerBytes, byte? facialHair)
+        long? playerBytes, byte? facialHair, int? customDisplay = null)
     {
-        if (race == null && @class == null && sex == null && playerBytes == null && facialHair == null)
+        if (race == null && @class == null && sex == null && playerBytes == null && facialHair == null && customDisplay == null)
             return previous;
 
         var current = previous ?? new PlayerAppearance();
@@ -58,6 +60,9 @@ public static class PlayerAppearanceDecoder
             HairStyle = playerBytes.HasValue ? Byte(playerBytes.Value, 2) : current.HairStyle,
             HairColor = playerBytes.HasValue ? Byte(playerBytes.Value, 3) : current.HairColor,
             FacialHair = facialHair ?? current.FacialHair,
+            CustomDisplay0 = customDisplay.HasValue ? Byte(customDisplay.Value, 0) : current.CustomDisplay0,
+            CustomDisplay1 = customDisplay.HasValue ? Byte(customDisplay.Value, 1) : current.CustomDisplay1,
+            CustomDisplay2 = customDisplay.HasValue ? Byte(customDisplay.Value, 2) : current.CustomDisplay2,
         };
         return previous != null && result.Equals(previous) ? previous : result;
     }
