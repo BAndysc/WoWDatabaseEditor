@@ -270,12 +270,14 @@ public sealed class ReplayStatusSystem
                 lift += LineHeight;
             }
 
-            // what was just cast goes up and fades, as the hits do
+            // what was just cast goes up and fades, as the hits do; the newest is the lowest
+            float rise = 0;
             for (int i = lastWent; i >= 0 && i > lastWent - MaxCastsShown; --i)
             {
                 long age = time - wentOff![i].GoTime;
                 if (age >= CastTextMs)
                     break;
+                rise = i == lastWent ? GetCastRise(age) : GetCastRiseAbove(rise, time - wentOff[i + 1].GoTime, age);
                 var name = GetSpellName(wentOff[i].Spell).AsSpan();
                 if (name.Length > MaxSpellNameLength)
                     name = name[..MaxSpellNameLength];
@@ -286,7 +288,7 @@ public sealed class ReplayStatusSystem
                     FontSize = TextSize,
                     Color = color,
                     BorderColor = new Vector4(0, 0, 0, color.W),
-                    Lift = lift + CastRise * age / CastTextMs
+                    Lift = lift + rise
                 }, wentOff[i].Spell);
             }
 
@@ -374,6 +376,17 @@ public sealed class ReplayStatusSystem
             text[sign++] = '+';
         hit.Amount.TryFormat(text[sign..], out int length);
         return sign + length;
+    }
+
+    public static float GetCastRise(long age) => CastRise * age / CastTextMs;
+
+    /// <summary>How far up the name of a cast is when there is the name of a newer one under it: names of one moment
+    /// are a line apart from the start, a later one makes itself the room.</summary>
+    public static float GetCastRiseAbove(float riseOfNewer, long ageOfNewer, long age)
+    {
+        const long MakesRoomMs = 150;
+        float room = age == ageOfNewer ? 1 : Math.Min(1, ageOfNewer / (float)MakesRoomMs);
+        return Math.Max(GetCastRise(age), riseOfNewer + LineHeight * room);
     }
 
     public static float CastOpacity(long age)

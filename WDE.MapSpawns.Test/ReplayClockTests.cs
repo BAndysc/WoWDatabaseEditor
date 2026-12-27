@@ -231,4 +231,21 @@ public class ReplayCastLookupTests
         Assert.AreEqual(0, ReplayStatusSystem.HitOpacity(ReplayStatusSystem.HitTextMs));
         Assert.AreEqual(0, ReplayStatusSystem.HitOpacity(ReplayStatusSystem.HitTextMs * 3));
     }
+
+    [Test]
+    public void NamesOfCastsDontCoverEachOther()
+    {
+        // of one moment: apart from the start
+        float first = ReplayStatusSystem.GetCastRise(0);
+        float second = ReplayStatusSystem.GetCastRiseAbove(first, 0, 0);
+        float third = ReplayStatusSystem.GetCastRiseAbove(second, 0, 0);
+        Assert.That(second, Is.GreaterThan(first));
+        Assert.That(third - second, Is.EqualTo(second - first).Within(0.001f));
+        // a later one doesn't make the older one jump
+        float before = ReplayStatusSystem.GetCastRise(200);
+        Assert.That(ReplayStatusSystem.GetCastRiseAbove(0, 0, 200), Is.EqualTo(before).Within(0.001f));
+        // long after that one the older is far enough by itself
+        float old = ReplayStatusSystem.GetCastRise(1700);
+        Assert.That(ReplayStatusSystem.GetCastRiseAbove(ReplayStatusSystem.GetCastRise(500), 500, 1700), Is.EqualTo(old).Within(0.001f));
+    }
 }
