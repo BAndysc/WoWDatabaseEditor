@@ -16,6 +16,7 @@ namespace WDE.MapRenderer.Managers
         private readonly IDatabaseClientFileOpener opener;
 
         public AreaTableStore AreaTableStore { get; }
+        public WmoAreaTableStore WmoAreaTableStore { get; }
         public AreaTriggerStore AreaTriggerStore { get; }
         public CreatureDisplayInfoStore CreatureDisplayInfoStore { get; }
         public CreatureDisplayInfoExtraStore CreatureDisplayInfoExtraStore { get; }
@@ -84,6 +85,7 @@ namespace WDE.MapRenderer.Managers
             this.gameFiles = gameFiles;
             this.opener = opener;
             AreaTableStore = new((dynamic)OpenDbc("AreaTable"), gameFiles.WoWVersion);
+            WmoAreaTableStore = new((dynamic)OpenDbc("WMOAreaTable"));
             AreaTriggerStore = new((dynamic)OpenDbc("AreaTrigger"), gameFiles.WoWVersion);
             CreatureDisplayInfoStore = new((dynamic)OpenDbc("CreatureDisplayInfo"), gameFiles.WoWVersion);
             CreatureDisplayInfoExtraStore = new((dynamic)OpenDbc("CreatureDisplayInfoExtra")); // for humanoids

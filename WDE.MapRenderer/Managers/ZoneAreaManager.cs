@@ -3,7 +3,10 @@ using System.Diagnostics;
 using System.Text;
 using Hexa.NET.ImGui;
 using WDE.Common;
+using WDE.Common.Disposables;
+using WDE.Common.MPQ;
 using WDE.Common.Services;
+using WDE.MapRenderer.Managers.Areas;
 using WDE.MapRenderer.StaticData;
 using WDE.MPQ.ViewModels;
 using WDE.MpqReader;
@@ -13,20 +16,26 @@ using WDE.MpqReader.Structures;
 
 namespace WDE.MapRenderer.Managers;
 
-public class ZoneAreaManager
+public class ZoneAreaManager : IDisposable
 {
     private readonly MapStore mapStore;
     private readonly IFileSystem fileSystem;
     private readonly IGameFiles gameFiles;
     private readonly IMpqSettings mpqSettings;
+    private readonly IMpqService mpqService;
+    private readonly WmoAreaTableStore wmoAreas;
+    private readonly CancellationTokenSource disposed = new();
 
     private bool loaded;
+    private bool loading;
+    private WmoFloorsFile? wmoFloors;
     private readonly Dictionary<int, ChunkAreas?[,]> areaTables = new();
 
     // shared by all profiles: it only depends on the client version (every profile used to generate its own copy,
     // a few minutes each, again for every new profile)
     // shared by the profiles using the same client folder (the data only depends on the client files; two folders of
     // the same version may still differ - custom patches)
+    private FileInfo WmoFloorsPath => fileSystem.ResolvePhysicalPath($"/common/cache/wmo_floors_{(int)gameFiles.WoWVersion}_{ClientPathHash():x8}.bin");
     private FileInfo CachePath => fileSystem.ResolvePhysicalPath($"/common/cache/areas_{(int)gameFiles.WoWVersion}_{ClientPathHash():x8}.bin");
 
     private uint ClientPathHash()
@@ -59,15 +68,52 @@ public class ZoneAreaManager
     public ZoneAreaManager(MapStore mapStore,
         IFileSystem fileSystem,
         IGameFiles gameFiles,
-        IMpqSettings mpqSettings)
+        IMpqSettings mpqSettings,
+        IMpqService mpqService,
+        WmoAreaTableStore wmoAreas)
     {
         this.mapStore = mapStore;
         this.fileSystem = fileSystem;
         this.gameFiles = gameFiles;
         this.mpqSettings = mpqSettings;
+        this.mpqService = mpqService;
+        this.wmoAreas = wmoAreas;
     }
     
-    public int? GetAreaId(int map, Vector3 wowPosition)
+    /// <summary>The areas are still being read or generated, <see cref="GetAreaId"/> doesn't know all of them yet</summary>
+    public bool IsLoading => loading;
+
+    /// <summary>
+    /// The area of the closest floor below the position: of a building or a cave when it has its own, of the terrain
+    /// otherwise. Where there is neither (most of the dungeons), the area of the whole object or of the map.
+    /// </summary>
+    public unsafe int? GetAreaId(int map, Vector3 wowPosition)
+    {
+        int areaId;
+        var insideWmo = false;
+        WmoFloor floor = default;
+        if (wmoFloors != null && wmoFloors.TryGetFloor(map, wowPosition, out floor))
+        {
+            insideWmo = true;
+            areaId = wmoAreas.GetAreaId(floor.WmoId, floor.NameSet, floor.GroupId);
+            if (areaId != 0)
+                return areaId;
+        }
+
+        if (GetTerrainAreaId(map, wowPosition) is { } terrain and not 0)
+            return terrain;
+
+        if (insideWmo)
+        {
+            areaId = wmoAreas.GetAreaId(floor.WmoId, floor.NameSet, WmoAreaTableStore.WholeObject);
+            if (areaId != 0)
+                return areaId;
+        }
+
+        return mapStore.TryGetValue(map, out var mapData) && mapData->AreaTableId != 0 ? mapData->AreaTableId : null;
+    }
+
+    private int? GetTerrainAreaId(int map, Vector3 wowPosition)
     {
         if (!areaTables.TryGetValue(map, out var areas))
             return null;
@@ -109,21 +155,113 @@ public class ZoneAreaManager
             ImGuiCond.Always, new Vector2(1f, 1f));
         ImGui.Begin("First time data generation"u8, ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoResize);
         
-        ImGui.TextWrapped("This is the first time you've opened the 3D view, the editor needs to process the files first.\n\nIt takes a few minutes and has to be done only once."u8);
+        ImGui.TextWrapped("The editor needs to process the game files first.\n\nIt may take a few minutes and has to be done only once."u8);
 
         var frac = progress.Done * 1.0f / progress.Total;
         ImGui.ProgressBar(frac, new Vector2(-1, 0), $"{frac*100:0.00}%");
         
-        ImGui.Text("Processing map: " + progress.Current);
+        ImGui.Text("Processing: " + progress.Current);
         
         ImGui.End();
     }
 
     public async ValueTask Load()
     {
-        if (loaded)
+        if (loaded || loading)
             return;
-        
+
+        loading = true;
+        try
+        {
+            await LoadTerrain();
+            await LoadWmoFloors();
+            loaded = true;
+        }
+        finally
+        {
+            progress = null;
+            loading = false;
+        }
+    }
+
+    private async Task LoadWmoFloors()
+    {
+        var path = WmoFloorsPath.FullName;
+        try
+        {
+            wmoFloors = WmoFloorsFile.TryOpen(path, wmoAreas.ContentHash);
+            if (wmoFloors != null)
+                return;
+
+            var maps = new List<(int id, string directory)>();
+            for (int i = 0; i < mapStore.Count; ++i)
+            {
+                ref var map = ref mapStore.ElementAt(i);
+                maps.Add((map.Id, map.Directory.ToString()));
+            }
+
+            var current = progress = new GenerationProgress { Total = 1, Current = "Buildings and caves" };
+            var cancel = disposed.Token;
+            await Task.Run(() => GenerateWmoFloors(path, maps, current, cancel), cancel);
+            if (!cancel.IsCancellationRequested)
+                wmoFloors = WmoFloorsFile.TryOpen(path, wmoAreas.ContentHash);
+        }
+        catch (OperationCanceledException)
+        {
+            // the view was closed, next time it starts again
+        }
+        catch (Exception e)
+        {
+            // still usable: only without areas of buildings
+            LOG.LogWarning(e, "Couldn't process areas of buildings and caves");
+        }
+    }
+
+    private void GenerateWmoFloors(string path, List<(int id, string directory)> maps, GenerationProgress progress, CancellationToken cancel)
+    {
+        var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            // its own archives: the game keeps reading the others
+            using var archive = mpqService.Open();
+            using var archives = new ThreadLocal<IMpqArchive>(() =>
+            {
+                lock (archive)
+                    return archive.Clone();
+            }, true);
+            using var disposeArchives = new ActionDisposable(() =>
+            {
+                foreach (var clone in archives.Values)
+                    clone.Dispose();
+            });
+            var builder = new WmoFloorsBuilder(file => archives.Value!.ReadFilePool(file), wmoAreas, cancel);
+            progress.Total = maps.Count * 2;
+            foreach (var (id, directory) in maps)
+            {
+                builder.AddMap(id, directory);
+                progress.Done++;
+            }
+
+            using (var stream = File.Create(temp))
+                builder.Write(stream, (done, total) => progress.Done = maps.Count + maps.Count * done / total);
+            File.Move(temp, path, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(temp))
+                File.Delete(temp);
+        }
+    }
+
+    public void Dispose()
+    {
+        disposed.Cancel();
+        wmoFloors?.Dispose();
+        wmoFloors = null;
+    }
+
+    private async ValueTask LoadTerrain()
+    {
         Stopwatch sw = new();
         var cacheFile = CachePath;
         if (!cacheFile.Directory?.Exists ?? true)
@@ -281,8 +419,6 @@ public class ZoneAreaManager
         // another editor may have finished the same file meanwhile: overwrite (same content)
         File.Move(tempFile, cacheFile.FullName, overwrite: true);
         progress = null;
-        
-        loaded = true;
     }
 
     private void LoadCached(string fullName)

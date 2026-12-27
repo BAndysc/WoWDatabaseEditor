@@ -17,6 +17,7 @@ public ref struct Map
     public readonly ManagedString Directory;
     public readonly Utf8NativeString Name;
     public readonly MapType MapType;
+    public readonly int AreaTableId;
 
     public Map(IDbcIterator dbcIterator, GameFilesVersion version, ref ArenaAllocator allocator)
     {
@@ -26,16 +27,19 @@ public ref struct Map
         {
             MapType = (MapType)dbcIterator.GetUInt(4);
             Name = allocator.AllocString(dbcIterator.GetUtf8String(5));
+            AreaTableId = dbcIterator.GetInt(6);
         }
         else if (version == GameFilesVersion.Cataclysm_4_3_4)
         {
             MapType = (MapType)dbcIterator.GetUInt(4);
             Name = allocator.AllocString(dbcIterator.GetUtf8String(6));
+            AreaTableId = dbcIterator.GetInt(7);
         }
         else
         {
             Name = allocator.AllocString(dbcIterator.GetUtf8String(5));
             MapType = IsWrathTransportMap(Id) ? MapType.Transport : MapType.Unknown1;
+            AreaTableId = dbcIterator.GetInt(22);
         }
     }
 
@@ -45,6 +49,7 @@ public ref struct Map
         Directory = ManagedString.Create(dbcIterator.GetString("Directory"));
         MapType = (MapType)dbcIterator.GetByte("MapType");
         Name = allocator.AllocString(dbcIterator.GetString("MapName_lang"));
+        AreaTableId = dbcIterator.GetUShort("AreaTableID");
     }
 
     private static bool IsWrathTransportMap(int mapId)

@@ -1216,6 +1216,13 @@ public class SpawnsTreeWindow
         try
         {
             var dbc = gameContext.DbcManager;
+            // the first time it takes a moment, without it all spawns would land in wrong areas
+            while (gameContext.ZoneAreaManager.IsLoading)
+            {
+                buildStage = "waiting for areas";
+                await gameContext.Engine.NextFrame;
+            }
+
             // awaits here resume ON THE GAME LOOP (TheEngineSynchronizationContext), not the thread
             // pool - so the per-spawn area-resolve loop yields a frame every chunk (it can't hop to
             // the thread pool: ZoneAreaManager may still be generating its area tables concurrently)
