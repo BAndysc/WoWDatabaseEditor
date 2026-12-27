@@ -210,7 +210,7 @@ public sealed class SceneVerifier
         for (int i = 0; i < seen.Count; ++i)
         {
             var move = seen[i];
-            if (move.Kind != SceneStepKind.Move || move.Entry != step.Entry || isTaken[i] || ScenePosition.Of(move.Position) is not { } to ||
+            if (move.Kind != SceneStepKind.Move || move.Entry != step.Entry || first != null && move.Actor != first.Actor || isTaken[i] || ScenePosition.Of(move.Position) is not { } to ||
                 move.Time < step.Time.Min + offset - TimeTolerance || move.Time > step.Arrival.Max + offset + TimeTolerance ||
                 !Enumerable.Range(1, route.Count - 1).Any(p => to.DistanceTo(route[p - 1], route[p]) <= OnPathYards))
                 continue;

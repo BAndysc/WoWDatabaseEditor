@@ -47,6 +47,20 @@ public class SmartScriptComposerTests
         Assert.That(EventsOf(drafts[0])[0]!["readable"], Is.Null);
     }
 
+    [TestCase(1, 1)]
+    [TestCase(2, 2)]
+    public async Task AnEventWhichOnlySaysTheSameIsReplaced(int group, int events)
+    {
+        tools.Call(default!, default!).ReturnsForAnyArgs($$"""{"events": [{"id": {{(int)SmartEventType.JustSummoned}}, "actions": [{"id": 1, "params": [{{group}}]}]}]}""");
+        var draft = new SniffScriptDraft
+        {
+            Tool = ScriptTools.SmartScriptUpdate,
+            Arguments = new SmartScriptDraft(1, SmartScriptType.Creature, new SmartScript([new SmartEvent { Id = SmartEventType.JustSummoned, Actions = [new SmartAction(SmartActionType.Talk, [1])] }]))
+        };
+
+        Assert.That(EventsOf((await composer.KeepExisting([draft])).Drafts.Single()).Count, Is.EqualTo(events));
+    }
+
     [TestCase(true, 5)]
     [TestCase(false, (int)SmartTargetType.Victim)]
     public async Task TheTargetOfTheReplacedEventCanBeKept(bool keepsTarget, int target)

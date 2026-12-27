@@ -376,7 +376,8 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
         var firstLine = sniff.Events.FirstOrDefault(e => e.Packet >= input.FromPacket && e.Packet <= input.ToPacket && e.Type == SniffEventType.Chat && e.Guid != null && actorSet.Contains(e.Guid));
         var trigger = SceneTrigger.Find(sniff.Events, actors[0], actorSet, firstLine?.TimeMs ?? startMs);
         // the player does something all the time: what starts a scene is there in most of the plays
-        if (trigger != null && plays.Count > 1 &&
+        var needsPlayer = steps.Any(s => s is { Kind: SceneStepKind.Cast, TargetsPlayer: true } or { Kind: SceneStepKind.KillCredit });
+        if (trigger != null && plays.Count > 1 && !needsPlayer &&
             plays.Count(p => SceneTrigger.Find(sniff.Events, actors[0], actorSet, p.TimeMs)?.Description == trigger.Description) * 2 <= plays.Count)
             trigger = null;
         // the packet has no quest giver
@@ -399,14 +400,24 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
             var pauses = plays.Zip(plays.Skip(1), (a, b) => (int)(b.TimeMs - a.TimeMs)).ToList();
             repeat = new SceneRepeat(pauses.Min() / 1000 * 1000, (pauses.Max() + 999) / 1000 * 1000);
             notes.Add($"The scene is played {plays.Count} times, it starts at packets {string.Join(", ", plays.Take(10).Select(p => p.Packet))}, every {pauses.Min() / 1000} - {pauses.Max() / 1000} s: " +
-                      (trigger == null ? "the draft starts it with a timer. " : "") + "Compare the plays, one can have a step the others don't have");
+                      (trigger == null && !needsPlayer ? "the draft starts it with a timer. " : "") + "Compare the plays, one can have a step the others don't have");
+        }
+        if (trigger == null && needsPlayer)
+        {
+            repeat = null; // a timer has no player
+            notes.Add("Something in the scene happens to the player, but what the player did to start it was not found: start the script with an event which has the player as its target");
         }
         var drafts = await writers[0].Scene(mainEntry, steps, repeat, trigger, notes);
         if (composer != null)
         {
             (drafts, var kept) = await composer.KeepExisting(drafts);
-            foreach (var (entry, count) in kept)
-                notes.Add($"The draft of {entry} begins with the {count} events which it has already: an update replaces the whole script");
+            foreach (var (entry, count, replaced) in kept)
+            {
+                if (count > 0)
+                    notes.Add($"The draft of {entry} begins with the {count} events which it has already: an update replaces the whole script");
+                if (replaced > 0)
+                    notes.Add($"The draft of {entry} lacks {replaced} events which it has now: they only say lines which the scene says at the same time");
+            }
         }
         // the creature which starts the scene gets a script, too
         foreach (var entry in steps.Select(s => s.Entry).Concat(trigger is { Entry: { } starter, IsGameObject: false } ? [starter] : []).Distinct())

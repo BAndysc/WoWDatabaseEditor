@@ -29,7 +29,10 @@ public interface ISniffScriptComposer
 }
 
 /// <summary>So many events of the script of a creature were put before a draft.</summary>
-public readonly record struct KeptEvents(long EntryOrGuid, int Count);
+/// <param name="EntryOrGuid">the creature</param>
+/// <param name="Count">of the events</param>
+/// <param name="Replaced">the others: they only say what the draft says at the same time</param>
+public readonly record struct KeptEvents(long EntryOrGuid, int Count, int Replaced = 0);
 
 public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptComposer
 {
@@ -43,6 +46,10 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
     protected abstract int SpeakAction { get; }
     /// <summary>Not e.g. a timed list.</summary>
     protected virtual bool IsOfCreature(JsonObject arguments) => true;
+    /// <summary>The texts of an event which only says something, null = it does more.</summary>
+    protected abstract IReadOnlyList<long>? OnlyLinesOf(JsonNode e);
+    /// <summary>The texts which the creature says in the drafts.</summary>
+    protected abstract IEnumerable<long> LinesOf(ScriptDrafts drafts, long entryOrGuid);
     /// <summary>In the answer of the get tool.</summary>
     protected abstract JsonArray? EventsOf(JsonObject answer);
 
@@ -87,14 +94,30 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
             }
             var entryOrGuid = (long)arguments[EntryOrGuid]!;
             var events = await ReadEvents(entryOrGuid);
-            if (events.Count > 0)
-                kept.Add(new KeptEvents(entryOrGuid, events.Count));
-            foreach (var e in arguments[Script]![Events]!.AsArray())
+            var drafted = arguments[Script]![Events]!.AsArray();
+            var replaced = RemoveSaidTwice(events, drafted, LinesOf(ScriptDrafts.Of(drafts), entryOrGuid).ToHashSet());
+            if (events.Count + replaced > 0)
+                kept.Add(new KeptEvents(entryOrGuid, events.Count, replaced));
+            foreach (var e in drafted)
                 events.Add(e!.DeepClone());
             arguments[Script]![Events] = events;
             result.Add(new SniffScriptDraft { Tool = UpdateTool, Arguments = arguments });
         }
         return (result, kept);
+    }
+
+    /// <summary>The first line of a scene is often there already, in an event of its own.</summary>
+    private int RemoveSaidTwice(JsonArray events, JsonArray drafted, IReadOnlySet<long> lines)
+    {
+        var moments = drafted.Select(e => (int)e![Id]!).ToHashSet();
+        var removed = 0;
+        for (int i = events.Count - 1; i >= 0; --i)
+            if (moments.Contains((int)events[i]![Id]!) && OnlyLinesOf(events[i]!) is { Count: > 0 } said && said.All(lines.Contains))
+            {
+                events.RemoveAt(i);
+                removed++;
+            }
+        return removed;
     }
 
     private async Task<JsonArray> ReadEvents(long entryOrGuid)
@@ -170,6 +193,16 @@ public class EventAiComposer(IMcpToolCaller tools) : ScriptComposerBase(tools)
     protected override string GetTool => ScriptTools.EventAiGet;
     protected override int SpeakAction => (int)EventAiActionType.Text;
     protected override object ReferenceOf(long entryOrGuid) => new EventAiReference(entryOrGuid);
+
+    protected override IReadOnlyList<long>? OnlyLinesOf(JsonNode e)
+    {
+        var actions = DraftJson.Read<EventAiEvent>(e.ToJsonString()).Actions?.Where(a => a.Id != EventAiActionType.None).ToList() ?? [];
+        return actions.All(a => a.Id == EventAiActionType.Text) ? [.. actions.SelectMany(a => a.Params).Where(text => text != 0)] : null;
+    }
+
+    protected override IEnumerable<long> LinesOf(ScriptDrafts drafts, long entryOrGuid) => drafts.Of<DbScriptDraft>(ScriptTools.DbScriptUpdate).SelectMany(d => d.Rows)
+        .Where(row => row is { Command: DbScriptCommand.Talk, Source: DbScriptObject.OriginalSource }).SelectMany(DbScriptSceneReader.TextIdsOf);
+
     protected override JsonArray? EventsOf(JsonObject answer) => answer[Script]?[Events]?.AsArray();
 }
 
@@ -182,6 +215,18 @@ public class SmartScriptComposer(IMcpToolCaller tools) : ScriptComposerBase(tool
     protected override string GetTool => ScriptTools.SmartScriptGet;
     protected override int SpeakAction => (int)SmartActionType.Talk;
     protected override object ReferenceOf(long entryOrGuid) => new SmartScriptReference(entryOrGuid, SmartScriptType.Creature);
+
+    protected override IReadOnlyList<long>? OnlyLinesOf(JsonNode e)
+    {
+        var actions = DraftJson.Read<SmartEvent>(e.ToJsonString()).Actions ?? [];
+        return actions.All(IsOwnLine) ? [.. actions.Select(a => a.Params[0])] : null;
+    }
+
+    protected override IEnumerable<long> LinesOf(ScriptDrafts drafts, long entryOrGuid) => drafts.Of<SmartScriptDraft>(ScriptTools.SmartScriptUpdate)
+        .Where(d => d.EntryOrGuid == entryOrGuid && d.ScriptType == SmartScriptType.Creature).SelectMany(d => d.Script.Events).SelectMany(e => e.Actions ?? []).Where(IsOwnLine).Select(a => a.Params[0]);
+
+    private static bool IsOwnLine(SmartAction action) => action.Id == SmartActionType.Talk && action.Source.SpeakerOf(0) == 0;
+
     protected override bool IsOfCreature(JsonObject arguments) => DraftJson.Read<SmartScriptReference>(arguments.ToJsonString()).ScriptType == SmartScriptType.Creature;
     protected override JsonArray? EventsOf(JsonObject answer) => answer[Events]?.AsArray();
 }

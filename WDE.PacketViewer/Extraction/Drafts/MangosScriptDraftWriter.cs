@@ -253,7 +253,8 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
         var runs = new Dictionary<(uint, int), bool>();
         var rows = new List<DbScriptRow>();
         var paths = new List<SniffScriptDraft>();
-        long path = 0;
+        // creatures can go the same way together
+        var pathOf = new List<(SceneRoute Route, long Path)>();
         long time = -(trigger?.DelayMs ?? 0);
         // a script which the player did not start has no player
         var hasPlayer = trigger is { Kind: not SceneTriggerKind.Spawn } or { SummonedByPlayer: true };
@@ -323,12 +324,18 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
                     Step(DbScriptCommand.Cast, (DbScriptParameters.Spell, step.Id));
                     break;
                 case SceneStepKind.Move when step.Route is { } route:
-                    path = await FindFree(MangosWaypointRow.Table, nameof(MangosWaypointRow.PathId), Math.Max(path + 1, (long)step.Entry * PathsOfCreature));
-                    paths.Add(SniffScriptDraft.Insert(MangosWaypointRow.Table, route.Points.Select((point, i) => new MangosWaypointRow { PathId = path, Point = i + 1, X = point.X, Y = point.Y, Z = point.Z }).ToList()));
+                    var same = pathOf.FindIndex(p => p.Route.Points.SequenceEqual(route.Points));
+                    var path = same != -1 ? pathOf[same].Path
+                        : await FindFree(MangosWaypointRow.Table, nameof(MangosWaypointRow.PathId), Math.Max(pathOf.Count > 0 ? pathOf[^1].Path + 1 : 0, (long)step.Entry * PathsOfCreature));
+                    if (same == -1)
+                    {
+                        pathOf.Add((route, path));
+                        paths.Add(SniffScriptDraft.Insert(MangosWaypointRow.Table, route.Points.Select((point, i) => new MangosWaypointRow { PathId = path, Point = i + 1, X = point.X, Y = point.Y, Z = point.Z }).ToList()));
+                        notes.Add($"{step.Entry} goes on a path of {route.Points.Count} points (packet {step.Packet}), up to {route.Deviation:0} yd away from the straight line: the draft adds it as the {MangosWaypointRow.Table} {path}");
+                    }
                     runs[(step.Entry, step.Number)] = step.Runs;
                     StepOf(DbScriptCommand.SetMovement, DbScriptParameters.SplineVariant, (DbScriptParameters.PathId, path), (DbScriptParameters.Flags, (int)DbScriptMovementFlags.WaypointPath),
                         (DbScriptParameters.ForcedMovement, (int)(step.Runs ? DbScriptForcedMovement.Run : DbScriptForcedMovement.Walk)), (DbScriptParameters.Speed, route.IsSmooth ? Math.Round(route.Speed, 2) : 0));
-                    notes.Add($"{step.Entry} goes on a path of {route.Points.Count} points (packet {step.Packet}), up to {route.Deviation:0} yd away from the straight line: the draft adds it as the {MangosWaypointRow.Table} {path}");
                     break;
                 case SceneStepKind.Move when step.Position is { } p:
                     if (!runs.TryGetValue((step.Entry, step.Number), out var running) || running != step.Runs)

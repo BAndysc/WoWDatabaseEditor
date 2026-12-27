@@ -330,7 +330,8 @@ public class DbScriptSceneReader : ISniffSceneReader
                 return;
             }
             var isLost = IsLost(row, actors, time);
-            if (step.Kind == SceneStepKind.Despawn && !isOptional && !isLost)
+            // (a buddy can be another creature of the entry)
+            if (step.Kind == SceneStepKind.Despawn && !isOptional && !isLost && row.Target != DbScriptObject.Buddy)
                 gone.TryAdd(actor, time.Max + (long)row[DbScriptParameters.DespawnDelay]);
             if (step is { Kind: SceneStepKind.Move or SceneStepKind.Jump, Position: { } position })
                 places[actor] = position;
