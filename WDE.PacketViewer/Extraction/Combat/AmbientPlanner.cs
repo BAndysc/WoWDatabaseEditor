@@ -1,0 +1,189 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using WDE.Common.Database;
+using WDE.Common.Parameters;
+using WDE.Common.Services;
+using WDE.PacketViewer.Extraction.Drafts;
+using WDE.PacketViewer.Extraction.Extractors;
+using WDE.PacketViewer.Extraction.Verification;
+
+namespace WDE.PacketViewer.Extraction.Combat;
+
+/// <summary>Names the repeated things for people.</summary>
+internal sealed class AmbientNamer(IDbcSpellService spells, IParameterFactory parameters)
+{
+    public string NameOf(AmbientKey key, AmbientObservation seen) => key.Kind switch
+    {
+        AmbientKind.Spell => spells.Named(key.Spell),
+        AmbientKind.Emotes => "emotes " + string.Join(", ", seen.Emotes.Keys.Select(e => parameters.Named("EmoteParameter", e))),
+        _ => $"'{seen.Lines.MaxBy(l => l.Value.Count).Key}'" + (seen.Lines.Count > 1 ? $" and {seen.Lines.Count - 1} other line(s)" : "")
+    };
+}
+
+/// <summary>What the script of a creature does outside of combat.</summary>
+/// <param name="Actions">of the draft</param>
+/// <param name="Notes">what the reader of the draft has to know, also why something is not in it</param>
+internal readonly record struct AmbientPlan(List<AmbientAction> Actions, List<string> Notes);
+
+/// <summary>Decides which of the repeated things of a creature are timers of its script.</summary>
+internal sealed class AmbientPlanner
+{
+    private const int MaxTargetsTold = 5;
+    /// <summary>After the spawn, or a fight.</summary>
+    private const int BuffAfterMs = 1000;
+    private const int MsPerMinute = 60_000;
+    /// <summary>So many of the longest and of the shortest pauses don't count: one of this number.</summary>
+    private const int RareExtremes = 10;
+
+    private readonly AmbientRecord record;
+    private readonly IReadOnlyList<KeyValuePair<AmbientKey, AmbientObservation>> repeated;
+    private readonly AmbientNamer namer;
+    private readonly IDbcSpellService spells;
+    private readonly ICachedDatabaseProvider database;
+
+    private readonly Dictionary<AmbientKey, AmbientObservation> isDrafted;
+    /// <summary>The spells which always come after another one, by that one.</summary>
+    private readonly ILookup<uint, (uint Spell, int DelayMs, int Times)> next;
+    private readonly HashSet<AmbientKey> follows;
+    /// <summary>Of the spells of which one timer casts a random one, by the first of them.</summary>
+    private readonly Dictionary<uint, SpellChoice> choices;
+    /// <summary>They are cast instead of the first one.</summary>
+    private readonly HashSet<AmbientKey> others;
+
+    private readonly AmbientPlan plan = new([], []);
+
+    public AmbientPlanner(AmbientRecord record, IReadOnlyList<KeyValuePair<AmbientKey, AmbientObservation>> repeated, AmbientNamer namer,
+        IDbcSpellService spells, ICachedDatabaseProvider database)
+    {
+        (this.record, this.repeated, this.namer, this.spells, this.database) = (record, repeated, namer, spells, database);
+        isDrafted = repeated.Where(r => record.IsOfEntry(r.Key, r.Value) && record.BuffDurationOf(r.Key, r.Value, spells) == null).ToDictionary(r => r.Key, r => r.Value);
+        next = record.Follows.Where(f => IsDrafted(f.Key) && IsDrafted(f.Value.First)).ToLookup(f => f.Value.First, f => (f.Key, f.Value.DelayMs, f.Value.Times));
+        follows = next.SelectMany(n => n).Select(n => AmbientKey.Of(n.Spell)).ToHashSet();
+        choices = record.Choices.Where(c => c.Spells.All(s => IsDrafted(s) && !follows.Contains(AmbientKey.Of(s)) && !next.Contains(s))).ToDictionary(c => c.Spells[0]);
+        others = choices.Values.SelectMany(c => c.Spells.Skip(1)).Select(AmbientKey.Of).ToHashSet();
+    }
+
+    private bool IsDrafted(uint spell) => isDrafted.ContainsKey(AmbientKey.Of(spell));
+
+    public AmbientPlan Plan()
+    {
+        foreach (var answer in record.Answers.Values)
+            AddAnswer(answer);
+        foreach (var (key, seen) in repeated)
+            if (record.BuffDurationOf(key, seen, spells) is { } duration)
+                AddBuff(key, seen, duration);
+            else if (WhyNotDrafted(key, seen) is { } reason)
+                plan.Notes.Add($"Not in the draft: {namer.NameOf(key, seen)}. {reason}");
+            else if (!follows.Contains(key) && !others.Contains(key))
+                AddTimer(key, seen);
+        return plan;
+    }
+
+    private void AddAnswer(AmbientAnswer answer)
+    {
+        var (spell, to, _, count, _, hits, _) = answer.Reaction;
+        var after = answer.Reaction.After;
+        var when = $"{spells.Named(spell)}. It comes {answer.Reaction.Describe(spells.Named(to))} ({count} of {hits} times)";
+        if (!answer.IsOfScript(spells))
+        {
+            plan.Notes.Add($"Not in the draft: {when}" + (answer.IsOfSpell(spells) ? ": that spell casts it on its own" : answer.Reaction.GoesOn
+                ? ", and then again and again: an event of that hit begins with it, and no timer" : ": an event of that hit casts it, and no timer"));
+            return;
+        }
+        plan.Notes.Add($"{when}: the draft has an event of that hit");
+        plan.Actions.Add(new AmbientAction
+        {
+            Kind = AmbientKind.Spell, Spell = spell, TargetEntry = answer.Seen.MostFrequentTarget, NeedsTarget = spells.NeedsTarget(spell), RepeatMin = 0, RepeatMax = 0,
+            Answers = new SpellAnswer(to, new TimeRange(TimeRounding.Down(after.Min), TimeRounding.Up(after.Max)))
+        });
+    }
+
+    private void AddBuff(AmbientKey key, AmbientObservation seen, int duration)
+    {
+        plan.Actions.Add(new AmbientAction { Kind = key.Kind, Spell = key.Spell, FirstMs = BuffAfterMs, RepeatMin = duration, RepeatMax = duration });
+        plan.Notes.Add($"{namer.NameOf(key, seen)}: {seen.Units.Count} creatures cast it on themselves, once each. " +
+                       $"It is a buff of {duration / MsPerMinute} minutes, the draft casts it at once and again when it is over");
+    }
+
+    /// <returns>null = it has a timer</returns>
+    private string? WhyNotDrafted(AmbientKey key, AmbientObservation seen)
+    {
+        if (!record.IsOfEntry(key, seen))
+            return $"Only {seen.Units.Count} of {record.UnitsWithTimeFor(seen)} creatures did it, " +
+                   "so it belongs to some spawns or to something near them: a script of the spawns, or a condition";
+        if (key.Kind == AmbientKind.Emotes && seen.IsIrregular)
+            return $"{seen.Count} times with pauses of {PausesOf(seen)} s: rather gestures of a talk (sniff_scene_draft) or a reaction to something, no timer";
+        if (ChoiceOf(key) == null && !others.Contains(key) && seen.Stops)
+            return $"{seen.Count} times by {seen.Units.Count} creature(s) with pauses of {PausesOf(seen)} s, " +
+                   $"but then nothing for up to {seen.LongestSilence / 1000f:0.#} s: something starts it, and no timer. See sniff_events for what comes before";
+        return null;
+    }
+
+    private static string PausesOf(AmbientObservation seen) => $"{seen.Intervals.Min() / 1000f:0.#} - {seen.Intervals.Max() / 1000f:0.#}";
+
+    private SpellChoice? ChoiceOf(AmbientKey key) => key.Kind == AmbientKind.Spell ? choices.GetValueOrDefault(key.Spell) : null;
+
+    private void AddTimer(AmbientKey key, AmbientObservation seen)
+    {
+        var choice = ChoiceOf(key);
+        var regular = choice == null ? seen.RegularPauses : null;
+        var (min, max) = regular is { } pauses ? new TimeRange(TimeRounding.Down(pauses.Min), TimeRounding.Up(pauses.Max)) : TimerOf(choice?.Pauses ?? seen.Intervals);
+        if (choice != null)
+            plan.Notes.Add($"{string.Join(" or ", choice.Spells.Select(s => spells.Named(s)))}: " +
+                           $"one of them comes every {min / 1000f:0.#} - {max / 1000f:0.#} s, each alone has no regular pauses. " +
+                           (choice.Round.Count > 0 ? $"They come in the same order again and again ({string.Join(", ", choice.Round)}): " +
+                                                     "a list of these casts is closer to it than the draft, which casts a random one" : "So one timer casts a random one"));
+        var after = key.Kind == AmbientKind.Spell ? next[key.Spell].OrderBy(n => n.DelayMs).ToList() : [];
+        foreach (var (spell, delay, times) in after)
+            plan.Notes.Add($"{spells.Named(spell)} always comes {delay / 1000f:0.#} s after {spells.Named(key.Spell)} ({times} times): one event does both");
+        plan.Actions.Add(new AmbientAction
+        {
+            Kind = key.Kind, Spell = key.Spell, Line = key.Kind == AmbientKind.Lines ? LineOf(seen) : null,
+            Emotes = seen.Emotes.OrderByDescending(e => e.Value).Select(e => e.Key).ToList(),
+            TargetEntry = seen.MostFrequentTarget, NeedsTarget = key.Kind == AmbientKind.Spell && spells.NeedsTarget(key.Spell), RepeatMin = min, RepeatMax = max,
+            OrElse = choice == null ? [] : [.. choice.Spells.Skip(1).Select(s => new AmbientSpell(s, TargetOf(s), spells.NeedsTarget(s)))],
+            Then = [.. after.Select(n => new AmbientFollower(n.Spell, n.DelayMs, TargetOf(n.Spell), spells.NeedsTarget(n.Spell)))]
+        });
+        if (regular is { } usual)
+            plan.Notes.Add($"{namer.NameOf(key, seen)}: {seen.Intervals.Count(pause => pause > usual.Max)} of {seen.Intervals.Count} pauses were longer than the " +
+                           $"timer, up to {seen.Intervals.Max() / 1000f:0.#} s. The creature was busy then, or a condition stops it");
+        // a timer is not that irregular: something else starts the action
+        if (max > min * AmbientObservation.MaxSpread && choice == null)
+            plan.Notes.Add("The pauses are too different for a timer: rather a scene (sniff_scene_draft), or a reaction to something");
+        TellWho(namer.NameOf(key, seen), seen);
+    }
+
+    private uint? TargetOf(uint spell) => isDrafted[AmbientKey.Of(spell)].MostFrequentTarget;
+
+    /// <summary>The most frequent line, with the others.</summary>
+    private SceneStep LineOf(AmbientObservation seen) => SceneStep.Saying(record.Entry, seen.Lines.Values.OrderByDescending(l => l.Count).Select(l => l.First));
+
+    /// <summary>Tells how often it was seen, of which creatures and on which targets.</summary>
+    private void TellWho(string what, AmbientObservation seen)
+    {
+        var target = seen.MostFrequentTarget;
+        if (seen.Units.Count * 2 < record.UnitsWithTimeFor(seen))
+            plan.Notes.Add($"{what}: only {seen.Units.Count} of {record.UnitsWithTimeFor(seen)} creatures did it. " +
+                           "Check if they have something in common, with the draft all of them do it");
+        plan.Notes.Add($"{what}: {seen.Count} times by {seen.Units.Count} creature(s), every {PausesOf(seen)} s" + (target is { } on ? $", on {CreatureNamed(on)}" : ""));
+        if (seen.UnitsWithOwnLines() is { Count: > 0 } different)
+            plan.Notes.Add($"{what}: the creatures {string.Join(", ", different.Take(MaxTargetsTold))} have no line in common, " +
+                           "with the draft each of them says all. Give each spawn a script with its own lines, or keep them apart with a condition");
+        if (seen.TargetEntries.Count > 1)
+        {
+            var targets = seen.TargetEntries.OrderByDescending(t => t.Value).Take(MaxTargetsTold).Select(t => $"{CreatureNamed(t.Key)} ({t.Value} times)");
+            plan.Notes.Add($"{what}: the draft casts it on {target?.ToString() ?? "itself"}, but the targets were {string.Join(", ", targets)}");
+        }
+    }
+
+    private string CreatureNamed(uint entry) => $"{entry} {database.GetCachedCreatureTemplate(entry)?.Name}";
+
+    /// <summary>Without the rare extremes: an action which was not seen makes one interval twice as long.</summary>
+    public static TimeRange TimerOf(IReadOnlyCollection<int> intervals)
+    {
+        var sorted = intervals.Order().ToList();
+        var cut = sorted.Count / RareExtremes;
+        return new TimeRange(Math.Max(TimeRounding.Down(sorted[cut]), AmbientObserver.MinInterval), Math.Max(TimeRounding.Up(sorted[^(1 + cut)]), AmbientObserver.MinInterval));
+    }
+}

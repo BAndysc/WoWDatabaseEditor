@@ -165,7 +165,7 @@ internal sealed class AmbientVerifier(CreatureComparison comparison)
         var triggered = record.Actions.Keys.Where(a => a.Kind == AmbientKind.Spell).SelectMany(a => spells.TriggeredSpells(a.Spell)).ToHashSet();
         foreach (var (key, seen) in record.Actions)
         {
-            var isBuff = key.Kind == AmbientKind.Spell && spells.BuffDurationOf(key.Spell) is { } duration && record.IsOwnBuff(seen, duration);
+            var isBuff = record.BuffDurationOf(key, seen, spells) != null;
             var isRepeated = seen.Intervals.Count >= RegularIntervals && !seen.Stops && record.IsOfEntry(key, seen);
             if (!isBuff && !isRepeated || IsKnown(key, seen) || triggered.Contains(key.Spell) && key.Kind == AmbientKind.Spell)
                 continue;

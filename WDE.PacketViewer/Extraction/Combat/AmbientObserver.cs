@@ -228,8 +228,12 @@ public sealed class AmbientRecord
     }
 
     /// <summary>A buff which each casts on itself. The most creatures which could do it in the time of the buff did.</summary>
-    public bool IsOwnBuff(AmbientObservation seen, int durationMs) =>
+    private bool IsOwnBuff(AmbientObservation seen, int durationMs) =>
         seen.IsOwnBuff(durationMs) && seen.SeenFor.Count(ms => ms > durationMs) is var with && SeenFor.Count(ms => ms > durationMs) <= with * 2;
+
+    /// <returns>null = it is no buff which the creatures cast on themselves</returns>
+    public int? BuffDurationOf(AmbientKey key, AmbientObservation seen, IDbcSpellService spells) =>
+        key.Kind == AmbientKind.Spell && spells.BuffDurationOf(key.Spell) is { } duration && IsOwnBuff(seen, duration) ? duration : null;
 
     /// <summary>How long each creature was seen outside of combat, in milliseconds.</summary>
     public List<long> SeenFor { get; } = new();
