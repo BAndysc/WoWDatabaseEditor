@@ -86,15 +86,15 @@ internal static class SniffQueryHelpers
         return (document, await task);
     }
 
-    public static string? Name(ICachedDatabaseProvider db, string objectType, uint? entry)
+    public static string? Name(ICachedDatabaseProvider db, SniffEventCollector sniff, string objectType, uint? entry)
     {
         if (entry is not { } e || e == 0)
             return null;
         return objectType switch
         {
-            "GameObject" => db.GetCachedGameObjectTemplate(e)?.Name,
+            "GameObject" => db.GetCachedGameObjectTemplate(e)?.Name ?? sniff.GameObjectNames.GetValueOrDefault(e),
             "Player" => null,
-            _ => db.GetCachedCreatureTemplate(e)?.Name
+            _ => db.GetCachedCreatureTemplate(e)?.Name ?? sniff.CreatureNames.GetValueOrDefault(e)
         };
     }
 }
@@ -179,7 +179,7 @@ public class SniffObjectsTool : McpTool<SniffObjectsInput, SniffObjectsOutput>
                         (input.ToPacket is not { } to || o.FirstPacket <= to) &&
                         (input.Entry is not { } entry || o.Entry == entry) &&
                         (input.ObjectType == null || string.Equals(o.ObjectType, input.ObjectType, StringComparison.OrdinalIgnoreCase)))
-            .Select(o => (o, name: SniffQueryHelpers.Name(databaseProvider, o.ObjectType, o.Entry)))
+            .Select(o => (o, name: SniffQueryHelpers.Name(databaseProvider, collector, o.ObjectType, o.Entry)))
             .Where(p => input.Name == null || (p.name?.Contains(input.Name, StringComparison.OrdinalIgnoreCase) ?? false))
             .OrderBy(p => p.o.FirstPacket)
             .ToList();
@@ -293,11 +293,11 @@ public class SniffEventsTool : McpTool<SniffEventsInput, SniffEventsOutput>
                 ev = Clone(e, new List<float[]> { e.Points[0], e.Points[^1] });
             string? targetName = null;
             if (e.Target != null && entryByGuid.TryGetValue(e.Target, out var target))
-                targetName = SniffQueryHelpers.Name(databaseProvider, target.ObjectType, target.Entry);
+                targetName = SniffQueryHelpers.Name(databaseProvider, collector, target.ObjectType, target.Entry);
             return new SniffEventDto
             {
                 Event = ev,
-                Name = SniffQueryHelpers.Name(databaseProvider, e.ObjectType ?? "", e.Entry),
+                Name = SniffQueryHelpers.Name(databaseProvider, collector, e.ObjectType ?? "", e.Entry),
                 SpellName = e.Spell is { } spell && spellService.Exists(spell) ? spellService.GetName(spell) : null,
                 TargetName = targetName,
                 QuestName = e.Quest is { } quest ? databaseProvider.GetCachedQuestTemplate(quest)?.Name : null
@@ -550,7 +550,7 @@ public class SniffSpawnMatchTool : McpTool<SniffSpawnMatchInput, SniffSpawnMatch
                 Phases = o.Phases,
                 SniffGuid = o.Guid,
                 Entry = o.Entry,
-                Name = SniffQueryHelpers.Name(databaseProvider, o.ObjectType, o.Entry),
+                Name = SniffQueryHelpers.Name(databaseProvider, collector, o.ObjectType, o.Entry),
                 ObjectType = o.ObjectType,
                 Spawned = o.Spawned,
                 SniffPosition = o.FirstPosition,

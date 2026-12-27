@@ -60,6 +60,9 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
     public UniversalGuid? PlayerGuid => playerGuidFollower.PlayerGuid;
     /// <summary>The zones and areas the player was in (the area of the world states packet), in order.</summary>
     public List<(int packet, int map, int zone, int area)> Areas { get; } = new();
+    /// <summary>The names which the server told in the sniff, for entries the database doesn't have.</summary>
+    public Dictionary<uint, string> CreatureNames { get; } = new();
+    public Dictionary<uint, string> GameObjectNames { get; } = new();
     public IWaypointProcessor Waypoints => waypointProcessor;
     public IRandomMovementDetector RandomMovement => randomMovementDetector;
 
@@ -202,6 +205,28 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
         e.Emote = chatProcessor.GetEmoteForChat(basePacket);
         e.Sound = chatProcessor.GetSoundForChat(basePacket);
         e.Target = Guid(packet.Target);
+        return base.Process(in basePacket, in packet);
+    }
+
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketQueryCreatureResponse packet)
+    {
+        if (packet.HasData && packet.Name.ToString() is { Length: > 0 } name)
+            CreatureNames[packet.Entry] = name;
+        return base.Process(in basePacket, in packet);
+    }
+
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketQueryCreatureResponses packet)
+    {
+        foreach (ref readonly var response in packet.Responses.AsSpan())
+            if (response.HasData && response.Name.ToString() is { Length: > 0 } name)
+                CreatureNames[response.Entry] = name;
+        return base.Process(in basePacket, in packet);
+    }
+
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketQueryGameObjectResponse packet)
+    {
+        if (packet.HasData && packet.Name.ToString() is { Length: > 0 } name)
+            GameObjectNames[packet.Entry] = name;
         return base.Process(in basePacket, in packet);
     }
 

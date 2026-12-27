@@ -143,7 +143,7 @@ public class SniffQuestSummaryTool : McpTool<SniffQuestSummaryInput, SniffQuestS
             {
                 from = input.FromPacket ?? accept.Packet;
                 if (accept.Entry is { } giver)
-                    acceptedFrom = $"{accept.ObjectType} {giver} {NameOf(accept.ObjectType, giver)}".Trim();
+                    acceptedFrom = $"{accept.ObjectType} {giver} {NameOf(collector, accept.ObjectType, giver)}".Trim();
             }
             completed = events.FirstOrDefault(e => e.Type == "quest_objectives_complete" && e.Quest == quest && e.Packet >= from)?.Packet;
             rewarded = events.FirstOrDefault(e => e.Type == "quest_reward" && e.Quest == quest && e.Packet >= from)?.Packet;
@@ -166,11 +166,11 @@ public class SniffQuestSummaryTool : McpTool<SniffQuestSummaryInput, SniffQuestS
             switch (e.Type)
             {
                 case "player_use_item": player.Add($"use item -> spell {SpellName(e.Spell)}"); break;
-                case "player_use_gameobject": player.Add($"use gameobject {e.Entry} {NameOf("GameObject", e.Entry ?? 0)}".TrimEnd()); break;
-                case "player_spell_click": player.Add($"spell click on {e.Entry} {NameOf("Creature", e.Entry ?? 0)}".TrimEnd()); break;
+                case "player_use_gameobject": player.Add($"use gameobject {e.Entry} {NameOf(collector, "GameObject", e.Entry ?? 0)}".TrimEnd()); break;
+                case "player_spell_click": player.Add($"spell click on {e.Entry} {NameOf(collector, "Creature", e.Entry ?? 0)}".TrimEnd()); break;
                 case "player_enter_areatrigger": player.Add($"enter areatrigger {e.Id}"); break;
                 case "player_leave_areatrigger": break;
-                case "gossip_select": player.Add($"gossip option \"{e.Text}\" (menu {e.Id}) on {e.Entry} {NameOf(e.ObjectType, e.Entry ?? 0)}".TrimEnd()); break;
+                case "gossip_select": player.Add($"gossip option \"{e.Text}\" (menu {e.Id}) on {e.Entry} {NameOf(collector, e.ObjectType, e.Entry ?? 0)}".TrimEnd()); break;
                 case "spell_cast" when e.Guid != null && e.Guid == playerGuid: (routine.Contains(e.Spell ?? 0) ? routineCasts : player).Add($"cast {SpellName(e.Spell)}"); break;
             }
         }
@@ -245,7 +245,7 @@ public class SniffQuestSummaryTool : McpTool<SniffQuestSummaryInput, SniffQuestS
             {
                 ObjectType = objectType,
                 Entry = entry,
-                Name = NameOf(objectType, entry),
+                Name = NameOf(collector, objectType, entry),
                 Guids = list.Select(e => e.Guid).Distinct().Count(),
                 Spawned = list.Count(e => e.Type == "spawn"),
                 Despawned = list.Count(e => e.Type == "despawn"),
@@ -355,7 +355,6 @@ public class SniffQuestSummaryTool : McpTool<SniffQuestSummaryInput, SniffQuestS
         return (steps, missingScenes);
     }
 
-    private string? NameOf(string? objectType, uint entry) => objectType == "GameObject"
-        ? databaseProvider.GetCachedGameObjectTemplate(entry)?.Name
-        : databaseProvider.GetCachedCreatureTemplate(entry)?.Name;
+    private string? NameOf(SniffEventCollector collector, string? objectType, uint entry) =>
+        SniffQueryHelpers.Name(databaseProvider, collector, objectType ?? "", entry);
 }

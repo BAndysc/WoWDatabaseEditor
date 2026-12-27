@@ -27,6 +27,12 @@ public class CoverageExtractor : ISniffCandidateExtractor
     public string Kind => "coverage";
     public string Description => "Creatures which talk, cast or play emotes in the sniff and have no script in the database (a to-do list, no SQL)";
 
+    private static object Named(SniffExtractionContext context, (bool isGameObject, uint entry) item) => new
+    {
+        item.entry,
+        name = context.Sniffs.Select(s => (item.isGameObject ? s.GameObjectNames : s.CreatureNames).GetValueOrDefault(item.entry)).FirstOrDefault(n => n != null)
+    };
+
     public Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
     {
         var firstPackets = new Dictionary<string, List<int>>();
@@ -69,8 +75,8 @@ public class CoverageExtractor : ISniffCandidateExtractor
                 Notes = new List<string> { "Another expansion than the database, or missing templates" },
                 Details = new
                 {
-                    creatures = context.UnknownEntries.Where(e => !e.isGameObject).Select(e => e.entry).Order().ToList(),
-                    gameObjects = context.UnknownEntries.Where(e => e.isGameObject).Select(e => e.entry).Order().ToList()
+                    creatures = context.UnknownEntries.OrderBy(e => e.entry).Where(e => !e.isGameObject).Select(e => Named(context, e)).ToList(),
+                    gameObjects = context.UnknownEntries.OrderBy(e => e.entry).Where(e => e.isGameObject).Select(e => Named(context, e)).ToList()
                 }
             });
         return Task.CompletedTask;
