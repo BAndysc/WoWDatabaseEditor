@@ -142,10 +142,10 @@ public class GameFiles : IGameFiles, IDisposable
         return bytes;
     }
 
-    public byte[]? ReadFileSync(FileId fileId)
+    public byte[]? ReadFileSync(FileId fileId, bool silent = false)
     {
         var bytes = mpqSync.ReadFile(fileId);
-        if (bytes == null)
+        if (bytes == null && !silent)
             Console.WriteLine("File " + fileId + " is unreadable");
         return bytes;
     }

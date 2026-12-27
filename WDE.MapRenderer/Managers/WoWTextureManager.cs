@@ -32,7 +32,8 @@ namespace WDE.MapRenderer.Managers
                     new[] { new Rgba32[] { new(255, 0, 0, 255) } }, 1, 1, false);
         }
 
-        public async ValueTask<ITexture> GetTexture(FileId? texturePath)
+        /// <param name="optional">the texture doesn't have to be there: nothing is said when it is not</param>
+        public async ValueTask<ITexture> GetTexture(FileId? texturePath, bool optional = false)
         {
             if (!texturePath.HasValue)
             {
@@ -46,7 +47,7 @@ namespace WDE.MapRenderer.Managers
                 texts.Remove(texturePath.Value);
             }
 
-            var text = await InternalLoadTexture(texturePath.Value) ?? EmptyTexture;
+            var text = await InternalLoadTexture(texturePath.Value, optional) ?? EmptyTexture;
             texts[texturePath.Value] = new WeakReference<ITexture>(text);
             return text;
         }
@@ -59,9 +60,9 @@ namespace WDE.MapRenderer.Managers
                 (flags & M2Texture.Flags.TextureWrapY) != 0 ? WrapMode.Repeat : WrapMode.ClampToEdge);
         }
 
-        private async ValueTask<ITexture?> InternalLoadTexture(FileId texturePath)
+        private async ValueTask<ITexture?> InternalLoadTexture(FileId texturePath, bool optional)
         {
-            var bytes = await gameFiles.ReadFile(texturePath);
+            var bytes = await gameFiles.ReadFile(texturePath, optional);
             if (bytes == null)
                 return null;
 

@@ -57,9 +57,10 @@ namespace WDE.MapRenderer.Managers
 
         private IEnumerable<object> OpenDbc(string name)
         {
-            var bytes = gameFiles.ReadFileSync($"DBFilesClient\\{name}.dbc");
+            // a table is of the one kind or of the other, by the client: that the first is not there is no news
+            var bytes = gameFiles.ReadFileSync($"DBFilesClient\\{name}.dbc", true);
             if (bytes == null)
-                bytes = gameFiles.ReadFileSync($"DBFilesClient\\{name}.db2");
+                bytes = gameFiles.ReadFileSync($"DBFilesClient\\{name}.db2", true);
 
             if (bytes == null)
                 throw new Exception($"Couldn't find {name} DBC!");

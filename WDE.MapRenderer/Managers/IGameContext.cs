@@ -17,7 +17,7 @@ namespace WDE.MapRenderer.Managers
     {
         ValueTask<PooledArray<byte>?> ReadFile(FileId fileId, bool silent = false, int? maxReadBytes = null);
         PooledArray<byte>? ReadFileSyncPool(FileId fileId);
-        byte[]? ReadFileSync(FileId fileId);
+        byte[]? ReadFileSync(FileId fileId, bool silent = false);
         byte[]? ReadFileSyncLocked(FileId fileId, bool silent = false);
         string Adt(string mapName, int x, int y);
         string AdtTex0(string mapName, int x, int y);

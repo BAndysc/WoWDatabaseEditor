@@ -846,7 +846,7 @@ namespace WDE.MapRenderer.Managers
                         var heightPath = GetHeightTexturePath(texturePath);
                         if (!textureToBindlessIndex.TryGetValue(heightPath, out var heightSlot))
                         {
-                            var heightTex = await woWTextureManager.GetTexture(heightPath);
+                            var heightTex = await woWTextureManager.GetTexture(heightPath, true);
                             heightSlot = heightTex == woWTextureManager.EmptyTexture ? -1 : textureManager.GetBindlessIndex(heightTex);
                             textureToBindlessIndex[heightPath] = heightSlot;
                             if (heightSlot != -1)
