@@ -560,6 +560,30 @@ public sealed class SpellVisualManager : System.IDisposable
                 TryFindAttachment(model, (int)M2AttachmentType.Breath, out attachment));
     }
 
+    // where a point of the model is now, relative to the unit
+    private static bool TryGetAttachmentMatrix(M2AnimationComponentData animation, int attachmentId, out Matrix place)
+    {
+        if (attachmentId == (int)M2AttachmentType.VirtualSpellDirected)
+        {
+            bool hasRight = TryGetAttachmentMatrix(animation, (int)M2AttachmentType.SpellRightHand, out place);
+            if (TryGetAttachmentMatrix(animation, (int)M2AttachmentType.SpellLeftHand, out var left))
+            {
+                place = hasRight ? place with { Translation = (place.Translation + left.Translation) * 0.5f } : left;
+                return true;
+            }
+            // a creature without hands
+            return hasRight || TryGetAttachmentMatrix(animation, (int)M2AttachmentType.Chest, out place);
+        }
+        if (TryFindAttachmentWithFallback(animation.Model, attachmentId, out var attachment) &&
+            animation._boneCache is { } bones && attachment.bone >= 0 && attachment.bone < bones.Length)
+        {
+            place = Matrix.CreateTranslation(attachment.position) * bones[attachment.bone];
+            return true;
+        }
+        place = Matrix.Identity;
+        return false;
+    }
+
     private static Matrix PlaceMatrix(Vector3 offset, float yaw, float scale)
     {
         var local = Matrix.CreateScale(scale);
@@ -576,12 +600,8 @@ public sealed class SpellVisualManager : System.IDisposable
         var local = PlaceMatrix(offset, yaw, scale);
 
         if (unit is CreatureInstance creature && creature.masterAnimation is { } animation &&
-            TryFindAttachmentWithFallback(animation.Model, attachmentId, out var attachment))
-        {
-            var bones = animation._boneCache;
-            if (bones != null && attachment.bone >= 0 && attachment.bone < bones.Length)
-                return local * Matrix.CreateTranslation(attachment.position) * bones[attachment.bone] * objectMatrix;
-        }
+            TryGetAttachmentMatrix(animation, attachmentId, out var place))
+            return local * place * objectMatrix;
         return local * objectMatrix;
     }
 
@@ -622,12 +642,8 @@ public sealed class SpellVisualManager : System.IDisposable
     {
         if (unit is CreatureInstance creature && creature.masterAnimation is { } animation)
         {
-            if (TryFindAttachmentWithFallback(animation.Model, attachmentId < 0 ? (int)M2AttachmentType.Chest : attachmentId, out var attachment))
-            {
-                var bones = animation._boneCache;
-                if (bones != null && attachment.bone >= 0 && attachment.bone < bones.Length)
-                    return Vector3.Transform(attachment.position, bones[attachment.bone] * unit.LocalToWorld);
-            }
+            if (TryGetAttachmentMatrix(animation, attachmentId < 0 ? (int)M2AttachmentType.Chest : attachmentId, out var place))
+                return Vector3.Transform(place.Translation, unit.LocalToWorld);
             // no such point on the model: the middle of its body
             var box = animation.Model.bounding_box;
             return Vector3.Transform(new Vector3(0, 0, (box.min.Z + box.max.Z) * 0.5f), unit.LocalToWorld);

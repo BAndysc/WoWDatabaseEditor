@@ -564,7 +564,9 @@ namespace WDE.MpqReader.Structures
         BeltBuckle = 53,
         SheathCrossbow = 54,
         HeadTop = 55,
-        VirtualSpellDirected = 57,
+        /// <summary>No model has it: it is between the hands</summary>
+        VirtualSpellDirected = 56,
+        Backpack = 57,
         Unknown = 60
     }
 
