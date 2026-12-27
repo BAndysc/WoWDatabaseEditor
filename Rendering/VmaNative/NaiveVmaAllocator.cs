@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Threading;
+using Silk.NET.Core.Contexts;
+using Silk.NET.Core.Native;
 using Silk.NET.Vulkan;
 
 // Fully-managed replacement for the VMA bindings: a sub-allocating Vulkan memory allocator.
@@ -136,9 +138,45 @@ public static unsafe class Vma
         public readonly List<Block> Blocks = new();
     }
 
+    /// <summary>
+    /// The functions of Vulkan as the one who made the device has them. A device can be made through a loader of
+    /// Vulkan (an SDK which is installed) and not by the driver itself: such a device given to the functions of the
+    /// driver is not what they take it for, and the first call with it ends the process.
+    /// </summary>
+    private static Vk ApiOf(VmaAllocatorCreateInfo* createInfo)
+    {
+        var functions = createInfo->pVulkanFunctions;
+        if (functions == null || functions->vkGetInstanceProcAddr == null || functions->vkGetDeviceProcAddr == null)
+            return Vk.GetApi();
+
+        nint ofInstance = (nint)functions->vkGetInstanceProcAddr;
+        nint ofDevice = (nint)functions->vkGetDeviceProcAddr;
+        var instance = createInfo->instance;
+        var ownDevice = createInfo->device;
+        // asked once for each function which is used, the answer is kept by the api
+        return new Vk(new LamdaNativeContext(name =>
+        {
+            if (name == "vkGetInstanceProcAddr")
+                return ofInstance;
+            if (name == "vkGetDeviceProcAddr")
+                return ofDevice;
+            var bytes = (byte*)SilkMarshal.StringToPtr(name);
+            try
+            {
+                // what is not a function of a device (e.g. of the physical device) is known to the instance only
+                nint function = ((delegate* unmanaged<Device, byte*, IntPtr>)ofDevice)(ownDevice, bytes);
+                return function != 0 ? function : ((delegate* unmanaged<Instance, byte*, IntPtr>)ofInstance)(instance, bytes);
+            }
+            finally
+            {
+                SilkMarshal.Free((nint)bytes);
+            }
+        }));
+    }
+
     public static Result CreateAllocator(VmaAllocatorCreateInfo* pCreateInfo, VmaAllocator* pAllocator)
     {
-        vk = Vk.GetApi();
+        vk = ApiOf(pCreateInfo);
         device = pCreateInfo->device;
         vk.GetPhysicalDeviceMemoryProperties(pCreateInfo->physicalDevice, out memProps);
         pools = new Pool?[memProps.MemoryTypeCount * 2];
