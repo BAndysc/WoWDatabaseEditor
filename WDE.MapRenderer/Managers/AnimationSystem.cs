@@ -669,6 +669,7 @@ public partial class AnimationSystem
         if (!bonesOnly)
             CalculateSurfaces(animationData);
         animationData._posed = true;
+        animationData._poseSerial++;
         animationData._uploadedSlots = 0;
         return true;
     }
@@ -694,6 +695,7 @@ public partial class AnimationSystem
     }
 
     private float cachedDelta;
+    private readonly List<M2AnimationComponentData> partsOfBodies = new();
 
     public void Update(float delta)
     {
@@ -719,7 +721,7 @@ public partial class AnimationSystem
                 if (far)
                 {
                     animationData.SetNewOneShotAnimation = 0;
-                    if (animationData._posed && animationData._currentAnimation == animationData.SetNewAnimation)
+                    if (animationData._posed && animationData._currentAnimation == animationData.SetNewAnimation && animationData.SkinnedBy == null)
                         continue;
                 }
 
@@ -741,6 +743,16 @@ public partial class AnimationSystem
                 if (far)
                     animationData._bodyFade = animationData._upperFade = default;
 
+                // a part worn with a body takes the bones of the body after all the bodies have theirs: here its
+                // body may be in the middle of its pose, in the hands of another thread
+                if (animationData.SkinnedBy != null)
+                {
+                    AnimationTickTime(delta, animationData);
+                    lock (self.partsOfBodies)
+                        self.partsOfBodies.Add(animationData);
+                    continue;
+                }
+
                 float step = delta;
                 if (interval > 0 && !far)
                 {
@@ -761,10 +773,25 @@ public partial class AnimationSystem
 
                 animationData._uploadedSlots = 0;
                 animationData._posed = true;
+                animationData._poseSerial++;
                 CalculateBones(animationData, localToWorldAccess[i].Matrix, in camera);
                 CalculateSurfaces(animationData);
             }
         });
+
+        // with the pose of its body and not more often: far away a body has a new pose only a few times a second
+        foreach (var part in partsOfBodies)
+        {
+            var body = part.SkinnedBy!;
+            if (part._posed && part._poseOfBody == body._poseSerial)
+                continue;
+            part._poseOfBody = body._poseSerial;
+            part._uploadedSlots = 0;
+            part._posed = true;
+            CalculateBones(part, default, default);
+            CalculateSurfaces(part);
+        }
+        partsOfBodies.Clear();
         sw.Stop();
     }
 
