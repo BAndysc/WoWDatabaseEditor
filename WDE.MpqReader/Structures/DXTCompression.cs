@@ -11,11 +11,24 @@ namespace WDE.MpqReader.Structures
             DXT1 = 1 << 0,
             DXT3 = 1 << 1,
             DXT5 = 1 << 2,
-            // Additional Enums not implemented :o
+            /// <summary>Two channels only (red and green), each packed as the alpha of DXT5. The blue one is full.</summary>
+            BC5 = 1 << 3,
         }
 
         private static void Decompress(Span<byte> rgba, ReadOnlySpan<byte> block, int blockIndex, DXTFlags flags)
         {
+            if ((flags & DXTFlags.BC5) != 0)
+            {
+                for (int i = 0; i < 16; ++i)
+                {
+                    rgba[4 * i + 2] = 255;
+                    rgba[4 * i + 3] = 255;
+                }
+                DecompressAlphaDxt5(rgba, block, blockIndex, 0);
+                DecompressAlphaDxt5(rgba, block, blockIndex + 8, 1);
+                return;
+            }
+
             // get the block locations
             int colorBlockIndex = blockIndex;
 
@@ -29,7 +42,7 @@ namespace WDE.MpqReader.Structures
             if ((flags & DXTFlags.DXT3) != 0)
                 DecompressAlphaDxt3(rgba, block, blockIndex);
             else if ((flags & DXTFlags.DXT5) != 0)
-                DecompressAlphaDxt5(rgba, block, blockIndex);
+                DecompressAlphaDxt5(rgba, block, blockIndex, 3);
         }
 
         private static void DecompressAlphaDxt3(Span<byte> rgba, ReadOnlySpan<byte> block, int blockIndex)
@@ -49,7 +62,7 @@ namespace WDE.MpqReader.Structures
             }
         }
 
-        private static void DecompressAlphaDxt5(Span<byte> rgba, ReadOnlySpan<byte> block, int blockIndex)
+        private static void DecompressAlphaDxt5(Span<byte> rgba, ReadOnlySpan<byte> block, int blockIndex, int channel)
         {
             // Get the two alpha values
             byte alpha0 = block[blockIndex + 0];
@@ -101,7 +114,7 @@ namespace WDE.MpqReader.Structures
             // write out the indexed codebook values
             for (int i = 0; i < 16; i++)
             {
-                rgba[4 * i + 3] = codes[indices[i]];
+                rgba[4 * i + channel] = codes[indices[i]];
             }
         }
 

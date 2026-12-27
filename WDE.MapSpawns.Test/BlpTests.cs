@@ -54,6 +54,22 @@ public class BlpTests
     }
 
     [Test]
+    public void TwoChannelTexturesAreDecompressed()
+    {
+        // red: 200, then all of the second colour (10); green: the first colour everywhere
+        byte[] block =
+        {
+            200, 10, 0b01_001_000, 0b1_001_001_0, 0b001_001_00, 0b01_001_001, 0b1_001_001_0, 0b001_001_00,
+            77, 0, 0, 0, 0, 0, 0, 0
+        };
+        var file = CreateFile(BLP.ColorEncoding.Dxt, 0, BLP.PixelFormat.Bc5, 4, 4, block, block, block);
+        var blp = new BLP(file, 0, file.Length, 0, true);
+        Assert.That(blp.CompressedData, Is.Null);
+        Assert.That(blp.Data[0][0], Is.EqualTo(new Rgba32(200, 77, 255, 255)));
+        Assert.That(blp.Data[0].Skip(1), Is.All.EqualTo(new Rgba32(10, 77, 255, 255)));
+    }
+
+    [Test]
     public void Compressed_SkipsLevelsBiggerThanTheLimit()
     {
         var file = CreateFile(BLP.ColorEncoding.Dxt, 0, BLP.PixelFormat.Dxt1, 8, 8, Level(32, 1), Level(8, 2), Level(8, 3), Level(8, 4));

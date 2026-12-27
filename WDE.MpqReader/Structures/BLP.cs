@@ -45,7 +45,8 @@ namespace WDE.MpqReader.Structures
             RealWidth = w;
             RealHeight = h;
 
-            if (keepCompressed && Header.ColorEncoding == ColorEncoding.Dxt && Header.Mips != MipmapLevelAndFlagType.MipsNone)
+            if (keepCompressed && Header.ColorEncoding == ColorEncoding.Dxt && Header.Mips != MipmapLevelAndFlagType.MipsNone &&
+                Header.Format != PixelFormat.Bc5)
             {
                 CompressedFormat = DxtFormat;
                 CompressedLevels = CountCompressedLevels(length, mipStart, mips, out int size);
@@ -122,7 +123,8 @@ namespace WDE.MpqReader.Structures
             }
         }
 
-        private DXTDecompression.DXTFlags DxtFormat => Header.AlphaDepth <= 1 ? DXTDecompression.DXTFlags.DXT1 :
+        private DXTDecompression.DXTFlags DxtFormat => Header.Format == PixelFormat.Bc5 ? DXTDecompression.DXTFlags.BC5 :
+            Header.AlphaDepth <= 1 ? DXTDecompression.DXTFlags.DXT1 :
             Header.Format == PixelFormat.Dxt5 ? DXTDecompression.DXTFlags.DXT5 : DXTDecompression.DXTFlags.DXT3;
 
         private int GetCompressedSize(int level)
