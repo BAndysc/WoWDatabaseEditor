@@ -75,6 +75,7 @@ namespace TheEngine.PhysicsSystem
                 colliders.ParallelForEachRRRROArrayState<RaycastSystem, MeshRenderer, LegacyCollider, WorldMeshBounds, LocalToWorld, DisabledObjectBit>(this, static (self, itr, thread, start, end, renderers, colliders, meshBounds, localToWorld, disableAccess) =>
                 {
                     var ray = self.askedRay;
+                    var inverse = Vector3.One / ray.Direction;
                     uint collisionMask = self.askedMask;
                     for (int i = start; i < end; ++i)
                     {
@@ -82,14 +83,14 @@ namespace TheEngine.PhysicsSystem
                             continue;
                         if (disableAccess != null && disableAccess.Value[i])
                             continue;
-                        if (!IntersectsBoundingBox(in ray, ref meshBounds[i]))
+                        if (!TriangleRaycast.Meets(in meshBounds[i].box.Minimum, in meshBounds[i].box.Maximum, ray.Position, ray.Direction, inverse))
                             continue;
                         var renderers_ = renderers[i];
+                        var meshRay = new MeshRay(localToWorld[i].Matrix, in ray, self.askedOrigin ?? ray.Position);
                         for (int j = 0; j < renderers_.Length; ++j)
                         {
                             var mesh = self.meshManager.GetMeshByHandle(renderers_[j].MeshHandle);
-                            if (Physics.RayIntersectsObject(mesh, renderers_[j].SubMeshId, localToWorld[i], ray,
-                                    self.askedOrigin, out var inter))
+                            if (mesh.Raycast(renderers_[j].SubMeshId, in meshRay, out var inter))
                             {
                                 lock (self.found)
                                     self.allFound!.Add((itr[i], inter));
@@ -121,6 +122,7 @@ namespace TheEngine.PhysicsSystem
                 colliders.ParallelForEachRRRROOArrayState<RaycastSystem, MeshRenderer, LegacyCollider, WorldMeshBounds, LocalToWorld, RenderEnabledBit, DisabledObjectBit>(this, static (self, itr, thread, start, end, renderers, colliders, meshBounds, localToWorld, renderEnabledAccess, disabledAccess) =>
                 {
                     var ray = self.askedRay;
+                    var inverse = Vector3.One / ray.Direction;
                     uint collisionMask = self.askedMask;
                     bool onlyRendered = self.askedOnlyRendered;
                     Entity touchEntity = default;
@@ -135,13 +137,14 @@ namespace TheEngine.PhysicsSystem
                             continue;
                         if (disabledAccess.HasValue && disabledAccess.Value[i])
                             continue;
-                        if (!IntersectsBoundingBox(in ray, ref meshBounds[i]))
+                        if (!TriangleRaycast.Meets(in meshBounds[i].box.Minimum, in meshBounds[i].box.Maximum, ray.Position, ray.Direction, inverse))
                             continue;
                         var renderers_ = renderers[i];
+                        var meshRay = new MeshRay(localToWorld[i].Matrix, in ray, self.askedOrigin ?? ray.Position);
                         for (int j = 0; j < renderers_.Length; ++j)
                         {
                             var mesh = self.meshManager.GetMeshByHandle(renderers_[j].MeshHandle);
-                            if (Physics.RayIntersectsObject(mesh, renderers_[j].SubMeshId, localToWorld[i], ray, self.askedOrigin, out var inter))
+                            if (mesh.Raycast(renderers_[j].SubMeshId, in meshRay, out var inter))
                             {
                                 var dist = (ray.Position - inter).LengthSquared();
                                 if (dist < minDist)
@@ -170,39 +173,6 @@ namespace TheEngine.PhysicsSystem
                 });
                 return anyFound ? (nearestEntity, nearestPoint) : null;
             }
-        }
-
-        private static bool IntersectsBoundingBox(in Ray ray, ref WorldMeshBounds worldMeshBounds)
-        {
-            ref var bounds = ref worldMeshBounds.box;
-            /*
-                     *   a ---- b
-                     *   | \    | \
-                     *   c------d  \       ^
-                     *   \   e--\---f     /
-                     *    \ /    \ /     z
-                     *     g-----h/     
-                     *                
-                     *        x ->
-                     */
-            var min = bounds.Minimum;
-            var max = bounds.Maximum;
-            var a = new Vector3(min.X, max.Y, max.Z);
-            var b = new Vector3(max.X, max.Y, max.Z);
-            var c = new Vector3(min.X, max.Y, min.Z);
-            var d = new Vector3(max.X, max.Y, min.Z);
-
-            var e = new Vector3(min.X, min.Y, max.Z);
-            var f = new Vector3(max.X, min.Y, max.Z);
-            var g = new Vector3(min.X, min.Y, min.Z);
-            var h = new Vector3(max.X, min.Y, min.Z);
-            bool intersects = Physics.RayIntersectsQuad(in ray, in a, in b, in d, in c, out var inter) ||
-                              Physics.RayIntersectsQuad(in ray, in e, in f, in h, in g, out inter) ||
-                              Physics.RayIntersectsQuad(in ray, in d, in b, in f, in h, out inter) ||
-                              Physics.RayIntersectsQuad(in ray, in c, in a, in e, in g, out inter) ||
-                              Physics.RayIntersectsQuad(in ray, in a, in b, in f, in e, out inter) ||
-                              Physics.RayIntersectsQuad(in ray, in c, in d, in h, in g, out inter);
-            return intersects;
         }
 
         public void DumpGeometry()
@@ -248,7 +218,7 @@ namespace TheEngine.PhysicsSystem
     {
         public static bool RayIntersectsObject(IMesh mesh, int submeshId, in Matrix localToWorld, in Ray ray, Vector3? compareOrigin, out Vector3 outIntersectionPoint)
         {
-            return mesh.Raycast(submeshId, in localToWorld, in ray, compareOrigin ?? ray.Position, out outIntersectionPoint);
+            return mesh.Raycast(submeshId, new MeshRay(in localToWorld, in ray, compareOrigin ?? ray.Position), out outIntersectionPoint);
         }
 
         public static bool RayIntersectsQuad(in Ray ray, in Vector3 v0, in Vector3 v1, in Vector3 v2, in Vector3 v3,

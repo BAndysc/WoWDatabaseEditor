@@ -1,4 +1,5 @@
-﻿using Silk.NET.Vulkan;
+﻿using TheEngine.PhysicsSystem;
+using Silk.NET.Vulkan;
 using TheEngine.Handles;
 using TheEngine.Structures;
 using TheMaths;
@@ -24,7 +25,7 @@ namespace TheEngine.Interfaces
         IndexType IndexType { get; }
         IEnumerable<(Vector4, Vector4, Vector4)> GetFaces(int submesh);
         /// <summary>The place in the world where the ray hits the front of the submesh, the one nearest to the origin</summary>
-        bool Raycast(int submesh, in Matrix localToWorld, in Ray ray, Vector3 origin, out Vector3 point);
+        bool Raycast(int submesh, in MeshRay ray, out Vector3 point);
         void SaveToObj(string path);
     }
 }

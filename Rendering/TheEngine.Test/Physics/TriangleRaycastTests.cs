@@ -39,7 +39,7 @@ public class TriangleRaycastTests
 
     private bool Cast(in Matrix4x4 localToWorld, in Ray ray, Vector3 origin, bool useBlocks, out Vector3 point, int start = 0, int? count = null) =>
         TriangleRaycast.Raycast<ushort>(positions, indices, start, count ?? indices.Length,
-            useBlocks ? TriangleRaycast.BuildBlocks<ushort>(positions, indices) : null, in localToWorld, in ray, origin, out point);
+            useBlocks ? TriangleRaycast.BuildBlocks<ushort>(positions, indices) : null, new MeshRay(in localToWorld, in ray, origin), out point);
 
     // each triangle moved to the world
     private bool CastSlowly(in Matrix4x4 localToWorld, in Ray ray, Vector3 origin, out Vector3 point)

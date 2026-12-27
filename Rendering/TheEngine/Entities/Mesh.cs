@@ -120,7 +120,7 @@ namespace TheEngine.Entities
         // where the triangles are, made when the first ray asks and forgotten when the geometry changes
         private TriangleRaycast.Block[]? raycastBlocks;
 
-        public bool Raycast(int submesh, in Matrix localToWorld, in Ray ray, Vector3 origin, out Vector3 point)
+        public bool Raycast(int submesh, in MeshRay ray, out Vector3 point)
         {
             if (disposed)
                 throw new Exception("Mesh is disposed");
@@ -129,18 +129,18 @@ namespace TheEngine.Entities
             int start = IndexStart(submesh);
             int count = IndexCount(submesh);
             return shortIndices != null
-                ? Raycast<ushort>(vertices, shortIndices.AsSpan(0, indicesCount), start, count, in localToWorld, in ray, origin, out point)
-                : Raycast<uint>(vertices, bigIndices.AsSpan(0, indicesCount), start, count, in localToWorld, in ray, origin, out point);
+                ? Raycast<ushort>(vertices, shortIndices.AsSpan(0, indicesCount), start, count, in ray, out point)
+                : Raycast<uint>(vertices, bigIndices.AsSpan(0, indicesCount), start, count, in ray, out point);
         }
 
         private bool Raycast<T>(ReadOnlySpan<Vector3> vertices, ReadOnlySpan<T> indices, int start, int count,
-            in Matrix localToWorld, in Ray ray, Vector3 origin, out Vector3 point) where T : unmanaged
+            in MeshRay ray, out Vector3 point) where T : unmanaged
         {
             // two threads can make them at once: they make the same
             var blocks = raycastBlocks;
             if (blocks == null && count >= TriangleRaycast.MinIndicesForBlocks)
                 raycastBlocks = blocks = TriangleRaycast.BuildBlocks(vertices, indices);
-            return TriangleRaycast.Raycast(vertices, indices, start, count, blocks, in localToWorld, in ray, origin, out point);
+            return TriangleRaycast.Raycast(vertices, indices, start, count, blocks, in ray, out point);
         }
 
         internal Mesh(Engine engine, MeshHandle handle, bool managedOnly)
