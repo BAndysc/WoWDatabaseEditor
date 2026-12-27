@@ -103,6 +103,7 @@ namespace WDE.MangosEventAiEditor.Exporter
                     var comment = abstractLine.Comment.Replace(" (fetching)", "").Replace("(fetching)", "");
                     while (comment.Contains("  "))
                         comment = comment.Replace("  ", " ");
+                    comment = comment.TrimEnd(' ', ',', '-'); // the separator after the last action
                     // creature_ai_scripts.comment is varchar(255) on every cmangos core: a longer comment (an event
                     // with several long actions) failed the whole INSERT and the save
                     if (comment.Length > MaxCommentLength)
