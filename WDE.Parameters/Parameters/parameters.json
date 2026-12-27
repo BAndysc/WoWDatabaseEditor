@@ -3619,9 +3619,8 @@
 		"values": {
 			"0": "Walk",
 			"1": "Run",
-			"2": "Fly",
-			"3": "Land",
-			"4": "Take off"
+			"2": "Land",
+			"3": "Take off"
 		}
 	},
 	"WaypointPathFlagsParameter": {
