@@ -326,6 +326,21 @@ public class CreatureVerifierTests
         Assert.That((check.Result, check.RightSpell), Is.EqualTo(hasSpellData ? (VerificationResult.Differs, (uint?)Shield) : (VerificationResult.CantTell, null)));
     }
 
+    /// <summary>The corrected event needs the target, too.</summary>
+    [TestCase(3, false)]
+    [TestCase(0, true)]
+    public void TheTargetOfAnotherSpellWithTheNameIsCompared(int onOthers, bool isWrong)
+    {
+        spells.Exists(Arg.Any<uint>()).Returns(true);
+        spells.SpellCount.Returns(2);
+        spells.GetName(Arg.Any<uint>()).Returns("Bolt");
+        fights.Spells = new Dictionary<uint, CombatObservation> { [Shield] = new() { Spell = Shield, OnOthers = onOthers, OnSelf = 3 - onOthers, First = [3000] } };
+        fights.AllCasts.Add(Shield, 1);
+        CastsOf(0, Timed(3000, 4000, 10000, 11000));
+        var check = Verify().Checks.Single();
+        Assert.That((check.RightSpell, check.Faults.HasFlag(ScriptFaults.Target)), Is.EqualTo(((uint?)Shield, isWrong)));
+    }
+
     [Test]
     public void AHealOnTheEnemyDiffers()
     {

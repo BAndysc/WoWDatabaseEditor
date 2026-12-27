@@ -213,7 +213,12 @@ public sealed class CreatureVerifier
             else if (fights.SpellsOfAnyTime.Contains(cast.Spell) && fights.AllCasts.TryGet(cast.Spell, out var ofAnyTime))
                 Check(cast.Place, what, VerificationResult.CantTell, "It was cast outside of fights as often as in them, so rather something else makes it cast", packets: ofAnyTime);
             else if (!fights.AllCasts.Contains(cast.Spell) && SameNamed(cast.Spell) is { } other)
-                Check(cast.Place, what, VerificationResult.Differs, $"Never cast, but another spell with this name was: {other}", packets: fights.PacketsOf(other), faults: ScriptFaults.Moment | ScriptFaults.Action, rightSpell: other);
+            {
+                // (the right spell can be for somebody else, too)
+                var wrongTarget = spells.SpellCount > 0 && fights.Spells.TryGetValue(other, out var seenOther) ? WrongTarget(cast, seenOther) : null;
+                Check(cast.Place, what, VerificationResult.Differs, $"Never cast, but another spell with this name was: {other}{(wrongTarget != null ? $". {wrongTarget}" : "")}", packets: fights.PacketsOf(other),
+                    faults: ScriptFaults.Moment | ScriptFaults.Action | (wrongTarget != null ? ScriptFaults.Target : ScriptFaults.None), rightSpell: other);
+            }
             else if (fights.CastByPlayer.Contains(cast.Spell))
                 Check(cast.Place, what, VerificationResult.CantTell, "Cast by the player who controls the creature");
             else if (cast.How != null && fights.FollowingSpells.TryGetValue(cast.Spell, out var first))
