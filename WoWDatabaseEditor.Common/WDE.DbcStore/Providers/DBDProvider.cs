@@ -33,7 +33,7 @@ namespace WDE.DbcStore.Providers
 
             lock (files)
             {
-                if (fileSystem.Exists(path))
+                if (fileSystem.Exists(path) && LooksLikeDefinition(path))
                 {
                     // an old definition is still good for the tables it knows: who waits for a table doesn't wait for
                     // a newer one, that is for the next time
@@ -45,6 +45,20 @@ namespace WDE.DbcStore.Providers
 
             var bytes = Download(dbdName, path);
             return bytes == null ? null : new MemoryStream(bytes);
+        }
+
+        // An older version kept the page which says that there is no such definition ("404: Not Found") as if it
+        // were one: such a file is not used, it is asked for again.
+        private bool LooksLikeDefinition(string path)
+        {
+            try
+            {
+                return fileSystem.ResolvePhysicalPath(path).Length > 64;
+            }
+            catch (IOException)
+            {
+                return false;
+            }
         }
 
         private byte[]? Download(string dbdName, string path)
