@@ -100,5 +100,43 @@ public class M2CompBoneArray
         this.array = new M2Array<M2CompBone>(array.Length, 0, array);
     }
 
+    private M2CompBoneArray(M2CompBone[] bones, M2CompBoneArray animations)
+    {
+        array = new M2Array<M2CompBone>(bones.Length, 0, bones);
+        externalAnimOpener = animations.externalAnimOpener;
+        loadedAnims = animations.loadedAnims;
+    }
+
+    /// <summary>
+    /// These bones, each moving as the bone of the same name of another skeleton does: for a model which was made
+    /// of another one and has its animations. A bone which the other skeleton doesn't have doesn't move.
+    /// </summary>
+    public M2CompBoneArray WithAnimationsOf(M2CompBoneArray animations)
+    {
+        var byName = new Dictionary<int, int>(animations.Length);
+        for (int i = 0; i < animations.Length; ++i)
+            byName.TryAdd(animations[i].boneNameCRC, i);
+
+        var bones = new M2CompBone[Length];
+        for (int i = 0; i < bones.Length; ++i)
+        {
+            var bone = array[i];
+            if (byName.TryGetValue(bone.boneNameCRC, out var other))
+            {
+                bone.translation = animations[other].translation;
+                bone.rotation = animations[other].rotation;
+                bone.scale = animations[other].scale;
+            }
+            else
+            {
+                bone.translation = MutableM2Track<Vector3>.Empty();
+                bone.rotation = MutableM2Track<M2CompQuat>.Empty();
+                bone.scale = MutableM2Track<Vector3>.Empty();
+            }
+            bones[i] = bone;
+        }
+        return new M2CompBoneArray(bones, animations);
+    }
+
     public ref readonly M2CompBone this[int boneIndex] => ref array[boneIndex];
 }

@@ -170,11 +170,14 @@ namespace WDE.MpqReader.Structures
             // 7.3: the bones, the animations and the attachment points can be in a file of their own, which models
             // share. Then the arrays of them in the model itself are empty.
             var skeleton = skelFileId.HasValue ? SkeletonFile.Read(skelFileId.Value, opener) : null;
-            if (skeleton?.AnimationFiles != null)
+            // a model made of another one moves as that one does: the animations are those of the skeleton of the
+            // other one, also when the model has a few of its own
+            var animated = skeleton?.Parent is { Sequences: not null, Bones: not null } parentSkeleton ? parentSkeleton : skeleton;
+            if (animated?.AnimationFiles != null)
             {
                 animSubAnimToFileId ??= new();
-                foreach (var (animation, file) in skeleton.AnimationFiles)
-                    animSubAnimToFileId.TryAdd(animation, file);
+                foreach (var (animation, file) in animated.AnimationFiles)
+                    animSubAnimToFileId[animation] = file;
             }
 
             version = reader.ReadUInt32();
@@ -183,7 +186,7 @@ namespace WDE.MpqReader.Structures
             global_loops = reader.ReadArrayUInt32();
             sequences = reader.ReadArray(r => new M2Sequence(r));
             M2Array<short>? skeletonSequenceLookup = null;
-            if (skeleton?.Sequences?.Open() is { } skeletonSequences)
+            if (animated?.Sequences?.Open() is { } skeletonSequences)
             {
                 global_loops = skeletonSequences.ReadArrayUInt32();
                 sequences = skeletonSequences.ReadArray(r => new M2Sequence(r));
@@ -200,7 +203,7 @@ namespace WDE.MpqReader.Structures
             sequenceIdToAnimationId = reader.ReadArrayInt16();
             if (skeletonSequenceLookup.HasValue)
                 sequenceIdToAnimationId = skeletonSequenceLookup.Value;
-            bool sharedSkeleton = skeleton?.Bones != null;
+            bool sharedSkeleton = animated?.Bones != null;
             Func<int, IBinaryReader?> openAnimFile = (idx) =>
             {
                 var animId = sequences[idx].id;
@@ -240,10 +243,20 @@ namespace WDE.MpqReader.Structures
             };
             bones = new M2CompBoneArray(reader, in sequences, openAnimFile);
             boneIndicesById = reader.ReadArrayInt16();
-            if (skeleton?.Bones?.Open() is { } skeletonBones)
+            if (animated?.Bones?.Open() is { } skeletonBones)
             {
                 bones = new M2CompBoneArray(skeletonBones, in sequences, openAnimFile);
                 boneIndicesById = skeletonBones.ReadArrayInt16();
+            }
+            if (animated != skeleton && skeleton?.Bones != null)
+            {
+                // the vertices are tied to the bones of the model itself: they are kept, and each moves as the bone
+                // of the same name of the other skeleton
+                var ownSequences = skeleton.Sequences?.Open() is { } own ? ReadOwnSequences(own) : default;
+                var ownReader = skeleton.Bones.Open();
+                var ownBones = new M2CompBoneArray(ownReader, in ownSequences, _ => null);
+                boneIndicesById = ownReader.ReadArrayInt16();
+                bones = ownBones.WithAnimationsOf(bones);
             }
             vertices = reader.ReadArray(M2Vertex.Read);
             num_skin_profiles = reader.ReadUInt32();
@@ -267,7 +280,7 @@ namespace WDE.MpqReader.Structures
             collisionFaceNormals = reader.ReadArrayVector3();
             attachments = reader.ReadArray(M2Attachment.Read);
             attachmentIndicesById = reader.ReadArrayInt16();
-            if (skeleton?.Attachments?.Open() is { } skeletonAttachments)
+            if ((skeleton?.Attachments ?? animated?.Attachments)?.Open() is { } skeletonAttachments)
             {
                 attachments = skeletonAttachments.ReadArray(M2Attachment.Read);
                 attachmentIndicesById = skeletonAttachments.ReadArrayInt16();
@@ -281,6 +294,12 @@ namespace WDE.MpqReader.Structures
             textureCombinerCombos = (global_flags & M2Flags.FLAG_USE_TEXTURE_COMBINER_COMBOS) != 0 ? reader.ReadArrayUInt16() : null;
         }
 
+        private static M2Array<M2Sequence> ReadOwnSequences(IBinaryReader skeletonSequences)
+        {
+            skeletonSequences.ReadArrayUInt32(); // the global loops are before them
+            return skeletonSequences.ReadArray(r => new M2Sequence(r));
+        }
+
         /// <summary>
         /// The file with the bones, the animations and the attachment points of a model (.skel). A model made of
         /// another one has only what is its own, the rest is in the file of the one it was made of.
@@ -289,6 +308,9 @@ namespace WDE.MpqReader.Structures
         {
             // a chain of parents longer than this is a broken file
             private const int MaxParents = 4;
+
+            /// <summary>The file of the model which this one was made of, when there is one</summary>
+            public SkeletonFile? Parent;
 
             /// <summary>A part of a file. The offsets inside are from where it starts.</summary>
             public sealed class Chunk(IBinaryReader file, int offset, int size)
@@ -304,23 +326,18 @@ namespace WDE.MpqReader.Structures
             public Chunk? Sequences, Bones, Attachments;
             public Dictionary<(ushort, ushort), uint>? AnimationFiles;
 
-            public static SkeletonFile? Read(FileId file, Func<FileId, IBinaryReader?> opener)
+            public static SkeletonFile? Read(FileId file, Func<FileId, IBinaryReader?> opener, int depth = 0)
             {
+                var reader = opener(file);
+                if (reader == null)
+                    return null;
                 var skeleton = new SkeletonFile();
-                for (int depth = 0; depth <= MaxParents; ++depth)
-                {
-                    var reader = opener(file);
-                    if (reader == null)
-                        break;
-                    uint parent = skeleton.ReadChunks(reader);
-                    if (parent == 0)
-                        break;
-                    file = parent;
-                }
-                return skeleton.Sequences == null && skeleton.Bones == null && skeleton.Attachments == null ? null : skeleton;
+                uint parent = skeleton.ReadChunks(reader);
+                if (parent != 0 && depth < MaxParents)
+                    skeleton.Parent = Read(parent, opener, depth + 1);
+                return skeleton;
             }
 
-            /// <summary>Takes what is not there yet: what a model has of its own wins with what its parent has.</summary>
             /// <returns>the file of the parent, 0 when there is none</returns>
             private uint ReadChunks(IBinaryReader reader)
             {
@@ -1375,6 +1392,14 @@ namespace WDE.MpqReader.Structures
 
     public class MutableM2Track<T>
     {
+        /// <summary>A track with nothing in it: what it is for never changes</summary>
+        public static MutableM2Track<T> Empty() => new()
+        {
+            global_sequence = ushort.MaxValue,
+            timestamps = new MutableM2Array<MutableM2Array<uint>>(0, 0, Array.Empty<MutableM2Array<uint>>()),
+            values = new MutableM2Array<MutableM2Array<T>>(0, 0, Array.Empty<MutableM2Array<T>>())
+        };
+
         public ushort interpolation_type { get; init; }
         public ushort global_sequence { get; init; }
         private MutableM2Array<MutableM2Array<uint>> timestamps;
