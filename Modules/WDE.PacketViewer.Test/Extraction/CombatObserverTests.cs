@@ -124,4 +124,28 @@ public class CombatObserverTests
         Assert.That(record.Spawns, Is.EqualTo(3));
         Assert.That(record.Lines.Select(l => (l.When, l.Chance, l.Line.Text)), Is.EquivalentTo(new[] { (CombatCast.Spawn, 100, "The feast has arrived!"), (CombatCast.Aggro, 100, "DIE!") }));
     }
+
+    [Test]
+    public void EmotesInFightsAreExplained()
+    {
+        void Emote(int emote, long time)
+        {
+            Add(SniffEventType.Emote, time);
+            sniff.Events[^1].Emote = emote;
+        }
+
+        Add(SniffEventType.CombatEnter, 0);
+        for (int i = 1; i <= 3; ++i)
+        {
+            Add(SniffEventType.SpellCast, i * 10000, Rush);
+            Emote(53, i * 10000 + 900);
+            sniff.Events.Add(new SniffEvent { Type = SniffEventType.Death, TimeMs = i * 10000 + 5000, Guid = $"other{i}", ObjectType = UniversalHighGuid.Creature });
+            Emote(15, i * 10000 + 5100);
+            Emote(1, i * 10000 + 8000);
+        }
+        var notes = Observe().LineNotes;
+        Assert.That(notes.Single(n => n.Contains("emote 53")), Does.Contain("0.9 s after"));
+        Assert.That(notes.Single(n => n.Contains("emote 15")), Does.Contain("somebody dies"));
+        Assert.That(notes.Any(n => n.Contains("emote 1 ")), Is.False);
+    }
 }

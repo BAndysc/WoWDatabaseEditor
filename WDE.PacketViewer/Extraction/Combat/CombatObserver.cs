@@ -23,6 +23,9 @@ public sealed class Fight
     public List<FightCast> Casts { get; } = new();
     /// <summary>What it says to all.</summary>
     public List<SniffEvent> Lines { get; } = new();
+    public List<FightEmote> Emotes { get; } = new();
+    /// <summary>The times of all deaths in the sniff of the fight, in order.</summary>
+    internal IReadOnlyList<long> DeathsInSniff { get; init; } = [];
 }
 
 /// <summary>What the creatures of one entry did in their fights.</summary>
@@ -124,6 +127,8 @@ public sealed class CombatObserver
 
         var fightsOf = sniff.Events.Where(e => e is { Type: SniffEventType.CombatEnter, Guid: not null }).ToLookup(e => e.Guid!, e => e.TimeMs);
 
+        var deaths = sniff.Events.Where(e => e.Type == SniffEventType.Death).Select(e => e.TimeMs).ToList();
+
         CombatRecord RecordOf(uint entry) => records.TryGetValue(entry, out var record) ? record : records[entry] = new CombatRecord { Entry = entry };
 
         Fight Begin(string guid, uint entry, SniffEvent e, long? start)
@@ -132,7 +137,7 @@ public sealed class CombatObserver
             foreach (var cast in started.Keys.Where(s => s.guid == guid).ToList())
                 started.Remove(cast);
             record.Units.Add(guid);
-            var fight = current[guid] = new Fight { Guid = guid, FirstPacket = e.Packet, StartMs = start, EndMs = e.TimeMs };
+            var fight = current[guid] = new Fight { Guid = guid, FirstPacket = e.Packet, StartMs = start, EndMs = e.TimeMs, DeathsInSniff = deaths };
             record.Fights.Add(fight);
             return fight;
         }
@@ -170,6 +175,9 @@ public sealed class CombatObserver
                     said[e.Text] = said.GetValueOrDefault(e.Text) + 1;
                     if (SpellLines.IsForAll(e) && e.Text != CombatTalk.FleeText)
                         fight?.Lines.Add(e);
+                    break;
+                case SniffEventType.Emote when e.Emote is > 0 and var emote:
+                    fight?.Emotes.Add(new FightEmote((uint)emote, e.TimeMs, e.Packet));
                     break;
                 case SniffEventType.CombatEnter:
                     Begin(e.Guid, entry, e, e.TimeMs);
@@ -243,6 +251,7 @@ public sealed class CombatObserver
             notes.Add($"Says {string.Join(" and ", lines.Select(line => string.Join(" or ", line.Texts.Select(t => $"'{t}'"))))} when it casts {spells.Named(lines.Key)}");
         if (record.SpellLines.Others.Count > 0)
             notes.Add($"Says in the middle of fights, nothing tells why: {string.Join(", ", record.SpellLines.Others.OrderByDescending(l => l.Value).Take(ShownLines).Select(l => $"'{l.Key}' ({l.Value})"))}. See sniff_events: health, a timer, a scene?");
+        notes.AddRange(FightEmotes.Describe(record.Fights, spells));
         foreach (var (spell, death) in record.UnclearDeathSpells)
             notes.Add($"{spells.Named(spell)} was cast only in the moment of a death (packet {death.Packets[0]}), too few times to tell if the death makes it: it is not in the script");
         record.LineNotes = notes;
