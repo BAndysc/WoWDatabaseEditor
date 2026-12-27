@@ -6,7 +6,7 @@
 // around the whole glyph for readability against the world.
 
 layout(location = 0) in vec2 TexCoords;
-layout(location = 1) flat in int vIconType; // StatusIconsManager.StatusIcon
+layout(location = 1) flat in int vIconType; // StatusIconsManager.StatusIcon | StatusIconsManager.QuestMarkColor << 8
 
 layout(location = 0) out vec4 FragColor;
 
@@ -128,13 +128,19 @@ void main()
     // uv (y down) -> icon space (y up), quad spans [-0.5, 0.5]^2
     vec2 p = vec2(TexCoords.x - 0.5, 0.5 - TexCoords.y);
 
+    int icon = vIconType & 0xFF;
+    int color = vIconType >> 8;
+    vec3 questTint = color == 0 ? vec3(1.00, 0.78, 0.09)   // gold
+                   : color == 1 ? vec3(0.25, 0.62, 1.00)   // blue
+                                : vec3(0.62, 0.62, 0.62);  // grey
+
     float d;
     vec3 tint;
-    if (vIconType == 0)      { d = questGiver(p); tint = vec3(1.00, 0.78, 0.09); } // gold !
-    else if (vIconType == 1) { d = questEnder(p); tint = vec3(1.00, 0.78, 0.09); } // gold ?
-    else if (vIconType == 2) { d = gossip(p);     tint = vec3(0.98, 0.97, 0.92); } // white bubble
-    else if (vIconType == 3) { d = gear(p);       tint = vec3(0.45, 0.78, 1.00); } // blue gear
-    else if (vIconType == 4) { d = crown(p);      tint = vec3(1.00, 0.80, 0.15); } // gold crown
+    if (icon == 0)      { d = questGiver(p); tint = questTint; } // !
+    else if (icon == 1) { d = questEnder(p); tint = questTint; } // ?
+    else if (icon == 2) { d = gossip(p);     tint = vec3(0.98, 0.97, 0.92); } // white bubble
+    else if (icon == 3) { d = gear(p);       tint = vec3(0.45, 0.78, 1.00); } // blue gear
+    else if (icon == 4) { d = crown(p);      tint = vec3(1.00, 0.80, 0.15); } // gold crown
     else                     { d = waypoints(p);  tint = vec3(0.40, 1.00, 0.55); } // green route
 
     float body = fill(d);
@@ -142,6 +148,5 @@ void main()
     if (withOutline <= 0.004)
         discard;
 
-    vec3 color = mix(vec3(0.10, 0.08, 0.03), tint, body);
-    FragColor = vec4(color, withOutline);
+    FragColor = vec4(mix(vec3(0.10, 0.08, 0.03), tint, body), withOutline);
 }

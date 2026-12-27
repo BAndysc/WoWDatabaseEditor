@@ -213,7 +213,7 @@ public sealed class SniffEventsInput
     public string? Guid { get; init; }
     [Description("Only events of objects with this entry")]
     public uint? Entry { get; init; }
-    [Description("Only these event types: chat, emote, sound, object_sound, anim_kit_oneshot, anim_kit_set, spell_visual_kit, spell_cast_start, spell_cast, spell_cast_failed, aura_applied, aura_removed, gossip_hello, gossip_menu, gossip_select, quest_accept, quest_objectives_complete, quest_reward, quest_failed, quest_kill_credit, player_use_gameobject, player_spell_click, player_use_item, player_enter_areatrigger, player_leave_areatrigger, phase_shift, move, move_random, jump, vehicle_enter, vehicle_exit, spawn, in_range, despawn, out_of_range, death, combat_enter, combat_exit, npc_flags_changed, faction_changed, display_changed")]
+    [Description("Only these event types: chat, emote, sound, object_sound, anim_kit_oneshot, anim_kit_set, spell_visual_kit, spell_cast_start, spell_cast, spell_cast_failed, aura_applied, aura_removed, gossip_hello, gossip_menu, gossip_select, quest_accept, quest_objectives_complete, quest_reward, quest_failed, quest_kill_credit, player_use_gameobject, player_spell_click, player_use_item, player_enter_areatrigger, player_leave_areatrigger, phase_shift, move, move_random, jump, vehicle_enter, vehicle_exit, spawn, in_range, despawn, out_of_range, death, combat_enter, combat_exit, ai_reaction (Hostile = the moment of aggro), quest_mark (the ! or ? above a quest giver changed), world_state (only changes), weather, npc_flags_changed, faction_changed, display_changed")]
     public List<string>? Types { get; init; }
     [Description("Drop path points from move events (only start/end), for a compact overview")]
     public bool NoPathPoints { get; init; }
@@ -256,7 +256,7 @@ public class SniffEventsTool : McpTool<SniffEventsInput, SniffEventsOutput>
     }
 
     public override string Name => "sniff_events";
-    public override string Description => "Returns what happened in an open sniff as structured events (JSON), filtered by packet range, object guid/entry and event types, paged: chat lines (with emote/sound), spell casts (caster, targets, destination), aura changes, gossip menus/selections, quest accept/kill credit/complete/reward, player interactions (use gameobject/item, spell click, area triggers), paths (points, waits, duration), spawns/despawns (position, despawn timer), deaths, combat, npcflags/faction/display changes, phase shifts. Use it to turn a sniff into scripts: e.g. a quest's packet range + the quest giver's guid. Time is ms from the start of the sniff.";
+    public override string Description => "Returns what happened in an open sniff as structured events (JSON), filtered by packet range, object guid/entry and event types, paged: chat lines (with emote/sound), spell casts (caster, targets, destination), aura changes, gossip menus/selections, quest accept/kill credit/complete/reward, player interactions (use gameobject/item, spell click, area triggers), paths (points, waits, duration), spawns/despawns (position, despawn timer), deaths, combat and aggro, marks of quest givers, world states, weather, npcflags/faction/display changes, phase shifts. Use it to turn a sniff into scripts: e.g. a quest's packet range + the quest giver's guid. Time is ms from the start of the sniff.";
 
     protected override async Task<SniffEventsOutput> Execute(SniffEventsInput input, CancellationToken token)
     {

@@ -89,6 +89,8 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
 
     public override bool Process(ref readonly PacketHolder packet)
     {
+        // the time of the first packet, as in the replay: the first event can come seconds later
+        startTime ??= packet.BaseData.Time.ToDateTime();
         playerGuidFollower.Process(in packet);
         var ret = base.Process(in packet);
         updateObjectFollower.Process(in packet);
@@ -100,11 +102,10 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
     private SniffEvent Add(PacketBase basePacket, string type, UniversalGuid? guid)
     {
         var time = basePacket.Time.ToDateTime();
-        startTime ??= time;
         var e = new SniffEvent
         {
             Packet = basePacket.Number,
-            TimeMs = (long)(time - startTime.Value).TotalMilliseconds,
+            TimeMs = (long)(time - startTime!.Value).TotalMilliseconds,
             Type = type
         };
         if (guid is { } g && !g.IsEmpty())
@@ -150,6 +151,38 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
     {
         currentMap = packet.MapId;
         Areas.Add((basePacket.Number, packet.MapId, packet.ZoneId, packet.AreaId));
+        foreach (ref readonly var state in packet.WorldStates.AsSpan())
+            worldStates[state.Id] = state.Value;
+        return base.Process(in basePacket, in packet);
+    }
+
+    // the values the player has, and how many times each one changed
+    private readonly Dictionary<int, int> worldStates = new();
+    private readonly Dictionary<int, uint> worldStateChanges = new();
+    private const int MaxChangesOfWorldState = 20;
+
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketUpdateWorldState packet)
+    {
+        int id = packet.WorldState.Id, value = packet.WorldState.Value;
+        int? before = worldStates.TryGetValue(id, out var known) ? known : null;
+        worldStates[id] = value;
+        // the server repeats them; the ones which change all the time are clocks
+        if (before == value || worldStateChanges.GetValueOrDefault(id) >= MaxChangesOfWorldState)
+            return base.Process(in basePacket, in packet);
+        var e = Add(basePacket, "world_state", null);
+        e.Id = (uint)id;
+        e.OldValue = before;
+        e.Value = value;
+        if ((worldStateChanges[id] = worldStateChanges.GetValueOrDefault(id) + 1) == MaxChangesOfWorldState)
+            e.Text = "changes all the time, its later changes are left out";
+        return base.Process(in basePacket, in packet);
+    }
+
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketWeather packet)
+    {
+        var e = Add(basePacket, "weather", null);
+        e.Id = (uint)packet.State;
+        e.Value = Math.Round(packet.Intensity, 3);
         return base.Process(in basePacket, in packet);
     }
 
@@ -328,6 +361,21 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
         return base.Process(in basePacket, in packet);
     }
 
+    private readonly Dictionary<UniversalGuid, QuestGiverMark> questMarks = new();
+
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketQuestGiverStatus packet)
+    {
+        foreach (ref readonly var status in packet.Statuses.AsSpan())
+        {
+            // the client asks for all of them again and again, and most of who it asks for have no quests
+            if (questMarks.GetValueOrDefault(status.Guid) == status.Mark)
+                continue;
+            questMarks[status.Guid] = status.Mark;
+            Add(basePacket, "quest_mark", status.Guid).Text = status.Mark.ToString().Replace("QuestMark", "");
+        }
+        return base.Process(in basePacket, in packet);
+    }
+
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketQuestGiverAcceptQuest packet)
     {
         Add(basePacket, "quest_accept", packet.QuestGiver).Quest = packet.QuestId;
@@ -445,6 +493,12 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
     }
 
     // ---- spawns / despawns / deaths / combat -----------------------------------------------------
+
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketAIReaction packet)
+    {
+        Add(basePacket, "ai_reaction", packet.UnitGuid).Text = packet.Reaction.ToString();
+        return base.Process(in basePacket, in packet);
+    }
 
     private static void TakeInitialState(PacketBase basePacket, ref readonly CreateObject created, SniffObjectInfo info, bool spawned)
     {
@@ -640,6 +694,8 @@ public sealed class SniffEvent
     public List<string>? Options { get; set; }
     public uint? Count { get; set; }
     public uint? Required { get; set; }
+    public double? Value { get; set; }
+    public double? OldValue { get; set; }
     public List<uint>? Phases { get; set; }
 }
 

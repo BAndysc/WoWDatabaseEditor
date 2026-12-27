@@ -63,6 +63,14 @@ public class StatusIconsManager : System.IDisposable
         (StatusIcon.Waypoints, "Has waypoints"),
     };
 
+    /// <summary>The kinds of the marks of quests, in the colors of the client</summary>
+    public enum QuestMarkColor
+    {
+        Yellow = 0,
+        Blue = 1, // can be done again
+        Grey = 2, // not now
+    }
+
     public static uint BitOf(StatusIcon icon) => 1u << (int)icon;
 
     private struct Entry
@@ -71,6 +79,8 @@ public class StatusIconsManager : System.IDisposable
         public uint CreatureEntry;
         public uint StaticMask; // gossip/AI bits from the template - never change
         public uint Mask;       // StaticMask | quest bits (re-stamped when relations arrive)
+        public bool QuestTold;  // the quest bits are of a sniff, not of the database
+        public QuestMarkColor QuestColor;
         public uint Dynamic;    // editor-set bits (leader crown...) - bypass ShowStatusIcons/hidden mask
     }
 
@@ -79,6 +89,10 @@ public class StatusIconsManager : System.IDisposable
         public required HashSet<uint> Starters;
         public required HashSet<uint> Enders;
     }
+
+    /// <summary>The marks of <see cref="SetQuestMark"/> are shown also when the other icons are not</summary>
+    public bool ShowToldQuestMarks { get; set; } = true;
+    private const uint QuestMask = 1u << (int)StatusIcon.QuestGiver | 1u << (int)StatusIcon.QuestEnder;
 
     private readonly IGameContext gameContext;
     private readonly Engine engine;
@@ -169,6 +183,23 @@ public class StatusIconsManager : System.IDisposable
         owners.RemoveAt(last);
     }
 
+    /// <summary>Shows the mark of quests which a creature had for a player (null = none) in place of what the database
+    /// knows of its quests, until the creature goes away.</summary>
+    public void SetQuestMark(CreatureInstance creature, StatusIcon? icon, QuestMarkColor color)
+    {
+        if (!indexOf.TryGetValue(creature, out var index))
+        {
+            // the database doesn't have it
+            indexOf[creature] = index = entries.Count;
+            owners.Add(creature);
+            entries.Add(new Entry { Entity = creature.WorldObjectEntity });
+        }
+        ref var entry = ref CollectionsMarshal.AsSpan(entries)[index];
+        entry.QuestTold = true;
+        entry.QuestColor = color;
+        entry.Mask = entry.StaticMask | (icon == null ? 0 : BitOf(icon.Value));
+    }
+
     /// <summary>Sets a DYNAMIC (editor-driven) icon bit - one not derived from the creature template -
     /// on exactly the given owners, clearing it from everyone else. The bit renders like any other
     /// status icon (obeys ShowStatusIcons + the hidden mask); only its source is different. Cheap to
@@ -203,7 +234,8 @@ public class StatusIconsManager : System.IDisposable
             // one-time re-stamp of everything registered before the DB answered
             var span = CollectionsMarshal.AsSpan(entries);
             for (int i = 0; i < span.Length; ++i)
-                span[i].Mask = span[i].StaticMask | QuestMaskOf(span[i].CreatureEntry);
+                if (!span[i].QuestTold)
+                    span[i].Mask = span[i].StaticMask | QuestMaskOf(span[i].CreatureEntry);
         }
     }
 
@@ -228,14 +260,14 @@ public class StatusIconsManager : System.IDisposable
 
     public void Render()
     {
-        if (entries.Count == 0 || !properties.ShowStatusIcons)
+        if (entries.Count == 0 || !properties.ShowStatusIcons && !ShowToldQuestMarks)
             return;
 
         EnsureResources();
         if (material == null || quad == null)
             return;
 
-        uint enabledMask = ~properties.StatusIconsHiddenMask;
+        uint enabledMask = properties.ShowStatusIcons ? ~properties.StatusIconsHiddenMask : 0;
         var entityManager = gameContext.EntityManager;
         var renderManager = engine.RenderManager;
         var cameraPos = engine.CameraManager.MainCamera.Transform.Position;
@@ -250,6 +282,8 @@ public class StatusIconsManager : System.IDisposable
             ref var e = ref span[i];
             // dynamic (editor-set) bits render just like template/quest bits - subject to the mask
             uint mask = (e.Mask | e.Dynamic) & enabledMask;
+            if (e.QuestTold)
+                mask = mask & ~QuestMask | (ShowToldQuestMarks ? e.Mask & QuestMask : 0);
             if (mask == 0)
                 continue;
 
@@ -277,7 +311,8 @@ public class StatusIconsManager : System.IDisposable
                 int icon = System.Numerics.BitOperations.TrailingZeroCount(bits);
                 bits &= bits - 1;
                 models.Add(model);
-                drawData.Add(new Int4(icon, slot++ | count << 8, lift, labelSizeRange));
+                int color = icon <= (int)StatusIcon.QuestEnder ? (int)e.QuestColor : 0;
+                drawData.Add(new Int4(icon | color << 8, slot++ | count << 8, lift, labelSizeRange));
             }
         }
 

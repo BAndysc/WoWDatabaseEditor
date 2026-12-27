@@ -449,6 +449,31 @@ public class SniffReplayBuilderTests
     }
 
     [Test]
+    public void QuestMarksAreKeptWhenTheyChange()
+    {
+        var giver = SniffPackets.Creature(448, 1);
+        var replay = new SniffPackets()
+            .Create(0, giver, 100, 100, 10)
+            .Add(1000, p => p.QuestGiverStatus = Told(giver, Written.QuestGiverMark.QuestMarkAvailable))
+            .Add(2000, p => p.QuestGiverStatus = Told(giver, Written.QuestGiverMark.QuestMarkAvailable))
+            .Add(5000, p => p.QuestGiverStatus = Told(giver, Written.QuestGiverMark.QuestMarkUnfinished))
+            .Build();
+
+        var marks = replay.AllObjects.Values.Single().QuestMark;
+        Assert.That(marks.Count, Is.EqualTo(2));
+        Assert.That(marks.GetIndexAt(500), Is.EqualTo(-1));
+        Assert.That(marks.GetValueAt(4000), Is.EqualTo(WowPacketParser.Proto.QuestGiverMark.QuestMarkAvailable));
+        Assert.That(marks.GetValueAt(6000), Is.EqualTo(WowPacketParser.Proto.QuestGiverMark.QuestMarkUnfinished));
+
+        static Written.PacketQuestGiverStatus Told(Written.UniversalGuid guid, Written.QuestGiverMark mark)
+        {
+            var status = new Written.PacketQuestGiverStatus();
+            status.Statuses.Add(new Written.QuestGiverStatusEntry { Guid = guid, Mark = mark });
+            return status;
+        }
+    }
+
+    [Test]
     public void WeatherStaysOnTheMapItWasToldOn()
     {
         var player = SniffPackets.Player(2);

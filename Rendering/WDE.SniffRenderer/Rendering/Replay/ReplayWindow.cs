@@ -34,6 +34,7 @@ public sealed class ReplayWindow
     /// <summary>Draws where the selected object goes, null = nobody does</summary>
     public ReplaySelectedPath? SelectedPath;
     public ReplayVisibilityRing? VisibilityRing;
+    public ReplayQuestMarkSystem? QuestMarks { get; set; }
     private readonly ReplayDatabaseSpawns databaseSpawns;
     private readonly ReplayTimeline timeline;
     private readonly IGameContext gameContext;
@@ -197,6 +198,12 @@ public sealed class ReplayWindow
             ImGui.Checkbox("Health above those who are hurt"u8, ref status.ShowHealth);
             ImGui.Checkbox("Spells above those who cast them"u8, ref status.ShowCasts);
             ImGui.Checkbox("Hits above those who take them"u8, ref status.ShowHits);
+            if (QuestMarks != null)
+            {
+                bool showMarks = QuestMarks.Shown;
+                if (ImGui.Checkbox("Marks of quests as the player had them"u8, ref showMarks))
+                    QuestMarks.Shown = showMarks;
+            }
             ImGui.Checkbox("Names of those who can't be seen"u8, ref status.ShowNamesOfUnseen);
             if (SelectedPath != null)
                 ImGui.Checkbox("The way of the one who is selected"u8, ref SelectedPath.Enabled);
@@ -591,6 +598,8 @@ public sealed class ReplayWindow
             ImGuiEx.Text($"Stand state: {standState}");
         if (obj.AiAnimKit.GetValueAt(time) is var animKit && animKit != 0)
             ImGuiEx.Text($"Animation kit: {animKit}");
+        if (obj.QuestMark.GetIndexAt(time) is >= 0 and var questMark && obj.QuestMark.GetEntry(questMark).Value is var mark && mark != QuestGiverMark.QuestMarkNone)
+            ImGuiEx.Text($"Quests for the player: {ReplayQuestMarkSystem.GetName(mark)}");
         if (obj.StateAnimKit.GetValueAt(time) is var stateKit && stateKit != 0)
             ImGuiEx.Text($"State animation kit: {stateKit}");
         if (obj.StateAnimation.GetValueAt(time) is var stateAnimation && stateAnimation != 0)

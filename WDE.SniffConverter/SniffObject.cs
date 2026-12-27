@@ -138,6 +138,8 @@ public class SniffObject
     public TimedValue<uint> StateAnimation { get; } = new();
     public TimedValue<uint> StateAnimKit { get; } = new();
     public TimedValue<uint> StateVisual { get; } = new();
+    /// <summary>What the player had above the head of the quest giver, empty when the server never said it</summary>
+    public TimedValue<QuestGiverMark> QuestMark { get; } = new();
     public TimedValue<OneShotEmote> OneShotEmotes { get; } = new();
     // animation kits (since Cataclysm): the one which the unit keeps playing (0 = none) and the ones played once
     public TimedValue<uint> AiAnimKit { get; } = new();

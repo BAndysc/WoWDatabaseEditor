@@ -4,7 +4,7 @@
 // Camera-facing billboard for NPC status icons (quest !, quest ?, gossip, AI...) drawn above the
 // nameplate. World-sized like the name text; when an NPC has several icons they are laid out
 // horizontally, centered above the anchor. Per instance: model = translation to the anchor point,
-// drawDataX = icon type (drawn procedurally in status_icon.frag), drawDataY = slot index | total icons on this NPC << 8,
+// drawDataX = icon type | color of a quest mark << 8 (drawn procedurally in status_icon.frag), drawDataY = slot index | total icons on this NPC << 8,
 // drawDataZ = how much higher than the anchor it is (float), drawDataW = range of sizes of labels (labelScale).
 
 layout(location = 0) out vec2 TexCoords;

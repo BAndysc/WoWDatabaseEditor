@@ -49,6 +49,7 @@ public class SniffGameModule : IGameModule
     private readonly IWaypointEditorService waypointEditorService;
     private ReplayDayTime dayTime = null!;
     private ReplayWeather weather = null!;
+    private ReplayQuestMarkSystem questMarks = null!;
     private ReplayStatusSystem status = null!;
     private ReplayDatabaseSpawns databaseSpawns = null!;
     private readonly Prism.Events.IEventAggregator eventAggregator;
@@ -106,6 +107,7 @@ public class SniffGameModule : IGameModule
         movement = new ReplayMovementSystem(scene, gameContext);
         gear = new ReplayGearSystem(scene, databaseProvider);
         animations = new ReplayAnimationSystem(scene, vehicles, gameContext.AnimationSystem, emoteStore, dbcManager.AnimKitStore, gameContext.ChunkManager);
+        questMarks = new ReplayQuestMarkSystem(scene, gameContext.StatusIconsManager);
         speech = new ReplaySpeechSystem(scene, chat, databaseProvider, spellService);
         spells = new ReplaySpellSystem(scene, gameContext, chat, databaseProvider, spellService);
         status = new ReplayStatusSystem(scene, gameContext, spellService);
@@ -120,6 +122,7 @@ public class SniffGameModule : IGameModule
         window = new ReplayWindow(sniffDocument, scene, camera, dayTime, status, databaseSpawns, timeline, gameContext, databaseProvider, spellService);
         window.SelectedPath = selectedPath;
         window.VisibilityRing = visibilityRing;
+        window.QuestMarks = questMarks;
         mapDots = new ReplayMapDots(scene, window);
         worldMapLayers.Add(mapDots);
     }
@@ -193,6 +196,7 @@ public class SniffGameModule : IGameModule
         gear.Update(in clock);
         animations.Update(in clock);
         speech.Update(in clock);
+        questMarks.Update(in clock);
         spells.Update(in clock, isOnMap);
         scene.Clock.EndUpdate();
         scene.Clock.Refresh = isNew && !scene.Clock.Playing;

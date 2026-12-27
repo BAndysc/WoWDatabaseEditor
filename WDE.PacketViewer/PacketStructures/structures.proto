@@ -92,6 +92,7 @@ message PacketHolder {
     PacketUnitMove unitMove = 53;
     PacketSpellCombatLog spellCombatLog = 54;
     PacketWeather weather = 55;
+    PacketQuestGiverStatus questGiverStatus = 56;
   }
 }
 
@@ -1000,6 +1001,32 @@ message PacketAttackerStateUpdate {
   bool noAnimation = 6;
   int32 damage = 7;
   MeleeVictimState victimState = 8;
+}
+
+// what is shown above the head of a quest giver
+enum QuestGiverMark {
+  QuestMarkNone = 0;
+  // the player can't take the quest yet
+  QuestMarkFuture = 1;
+  // the player is too strong for the quest
+  QuestMarkTrivial = 2;
+  QuestMarkAvailable = 3;
+  QuestMarkAvailableRepeatable = 4;
+  // taken, not done yet
+  QuestMarkUnfinished = 5;
+  QuestMarkReward = 6;
+  QuestMarkRewardRepeatable = 7;
+}
+
+message QuestGiverStatusEntry {
+  UniversalGuid guid = 1;
+  QuestGiverMark mark = 2;
+  // as it was sent, the values are different in each generation of clients
+  uint64 status = 3;
+}
+
+message PacketQuestGiverStatus {
+  repeated QuestGiverStatusEntry statuses = 1;
 }
 
 message PacketWeather {

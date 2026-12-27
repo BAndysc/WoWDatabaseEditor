@@ -1,0 +1,77 @@
+using TheEngine.ECS;
+using WDE.MapRenderer.Managers;
+using WowPacketParser.Proto;
+using StatusIcon = WDE.MapRenderer.Managers.StatusIconsManager.StatusIcon;
+using QuestMarkColor = WDE.MapRenderer.Managers.StatusIconsManager.QuestMarkColor;
+
+namespace WDE.SniffRenderer.Rendering;
+
+public struct ReplayQuestMark : IComponentData
+{
+    /// <summary>Which of the recorded marks is shown, -1 = none yet</summary>
+    public int Shown;
+
+    public static ReplayQuestMark Create() => new() { Shown = -1 };
+}
+
+/// <summary>Shows the marks of quests above the units as the player had them. Who the server said nothing about keeps
+/// what the database knows.</summary>
+public sealed class ReplayQuestMarkSystem
+{
+    private readonly ReplayScene scene;
+    private readonly StatusIconsManager icons;
+
+    public ReplayQuestMarkSystem(ReplayScene scene, StatusIconsManager icons)
+    {
+        this.scene = scene;
+        this.icons = icons;
+    }
+
+    public bool Shown
+    {
+        get => icons.ShowToldQuestMarks;
+        set => icons.ShowToldQuestMarks = value;
+    }
+
+    public void Update(in ReplayClock clock)
+    {
+        foreach (var index in scene.Units)
+        {
+            var marks = scene.GetObject(index).QuestMark;
+            if (marks.Count == 0)
+                continue;
+            ref var mark = ref scene.Get<ReplayQuestMark>(index);
+            // before the server said it the first time: the client asked a moment after it saw the unit
+            int current = Math.Max(0, marks.GetIndexAt(clock.Time));
+            if (current == mark.Shown)
+                continue;
+            mark.Shown = current;
+            var (icon, color) = GetLook(marks.GetEntry(current).Value);
+            icons.SetQuestMark(scene.GetUnit(index), icon, color);
+        }
+    }
+
+    private static (StatusIcon? Icon, QuestMarkColor Color) GetLook(QuestGiverMark mark) => mark switch
+    {
+        QuestGiverMark.QuestMarkAvailable => (StatusIcon.QuestGiver, QuestMarkColor.Yellow),
+        QuestGiverMark.QuestMarkAvailableRepeatable => (StatusIcon.QuestGiver, QuestMarkColor.Blue),
+        // the client doesn't show the trivial ones, here it is good to know who has quests
+        QuestGiverMark.QuestMarkFuture or QuestGiverMark.QuestMarkTrivial => (StatusIcon.QuestGiver, QuestMarkColor.Grey),
+        QuestGiverMark.QuestMarkUnfinished => (StatusIcon.QuestEnder, QuestMarkColor.Grey),
+        QuestGiverMark.QuestMarkReward => (StatusIcon.QuestEnder, QuestMarkColor.Yellow),
+        QuestGiverMark.QuestMarkRewardRepeatable => (StatusIcon.QuestEnder, QuestMarkColor.Blue),
+        _ => (null, QuestMarkColor.Yellow)
+    };
+
+    public static string GetName(QuestGiverMark mark) => mark switch
+    {
+        QuestGiverMark.QuestMarkFuture => "later",
+        QuestGiverMark.QuestMarkTrivial => "too easy",
+        QuestGiverMark.QuestMarkAvailable => "available",
+        QuestGiverMark.QuestMarkAvailableRepeatable => "available, repeatable",
+        QuestGiverMark.QuestMarkUnfinished => "taken, not done yet",
+        QuestGiverMark.QuestMarkReward => "done, can be handed in",
+        QuestGiverMark.QuestMarkRewardRepeatable => "can be handed in again and again",
+        _ => "none"
+    };
+}

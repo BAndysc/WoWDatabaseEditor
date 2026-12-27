@@ -1294,6 +1294,18 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         return base.Process(in basePacket, in packet);
     }
 
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketQuestGiverStatus packet)
+    {
+        var time = (long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds;
+        foreach (ref readonly var status in packet.Statuses.AsSpan())
+        {
+            // the client asks for all of them again and again
+            if (TryGetObject(status.Guid, out var obj) && (obj.QuestMark.Count == 0 || obj.QuestMark.LastValue != status.Mark))
+                obj.QuestMark.Add(time, status.Mark);
+        }
+        return base.Process(in basePacket, in packet);
+    }
+
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketSpellCombatLog packet)
     {
         if (!TryGetObject(packet.Target, out var target))
