@@ -89,7 +89,7 @@ public class SniffGameModule : IGameModule
         gear = new ReplayGearSystem(scene, databaseProvider);
         animations = new ReplayAnimationSystem(scene, vehicles, gameContext.AnimationSystem, emoteStore, dbcManager.AnimKitStore);
         speech = new ReplaySpeechSystem(scene, chat, databaseProvider, spellService);
-        spells = new ReplaySpellSystem(scene, gameContext);
+        spells = new ReplaySpellSystem(scene, gameContext, chat, databaseProvider, spellService);
         camera = new ReplayCamera(scene, gameContext);
         dayTime = new ReplayDayTime(scene, gameContext.TimeManager);
         selection = new ReplaySelection(scene, gameContext, inputManager, interaction, spawnEditService, databaseProvider);

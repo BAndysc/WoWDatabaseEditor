@@ -3,25 +3,36 @@ using WDE.Common.Database;
 
 namespace WDE.SniffRenderer.Rendering;
 
-/// <summary>Everything that was said, and what the player did.</summary>
+/// <summary>Everything that was said, what the player did and, when asked for, which spells creatures cast.</summary>
 public sealed class ReplayChatWindow
 {
     public const float Height = 200;
+    private static readonly System.Numerics.Vector4 CastColor = new(0.55f, 0.75f, 1f, 1);
 
-    private readonly List<(CreatureTextType type, string text)> _messages = new();
-    private bool _scrollToBottom = false;
+    private readonly List<(System.Numerics.Vector4 Color, string Text)> messages = new();
+    private bool scrollToBottom;
 
-    public void Clear() => _messages.Clear();
+    /// <summary>Casts of creatures are written too. A fight has many: it is off until the user wants them.</summary>
+    public bool ShowCasts;
 
-    public void AddMessage(CreatureTextType type, string text)
+    public void Clear() => messages.Clear();
+
+    public void AddMessage(CreatureTextType type, string text) => Add(type.GetTextColor(), text);
+
+    public void AddCast(string text)
     {
-        _messages.Add((type, text));
-        _scrollToBottom = true; // Will trigger scrolling in next frame
+        if (ShowCasts)
+            Add(CastColor, text);
+    }
+
+    private void Add(System.Numerics.Vector4 color, string text)
+    {
+        messages.Add((color, text));
+        scrollToBottom = true; // scrolled in the next frame
     }
 
     public void RenderGUI()
     {
-        
         ImGui.SetNextWindowSize(new System.Numerics.Vector2(420, Height), ImGuiCond.FirstUseEver);
         // lower left corner of the view, above the hint bar, under the Sniff Replay window (the right edge
         // belongs to the spawn inspector)
@@ -29,31 +40,24 @@ public sealed class ReplayChatWindow
         ImGui.SetNextWindowPos(new System.Numerics.Vector2(viewport.Pos.X + 340, viewport.Pos.Y + viewport.Size.Y - 70),
             ImGuiCond.FirstUseEver, new System.Numerics.Vector2(0, 1));
 
-        // Begin window
-        if (ImGui.Begin("Chat"u8, ImGuiWindowFlags.AlwaysVerticalScrollbar))
+        if (ImGui.Begin("Chat"u8))
         {
-            // Child region for scrollable area, fill available width/height
-            ImGui.BeginChild("ScrollRegion"u8, new System.Numerics.Vector2(0, 0));
-
-            // Enable text wrapping
+            ImGui.Checkbox("Spells which creatures cast"u8, ref ShowCasts);
+            ImGui.BeginChild("ScrollRegion"u8, new System.Numerics.Vector2(0, 0), ImGuiChildFlags.None, ImGuiWindowFlags.AlwaysVerticalScrollbar);
             ImGui.PushTextWrapPos(0);
-
-            foreach (var msg in _messages)
+            foreach (var (color, text) in messages)
             {
-                ImGui.PushStyleColor(ImGuiCol.Text, msg.type.GetTextColor());
-                ImGui.TextUnformatted( msg.text);
+                ImGui.PushStyleColor(ImGuiCol.Text, color);
+                ImGui.TextUnformatted(text);
                 ImGui.PopStyleColor();
             }
-
             ImGui.PopTextWrapPos();
 
-            // Auto-scroll to bottom
-            if (_scrollToBottom)
+            if (scrollToBottom)
             {
                 ImGui.SetScrollHereY(1.0f); // 1.0 == bottom
-                _scrollToBottom = false;
+                scrollToBottom = false;
             }
-
             ImGui.EndChild();
         }
         ImGui.End();

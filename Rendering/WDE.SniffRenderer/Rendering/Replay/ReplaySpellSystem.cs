@@ -1,10 +1,13 @@
 using System.Runtime.CompilerServices;
 using TheEngine.ECS;
+using WDE.Common.Database;
+using WDE.Common.Services;
 using WDE.MapRenderer.Managers;
 using WDE.MapRenderer.Managers.Effects;
 using WDE.MapRenderer.Managers.Entities;
 using WDE.MpqReader.Structures;
 using WDE.PacketViewer.Utils;
+using WowPacketParser.Proto;
 
 namespace WDE.SniffRenderer.Rendering;
 
@@ -52,6 +55,9 @@ public sealed class ReplaySpellSystem : IDisposable
     private readonly SpellAreaSystem areas;
     private readonly M2EffectsManager effects;
     private readonly Entity[] areaEntities;
+    private readonly ReplayChatWindow chat;
+    private readonly ICachedDatabaseProvider databaseProvider;
+    private readonly ISpellService spellService;
     // casts are taken in time order while the replay plays forward
     private readonly List<CastInProgress> castsInProgress = new();
     private int nextCast;
@@ -60,9 +66,12 @@ public sealed class ReplaySpellSystem : IDisposable
     private int nextKit;
     private int updates;
 
-    public ReplaySpellSystem(ReplayScene scene, IGameContext gameContext)
+    public ReplaySpellSystem(ReplayScene scene, IGameContext gameContext, ReplayChatWindow chat, ICachedDatabaseProvider databaseProvider, ISpellService spellService)
     {
         this.scene = scene;
+        this.chat = chat;
+        this.databaseProvider = databaseProvider;
+        this.spellService = spellService;
         visuals = gameContext.SpellVisualManager;
         areas = gameContext.SpellAreas;
         effects = gameContext.EffectsManager;
@@ -126,6 +135,7 @@ public sealed class ReplaySpellSystem : IDisposable
             var cast = casts[nextCast++];
             if (!clock.Steady)
                 continue;
+            WriteCast(cast);
             if (cast.Went && cast.GoTime <= clock.Time)
                 SpellWent(cast); // instant
             else if (cast.IsCastingAt(clock.Time))
@@ -183,6 +193,16 @@ public sealed class ReplaySpellSystem : IDisposable
                 hi = mid;
         }
         return lo;
+    }
+
+    /// <summary>A line in the chat window about a spell which a creature starts to cast</summary>
+    private void WriteCast(SniffSpellCast cast)
+    {
+        if (!chat.ShowCasts || cast.Caster.Type is not (UniversalHighGuid.Creature or UniversalHighGuid.Vehicle))
+            return;
+        var caster = databaseProvider.GetCachedCreatureTemplate(cast.Caster.Entry)?.Name ?? "Creature";
+        var spell = spellService.Exists(cast.Spell) ? spellService.GetName(cast.Spell) : null;
+        chat.AddCast($"{caster} ({cast.Caster.Entry}) casts {spell ?? "spell"} ({cast.Spell})");
     }
 
     private void BeginCast(SniffSpellCast cast)
@@ -286,7 +306,7 @@ public sealed class ReplaySpellSystem : IDisposable
 
     private void StopAuras(int index)
     {
-        if (scene.GetGuid(index).Type == WowPacketParser.Proto.UniversalHighGuid.GameObject)
+        if (scene.GetGuid(index).Type == UniversalHighGuid.GameObject)
             return;
         ref var shown = ref scene.Get<ReplayAuras>(index);
         for (int i = 0; i < shown.VisualsCount; ++i)
