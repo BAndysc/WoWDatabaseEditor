@@ -103,15 +103,18 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
                 switch (step.Kind)
                 {
                     case SceneStepKind.Talk:
-                        long group;
-                        if (texts.FirstOrDefault(t => SceneText.Same(t.Text, step.Text)) is { } known)
-                            group = known.GroupId;
-                        else if (!newGroups.TryGetValue(step.Text ?? "", out group))
-                        {
-                            group = newGroups[step.Text ?? ""] = nextGroup++;
-                            notes.Add($"creature_text of {actor.Key} has no '{step.Text}': add it as group {group} (packet_dump_apply, 'Creature text (diff)') and check the group");
-                        }
+                        var variants = (step.OtherTexts ?? new()).Prepend(step.Text ?? "").ToList();
+                        var known = texts.FirstOrDefault(t => variants.Any(v => SceneText.Same(t.Text, v)));
+                        if (!newGroups.TryGetValue(variants[0], out var group))
+                            group = newGroups[variants[0]] = known?.GroupId ?? nextGroup++;
+                        foreach (var variant in variants)
+                            if (!texts.Any(t => t.GroupId == group && SceneText.Same(t.Text, variant)))
+                                notes.Add($"creature_text of {actor.Key} has no '{variant}' in group {group}: add it (packet_dump_apply, 'Creature text (diff)') and check the group" +
+                                          (variants.Count > 1 ? $". One of {variants.Count} texts is said at random: they belong to one group" : ""));
                         actions.Add(Action(ActionTalk, null, group));
+                        // a new text gets the emote with it
+                        if (step.Id != 0 && known is { Emote: 0 })
+                            actions.Add(Action(ActionEmote, null, step.Id));
                         break;
                     case SceneStepKind.Emote:
                         actions.Add(Action(ActionEmote, null, step.Id));

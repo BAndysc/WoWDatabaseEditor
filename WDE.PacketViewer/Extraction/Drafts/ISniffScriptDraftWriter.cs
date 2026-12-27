@@ -48,8 +48,11 @@ public sealed class SceneStep
     public required uint Entry { get; init; }
     /// <summary>Milliseconds from the start of the scene.</summary>
     public required long Time { get; init; }
+    /// <summary>The spell, the sound, the emote (of a line too: 0 = none).</summary>
     public uint Id { get; init; }
     public string? Text { get; init; }
+    /// <summary>What was said instead of the text in other plays: a random one is said.</summary>
+    public List<string>? OtherTexts { get; set; }
     public float[]? Position { get; init; }
     /// <summary>The facing after a move.</summary>
     public float? Orientation { get; init; }

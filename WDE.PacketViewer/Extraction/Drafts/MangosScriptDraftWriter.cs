@@ -18,6 +18,7 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
     private const int ActionEmote = 5, ActionRandomEmote = 10, ActionCast = 11, ActionStartRelay = 53;
     private const int MaxRandomEmotes = 3;
     private const int TargetSelf = 0, TargetVictim = 1;
+    private const int MaxRandomTexts = 4;
     private const int CommandTalk = 0, CommandEmote = 1, CommandMove = 3, CommandCast = 15, CommandSound = 16, CommandDespawn = 18, CommandSetRun = 25;
     private const int SearchDistance = 50;
 
@@ -96,7 +97,19 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
                         notes.Add($"broadcast_text has no '{step.Text}': add it and replace the comment by a Talk step");
                     }
                     else
-                        Step(CommandTalk, ("Text", text.Id));
+                    {
+                        var parameters = new List<(string, double)> { ("Text", text.Id) };
+                        foreach (var other in step.OtherTexts ?? new())
+                        {
+                            if (parameters.Count < MaxRandomTexts && await database.GetBroadcastTextByTextAsync(other) is { } otherText)
+                                parameters.Add(($"Random text {parameters.Count + 1}", otherText.Id));
+                            else
+                                notes.Add($"The random text '{other}' is left out: not in broadcast_text, or more than {MaxRandomTexts} texts");
+                        }
+                        Step(CommandTalk, parameters.ToArray());
+                        if (step.Id != 0 && text.EmoteId1 == 0)
+                            Step(CommandEmote, ("Emote", step.Id));
+                    }
                     break;
                 case SceneStepKind.Emote:
                     Step(CommandEmote, ("Emote", step.Id));

@@ -14,6 +14,8 @@ public static class SceneBuilder
     /// <summary>The same pause in two plays of a scene can differ that much: a walk begins somewhere else.</summary>
     private const int RepeatToleranceMs = 5000;
 
+    /// <summary>A line and its gesture in another play.</summary>
+    private const int SameLineMs = 1500;
     /// <summary>Steps this close are the same moment.</summary>
     private const int SameMomentMs = 100;
 
@@ -57,7 +59,7 @@ public static class SceneBuilder
                 Id = kind switch
                 {
                     SceneStepKind.Cast => e.Spell ?? 0,
-                    SceneStepKind.Emote => (uint)(e.Emote ?? 0),
+                    SceneStepKind.Emote or SceneStepKind.Talk => (uint)(e.Emote ?? 0),
                     SceneStepKind.Sound => e.Sound ?? 0,
                     _ => 0
                 },
@@ -101,22 +103,44 @@ public static class SceneBuilder
         return angle < 0 ? angle + MathF.Tau : angle;
     }
 
-    /// <summary>The starts of all plays of the scene, the given one too: the main actor does most of the same things with
-    /// the same pauses.</summary>
-    public static List<(int packet, long timeMs)> FindPlays(IReadOnlyList<SniffEvent> events, string mainActor, int fromPacket, int toPacket)
+    /// <summary>One play of a scene. Anchors: the times of the same step in the scene and in the play.</summary>
+    public sealed record ScenePlay(string Actor, int Packet, long TimeMs, List<(long scene, long play)> Anchors)
     {
-        var all = events.Where(e => e.Guid == mainActor && KindOf(e) != null).ToList();
-        var scene = all.Where(e => e.Packet >= fromPacket && e.Packet <= toPacket).ToList();
-        var plays = new List<(int, long)>();
+        /// <summary>The time in the scene of a moment of the play, by the closest step which both have.</summary>
+        public long ToSceneTime(long playTime)
+        {
+            var closest = Anchors[0];
+            foreach (var anchor in Anchors)
+                if (Math.Abs(anchor.play - playTime) < Math.Abs(closest.play - playTime))
+                    closest = anchor;
+            return playTime - closest.play + closest.scene;
+        }
+    }
+
+    /// <summary>The time of the first step of the scene.</summary>
+    public static long StartOf(IReadOnlyList<SniffEvent> events, IReadOnlySet<string> actors, int fromPacket, int toPacket) =>
+        events.First(e => e.Packet >= fromPacket && e.Packet <= toPacket && e.Guid != null && actors.Contains(e.Guid) && e.Entry != null && KindOf(e) != null).TimeMs;
+
+    /// <summary>What the actor does in the scene.</summary>
+    public static List<SniffEvent> SceneOf(IReadOnlyList<SniffEvent> events, string actor, int fromPacket, int toPacket) =>
+        events.Where(e => e.Guid == actor && e.Packet >= fromPacket && e.Packet <= toPacket && KindOf(e) != null).ToList();
+
+    /// <summary>All plays of the scene by the actor, the given one too: the actor does most of the same things with
+    /// the same pauses.</summary>
+    public static List<ScenePlay> FindPlays(IReadOnlyList<SniffEvent> scene, IReadOnlyList<SniffEvent> events, string actor)
+    {
+        var plays = new List<ScenePlay>();
         if (scene.Count == 0)
             return plays;
+        var all = events.Where(e => e.Guid == actor && KindOf(e) != null).ToList();
         var length = scene[^1].TimeMs - scene[0].TimeMs;
         var busyUntil = long.MinValue;
         for (int i = 0; i < all.Count; ++i)
         {
             if (all[i].TimeMs < busyUntil || !IsSame(all[i], scene[0]))
                 continue;
-            int matched = 0, next = i;
+            var anchors = new List<(long scene, long play)>();
+            int next = i;
             long sceneTime = scene[0].TimeMs, playTime = all[i].TimeMs;
             foreach (var step in scene)
             {
@@ -125,21 +149,65 @@ public static class SceneBuilder
                 {
                     if (all[j].TimeMs < expected - RepeatToleranceMs || !IsSame(all[j], step))
                         continue;
-                    matched++;
                     next = j + 1;
                     sceneTime = step.TimeMs;
                     playTime = all[j].TimeMs;
+                    anchors.Add((sceneTime, playTime));
                     break;
                 }
             }
-            if (matched < 3 || matched * 3 < scene.Count * 2)
+            if (anchors.Count < 3 || anchors.Count * 2 < scene.Count)
                 continue;
-            plays.Add((all[i].Packet, all[i].TimeMs));
+            plays.Add(new ScenePlay(actor, all[i].Packet, all[i].TimeMs, anchors));
             busyUntil = Math.Max(playTime, all[i].TimeMs + length) + 1;
         }
         return plays;
     }
 
-    private static bool IsSame(SniffEvent a, SniffEvent b) =>
-        a.Type == b.Type && a.Emote == b.Emote && a.Spell == b.Spell && a.Sound == b.Sound && a.Text == b.Text;
+    /// <summary>Adds the lines which are only in other plays: a text is sent to near players only, emotes and moves are
+    /// seen from far away. Returns the lines which were added.</summary>
+    public static List<SceneStep> AddUnheardLines(List<SceneStep> steps, long sceneStart, ScenePlay play, IReadOnlyList<SniffEvent> events, IReadOnlySet<uint> entries)
+    {
+        var added = new List<SceneStep>();
+        if (steps.Count == 0)
+            return added;
+        var end = steps[^1].Time;
+        foreach (var e in events)
+        {
+            if (e.Type != "chat" || e.Entry is not { } entry || !entries.Contains(entry) || string.IsNullOrEmpty(e.Text))
+                continue;
+            var time = play.ToSceneTime(e.TimeMs) - sceneStart;
+            if (time < -SameLineMs || time > end + RepeatToleranceMs ||
+                steps.Any(s => s.Kind == SceneStepKind.Talk && s.Entry == entry && (s.Text == e.Text || s.OtherTexts?.Contains(e.Text) == true)))
+                continue;
+            var emote = (uint)(e.Emote ?? 0);
+            var at = steps.FindIndex(s => s.Entry == entry && Math.Abs(s.Time - time) < SameLineMs && s.Id == emote &&
+                                          (s.Kind == SceneStepKind.Talk || s.Kind == SceneStepKind.Emote && emote != 0));
+            if (at != -1 && steps[at].Kind == SceneStepKind.Talk)
+            {
+                (steps[at].OtherTexts ??= new()).Add(e.Text);
+                added.Add(steps[at]);
+                continue;
+            }
+            // the gesture is a part of the line
+            var step = new SceneStep { Kind = SceneStepKind.Talk, Entry = entry, Time = at != -1 ? steps[at].Time : Math.Max(time, 0), Id = emote, Text = e.Text, TargetsSelf = true };
+            if (at != -1)
+                steps[at] = step;
+            else
+            {
+                at = steps.FindIndex(s => s.Time > step.Time);
+                steps.Insert(at == -1 ? steps.Count : at, step);
+            }
+            added.Add(step);
+        }
+        return added;
+    }
+
+    private static bool IsSame(SniffEvent a, SniffEvent b)
+    {
+        // a line which was not heard is only its gesture, and a line can be a random one of several
+        if (a.Type is "chat" or "emote" && b.Type is "chat" or "emote")
+            return a.Emote == b.Emote && (a.Emote is > 0 || a.Text == b.Text);
+        return a.Type == b.Type && a.Spell == b.Spell && a.Sound == b.Sound;
+    }
 }

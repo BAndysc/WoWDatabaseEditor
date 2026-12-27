@@ -242,6 +242,8 @@ public class SniffSceneDraftInput
     public required int ToPacket { get; init; }
     [Description("The actors: full guids of sniff_objects or their last hex digits. Take one guid per actor. The first one is the main actor")]
     public required List<string> Actors { get; init; }
+    [Description("Other open sniffs with the same scene: lines which the player of this sniff did not hear are taken from them")]
+    public List<int>? OtherDocumentIndexes { get; init; }
     [Description("Leave out steps of these kinds: Talk, Emote, Sound, Cast, Move, Jump, Despawn")]
     public List<string>? Skip { get; init; }
 }
@@ -301,8 +303,14 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
         if (steps.Count == 0)
             throw new McpToolException("The actors do nothing in this packet range");
 
-        var timeline = steps.Select(s => $"{s.Time,7} ms  {s.Entry}: {s.Kind} {(s.Kind == SceneStepKind.Cast ? $"{s.Id} {spells.Value.GetName(s.Id)}" : s.Id != 0 ? s.Id : "")}" +
-                                         $"{s.Text}{(s.Position is { } p ? $" to {p[0]:0.##} {p[1]:0.##} {p[2]:0.##}" : "")}{(s.Orientation is { } o ? $", facing {o:0.##}" : "")}{(s.Runs ? ", runs" : "")}" +
+        var scene = SceneBuilder.SceneOf(sniff.Events, actors[0], input.FromPacket, input.ToPacket);
+        var plays = SceneBuilder.FindPlays(scene, sniff.Events, actors[0]);
+        if (input.Skip?.Contains(nameof(SceneStepKind.Talk), StringComparer.OrdinalIgnoreCase) != true)
+            await AddUnheardLines(input, sniff, scene, plays, steps, SceneBuilder.StartOf(sniff.Events, actors.ToHashSet(), input.FromPacket, input.ToPacket),
+                actors.Select(a => objects[a].Entry).ToHashSet(), notes, token);
+
+        var timeline = steps.Select(s => $"{s.Time,7} ms  {s.Entry}: {s.Kind} {(s.Kind == SceneStepKind.Cast ? $"{s.Id} {spells.Value.GetName(s.Id)}" : s.Id != 0 ? s.Kind == SceneStepKind.Talk ? $"with emote {s.Id}: " : s.Id : "")}" +
+                                         $"{string.Join(" | ", (s.OtherTexts ?? new()).Prepend(s.Text))}{(s.Position is { } p ? $" to {p[0]:0.##} {p[1]:0.##} {p[2]:0.##}" : "")}{(s.Orientation is { } o ? $", facing {o:0.##}" : "")}{(s.Runs ? ", runs" : "")}" +
                                          (s.TargetsPlayer ? " on the player" : s.Kind != SceneStepKind.Move && s.TargetEntry is { } t && !s.TargetsSelf ? $" on {t}" : "")).ToList();
         if (scriptUsage != null)
         {
@@ -313,15 +321,42 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
                     notes.Add($"'{text}' is said by {string.Join(", ", usage.Scripts)} already");
         }
         SceneRepeat? repeat = null;
-        var plays = SceneBuilder.FindPlays(sniff.Events, actors[0], input.FromPacket, input.ToPacket);
         if (plays.Count > 1)
         {
-            var pauses = plays.Zip(plays.Skip(1), (a, b) => (int)(b.timeMs - a.timeMs)).ToList();
+            var pauses = plays.Zip(plays.Skip(1), (a, b) => (int)(b.TimeMs - a.TimeMs)).ToList();
             repeat = new SceneRepeat(pauses.Min() / 1000 * 1000, (pauses.Max() + 999) / 1000 * 1000);
-            notes.Add($"The scene is played {plays.Count} times, it starts at packets {string.Join(", ", plays.Take(10).Select(p => p.packet))}, every {pauses.Min() / 1000} - {pauses.Max() / 1000} s: " +
+            notes.Add($"The scene is played {plays.Count} times, it starts at packets {string.Join(", ", plays.Take(10).Select(p => p.Packet))}, every {pauses.Min() / 1000} - {pauses.Max() / 1000} s: " +
                       "the draft starts it with a timer. Compare the plays, one can have a step the others don't have");
         }
         var drafts = await writers[0].Scene(objects[actors[0]].Entry, steps, repeat, notes);
         return new SniffSceneDraftOutput { Timeline = timeline, Drafts = drafts, Notes = notes };
+    }
+
+    private async Task AddUnheardLines(SniffSceneDraftInput input, SniffEventCollector sniff, List<SniffEvent> scene, List<SceneBuilder.ScenePlay> plays,
+        List<SceneStep> steps, long sceneStart, HashSet<uint> entries, List<string> notes, CancellationToken token)
+    {
+        if (scene.Count == 0)
+            return;
+        foreach (var play in plays)
+            foreach (var line in SceneBuilder.AddUnheardLines(steps, sceneStart, play, sniff.Events, entries))
+                notes.Add($"'{line.OtherTexts?[^1] ?? line.Text}' is from the play at packet {play.Packet}");
+        foreach (var other in input.OtherDocumentIndexes ?? new())
+        {
+            if (other == input.DocumentIndex)
+                continue;
+            var (_, otherSniff) = await SniffQueryHelpers.Load(documentManager, index, other, token);
+            int playsThere = 0;
+            foreach (var guid in otherSniff.Objects.Values.Where(o => o.Entry == scene[0].Entry).Select(o => o.Guid).Distinct())
+                foreach (var play in SceneBuilder.FindPlays(scene, otherSniff.Events, guid))
+                {
+                    playsThere++;
+                    foreach (var line in SceneBuilder.AddUnheardLines(steps, sceneStart, play, otherSniff.Events, entries))
+                        notes.Add($"'{line.OtherTexts?[^1] ?? line.Text}' is from the play at packet {play.Packet} of document {other}");
+                }
+            notes.Add($"Document {other} has the scene {playsThere} times");
+        }
+        foreach (var entry in entries)
+            if (steps.Count(s => s.Entry == entry && s.Kind == SceneStepKind.Emote && s.Id is 1 or 5 or 6) > steps.Count(s => s.Entry == entry && s.Kind == SceneStepKind.Talk))
+                notes.Add($"{entry} makes more gestures of talking than it says lines: the player was too far away to hear it? Another sniff may have the lines (otherDocumentIndexes)");
     }
 }

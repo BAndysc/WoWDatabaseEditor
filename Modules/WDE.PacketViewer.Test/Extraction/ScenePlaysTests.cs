@@ -20,14 +20,40 @@ public class ScenePlaysTests
     public void FindsAllPlays()
     {
         var events = Play(10, 1000).Concat(Play(20, 200500)).Concat(new[] { Emote(25, 250000, 5) }).Concat(Play(30, 400000)).ToList();
-        var plays = SceneBuilder.FindPlays(events, "actor", 20, 23);
-        Assert.That(plays, Is.EqualTo(new[] { (10, 1000L), (20, 200500L), (30, 400000L) }));
+        var plays = SceneBuilder.FindPlays(SceneBuilder.SceneOf(events, "actor", 20, 23), events, "actor");
+        Assert.That(plays.Select(p => (p.Packet, p.TimeMs)), Is.EqualTo(new[] { (10, 1000L), (20, 200500L), (30, 400000L) }));
     }
 
     [Test]
     public void SameStepsWithOtherPausesAreNotTheScene()
     {
         var events = Play(10, 1000).Concat(new[] { Emote(20, 100000, 5), Emote(21, 150000, 5), Emote(22, 160000, 6) }).ToList();
-        Assert.That(SceneBuilder.FindPlays(events, "actor", 10, 13), Has.Count.EqualTo(1));
+        Assert.That(SceneBuilder.FindPlays(SceneBuilder.SceneOf(events, "actor", 10, 13), events, "actor"), Has.Count.EqualTo(1));
+    }
+
+    [Test]
+    public void LinesOfOtherPlaysReplaceTheirGesture()
+    {
+        static SniffEvent Chat(int packet, long time, string text, int? emote) => new() { Packet = packet, TimeMs = time, Type = "chat", Text = text, Emote = emote, Entry = 7, Guid = "actor" };
+
+        var scene = Play(10, 1000).Where(e => e.Guid == "actor").ToList();
+        // the second gesture is 2 s late in the other plays
+        var other = new List<SniffEvent>
+        {
+            Emote(50, 90000, 5), Chat(51, 102000, "Oy!", 5), Emote(53, 104000, 6), Chat(54, 105000, "%s grumbles", null), Chat(55, 300000, "Much later", null),
+            Emote(60, 390000, 5), Chat(61, 402000, "Hey!", 5), Emote(63, 404000, 6)
+        };
+        foreach (var e in scene)
+            e.Entry = 7;
+        var steps = scene.Select(e => new SceneStep { Kind = SceneStepKind.Emote, Entry = 7, Id = (uint)e.Emote!.Value, Time = e.TimeMs - 1000 }).ToList();
+        var plays = SceneBuilder.FindPlays(scene, other, "actor");
+        Assert.That(plays, Has.Count.EqualTo(2));
+        foreach (var play in plays)
+            SceneBuilder.AddUnheardLines(steps, 1000, play, other, new HashSet<uint> { 7 });
+        Assert.That(steps.Select(s => (s.Kind, s.Time, s.Text)), Is.EqualTo(new[]
+        {
+            (SceneStepKind.Emote, 0L, (string?)null), (SceneStepKind.Talk, 10000L, "Oy!"), (SceneStepKind.Emote, 12000L, null), (SceneStepKind.Talk, 13000L, "%s grumbles")
+        }));
+        Assert.That(steps[1].OtherTexts, Is.EqualTo(new[] { "Hey!" }));
     }
 }
