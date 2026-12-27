@@ -1,4 +1,5 @@
 using TheEngine;
+using TheEngine.Interfaces;
 using WDE.MapRenderer.Managers;
 using WDE.MapSpawns.Models;
 using WDE.MapSpawns.Models.Phases;
@@ -23,6 +24,10 @@ public sealed class PhaseOutlines
     private const float MaxHeightDifference = 25;
     private const float AreaSquare = 100f / 3f;
     private const int AreaSquares = 40;
+    // the names far away would only cover each other
+    private const float LabelDistance = 180;
+    private const float LabelHeight = 1.5f;
+    private const float LabelLift = 0.35f;
 
     private static readonly Vector4 AreaColor = new(1f, 1f, 1f, 0.55f);
     private static readonly Vector4[] Palette =
@@ -36,11 +41,13 @@ public sealed class PhaseOutlines
     private readonly IGameContext gameContext;
     private readonly IWaypointEditorService paths;
     private readonly IWorldSpawnEditService editService;
+    private readonly IUIManager uiManager;
 
     private readonly Dictionary<uint, Vector4> colors = new();
     private readonly List<PhaseUsage> nearby = new();
     private readonly List<SpawnInstance> spawnsScratch = new();
-    private readonly List<(List<Vector3> points, Vector4 color)> toMeasure = new();
+    private readonly List<(List<Vector3> points, Vector4 color, string? label, float lift)> toMeasure = new();
+    private readonly List<(string text, Vector3 position, Vector4 color, float lift)> nextLabels = new(), labels = new();
     private int measuredLines, measuredPoints;
     private readonly List<WaypointPreviewPath> next = new();
     private readonly List<WaypointPreviewPath> shown = new();
@@ -51,13 +58,14 @@ public sealed class PhaseOutlines
     private float rebuildIn;
 
     public PhaseOutlines(ISpawnPhaseService phases, ISpawnsContainer spawnsContainer, IGameContext gameContext,
-        IWaypointEditorService paths, IWorldSpawnEditService editService)
+        IWaypointEditorService paths, IWorldSpawnEditService editService, IUIManager uiManager)
     {
         this.phases = phases;
         this.spawnsContainer = spawnsContainer;
         this.gameContext = gameContext;
         this.paths = paths;
         this.editService = editService;
+        this.uiManager = uiManager;
     }
 
     public bool ShowOutlines { get; set; } = true;
@@ -90,6 +98,16 @@ public sealed class PhaseOutlines
             Rebuild(position);
         }
         Measure();
+        DrawLabels(position);
+    }
+
+    private void DrawLabels(Vector3 camera)
+    {
+        foreach (var (text, place, color, lift) in labels)
+        {
+            if (Vector3.DistanceSquared(place, camera) < LabelDistance * LabelDistance)
+                uiManager.DrawWorldText(text, place, new WorldTextStyle { Color = color with { W = 1 }, Lift = lift, HiddenByWorld = false });
+        }
     }
 
     public void Clear()
@@ -99,6 +117,7 @@ public sealed class PhaseOutlines
         built = false;
         toMeasure.Clear();
         next.Clear();
+        nextLabels.Clear();
         HideShown();
     }
 
@@ -107,12 +126,14 @@ public sealed class PhaseOutlines
         foreach (var path in shown)
             paths.PreviewPaths.Remove(path);
         shown.Clear();
+        labels.Clear();
     }
 
     private void Rebuild(Vector3 center)
     {
         toMeasure.Clear();
         next.Clear();
+        nextLabels.Clear();
         measuredLines = measuredPoints = 0;
 
         nearby.Clear();
@@ -144,9 +165,12 @@ public sealed class PhaseOutlines
             foreach (var (phase, points) in positions)
             {
                 // two phases with the same spawns must not hide each other's line
-                float margin = Margin + 0.6f * index++;
+                float margin = Margin + 0.6f * index;
+                // nor each other's name
+                float lift = LabelLift * index++;
+                string name = phases.NameOf(phase);
                 foreach (var cluster in PhaseShapes.Cluster(points, ClusterDistance))
-                    toMeasure.Add((PhaseShapes.Outline(cluster, margin, Step), ColorOf(phase)));
+                    toMeasure.Add((PhaseShapes.Outline(cluster, margin, Step), ColorOf(phase), name, lift));
             }
         }
 
@@ -177,7 +201,7 @@ public sealed class PhaseOutlines
             var line = new List<Vector3>(parts + 1);
             for (int i = 0; i <= parts; i++)
                 line.Add(Vector3.Lerp(from, to, i / (float)parts));
-            toMeasure.Add((line, AreaColor));
+            toMeasure.Add((line, AreaColor, null, 0));
         }
     }
 
@@ -207,7 +231,7 @@ public sealed class PhaseOutlines
         int budget = HeightsPerFrame;
         while (measuredLines < toMeasure.Count && budget > 0)
         {
-            var (points, color) = toMeasure[measuredLines];
+            var (points, color, label, lift) = toMeasure[measuredLines];
             bool isArea = color == AreaColor;
             while (measuredPoints < points.Count && budget-- > 0)
             {
@@ -223,6 +247,8 @@ public sealed class PhaseOutlines
             if (measuredPoints < points.Count)
                 return;
             next.Add(new WaypointPreviewPath { Points = points, Color = color, IsOutline = true });
+            if (label != null && points.Count > 0)
+                nextLabels.Add((label, points.MinBy(p => Vector3.DistanceSquared(p, builtFor.position)) + new Vector3(0, 0, LabelHeight), color, lift));
             measuredLines++;
             measuredPoints = 0;
         }
@@ -233,6 +259,8 @@ public sealed class PhaseOutlines
         shown.AddRange(next);
         paths.PreviewPaths.AddRange(next);
         next.Clear();
+        labels.AddRange(nextLabels);
+        nextLabels.Clear();
         toMeasure.Clear();
     }
 }

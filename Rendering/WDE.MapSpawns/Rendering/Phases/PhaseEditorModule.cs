@@ -82,6 +82,7 @@ public class PhaseEditorModule : IGameModule
         ISpawnSelectionService selection,
         IGameNotificationService notifications,
         IWaypointEditorService paths,
+        IUIManager uiManager,
         SpawnPhaseSection phaseSection,
         PlayerPhaseView playerView,
         PlayerPhaseSection playerSection)
@@ -101,7 +102,7 @@ public class PhaseEditorModule : IGameModule
         this.selection = selection;
         this.notifications = notifications;
         this.playerView = playerView;
-        Outlines = new PhaseOutlines(phases, spawnsContainer, gameContext, paths, editService);
+        Outlines = new PhaseOutlines(phases, spawnsContainer, gameContext, paths, editService, uiManager);
         inspector = new PhaseInspector(this, phases, gamePhases, editService, gameContext, phaseSection,
             playerSection);
     }
