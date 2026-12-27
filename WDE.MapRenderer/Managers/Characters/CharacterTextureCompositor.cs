@@ -1,4 +1,5 @@
 using SixLabors.ImageSharp.PixelFormats;
+using WDE.MpqReader.DBC;
 
 namespace WDE.MapRenderer.Managers;
 
@@ -146,6 +147,55 @@ public static class CharacterTextureCompositor
                 dest.A = (byte)Math.Max(dest.A, a);
             }
         }
+    }
+
+    // ChrModelTextureLayer.BlendMode
+    private const int BlendCopy = 1, BlendMultiply = 4, BlendOverlay = 6, BlendScreen = 7;
+
+    /// <summary>Paints a picture over a part of a skin whose layers are told by the tables of the newer clients.</summary>
+    /// <param name="target">width x height pixels</param>
+    /// <param name="mode">ChrModelTextureLayer.BlendMode: how the picture mixes with what is below it</param>
+    public static void Paint(Span<Rgba32> target, int width, int height, ReadOnlySpan<Rgba32> source, int sourceWidth, int sourceHeight,
+        CharacterSkinPlace place, int mode)
+    {
+        if (sourceWidth <= 0 || sourceHeight <= 0 || source.Length < sourceWidth * sourceHeight)
+            return;
+        int left = place.IsWhole ? 0 : place.X * height / 256, top = place.IsWhole ? 0 : place.Y * height / 256;
+        int across = place.IsWhole ? width : Math.Min(place.Width * height / 256, width - left);
+        int down = place.IsWhole ? height : Math.Min(place.Height * height / 256, height - top);
+        for (int y = 0; y < down; ++y)
+        {
+            var from = source.Slice(y * sourceHeight / down * sourceWidth, sourceWidth);
+            var to = target.Slice((top + y) * width + left, across);
+            for (int x = 0; x < across; ++x)
+            {
+                var pixel = from[x * sourceWidth / across];
+                ref var dest = ref to[x];
+                if (mode == BlendCopy)
+                {
+                    dest = pixel;
+                    continue;
+                }
+                int a = pixel.A;
+                if (a == 0)
+                    continue;
+                dest.R = Mix(dest.R, pixel.R, a, mode);
+                dest.G = Mix(dest.G, pixel.G, a, mode);
+                dest.B = Mix(dest.B, pixel.B, a, mode);
+            }
+        }
+    }
+
+    private static byte Mix(int below, int above, int alpha, int mode)
+    {
+        int mixed = mode switch
+        {
+            BlendMultiply => below * above / 255,
+            BlendScreen => 255 - (255 - below) * (255 - above) / 255,
+            BlendOverlay => below < 128 ? 2 * below * above / 255 : 255 - 2 * (255 - below) * (255 - above) / 255,
+            _ => above
+        };
+        return (byte)((mixed * alpha + below * (255 - alpha) + 127) / 255);
     }
 
     /// <summary>The body is drawn opaque, whatever alpha the skin texture has.</summary>

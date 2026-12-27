@@ -81,12 +81,26 @@ namespace WDE.MapRenderer.Managers
                     return true;
                 }
             }
+            foreach (var model in characterLooks.Models)
+            {
+                if (model.Display == displayId || CharacterRaces.GetOldDisplayId(model.Race, model.Sex) == displayId)
+                {
+                    race = (byte)model.Race;
+                    sex = (byte)model.Sex;
+                    return true;
+                }
+            }
             return false;
         }
+
+        // the clients where a look is a list of choices also have the models of the races in tables of their own
+        private CharacterLookStore characterLooks => gameContext.DbcManager.CharacterLookStore;
 
         /// <summary>Display id of the character model of a race, 0 when the client data has none.</summary>
         public unsafe uint GetCharacterDisplayId(byte race, byte sex)
         {
+            if (characterLooks.GetDisplay(race, sex) is var known && known != 0 && HasCreatureDisplay(known))
+                return known;
             if (!racesStore.TryGetValue(race, out var row))
                 return 0;
             // the model of the newer clients when the race has one
@@ -124,8 +138,17 @@ namespace WDE.MapRenderer.Managers
                     AddHighResModel(row->MaleDisplayId, row->HighResMaleDisplayId);
                     AddHighResModel(row->FemaleDisplayId, row->HighResFemaleDisplayId);
                 }
+                foreach (var model in characterLooks.Models)
+                    AddHighResModel(CharacterRaces.GetOldDisplayId(model.Race, model.Sex), (int)model.Display);
             }
             return highResModels.TryGetValue(modelId, out highResModelId);
+        }
+
+        private bool IsHighResModel(uint modelId)
+        {
+            if (highResModels == null)
+                TryGetHighResModel(modelId, out _);
+            return highResModels!.ContainsValue(modelId);
         }
 
         private unsafe void AddHighResModel(int displayId, int highResDisplayId)
@@ -347,6 +370,14 @@ namespace WDE.MapRenderer.Managers
             }
         }
 
+        private unsafe void HideUnderHelmet(in CharacterAppearance appearance, int[] geosets)
+        {
+            if (appearance.Helm == 0 || !itemDisplayInfoStore.TryGetValue(appearance.Helm, out var helm))
+                return;
+            int kind = appearance.Sex == 1 ? helm->helmetGeosetVisFemale : helm->helmetGeosetVisMale;
+            CharacterGeosets.Hide(geosets, gameContext.DbcManager.HelmetHidesStore.Get(kind, appearance.Race));
+        }
+
         /// <summary>Geosets, attached item models and textures of a character. <paramref name="bakedSkin"/>
         /// is the ready body texture of a creature; without it the body texture is painted here.</summary>
         private async ValueTask<CharacterModelData> PrepareCharacter(CharacterAppearance appearance, FileId? bakedSkin)
@@ -355,17 +386,26 @@ namespace WDE.MapRenderer.Managers
             var input = GetGeosetInput(in appearance);
             CharacterGeosets.Compute(in input, data.Geosets);
             FindCharacterTextures(in appearance, data);
-            if (appearance.Look != 0 && gameContext.DbcManager.CharacterLookStore.Apply(appearance.Look, appearance.Race, appearance.Sex, data.Geosets, data.LookTextures))
+            List<CharacterSkinLayer>? skin = null;
+            if (!characterLooks.IsEmpty)
             {
+                skin = bakedSkin.HasValue ? null : new();
+                ReadOnlySpan<byte> numbers = [appearance.Skin, appearance.Face, appearance.HairStyle, appearance.HairColor, appearance.FacialHair,
+                    appearance.CustomDisplay0, appearance.CustomDisplay1, appearance.CustomDisplay2];
+                var choices = appearance.Look != 0 ? characterLooks.GetChoices(appearance.Look) : characterLooks.GetChoices(appearance.Race, appearance.Sex, numbers);
+                characterLooks.Apply(choices, appearance.Race, appearance.Sex, data.Geosets, data.LookTextures, skin);
                 const int hair = (int)M2Texture.TextureType.TEX_COMPONENT_CHAR_HAIR;
                 if (data.LookTextures[hair] != 0)
                     data.Hair = new FileId(data.LookTextures[hair]);
             }
 
+            // after the look: it is what gives the hair which the helmet hides
+            HideUnderHelmet(in appearance, data.Geosets);
+
             if (bakedSkin.HasValue)
                 data.SkinFile = bakedSkin;
             else
-                data.Skin = await ComposeCharacterSkin(appearance);
+                data.Skin = await ComposeCharacterSkin(appearance, skin);
 
             if (appearance.Helm != 0)
             {
@@ -533,8 +573,67 @@ namespace WDE.MapRenderer.Managers
                 layers.Add((file, default, region));
         }
 
-        private async ValueTask<ITexture?> ComposeCharacterSkin(CharacterAppearance a)
+        /// <summary>The skin of a character of the newer clients: the layers which its choices bring, then what is worn.</summary>
+        private async ValueTask<ITexture?> PaintCharacterSkin(CharacterAppearance a, List<CharacterSkinLayer> look)
         {
+            // without what covers all of the body there is nothing to paint on
+            if (look.Count == 0 || !look[0].Place.IsWhole)
+                return null;
+            var items = GetItemLayers(in a);
+            var files = new PooledArray<byte>?[look.Count + items.Count];
+            for (int i = 0; i < files.Length; ++i)
+                files[i] = await gameFiles.ReadFile(i < look.Count ? new FileId(look[i].File) : items[i - look.Count].File, true);
+
+            await engine.EnterThreadPool;
+            Rgba32[]? pixels = null;
+            int width = 0, height = 0;
+            try
+            {
+                for (int i = 0; i < files.Length; ++i)
+                {
+                    if (files[i] is not { } file)
+                    {
+                        if (i == 0)
+                            break;
+                        continue;
+                    }
+                    var blp = new BLP(file.AsArray(), 0, file.Length);
+                    if (pixels == null)
+                    {
+                        width = (int)blp.RealWidth;
+                        height = (int)blp.RealHeight;
+                        pixels = new Rgba32[width * height];
+                    }
+                    if (i < look.Count)
+                        CharacterTextureCompositor.Paint(pixels, width, height, blp.Data[0], (int)blp.RealWidth, (int)blp.RealHeight, look[i].Place, look[i].Blend);
+                    else
+                        CharacterTextureCompositor.Blend(pixels, height, blp.Data[0], (int)blp.RealWidth, (int)blp.RealHeight, items[i - look.Count].Region, false, width >= height * 2);
+                }
+            }
+            catch (Exception e)
+            {
+                Console.WriteLine("Couldn't paint the skin of a character: " + e.Message);
+                pixels = null;
+            }
+            finally
+            {
+                foreach (var file in files)
+                    file?.Dispose();
+            }
+            if (pixels == null)
+            {
+                await engine.EnterGameLoop;
+                return null;
+            }
+            CharacterTextureCompositor.MakeOpaque(pixels);
+            return await engine.TextureManager.CreateTextureAsync(new[] { pixels }, width, height, true, FilteringMode.Linear, WrapMode.Repeat);
+        }
+
+        private async ValueTask<ITexture?> ComposeCharacterSkin(CharacterAppearance a, List<CharacterSkinLayer>? look)
+        {
+            if (look != null)
+                return await PaintCharacterSkin(a, look);
+
             // an unknown skin color falls back to the first one of the race
             bool wide = IsHighResCharacter(a.Race, a.Sex);
             int sections = wide ? HighResSections : 0;

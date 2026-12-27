@@ -190,4 +190,73 @@ public class LegionCharacterTablesTests
         Assert.IsTrue(new CharacterLookStore().IsEmpty);
         Assert.IsFalse(Looks().IsEmpty);
     }
+
+    [Test]
+    public void Player_TheOldNumbersAreChoicesOfTheirKind()
+    {
+        var empty = new Table();
+        var store = new CharacterLookStore(empty,
+            new Table(
+                new Row(1, ("ChrCustomizationChoiceID", 11), ("ChrCustomizationMaterialID", 1)),
+                new Row(2, ("ChrCustomizationChoiceID", 21), ("RelatedChrCustomizationChoiceID", 11), ("ChrCustomizationMaterialID", 2)),
+                new Row(3, ("ChrCustomizationChoiceID", 21), ("RelatedChrCustomizationChoiceID", 10), ("ChrCustomizationMaterialID", 3))),
+            empty,
+            new Table(
+                new Row(1, ("ChrModelTextureTargetID", 1), ("MaterialResourcesID", 100)),
+                new Row(2, ("ChrModelTextureTargetID", 5), ("MaterialResourcesID", 101)),
+                new Row(3, ("ChrModelTextureTargetID", 5), ("MaterialResourcesID", 102))),
+            new Table(
+                new Row(1, ("CharComponentTextureLayoutsID", 7), ("TextureType", 1), ("Layer", 3), ("BlendMode", 15), ("TextureSectionTypeBitMask", 0x400), ("ChrModelTextureTargetID", new[] { 5, 0 })),
+                new Row(2, ("CharComponentTextureLayoutsID", 7), ("TextureType", 1), ("Layer", 0), ("BlendMode", 1), ("TextureSectionTypeBitMask", -1), ("ChrModelTextureTargetID", new[] { 1, 0 }))),
+            new Table(new Row(1, ("ChrRacesID", 1), ("Sex", 0), ("ChrModelID", 4))),
+            new Table(new Row(4, ("CharComponentTextureLayoutID", 7), ("DisplayID", 57899))),
+            new TextureFileDataStore(new Table(
+                new Row(1000, ("MaterialResourcesID", 100)), new Row(1001, ("MaterialResourcesID", 101)), new Row(1002, ("MaterialResourcesID", 102)))),
+            new Table(
+                new Row(1, ("ChrModelID", 4), ("ChrCustomizationID", 1)),
+                new Row(2, ("ChrModelID", 4), ("ChrCustomizationID", 2)),
+                // the color of the eyes is also of the kind of the face, but the number is that of the face
+                new Row(3, ("ChrModelID", 4), ("ChrCustomizationID", 2)),
+                new Row(4, ("ChrModelID", 4), ("ChrCustomizationID", 13)),
+                new Row(5, ("ChrModelID", 4), ("Requirement", 12))),
+            new Table(
+                new Row(10, ("ChrCustomizationOptionID", 1), ("OrderIndex", 0)), new Row(11, ("ChrCustomizationOptionID", 1), ("OrderIndex", 1)),
+                new Row(20, ("ChrCustomizationOptionID", 2), ("OrderIndex", 0)), new Row(21, ("ChrCustomizationOptionID", 2), ("OrderIndex", 1)),
+                new Row(30, ("ChrCustomizationOptionID", 3), ("OrderIndex", 0)), new Row(31, ("ChrCustomizationOptionID", 3), ("OrderIndex", 1)),
+                new Row(40, ("ChrCustomizationOptionID", 4), ("OrderIndex", 1)),
+                new Row(50, ("ChrCustomizationOptionID", 5), ("OrderIndex", 0))),
+            new Table(new Row(7, ("Width", 2048), ("Height", 1024))),
+            new Table(new Row(1, ("CharComponentTextureLayoutID", 7), ("SectionType", 10), ("X", 1024), ("Y", 0), ("Width", 1024), ("Height", 1024))));
+
+        Assert.AreEqual(57899u, store.GetDisplay(1, 0));
+        var choices = store.GetChoices(1, 0, new byte[] { 1, 1 });
+        CollectionAssert.AreEqual(new[] { 11, 21, 30 }, choices);
+        CollectionAssert.AreEqual(new[] { 10, 20, 30 }, store.GetChoices(1, 0, new byte[] { 99, 99 }), "a number nobody has is the first one");
+
+        var skin = new List<CharacterSkinLayer>();
+        store.Apply(choices, 1, 0, new int[64], new uint[32], skin);
+        CollectionAssert.AreEqual(new[]
+        {
+            new CharacterSkinLayer(1000, 0, 1, default),
+            new CharacterSkinLayer(1001, 3, 15, new CharacterSkinPlace(256, 0, 256, 256))
+        }, skin, "the skin first, then the face of this skin");
+    }
+
+    [Test]
+    public void Helmet_HidesTheHairOfTheRaceItSays()
+    {
+        var store = new HelmetHidesStore(new Table(
+            new Row(1, ("HelmetGeosetVisDataID", 246), ("RaceID", 1), ("HideGeosetGroup", 0)),
+            new Row(2, ("HelmetGeosetVisDataID", 246), ("RaceID", 1), ("HideGeosetGroup", 35))));
+
+        Assert.AreEqual(1UL | 1UL << 35, store.Get(246, 1));
+        Assert.AreEqual(0UL, store.Get(246, 2));
+
+        var groups = new int[64];
+        groups[0] = 6; groups[1] = 104; groups[35] = 3502;
+        WDE.MapRenderer.Managers.CharacterGeosets.Hide(groups, store.Get(246, 1));
+        Assert.AreEqual(1, groups[0], "a bare head");
+        Assert.AreEqual(104, groups[1], "the beard stays");
+        Assert.AreEqual(3500, groups[35]);
+    }
 }

@@ -47,6 +47,7 @@ namespace WDE.MapRenderer.Managers
         public ItemComponentTextureStore ItemComponentTextureStore { get; } = new();
         public NpcItemDisplayStore NpcItemDisplayStore { get; } = new();
         public CharacterLookStore CharacterLookStore { get; } = new();
+        public HelmetHidesStore HelmetHidesStore { get; } = new();
         public ItemModelFileStore ItemModelFileStore { get; } = new();
         public ModelFileDataStore ModelFileDataStore { get; }
         public LiquidTypeStore LiquidTypeStore { get; }
@@ -270,7 +271,8 @@ namespace WDE.MapRenderer.Managers
                 return new CharacterLookStore((dynamic)OpenDbc("CreatureDisplayInfoOption"), (dynamic)OpenDbc(elements),
                     (dynamic)OpenDbc("ChrCustomizationGeoset"), (dynamic)OpenDbc("ChrCustomizationMaterial"),
                     (dynamic)OpenDbc("ChrModelTextureLayer"), (dynamic)OpenDbc("ChrRaceXChrModel"), (dynamic)OpenDbc("ChrModel"),
-                    TextureFileDataStore);
+                    TextureFileDataStore, (dynamic)OpenDbc("ChrCustomizationOption"), (dynamic)OpenDbc("ChrCustomizationChoice"),
+                    (dynamic)OpenDbc("CharComponentTextureLayouts"), (dynamic)OpenDbc("CharComponentTextureSections"));
             }
             catch (Exception e)
             {
@@ -345,6 +347,8 @@ namespace WDE.MapRenderer.Managers
             }
             else
                 ItemAppearanceStore = new();
+            if (HasDbc("HelmetGeosetData"))
+                HelmetHidesStore = new((dynamic)OpenDbc("HelmetGeosetData"));
             HelmetGeosetVisDataStore = HasDbc("HelmetGeosetVisData") ? new((dynamic)OpenDbc("HelmetGeosetVisData")) : new();
             ChrRacesStore = new((dynamic)OpenDbc("ChrRaces"));
             CharacterFacialHairStylesStore = new((dynamic)OpenDbc("CharacterFacialHairStyles"), gameFiles.WoWVersion);

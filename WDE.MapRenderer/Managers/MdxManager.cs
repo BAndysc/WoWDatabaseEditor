@@ -576,6 +576,7 @@ namespace WDE.MapRenderer.Managers
             uint extendedDisplayInfoId;
             float creatureModelScale;
             bool highResModel;
+            bool newerModelTaken = false;
             unsafe
             {
                 if (!creatureDisplayInfoStore.TryGetValue(displayid, out var creatureDisplayInfo) ||
@@ -594,8 +595,11 @@ namespace WDE.MapRenderer.Managers
                     creatureModelDataStore.TryGetValue(newerModel, out var newerModelData))
                 {
                     highResModel = true;
+                    newerModelTaken = true;
                     m2FilePath = newerModelData->ModelName;
                 }
+                else // or the display already has the newer one
+                    highResModel = IsHighResModel((uint)creatureDisplayInfo->ModelId);
             }
             var m2File = await InternalLoadM2Mesh(m2FilePath);
 
@@ -642,11 +646,13 @@ namespace WDE.MapRenderer.Managers
                         // the newer model has its skin laid out in another way: it has a ready one of its own
                         if (highResModel)
                         {
-                            // without one it is painted as the one of a player
-                            bakedSkin = extra->HighResTexture.FileType == FileId.Type.FileId &&
-                                        textureFileDataStore.TryGetValue((int)extra->HighResTexture.FileDataId, out var newer)
-                                ? newer->FileData
-                                : null;
+                            if (extra->HighResTexture.FileType == FileId.Type.FileId &&
+                                textureFileDataStore.TryGetValue((int)extra->HighResTexture.FileDataId, out var newer))
+                                bakedSkin = newer->FileData;
+                            // Without one it is painted as the one of a player; a race which has only one model has
+                            // the usual skin made for it.
+                            else if (newerModelTaken || gameFiles.WoWVersion < GameFilesVersion.Retail)
+                                bakedSkin = default(FileId?);
                         }
                     }
                 }

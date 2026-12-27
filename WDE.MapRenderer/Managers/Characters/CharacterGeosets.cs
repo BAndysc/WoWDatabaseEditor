@@ -234,6 +234,20 @@ public static class CharacterGeosets
         }
     }
 
+    /// <summary>Takes away what is not seen under a helmet.</summary>
+    /// <param name="groups">the part shown of every group</param>
+    /// <param name="hidden">a bit for every group which is hidden</param>
+    public static void Hide(Span<int> groups, ulong hidden)
+    {
+        for (int group = 0; group < groups.Length && hidden >> group != 0; ++group)
+        {
+            if ((hidden >> group & 1) == 0)
+                continue;
+            // under the hair is the bare head, the other groups of old have a variant with nothing in it
+            groups[group] = group < FirstNewerGroup ? group * 100 + 1 : group * 100;
+        }
+    }
+
     /// <summary>Whether the submesh with this geoset id is drawn.</summary>
     public static bool IsActive(ReadOnlySpan<int> groups, int geosetId)
     {

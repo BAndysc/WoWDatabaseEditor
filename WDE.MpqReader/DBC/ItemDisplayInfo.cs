@@ -104,6 +104,11 @@ public ref struct ItemDisplayInfo
         geosetGroup1 = dbcIterator.GetInt("GeosetGroup", 0);
         geosetGroup2 = dbcIterator.GetInt("GeosetGroup", 1);
         geosetGroup3 = dbcIterator.GetInt("GeosetGroup", 2);
+        if (dbcIterator.HasField("HelmetGeosetVis"))
+        {
+            helmetGeosetVisMale = dbcIterator.GetInt("HelmetGeosetVis", 0);
+            helmetGeosetVisFemale = dbcIterator.GetInt("HelmetGeosetVis", 1);
+        }
     }
     
     public ItemDisplayInfo()
