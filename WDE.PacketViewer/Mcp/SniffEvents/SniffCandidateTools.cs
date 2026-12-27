@@ -266,10 +266,12 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
     private readonly Lazy<IDbcSpellService> spells;
     private readonly IReadOnlyList<ISniffScriptDraftWriter> writers;
     private readonly ISniffScriptUsageProvider? scriptUsage;
+    private readonly IDatabaseProvider database;
 
-    public SniffSceneDraftTool(IDocumentManager documentManager, SniffEventIndexService index, Lazy<IDbcSpellService> spells, IEnumerable<ISniffScriptDraftWriter> writers,
+    public SniffSceneDraftTool(IDatabaseProvider database, IDocumentManager documentManager, SniffEventIndexService index, Lazy<IDbcSpellService> spells, IEnumerable<ISniffScriptDraftWriter> writers,
         IEnumerable<ISniffScriptUsageProvider> scriptUsage)
     {
+        this.database = database;
         this.scriptUsage = scriptUsage.FirstOrDefault();
         this.documentManager = documentManager;
         this.index = index;
@@ -278,7 +280,7 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
     }
 
     public override string Name => "sniff_scene_draft";
-    public override string Description => "Turns a scene of the sniff (a packet range and its actors) into a script draft with the original pauses: an inline action list per actor for smart_script_update, or a relay for dbscript_update on CMaNGOS. Texts, emotes, sounds, casts, moves, jumps and despawns are taken over; the trigger and the targets need a review.";
+    public override string Description => "Turns a scene of the sniff (a packet range and its actors) into a script draft with the original pauses: an inline action list per actor for smart_script_update, or a relay for dbscript_update on CMaNGOS. Texts, emotes, sounds, casts, moves, jumps and despawns are taken over; what happened right before the scene (a quest, a gossip, a click, the spawn...) starts it when the core has an event for that, and it needs a review like the targets.";
 
     protected override async Task<SniffSceneDraftOutput> Execute(SniffSceneDraftInput input, CancellationToken token)
     {
@@ -295,6 +297,8 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
             throw new McpToolException($"'{other}' is a {objects[other].ObjectType}, only creatures can be actors");
 
         var notes = new List<string>();
+        if (SceneBuilder.RemoveRepeatingActors(actors, sniff.Events, input.FromPacket, input.ToPacket) is > 0 and var removed)
+            notes.Add($"{removed} other creatures of the same entry do the same later in this range (a reaction of each of them): only the first one is in the draft");
         if (actors.Select(a => objects[a].Entry).Distinct().Count() < actors.Count)
             notes.Add("Several actors have the same entry: their steps are in one script, split them");
         var steps = SceneBuilder.Build(sniff, actors.ToHashSet(), objects, input.FromPacket, input.ToPacket, spells.Value);
@@ -326,15 +330,31 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
                     if (usage.Scripts.Count > 0)
                         notes.Add($"'{text}' is said by {string.Join(", ", usage.Scripts)} already");
         }
+        var actorSet = actors.ToHashSet();
+        var firstLine = sniff.Events.FirstOrDefault(e => e.Packet >= input.FromPacket && e.Packet <= input.ToPacket && e.Type == "chat" && e.Guid != null && actorSet.Contains(e.Guid));
+        var trigger = SceneTrigger.Find(sniff.Events, actors[0], actorSet, firstLine?.TimeMs ?? SceneBuilder.StartOf(sniff.Events, actorSet, input.FromPacket, input.ToPacket));
+        // the player does something all the time: what starts a scene is there in most of the plays
+        if (trigger != null && plays.Count > 1 &&
+            plays.Count(p => SceneTrigger.Find(sniff.Events, actors[0], actorSet, p.TimeMs)?.Description == trigger.Description) * 2 <= plays.Count)
+            trigger = null;
+        // the packet has no quest giver
+        if (trigger is { Entry: null, Kind: SceneTriggerKind.QuestReward or SceneTriggerKind.QuestAccept })
+        {
+            var givers = trigger.Kind == SceneTriggerKind.QuestReward ? await database.GetQuestEnders(trigger.Id) : await database.GetQuestStarters(trigger.Id);
+            if ((givers.FirstOrDefault(g => g.Type == QuestRelationObjectType.Creature && g.Entry == objects[actors[0]].Entry) ?? givers.FirstOrDefault()) is { } giver)
+                trigger = trigger with { Entry = giver.Entry, IsGameObject = giver.Type == QuestRelationObjectType.GameObject };
+        }
+        if (trigger != null)
+            trigger = trigger with { DelayMs = Math.Max(0, SceneBuilder.StartOf(sniff.Events, actorSet, input.FromPacket, input.ToPacket) - trigger.TimeMs) };
         SceneRepeat? repeat = null;
         if (plays.Count > 1)
         {
             var pauses = plays.Zip(plays.Skip(1), (a, b) => (int)(b.TimeMs - a.TimeMs)).ToList();
             repeat = new SceneRepeat(pauses.Min() / 1000 * 1000, (pauses.Max() + 999) / 1000 * 1000);
             notes.Add($"The scene is played {plays.Count} times, it starts at packets {string.Join(", ", plays.Take(10).Select(p => p.Packet))}, every {pauses.Min() / 1000} - {pauses.Max() / 1000} s: " +
-                      "the draft starts it with a timer. Compare the plays, one can have a step the others don't have");
+                      (trigger == null ? "the draft starts it with a timer. " : "") + "Compare the plays, one can have a step the others don't have");
         }
-        var drafts = await writers[0].Scene(objects[actors[0]].Entry, steps, repeat, notes);
+        var drafts = await writers[0].Scene(objects[actors[0]].Entry, steps, repeat, trigger, notes);
         return new SniffSceneDraftOutput { Timeline = timeline, Drafts = drafts, Notes = notes.Distinct().ToList() };
     }
 

@@ -117,6 +117,27 @@ public static class SceneBuilder
         }
     }
 
+    /// <summary>Removes the actors which begin the same way as an actor before them of the same entry, but later:
+    /// every creature of the entry reacts so, it is not one scene. Returns how many were removed.</summary>
+    public static int RemoveRepeatingActors(List<string> actors, IReadOnlyList<SniffEvent> events, int fromPacket, int toPacket)
+    {
+        var firsts = actors.Distinct().Select(a => events.FirstOrDefault(e => e.Guid == a && e.Packet >= fromPacket && e.Packet <= toPacket && KindOf(e) != null))
+            .Where(e => e != null).ToDictionary(e => e!.Guid!, e => e!);
+        var kept = new List<SniffEvent>();
+        int before = actors.Count;
+        foreach (var actor in actors.ToList())
+        {
+            if (!firsts.TryGetValue(actor, out var first))
+                continue;
+            // moves are to other places
+            if (first.Type is not ("move" or "jump") && kept.Any(k => k.Entry == first.Entry && k.Guid != first.Guid && first.TimeMs - k.TimeMs > SameLineMs && IsSame(k, first)))
+                actors.Remove(actor);
+            else
+                kept.Add(first);
+        }
+        return before - actors.Count;
+    }
+
     /// <summary>The time of the first step of the scene.</summary>
     public static long StartOf(IReadOnlyList<SniffEvent> events, IReadOnlySet<string> actors, int fromPacket, int toPacket) =>
         events.First(e => e.Packet >= fromPacket && e.Packet <= toPacket && e.Guid != null && actors.Contains(e.Guid) && e.Entry != null && KindOf(e) != null).TimeMs;

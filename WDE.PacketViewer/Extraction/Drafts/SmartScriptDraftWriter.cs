@@ -11,7 +11,8 @@ namespace WDE.PacketViewer.Extraction.Drafts;
 [RequiresCore("TrinityWrath", "TrinityCata", "TrinityMaster", "Azeroth")]
 public class SmartScriptDraftWriter : ISniffScriptDraftWriter
 {
-    private const int EventInCombat = 0, EventOutOfCombat = 1, EventAggro = 4, EventDataSet = 38;
+    private const int EventInCombat = 0, EventOutOfCombat = 1, EventAggro = 4, EventSpellHit = 8, EventAcceptedQuest = 19, EventRewardQuest = 20, EventDataSet = 38,
+        EventAreaTrigger = 46, EventJustSummoned = 54, EventGossipSelect = 62, EventGossipHello = 64, EventSpellClick = 73;
     private const int ActionSetData = 45, ActionSetRun = 59;
     private const int ActionTalk = 1, ActionSound = 4, ActionEmote = 5, ActionRandomEmote = 10, ActionCast = 11, ActionDespawn = 41, ActionMove = 69, ActionJump = 97;
     // the editor's own actions: an inline timed action list and the pauses in it
@@ -37,10 +38,10 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
     /// <summary>The actions which only exist in the editor have no source and no target.</summary>
     private static object Meta(int id, params long[] parameters) => new { id, @params = parameters };
 
-    private static SniffScriptDraft Draft(uint entry, IEnumerable<object> events) => new()
+    private static SniffScriptDraft Draft(uint entry, IEnumerable<object> events, string type = "Creature") => new()
     {
         Tool = "smart_script_update",
-        Arguments = new { entryOrGuid = entry, scriptType = "Creature", script = new { events = events.ToList() } }
+        Arguments = new { entryOrGuid = entry, scriptType = type, script = new { events = events.ToList() } }
     };
 
     public SniffScriptDraft Combat(uint entry, IReadOnlyList<CombatSpell> spells)
@@ -87,13 +88,57 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
         }
     };
 
+    private static object SetData(uint entry) => new { id = ActionSetData, @params = new long[] { 1, 1 }, source = Target(TargetClosestCreature, entry, SearchDistance) };
+
+    /// <summary>The event of the trigger, when a creature or a gameobject has one for it.</summary>
+    private static (int id, long[] parameters)? EventOf(SceneTrigger trigger) => trigger.Kind switch
+    {
+        SceneTriggerKind.Spawn => (EventJustSummoned, new long[0]),
+        SceneTriggerKind.QuestAccept => (EventAcceptedQuest, new long[] { trigger.Id }),
+        SceneTriggerKind.QuestReward => (EventRewardQuest, new long[] { trigger.Id }),
+        SceneTriggerKind.GossipSelect => (EventGossipSelect, new long[] { trigger.Id, trigger.Option }),
+        SceneTriggerKind.UseGameObject => (EventGossipHello, new long[] { 0 }),
+        SceneTriggerKind.SpellClick => (EventSpellClick, new long[0]),
+        SceneTriggerKind.UseItem when trigger.HitsMainActor => (EventSpellHit, new long[] { trigger.Id }),
+        SceneTriggerKind.AreaTrigger => (EventAreaTrigger, new long[] { 0 }),
+        _ => null
+    };
+
+    private async Task NoteExistingScript(uint entry, SmartScriptType type, List<string> notes)
+    {
+        var lines = await database.GetScriptForAsync(entry, (int)entry, type);
+        if (lines.Count > 0)
+            notes.Add($"{type} {entry} has a script of {lines.Count} lines: the draft would replace it, add the events to the ones of smart_script_get");
+    }
+
     // a script per actor: they all start at the same moment, so the pauses count from the start of the scene
-    public async Task<IReadOnlyList<SniffScriptDraft>> Scene(uint mainEntry, IReadOnlyList<SceneStep> steps, SceneRepeat? repeat, List<string> notes)
+    public async Task<IReadOnlyList<SniffScriptDraft>> Scene(uint mainEntry, IReadOnlyList<SceneStep> steps, SceneRepeat? repeat, SceneTrigger? trigger, List<string> notes)
     {
         var others = steps.Select(s => s.Entry).Where(e => e != mainEntry).Distinct().ToList();
-        if (repeat == null)
-            notes.Add("The scene starts with 'data set 1 1': replace the event by the real trigger" +
-                  (others.Count > 0 ? $", and let {mainEntry} set the data of the other actors" : ""));
+        object[]? MainEvent(List<object> actions)
+        {
+            if (trigger != null && EventOf(trigger) is var (id, parameters) && (trigger.Kind == SceneTriggerKind.UseItem || trigger.Entry == mainEntry && !trigger.IsGameObject))
+                return new object[] { new { id, @params = parameters, actions } };
+            return null;
+        }
+
+        // something else than the main actor gets the event, it starts the main actor
+        object? startsMain = null;
+        if (trigger != null && MainEvent(new()) == null && (trigger.Entry != null || trigger.Kind == SceneTriggerKind.AreaTrigger) &&
+            trigger.Kind != SceneTriggerKind.UseItem && EventOf(trigger) is var (startId, startParameters))
+            startsMain = new { id = startId, @params = startParameters, actions = new[] { SetData(mainEntry) } };
+        var startsInScene = startsMain != null && trigger!.Entry != null && !trigger.IsGameObject && others.Contains(trigger.Entry.Value);
+
+        if (trigger != null)
+        {
+            var hasEvent = startsMain != null || MainEvent(new()) != null;
+            notes.Add($"Right before the scene: {trigger.Description}" + (hasEvent ? ". The draft starts with it, check that it is the real trigger"
+                : ". The draft can't start with it, it starts with 'data set 1 1': set it from the real trigger"));
+            if (trigger.Kind == SceneTriggerKind.Spawn && hasEvent)
+                notes.Add("'Just summoned' is only for summons: a creature with a row in the creature table needs 'on respawn' (11)");
+        }
+        else if (repeat == null)
+            notes.Add("The scene starts with 'data set 1 1': set it from the real trigger, or replace the event");
         var result = new List<SniffScriptDraft>();
         foreach (var actor in steps.GroupBy(s => s.Entry).OrderBy(g => g.Key != mainEntry))
         {
@@ -102,11 +147,11 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
             var addedTexts = new HashSet<string>();
             long nextGroup = texts.Count > 0 ? texts.Max(t => t.GroupId) + 1 : 0;
             var actions = new List<object> { Meta(ActionBeginInline, UpdateAlways, 0) };
-            // the timer of the main actor starts the others
-            if (repeat != null && actor.Key == mainEntry)
+            // the main actor starts the others
+            if (actor.Key == mainEntry)
                 foreach (var other in others)
-                    actions.Add(new { id = ActionSetData, @params = new long[] { 1, 1 }, source = Target(TargetClosestCreature, other, SearchDistance) });
-            long time = 0;
+                    actions.Add(SetData(other));
+            long time = -(trigger?.DelayMs ?? 0);
             int point = 1;
             bool? runs = null;
             foreach (var step in actor)
@@ -158,12 +203,24 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
                         break;
                 }
             }
-            result.Add(Draft(actor.Key, new object[]
-            {
-                repeat != null && actor.Key == mainEntry
+            var events = new List<object>();
+            if (startsInScene && trigger!.Entry == actor.Key)
+                events.Add(startsMain!);
+            if (actor.Key == mainEntry && MainEvent(actions) is { } mainEvent)
+                events.AddRange(mainEvent);
+            else
+                events.Add(trigger == null && repeat != null && actor.Key == mainEntry
                     ? new { id = EventOutOfCombat, @params = new long[] { repeat.Min, repeat.Max, repeat.Min, repeat.Max }, actions }
-                    : new { id = EventDataSet, @params = new long[] { 1, 1 }, actions }
-            }));
+                    : new { id = EventDataSet, @params = new long[] { 1, 1 }, actions });
+            result.Add(Draft(actor.Key, events));
+            await NoteExistingScript(actor.Key, SmartScriptType.Creature, notes);
+        }
+        if (startsMain != null && !startsInScene)
+        {
+            var (type, entry) = trigger!.Kind == SceneTriggerKind.AreaTrigger ? (SmartScriptType.AreaTrigger, trigger.Id)
+                : (trigger.IsGameObject ? SmartScriptType.GameObject : SmartScriptType.Creature, trigger.Entry!.Value);
+            result.Add(Draft(entry, new[] { startsMain }, type.ToString()));
+            await NoteExistingScript(entry, type, notes);
         }
         if (result.Any(d => d.Tool == "table_change"))
             notes.Add("Add the new texts before the scripts, the scripts use their groups");

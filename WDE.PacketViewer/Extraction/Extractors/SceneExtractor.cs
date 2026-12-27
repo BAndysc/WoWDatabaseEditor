@@ -23,7 +23,6 @@ public class SceneExtractor : ISniffCandidateExtractor
     private const int Margin = 8000;
     /// <summary>A line this close to a fight or a death is the one of the fight.</summary>
     private const int CombatLineTime = 3000;
-    private const int TriggerTime = 5000;
     private const float MaxDistance = 60;
     private const int MaxShownLines = 12;
     private const int MaxActors = 8;
@@ -174,48 +173,18 @@ public class SceneExtractor : ISniffCandidateExtractor
             var actors = lines.Select(l => l.Guid!).ToHashSet();
             long start = lines[0].TimeMs, end = lines[^1].TimeMs;
             int from = lines[0].Packet, to = lines[^1].Packet;
-            string? trigger = null;
             // events are in the order of time
-            for (int i = LowerBound(events, start - Margin); i < events.Count && events[i].TimeMs <= end + Margin; ++i)
+            for (int i = SceneTrigger.LowerBound(events, start - Margin); i < events.Count && events[i].TimeMs <= end + Margin; ++i)
             {
                 var e = events[i];
-                if (e.TimeMs <= start && e.TimeMs >= start - TriggerTime && TriggerOf(e, actors) is { } found)
-                    trigger = found;
                 if (e.Guid == null || !actors.Contains(e.Guid) || e.Type is not ("chat" or "emote" or "move" or "jump" or "spell_cast" or "spell_cast_start" or "despawn"))
                     continue;
                 from = Math.Min(from, e.Packet);
                 to = Math.Max(to, e.Packet);
             }
-            result.Add(new Scene { Sniff = sniff, Lines = lines, FromPacket = from, ToPacket = to, StartMs = start, Trigger = trigger });
+            result.Add(new Scene { Sniff = sniff, Lines = lines, FromPacket = from, ToPacket = to, StartMs = start, Trigger = SceneTrigger.Find(events, lines[0].Guid!, actors, start)?.Description });
         }
         return result;
-    }
-
-    private static string? TriggerOf(SniffEvent e, HashSet<string> actors) => e.Type switch
-    {
-        "quest_accept" => $"quest {e.Quest} is accepted",
-        "quest_reward" => $"quest {e.Quest} is rewarded",
-        "gossip_select" => $"the player selects gossip \"{e.Text}\" of menu {e.Id}",
-        "player_use_item" => $"the player uses an item, spell {e.Spell}",
-        "player_use_gameobject" => $"the player uses gameobject {e.Entry}",
-        "player_spell_click" => $"the player clicks {e.Entry}",
-        "player_enter_areatrigger" => $"the player enters areatrigger {e.Id}",
-        "spawn" when e.Guid != null && actors.Contains(e.Guid) => $"{e.Entry} is spawned",
-        _ => null
-    };
-
-    private static int LowerBound(IReadOnlyList<SniffEvent> events, long time)
-    {
-        int low = 0, high = events.Count;
-        while (low < high)
-        {
-            var middle = (low + high) / 2;
-            if (events[middle].TimeMs < time)
-                low = middle + 1;
-            else
-                high = middle;
-        }
-        return low;
     }
 
     private static Vector3 ToVector(float[] p) => new(p[0], p[1], p[2]);

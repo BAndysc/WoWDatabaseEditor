@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
+using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Extractors;
 using WDE.PacketViewer.Mcp.SniffEvents;
 
@@ -25,6 +26,29 @@ public class SceneExtractorTests
         Assert.That((scene.FromPacket, scene.ToPacket), Is.EqualTo((2, 6)));
         Assert.That(scene.Actors, Is.EqualTo(new[] { "a", "b" }));
         Assert.That(scene.Trigger, Is.EqualTo("quest 77 is accepted"));
+    }
+
+    [Test]
+    public void TheSpawnOfTheMainActorWinsOverTheQuest()
+    {
+        var events = new List<SniffEvent> { Event(1, 1000, "quest_accept", "b", quest: 77), Event(2, 1500, "spawn", "a"), Event(3, 1600, "spawn", "c") };
+        var trigger = SceneTrigger.Find(events, "a", new HashSet<string> { "a", "c" }, 3000)!;
+        Assert.That((trigger.Kind, trigger.Entry), Is.EqualTo((SceneTriggerKind.Spawn, (uint?)'a')));
+        Assert.That(trigger.Description, Does.Contain("quest 77 is accepted"));
+        // another actor: the quest is what matters
+        trigger = SceneTrigger.Find(events, "x", new HashSet<string> { "x", "c" }, 3000)!;
+        Assert.That((trigger.Kind, trigger.Id, trigger.Entry), Is.EqualTo((SceneTriggerKind.QuestAccept, 77u, (uint?)'b')));
+        Assert.That(SceneTrigger.Find(events, "a", new HashSet<string> { "a" }, 9000), Is.Null);
+    }
+
+    [Test]
+    public void CreaturesWhichReactTheSameWayAreNotOneScene()
+    {
+        SniffEvent Peon(int packet, long time, string guid, string text) => new() { Packet = packet, TimeMs = time, Type = "chat", Guid = guid, Entry = 5, Text = text };
+        var events = new List<SniffEvent> { Peon(1, 0, "p1", "Tanks!"), Peon(2, 9000, "p2", "Tanks!"), Peon(3, 9500, "p3", "Why?") };
+        var actors = new List<string> { "p1", "p2", "p3" };
+        Assert.That(SceneBuilder.RemoveRepeatingActors(actors, events, 1, 3), Is.EqualTo(1));
+        Assert.That(actors, Is.EqualTo(new[] { "p1", "p3" }));
     }
 
     [Test]

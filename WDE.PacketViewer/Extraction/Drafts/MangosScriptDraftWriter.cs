@@ -13,14 +13,14 @@ namespace WDE.PacketViewer.Extraction.Drafts;
 [RequiresCore("CMaNGOS-WoTLK", "CMaNGOS-TBC", "CMaNGOS-Classic")]
 public class MangosScriptDraftWriter : ISniffScriptDraftWriter
 {
-    private const int EventInCombat = 0, EventOutOfCombat = 1, EventAggro = 4;
+    private const int EventInCombat = 0, EventOutOfCombat = 1, EventAggro = 4, EventSpellHit = 8, EventSpawned = 11;
     private const int FlagRepeatable = 1;
     private const int MaxActions = 3;
     private const int ActionEmote = 5, ActionRandomEmote = 10, ActionCast = 11, ActionStartRelay = 53;
     private const int MaxRandomEmotes = 3;
     private const int TargetSelf = 0, TargetVictim = 1;
     private const int MaxRandomTexts = 4;
-    private const int CommandTalk = 0, CommandEmote = 1, CommandMove = 3, CommandCast = 15, CommandSound = 16, CommandDespawn = 18, CommandSetRun = 25;
+    private const int CommandTalk = 0, CommandEmote = 1, CommandMove = 3, CommandCast = 15, CommandSound = 16, CommandDespawn = 18, CommandSetRun = 25, CommandStartRelay = 45;
     private const int SearchDistance = 50;
 
     /// <summary>The scripts of a creature have ids from its entry * 100</summary>
@@ -35,11 +35,12 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
         this.executor = executor;
     }
 
-    private async Task<long> FindFreeRelay(uint entry)
+    private Task<long> FindFreeRelay(uint entry) => FindFree("dbscripts_on_relay", (long)entry * RelaysOfCreature);
+
+    private async Task<long> FindFree(string table, long free)
     {
-        long free = (long)entry * RelaysOfCreature;
         var rows = await executor.ExecuteSelectSql(
-            $"SELECT DISTINCT `id` FROM `dbscripts_on_relay` WHERE `id` BETWEEN {free} AND {free + RelaysOfCreature - 1} ORDER BY `id`");
+            $"SELECT DISTINCT `id` FROM `{table}` WHERE `id` BETWEEN {free} AND {free + RelaysOfCreature - 1} ORDER BY `id`");
         foreach (var row in rows)
             if (Convert.ToInt64(rows.Value(row, 0)) == free)
                 free++;
@@ -80,14 +81,15 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
         return new SniffScriptDraft { Tool = "eventai_update", Arguments = new { entryOrGuid = entry, script = new { events } } };
     }
 
-    public async Task<IReadOnlyList<SniffScriptDraft>> Scene(uint mainEntry, IReadOnlyList<SceneStep> steps, SceneRepeat? repeat, List<string> notes)
+    public async Task<IReadOnlyList<SniffScriptDraft>> Scene(uint mainEntry, IReadOnlyList<SceneStep> steps, SceneRepeat? repeat, SceneTrigger? trigger, List<string> notes)
     {
         var relay = await FindFreeRelay(mainEntry);
-        notes.Add($"The source of the script is {mainEntry}, relay {relay} is free now (save it before the next scene of the creature is drafted). " + (repeat != null
-            ? "The timer of the creature starts the relay" : "Start the relay from the real trigger"));
+        var start = trigger != null ? await StartRelay(trigger, mainEntry, relay, notes) : new();
+        notes.Add($"The source of the script is {mainEntry}, relay {relay} is free now (save it before the next scene of the creature is drafted). " + (start.Count > 0
+            ? "The trigger starts the relay, check that it is the real one" : trigger == null && repeat != null ? "The timer of the creature starts the relay" : "Start the relay from the real trigger"));
         var runs = new Dictionary<uint, bool>();
         var rows = new List<object>();
-        long time = 0;
+        long time = -(trigger?.DelayMs ?? 0);
         foreach (var step in steps)
         {
             if (step.Time > time)
@@ -165,24 +167,84 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
             }
         }
         var result = new List<SniffScriptDraft> { new() { Tool = "dbscript_update", Arguments = new { type = "Relay", id = relay, rows } } };
-        if (repeat != null)
-            result.Add(new SniffScriptDraft
+        result.AddRange(start);
+        if (trigger == null && repeat != null)
+            result.Add(EventStartsRelay(mainEntry, relay, EventOutOfCombat, FlagRepeatable, repeat.Min, repeat.Max, repeat.Min, repeat.Max));
+        return result;
+    }
+
+    private static SniffScriptDraft EventStartsRelay(uint entry, long relay, int eventId, int flags, params long[] parameters) => new()
+    {
+        Tool = "eventai_update", Arguments = new
+        {
+            entryOrGuid = entry, script = new
             {
-                Tool = "eventai_update", Arguments = new
+                events = new[] { new { id = eventId, flags, @params = Params(parameters), actions = new[] { new { id = ActionStartRelay, @params = Params(relay, TargetSelf) } } } }
+            }
+        }
+    };
+
+    private async Task<List<SniffScriptDraft>> StartRelay(SceneTrigger trigger, uint mainEntry, long relay, List<string> notes)
+    {
+        notes.Add($"Right before the scene: {trigger.Description}");
+        // the source of these scripts is what the player used or talked to
+        SniffScriptDraft Script(string type, long id)
+        {
+            var isSource = trigger.Entry == mainEntry && !trigger.IsGameObject;
+            return new SniffScriptDraft
+            {
+                Tool = "dbscript_update", Arguments = new
                 {
-                    entryOrGuid = mainEntry, script = new
+                    type, id, rows = new[]
                     {
-                        events = new[]
+                        new
                         {
-                            new
-                            {
-                                id = EventOutOfCombat, flags = FlagRepeatable, @params = Params(repeat.Min, repeat.Max, repeat.Min, repeat.Max),
-                                actions = new[] { new { id = ActionStartRelay, @params = Params(relay, TargetSelf) } }
-                            }
+                            kind = "Step", command = CommandStartRelay, source = isSource ? "OriginalSource" : "Buddy", target = "OriginalTarget",
+                            buddy = isSource ? null : new { mode = "NearestByEntry", entry = mainEntry, searchValue = SearchDistance },
+                            @params = new[] { new { name = "Relay", value = relay } }
                         }
                     }
                 }
-            });
-        return result;
+            };
+        }
+
+        async Task<bool> HasScript(string table, long id)
+        {
+            if (await FindFree(table, id) == id)
+                return false;
+            notes.Add($"{table} has a script {id} already: the draft would replace it, add the step to the one of dbscript_get");
+            return true;
+        }
+
+        static SniffScriptDraft Update(string table, long[] key, string column, long value) => new()
+        {
+            Tool = "table_change", Arguments = new { table, operation = "Update", key, fields = new Dictionary<string, object> { [column] = value } }
+        };
+
+        switch (trigger.Kind)
+        {
+            case SceneTriggerKind.Spawn when trigger.Entry == mainEntry:
+                return new() { EventStartsRelay(mainEntry, relay, EventSpawned, 0, 0, 0) };
+            case SceneTriggerKind.UseItem when trigger.HitsMainActor:
+                return new() { EventStartsRelay(mainEntry, relay, EventSpellHit, FlagRepeatable, trigger.Id, -1, 0, 0) };
+            case SceneTriggerKind.QuestAccept:
+                await HasScript("dbscripts_on_quest_start", trigger.Id);
+                return new() { Script("QuestStart", trigger.Id), Update("quest_template", new long[] { trigger.Id }, "StartScript", trigger.Id) };
+            case SceneTriggerKind.QuestReward:
+                await HasScript("dbscripts_on_quest_end", trigger.Id);
+                return new() { Script("QuestEnd", trigger.Id), Update("quest_template", new long[] { trigger.Id }, "CompleteScript", trigger.Id) };
+            case SceneTriggerKind.UseGameObject when trigger.Entry is { } used:
+                await HasScript("dbscripts_on_go_template_use", used);
+                return new() { Script("GoTemplateUse", used) };
+            case SceneTriggerKind.GossipSelect:
+                var id = await FindFree("dbscripts_on_gossip", trigger.Id);
+                var options = await executor.ExecuteSelectSql($"SELECT `action_script_id` FROM `gossip_menu_option` WHERE `menu_id` = {trigger.Id} AND `id` = {trigger.Option}");
+                foreach (var row in options)
+                    if (Convert.ToInt64(options.Value(row, 0)) is not 0 and var used)
+                        notes.Add($"The gossip option runs the script {used} of dbscripts_on_gossip already: compare it with the draft, which gives the option a new script");
+                return new() { Script("Gossip", id), Update("gossip_menu_option", new long[] { trigger.Id, trigger.Option }, "action_script_id", id) };
+            default:
+                return new();
+        }
     }
 }

@@ -1,0 +1,98 @@
+using System.Collections.Generic;
+using System.Linq;
+using WDE.PacketViewer.Mcp.SniffEvents;
+
+namespace WDE.PacketViewer.Extraction.Drafts;
+
+public enum SceneTriggerKind
+{
+    Spawn,
+    QuestAccept,
+    QuestReward,
+    GossipSelect,
+    UseItem,
+    UseGameObject,
+    SpellClick,
+    AreaTrigger
+}
+
+/// <summary>What happened right before a scene, so what probably starts it.</summary>
+public sealed record SceneTrigger
+{
+    /// <summary>The scene starts that long after it.</summary>
+    private const int MaxDelay = 5000;
+
+    public required SceneTriggerKind Kind { get; init; }
+    /// <summary>The quest, the gossip menu, the spell of the item or the area trigger.</summary>
+    public required uint Id { get; init; }
+    public uint Option { get; init; }
+    /// <summary>The quest giver, the creature of the gossip, what was clicked or spawned. Null = unknown.</summary>
+    public uint? Entry { get; init; }
+    public bool IsGameObject { get; init; }
+    public required long TimeMs { get; init; }
+    public required string Description { get; init; }
+    /// <summary>From it to the first step of the scene.</summary>
+    public long DelayMs { get; init; }
+    /// <summary>The spell of the item was cast on the main actor.</summary>
+    public bool HitsMainActor { get; init; }
+
+    /// <summary>The last thing the player did before the start, or the spawn of the main actor. The events are in the order of time.</summary>
+    public static SceneTrigger? Find(IReadOnlyList<SniffEvent> events, string mainActor, IReadOnlySet<string> actors, long start)
+    {
+        SceneTrigger? spawn = null, otherSpawn = null, action = null;
+        for (int i = LowerBound(events, start - MaxDelay); i < events.Count && events[i].TimeMs <= start; ++i)
+        {
+            var e = events[i];
+            if (Of(e) is not { } found)
+            {
+                if (action is { Kind: SceneTriggerKind.UseItem } item && e.Spell == item.Id && e.Type is "spell_cast" && (e.Target == mainActor || e.Targets?.Contains(mainActor) == true))
+                    action = item with { HitsMainActor = true };
+            }
+            else if (found.Kind != SceneTriggerKind.Spawn)
+                action = found;
+            else if (e.Guid == mainActor)
+                spawn = found;
+            else if (e.Guid != null && actors.Contains(e.Guid))
+                otherSpawn = found;
+        }
+        if (spawn != null && action != null)
+            return spawn with { Description = $"{spawn.Description} ({action.Description})" };
+        return spawn ?? action ?? otherSpawn;
+    }
+
+    private static SceneTrigger? Of(SniffEvent e)
+    {
+        (SceneTriggerKind kind, uint id, string text)? found = e.Type switch
+        {
+            "quest_accept" => (SceneTriggerKind.QuestAccept, e.Quest ?? 0, $"quest {e.Quest} is accepted"),
+            "quest_reward" => (SceneTriggerKind.QuestReward, e.Quest ?? 0, $"quest {e.Quest} is rewarded"),
+            "gossip_select" => (SceneTriggerKind.GossipSelect, e.Id ?? 0, $"the player selects gossip \"{e.Text}\" of menu {e.Id}"),
+            "player_use_item" => (SceneTriggerKind.UseItem, e.Spell ?? 0, $"the player uses an item, spell {e.Spell}"),
+            "player_use_gameobject" => (SceneTriggerKind.UseGameObject, 0, $"the player uses gameobject {e.Entry}"),
+            "player_spell_click" => (SceneTriggerKind.SpellClick, 0, $"the player clicks {e.Entry}"),
+            "player_enter_areatrigger" => (SceneTriggerKind.AreaTrigger, e.Id ?? 0, $"the player enters areatrigger {e.Id}"),
+            "spawn" => (SceneTriggerKind.Spawn, 0, $"{e.Entry} is spawned"),
+            _ => null
+        };
+        if (found is not { } f)
+            return null;
+        return new SceneTrigger
+        {
+            Kind = f.kind, Id = f.id, Option = e.OptionId ?? 0, Entry = e.Entry is > 0 ? e.Entry : null, IsGameObject = e.ObjectType == "GameObject", TimeMs = e.TimeMs, Description = f.text
+        };
+    }
+
+    public static int LowerBound(IReadOnlyList<SniffEvent> events, long time)
+    {
+        int low = 0, high = events.Count;
+        while (low < high)
+        {
+            var middle = (low + high) / 2;
+            if (events[middle].TimeMs < time)
+                low = middle + 1;
+            else
+                high = middle;
+        }
+        return low;
+    }
+}

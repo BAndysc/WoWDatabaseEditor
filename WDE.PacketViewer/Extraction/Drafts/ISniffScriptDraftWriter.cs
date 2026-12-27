@@ -77,6 +77,6 @@ public interface ISniffScriptDraftWriter
     SniffScriptDraft Ambient(uint entry, IReadOnlyList<AmbientAction> actions);
 
     /// <summary>What the actors do, with the pauses between the steps. A scene which repeats is started by a timer, else the
-    /// trigger is left to the author. What is missing in the draft is added to the notes.</summary>
-    Task<IReadOnlyList<SniffScriptDraft>> Scene(uint mainEntry, IReadOnlyList<SceneStep> steps, SceneRepeat? repeat, List<string> notes);
+    /// trigger is the one seen in the sniff, or left to the author. What is missing in the draft is added to the notes.</summary>
+    Task<IReadOnlyList<SniffScriptDraft>> Scene(uint mainEntry, IReadOnlyList<SceneStep> steps, SceneRepeat? repeat, SceneTrigger? trigger, List<string> notes);
 }
