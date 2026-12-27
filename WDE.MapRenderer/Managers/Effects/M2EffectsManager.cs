@@ -298,13 +298,73 @@ public sealed class M2EffectsManager : IRenderStage
         instance.HasLiveEffects = anyLive;
     }
 
+    private struct Beam
+    {
+        public Vector3 From, To;
+        public float Width;
+        public int Texture;
+        public int Blend;
+        public Vector4 Color;
+    }
+
+    private Beam[] beams = new Beam[16];
+    private int beamCount;
+
+    /// <summary>A band between two points in this frame which faces the camera, its texture repeated along it (as
+    /// long as it is wide for each repeat): a chain, a beam. To be called before the frame is prepared.</summary>
+    /// <param name="texture">bindless index of a texture which repeats</param>
+    public void DrawBeam(Vector3 from, Vector3 to, float width, int texture, M2Blend blend, Vector4 color)
+    {
+        if (!registered)
+        {
+            registered = true;
+            engine.RenderManager.RegisterRenderStage(this);
+        }
+        if (beamCount == beams.Length)
+            Array.Resize(ref beams, beams.Length * 2);
+        beams[beamCount++] = new Beam { From = from, To = to, Width = width, Texture = texture, Blend = (int)blend & 7, Color = color };
+    }
+
+    private void BuildBeams(Vector3 cameraPosition)
+    {
+        for (int i = 0; i < beamCount; ++i)
+        {
+            ref readonly var beam = ref beams[i];
+            var along = beam.To - beam.From;
+            float length = along.Length();
+            if (length < 0.001f)
+                continue;
+            var side = Vector3.Cross(along / length, cameraPosition - (beam.From + beam.To) * 0.5f);
+            if (side.LengthSquared() < 1e-8f)
+                continue;
+            side = Vector3.Normalize(side) * (beam.Width * 0.5f);
+            if (!buckets[beam.Blend].TryAdd(out var quad))
+                break;
+            float repeats = length / beam.Width;
+            float alphaTest = AlphaTestOf(beam.Blend);
+            quad[0] = new EffectVertex { Position = beam.From - side, U = 0, V = 1, Color = beam.Color, Texture = beam.Texture, AlphaTest = alphaTest };
+            quad[1] = new EffectVertex { Position = beam.To - side, U = repeats, V = 1, Color = beam.Color, Texture = beam.Texture, AlphaTest = alphaTest };
+            quad[2] = new EffectVertex { Position = beam.To + side, U = repeats, V = 0, Color = beam.Color, Texture = beam.Texture, AlphaTest = alphaTest };
+            quad[3] = new EffectVertex { Position = beam.From + side, U = 0, V = 0, Color = beam.Color, Texture = beam.Texture, AlphaTest = alphaTest };
+        }
+    }
+
     public void PrepareFrame(ICamera camera)
     {
         for (int i = 0; i < BlendModes; ++i)
             buckets[i].Clear();
         LastQuadCount = 0;
+        if (!Enabled)
+            beamCount = 0;
+        if (beamCount > 0)
+        {
+            BuildBeams(camera.Transform.Position);
+            for (int i = 0; i < BlendModes; ++i)
+                LastQuadCount += buckets[i].QuadCount;
+        }
         if (live.Count == 0 || !Enabled)
             return;
+        LastQuadCount = 0;
 
         var inverseView = camera.InverseViewMatrix;
         var view = new EffectView(
@@ -408,6 +468,8 @@ public sealed class M2EffectsManager : IRenderStage
 
     public void EndFrame()
     {
+        // only now: a frame is prepared for every camera which draws it
+        beamCount = 0;
     }
 
     public void Dispose()

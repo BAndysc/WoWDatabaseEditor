@@ -529,6 +529,41 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         return base.Process(in basePacket, in packet);
     }
 
+    // the links which are on, by the one who has the aura
+    private readonly Dictionary<UniversalGuid, List<SniffAuraLink>> openAuraLinks = new();
+
+    private unsafe void UpdateAuraLinks(ref readonly PacketAuraUpdate packet, long time, IEnumerable<uint> auras)
+    {
+        if (openAuraLinks.TryGetValue(packet.Unit, out var open))
+        {
+            for (int i = open.Count - 1; i >= 0; --i)
+            {
+                if (auras.Contains(open[i].Spell))
+                    continue;
+                open[i].To = time;
+                open.RemoveAt(i);
+            }
+        }
+        foreach (ref var update in packet.Updates.AsSpan())
+        {
+            if (update.Remove || update.Spell == 0 || update.CasterUnit == null)
+                continue;
+            var caster = *update.CasterUnit;
+            if (caster.IsEmpty() || caster == packet.Unit)
+                continue;
+            if (open == null)
+                openAuraLinks[packet.Unit] = open = new List<SniffAuraLink>();
+            bool known = false;
+            foreach (var link in open)
+                known |= link.Spell == update.Spell && link.Caster == caster;
+            if (known)
+                continue;
+            var added = new SniffAuraLink { Owner = packet.Unit, Caster = caster, Spell = update.Spell, From = time };
+            open.Add(added);
+            reply.AuraLinks.Add(added);
+        }
+    }
+
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketAuraUpdate packet)
     {
         var time = (long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds;
@@ -543,10 +578,11 @@ public class SniffReplayBuilder : PacketProcessor<bool>
 
         var newAuras = auraSlotTracker.GetAuras(packet.Unit);
         obj.Auras.Add(time, new SmallList<uint>(newAuras));
+        UpdateAuraLinks(in packet, time, newAuras);
 
         foreach (ref var update in packet.Updates.AsSpan())
         {
-            if (!update.Remove && update.Spell == 29266 /* permanent feign death */)
+            if (!update.Remove && update.Spell is 29266 or 58951 /* permanent feign death */)
             {
                 obj.StandState.Add(time, 7 /* dead */);
             }

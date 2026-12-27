@@ -98,7 +98,7 @@ public sealed class SpellVisualManager : System.IDisposable
         set => renderLayer = value;
     }
 
-    private static readonly string[] ClassicTables = { "Spell", "SpellVisual", "SpellVisualKit", "SpellVisualKitModelAttach", "SpellVisualKitAreaModel", "SpellVisualEffectName" };
+    private static readonly string[] ClassicTables = { "Spell", "SpellVisual", "SpellVisualKit", "SpellVisualKitModelAttach", "SpellVisualKitAreaModel", "SpellVisualEffectName", "SpellChainEffects" };
 
     private async Task LoadData()
     {
@@ -475,6 +475,39 @@ public sealed class SpellVisualManager : System.IDisposable
                 return local * Matrix.CreateTranslation(attachment.position) * bones[attachment.bone] * objectMatrix;
         }
         return local * objectMatrix;
+    }
+
+    // textures of chains by the row of SpellChainEffects: the texture (held here, or it is collected and its place
+    // given to another) and its index, -1 while it loads or when there is none
+    private readonly Dictionary<uint, (TheEngine.Interfaces.ITexture? Texture, int Index)> chainTextures = new();
+
+    /// <summary>Draws a chain (a row of SpellChainEffects) between two units in this frame, between the given
+    /// points of their models (-1 = the chest).</summary>
+    public void DrawChain(uint chainId, WorldObjectInstance from, WorldObjectInstance to, int fromAttachment = -1, int toAttachment = -1)
+    {
+        if (Data is not { } tables || !tables.TryGetChain(chainId, out var chain))
+            return;
+        if (from.WorldObjectEntity == Entity.Empty || to.WorldObjectEntity == Entity.Empty)
+            return;
+        if (!chainTextures.TryGetValue(chainId, out var texture))
+        {
+            chainTextures[chainId] = (null, -1);
+            LoadChainTexture(chainId, chain.Texture).ListenErrors();
+            return;
+        }
+        if (texture.Index < 0)
+            return;
+        gameContext.EffectsManager.DrawBeam(AttachmentPoint(from, fromAttachment), AttachmentPoint(to, toAttachment), chain.Width, texture.Index,
+            M2Blend.M2BlendAlphaKey, Vector4.One);
+    }
+
+    private async Task LoadChainTexture(uint chainId, FileId file)
+    {
+        var texture = await gameContext.TextureManager.GetTexture(file, true);
+        if (texture == gameContext.TextureManager.EmptyTexture)
+            return;
+        chainTextures[chainId] = (texture, gameContext.TextureManager.GetBindlessIndex(texture,
+            M2Texture.Flags.TextureWrapX | M2Texture.Flags.TextureWrapY));
     }
 
     private Vector3 AttachmentPoint(WorldObjectInstance unit, int attachmentId)

@@ -120,6 +120,7 @@ public class SniffGameModule : IGameModule
         if (scene.Clock.TimeChanged || scene.Clock.Refresh || scene.IsLoading || shownMap != gameContext.CurrentMapId)
             UpdateObjects();
         vehicles.PlaceRiders(scene.Clock.Time);
+        spells.DrawChains(scene.Clock.Time);
         status.Draw(scene.Clock.Time);
         gameContext.SpellVisualManager.TimeScale = scene.Clock.Playing ? Math.Max(0, scene.Clock.Speed) : 0;
     }

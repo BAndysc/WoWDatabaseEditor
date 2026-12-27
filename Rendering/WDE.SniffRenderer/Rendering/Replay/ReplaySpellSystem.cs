@@ -204,6 +204,70 @@ public sealed class ReplaySpellSystem : IDisposable
         return lo;
     }
 
+    // the casts whose spell ties two units with a chain or a beam, null until the tables of visuals are there
+    private List<(SniffSpellCast Cast, uint Chain, bool Channel)>? chainCasts;
+    // the auras of somebody else which tie their unit to the one who put them on
+    private readonly List<(SniffAuraLink Link, uint Chain, int FromAttachment, int ToAttachment)> chainAuras = new();
+    private readonly HashSet<(UniversalGuid, UniversalGuid, uint)> chainsDrawn = new();
+
+    private bool HasAura(UniversalGuid guid, uint spell, long time) =>
+        scene.IndexOf(guid) is >= 0 and var index && scene.GetObject(index).Auras.GetValueAt(time).Contains(spell);
+
+    /// <summary>Every frame: the chains and beams between a caster and its target, as long as the spell is on one
+    /// of them (or is kept up). From the time alone, so it is right after any jump in time.</summary>
+    public void DrawChains(long time)
+    {
+        if (visuals.Data is not { } data || !scene.IsOnMap)
+            return;
+        if (chainCasts == null)
+        {
+            chainCasts = new();
+            foreach (var cast in scene.Replay.SpellCasts)
+            {
+                if (!cast.Went || !data.TryGetSpell(cast.Spell, out var visual, out _))
+                    continue;
+                if (data.TryGetKit(visual.StateKit, out var state) && state.Chain != 0)
+                    chainCasts.Add((cast, state.Chain, false));
+                else if (data.TryGetKit(visual.ChannelKit, out var channel) && channel.Chain != 0)
+                    chainCasts.Add((cast, channel.Chain, true));
+            }
+            // what was already on when the sniff began, or was put on without a cast, is known from the aura itself
+            foreach (var link in scene.Replay.AuraLinks)
+            {
+                if (data.TryGetSpell(link.Spell, out var visual, out _) && data.TryGetKit(visual.StateKit, out var state) && state.Chain != 0)
+                    chainAuras.Add((link, state.Chain, visual.MissileAttachment, visual.MissileDestinationAttachment));
+            }
+        }
+        if (chainCasts.Count == 0 && chainAuras.Count == 0)
+            return;
+
+        chainsDrawn.Clear();
+        foreach (var (link, chain, fromAttachment, toAttachment) in chainAuras)
+        {
+            if (link.From > time)
+                break; // they are in the order of their start
+            if (!link.IsOnAt(time) || !chainsDrawn.Add((link.Caster, link.Owner, link.Spell)))
+                continue;
+            if (scene.GetShownUnit(link.Caster) is { } from && scene.GetShownUnit(link.Owner) is { } to)
+                visuals.DrawChain(chain, from, to, fromAttachment, toAttachment);
+        }
+        foreach (var (cast, chain, channel) in chainCasts)
+        {
+            if (cast.GoTime > time)
+                continue;
+            var target = !cast.Target.IsEmpty() ? cast.Target : cast.HitTargets.Length > 0 ? cast.HitTargets[0] : default;
+            if (target.IsEmpty() || target == cast.Caster)
+                continue;
+            bool on = channel
+                ? scene.IndexOf(cast.Caster) is >= 0 and var caster && scene.GetObject(caster).ChannelSpell.GetValueAt(time) == cast.Spell
+                : HasAura(target, cast.Spell, time) || HasAura(cast.Caster, cast.Spell, time);
+            if (!on || !chainsDrawn.Add((cast.Caster, target, cast.Spell)))
+                continue;
+            if (scene.GetShownUnit(cast.Caster) is { } from && scene.GetShownUnit(target) is { } to)
+                visuals.DrawChain(chain, from, to);
+        }
+    }
+
     /// <summary>A line in the chat window about a spell which a creature starts to cast</summary>
     private void WriteCast(SniffSpellCast cast)
     {

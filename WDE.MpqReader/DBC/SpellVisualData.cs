@@ -34,6 +34,8 @@ public sealed class SpellVisualKit
     public int Animation = -1;
     /// <summary>What the unit plays as long as the kit is on it, by AnimKit (0 = none); since 4.x</summary>
     public uint AnimKit;
+    /// <summary>A chain or a beam from the one who cast to the one who has the kit, see <see cref="SpellVisualData.TryGetChain"/>; 0 = none</summary>
+    public uint Chain;
     public SpellVisualKitEffect[] Effects = Array.Empty<SpellVisualKitEffect>();
     /// <summary>What falls on the area of the spell, see <see cref="SpellVisualData.TryGetAreaModel"/></summary>
     public uint AreaModel;
@@ -56,6 +58,19 @@ public sealed class SpellVisual
     public uint TargetImpactKit;
     /// <summary>Shown where a spell with an area lies, as long as it does.</summary>
     public uint PersistentAreaKit;
+}
+
+/// <summary>How a chain or a beam between two units looks</summary>
+public readonly struct SpellChainEffect
+{
+    public readonly FileId Texture;
+    public readonly float Width;
+
+    public SpellChainEffect(FileId texture, float width)
+    {
+        Texture = texture;
+        Width = width > 0 ? width : 0.2f;
+    }
 }
 
 public readonly struct SpellVisualEffectName
@@ -99,8 +114,14 @@ public sealed class SpellVisualData
     private readonly Dictionary<uint, SpellVisualEffectName> effectNames = new();
     private readonly Dictionary<uint, SpellVisualEffectName> areaModels = new();
 
+    private readonly Dictionary<uint, SpellChainEffect> chains = new();
+
+    public bool TryGetChain(uint id, out SpellChainEffect chain) => chains.TryGetValue(id, out chain);
+
     // the kit procedure which drops models on an area
     private const uint AreaModelProcedure = 9;
+    // the one which draws a chain between two units, its first parameter is a row of SpellChainEffects
+    private const uint ChainProcedure = 0;
     private const int KitProcedures = 4;
 
     public int SpellCount => spells.Count;
@@ -331,6 +352,8 @@ public sealed class SpellVisualData
                 int firstProcedure = cata ? 18 : 17;
                 for (int procedure = 0; procedure < KitProcedures; ++procedure)
                 {
+                    if (cata && kitRows.GetUInt(i, firstProcedure + procedure) == ChainProcedure && data.kits[id].Chain == 0)
+                        data.kits[id].Chain = (uint)Math.Max(0, kitRows.GetFloat(i, firstProcedure + KitProcedures + procedure));
                     if (kitRows.GetUInt(i, firstProcedure + procedure) != AreaModelProcedure)
                         continue;
                     data.kits[id].AreaModel = (uint)Math.Max(0, kitRows.GetFloat(i, firstProcedure + KitProcedures + procedure));
@@ -366,6 +389,17 @@ public sealed class SpellVisualData
         }
         foreach (var (kit, list) in kitEffects)
             data.kits[kit].Effects = list.ToArray();
+
+        // (id, average length of a segment, width, noise, scale of the texture, two times, texture, ...)
+        if (cata && RawDbc.TryOpen(readFile("SpellChainEffects"), 48, out var chainRows, 180))
+        {
+            for (int i = 0; i < chainRows.RowCount; ++i)
+            {
+                var texture = chainRows.GetString(i, 7);
+                if (texture.Length > 0)
+                    data.chains[chainRows.GetUInt(i, 0)] = new SpellChainEffect((FileId)texture, chainRows.GetFloat(i, 2));
+            }
+        }
 
         if (RawDbc.TryOpen(readFile("SpellVisual"), cata ? 33 : 32, out var visualRows))
         {
@@ -425,7 +459,9 @@ public sealed class SpellVisualData
         }
 
         /// <summary>false when the file is missing, not WDBC, truncated or has another column count.</summary>
-        public static bool TryOpen(byte[]? bytes, int expectedFields, out RawDbc dbc)
+        /// <param name="recordSize">for a table whose fields are not all of 4 bytes: the size of its rows. Fields
+        /// are then still read as if they were, which is right for the ones before the first shorter one.</param>
+        public static bool TryOpen(byte[]? bytes, int expectedFields, out RawDbc dbc, int recordSize = 0)
         {
             dbc = default;
             if (bytes == null || bytes.Length < HeaderSize)
@@ -434,9 +470,10 @@ public sealed class SpellVisualData
                 return false;
             int rows = BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(4));
             int fields = BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(8));
-            int recordSize = BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(12));
+            int expectedRecordSize = recordSize > 0 ? recordSize : expectedFields * 4;
+            recordSize = BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(12));
             int stringSize = BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(16));
-            if (rows < 0 || fields != expectedFields || recordSize != fields * 4 || stringSize < 0)
+            if (rows < 0 || fields != expectedFields || recordSize != expectedRecordSize || stringSize < 0)
                 return false;
             if ((long)HeaderSize + (long)rows * recordSize + stringSize > bytes.Length)
                 return false;

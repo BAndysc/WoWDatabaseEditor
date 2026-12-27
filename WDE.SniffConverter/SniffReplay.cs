@@ -42,6 +42,8 @@ public class SniffReplay
     public List<SniffSpellArea> SpellAreas { get; set; } = new();
     // visuals shown on units without a spell, ordered by time
     public List<SniffSpellKit> SpellKits { get; } = new();
+    /// <summary>Auras which one unit put on another, in the order of their start</summary>
+    public List<SniffAuraLink> AuraLinks { get; } = new();
     // names of the players the client asked for
     public Dictionary<UniversalGuid, string> PlayerNames { get; } = new();
 
