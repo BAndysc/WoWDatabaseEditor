@@ -25,7 +25,7 @@ public interface ISniffScriptComposer
 
 public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptComposer
 {
-    private const string EntryOrGuid = "entryOrGuid", Script = "script", Events = "events", ScriptType = "scriptType";
+    private const string EntryOrGuid = "entryOrGuid", Script = "script", Events = "events", Conditions = "conditions", ScriptType = "scriptType";
     /// <summary>Only for the reader, the update tools don't take them.</summary>
     private static readonly string[] OnlyForReading = ["readable", "line"];
 
@@ -75,7 +75,11 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
         {
             var e = drafted[taken.Draft]!.DeepClone();
             if (taken.InsteadOf is { } old)
+            {
+                if (events[old]![Conditions] is { } conditions)
+                    e[Conditions] = conditions.DeepClone();
                 events[old] = e;
+            }
             else
                 events.Add(e);
         }

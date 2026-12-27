@@ -125,4 +125,31 @@ public class CreatureVerifierTests
         Casts(Timed(9000, 9000, 40000, 40000));
         Assert.That(Verify().Checks.Select(c => c.Result), Is.All.EqualTo(VerificationResult.Confirmed));
     }
+
+    [Test]
+    public void ACastOfAnotherMomentIsConfirmedWhenItWasSeen()
+    {
+        fights.AllCasts[Shield] = [714];
+        script.Casts.Add(new ScriptedCast(new ScriptPlace(ScriptPart.Event, 0), 100, Shield, null));
+        var check = Verify().Checks.Single();
+        Assert.That(check.Result, Is.EqualTo(VerificationResult.Confirmed));
+        Assert.That(check.Packets, Is.EqualTo(new[] { 714 }));
+    }
+
+    [Test]
+    public void WhatThePlayerCastsTellsNothing()
+    {
+        Fought(Bolt, [], [], [], []);
+        fights.CastByPlayer.Add(Bolt);
+        Casts(Timed(0, 0, 0, 0));
+        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(VerificationResult.CantTell));
+    }
+
+    [Test]
+    public void ASpellOfAStartedScriptIsNotMissing()
+    {
+        Fought(Bolt, [3000]);
+        script.CastsOfStarted.Add(Bolt);
+        Assert.That(Verify().Missing, Is.Empty);
+    }
 }

@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using WDE.Common.Database;
 using WDE.Common.Services.Mcp;
 using WDE.Module.Attributes;
+using WDE.PacketViewer.Extraction.Combat;
 using WDE.PacketViewer.Extraction.Drafts.Models;
 
 namespace WDE.PacketViewer.Extraction.Drafts;
@@ -129,16 +130,8 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
         void Speak(CombatCast when, EventAiEventType id)
         {
             foreach (var line in lines.Where(l => l.When == when))
-            {
-                var said = (line.Line.OtherTexts ?? []).Prepend(line.Line.Text!).ToList();
-                foreach (var unknown in said.Where(t => !texts.ContainsKey(t)))
-                    notes.Add($"broadcast_text has no '{unknown}': add it and then the text to the script");
-                long[] ids = [.. said.Where(texts.ContainsKey).Select(t => (long)texts[t].Id)];
-                if (ids.Length > MaxTextsOfEvent)
-                    notes.Add($"The creature says {ids.Length} texts, the draft has the {MaxTextsOfEvent} most frequent ones: an action takes no more");
-                if (ids.Length > 0)
-                    events.Add(new EventAiEvent { Id = id, Chance = line.Chance, Actions = [new EventAiAction(EventAiActionType.Text, [.. ids.Take(MaxTextsOfEvent)])] });
-            }
+                if (Say(line.Line, texts, notes) is { } action)
+                    events.Add(new EventAiEvent { Id = id, Chance = line.Chance, Actions = [action] });
         }
         Speak(CombatCast.Aggro, EventAiEventType.Aggro);
         foreach (var flee in lines.Where(l => l.When == CombatCast.LowHealth))
@@ -153,6 +146,18 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
             events.Add(new EventAiEvent { Id = EventAiEventType.Death, Actions = onDeath });
         Speak(CombatCast.Death, EventAiEventType.Death);
         return events.Count == 0 ? [] : [EventAi(entry, events)];
+    }
+
+    /// <returns>null = the database knows none of the texts</returns>
+    private static EventAiAction? Say(SceneStep line, IReadOnlyDictionary<string, IBroadcastText> texts, List<string> notes)
+    {
+        var said = (line.OtherTexts ?? []).Prepend(line.Text!).ToList();
+        foreach (var unknown in said.Where(t => !texts.ContainsKey(t)))
+            notes.Add($"broadcast_text has no '{unknown}': add it and then the text to the script");
+        long[] ids = [.. said.Where(texts.ContainsKey).Select(t => (long)texts[t].Id)];
+        if (ids.Length > MaxTextsOfEvent)
+            notes.Add($"The creature says {ids.Length} texts, the draft has the {MaxTextsOfEvent} most frequent ones: an action takes no more");
+        return ids.Length > 0 ? new EventAiAction(EventAiActionType.Text, [.. ids.Take(MaxTextsOfEvent)]) : null;
     }
 
     public async Task<ILookup<uint, CombatPrecedent>> PrecedentsOf(IReadOnlyCollection<uint> spells)
@@ -181,11 +186,11 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
     }, new EventAiAction(EventAiActionType.Cast, [line.GetActionParameter(action, 0), line.GetActionParameter(action, 1), line.GetActionParameter(action, 2)]));
 
     // EventAI finds no creature by its entry: the spell finds its target (spell_script_target), or a relay does
-    public async Task<IReadOnlyList<SniffScriptDraft>> Ambient(uint entry, IReadOnlyList<AmbientAction> actions)
+    public async Task<IReadOnlyList<SniffScriptDraft>> Ambient(uint entry, IReadOnlyList<AmbientAction> actions, List<string> notes)
     {
         var relays = new List<SniffScriptDraft>();
         var relayOf = new Dictionary<AmbientAction, long>();
-        foreach (var action in actions.Where(a => a is { Spell: not 0, NeedsTarget: true, TargetEntry: not null }))
+        foreach (var action in actions.Where(a => a is { Kind: AmbientKind.Spell, NeedsTarget: true, TargetEntry: not null }))
         {
             var relay = relayOf[action] = await FindFreeRelay(entry, relayOf.Count > 0 ? relayOf.Values.Max() + 1 : 0);
             relays.Add(DbScript(DbScriptTable.Relay, relay,
@@ -198,15 +203,24 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
             ]));
         }
 
-        EventAiAction ToAction(AmbientAction action) => relayOf.TryGetValue(action, out var relay) ? StartRelayAction(relay)
-            : action.Spell != 0 ? Cast(action.Spell, EventAiTarget.Self)
-            : action.Emotes.Count == 1 ? new EventAiAction(EventAiActionType.Emote, [action.Emotes[0]])
-            : new EventAiAction(EventAiActionType.RandomEmote, [.. Enumerable.Range(0, MaxRandomEmotes).Select(i => (long)action.Emotes[i % action.Emotes.Count])]);
-
-        relays.Add(EventAi(entry, actions.Select(a => new EventAiEvent
+        var texts = await SceneBroadcastTexts.Find(database, actions.Select(a => a.Line).OfType<SceneStep>());
+        EventAiAction? ToAction(AmbientAction action) => action.Kind switch
         {
-            Id = EventAiEventType.TimerOutOfCombat, Flags = EventAiEventFlags.Repeatable, Params = [a.RepeatMin, a.RepeatMax, a.RepeatMin, a.RepeatMax], Actions = [ToAction(a)]
-        }).ToList()));
+            AmbientKind.Spell => relayOf.TryGetValue(action, out var relay) ? StartRelayAction(relay) : Cast(action.Spell, EventAiTarget.Self),
+            AmbientKind.Lines => Say(action.Line!, texts, notes),
+            _ => action.Emotes.Count == 1 ? new EventAiAction(EventAiActionType.Emote, [action.Emotes[0]])
+                : new EventAiAction(EventAiActionType.RandomEmote, [.. Enumerable.Range(0, MaxRandomEmotes).Select(i => (long)action.Emotes[i % action.Emotes.Count])])
+        };
+
+        var events = new List<EventAiEvent>();
+        foreach (var action in actions)
+            if (ToAction(action) is { } does)
+                events.Add(new EventAiEvent
+                {
+                    Id = EventAiEventType.TimerOutOfCombat, Flags = EventAiEventFlags.Repeatable, Params = [action.RepeatMin, action.RepeatMax, action.RepeatMin, action.RepeatMax], Actions = [does]
+                });
+        if (events.Count > 0)
+            relays.Add(EventAi(entry, events));
         return relays;
     }
 

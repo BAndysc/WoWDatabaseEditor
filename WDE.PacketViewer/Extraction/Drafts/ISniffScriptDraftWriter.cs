@@ -3,18 +3,21 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using WDE.Module.Attributes;
+using WDE.PacketViewer.Extraction.Combat;
 
 namespace WDE.PacketViewer.Extraction.Drafts;
 
 /// <summary>Something a creature repeats outside of combat. Times in milliseconds.</summary>
 public sealed class AmbientAction
 {
-    /// <summary>0 = one of the emotes.</summary>
-    public required uint Spell { get; init; }
-    /// <summary>The most frequent first.</summary>
-    public required IReadOnlyList<uint> Emotes { get; init; }
+    public required AmbientKind Kind { get; init; }
+    public uint Spell { get; init; }
+    /// <summary>One of them is played, the most frequent first.</summary>
+    public IReadOnlyList<uint> Emotes { get; init; } = [];
+    /// <summary>The line, with the others which are said instead of it.</summary>
+    public SceneStep? Line { get; init; }
     /// <summary>null = the spell is cast on itself.</summary>
-    public required uint? TargetEntry { get; init; }
+    public uint? TargetEntry { get; init; }
     /// <summary>The spell does not find the target on its own.</summary>
     public bool NeedsTarget { get; init; }
     public required int RepeatMin { get; init; }
@@ -113,7 +116,7 @@ public interface ISniffScriptDraftWriter
     /// <summary>How the scripts of the database cast these spells in combat.</summary>
     Task<ILookup<uint, CombatPrecedent>> PrecedentsOf(IReadOnlyCollection<uint> spells);
 
-    Task<IReadOnlyList<SniffScriptDraft>> Ambient(uint entry, IReadOnlyList<AmbientAction> actions);
+    Task<IReadOnlyList<SniffScriptDraft>> Ambient(uint entry, IReadOnlyList<AmbientAction> actions, List<string> notes);
 
     /// <summary>What the actors do, with the pauses between the steps. A scene which repeats is started by a timer, else the
     /// trigger is the one seen in the sniff, or left to the author. What is missing in the draft is added to the notes.</summary>

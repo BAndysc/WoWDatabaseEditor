@@ -21,7 +21,7 @@ public sealed class CreatureVerifier
     /// <summary>Percent points.</summary>
     private const int ChanceTolerance = 30;
     private const int Always = 100;
-    private const int ShownPackets = 5, ShownHealth = 10;
+    private const int ShownPackets = 5, ShownHealth = 10, ShownTexts = 3;
     /// <summary>So many pauses are needed to call something regular.</summary>
     private const int RegularIntervals = 3;
 
@@ -82,12 +82,15 @@ public sealed class CreatureVerifier
             foreach (var cast in casts)
                 VerifyCast(cast, casts.Count() == 1);
 
-        var scripted = script.Casts.Select(c => c.Spell).ToHashSet();
+        var scripted = script.Casts.Select(c => c.Spell).Concat(script.CastsOfStarted).ToHashSet();
         // a spell which a scripted one casts
         scripted.UnionWith(scripted.SelectMany(spells.TriggeredSpells).ToList());
         foreach (var (spell, seen) in fights.Spells)
             if (!scripted.Contains(spell))
                 missing.Add(new MissingInScript { What = $"casts {spells.Named(spell)} in fights", Spell = spell, Seen = TimesOf(seen), Packets = Shown(fights.PacketsOf(spell)) });
+        foreach (var (spell, death) in fights.KillingSpells)
+            if (!scripted.Contains(spell))
+                missing.Add(new MissingInScript { What = $"casts {spells.Named(spell)}, which kills it", Spell = spell, Packets = Shown(death.Packets) });
         foreach (var (spell, seen) in fights.DeathSpells)
             if (!scripted.Contains(spell))
                 missing.Add(new MissingInScript { What = $"casts {spells.Named(spell)} when it dies", Spell = spell, Packets = Shown(seen.Packets) });
@@ -110,10 +113,19 @@ public sealed class CreatureVerifier
         {
             if (fights.DeathSpells.TryGetValue(cast.Spell, out var death))
                 Check(cast.Place, what, VerificationResult.Differs, "It was cast only in the moment of the death", packets: death.Packets);
+            else if (cast.How == null && fights.AllCasts.TryGetValue(cast.Spell, out var casts))
+                Check(cast.Place, what, VerificationResult.Confirmed, packets: casts);
+            else if (fights.KillingSpells.TryGetValue(cast.Spell, out var killing))
+                Check(cast.Place, what, VerificationResult.Differs, "It was cast only when it killed the creature", packets: killing.Packets);
+            else if (fights.CastByPlayer.Contains(cast.Spell))
+                Check(cast.Place, what, VerificationResult.CantTell, "Cast by the player who controls the creature");
+            else if (cast.How != null && fights.FollowingSpells.TryGetValue(cast.Spell, out var first))
+                Check(cast.Place, what, VerificationResult.CantTell, $"It always comes at once after {spells.Named(first)}: that spell casts it, or both belong to one event");
             else if (Occasions(cast) is var occasions and >= EnoughOccasions && cast.Chance == Always)
                 Check(cast.Place, what, VerificationResult.NotSeen, $"It had to be cast in {occasions} fights, but never was");
             else
-                Check(cast.Place, what, VerificationResult.CantTell, "Not seen, the fights were too short or too few for it");
+                Check(cast.Place, what, VerificationResult.CantTell, (cast.How == null ? "Not seen, and nothing tells if it had to be" : "Not seen, the fights were too short or too few for it") +
+                    (fights.AllCasts.ContainsKey(cast.Spell) ? ". It was cast outside of fights" : ""));
             return;
         }
 
@@ -223,7 +235,7 @@ public sealed class CreatureVerifier
     {
         foreach (var line in script.Lines)
         {
-            var what = $"says {string.Join(" or ", line.Texts.Take(3).Select(t => $"'{t}'"))}" + line.When switch
+            var what = $"says {string.Join(" or ", line.Texts.Take(ShownTexts).Select(t => $"'{t}'"))}" + line.When switch
             {
                 CombatCast.Aggro => " at the beginning of fights", CombatCast.Death => " when it dies", _ => ""
             };
@@ -281,13 +293,13 @@ public sealed class CreatureVerifier
         foreach (var scripted in script.Ambient)
         {
             var action = scripted.Action;
-            var isSpell = action.Spell != AmbientRecord.Emotes;
+            var key = new AmbientKey(action.Kind, action.Spell);
             var timer = new TimeRange(action.RepeatMin, action.RepeatMax);
-            var what = $"outside of fights every {timer} " + (isSpell ? $"casts {spells.Named(action.Spell)}" : $"plays the emotes {string.Join(", ", action.Emotes)}");
-            if (ambient?.Actions.TryGetValue(action.Spell, out var seen) == true && (isSpell || action.Emotes.Any(seen.Emotes.ContainsKey)))
+            var what = $"outside of fights every {timer} {Describe(action)}";
+            if (ambient?.Actions.TryGetValue(key, out var seen) == true && DoesOneOf(action, seen))
             {
                 var problems = new List<string>();
-                if (scripted.IsRegular && script.Ambient.Count(a => a.Action.Spell == action.Spell) == 1 && TimerComparison.Compare(seen.Intervals, timer) is { } wrong)
+                if (scripted.IsRegular && script.Ambient.Count(a => a.Action.Kind == action.Kind && a.Action.Spell == action.Spell) == 1 && TimerComparison.Compare(seen.Intervals, timer) is { } wrong)
                     problems.Add($"The pauses: {wrong}");
                 if (action.Emotes.Where(e => !seen.Emotes.ContainsKey(e)).ToList() is { Count: > 0 } never && seen.Count >= EnoughOccasions * action.Emotes.Count)
                     problems.Add($"It never played {string.Join(", ", never)}");
@@ -300,19 +312,37 @@ public sealed class CreatureVerifier
 
         if (ambient == null)
             return;
-        var triggered = ambient.Actions.Keys.SelectMany(spells.TriggeredSpells).ToHashSet();
-        foreach (var (spell, seen) in ambient.Actions)
+        var triggered = ambient.Actions.Keys.Where(a => a.Kind == AmbientKind.Spell).SelectMany(a => spells.TriggeredSpells(a.Spell)).ToHashSet();
+        foreach (var (key, seen) in ambient.Actions)
         {
-            if (triggered.Contains(spell))
-                continue;
-            var isSpell = spell != AmbientRecord.Emotes;
-            if (seen.Intervals.Count < RegularIntervals || script.Ambient.Any(a => a.Action.Spell == spell) || isSpell && (!spells.Exists(spell) || script.Casts.Any(c => c.Spell == spell)))
+            var isSpell = key.Kind == AmbientKind.Spell;
+            if (seen.Intervals.Count < RegularIntervals || script.Ambient.Any(a => a.Action.Kind == key.Kind && a.Action.Spell == key.Spell) || key.Kind == AmbientKind.Lines && seen.IsScene ||
+                isSpell && (triggered.Contains(key.Spell) || !spells.Exists(key.Spell) || script.Casts.Any(c => c.Spell == key.Spell)))
                 continue;
             missing.Add(new MissingInScript
             {
-                What = "outside of fights " + (isSpell ? $"casts {spells.Named(spell)}" : $"plays the emotes {string.Join(", ", seen.Emotes.Keys)}") + " again and again", Spell = isSpell ? spell : null,
-                Seen = new SeenTimes { Count = seen.Count, Repeat = TimeRange.Of(seen.Intervals) }, Packets = Shown(seen.Packets)
+                What = "outside of fights " + key.Kind switch
+                {
+                    AmbientKind.Spell => $"casts {spells.Named(key.Spell)}", AmbientKind.Emotes => $"plays the emotes {string.Join(", ", seen.Emotes.Keys)}", _ => $"says {string.Join(" or ", seen.Lines.Keys.Select(l => $"'{l}'"))}"
+                } + " again and again",
+                Spell = isSpell ? key.Spell : null, Seen = new SeenTimes { Count = seen.Count, Repeat = TimeRange.Of(seen.Intervals) }, Packets = Shown(seen.Packets)
             });
         }
     }
+
+    private string Describe(AmbientAction action) => action.Kind switch
+    {
+        AmbientKind.Spell => $"casts {spells.Named(action.Spell)}",
+        AmbientKind.Emotes => $"plays the emotes {string.Join(", ", action.Emotes)}",
+        _ => $"says {string.Join(" or ", TextsOf(action).Take(ShownTexts).Select(t => $"'{t}'"))}"
+    };
+
+    private static IEnumerable<string> TextsOf(AmbientAction action) => (action.Line?.OtherTexts ?? []).Prepend(action.Line?.Text ?? "");
+
+    private static bool DoesOneOf(AmbientAction action, AmbientObservation seen) => action.Kind switch
+    {
+        AmbientKind.Spell => true,
+        AmbientKind.Emotes => action.Emotes.Any(seen.Emotes.ContainsKey),
+        _ => TextsOf(action).Any(t => seen.Lines.Keys.Any(s => SceneText.Same(t, s)))
+    };
 }

@@ -261,8 +261,8 @@ public class SniffSceneDraftInput
     public required List<string> Actors { get; init; }
     [Description("Other open sniffs with the same scene: lines which the player of this sniff did not hear are taken from them")]
     public List<int>? OtherDocumentIndexes { get; init; }
-    [Description("Leave out steps of these kinds: Talk, Emote, Sound, Cast, Move, Jump, Despawn")]
-    public List<string>? Skip { get; init; }
+    [Description("Leave out steps of these kinds")]
+    public List<SceneStepKind>? Skip { get; init; }
 }
 
 public sealed class SniffSceneDraftOutput
@@ -307,13 +307,13 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
         var notes = new List<string>();
         var (actors, objects, steps) = SniffScene.Load(sniff, input.Actors, input.FromPacket, input.ToPacket, spells.Value, notes);
         if (input.Skip is { Count: > 0 } skip)
-            steps.RemoveAll(s => skip.Contains(s.Kind.ToString(), StringComparer.OrdinalIgnoreCase));
+            steps.RemoveAll(s => skip.Contains(s.Kind));
         if (steps.Count == 0)
             throw new McpToolException("The actors do nothing in this packet range");
 
         var scene = SceneBuilder.SceneOf(sniff.Events, actors[0], input.FromPacket, input.ToPacket);
         var plays = SceneBuilder.FindPlays(scene, sniff.Events, actors[0]);
-        if (input.Skip?.Contains(nameof(SceneStepKind.Talk), StringComparer.OrdinalIgnoreCase) != true)
+        if (input.Skip?.Contains(SceneStepKind.Talk) != true)
             await AddUnheardLines(input, sniff, scene, plays, steps, SceneBuilder.StartOf(sniff.Events, actors.ToHashSet(), input.FromPacket, input.ToPacket),
                 actors.Select(a => objects[a].Entry).ToHashSet(), notes, token);
 

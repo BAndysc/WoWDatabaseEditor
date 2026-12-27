@@ -12,6 +12,8 @@ public sealed class DeathSpell
     private const int DeathMs = 250;
     /// <summary>Different creatures which cast the same in their death: it comes from the class of the player.</summary>
     private const int FewCreatures = 3;
+    /// <summary>So many times it was no accident.</summary>
+    private const int ManyDeaths = 3;
 
     private int others;
 
@@ -19,6 +21,8 @@ public sealed class DeathSpell
     public bool OnSelf { get; private set; }
     /// <summary>Not of the creature: many different ones cast it, e.g. what a demon hunter gets from the dead.</summary>
     public bool OfPlayer { get; private set; }
+    /// <summary>It comes only with some deaths, so the death doesn't make it: rather it kills the creature, or despawns it.</summary>
+    public bool KillsCreature { get; private set; }
 
     public static Dictionary<(uint Entry, uint Spell), DeathSpell> Find(IEnumerable<IReadOnlyList<SniffEvent>> sniffs)
     {
@@ -52,7 +56,14 @@ public sealed class DeathSpell
             foreach (var (_, death) in bySpell)
                 death.OfPlayer = true;
         // once can be a fight which ended in the middle of a cast
-        return result.Where(r => r.Value.others == 0 && (r.Value.OfPlayer || r.Value.Packets.Count > 1 && r.Value.Packets.Count * 2 >= deathsOfEntry[r.Key.Entry]))
-            .ToDictionary(r => r.Key, r => r.Value);
+        var ofDeaths = new Dictionary<(uint Entry, uint Spell), DeathSpell>();
+        foreach (var (key, death) in result.Where(r => r.Value.others == 0))
+        {
+            var isInMostDeaths = death.Packets.Count > 1 && death.Packets.Count * 2 >= deathsOfEntry[key.Entry];
+            death.KillsCreature = !death.OfPlayer && !isInMostDeaths && death.Packets.Count >= ManyDeaths;
+            if (death.OfPlayer || isInMostDeaths || death.KillsCreature)
+                ofDeaths[key] = death;
+        }
+        return ofDeaths;
     }
 }

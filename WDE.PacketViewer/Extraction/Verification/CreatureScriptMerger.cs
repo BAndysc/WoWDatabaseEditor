@@ -13,7 +13,8 @@ public enum ScriptSubjectKind
     DeathLine,
     Flight,
     AmbientSpell,
-    AmbientEmotes
+    AmbientEmotes,
+    AmbientLines
 }
 
 public readonly record struct ScriptSubject(ScriptSubjectKind Kind, uint Id = 0);
@@ -53,7 +54,7 @@ public static class CreatureScriptMerger
             var index = differing.Key.Index;
             var subjects = ownSubjects[index].Distinct().ToList();
             var better = drafted.Where(d => d.Count() == 1 && subjects.Contains(d.First())).Select(d => (int?)d.Key).FirstOrDefault();
-            if (better is { } draftEvent && subjects.Count == 1 && known[subjects[0]].Count() == 1)
+            if (better is { } draftEvent && subjects.Count == 1 && known[subjects[0]].Count() == 1 && !script.EventsWithMore.Contains(index))
                 taken.Add(new TakenEvent(draftEvent, index, subjects, why));
             else
                 notes.Add($"Event {index} differs, but it does several things, or shares them with other events. Change it by hand: {why}");
@@ -78,7 +79,7 @@ public static class CreatureScriptMerger
         return new MergePlan(taken, notes);
     }
 
-    /// <summary>Event null = in the spell list.</summary>
+    /// <summary>Event null = in the spell list, or in a script which this one starts.</summary>
     private readonly record struct EventSubject(int? Event, ScriptSubject Subject);
 
     private static IEnumerable<EventSubject> SubjectsOf(ScriptedCreature script)
@@ -86,12 +87,17 @@ public static class CreatureScriptMerger
         static EventSubject Of(ScriptPlace place, ScriptSubjectKind kind, uint id = 0) => new(place.Part == ScriptPart.Event ? place.Index : null, new ScriptSubject(kind, id));
         foreach (var cast in script.Casts)
             yield return Of(cast.Place, ScriptSubjectKind.Spell, cast.Spell);
+        foreach (var spell in script.CastsOfStarted)
+            yield return new EventSubject(null, new ScriptSubject(ScriptSubjectKind.Spell, spell));
         foreach (var line in script.Lines)
             if (line.When is CombatCast.Aggro or CombatCast.Death)
                 yield return Of(line.Place, line.When == CombatCast.Aggro ? ScriptSubjectKind.AggroLine : ScriptSubjectKind.DeathLine);
         foreach (var flight in script.Flights)
             yield return Of(flight.Place, ScriptSubjectKind.Flight);
         foreach (var ambient in script.Ambient)
-            yield return ambient.Action.Spell == AmbientRecord.Emotes ? Of(ambient.Place, ScriptSubjectKind.AmbientEmotes) : Of(ambient.Place, ScriptSubjectKind.AmbientSpell, ambient.Action.Spell);
+            yield return Of(ambient.Place, ambient.Action.Kind switch
+            {
+                AmbientKind.Spell => ScriptSubjectKind.AmbientSpell, AmbientKind.Emotes => ScriptSubjectKind.AmbientEmotes, _ => ScriptSubjectKind.AmbientLines
+            }, ambient.Action.Spell);
     }
 }

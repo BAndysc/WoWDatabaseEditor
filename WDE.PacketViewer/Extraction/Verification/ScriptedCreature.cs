@@ -1,4 +1,6 @@
 using System.Collections.Generic;
+using System.Linq;
+using WDE.PacketViewer.Extraction.Combat;
 using WDE.PacketViewer.Extraction.Drafts;
 
 namespace WDE.PacketViewer.Extraction.Verification;
@@ -37,7 +39,14 @@ public sealed record ScriptedLine(ScriptPlace Place, int Chance, CombatCast? Whe
 public sealed record ScriptedFlight(ScriptPlace Place, int HealthPct);
 
 /// <summary>An action repeated outside of fights. Not regular = the timer is in a phase or has a chance: only that it happens is compared.</summary>
-public sealed record ScriptedAmbient(ScriptPlace Place, AmbientAction Action, bool IsRegular);
+public sealed record ScriptedAmbient(ScriptPlace Place, AmbientAction Action, bool IsRegular)
+{
+    public static AmbientAction Saying(IReadOnlyList<string> texts, int repeatMin, int repeatMax) => new()
+    {
+        Kind = AmbientKind.Lines, RepeatMin = repeatMin, RepeatMax = repeatMax,
+        Line = new SceneStep { Kind = SceneStepKind.Talk, Entry = 0, Time = 0, Text = texts[0], OtherTexts = [.. texts.Skip(1)] }
+    };
+}
 
 /// <summary>What the script of a creature does on its own: in fights, and again and again outside of them.</summary>
 public sealed class ScriptedCreature
@@ -48,6 +57,10 @@ public sealed class ScriptedCreature
     public List<ScriptedLine> Lines { get; } = new();
     public List<ScriptedFlight> Flights { get; } = new();
     public List<ScriptedAmbient> Ambient { get; } = new();
+    /// <summary>What the scripts cast which this one starts: relays, timed lists. When is not compared.</summary>
+    public HashSet<uint> CastsOfStarted { get; } = new();
+    /// <summary>The events which do something that is not compared. They must not be replaced as a whole.</summary>
+    public HashSet<int> EventsWithMore { get; } = new();
     /// <summary>Neither events nor a spell list.</summary>
     public bool IsEmpty => Events == 0 && Casts.Count == 0;
     /// <summary>What the reader could not follow.</summary>

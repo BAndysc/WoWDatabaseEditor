@@ -38,6 +38,12 @@ public sealed class CombatRecord
     public IReadOnlyDictionary<uint, DeathSpell> DeathSpells { get; internal set; } = new Dictionary<uint, DeathSpell>();
     public IReadOnlyList<CombatLine> Lines { get; internal set; } = [];
     public IReadOnlyList<string> LineNotes { get; internal set; } = [];
+    /// <summary>What it cast only when it died, but not in most deaths: these spells kill it, and something else makes it cast them.</summary>
+    public IReadOnlyDictionary<uint, DeathSpell> KillingSpells { get; internal set; } = new Dictionary<uint, DeathSpell>();
+    /// <summary>The spells which always follow another one at once, with that one: it casts them.</summary>
+    public IReadOnlyDictionary<uint, uint> FollowingSpells { get; internal set; } = new Dictionary<uint, uint>();
+    /// <summary>The packets of all casts on its own, in fights and outside of them.</summary>
+    public Dictionary<uint, List<int>> AllCasts { get; } = new();
     /// <summary>What the player who controls the creature cast.</summary>
     public HashSet<uint> CastByPlayer { get; } = new();
     /// <summary>Credits of quests and such: no part of the fight.</summary>
@@ -55,6 +61,11 @@ public sealed class CombatObserver
 {
     /// <summary>Two casts so close are one, on many targets, or a pulse.</summary>
     private const int SameCastMs = 500;
+    /// <summary>A spell which another one casts starts with it.</summary>
+    private const int FollowsMs = 100;
+    private const int MinFollowing = 3;
+    /// <summary>In percent: the other spell can be out of sight.</summary>
+    private const int MostlyFollows = 80;
     /// <summary>Every creature dazes a target it hits from behind.</summary>
     public const uint SpellDazed = 1604;
 
@@ -117,6 +128,16 @@ public sealed class CombatObserver
                 fight = Begin(e.Guid, entry, e, null);
             if (e.Type == SniffEventType.Death)
                 RecordOf(entry).Deaths++;
+            if (e is { Type: SniffEventType.SpellCast, Spell: { } any } && e.Triggered != true)
+            {
+                var ofEntry = RecordOf(entry);
+                if (e.ByPlayer == true)
+                    ofEntry.CastByPlayer.Add(any);
+                else if (ofEntry.AllCasts.TryGetValue(any, out var packets))
+                    packets.Add(e.Packet);
+                else
+                    ofEntry.AllCasts[any] = [e.Packet];
+            }
             switch (e.Type)
             {
                 case SniffEventType.Chat when !string.IsNullOrEmpty(e.Text):
@@ -132,11 +153,13 @@ public sealed class CombatObserver
                 // an aura or another spell casts them too, a script must not
                 case SniffEventType.SpellCastStart or SniffEventType.SpellCast when fight != null && e.Spell is { } spell and not SpellDazed && e.Triggered != true && !deathSpells.ContainsKey((entry, spell)):
                     if (e.ByPlayer == true)
-                        records[entry].CastByPlayer.Add(spell);
+                        break;
                     // a cast with a cast bar comes twice, at its start and when it is done. So does one which waits for the next swing
-                    else if (e.Type == SniffEventType.SpellCastStart)
+                    if (e.Type == SniffEventType.SpellCastStart)
                     {
-                        started.Add((e.Guid, spell));
+                        // one for the next swing is started again when the swing doesn't come
+                        if (!started.Add((e.Guid, spell)) && e.CastTimeMs == 0)
+                            break;
                         AddCast(records[entry], fight, e, spell, entryOf);
                     }
                     else if (!started.Remove((e.Guid, spell)))
@@ -168,18 +191,41 @@ public sealed class CombatObserver
     {
         var cast = record.Fights.SelectMany(f => f.Casts).Select(c => c.Spell).ToHashSet();
         var triggered = cast.SelectMany(spells.TriggeredSpells).ToHashSet();
+        record.FollowingSpells = FindFollowing(record.Fights);
+        triggered.UnionWith(record.FollowingSpells.Keys);
         record.NoCombatSpells = cast.Where(spells.IsNoCombatSpell).ToList();
         cast.ExceptWith(triggered);
         cast.ExceptWith(record.NoCombatSpells);
         record.UnknownSpells = spells.SpellCount > 0 ? cast.Where(s => !spells.Exists(s)).ToList() : [];
         cast.ExceptWith(record.UnknownSpells);
         record.Spells = cast.ToDictionary(spell => spell, spell => Observe(record.Fights, spell));
-        record.DeathSpells = deathSpells
+        var ownDeathSpells = deathSpells
             .Where(d => d.Key.Entry == record.Entry && !d.Value.OfPlayer && !triggered.Contains(d.Key.Spell) && (spells.SpellCount == 0 || spells.Exists(d.Key.Spell)))
-            .ToDictionary(d => d.Key.Spell, d => d.Value);
+            .ToLookup(d => d.Value.KillsCreature, d => (d.Key.Spell, Death: d.Value));
+        record.DeathSpells = ownDeathSpells[false].ToDictionary(d => d.Spell, d => d.Death);
+        record.KillingSpells = ownDeathSpells[true].ToDictionary(d => d.Spell, d => d.Death);
         var notes = new List<string>();
         record.Lines = talk.LinesOf(record.Entry, notes);
         record.LineNotes = notes;
+    }
+
+    private static Dictionary<uint, uint> FindFollowing(IReadOnlyList<Fight> fights)
+    {
+        var count = new Dictionary<uint, int>();
+        var after = new Dictionary<(uint Spell, uint First), int>();
+        foreach (var casts in fights.Select(f => f.Casts))
+            for (int i = 0; i < casts.Count; ++i)
+            {
+                var cast = casts[i];
+                count[cast.Spell] = count.GetValueOrDefault(cast.Spell) + 1;
+                for (int j = i - 1; j >= 0 && cast.TimeMs - casts[j].TimeMs <= FollowsMs; --j)
+                    after[(cast.Spell, casts[j].Spell)] = after.GetValueOrDefault((cast.Spell, casts[j].Spell)) + 1;
+            }
+        var result = new Dictionary<uint, uint>();
+        foreach (var ((spell, first), times) in after.OrderByDescending(a => a.Value))
+            if (times >= MinFollowing && times * 100 >= count[spell] * MostlyFollows && !result.ContainsKey(first))
+                result.TryAdd(spell, first);
+        return result;
     }
 
     private CombatObservation Observe(IReadOnlyList<Fight> fights, uint spell)

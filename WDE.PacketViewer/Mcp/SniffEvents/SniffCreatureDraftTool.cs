@@ -138,6 +138,7 @@ public class SniffCreatureDraftTool : McpTool<SniffCreatureDraftInput, SniffCrea
         ScriptSubjectKind.Spell => $"casts {spells.Value.Named(subject.Id)}",
         ScriptSubjectKind.AmbientSpell => $"casts {spells.Value.Named(subject.Id)} outside of fights",
         ScriptSubjectKind.AmbientEmotes => "emotes outside of fights",
+        ScriptSubjectKind.AmbientLines => "lines outside of fights",
         ScriptSubjectKind.AggroLine => "a line at the beginning of a fight",
         ScriptSubjectKind.DeathLine => "a line when it dies",
         _ => "runs for help"

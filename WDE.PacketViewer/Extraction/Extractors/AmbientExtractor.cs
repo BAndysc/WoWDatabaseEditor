@@ -13,7 +13,7 @@ using WDE.PacketViewer.Extraction.Movement;
 
 namespace WDE.PacketViewer.Extraction.Extractors;
 
-/// <summary>What creatures do again and again outside of combat: random emotes and spells, as a draft of a script.</summary>
+/// <summary>What creatures do again and again outside of combat: random emotes, lines and spells, as a draft of a script.</summary>
 [AutoRegister]
 [SingleInstance]
 public class AmbientExtractor : ISniffCandidateExtractor
@@ -38,14 +38,15 @@ public class AmbientExtractor : ISniffCandidateExtractor
     }
 
     public string Kind => "ambient";
-    public string Description => "Emotes and spells repeated outside of combat with their timers, as a draft for the script tool of the core";
+    public string Description => "Emotes, spells and lines repeated outside of combat with their timers, as a draft for the script tool of the core";
 
     /// <summary>What was seen of one repeated thing, for the reader of the suggestion.</summary>
-    public sealed record SeenAction(uint Spell, IReadOnlyDictionary<uint, int> Emotes, IReadOnlyList<int> IntervalsMs, IReadOnlyDictionary<uint, int> Targets)
+    public sealed record SeenAction(AmbientKind Kind, uint Spell, IReadOnlyDictionary<uint, int> Emotes, IReadOnlyDictionary<string, int> Lines, IReadOnlyList<int> IntervalsMs, IReadOnlyDictionary<uint, int> Targets)
     {
         private const int Samples = 30;
 
-        public static SeenAction Of(uint spell, AmbientObservation seen) => new(spell, seen.Emotes, seen.Intervals.Order().Take(Samples).ToList(), seen.TargetEntries);
+        public static SeenAction Of(AmbientKey what, AmbientObservation seen) =>
+            new(what.Kind, what.Spell, seen.Emotes, seen.Lines.ToDictionary(l => l.Key, l => l.Value.Count), seen.Intervals.Order().Take(Samples).ToList(), seen.TargetEntries);
     }
 
     public async Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
@@ -54,10 +55,14 @@ public class AmbientExtractor : ISniffCandidateExtractor
         {
             var (entry, things) = (record.Entry, record.Actions);
             token.ThrowIfCancellationRequested();
-            var triggered = things.Keys.SelectMany(spells.TriggeredSpells).ToHashSet();
-            var repeated = things.Where(t => t.Value.Intervals.Count >= MinIntervals && !triggered.Contains(t.Key) &&
-                                             (t.Key == AmbientRecord.Emotes || spells.SpellCount == 0 || spells.Exists(t.Key)))
-                .OrderBy(t => t.Key).ToList();
+            var triggered = things.Keys.Where(t => t.Kind == AmbientKind.Spell).SelectMany(t => spells.TriggeredSpells(t.Spell)).ToHashSet();
+            var repeated = things.Where(t => t.Value.Intervals.Count >= MinIntervals && t.Key.Kind switch
+                {
+                    AmbientKind.Spell => !triggered.Contains(t.Key.Spell) && (spells.SpellCount == 0 || spells.Exists(t.Key.Spell)),
+                    AmbientKind.Lines => !t.Value.IsScene,
+                    _ => true
+                })
+                .OrderByDescending(t => t.Key.Kind).ThenBy(t => t.Key.Spell).ToList();
             if (repeated.Count == 0 || database.GetCachedCreatureTemplate(entry) is not { } template)
                 continue;
             var existing = context.ScriptsOf(template);
@@ -66,22 +71,22 @@ public class AmbientExtractor : ISniffCandidateExtractor
 
             var actions = new List<AmbientAction>();
             var notes = new List<string>();
-            foreach (var (spell, item) in repeated)
+            foreach (var (key, item) in repeated)
             {
                 var (min, max) = Range(item.Intervals);
                 var target = item.MostFrequentTarget;
                 actions.Add(new AmbientAction
                 {
-                    Spell = spell, Emotes = item.Emotes.OrderByDescending(e => e.Value).Select(e => e.Key).ToList(),
-                    TargetEntry = target, NeedsTarget = spell != AmbientRecord.Emotes && spells.NeedsTarget(spell), RepeatMin = min, RepeatMax = max
+                    Kind = key.Kind, Spell = key.Spell, Line = key.Kind == AmbientKind.Lines ? LineOf(entry, item) : null, Emotes = item.Emotes.OrderByDescending(e => e.Value).Select(e => e.Key).ToList(),
+                    TargetEntry = target, NeedsTarget = key.Kind == AmbientKind.Spell && spells.NeedsTarget(key.Spell), RepeatMin = min, RepeatMax = max
                 });
                 if (max > min * MaxSpread)
                     notes.Add("The pauses are too different for a timer: rather a scene (sniff_scene_draft), or a reaction to something");
-                var what = spell == AmbientRecord.Emotes ? "emotes" : spells.Named(spell);
+                var what = NameOf(key, item);
                 notes.Add($"{what}: {item.Count} times by {item.Units.Count} creature(s), every {item.Intervals.Min() / 1000f:0.#} - {item.Intervals.Max() / 1000f:0.#} s" +
                           (target.HasValue ? $", on {target} {database.GetCachedCreatureTemplate(target.Value)?.Name}" : ""));
             }
-            if (things.ContainsKey(AmbientRecord.Emotes))
+            if (things.ContainsKey(AmbientKey.Emotes))
                 notes.Add("Emotes can belong to a talk of two creatures or to the stops of a path: check with sniff_events if they come at the same places or as answers");
             if (existing != null)
                 notes.Add($"The creature acts by a script already ({existing}): {SniffCandidate.MergeHint}");
@@ -95,11 +100,30 @@ public class AmbientExtractor : ISniffCandidateExtractor
                 SniffGuids = repeated.SelectMany(r => r.Value.Units).Distinct().Take(20).ToList(),
                 Packets = repeated.SelectMany(r => r.Value.Packets).Order().Take(5).ToList(),
                 Confidence = !ofClass && repeated.All(r => r.Value.Intervals.Count >= GoodIntervals) && actions.All(a => a.RepeatMax <= a.RepeatMin * MaxSpread) ? ExtractionConfidence.Medium : ExtractionConfidence.Low,
-                Title = $"{template.Name} ({entry}): repeats {string.Join(", ", repeated.Select(r => r.Key == AmbientRecord.Emotes ? "emotes " + string.Join(", ", r.Value.Emotes.Keys.Select(e => parameters.Named("EmoteParameter", e))) : spells.Named(r.Key)))}",
+                Title = $"{template.Name} ({entry}): repeats {string.Join(", ", repeated.Select(r => NameOf(r.Key, r.Value)))}",
                 Details = repeated.Select(r => SeenAction.Of(r.Key, r.Value)).ToList(),
-                Drafts = writers.Count > 0 ? await writers[0].Ambient(entry, actions) : []
+                Drafts = writers.Count > 0 ? await writers[0].Ambient(entry, actions, notes) : []
             });
         }
+    }
+
+    private string NameOf(AmbientKey key, AmbientObservation seen) => key.Kind switch
+    {
+        AmbientKind.Spell => spells.Named(key.Spell),
+        AmbientKind.Emotes => "emotes " + string.Join(", ", seen.Emotes.Keys.Select(e => parameters.Named("EmoteParameter", e))),
+        _ => $"'{seen.Lines.MaxBy(l => l.Value.Count).Key}'" + (seen.Lines.Count > 1 ? $" and {seen.Lines.Count - 1} other line(s)" : "")
+    };
+
+    /// <summary>The most frequent line, with the others.</summary>
+    private static SceneStep LineOf(uint entry, AmbientObservation seen)
+    {
+        var lines = seen.Lines.OrderByDescending(l => l.Value.Count).ToList();
+        var first = lines[0].Value.First;
+        return new SceneStep
+        {
+            Kind = SceneStepKind.Talk, Entry = entry, Time = 0, Packet = first.Packet, Text = first.Text, OtherTexts = [.. lines.Skip(1).Select(l => l.Key)], Id = (uint)(first.Emote ?? 0),
+            Voice = first.Sound ?? 0, ChatType = first.ChatType, Language = first.Language, TargetsSelf = true
+        };
     }
 
     /// <summary>Without the rare extremes: an action which was not seen makes one interval twice as long.</summary>

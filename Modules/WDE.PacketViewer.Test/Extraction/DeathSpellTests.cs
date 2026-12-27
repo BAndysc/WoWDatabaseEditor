@@ -32,6 +32,17 @@ public class DeathSpellTests
     }
 
     [Test]
+    public void SpellInFewDeathsKillsTheCreature()
+    {
+        var events = Enumerable.Range(0, 10).SelectMany(i => Fight(1, $"c{i}", i * 10000, 10, i < 4 ? 20 : null)).ToList();
+
+        var found = DeathSpell.Find(new[] { events });
+
+        Assert.That(found.Keys, Is.EqualTo(new[] { (1u, 20u) }));
+        Assert.That(found.Values.Single().KillsCreature);
+    }
+
+    [Test]
     public void SpellInTheDeathOfManyCreaturesIsOfThePlayer()
     {
         var events = Fight(1, "a", 0, 10, 20).Concat(Fight(2, "b", 10000, 10, 20)).Concat(Fight(3, "c", 20000, 10, 20)).ToList();

@@ -1,14 +1,54 @@
 using System.Collections.Generic;
 using System.Linq;
+using WDE.Common.Database;
 using WDE.Common.Services;
 using WDE.PacketViewer.Extraction.Extractors;
 using WDE.PacketViewer.Mcp.SniffEvents;
 
 namespace WDE.PacketViewer.Extraction.Combat;
 
-/// <summary>One thing which the creatures of an entry do outside of combat: a spell, or the emotes, which share one timer.</summary>
+public enum AmbientKind
+{
+    Spell,
+    /// <summary>All emotes: they share one timer.</summary>
+    Emotes,
+    /// <summary>All lines, a random one is said.</summary>
+    Lines
+}
+
+/// <summary>What is repeated. Only a spell has an id.</summary>
+public readonly record struct AmbientKey(AmbientKind Kind, uint Spell = 0)
+{
+    public static readonly AmbientKey Emotes = new(AmbientKind.Emotes), Lines = new(AmbientKind.Lines);
+    public static AmbientKey Of(uint spell) => new(AmbientKind.Spell, spell);
+}
+
+/// <summary>One thing which the creatures of an entry do outside of combat.</summary>
 public sealed class AmbientObservation
 {
+    /// <summary>The next line is always the same one: a monologue. A random one follows sometimes.</summary>
+    private const float SameNext = 0.8f;
+    private const int FewLines = 3;
+
+    private readonly Dictionary<(string line, string next), int> followedBy = new();
+
+    /// <summary>The first event of each line, and how many times it was said.</summary>
+    public Dictionary<string, (SniffEvent First, int Count)> Lines { get; } = new();
+    /// <summary>How many lines were said while others spoke next to it.</summary>
+    public int InTalk { get; set; }
+
+    /// <summary>The lines belong to a scene: others answer, or they come in the same order.</summary>
+    public bool IsScene => InTalk * 2 > Count || Lines.Count >= FewLines && IsMonologue || Lines.Values.All(l => l.Count == 1);
+
+    private bool IsMonologue => followedBy.Count > 0 && followedBy.GroupBy(f => f.Key.line).Sum(g => g.Max(f => f.Value)) >= followedBy.Values.Sum() * SameNext;
+
+    public void AddLine(SniffEvent e, string? before)
+    {
+        Lines[e.Text!] = Lines.TryGetValue(e.Text!, out var said) ? (said.First, said.Count + 1) : (e, 1);
+        if (before != null)
+            followedBy[(before, e.Text!)] = followedBy.GetValueOrDefault((before, e.Text!)) + 1;
+    }
+
     public List<int> Intervals { get; } = new();
     public Dictionary<uint, int> Emotes { get; } = new();
     public Dictionary<uint, int> TargetEntries { get; } = new();
@@ -24,12 +64,8 @@ public sealed class AmbientObservation
 /// <summary>What the creatures of one entry do outside of combat.</summary>
 public sealed class AmbientRecord
 {
-    /// <summary>Instead of a spell: the emotes.</summary>
-    public const uint Emotes = 0;
-
     public required uint Entry { get; init; }
-    /// <summary>By the spell, or <see cref="Emotes"/>.</summary>
-    public Dictionary<uint, AmbientObservation> Actions { get; } = new();
+    public Dictionary<AmbientKey, AmbientObservation> Actions { get; } = new();
     /// <summary>How long each creature was seen outside of combat, in milliseconds.</summary>
     public List<long> SeenFor { get; } = new();
 }
@@ -41,6 +77,10 @@ public sealed class AmbientObserver
     public const int MinInterval = 500;
     /// <summary>What a creature does right after the player spoke with it is an answer.</summary>
     private const int AnswerTime = 5000;
+    /// <summary>Lines of two creatures this close are a talk.</summary>
+    private const int TalkTime = 8000;
+    /// <summary>The line at the beginning of a fight can come before it.</summary>
+    private const int BeforeAggro = 1500;
 
     private readonly IDbcSpellService spells;
 
@@ -56,7 +96,8 @@ public sealed class AmbientObserver
         public long? PeaceSince;
         public long LastSeen;
         public long AnswersUntil;
-        public Dictionary<uint, long> Last { get; } = new();
+        public Dictionary<AmbientKey, long> Last { get; } = new();
+        public string? LastLine;
     }
 
     public IReadOnlyList<AmbientRecord> Observe(IReadOnlyList<SniffEventCollector> sniffs, uint? onlyEntry)
@@ -71,6 +112,8 @@ public sealed class AmbientObserver
     {
         var entryOf = sniff.Objects.GroupBy(o => o.Value.Guid).ToDictionary(o => o.Key, o => o.First().Key.Entry);
         var units = new Dictionary<string, Unit>();
+        var spoken = sniff.Events.Where(IsLine).ToList();
+        var fightsOf = sniff.Events.Where(e => e is { Type: SniffEventType.CombatEnter, Guid: not null }).ToLookup(e => e.Guid!, e => e.TimeMs);
         foreach (var e in sniff.Events)
         {
             if (e.Guid == null || e.Entry is not { } entry || !e.IsOfCreature || onlyEntry.HasValue && entry != onlyEntry)
@@ -87,6 +130,7 @@ public sealed class AmbientObserver
                     EndPeace(unit);
                     unit.PeaceSince = null;
                     unit.Last.Clear();
+                    unit.LastLine = null;
                     break;
                 case SniffEventType.CombatExit:
                     unit.PeaceSince = e.TimeMs;
@@ -97,19 +141,29 @@ public sealed class AmbientObserver
                     break;
                 case SniffEventType.Emote when e.Emote is > 0 and var emote && inPeace && e.TimeMs >= unit.AnswersUntil:
                 {
-                    if (Add(record, unit, e, AmbientRecord.Emotes) is { } seen)
+                    if (Add(record, unit, e, AmbientKey.Emotes) is { } seen)
                         seen.Emotes[(uint)emote] = seen.Emotes.GetValueOrDefault((uint)emote) + 1;
                     break;
                 }
                 case SniffEventType.SpellCast when e.Spell is { } spell and not CombatObserver.SpellDazed && inPeace && e.Triggered != true && e.ByPlayer != true && !spells.IsNoCombatSpell(spell):
                 {
-                    if (Add(record, unit, e, spell) is not { } seen)
+                    if (Add(record, unit, e, AmbientKey.Of(spell)) is not { } seen)
                         break;
                     var target = e.Target ?? (e.Targets is { Count: 1 } targets ? targets[0] : null);
                     if (target == null || target == e.Guid)
                         seen.OnSelf++;
                     else if (entryOf.TryGetValue(target, out var targetEntry) && targetEntry != 0)
                         seen.TargetEntries[targetEntry] = seen.TargetEntries.GetValueOrDefault(targetEntry) + 1;
+                    break;
+                }
+                case SniffEventType.Chat when inPeace && IsForAll(e) && e.TimeMs >= unit.AnswersUntil && !fightsOf[e.Guid].Any(start => start >= e.TimeMs && start - e.TimeMs <= BeforeAggro):
+                {
+                    if (Add(record, unit, e, AmbientKey.Lines) is not { } seen)
+                        break;
+                    seen.AddLine(e, unit.LastLine);
+                    unit.LastLine = e.Text;
+                    if (IsInTalk(spoken, e))
+                        seen.InTalk++;
                     break;
                 }
                 default:
@@ -122,20 +176,39 @@ public sealed class AmbientObserver
             EndPeace(unit);
     }
 
+    private static bool IsLine(SniffEvent e) => e.Type == SniffEventType.Chat && !string.IsNullOrEmpty(e.Text) && e.IsOfCreature;
+
+    // warnings and whispers are for one player: something the player does makes them
+    private static bool IsForAll(SniffEvent e) => IsLine(e) && (CreatureTextType?)e.ChatType is null or CreatureTextType.Say or CreatureTextType.Yell or CreatureTextType.Emote;
+
+    private static bool IsInTalk(List<SniffEvent> spoken, SniffEvent line)
+    {
+        var at = spoken.BinarySearch(line, ByPacket);
+        for (int i = at - 1; i >= 0 && line.TimeMs - spoken[i].TimeMs <= TalkTime; --i)
+            if (spoken[i].Guid != line.Guid)
+                return true;
+        for (int i = at + 1; i < spoken.Count && spoken[i].TimeMs - line.TimeMs <= TalkTime; ++i)
+            if (spoken[i].Guid != line.Guid)
+                return true;
+        return false;
+    }
+
+    private static readonly Comparer<SniffEvent> ByPacket = Comparer<SniffEvent>.Create((a, b) => a.Packet.CompareTo(b.Packet));
+
     private static void EndPeace(Unit unit)
     {
         if (unit.PeaceSince is { } since && unit.LastSeen > since)
             unit.Record.SeenFor.Add(unit.LastSeen - since);
     }
 
-    private static AmbientObservation? Add(AmbientRecord record, Unit unit, SniffEvent e, uint spell)
+    private static AmbientObservation? Add(AmbientRecord record, Unit unit, SniffEvent e, AmbientKey what)
     {
-        bool again = unit.Last.TryGetValue(spell, out var before);
+        bool again = unit.Last.TryGetValue(what, out var before);
         if (again && e.TimeMs - before < MinInterval)
             return null;
-        unit.Last[spell] = e.TimeMs;
-        if (!record.Actions.TryGetValue(spell, out var seen))
-            seen = record.Actions[spell] = new AmbientObservation();
+        unit.Last[what] = e.TimeMs;
+        if (!record.Actions.TryGetValue(what, out var seen))
+            seen = record.Actions[what] = new AmbientObservation();
         if (again)
             seen.Intervals.Add((int)(e.TimeMs - before));
         seen.Count++;

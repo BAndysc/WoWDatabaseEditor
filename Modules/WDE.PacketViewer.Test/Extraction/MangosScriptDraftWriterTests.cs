@@ -8,6 +8,7 @@ using NUnit.Framework;
 using WDE.Common.Database;
 using WDE.Common.Services.Mcp;
 using WDE.PacketViewer.Extraction;
+using WDE.PacketViewer.Extraction.Combat;
 using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Drafts.Models;
 
@@ -40,9 +41,9 @@ public class MangosScriptDraftWriterTests
     [Test]
     public async Task RelaysCastOnAnotherCreature()
     {
-        AmbientAction Cast(uint spell, bool needsTarget) => new() { Spell = spell, Emotes = new List<uint>(), TargetEntry = 9, NeedsTarget = needsTarget, RepeatMin = 1000, RepeatMax = 2000 };
+        AmbientAction Cast(uint spell, bool needsTarget) => new() { Kind = AmbientKind.Spell, Spell = spell, TargetEntry = 9, NeedsTarget = needsTarget, RepeatMin = 1000, RepeatMax = 2000 };
 
-        var drafts = await Writer(new OpenRelays()).Ambient(7, new[] { Cast(10, true), Cast(11, false), Cast(12, true) });
+        var drafts = await Writer(new OpenRelays()).Ambient(7, new[] { Cast(10, true), Cast(11, false), Cast(12, true) }, new List<string>());
 
         Assert.That(drafts.Select(d => d.Tool), Is.EqualTo(new[] { "dbscript_update", "dbscript_update", "eventai_update" }));
         Assert.That(drafts.Take(2).Select(d => (long)Json(d)["id"]!), Is.EqualTo(new[] { 700, 701 }));

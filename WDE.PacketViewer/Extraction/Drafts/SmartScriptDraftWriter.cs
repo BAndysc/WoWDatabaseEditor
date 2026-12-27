@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using WDE.Common.Database;
 using WDE.Common.Services.Mcp;
 using WDE.Module.Attributes;
+using WDE.PacketViewer.Extraction.Combat;
 using WDE.PacketViewer.Extraction.Drafts.Models;
 
 namespace WDE.PacketViewer.Extraction.Drafts;
@@ -25,6 +26,8 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
 
     /// <summary>The data id of the event which starts an actor.</summary>
     private const int StartData = 1;
+    /// <summary>The draft of the fights can add texts of its own, both are joined later.</summary>
+    private const int GroupsOfCombat = 3;
 
     private readonly IDatabaseProvider database;
     private readonly IMcpToolCaller tools;
@@ -90,13 +93,13 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
         private long nextGroup;
 
         // the rows of the new texts go to added
-        public Texts(uint entry, IReadOnlyList<ICreatureText> existing, long nextGroup, Dictionary<string, IBroadcastText> broadcastTexts, List<CreatureTextRow> added)
+        public Texts(uint entry, IReadOnlyList<ICreatureText> existing, long nextGroup, Dictionary<string, IBroadcastText> broadcastTexts, List<CreatureTextRow> added, long leaveFree = 0)
         {
             this.entry = entry;
             this.existing = existing;
             this.broadcastTexts = broadcastTexts;
             this.added = added;
-            this.nextGroup = Math.Max(existing.Count > 0 ? existing.Max(t => t.GroupId) + 1 : 0, nextGroup);
+            this.nextGroup = Math.Max(existing.Count > 0 ? existing.Max(t => t.GroupId) + 1 : 0, nextGroup) + leaveFree;
         }
 
         // known = the text of the database, null = the group is new
@@ -197,19 +200,26 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
         return ScriptedSpells.Read((SmartEventType)line.EventType, (SmartEventFlags)line.EventFlags, e, [line.ActionParam1, line.ActionParam2], (SmartTargetType)line.TargetType, dialect);
     }
 
-    public Task<IReadOnlyList<SniffScriptDraft>> Ambient(uint entry, IReadOnlyList<AmbientAction> actions)
+    public async Task<IReadOnlyList<SniffScriptDraft>> Ambient(uint entry, IReadOnlyList<AmbientAction> actions, List<string> notes)
     {
-        static SmartAction ToAction(AmbientAction action) => action.Spell != 0
-            ? Action(SmartActionType.Cast, action.TargetEntry is { } target ? Closest(target) : Self, [action.Spell])
-            : action.Emotes.Count == 1
-                ? Action(SmartActionType.Emote, null, [action.Emotes[0]])
-                : Action(SmartActionType.RandomEmote, null, [.. action.Emotes.Take(MaxRandomEmotes)]);
+        var newTexts = new List<CreatureTextRow>();
+        var texts = actions.Any(a => a.Line != null)
+            ? new Texts(entry, await database.GetCreatureTextsByEntryAsync(entry), (await UsedBy(entry)).nextGroup, await SceneBroadcastTexts.Find(database, actions.Select(a => a.Line).OfType<SceneStep>()), newTexts, GroupsOfCombat)
+            : null;
+        SmartAction ToAction(AmbientAction action) => action.Kind switch
+        {
+            AmbientKind.Spell => Action(SmartActionType.Cast, action.TargetEntry is { } target ? Closest(target) : Self, [action.Spell]),
+            AmbientKind.Lines => Action(SmartActionType.Talk, null, [texts!.GroupOf(action.Line!, out _)]),
+            _ => action.Emotes.Count == 1 ? Action(SmartActionType.Emote, null, [action.Emotes[0]])
+                : Action(SmartActionType.RandomEmote, null, [.. action.Emotes.Take(MaxRandomEmotes)])
+        };
 
-        return Task.FromResult<IReadOnlyList<SniffScriptDraft>>([Draft(entry, actions.GroupBy(a => (a.RepeatMin, a.RepeatMax)).Select(together => new SmartEvent
+        var script = Draft(entry, actions.GroupBy(a => (a.RepeatMin, a.RepeatMax)).Select(together => new SmartEvent
         {
             Id = SmartEventType.UpdateOutOfCombat, Params = [together.Key.RepeatMin, together.Key.RepeatMax, together.Key.RepeatMin, together.Key.RepeatMax],
             Actions = together.Select(ToAction).ToList()
-        }))]);
+        }));
+        return newTexts.Count > 0 ? [InsertTexts(newTexts, notes), script] : [script];
     }
 
     private static CreatureTextRow NewText(uint entry, long group, long id, string text, SceneStep step, IBroadcastText? broadcastText) => new()

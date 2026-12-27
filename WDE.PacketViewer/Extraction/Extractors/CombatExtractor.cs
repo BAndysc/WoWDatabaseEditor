@@ -109,6 +109,10 @@ public class CombatExtractor : ISniffCandidateExtractor
             notes.Add($"{spells.Named(spell)}: only {samples.First.Count + samples.Repeat.Count} timing(s) seen, the times are wider than that");
         if (combat.Count > 0)
             notes.Add("What made the creature cast is a guess: check the event, the health and the target of every spell");
+        foreach (var (spell, first) in record.FollowingSpells)
+            notes.Add($"Left out, {spells.Named(first)} casts it: {spells.Named(spell)}. It always comes at the same time");
+        foreach (var (spell, death) in record.KillingSpells)
+            notes.Add($"Left out: {spells.Named(spell)} comes only with {death.Packets.Count} of {record.Deaths} deaths, so it kills the creature. See what happens before it with sniff_events (packets {string.Join(", ", death.Packets.Take(5))}) and make an event of it");
         notes.AddRange(record.LineNotes);
         foreach (var (spell, death) in record.DeathSpells)
             notes.Add($"{spells.Named(spell)}: cast in {death.Packets.Count} deaths");

@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using WDE.Common.Database;
 using WDE.Common.Services.Mcp;
 using WDE.Module.Attributes;
+using WDE.PacketViewer.Extraction.Combat;
 using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Drafts.Models;
 
@@ -39,11 +40,19 @@ public class SmartScriptReader : ISniffScriptReader
         };
         var texts = await SmartTexts.Of(database, entry, drafts);
         for (int i = 0; i < events.Count; ++i)
-            Read(creature, events[i], new ScriptPlace(ScriptPart.Event, i), texts);
+            await Read(creature, events[i], new ScriptPlace(ScriptPart.Event, i), texts, drafts);
         return creature;
     }
 
-    private void Read(ScriptedCreature creature, SmartEvent e, ScriptPlace place, ILookup<long, string> texts)
+    private async Task ReadList(ScriptedCreature creature, long list, ScriptDrafts drafts)
+    {
+        var events = drafts.Of<SmartScriptDraft>(ScriptTools.SmartScriptUpdate).FirstOrDefault(d => d.ScriptType == SmartScriptType.TimedActionList && d.EntryOrGuid == list)?.Script.Events
+                     ?? (await tools.TryRead<SmartScriptContent>(ScriptTools.SmartScriptGet, new SmartScriptReference(list, SmartScriptType.TimedActionList)))?.Events ?? [];
+        creature.CastsOfStarted.UnionWith(events.SelectMany(e => e.Actions ?? [])
+            .Where(a => a.Id is SmartActionType.Cast or SmartActionType.SelfCast or SmartActionType.InvokerCast).Select(a => (uint)a.Params[0]));
+    }
+
+    private async Task Read(ScriptedCreature creature, SmartEvent e, ScriptPlace place, ILookup<long, string> texts, ScriptDrafts drafts)
     {
         var chance = e.Chance ?? Always;
         var isInPhase = e.Phases is not (null or 0);
@@ -52,18 +61,22 @@ public class SmartScriptReader : ISniffScriptReader
         {
             // what others do is not of this creature
             if (action.Source is not (null or { Id: SmartTargetType.None or SmartTargetType.Self }))
+            {
+                creature.EventsWithMore.Add(place.Index);
                 continue;
+            }
             switch (action.Id)
             {
                 case SmartActionType.BeginInlineActionList:
                     isInList = true;
+                    creature.EventsWithMore.Add(place.Index);
                     creature.Notes.Add($"Event {place.Index} has a timed list: compare it with sniff_verify_scene");
                     break;
                 case SmartActionType.Cast or SmartActionType.Emote or SmartActionType.RandomEmote when e.Id == SmartEventType.UpdateOutOfCombat:
                     if (!isInList && e.Flags?.HasFlag(SmartEventFlags.NotRepeatable) != true)
                         creature.Ambient.Add(new ScriptedAmbient(place, new AmbientAction
                         {
-                            Spell = action.Id == SmartActionType.Cast ? (uint)action.Params[0] : 0,
+                            Kind = action.Id == SmartActionType.Cast ? AmbientKind.Spell : AmbientKind.Emotes, Spell = action.Id == SmartActionType.Cast ? (uint)action.Params[0] : 0,
                             Emotes = action.Id == SmartActionType.Cast ? [] : [.. action.Params.Where(p => p != 0).Select(p => (uint)p).Distinct()],
                             TargetEntry = action.Target is { Id: SmartTargetType.ClosestCreature } target ? (uint)target.Params[0] : null,
                             RepeatMin = (int)e.Params[2], RepeatMax = (int)e.Params[3]
@@ -81,6 +94,8 @@ public class SmartScriptReader : ISniffScriptReader
                     var lines = texts[action.Params[0]].ToList();
                     if (lines.Count == 0)
                         creature.Notes.Add($"Event {place.Index} says the group {action.Params[0]}, which is not in creature_text");
+                    else if (e.Id == SmartEventType.UpdateOutOfCombat && !isInList && e.Flags?.HasFlag(SmartEventFlags.NotRepeatable) != true)
+                        creature.Ambient.Add(new ScriptedAmbient(place, ScriptedAmbient.Saying(lines, (int)e.Params[2], (int)e.Params[3]), !isInPhase && chance == Always));
                     else
                         creature.Lines.Add(new ScriptedLine(place, chance, isInPhase || isInList ? null : e.Id switch
                         {
@@ -91,6 +106,14 @@ public class SmartScriptReader : ISniffScriptReader
                     break;
                 case SmartActionType.FleeForAssist:
                     creature.Flights.Add(new ScriptedFlight(place, e.Id == SmartEventType.Health ? (int)e.Params[1] : 0));
+                    break;
+                case SmartActionType.CallTimedActionList:
+                    creature.EventsWithMore.Add(place.Index);
+                    creature.Notes.Add($"Event {place.Index} starts the timed list {action.Params[0]}: compare it with sniff_verify_scene");
+                    await ReadList(creature, action.Params[0], drafts);
+                    break;
+                default:
+                    creature.EventsWithMore.Add(place.Index);
                     break;
             }
         }

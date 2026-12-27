@@ -49,6 +49,24 @@ public class CreatureScriptMergerTests
     }
 
     [Test]
+    public void AnEventWhichDoesMoreIsLeftToTheAuthor()
+    {
+        var script = Script((0, Bolt));
+        script.EventsWithMore.Add(0);
+        var plan = CreatureScriptMerger.Plan(script, Check((Event(0), VerificationResult.Differs)), Script((0, Bolt)));
+        Assert.That(plan.IsEmpty);
+        Assert.That(plan.Notes.Single(), Does.Contain("by hand"));
+    }
+
+    [Test]
+    public void WhatAStartedScriptCastsIsNotAdded()
+    {
+        var script = Script((0, Bolt));
+        script.CastsOfStarted.Add(Shield);
+        Assert.That(CreatureScriptMerger.Plan(script, Check(), Script((0, Shield))).IsEmpty);
+    }
+
+    [Test]
     public void TheSpellListIsNotRepeatedInTheScript()
     {
         var script = new ScriptedCreature { Origin = ScriptOrigin.None };
