@@ -70,6 +70,9 @@ public static class CreatureScriptMerger
             var lines = draft.Lines.Where(l => l.Place == new ScriptPlace(ScriptPart.Event, i)).ToList();
             if (lines.Count > 0 && subjects.All(s => s.Kind is ScriptSubjectKind.AggroLine or ScriptSubjectKind.DeathLine or ScriptSubjectKind.SpawnLine) && lines.All(l => l.Texts.All(script.Says)))
                 continue;
+            // a script which this one starts plays them already
+            if (draft.Ambient.Where(a => a.Place == new ScriptPlace(ScriptPart.Event, i)).ToList() is { Count: > 0 } ambient && ambient.All(a => a.Action.Kind == AmbientKind.Emotes && a.Action.Emotes.All(script.EmotesElsewhere.Contains)))
+                continue;
             // the mode of a caster and such: only together with a whole new script
             if (subjects.Count == 0 && script.Events > 0)
                 continue;

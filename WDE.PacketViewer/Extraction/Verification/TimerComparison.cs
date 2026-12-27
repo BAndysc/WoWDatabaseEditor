@@ -41,6 +41,9 @@ public static class TimerComparison
         return late >= EnoughLate && late * 2 > seen.Count ? $"{late} of {seen.Count} came later, after up to {seen.Max() / 1000f:0.#} s" : null;
     }
 
+    /// <summary>One missed cast can be a creature which was stunned, two are another timer.</summary>
+    public static bool IsNeverRepeated(long longestWithout, int repeatMax) => IsOver(longestWithout, 2 * repeatMax);
+
     /// <summary>The timer had to elapse in this time.</summary>
     public static bool IsOver(long milliseconds, int timerMax) => milliseconds > (long)timerMax + LateMs;
 }

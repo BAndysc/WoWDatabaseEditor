@@ -36,6 +36,8 @@ public sealed record SceneTrigger
     public long DelayMs { get; init; }
     /// <summary>The spell of the item was cast on the main actor.</summary>
     public bool HitsMainActor { get; init; }
+    /// <summary>The main actor is a summon of the player.</summary>
+    public bool SummonedByPlayer { get; init; }
 
     /// <summary>The last thing the player did before the start, or the spawn of the main actor. The events are in the order of time.</summary>
     public static SceneTrigger? Find(IReadOnlyList<SniffEvent> events, string mainActor, IReadOnlySet<string> actors, long start)
@@ -59,6 +61,17 @@ public sealed record SceneTrigger
         if (spawn != null && action != null)
             return spawn with { Description = $"{spawn.Description} ({action.Description})" };
         return spawn ?? action ?? otherSpawn;
+    }
+
+    /// <summary>The main actor belongs to the player, or comes from a spell which a player cast right before.</summary>
+    public static bool IsSummonOfPlayer(SniffObjectInfo actor, IReadOnlyList<SniffEvent> events, long spawnTime)
+    {
+        if (actor.SummonedByPlayer || actor.CreatedBySpell is not (> 0 and var spell))
+            return actor.SummonedByPlayer;
+        for (int i = LowerBound(events, spawnTime - MaxDelay); i < events.Count && events[i].TimeMs <= spawnTime; ++i)
+            if (events[i].Spell == spell && (events[i].Type == SniffEventType.PlayerUseItem || events[i] is { Type: SniffEventType.SpellCast or SniffEventType.SpellCastStart, ObjectType: UniversalHighGuid.Player }))
+                return true;
+        return false;
     }
 
     private static SceneTrigger? Of(SniffEvent e)

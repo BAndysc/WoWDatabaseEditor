@@ -32,6 +32,8 @@ public sealed class SceneVerifier
     /// <summary>The index of the step of the sniff for each step of the script, -1 = none.</summary>
     private readonly int[] matches;
     private readonly bool[] isTaken;
+    /// <summary>The lines whose emote or voice is one of the steps.</summary>
+    private readonly HashSet<(SceneStep Line, bool IsVoice)> partsTaken = new();
 
     private SceneVerifier(IReadOnlyList<ScriptedStep> scripted, IReadOnlyList<SceneStep> seen, IDbcSpellService spells)
     {
@@ -207,6 +209,8 @@ public sealed class SceneVerifier
             yield return $"It is {distance:0.#} yd away in the sniff, at {ScenePosition.Of(match.Position)}";
         if (step.Kind == SceneStepKind.Move && step.Runs is { } runs && runs != match.Runs)
             yield return match.Runs ? "It runs in the sniff" : "It walks in the sniff";
+        if (step is { Kind: SceneStepKind.Cast, OnSelf: true } && !match.TargetsSelf)
+            yield return $"It is cast on {(match.TargetsPlayer ? "the player" : match.TargetEntry?.ToString() ?? "something else")} in the sniff, the script casts it on the caster";
         if (step.Kind == SceneStepKind.Turn && step.Orientation is { } a && match.Orientation is { } b && MathF.Abs(MathF.IEEERemainder(a - b, MathF.Tau)) > FacingTolerance)
             yield return $"It faces {b:0.##} in the sniff";
     }
@@ -215,7 +219,8 @@ public sealed class SceneVerifier
     {
         // an emote or a voice can be a part of the line
         if (seen.FirstOrDefault(s => s.Kind == SceneStepKind.Talk && s.Entry == step.Entry && IsInTime(step, s, offset) &&
-                                     (IsEmote(step.Kind) && step.Ids.Contains(s.Id) || step.Kind == SceneStepKind.Sound && step.Ids.Contains(s.Voice))) is { } line)
+                                     (IsEmote(step.Kind) && step.Ids.Contains(s.Id) || step.Kind == SceneStepKind.Sound && step.Ids.Contains(s.Voice)) &&
+                                     !partsTaken.Contains((s, step.Kind == SceneStepKind.Sound))) is { } line && partsTaken.Add((line, step.Kind == SceneStepKind.Sound)))
             return check with { SeenAt = line.Time, Packet = line.Packet != 0 ? line.Packet : null };
         if (step.IsOptional)
             return check with { Result = VerificationResult.CantTell, Why = "Not in this play of the scene, but the script does it only sometimes" };

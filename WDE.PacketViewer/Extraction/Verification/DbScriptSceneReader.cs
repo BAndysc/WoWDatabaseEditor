@@ -20,19 +20,20 @@ public class DbScriptSceneReader : ISniffSceneReader
     private const int MaxDepth = 5;
     private const int MaxScripts = 20;
 
-    private enum RandomTemplate
-    {
-        Text = 0,
-        Relay = 1
-    }
-
     /// <summary>Entry 0 = it is no creature, or not known.</summary>
     private readonly record struct Actor(uint Entry, long? Guid = null);
 
-    private readonly record struct Actors(Actor Source, Actor Target);
+    /// <summary>AreSame = the source is the target. Two creatures of one entry are not.</summary>
+    private readonly record struct Actors(Actor Source, Actor Target, bool AreSame)
+    {
+        public static Actors Alone(Actor actor) => new(actor, actor, true);
+    }
 
     /// <summary>Where a scene starts: a script, or a path of a creature with scripts at its points.</summary>
     private readonly record struct Root(DbScriptReference? Script, CreaturePath? Path);
+
+    /// <summary>What the main actor does after its spawn, by EventAI.</summary>
+    private readonly record struct SpawnScript(IReadOnlyList<EventAiEvent> Events, ScriptOrigin Origin);
 
     private readonly IDatabaseProvider database;
     private readonly IMySqlExecutor executor;
@@ -52,9 +53,26 @@ public class DbScriptSceneReader : ISniffSceneReader
         if (scripts.SmartScript != null)
             throw new McpToolException("This core has no SmartScript: use dbScript");
         var drafts = scripts.Drafts.Of<DbScriptDraft>(ScriptTools.DbScriptUpdate).ToDictionary(d => new DbScriptReference(d.Type, d.Id), d => d.Rows);
-        var roots = scripts.DbScript is { } wanted ? [new Root(wanted, null)] : await JoinPaths(drafts.Count > 0 ? NotStartedByOthers(drafts) : await Find(content), content.MainEntry);
+        var ai = await ReadEvents(content.MainEntry, scripts.Drafts);
+        var onSelf = new HashSet<long>();
+        foreach (var action in ai.Events.SelectMany(e => e.Actions ?? []).Where(a => a.Id == EventAiActionType.StartRelayScript && (EventAiTarget)a.Params[1] == EventAiTarget.Self))
+            onSelf.UnionWith(await executor.RelaysOf(action));
+        var roots = scripts.DbScript is { } wanted ? [new Root(wanted, null)] : await JoinPaths(drafts.Count > 0 ? NotStartedByOthers(drafts) : await Find(content, ai.Events), content.MainEntry);
         var scenes = new List<ScriptedScene>();
-        foreach (var root in roots.Take(MaxScripts))
+        var startedAtSpawn = new HashSet<DbScriptReference>();
+        // with drafts it is only asked for when one of them is the EventAI
+        if (scripts.DbScript == null && (drafts.Count == 0 || ai.Origin == ScriptOrigin.Draft))
+        {
+            var scene = new ScriptedScene { Name = $"{SmartScriptType.Creature} {content.MainEntry}", Origin = ai.Origin };
+            var expansion = new Expansion(this, scene, drafts);
+            await expansion.AddSpawn(ai.Events, new Actor(content.MainEntry));
+            if (scene.Steps.Count > 0)
+            {
+                scenes.Add(scene);
+                startedAtSpawn.UnionWith(expansion.Started);
+            }
+        }
+        foreach (var root in roots.Where(r => r.Script == null || !startedAtSpawn.Contains(r.Script)).Take(MaxScripts))
         {
             var isDraft = root.Script is { } script ? drafts.ContainsKey(script) : drafts.Count > 0;
             var scene = new ScriptedScene { Name = root.Path?.ToString() ?? NameOf(root.Script!), Origin = isDraft ? ScriptOrigin.Draft : ScriptOrigin.Database };
@@ -63,13 +81,21 @@ public class DbScriptSceneReader : ISniffSceneReader
             if (root.Path is { } path)
                 await expansion.Follow(path, actor, default, false, 0);
             else
-                await expansion.Add(root.Script!, new Actors(actor, new Actor(0)), default, false, 0);
+                await expansion.Add(root.Script!, root.Script is { Type: DbScriptTable.Relay, Id: var relay } && onSelf.Contains(relay) ? Actors.Alone(actor) : new Actors(actor, new Actor(0), false), default, false, 0);
             if (scene.Steps.Count > 0)
                 scenes.Add(scene);
             else if (scripts.DbScript != null)
                 throw new McpToolException(expansion.Scripts == 0 ? $"{scene.Name} does not exist" : $"{scene.Name} has no steps which can be compared. {string.Join("; ", scene.Notes)}");
         }
         return scenes;
+    }
+
+    private async Task<SpawnScript> ReadEvents(uint entry, ScriptDrafts drafts)
+    {
+        if (drafts.Of<EventAiDraft>(ScriptTools.EventAiUpdate).FirstOrDefault(d => d.EntryOrGuid == entry) is { } draft)
+            return new SpawnScript(draft.Script.Events, ScriptOrigin.Draft);
+        var current = await tools.TryRead<EventAiContent>(ScriptTools.EventAiGet, new EventAiReference(entry));
+        return new SpawnScript(current?.Script.Events ?? [], current?.FromOpenDocument == true ? ScriptOrigin.OpenDocument : ScriptOrigin.Database);
     }
 
     private static string NameOf(DbScriptReference script) => new SniffScriptUse(script.Type, script.Id).ToString();
@@ -92,7 +118,7 @@ public class DbScriptSceneReader : ISniffSceneReader
     }
 
     /// <summary>The scripts which the main actor starts, and the ones with its lines.</summary>
-    private async Task<IReadOnlyList<DbScriptReference>> Find(SceneContent content)
+    private async Task<IReadOnlyList<DbScriptReference>> Find(SceneContent content, IReadOnlyList<EventAiEvent> events)
     {
         var found = new List<DbScriptReference>();
         if (usage != null)
@@ -101,24 +127,11 @@ public class DbScriptSceneReader : ISniffSceneReader
             found.AddRange(texts.Values.SelectMany(t => t.Scripts).Where(s => s.Table.HasValue).GroupBy(s => s).OrderByDescending(s => s.Count())
                 .Select(s => new DbScriptReference(s.Key.Table!.Value, s.Key.Id)));
         }
-        if (await tools.TryRead<EventAiContent>(ScriptTools.EventAiGet, new EventAiReference(content.MainEntry)) is { } ai)
-            foreach (var action in ai.Script.Events.SelectMany(e => e.Actions ?? []).Where(a => a.Id == EventAiActionType.StartRelayScript))
-            {
-                // a negative one is a random template
-                if (action.Params[0] > 0)
-                    found.Add(new DbScriptReference(DbScriptTable.Relay, action.Params[0]));
-                else
-                    found.AddRange((await TargetsOf(RandomTemplate.Relay, -action.Params[0])).Select(id => new DbScriptReference(DbScriptTable.Relay, id)));
-            }
+        foreach (var action in events.SelectMany(e => e.Actions ?? []))
+            found.AddRange((await executor.RelaysOf(action)).Select(id => new DbScriptReference(DbScriptTable.Relay, id)));
         if (usage != null && (await usage.FindScripts([content.MainEntry])).TryGetValue(content.MainEntry, out var scripts))
             found.AddRange(scripts.Where(s => s.Table.HasValue).Select(s => new DbScriptReference(s.Table!.Value, s.Id)));
         return found.Distinct().ToList();
-    }
-
-    private async Task<IReadOnlyList<long>> TargetsOf(RandomTemplate type, long template)
-    {
-        var rows = await executor.ExecuteSelectSql($"SELECT `target_id` FROM `dbscript_random_templates` WHERE `id` = {template} AND `type` = {(int)type}");
-        return rows.Select(row => Convert.ToInt64(rows.Value(row, 0))).ToList();
     }
 
     /// <summary>The ids of broadcast_text, without the ones of a random template.</summary>
@@ -127,14 +140,14 @@ public class DbScriptSceneReader : ISniffSceneReader
 
     private async Task<IReadOnlyList<string>> TextsOf(DbScriptRow row, ScriptedScene scene)
     {
-        IEnumerable<long> ids = row[DbScriptParameters.RandomTemplate] is not 0 and var template ? await TargetsOf(RandomTemplate.Text, (long)template)
+        IEnumerable<long> ids = row[DbScriptParameters.RandomTemplate] is not 0 and var template ? await executor.TargetsOf(RandomTemplate.Text, (long)template)
             : TextIdsOf(row);
         var texts = new List<string>();
         foreach (var id in ids)
         {
-            if (await database.GetBroadcastTextByIdAsync((uint)id) is { } text)
-                texts.AddRange(new[] { text.Text, text.Text1 }.OfType<string>().Where(t => t.Length > 0).Distinct());
-            else
+            var said = await database.TextsOf(id);
+            texts.AddRange(said);
+            if (said.Count == 0)
                 scene.Notes.Add($"{scene.Name} says the text {id}, which is not in broadcast_text");
         }
         return texts;
@@ -151,6 +164,50 @@ public class DbScriptSceneReader : ISniffSceneReader
 
         /// <summary>How many of the scripts exist.</summary>
         public int Scripts { get; private set; }
+
+        public HashSet<DbScriptReference> Started { get; } = new();
+
+        /// <summary>The events of the spawn and the first run of the timers, one after another.</summary>
+        public async Task AddSpawn(IReadOnlyList<EventAiEvent> events, Actor actor)
+        {
+            for (int i = 0; i < events.Count; ++i)
+            {
+                var e = events[i];
+                if (e.Id is not (EventAiEventType.Spawned or EventAiEventType.TimerOutOfCombat or EventAiEventType.Timer))
+                    continue;
+                var time = e.Id == EventAiEventType.Spawned ? default : new TimeRange((int)e.Params[0], (int)Math.Max(e.Params[0], e.Params[1]));
+                var isOptional = (e.Chance ?? EventAiEvent.Always) < EventAiEvent.Always || e.PhaseMask is not (null or 0) || e.Flags?.HasFlag(EventAiEventFlags.RandomAction) == true;
+                var actions = e.Actions ?? [];
+                for (int a = 0; a < actions.Count; ++a)
+                    await AddAction(actions[a], new ScriptedStep { Place = new ScriptRow(scene.Name, i, a), Entry = actor.Entry, Time = time, IsOptional = isOptional, Kind = default }, actor);
+            }
+        }
+
+        private async Task AddAction(EventAiAction action, ScriptedStep step, Actor actor)
+        {
+            switch (action.Id)
+            {
+                case EventAiActionType.Text or EventAiActionType.TextOfTemplate:
+                    var texts = new List<string>();
+                    foreach (var id in await reader.executor.TextIdsOf(action))
+                        texts.AddRange(await reader.database.TextsOf(id));
+                    if (texts.Count > 0)
+                        scene.Steps.Add(step with { Kind = SceneStepKind.Talk, Texts = texts });
+                    break;
+                case EventAiActionType.Emote or EventAiActionType.RandomEmote:
+                    scene.Steps.Add(step with { Kind = SceneStepKind.Emote, Ids = [.. action.Params.Where(p => p != 0).Select(p => (uint)p).Distinct()] });
+                    break;
+                case EventAiActionType.Cast:
+                    scene.Steps.Add(step with { Kind = SceneStepKind.Cast, Ids = [(uint)action.Params[0]], OnSelf = (EventAiTarget)action.Params[1] == EventAiTarget.Self });
+                    break;
+                case EventAiActionType.StartRelayScript:
+                    var relays = await reader.executor.RelaysOf(action);
+                    var actors = (EventAiTarget)action.Params[1] == EventAiTarget.Self ? Actors.Alone(actor) : new Actors(actor, default, false);
+                    foreach (var relay in relays)
+                        await Add(new DbScriptReference(DbScriptTable.Relay, relay), actors, step.Time, step.IsOptional || relays.Count > 1, 1);
+                    break;
+            }
+        }
 
         /// <summary>Goes along a path once, with the scripts and the pauses of its points.</summary>
         public async Task Follow(CreaturePath path, Actor actor, TimeRange start, bool isOptional, int depth)
@@ -199,7 +256,7 @@ public class DbScriptSceneReader : ISniffSceneReader
                 }
                 places[actor] = point.Position;
                 if (point.Script != 0)
-                    await Add(new DbScriptReference(DbScriptTable.CreatureMovement, point.Script), new Actors(actor, actor), time, isOptional, depth + 1);
+                    await Add(new DbScriptReference(DbScriptTable.CreatureMovement, point.Script), Actors.Alone(actor), time, isOptional, depth + 1);
                 time = time.Later(point.WaitMs);
             }
         }
@@ -219,6 +276,7 @@ public class DbScriptSceneReader : ISniffSceneReader
                 return;
             }
             Scripts++;
+            Started.Add(script);
             var time = start;
             for (int i = 0; i < rows.Count; ++i)
             {
@@ -234,12 +292,13 @@ public class DbScriptSceneReader : ISniffSceneReader
         {
             var source = Resolve(row.Source ?? DbScriptObject.OriginalSource, row, actors);
             var target = Resolve(row.Target ?? DbScriptObject.OriginalTarget, row, actors);
+            var areSame = AreSame(row, actors);
             if (row.Command == DbScriptCommand.StartRelay)
             {
                 var template = (long)row[DbScriptParameters.RandomTemplate];
-                var relays = template != 0 ? await reader.TargetsOf(RandomTemplate.Relay, template) : [(long)row[DbScriptParameters.Relay]];
+                var relays = template != 0 ? await reader.executor.TargetsOf(RandomTemplate.Relay, template) : [(long)row[DbScriptParameters.Relay]];
                 foreach (var relay in relays)
-                    await Add(new DbScriptReference(DbScriptTable.Relay, relay), new Actors(source, target), time, isOptional || relays.Count > 1, depth + 1);
+                    await Add(new DbScriptReference(DbScriptTable.Relay, relay), new Actors(source, target, areSame), time, isOptional || relays.Count > 1, depth + 1);
                 return;
             }
             if (row.Command == DbScriptCommand.SetRun)
@@ -247,7 +306,7 @@ public class DbScriptSceneReader : ISniffSceneReader
                 runs[source] = row[DbScriptParameters.Run] != 0;
                 return;
             }
-            if (row is { Command: DbScriptCommand.SetMovement, Variant: DbScriptParameters.WaypointVariant } && source.Entry != 0)
+            if (row is { Command: DbScriptCommand.SetMovement, Variant: DbScriptParameters.WaypointVariant or DbScriptParameters.SplineVariant or DbScriptParameters.LinearVariant } && source.Entry != 0)
             {
                 if ((DbScriptForcedMovement)row[DbScriptParameters.ForcedMovement] is var forced and (DbScriptForcedMovement.Walk or DbScriptForcedMovement.Run))
                     runs[source] = forced == DbScriptForcedMovement.Run;
@@ -268,9 +327,16 @@ public class DbScriptSceneReader : ISniffSceneReader
                 places[actor] = position;
             scene.Steps.Add(step with
             {
-                Place = place, Entry = actor.Entry, IsOptional = isOptional,
+                Place = place, Entry = actor.Entry, IsOptional = isOptional, OnSelf = step.Kind == SceneStepKind.Cast && areSame ? true : null,
                 Time = step.Kind == SceneStepKind.Despawn ? time.Later((int)row[DbScriptParameters.DespawnDelay]) : time
             });
+        }
+
+        /// <summary>The buddy can be another creature of the same entry: it is itself only when it is both.</summary>
+        private static bool AreSame(DbScriptRow row, Actors actors)
+        {
+            var (source, target) = (row.Source ?? DbScriptObject.OriginalSource, row.Target ?? DbScriptObject.OriginalTarget);
+            return source == target || actors.AreSame && source != DbScriptObject.Buddy && target != DbScriptObject.Buddy;
         }
 
         private async Task<ScriptedStep?> Read(DbScriptRow row, Actor actor)

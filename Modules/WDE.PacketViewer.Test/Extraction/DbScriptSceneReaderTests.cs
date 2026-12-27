@@ -19,9 +19,10 @@ public class DbScriptSceneReaderTests
     private sealed class Scripts : IMcpToolCaller
     {
         public Dictionary<DbScriptReference, string> Rows { get; } = new();
-        public bool Has(string tool) => tool == ScriptTools.DbScriptGet;
+        public string? Events { get; init; }
+        public bool Has(string tool) => tool == ScriptTools.DbScriptGet || tool == ScriptTools.EventAiGet && Events != null;
         public Task<string> Call(string tool, object arguments, CancellationToken token = default) =>
-            Rows.TryGetValue((DbScriptReference)arguments, out var rows) ? Task.FromResult($$"""{"rows": [{{rows}}]}""") : throw new McpNotFoundException("no script");
+            tool == ScriptTools.EventAiGet ? Task.FromResult($$"""{"script": {"events": [{{Events}}]}, "fromOpenDocument": false}""") : Rows.TryGetValue((DbScriptReference)arguments, out var rows) ? Task.FromResult($$"""{"rows": [{{rows}}]}""") : throw new McpNotFoundException("no script");
     }
 
     private static IDatabaseSelectResult Table(params object[][] rows)
@@ -69,5 +70,23 @@ public class DbScriptSceneReaderTests
         Task Read(long id) => reader.Read(new SceneScripts(new DbScriptReference(DbScriptTable.Event, id), null, ScriptDrafts.None), new SceneContent(Entry, [Entry], []));
         Assert.That(() => Read(1), Throws.TypeOf<McpToolException>().With.Message.Contains("no steps"));
         Assert.That(() => Read(2), Throws.TypeOf<McpToolException>().With.Message.Contains("does not exist"));
+    }
+
+    [Test]
+    public async Task TheEventsOfTheSpawnAreAScene()
+    {
+        var tools = new Scripts
+        {
+            Events = """
+                {"id": 11, "actions": [{"id": 53, "params": [{"index": 0, "value": 5}, {"index": 1, "value": 0}]}]},
+                {"id": 29, "params": [{"index": 0, "value": 6000}, {"index": 1, "value": 6000}], "actions": [{"id": 11, "params": [{"index": 0, "value": 100}, {"index": 1, "value": 11}]}]},
+                {"id": 4, "actions": [{"id": 11, "params": [{"index": 0, "value": 200}]}]}
+                """,
+            Rows = { [new DbScriptReference(DbScriptTable.Relay, 5)] = """{"kind": "Wait", "milliseconds": 1000}, {"kind": "Step", "command": 15, "params": [{"name": "Spell", "value": 50}]}""" }
+        };
+        var reader = new DbScriptSceneReader(Substitute.For<IDatabaseProvider>(), Substitute.For<IMySqlExecutor>(), tools, []);
+        // the relay is a part of it, not another scene
+        var scene = (await reader.Read(new SceneScripts(null, null, ScriptDrafts.None), new SceneContent(Entry, [Entry], []))).Single();
+        Assert.That(scene.Steps.Select(s => (s.Time.Min, s.Ids.Single(), s.OnSelf)), Is.EqualTo(new[] { (1000, 50u, (bool?)true), (6000, 100u, false) }));
     }
 }

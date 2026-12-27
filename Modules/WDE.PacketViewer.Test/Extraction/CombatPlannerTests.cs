@@ -89,4 +89,13 @@ public class CombatPlannerTests
     {
         Assert.That(Plan(new CombatObservation { Spell = 1, First = { 6000 }, OnOthers = 1, IsAroundCaster = true }, Other(5, CombatCast.Timed)).Target, Is.EqualTo(CombatTarget.Self));
     }
+
+    [Test]
+    public void TheRepeatOfOthersIsNotTakenAgainstTheSniff()
+    {
+        var often = new CombatPrecedent(5, new CombatSpell { Spell = 1, Cast = CombatCast.Timed, RepeatMin = 2000, RepeatMax = 3000 });
+        CombatSpell After(int withoutCast) => Plan(new CombatObservation { Spell = 1, First = { 6000 }, OnOthers = 1, LongestWithout = withoutCast }, often);
+        Assert.That(After(4000).RepeatMax, Is.EqualTo(3000));
+        Assert.That(After(33000).RepeatMin, Is.GreaterThanOrEqualTo(33000));
+    }
 }

@@ -162,4 +162,27 @@ public class CreatureVerifierTests
         Casts(Timed(1000, 2000, 3000, 4000));
         Assert.That(Verify().Checks.Single().Result, Is.EqualTo(VerificationResult.CantTell));
     }
+
+    [Test]
+    public void ARepeatWhichNeverCameDiffers()
+    {
+        Fought(Bolt, [1000]);
+        Casts(Timed(0, 2000, 5000, 9000));
+        fights.Spells[Bolt].LongestWithout = 32000;
+        Assert.That(Verify().Checks.Single().Why, Does.Contain("No fight had a second cast"));
+        fights.Spells[Bolt].LongestWithout = 8000;
+        var check = Verify().Checks.Single();
+        Assert.That(check.Result, Is.EqualTo(VerificationResult.Confirmed));
+        Assert.That(check.Why, Does.Contain("nothing tells if the repeat time is right"));
+    }
+
+    [Test]
+    public void ALowHealthEventIsNotConfirmedByTheCastsOfATimer()
+    {
+        Fought(Bolt, [1000, 11000]);
+        fights.Spells[Bolt].Health.AddRange([95, 48]);
+        Casts(Timed(0, 2000, 9000, 11000));
+        Casts(new CombatSpell { Spell = Bolt, Cast = CombatCast.LowHealth, Target = CombatTarget.Victim, HealthPct = 15 });
+        Assert.That(Verify().Checks.Select(c => c.Result), Is.EqualTo(new[] { VerificationResult.Confirmed, VerificationResult.CantTell }));
+    }
 }

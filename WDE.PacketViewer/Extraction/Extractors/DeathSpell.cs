@@ -24,6 +24,9 @@ public sealed class DeathSpell
     /// <summary>It comes only with some deaths, so the death doesn't make it: rather it kills the creature, or despawns it.</summary>
     public bool KillsCreature { get; private set; }
 
+    /// <summary>Every cast was in the moment of a death, but too few to tell why: the fight can have ended just then.</summary>
+    public bool IsUnclear { get; private set; }
+
     public static Dictionary<(uint Entry, uint Spell), DeathSpell> Find(IEnumerable<IReadOnlyList<SniffEvent>> sniffs)
     {
         var result = new Dictionary<(uint Entry, uint Spell), DeathSpell>();
@@ -55,14 +58,12 @@ public sealed class DeathSpell
         foreach (var bySpell in result.Where(r => r.Value.others == 0).GroupBy(r => r.Key.Spell).Where(g => g.Count() >= FewCreatures))
             foreach (var (_, death) in bySpell)
                 death.OfPlayer = true;
-        // once can be a fight which ended in the middle of a cast
-        var ofDeaths = new Dictionary<(uint Entry, uint Spell), DeathSpell>();
-        foreach (var (key, death) in result.Where(r => r.Value.others == 0))
+        var ofDeaths = result.Where(r => r.Value.others == 0).ToDictionary(r => r.Key, r => r.Value);
+        foreach (var (key, death) in ofDeaths)
         {
             var isInMostDeaths = death.Packets.Count > 1 && death.Packets.Count * 2 >= deathsOfEntry[key.Entry];
             death.KillsCreature = !death.OfPlayer && !isInMostDeaths && death.Packets.Count >= ManyDeaths;
-            if (death.OfPlayer || isInMostDeaths || death.KillsCreature)
-                ofDeaths[key] = death;
+            death.IsUnclear = !death.OfPlayer && !isInMostDeaths && !death.KillsCreature;
         }
         return ofDeaths;
     }

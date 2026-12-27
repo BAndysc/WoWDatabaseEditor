@@ -13,7 +13,7 @@ public readonly record struct PathPoint(ScenePosition Position, int WaitMs, long
 public static class PathTravel
 {
     /// <summary>Yards in a second, for a creature with the speed 1.</summary>
-    private const float WalkSpeed = 2.5f, RunSpeed = 7;
+    public const float WalkSpeed = 2.5f, RunSpeed = 7;
     /// <summary>A path is not walked as exactly as it is computed, in percent.</summary>
     private const int Tolerance = 15;
 

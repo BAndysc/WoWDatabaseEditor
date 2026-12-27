@@ -4,6 +4,7 @@ using System.Linq;
 using System.Numerics;
 using WDE.Common.Services;
 using WDE.PacketViewer.Extraction.Combat;
+using WDE.PacketViewer.Extraction.Verification;
 using WDE.PacketViewer.Mcp.SniffEvents;
 using WowPacketParser.Proto;
 
@@ -90,7 +91,7 @@ public static class SceneBuilder
             {
                 Kind = kind.Value, Entry = entry, Actor = e.Guid, Time = time, Packet = e.Packet, Text = e.Text, Voice = kind == SceneStepKind.Talk ? e.Sound ?? 0 : 0, ChatType = e.ChatType, Language = e.Language, Position = e.Position,
                 Orientation = kind == SceneStepKind.Move ? FacingAfter(e, targetInfo) : kind == SceneStepKind.Turn ? e.Orientation : null, Previous = kind == SceneStepKind.StandState ? (uint)(e.OldValue ?? 0) : 0,
-                Runs = kind == SceneStepKind.Move && SpeedOf(e) > WalkMaxSpeed,
+                Runs = kind == SceneStepKind.Move && SpeedOf(e) > FastestWalkOf(objects.GetValueOrDefault(e.Guid)),
                 Jump = kind == SceneStepKind.Jump && e.DurationMs is { } inAir && e.Value is { } gravity ? JumpSpeed.Of(SpeedOf(e) * inAir / 1000, inAir / 1000f, (float)gravity) : null,
                 Id = kind switch
                 {
@@ -163,6 +164,10 @@ public static class SceneBuilder
         SniffEventType.FactionChanged => SceneStepKind.Faction,
         _ => null
     };
+
+    /// <summary>In the middle between the walk and the run of the creature, when the sniff has its speeds.</summary>
+    private static float FastestWalkOf(SniffObjectInfo? creature) =>
+        creature?.Look is { SpeedWalk: > 0, SpeedRun: > 0 } look && PathTravel.WalkSpeed * look.SpeedWalk is var walk && PathTravel.RunSpeed * look.SpeedRun is var run && run > walk ? (walk + run) / 2 : WalkMaxSpeed;
 
     private static float SpeedOf(SniffEvent e)
     {

@@ -16,7 +16,9 @@ public enum EventAiEventType
     Range = 9,
     Spawned = 11,
     FriendlyHealth = 14,
-    FriendlyMissingBuff = 16
+    FriendlyMissingBuff = 16,
+    /// <summary>A timer in and out of combat.</summary>
+    Timer = 29
 }
 
 [JsonConverter(typeof(JsonNumberEnumConverter<EventAiActionType>))]
@@ -31,6 +33,8 @@ public enum EventAiActionType
     Cast = 11,
     Flee = 25,
     StartRelayScript = 53,
+    /// <summary>A text, its target and a random template of texts, which is used instead of the text.</summary>
+    TextOfTemplate = 54,
     SetRangedMode = 57
 }
 
@@ -41,6 +45,8 @@ public enum EventAiTarget
     Random = 4,
     RandomNotTop = 5,
     Invoker = 6,
+    /// <summary>The one who summoned it.</summary>
+    Spawner = 11,
     /// <summary>The one the event found.</summary>
     EventTarget = 12,
     None = 15

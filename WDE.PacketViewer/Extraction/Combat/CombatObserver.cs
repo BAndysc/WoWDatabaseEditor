@@ -45,6 +45,8 @@ public sealed class CombatRecord
     public SpellLines SpellLines { get; internal set; } = SpellLines.None;
     /// <summary>What it cast only when it died, but not in most deaths: these spells kill it, and something else makes it cast them.</summary>
     public IReadOnlyDictionary<uint, DeathSpell> KillingSpells { get; internal set; } = new Dictionary<uint, DeathSpell>();
+    /// <summary>Cast once or twice, just when it died.</summary>
+    public IReadOnlyDictionary<uint, DeathSpell> UnclearDeathSpells { get; internal set; } = new Dictionary<uint, DeathSpell>();
     /// <summary>The spells which always follow another one at once, with that one: it casts them.</summary>
     public IReadOnlyDictionary<uint, uint> FollowingSpells { get; internal set; } = new Dictionary<uint, uint>();
     /// <summary>The packets of all casts on its own, in fights and outside of them.</summary>
@@ -229,9 +231,10 @@ public sealed class CombatObserver
         record.Spells = cast.ToDictionary(spell => spell, spell => Observe(record.Fights, spell));
         var ownDeathSpells = deathSpells
             .Where(d => d.Key.Entry == record.Entry && !d.Value.OfPlayer && !triggered.Contains(d.Key.Spell) && (spells.SpellCount == 0 || spells.Exists(d.Key.Spell)))
-            .ToLookup(d => d.Value.KillsCreature, d => (d.Key.Spell, Death: d.Value));
-        record.DeathSpells = ownDeathSpells[false].ToDictionary(d => d.Spell, d => d.Death);
-        record.KillingSpells = ownDeathSpells[true].ToDictionary(d => d.Spell, d => d.Death);
+            .Select(d => (d.Key.Spell, Death: d.Value)).ToList();
+        record.DeathSpells = ownDeathSpells.Where(d => d.Death is { KillsCreature: false, IsUnclear: false }).ToDictionary(d => d.Spell, d => d.Death);
+        record.KillingSpells = ownDeathSpells.Where(d => d.Death.KillsCreature).ToDictionary(d => d.Spell, d => d.Death);
+        record.UnclearDeathSpells = ownDeathSpells.Where(d => d.Death.IsUnclear).ToDictionary(d => d.Spell, d => d.Death);
         var notes = new List<string>();
         record.Lines = talk.LinesOf(record.Entry, notes);
         record.Spawns = talk.SpawnsOf(record.Entry);
@@ -240,6 +243,8 @@ public sealed class CombatObserver
             notes.Add($"Says {string.Join(" and ", lines.Select(line => string.Join(" or ", line.Texts.Select(t => $"'{t}'"))))} when it casts {spells.Named(lines.Key)}");
         if (record.SpellLines.Others.Count > 0)
             notes.Add($"Says in the middle of fights, nothing tells why: {string.Join(", ", record.SpellLines.Others.OrderByDescending(l => l.Value).Take(ShownLines).Select(l => $"'{l.Key}' ({l.Value})"))}. See sniff_events: health, a timer, a scene?");
+        foreach (var (spell, death) in record.UnclearDeathSpells)
+            notes.Add($"{spells.Named(spell)} was cast only in the moment of a death (packet {death.Packets[0]}), too few times to tell if the death makes it: it is not in the script");
         record.LineNotes = notes;
     }
 

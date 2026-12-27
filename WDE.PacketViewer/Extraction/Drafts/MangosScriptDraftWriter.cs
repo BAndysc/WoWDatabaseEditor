@@ -149,9 +149,12 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
                 events.Add(new EventAiEvent { Id = EventAiEventType.Aggro, Actions = said });
         }
         // the dead cast only what is triggered, and have no victim
-        foreach (var onDeath in spells.Where(s => s.Cast == CombatCast.Death)
-                     .Select(s => Cast(s.Spell, s.Target == CombatTarget.Self ? EventAiTarget.Self : EventAiTarget.Invoker, (int)EventAiCastFlags.Triggered)).Chunk(EventAiEvent.MaxActions))
-            events.Add(new EventAiEvent { Id = EventAiEventType.Death, Actions = onDeath });
+        // (an event for each: a script which has one of them already takes only the others)
+        foreach (var onDeath in spells.Where(s => s.Cast == CombatCast.Death))
+            events.Add(new EventAiEvent
+            {
+                Id = EventAiEventType.Death, Actions = [Cast(onDeath.Spell, onDeath.Target == CombatTarget.Self ? EventAiTarget.Self : EventAiTarget.Invoker, (int)EventAiCastFlags.Triggered)]
+            });
         Speak(CombatCast.Death, EventAiEventType.Death);
         return events.Count == 0 ? [] : [EventAi(entry, events)];
     }
@@ -234,7 +237,7 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
 
     private static DbScriptBuddy Nearest(uint entry) => new(DbScriptBuddyMode.NearestByEntry, entry, SearchDistance);
 
-    private static EventAiAction StartRelayAction(long relay) => new(EventAiActionType.StartRelayScript, [relay, (long)EventAiTarget.Self]);
+    private static EventAiAction StartRelayAction(long relay, EventAiTarget target = EventAiTarget.Self) => new(EventAiActionType.StartRelayScript, [relay, (long)target]);
 
     public async Task<IReadOnlyList<SniffScriptDraft>> Scene(uint mainEntry, IReadOnlyList<SceneStep> steps, SceneRepeat? repeat, SceneTrigger? trigger, List<string> notes)
     {
@@ -320,7 +323,7 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
                     StepOf(DbScriptCommand.SetMovement, DbScriptParameters.JumpVariant, (DbScriptParameters.X, p[0]), (DbScriptParameters.Y, p[1]), (DbScriptParameters.Z, p[2]), (DbScriptParameters.Speed, jump.Horizontal), (DbScriptParameters.VerticalSpeed, jump.Vertical));
                     break;
                 // a script which the player did not start has no player
-                case SceneStepKind.Turn when castsOnMain || !isBuddy && buddy != null || step.TargetsPlayer && trigger is { Kind: not SceneTriggerKind.Spawn }:
+                case SceneStepKind.Turn when castsOnMain || !isBuddy && buddy != null || step.TargetsPlayer && trigger is { Kind: not SceneTriggerKind.Spawn } or { SummonedByPlayer: true }:
                     Step(DbScriptCommand.Face);
                     break;
                 case SceneStepKind.Turn when step.Orientation is { } facing:
@@ -363,8 +366,8 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
         return result;
     }
 
-    private static SniffScriptDraft EventStartsRelay(uint entry, long relay, EventAiEventType id, EventAiEventFlags flags, ScriptParameters parameters) =>
-        EventAi(entry, [new EventAiEvent { Id = id, Flags = flags, Params = parameters, Actions = [StartRelayAction(relay)] }]);
+    private static SniffScriptDraft EventStartsRelay(uint entry, long relay, EventAiEventType id, EventAiEventFlags flags, ScriptParameters parameters, EventAiTarget target = EventAiTarget.Self) =>
+        EventAi(entry, [new EventAiEvent { Id = id, Flags = flags, Params = parameters, Actions = [StartRelayAction(relay, target)] }]);
 
     private async Task<List<SniffScriptDraft>> StartRelay(SceneTrigger trigger, uint mainEntry, long relay, List<string> notes)
     {
@@ -399,7 +402,7 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
         switch (trigger.Kind)
         {
             case SceneTriggerKind.Spawn when trigger.Entry == mainEntry:
-                return [EventStartsRelay(mainEntry, relay, EventAiEventType.Spawned, EventAiEventFlags.None, [0, 0])];
+                return [EventStartsRelay(mainEntry, relay, EventAiEventType.Spawned, EventAiEventFlags.None, [0, 0], trigger.SummonedByPlayer ? EventAiTarget.Spawner : EventAiTarget.Self)];
             case SceneTriggerKind.UseItem when trigger.HitsMainActor:
                 return [EventStartsRelay(mainEntry, relay, EventAiEventType.SpellHit, EventAiEventFlags.Repeatable, [trigger.Id, AnySchool, 0, 0])];
             case SceneTriggerKind.QuestAccept:

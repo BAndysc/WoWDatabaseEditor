@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using WDE.PacketViewer.Extraction.Verification;
 
 namespace WDE.PacketViewer.Extraction.Drafts;
 
@@ -192,9 +193,13 @@ public static class CombatPlanner
         if (likeThis != null)
         {
             var (likeMin, likeMax) = (Median(likeThis.Select(p => p.RepeatMin)), Median(likeThis.Select(p => p.RepeatMax)));
-            if (seen.Repeat.Count == 0 || likeMax == 0)
-                return likeMax == 0 ? Wider(min, max) : (likeMin, likeMax);
-            return (Math.Min(min, likeMin), Math.Max(max, likeMax));
+            if (likeMax == 0)
+                return Wider(min, max);
+            if (seen.Repeat.Count > 0)
+                return (Math.Min(min, likeMin), Math.Max(max, likeMax));
+            // the others cast it more often than this creature
+            if (!TimerComparison.IsNeverRepeated(seen.LongestWithout, likeMax))
+                return (likeMin, likeMax);
         }
         if (seen.Repeat.Count > 0)
             return Wider(min, max);

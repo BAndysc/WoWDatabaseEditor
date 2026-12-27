@@ -304,15 +304,17 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
     private readonly ISniffScriptUsageProvider? scriptUsage;
     private readonly ISniffSceneReader? sceneReader;
     private readonly ISniffScriptReader? creatureReader;
+    private readonly ISniffScriptComposer? composer;
     private readonly ICachedDatabaseProvider database;
 
     public SniffSceneDraftTool(ICachedDatabaseProvider database, IDocumentManager documentManager, SniffEventIndexService index, Lazy<IDbcSpellService> spells, IEnumerable<ISniffScriptDraftWriter> writers,
-        IEnumerable<ISniffScriptUsageProvider> scriptUsage, IEnumerable<ISniffSceneReader> sceneReaders, IEnumerable<ISniffScriptReader> creatureReaders)
+        IEnumerable<ISniffScriptUsageProvider> scriptUsage, IEnumerable<ISniffSceneReader> sceneReaders, IEnumerable<ISniffScriptReader> creatureReaders, IEnumerable<ISniffScriptComposer> composers)
     {
         this.database = database;
         this.scriptUsage = scriptUsage.FirstOrDefault();
         sceneReader = sceneReaders.FirstOrDefault();
         creatureReader = creatureReaders.FirstOrDefault();
+        composer = composers.FirstOrDefault();
         this.documentManager = documentManager;
         this.index = index;
         this.spells = spells;
@@ -379,7 +381,7 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
         if (trigger != null)
         {
             var delay = SceneBuilder.StartOf(sniff.Events, actorSet, input.FromPacket, input.ToPacket) - trigger.TimeMs;
-            trigger = trigger with { DelayMs = delay < SceneBuilder.SameMomentMs ? 0 : delay };
+            trigger = trigger with { DelayMs = delay < SceneBuilder.SameMomentMs ? 0 : delay, SummonedByPlayer = SceneTrigger.IsSummonOfPlayer(objects[actors[0]], sniff.Events, trigger.TimeMs) };
         }
         SceneRepeat? repeat = null;
         if (plays.Count > 1)
@@ -390,6 +392,12 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
                       (trigger == null ? "the draft starts it with a timer. " : "") + "Compare the plays, one can have a step the others don't have");
         }
         var drafts = await writers[0].Scene(mainEntry, steps, repeat, trigger, notes);
+        if (composer != null)
+        {
+            (drafts, var kept) = await composer.KeepExisting(drafts);
+            foreach (var (entry, count) in kept)
+                notes.Add($"The draft of {entry} begins with the {count} events which it has already: an update replaces the whole script");
+        }
         var existing = await FindExisting(content, notes);
         return new SniffSceneDraftOutput { Existing = existing, Timeline = timeline, Drafts = drafts, Notes = notes.Distinct().ToList() };
     }

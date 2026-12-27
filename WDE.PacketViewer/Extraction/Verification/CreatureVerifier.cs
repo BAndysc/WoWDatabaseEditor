@@ -113,6 +113,8 @@ public sealed class CreatureVerifier
         {
             if (fights.DeathSpells.TryGetValue(cast.Spell, out var death))
                 Check(cast.Place, what, VerificationResult.Differs, "It was cast only in the moment of the death", packets: death.Packets);
+            else if (fights.UnclearDeathSpells.TryGetValue(cast.Spell, out var unclear))
+                Check(cast.Place, what, VerificationResult.CantTell, "It was cast only in the moment of a death, too few times to tell why", packets: unclear.Packets);
             else if (cast.How == null && fights.AllCasts.TryGetValue(cast.Spell, out var casts))
                 Check(cast.Place, what, VerificationResult.Confirmed, packets: casts);
             else if (fights.KillingSpells.TryGetValue(cast.Spell, out var killing))
@@ -131,8 +133,15 @@ public sealed class CreatureVerifier
             return;
         }
 
+        if (!isOnlyOne && cast.How is { Cast: CombatCast.LowHealth } low && seen.Health.Count > 0 && seen.Health.Min() > low.HealthPct + HealthTolerance)
+        {
+            Check(cast.Place, what, VerificationResult.CantTell, $"It was never cast below {seen.Health.Min():0}% health: the casts belong to the other events with the spell", packets: fights.PacketsOf(cast.Spell));
+            return;
+        }
+
         var problems = Problems(cast, seen, isOnlyOne).ToList();
-        Check(cast.Place, what, problems.Count == 0 ? VerificationResult.Confirmed : VerificationResult.Differs, problems.Count == 0 ? null : string.Join("; ", problems),
+        var guess = problems.Count == 0 && cast.How is { RepeatMax: > 0 } && seen.Repeat.Count == 0 ? "The first cast. No fight had a second one, so nothing tells if the repeat time is right" : null;
+        Check(cast.Place, what, problems.Count == 0 ? VerificationResult.Confirmed : VerificationResult.Differs, problems.Count == 0 ? guess : string.Join("; ", problems),
             TimesOf(seen), fights.PacketsOf(cast.Spell));
     }
 
@@ -153,7 +162,10 @@ public sealed class CreatureVerifier
     private void VerifyDeathCast(ScriptedCast cast, string what)
     {
         if (fights.DeathSpells.TryGetValue(cast.Spell, out var death))
-            Check(cast.Place, what, VerificationResult.Confirmed, packets: death.Packets);
+        {
+            var isTwice = script.Casts.Count(c => c.Spell == cast.Spell && c.Chance == Always && c.How is { Cast: CombatCast.Death }) > 1;
+            Check(cast.Place, what, isTwice ? VerificationResult.Differs : VerificationResult.Confirmed, isTwice ? "Several events cast it at the death, it was cast once" : null, packets: death.Packets);
+        }
         else if (fights.Spells.TryGetValue(cast.Spell, out var seen))
             Check(cast.Place, what, VerificationResult.Differs, "It was cast in the middle of fights", TimesOf(seen), fights.PacketsOf(cast.Spell));
         else
@@ -198,6 +210,8 @@ public sealed class CreatureVerifier
         {
             if (TimerComparison.Compare(seen.Repeat, new TimeRange(how.RepeatMin, how.RepeatMax)) is { } repeat)
                 yield return $"The next casts: {repeat}";
+            else if (seen.Repeat.Count == 0 && cast.Chance == Always && TimerComparison.IsNeverRepeated(seen.LongestWithout, how.RepeatMax))
+                yield return $"No fight had a second cast, one went on for {seen.LongestWithout / 1000f:0.#} s without it";
         }
         else if (seen.Repeat.Count > 0)
             yield return $"The script casts it once, it was cast again after {TimeRange.Of(seen.Repeat)}";
@@ -308,6 +322,9 @@ public sealed class CreatureVerifier
                 Check(scripted.Place, what, problems.Count == 0 ? VerificationResult.Confirmed : VerificationResult.Differs, problems.Count == 0 ? null : string.Join("; ", problems),
                     new SeenTimes { Count = seen.Count, Repeat = TimeRange.Of(seen.Intervals) }, seen.Packets);
             }
+            // a spell which only triggers something is not observed as an action of its own
+            else if (action.Kind == AmbientKind.Spell && fights.AllCasts.TryGetValue(action.Spell, out var casts))
+                Check(scripted.Place, what, VerificationResult.Confirmed, $"Cast {casts.Count} times, the pauses are not compared", packets: casts);
             else
                 Unseen(scripted.Place, what, scripted.IsRegular ? Always : 0, ambient?.SeenFor.Count(time => TimerComparison.IsOver(time, action.RepeatMax)) ?? 0, "times it was in sight for long enough");
         }

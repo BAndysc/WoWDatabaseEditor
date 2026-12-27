@@ -163,4 +163,24 @@ public class SceneVerifierTests
         Assert.That(Results(result), Is.EqualTo("Confirmed"));
         Assert.That(result.Missing.Single().SeenAt, Is.EqualTo(8000));
     }
+
+    [Test]
+    public void TheEmoteOfALineIsOneStep()
+    {
+        seen.Add(new SceneStep { Kind = SceneStepKind.Talk, Entry = Actor, Time = 0, Text = "One", Id = Bow });
+        Says(3000, "Two");
+        ScriptSays(0, "One");
+        ScriptEmotes(0, Bow);
+        ScriptEmotes(500, Bow);
+        ScriptSays(3000, "Two");
+        Assert.That(Results(Verify()), Is.EqualTo("Confirmed Confirmed NotSeen Confirmed"));
+    }
+
+    [Test]
+    public void ASpellOnThePlayerIsNotOneOnTheCaster()
+    {
+        seen.Add(new SceneStep { Kind = SceneStepKind.Cast, Entry = Actor, Time = 0, Id = 5, TargetsPlayer = true });
+        script.Steps.Add(Step(script, 0, SceneStepKind.Cast) with { Ids = [5], OnSelf = true });
+        Assert.That(Verify().Steps.Single().Why, Does.Contain("on the player"));
+    }
 }

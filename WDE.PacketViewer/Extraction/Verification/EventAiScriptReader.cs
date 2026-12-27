@@ -79,15 +79,16 @@ public class EventAiScriptReader : ISniffScriptReader
                         ? new CombatSpell { Spell = (uint)action.Params[0], Cast = CombatCast.Death } : ScriptedSpells.Read(e, action);
                     creature.Casts.Add(new ScriptedCast(place, chance, (uint)action.Params[0], how));
                     break;
-                case EventAiActionType.Text:
+                case EventAiActionType.Text or EventAiActionType.TextOfTemplate:
                     var texts = new List<string>();
-                    if (action.Params.All(p => p == 0))
+                    var ids = await executor.TextIdsOf(action);
+                    if (ids.Count == 0)
                         creature.Notes.Add($"Event {place.Index} has a text action without a text: the row can be broken");
-                    foreach (var id in action.Params.Where(p => p != 0))
+                    foreach (var id in ids)
                     {
-                        if (id > 0 && await database.GetBroadcastTextByIdAsync((uint)id) is { } text)
-                            texts.AddRange(new[] { text.Text, text.Text1 }.OfType<string>().Where(t => t.Length > 0).Distinct());
-                        else
+                        var said = await database.TextsOf(id);
+                        texts.AddRange(said);
+                        if (said.Count == 0)
                             creature.Notes.Add($"Event {place.Index} says the text {id}, which is not in broadcast_text");
                     }
                     if (texts.Count > 0 && e.Id == EventAiEventType.TimerOutOfCombat && e.Flags?.HasFlag(EventAiEventFlags.Repeatable) == true)
@@ -107,7 +108,7 @@ public class EventAiScriptReader : ISniffScriptReader
                 case EventAiActionType.StartRelayScript:
                     creature.EventsWithMore.Add(place.Index);
                     creature.Notes.Add($"Event {place.Index} starts the relay {action.Params[0]}: compare it with sniff_verify_scene");
-                    await ReadRelay(creature, action.Params[0], drafts);
+                    await ReadRelay(creature, action.Params[0], drafts, []);
                     break;
                 default:
                     creature.EventsWithMore.Add(place.Index);
@@ -116,19 +117,42 @@ public class EventAiScriptReader : ISniffScriptReader
         }
     }
 
-    private async Task ReadRelay(ScriptedCreature creature, long relay, ScriptDrafts drafts)
+    /// <summary>A negative relay is a random template of relays.</summary>
+    private async Task ReadRelay(ScriptedCreature creature, long relay, ScriptDrafts drafts, HashSet<long> read)
     {
-        if (relay <= 0) // a random template
+        if (relay < 0)
+        {
+            foreach (var target in await executor.TargetsOf(RandomTemplate.Relay, -relay))
+                await ReadRelay(creature, target, drafts, read);
+            return;
+        }
+        // a relay can start itself again
+        if (relay == 0 || !read.Add(relay))
             return;
         var rows = drafts.Of<DbScriptDraft>(ScriptTools.DbScriptUpdate).FirstOrDefault(d => d.Type == DbScriptTable.Relay && d.Id == relay)?.Rows
                    ?? (await tools.TryRead<DbScriptContent>(ScriptTools.DbScriptGet, new DbScriptReference(DbScriptTable.Relay, relay)))?.Rows ?? [];
-        foreach (var row in rows.Where(r => r.Command is DbScriptCommand.Cast or DbScriptCommand.CastWithValues))
-            creature.CastsElsewhere.UnionWith(Enumerable.Range(1, DbScriptParameters.MaxRandom).Select(DbScriptParameters.RandomSpell).Prepend(DbScriptParameters.Spell)
-                .Select(name => (uint)row[name]).Where(spell => spell != 0));
-        foreach (var id in rows.Where(r => r.Command == DbScriptCommand.Talk).SelectMany(DbScriptSceneReader.TextIdsOf))
-            if (await database.GetBroadcastTextByIdAsync((uint)id) is { } text)
-                creature.LinesElsewhere.AddRange(new[] { text.Text, text.Text1 }.OfType<string>().Where(t => t.Length > 0));
+        foreach (var row in rows)
+            switch (row.Command)
+            {
+                case DbScriptCommand.Cast or DbScriptCommand.CastWithValues:
+                    creature.CastsElsewhere.UnionWith(OneOf(row, DbScriptParameters.Spell, DbScriptParameters.RandomSpell));
+                    break;
+                case DbScriptCommand.Emote:
+                    creature.EmotesElsewhere.UnionWith(OneOf(row, DbScriptParameters.Emote, DbScriptParameters.RandomEmote));
+                    break;
+                case DbScriptCommand.Talk:
+                    var ids = row[DbScriptParameters.RandomTemplate] is not 0 and var template ? await executor.TargetsOf(RandomTemplate.Text, (long)template) : DbScriptSceneReader.TextIdsOf(row);
+                    foreach (var id in ids)
+                        creature.LinesElsewhere.AddRange(await database.TextsOf(id));
+                    break;
+                case DbScriptCommand.StartRelay:
+                    await ReadRelay(creature, row[DbScriptParameters.RandomTemplate] is not 0 and var relays ? -(long)relays : (long)row[DbScriptParameters.Relay], drafts, read);
+                    break;
+            }
     }
+
+    private static IEnumerable<uint> OneOf(DbScriptRow row, string first, Func<int, string> others) =>
+        Enumerable.Range(1, DbScriptParameters.MaxRandom).Select(others).Prepend(first).Select(name => (uint)row[name]).Where(id => id != 0);
 
     private async Task ReadSpellList(ScriptedCreature creature, uint entry)
     {

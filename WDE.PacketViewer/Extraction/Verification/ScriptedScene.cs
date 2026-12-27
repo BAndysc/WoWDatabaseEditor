@@ -27,6 +27,8 @@ public sealed record ScriptedStep
     public TimeRange Arrival { get; init; }
     /// <summary>null = the script does not tell it, e.g. it looks at somebody.</summary>
     public float? Orientation { get; init; }
+    /// <summary>The spell is cast on the caster. null = the script does not tell it.</summary>
+    public bool? OnSelf { get; init; }
     /// <summary>null = as it moved before.</summary>
     public bool? Runs { get; init; }
     /// <summary>It is done only sometimes: under a condition or with a chance.</summary>

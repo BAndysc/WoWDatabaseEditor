@@ -22,13 +22,14 @@ public class DeathSpellTests
     public void OnlySpellsOfTheMomentOfDeath()
     {
         var events = Fight(1, "a", 0, 10, 20).Concat(Fight(1, "b", 10000, 10, 20))
-            .Concat(Fight(2, "c", 20000, 10, 30)) // once says nothing
+            .Concat(Fight(2, "c", 20000, 10, 30)) // once tells nothing
             .Concat(Fight(3, "d", 30000, 40, 40)).Concat(Fight(3, "e", 40000, 40, 40)).ToList(); // it is cast in the fight too
 
         var found = DeathSpell.Find(new[] { events });
 
-        Assert.That(found.Keys, Is.EqualTo(new[] { (1u, 20u) }));
-        Assert.That(found.Values.Single().OfPlayer, Is.False);
+        Assert.That(found.Keys, Is.EquivalentTo(new[] { (1u, 20u), (2u, 30u) }));
+        Assert.That(found[(1, 20)] is { OfPlayer: false, KillsCreature: false, IsUnclear: false });
+        Assert.That(found[(2, 30)] is { OfPlayer: false, KillsCreature: false, IsUnclear: true });
     }
 
     [Test]

@@ -55,14 +55,15 @@ public class ScriptDraftOpener : IScriptDraftOpener
         foreach (var (tool, arguments) in drafts)
         {
             if (tool.EndsWith(Update))
-                await Open(tool, arguments);
+                // the AI scripts of a scene have the events which are there already
+                await Open(tool, arguments, candidate.Scene != null && tool != ScriptTools.DbScriptUpdate);
             else // without 'execute' it only answers with the SQL
                 sql.AppendLine(((string?)JsonNode.Parse(await tools.Call(tool, arguments))!["sql"])?.Trim());
         }
         return sql.ToString();
     }
 
-    private async Task Open(string tool, JsonObject arguments)
+    private async Task Open(string tool, JsonObject arguments, bool isMerged)
     {
         var script = new JsonObject(arguments.Where(a => a.Key is not ("script" or "rows")).Select(a => new KeyValuePair<string, JsonNode?>(a.Key, a.Value?.DeepClone())));
 
@@ -75,8 +76,8 @@ public class ScriptDraftOpener : IScriptDraftOpener
             await Task.Delay(50);
         }
 
-        var current = JsonNode.Parse(await tools.Call(OtherTool(tool, "_get"), script))!.AsObject();
-        AddTo(Lines(current), arguments);
+        if (!isMerged)
+            AddTo(Lines(JsonNode.Parse(await tools.Call(OtherTool(tool, "_get"), script))!.AsObject()), arguments);
         await tools.Call(tool, arguments);
     }
 

@@ -316,8 +316,12 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
                         actions.Add(SetData(other.Entry, signals + other.Number, other.SpawnGuid));
                 long time = summons.TryGetValue((entrySteps.Key, actor.Key), out var summoned) ? summoned : -(trigger?.DelayMs ?? 0);
                 // the player who started the scene, not another one who stands closer
-                var player = isMain && trigger is { Kind: not SceneTriggerKind.Spawn } && MainEvent([]) != null
-                    ? new SmartTarget(SmartTargetType.Invoker) : new SmartTarget(SmartTargetType.ClosestPlayer, [SearchDistance]);
+                var player = trigger switch
+                {
+                    { Kind: not SceneTriggerKind.Spawn } when isMain && MainEvent([]) != null => new SmartTarget(SmartTargetType.Invoker),
+                    { Kind: SceneTriggerKind.Spawn, SummonedByPlayer: true } when isMain => new SmartTarget(SmartTargetType.OwnerOrSummoner),
+                    _ => new SmartTarget(SmartTargetType.ClosestPlayer, [SearchDistance])
+                };
                 int point = 1;
                 bool? runs = null;
                 foreach (var step in actor)

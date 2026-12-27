@@ -83,7 +83,8 @@ public enum SmartTargetType
     CreatureGuid = 10,
     CreatureDistance = 11,
     ClosestCreature = 19,
-    ClosestPlayer = 21
+    ClosestPlayer = 21,
+    OwnerOrSummoner = 23
 }
 
 [Flags]
