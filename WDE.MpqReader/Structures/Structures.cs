@@ -135,7 +135,6 @@ namespace WDE.MpqReader.Structures
                     else if (chunkName == "SKID")
                     {
                         skelFileId = reader.ReadUInt32();
-                        throw new Exception("Skel files not supported");
                     }
                     else if (chunkName == "BFID")
                     {
@@ -168,11 +167,28 @@ namespace WDE.MpqReader.Structures
                 reader = new LimitedReader(reader, md21Size);
                 reader.Offset += 4;
             }
+            // 7.3: the bones, the animations and the attachment points can be in a file of their own, which models
+            // share. Then the arrays of them in the model itself are empty.
+            var skeleton = skelFileId.HasValue ? SkeletonFile.Read(skelFileId.Value, opener) : null;
+            if (skeleton?.AnimationFiles != null)
+            {
+                animSubAnimToFileId ??= new();
+                foreach (var (animation, file) in skeleton.AnimationFiles)
+                    animSubAnimToFileId.TryAdd(animation, file);
+            }
+
             version = reader.ReadUInt32();
             name = reader.ReadArray(r => (char)r.ReadByte());
             global_flags = (M2Flags)reader.ReadUInt32();
             global_loops = reader.ReadArrayUInt32();
             sequences = reader.ReadArray(r => new M2Sequence(r));
+            M2Array<short>? skeletonSequenceLookup = null;
+            if (skeleton?.Sequences?.Open() is { } skeletonSequences)
+            {
+                global_loops = skeletonSequences.ReadArrayUInt32();
+                sequences = skeletonSequences.ReadArray(r => new M2Sequence(r));
+                skeletonSequenceLookup = skeletonSequences.ReadArrayInt16();
+            }
             var maxAnimId = 0;
             for (int i = sequences.Length - 1; i >= 0; --i)
                 maxAnimId = (short)Math.Max(maxAnimId, sequences[i].id);
@@ -182,6 +198,9 @@ namespace WDE.MpqReader.Structures
             for (int i = sequences.Length - 1; i >= 0; --i)
                 sequenceIdToAnimationLookup[sequences[i].id] = (short)i;
             sequenceIdToAnimationId = reader.ReadArrayInt16();
+            if (skeletonSequenceLookup.HasValue)
+                sequenceIdToAnimationId = skeletonSequenceLookup.Value;
+            bool sharedSkeleton = skeleton?.Bones != null;
             Func<int, IBinaryReader?> openAnimFile = (idx) =>
             {
                 var animId = sequences[idx].id;
@@ -202,22 +221,30 @@ namespace WDE.MpqReader.Structures
                 if (contentReader == null)
                     return null;
                 
-                if (global_flags.HasFlagFast(M2Flags.CHUNKED_ANIM_FILES_2))
+                if (sharedSkeleton || global_flags.HasFlagFast(M2Flags.CHUNKED_ANIM_FILES_2))
                 {
+                    // the animation of the bones of a skeleton file has a chunk of its own
+                    var wanted = sharedSkeleton ? "BSFA" : "2MFA";
                     while (!contentReader.IsFinished())
                     {
                         var chunkName = contentReader.ReadChunkName();
                         var size = contentReader.ReadInt32();
-                        if (chunkName == "2MFA")
+                        if (chunkName == wanted)
                             return new LimitedReader(contentReader, size);
                         contentReader.Offset += size;
                     }
-                    Debug.Assert(false, "Couldn't find chunk AFM2 in anim file");
+                    Debug.Assert(false, "Couldn't find the chunk of the bones in anim file");
+                    return null;
                 }
                 return contentReader;
             };
             bones = new M2CompBoneArray(reader, in sequences, openAnimFile);
             boneIndicesById = reader.ReadArrayInt16();
+            if (skeleton?.Bones?.Open() is { } skeletonBones)
+            {
+                bones = new M2CompBoneArray(skeletonBones, in sequences, openAnimFile);
+                boneIndicesById = skeletonBones.ReadArrayInt16();
+            }
             vertices = reader.ReadArray(M2Vertex.Read);
             num_skin_profiles = reader.ReadUInt32();
             colors = reader.ReadArray(r => new M2Color(r));
@@ -240,6 +267,11 @@ namespace WDE.MpqReader.Structures
             collisionFaceNormals = reader.ReadArrayVector3();
             attachments = reader.ReadArray(M2Attachment.Read);
             attachmentIndicesById = reader.ReadArrayInt16();
+            if (skeleton?.Attachments?.Open() is { } skeletonAttachments)
+            {
+                attachments = skeletonAttachments.ReadArray(M2Attachment.Read);
+                attachmentIndicesById = skeletonAttachments.ReadArrayInt16();
+            }
             reader.SkipM2Array(); // events = reader.ReadArray(M2Event.Read);
             lights = reader.ReadArray(M2Light.Read);
             reader.SkipM2Array(); // cameras = reader.ReadArray(M2Camera.Read);
@@ -247,6 +279,85 @@ namespace WDE.MpqReader.Structures
             ribbon_emitters = M2RibbonEmitter.ReadArray(reader, sequences, bones.Length, textures.Length);
             particle_emitters = M2ParticleEmitter.ReadArray(reader, version, sequences, bones.Length, textures.Length, (uint)global_flags);
             textureCombinerCombos = (global_flags & M2Flags.FLAG_USE_TEXTURE_COMBINER_COMBOS) != 0 ? reader.ReadArrayUInt16() : null;
+        }
+
+        /// <summary>
+        /// The file with the bones, the animations and the attachment points of a model (.skel). A model made of
+        /// another one has only what is its own, the rest is in the file of the one it was made of.
+        /// </summary>
+        private sealed class SkeletonFile
+        {
+            // a chain of parents longer than this is a broken file
+            private const int MaxParents = 4;
+
+            /// <summary>A part of a file. The offsets inside are from where it starts.</summary>
+            public sealed class Chunk(IBinaryReader file, int offset, int size)
+            {
+                /// <summary>Chunks of one file have one reader: what is read of one has to be read before another is opened.</summary>
+                public IBinaryReader Open()
+                {
+                    file.Offset = offset;
+                    return new LimitedReader(file, size);
+                }
+            }
+
+            public Chunk? Sequences, Bones, Attachments;
+            public Dictionary<(ushort, ushort), uint>? AnimationFiles;
+
+            public static SkeletonFile? Read(FileId file, Func<FileId, IBinaryReader?> opener)
+            {
+                var skeleton = new SkeletonFile();
+                for (int depth = 0; depth <= MaxParents; ++depth)
+                {
+                    var reader = opener(file);
+                    if (reader == null)
+                        break;
+                    uint parent = skeleton.ReadChunks(reader);
+                    if (parent == 0)
+                        break;
+                    file = parent;
+                }
+                return skeleton.Sequences == null && skeleton.Bones == null && skeleton.Attachments == null ? null : skeleton;
+            }
+
+            /// <summary>Takes what is not there yet: what a model has of its own wins with what its parent has.</summary>
+            /// <returns>the file of the parent, 0 when there is none</returns>
+            private uint ReadChunks(IBinaryReader reader)
+            {
+                uint parent = 0;
+                while (!reader.IsFinished())
+                {
+                    var chunkName = reader.ReadChunkNameReversed();
+                    var size = reader.ReadInt32();
+                    var offset = reader.Offset;
+                    if (chunkName == "SKS1")
+                        Sequences ??= new Chunk(reader, offset, size);
+                    else if (chunkName == "SKB1")
+                        Bones ??= new Chunk(reader, offset, size);
+                    else if (chunkName == "SKA1")
+                        Attachments ??= new Chunk(reader, offset, size);
+                    else if (chunkName == "SKPD")
+                    {
+                        reader.Offset = offset + 8;
+                        parent = reader.ReadUInt32();
+                    }
+                    else if (chunkName == "AFID")
+                    {
+                        AnimationFiles ??= new();
+                        var partialReader = new LimitedReader(reader, size);
+                        while (!partialReader.IsFinished())
+                        {
+                            var animId = partialReader.ReadUInt16();
+                            var subAnimId = partialReader.ReadUInt16();
+                            var fileId = partialReader.ReadUInt32();
+                            if (fileId != 0)
+                                AnimationFiles.TryAdd((animId, subAnimId), fileId);
+                        }
+                    }
+                    reader.Offset = offset + size;
+                }
+                return parent;
+            }
         }
 
         public static M2 Read(IBinaryReader reader, GameFilesVersion version, FileId path, Func<FileId, IBinaryReader?> opener)
