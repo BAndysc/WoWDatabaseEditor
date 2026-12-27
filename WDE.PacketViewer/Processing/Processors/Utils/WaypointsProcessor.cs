@@ -344,6 +344,25 @@ namespace WDE.PacketViewer.Processing.Processors
             return null;
         }
 
+        /// <summary>A unit which stops only in a few places walks a path with pauses. Who wanders hardly ever comes back
+        /// to exactly the same place.</summary>
+        public static bool ReturnsToTheSamePlaces(IReadOnlyList<Vector2> stops)
+        {
+            const int minStops = 5;
+            const float samePlace = 0.1f;
+            if (stops.Count < minStops)
+                return false;
+            var places = new List<Vector2>();
+            foreach (var stop in stops)
+                if (!places.Exists(p => Vector2.DistanceSquared(p, stop) < samePlace * samePlace))
+                {
+                    places.Add(stop);
+                    if (places.Count * 2 > stops.Count)
+                        return false;
+                }
+            return true;
+        }
+
         public float RandomMovementPacketRatio(UniversalGuid guid)
         {
             if (notRandom.Contains(guid))
@@ -354,6 +373,10 @@ namespace WDE.PacketViewer.Processing.Processors
 
             float CalculateRatio()
             {
+                if (ReturnsToTheSamePlaces(state.Paths.Where(p => p.Segments.Count > 0 && p.Segments[^1].Waypoints.Count > 0)
+                        .Select(p => p.Segments[^1].Waypoints[^1]).Select(p => new Vector2(p.X, p.Y)).ToList()))
+                    return 0;
+
                 Vector2 prevPoint = Vector2.Zero;
                 Vector2 thisPoint = Vector2.Zero;
                 Vector2 prevForward = Vector2.Zero;
