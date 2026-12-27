@@ -124,6 +124,11 @@ public class CombatPlannerTests
         Assert.That(Plan(new CombatObservation { Spell = 1, First = { 4000 }, OnOthers = 8 }, Other(5, CombatCast.Timed, CombatTarget.Self)).Target, Is.EqualTo(CombatTarget.Victim));
     }
 
+    [TestCase(47000, CombatCast.LowHealth)]
+    [TestCase(9000, CombatCast.Timed, Description = "too short to tell")]
+    public void ALongFightWithoutItHadTooMuchHealth(int without, CombatCast expected) =>
+        Assert.That(Plan(new CombatObservation { Spell = 1, First = { 500, 2000, 4500 }, OnOthers = 3, Health = { 26.5f, 0, 0 }, FightsWithout = 1, WithoutMs = { without } }).Cast, Is.EqualTo(expected));
+
     [Test]
     public void OnlyAtLowHealthIsNoTimer()
     {

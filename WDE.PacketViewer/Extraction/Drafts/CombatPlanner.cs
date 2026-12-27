@@ -327,7 +327,12 @@ public static class CombatPlanner
     private static bool IsFromAfar(CombatObservation seen) => seen.IsRangedAttack && seen.FightsWithout >= EnoughSamples && seen.FightsWithout > seen.FightsWith;
 
     /// <summary>A timer casts at any health.</summary>
-    private static bool IsOfLowHealth(CombatObservation seen) => seen.Health.Count >= EnoughSamples && seen.Health.Max() <= LowHealthPct && (seen.OnSelf > seen.OnOthers || IsAtOneHealth(seen));
+    private static bool IsOfLowHealth(CombatObservation seen) => seen.Health.Count >= EnoughSamples && seen.Health.Max() <= LowHealthPct && (seen.OnSelf > seen.OnOthers || IsAtOneHealth(seen) || IsMissedByLongFight(seen));
+
+    /// <summary>One fight went on so much longer without the cast that a timer had to make it.</summary>
+    private const int MuchLonger = 4;
+
+    private static bool IsMissedByLongFight(CombatObservation seen) => seen.Repeat.Count == 0 && seen.First.Count > 0 && seen.WithoutMs.Exists(ms => ms >= UsualRepeatMax && ms >= MuchLonger * seen.First.Max());
 
     /// <summary>In percent of its health.</summary>
     private const int SameHealth = 10;
