@@ -263,10 +263,13 @@ public class QueryGeneratorTester
         {
             Guid = 0xFFFFFF - 1, MovementType = MovementType.Random, WanderDistance = 5
         });
+        // MyISAM on cmangos: the rollback leaves the row there
+        yield return () => Queries.Raw(DataDatabaseType.World, $"DELETE FROM `spell_area` WHERE `spell` = {0xFFFFFF - 1}");
         yield return () => spellArea.Insert(new SpellAreaUpdate()
         {
             Spell = 0xFFFFFF - 1, Area = 1, QuestStart = 1, QuestStartActive = true, QuestEnd = 1
         });
+        yield return () => Queries.Raw(DataDatabaseType.World, $"DELETE FROM `spell_area` WHERE `spell` = {0xFFFFFF - 1}");
         foreach (var phaseArea in phaseAreas)
             yield return () => phaseArea.Insert(new PhaseAreaUpdate()
             {
