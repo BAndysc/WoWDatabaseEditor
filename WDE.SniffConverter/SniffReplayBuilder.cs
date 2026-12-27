@@ -310,6 +310,8 @@ public class SniffReplayBuilder : PacketProcessor<bool>
                     // (the parsers of the older clients leave out a place at the origin altogether)
                     if (create.Guid.Type is UniversalHighGuid.Transport && create.Movement == null && !hasPlace)
                         obj.FollowsPath = true;
+                    else if (create.Guid.Type is UniversalHighGuid.Transport && hasPlace)
+                        obj.Home = create.Stationary->Position.ToVector3();
                     obj.SetCreatePlacement(time,
                         create.Movement != null ? create.Movement->Position.ToVector3() : null,
                         create.Movement != null ? create.Movement->Orientation : 0,
@@ -437,6 +439,15 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         uint period = obj.PathTimes.LastValue.Period;
         if (values.TryGetInt("GAMEOBJECT_LEVEL", out var level) && level > 0)
             period = (uint)level;
+        if (!obj.FollowsPath)
+        {
+            // a lift: how long its round takes is not told, the client knows it
+            if (pathTimer.HasValue)
+                obj.RoundClock.Add(time, (pathTimer.Value, false));
+            else if ((values.TryGetInt("OBJECT_DYNAMIC_FLAGS", out var told) || values.TryGetInt("GAMEOBJECT_DYNAMIC", out told)) &&
+                     ((ulong)told >> 16 & 0xFFFF) is > 0 and < 0xFFFF and var done)
+                obj.RoundClock.Add(time, ((uint)done, true));
+        }
         if (period == 0)
             return;
         if (pathTimer.HasValue)

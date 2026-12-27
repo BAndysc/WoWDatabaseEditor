@@ -80,6 +80,30 @@ namespace WDE.MapRenderer.Managers
                 return taxiPathNodeStore;
             }
         }
+
+        private TransportAnimationStore? transportAnimationStore;
+
+        /// <summary>The rounds of lifts and other transports which stay at their place. Read when it is asked for the
+        /// first time.</summary>
+        public TransportAnimationStore TransportAnimationStore
+        {
+            get
+            {
+                if (transportAnimationStore == null)
+                {
+                    try
+                    {
+                        transportAnimationStore = new((dynamic)OpenDbc("TransportAnimation"));
+                    }
+                    catch (Exception e)
+                    {
+                        Console.WriteLine("The rounds of lifts can't be read: " + e.Message);
+                        transportAnimationStore = new();
+                    }
+                }
+                return transportAnimationStore;
+            }
+        }
         public FactionTemplateStore FactionTemplateStore { get; }
 
         // every table which is taken in here: their files are read at once, side by side. The archives of some

@@ -131,6 +131,12 @@ public class SniffObject
     /// milliseconds. A round of 0 = not told.</summary>
     public TimedValue<(uint Period, uint PathTime)> PathTimes { get; } = new();
 
+    /// <summary>Of a transport which stays at its place (a lift): where it was made, from which its round is told,
+    /// and what the server said of how far in its round it is: the clock of the round in milliseconds, or (IsPart)
+    /// the part of the round which is done, of 65535. How long a round takes the client knows.</summary>
+    public Vector3? Home;
+    public TimedValue<(uint Value, bool IsPart)> RoundClock { get; } = new();
+
     /// <summary>The object got on or off a transport: where it was before is not blended with where it is told now,
     /// the two places are told from different things.</summary>
     public void SetTransport(long time, UniversalGuid transport)

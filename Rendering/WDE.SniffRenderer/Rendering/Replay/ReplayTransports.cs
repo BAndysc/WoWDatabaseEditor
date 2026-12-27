@@ -23,6 +23,11 @@ public static class ReplayTransports
         Dictionary<(int, float, float), TransportPath>? paths = null;
         foreach (var (guid, obj) in replay.AllObjects)
         {
+            if (guid.Type == UniversalHighGuid.Transport && !obj.FollowsPath)
+            {
+                PlaceLift(replay, obj, guid, dbcManager);
+                continue;
+            }
             if (guid.Type != UniversalHighGuid.Transport || !obj.FollowsPath || obj.PathTimes.Count == 0)
                 continue;
             uint entry = obj.Entry != 0 ? obj.Entry : guid.Entry;
@@ -34,6 +39,42 @@ public static class ReplayTransports
             if (path.IsValid)
                 Place(replay, obj, path);
         }
+    }
+
+    // a lift goes straight between two of these
+    private const long LiftStepMs = 100;
+
+    /// <summary>A transport which stays at its place (a lift, a tram) goes its round all the time, whether somebody
+    /// rides it or not: the client knows the round, the server told how far in it the lift was.</summary>
+    private static void PlaceLift(SniffReplay replay, SniffObject obj, UniversalGuid guid, DbcManager dbcManager)
+    {
+        uint entry = obj.Entry != 0 ? obj.Entry : guid.Entry;
+        if (entry == 0 || obj.Home is not { } home || obj.RoundClock.Count == 0)
+            return;
+        var round = new TransportRound(dbcManager.TransportAnimationStore.GetRound((int)entry));
+        if (!round.IsValid)
+            return;
+        // the places of the round are told from the lift as it was made: turned with it
+        var turned = obj.Rotation.LastValue ?? Quaternion.CreateFromAxisAngle(Vector3.UnitZ, obj.Orientation.LastValue);
+        for (int i = 0; i < obj.Exists.Count; ++i)
+        {
+            var (from, exists) = obj.Exists.GetEntry(i);
+            if (!exists)
+                continue;
+            long to = i + 1 < obj.Exists.Count ? obj.Exists.GetEntry(i + 1).Time : replay.MaxMilliseconds;
+            obj.BreakPlacement(from);
+            for (long time = from; time < to; time += LiftStepMs)
+                PlaceLiftAt(obj, round, home, turned, time);
+            PlaceLiftAt(obj, round, home, turned, Math.Max(from, to - 1));
+        }
+    }
+
+    private static void PlaceLiftAt(SniffObject obj, TransportRound round, Vector3 home, Quaternion turned, long time)
+    {
+        // before the first word of the server its clock runs back
+        var (since, told) = obj.RoundClock.GetEntry(Math.Max(0, obj.RoundClock.GetIndexAt(time)));
+        double inRound = (told.IsPart ? told.Value * (double)round.Period / 65535 : told.Value % round.Period) + (time - since);
+        obj.Position.Add(time, home + Vector3.Transform(round.GetPlace(inRound), turned));
     }
 
     // what the database knows of the gameobject, or what the server told of it in the sniff
