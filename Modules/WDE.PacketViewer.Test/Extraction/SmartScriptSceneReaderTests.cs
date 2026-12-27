@@ -52,6 +52,26 @@ public class SmartScriptSceneReaderTests
     }
 
     [Test]
+    public async Task APathOfTheMovementHasItsOwnEventsAndSpeed()
+    {
+        var script = new SmartScript([
+            On(SmartEventType.AcceptedQuest, [1], Do(SmartActionType.MovementPathStart, Path)),
+            On(SmartEventType.WaypointReached, [2, Path], Do(SmartActionType.Emote, 6)),
+            On(SmartEventType.MovementPathEnded, [0, Path], Do(SmartActionType.Emote, 5))
+        ]);
+        var dialect = Substitute.For<ISmartScriptDialect>();
+        dialect.MovementPathOf(Arg.Any<IDatabaseProvider>(), Path).Returns([new(1, new(0, 0, 0), 0, true), new(2, new(70, 0, 0), 0, true)]);
+        var drafts = ScriptDrafts.Of([new SniffScriptDraft { Tool = ScriptTools.SmartScriptUpdate, Arguments = new SmartScriptDraft(Entry, SmartScriptType.Creature, script) }]);
+
+        var scenes = await new SmartScriptSceneReader(Substitute.For<IDatabaseProvider>(), new NoScripts(), dialect)
+            .Read(new SceneScripts(null, null, drafts), new SceneContent(Entry, [Entry], []));
+
+        var steps = scenes[0].Steps;
+        Assert.That(steps.Select(s => (s.Kind, s.Runs)), Is.EquivalentTo(new[] { (SceneStepKind.Emote, (bool?)null), (SceneStepKind.Move, true) }));
+        Assert.That(steps.Single(s => s.Kind == SceneStepKind.Emote).Ids, Is.EqualTo(new[] { 5u }));
+    }
+
+    [Test]
     public void WithAPlayerItSpeaksItself()
     {
         const int storedTarget = 12;

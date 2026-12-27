@@ -28,12 +28,20 @@ public interface ISmartScriptDialect
     Task<IReadOnlyList<SmartPathPoint>> PathOf(IDatabaseProvider database, uint path);
     /// <summary>The same path, when a draft adds it.</summary>
     IReadOnlyList<SmartPathPoint> PathOf(ScriptDrafts drafts, uint path);
+    /// <summary>A path of the creatures which walk without a script, some cores have them in another table.</summary>
+    Task<IReadOnlyList<SmartPathPoint>> MovementPathOf(IDatabaseProvider database, uint path);
+    /// <summary>The same path, when a draft adds it.</summary>
+    IReadOnlyList<SmartPathPoint> MovementPathOf(ScriptDrafts drafts, uint path);
     /// <summary>New rows for the path.</summary>
     IReadOnlyList<SniffScriptDraft> DraftPath(uint path, SceneRoute route, bool runs);
     SmartAction StartPath(uint path, bool runs);
 }
 
-public readonly record struct SmartPathPoint(long Id, ScenePosition Position, int WaitMs)
+/// <param name="Id">of the point</param>
+/// <param name="Position">where it is</param>
+/// <param name="WaitMs">how long the creature stays there</param>
+/// <param name="Runs">null = as the script says</param>
+public readonly record struct SmartPathPoint(long Id, ScenePosition Position, int WaitMs, bool? Runs = null)
 {
     public static async Task<IReadOnlyList<SmartPathPoint>> OfSmartAi(IDatabaseProvider database, uint path) =>
         [.. (await database.GetSmartScriptWaypoints(path) ?? []).Select(p => new SmartPathPoint(p.PointId, new ScenePosition(p.X, p.Y, p.Z), (int)p.Delay))];
@@ -90,11 +98,20 @@ public class WrathSmartScriptDialect : ISmartScriptDialect
         Source = new SmartTarget(SmartTargetType.Self) { X = to[0], Y = to[1], Z = to[2] }
     };
 
-    public virtual async Task<IReadOnlyList<SmartPathPoint>> PathOf(IDatabaseProvider database, uint path) =>
-        [.. (await database.GetWaypointData(path) ?? []).Select(p => new SmartPathPoint(p.PointId, new ScenePosition(p.X, p.Y, p.Z), (int)p.Delay))];
+    public virtual async Task<IReadOnlyList<SmartPathPoint>> PathOf(IDatabaseProvider database, uint path) => AsScriptSays(await MovementPathOf(database, path));
 
-    public virtual IReadOnlyList<SmartPathPoint> PathOf(ScriptDrafts drafts, uint path) =>
-        [.. drafts.RowsOf<WaypointDataRow>(WaypointDataRow.Table).Where(r => r.Path == path).OrderBy(r => r.Point).Select(r => new SmartPathPoint(r.Point, new ScenePosition(r.X, r.Y, r.Z), 0))];
+    public virtual IReadOnlyList<SmartPathPoint> PathOf(ScriptDrafts drafts, uint path) => AsScriptSays(MovementPathOf(drafts, path));
+
+    public async Task<IReadOnlyList<SmartPathPoint>> MovementPathOf(IDatabaseProvider database, uint path) =>
+        [.. (await database.GetWaypointData(path) ?? []).Select(p => new SmartPathPoint(p.PointId, new ScenePosition(p.X, p.Y, p.Z), (int)p.Delay, Runs((WaypointMoveType)p.MoveType)))];
+
+    public IReadOnlyList<SmartPathPoint> MovementPathOf(ScriptDrafts drafts, uint path) =>
+        [.. drafts.RowsOf<WaypointDataRow>(WaypointDataRow.Table).Where(r => r.Path == path).OrderBy(r => r.Point).Select(r => new SmartPathPoint(r.Point, new ScenePosition(r.X, r.Y, r.Z), 0, Runs(r.MoveType)))];
+
+    private static bool Runs(WaypointMoveType type) => type == WaypointMoveType.Run;
+
+    /// <summary>The action which starts the path tells if the creature runs, and not the points.</summary>
+    private static IReadOnlyList<SmartPathPoint> AsScriptSays(IReadOnlyList<SmartPathPoint> path) => [.. path.Select(p => p with { Runs = null })];
 
     public virtual IReadOnlyList<SniffScriptDraft> DraftPath(uint path, SceneRoute route, bool runs) =>
     [

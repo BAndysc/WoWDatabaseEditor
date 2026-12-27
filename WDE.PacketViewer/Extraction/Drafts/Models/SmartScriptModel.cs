@@ -29,7 +29,10 @@ public enum SmartEventType
     GossipSelect = 62,
     GossipHello = 64,
     SpellClick = 73,
-    FriendlyHealth = 74
+    FriendlyHealth = 74,
+    /// <summary>Only AzerothCore: of a path which <see cref="SmartActionType.MovementPathStart"/> started.</summary>
+    MovementPathReached = 108,
+    MovementPathEnded = 109
 }
 
 [JsonConverter(typeof(JsonNumberEnumConverter<SmartActionType>))]
@@ -66,6 +69,8 @@ public enum SmartActionType
     /// <summary>Only from Cataclysm on.</summary>
     PlayAnimKit = 128,
     InvokerCast = 134,
+    /// <summary>Only AzerothCore: the path is one which creatures walk without a script, too.</summary>
+    MovementPathStart = 232,
     /// <summary>Only in the editor: a pause in an inline list.</summary>
     After = 9996,
     /// <summary>Only in the editor: the actions after it are a timed action list.</summary>
@@ -121,6 +126,13 @@ public enum SmartAnimKitType
     OneShot = 0,
     /// <summary>Until another one is set.</summary>
     Ai = 1
+}
+
+/// <summary>Where AzerothCore finds the path of <see cref="SmartActionType.MovementPathStart"/>.</summary>
+public enum SmartPathSource
+{
+    Movement = 0,
+    SmartAi = 1
 }
 
 public enum SmartSummonType
