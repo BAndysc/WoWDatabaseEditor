@@ -250,6 +250,8 @@ public class SniffGameModule : IGameModule
     public void RenderGUI()
     {
         window.RenderGUI(selection.Selected);
+        if (window.TakeRequestedSelection() is >= 0 and var requested)
+            selection.Select(requested);
         if (selection.Hovered >= 0)
             window.DrawTooltip(selection.Hovered);
         chat.RenderGUI();

@@ -18,6 +18,12 @@ public sealed class ReplayWindow
     private const string UnknownName = "unknown";
     private const float Width = 430;
     private static readonly float[] SpeedPresets = { -1f, 0.25f, 0.5f, 1f, 2f, 4f, 8f };
+    // made once: the texts of the buttons are the same in every frame
+    private static readonly string[] SpeedLabels = SpeedPresets
+        .Select(preset => preset < 0 ? $"{TheEngine.Lucide.Rewind} {-preset:0.##}x##speed{preset}" : $"{preset:0.##}x##speed{preset}").ToArray();
+    // how many of the units and gameobjects which are the nearest are listed, and how often the list is made
+    private const int MaxNearby = 40;
+    private const long NearbyRefreshMs = 500;
 
     private readonly FakeSniffDocumentViewModel sniffDocument;
     private readonly SniffReplay replay;
@@ -126,13 +132,14 @@ public sealed class ReplayWindow
         // speed presets (negative plays backwards)
         ImGui.AlignTextToFramePadding();
         ImGuiEx.Text($"{TheEngine.Lucide.Gauge} Speed");
-        foreach (var preset in SpeedPresets)
+        for (int presetIndex = 0; presetIndex < SpeedPresets.Length; ++presetIndex)
         {
+            float preset = SpeedPresets[presetIndex];
             ImGui.SameLine();
             bool active = Math.Abs(clock.Speed - preset) < 0.001f;
             if (active)
                 ImGui.PushStyleColor(ImGuiCol.Button, ImGui.GetColorU32(ImGuiCol.SliderGrab));
-            if (ImGui.Button(preset < 0 ? $"{TheEngine.Lucide.Rewind} {-preset:0.##}x##speed{preset}" : $"{preset:0.##}x##speed{preset}"))
+            if (ImGui.Button(SpeedLabels[presetIndex]))
                 clock.SetSpeed(preset);
             if (active)
                 ImGui.PopStyleColor();
@@ -157,27 +164,31 @@ public sealed class ReplayWindow
             if (ImGui.Checkbox("Follow the player"u8, ref camera.FollowsPlayer) && camera.FollowsPlayer)
                 camera.GoTo(playerPos);
         }
-        ImGui.Checkbox("Health above those who are hurt"u8, ref status.ShowHealth);
-        ImGui.Checkbox("Spells above those who cast them"u8, ref status.ShowCasts);
-        ImGui.Checkbox("Names of those who can't be seen"u8, ref status.ShowNamesOfUnseen);
-        bool showSpawns = databaseSpawns.Shown;
-        if (ImGui.Checkbox("Spawns of the database"u8, ref showSpawns))
-            databaseSpawns.Shown = showSpawns;
-        if (dayTime.IsKnown)
+        ImGui.Spacing();
+
+        if (ImGui.CollapsingHeader("What is shown"u8))
         {
-            ImGui.Checkbox("Time of the day from the sniff"u8, ref dayTime.Enabled);
-            if (dayTime.Enabled && replay.GetDayTimeAt(clock.Time) is { } minutes)
+            ImGui.Checkbox("Health above those who are hurt"u8, ref status.ShowHealth);
+            ImGui.Checkbox("Spells above those who cast them"u8, ref status.ShowCasts);
+            ImGui.Checkbox("Names of those who can't be seen"u8, ref status.ShowNamesOfUnseen);
+            bool showSpawns = databaseSpawns.Shown;
+            if (ImGui.Checkbox("Spawns of the database"u8, ref showSpawns))
+                databaseSpawns.Shown = showSpawns;
+            if (dayTime.IsKnown)
             {
-                ImGui.SameLine();
-                ImGuiEx.TextDisabled($"{minutes / 60:00}:{minutes % 60:00}");
+                ImGui.Checkbox("Time of the day from the sniff"u8, ref dayTime.Enabled);
+                if (dayTime.Enabled && replay.GetDayTimeAt(clock.Time) is { } minutes)
+                {
+                    ImGui.SameLine();
+                    ImGuiEx.TextDisabled($"{minutes / 60:00}:{minutes % 60:00}");
+                }
             }
         }
-        ImGui.Spacing();
 
         var phases = replay.Phases.GetValueAt(clock.Time) ?? [];
         var playerAuras = replay.PlayerAuras.GetValueAt(clock.Time);
 
-        if (ImGui.CollapsingHeader($"Phases ({phases.Count})###phases"))
+        if (ImGui.CollapsingHeader(phasesLabel.Get(phases.Count)))
         {
             foreach (var phase in phases)
             {
@@ -189,10 +200,12 @@ public sealed class ReplayWindow
                     ImGuiEx.Text($" - {phase}");
             }
         }
-        if (ImGui.CollapsingHeader($"Player auras ({playerAuras.Count})###auras"))
+        if (ImGui.CollapsingHeader(aurasLabel.Get(playerAuras.Count)))
         {
             DrawAuras(playerAuras);
         }
+        if (ImGui.CollapsingHeader("Nearby"u8))
+            DrawNearby(selected);
         if (ImGui.CollapsingHeader("Selected object"u8, ImGuiTreeNodeFlags.DefaultOpen))
         {
             DrawSelected(selected);
@@ -200,6 +213,100 @@ public sealed class ReplayWindow
 
         ImGui.End();
     }
+
+    /// <summary>A text with a number in it which is made again only when the number changes.</summary>
+    private sealed class CountLabel(string name, string id)
+    {
+        private int count = -1;
+        private string text = "";
+
+        public string Get(int newCount)
+        {
+            if (newCount != count)
+            {
+                count = newCount;
+                text = $"{name} ({newCount})###{id}";
+            }
+            return text;
+        }
+    }
+
+    private readonly CountLabel phasesLabel = new("Phases", "phases");
+    private readonly CountLabel aurasLabel = new("Player auras", "auras");
+
+    private readonly List<(int Index, float Distance)> nearby = new();
+    private readonly Dictionary<int, string> nearbyLabels = new();
+    private long nearbyMadeAt;
+    private int requestedSelection = -1;
+
+    /// <summary>What was clicked in the list of the window since the last call, -1 = nothing.</summary>
+    public int TakeRequestedSelection()
+    {
+        int requested = requestedSelection;
+        requestedSelection = -1;
+        return requested;
+    }
+
+    private void MakeNearby(Vector3 from, long time)
+    {
+        nearby.Clear();
+        AddNearby(scene.Units, from, time);
+        AddNearby(scene.GameObjects, from, time);
+        nearby.Sort(static (a, b) => a.Distance.CompareTo(b.Distance));
+        if (nearby.Count > MaxNearby)
+            nearby.RemoveRange(MaxNearby, nearby.Count - MaxNearby);
+    }
+
+    private void AddNearby(List<int> indices, Vector3 from, long time)
+    {
+        foreach (var index in indices)
+        {
+            if (scene.GetGuid(index) != replay.PlayerGuid)
+                nearby.Add((index, Vector3.Distance(scene.GetPlaceAt(scene.GetObject(index), time).XYZ(), from)));
+        }
+    }
+
+    /// <summary>The units and gameobjects of the sniff around the player, the nearest first: a click selects one,
+    /// two go to it.</summary>
+    private void DrawNearby(int selected)
+    {
+        long now = Environment.TickCount64;
+        if (now - nearbyMadeAt >= NearbyRefreshMs)
+        {
+            nearbyMadeAt = now;
+            var from = replay.AllObjects.TryGetValue(replay.PlayerGuid, out var player)
+                ? scene.GetPlaceAt(player, scene.Clock.Time).XYZ()
+                : gameContext.CameraManager.Position;
+            MakeNearby(from, scene.Clock.Time);
+        }
+
+        if (nearby.Count == 0)
+        {
+            ImGui.TextDisabled("Nothing of the sniff is here"u8);
+            return;
+        }
+
+        foreach (var (index, distance) in nearby)
+        {
+            if (!nearbyLabels.TryGetValue(index, out var label))
+            {
+                var guid = scene.GetGuid(index);
+                nearbyLabels[index] = label = guid.Type is UniversalHighGuid.Player
+                    ? $"{GetName(guid)}##nearby{index}"
+                    : $"{GetName(guid)} ({guid.Entry})##nearby{index}";
+            }
+            if (ImGui.Selectable(label, index == selected, ImGuiSelectableFlags.AllowDoubleClick))
+            {
+                requestedSelection = index;
+                if (ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left))
+                    camera.GoTo(scene.GetPlaceAt(scene.GetObject(index), scene.Clock.Time));
+            }
+            ImGui.SameLine(ImGui.GetWindowWidth() - DistanceColumnWidth);
+            ImGuiEx.TextDisabled($"{distance:0} yd");
+        }
+    }
+
+    private const float DistanceColumnWidth = 66; // with the scroll bar of the window
 
     /// <summary>What is under the mouse</summary>
     public void DrawTooltip(int index)
