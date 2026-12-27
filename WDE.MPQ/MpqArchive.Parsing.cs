@@ -185,6 +185,13 @@ namespace WDE.MPQ
 
         private int ReadMultiUnitFile(byte[] buffer, BlockTableEntry blockEntry)
         {
+            // a file which is not compressed is stored as it is, without a table of its sectors
+            if (!blockEntry.IsCompressed)
+            {
+                _reader.BaseStream.ReadExactly(buffer, 0, (int)blockEntry.FileSize);
+                return (int)blockEntry.FileSize;
+            }
+
             var sectorCount = blockEntry.FileSize/SectorSize + 1;
 
             //if (blockEntry.FileSize%SectorSize > 0)

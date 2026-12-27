@@ -1,11 +1,8 @@
 // Original code by https://github.com/Thenarden/nmpq 
 // Apache-2.0 License
-using System.Buffers;
 using System.IO;
 using System.IO.Compression;
 using ICSharpCode.SharpZipLib.BZip2;
-using ICSharpCode.SharpZipLib.Zip.Compression;
-using ICSharpCode.SharpZipLib.Zip.Compression.Streams;
 
 namespace WDE.MPQ
 {
@@ -19,24 +16,7 @@ namespace WDE.MPQ
             return (int)outputStream.Position;
         }
         
-        public static int Deflate(byte[] input, int start, int length, byte[] output)
-        {
-            using var inputStream = new NoAllocMemoryStream(input, start, length);
-            using var inflater = new InflaterInputStream(inputStream);
-            using var outputStream = new MemoryStream(output, true);
-            var buffer = ArrayPool<byte>.Shared.Rent(1024);
-            var read = inflater.Read(buffer, 0, 1024);
-
-            while (read == buffer.Length)
-            {
-                outputStream.Write(buffer, 0, read);
-                read = inflater.Read(buffer, 0, 1024);
-            }
-
-            outputStream.Write(buffer, 0, read);
-            ArrayPool<byte>.Shared.Return(buffer);
-            return (int)outputStream.Position;
-        }
+        public static int Deflate(byte[] input, int start, int length, byte[] output) => DeflateTo(input, start, length, output);
         
         public static byte[] BZip2Decompress(byte[] input, int start, int length)
         {
@@ -46,30 +26,11 @@ namespace WDE.MPQ
             return outputStream.ToArray();
         }
 
-        private static ThreadLocal<Inflater> inflaters = new(() => new Inflater());
-
         public static int DeflateTo(byte[] from, int start, int length, Span<byte> to)
         {
             using var memory = new NoAllocMemoryStream(from, start, length);
-            var inf = inflaters.Value!;
-            inf.Reset();
-            using var inflater = new InflaterInputStream(memory, inf, 1024);
-            var buffer = ArrayPool<byte>.Shared.Rent(1024);
-            int totalRead = 0;
-            int offset = 0;
-            while (true)
-            {
-                var read = inflater.Read(buffer, 0, 1024);
-                if (read == 0)
-                    break;
-                buffer.AsSpan(0, read).CopyTo(to.Slice(offset));
-                offset += read;
-                totalRead += read;
-                if (read != buffer.Length)
-                    break;
-            }
-            ArrayPool<byte>.Shared.Return(buffer);
-            return totalRead;
+            using var inflater = new ZLibStream(memory, CompressionMode.Decompress);
+            return inflater.ReadAtLeast(to, to.Length, false);
         }
 
         private class NoAllocMemoryStream : Stream
