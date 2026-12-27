@@ -67,34 +67,41 @@ internal static class SpawnTreeBuilder
 {
     private enum GroupAnchor : byte { Area, Zone, Map }
 
+    // how long the areas of the spawns are looked up in one frame, and how often the clock is looked at
+    private const long SliceMs = 4;
+    private const int RowsBetweenClockChecks = 31;
+
     public static async Task<List<SpawnRow>> LoadRowsAsync(
         IDatabaseProvider db, DbcManager dbc, ZoneAreaManager zoneArea,
         Action<string, int, int>? progress = null,
         Func<Task>? yieldEveryChunk = null)
     {
+        // on the thread pool: awaited straight from the game loop, the rows of these big tables were read there in
+        // pieces and stopped the frames
         progress?.Invoke("querying spawns", 0, 0);
-        var creatures = await db.GetCreaturesAsync();
-        var gameobjects = await db.GetGameObjectsAsync();
+        var (creatures, gameobjects) = await Task.Run(async () => (await db.GetCreaturesAsync(), await db.GetGameObjectsAsync()));
 
         progress?.Invoke("querying templates", 0, 0);
-        var creatureTemplates = (await db.GetCreatureTemplatesAsync())
-            .GroupBy(x => x.Entry).ToDictionary(x => x.Key, x => x.First());
-        var goTemplates = (await db.GetGameObjectTemplatesAsync())
-            .GroupBy(x => x.Entry).ToDictionary(x => x.Key, x => x.First());
+        var (creatureTemplates, goTemplates) = await Task.Run(async () => (
+            (await db.GetCreatureTemplatesAsync()).GroupBy(x => x.Entry).ToDictionary(x => x.Key, x => x.First()),
+            (await db.GetGameObjectTemplatesAsync()).GroupBy(x => x.Entry).ToDictionary(x => x.Key, x => x.First())));
 
         var rows = new List<SpawnRow>(creatures.Count + gameobjects.Count);
         int total = creatures.Count + gameobjects.Count;
         int done = 0;
 
+        // When the caller runs on the game loop, the rest of the frame is given back after a few milliseconds of
+        // work (awaits resume on the game loop, not a pool thread). By the time and not by the count of rows:
+        // a few thousand rows in a frame, as it was, stopped it for a hundred milliseconds.
+        var slice = System.Diagnostics.Stopwatch.StartNew();
         foreach (var c in creatures)
         {
-            if ((++done & 4095) == 1)
+            if ((++done & RowsBetweenClockChecks) == 1 && slice.ElapsedMilliseconds >= SliceMs)
             {
                 progress?.Invoke("resolving areas", done, total);
-                // when the caller runs on the game loop, this yields a frame per chunk so the
-                // build doesn't freeze rendering (awaits resume on the game loop, not a pool thread)
                 if (yieldEveryChunk != null)
                     await yieldEveryChunk();
+                slice.Restart();
             }
             var (zone, area) = ResolveZoneArea(dbc, zoneArea, c.Map, new Vector3(c.X, c.Y, c.Z));
             creatureTemplates.TryGetValue(c.Entry, out var tpl);
@@ -104,11 +111,12 @@ internal static class SpawnTreeBuilder
 
         foreach (var o in gameobjects)
         {
-            if ((++done & 4095) == 1)
+            if ((++done & RowsBetweenClockChecks) == 1 && slice.ElapsedMilliseconds >= SliceMs)
             {
                 progress?.Invoke("resolving areas", done, total);
                 if (yieldEveryChunk != null)
                     await yieldEveryChunk();
+                slice.Restart();
             }
             var (zone, area) = ResolveZoneArea(dbc, zoneArea, o.Map, new Vector3(o.X, o.Y, o.Z));
             goTemplates.TryGetValue(o.Entry, out var tpl);

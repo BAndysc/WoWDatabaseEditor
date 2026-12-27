@@ -105,81 +105,95 @@ public class SpawnsContainer : ISpawnsContainer
         {
             Clear();
             
-            var creatureSpawns = await databaseProvider.GetCreaturesByMapAsync(mapId);
-            var gameObjectSpawns = await databaseProvider.GetGameObjectsByMapAsync(mapId);
-
-            var creatureEvents = (await databaseProvider.GetGameEventCreaturesAsync()).GroupBy(x => x.Guid).ToDictionary(x => x.Key, x=>x.ToList());
-            var gameObjectEvents = (await databaseProvider.GetGameEventGameObjectsAsync()).GroupBy(x => x.Guid).ToDictionary(x => x.Key, x=>x.ToList());
-            
-            var creatureTemplateAddons = (await databaseProvider.GetCreatureTemplateAddons()).ToDictionary(x => x.Entry);
-            var creatureAddons = (await databaseProvider.GetCreatureAddons()).ToDictionary(x => x.Guid);
-
-            var trinityEquipmentsList = await databaseProvider.GetCreatureEquipmentTemplates();
-            var mangosEquipmentsList = await databaseProvider.GetMangosCreatureEquipmentTemplates();
-
-            Dictionary<(uint, byte), IBaseEquipmentTemplate>? trinityEquipments =
-                trinityEquipmentsList?.ToDictionary(x => (x.Entry, x.Id), x => (IBaseEquipmentTemplate)x);
-            Dictionary<uint, IBaseEquipmentTemplate>? mangosEquipments =
-                mangosEquipmentsList?.ToDictionary(x => x.Entry, x => (IBaseEquipmentTemplate)x);
-
-            foreach (var creatureEntry in creatureSpawns.GroupBy(c => c.Entry))
+            // The queries and everything which is made of their rows run on the thread pool. Awaited straight from
+            // here, the rows of a query were read in pieces on the game loop (an await inside the provider comes back
+            // to the thread which started it) and the spawns of a whole map were made there in one go: both stopped
+            // the frame for a hundred milliseconds and more.
+            var (builtEntries, builtInstances) = await Task.Run(async () =>
             {
-                var template = await databaseProvider.GetCreatureTemplate(creatureEntry.Key);
-                
-                if (template == null)
-                    continue;
-                
-                var entry = new SpawnEntry(template);
+                var builtEntries = new List<SpawnEntry>();
+                var builtInstances = new List<SpawnInstance>();
+                var creatureSpawns = await databaseProvider.GetCreaturesByMapAsync(mapId);
+                var gameObjectSpawns = await databaseProvider.GetGameObjectsByMapAsync(mapId);
 
-                creatureTemplateAddons.TryGetValue(entry.Entry, out var creatureTemplateAddon);
-                
-                foreach (var creatureData in creatureEntry)
+                var creatureEvents = (await databaseProvider.GetGameEventCreaturesAsync()).GroupBy(x => x.Guid).ToDictionary(x => x.Key, x => x.ToList());
+                var gameObjectEvents = (await databaseProvider.GetGameEventGameObjectsAsync()).GroupBy(x => x.Guid).ToDictionary(x => x.Key, x => x.ToList());
+
+                var creatureTemplateAddons = (await databaseProvider.GetCreatureTemplateAddons()).ToDictionary(x => x.Entry);
+                var creatureAddons = (await databaseProvider.GetCreatureAddons()).ToDictionary(x => x.Guid);
+
+                var trinityEquipmentsList = await databaseProvider.GetCreatureEquipmentTemplates();
+                var mangosEquipmentsList = await databaseProvider.GetMangosCreatureEquipmentTemplates();
+                Dictionary<(uint, byte), IBaseEquipmentTemplate>? trinityEquipments =
+                    trinityEquipmentsList?.ToDictionary(x => (x.Entry, x.Id), x => (IBaseEquipmentTemplate)x);
+                Dictionary<uint, IBaseEquipmentTemplate>? mangosEquipments =
+                    mangosEquipmentsList?.ToDictionary(x => x.Entry, x => (IBaseEquipmentTemplate)x);
+
+                foreach (var creatureEntry in creatureSpawns.GroupBy(c => c.Entry))
                 {
-                    var instance = new CreatureSpawnInstance(creatureData, template);
+                    var template = await databaseProvider.GetCreatureTemplate(creatureEntry.Key);
+                
+                    if (template == null)
+                        continue;
+                
+                    var entry = new SpawnEntry(template);
 
-                    if (creatureEvents.TryGetValue(creatureData.Guid, out var events))
-                        instance.GameEvents = events;
-                    
-                    creatureAddons.TryGetValue(creatureData.Guid, out var creatureAddon);
-                    instance.Addon = (IBaseCreatureAddon?)creatureAddon ?? creatureTemplateAddon;
-
-                    if (creatureData.EquipmentId != 0 || (template.EquipmentTemplateId.HasValue && template.EquipmentTemplateId.Value != 0))
+                    creatureTemplateAddons.TryGetValue(entry.Entry, out var creatureTemplateAddon);
+                
+                    foreach (var creatureData in creatureEntry)
                     {
-                        var id = creatureData.EquipmentId == 0 ? ((int?)template.EquipmentTemplateId ?? 0) : (int)creatureData.EquipmentId;
-                        if (trinityEquipments != null && trinityEquipments.TryGetValue((creatureData.Entry, id == -1 ? (byte)1 : (byte)id), out var eq))
-                            instance.Equipment = eq;
-                        else if (mangosEquipments != null && mangosEquipments.TryGetValue(((uint)id), out var eq2))
-                            instance.Equipment = eq2;   
+                        var instance = new CreatureSpawnInstance(creatureData, template);
+
+                        if (creatureEvents.TryGetValue(creatureData.Guid, out var events))
+                            instance.GameEvents = events;
+                    
+                        creatureAddons.TryGetValue(creatureData.Guid, out var creatureAddon);
+                        instance.Addon = (IBaseCreatureAddon?)creatureAddon ?? creatureTemplateAddon;
+
+                        if (creatureData.EquipmentId != 0 || (template.EquipmentTemplateId.HasValue && template.EquipmentTemplateId.Value != 0))
+                        {
+                            var id = creatureData.EquipmentId == 0 ? ((int?)template.EquipmentTemplateId ?? 0) : (int)creatureData.EquipmentId;
+                            if (trinityEquipments != null && trinityEquipments.TryGetValue((creatureData.Entry, id == -1 ? (byte)1 : (byte)id), out var eq))
+                                instance.Equipment = eq;
+                            else if (mangosEquipments != null && mangosEquipments.TryGetValue(((uint)id), out var eq2))
+                                instance.Equipment = eq2;   
+                        }
+
+                        entry.Spawns.Add(instance);
+                        builtInstances.Add(instance);
                     }
-
-                    entry.Spawns.Add(instance);
-                    var chunk = instance.Chunk;
-                    spawnsPerChunk[chunk]!.Add(instance);
+                    builtEntries.Add(entry);
                 }
-                entries.Add(entry);
-            }
 
-            foreach (var gameObjectEntry in gameObjectSpawns.GroupBy(c => c.Entry))
-            {
-                var template = await databaseProvider.GetGameObjectTemplate(gameObjectEntry.Key);
-                
-                if (template == null)
-                    continue;
-                
-                var entry = new SpawnEntry(template);
-                foreach (var gameobjectData in gameObjectEntry)
+                foreach (var gameObjectEntry in gameObjectSpawns.GroupBy(c => c.Entry))
                 {
-                    var instance = new GameObjectSpawnInstance(gameobjectData, template);
-                    if (gameObjectEvents.TryGetValue(gameobjectData.Guid, out var events))
-                        instance.GameEvents = events;
+                    var template = await databaseProvider.GetGameObjectTemplate(gameObjectEntry.Key);
+                
+                    if (template == null)
+                        continue;
+                
+                    var entry = new SpawnEntry(template);
+                    foreach (var gameobjectData in gameObjectEntry)
+                    {
+                        var instance = new GameObjectSpawnInstance(gameobjectData, template);
+                        if (gameObjectEvents.TryGetValue(gameobjectData.Guid, out var events))
+                            instance.GameEvents = events;
                     
-                    entry.Spawns.Add(instance);
+                        entry.Spawns.Add(instance);
                     
-                    var chunk = instance.Chunk;
-                    spawnsPerChunk[chunk]!.Add(instance);
+                        builtInstances.Add(instance);
+                    }
+                    builtEntries.Add(entry);
                 }
+
+                return (builtEntries, builtInstances);
+            });
+
+            // in one go, on the game loop: nobody sees a half of a map
+            foreach (var instance in builtInstances)
+                spawnsPerChunk[instance.Chunk]!.Add(instance);
+            foreach (var entry in builtEntries)
                 entries.Add(entry);
-            }
 
             LoadedMap = mapId;
         }

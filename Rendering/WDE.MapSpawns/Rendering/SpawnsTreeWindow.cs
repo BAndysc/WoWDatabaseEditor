@@ -103,7 +103,10 @@ public class SpawnsTreeWindow
     private readonly ClampNote offMapNote = new(); // "that spawn is on another map" click feedback
 
     // sync with the 3D selection (ISpawnSelectionService)
-    private readonly Dictionary<(bool isCreature, uint guid), SpawnTreeNode> guidLookup = new();
+    private Dictionary<(bool isCreature, uint guid), SpawnTreeNode> guidLookup = new();
+    // made together with the tree on the background task: with a few hundred thousand spawns it takes too long
+    // for the frame in which the tree is taken over
+    private volatile Dictionary<(bool isCreature, uint guid), SpawnTreeNode>? builtGuidLookup;
     private SpawnInstance? lastExternalSelection;
     private SpawnTreeNode? pendingScrollNode;
 
@@ -147,8 +150,15 @@ public class SpawnsTreeWindow
             roots = incoming;
             selected = null;
             ClearSelectionReveal(); // the reveal path pointed at the now-discarded nodes
-            RestoreExpand(roots); // a rebuild makes fresh nodes - carry the user's expand state over
-            BuildGuidLookup();
+            // a rebuild makes fresh nodes - the user's expand state is carried over. The background task did it
+            // already, unless what was expanded has changed since it took its copy.
+            bool madeForIncoming = ReferenceEquals(builtGuidLookupOf, incoming);
+            if (!madeForIncoming || builtExpandVersion != savedExpandVersion)
+                RestoreExpand(roots);
+            if (builtGuidLookup is { } lookup && madeForIncoming)
+                guidLookup = lookup;
+            else
+                BuildGuidLookup();
             // carry the selection over too: re-resolve the selected spawn among the fresh nodes
             // and keep it scrolled into view (nodes may have moved to another group/pool)
             if (previousSelection is { IsLeaf: true } &&
@@ -1008,19 +1018,43 @@ public class SpawnsTreeWindow
         if (roots == null)
             return;
         foreach (var r in roots)
-            CollectLeaves(r);
+            CollectLeaves(r, guidLookup);
     }
 
-    private void CollectLeaves(SpawnTreeNode n)
+    private static void CollectLeaves(SpawnTreeNode n, Dictionary<(bool isCreature, uint guid), SpawnTreeNode> lookup)
     {
         if (n.IsLeaf)
         {
-            guidLookup[(n.Kind == SpawnNodeKind.CreatureSpawn, n.Guid)] = n;
+            lookup[(n.Kind == SpawnNodeKind.CreatureSpawn, n.Guid)] = n;
             return;
         }
         if (n.Children != null)
             foreach (var c in n.Children)
-                CollectLeaves(c);
+                CollectLeaves(c, lookup);
+    }
+
+    // the tree which builtGuidLookup was made for, and which state of savedExpand it has
+    private volatile List<SpawnTreeNode>? builtGuidLookupOf;
+    private volatile int builtExpandVersion = -1;
+
+    /// <summary>Runs on a background task: the tree, and where each spawn is in it.</summary>
+    private List<SpawnTreeNode> BuildTreeAndLookup(List<SpawnRow> rows, DbcManager dbc,
+        Dictionary<(bool, uint), uint> overlay, Dictionary<uint, string> names, PoolOverlay pools,
+        Dictionary<string, ExpandState> expand, int expandVersion)
+    {
+        var built = SpawnTreeBuilder.BuildTree(rows, dbc, overlay, names, pools);
+        if (expand.Count > 0)
+        {
+            foreach (var root in built)
+                RestoreExpand(root, "", expand);
+        }
+        builtExpandVersion = expandVersion;
+        var lookup = new Dictionary<(bool isCreature, uint guid), SpawnTreeNode>(rows.Count);
+        foreach (var root in built)
+            CollectLeaves(root, lookup);
+        builtGuidLookup = lookup;
+        builtGuidLookupOf = built;
+        return built;
     }
 
     private SpawnInstance? FindLiveInstance(bool isCreature, uint guid, int map, bool refreshOnMiss = false)
@@ -1123,6 +1157,8 @@ public class SpawnsTreeWindow
     // and across restarts (seeded from SpawnsTreeSettings, saved back debounced)
 
     private readonly Dictionary<string, ExpandState> savedExpand = new();
+    // goes up with every change of savedExpand
+    private int savedExpandVersion;
     private volatile Dictionary<string, int>? persistedExpandToApply; // set on the main thread, consumed by the render loop
     private bool expandChanged;
     private float expandSaveDelay;
@@ -1132,6 +1168,7 @@ public class SpawnsTreeWindow
         if (persistedExpandToApply is not { } persisted)
             return;
         persistedExpandToApply = null;
+        savedExpandVersion++;
         foreach (var (path, state) in persisted)
             savedExpand.TryAdd(path, (ExpandState)state); // this session's own clicks win
         if (roots != null)
@@ -1158,6 +1195,7 @@ public class SpawnsTreeWindow
         if (roots == null)
             return; // before the first build: keep the persisted seed instead of wiping it
         savedExpand.Clear();
+        savedExpandVersion++;
         foreach (var r in roots)
             CaptureExpand(r, "");
     }
@@ -1179,19 +1217,19 @@ public class SpawnsTreeWindow
         if (savedExpand.Count == 0)
             return;
         foreach (var r in newRoots)
-            RestoreExpand(r, "");
+            RestoreExpand(r, "", savedExpand);
     }
 
-    private void RestoreExpand(SpawnTreeNode n, string prefix)
+    private static void RestoreExpand(SpawnTreeNode n, string prefix, Dictionary<string, ExpandState> expand)
     {
         if (n.IsLeaf)
             return;
         string path = prefix + Token(n);
-        if (savedExpand.TryGetValue(path, out var st))
+        if (expand.TryGetValue(path, out var st))
             n.Expand = st;
         if (n.Children != null)
             foreach (var c in n.Children)
-                RestoreExpand(c, path + "/");
+                RestoreExpand(c, path + "/", expand);
     }
 
     // full (re)load: pull all spawns from the DB, cache them, then build the tree.
@@ -1232,14 +1270,17 @@ public class SpawnsTreeWindow
             cachedRows = rows;
             buildStage = "loading groups and pools";
             buildTotal = 0;
+            // on the thread pool, or the rows of the queries are read on the game loop
             if (useDbGroups)
-                (overlay, names) = await SpawnTreeBuilder.LoadDbGroupOverlayAsync(databaseProvider);
+                (overlay, names) = await Task.Run(() => SpawnTreeBuilder.LoadDbGroupOverlayAsync(databaseProvider));
             if (useDbPools)
-                pools = await SpawnTreeBuilder.LoadDbPoolOverlayAsync(databaseProvider);
+                pools = await Task.Run(() => SpawnTreeBuilder.LoadDbPoolOverlayAsync(databaseProvider));
             buildStage = "building the tree";
             // pure CPU over local snapshots + immutable DBC stores - keep it off the game loop
             // (same as RegroupAsync) or it freezes the frame for seconds on big databases
-            builtRoots = await Task.Run(() => SpawnTreeBuilder.BuildTree(rows, dbc, overlay, names, pools));
+            var expandSnapshot = new Dictionary<string, ExpandState>(savedExpand);
+            int expandVersion = savedExpandVersion;
+            builtRoots = await Task.Run(() => BuildTreeAndLookup(rows, dbc, overlay, names, pools, expandSnapshot, expandVersion));
             builtForGroupRevision = groupRevision;
             builtForPoolRevision = poolRevision;
             buildError = null; // a stale error must not outlive a successful build
@@ -1284,11 +1325,14 @@ public class SpawnsTreeWindow
         try
         {
             var dbc = gameContext.DbcManager;
+            // on the thread pool, or the rows of the queries are read on the game loop
             if (useDbGroups)
-                (overlay, names) = await SpawnTreeBuilder.LoadDbGroupOverlayAsync(databaseProvider);
+                (overlay, names) = await Task.Run(() => SpawnTreeBuilder.LoadDbGroupOverlayAsync(databaseProvider));
             if (useDbPools)
-                pools = await SpawnTreeBuilder.LoadDbPoolOverlayAsync(databaseProvider);
-            builtRoots = await Task.Run(() => SpawnTreeBuilder.BuildTree(rows, dbc, overlay, names, pools));
+                pools = await Task.Run(() => SpawnTreeBuilder.LoadDbPoolOverlayAsync(databaseProvider));
+            var expandSnapshot = new Dictionary<string, ExpandState>(savedExpand);
+            int expandVersion = savedExpandVersion;
+            builtRoots = await Task.Run(() => BuildTreeAndLookup(rows, dbc, overlay, names, pools, expandSnapshot, expandVersion));
             buildError = null; // a stale error must not outlive a successful regroup
         }
         catch (Exception e)
