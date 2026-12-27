@@ -278,6 +278,22 @@ public class CreatureVerifierTests
         Assert.That(CreatureVerifier.Verify(script, fights, new AmbientRecord { Entry = Entry, Actions = { [AmbientKey.Of(Bolt)] = seen } }, spells).Missing.Single().Spell, Is.EqualTo(Bolt));
     }
 
+    [TestCase(Shield, 1000, VerificationResult.Confirmed)]
+    [TestCase(Shield, 9000, VerificationResult.Differs)]
+    [TestCase(99u, 1000, VerificationResult.Differs)]
+    [TestCase(null, 0, null)]
+    public void TheAnswerToAHitIsCompared(uint? hit, int afterMs, VerificationResult? expected)
+    {
+        var seen = new AmbientObservation { Count = 4 };
+        var record = new AmbientRecord { Entry = Entry, Answers = new Dictionary<uint, AmbientAnswer> { [Bolt] = new(new SpellReaction(Bolt, Shield, new TimeRange(900, 1300), 4, false, 4, 4), seen) } };
+        spells.Exists(Bolt).Returns(true);
+        if (hit is { } by)
+            script.Casts.Add(new ScriptedCast(new ScriptPlace(ScriptPart.Event, 0), 100, Bolt, null) { Answers = new SpellAnswer(by, new TimeRange(afterMs, afterMs)) });
+        var verification = CreatureVerifier.Verify(script, fights, record, spells);
+        Assert.That(verification.Checks.SingleOrDefault()?.Result, Is.EqualTo(expected));
+        Assert.That(verification.Missing, Has.Count.EqualTo(hit == null ? 1 : 0));
+    }
+
     [TestCase(9u, false, VerificationResult.Confirmed)]
     [TestCase(10u, false, VerificationResult.Differs)]
     [TestCase(null, false, VerificationResult.Confirmed)]

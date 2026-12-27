@@ -263,12 +263,19 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
             return list;
         }
 
+        SmartEvent AnswerOf(AmbientAction action, SpellAnswer answer) => new()
+        {
+            Id = SmartEventType.SpellHit, Params = [answer.Hit],
+            Actions = answer.IsAtOnce ? [actionOf[action]]
+                : [Meta(SmartActionType.BeginInlineActionList, [(long)SmartActionListTimer.Always, 0]), Meta(SmartActionType.After, [answer.After.Min, answer.After.Max]), actionOf[action]]
+        };
+
         // the spell only tells the lists apart
-        var script = Draft(entry, actions.GroupBy(a => (First: a.FirstMs, a.RepeatMin, a.RepeatMax, List: a.Then.Count > 0 ? a.Spell : 0)).Select(together => new SmartEvent
+        var script = Draft(entry, actions.Where(a => a.Answers == null).GroupBy(a => (First: a.FirstMs, a.RepeatMin, a.RepeatMax, List: a.Then.Count > 0 ? a.Spell : 0)).Select(together => new SmartEvent
         {
             Id = SmartEventType.UpdateOutOfCombat, Params = [together.Key.First ?? together.Key.RepeatMin, together.Key.First ?? together.Key.RepeatMax, together.Key.RepeatMin, together.Key.RepeatMax],
             Actions = together.Key.List != 0 ? WithNext(together.Single()) : together.Select(action => actionOf[action]).ToList()
-        }));
+        }).Concat(from action in actions let answer = action.Answers where answer.HasValue select AnswerOf(action, answer.Value)));
         return newTexts.Count > 0 ? [InsertTexts(newTexts, notes), .. lists, script] : [.. lists, script];
     }
 

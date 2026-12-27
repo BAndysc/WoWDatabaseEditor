@@ -105,6 +105,18 @@ public enum AmbientShare
 /// <param name="Times">it was seen so many times</param>
 public readonly record struct AmbientFollow(uint First, int DelayMs, int Times);
 
+/// <summary>A cast outside of fights which answers a hit.</summary>
+/// <param name="Reaction">to what, and when</param>
+/// <param name="Seen">the casts</param>
+public readonly record struct AmbientAnswer(SpellReaction Reaction, AmbientObservation Seen)
+{
+    /// <summary>An event of the hit in the script of the creature does it. When a player clicks, the scene of the click does it, and some spells cast the other one on their own.</summary>
+    public bool IsOfScript(IDbcSpellService spells) => Reaction is { ByClick: false, GoesOn: false } && (spells.SpellCount == 0 || spells.Exists(Reaction.Spell)) && !IsOfSpell(spells) &&
+                                                       (Seen.MostFrequentTarget != null || !spells.NeedsTarget(Reaction.Spell));
+    /// <summary>The spell of the hit casts it.</summary>
+    public bool IsOfSpell(IDbcSpellService spells) => spells.TriggeredSpells(Reaction.To).Contains(Reaction.Spell);
+}
+
 /// <summary>What the creatures of one entry do outside of combat.</summary>
 public sealed class AmbientRecord
 {
@@ -142,8 +154,9 @@ public sealed class AmbientRecord
     };
 
     /// <summary>What they cast because a spell of somebody else hit them: no timer does it, so it is no action.</summary>
-    public IReadOnlyDictionary<uint, SpellReaction> Reactions { get; internal set; } = new Dictionary<uint, SpellReaction>();
+    public IReadOnlyDictionary<uint, AmbientAnswer> Answers { get; internal set; } = new Dictionary<uint, AmbientAnswer>();
     internal SpellReactions Hits { get; } = new();
+    public bool WasHitBy(uint spell) => Hits.WasHitBy(spell);
 
     /// <summary>The casts of each creature without a break.</summary>
     internal List<List<TimedCast>> Runs { get; } = new();
@@ -230,9 +243,13 @@ public sealed class AmbientObserver
             Observe(sniff, onlyEntry, records);
         foreach (var record in records.Values)
         {
-            record.Reactions = record.Hits.Find().Where(r => record.Actions.Remove(AmbientKey.Of(r.Spell))).ToDictionary(r => r.Spell);
+            var answers = new Dictionary<uint, AmbientAnswer>();
+            foreach (var reaction in record.Hits.Find())
+                if (record.Actions.Remove(AmbientKey.Of(reaction.Spell), out var seen))
+                    answers[reaction.Spell] = new AmbientAnswer(reaction, seen);
+            record.Answers = answers;
             foreach (var run in record.Runs)
-                run.RemoveAll(cast => record.Reactions.ContainsKey(cast.Spell));
+                run.RemoveAll(cast => record.Answers.ContainsKey(cast.Spell));
             if (record.Actions.TryGetValue(AmbientKey.Emotes, out var emotes) && emotes.Emotes.Keys.All(record.EmotesOfLines.Contains))
                 record.Actions.Remove(AmbientKey.Emotes);
         }

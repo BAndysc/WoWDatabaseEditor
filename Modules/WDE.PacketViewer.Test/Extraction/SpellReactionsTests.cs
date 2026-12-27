@@ -26,6 +26,20 @@ public class SpellReactionsTests
         Assert.That(record.Find().Count(r => r.Spell == Answer && r.To == Hit), Is.EqualTo(reactions));
     }
 
+    [TestCase(1, false)]
+    [TestCase(3, true)]
+    public void SomeAnswersGoOn(int casts, bool goesOn)
+    {
+        var record = new SpellReactions();
+        for (int i = 0; i < 4; ++i)
+        {
+            record.AddHit("a", Hit, i * 60000);
+            for (int c = 0; c < casts; ++c)
+                record.AddCast("a", Answer, i * 60000 + 1000 + c * 2000);
+        }
+        Assert.That(record.Find().Single(r => r.Spell == Answer).GoesOn, Is.EqualTo(goesOn));
+    }
+
     [TestCase(1, 0, 1)]
     [TestCase(2, 0, 1)]
     [TestCase(1, 1, 0)]

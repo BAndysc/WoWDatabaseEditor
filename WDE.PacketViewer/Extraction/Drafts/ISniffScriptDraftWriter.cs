@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using WDE.Module.Attributes;
 using WDE.PacketViewer.Extraction.Combat;
+using WDE.PacketViewer.Extraction.Verification;
 using WDE.PacketViewer.Mcp.SniffEvents;
 
 namespace WDE.PacketViewer.Extraction.Drafts;
@@ -29,6 +30,18 @@ public sealed class AmbientAction
     public IReadOnlyList<AmbientFollower> Then { get; init; } = [];
     /// <summary>The spells one of which is cast instead of it, the most frequent first.</summary>
     public IReadOnlyList<AmbientSpell> OrElse { get; init; } = [];
+    /// <summary>The spell which makes it do that when it hits the creature, null = a timer does it.</summary>
+    public SpellAnswer? Answers { get; init; }
+}
+
+/// <summary>When the spell hits the creature, it does something.</summary>
+/// <param name="Hit">the spell</param>
+/// <param name="After">the time from the hit</param>
+public readonly record struct SpellAnswer(uint Hit, TimeRange After)
+{
+    /// <summary>In milliseconds: so soon is at once.</summary>
+    private const int AtOnceMs = 500;
+    public bool IsAtOnce => After.Max <= AtOnceMs;
 }
 
 /// <summary>A spell with its target.</summary>

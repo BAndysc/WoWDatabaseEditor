@@ -244,10 +244,13 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
             relays.Add(DbScript(DbScriptTable.Relay, relay, [CastRow(spell.Spell, spell.TargetEntry)]));
             return StartRelayAction(relay);
         }
-        foreach (var action in actions.Where(a => a.OrElse.Count == 0 && a is { Kind: AmbientKind.Spell, NeedsTarget: true, TargetEntry: not null } or { Kind: AmbientKind.Spell, Then.Count: > 0 }))
+        foreach (var action in actions.Where(a => a.OrElse.Count == 0 && a is { Kind: AmbientKind.Spell, NeedsTarget: true, TargetEntry: not null } or { Kind: AmbientKind.Spell, Then.Count: > 0 } or { Answers: { IsAtOnce: false } }))
         {
             var relay = relayOf[action] = lastRelay = await FindFreeRelay(entry, lastRelay + 1);
             var rows = new List<DbScriptRow> { CastRow(action.Spell, action.NeedsTarget ? action.TargetEntry : null) };
+            // the pauses of these scripts are not random
+            if (action.Answers is { IsAtOnce: false, After: var after })
+                rows.Insert(0, DbScriptRow.Wait((after.Min + after.Max) / 2));
             var time = 0;
             foreach (var next in action.Then)
             {
@@ -280,7 +283,9 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
             else
                 foreach (var one in action.OrElse.Prepend(new AmbientSpell(action.Spell, action.TargetEntry, action.NeedsTarget)).Take(EventAiEvent.MaxActions))
                     does.Add(await CastOn(one));
-            if (does.Count > 0)
+            if (does.Count > 0 && action.Answers is { Hit: var hit })
+                events.Add(new EventAiEvent { Id = EventAiEventType.SpellHit, Flags = EventAiEventFlags.Repeatable, Params = [hit, AnySchool, 0, 0], Actions = does });
+            else if (does.Count > 0)
                 events.Add(new EventAiEvent
                 {
                     Id = EventAiEventType.TimerOutOfCombat, Flags = EventAiEventFlags.Repeatable | (does.Count > 1 ? EventAiEventFlags.RandomAction : 0),

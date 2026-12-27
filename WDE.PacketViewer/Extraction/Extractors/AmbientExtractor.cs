@@ -9,6 +9,7 @@ using WDE.Common.Services;
 using WDE.Module.Attributes;
 using WDE.PacketViewer.Extraction.Combat;
 using WDE.PacketViewer.Extraction.Drafts;
+using WDE.PacketViewer.Extraction.Verification;
 using WDE.PacketViewer.Extraction.Movement;
 
 namespace WDE.PacketViewer.Extraction.Extractors;
@@ -67,7 +68,7 @@ public class AmbientExtractor : ISniffCandidateExtractor
                     _ => true
                 })
                 .OrderByDescending(t => t.Key.Kind).ThenBy(t => t.Key.Spell).ToList();
-            if (repeated.Count == 0 && record.Reactions.Count == 0 || database.GetCachedCreatureTemplate(entry) is not { } template)
+            if (repeated.Count == 0 && record.Answers.Count == 0 || database.GetCachedCreatureTemplate(entry) is not { } template)
                 continue;
             var existing = context.ScriptsOf(template);
             if (existing != null && !context.IncludeExisting)
@@ -80,7 +81,23 @@ public class AmbientExtractor : ISniffCandidateExtractor
             // the others are cast instead of the first one
             var choices = record.Choices.Where(c => c.Spells.All(s => isDrafted.ContainsKey(AmbientKey.Of(s)) && !follows.Contains(AmbientKey.Of(s)) && !next.Contains(s))).ToDictionary(c => c.Spells[0]);
             var others = choices.Values.SelectMany(c => c.Spells.Skip(1)).Select(AmbientKey.Of).ToHashSet();
-            var notes = record.Reactions.Values.Select(r => $"Not in the draft: {spells.Named(r.Spell)}. It comes {r.After} after {spells.Named(r.To)} of {r.Caster} hits it ({r.Count} times): an event of that hit casts it, and no timer").ToList();
+            var notes = new List<string>();
+            foreach (var answer in record.Answers.Values)
+            {
+                var (spell, to, after, count, _, hits, _) = answer.Reaction;
+                var when = $"{spells.Named(spell)}. It comes {after} after {spells.Named(to)} of {answer.Reaction.Caster} hits it ({count} of {hits} times)";
+                if (!answer.IsOfScript(spells))
+                {
+                    notes.Add($"Not in the draft: {when}" + (answer.IsOfSpell(spells) ? ": that spell casts it on its own" : answer.Reaction.GoesOn ? ", and then again and again: an event of that hit begins with it, and no timer" : ": an event of that hit casts it, and no timer"));
+                    continue;
+                }
+                notes.Add($"{when}: the draft has an event of that hit");
+                actions.Add(new AmbientAction
+                {
+                    Kind = AmbientKind.Spell, Spell = spell, TargetEntry = answer.Seen.MostFrequentTarget, NeedsTarget = spells.NeedsTarget(spell), RepeatMin = 0, RepeatMax = 0,
+                    Answers = new SpellAnswer(to, new TimeRange(TimeRounding.Down(after.Min), TimeRounding.Up(after.Max)))
+                });
+            }
             foreach (var (key, item) in repeated)
             {
                 if (BuffDurationOf(record, key, item) is { } duration)
@@ -145,7 +162,7 @@ public class AmbientExtractor : ISniffCandidateExtractor
                 SniffGuids = repeated.SelectMany(r => r.Value.Units).Distinct().Take(20).ToList(),
                 Packets = repeated.SelectMany(r => r.Value.Packets).Order().Take(5).ToList(),
                 Confidence = !ofClass && repeated.Count > 0 && repeated.All(r => record.ShareOf(r.Value) == AmbientShare.Most && r.Value.Intervals.Count >= GoodIntervals) && actions.All(a => a.RepeatMax <= a.RepeatMin * MaxSpread) ? ExtractionConfidence.Medium : ExtractionConfidence.Low,
-                Title = $"{template.Name} ({entry}): " + (repeated.Count > 0 ? $"repeats {string.Join(", ", repeated.Select(r => NameOf(r.Key, r.Value)))}" : $"answers to spells with {string.Join(", ", record.Reactions.Keys.Select(s => spells.Named(s)))}"),
+                Title = $"{template.Name} ({entry}): " + (repeated.Count > 0 ? $"repeats {string.Join(", ", repeated.Select(r => NameOf(r.Key, r.Value)))}" : $"answers to spells with {string.Join(", ", record.Answers.Keys.Select(s => spells.Named(s)))}"),
                 Details = repeated.Select(r => SeenAction.Of(r.Key, r.Value)).ToList(),
                 Drafts = writers.Count > 0 && actions.Count > 0 ? await writers[0].Ambient(entry, actions, notes) : []
             });

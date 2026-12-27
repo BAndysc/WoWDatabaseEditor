@@ -112,7 +112,7 @@ public class EventAiScriptReader : ISniffScriptReader
                 case EventAiActionType.Cast:
                     var how = isInPhase || isRandom ? null : e.Id == EventAiEventType.Death
                         ? new CombatSpell { Spell = (uint)action.Params[0], Cast = CombatCast.Death } : ScriptedSpells.Read(e, action);
-                    creature.Casts.Add(new ScriptedCast(place, chance, (uint)action.Params[0], how) { InPhase = isInPhase && !isRandom ? ScriptedSpells.Read(e, action) : null });
+                    creature.Casts.Add(new ScriptedCast(place, chance, (uint)action.Params[0], how) { Answers = AnswerOf(e, 0), InPhase = isInPhase && !isRandom ? ScriptedSpells.Read(e, action) : null });
                     break;
                 case EventAiActionType.Text or EventAiActionType.TextOfTemplate:
                     var texts = new List<string>();
@@ -150,6 +150,10 @@ public class EventAiScriptReader : ISniffScriptReader
                     foreach (var cast in timed)
                         creature.Ambient.Add(new ScriptedAmbient(place, cast.Action, !isInPhase && !isRandom && chance == EventAiEvent.Always) { KnowsTarget = true, AtMs = cast.AtMs });
                     break;
+                case EventAiActionType.StartRelayScript when AnswerOf(e, 0) != null && action.Params[0] > 0 && ReadTimedCasts(await RowsOf(action.Params[0], drafts), e) is { Count: > 0 } late:
+                    foreach (var cast in late)
+                        creature.Casts.Add(new ScriptedCast(place, chance, cast.Action.Spell, null) { Answers = AnswerOf(e, cast.AtMs) });
+                    break;
                 case EventAiActionType.StartRelayScript:
                     creature.EventsWithMore.Add(place.Index);
                     creature.Notes.Add($"Event {place.Index} starts the relay {action.Params[0]}: compare it with sniff_verify_scene");
@@ -175,6 +179,9 @@ public class EventAiScriptReader : ISniffScriptReader
             }
         }
     }
+
+    /// <returns>null = the event is not the one of a hit</returns>
+    private static SpellAnswer? AnswerOf(EventAiEvent e, int delayMs) => e.Id == EventAiEventType.SpellHit && e.Params[0] != 0 ? new SpellAnswer((uint)e.Params[0], new TimeRange(delayMs, delayMs)) : null;
 
     /// <summary>A draft tells only the number, the editor knows the names.</summary>
     private static string NameOf(EventAiAction action) => Enum.IsDefined(action.Id) ? $"{action.Id} ({(int)action.Id})" : action.Name is { } name ? $"{name} ({(int)action.Id})" : $"{(int)action.Id}";

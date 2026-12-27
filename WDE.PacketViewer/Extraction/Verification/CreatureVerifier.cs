@@ -105,7 +105,7 @@ public sealed class CreatureVerifier
         known.UnionWith(fights.FollowingSpells.Keys);
         known.UnionWith(fights.Reactions.Keys);
         if (ambient != null)
-            known.UnionWith(ambient.Reactions.Keys);
+            known.UnionWith(ambient.Answers.Keys);
         known.UnionWith(fights.FarewellSpells);
         known.UnionWith(fights.SpawnSpells);
         known.UnionWith(fights.UnknownSpells);
@@ -220,6 +220,17 @@ public sealed class CreatureVerifier
         if (cast.How is { Cast: CombatCast.Death })
         {
             VerifyDeathCast(cast, what);
+            return;
+        }
+        if (cast.Answers is { } answers && ReactionOf(cast.Spell) is { } known)
+        {
+            if (answers.Hit != known.To && ambient?.WasHitBy(answers.Hit) == true)
+            {
+                Check(cast.Place, what, VerificationResult.CantTell, $"{spells.Named(answers.Hit)} hit it, but the cast came {known.After} after {spells.Named(known.To)} ({known.Count} times): find out with sniff_events which one it is", packets: fights.AllCasts.Of(cast.Spell));
+                return;
+            }
+            var problem = WrongAnswer(answers, known);
+            Check(cast.Place, what, problem == null ? VerificationResult.Confirmed : VerificationResult.Differs, problem, new SeenTimes { Count = known.Count, First = known.After }, fights.AllCasts.Of(cast.Spell));
             return;
         }
         if (!fights.Spells.TryGetValue(cast.Spell, out var seen))
@@ -368,6 +379,7 @@ public sealed class CreatureVerifier
     /// <summary>When it is cast, without the spell: "after 2 - 5 s, every 10 s, casts".</summary>
     public static string Describe(ScriptedCast cast) => cast.How switch
     {
+        null when cast.Answers is { } answer => $"{(answer.IsAtOnce ? "when" : $"{answer.After} after")} the spell {answer.Hit} hits it casts",
         null => "casts",
         { Cast: CombatCast.Timed } how => $"after {new TimeRange(how.FirstMin, how.FirstMax)}{Repeats(how)} casts",
         { Cast: CombatCast.Aggro } => "at the beginning of the fight casts",
@@ -881,8 +893,8 @@ public sealed class CreatureVerifier
                 Check(scripted.Place, what, problems.Count == 0 ? VerificationResult.Confirmed : VerificationResult.Differs, problems.Count == 0 ? isAll ? null : $"It {(action.Kind == AmbientKind.Lines ? "says other lines" : "plays other emotes")} as well, so the pauses are not compared" : string.Join("; ", problems),
                     new SeenTimes { Count = seen.Count, Repeat = TimeRange.Of(seen.Intervals) }, seen.Packets, faults);
             }
-            else if (action.Kind == AmbientKind.Spell && ambient?.Reactions.TryGetValue(action.Spell, out var reaction) == true)
-                Check(scripted.Place, what, VerificationResult.Differs, $"It came {reaction.After} after {spells.Named(reaction.To)} of {reaction.Caster} hit it ({reaction.Count} times): an event of that hit casts it", packets: fights.AllCasts.Of(action.Spell));
+            else if (action.Kind == AmbientKind.Spell && ambient?.Answers.TryGetValue(action.Spell, out var answer) == true)
+                Check(scripted.Place, what, VerificationResult.Differs, $"It came {answer.Reaction.After} after {spells.Named(answer.Reaction.To)} of {answer.Reaction.Caster} hit it ({answer.Reaction.Count} times): an event of that hit casts it", packets: fights.AllCasts.Of(action.Spell));
             // a spell which only triggers something is not observed as an action of its own
             else if (action.Kind == AmbientKind.Spell && fights.AllCasts.TryGet(action.Spell, out var casts))
             {
@@ -898,6 +910,13 @@ public sealed class CreatureVerifier
 
         if (ambient == null)
             return;
+        foreach (var (spell, answer) in ambient.Answers)
+            if (answer.IsOfScript(spells) && !script.Casts.Any(c => c.Spell == spell) && !script.CastsElsewhere.Contains(spell) && !script.Ambient.Any(a => a.Action.Spell == spell))
+                missing.Add(new MissingInScript
+                {
+                    What = $"casts {spells.Named(spell)} {answer.Reaction.After} after {spells.Named(answer.Reaction.To)} hits it", Spell = spell,
+                    Seen = new SeenTimes { Count = answer.Seen.Count, First = answer.Reaction.After }, Packets = Shown(answer.Seen.Packets)
+                });
         var triggered = ambient.Actions.Keys.Where(a => a.Kind == AmbientKind.Spell).SelectMany(a => spells.TriggeredSpells(a.Spell)).ToHashSet();
         foreach (var (key, seen) in ambient.Actions)
         {
@@ -917,6 +936,14 @@ public sealed class CreatureVerifier
             });
         }
     }
+
+    private SpellReaction? ReactionOf(uint spell) => ambient?.Answers.TryGetValue(spell, out var answer) == true ? answer.Reaction : fights.Reactions.TryGetValue(spell, out var reaction) ? reaction : null;
+
+    private string? WrongAnswer(SpellAnswer answer, SpellReaction seen) =>
+        answer.Hit != seen.To
+            ? $"The script waits for {spells.Named(answer.Hit)}, in the sniff it came {seen.After} after {spells.Named(seen.To)} hit it ({seen.Count} times)"
+        : answer.After.Max < seen.After.Min - ListTolerance || answer.After.Min > seen.After.Max + ListTolerance
+            ? $"It came {seen.After} after the hit ({seen.Count} times), the script casts it {(answer.IsAtOnce ? "at once" : $"after {answer.After}")}" : null;
 
     /// <summary>In milliseconds: the pauses of a list are exact.</summary>
     private const int ListTolerance = 1500;

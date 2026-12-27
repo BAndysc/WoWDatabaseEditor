@@ -10,6 +10,7 @@ using WDE.Common.Services.Mcp;
 using WDE.PacketViewer.Extraction;
 using WDE.PacketViewer.Extraction.Combat;
 using WDE.PacketViewer.Extraction.Drafts;
+using WDE.PacketViewer.Extraction.Verification;
 using WDE.PacketViewer.Extraction.Drafts.Models;
 
 namespace WDE.PacketViewer.Test.Extraction;
@@ -58,6 +59,17 @@ public class MangosScriptDraftWriterTests
         var drafts = await Writer(new OpenRelays()).Ambient(7, [action], new List<string>());
         Assert.That(drafts.Select(d => d.Tool), Is.EqualTo(new[] { "dbscript_update", "eventai_update" }));
         Assert.That(Events(drafts[1]), Is.EqualTo("1 33 [1000 2000 1000 2000] 11(10 0 0), 53(700 0)"));
+    }
+
+    [TestCase(0, 200, "8 1 [55 -1 0 0] 11(10 0 0)")]
+    [TestCase(1000, 4000, "8 1 [55 -1 0 0] 53(700 0)")]
+    public async Task AnAnswerIsAnEventOfTheHit(int from, int to, string expected)
+    {
+        var action = new AmbientAction { Kind = AmbientKind.Spell, Spell = 10, RepeatMin = 0, RepeatMax = 0, Answers = new SpellAnswer(55, new TimeRange(from, to)) };
+        var drafts = await Writer(new OpenRelays()).Ambient(7, [action], new List<string>());
+        Assert.That(Events(drafts[^1]), Is.EqualTo(expected));
+        if (drafts.Count > 1)
+            Assert.That((int)Json(drafts[0]).SelectToken("rows[0].milliseconds")!, Is.EqualTo(2500));
     }
 
     [Test]

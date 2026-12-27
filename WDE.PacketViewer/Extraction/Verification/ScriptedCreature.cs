@@ -39,6 +39,8 @@ public sealed record ScriptedCast(ScriptPlace Place, int Chance, uint Spell, Com
     public uint? OnCreature { get; init; }
     /// <summary>How it is cast in a phase of the fight. Nobody knows when that is, but the timer can't be faster in it.</summary>
     public CombatSpell? InPhase { get; init; }
+    /// <summary>The hit of a spell makes it cast that, null = something else does.</summary>
+    public SpellAnswer? Answers { get; init; }
 }
 
 /// <summary>One of the texts is said. No When = at another time than the beginning of a fight or a death.</summary>

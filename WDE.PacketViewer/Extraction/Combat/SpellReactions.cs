@@ -10,9 +10,15 @@ namespace WDE.PacketViewer.Extraction.Combat;
 /// <param name="After">how long after that, the first time</param>
 /// <param name="Count">how many of the hits it answered</param>
 /// <param name="ByClick">the spell is the one of a player who clicked the creature</param>
-public readonly record struct SpellReaction(uint Spell, uint To, TimeRange After, int Count, bool ByClick)
+/// <param name="Hits">how many hits there were</param>
+/// <param name="Casts">how many times it was cast, more than the answers = it goes on with it after a hit</param>
+public readonly record struct SpellReaction(uint Spell, uint To, TimeRange After, int Count, bool ByClick, int Hits = 0, int Casts = 0)
 {
     public string Caster => ByClick ? "the player who clicks it" : "another creature";
+    public bool GoesOn => Casts > Count + Count / RareAgain;
+
+    /// <summary>One of so many answers can have another cast after it: a hit which was not seen.</summary>
+    private const int RareAgain = 10;
 }
 
 /// <summary>Finds the reactions of the creatures of one entry. The events have to come in the order of time.</summary>
@@ -86,6 +92,9 @@ internal sealed class SpellReactions
         hits[spell] = hits.GetValueOrDefault(spell) + 1;
     }
 
+    /// <summary>The spell hit one of them.</summary>
+    public bool WasHitBy(uint spell) => hits.ContainsKey(spell);
+
     /// <summary>It cast a spell on its own.</summary>
     public void AddCast(string guid, uint spell, long timeMs)
     {
@@ -123,10 +132,10 @@ internal sealed class SpellReactions
             SpellReaction? best = null;
             foreach (var (pair, known) in ofSpell)
                 if (IsAfterMost(pair, known) && TimeRange.Of(known.FirstMs) is { } anyTime && (best == null || anyTime.Max < best.Value.After.Max))
-                    best = new SpellReaction(pair.Spell, pair.To, anyTime, known.FirstMs.Count, ofClicks.Contains(pair.To));
+                    best = new SpellReaction(pair.Spell, pair.To, anyTime, known.FirstMs.Count, ofClicks.Contains(pair.To), hits[pair.To], known.Casts);
                 else if (known.Casts == casts[pair.Spell] && known.FirstMs.Count >= (ofClicks.Contains(pair.To) ? MinCountOfClicks : MinCount) && known.FirstMs.Count * 3 >= hits[pair.To] * 2 && TimeRange.Of(known.FirstMs) is { } after &&
                     after.Max <= ExactAnswerMs && after.Max - after.Min <= MaxSpreadMs && (best == null || after.Max < best.Value.After.Max))
-                    best = new SpellReaction(pair.Spell, pair.To, after, known.FirstMs.Count, ofClicks.Contains(pair.To));
+                    best = new SpellReaction(pair.Spell, pair.To, after, known.FirstMs.Count, ofClicks.Contains(pair.To), hits[pair.To], known.Casts);
             if (best is { } reaction)
                 yield return reaction;
         }

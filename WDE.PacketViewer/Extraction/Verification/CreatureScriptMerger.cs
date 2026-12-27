@@ -122,8 +122,8 @@ public static class CreatureScriptMerger
                     AmbientKind.Emotes => a.Action.Emotes.Any(script.EmotesElsewhere.Contains), AmbientKind.Spell => script.CastsElsewhere.Contains(a.Action.Spell), _ => false
                 }))
                 continue;
-            // the mode of a caster and such: only together with a whole new script
-            if (subjects.Count == 0 && script.Events > 0)
+            // the mode of a caster and such: only together with a whole new script. (but it can start lists with new spells)
+            if (subjects.Count == 0 && script.Events > 0 && !(draft.Started.TryGetValue(new ScriptPlace(ScriptPart.Event, i), out var started) && started.Casts.Count > 0 && !started.Casts.Any(HasSpell)))
                 continue;
             taken.Add(new TakenEvent(i, null, subjects));
         }
@@ -147,6 +147,8 @@ public static class CreatureScriptMerger
         foreach (var unseen in check.Checks.Where(c => c.Result == VerificationResult.NotSeen))
             notes.Add($"{(unseen.Place.Part == ScriptPart.Event ? "Event" : "Spell list position")} {unseen.Place.Index} is kept, but {unseen.What}: {unseen.Why}");
         return new MergePlan(taken, notes) { Lines = addedLines, Limited = limited };
+
+        bool HasSpell(uint spell) => script.CastsElsewhere.Contains(spell) || script.Casts.Any(c => c.Spell == spell) || script.Ambient.Any(a => a.Action.Spell == spell);
 
         // null = the event which casts it is not the only one, has no place for the line, or is replaced
         TakenLines? LinesFor(uint spell, string text)

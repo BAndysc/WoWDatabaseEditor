@@ -10,6 +10,7 @@ using WDE.Common.Services.Mcp;
 using WDE.PacketViewer.Extraction;
 using WDE.PacketViewer.Extraction.Combat;
 using WDE.PacketViewer.Extraction.Drafts;
+using WDE.PacketViewer.Extraction.Verification;
 using WDE.PacketViewer.Extraction.Drafts.Models;
 
 namespace WDE.PacketViewer.Test.Extraction;
@@ -47,6 +48,16 @@ public class SmartScriptDraftWriterTests
         var drafts = await Writer.Ambient(7, [action], new List<string>());
         Assert.That(drafts.Select(d => (int)Json(d)["entryOrGuid"]!), Is.EqualTo(new[] { 700, 701, 7 }));
         Assert.That(Json(drafts[2]).SelectToken("script.events[0].actions[0].params")!.Select(p => (int)p), Is.EqualTo(new[] { 700, 701 }));
+    }
+
+    [TestCase(0, 200, "8 [55]: 11 10")]
+    [TestCase(1000, 4000, "8 [55]: 9997 2 0; 9996 1000 4000; 11 10")]
+    public async Task AnAnswerIsAnEventOfTheHit(int from, int to, string expected)
+    {
+        var action = new AmbientAction { Kind = AmbientKind.Spell, Spell = 10, RepeatMin = 0, RepeatMax = 0, Answers = new SpellAnswer(55, new TimeRange(from, to)) };
+        var drafts = await Writer.Ambient(7, [action], new List<string>());
+        var e = Json(drafts.Single()).SelectToken("script.events[0]")!;
+        Assert.That($"{e["id"]} [{string.Join(" ", e["params"]!)}]: {string.Join("; ", e["actions"]!.Select(a => $"{a["id"]} {string.Join(" ", a["params"]!)}"))}", Is.EqualTo(expected));
     }
 
     [Test]

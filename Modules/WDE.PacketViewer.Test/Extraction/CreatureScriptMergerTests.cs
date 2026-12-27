@@ -67,6 +67,16 @@ public class CreatureScriptMergerTests
         Assert.That(CreatureScriptMerger.Plan(script, Check(), Script((0, Shield))).IsEmpty);
     }
 
+    [TestCase(false, "0->new")]
+    [TestCase(true, "")]
+    public void AnEventWhichStartsListsWithNewSpellsIsAdded(bool isKnown, string expected)
+    {
+        var draft = new ScriptedCreature { Origin = ScriptOrigin.Draft, Events = 1 };
+        draft.StartedBy(Event(0)).Casts.Add(Shield);
+        var script = isKnown ? Script((0, Bolt), (1, Shield)) : Script((0, Bolt));
+        Assert.That(Taken(CreatureScriptMerger.Plan(script, Check(), draft)), Is.EqualTo(expected));
+    }
+
     [Test]
     public void ALineOfAStartedScriptIsNotAdded()
     {
