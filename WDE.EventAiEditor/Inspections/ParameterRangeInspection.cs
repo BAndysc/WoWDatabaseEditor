@@ -8,7 +8,7 @@ namespace WDE.EventAiEditor.Inspections
     {
         private static int ContainsAllFlags(FlagParameter fp, long val)
         {
-            if (fp.Items == null)
+            if (fp.Items == null || val == -1) // -1 = all of them
                 return 0;
             
             for (int i = 0; i < 32; ++i)
@@ -41,7 +41,8 @@ namespace WDE.EventAiEditor.Inspections
                     if (e.GetParameter(i).Value != 0 &&
                         e.GetParameter(i).Parameter is not FlagParameter &&
                         !e.GetParameter(i).Parameter.AllowUnknownItems &&
-                        !(e.GetParameter(i).Items?.ContainsKey(e.GetParameter(i).Value) ?? false))
+                        e.GetParameter(i).Items is { } items && // unknown when another parameter decides what it is
+                        !items.ContainsKey(e.GetParameter(i).Value))
                     {
                         return new InspectionResult()
                         {
