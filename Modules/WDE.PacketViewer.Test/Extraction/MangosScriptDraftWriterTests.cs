@@ -52,6 +52,20 @@ public class MangosScriptDraftWriterTests
     }
 
     [Test]
+    public async Task AnotherActorGoesOnWhenTheSourceLeaves()
+    {
+        static SceneStep Step(uint entry, long time, SceneStepKind kind) => new() { Kind = kind, Entry = entry, Time = time, Id = 5 };
+        var drafts = await Writer(new OpenRelays()).Scene(7,
+            [Step(7, 0, SceneStepKind.Emote), Step(9, 1000, SceneStepKind.Emote), Step(7, 2000, SceneStepKind.Despawn), Step(8, 3000, SceneStepKind.Emote), Step(9, 4000, SceneStepKind.Emote)], null, null, new List<string>());
+
+        Assert.That(drafts.Select(d => (long)Json(d)["id"]!), Is.EqualTo(new[] { 700, 701 }));
+        static string Rows(SniffScriptDraft draft) => string.Join("; ", Json(draft)["rows"]!.Select(r => r["milliseconds"] is { } wait ? $"{wait}" : $"{r["command"]} {r["source"]} {r["buddy"]?["entry"]}".TrimEnd()));
+        // 9 was there before, 8 was not
+        Assert.That(Rows(drafts[0]), Is.EqualTo("1 OriginalSource; 1000; 1 Buddy 9; 1000; 45 Buddy 9; 18 OriginalSource"));
+        Assert.That(Rows(drafts[1]), Is.EqualTo("1000; 1 Buddy 8; 1000; 1 OriginalSource"));
+    }
+
+    [Test]
     public async Task CombatEvents()
     {
         var draft = (await Writer(new OpenRelays()).Combat(7, new[]
