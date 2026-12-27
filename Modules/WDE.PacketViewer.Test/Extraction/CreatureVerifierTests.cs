@@ -448,6 +448,16 @@ public class CreatureVerifierTests
     public void LinesOfTheKilledOnesLeaveTheChanceOpen(int times, int unclear, int chance, bool fits) =>
         Assert.That(new CombatLine(CombatCast.Aggro, 5, 0, new SceneStep { Kind = SceneStepKind.Talk, Entry = Entry, Time = 0 }) { Occasions = 15, Times = times, UnclearTimes = unclear }.CanHaveChance(chance, 20), Is.EqualTo(fits));
 
+    [TestCase(100, true)]
+    [TestCase(10, false)]
+    public void AChanceFromTwoCasesIsConfirmedWithADoubt(int chance, bool isSure)
+    {
+        fights.Lines = [new CombatLine(CombatCast.Aggro, 100, 0, new SceneStep { Kind = SceneStepKind.Talk, Entry = Entry, Time = 0, Text = "Die!" }) { Occasions = 2, Times = 2 }];
+        script.Lines.Add(new ScriptedLine(new ScriptPlace(ScriptPart.Event, 0), chance, CombatCast.Aggro, ["Die!"]));
+        var check = Verify().Checks.Single();
+        Assert.That((check.Result, check.Why == null), Is.EqualTo((VerificationResult.Confirmed, isSure)));
+    }
+
     [Test]
     public void AnEffectOfAnAuraOutsideOfFightsIsNotUnseen()
     {

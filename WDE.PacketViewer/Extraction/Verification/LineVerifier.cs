@@ -70,7 +70,8 @@ internal sealed class LineVerifier(CreatureComparison comparison, CastTimes time
         if (occasions >= EnoughOccasions && !seen.CanHaveChance(chance, ChanceTolerance))
             part.Differ($"Said in about {seen.Chance}% of the {occasions} cases, the script says it in {chance}%", faults: ScriptFaults.Chance);
         else
-            part.Confirm();
+            part.Confirm(Math.Abs(chance - seen.Chance) <= ChanceTolerance ? null
+                : $"But it was said in about {seen.Chance}% of the {occasions} cases, the script says it in {chance}%: they are too few to tell the chance");
     }
 
     private void VerifyRepeat(CheckedPart part, ScriptedLine line, TimeRange timer, IReadOnlyCollection<int> pauses)
