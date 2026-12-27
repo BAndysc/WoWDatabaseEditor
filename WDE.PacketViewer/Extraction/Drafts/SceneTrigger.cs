@@ -74,7 +74,8 @@ public sealed record SceneTrigger
         return false;
     }
 
-    private static SceneTrigger? Of(SniffEvent e)
+    /// <returns>null = nothing which starts scenes</returns>
+    public static SceneTrigger? Of(SniffEvent e)
     {
         (SceneTriggerKind kind, uint id, string text)? found = e.Type switch
         {

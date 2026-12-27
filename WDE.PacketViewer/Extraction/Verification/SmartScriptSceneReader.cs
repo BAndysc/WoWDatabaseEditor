@@ -61,7 +61,7 @@ public class SmartScriptSceneReader : ISniffSceneReader
             {
                 if (reference.Event.HasValue && reference.Event != i)
                     continue;
-                var scene = new ScriptedScene { Name = $"{reference.ScriptType} {reference.EntryOrGuid} event {i}", Origin = origin };
+                var scene = new ScriptedScene { Name = $"{reference.ScriptType} {reference.EntryOrGuid} event {i}", Origin = origin, Trigger = ScriptedTrigger.Of(events[i], reference) };
                 var expansion = new Expansion(library, scene);
                 await expansion.Add(events[i], $"{reference.ScriptType} {reference.EntryOrGuid}", i, content.MainEntry, default, false, 0);
                 await expansion.FollowPaths();

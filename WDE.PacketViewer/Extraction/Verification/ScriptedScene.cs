@@ -63,6 +63,8 @@ public sealed class ScriptedScene
 {
     public required string Name { get; init; }
     public required ScriptOrigin Origin { get; init; }
+    /// <summary>null = it is not known, or nothing which a sniff shows.</summary>
+    public ScriptedTrigger? Trigger { get; init; }
     public List<ScriptedStep> Steps { get; } = new();
     /// <summary>What could not be followed or compared.</summary>
     public HashSet<string> Notes { get; } = new();

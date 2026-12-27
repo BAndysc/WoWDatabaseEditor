@@ -39,11 +39,15 @@ public sealed record SceneVerification
     public required int? Score { get; init; }
     [Description("How much later the scene of the sniff starts than the script, in ms")]
     public required long StartsLater { get; init; }
+    [Description("Whether the event which starts the script happened, the score does not count it. Omitted = it is nothing which a sniff shows, e.g. a relay or a signal of another script")]
+    public TriggerCheck? Trigger { get; init; }
     public required IReadOnlyList<SceneStepCheck> Steps { get; init; }
     [Description("What happened in the sniff and the script does not do")]
     public required IReadOnlyList<MissingSceneStep> Missing { get; init; }
     public required IReadOnlyCollection<string> Notes { get; init; }
 
+    [JsonIgnore]
+    public ScriptedTrigger? StartedBy { get; init; }
     /// <summary>How many steps of the script are in the scene.</summary>
     [JsonIgnore]
     public int Matched => Steps.Count(s => s.SeenAt.HasValue);

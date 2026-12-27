@@ -63,7 +63,7 @@ public class DbScriptSceneReader : ISniffSceneReader
         // with drafts it is only asked for when one of them is the EventAI
         if (scripts.DbScript == null && (drafts.Count == 0 || ai.Origin == ScriptOrigin.Draft))
         {
-            var scene = new ScriptedScene { Name = $"{SmartScriptType.Creature} {content.MainEntry}", Origin = ai.Origin };
+            var scene = new ScriptedScene { Name = $"{SmartScriptType.Creature} {content.MainEntry}", Origin = ai.Origin, Trigger = new ScriptedTrigger(SceneTriggerKind.Spawn) };
             var expansion = new Expansion(this, scene, drafts, scripts.Drafts);
             await expansion.AddSpawn(ai.Events, new Actor(content.MainEntry));
             if (scene.Steps.Count > 0)
@@ -75,7 +75,7 @@ public class DbScriptSceneReader : ISniffSceneReader
         foreach (var root in roots.Where(r => r.Script == null || !startedAtSpawn.Contains(r.Script)).Take(MaxScripts))
         {
             var isDraft = root.Script is { } script ? drafts.ContainsKey(script) : drafts.Count > 0;
-            var scene = new ScriptedScene { Name = root.Path?.ToString() ?? NameOf(root.Script!), Origin = isDraft ? ScriptOrigin.Draft : ScriptOrigin.Database };
+            var scene = new ScriptedScene { Name = root.Path?.ToString() ?? NameOf(root.Script!), Origin = isDraft ? ScriptOrigin.Draft : ScriptOrigin.Database, Trigger = root.Script is { } started ? ScriptedTrigger.Of(started) : null };
             var expansion = new Expansion(this, scene, drafts, scripts.Drafts);
             var actor = new Actor(content.MainEntry);
             if (root.Path is { } path)

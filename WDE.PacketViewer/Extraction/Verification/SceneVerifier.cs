@@ -67,7 +67,7 @@ public sealed class SceneVerifier
         var compared = checks.Count(c => c.Result != VerificationResult.CantTell) + missing.Count(m => m.DoneBy == null);
         return new SceneVerification
         {
-            Script = script.Name, Origin = script.Origin, Score = compared == 0 ? null : confirmed * 100 / compared, StartsLater = start, Steps = checks, Missing = missing, Notes = script.Notes
+            Script = script.Name, Origin = script.Origin, StartedBy = script.Trigger, Score = compared == 0 ? null : confirmed * 100 / compared, StartsLater = start, Steps = checks, Missing = missing, Notes = script.Notes
         };
     }
 
@@ -163,10 +163,13 @@ public sealed class SceneVerifier
     private List<SceneStepCheck> Check(long start)
     {
         var checks = new List<SceneStepCheck>(scripted.Count);
-        var offset = start;
+        // each script has its own pauses: a wrong one moves only what comes after it in the same script, or in one which it starts later
+        var offsets = new Dictionary<string, long>();
         for (int i = 0; i < scripted.Count; ++i)
         {
             var step = scripted[i];
+            if (!offsets.TryGetValue(step.Place.Script, out var offset))
+                offset = offsets[step.Place.Script] = matches[i] == -1 ? start : offsets.Values.Prepend(start).Cast<long?>().FirstOrDefault(o => IsInTime(step, seen[matches[i]], o!.Value)) ?? start;
             var check = new SceneStepCheck { Place = step.Place, What = Describe(step), At = step.Time, Result = VerificationResult.Confirmed };
             if (step.Route is { } route)
             {
@@ -184,10 +187,10 @@ public sealed class SceneVerifier
             {
                 problems.Insert(0, $"It comes {Math.Abs(match.Time - offset - MiddleOf(step.Time)) / 1000f:0.#} s {(match.Time - offset > MiddleOf(step.Time) ? "later" : "earlier")} in the sniff");
                 // the steps after it are late as well: they are right, when this one is
-                var next = Enumerable.Range(i + 1, scripted.Count - i - 1).Where(n => matches[n] != -1).Cast<int?>().FirstOrDefault();
+                var next = Enumerable.Range(i + 1, scripted.Count - i - 1).Where(n => matches[n] != -1 && scripted[n].Place.Script == step.Place.Script).Cast<int?>().FirstOrDefault();
                 var moved = match.Time - MiddleOf(step.Time);
                 if (next is { } n && IsInTime(scripted[n], seen[matches[n]], moved) && !IsInTime(scripted[n], seen[matches[n]], offset))
-                    offset = moved;
+                    offsets[step.Place.Script] = moved;
             }
             checks.Add(check with
             {

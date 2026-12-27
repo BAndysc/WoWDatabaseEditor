@@ -1,0 +1,109 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Linq;
+using WDE.Common.Database;
+using WDE.PacketViewer.Extraction.Drafts;
+using WDE.PacketViewer.Extraction.Drafts.Models;
+using WDE.PacketViewer.Mcp.SniffEvents;
+
+namespace WDE.PacketViewer.Extraction.Verification;
+
+/// <summary>What starts a script.</summary>
+/// <param name="Kind">of the event</param>
+/// <param name="Id">the quest, the gossip menu, the spell or the area trigger, 0 = any</param>
+/// <param name="Option">of the gossip menu</param>
+/// <param name="Entry">what is used or clicked, null = the script does not tell it</param>
+public sealed record ScriptedTrigger(SceneTriggerKind Kind, uint Id = 0, uint Option = 0, uint? Entry = null)
+{
+    /// <returns>null = nothing which a sniff shows, e.g. a signal of another script or a timer</returns>
+    public static ScriptedTrigger? Of(SmartEvent e, SmartSceneReference script) => (script.ScriptType, e.Id) switch
+    {
+        (SmartScriptType.AreaTrigger, _) => new ScriptedTrigger(SceneTriggerKind.AreaTrigger, (uint)script.EntryOrGuid),
+        (SmartScriptType.GameObject, SmartEventType.GossipHello) => new ScriptedTrigger(SceneTriggerKind.UseGameObject, Entry: script.EntryOrGuid > 0 ? (uint)script.EntryOrGuid : null),
+        (_, SmartEventType.AcceptedQuest) => new ScriptedTrigger(SceneTriggerKind.QuestAccept, (uint)e.Params[0]),
+        (_, SmartEventType.RewardQuest) => new ScriptedTrigger(SceneTriggerKind.QuestReward, (uint)e.Params[0]),
+        (_, SmartEventType.GossipSelect) => new ScriptedTrigger(SceneTriggerKind.GossipSelect, (uint)e.Params[0], (uint)e.Params[1]),
+        (SmartScriptType.Creature, SmartEventType.SpellHit) => new ScriptedTrigger(SceneTriggerKind.UseItem, (uint)e.Params[0]),
+        (SmartScriptType.Creature, SmartEventType.SpellClick) => new ScriptedTrigger(SceneTriggerKind.SpellClick, Entry: script.EntryOrGuid > 0 ? (uint)script.EntryOrGuid : null),
+        (SmartScriptType.Creature, SmartEventType.JustSummoned or SmartEventType.Respawn) => new ScriptedTrigger(SceneTriggerKind.Spawn),
+        _ => null
+    };
+
+    public static ScriptedTrigger? Of(DbScriptReference script) => script.Type switch
+    {
+        DbScriptTable.QuestStart => new ScriptedTrigger(SceneTriggerKind.QuestAccept, (uint)script.Id),
+        DbScriptTable.QuestEnd => new ScriptedTrigger(SceneTriggerKind.QuestReward, (uint)script.Id),
+        DbScriptTable.GoTemplateUse => new ScriptedTrigger(SceneTriggerKind.UseGameObject, Entry: (uint)script.Id),
+        _ => null
+    };
+
+    public override string ToString() => Kind switch
+    {
+        SceneTriggerKind.QuestAccept => $"quest {Id} is accepted",
+        SceneTriggerKind.QuestReward => $"quest {Id} is rewarded",
+        SceneTriggerKind.GossipSelect => $"option {Option} of gossip menu {Id} is selected",
+        SceneTriggerKind.UseItem => $"spell {Id} hits it",
+        SceneTriggerKind.UseGameObject => $"gameobject {Entry} is used",
+        SceneTriggerKind.SpellClick => $"{Entry} is clicked",
+        SceneTriggerKind.AreaTrigger => $"the player enters areatrigger {Id}",
+        _ => "it spawns"
+    };
+}
+
+/// <summary>Whether the thing which starts the script happened in the sniff, when the script had to start.</summary>
+public sealed record TriggerCheck
+{
+    [Description("What starts the script")]
+    public required string Script { get; init; }
+    public required VerificationResult Result { get; init; }
+    [Description("What happened in the sniff around the start: a scene has its own reason, so this is only a hint")]
+    public string? Sniff { get; init; }
+    public int? Packet { get; init; }
+
+    /// <summary>The times of the start are not exact: the script can have pauses which the sniff has not.</summary>
+    private const int NearMs = 5000;
+
+    /// <param name="trigger">of the script</param>
+    /// <param name="events">of the sniff, in the order of time</param>
+    /// <param name="mainActor">who has the script</param>
+    /// <param name="startMs">when the script had to start</param>
+    public static TriggerCheck Of(ScriptedTrigger trigger, IReadOnlyList<SniffEvent> events, string mainActor, long startMs)
+    {
+        SniffEvent? same = null, sameKind = null, other = null;
+        for (int i = SceneTrigger.LowerBound(events, startMs - NearMs); i < events.Count && events[i].TimeMs <= startMs + NearMs; ++i)
+        {
+            var e = events[i];
+            if (IsHit(trigger, e, mainActor))
+                same = Closer(same, e, startMs);
+            else if (SceneTrigger.Of(e) is { } seen && (seen.Kind != SceneTriggerKind.Spawn || e.Guid == mainActor))
+            {
+                if (IsSame(trigger, seen))
+                    same = Closer(same, e, startMs);
+                else if (trigger.Kind == seen.Kind)
+                    sameKind = Closer(sameKind, e, startMs);
+                else
+                    other = Closer(other, e, startMs);
+            }
+        }
+        var found = same ?? sameKind ?? other;
+        return new TriggerCheck
+        {
+            Script = trigger.ToString(), Packet = found?.Packet, Sniff = same != null || found == null ? null : SceneTrigger.Of(found)?.Description,
+            // it was there before, or the player did something else: a sniff has all what the player does
+            Result = same != null ? VerificationResult.Confirmed : sameKind != null || trigger.Kind is not (SceneTriggerKind.UseItem or SceneTriggerKind.AreaTrigger) ? VerificationResult.Differs : VerificationResult.CantTell
+        };
+    }
+
+    private static SniffEvent Closer(SniffEvent? one, SniffEvent other, long time) => one == null || Math.Abs(other.TimeMs - time) < Math.Abs(one.TimeMs - time) ? other : one;
+
+    private static bool IsHit(ScriptedTrigger trigger, SniffEvent e, string mainActor) =>
+        trigger.Kind == SceneTriggerKind.UseItem && e.Type == SniffEventType.SpellCast && (trigger.Id == 0 || e.Spell == trigger.Id) && (e.Target == mainActor || e.Targets?.Contains(mainActor) == true);
+
+    private static bool IsSame(ScriptedTrigger trigger, SceneTrigger seen) => trigger.Kind == seen.Kind && (trigger.Id == 0 || trigger.Id == seen.Id) && trigger.Kind switch
+    {
+        SceneTriggerKind.GossipSelect => trigger.Option == seen.Option,
+        SceneTriggerKind.UseGameObject or SceneTriggerKind.SpellClick => trigger.Entry == null || seen.Entry == null || trigger.Entry == seen.Entry,
+        _ => true
+    };
+}

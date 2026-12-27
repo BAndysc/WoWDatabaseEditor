@@ -42,6 +42,21 @@ public class SceneVerifierTests
     private static string Results(SceneVerification result) => string.Join(" ", result.Steps.Select(s => s.Result));
 
     [Test]
+    public void AWrongPauseOfOneActorDoesNotMoveTheOthers()
+    {
+        var other = NewScript("other");
+        string[] own = ["a0", "a1", "a2", "a3"], others = ["b0", "b1", "b2", "b3"];
+        for (int i = 0; i < own.Length; ++i)
+        {
+            Says(i * 5000, own[i]);
+            Says(i * 5000 + 2000, others[i]);
+            script.Steps.Add(Step(script, i * 5000, SceneStepKind.Talk) with { Texts = [own[i]] });
+            script.Steps.Add(Step(other, i * 5000 + 2000 + (i > 1 ? 4000 : 0), SceneStepKind.Talk) with { Texts = [others[i]] });
+        }
+        Assert.That(Verify().Steps.Count(s => s.Result == VerificationResult.Differs), Is.EqualTo(1));
+    }
+
+    [Test]
     public void APulseIsMissingOnce()
     {
         Says(0, "One");
