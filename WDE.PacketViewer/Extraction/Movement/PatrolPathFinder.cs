@@ -415,33 +415,56 @@ public static class PatrolPathFinder
 
     // ---- joining observations ------------------------------------------------------------------------
 
+    /// <summary>Something to join: what is known about it is kept, every pair needs it.</summary>
+    private sealed class Part
+    {
+        private bool? hasLap;
+
+        public Part(List<TrackPoint> points)
+        {
+            Points = points;
+            Walk = Walk.Create(points, 1);
+        }
+
+        public List<TrackPoint> Points { get; }
+        public Walk Walk { get; }
+        // the search for a lap is slow
+        public bool HasLap => hasLap ??= FindLapOnly(Walk);
+    }
+
     /// <summary>Tracks where one begins on the way of another become one walk.</summary>
     private static List<List<TrackPoint>> Join(List<MovementTrack> tracks)
     {
-        var walks = tracks.OrderByDescending(t => t.Length).Take(MaxTracks).Select(t => t.Points).ToList();
+        var parts = tracks.OrderByDescending(t => t.Length).Take(MaxTracks).Select(t => new Part(t.Points)).ToList();
+        var different = new HashSet<(Part, Part)>();
         // a closed lap needs nothing more, and joining to it would only add laps
-        bool joined = walks.Count > 1;
+        bool joined = parts.Count > 1;
         while (joined)
         {
             joined = false;
-            for (int i = 0; i < walks.Count && !joined; ++i)
-            for (int j = 0; j < walks.Count && !joined; ++j)
+            for (int i = 0; i < parts.Count && !joined; ++i)
+            for (int j = 0; j < parts.Count && !joined; ++j)
             {
-                if (i == j || TryJoin(walks[i], walks[j]) is not { } result)
+                if (i == j || different.Contains((parts[i], parts[j])))
                     continue;
-                walks[Math.Min(i, j)] = result;
-                walks.RemoveAt(Math.Max(i, j));
+                if (TryJoin(parts[i], parts[j]) is not { } result)
+                {
+                    different.Add((parts[i], parts[j]));
+                    continue;
+                }
+                parts[Math.Min(i, j)] = result;
+                parts.RemoveAt(Math.Max(i, j));
                 joined = true;
             }
         }
-        return walks;
+        return parts.Select(p => p.Points).ToList();
     }
 
-    private static List<TrackPoint>? TryJoin(List<TrackPoint> first, List<TrackPoint> second)
+    private static Part? TryJoin(Part first, Part second)
     {
-        var a = Walk.Create(first, 1);
-        var b = Walk.Create(second, 1);
-        if (a.Samples.Length > MaxSamples || b.Samples.Length > MaxSamples || FindLapOnly(a))
+        var a = first.Walk;
+        var b = second.Walk;
+        if (a.Samples.Length > MaxSamples || b.Samples.Length > MaxSamples)
             return null;
         for (int offset = 0; offset < a.Samples.Length - (int)MinOverlap; ++offset)
         {
@@ -453,12 +476,14 @@ public static class PatrolPathFinder
                 ++t;
             if (t < overlap)
                 continue;
+            if (first.HasLap)
+                return null;
             if (b.Samples.Length <= a.Samples.Length - offset)
                 return first; // the second one is a part of the first one
             var result = a.Cut(0, Math.Max(offset, 0.1f));
             result.RemoveAt(result.Count - 1);
-            result.AddRange(second);
-            return result;
+            result.AddRange(second.Points);
+            return new Part(result);
         }
         return null;
     }
