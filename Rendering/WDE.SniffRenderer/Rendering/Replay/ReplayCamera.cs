@@ -1,5 +1,7 @@
+using TheEngine.PhysicsSystem;
 using TheMaths;
 using WDE.MapRenderer.Managers;
+using WDE.MapRenderer.Managers.Entities;
 
 namespace WDE.SniffRenderer.Rendering;
 
@@ -15,6 +17,9 @@ public sealed class ReplayCamera
     // the camera stays this high over the ground near the player; a floor further than that up or down is another one
     private const float MinHeightOverGround = 1.5f;
     private const float MaxGroundDifference = 25;
+    // a wall between the player and the camera brings the camera before it, but not into the player
+    private const float WallMargin = 0.4f;
+    private const float MinDistance = 1.5f;
 
     private readonly ReplayScene scene;
     private readonly IGameContext gameContext;
@@ -22,6 +27,9 @@ public sealed class ReplayCamera
     public bool FollowsPlayer;
     // where the player was when the camera went with it the last time
     private Vector3? followed;
+    // where the camera is kept from the player, and where it was put: nearer than the first when a wall is in the way
+    private Vector3 offset;
+    private Vector3 placed;
 
     public ReplayCamera(ReplayScene scene, IGameContext gameContext)
     {
@@ -56,6 +64,21 @@ public sealed class ReplayCamera
         return camera;
     }
 
+    /// <summary>A camera behind a wall sees nothing of the player: it comes closer, to the near side of the wall.</summary>
+    private Vector3 KeepInSight(Vector3 camera, Vector3 player)
+    {
+        var eyes = player + new Vector3(0, 0, LookAtHeight);
+        var toCamera = camera - eyes;
+        float distance = toCamera.Length();
+        if (distance < MinDistance)
+            return camera;
+        var direction = toCamera / distance;
+        if (gameContext.RaycastSystem.Raycast(new Ray(eyes, direction), null, false, Collisions.COLLISION_MASK_STATIC) is not { } hit)
+            return camera;
+        float free = Vector3.Distance(hit.Item2, eyes) - WallMargin;
+        return free < distance ? eyes + direction * MathF.Max(free, MinDistance) : camera;
+    }
+
     /// <summary>The camera goes along with the player and keeps looking the way it was turned.</summary>
     public void Update()
     {
@@ -66,10 +89,24 @@ public sealed class ReplayCamera
         }
 
         var position = place.XYZ();
+        var camera = gameContext.CameraManager.Position;
         if (followed is not { } last || !scene.IsOnMap || Vector3.Distance(last, position) > MaxFollowedStep)
+        {
             GoTo(place);
-        else if (position != last)
-            gameContext.CameraManager.Relocate(KeepAboveGround(gameContext.CameraManager.Position + position - last, position.Z));
+            offset = gameContext.CameraManager.Position - position;
+            placed = gameContext.CameraManager.Position;
+        }
+        else
+        {
+            // moved by hand since the last frame: from now on it is kept where it was put
+            if (Vector3.DistanceSquared(camera, placed) > 0.0001f)
+                offset = camera - last;
+            if (position != last || camera != placed)
+            {
+                placed = KeepInSight(KeepAboveGround(position + offset, position.Z), position);
+                gameContext.CameraManager.Relocate(placed);
+            }
+        }
         followed = position;
     }
 }
