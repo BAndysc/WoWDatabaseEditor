@@ -439,13 +439,13 @@ public sealed class RelatedSceneFinder
         "player_use_gameobject" or "player_spell_click" or "player_enter_areatrigger";
 
     /// <summary>Not what every creature is sent with when it comes in sight, and not the windows which the player opens.</summary>
-    private static bool IsScripted(string type) => type is not ("in_range" or "out_of_range" or "move_random" or "quest_mark" or "gossip_hello" or
+    private static bool IsScripted(string type) => type is not ("in_range" or "out_of_range" or "move_random" or "turn" or "quest_mark" or "gossip_hello" or
         "gossip_menu" or "quest_details" or "quest_offer_reward" or "vendor_list" or "loot");
 
     /// <summary>What ambient creatures do again and again.</summary>
     private static bool CanBeHabit(string type) => type is "emote" or "sound" or "object_sound" or "anim_kit_oneshot" or "anim_kit_set" or
         "spell_visual_kit" or "spell_visual" or "aura_applied" or "aura_removed" or "spell_cast_start" or "spell_cast" or "spell_cast_failed" or
-        "move" or "jump" or "gameobject_custom_anim" or "gameobject_anim_kit" or "gameobject_state" or "music";
+        "move" or "jump" or "stand_state" or "emote_state" or "gameobject_custom_anim" or "gameobject_anim_kit" or "gameobject_state" or "music";
 
     private bool CanAct(string guid) => guid != player && objects.TryGetValue(guid, out var info) &&
                                         info.ObjectType is not ("Player" or "Pet" or "Item" or "Corpse" or "DynamicObject" or "Transport");

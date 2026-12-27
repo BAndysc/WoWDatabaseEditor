@@ -381,6 +381,13 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
     /// <summary>The server sets these for casts which an aura or another spell made.</summary>
     private const uint TriggeredCastFlags = 0x1 | 0x4;
 
+    private void AddChange(PacketBase basePacket, string type, UniversalGuid guid, long value, long? before)
+    {
+        var e = Add(basePacket, type, guid);
+        e.Id = (uint)value;
+        e.OldValue = before;
+    }
+
     private bool? IsInCombat(UniversalGuid guid) => (updateObjectFollower.GetIntOrDefault(guid, "UNIT_FIELD_FLAGS", 0) & (long)GameDefines.UnitFlags.InCombat) != 0 ? true : null;
 
     private void AddStateOfCaster(SniffEvent e, PacketSpellData* data)
@@ -737,11 +744,30 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
         }
         if (packet.Flags.HasFlagFast(UniversalSplineFlag.Parabolic) && packet.Points.Count == 1 && packet.PackedPoints.Count == 0)
         {
-            Add(basePacket, "jump", packet.Mover).Position = Vec(packet.Points[0]);
+            var jump = Add(basePacket, "jump", packet.Mover);
+            jump.Position = Vec(packet.Points[0]);
+            jump.Points = new List<float[]> { Vec(packet.Position), jump.Position };
+            jump.DurationMs = packet.MoveTime;
+            if (packet.Jump != null)
+                jump.Value = packet.Jump->Gravity;
             return base.Process(in basePacket, in packet);
         }
         if (packet.Points.Count == 0)
+        {
+            // it only turns; in combat it turns to its victim all the time
+            if (packet.FacingCase is PacketMonsterMove.FacingOneofCase.LookOrientation or PacketMonsterMove.FacingOneofCase.LookTarget && IsInCombat(packet.Mover) != true)
+            {
+                var turn = Add(basePacket, "turn", packet.Mover);
+                if (packet.FacingCase == PacketMonsterMove.FacingOneofCase.LookOrientation)
+                    turn.Orientation = packet.LookOrientation;
+                else
+                {
+                    turn.Orientation = packet.LookTarget.Orientation;
+                    turn.Target = packet.LookTarget.Target.IsEmpty() ? null : Guid(packet.LookTarget.Target);
+                }
+            }
             return base.Process(in basePacket, in packet);
+        }
 
         bool random = randomMovementDetector.RandomMovementPacketRatio(packet.Mover) > 0.65f;
         if (!waypointProcessor.State.TryGetValue(packet.Mover, out var state))
@@ -952,11 +978,25 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
 
             if (updated.Values.TryGetInt("UNIT_NPC_FLAGS", out var newNpcFlags) &&
                 (updateObjectFollower.GetInt(updated.Guid, "UNIT_NPC_FLAGS") ?? -1) != newNpcFlags)
-                Add(basePacket, "npc_flags_changed", updated.Guid).Id = (uint)newNpcFlags;
+                AddChange(basePacket, "npc_flags_changed", updated.Guid, newNpcFlags, updateObjectFollower.GetInt(updated.Guid, "UNIT_NPC_FLAGS"));
 
             if (updated.Values.TryGetInt("UNIT_FIELD_FACTIONTEMPLATE", out var newFaction) &&
                 (updateObjectFollower.GetInt(updated.Guid, "UNIT_FIELD_FACTIONTEMPLATE") ?? -1) != newFaction)
-                Add(basePacket, "faction_changed", updated.Guid).Id = (uint)newFaction;
+                AddChange(basePacket, "faction_changed", updated.Guid, newFaction, updateObjectFollower.GetInt(updated.Guid, "UNIT_FIELD_FACTIONTEMPLATE"));
+
+            if (updated.Guid.Type is UniversalHighGuid.Creature or UniversalHighGuid.Vehicle)
+            {
+                // absent in the create packet = 0
+                if (updated.Values.TryGetInt("UNIT_NPC_EMOTESTATE", out var emoteState) &&
+                    updateObjectFollower.GetIntOrDefault(updated.Guid, "UNIT_NPC_EMOTESTATE", 0) is var oldEmoteState && oldEmoteState != emoteState)
+                    AddChange(basePacket, "emote_state", updated.Guid, emoteState, oldEmoteState);
+
+                if (updated.Values.TryGetInt("UNIT_FIELD_BYTES_1", out var bytes1) &&
+                    (updateObjectFollower.GetIntOrDefault(updated.Guid, "UNIT_FIELD_BYTES_1", 0) & 0xFF) is var oldStandState && oldStandState != (bytes1 & 0xFF) &&
+                    // the dead lie down
+                    (updated.Values.TryGetInt("UNIT_FIELD_HEALTH", out var health) ? health : updateObjectFollower.GetIntOrDefault(updated.Guid, "UNIT_FIELD_HEALTH", 1)) != 0)
+                    AddChange(basePacket, "stand_state", updated.Guid, bytes1 & 0xFF, oldStandState);
+            }
 
             if (updated.Values.TryGetInt("UNIT_FIELD_DISPLAYID", out var newDisplay) &&
                 (updateObjectFollower.GetInt(updated.Guid, "UNIT_FIELD_DISPLAYID") ?? -1) != newDisplay)
@@ -1021,6 +1061,7 @@ public sealed class SniffEvent
     public List<string>? Options { get; set; }
     public uint? Count { get; set; }
     public uint? Required { get; set; }
+    /// <summary>Of a jump: the gravity.</summary>
     public double? Value { get; set; }
     public double? OldValue { get; set; }
     /// <summary>All phases of the player from now on.</summary>

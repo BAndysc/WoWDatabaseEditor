@@ -74,6 +74,39 @@ public class MangosScriptDraftWriterTests
     }
 
     [Test]
+    public async Task SceneTurnsAndChangesStates()
+    {
+        SceneStep Step(SceneStepKind kind, uint entry = 7, uint id = 0, uint? target = null, bool onPlayer = false, float? facing = null) =>
+            new() { Kind = kind, Entry = entry, Time = 0, Id = id, TargetEntry = target, TargetsPlayer = onPlayer, TargetsSelf = target == null && !onPlayer, Orientation = facing };
+        var steps = new[]
+        {
+            Step(SceneStepKind.Turn, facing: 1.5f), Step(SceneStepKind.Turn, target: 8), Step(SceneStepKind.Turn, 8, target: 7), Step(SceneStepKind.Turn, 8, target: 9, facing: 2),
+            Step(SceneStepKind.Turn, onPlayer: true, facing: 3), Step(SceneStepKind.StandState, id: 8), Step(SceneStepKind.EmoteState, 8, 69), Step(SceneStepKind.RemoveNpcFlags, id: 3),
+            Step(SceneStepKind.Faction, id: 14)
+        };
+        var draft = (await Writer(new OpenRelays()).Scene(7, steps, null, null, new List<string>())).Single();
+        var rows = JObject.FromObject(draft.Arguments)["rows"]!.Select(r =>
+            $"{r["command"]} {r["source"]}>{r["target"]} {r.SelectToken("buddy.entry") ?? "-"} {string.Join(",", r["params"]!.Select(p => $"{p["name"]}={p["value"]}"))}".Trim());
+        Assert.That(rows, Is.EqualTo(new[]
+        {
+            "3 OriginalSource>OriginalTarget - O=1.5", "36 OriginalSource>Buddy 8", "36 Buddy>OriginalSource 8", "3 Buddy>OriginalTarget 8 O=2",
+            "3 OriginalSource>OriginalTarget - O=3", "28 OriginalSource>OriginalTarget - Stand state=8", "1 Buddy>OriginalTarget 8 Emote=69",
+            "29 OriginalSource>OriginalTarget - NPC flags=3,Mode=0", "22 OriginalSource>OriginalTarget - Faction=14"
+        }));
+    }
+
+    [Test]
+    public async Task JumpTakesAsLongAsInTheSniff()
+    {
+        Assert.That(JumpSpeed.Of(18.165f, 1.038f, 19.2911f), Is.EqualTo(new JumpSpeed(17.5f, 10, 19.2911f * 1.038f * 1.038f / 8)));
+        Assert.That(JumpSpeed.Of(5, 0, 19), Is.Null);
+        var step = new SceneStep { Kind = SceneStepKind.Jump, Entry = 7, Time = 0, Position = new float[] { 1, 2, 3 }, Jump = new JumpSpeed(17.5f, 10, 2.6f) };
+        var row = JObject.FromObject((await Writer(new OpenRelays()).Scene(7, new[] { step }, null, null, new List<string>())).Single().Arguments)["rows"]!.Single();
+        Assert.That($"{row["command"]} {row["variant"]} {string.Join(",", row["params"]!.Select(p => $"{p["name"]}={p["value"]}"))}",
+            Is.EqualTo("20 Movement: Jump X=1,Y=2,Z=3,Speed=17.5,Vertical speed=10"));
+    }
+
+    [Test]
     public async Task SceneDoesNotTakeTheRelayOfAnotherUnsavedOne()
     {
         Assert.That(await RelayOfNewScene(), Is.EqualTo(700));

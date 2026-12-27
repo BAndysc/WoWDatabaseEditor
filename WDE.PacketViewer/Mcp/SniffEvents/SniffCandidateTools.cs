@@ -315,7 +315,7 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
         var notes = new List<string>();
         if (SceneBuilder.RemoveRepeatingActors(actors, sniff.Events, input.FromPacket, input.ToPacket) is > 0 and var removed)
             notes.Add($"{removed} other creatures of the same entry do the same later in this range (a reaction of each of them): only the first one is in the draft");
-        var steps = SceneBuilder.Build(sniff, actors.ToHashSet(), objects, input.FromPacket, input.ToPacket, spells.Value);
+        var steps = SceneBuilder.Build(sniff, actors.ToHashSet(), objects, input.FromPacket, input.ToPacket, spells.Value, actors[0]);
         if (input.Skip is { Count: > 0 } skip)
             steps.RemoveAll(s => skip.Contains(s.Kind.ToString(), StringComparer.OrdinalIgnoreCase));
         if (steps.Count == 0)
@@ -345,9 +345,8 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
             if (common.Count > 0)
                 notes.Add($"All lines are said by {string.Join(", ", common)} already: compare it with this draft");
             else
-                foreach (var (text, usage) in usages)
-                    if (usage.Scripts.Count > 0)
-                        notes.Add($"'{text}' is said by {string.Join(", ", usage.Scripts)} already");
+                foreach (var script in usages.SelectMany(u => u.Value.Scripts.Select(s => (script: s, text: u.Key))).GroupBy(u => u.script, u => u.text))
+                    notes.Add($"{script.Key} says {(script.Count() == 1 ? $"'{script.First()}'" : $"{script.Count()} of the {texts.Count} lines")} already");
         }
         var actorSet = actors.ToHashSet();
         var firstLine = sniff.Events.FirstOrDefault(e => e.Packet >= input.FromPacket && e.Packet <= input.ToPacket && e.Type == "chat" && e.Guid != null && actorSet.Contains(e.Guid));

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -28,7 +29,35 @@ public enum SceneStepKind
     Cast,
     Move,
     Jump,
-    Despawn
+    Despawn,
+    /// <summary>Only the facing changes, to the target or to the orientation.</summary>
+    Turn,
+    StandState,
+    /// <summary>The emote stays until it is reset.</summary>
+    EmoteState,
+    AddNpcFlags,
+    RemoveNpcFlags,
+    /// <summary>0 = back to its own.</summary>
+    Faction,
+    /// <summary>The actor summons another one.</summary>
+    Summon
+}
+
+/// <summary>In yards per second, as the cores take it: with their gravity it takes as long as in the sniff to fly
+/// when the vertical one is the time in the air * gravity / 2. Height in yards.</summary>
+public sealed record JumpSpeed(float Horizontal, float Vertical, float Height)
+{
+    private const float Gravity = 19.29110527f;
+    public static readonly JumpSpeed Default = new(10, 10, 100 / (2 * Gravity));
+
+    public static JumpSpeed? Of(float distance, float seconds, float gravity)
+    {
+        if (seconds <= 0 || gravity <= 0)
+            return null;
+        // the middle of the way is the top
+        var height = gravity * seconds * seconds / 8;
+        return new JumpSpeed(MathF.Round(distance / seconds, 1), MathF.Round(MathF.Sqrt(2 * Gravity * height), 1), height);
+    }
 }
 
 public sealed class SceneStep
@@ -43,7 +72,7 @@ public sealed class SceneStep
     public uint? SpawnGuid { get; set; }
     /// <summary>Milliseconds from the start of the scene.</summary>
     public required long Time { get; init; }
-    /// <summary>The spell, the sound, the emote (of a line too: 0 = none).</summary>
+    /// <summary>The spell, the sound, the emote (of a line too: 0 = none), the state, the flags, the faction, the summoned entry.</summary>
     public uint Id { get; init; }
     public string? Text { get; init; }
     /// <summary>The sound which is a part of the line, 0 = none.</summary>
@@ -53,8 +82,16 @@ public sealed class SceneStep
     /// <summary>What was said instead of the text in other plays: a random one is said.</summary>
     public List<string>? OtherTexts { get; set; }
     public float[]? Position { get; init; }
-    /// <summary>The facing after a move.</summary>
+    /// <summary>The stand state before.</summary>
+    public uint Previous { get; init; }
+    /// <summary>The guid of the summoned creature in the sniff.</summary>
+    public string? SummonedActor { get; init; }
+    /// <summary>The number of the summoned creature, 0 = it is no actor.</summary>
+    public int SummonedNumber { get; set; }
+    /// <summary>The facing after a move or a turn.</summary>
     public float? Orientation { get; init; }
+    /// <summary>Of a jump, null = the sniff doesn't tell.</summary>
+    public JumpSpeed? Jump { get; init; }
     /// <summary>A move faster than a walk.</summary>
     public bool Runs { get; init; }
     public bool TargetsSelf { get; init; }

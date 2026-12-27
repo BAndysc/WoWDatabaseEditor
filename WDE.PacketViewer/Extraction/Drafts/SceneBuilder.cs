@@ -14,25 +14,59 @@ public static class SceneBuilder
     /// <summary>The same pause in two plays of a scene can differ that much: a walk begins somewhere else.</summary>
     private const int RepeatToleranceMs = 5000;
 
+    /// <summary>Radians.</summary>
+    private const float SameFacing = 0.05f;
     /// <summary>A line and its gesture in another play.</summary>
     private const int SameLineMs = 1500;
     /// <summary>Steps this close are the same moment, less than it is only how the packets came.</summary>
     public const int SameMomentMs = 100;
 
     public static List<SceneStep> Build(SniffEventCollector sniff, HashSet<string> actors, IReadOnlyDictionary<string, SniffObjectInfo> objects,
-        int fromPacket, int toPacket, IDbcSpellService spells)
+        int fromPacket, int toPacket, IDbcSpellService spells, string? mainActor = null)
     {
         var steps = new List<SceneStep>();
         long? start = null;
         long lastTime = 0;
         var triggered = new HashSet<(string caster, uint spell)>();
+        var facings = new Dictionary<string, (string? target, float? orientation)>();
         foreach (var e in sniff.Events)
         {
             if (e.Packet < fromPacket || e.Packet > toPacket || e.Guid == null || !actors.Contains(e.Guid) || e.Entry is not { } entry)
                 continue;
+            // a spell summons on its own
+            if (e.Type == "spawn" && start != null && mainActor != null && e.Guid != mainActor && e.Position != null &&
+                objects.GetValueOrDefault(e.Guid) is { SummonedBy: { } summoner, CreatedBySpell: null or 0 } summoned)
+            {
+                var by = actors.Contains(summoner) && objects.ContainsKey(summoner) ? summoner : mainActor;
+                steps.Add(new SceneStep
+                {
+                    Kind = SceneStepKind.Summon, Entry = objects[by].Entry, Actor = by, Time = lastTime = TimeOf(e), Id = entry, SummonedActor = e.Guid,
+                    Position = e.Position, Orientation = e.Orientation ?? summoned.FirstOrientation, TargetsSelf = true
+                });
+                continue;
+            }
             var kind = KindOf(e);
             if (kind == null)
                 continue;
+            if (kind == SceneStepKind.Turn)
+            {
+                if (facings.TryGetValue(e.Guid, out var before) && before.target == e.Target &&
+                    (e.Target != null || before.orientation is { } old && e.Orientation is { } now && MathF.Abs(MathF.IEEERemainder(old - now, MathF.Tau)) < SameFacing))
+                    continue;
+                facings[e.Guid] = (e.Target, e.Orientation);
+            }
+            else if (kind == SceneStepKind.Move)
+                facings.Remove(e.Guid);
+            else if (kind == SceneStepKind.AddNpcFlags)
+            {
+                if (e.OldValue is not { } oldFlags)
+                    continue;
+                var (added, removed) = ((e.Id ?? 0) & ~(uint)oldFlags, (uint)oldFlags & ~(e.Id ?? 0));
+                foreach (var (change, flags) in new[] { (SceneStepKind.RemoveNpcFlags, removed), (SceneStepKind.AddNpcFlags, added) })
+                    if (flags != 0)
+                        steps.Add(new SceneStep { Kind = change, Entry = entry, Actor = e.Guid, Time = lastTime = TimeOf(e), Id = flags, TargetsSelf = true });
+                continue;
+            }
             if (kind == SceneStepKind.Cast)
             {
                 var spell = e.Spell ?? 0;
@@ -46,21 +80,21 @@ public static class SceneBuilder
                             triggered.Add((e.Guid, child));
             }
 
-            start ??= e.TimeMs;
-            var time = e.TimeMs - start.Value;
-            if (time - lastTime < SameMomentMs)
-                time = lastTime;
-            lastTime = time;
+            var time = lastTime = TimeOf(e);
             var targetInfo = e.Target != null ? objects.GetValueOrDefault(e.Target) : null;
             steps.Add(new SceneStep
             {
                 Kind = kind.Value, Entry = entry, Actor = e.Guid, Time = time, Text = e.Text, Voice = kind == SceneStepKind.Talk ? e.Sound ?? 0 : 0, ChatType = e.ChatType, Language = e.Language, Position = e.Position,
-                Orientation = kind == SceneStepKind.Move ? FacingAfter(e, targetInfo) : null, Runs = kind == SceneStepKind.Move && SpeedOf(e) > WalkMaxSpeed,
+                Orientation = kind == SceneStepKind.Move ? FacingAfter(e, targetInfo) : kind == SceneStepKind.Turn ? e.Orientation : null, Previous = kind == SceneStepKind.StandState ? (uint)(e.OldValue ?? 0) : 0,
+                Runs = kind == SceneStepKind.Move && SpeedOf(e) > WalkMaxSpeed,
+                Jump = kind == SceneStepKind.Jump && e.DurationMs is { } inAir && e.Value is { } gravity ? JumpSpeed.Of(SpeedOf(e) * inAir / 1000, inAir / 1000f, (float)gravity) : null,
                 Id = kind switch
                 {
                     SceneStepKind.Cast => e.Spell ?? 0,
                     SceneStepKind.Emote or SceneStepKind.Talk => (uint)(e.Emote ?? 0),
                     SceneStepKind.Sound => e.Sound ?? 0,
+                    SceneStepKind.StandState or SceneStepKind.EmoteState => e.Id ?? 0,
+                    SceneStepKind.Faction => objects.GetValueOrDefault(e.Guid)?.Faction == e.Id ? 0 : e.Id ?? 0,
                     _ => 0
                 },
                 TargetsSelf = e.Target == null || e.Target == e.Guid,
@@ -69,6 +103,13 @@ public static class SceneBuilder
             });
         }
         return steps;
+
+        long TimeOf(SniffEvent e)
+        {
+            start ??= e.TimeMs;
+            var time = e.TimeMs - start.Value;
+            return time - lastTime < SameMomentMs ? lastTime : time;
+        }
     }
 
     /// <summary>Tells the actors of one entry apart, in the order of the actors: the main one is the first of its entry.
@@ -85,7 +126,10 @@ public static class SceneBuilder
             numbers[step.Actor!] = number;
         }
         foreach (var step in steps)
+        {
             step.Number = step.Actor != null ? numbers[step.Actor] : 1;
+            step.SummonedNumber = step.SummonedActor != null ? numbers.GetValueOrDefault(step.SummonedActor) : 0;
+        }
         return steps.Where(s => s.Actor != null && counts[s.Entry] > 1).DistinctBy(s => s.Actor).OrderBy(s => s.Entry).ThenBy(s => s.Number).ToList();
     }
 
@@ -106,6 +150,11 @@ public static class SceneBuilder
         "move" => SceneStepKind.Move,
         "jump" => SceneStepKind.Jump,
         "despawn" => SceneStepKind.Despawn,
+        "turn" => SceneStepKind.Turn,
+        "stand_state" => SceneStepKind.StandState,
+        "emote_state" => SceneStepKind.EmoteState,
+        "npc_flags_changed" => SceneStepKind.AddNpcFlags,
+        "faction_changed" => SceneStepKind.Faction,
         _ => null
     };
 
@@ -170,7 +219,7 @@ public static class SceneBuilder
 
     /// <summary>What the actor does in the scene.</summary>
     public static List<SniffEvent> SceneOf(IReadOnlyList<SniffEvent> events, string actor, int fromPacket, int toPacket) =>
-        events.Where(e => e.Guid == actor && e.Packet >= fromPacket && e.Packet <= toPacket && KindOf(e) != null).ToList();
+        events.Where(e => e.Guid == actor && e.Packet >= fromPacket && e.Packet <= toPacket && TellsPlay(e)).ToList();
 
     /// <summary>All plays of the scene by the actor, the given one too: the actor does most of the same things with
     /// the same pauses.</summary>
@@ -179,7 +228,7 @@ public static class SceneBuilder
         var plays = new List<ScenePlay>();
         if (scene.Count == 0)
             return plays;
-        var all = events.Where(e => e.Guid == actor && KindOf(e) != null).ToList();
+        var all = events.Where(e => e.Guid == actor && TellsPlay(e)).ToList();
         var length = scene[^1].TimeMs - scene[0].TimeMs;
         var busyUntil = long.MinValue;
         for (int i = 0; i < all.Count; ++i)
@@ -251,11 +300,14 @@ public static class SceneBuilder
         return added;
     }
 
+    /// <summary>It turns to the player when it is talked to, too.</summary>
+    private static bool TellsPlay(SniffEvent e) => KindOf(e) is not (null or SceneStepKind.Turn);
+
     private static bool IsSame(SniffEvent a, SniffEvent b)
     {
         // a line which was not heard is only its gesture, and a line can be a random one of several
         if (a.Type is "chat" or "emote" && b.Type is "chat" or "emote")
             return a.Emote == b.Emote && (a.Emote is > 0 || a.Text == b.Text);
-        return a.Type == b.Type && a.Spell == b.Spell && a.Sound == b.Sound;
+        return a.Type == b.Type && a.Id == b.Id && a.Spell == b.Spell && a.Sound == b.Sound;
     }
 }

@@ -178,7 +178,7 @@ public class SceneExtractor : ISniffCandidateExtractor
             for (int i = SceneTrigger.LowerBound(events, start - Margin); i < events.Count && events[i].TimeMs <= end + Margin; ++i)
             {
                 var e = events[i];
-                if (e.Guid == null || !actors.Contains(e.Guid) || e.Type is not ("chat" or "emote" or "move" or "jump" or "spell_cast" or "spell_cast_start" or "despawn"))
+                if (e.Guid == null || !actors.Contains(e.Guid) || e.Type is not ("chat" or "emote" or "move" or "turn" or "jump" or "spell_cast" or "spell_cast_start" or "stand_state" or "emote_state" or "despawn"))
                     continue;
                 from = Math.Min(from, e.Packet);
                 to = Math.Max(to, e.Packet);

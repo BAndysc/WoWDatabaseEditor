@@ -32,6 +32,10 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
     private const int SpellsAtOnce = 50;
     private const int MaxRandomTexts = 4;
     private const int CommandTalk = 0, CommandEmote = 1, CommandMove = 3, CommandCast = 15, CommandSound = 16, CommandDespawn = 18, CommandSetRun = 25, CommandStartRelay = 45;
+    private const int CommandSummon = 10, CommandMovement = 20, CommandFaction = 22, CommandStandState = 28, CommandNpcFlags = 29, CommandFace = 36;
+    private const int NpcFlagsRemove = 0, NpcFlagsAdd = 1;
+    /// <summary>What most of the scripts give a summon which nothing despawns.</summary>
+    private const int SummonedFor = 300000;
     private const int SearchDistance = 50;
 
     /// <summary>The scripts of a creature have ids from its entry * 100</summary>
@@ -221,6 +225,7 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
         var start = trigger != null ? await StartRelay(trigger, mainEntry, relay, notes) : new();
         notes.Add($"The source of the script is {mainEntry}, relay {relay} is free now (save or open it before the next scene of the creature is drafted). " + (start.Count > 0
             ? "The trigger starts the relay, check that it is the real one" : trigger == null && repeat != null ? "The timer of the creature starts the relay" : "Start the relay from the real trigger"));
+        var texts = await SceneBroadcastTexts.Find(database, steps);
         var runs = new Dictionary<(uint, int), bool>();
         var rows = new List<object>();
         long time = -(trigger?.DelayMs ?? 0);
@@ -232,16 +237,18 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
 
             // one buddy per step: the actor when it is not the source, else the target
             bool isBuddy = step.Entry != mainEntry || step.Number != 1;
-            var buddyEntry = isBuddy ? step.Entry : step.Kind == SceneStepKind.Cast && !step.TargetsSelf ? step.TargetEntry : null;
+            bool hasTarget = step.Kind is SceneStepKind.Cast or SceneStepKind.Turn && !step.TargetsSelf;
+            var buddyEntry = isBuddy ? step.Entry : hasTarget ? step.TargetEntry : null;
             object? buddy = isBuddy && step.SpawnGuid is { } guid ? new { mode = "ByGuid", entry = step.Entry, searchValue = (long)guid }
                 : buddyEntry is { } b ? new { mode = "NearestByEntry", entry = b, searchValue = SearchDistance } : null;
             var source = isBuddy ? "Buddy" : "OriginalSource";
             bool castsOnSelf = step.Kind == SceneStepKind.Cast && step.TargetsSelf;
-            bool castsOnMain = step.Kind == SceneStepKind.Cast && isBuddy && !step.TargetsSelf && step.TargetEntry == mainEntry;
+            bool castsOnMain = hasTarget && isBuddy && step.TargetEntry == mainEntry;
             var target = castsOnSelf ? source : castsOnMain ? "OriginalSource" : buddy != null && !isBuddy ? "Buddy" : "OriginalTarget";
-            void Step(int command, params (string name, double value)[] parameters) => rows.Add(new
+            void Step(int command, params (string name, double value)[] parameters) => StepOf(command, null, parameters);
+            void StepOf(int command, string? variant, params (string name, double value)[] parameters) => rows.Add(new
             {
-                kind = "Step", command, source, target, buddy,
+                kind = "Step", command, variant, source, target, buddy,
                 @params = parameters.Select(p => new { p.name, p.value }).ToList()
             });
 
@@ -249,7 +256,7 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
             {
                 case SceneStepKind.Talk:
                     var hasVoice = false;
-                    if (string.IsNullOrEmpty(step.Text) || await database.GetBroadcastTextByTextAsync(step.Text) is not { } text)
+                    if (!texts.TryGetValue(step.Text ?? "", out var text))
                     {
                         rows.Add(new { kind = "Comment", text = $"{step.Entry} says: {step.Text}" });
                         notes.Add($"broadcast_text has no '{step.Text}': add it and replace the comment by a Talk step");
@@ -259,7 +266,7 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
                         var parameters = new List<(string, double)> { ("Text", text.Id) };
                         foreach (var other in step.OtherTexts ?? new())
                         {
-                            if (parameters.Count < MaxRandomTexts && await database.GetBroadcastTextByTextAsync(other) is { } otherText)
+                            if (parameters.Count < MaxRandomTexts && texts.TryGetValue(other, out var otherText))
                                 parameters.Add(($"Random text {parameters.Count + 1}", otherText.Id));
                             else
                                 notes.Add($"The random text '{other}' is left out: not in broadcast_text, or more than {MaxRandomTexts} texts");
@@ -292,8 +299,37 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
                         : new[] { ("X", (double)p[0]), ("Y", p[1]), ("Z", p[2]) });
                     break;
                 case SceneStepKind.Jump when step.Position is { } p:
-                    rows.Add(new { kind = "Comment", text = $"{step.Entry} jumps to {p[0]:0.##} {p[1]:0.##} {p[2]:0.##}" });
-                    notes.Add("A jump has no dbscript command: it needs a spell");
+                    var jump = step.Jump ?? JumpSpeed.Default;
+                    StepOf(CommandMovement, "Movement: Jump", ("X", p[0]), ("Y", p[1]), ("Z", p[2]), ("Speed", jump.Horizontal), ("Vertical speed", jump.Vertical));
+                    break;
+                // a script which the player did not start has no player
+                case SceneStepKind.Turn when castsOnMain || !isBuddy && buddy != null || step.TargetsPlayer && trigger is { Kind: not SceneTriggerKind.Spawn }:
+                    Step(CommandFace);
+                    break;
+                case SceneStepKind.Turn when step.Orientation is { } facing:
+                    // a move to nowhere; the target means nothing to it
+                    if (!isBuddy)
+                        buddy = null;
+                    if (target == "Buddy")
+                        target = "OriginalTarget";
+                    Step(CommandMove, ("O", facing));
+                    break;
+                case SceneStepKind.StandState:
+                    Step(CommandStandState, ("Stand state", step.Id));
+                    break;
+                // the command knows which emotes are states, and 0 resets them
+                case SceneStepKind.EmoteState:
+                    Step(CommandEmote, ("Emote", step.Id));
+                    break;
+                case SceneStepKind.AddNpcFlags:
+                case SceneStepKind.RemoveNpcFlags:
+                    Step(CommandNpcFlags, ("NPC flags", step.Id), ("Mode", step.Kind == SceneStepKind.AddNpcFlags ? NpcFlagsAdd : NpcFlagsRemove));
+                    break;
+                case SceneStepKind.Faction:
+                    Step(CommandFaction, ("Faction", step.Id));
+                    break;
+                case SceneStepKind.Summon when step.Position is { } p:
+                    Step(CommandSummon, ("Creature", step.Id), ("Despawn delay", SummonedFor), ("X", p[0]), ("Y", p[1]), ("Z", p[2]), ("O", step.Orientation ?? 0));
                     break;
                 case SceneStepKind.Despawn:
                     // the command despawns its target
@@ -376,11 +412,14 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
                 await HasScript("dbscripts_on_go_template_use", used);
                 return new() { Script("GoTemplateUse", used) };
             case SceneTriggerKind.GossipSelect:
-                var id = await FindFree("dbscripts_on_gossip", trigger.Id);
                 var options = await executor.ExecuteSelectSql($"SELECT `action_script_id` FROM `gossip_menu_option` WHERE `menu_id` = {trigger.Id} AND `id` = {trigger.Option}");
                 foreach (var row in options)
                     if (Convert.ToInt64(options.Value(row, 0)) is not 0 and var used)
-                        notes.Add($"The gossip option runs the script {used} of dbscripts_on_gossip already: compare it with the draft, which gives the option a new script");
+                    {
+                        notes.Add($"The gossip option runs the script {used} of dbscripts_on_gossip already: the draft would replace it, add the step to the one of dbscript_get");
+                        return new() { Script("Gossip", used) };
+                    }
+                var id = await FindFree("dbscripts_on_gossip", trigger.Id);
                 return new() { Script("Gossip", id), Update("gossip_menu_option", new long[] { trigger.Id, trigger.Option }, "action_script_id", id) };
             default:
                 return new();

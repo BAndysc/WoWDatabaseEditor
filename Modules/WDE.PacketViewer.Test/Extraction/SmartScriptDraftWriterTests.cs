@@ -36,6 +36,24 @@ public class SmartScriptDraftWriterTests
     }
 
     [Test]
+    public async Task SummonStartsWhenItIsThere()
+    {
+        var steps = new List<SceneStep>
+        {
+            new() { Kind = SceneStepKind.StandState, Entry = 1, Actor = "a", Time = 0, Id = 1, Previous = 8 },
+            new() { Kind = SceneStepKind.Summon, Entry = 1, Actor = "a", Time = 3000, Id = 2, SummonedActor = "b", Position = new float[] { 1, 2, 3 } },
+            new() { Kind = SceneStepKind.EmoteState, Entry = 2, Actor = "b", Time = 4000, Id = 69 }
+        };
+        SceneBuilder.NumberActors(steps, new[] { "a", "b" }, 1);
+        var drafts = await Writer.Scene(1, steps, null, null, new List<string>());
+        string Actions(int draft) => string.Join("; ", JObject.FromObject(drafts[draft].Arguments).SelectToken("script.events[0].actions")!
+            .Select(a => $"{a["id"]} {string.Join(" ", a["params"]!)}"));
+
+        Assert.That(Actions(0), Is.EqualTo("9997 2 0; 91 8 0; 90 1 0; 9996 3000 3000; 12 2 1 300000; 45 1 1"));
+        Assert.That(Actions(1), Is.EqualTo("9997 2 0; 9996 1000 1000; 17 69"));
+    }
+
+    [Test]
     public async Task SecondSceneHasItsOwnSignalsAndTexts()
     {
         var open = new OpenScripts();

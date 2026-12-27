@@ -11,17 +11,19 @@ namespace WDE.PacketViewer.Extraction.Drafts;
 
 [AutoRegister]
 [SingleInstance]
-[RequiresCore("TrinityWrath", "TrinityMaster")]
+[RequiresCore("TrinityWrath")]
 public class SmartScriptDraftWriter : ISniffScriptDraftWriter
 {
     private const int EventInCombat = 0, EventOutOfCombat = 1, EventHealth = 2, EventAggro = 4, EventDeath = 6, EventSpellHit = 8, EventRange = 9, EventFriendlyMissingBuff = 16, EventAcceptedQuest = 19, EventRewardQuest = 20, EventDataSet = 38,
         EventAreaTrigger = 46, EventJustSummoned = 54, EventGossipSelect = 62, EventGossipHello = 64, EventSpellClick = 73, EventFriendlyHealth = 74;
     private const int FlagNotRepeatable = 1;
     private const int ActionSetData = 45, ActionSetRun = 59;
-    private const int ActionTalk = 1, ActionSound = 4, ActionEmote = 5, ActionRandomEmote = 10, ActionCast = 11, ActionDespawn = 41, ActionMove = 69, ActionJump = 97;
+    protected const int ActionTalk = 1, ActionSound = 4, ActionEmote = 5, ActionRandomEmote = 10, ActionCast = 11, ActionDespawn = 41, ActionMove = 69, ActionJump = 97;
+    private const int ActionSetFaction = 2, ActionSummon = 12, ActionEmoteState = 17, ActionTurn = 66, ActionAddNpcFlags = 82, ActionRemoveNpcFlags = 83, ActionSetBytes1 = 90, ActionRemoveBytes1 = 91;
+    private const int SummonTimedOrDead = 1, SummonedFor = 300000;
     // the editor's own actions: an inline timed action list and the pauses in it
     private const int ActionAfter = 9996, ActionBeginInline = 9997;
-    private const int TargetSelf = 1, TargetVictim = 2, TargetRandom = 5, TargetRandomNotTop = 6, TargetInvoker = 7, TargetPosition = 8, TargetCreatureGuid = 10, TargetClosestCreature = 19, TargetClosestPlayer = 21;
+    protected const int TargetSelf = 1, TargetVictim = 2, TargetRandom = 5, TargetRandomNotTop = 6, TargetInvoker = 7, TargetPosition = 8, TargetCreatureGuid = 10, TargetClosestCreature = 19, TargetClosestPlayer = 21;
     private const int SearchDistance = 50;
     private const int MaxRandomEmotes = 6;
     private const int UpdateAlways = 2;
@@ -77,7 +79,7 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
 
     private static object Target(int id, params long[] parameters) => new { id, @params = parameters };
     // actions like talk are done by the source and accept no target at all
-    private static object Action(int id, object? target, params long[] parameters) => target == null
+    protected static object Action(int id, object? target, params long[] parameters) => target == null
         ? new { id, @params = parameters, source = Target(TargetSelf) }
         : new { id, @params = parameters, source = Target(TargetSelf), target };
 
@@ -91,6 +93,12 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
     };
 
     /// <summary>The parameters of the event for a hurt friend, the cores have their own.</summary>
+    /// <summary>The target jumps, to its own coordinates.</summary>
+    protected virtual object JumpTo(float[] to, JumpSpeed speed) => new
+    {
+        id = ActionJump, @params = new[] { Yards(speed.Horizontal), Yards(speed.Vertical) }, source = new { id = TargetSelf, x = to[0], y = to[1], z = to[2] }
+    };
+    protected static long Yards(float value) => Math.Max(1, (long)MathF.Round(value));
     protected virtual long[] FriendlyHealth(CombatSpell spell) => new long[] { 0, spell.HealthPct, spell.RepeatMin, spell.RepeatMax, FriendDistance };
     protected virtual (long healthPct, long repeatMin, long repeatMax) ReadFriendlyHealth(ISmartScriptLine line) => (line.EventParam2, line.EventParam3, line.EventParam4);
 
@@ -195,10 +203,10 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
         })) });
     }
 
-    private async Task<object> NewText(uint entry, long group, long id, string text, SceneStep step) => new
+    private static object NewText(uint entry, long group, long id, string text, SceneStep step, IBroadcastText? broadcastText) => new
     {
         CreatureID = entry, GroupID = group, ID = id, Text = text, Type = step.ChatType ?? (int)CreatureTextType.Say, Language = step.Language ?? 0, Probability = 100, Emote = step.Id,
-        Sound = text == step.Text ? step.Voice : 0, BroadcastTextId = (await database.GetBroadcastTextByTextAsync(text))?.Id ?? 0
+        Sound = text == step.Text ? step.Voice : 0, BroadcastTextId = broadcastText?.Id ?? 0
     };
 
     /// <summary>Starts an actor: each of an entry has its own number.</summary>
@@ -238,6 +246,12 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
             used[entry] = await UsedBy(entry);
         var signals = used.Values.Max(u => u.lastSignal);
 
+        // a summon starts when it is there, the others with the main actor
+        var summons = new Dictionary<(uint, int), long>();
+        foreach (var step in steps)
+            if (step.Kind == SceneStepKind.Summon && step.SummonedNumber != 0)
+                summons.TryAdd((step.Id, step.SummonedNumber), step.Time);
+
         var others = steps.Where(s => s.Entry != mainEntry || s.Number != 1).DistinctBy(s => (s.Entry, s.Number)).OrderBy(s => s.Number).ToList();
         object[]? MainEvent(List<object> actions)
         {
@@ -265,6 +279,7 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
             notes.Add($"The scene starts with 'data set {StartData} {signals + 1}': set it from the real trigger, or replace the event");
         var result = new List<SniffScriptDraft>();
         var newTexts = new List<object>();
+        var broadcastTexts = await SceneBroadcastTexts.Find(database, steps);
         foreach (var entrySteps in steps.GroupBy(s => s.Entry).OrderBy(g => g.Key != mainEntry))
         {
             var texts = await database.GetCreatureTextsByEntryAsync(entrySteps.Key);
@@ -282,9 +297,9 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
                 var actions = new List<object> { Meta(ActionBeginInline, UpdateAlways, 0) };
                 // the main actor starts the others
                 if (isMain)
-                    foreach (var other in others)
+                    foreach (var other in others.Where(o => !summons.ContainsKey((o.Entry, o.Number))))
                         actions.Add(SetData(other.Entry, signals + other.Number, other.SpawnGuid));
-                long time = -(trigger?.DelayMs ?? 0);
+                long time = summons.TryGetValue((entrySteps.Key, actor.Key), out var summoned) ? summoned : -(trigger?.DelayMs ?? 0);
                 // the player who started the scene, not another one who stands closer
                 var player = isMain && trigger is { Kind: not SceneTriggerKind.Spawn } && MainEvent(new()) != null
                     ? Target(TargetInvoker) : Target(TargetClosestPlayer, SearchDistance);
@@ -307,7 +322,7 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
                                 nextId = texts.Where(t => t.GroupId == group).Select(t => t.Id + 1L).DefaultIfEmpty(0).Max();
                             foreach (var variant in variants)
                                 if (!texts.Any(t => t.GroupId == group && SceneText.Same(t.Text, variant)) && addedTexts.Add(variant))
-                                    newTexts.Add(await NewText(entrySteps.Key, group, nextId++, variant, step));
+                                    newTexts.Add(NewText(entrySteps.Key, group, nextId++, variant, step, broadcastTexts.GetValueOrDefault(variant)));
                             nextIds[group] = nextId;
                             actions.Add(Action(ActionTalk, null, group));
                             // a new text gets the emote with it
@@ -342,7 +357,37 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
                             if (step.Kind == SceneStepKind.Move)
                                 runs = step.Runs;
                             var position = new { id = TargetPosition, x = p[0], y = p[1], z = p[2], o = step.Orientation ?? 0 };
-                            actions.Add(step.Kind == SceneStepKind.Move ? Action(ActionMove, position, point++) : Action(ActionJump, position, 10, 10));
+                            actions.Add(step.Kind == SceneStepKind.Move ? Action(ActionMove, position, point++) : JumpTo(p, step.Jump ?? JumpSpeed.Default));
+                            break;
+                        case SceneStepKind.Turn:
+                            if (step.TargetsPlayer || step is { TargetEntry: not null, TargetsSelf: false })
+                                actions.Add(Action(ActionTurn, step.TargetsPlayer ? player : Target(TargetClosestCreature, step.TargetEntry!.Value, SearchDistance)));
+                            else if (step.Orientation is { } facing)
+                                actions.Add(Action(ActionTurn, new { id = TargetPosition, x = 0, y = 0, z = 0, o = facing }));
+                            break;
+                        case SceneStepKind.StandState:
+                            // some cores add and remove the bits of the state
+                            if (step.Previous != 0)
+                                actions.Add(Action(ActionRemoveBytes1, null, step.Previous, 0));
+                            if (step.Id != 0)
+                                actions.Add(Action(ActionSetBytes1, null, step.Id, 0));
+                            break;
+                        case SceneStepKind.EmoteState:
+                            actions.Add(Action(ActionEmoteState, null, step.Id));
+                            break;
+                        case SceneStepKind.AddNpcFlags:
+                        case SceneStepKind.RemoveNpcFlags:
+                            actions.Add(Action(step.Kind == SceneStepKind.AddNpcFlags ? ActionAddNpcFlags : ActionRemoveNpcFlags, null, step.Id));
+                            break;
+                        case SceneStepKind.Faction:
+                            actions.Add(Action(ActionSetFaction, null, step.Id));
+                            break;
+                        case SceneStepKind.Summon:
+                            if (step.Position is not { } place)
+                                break;
+                            actions.Add(Action(ActionSummon, new { id = TargetPosition, x = place[0], y = place[1], z = place[2], o = step.Orientation ?? 0 }, step.Id, SummonTimedOrDead, SummonedFor));
+                            if (others.Any(o => o.Entry == step.Id && o.Number == step.SummonedNumber))
+                                actions.Add(SetData(step.Id, signals + step.SummonedNumber));
                             break;
                         case SceneStepKind.Despawn:
                             actions.Add(Action(ActionDespawn, null, 0));
@@ -373,6 +418,19 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
         }
         return result;
     }
+}
+
+[AutoRegister]
+[SingleInstance]
+[RequiresCore("TrinityMaster")]
+public class MasterSmartScriptDraftWriter : SmartScriptDraftWriter
+{
+    public MasterSmartScriptDraftWriter(IDatabaseProvider database, IMcpToolCaller tools) : base(database, tools)
+    {
+    }
+
+    protected override object JumpTo(float[] to, JumpSpeed speed) =>
+        Action(ActionJump, new { id = TargetPosition, x = to[0], y = to[1], z = to[2], o = 0 }, Yards(speed.Horizontal), Yards(speed.Height), Yards(speed.Height));
 }
 
 [AutoRegister]
