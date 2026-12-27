@@ -137,8 +137,14 @@ public sealed class CreatureVerifier
             if (!scripted.Contains(spell))
                 missing.Add(new MissingInScript { What = $"casts {spells.Named(spell)} in fights", Spell = spell, Seen = TimesOf(seen), Packets = Shown(fights.PacketsOf(spell)) });
         foreach (var death in fights.DeathSpells.Because(DeathSpellReason.KillsCreature))
-            if (!scripted.Contains(death.Spell))
+            if (scripted.Contains(death.Spell))
+                continue;
+            else if (spells.IsSuicide(death.Spell))
                 missing.Add(new MissingInScript { What = $"casts {spells.Named(death.Spell)}, which kills it", Spell = death.Spell, Packets = Shown(death.Packets) });
+            else
+                script.Notes.Add($"Not in the script: {spells.Named(death.Spell)} came with {death.Deaths} of {fights.Deaths} deaths (packet {death.Packets[0]}). The spell itself kills nobody, so it belongs to the event which does");
+        foreach (var death in fights.UsualSpellsOfMany.Where(d => !scripted.Contains(d.Spell)))
+            script.Notes.Add($"{spells.Named(death.Spell)} came with {death.Deaths} of {fights.Deaths} deaths, and the script lacks it. Other creatures cast it in their death, too: look if their scripts do it");
         foreach (var death in fights.DeathSpells.Because(DeathSpellReason.Death))
             if (!scripted.Contains(death.Spell))
                 missing.Add(new MissingInScript { What = $"casts {spells.Named(death.Spell)} when it dies", Spell = death.Spell, Packets = Shown(death.Packets) });
@@ -178,6 +184,8 @@ public sealed class CreatureVerifier
                 Check(cast.Place, what, cast.How == null ? VerificationResult.Confirmed : VerificationResult.Differs, cast.How == null ? null : "It was cast only when it killed the creature", packets: killing.Packets);
             else if (fights.FarewellSpells.Contains(cast.Spell))
                 Check(cast.Place, what, VerificationResult.Differs, "It was cast only right before the creature despawned or died", packets: fights.PacketsOf(cast.Spell));
+            else if (fights.Reactions.TryGetValue(cast.Spell, out var reaction))
+                Check(cast.Place, what, VerificationResult.Differs, $"It always came {reaction.After} after {spells.Named(reaction.To)} of another creature hit it ({reaction.Count} times): an event of that hit casts it", packets: fights.PacketsOf(cast.Spell));
             else if (fights.SpawnSpells.Contains(cast.Spell))
                 Check(cast.Place, what, VerificationResult.Differs, "It was cast only when the creature spawned", packets: fights.PacketsOf(cast.Spell));
             else if (fights.SpellsOfAnyTime.Contains(cast.Spell) && fights.AllCasts.TryGet(cast.Spell, out var ofAnyTime))
@@ -411,6 +419,9 @@ public sealed class CreatureVerifier
             case CombatCast.LowHealth when seen.Health.Count(h => h > how.HealthPct + HealthTolerance) is > 0 and var healthy && healthy * 3 > seen.Health.Count:
                 yield return new CastProblem(ScriptFaults.Moment, $"{healthy} of {seen.Health.Count} casts were at more health, up to {seen.Health.Max():0}%");
                 break;
+            case CombatCast.LowHealth when cast.Chance == Always && seen.HealthBefore.Count(h => h < how.HealthPct - HealthTolerance / 2f) is > 0 and var tooEarly && tooEarly * 2 > seen.HealthBefore.Count:
+                yield return new CastProblem(ScriptFaults.Moment, $"In {tooEarly} fights it had less health long before the first cast, down to {seen.HealthBefore.Min():0}%, and did not cast: the event would come too early. The first casts came at {string.Join(", ", seen.Health.Take(ShownHealth).Select(h => $"{h:0}"))}%");
+                break;
         }
         if (how.Cast == CombatCast.LowHealth && how.HealthMinPct > 0 && seen.Health.Count(h => h < how.HealthMinPct - HealthTolerance) is > 0 and var weak && weak * 3 > seen.Health.Count)
             yield return new CastProblem(ScriptFaults.Moment, $"{weak} of {seen.Health.Count} casts were at less health, down to {seen.Health.Min():0}%");
@@ -517,6 +528,11 @@ public sealed class CreatureVerifier
         foreach (var line in script.Lines)
         {
             var what = $"says {string.Join(" or ", line.Texts.Take(ShownTexts).Select(t => $"'{t}'"))}" + (line.When is { } moment ? $" {CombatLine.NameOf(moment)}" : "");
+            if (TwinOf(line) is { } twin)
+            {
+                Check(line.Place, what, VerificationResult.Differs, $"Event {twin.Place.Index} says it at the same moment, so it would be said twice");
+                continue;
+            }
             var seen = line.When is { } when ? fights.Lines.FirstOrDefault(l => l.When == when && TextsOf(l).Any(t => IsOneOf(line.Texts, t))) : null;
             if (seen != null)
             {
@@ -557,6 +573,14 @@ public sealed class CreatureVerifier
                 missing.Add(new MissingInScript { What = $"a line when it casts {spells.Named(spell)}", Spell = spell, Text = text, Packets = Shown(fights.PacketsOf(spell)) });
     }
 
+    /// <returns>the event before it which always says the same at the same moment, null = none</returns>
+    private ScriptedLine? TwinOf(ScriptedLine line)
+    {
+        bool IsAlways(ScriptedLine l) => l.Chance == Always && l is { Place.Part: ScriptPart.Event, Texts.Count: 1 } && !script.LimitedEvents.Contains(l.Place.Index);
+        return line.When == null || !IsAlways(line) ? null
+            : script.Lines.TakeWhile(l => l != line).FirstOrDefault(l => l.When == line.When && IsAlways(l) && l.Place != line.Place && SceneText.Same(l.Texts[0], line.Texts[0]));
+    }
+
     private void VerifyHealth(ScriptedLine line, string what, HealthRange health)
     {
         var seen = fights.Fights.SelectMany(f => f.Lines).Where(l => l.HealthPct != null && IsOneOf(line.Texts, l.Text!)).Select(l => l.HealthPct!.Value).ToList();
@@ -579,6 +603,12 @@ public sealed class CreatureVerifier
                 Check(line.Place, what, VerificationResult.Confirmed, times < casts ? $"Said {times} times with {spells.Named(cast.Spell)}, which was cast {casts} times: if it is no accident, it needs an event of its own" : null);
                 return;
             }
+        var spellsOfEvent = script.Casts.Where(c => c.Place == line.Place).Select(c => c.Spell).ToHashSet();
+        if (spellsOfEvent.Count > 0 && fights.SpellLines.OfSpells.FirstOrDefault(l => l.SelectMany(said => said.Texts).Any(t => IsOneOf(line.Texts, t))) is { } ofOther)
+        {
+            Check(line.Place, what, VerificationResult.Differs, $"It says it when it casts {spells.Named(ofOther.Key)}, and not with {string.Join(", ", spellsOfEvent.Select(s => spells.Named(s)))}");
+            return;
+        }
         if (fights.Lines.FirstOrDefault(l => l.When != CombatCast.Timed && TextsOf(l).Any(t => IsOneOf(line.Texts, t))) is { } known && !script.Lines.Any(l => l.When == known.When && l.Texts.Any(t => IsOneOf(line.Texts, t))))
             Check(line.Place, what, times >= EnoughOccasions ? VerificationResult.Differs : VerificationResult.CantTell, $"Said {times} times {CombatLine.NameOf(known.When)}, the script says it at another moment");
         else

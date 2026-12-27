@@ -149,6 +149,15 @@ public class CombatPlannerTests
         Assert.That(notes, Has.Some.Contains("the repeat time is the one of the other scripts"));
     }
 
+    [TestCase(76.1f, 75)]
+    [TestCase(90f, 80)]
+    public void HealthWhichItHadLongBeforeIsNoReason(float before, int expected)
+    {
+        var others = new[] { Other(5, CombatCast.LowHealth, CombatTarget.Self, 80), Other(6, CombatCast.LowHealth, CombatTarget.Self, 80) };
+        var plan = Plan(new CombatObservation { Spell = 1, First = { 6000 }, OnSelf = 1, Health = { 65 }, HealthBefore = { before }, IsAroundCaster = true }, others);
+        Assert.That((plan.Cast, plan.HealthPct), Is.EqualTo((CombatCast.LowHealth, expected)));
+    }
+
     [Test]
     public void HealthOfOthersMustFitWhatWasSeen()
     {

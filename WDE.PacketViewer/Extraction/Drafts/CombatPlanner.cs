@@ -98,6 +98,8 @@ public sealed class CombatObservation
     public int LongestWithout { get; set; }
     /// <summary>The health of the creature when it cast, in percent.</summary>
     public List<float> Health { get; init; } = new();
+    /// <summary>The least health it had in each fight long before the first cast: the health was no reason to cast yet.</summary>
+    public List<float> HealthBefore { get; init; } = new();
     public int OnSelf { get; set; }
     public int OnOthers { get; set; }
     /// <summary>The ones of the others which are no players.</summary>
@@ -208,7 +210,7 @@ public static class CombatPlanner
             Spell = seen.Spell, Cast = cast, Target = target, FirstMin = firstMin, FirstMax = firstMax, RepeatMin = repeatMin, RepeatMax = repeatMax,
             HealthPct = cast switch
             {
-                CombatCast.LowHealth => likeThis != null ? Median(likeThis.Select(p => p.HealthPct)) : HealthOf(seen),
+                CombatCast.LowHealth => BelowUnused(likeThis != null ? Median(likeThis.Select(p => p.HealthPct)) : HealthOf(seen), seen),
                 CombatCast.HurtFriend => likeThis != null && Median(likeThis.Select(p => p.HealthPct)) is > 0 and var pct ? pct : UsualHurtPct,
                 _ => 0
             },
@@ -283,7 +285,18 @@ public static class CombatPlanner
         return CombatCast.Timed;
     }
 
-    private static int HealthOf(CombatObservation seen) => (int)MathF.Ceiling(seen.Health.Max() / 5) * 5;
+    /// <summary>It did not cast with the health it had before.</summary>
+    private static int BelowUnused(int pct, CombatObservation seen)
+    {
+        if (seen.HealthBefore.Count == 0 || seen.Health.Count == 0 || seen.HealthBefore.Min() is var before && pct <= before)
+            return pct;
+        var lower = (int)before / HealthStep * HealthStep;
+        return lower >= seen.Health.Max() ? lower : Math.Min(pct, HealthOf(seen));
+    }
+
+    private const int HealthStep = 5;
+
+    private static int HealthOf(CombatObservation seen) => (int)MathF.Ceiling(seen.Health.Max() / HealthStep) * HealthStep;
 
     private static (int, int) First(CombatObservation seen, List<CombatSpell>? likeThis)
     {

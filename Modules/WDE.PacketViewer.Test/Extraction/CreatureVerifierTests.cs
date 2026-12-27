@@ -171,6 +171,14 @@ public class CreatureVerifierTests
     }
 
     [Test]
+    public void ALineSaidByTwoEventsIsTold()
+    {
+        for (int i = 0; i < 2; ++i)
+            script.Lines.Add(new ScriptedLine(new ScriptPlace(ScriptPart.Event, i), 100, CombatCast.Aggro, ["Die!"]));
+        Assert.That(Verify().Checks.Count(c => c.Why?.Contains("said twice") == true), Is.EqualTo(1));
+    }
+
+    [Test]
     public void TwoTimersOfOneSpellAreTooMany()
     {
         Fought(Bolt, [3000, 13000, 24000], [4000, 15000, 25000]);

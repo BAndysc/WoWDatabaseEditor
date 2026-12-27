@@ -23,6 +23,9 @@ namespace WDE.PacketViewer.Extraction.Combat;
 /// <param name="HitNobody">it missed: the target has no aura of it</param>
 public readonly record struct FightCast(uint Spell, long TimeMs, int Packet, float? HealthPct, bool OnSelf, bool HasStart = true, string? Target = null, bool OnCreature = false, bool HasBar = false, bool HitNobody = false);
 
+/// <summary>How much health it had, in percent.</summary>
+public readonly record struct FightHealth(long TimeMs, float Pct);
+
 /// <summary>One fight of one creature, as far as the player saw it.</summary>
 public sealed class Fight
 {
@@ -41,6 +44,8 @@ public sealed class Fight
     /// <summary>What it says to all.</summary>
     public List<SniffEvent> Lines { get; } = new();
     public List<FightEmote> Emotes { get; } = new();
+    /// <summary>Every time the player saw that it has less health than before.</summary>
+    public List<FightHealth> Health { get; } = new();
     /// <summary>The times of all deaths in the sniff of the fight, in order.</summary>
     internal IReadOnlyList<long> DeathsInSniff { get; init; } = [];
 }
@@ -84,6 +89,9 @@ public sealed class CombatRecord
     public IReadOnlyList<uint> SpawnSpells { get; internal set; } = [];
     /// <summary>What it casts in fights, but as often outside of them: the fight is not the reason.</summary>
     public IReadOnlyList<uint> SpellsOfAnyTime { get; internal set; } = [];
+    /// <summary>What it casts after a spell of another creature hit it: an event of that hit, and not of a fight.</summary>
+    public IReadOnlyDictionary<uint, SpellReaction> Reactions { get; internal set; } = new Dictionary<uint, SpellReaction>();
+    internal SpellReactions Hits { get; } = new();
     /// <summary>What the player who controls the creature cast.</summary>
     public HashSet<uint> CastByPlayer { get; } = new();
     /// <summary>Credits of quests and such: no part of the fight.</summary>
@@ -120,7 +128,7 @@ public sealed class CombatRecord
 internal sealed class CastMoments
 {
     public int All;
-    /// <summary>Far from any fight.</summary>
+    /// <summary>Far from any fight, or right after one.</summary>
     public int InPeace;
     public int AtSpawn;
     /// <summary>Right before the creature despawned or died.</summary>
@@ -145,7 +153,9 @@ public sealed class CombatObserver
     private const int OpensFightMs = 5000;
     /// <summary>What it does so long before the client is told that it fights belongs to the fight.</summary>
     private const int OpeningMs = 500;
-    private const int MinInPeace = 3;
+    /// <summary>What it does so soon after a fight belongs to its end, also when the next one begins with it.</summary>
+    private const int AfterFightMs = 2000;
+    private const int MinInPeace = 2;
     /// <summary>From the start of such a cast to the despawn.</summary>
     private const int FarewellMs = 5000;
     /// <summary>From the start of such a cast to the death.</summary>
@@ -154,6 +164,8 @@ public sealed class CombatObserver
     private const int MinAtSpawn = 2;
     /// <summary>In percent of its duration: the aura of the last cast is there until then, the cast time can shorten the rest.</summary>
     private const int SurelyThere = 75;
+    /// <summary>A cast which is due comes in this time, also when the creature does something else at first.</summary>
+    private const int SurelyFreeMs = 4000;
     private const int ShownLines = 5;
     /// <summary>Every creature dazes a target it hits from behind.</summary>
     public const uint SpellDazed = 1604;
@@ -212,6 +224,7 @@ public sealed class CombatObserver
         }
 
         var spawnedAt = new Dictionary<string, long>();
+        var foughtUntil = new Dictionary<string, long>();
         // what they cast lately: some of it can be the end
         var lastCasts = new Dictionary<string, List<(uint Spell, long TimeMs)>>();
 
@@ -247,8 +260,17 @@ public sealed class CombatObserver
             AddCast(RecordOf(entry), fight, e, spell, entryOf);
         }
 
+        void AddHits(SniffEvent e, uint spell)
+        {
+            foreach (var target in e.Targets ?? (e.Target != null ? [e.Target] : []))
+                if (target != e.Guid && entryOf.TryGetValue(target, out var hit) && (onlyEntry == null || hit == onlyEntry))
+                    RecordOf(hit).Hits.AddHit(target, spell, e.TimeMs);
+        }
+
         foreach (var e in sniff.Events)
         {
+            if (e is { Type: SniffEventType.SpellCast, IsOfCreature: true, Spell: { } hitting, ByPlayer: not true })
+                AddHits(e, hitting);
             if (e.Guid == null || e.Entry is not { } entry || !e.IsOfCreature || onlyEntry.HasValue && entry != onlyEntry)
                 continue;
             talk.Add(e);
@@ -256,6 +278,8 @@ public sealed class CombatObserver
             {
                 fight.EndMs = e.TimeMs;
                 fight.EndsWithDespawn = e.Type == SniffEventType.Despawn;
+                if (e.HealthPct is > 0 and var health && (fight.Health.Count == 0 || health < fight.Health[^1].Pct))
+                    fight.Health.Add(new FightHealth(e.TimeMs, health));
             }
             else if (e.InCombat == true)
                 fight = Begin(e.Guid, entry, e, null);
@@ -269,10 +293,11 @@ public sealed class CombatObserver
                 else
                 {
                     ofEntry.AllCasts.Add(any, e.Packet);
+                    ofEntry.Hits.AddCast(e.Guid, any, e.TimeMs);
                     if (!ofEntry.Moments.TryGetValue(any, out var moments))
                         moments = ofEntry.Moments[any] = new();
                     moments.All++;
-                    if (fight == null && !fightsOf[e.Guid].Any(start => start >= e.TimeMs && start - e.TimeMs <= OpensFightMs))
+                    if (fight == null && (foughtUntil.TryGetValue(e.Guid, out var until) && e.TimeMs - until <= AfterFightMs && IsOnSelf(e) || !fightsOf[e.Guid].Any(start => start >= e.TimeMs && start - e.TimeMs <= OpensFightMs)))
                         moments.InPeace++;
                     if (spawnedAt.TryGetValue(e.Guid, out var spawned) && e.TimeMs - spawned <= FollowsMs)
                         moments.AtSpawn++;
@@ -322,6 +347,8 @@ public sealed class CombatObserver
                     current.Remove(e.Guid);
                     break;
                 case SniffEventType.CombatExit or SniffEventType.Death or SniffEventType.Despawn or SniffEventType.OutOfRange:
+                    if (e.Type == SniffEventType.CombatExit)
+                        foughtUntil[e.Guid] = e.TimeMs;
                     current.Remove(e.Guid);
                     openings.Remove(e.Guid);
                     break;
@@ -339,11 +366,12 @@ public sealed class CombatObserver
     /// <summary>What belongs to the fight: it begins when the creature sees the enemy, or with a cast on somebody.</summary>
     private static List<SniffEvent> OpeningOf(List<SniffEvent> before, long fightMs)
     {
-        var first = before.FindIndex(e => fightMs - e.TimeMs <= OpeningMs && (e.Type == SniffEventType.AiReaction || !IsOnSelf(e)));
+        var first = before.FindIndex(e => fightMs - e.TimeMs <= OpeningMs && (e.Type == SniffEventType.AiReaction || IsCastOnOther(e)));
         return first == -1 ? [] : before.GetRange(first, before.Count - first);
     }
 
-    private static bool IsCastOnOther(SniffEvent e) => e.Type is SniffEventType.SpellCastStart or SniffEventType.SpellCast && !IsOnSelf(e);
+    /// <summary>What hits the caster, too, is no attack.</summary>
+    private static bool IsCastOnOther(SniffEvent e) => e.Type is SniffEventType.SpellCastStart or SniffEventType.SpellCast && !IsOnSelf(e) && e.Targets?.Contains(e.Guid!) != true;
 
     private static bool IsOnSelf(SniffEvent cast) => cast.Target == null ? cast.Targets is not { Count: > 0 } targets || targets is [var only] && only == cast.Guid : cast.Target == cast.Guid;
 
@@ -382,6 +410,8 @@ public sealed class CombatObserver
         cast.ExceptWith(record.SpawnSpells);
         cast.ExceptWith(record.SpellsOfAnyTime);
         cast.ExceptWith(record.NoCombatSpells);
+        record.Reactions = record.Hits.Find().Where(r => cast.Contains(r.Spell)).ToDictionary(r => r.Spell);
+        cast.ExceptWith(record.Reactions.Keys);
         record.FarewellSpells = cast.Where(s => IsFarewell(record, s)).ToList();
         cast.ExceptWith(record.FarewellSpells);
         record.UnknownSpells = spells.SpellCount > 0 ? cast.Where(s => !spells.Exists(s)).ToList() : [];
@@ -407,6 +437,8 @@ public sealed class CombatObserver
             notes.Add($"Says in the middle of fights, nothing tells for sure why: {string.Join(", ", record.SpellLines.Others.Take(ShownLines))}. See sniff_events: health, a timer, an answer to another creature?");
         foreach (var spell in record.FarewellSpells)
             notes.Add($"{spells.Named(spell)} is cast only right before it despawns or dies (packet {record.PacketsOf(spell).First()}): it belongs to what makes the creature leave, and not to the fight");
+        foreach (var reaction in record.Reactions.Values)
+            notes.Add($"{spells.Named(reaction.Spell)} always comes {reaction.After} after {spells.Named(reaction.To)} of another creature hits it ({reaction.Count} times, packet {record.AllCasts.Of(reaction.Spell)?[0]}): an event of that hit casts it, and not a timer of the fight");
         foreach (var spell in record.SpawnSpells)
             notes.Add($"{spells.Named(spell)} is cast only when it spawns (packet {record.PacketsOf(spell).First()}): an aura which it always has (creature_template_addon), or an event of the spawn, and not of the fight");
         notes.AddRange(FightEmotes.Describe(record.Fights, spells));
@@ -509,8 +541,14 @@ public sealed class CombatObserver
                 }
                 if (last is { } before)
                     seen.Repeat.Add((int)(cast.TimeMs - before));
-                else if (fight.StartMs is { } start)
-                    seen.First.Add((int)(cast.TimeMs - start));
+                else
+                {
+                    if (fight.StartMs is { } start)
+                        seen.First.Add((int)(cast.TimeMs - start));
+                    // it goes down only, so the last one is the lowest
+                    if (fight.Health.FindLastIndex(h => cast.TimeMs - h.TimeMs >= SurelyFreeMs) is >= 0 and var known)
+                        seen.HealthBefore.Add(fight.Health[known].Pct);
+                }
                 last = cast.TimeMs;
                 if (cast.HealthPct is { } health)
                     seen.Health.Add(health);
