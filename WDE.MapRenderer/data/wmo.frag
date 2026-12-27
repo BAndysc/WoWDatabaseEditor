@@ -9,6 +9,8 @@ layout(location = 3) in vec4 WorldPos;
 layout(location = 4) in vec4 SplatId;
 layout(location = 5) in vec3 Normal;
 layout(location = 6) flat in int instanceID;
+layout(location = 7) in vec2 TexCoord3;
+layout(location = 8) in vec4 Color2;
 layout (location = 0) out vec4 FragColor;
 layout (location = 1) out uint ObjectIndexOutputBuffer;
 #endif
@@ -24,8 +26,8 @@ struct MaterialData
     int translucent;
     int texture1Index;
     int texture2Index;
-    int wmo_pad1;
-    int wmo_pad2;
+    int texture3Index;
+    int vertex_shader;
     int wmo_pad3;
 };
 layout(std430, set = 1, binding = 0) readonly buffer MaterialDataArray { MaterialData materials[]; };
@@ -65,7 +67,6 @@ void main()
     PIXEL_SETUP_INSTANCING(instanceID);
 
     vec4 tex = SAMPLE_BINDLESS(M(texture1Index), TexCoord.xy);
-    vec4 tex_2 = SAMPLE_BINDLESS(M(texture2Index), TexCoord.xy);
 
     if (tex.a < M(alphaTest))
         discard;
@@ -74,28 +75,50 @@ void main()
     if (makeTranslucent < 0.5)
         discard;
 
-    vec3 diffuse;
+    // the names are those of WmoPixelShader
+    int shader = M(shader_id);
+    vec4 tex2 = shader >= 3 && shader != 4 ? SAMPLE_BINDLESS(M(texture2Index), TexCoord2.xy) : vec4(0.0);
+    vec4 tex3 = shader == 7 || shader == 10 || shader == 11 || shader == 14 || shader == 15 || shader == 17 ? SAMPLE_BINDLESS(M(texture3Index), TexCoord3.xy) : vec4(0.0);
+    float blend = Color2.a;
+    vec3 diffuse = tex.rgb;
+    // what shines on its own
+    vec3 glow = vec3(0.0);
 
-    // see: https://github.com/Deamon87/WebWowViewerCpp/blob/master/wowViewerLib/src/glsl/wmoShader.glsl
-    if(M(shader_id) == 3) // Env
+    if (shader == 3) // Env
+        glow = tex2.rgb * tex.a;
+    else if (shader == 5) // EnvMetal
+        glow = tex.rgb * tex.a * tex2.rgb;
+    else if (shader == 6) // TwoLayerDiffuse
+        diffuse = mix(mix(tex.rgb, tex2.rgb, tex2.a), tex.rgb, blend);
+    else if (shader == 7) // TwoLayerEnvMetal
     {
-        vec3 env = tex_2.rgb * tex.rgb;
-        diffuse = tex.rgb + env;
+        vec4 layers = mix(tex, tex2, 1.0 - blend);
+        diffuse = layers.rgb;
+        glow = layers.rgb * layers.a * tex3.rgb;
     }
-    else if(M(shader_id) == 5) // EnvMetal
+    else if (shader == 8) // TwoLayerTerrain
+        diffuse = mix(tex2.rgb, tex.rgb, blend);
+    else if (shader == 9) // DiffuseEmissive
+        glow = tex2.rgb * tex2.a * blend;
+    else if (shader == 10) // MaskedEnvMetal
+        diffuse = mix(mix(tex.rgb * tex2.rgb * 2.0, tex3.rgb, clamp(tex3.a * blend, 0.0, 1.0)), tex.rgb, tex.a);
+    else if (shader == 11) // EnvMetalEmissive
+        glow = tex.rgb * tex.a * tex2.rgb + tex3.rgb * tex3.a * blend;
+    else if (shader == 12) // TwoLayerDiffuseOpaque
+        diffuse = mix(tex2.rgb, tex.rgb, blend);
+    else if (shader == 13) // TwoLayerDiffuseEmissive
     {
-        vec3 env = tex_2.rgb * tex.rgb * tex.a;
-        diffuse = tex.rgb + env;
+        diffuse = mix(tex2.rgb * (1.0 - tex2.a), tex.rgb, blend);
+        glow = tex2.rgb * tex2.a * (1.0 - blend);
     }
-    else if(M(shader_id) == 6) // TwoLayerDiffuse
-    {
-        vec3 layer2 = mix(tex.rgb, tex_2.rgb, tex_2.a);
-        diffuse = mix(layer2, tex.rgb, Color.a);
-    }
-    else // default shader, used for shader_id 0,1,2,4 (Diffuse, Specular, Metal, Opaque)
-    {
-        diffuse = tex.xyz;
-    }
+    else if (shader == 14) // AdditiveMaskedEnvMetal
+        diffuse = mix(tex.rgb * tex2.rgb * 2.0 + tex3.rgb * clamp(tex3.a * blend, 0.0, 1.0), tex.rgb, tex.a);
+    else if (shader == 15) // TwoLayerDiffuseMod2x
+        diffuse = mix(mix(tex.rgb, tex2.rgb, tex2.a), tex.rgb, blend) * tex3.rgb * 2.0;
+    else if (shader == 16) // TwoLayerDiffuseMod2xNA
+        diffuse = mix(tex.rgb, tex.rgb * tex2.rgb * 2.0, blend);
+    else if (shader == 17) // TwoLayerDiffuseAlpha
+        diffuse = mix(mix(tex.rgb, tex2.rgb, tex2.a), tex.rgb, tex3.a) * tex3.rgb * 2.0;
 
     uint decalPickId;
     vec3 decalGlow;
@@ -106,7 +129,7 @@ void main()
     vec3 finalColor = mix(lighted, interiorLight, float(M(interior)));
     finalColor = mix(finalColor, diffuse, float(orInt(M(brightAtNight), M(unlit))));
 
-    FragColor = ApplyFog(vec4(finalColor + decalGlow, 1.0), WorldPos.xyz);
+    FragColor = ApplyFog(vec4(finalColor + glow + decalGlow, 1.0), WorldPos.xyz);
     ObjectIndexOutputBuffer = decalPickId != 0u ? decalPickId : objectIndex;
 }
 

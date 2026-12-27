@@ -35,8 +35,8 @@ namespace WDE.MapRenderer.Managers
             public int translucent;
             public BindlessTextureId texture1Index;
             public BindlessTextureId texture2Index;
-            public int wmo_pad1;
-            public int wmo_pad2;
+            public BindlessTextureId texture3Index;
+            public int vertex_shader;
             public int wmo_pad3;
         };
 
@@ -254,7 +254,9 @@ namespace WDE.MapRenderer.Managers
                 Array.Copy(group.CollisionOnlyIndices, 0, indices, group.Indices.Length, group.CollisionOnlyIndices.Length);
                 var wmoMeshData = new MeshData(group.Vertices.AsArray(), group.Normals.AsArray(), group.UVs.Count >= 1 ? group.UVs[0].AsArray() : null,
                     indices, group.Vertices.Length, group.Indices.Length,
-                    group.UVs.Count >= 2 ? group.UVs[1].AsArray() : null, group.VertexColors?.AsArray());
+                    group.UVs.Count >= 2 ? group.UVs[1].AsArray() : null, group.VertexColors?.AsArray(),
+                    // older buildings blend their layers with the only colors they have
+                    (group.VertexColors2 ?? group.VertexColors)?.AsArray());
                 await engine.EnterGameLoop;
 
                 var wmoMesh = meshManager.CreateMesh(wmoMeshData);
@@ -282,6 +284,12 @@ namespace WDE.MapRenderer.Managers
                         var tex = await textureManager.GetTexture(tex2);
                         mat.KeepAlive(tex); // sampled bindlessly via texture2Index
                         data.texture2Index = engine.TextureManager.GetBindlessIndex(tex, wrapU, wrapV);
+                    }
+                    if (tex3 != null && WmoShaders.UsesThirdTexture(data.shader_id))
+                    {
+                        var tex = await textureManager.GetTexture(tex3);
+                        mat.KeepAlive(tex); // sampled bindlessly via texture3Index
+                        data.texture3Index = engine.TextureManager.GetBindlessIndex(tex, wrapU, wrapV);
                     }
                     mat.SetMaterialData(ref data);
 
@@ -320,7 +328,8 @@ namespace WDE.MapRenderer.Managers
 
             WmoMaterialData data = new WmoMaterialData()
             {
-                shader_id = (int)materialDef.shader,
+                shader_id = (int)WmoShaders.GetPixelShader(materialDef.shader),
+                vertex_shader = (int)WmoShaders.GetVertexShader(materialDef.shader),
                 translucent = 0,
             };
             //mat.SetUniform("notSupported", 0.0f);
@@ -368,6 +377,7 @@ namespace WDE.MapRenderer.Managers
             mat.KeepAlive(textureManager.EmptyTexture); // sampled bindlessly via texture1Index/texture2Index
             data.texture1Index = engine.TextureManager.GetBindlessIndex(textureManager.EmptyTexture);
             data.texture2Index = data.texture1Index;
+            data.texture3Index = data.texture1Index;
 
             mat.SetMaterialData(ref data);
             return mat;
