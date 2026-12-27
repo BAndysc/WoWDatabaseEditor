@@ -111,6 +111,11 @@ namespace WDE.PacketViewer.Processing.Processors
             if (movement.SplineData->MoveData->Points.Count == 0)
                 return;
             
+            // a curve is told with one more place at each end, which only bend it
+            var points = movement.SplineData->MoveData->Points.AsSpan();
+            if ((movement.SplineData->MoveData->Flags & UniversalSplineFlag.CatmullRom) != 0 && points.Length >= 4)
+                points = points.Slice(1, points.Length - 2);
+
             state.LastDestroyed = 0;
 
             // the unit came in sight in the middle of this spline. MovementUpdate.MoveTime is a timestamp, not a duration
@@ -127,19 +132,19 @@ namespace WDE.PacketViewer.Processing.Processors
             state.Paths[^1].IsFirstPathAfterSpawn = state.Paths.Count == 1 && state.JustSpawned;
             state.LastSegment = null;
 
-            float distance = movement.SplineData->MoveData->Points[0].TotalDistance(movement.SplineData->MoveData->Points);
+            float distance = 0;
+            for (int i = 1; i < points.Length; ++i)
+                distance += points[i - 1].Distance3D(points[i]);
 
             float? finalOrientation = movement.SplineData->MoveData->FacingCase == MovementSplineMoveData.FacingOneofCase.LookOrientation
                 ? movement.SplineData->MoveData->LookOrientation
                 : null;
-            state.Paths[^1].Segments.Add(new IWaypointProcessor.Segment(moveTime, distance, movement.SplineData->MoveData->Points[0], finalOrientation));
+            state.Paths[^1].Segments.Add(new IWaypointProcessor.Segment(moveTime, distance, points[0], finalOrientation));
             state.LastSegment = state.Paths[^1].Segments[^1];
             state.LastSegment.Flags = moveData->Flags;
 
-            if (movement.SplineData->MoveData->Points.Count >= 1)
-            {
-                state.Paths[^1].Segments[^1].Waypoints.AddRange(movement.SplineData->MoveData->Points);
-            }
+            foreach (ref readonly var point in points)
+                state.LastSegment.Waypoints.Add(point);
 
             if ((movement.SplineData->MoveData->Flags & UniversalSplineFlag.Parabolic) != 0 && movement.SplineData->MoveData->Jump != null)
             {

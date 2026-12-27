@@ -100,6 +100,9 @@ public static class PatrolPathFinder
                 var cyclic = new MovementTrack { IsCyclic = true, FirstPacket = path.FirstPacketNumber, MoveSeconds = path.TotalMoveTime / 1000f };
                 foreach (var waypoint in path.Segments[0].Waypoints)
                     AddPoint(cyclic, ToVector(waypoint));
+                // it ends where it begins
+                if (cyclic.Points.Count > 3 && Vector3.DistanceSquared(cyclic.Points[^1].Position, cyclic.Points[0].Position) < 0.01f)
+                    cyclic.Points.RemoveAt(cyclic.Points.Count - 1);
                 tracks.Add(cyclic);
                 continue;
             }
