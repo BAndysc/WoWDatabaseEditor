@@ -1107,11 +1107,15 @@ namespace WDE.MapRenderer.Managers
 
         private Dictionary<M2Id, LoadedM2> loadedM2s = new();
 
+        // of the loads of models and buildings, to tell one load of a placement from a later one of the same
+        private int nextLoadId;
+
         private record struct LoadedM2
         {
             public M2Id Id;
             public int RefCount;
             public Entity Entity;
+            public int LoadId;
 
             public LoadedM2(M2Id id, int refCount)
             {
@@ -1139,7 +1143,7 @@ namespace WDE.MapRenderer.Managers
         {
             // Stage 1: dedup and start every new M2's load concurrently (overlapping their await-chains);
             // the refcount is registered up front so a sibling chunk loading the same placement dedups.
-            var pending = new List<(M2PlacementData m2, ValueTask<MdxManager.MdxInstance?> task)>(m2Objects.Length);
+            var pending = new List<(M2PlacementData m2, ValueTask<MdxManager.MdxInstance?> task, int loadId)>(m2Objects.Length);
             foreach (var m2 in m2Objects)
             {
                 if (cancellationToken.IsCancellationRequested)
@@ -1151,8 +1155,9 @@ namespace WDE.MapRenderer.Managers
                     chunk.mdx.Add(m2.Id); // record the shared ref, else this chunk never releases it
                     continue;
                 }
-                loadedM2s[m2.Id] = new LoadedM2(m2.Id, 1);
-                pending.Add((m2, PrepareM2(m2.M2Path)));
+                int loadId = ++nextLoadId;
+                loadedM2s[m2.Id] = new LoadedM2(m2.Id, 1) { LoadId = loadId };
+                pending.Add((m2, PrepareM2(m2.M2Path), loadId));
             }
 
             // Stage 2: finalize under the shared budget; roll back the refcount of any entry that never
@@ -1163,25 +1168,38 @@ namespace WDE.MapRenderer.Managers
             int firstUnowned = 0;
             try
             {
+                // The chunk can be unloaded while its models load. What only it wanted is dropped then. But a
+                // neighbour which came later took the same placement as "being loaded" and waits for it: that one
+                // is still made, for the neighbour (abandoned = this chunk has no part in it any more). Dropped with
+                // the rest, it was a hole in the world for as long as the neighbour stayed.
+                bool abandoned = false;
                 for (int i = 0; i < pending.Count; i++)
                 {
-                    var (m2, task) = pending[i];
-                    if (cancellationToken.IsCancellationRequested)
+                    var (m2, task, loadId) = pending[i];
+                    if (!abandoned && cancellationToken.IsCancellationRequested)
                     {
+                        abandoned = true;
                         for (int k = i; k < pending.Count; k++)
                             ReleaseM2(pending[k].m2.Id);
                         firstUnowned = pending.Count;
-                        return;
                     }
+                    if (abandoned && !(loadedM2s.TryGetValue(m2.Id, out var wanted) && wanted.LoadId == loadId))
+                        continue;
 
                     var m = await task;
-                    // see LoadWorldMapObjects: the chunk could have been unloaded in the meantime
-                    if (cancellationToken.IsCancellationRequested || !loadedM2s.ContainsKey(m2.Id))
+                    if (!abandoned && cancellationToken.IsCancellationRequested)
                     {
+                        abandoned = true;
                         for (int k = i; k < pending.Count; k++)
                             ReleaseM2(pending[k].m2.Id);
                         firstUnowned = pending.Count;
-                        return;
+                    }
+                    // nobody remembers it any more (or it is another load of the same placement)
+                    if (!(loadedM2s.TryGetValue(m2.Id, out var mine) && mine.LoadId == loadId))
+                    {
+                        if (!abandoned)
+                            firstUnowned = i + 1;
+                        continue;
                     }
                     var t = new Transform();
                     t.Position = new Vector3(32 * Constants.BlockSize - m2.AbsolutePosition.Z, (32 * Constants.BlockSize - m2.AbsolutePosition.X), m2.AbsolutePosition.Y);
@@ -1193,18 +1211,24 @@ namespace WDE.MapRenderer.Managers
                     {
                         // nothing to draw, but it can be smoke, mist or falling leaves
                         var effectsModel = await LoadEffectsOnlyModel(m2.M2Path);
-                        if (effectsModel == null || cancellationToken.IsCancellationRequested)
+                        if (effectsModel == null || !(loadedM2s.TryGetValue(m2.Id, out var after) && after.LoadId == loadId))
                         {
-                            ReleaseM2(m2.Id);
-                            firstUnowned = i + 1;
+                            if (!abandoned)
+                            {
+                                ReleaseM2(m2.Id);
+                                firstUnowned = i + 1;
+                            }
                             continue;
                         }
                         entity = SpawnEffectsOnly(effectsModel, t.LocalToWorldMatrix, m2.Id.ToString(), EnsureM2GroupNode());
                     }
                     else
                         entity = SpawnM2Instance(m, t.LocalToWorldMatrix, m2.Id.ToString(), EnsureM2GroupNode());
-                    chunk.mdx.Add(m2.Id);
-                    firstUnowned = i + 1;
+                    if (!abandoned)
+                    {
+                        chunk.mdx.Add(m2.Id);
+                        firstUnowned = i + 1;
+                    }
 
                     if (entity != Entity.Empty)
                     {
@@ -1363,6 +1387,7 @@ namespace WDE.MapRenderer.Managers
             public int RefCount;
             public Entity Entity;
             public Entity ColliderEntity;
+            public int LoadId;
 
             public LoadedWmo(WmoId id, int refCount)
             {
@@ -1390,7 +1415,7 @@ namespace WDE.MapRenderer.Managers
             CancellationToken cancellationToken)
         {
             // Stage 1: dedup and start every new WMO's load concurrently (see LoadM2 for the pattern).
-            var pending = new List<(WorldMapObjectPlacementData wmoRef, Matrix transform, ValueTask<WmoManager.WmoInstance?> task)>(wmoObjects.Length);
+            var pending = new List<(WorldMapObjectPlacementData wmoRef, Matrix transform, ValueTask<WmoManager.WmoInstance?> task, int loadId)>(wmoObjects.Length);
             foreach (var wmoReference in wmoObjects)
             {
                 if (cancellationToken.IsCancellationRequested)
@@ -1403,12 +1428,13 @@ namespace WDE.MapRenderer.Managers
                     continue;
                 }
 
-                loadedWmos[wmoReference.Id] = new LoadedWmo(wmoReference.Id, 1);
+                int loadId = ++nextLoadId;
+                loadedWmos[wmoReference.Id] = new LoadedWmo(wmoReference.Id, 1) { LoadId = loadId };
 
                 var wmoTransform = new Transform();
                 wmoTransform.Position = new Vector3((32 * Constants.BlockSize - wmoReference.AbsolutePosition.Z), (32 * Constants.BlockSize - wmoReference.AbsolutePosition.X), wmoReference.AbsolutePosition.Y);
                 wmoTransform.Rotation = Utilities.FromEuler(wmoReference.Rotation.X,  wmoReference.Rotation.Y + 180, wmoReference.Rotation.Z);
-                pending.Add((wmoReference, wmoTransform.LocalToWorldMatrix, PrepareWmo(wmoReference.WmoPath)));
+                pending.Add((wmoReference, wmoTransform.LocalToWorldMatrix, PrepareWmo(wmoReference.WmoPath), loadId));
             }
 
             // Stage 2: finalize each prepared WMO on the render thread under the shared per-frame budget.
@@ -1416,36 +1442,52 @@ namespace WDE.MapRenderer.Managers
             int firstUnowned = 0;
             try
             {
+                // as in LoadM2: a building which a neighbour waits for is made also when this chunk is gone
+                bool abandoned = false;
                 for (int p = 0; p < pending.Count; p++)
                 {
-                    var (wmoReference, wmoMatrix, task) = pending[p];
-                    if (cancellationToken.IsCancellationRequested)
+                    var (wmoReference, wmoMatrix, task, loadId) = pending[p];
+                    if (!abandoned && cancellationToken.IsCancellationRequested)
                     {
+                        abandoned = true;
                         for (int k = p; k < pending.Count; k++)
                             ReleaseWmo(pending[k].wmoRef.Id);
                         firstUnowned = pending.Count;
-                        return;
                     }
+                    if (abandoned && !(loadedWmos.TryGetValue(wmoReference.Id, out var wanted) && wanted.LoadId == loadId))
+                        continue;
 
                     var wmoInstance = await task;
-                    // the chunk could have been unloaded while the building was being loaded (e.g. another map was
-                    // opened): then nothing remembers the building any more, and nothing would ever destroy it
-                    if (cancellationToken.IsCancellationRequested || !loadedWmos.ContainsKey(wmoReference.Id))
+                    if (!abandoned && cancellationToken.IsCancellationRequested)
                     {
+                        abandoned = true;
                         for (int k = p; k < pending.Count; k++)
                             ReleaseWmo(pending[k].wmoRef.Id);
                         firstUnowned = pending.Count;
-                        return;
+                    }
+                    // nothing remembers the building any more (e.g. another map was opened), or it is another load
+                    // of the same placement: nothing would ever destroy what was made now
+                    if (!(loadedWmos.TryGetValue(wmoReference.Id, out var mine) && mine.LoadId == loadId))
+                    {
+                        if (!abandoned)
+                            firstUnowned = p + 1;
+                        continue;
                     }
                     if (wmoInstance == null)
                     {
-                        ReleaseWmo(wmoReference.Id);
-                        firstUnowned = p + 1;
+                        if (!abandoned)
+                        {
+                            ReleaseWmo(wmoReference.Id);
+                            firstUnowned = p + 1;
+                        }
                         continue;
                     }
 
-                    chunk.wmos.Add(wmoReference.Id);
-                    firstUnowned = p + 1;
+                    if (!abandoned)
+                    {
+                        chunk.wmos.Add(wmoReference.Id);
+                        firstUnowned = p + 1;
+                    }
                     var (entity, entityCollider) = SpawnWorldMapObject(wmoInstance, in wmoMatrix, wmoReference.Id.ToString(), EnsureWmoGroupNode());
 
                     // re-read: a sibling chunk may have incremented the refcount since stage 1
@@ -1455,7 +1497,8 @@ namespace WDE.MapRenderer.Managers
                         await engine.NextFrame;
 
                     // parented to the WMO entity so they cascade-destroy; no refcount
-                    await LoadWorldMapObjectDoodads(wmoInstance, wmoReference.DoodadSet, wmoReference.Id.ToString(), entity, wmoMatrix, cancellationToken);
+                    await LoadWorldMapObjectDoodads(wmoInstance, wmoReference.DoodadSet, wmoReference.Id.ToString(), entity, wmoMatrix,
+                        abandoned ? CancellationToken.None : cancellationToken); // (it stops by itself when the building is destroyed)
                 }
             }
             catch
