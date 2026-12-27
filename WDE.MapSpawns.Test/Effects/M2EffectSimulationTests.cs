@@ -232,6 +232,38 @@ public class M2EffectSimulationTests
     }
 
     [Test]
+    public void LayersSlideOverTheParticle()
+    {
+        var emitter = Emitter(rate: 20, lifespan: 10);
+        emitter.HasPackedLayers = true;
+        emitter.LayerScale = new Vector2(2, 0.5f);
+        emitter.SecondLayerSpeed = new Vector2(0.5f, 0);
+        var state = new M2ParticleEmitterState(emitter, NoLoops, 1);
+        state.Update(0.05f, Matrix4x4.Identity, in Animation, true);
+        var before = Layers(state);
+        state.Update(0.1f, Matrix4x4.Identity, in Animation, false);
+        var after = Layers(state);
+
+        Assert.That((before[1].Second - before[0].Second).X, Is.EqualTo(2).Within(0.001f));
+        Assert.That((before[0].Third - before[3].Third).Y, Is.EqualTo(0.5f).Within(0.001f));
+        var moved = after[0].Second - before[0].Second;
+        Assert.That(moved.X < 0 ? moved.X + 1 : moved.X, Is.EqualTo(0.05f).Within(0.001f));
+        Assert.That(moved.Y, Is.EqualTo(0).Within(0.001f));
+
+        static (Vector2 Second, Vector2 Third)[] Layers(M2ParticleEmitterState state)
+        {
+            var quads = new EffectQuadBuffer();
+            state.BuildQuads(quads, in View, 1, 0);
+            var result = new (Vector2, Vector2)[4];
+            for (int i = 0; i < 4; ++i)
+                result[i] = (Unpack(quads.Vertices[i].UV2), Unpack(quads.Vertices[i].UV3));
+            return result;
+        }
+
+        static Vector2 Unpack(uint uv) => new Vector2(uv & 0xFFFF, uv >> 16) / 65535 * 16;
+    }
+
+    [Test]
     public void ACloudIsEatenAwayAsItAges()
     {
         var emitter = Emitter(rate: 20, lifespan: 1);

@@ -178,6 +178,8 @@ public sealed class M2EffectsManager : IRenderStage
         live.Clear();
     }
 
+    private const M2Texture.Flags Repeated = M2Texture.Flags.TextureWrapX | M2Texture.Flags.TextureWrapY;
+
     private async Task LoadTextures(M2EffectInstance instance)
     {
         var model = instance.Model;
@@ -194,11 +196,13 @@ public sealed class M2EffectsManager : IRenderStage
                 if (instance.Detached)
                     return;
                 if (moreTexture != null)
-                    (more == 0 ? instance.ParticleTextures2 : instance.ParticleTextures3)[i] = gameContext.TextureManager.GetBindlessIndex(moreTexture, model.textures[moreIndex].flags);
+                    (more == 0 ? instance.ParticleTextures2 : instance.ParticleTextures3)[i] = gameContext.TextureManager.GetBindlessIndex(moreTexture, Repeated); // it slides
             }
             var texture = await LoadTexture(instance, textureIndex);
             if (instance.Detached)
                 return;
+            if (texture != null && model.particle_emitters[i].HasPackedLayers)
+                instance.ParticleTextures2[i] = instance.ParticleTextures3[i] = gameContext.TextureManager.GetBindlessIndex(texture, Repeated);
             if (texture != null)
                 instance.ParticleTextures[i] = gameContext.TextureManager.GetBindlessIndex(texture, model.textures[textureIndex].flags);
         }
@@ -431,7 +435,7 @@ public sealed class M2EffectsManager : IRenderStage
                 int firstQuad = buckets[blend].QuadCount;
                 particles.BuildQuads(buckets[blend], in view, instance.ParticleTextures[e], AlphaTestOf(blend));
                 if (instance.ParticleTextures2[e] >= 0 || instance.ParticleTextures3[e] >= 0)
-                    buckets[blend].SetMoreTextures(firstQuad, instance.ParticleTextures2[e], instance.ParticleTextures3[e]);
+                    buckets[blend].SetMoreTextures(firstQuad, instance.ParticleTextures2[e], instance.ParticleTextures3[e], LayersOf(particles.Emitter));
             }
             for (int r = 0; r < instance.Ribbons.Length; ++r)
             {
@@ -444,6 +448,9 @@ public sealed class M2EffectsManager : IRenderStage
         for (int i = 0; i < BlendModes; ++i)
             LastQuadCount += buckets[i].QuadCount;
     }
+
+    private static EffectLayers LayersOf(M2ParticleEmitter emitter) => emitter.HasPackedLayers ? EffectLayers.Channels :
+        (emitter.Flags & M2ParticleFlags.ThirdTextureHasColor) != 0 ? EffectLayers.ThreeColors : EffectLayers.TwoColors;
 
     private static float AlphaTestOf(int blend) => (M2Blend)blend switch
     {

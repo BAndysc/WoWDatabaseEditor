@@ -15,12 +15,32 @@ public struct EffectVertex
     public float V;
     public int Texture;         // packed bindless index
     public float AlphaTest;     // fragments below are discarded
-    public float Padding;
-    // packed bindless index + 1 of the textures which are multiplied with the first over the whole quad, 0 = none
+    public EffectLayers Layers;
+    // packed bindless index + 1 of the textures which are multiplied with the first, 0 = none
     public int Texture2;
     public int Texture3;
-    public float Padding2;
-    public float Padding3;
+    // where on them the corner is
+    public uint UV2;
+    public uint UV3;
+
+    /// <summary>0 to 16 in 16 bits each</summary>
+    public static uint PackUV(Vector2 uv)
+    {
+        uint u = (uint)(Math.Clamp(uv.X / 16, 0, 1) * 65535 + 0.5f);
+        uint v = (uint)(Math.Clamp(uv.Y / 16, 0, 1) * 65535 + 0.5f);
+        return u | v << 16;
+    }
+}
+
+/// <summary>What the second and the third texture do with the first</summary>
+public enum EffectLayers
+{
+    /// <summary>Multiplied, but the third only with its alpha</summary>
+    TwoColors,
+    /// <summary>All are multiplied</summary>
+    ThreeColors,
+    /// <summary>The product of the red of the first, the green of the second and the blue of the third is the alpha</summary>
+    Channels
 }
 
 /// <summary>Growable list of effect quads (4 vertices each), reused between frames.</summary>
@@ -35,12 +55,13 @@ public sealed class EffectQuadBuffer
     public void Clear() => QuadCount = 0;
 
     /// <summary>Gives the quads from one on two more textures (packed bindless indices, -1 = none).</summary>
-    public void SetMoreTextures(int fromQuad, int texture2, int texture3)
+    public void SetMoreTextures(int fromQuad, int texture2, int texture3, EffectLayers layers)
     {
         for (int i = fromQuad * 4; i < QuadCount * 4; ++i)
         {
             vertices[i].Texture2 = texture2 + 1;
             vertices[i].Texture3 = texture3 + 1;
+            vertices[i].Layers = layers;
         }
     }
 
@@ -126,6 +147,11 @@ public struct M2Particle
     public float BaseSpin;
     public float SpinSpeed;
     public int RandomCell;
+    // only of emitters with layers: where the second and the third begin, and how fast they slide
+    public Vector2 SecondLayer;
+    public Vector2 ThirdLayer;
+    public Vector2 SecondLayerSpeed;
+    public Vector2 ThirdLayerSpeed;
 }
 
 /// <summary>
@@ -323,6 +349,13 @@ public sealed class M2ParticleEmitterState
                 p.BaseSpin = -p.BaseSpin;
                 p.SpinSpeed = -p.SpinSpeed;
             }
+            if (e.HasLayers)
+            {
+                p.SecondLayer = new Vector2(random.Next(), random.Next());
+                p.ThirdLayer = new Vector2(random.Next(), random.Next());
+                p.SecondLayerSpeed = e.SecondLayerSpeed + e.SecondLayerSpeedVary * random.NextSigned();
+                p.ThirdLayerSpeed = e.ThirdLayerSpeed + e.ThirdLayerSpeedVary * random.NextSigned();
+            }
         }
     }
 
@@ -400,6 +433,8 @@ public sealed class M2ParticleEmitterState
                     return;
                 WriteQuad(quad, position - right - up, position + right - up, position + right + up, position - right + up,
                     cell, columns, cellWidth, cellHeight, color, texture, alphaTest);
+                if (e.HasLayers)
+                    WriteLayers(quad, in p, e.LayerScale);
             }
 
             if (e.HasTail)
@@ -416,8 +451,25 @@ public sealed class M2ParticleEmitterState
                     return;
                 WriteQuad(quad, position + axis - side, position + axis + side, position + side, position - side,
                     cell, columns, cellWidth, cellHeight, color, texture, alphaTest);
+                if (e.HasLayers)
+                    WriteLayers(quad, in p, e.LayerScale);
             }
         }
+    }
+
+    // they lie over the whole quad, whatever cell of the first texture it shows
+    private static void WriteLayers(Span<EffectVertex> quad, in M2Particle p, Vector2 scale)
+    {
+        var second = Fraction(p.SecondLayer + p.SecondLayerSpeed * p.Age);
+        var third = Fraction(p.ThirdLayer + p.ThirdLayerSpeed * p.Age);
+        for (int i = 0; i < 4; ++i)
+        {
+            var corner = new Vector2(i is 1 or 2 ? 1 : 0, i < 2 ? 1 : 0);
+            quad[i].UV2 = EffectVertex.PackUV(second + corner * scale.X);
+            quad[i].UV3 = EffectVertex.PackUV(third + corner * scale.Y);
+        }
+
+        static Vector2 Fraction(Vector2 v) => new(v.X - MathF.Floor(v.X), v.Y - MathF.Floor(v.Y));
     }
 
     // 0..1, the same for a particle and a step of its time

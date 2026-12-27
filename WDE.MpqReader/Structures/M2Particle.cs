@@ -20,10 +20,12 @@ namespace WDE.MpqReader.Structures
         Head = 0x20000,
         Tail = 0x40000,
         ScaleVaryIndependent = 0x80000,
+        PackedLayers = 0x100000,        // since Legion: the channels of the texture are layers, not a colour
         RandomFlipBookStart = 0x200000,
         CompressedGravity = 0x800000,
         BoneGenerator = 0x1000000,
-        MultiTexture = 0x10000000
+        MultiTexture = 0x10000000,
+        ThirdTextureHasColor = 0x40000000 // of a multi-textured emitter; else only its alpha counts
     }
 
     public enum M2ParticleEmitterType : byte
@@ -60,6 +62,7 @@ namespace WDE.MpqReader.Structures
     {
         public const int SizeWrath = 476;
         public const int SizeCata = 492;
+        private const uint VersionLegion = 274;
 
         public int Id;
         public M2ParticleFlags Flags;
@@ -114,6 +117,15 @@ namespace WDE.MpqReader.Structures
         public float FollowSpeed2;
         public float FollowScale2;
         public M2Track<byte> EnabledIn;
+        /// <summary>The second and the third layer (texture or channel): how many times they fit in a particle, how fast
+        /// they slide over it (in textures per second) and how much that speed differs between particles</summary>
+        public Vector2 LayerScale = Vector2.One;
+        public Vector2 SecondLayerSpeed;
+        public Vector2 ThirdLayerSpeed;
+        public Vector2 SecondLayerSpeedVary;
+        public Vector2 ThirdLayerSpeedVary;
+        /// <summary>The texture has three layers in its channels: red is the shape, green and blue slide over it</summary>
+        public bool HasPackedLayers;
         // of the models since Legion, which have a chunk with more about their emitters
         public float ColorMultiplier = 1;
         public float AlphaMultiplier = 1;
@@ -127,6 +139,8 @@ namespace WDE.MpqReader.Structures
         /// particle and multiplied with the first), -1 = it has only one.</summary>
         public int SecondTextureIndex => (Flags & M2ParticleFlags.MultiTexture) != 0 ? (Texture >> 5) & 0x1F : -1;
         public int ThirdTextureIndex => (Flags & M2ParticleFlags.MultiTexture) != 0 ? (Texture >> 10) & 0x1F : -1;
+
+        public bool HasLayers => HasPackedLayers || (Flags & M2ParticleFlags.MultiTexture) != 0;
 
         /// <summary>The longer emitter with multi-texture params: every model newer than version 271 (4.x+),
         /// and older ones that ask for it with global flag 0x200.</summary>
@@ -148,7 +162,7 @@ namespace WDE.MpqReader.Structures
             e.ParticleColorIndex = reader.ReadUInt16();
             if (extendedLayout)
             {
-                reader.ReadUInt16(); // multiTextureParamX
+                e.LayerScale = new Vector2(reader.ReadByte(), reader.ReadByte()) / 32;
                 e.HasTail = (e.Flags & M2ParticleFlags.Tail) != 0;
                 e.HasHead = (e.Flags & M2ParticleFlags.Head) != 0 || !e.HasTail;
             }
@@ -200,8 +214,23 @@ namespace WDE.MpqReader.Structures
             e.FollowScale2 = reader.ReadFloat();
             reader.SkipM2Array(); // splinePoints
             e.EnabledIn = ReadTrack(reader, sequences, r => r.ReadByte());
+            if (extendedLayout)
+            {
+                e.SecondLayerSpeed = ReadSpeed(reader);
+                e.ThirdLayerSpeed = ReadSpeed(reader);
+                e.SecondLayerSpeedVary = ReadSpeed(reader);
+                e.ThirdLayerSpeedVary = ReadSpeed(reader);
+            }
             reader.Offset = start + (extendedLayout ? SizeCata : SizeWrath);
             return e;
+        }
+
+        private static Vector2 ReadSpeed(IBinaryReader reader)
+        {
+            return new Vector2(Decode(reader.ReadUInt16()), Decode(reader.ReadUInt16()));
+
+            // a bit for the sign, 6 of the whole part and 9 of the fraction
+            static float Decode(ushort value) => (value & 0x7FFF) / 512.0f * ((value & 0x8000) != 0 ? -1 : 1);
         }
 
         /// <summary>Cheap plausibility test of a parsed emitter, used to reject a wrong layout guess.</summary>
@@ -298,6 +327,7 @@ namespace WDE.MpqReader.Structures
                 {
                     reader.Offset = offset + i * size;
                     result[i] = Read(reader, extendedLayout, in sequences);
+                    result[i].HasPackedLayers = m2Version >= VersionLegion && (result[i].Flags & (M2ParticleFlags.PackedLayers | M2ParticleFlags.MultiTexture)) == M2ParticleFlags.PackedLayers;
                     if (!result[i].LooksValid(boneCount, textureCount))
                         return Array.Empty<M2ParticleEmitter>();
                 }

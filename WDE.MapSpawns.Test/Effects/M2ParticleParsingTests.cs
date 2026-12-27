@@ -55,6 +55,30 @@ public class M2ParticleParsingTests
         writer.Write(3.5f);                         // spin
     }
 
+    [TestCase(274u, 0x100000u, true)]
+    [TestCase(272u, 0x100000u, false)] // another meaning, if any
+    [TestCase(274u, 0x10100000u, false)]
+    public void LayersOfParticlesAreRead(uint version, uint flags, bool channels)
+    {
+        var bytes = BuildFile(1, M2ParticleEmitter.SizeCata, (writer, index, start) =>
+        {
+            WriteCommon(writer, index, start, flags, 0);
+            writer.Seek((int)start + 0x2C, SeekOrigin.Begin);
+            writer.Write((byte)16);
+            writer.Write((byte)64);
+            writer.Seek((int)start + 476, SeekOrigin.Begin);
+            foreach (ushort value in new ushort[] { 256, 0x8000 | 128, 512, 0, 1, 2, 3, 0x8004 })
+                writer.Write(value);
+        });
+        var emitter = M2ParticleEmitter.ReadArray(new MemoryBinaryReader(bytes), version, OneSequence(), 1, 1)[0];
+        Assert.That(emitter.HasPackedLayers, Is.EqualTo(channels));
+        Assert.That(emitter.LayerScale, Is.EqualTo(new Vector2(0.5f, 2)));
+        Assert.That(emitter.SecondLayerSpeed, Is.EqualTo(new Vector2(0.5f, -0.25f)));
+        Assert.That(emitter.ThirdLayerSpeed, Is.EqualTo(new Vector2(1, 0)));
+        Assert.That(emitter.SecondLayerSpeedVary, Is.EqualTo(new Vector2(1, 2) / 512));
+        Assert.That(emitter.ThirdLayerSpeedVary, Is.EqualTo(new Vector2(3, -4) / 512));
+    }
+
     private static M2Array<M2Sequence> OneSequence() => new(1, 0, new M2Sequence[1]);
 
     private static void AssertCommon(M2ParticleEmitter emitter, int index)

@@ -12,21 +12,28 @@ layout(location = 1) in vec2 vUV;
 layout(location = 2) flat in int vTexture;
 layout(location = 3) flat in float vAlphaTest;
 layout(location = 4) flat in ivec2 vMoreTextures;
-layout(location = 5) in vec2 vWholeUV;
+layout(location = 5) in vec4 vMoreUV;
+layout(location = 6) flat in int vLayers; // 0 = two colours and three alphas multiplied, 1 = three of both, 2 = channels
 layout(location = 0) out vec4 FragColor;
 
 void main()
 {
-    vec4 color = SAMPLE_BINDLESS(vTexture, vUV) * vColor;
-    // a multi-textured particle is its textures multiplied
+    vec4 color = SAMPLE_BINDLESS(vTexture, vUV);
+    vec4 second = vec4(1.0);
+    vec4 third = vec4(1.0);
     if (vMoreTextures.x >= 0)
-        color *= SAMPLE_BINDLESS(vMoreTextures.x, vWholeUV);
+        second = SAMPLE_BINDLESS(vMoreTextures.x, vMoreUV.xy);
     if (vMoreTextures.y >= 0)
-        color *= SAMPLE_BINDLESS(vMoreTextures.y, vWholeUV);
+        third = SAMPLE_BINDLESS(vMoreTextures.y, vMoreUV.zw);
+    if (vLayers == 2)
+        color = vec4(1.0, 1.0, 1.0, color.r * second.g * third.b);
+    else
+        color *= second * (vLayers == 1 ? third : vec4(1.0, 1.0, 1.0, third.a));
+    color *= vColor;
     if (color.a < vAlphaTest)
         discard;
     if (effectParams.x == 1.0)
-        color.rgb *= vColor.a;
+        color.rgb *= vLayers == 2 ? color.a : vColor.a;
     else if (effectParams.x == 2.0)
         color.rgb = mix(vec3(1.0), color.rgb, color.a);
     else if (effectParams.x == 4.0)
