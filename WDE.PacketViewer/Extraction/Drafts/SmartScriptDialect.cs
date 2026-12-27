@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using WDE.Common.Database;
 using WDE.Module.Attributes;
+using WDE.PacketViewer.Extraction.Combat;
 using WDE.PacketViewer.Extraction.Drafts.Models;
 using WDE.PacketViewer.Extraction.Verification;
 
@@ -24,6 +25,8 @@ public interface ISmartScriptDialect
     SmartAction JumpTo(float[] to, JumpSpeed speed);
     /// <summary>The client has animation kits, and the core sends them.</summary>
     bool HasAnimKits { get; }
+    /// <summary>The events have a list of difficulties, and not flags.</summary>
+    bool ListsDifficulties { get; }
     /// <summary>The path which a script starts.</summary>
     Task<IReadOnlyList<SmartPathPoint>> PathOf(IDatabaseProvider database, uint path);
     /// <summary>The same path, when a draft adds it.</summary>
@@ -37,6 +40,16 @@ public interface ISmartScriptDialect
     SmartAction StartPath(uint path, bool runs);
     /// <summary>What <see cref="SmartActionType.WaypointStart"/> says about it, null = it moves as before.</summary>
     bool? RunsOnPath(ScriptParameters action);
+}
+
+public static class SmartScriptDialectExtensions
+{
+    extension(ISmartScriptDialect dialect)
+    {
+        /// <summary>The event, only in these difficulties of dungeons. None = everywhere.</summary>
+        public SmartEvent Only(SmartEvent e, DungeonModes modes) => modes == DungeonModes.None ? e
+            : dialect.ListsDifficulties ? e with { Difficulties = [.. modes.ToDifficulties()] } : e with { Flags = (e.Flags ?? SmartEventFlags.None) | (SmartEventFlags)modes.ToEventFlags() };
+    }
 }
 
 /// <param name="Id">of the point</param>
@@ -85,6 +98,8 @@ public class WrathSmartScriptDialect : ISmartScriptDialect
     protected const int FriendDistance = 40;
 
     public virtual bool HasAnimKits => false;
+
+    public virtual bool ListsDifficulties => false;
 
     public virtual ScriptParameters FriendlyHealth(CombatSpell spell) => [0, spell.HealthPct, spell.RepeatMin, spell.RepeatMax, FriendDistance];
 
@@ -138,6 +153,7 @@ public class WrathSmartScriptDialect : ISmartScriptDialect
 public class MasterSmartScriptDialect : WrathSmartScriptDialect
 {
     public override bool HasAnimKits => true;
+    public override bool ListsDifficulties => true;
     public override SmartAction JumpTo(float[] to, JumpSpeed speed) => new(SmartActionType.Jump, [Yards(speed.Horizontal), Yards(speed.Height), Yards(speed.Height)])
     {
         Source = new SmartTarget(SmartTargetType.Self), Target = SmartTarget.At(to[0], to[1], to[2], 0)

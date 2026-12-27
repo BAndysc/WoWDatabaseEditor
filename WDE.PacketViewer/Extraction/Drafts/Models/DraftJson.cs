@@ -51,5 +51,5 @@ public static class ScriptTools
 public static class ScriptJson
 {
     public const string EntryOrGuid = "entryOrGuid", ScriptType = "scriptType", Script = "script", Events = "events", Rows = "rows";
-    public const string Conditions = "conditions", Actions = "actions", Target = "target", Id = "id", Params = "params", Flags = "flags", Chance = "chance";
+    public const string Conditions = "conditions", Actions = "actions", Target = "target", Id = "id", Params = "params", Flags = "flags", Chance = "chance", Difficulties = "difficulties";
 }

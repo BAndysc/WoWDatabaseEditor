@@ -121,6 +121,8 @@ public sealed class ScriptedCreature
     public Dictionary<int, DeadEventReason> EventsWhichNeverRun { get; } = new();
     /// <summary>The events which run only under conditions or in some difficulties: two of them can do the same.</summary>
     public HashSet<int> LimitedEvents { get; } = new();
+    /// <summary>The events which run only in these difficulties of dungeons. The others run everywhere.</summary>
+    public Dictionary<int, DungeonModes> EventModes { get; } = new();
     /// <summary>The events which do something that is not compared. They must not be replaced as a whole.</summary>
     public HashSet<int> EventsWithMore { get; } = new();
     /// <summary>The events which can't do one more thing at the same moment.</summary>
@@ -131,6 +133,35 @@ public sealed class ScriptedCreature
     public bool Says(string sniffed) => Lines.SelectMany(l => l.Texts).Concat(Started.Values.SelectMany(s => s.Lines)).Any(text => SceneText.Same(text, sniffed));
     /// <summary>Another event with the same cast makes a second one.</summary>
     public bool IsAlwaysCast(ScriptedCast cast) => cast.Place.Part != ScriptPart.Event || !LimitedEvents.Contains(cast.Place.Index);
+    /// <summary>The event can run in one of the difficulties, null = nobody knows in which one.</summary>
+    public bool RunsIn(ScriptPlace place, DungeonModes? modes) =>
+        modes is not { } known || place.Part != ScriptPart.Event || !EventModes.TryGetValue(place.Index, out var own) || own.Overlaps(known);
+
+    /// <summary>The script without the events of the other difficulties. The places stay the same.</summary>
+    public ScriptedCreature In(DungeonModes? modes)
+    {
+        if (EventModes.Keys.All(index => RunsIn(new ScriptPlace(ScriptPart.Event, index), modes)))
+            return this;
+        var part = new ScriptedCreature { Origin = Origin, Events = Events };
+        part.Casts.AddRange(Casts.Where(c => RunsIn(c.Place, modes)));
+        part.Lines.AddRange(Lines.Where(l => RunsIn(l.Place, modes)));
+        part.Flights.AddRange(Flights.Where(f => RunsIn(f.Place, modes)));
+        part.Ambient.AddRange(Ambient.Where(a => RunsIn(a.Place, modes)));
+        part.Others.AddRange(Others.Where(o => RunsIn(o.Place, modes)));
+        foreach (var (place, started) in Started.Where(s => RunsIn(s.Key, modes)))
+            part.Started[place] = started;
+        foreach (var (index, reason) in EventsWhichNeverRun)
+            part.EventsWhichNeverRun[index] = reason;
+        foreach (var (index, own) in EventModes)
+            part.EventModes[index] = own;
+        part.Auras.UnionWith(Auras);
+        part.LimitedEvents.UnionWith(LimitedEvents);
+        part.EventsWithMore.UnionWith(EventsWithMore);
+        part.EventsWithoutRoom.UnionWith(EventsWithoutRoom);
+        part.Notes.AddRange(Notes);
+        return part;
+    }
+
     /// <summary>What is cast by the scripts which this one starts, and the auras.</summary>
     public IEnumerable<uint> CastsElsewhere => Started.Values.SelectMany(s => s.Casts).Concat(Auras);
     public IEnumerable<uint> EmotesElsewhere => Started.Values.SelectMany(s => s.Emotes);

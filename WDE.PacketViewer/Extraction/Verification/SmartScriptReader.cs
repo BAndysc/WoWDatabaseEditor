@@ -44,19 +44,32 @@ public class SmartScriptReader : ISniffScriptReader
             await Read(creature, events[i], new ScriptPlace(ScriptPart.Event, i), texts, drafts);
         foreach (var (index, reason) in DeadEventsOf(events, await ActionsOfLists(events, async list => await EventsOfList(list, drafts))))
             creature.EventsWhichNeverRun[index] = reason;
-        foreach (var limits in events.Index().Where(e => LimitsOf(e.Item) != null).GroupBy(e => LimitsOf(e.Item)!, e => e.Index))
+        if (events.Index().Where(e => e.Item.Conditions is { Count: > 0 }).Select(e => e.Index).ToList() is { Count: > 0 } conditional)
         {
-            creature.LimitedEvents.UnionWith(limits);
-            creature.Notes.Add($"Event {string.Join(", ", limits)}: {limits.Key}");
+            creature.LimitedEvents.UnionWith(conditional);
+            creature.Notes.Add($"Event {string.Join(", ", conditional)}: {OnlyUnderConditions}");
         }
+        foreach (var (index, e) in events.Index())
+            if (ModesOf(e) is { } modes)
+            {
+                creature.LimitedEvents.Add(index);
+                creature.EventModes[index] = modes;
+            }
         return creature;
     }
+
+    private const string OnlyUnderConditions = "runs only under conditions, check on your own that they can be true";
+
+    /// <returns>null = it runs everywhere</returns>
+    private static DungeonModes? ModesOf(SmartEvent e) =>
+        e.Difficulties is { Count: > 0 } listed ? DungeonModesExtensions.FromDifficulties(listed) :
+        DungeonModesExtensions.FromEventFlags((int)(e.Flags ?? 0)) is not DungeonModes.None and var modes ? modes : null;
 
     /// <summary>What decides if an event runs and is not compared, null = nothing.</summary>
     public static string? LimitsOf(SmartEvent e) => (e.Conditions is { Count: > 0 }, e.Difficulties is { Count: > 0 } || (e.Flags & SmartEventFlags.Difficulties) > 0) switch
     {
         (true, true) => "runs only under conditions and in some difficulties of dungeons, check on your own that they are right",
-        (true, false) => "runs only under conditions, check on your own that they can be true",
+        (true, false) => OnlyUnderConditions,
         (false, true) => "runs only in some difficulties of dungeons, never outside: check on your own that they are right",
         _ => null
     };

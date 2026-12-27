@@ -102,6 +102,7 @@ message PacketHolder {
     PacketQuestGiverOfferReward questGiverOfferReward = 63;
     PacketQuestGiverQuestDetails questGiverQuestDetails = 64;
     PacketLootResponse lootResponse = 65;
+    PacketWorldServerInfo worldServerInfo = 66;
   }
 }
 
@@ -1176,4 +1177,12 @@ message PacketLootResponse {
   uint32 reason = 3;
   uint32 coins = 4;
   repeated LootItem items = 5;
+}
+
+// Comes each time the player enters a map
+message PacketWorldServerInfo {
+  // 0 - no dungeon, 1 - normal, 2 - heroic, 3, 4 - raid of 10, 25, 5, 6 - the same on heroic...
+  uint32 difficultyId = 1;
+  // 4.3.4: difficultyId is from 0 - normal, 1 - heroic, or 0, 1 - raid of 10, 25, 2, 3 - the same on heroic
+  bool isIndex = 2;
 }

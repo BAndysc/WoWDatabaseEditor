@@ -10,6 +10,7 @@ using WDE.Common.Services;
 using WDE.Common.Services.Mcp;
 using WDE.Module.Attributes;
 using WDE.PacketViewer.Extraction;
+using WDE.PacketViewer.Extraction.Combat;
 using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Extractors;
 using WDE.PacketViewer.Extraction.Movement;
@@ -138,7 +139,7 @@ public class SniffCreatureDraftTool : McpTool<SniffCreatureDraftInput, SniffCrea
         if (!ignoreExisting && !existing.IsEmpty)
         {
             var drafted = await checker.Read(entry, null, ScriptDrafts.Of(drafts));
-            var plan = CreatureScriptMerger.Plan(existing, before, drafted);
+            var plan = CreatureScriptMerger.Plan(checker.OfSeenDifficulties(entry, existing), before, drafted);
             if (plan.IsEmpty && !before.HasProblems)
                 return null;
             drafts = plan.IsEmpty ? [] : await composer.Merge(CreatureChecker.ScriptIdOf(entry, null), drafts, plan);
@@ -172,7 +173,7 @@ public class SniffCreatureDraftTool : McpTool<SniffCreatureDraftInput, SniffCrea
         if (subjects.Count == 0)
             does = does.Concat(lines.Select(l => l.When is { } when ? $"a line {CombatLine.NameOf(when)}" : l.RepeatInFights is { } repeat ? $"every {repeat} in fights a line" : "a line").Distinct());
         var texts = lines.SelectMany(l => l.Texts).Distinct().Select(t => $"'{t}'").ToList();
-        return string.Join(", ", does) + (texts.Count > 0 ? $": {string.Join(" or ", texts)}" : "");
+        return string.Join(", ", does) + (texts.Count > 0 ? $": {string.Join(" or ", texts)}" : "") + (script.EventModes.TryGetValue(index, out var modes) ? $" (only in {modes.Describe()})" : "");
     }
 
     private static bool IsAmbient(ScriptSubjectKind kind) => kind is ScriptSubjectKind.AmbientSpell or ScriptSubjectKind.AmbientEmotes or ScriptSubjectKind.AmbientLines;

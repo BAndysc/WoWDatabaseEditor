@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using WDE.Common.Database;
 using WDE.Common.Services.Mcp;
 using WDE.Module.Attributes;
+using WDE.PacketViewer.Extraction.Combat;
 using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Drafts.Models;
 using static WDE.PacketViewer.Extraction.Drafts.Models.ScriptJson;
@@ -151,6 +152,8 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
         foreach (var lines in plan.Lines)
             foreach (var action in drafted[lines.Draft]![Actions]!.AsArray().Where(a => (int)a![Id]! == SpeakAction))
                 events[lines.Event]![Actions]!.AsArray().Add(action!.DeepClone());
+        foreach (var limited in plan.Limited)
+            Limit(events[limited.Event]!.AsObject(), limited.Modes);
         foreach (var taken in plan.Taken)
         {
             var e = drafted[taken.Draft]!.DeepClone().AsObject();
@@ -162,6 +165,11 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
         arguments[Script]![Events] = events;
         return [.. joined.Select((draft, i) => i == index ? new SniffScriptDraft { Tool = UpdateTool, Arguments = arguments } : draft)];
     }
+
+    /// <summary>The event runs only in these difficulties of dungeons.</summary>
+    protected virtual void Limit(JsonObject e, DungeonModes modes) => e[Flags] = FlagsOf(e) & ~DifficultyFlags | modes.ToEventFlags();
+
+    private static readonly int DifficultyFlags = DungeonModes.Dungeons.ToEventFlags();
 
     /// <summary>Of the event, for the reader.</summary>
     private const string Name = "name";
@@ -198,7 +206,7 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
             result[Params] = values.ToIndexedJson();
         }
         if (!isSameMoment || (faults & ScriptFaults.Repeat) != 0)
-            result[Flags] = (FlagsOf(old) & ~RepeatFlag | FlagsOf(draft)) is not 0 and var flags ? flags : null;
+            result[Flags] = (FlagsOf(old) & ~RepeatFlag | FlagsOf(draft) & ~DifficultyFlags) is not 0 and var flags ? flags : null;
         if (!isSameMoment || (faults & ScriptFaults.Chance) != 0)
             result[Chance] = draft[Chance]?.DeepClone();
         if (!isSameMoment || (faults & (ScriptFaults.Target | ScriptFaults.CastFlags | ScriptFaults.Action)) != 0 || faults == ScriptFaults.None)
@@ -317,7 +325,7 @@ public class EventAiComposer(IMcpToolCaller tools) : ScriptComposerBase(tools)
 [AutoRegister]
 [SingleInstance]
 [RequiresCore("TrinityWrath", "TrinityMaster", "TrinityCata", "Azeroth")]
-public class SmartScriptComposer(IMcpToolCaller tools) : ScriptComposerBase(tools)
+public class SmartScriptComposer(IMcpToolCaller tools, ISmartScriptDialect dialect) : ScriptComposerBase(tools)
 {
     protected override string UpdateTool => ScriptTools.SmartScriptUpdate;
     protected override string GetTool => ScriptTools.SmartScriptGet;
@@ -328,6 +336,14 @@ public class SmartScriptComposer(IMcpToolCaller tools) : ScriptComposerBase(tool
     {
         var actions = DraftJson.Read<SmartEvent>(e.ToJsonString()).Actions ?? [];
         return actions.All(IsOwnLine) ? [.. actions.Select(a => a.Params[0])] : null;
+    }
+
+    protected override void Limit(JsonObject e, DungeonModes modes)
+    {
+        if (dialect.ListsDifficulties)
+            e[Difficulties] = new JsonArray([.. modes.ToDifficulties().Select(d => JsonValue.Create(d))]);
+        else
+            base.Limit(e, modes);
     }
 
     protected override int CastAction => (int)SmartActionType.Cast;

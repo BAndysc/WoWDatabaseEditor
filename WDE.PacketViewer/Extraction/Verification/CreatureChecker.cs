@@ -51,6 +51,9 @@ public sealed class CreatureChecker
         return script;
     }
 
+    /// <summary>Without the events for the other difficulties of dungeons: the sniffs tell nothing about them.</summary>
+    public ScriptedCreature OfSeenDifficulties(uint entry, ScriptedCreature script) => script.In(fights.GetValueOrDefault(entry)?.Modes);
+
     public CreatureVerification Verify(uint entry, ScriptedCreature script) =>
         CreatureVerifier.Verify(script, fights.GetValueOrDefault(entry) ?? new CombatRecord { Entry = entry }, ambient.GetValueOrDefault(entry), spells);
 

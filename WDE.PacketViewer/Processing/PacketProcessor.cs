@@ -145,6 +145,8 @@ namespace WowPacketParser.Proto.Processing
                     return Process(in packet.BaseData, in packet.QuestGiverQuestDetails);
                 case PacketHolder.KindOneofCase.LootResponse:
                     return Process(in packet.BaseData, in packet.LootResponse);
+                case PacketHolder.KindOneofCase.WorldServerInfo:
+                    return Process(in packet.BaseData, in packet.WorldServerInfo);
                 case PacketHolder.KindOneofCase.Weather:
                     return Process(in packet.BaseData, in packet.Weather);
                 case PacketHolder.KindOneofCase.SpellCombatLog:
@@ -220,5 +222,6 @@ namespace WowPacketParser.Proto.Processing
         protected virtual T? Process(ref readonly PacketBase basePacket, ref readonly PacketQuestGiverOfferReward packet) => default;
         protected virtual T? Process(ref readonly PacketBase basePacket, ref readonly PacketQuestGiverQuestDetails packet) => default;
         protected virtual T? Process(ref readonly PacketBase basePacket, ref readonly PacketLootResponse packet) => default;
+        protected virtual T? Process(ref readonly PacketBase basePacket, ref readonly PacketWorldServerInfo packet) => default;
     }
 }

@@ -32,6 +32,8 @@ public sealed class Fight
     /// <summary>Since when the player saw it.</summary>
     public required long SeenFromMs { get; init; }
     public long EndMs { get; set; }
+    /// <summary>Of the dungeon, null = not known.</summary>
+    public DungeonModes? Mode { get; init; }
     /// <summary>It left without a death.</summary>
     public bool EndsWithDespawn { get; set; }
     public List<FightCast> Casts { get; } = new();
@@ -92,6 +94,23 @@ public sealed class CombatRecord
 
     /// <returns>null = it is not cast in the moment of its death, or for another reason</returns>
     public DeathSpell? DeathSpellOf(uint spell, DeathSpellReason reason) => DeathSpells.Of(Entry, spell, reason);
+
+    /// <summary>All difficulties the fights were in, null = not known.</summary>
+    public DungeonModes? Modes => Fights.Count == 0 || Fights.Any(f => f.Mode == null) ? null : Fights.Aggregate(DungeonModes.None, (all, fight) => all | fight.Mode!.Value);
+
+    /// <summary>The difficulties in which the spell was cast, null = one is not known.</summary>
+    public DungeonModes? ModesOf(uint spell)
+    {
+        DungeonModes modes = DungeonModes.None;
+        foreach (var fight in Fights)
+            if (fight.Casts.Any(cast => cast.Spell == spell))
+            {
+                if (fight.Mode is not { } mode)
+                    return null;
+                modes |= mode;
+            }
+        return modes;
+    }
 
     public IEnumerable<int> PacketsOf(uint spell) => Fights.SelectMany(f => f.Casts).Where(c => c.Spell == spell).Select(c => c.Packet);
 }
@@ -186,7 +205,7 @@ public sealed class CombatObserver
             foreach (var cast in started.Keys.Where(s => s.guid == guid).ToList())
                 started.Remove(cast);
             record.Units.Add(guid);
-            var fight = current[guid] = new Fight { Guid = guid, FirstPacket = e.Packet, StartMs = start, SeenFromMs = start ?? e.TimeMs, EndMs = e.TimeMs, DeathsInSniff = deaths };
+            var fight = current[guid] = new Fight { Guid = guid, FirstPacket = e.Packet, StartMs = start, SeenFromMs = start ?? e.TimeMs, EndMs = e.TimeMs, DeathsInSniff = deaths, Mode = sniff.ModeAt(e.Packet) };
             record.Fights.Add(fight);
             return fight;
         }

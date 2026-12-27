@@ -6,6 +6,7 @@ using WDE.Common.DBC;
 using WDE.Common.Services;
 using WDE.Module.Attributes;
 using WDE.PacketViewer.Extraction;
+using WDE.PacketViewer.Extraction.Combat;
 using WDE.PacketViewer.Extraction.Phases;
 using WDE.PacketViewer.Processing;
 using WDE.PacketViewer.Processing.Processors;
@@ -646,6 +647,24 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
         e.Entry = packet.Entry;
         e.ObjectType = UniversalHighGuid.Creature;
         e.Count = (uint)items.Count;
+        return base.Process(in basePacket, in packet);
+    }
+
+    /// <summary>The difficulties of the maps, each from the packet on. In order.</summary>
+    private readonly List<(int Packet, DungeonModes? Mode)> modes = new();
+
+    /// <returns>null = not known: the client is not told, or it is a difficulty which old clients don't have</returns>
+    public DungeonModes? ModeAt(int packet)
+    {
+        for (int i = modes.Count - 1; i >= 0; --i)
+            if (modes[i].Packet <= packet)
+                return modes[i].Mode;
+        return null;
+    }
+
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketWorldServerInfo packet)
+    {
+        modes.Add((basePacket.Number, packet.IsIndex ? DungeonModesExtensions.OfIndex(packet.DifficultyId) : DungeonModesExtensions.OfDifficulty(packet.DifficultyId)));
         return base.Process(in basePacket, in packet);
     }
 

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using WDE.Common.Services;
+using WDE.PacketViewer.Extraction.Combat;
 using WDE.PacketViewer.Extraction.Verification;
 
 namespace WDE.PacketViewer.Extraction.Drafts;
@@ -73,6 +74,8 @@ public sealed record CombatSpell
     public int CastFlags { get; init; }
     /// <summary>What the creature says with it.</summary>
     public IReadOnlyList<SceneStep> Lines { get; init; } = [];
+    /// <summary>The difficulties of the dungeon in which it is cast, None = in all of them.</summary>
+    public DungeonModes OnlyIn { get; init; }
 }
 
 /// <summary>How a script of the database casts a spell.</summary>

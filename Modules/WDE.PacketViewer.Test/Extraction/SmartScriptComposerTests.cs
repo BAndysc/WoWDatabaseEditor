@@ -23,7 +23,7 @@ public class SmartScriptComposerTests
     public void Setup()
     {
         tools.Call(default!, default!).ReturnsForAnyArgs(Existing);
-        composer = new SmartScriptComposer(tools);
+        composer = new SmartScriptComposer(tools, new WrathSmartScriptDialect());
     }
 
     private static SniffScriptDraft Draft(SmartScriptType type, uint spell) => new()

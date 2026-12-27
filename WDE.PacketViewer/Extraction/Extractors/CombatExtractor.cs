@@ -66,7 +66,7 @@ public class CombatExtractor : ISniffCandidateExtractor
 
             var notes = new List<string> { $"{record.Fights.Count} fights of {record.Units.Count} creatures" };
             var combat = casts.OrderBy(c => c.Value.First.DefaultIfEmpty(int.MaxValue).Min())
-                .Select(c => CombatPlanner.Plan(c.Value, precedents?[c.Key].Where(p => p.Entry != entry).ToList() ?? new(), notes, spells.Named(c.Key)) with { Lines = record.SpellLines.OfSpells[c.Key].ToList() })
+                .Select(c => CombatPlanner.Plan(c.Value, precedents?[c.Key].Where(p => p.Entry != entry).ToList() ?? new(), notes, spells.Named(c.Key)) with { Lines = record.SpellLines.OfSpells[c.Key].ToList(), OnlyIn = OnlyIn(record.ModesOf(c.Key)) })
                 .Concat(deathSpells.Select(d => new CombatSpell
                 {
                     Spell = d.Spell, Cast = CombatCast.Death, Target = d.OnSelf || spells.IsAroundCaster(d.Spell) ? CombatTarget.Self : CombatTarget.Victim
@@ -107,6 +107,9 @@ public class CombatExtractor : ISniffCandidateExtractor
     /// <summary>A note of all candidates with spells.</summary>
     public const string MomentsAreGuesses = "What made the creature cast is a guess: check the event, the health and the target of every spell";
 
+    /// <summary>Heroic dungeons mostly have spells of their own. What is cast in normal ones can be the same everywhere.</summary>
+    private static DungeonModes OnlyIn(DungeonModes? seen) => seen is { } modes && !modes.Overlaps(DungeonModes.Normal | DungeonModes.Outside) ? modes : DungeonModes.None;
+
     private static int TimesOf(CombatObservation seen) => seen.First.Count + seen.Repeat.Count;
 
     private void AddNotes(CombatRecord record, IReadOnlyList<CombatSpell> combat, List<string> notes)
@@ -123,6 +126,8 @@ public class CombatExtractor : ISniffCandidateExtractor
             notes.Add($"Seen only a few times, so the times in the script are wider than that: {string.Join(", ", rare)}");
         if (combat.Count > 0)
             notes.Add(MomentsAreGuesses);
+        if (combat.Aggregate(DungeonModes.None, (all, spell) => all | spell.OnlyIn) is not DungeonModes.None and var only)
+            notes.Add($"Seen only in {only.Describe()}, so new events of the draft cast these spells only there. On the others the creature mostly casts other spells of the same names (spell_info): they need events of their own, with the same times");
         foreach (var (spell, first) in record.FollowingSpells)
             notes.Add($"Left out, {spells.Named(first)} casts it: {spells.Named(spell)}. It always comes at the same time");
         foreach (var death in record.DeathSpells.Because(DeathSpellReason.KillsCreature))

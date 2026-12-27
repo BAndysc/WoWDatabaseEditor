@@ -49,7 +49,8 @@ public sealed class CreatureVerifier
 
     public static CreatureVerification Verify(ScriptedCreature script, CombatRecord fights, AmbientRecord? ambient, IDbcSpellService spells)
     {
-        var verifier = new CreatureVerifier(script, fights, ambient, spells);
+        var verifier = new CreatureVerifier(script.In(fights.Modes), fights, ambient, spells);
+        verifier.TellOtherDifficulties();
         verifier.VerifyCasts();
         verifier.VerifyLines();
         verifier.VerifyFlight();
@@ -57,6 +58,17 @@ public sealed class CreatureVerifier
         verifier.VerifyStarted();
         verifier.VerifyOthers();
         return verifier.Result();
+    }
+
+    /// <summary>The events which can't run in the fights of the sniffs are not compared.</summary>
+    private void TellOtherDifficulties()
+    {
+        foreach (var (index, modes) in script.EventModes)
+            if (!script.EventsWhichNeverRun.ContainsKey(index))
+                if (new ScriptPlace(ScriptPart.Event, index) is var place && !script.RunsIn(place, fights.Modes))
+                    Check(place, "the event", VerificationResult.CantTell, $"It runs only in {modes.Describe()}, the fights were in {fights.Modes!.Value.Describe()}");
+                else if (fights.Modes == null)
+                    script.Notes.Add($"Event {index} runs only in {modes.Describe()}: the difficulty of the fights is not known, check on your own that it is right");
     }
 
     private CreatureVerification Result()
@@ -252,7 +264,7 @@ public sealed class CreatureVerifier
     /// <summary>How many times the spell had to be cast, a few of each fight.</summary>
     private int Occasions(ScriptedCast cast) => fights.Fights.Sum(f => Math.Min(MaxOccasionsInFight, Occasions(cast, f)));
 
-    private static int Occasions(ScriptedCast cast, Fight fight) => cast.How switch
+    private int Occasions(ScriptedCast cast, Fight fight) => !script.RunsIn(cast.Place, fight.Mode) ? 0 : cast.How switch
     {
         { Cast: CombatCast.Timed } how when FirstMaxOf(how, fight) is { } first => TimerComparison.CountOf(fight.EndMs - fight.SeenFromMs, first, how.RepeatMax),
         { Cast: CombatCast.Range, RangeMin: 0, RangeMax: >= LongRange, RepeatMax: > 0 } how => TimerComparison.CountOf(fight.EndMs - fight.SeenFromMs, how.RepeatMax, how.RepeatMax),
@@ -327,11 +339,13 @@ public sealed class CreatureVerifier
         }
         if (how.RepeatMax > 0)
         {
+            // the victim can be too close for the next one, nothing tells where it was
+            var isAlwaysDue = cast.Chance == Always && how is not { Cast: CombatCast.Range, RangeMin: > 0 };
             if (CompareTimes(seen.Repeat, new TimeRange(how.RepeatMin, how.RepeatMax)) is { } repeat)
                 yield return new CastProblem(ScriptFaults.Repeat, $"The next casts: {repeat}");
-            else if (cast.Chance == Always && TimerComparison.IsAlwaysMissed(seen.Repeat, how.RepeatMax))
+            else if (isAlwaysDue && TimerComparison.IsAlwaysMissed(seen.Repeat, how.RepeatMax))
                 yield return new CastProblem(ScriptFaults.Repeat, $"The next casts: all {seen.Repeat.Count} came much later, after {TimeRange.Of(seen.Repeat)}");
-            else if (seen.Repeat.Count == 0 && cast.Chance == Always && TimerComparison.IsNeverRepeated(seen.LongestWithout, how.RepeatMax))
+            else if (seen.Repeat.Count == 0 && isAlwaysDue && TimerComparison.IsNeverRepeated(seen.LongestWithout, how.RepeatMax))
                 yield return new CastProblem(ScriptFaults.Repeat, $"No fight had a second cast, one went on for {seen.LongestWithout / 1000f:0.#} s without it");
         }
         else if (seen.Repeat.Count > 0)

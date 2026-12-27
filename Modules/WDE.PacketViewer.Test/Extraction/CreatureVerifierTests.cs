@@ -63,6 +63,30 @@ public class CreatureVerifierTests
         Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result));
     }
 
+    [TestCase(0, VerificationResult.Differs)]
+    [TestCase(5, VerificationResult.CantTell)]
+    public void AVictimCanBeTooCloseForTheNextCast(int rangeMin, VerificationResult result)
+    {
+        Fought(Bolt, [3000]);
+        fights.Spells[Bolt].LongestWithout = FightLength - 3000;
+        Casts(new CombatSpell { Spell = Bolt, Cast = CombatCast.Range, Target = CombatTarget.Victim, RangeMin = rangeMin, RangeMax = 30, RepeatMin = 2300, RepeatMax = 5000 });
+        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result));
+    }
+
+    /// <summary>The spell of heroic dungeons is not the one of the event.</summary>
+    [TestCase(DungeonModes.Heroic, DungeonModes.Normal, VerificationResult.CantTell)]
+    [TestCase(DungeonModes.Heroic, DungeonModes.Heroic, VerificationResult.NotSeen)]
+    [TestCase(DungeonModes.Heroic, DungeonModes.Normal | DungeonModes.Heroic, VerificationResult.NotSeen)]
+    [TestCase(null, DungeonModes.Normal, VerificationResult.NotSeen)]
+    public void OnlyTheEventsOfTheDifficultyHadToRun(DungeonModes? seen, DungeonModes scripted, VerificationResult result)
+    {
+        for (int i = 0; i < 5; ++i)
+            fights.Fights.Add(new Fight { Guid = "c", FirstPacket = 1, StartMs = 0, SeenFromMs = 0, EndMs = FightLength, Mode = seen });
+        Casts(Timed(2000, 3000, 5000, 6000));
+        script.EventModes[0] = scripted;
+        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result));
+    }
+
     [TestCase(15000, 20000, VerificationResult.Confirmed)]
     [TestCase(60000, 70000, VerificationResult.Differs)]
     public void ThePausesOfLinesAreCompared(int repeatMin, int repeatMax, VerificationResult result)

@@ -39,10 +39,14 @@ public readonly record struct TakenEvent(int Draft, int? InsteadOf, IReadOnlyLis
 /// <param name="Texts">what is said</param>
 public readonly record struct TakenLines(int Draft, int Event, IReadOnlyList<string> Texts);
 
+/// <summary>An event of the script runs only in these difficulties from now on: the draft has another one for the rest.</summary>
+public readonly record struct LimitedEvent(int Event, DungeonModes Modes);
+
 /// <summary>How to put the draft of a sniff into a script which is there already.</summary>
 public sealed record MergePlan(IReadOnlyList<TakenEvent> Taken, IReadOnlyList<string> Notes)
 {
     public IReadOnlyList<TakenLines> Lines { get; init; } = [];
+    public IReadOnlyList<LimitedEvent> Limited { get; init; } = [];
     public bool IsEmpty => Taken.Count == 0 && Lines.Count == 0;
 }
 
@@ -62,6 +66,7 @@ public static class CreatureScriptMerger
         var wrong = check.Checks.Where(c => c.Result == VerificationResult.Differs).ToLookup(c => c.Place);
         var taken = new List<TakenEvent>();
         var notes = new List<string>();
+        var limited = new List<LimitedEvent>();
 
         foreach (var differing in wrong)
         {
@@ -75,6 +80,14 @@ public static class CreatureScriptMerger
             var subjects = ownSubjects[index].Distinct().ToList();
             var right = differing.Select(d => d.RightSpell).OfType<uint>().Select(spell => new ScriptSubject(ScriptSubjectKind.Spell, spell)).ToList();
             var better = drafted.Where(d => d.Count() == 1 && (subjects.Contains(d.First()) || right.Contains(d.First()))).Select(d => (int?)d.Key).FirstOrDefault();
+            // heroic dungeons have spells of their own: the one of the script can be right in the others
+            if (better is { } ofMode && right.Contains(drafted[ofMode].First()) && draft.EventModes.TryGetValue(ofMode, out var modes) && !script.EventModes.ContainsKey(index))
+            {
+                taken.Add(new TakenEvent(ofMode, null, drafted[ofMode].ToList()));
+                limited.Add(new LimitedEvent(index, DungeonModes.Dungeons & ~modes));
+                notes.Add($"Event {index} is limited to the other difficulties, in {modes.Describe()} a new event does it: {why}");
+                continue;
+            }
             if (better is { } draftEvent && subjects.Count == 1 && known[subjects[0]].Count() == 1 && !script.EventsWithMore.Contains(index))
                 taken.Add(new TakenEvent(draftEvent, index, subjects, why, differing.Aggregate(ScriptFaults.None, (all, check) => all | check.Faults)) { Seen = differing.Select(d => d.Seen).FirstOrDefault(s => s != null) });
             else
@@ -126,7 +139,7 @@ public static class CreatureScriptMerger
                 notes.Add($"The script lacks {line.What}: '{line.Text}'. Add it to the event with the other lines");
         foreach (var unseen in check.Checks.Where(c => c.Result == VerificationResult.NotSeen))
             notes.Add($"{(unseen.Place.Part == ScriptPart.Event ? "Event" : "Spell list position")} {unseen.Place.Index} is kept, but {unseen.What}: {unseen.Why}");
-        return new MergePlan(taken, notes) { Lines = addedLines };
+        return new MergePlan(taken, notes) { Lines = addedLines, Limited = limited };
 
         // null = the event which casts it is not the only one, has no place for the line, or is replaced
         TakenLines? LinesFor(uint spell, string text)

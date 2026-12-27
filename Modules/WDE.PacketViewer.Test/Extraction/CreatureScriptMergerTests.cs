@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using NUnit.Framework;
 using WDE.Common.Services.Mcp;
 using WDE.PacketViewer.Extraction;
+using WDE.PacketViewer.Extraction.Combat;
 using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Drafts.Models;
 using WDE.PacketViewer.Extraction.Verification;
@@ -103,7 +104,7 @@ public class CreatureScriptMergerTests
     [Test]
     public async Task TheKeptEventsAreNotChanged()
     {
-        var composer = new SmartScriptComposer(new OneScript());
+        var composer = new SmartScriptComposer(new OneScript(), new WrathSmartScriptDialect());
         SniffScriptDraft Draft(SmartEventType id) => new()
         {
             Tool = ScriptTools.SmartScriptUpdate, Arguments = new SmartScriptDraft(Entry, WDE.Common.Database.SmartScriptType.Creature, new SmartScript([new SmartEvent { Id = id }]))
@@ -113,6 +114,23 @@ public class CreatureScriptMergerTests
         var merged = await composer.Merge(Entry, joined, new MergePlan([new TakenEvent(0, 1, []), new TakenEvent(1, null, [])], []));
         Assert.That(merged.Single().ToJson()["script"]!["events"]!.ToJsonString(),
             Is.EqualTo("""[{"id":0,"conditions":[{"type":5}],"actions":[{"id":11}]},{"id":6},{"id":2}]"""));
+    }
+
+    /// <summary>The spell of the script can be right in normal dungeons.</summary>
+    [Test]
+    public async Task TheSpellOfAnotherDifficultyIsKept()
+    {
+        var drafted = Script((0, Shield));
+        drafted.EventModes[0] = DungeonModes.Heroic;
+        var check = Check((Event(0), VerificationResult.Differs));
+        var plan = CreatureScriptMerger.Plan(Script((0, Bolt)), check with { Checks = [check.Checks[0] with { RightSpell = Shield }] }, drafted);
+        Assert.That(Taken(plan), Is.EqualTo("0->new"));
+        var draft = new SniffScriptDraft
+        {
+            Tool = ScriptTools.SmartScriptUpdate, Arguments = new SmartScriptDraft(Entry, WDE.Common.Database.SmartScriptType.Creature, new SmartScript([new SmartEvent { Id = SmartEventType.Aggro, Flags = (SmartEventFlags)0x4 }]))
+        };
+        var merged = await new SmartScriptComposer(new OneScript(), new WrathSmartScriptDialect()).Merge(Entry, [draft], plan);
+        Assert.That(merged.Single().ToJson()["script"]!["events"]!.AsArray().Select(e => (int?)e!["flags"]), Is.EqualTo(new int?[] { 0x1A, null, 0x4 }));
     }
 
     [TestCase(false)]
@@ -138,7 +156,7 @@ public class CreatureScriptMergerTests
                 Id = SmartEventType.UpdateInCombat, Actions = [new SmartAction(SmartActionType.Cast, [Bolt]), new SmartAction(SmartActionType.Talk, [3])]
             }]))
         };
-        var merged = await new SmartScriptComposer(new OneScript()).Merge(Entry, [draft], plan);
+        var merged = await new SmartScriptComposer(new OneScript(), new WrathSmartScriptDialect()).Merge(Entry, [draft], plan);
         Assert.That(merged.Single().ToJson()["script"]!["events"]![0]!["actions"]!.AsArray().Select(a => (int)a!["id"]!), Is.EqualTo(new[] { (int)SmartActionType.Cast, (int)SmartActionType.Talk }));
     }
 

@@ -104,6 +104,8 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
         Cast(spell.Spell, ToTarget(spell.Target), spell.CastFlags | (int)((spell.IsMainSpell ? EventAiCastFlags.MainSpell : 0) |
             (spell.NeedsNoAura ? EventAiCastFlags.AuraNotPresent : 0) | (spell.OnlyPlayers ? EventAiCastFlags.PlayerOnly : 0)));
 
+    private static EventAiEventFlags FlagsOf(DungeonModes modes) => (EventAiEventFlags)modes.ToEventFlags();
+
     /// <returns>null = the spell is cast by an event with other ones</returns>
     private static EventAiEvent? EventOf(CombatSpell spell)
     {
@@ -118,20 +120,21 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
         };
         return e is var (id, parameters) ? new EventAiEvent
         {
-            Id = id, Chance = spell.Chance == CombatSpell.Always ? null : spell.Chance, Flags = EventAiEventFlags.CombatAction | (spell.RepeatMax > 0 ? EventAiEventFlags.Repeatable : 0), Params = parameters, Actions = [Cast(spell)]
+            Id = id, Chance = spell.Chance == CombatSpell.Always ? null : spell.Chance, Flags = EventAiEventFlags.CombatAction | (spell.RepeatMax > 0 ? EventAiEventFlags.Repeatable : 0) | FlagsOf(spell.OnlyIn), Params = parameters, Actions = [Cast(spell)]
         } : null;
     }
 
     public async Task<IReadOnlyList<SniffScriptDraft>> Combat(uint entry, IReadOnlyList<CombatSpell> spells, IReadOnlyList<CombatLine> lines, List<string> notes)
     {
         var events = new List<EventAiEvent>();
-        var onAggro = spells.Where(s => s is { Cast: CombatCast.Aggro, Chance: CombatSpell.Always }).Select(Cast);
+        var onAggro = spells.Where(s => s is { Cast: CombatCast.Aggro, Chance: CombatSpell.Always }).Select(s => (Modes: s.OnlyIn, Action: Cast(s)));
         if (spells.Any(s => s.IsMainSpell))
-            onAggro = onAggro.Prepend(new EventAiAction(EventAiActionType.SetRangedMode, [RangedModeCaster, RangedModeDistance]));
-        foreach (var actions in onAggro.Chunk(EventAiEvent.MaxActions))
-            events.Add(new EventAiEvent { Id = EventAiEventType.Aggro, Actions = actions });
+            onAggro = onAggro.Prepend((DungeonModes.None, new EventAiAction(EventAiActionType.SetRangedMode, [RangedModeCaster, RangedModeDistance])));
+        foreach (var ofModes in onAggro.GroupBy(a => a.Modes, a => a.Action))
+            foreach (var actions in ofModes.Chunk(EventAiEvent.MaxActions))
+                events.Add(new EventAiEvent { Id = EventAiEventType.Aggro, Flags = ofModes.Key == DungeonModes.None ? null : FlagsOf(ofModes.Key), Actions = actions });
         foreach (var sometimes in spells.Where(s => s is { Cast: CombatCast.Aggro, Chance: not CombatSpell.Always }))
-            events.Add(new EventAiEvent { Id = EventAiEventType.Aggro, Chance = sometimes.Chance, Actions = [Cast(sometimes)] });
+            events.Add(new EventAiEvent { Id = EventAiEventType.Aggro, Chance = sometimes.Chance, Flags = sometimes.OnlyIn == DungeonModes.None ? null : FlagsOf(sometimes.OnlyIn), Actions = [Cast(sometimes)] });
         var texts = await SceneBroadcastTexts.Find(database, lines.Select(l => l.Line).Concat(spells.SelectMany(s => s.Lines)));
         void Speak(CombatCast when, EventAiEventType id)
         {

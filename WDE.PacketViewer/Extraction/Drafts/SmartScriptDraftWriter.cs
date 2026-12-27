@@ -153,8 +153,8 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
                 });
         }
         IEnumerable<SmartAction> LinesOf(IEnumerable<CombatSpell> cast) => cast.SelectMany(s => s.Lines).Select(line => Action(SmartActionType.Talk, null, [texts!.GroupOf(line, out _)]));
-        events.InsertRange(0, spells.Where(s => s.Cast == CombatCast.Aggro).GroupBy(s => s.Chance).OrderByDescending(g => g.Key)
-            .Select(onAggro => new SmartEvent { Id = SmartEventType.Aggro, Chance = onAggro.Key == CombatSpell.Always ? null : onAggro.Key, Actions = [.. onAggro.Select(Cast), .. LinesOf(onAggro)] }).ToList());
+        events.InsertRange(0, spells.Where(s => s.Cast == CombatCast.Aggro).GroupBy(s => (s.Chance, s.OnlyIn)).OrderByDescending(g => g.Key.Chance)
+            .Select(onAggro => dialect.Only(new SmartEvent { Id = SmartEventType.Aggro, Chance = onAggro.Key.Chance == CombatSpell.Always ? null : onAggro.Key.Chance, Actions = [.. onAggro.Select(Cast), .. LinesOf(onAggro)] }, onAggro.Key.OnlyIn)).ToList());
         // the same event = cast together
         foreach (var together in spells.Where(s => s.Cast is not (CombatCast.Aggro or CombatCast.Death))
                      .GroupBy(s => s with { Spell = s.Cast == CombatCast.FriendWithoutBuff ? s.Spell : 0, Target = default, CastFlags = 0, IsMainSpell = false, NeedsNoAura = false, OnlyPlayers = false, Lines = [] }))
@@ -162,7 +162,7 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
             var spell = together.Key;
             var (id, parameters) = EventOf(spell);
             // no time to the next one means again at once
-            events.Add(new SmartEvent { Id = id, Chance = spell.Chance == CombatSpell.Always ? null : spell.Chance, Flags = spell.RepeatMax > 0 ? SmartEventFlags.None : SmartEventFlags.NotRepeatable, Params = parameters, Actions = [.. together.Select(Cast), .. LinesOf(together)] });
+            events.Add(dialect.Only(new SmartEvent { Id = id, Chance = spell.Chance == CombatSpell.Always ? null : spell.Chance, Flags = spell.RepeatMax > 0 ? SmartEventFlags.None : SmartEventFlags.NotRepeatable, Params = parameters, Actions = [.. together.Select(Cast), .. LinesOf(together)] }, spell.OnlyIn));
         }
         // the dead cast only what is triggered, and have no victim
         var onDeath = spells.Where(s => s.Cast == CombatCast.Death)

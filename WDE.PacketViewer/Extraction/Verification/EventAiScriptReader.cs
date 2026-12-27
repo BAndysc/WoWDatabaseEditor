@@ -58,13 +58,19 @@ public class EventAiScriptReader : ISniffScriptReader
         }
         foreach (var (index, reason) in DeadEventsOf(events))
             creature.EventsWhichNeverRun[index] = reason;
-        if (events.Index().Where(e => IsOfDifficulty(e.Item)).Select(e => e.Index).ToList() is { Count: > 0 } limited)
-            creature.Notes.Add($"Event {string.Join(", ", limited)}: {OnlyInDifficulties}");
+        foreach (var (index, e) in events.Index().Where(e => IsOfDifficulty(e.Item)))
+        {
+            creature.LimitedEvents.Add(index);
+            creature.EventModes[index] = ModesOf(e);
+        }
         await ReadSpellList(creature, entry);
         return creature;
     }
 
     internal const string OnlyInDifficulties = "runs only in some difficulties, check on your own that they are right. Outside of dungeons only the first one counts";
+
+    /// <summary>What is for the first difficulty runs outside of dungeons, too.</summary>
+    private static DungeonModes ModesOf(EventAiEvent e) => DungeonModesExtensions.FromEventFlags((int)(e.Flags ?? 0)) is var modes && modes.HasFlag(DungeonModes.Normal) ? modes | DungeonModes.Outside : modes;
 
     internal static bool IsOfDifficulty(EventAiEvent e) => ((e.Flags ?? 0) & EventAiEventFlags.Difficulties) != 0;
 
