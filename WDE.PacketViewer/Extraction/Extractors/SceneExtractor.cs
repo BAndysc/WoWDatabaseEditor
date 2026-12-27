@@ -103,6 +103,7 @@ public class SceneExtractor : ISniffCandidateExtractor
             {
                 Id = $"scene:{entries[0]}:{StableHash(texts[0].text):x}", Kind = Kind, Entry = entries[0], Notes = notes, SniffGuids = scene.Actors.Take(MaxActors).ToList(),
                 Packets = new List<int> { scene.FromPacket, scene.ToPacket },
+                Scene = new SniffSceneRange(scene.Sniff, scene.FromPacket, scene.ToPacket, scene.Actors.Take(MaxActors).ToList()),
                 Confidence = scene.Trigger != null || plays.Count > 1 ? ExtractionConfidence.High : entries.Count > 1 ? ExtractionConfidence.Medium : ExtractionConfidence.Low,
                 Title = $"{names}: {scene.Lines.Count} lines, \"{Shorten(texts[0].text)}\"",
                 Details = new

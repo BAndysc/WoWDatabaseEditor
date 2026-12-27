@@ -29,7 +29,15 @@ public sealed class SniffCandidate
     public Func<bool, Task<IQuery?>>? CreateQuery { get; init; }
     /// <summary>A script to review and to finish, for the script tool of the core.</summary>
     public SniffScriptDraft? Draft { get; init; }
+    /// <summary>A scene: its drafts (a script per actor) are made when they are asked for.</summary>
+    public SniffSceneRange? Scene { get; init; }
 }
+
+/// <param name="Sniff">position in the compared sniffs</param>
+/// <param name="FromPacket">the first packet</param>
+/// <param name="ToPacket">the last packet</param>
+/// <param name="Actors">guids, the main actor is the first</param>
+public sealed record SniffSceneRange(int Sniff, int FromPacket, int ToPacket, IReadOnlyList<string> Actors);
 
 public sealed class SniffScriptDraft
 {

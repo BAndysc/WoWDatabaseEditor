@@ -45,7 +45,7 @@ public partial class SniffSuggestionViewModel : ObservableBase
     public string Confidence => Candidate.Confidence.ToString();
     public string Title => Candidate.Title;
     /// <summary>What there is to do with it: a query, a draft of a script, or only something to know.</summary>
-    public string Type => Candidate.CreateQuery != null ? "SQL" : Candidate.Draft != null ? "script draft" : "note";
+    public string Type => Candidate.CreateQuery != null ? "SQL" : Candidate.Draft != null || Candidate.Scene != null ? "script draft" : "note";
 }
 
 public sealed record SniffSuggestionKind(string? Kind, string Name)
@@ -110,7 +110,7 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, IDocume
         Title = $"{parent.Title} suggestions";
         RefreshCommand = new AsyncAutoCommand(Refresh);
         OpenSqlCommand = new AsyncAutoCommand(OpenSql);
-        OpenDraftCommand = new AsyncAutoCommand(OpenDraft, () => Selected?.Candidate.Draft is { } draft && draftOpener.CanOpen(draft));
+        OpenDraftCommand = new AsyncAutoCommand(OpenDraft, () => Selected?.Candidate is { } candidate && draftOpener.CanOpen(candidate));
         CheckVisibleCommand = new DelegateCommand(() => SetChecked(Visible, true));
         UncheckAllCommand = new DelegateCommand(() => SetChecked(all, false));
         GoToPacketCommand = new DelegateCommand(GoToPacket);
@@ -235,11 +235,20 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, IDocume
 
     private async Task OpenDraft()
     {
-        if (Selected?.Candidate.Draft is not { } draft)
+        if (Selected?.Candidate is not { } candidate)
             return;
+        // a scene is read from its sniff again
+        int document = -1;
+        if (candidate.Scene is { } scene && (!compared[scene.Sniff].Document.TryGetTarget(out var sniff) || (document = documentManager.OpenedDocuments.IndexOf(sniff)) < 0))
+        {
+            Status = "The sniff is closed";
+            return;
+        }
         try
         {
-            await draftOpener.Open(draft);
+            var sql = await draftOpener.Open(candidate, document);
+            if (sql.Length > 0)
+                documentManager.OpenDocument(textDocumentService.CreateDocument($"{candidate.Title.Split(" (")[0]} scene (SQL)", "-- for the scripts of the scene, execute it before they are used\n" + sql, "sql", true));
         }
         catch (McpToolException e)
         {
