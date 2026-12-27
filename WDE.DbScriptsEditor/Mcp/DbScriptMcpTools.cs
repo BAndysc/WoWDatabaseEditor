@@ -297,9 +297,13 @@ public abstract class DbScriptModelToolBase<TInput, TOutput> : McpTool<TInput, T
         {
             if (document is DbScriptEditorViewModel vm &&
                 vm.SolutionItem is DbScriptSolutionItem item &&
-                item.ScriptType == type && item.ScriptId == id &&
-                vm.Script != null)
-                return (vm.Script, vm);
+                item.ScriptType == type && item.ScriptId == id)
+            {
+                if (vm.IsLoading)
+                    throw new McpToolException("The document of this script is open but still loading, retry in a moment.");
+                if (vm.Script != null)
+                    return (vm.Script, vm);
+            }
         }
         return null;
     }

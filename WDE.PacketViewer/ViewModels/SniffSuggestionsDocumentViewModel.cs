@@ -17,12 +17,14 @@ using WDE.Common.History;
 using WDE.Common.Managers;
 using WDE.Common.Services;
 using WDE.Common.Services.IdGenerator;
+using WDE.Common.Services.Mcp;
 using WDE.Common.Services.MessageBox;
 using WDE.Common.Types;
 using WDE.Common.Utils;
 using WDE.Module.Attributes;
 using WDE.MVVM;
 using WDE.PacketViewer.Extraction;
+using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Movement;
 using WDE.PacketViewer.Mcp.SniffEvents;
 using WDE.SqlQueryGenerator;
@@ -64,6 +66,7 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, IDocume
     private readonly IDocumentManager documentManager;
     private readonly ITextDocumentService textDocumentService;
     private readonly IMessageBoxService messageBoxService;
+    private readonly IScriptDraftOpener draftOpener;
     private readonly CancellationTokenSource closed = new();
 
     private List<SniffSuggestionViewModel> all = new();
@@ -87,12 +90,14 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, IDocume
 
     public IAsyncCommand RefreshCommand { get; }
     public IAsyncCommand OpenSqlCommand { get; }
+    public AsyncAutoCommand OpenDraftCommand { get; }
     public ICommand CheckVisibleCommand { get; }
     public ICommand UncheckAllCommand { get; }
     public ICommand GoToPacketCommand { get; }
 
     public SniffSuggestionsDocumentViewModel(PacketDocumentViewModel parent, SniffEventIndexService index, SniffExtractionService extraction,
-        IDocumentManager documentManager, ITextDocumentService textDocumentService, IMessageBoxService messageBoxService, INativeTextDocument preview)
+        IDocumentManager documentManager, ITextDocumentService textDocumentService, IMessageBoxService messageBoxService, IScriptDraftOpener draftOpener,
+        INativeTextDocument preview)
     {
         this.parent = new WeakReference<PacketDocumentViewModel>(parent);
         this.index = index;
@@ -100,10 +105,12 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, IDocume
         this.documentManager = documentManager;
         this.textDocumentService = textDocumentService;
         this.messageBoxService = messageBoxService;
+        this.draftOpener = draftOpener;
         Preview = preview;
         Title = $"{parent.Title} suggestions";
         RefreshCommand = new AsyncAutoCommand(Refresh);
         OpenSqlCommand = new AsyncAutoCommand(OpenSql);
+        OpenDraftCommand = new AsyncAutoCommand(OpenDraft, () => Selected?.Candidate.Draft is { } draft && draftOpener.CanOpen(draft));
         CheckVisibleCommand = new DelegateCommand(() => SetChecked(Visible, true));
         UncheckAllCommand = new DelegateCommand(() => SetChecked(all, false));
         GoToPacketCommand = new DelegateCommand(GoToPacket);
@@ -111,7 +118,11 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, IDocume
         On(() => SelectedKind, _ => Filter());
         On(() => MinConfidence, _ => Filter());
         On(() => SearchText, _ => Filter());
-        On(() => Selected, item => ShowDetails(item).ListenErrors());
+        On(() => Selected, item =>
+        {
+            OpenDraftCommand.RaiseCanExecuteChanged();
+            ShowDetails(item).ListenErrors();
+        });
         RefreshCommand.ExecuteAsync().ListenErrors();
     }
 
@@ -220,6 +231,20 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, IDocume
             return;
         }
         documentManager.OpenDocument(textDocumentService.CreateDocument($"{Title} (SQL)", sql.ToString(), "sql", true));
+    }
+
+    private async Task OpenDraft()
+    {
+        if (Selected?.Candidate.Draft is not { } draft)
+            return;
+        try
+        {
+            await draftOpener.Open(draft);
+        }
+        catch (McpToolException e)
+        {
+            await Message("Can't open the draft", e.Message);
+        }
     }
 
     private Task Message(string title, string content) => messageBoxService.ShowDialog(new MessageBoxFactory<bool>()

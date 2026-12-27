@@ -15,6 +15,7 @@
         <ButtonImage Text="Check shown" ToolTip.Tip="Checks everything shown which has SQL" Image="Icons/icon_ok.png" Command="{CompiledBinding CheckVisibleCommand}" />
         <ButtonImage Text="Uncheck all" Image="Icons/icon_fail.png" Command="{CompiledBinding UncheckAllCommand}" />
         <ButtonImage Text="Open SQL" ToolTip.Tip="Opens the SQL of everything checked, to review and to execute" Image="Icons/icon_to_sql.png" Command="{CompiledBinding OpenSqlCommand}" />
+        <ButtonImage Text="Open draft" ToolTip.Tip="Opens the script editor with the selected script draft added to the script, to review and to save" Image="Icons/document_event_script.png" Command="{CompiledBinding OpenDraftCommand}" />
         <controls:ToolbarSpacer />
         <TextBlock Text="{CompiledBinding Status}" VerticalAlignment="Center" />
     </controls:ToolbarPanel>

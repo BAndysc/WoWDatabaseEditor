@@ -270,7 +270,12 @@ internal static class SmartScriptMcpModel
                 viewModel.Script is { } openScript &&
                 openScript.EntryOrGuid == entryOrGuid &&
                 openScript.SourceType == type)
+            {
+                // still empty and without its undo handler: it would be read as "no script" and an update would be mixed with the loaded lines
+                if (viewModel.IsLoading)
+                    throw new McpToolException("The SmartScript document for this entry is open but still loading, retry in a moment.");
                 return viewModel;
+            }
         }
         return null;
     }
