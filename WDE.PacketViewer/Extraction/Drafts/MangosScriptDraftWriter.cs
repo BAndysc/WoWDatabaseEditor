@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -22,11 +23,27 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
     private const int CommandTalk = 0, CommandEmote = 1, CommandMove = 3, CommandCast = 15, CommandSound = 16, CommandDespawn = 18, CommandSetRun = 25;
     private const int SearchDistance = 50;
 
-    private readonly IDatabaseProvider database;
+    /// <summary>The scripts of a creature have ids from its entry * 100</summary>
+    private const int RelaysOfCreature = 100;
 
-    public MangosScriptDraftWriter(IDatabaseProvider database)
+    private readonly IDatabaseProvider database;
+    private readonly IMySqlExecutor executor;
+
+    public MangosScriptDraftWriter(IDatabaseProvider database, IMySqlExecutor executor)
     {
         this.database = database;
+        this.executor = executor;
+    }
+
+    private async Task<long> FindFreeRelay(uint entry)
+    {
+        long free = (long)entry * RelaysOfCreature;
+        var rows = await executor.ExecuteSelectSql(
+            $"SELECT DISTINCT `id` FROM `dbscripts_on_relay` WHERE `id` BETWEEN {free} AND {free + RelaysOfCreature - 1} ORDER BY `id`");
+        foreach (var row in rows)
+            if (Convert.ToInt64(rows.Value(row, 0)) == free)
+                free++;
+        return free;
     }
 
     private static object[] Params(params long[] values) => values.Select((value, index) => (object)new { index, value }).ToArray();
@@ -65,8 +82,9 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
 
     public async Task<IReadOnlyList<SniffScriptDraft>> Scene(uint mainEntry, IReadOnlyList<SceneStep> steps, SceneRepeat? repeat, List<string> notes)
     {
-        notes.Add($"The source of the script is {mainEntry}. Choose a free relay id (dbscript_list_ids tells one)" + (repeat != null
-            ? ", put it into both drafts: the timer of the creature starts the relay" : " and start the relay from the real trigger"));
+        var relay = await FindFreeRelay(mainEntry);
+        notes.Add($"The source of the script is {mainEntry}, relay {relay} is free now (save it before the next scene of the creature is drafted). " + (repeat != null
+            ? "The timer of the creature starts the relay" : "Start the relay from the real trigger"));
         var runs = new Dictionary<uint, bool>();
         var rows = new List<object>();
         long time = 0;
@@ -146,7 +164,7 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
                     break;
             }
         }
-        var result = new List<SniffScriptDraft> { new() { Tool = "dbscript_update", Arguments = new { type = "Relay", id = 0, rows } } };
+        var result = new List<SniffScriptDraft> { new() { Tool = "dbscript_update", Arguments = new { type = "Relay", id = relay, rows } } };
         if (repeat != null)
             result.Add(new SniffScriptDraft
             {
@@ -159,7 +177,7 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
                             new
                             {
                                 id = EventOutOfCombat, flags = FlagRepeatable, @params = Params(repeat.Min, repeat.Max, repeat.Min, repeat.Max),
-                                actions = new[] { new { id = ActionStartRelay, @params = Params(0, TargetSelf) } }
+                                actions = new[] { new { id = ActionStartRelay, @params = Params(relay, TargetSelf) } }
                             }
                         }
                     }
