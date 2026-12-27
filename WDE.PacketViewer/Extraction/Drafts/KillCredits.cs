@@ -46,7 +46,7 @@ public static class KillCredits
             if (Math.Abs(time - next.Time) < SceneBuilder.SameMomentMs)
                 time = next.Time;
             var at = steps.FindIndex(s => s.Time > time);
-            steps.Insert(at == -1 ? steps.Count : at, new SceneStep { Kind = SceneStepKind.KillCredit, Entry = next.Entry, Actor = next.Actor, Time = Math.Max(time, 0), Packet = e.Packet, Id = credit, TargetsPlayer = true });
+            steps.Insert(at == -1 ? steps.Count : at, new SceneStep { Kind = SceneStepKind.KillCredit, Entry = next.Entry, Actor = next.Actor, AppearedAt = next.AppearedAt, Time = Math.Max(time, 0), Packet = e.Packet, Id = credit, TargetsPlayer = true });
         }
         foreach (var same in found.GroupBy(f => (f.Credit.Id, f.Credit.Quest, f.Giver)))
         {

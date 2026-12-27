@@ -212,6 +212,17 @@ public class SceneVerifierTests
     }
 
     [Test]
+    public void EachPathIsComparedWithItsOwnCreature()
+    {
+        ScenePosition from = new(0, 0, 0), north = new(30, 15, 0), south = new(30, -15, 0), to = new(60, 0, 0);
+        foreach (var (actor, over) in new[] { ("first", north), ("second", south) })
+            seen.Add(new SceneStep { Kind = SceneStepKind.Move, Entry = Actor, Actor = actor, Time = 0, Position = [60, 0, 0], Route = new SceneRoute(from, [over, to], 15, 7, false) });
+        foreach (var over in new[] { south, north })
+            script.Steps.Add(Step(script, 0, SceneStepKind.Move) with { Route = [from, over, to], Position = to, Arrival = new TimeRange(9000, 9000) });
+        Assert.That(Results(Verify()), Is.EqualTo("Confirmed Confirmed"));
+    }
+
+    [Test]
     public void ADetourOfThePathDiffers()
     {
         ScenePosition Place(float x, float y) => new(x, y, 0);

@@ -350,12 +350,11 @@ public sealed class SceneVerifier
     {
         SceneStep? first = null;
         var way = new List<ScenePosition>();
+        var walker = FindWalker(step, route, offset);
         for (int i = 0; i < seen.Count; ++i)
         {
             var move = seen[i];
-            if (move.Kind != SceneStepKind.Move || move.Entry != step.Entry || first != null && move.Actor != first.Actor || isTaken[i] || ScenePosition.Of(move.Position) is not { } to || IsOfLaterRoute(step, move, to, offset) ||
-                move.Time < step.Time.Min + offset - TimeTolerance || move.Time > step.Arrival.Max + offset + TimeTolerance ||
-                !IsOn(route, to))
+            if (!IsOnRoute(i, step, route, offset) || first != null && move.Actor != first.Actor || walker != null && move.Actor != walker || ScenePosition.Of(move.Position) is not { } to)
                 continue;
             isTaken[i] = true;
             if (first == null)
@@ -381,11 +380,34 @@ public sealed class SceneVerifier
         };
     }
 
-    /// <summary>The creature goes on another path by then, and the place is on both.</summary>
+    private bool IsOnRoute(int index, ScriptedStep step, IReadOnlyList<ScenePosition> route, long offset) =>
+        !isTaken[index] && seen[index] is { Kind: SceneStepKind.Move } move && move.Entry == step.Entry && ScenePosition.Of(move.Position) is { } to && !IsOfLaterRoute(step, move, to, offset) &&
+        move.Time >= step.Time.Min + offset - TimeTolerance && move.Time <= step.Arrival.Max + offset + TimeTolerance && IsOn(route, to);
+
+    /// <summary>Several creatures of the entry can go at the same time, on ways which are close: the one whose way is the closest.</summary>
+    /// <returns>null = nobody, or the sniff does not tell who</returns>
+    private string? FindWalker(ScriptedStep step, IReadOnlyList<ScenePosition> route, long offset)
+    {
+        string? walker = null;
+        var closest = float.MaxValue;
+        for (int i = 0; i < seen.Count; ++i)
+        {
+            if (!IsOnRoute(i, step, route, offset))
+                continue;
+            var move = seen[i];
+            var away = move.Route?.DistanceFrom(route) ?? ScenePosition.Of(move.Position)?.DistanceTo(route[^1]) ?? 0;
+            var cost = away * YardMs + Math.Abs(move.Time - offset - MiddleOf(step.Time));
+            if (cost < closest)
+                (closest, walker) = (cost, move.Actor);
+        }
+        return walker;
+    }
+
+    /// <summary>The creature goes on another path by then, and the place is on both. (paths which begin together are of several creatures)</summary>
     private bool IsOfLaterRoute(ScriptedStep step, SceneStep move, ScenePosition to, long offset)
     {
         foreach (var other in scripted)
-            if (other.Route is { } route && other.Entry == step.Entry && other.Time.Min > step.Time.Min && other.Time.Min + offset - TimeTolerance <= move.Time && IsOn(route, to))
+            if (other.Route is { } route && other.Entry == step.Entry && other.Time.Min > step.Time.Min + TimeTolerance && other.Time.Min + offset - TimeTolerance <= move.Time && IsOn(route, to))
                 return true;
         return false;
     }
