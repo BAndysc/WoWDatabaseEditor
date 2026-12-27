@@ -31,6 +31,8 @@ using WDE.PacketViewer.Extraction.Movement;
 using WDE.PacketViewer.Mcp.SniffEvents;
 using WDE.PacketViewer.Solutions;
 using WDE.SqlQueryGenerator;
+using WDE.PacketViewer.Utils;
+using WowPacketParser.Proto;
 
 namespace WDE.PacketViewer.ViewModels;
 
@@ -492,8 +494,16 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
 
     private async Task ShowInReplay(SniffSuggestionRow? row)
     {
-        if (TryFindPacket(row, null, out var document, out var packet))
-            await document.ShowInReplay(packet);
+        if (!TryFindPacket(row, null, out var document, out var packet))
+            return;
+        // a packet can have many objects: the one which the suggestion is about is selected
+        UniversalGuid? actor = null;
+        if (row!.Items.First(i => i.HasPackets).Candidate is var candidate && compared.FirstOrDefault(c => c.Document.TryGetTarget(out var d) && d == document).Sniff is { } sniff &&
+            SniffCandidatePackets.FindGuid(sniff.Events, candidate, packet) is { } guid)
+            foreach (var known in sniff.Objects.Keys)
+                if (known.Entry != 0 && known.ToHexString() == guid)
+                    actor = known;
+        await document.ShowInReplay(packet, actor);
     }
 
     private bool TryFindPacket(SniffSuggestionRow? row, int? chosen, [NotNullWhen(true)] out PacketDocumentViewModel? document, out int packet)

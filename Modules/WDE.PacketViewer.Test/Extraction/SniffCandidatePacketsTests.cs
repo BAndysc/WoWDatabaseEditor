@@ -34,6 +34,16 @@ public class SniffCandidatePacketsTests
     }
 
     [Test]
+    public void TheCreatureOfThePacket()
+    {
+        SniffCandidate Candidate(uint? entry, params string[] guids) => new() { Id = "", Kind = "", Title = "", Confidence = ExtractionConfidence.Low, Entry = entry, SniffGuids = guids.ToList() };
+        Assert.That(SniffCandidatePackets.FindGuid(Sniffs[0], Candidate(3, "A", "C"), 5), Is.EqualTo("C"));
+        Assert.That(SniffCandidatePackets.FindGuid(Sniffs[0], Candidate(2), 5), Is.EqualTo("B"));
+        Assert.That(SniffCandidatePackets.FindGuid(Sniffs[0], Candidate(8, "X", "Y"), 9), Is.EqualTo("X"));
+        Assert.That(SniffCandidatePackets.FindGuid(Sniffs[0], Candidate(null), 9), Is.Null);
+    }
+
+    [Test]
     public void AChosenPacketOfTheCandidate()
     {
         var candidate = new SniffCandidate { Id = "", Kind = "", Title = "", Confidence = ExtractionConfidence.Low, Entry = 5, Packets = new() { 5, 7 } };

@@ -642,14 +642,16 @@ namespace WDE.PacketViewer.ViewModels
         public bool CanShowInReplay => Processors.Any(p => p.IsReplay);
 
         /// <summary>Goes to the time of a packet in the sniff replay, which is made when it isn't open.</summary>
-        public Task ShowInReplay(int packetNumber) =>
-            AllPackets.FirstOrDefault(p => p.Id == packetNumber) is { } packet ? ShowInReplay(packet) : Task.CompletedTask;
+        /// <param name="packetNumber">the packet</param>
+        /// <param name="actor">whom to select, null = whom the packet is about</param>
+        public Task ShowInReplay(int packetNumber, UniversalGuid? actor = null) =>
+            AllPackets.FirstOrDefault(p => p.Id == packetNumber) is { } packet ? ShowInReplay(packet, actor) : Task.CompletedTask;
 
-        private async Task ShowInReplay(PacketViewModel packet)
+        private async Task ShowInReplay(PacketViewModel packet, UniversalGuid? chosenActor = null)
         {
             // read before the replay is made: that can load the packets again
             var time = packet.Time;
-            var actor = packet.MainActor;
+            var actor = chosenActor ?? packet.MainActor;
             if (OpenReplay == null && Processors.FirstOrDefault(p => p.IsReplay) is { } replayProcessor)
                 await QuickRunProcessor.ExecuteAsync(replayProcessor);
             OpenReplay?.ShowMoment(time, actor);

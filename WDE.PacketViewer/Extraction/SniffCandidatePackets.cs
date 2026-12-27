@@ -38,6 +38,22 @@ public static class SniffCandidatePackets
         return (null, packets[0]);
     }
 
+    /// <returns>The guid of the creature or the object the candidate is about in this packet, null = it is about none.</returns>
+    public static string? FindGuid(IReadOnlyList<SniffEvent> events, SniffCandidate candidate, int packet)
+    {
+        string? ofEntry = null;
+        for (int j = FirstOf(events, packet); j < events.Count && events[j].Packet == packet; ++j)
+        {
+            if (events[j].Guid is not { } guid)
+                continue;
+            if (candidate.SniffGuids.Contains(guid))
+                return guid;
+            if (candidate.Entry != null && events[j].Entry == candidate.Entry)
+                ofEntry ??= guid;
+        }
+        return ofEntry ?? (candidate.SniffGuids.Count > 0 ? candidate.SniffGuids[0] : null);
+    }
+
     // the events are in the order of the packets
     private static int FirstOf(IReadOnlyList<SniffEvent> events, int packet)
     {
