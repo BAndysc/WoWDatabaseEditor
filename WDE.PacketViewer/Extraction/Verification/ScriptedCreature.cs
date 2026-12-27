@@ -51,8 +51,26 @@ public sealed record ScriptedAmbient(ScriptPlace Place, AmbientAction Action, bo
 /// <summary>An action which is not compared.</summary>
 /// <param name="Place">the event</param>
 /// <param name="Name">of the action</param>
-/// <param name="EndsFightAfterMs">the creature dies or leaves so long after the beginning of each fight, null = it does not</param>
+/// <param name="EndsFightAfterMs">the creature dies, leaves or stops to fight at the latest so long after the beginning of each fight, null = it does not</param>
 public readonly record struct ScriptedOther(ScriptPlace Place, string Name, int? EndsFightAfterMs = null);
+
+/// <summary>Why an event never runs.</summary>
+public enum DeadEventReason
+{
+    /// <summary>It waits for a phase which the script never comes to.</summary>
+    Phase,
+    /// <summary>It waits for the ranged mode, which the script never turns on.</summary>
+    RangedMode
+}
+
+public static class DeadEventReasons
+{
+    public static string Describe(this DeadEventReason reason) => reason switch
+    {
+        DeadEventReason.RangedMode => "It never runs: it is only for the ranged mode, which the script never turns on",
+        _ => "It never runs: its phases leave out every one which the script comes to"
+    };
+}
 
 /// <summary>What the scripts do which an event starts: relays and timed lists.</summary>
 public sealed class StartedScript
@@ -77,8 +95,7 @@ public sealed class ScriptedCreature
     /// <summary>The auras it has always.</summary>
     public HashSet<uint> Auras { get; } = new();
     public List<ScriptedOther> Others { get; } = new();
-    /// <summary>The events which wait for a phase which the script never comes to.</summary>
-    public HashSet<int> EventsWhichNeverRun { get; } = new();
+    public Dictionary<int, DeadEventReason> EventsWhichNeverRun { get; } = new();
     /// <summary>The events which do something that is not compared. They must not be replaced as a whole.</summary>
     public HashSet<int> EventsWithMore { get; } = new();
     /// <summary>The events which can't do one more thing at the same moment.</summary>

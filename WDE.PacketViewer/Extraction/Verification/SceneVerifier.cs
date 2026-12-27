@@ -27,7 +27,6 @@ public sealed class SceneVerifier
     /// <summary>One yard away counts as much as so many milliseconds when the steps are paired.</summary>
     private const int YardMs = 300;
     private const int ShownText = 80;
-    private const string Lost = "The script does not do it: its source has despawned before";
 
     private readonly record struct Pair(int Scripted, int Seen, float Cost);
 
@@ -73,7 +72,7 @@ public sealed class SceneVerifier
         var compared = checks.Count(c => c.Result != VerificationResult.CantTell) + missing.Count(m => m.DoneBy == null);
         return new SceneVerification
         {
-            Script = script.Name, Origin = script.Origin, StartedBy = script.Trigger, Score = compared == 0 ? null : confirmed * 100 / compared, StartsAt = start, Steps = checks, Missing = missing, Notes = script.Notes
+            Script = script.Name, Origin = script.Origin, StartedBy = script.Trigger, NeverStarts = script.NeverStarts, Compared = compared, Confirmed = confirmed, StartsAt = start, Steps = checks, Missing = missing, Notes = script.Notes
         };
     }
 
@@ -179,6 +178,13 @@ public sealed class SceneVerifier
         }
     }
 
+    private static string? WhyLost(ScriptedStep step) => step.Lost switch
+    {
+        LostReason.SourceIsGone => "The script does not do it: its source has despawned before",
+        LostReason.Terminated => "The script does not do it: it is terminated before",
+        _ => null
+    };
+
     private List<SceneStepCheck> Check(long start)
     {
         var checks = new List<SceneStepCheck>(scripted.Count);
@@ -202,8 +208,8 @@ public sealed class SceneVerifier
             }
             var match = seen[matches[i]];
             var problems = Differences(step, match).ToList();
-            if (step.IsLost)
-                problems.Add(Lost);
+            if (WhyLost(step) is { } lost)
+                problems.Add(lost);
             if (!IsInTime(step, match, offset))
             {
                 problems.Insert(0, $"It comes {Math.Abs(match.Time - offset - MiddleOf(step.Time)) / 1000f:0.#} s {(match.Time - offset > MiddleOf(step.Time) ? "later" : "earlier")} in the sniff");
@@ -225,6 +231,7 @@ public sealed class SceneVerifier
     private SceneStepCheck CheckRoute(SceneStepCheck check, ScriptedStep step, IReadOnlyList<ScenePosition> route, long offset)
     {
         SceneStep? first = null;
+        var way = new List<ScenePosition>();
         for (int i = 0; i < seen.Count; ++i)
         {
             var move = seen[i];
@@ -233,11 +240,20 @@ public sealed class SceneVerifier
                 !IsOn(route, to))
                 continue;
             isTaken[i] = true;
+            if (first == null)
+                way.Add(move.Route?.From ?? route[0]);
             first ??= move;
+            if (move.Route is { } walked)
+                way.AddRange(walked.Points);
+            else
+                way.Add(to);
         }
         if (first == null)
             return Unmatched(check, step, offset);
-        var why = first.Route is { } way && way.DistanceFrom(route) is > SameMoveYards and var away ? $"It goes another way in the sniff, up to {away:0} yd from this one"
+        // when the scene goes on after the walk, all of it was seen
+        var isSeenToTheEnd = step.Arrival.Max + offset + TimeTolerance < seen[^1].Time;
+        var why = first.Route is { } sniffed && sniffed.DistanceFrom(route) is > SameMoveYards and var away ? $"It goes another way in the sniff, up to {away:0} yd from this one"
+            : SceneRoute.FindDetour(route, way, isSeenToTheEnd) is { Yards: > SameMoveYards } detour ? $"It does not come to {detour.Place} in the sniff, that is {detour.Yards:0} yd off its way"
             : step.Runs is { } runs && runs != first.Runs ? first.Runs ? "It runs in the sniff" : "It walks in the sniff" : null;
         return check with
         {
@@ -288,8 +304,8 @@ public sealed class SceneVerifier
             return check with { SeenAt = line.Time, Packet = line.Packet != 0 ? line.Packet : null };
         if (step.Kind == SceneStepKind.Cast && Enumerable.Range(0, scripted.Count).Any(i => matches[i] != -1 && scripted[i].Kind == SceneStepKind.Cast && scripted[i].Entry == step.Entry && scripted[i].Time == step.Time && scripted[i].Ids.Any(step.Ids.Contains)))
             return check with { Result = VerificationResult.CantTell, Why = "The same cast several times in one moment is compared once" };
-        if (step.IsLost)
-            return check with { Result = VerificationResult.Differs, Why = Lost };
+        if (WhyLost(step) is { } lost)
+            return check with { Result = VerificationResult.Differs, Why = lost };
         if (step.Kind == SceneStepKind.Despawn && !step.IsOptional && FindLater(step.Entry, step.Time.Max + offset + TimeTolerance) is { } later)
             return check with { Result = VerificationResult.Differs, Why = $"It is still there in the sniff: {Describe(later)}{(later.Packet != 0 ? $" (packet {later.Packet})" : "")}" };
         if (!actors.Contains(step.Entry))

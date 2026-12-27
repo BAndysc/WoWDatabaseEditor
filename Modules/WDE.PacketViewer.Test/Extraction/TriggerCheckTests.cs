@@ -38,6 +38,14 @@ public class TriggerCheckTests
     }
 
     [Test]
+    public void TheFightOfTheActorCounts()
+    {
+        var trigger = ScriptedTrigger.Of(new WDE.PacketViewer.Extraction.Drafts.Models.EventAiEvent { Id = WDE.PacketViewer.Extraction.Drafts.Models.EventAiEventType.Aggro })!;
+        Assert.That(Check(trigger, Event(SniffEventType.Spawn, Start - 100)).Result, Is.EqualTo(VerificationResult.Differs));
+        Assert.That(Check(trigger, Event(SniffEventType.AiReaction, Start - 100)).Result, Is.EqualTo(VerificationResult.Confirmed));
+    }
+
+    [Test]
     public void ASpellMustHitTheActor()
     {
         var cast = Event(SniffEventType.SpellCast, Start - 100, guid: "player");

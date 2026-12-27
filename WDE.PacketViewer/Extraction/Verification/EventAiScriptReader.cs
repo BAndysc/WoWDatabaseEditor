@@ -56,19 +56,23 @@ public class EventAiScriptReader : ISniffScriptReader
                 creature.EventsWithoutRoom.Add(i);
             await Read(creature, events[i], new ScriptPlace(ScriptPart.Event, i), drafts);
         }
-        FindDeadEvents(creature, events);
+        foreach (var (index, reason) in DeadEventsOf(events))
+            creature.EventsWhichNeverRun[index] = reason;
         await ReadSpellList(creature, entry);
         return creature;
     }
 
     /// <summary>A creature begins in the phase 0.</summary>
-    private static void FindDeadEvents(ScriptedCreature creature, IReadOnlyList<EventAiEvent> events)
+    public static IEnumerable<(int Index, DeadEventReason Reason)> DeadEventsOf(IReadOnlyList<EventAiEvent> events)
     {
         const int allPhases = -1, firstPhase = 1;
         var hasPhases = events.SelectMany(e => e.Actions ?? []).Any(a => a.Id is EventAiActionType.SetPhase or EventAiActionType.ChangePhase or EventAiActionType.RandomPhase or EventAiActionType.RandomPhaseOfRange);
+        var hasRangedMode = events.SelectMany(e => e.Actions ?? []).Any(a => a.Id == EventAiActionType.SetRangedMode);
         for (int i = 0; i < events.Count; ++i)
-            if (unchecked((int)(events[i].PhaseMask ?? 0)) is var never && (never == allPhases || !hasPhases && (never & firstPhase) != 0))
-                creature.EventsWhichNeverRun.Add(i);
+            if (!hasRangedMode && events[i].Flags?.HasFlag(EventAiEventFlags.RangedModeOnly) == true)
+                yield return (i, DeadEventReason.RangedMode);
+            else if (unchecked((int)(events[i].PhaseMask ?? 0)) is var never && (never == allPhases || !hasPhases && (never & firstPhase) != 0))
+                yield return (i, DeadEventReason.Phase);
     }
 
     private async Task Read(ScriptedCreature creature, EventAiEvent e, ScriptPlace place, ScriptDrafts drafts)
@@ -130,11 +134,16 @@ public class EventAiScriptReader : ISniffScriptReader
                     break;
                 default:
                     creature.EventsWithMore.Add(place.Index);
-                    var isAtAggro = e.Id == EventAiEventType.Aggro && chance == EventAiEvent.Always && !isInPhase && !isRandom;
-                    creature.Others.Add(new ScriptedOther(place, Enum.IsDefined(action.Id) ? $"{action.Id} ({(int)action.Id})" : $"{(int)action.Id}", !isAtAggro ? null : action.Id switch
+                    int? comesAfter = chance != EventAiEvent.Always || isInPhase || isRandom ? null : e.Id switch
                     {
-                        EventAiActionType.Die => 0,
-                        EventAiActionType.Despawn => (int)action.Params[0],
+                        EventAiEventType.Aggro => 0,
+                        EventAiEventType.TimerInCombat => (int)e.Params[1],
+                        _ => null
+                    };
+                    creature.Others.Add(new ScriptedOther(place, Enum.IsDefined(action.Id) ? $"{action.Id} ({(int)action.Id})" : $"{(int)action.Id}", action.Id switch
+                    {
+                        EventAiActionType.Die or EventAiActionType.Evade => comesAfter,
+                        EventAiActionType.Despawn => comesAfter + (int)action.Params[0],
                         _ => null
                     }));
                     break;

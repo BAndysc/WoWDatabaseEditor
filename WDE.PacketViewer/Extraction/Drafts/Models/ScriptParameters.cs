@@ -26,6 +26,15 @@ public readonly struct ScriptParameters : IEnumerable<long>, IEquatable<ScriptPa
 
     public ReadOnlySpan<long> AsSpan() => values;
 
+    /// <summary>The same ones with another value in the slot.</summary>
+    public ScriptParameters With(int slot, long value)
+    {
+        var copy = new long[Math.Max(Count, slot + 1)];
+        AsSpan().CopyTo(copy);
+        copy[slot] = value;
+        return new ScriptParameters(copy);
+    }
+
     public bool Equals(ScriptParameters other) => AsSpan().SequenceEqual(other.AsSpan());
     public override bool Equals(object? obj) => obj is ScriptParameters other && Equals(other);
     public override int GetHashCode()

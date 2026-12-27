@@ -46,7 +46,7 @@ public class SmartScriptReader : ISniffScriptReader
         if (creature.Started.Count == 0 && !events.SelectMany(e => e.Actions ?? []).Any(a => a.Id is SmartActionType.SetPhase or SmartActionType.ChangePhase or SmartActionType.RandomPhase or SmartActionType.RandomPhaseOfRange))
             for (int i = 0; i < events.Count; ++i)
                 if (events[i].Phases is not (null or 0))
-                    creature.EventsWhichNeverRun.Add(i);
+                    creature.EventsWhichNeverRun[i] = DeadEventReason.Phase;
         return creature;
     }
 
@@ -150,11 +150,16 @@ public class SmartScriptReader : ISniffScriptReader
                     break;
                 default:
                     creature.EventsWithMore.Add(place.Index);
-                    var isAtAggro = e.Id == SmartEventType.Aggro && chance == Always && !isInPhase && !isInList;
-                    creature.Others.Add(new ScriptedOther(place, NameOf(action.Id), !isAtAggro ? null : action.Id switch
+                    int? comesAfter = chance != Always || isInPhase || isInList ? null : e.Id switch
                     {
-                        SmartActionType.Die => 0,
-                        SmartActionType.Despawn => (int)action.Params[0],
+                        SmartEventType.Aggro => 0,
+                        SmartEventType.UpdateInCombat => (int)e.Params[1],
+                        _ => null
+                    };
+                    creature.Others.Add(new ScriptedOther(place, NameOf(action.Id), action.Id switch
+                    {
+                        SmartActionType.Die or SmartActionType.Evade => comesAfter,
+                        SmartActionType.Despawn => comesAfter + (int)action.Params[0],
                         _ => null
                     }));
                     break;

@@ -134,7 +134,8 @@ public class SniffCreatureDraftTool : McpTool<SniffCreatureDraftInput, SniffCrea
                 return null;
             drafts = plan.IsEmpty ? [] : await composer.Merge(CreatureChecker.ScriptIdOf(entry, null), drafts, plan);
             var added = existing.Events;
-            changes = [.. plan.Lines.Select(l => $"Event {l.Event} now says {string.Join(" or ", l.Texts.Select(t => $"'{t}'"))}, too"), .. plan.Taken.Select(t => t.InsteadOf is { } old ? $"Event {old} replaced, now it {Describe(drafted, t)}. It was {t.Why}" : $"Event {added++} added: {Describe(drafted, t)}")];
+            var merged = plan.IsEmpty ? drafted : await checker.Read(entry, null, ScriptDrafts.Of(drafts));
+            changes = [.. plan.Lines.Select(l => $"Event {l.Event} now says {string.Join(" or ", l.Texts.Select(t => $"'{t}'"))}, too"), .. plan.Taken.Select(t => t.InsteadOf is { } old ? $"Event {old} corrected, now it {Describe(merged, old, t.Subjects)}. It was {t.Why}" : $"Event {added} added: {Describe(merged, added++, t.Subjects)}")];
             planNotes = plan.Notes;
         }
         return new CreatureDraftDto
@@ -145,14 +146,14 @@ public class SniffCreatureDraftTool : McpTool<SniffCreatureDraftInput, SniffCrea
         };
     }
 
-    /// <summary>What the event of the draft does, with the times and the texts.</summary>
-    private string Describe(ScriptedCreature draft, TakenEvent taken)
+    /// <summary>What the event does, with the times and the texts.</summary>
+    private string Describe(ScriptedCreature script, int index, IReadOnlyList<ScriptSubject> subjects)
     {
-        var place = new ScriptPlace(ScriptPart.Event, taken.Draft);
-        var casts = draft.Casts.Where(c => c.Place == place).ToList();
+        var place = new ScriptPlace(ScriptPart.Event, index);
+        var casts = script.Casts.Where(c => c.Place == place).ToList();
         var does = casts.Select(c => $"{CreatureVerifier.Describe(c)} {spells.Value.Named(c.Spell)}")
-            .Concat(taken.Subjects.Where(s => s.Kind != ScriptSubjectKind.Spell).Select(Describe)).Distinct();
-        var texts = draft.Lines.Where(l => l.Place == place).SelectMany(l => l.Texts).Distinct().Select(t => $"'{t}'").ToList();
+            .Concat(subjects.Where(s => s.Kind != ScriptSubjectKind.Spell).Select(Describe)).Distinct();
+        var texts = script.Lines.Where(l => l.Place == place).SelectMany(l => l.Texts).Distinct().Select(t => $"'{t}'").ToList();
         return string.Join(", ", does) + (texts.Count > 0 ? $": {string.Join(" or ", texts)}" : "");
     }
 

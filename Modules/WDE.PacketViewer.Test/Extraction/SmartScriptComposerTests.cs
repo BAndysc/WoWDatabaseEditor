@@ -61,14 +61,59 @@ public class SmartScriptComposerTests
         Assert.That(EventsOf((await composer.KeepExisting([draft])).Drafts.Single()).Count, Is.EqualTo(events));
     }
 
-    [TestCase(true, 5)]
-    [TestCase(false, (int)SmartTargetType.Victim)]
-    public async Task TheTargetOfTheReplacedEventCanBeKept(bool keepsTarget, int target)
+    [TestCase(ScriptFaults.Repeat, 5)]
+    [TestCase(ScriptFaults.Moment, 5)]
+    [TestCase(ScriptFaults.Target, (int)SmartTargetType.Victim)]
+    public async Task TheTargetIsKeptWhenItIsNotWrong(ScriptFaults faults, int target)
     {
-        var plan = new MergePlan([new TakenEvent(0, 0, [], "why", keepsTarget)], []);
+        var plan = new MergePlan([new TakenEvent(0, 0, [], "why", faults)], []);
 
         var e = EventsOf((await composer.Merge(1, [Draft(SmartScriptType.Creature, Bolt)], plan)).Single()).Single()!;
 
         Assert.That((int)e["actions"]![0]!["target"]!["id"]!, Is.EqualTo(target));
+    }
+
+    /// <summary>A range event of EventAI: from 0 to 40 yd every 1 - 2 s, the main spell with a rare flag.</summary>
+    private const string OfUser = """{"script": {"events": [{"id": 9, "chance": 80, "flags": 1027, "phaseMask": 2, "params": [{"index": 0, "value": 0}, {"index": 1, "value": 40}, {"index": 2, "value": 1000}, {"index": 3, "value": 2000}], "actions": [{"id": 11, "params": [{"index": 0, "value": 100}, {"index": 1, "value": 4}, {"index": 2, "value": 1312}]}]}]}}""";
+
+    private async Task<EventAiEvent> Corrected(ScriptFaults faults)
+    {
+        tools.Call(default!, default!).ReturnsForAnyArgs(OfUser);
+        var draft = new SniffScriptDraft
+        {
+            Tool = ScriptTools.EventAiUpdate, Arguments = new EventAiDraft(1, new EventAiScript([new EventAiEvent
+            {
+                Id = EventAiEventType.Range, Flags = EventAiEventFlags.CombatAction | EventAiEventFlags.Repeatable, Params = [5, 30, 7000, 9000], Actions = [new EventAiAction(EventAiActionType.Cast, [Bolt, 1, 0])]
+            }]))
+        };
+        var e = EventsOf((await new EventAiComposer(tools).Merge(1, [draft], new MergePlan([new TakenEvent(0, 0, [], "why", faults)], []))).Single()).Single()!;
+        Assert.That((int)e["phaseMask"]!, Is.EqualTo(2));
+        return DraftJson.Read<EventAiEvent>(e.ToJsonString());
+    }
+
+    [Test]
+    public async Task OnlyTheWrongTimesAreCorrected()
+    {
+        var e = await Corrected(ScriptFaults.Repeat);
+        Assert.That(e.Params, Is.EqualTo(new long[] { 0, 40, 7000, 9000 }));
+        Assert.That(e.Actions![0].Params, Is.EqualTo(new long[] { Bolt, 4, 1312 }));
+        Assert.That((e.Chance, (int)e.Flags!), Is.EqualTo((80, 1027)));
+    }
+
+    [Test]
+    public async Task OnlyTheWrongCastFlagsAreCorrected()
+    {
+        var e = await Corrected(ScriptFaults.CastFlags);
+        Assert.That(e.Params, Is.EqualTo(new long[] { 0, 40, 1000, 2000 }));
+        Assert.That(e.Actions![0].Params, Is.EqualTo(new long[] { Bolt, 4, 0 }));
+    }
+
+    [Test]
+    public async Task AWrongMomentIsReplaced()
+    {
+        var e = await Corrected(ScriptFaults.Moment);
+        Assert.That(e.Params, Is.EqualTo(new long[] { 5, 30, 7000, 9000 }));
+        Assert.That(e.Actions![0].Params, Is.EqualTo(new long[] { Bolt, 4, 1312 }));
+        Assert.That(e.Chance, Is.Null);
     }
 }

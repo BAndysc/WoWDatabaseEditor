@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
@@ -15,6 +16,22 @@ public enum VerificationResult
     NotSeen,
     /// <summary>The sniff has no occasion in which it would happen.</summary>
     CantTell
+}
+
+/// <summary>The parts of an event which can be wrong. The others can stay when it is corrected.</summary>
+[Flags]
+public enum ScriptFaults
+{
+    None = 0,
+    /// <summary>When it happens: the kind of the event, the health, the range.</summary>
+    Moment = 0x1,
+    FirstTime = 0x2,
+    Repeat = 0x4,
+    Chance = 0x8,
+    Target = 0x10,
+    CastFlags = 0x20,
+    /// <summary>What it does.</summary>
+    Action = 0x40
 }
 
 public sealed record SeenTimes
@@ -41,9 +58,9 @@ public sealed record ScriptCheck
     /// <summary>Another spell with the same name was cast.</summary>
     [JsonIgnore]
     public uint? RightSpell { get; init; }
-    /// <summary>The sniff shows another target, not only other times.</summary>
+    /// <summary>What the sniff has something against, None = nothing.</summary>
     [JsonIgnore]
-    public bool HasWrongTarget { get; init; }
+    public ScriptFaults Faults { get; init; }
 }
 
 /// <summary>The sniff shows it, the script does not do it.</summary>

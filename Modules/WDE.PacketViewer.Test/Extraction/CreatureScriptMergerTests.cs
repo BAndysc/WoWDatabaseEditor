@@ -155,11 +155,10 @@ public class CreatureScriptMergerTests
         Assert.That(Taken(CreatureScriptMerger.Plan(AtDeath(Bolt), Check((Event(0), VerificationResult.Confirmed)), AtDeath(Bolt, Shield))), Is.EqualTo("0->0"));
 
     [Test]
-    public void TheTargetIsKeptWhenOnlyTheTimeIsWrong()
+    public void AllFaultsOfTheEventAreCorrected()
     {
         var wrongTime = Check((Event(0), VerificationResult.Differs));
-        Assert.That(CreatureScriptMerger.Plan(Script((0, Bolt)), wrongTime, Script((0, Bolt))).Taken.Single().KeepsTarget);
-        var wrongTarget = wrongTime with { Checks = [wrongTime.Checks[0] with { HasWrongTarget = true }] };
-        Assert.That(CreatureScriptMerger.Plan(Script((0, Bolt)), wrongTarget, Script((0, Bolt))).Taken.Single().KeepsTarget, Is.False);
+        var twice = wrongTime with { Checks = [wrongTime.Checks[0] with { Faults = ScriptFaults.Target }, wrongTime.Checks[0] with { Faults = ScriptFaults.Repeat }] };
+        Assert.That(CreatureScriptMerger.Plan(Script((0, Bolt)), twice, Script((0, Bolt))).Taken.Single().Faults, Is.EqualTo(ScriptFaults.Target | ScriptFaults.Repeat));
     }
 }

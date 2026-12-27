@@ -16,6 +16,11 @@ public static class DraftJson
 
     public static string ToReadableText(this SniffScriptDraft draft) => JsonSerializer.Serialize(draft.Arguments, draft.Arguments.GetType(), Indented);
 
+    private static readonly JsonSerializerOptions IndexedParameters = new() { Converters = { new ScriptParametersConverter.Indexed() } };
+
+    /// <summary>All script tools take them this way.</summary>
+    public static JsonNode ToIndexedJson(this ScriptParameters parameters) => JsonSerializer.SerializeToNode(parameters, IndexedParameters)!;
+
     public static T Read<T>(string json) => JsonSerializer.Deserialize<T>(json, Options) ?? throw new JsonException("Nothing to read");
 
     public static T Read<T>(JsonElement json) => json.Deserialize<T>(Options) ?? throw new JsonException("Nothing to read");
@@ -46,5 +51,5 @@ public static class ScriptTools
 public static class ScriptJson
 {
     public const string EntryOrGuid = "entryOrGuid", ScriptType = "scriptType", Script = "script", Events = "events", Rows = "rows";
-    public const string Conditions = "conditions", Actions = "actions", Target = "target", Id = "id";
+    public const string Conditions = "conditions", Actions = "actions", Target = "target", Id = "id", Params = "params", Flags = "flags", Chance = "chance";
 }

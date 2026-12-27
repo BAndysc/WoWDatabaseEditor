@@ -33,6 +33,7 @@ public enum EventAiActionType
     Cast = 11,
     SetPhase = 22,
     ChangePhase = 23,
+    Evade = 24,
     Flee = 25,
     RandomPhase = 30,
     RandomPhaseOfRange = 31,
@@ -66,6 +67,8 @@ public enum EventAiEventFlags
     Repeatable = 0x1,
     /// <summary>One of its actions, not all.</summary>
     RandomAction = 0x20,
+    /// <summary>Only while <see cref="EventAiActionType.SetRangedMode"/> is on and the creature stays away from its enemy.</summary>
+    RangedModeOnly = 0x100,
     /// <summary>The event waits until the cast succeeds.</summary>
     CombatAction = 0x400
 }
@@ -75,7 +78,9 @@ public enum EventAiCastFlags
 {
     None = 0,
     Triggered = 0x2,
-    MainSpell = 0x100
+    AuraNotPresent = 0x20,
+    MainSpell = 0x100,
+    PlayerOnly = 0x200
 }
 
 /// <summary>What eventai_get returns.</summary>

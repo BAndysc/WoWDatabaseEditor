@@ -35,6 +35,14 @@ public enum CombatTarget
     RandomEnemyButVictim
 }
 
+public static class CombatTargets
+{
+    extension(CombatTarget target)
+    {
+        public bool IsRandom => target is CombatTarget.RandomEnemy or CombatTarget.RandomEnemyButVictim;
+    }
+}
+
 /// <summary>A spell a creature casts in combat, ready to be written. Times in milliseconds.</summary>
 public sealed record CombatSpell
 {
@@ -52,7 +60,14 @@ public sealed record CombatSpell
     public int RangeMax { get; init; }
     /// <summary>What a caster does instead of melee: it stays away from the victim.</summary>
     public bool IsMainSpell { get; init; }
-    /// <summary>The cast flags of the script system of the core.</summary>
+    /// <summary>In percent.</summary>
+    public int Chance { get; init; } = Always;
+    public const int Always = 100;
+    /// <summary>Not on a target which has the aura of the spell.</summary>
+    public bool NeedsNoAura { get; init; }
+    /// <summary>Of the random targets.</summary>
+    public bool OnlyPlayers { get; init; }
+    /// <summary>The other cast flags of the script system of the core.</summary>
     public int CastFlags { get; init; }
     /// <summary>What the creature says with it.</summary>
     public IReadOnlyList<SceneStep> Lines { get; init; } = [];
@@ -74,6 +89,10 @@ public sealed class CombatObservation
     public List<float> Health { get; init; } = new();
     public int OnSelf { get; set; }
     public int OnOthers { get; set; }
+    /// <summary>The ones of the others which are no players.</summary>
+    public int OnCreatures { get; set; }
+    /// <summary>The casts on a target which still had to have the aura of the one before.</summary>
+    public int OverOwnAura { get; set; }
 
     public bool IsHeal { get; init; }
     /// <summary>It can be cast on friends only.</summary>
@@ -87,6 +106,8 @@ public sealed class CombatObservation
     /// <summary>The fights with a cast, and the ones which were long enough and had none.</summary>
     public int FightsWith { get; set; }
     public int FightsWithout { get; set; }
+    /// <summary>How long the fights without a cast were.</summary>
+    public List<int> WithoutMs { get; init; } = new();
     public int DurationMs { get; init; }
 }
 
@@ -141,7 +162,10 @@ public static class CombatPlanner
         var (repeatMin, repeatMax) = cast is CombatCast.Aggro or CombatCast.Death ? (0, 0) : Repeats(seen, likeThis, cast, notes, name);
         if (repeatMax > 0) // 0 = only once
             repeatMin = Math.Max(repeatMin, ShortestRepeat);
-        if (cast == CombatCast.Timed && seen.FightsWithout >= EnoughSamples && seen.FightsWithout > seen.FightsWith)
+        var chance = cast == CombatCast.Timed ? ChanceOf(seen, firstMax) : CombatSpell.Always;
+        if (chance != CombatSpell.Always)
+            notes.Add($"{name}: only {seen.FightsWith} of {seen.FightsWith + seen.WithoutMs.Count(ms => TimerComparison.IsOver(ms, firstMax))} fights which were long enough had it. The chance stands for that, the reason can be another one: a distance, the health");
+        else if (cast == CombatCast.Timed && seen.FightsWithout >= EnoughSamples && seen.FightsWithout > seen.FightsWith)
             notes.Add($"{name}: only {seen.FightsWith} of {seen.FightsWith + seen.FightsWithout} fights had it: it may need a chance, a later first cast or a condition");
         if (likeThis != null)
             notes.Add($"{name}: cast like in the scripts of {groups[0].Select(p => p.Entry).Distinct().Count()} other creature(s)");
@@ -162,8 +186,21 @@ public static class CombatPlanner
             RangeMin = rangeMin,
             RangeMax = rangeMax,
             IsMainSpell = isMain || likeThis?.Count(p => p.IsMainSpell) * 2 > likeThis?.Count,
+            Chance = chance,
+            // (the scripts of the others can have more to say than what fits this creature)
+            NeedsNoAura = seen.OverOwnAura == 0 && likeThis != null && MostFrequent(likeThis.Select(p => p.NeedsNoAura)),
+            OnlyPlayers = target.IsRandom && seen.OnCreatures == 0 && likeThis != null && MostFrequent(likeThis.Select(p => p.OnlyPlayers)),
             CastFlags = likeThis != null ? MostFrequent(likeThis.Select(p => p.CastFlags)) : 0
         };
+    }
+
+    /// <summary>In most of the fights it had to come and did not.</summary>
+    private static int ChanceOf(CombatObservation seen, int firstMax)
+    {
+        const int step = 5;
+        var missed = seen.WithoutMs.Count(ms => TimerComparison.IsOver(ms, firstMax));
+        return missed >= EnoughSamples && missed > seen.FightsWith && seen.FightsWith > 0
+            ? Math.Max(step, (int)Math.Round((double)CombatSpell.Always * seen.FightsWith / (seen.FightsWith + missed) / step) * step) : CombatSpell.Always;
     }
 
     /// <summary>The scripts of the others say something else than what the sniff shows of this creature.</summary>

@@ -48,6 +48,7 @@ public enum SmartActionType
     SetEmoteState = 17,
     SetPhase = 22,
     ChangePhase = 23,
+    Evade = 24,
     FleeForAssist = 25,
     RandomPhase = 30,
     RandomPhaseOfRange = 31,
@@ -113,6 +114,7 @@ public enum SmartCastFlags
 {
     None = 0,
     Triggered = 0x2,
+    AuraNotPresent = 0x20,
     /// <summary>The caster comes closer only when it can't cast.</summary>
     CombatMove = 0x40
 }

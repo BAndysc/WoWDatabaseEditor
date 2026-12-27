@@ -11,7 +11,8 @@ public static class ScriptedSpells
         var flags = (EventAiCastFlags)action.Params[2];
         var cast = new CombatSpell
         {
-            Spell = (uint)action.Params[0], CastFlags = (int)(flags & ~EventAiCastFlags.MainSpell), IsMainSpell = flags.HasFlag(EventAiCastFlags.MainSpell),
+            Spell = (uint)action.Params[0], CastFlags = (int)(flags & ~(EventAiCastFlags.MainSpell | EventAiCastFlags.AuraNotPresent | EventAiCastFlags.PlayerOnly)),
+            IsMainSpell = flags.HasFlag(EventAiCastFlags.MainSpell), NeedsNoAura = flags.HasFlag(EventAiCastFlags.AuraNotPresent), OnlyPlayers = flags.HasFlag(EventAiCastFlags.PlayerOnly),
             Target = (EventAiTarget)action.Params[1] switch
             {
                 EventAiTarget.Self or EventAiTarget.None => CombatTarget.Self,
@@ -43,7 +44,8 @@ public static class ScriptedSpells
         var castFlags = (SmartCastFlags)action[1];
         var cast = new CombatSpell
         {
-            Spell = (uint)action[0], CastFlags = (int)(castFlags & ~SmartCastFlags.CombatMove), IsMainSpell = castFlags.HasFlag(SmartCastFlags.CombatMove),
+            Spell = (uint)action[0], CastFlags = (int)(castFlags & ~(SmartCastFlags.CombatMove | SmartCastFlags.AuraNotPresent)),
+            IsMainSpell = castFlags.HasFlag(SmartCastFlags.CombatMove), NeedsNoAura = castFlags.HasFlag(SmartCastFlags.AuraNotPresent),
             Target = target switch
             {
                 SmartTargetType.Self => CombatTarget.Self,

@@ -39,6 +39,35 @@ public class SceneVerifierTests
 
     private SceneVerification Verify(params ScriptedScene[] others) => SceneVerifier.Verify(script, others, seen, [Actor], spells);
 
+    [Test]
+    public void TheResultCanBeSentAsJson()
+    {
+        script.Steps.Add(Step(script, 0, SceneStepKind.Talk) with { Texts = ["a"] });
+        seen.Add(new SceneStep { Kind = SceneStepKind.Talk, Entry = Actor, Time = 0, Text = "a" });
+        var result = Verify();
+        Assert.That(System.Text.Json.JsonSerializer.Serialize(result), Does.Contain("\"Score\":100").And.Not.Contain("Compared"));
+        var trigger = new TriggerCheck { Script = "x", Result = VerificationResult.Differs };
+        Assert.That(result.With(trigger).Score, Is.EqualTo(50));
+        Assert.That(result.With(trigger with { Result = VerificationResult.CantTell }).Score, Is.EqualTo(100));
+    }
+
+    [Test]
+    public void ADetourOfThePathDiffers()
+    {
+        ScenePosition Place(float x, float y) => new(x, y, 0);
+        ScriptedStep Walk(params ScenePosition[] route) => Step(script, 0, SceneStepKind.Move) with { Route = route, Position = route[^1], Arrival = new TimeRange(9000, 9000) };
+        seen.Add(new SceneStep { Kind = SceneStepKind.Move, Entry = Actor, Time = 0, Position = [60, 0, 0] });
+        script.Steps.Add(Walk(Place(0, 0), Place(60, 0)));
+        Assert.That(Results(Verify()), Is.EqualTo("Confirmed"));
+        script.Steps.Clear();
+        script.Steps.Add(Walk(Place(0, 0), Place(30, 80), Place(40, 0), Place(60, 0)));
+        Assert.That(Verify().Steps.Single().Why, Does.Contain("80 yd off its way"));
+        // it could have gone on after what was seen
+        script.Steps.Clear();
+        script.Steps.Add(Walk(Place(0, 0), Place(60, 0), Place(60, 90)));
+        Assert.That(Results(Verify()), Is.EqualTo("Confirmed"));
+    }
+
     private static string Results(SceneVerification result) => string.Join(" ", result.Steps.Select(s => s.Result));
 
     [Test]
@@ -63,7 +92,7 @@ public class SceneVerifierTests
         Says(20000, "a1");
         script.Steps.Add(Step(script, 0, SceneStepKind.Talk) with { Texts = ["a0"] });
         script.Steps.Add(Step(script, 5000, SceneStepKind.Despawn));
-        script.Steps.Add(Step(script, 20000, SceneStepKind.Talk) with { Texts = ["a1"], IsLost = true });
+        script.Steps.Add(Step(script, 20000, SceneStepKind.Talk) with { Texts = ["a1"], Lost = LostReason.SourceIsGone });
         var steps = Verify().Steps;
         Assert.That(steps.Select(s => s.Result), Is.EqualTo(new[] { VerificationResult.Confirmed, VerificationResult.Differs, VerificationResult.Differs }));
         Assert.That(steps[1].Why, Does.Contain("still there"));

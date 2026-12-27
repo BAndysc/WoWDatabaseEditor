@@ -155,12 +155,12 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
             events.Insert(0, new SmartEvent { Id = SmartEventType.Aggro, Actions = [.. onAggro.Select(Cast), .. LinesOf(onAggro)] });
         // the same event = cast together
         foreach (var together in spells.Where(s => s.Cast is not (CombatCast.Aggro or CombatCast.Death))
-                     .GroupBy(s => s with { Spell = s.Cast == CombatCast.FriendWithoutBuff ? s.Spell : 0, Target = default, CastFlags = 0, IsMainSpell = false, Lines = [] }))
+                     .GroupBy(s => s with { Spell = s.Cast == CombatCast.FriendWithoutBuff ? s.Spell : 0, Target = default, CastFlags = 0, IsMainSpell = false, NeedsNoAura = false, OnlyPlayers = false, Lines = [] }))
         {
             var spell = together.Key;
             var (id, parameters) = EventOf(spell);
             // no time to the next one means again at once
-            events.Add(new SmartEvent { Id = id, Flags = spell.RepeatMax > 0 ? SmartEventFlags.None : SmartEventFlags.NotRepeatable, Params = parameters, Actions = [.. together.Select(Cast), .. LinesOf(together)] });
+            events.Add(new SmartEvent { Id = id, Chance = spell.Chance == CombatSpell.Always ? null : spell.Chance, Flags = spell.RepeatMax > 0 ? SmartEventFlags.None : SmartEventFlags.NotRepeatable, Params = parameters, Actions = [.. together.Select(Cast), .. LinesOf(together)] });
         }
         // the dead cast only what is triggered, and have no victim
         var onDeath = spells.Where(s => s.Cast == CombatCast.Death)
@@ -186,7 +186,7 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
         CombatTarget.RandomEnemy => SmartTargetType.Random,
         CombatTarget.RandomEnemyButVictim => SmartTargetType.RandomNotTop,
         _ => SmartTargetType.Victim
-    }), [spell.Spell, spell.CastFlags | (spell.IsMainSpell ? (int)SmartCastFlags.CombatMove : 0)]);
+    }), [spell.Spell, spell.CastFlags | (int)((spell.IsMainSpell ? SmartCastFlags.CombatMove : 0) | (spell.NeedsNoAura ? SmartCastFlags.AuraNotPresent : 0))]);
 
     public async Task<ILookup<uint, CombatPrecedent>> PrecedentsOf(IReadOnlyCollection<uint> spells)
     {

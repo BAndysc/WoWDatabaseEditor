@@ -70,6 +70,33 @@ public sealed record SceneRoute(ScenePosition From, IReadOnlyList<ScenePosition>
         return leash.Min();
     }
 
+    /// <summary>The place of a scripted way which is the farthest one from where the creature went.</summary>
+    /// <param name="scripted">the way of the script</param>
+    /// <param name="seen">where it went</param>
+    /// <param name="isSeenToTheEnd">it can't have gone on after what was seen</param>
+    public static (ScenePosition Place, float Yards) FindDetour(IReadOnlyList<ScenePosition> scripted, IReadOnlyList<ScenePosition> seen, bool isSeenToTheEnd)
+    {
+        var places = Sample(scripted);
+        int first = 0, last = 0;
+        for (int i = 1; i < places.Count; ++i)
+        {
+            if (places[i].DistanceTo(seen[0]) < places[first].DistanceTo(seen[0]))
+                first = i;
+            if (places[i].DistanceTo(seen[^1]) <= places[last].DistanceTo(seen[^1]))
+                last = i;
+        }
+        var farthest = (Place: seen[0], Yards: 0f);
+        for (int i = first; i <= (isSeenToTheEnd ? places.Count - 1 : last); ++i)
+        {
+            var away = seen.Count == 1 ? places[i].DistanceTo(seen[0]) : float.MaxValue;
+            for (int j = 1; j < seen.Count; ++j)
+                away = Math.Min(away, places[i].DistanceTo(seen[j - 1], seen[j]));
+            if (away > farthest.Yards)
+                farthest = (places[i], away);
+        }
+        return farthest;
+    }
+
     /// <summary>Places on the way, close to each other.</summary>
     private static List<ScenePosition> Sample(IReadOnlyList<ScenePosition> way)
     {

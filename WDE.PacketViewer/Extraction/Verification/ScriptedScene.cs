@@ -8,6 +8,15 @@ namespace WDE.PacketViewer.Extraction.Verification;
 /// <summary>Where a step of a scene is written: the row of a dbscript, or the event of a SmartScript with its action, from 0.</summary>
 public readonly record struct ScriptRow(string Script, int Row, int? Action = null);
 
+public enum LostReason
+{
+    None,
+    /// <summary>The script needs a creature which is gone by then.</summary>
+    SourceIsGone,
+    /// <summary>The script ends before.</summary>
+    Terminated
+}
+
 /// <summary>One step of a script, in the terms of a scene of a sniff.</summary>
 public sealed record ScriptedStep
 {
@@ -33,8 +42,8 @@ public sealed record ScriptedStep
     public bool? Runs { get; init; }
     /// <summary>It is done only sometimes: under a condition or with a chance.</summary>
     public bool IsOptional { get; init; }
-    /// <summary>The server skips it: the script needs a creature which is gone by then.</summary>
-    public bool IsLost { get; init; }
+    /// <summary>Why the server skips it, None = it doesn't.</summary>
+    public LostReason Lost { get; init; }
     /// <summary>All creatures of the entry around do it, not one of them.</summary>
     public bool IsOfAll { get; init; }
 }
@@ -69,7 +78,9 @@ public sealed class ScriptedScene
     public required string Name { get; init; }
     public required ScriptOrigin Origin { get; init; }
     /// <summary>null = it is not known, or nothing which a sniff shows.</summary>
-    public ScriptedTrigger? Trigger { get; init; }
+    public ScriptedTrigger? Trigger { get; set; }
+    /// <summary>Why nothing ever starts it, null = something can.</summary>
+    public string? NeverStarts { get; set; }
     public List<ScriptedStep> Steps { get; } = new();
     public List<ScriptedSearch> Searches { get; } = new();
     /// <summary>What could not be followed or compared.</summary>

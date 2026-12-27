@@ -43,6 +43,11 @@ public sealed class ScriptDrafts
     public IEnumerable<TRow> RowsOf<TRow>(string table) => drafts.Where(d => d.tool == ScriptTools.TableChange && Read<TableName>(d.arguments, d.tool).Table == table)
         .SelectMany(d => Read<TableInsertDraft<TRow>>(d.arguments, d.tool).Rows ?? []);
 
+    /// <summary>The changes of single rows of the table.</summary>
+    /// <exception cref="McpToolException">they have another shape</exception>
+    public IEnumerable<TableUpdateDraft> UpdatesOf(string table) => drafts.Where(d => d.tool == ScriptTools.TableChange && Read<TableName>(d.arguments, d.tool).Table == table)
+        .Select(d => Read<TableUpdateDraft>(d.arguments, d.tool)).Where(d => d is { Key: not null, Fields: not null });
+
     private readonly record struct TableName(string? Table);
 
     private static T Read<T>(JsonElement arguments, string tool)

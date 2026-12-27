@@ -14,7 +14,11 @@ public enum SceneTriggerKind
     UseItem,
     UseGameObject,
     SpellClick,
-    AreaTrigger
+    AreaTrigger,
+    /// <summary>Only of scripts: a fight begins with it, but what comes then is no scene for a draft.</summary>
+    Aggro,
+    /// <summary>Only of scripts.</summary>
+    Death
 }
 
 /// <summary>What happened right before a scene, so what probably starts it.</summary>

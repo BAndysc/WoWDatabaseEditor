@@ -10,8 +10,16 @@ using WDE.PacketViewer.Mcp.SniffEvents;
 
 namespace WDE.PacketViewer.Extraction.Combat;
 
-/// <summary>HasStart = the client was told that the cast begins, not only that it is done. A spell which another one casts has no start.</summary>
-public readonly record struct FightCast(uint Spell, long TimeMs, int Packet, float? HealthPct, bool OnSelf, bool HasStart = true);
+/// <summary>A cast of a creature in a fight.</summary>
+/// <param name="Spell">the spell</param>
+/// <param name="TimeMs">since the beginning of the sniff</param>
+/// <param name="Packet">its number</param>
+/// <param name="HealthPct">of the creature then</param>
+/// <param name="OnSelf">the creature is the target</param>
+/// <param name="HasStart">the client was told that the cast begins, not only that it is done. A spell which another one casts has no start</param>
+/// <param name="Target">the one it was aimed at, null = nobody, or many</param>
+/// <param name="OnCreature">the target is no player</param>
+public readonly record struct FightCast(uint Spell, long TimeMs, int Packet, float? HealthPct, bool OnSelf, bool HasStart = true, string? Target = null, bool OnCreature = false);
 
 /// <summary>One fight of one creature, as far as the player saw it.</summary>
 public sealed class Fight
@@ -108,6 +116,8 @@ public sealed class CombatObserver
     /// <summary>From the start of such a cast to the despawn.</summary>
     private const int FarewellMs = 3000;
     private const int MinFarewells = 2;
+    /// <summary>In percent of its duration: the aura of the last cast is there until then, the cast time can shorten the rest.</summary>
+    private const int SurelyThere = 75;
     private const int ShownLines = 5;
     /// <summary>Every creature dazes a target it hits from behind.</summary>
     public const uint SpellDazed = 1604;
@@ -286,16 +296,20 @@ public sealed class CombatObserver
             if (fight.Casts[i].Spell == spell)
                 return;
         var onSelf = e.Target == null ? e.Targets is { Count: 1 } targets && targets[0] == e.Guid : e.Target == e.Guid;
-        fight.Casts.Add(new FightCast(spell, e.TimeMs, e.Packet, e.HealthPct, onSelf, e.Type != SniffEventType.SpellCast));
+        var target = e.Target ?? (e.Targets is [var only] ? only : null);
+        fight.Casts.Add(new FightCast(spell, e.TimeMs, e.Packet, e.HealthPct, onSelf, e.Type != SniffEventType.SpellCast, target, !onSelf && target != null && IsCreature(target)));
         if (onSelf)
             return;
-        foreach (var target in e.Target != null ? [e.Target] : e.Targets ?? [])
-            if (target != e.Guid && entryOf.TryGetValue(target, out var creature) && database.GetCachedCreatureTemplate(creature) != null)
+        foreach (var other in e.Target != null ? [e.Target] : e.Targets ?? [])
+            if (other != e.Guid && IsCreature(other))
             {
+                var creature = entryOf[other];
                 if (!record.TargetEntries.TryGetValue(spell, out var creatures))
                     creatures = record.TargetEntries[spell] = new();
                 creatures.Add(creature);
             }
+
+        bool IsCreature(string guid) => entryOf.TryGetValue(guid, out var entry) && database.GetCachedCreatureTemplate(entry) != null;
     }
 
     private void Summarize(CombatRecord record, IReadOnlyDictionary<(uint Entry, uint Spell), DeathSpell> deathSpells, CombatTalk talk)
@@ -411,13 +425,21 @@ public sealed class CombatObserver
             Spell = spell, IsHeal = spells.IsHeal(spell), IsForFriends = spells.IsForFriends(spell), IsAroundCaster = spells.IsAroundCaster(spell), IsShot = spells.IsShot(spell), IsRangedAttack = spells.IsRangedAttack(spell), Range = spells.GetSpellRange(spell),
             DurationMs = spells.GetSpellDuration(spell) is { TotalMilliseconds: > 0 and < int.MaxValue } duration ? (int)duration.TotalMilliseconds : 0
         };
+        var lastOn = new Dictionary<string, long>();
         foreach (var fight in fights)
         {
             long? last = null;
+            lastOn.Clear();
             foreach (var cast in fight.Casts)
             {
                 if (cast.Spell != spell)
                     continue;
+                if (cast.Target != null)
+                {
+                    if (lastOn.TryGetValue(cast.Target, out var on) && (cast.TimeMs - on) * 100 < seen.DurationMs * SurelyThere)
+                        seen.OverOwnAura++;
+                    lastOn[cast.Target] = cast.TimeMs;
+                }
                 if (last is { } before)
                     seen.Repeat.Add((int)(cast.TimeMs - before));
                 else if (fight.StartMs is { } start)
@@ -429,13 +451,18 @@ public sealed class CombatObserver
                     seen.OnSelf++;
                 else
                     seen.OnOthers++;
+                if (cast.OnCreature)
+                    seen.OnCreatures++;
             }
             if (last is { } end)
                 seen.LongestWithout = Math.Max(seen.LongestWithout, (int)(fight.EndMs - end));
             if (last != null)
                 seen.FightsWith++;
             else if (fight.EndMs - fight.SeenFromMs >= ShortFightMs)
+            {
                 seen.FightsWithout++;
+                seen.WithoutMs.Add((int)(fight.EndMs - fight.SeenFromMs));
+            }
         }
         return seen;
     }

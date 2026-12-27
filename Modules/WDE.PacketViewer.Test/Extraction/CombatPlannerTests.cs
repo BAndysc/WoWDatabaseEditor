@@ -41,6 +41,31 @@ public class CombatPlannerTests
         Assert.That(plan.RepeatMin, Is.EqualTo(90000));
     }
 
+    private static CombatPrecedent WithFlags(uint entry) => Other(entry, CombatCast.Timed, CombatTarget.RandomEnemy) is var other
+        ? other with { Cast = other.Cast with { NeedsNoAura = true, OnlyPlayers = true } } : throw new System.InvalidOperationException();
+
+    [TestCase(0, 0, true, true)]
+    [TestCase(1, 0, false, true)]
+    [TestCase(0, 1, true, false)]
+    public void TheSniffIsAgainstTheFlagsOfOtherScripts(int overOwnAura, int onCreatures, bool needsNoAura, bool onlyPlayers)
+    {
+        var plan = Plan(new CombatObservation { Spell = 1, First = { 2000 }, OnOthers = 3, OverOwnAura = overOwnAura, OnCreatures = onCreatures }, WithFlags(5));
+        Assert.That((plan.NeedsNoAura, plan.OnlyPlayers), Is.EqualTo((needsNoAura, onlyPlayers)));
+    }
+
+    [Test]
+    public void ASpellOfFewLongFightsHasAChance()
+    {
+        CombatSpell After(int withoutMs) => Plan(new CombatObservation
+        {
+            Spell = 1, First = { 200, 300 }, OnOthers = 2, FightsWith = 2, FightsWithout = 6, WithoutMs = { withoutMs, withoutMs, withoutMs, withoutMs, withoutMs, withoutMs }
+        }, Other(5, CombatCast.Timed));
+
+        Assert.That(After(20000).Chance, Is.EqualTo(25));
+        Assert.That(After(5000).Chance, Is.EqualTo(CombatSpell.Always));
+        Assert.That(notes, Has.Some.Contains("The chance stands for that"));
+    }
+
     [Test]
     public void ShotsAreForEnemiesWhichAreNotNextToIt()
     {

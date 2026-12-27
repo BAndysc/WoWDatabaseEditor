@@ -38,6 +38,7 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
 {
     /// <summary>Only for the reader, the update tools don't take them.</summary>
     private static readonly string[] OnlyForReading = ["readable", "line"];
+    private static readonly string[] OnlyWithValue = [Params, Chance, Flags, Actions];
 
     protected abstract string UpdateTool { get; }
     protected abstract string GetTool { get; }
@@ -150,21 +151,82 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
                 events[lines.Event]![Actions]!.AsArray().Add(action!.DeepClone());
         foreach (var taken in plan.Taken)
         {
-            var e = drafted[taken.Draft]!.DeepClone();
+            var e = drafted[taken.Draft]!.DeepClone().AsObject();
             if (taken.InsteadOf is { } old)
-            {
-                if (events[old]![Conditions] is { } conditions)
-                    e[Conditions] = conditions.DeepClone();
-                if (taken.KeepsTarget && events[old]![Actions] is JsonArray { Count: 1 } before && e[Actions] is JsonArray { Count: 1 } after && before[0]![Target] is { } target)
-                    after[0]![Target] = target.DeepClone();
-                events[old] = e;
-            }
+                events[old] = Corrected(events[old]!.AsObject(), e, taken.Faults);
             else
                 events.Add(e);
         }
         arguments[Script]![Events] = events;
         return [.. joined.Select((draft, i) => i == index ? new SniffScriptDraft { Tool = UpdateTool, Arguments = arguments } : draft)];
     }
+
+    private const ScriptFaults Times = ScriptFaults.FirstTime | ScriptFaults.Repeat;
+    /// <summary>The slots of all events which are compared.</summary>
+    private const int FirstMin = 0, FirstMax = 1, RepeatMin = 2, RepeatMax = 3;
+    /// <summary>In the flags of an event: whether it repeats.</summary>
+    private const int RepeatFlag = 0x1;
+    /// <summary>The parameter of a cast action.</summary>
+    protected const int CastSpell = 0;
+
+    /// <summary>The event of the user, with what the sniff has something against from the draft.</summary>
+    private JsonObject Corrected(JsonObject old, JsonObject draft, ScriptFaults faults)
+    {
+        var isSameMoment = (faults & ScriptFaults.Moment) == 0 && (int)old[Id]! == (int)draft[Id]! && HasUsualSlots((int)old[Id]!);
+        var result = old.DeepClone().AsObject();
+        if (!isSameMoment)
+        {
+            result[Id] = draft[Id]!.DeepClone();
+            result[Params] = draft[Params]?.DeepClone();
+        }
+        else if ((faults & Times) != 0)
+        {
+            var (values, better) = (ParametersOf(old), ParametersOf(draft));
+            if ((faults & ScriptFaults.FirstTime) != 0)
+                values = values.With(FirstMin, better[FirstMin]).With(FirstMax, better[FirstMax]);
+            if ((faults & ScriptFaults.Repeat) != 0)
+                values = values.With(RepeatMin, better[RepeatMin]).With(RepeatMax, better[RepeatMax]);
+            result[Params] = values.ToIndexedJson();
+        }
+        if (!isSameMoment || (faults & ScriptFaults.Repeat) != 0)
+            result[Flags] = (FlagsOf(old) & ~RepeatFlag | FlagsOf(draft)) is not 0 and var flags ? flags : null;
+        if (!isSameMoment || (faults & ScriptFaults.Chance) != 0)
+            result[Chance] = draft[Chance]?.DeepClone();
+        if (!isSameMoment || (faults & (ScriptFaults.Target | ScriptFaults.CastFlags | ScriptFaults.Action)) != 0 || faults == ScriptFaults.None)
+            result[Actions] = CorrectedActions(old, draft, faults);
+        foreach (var name in OnlyWithValue.Where(name => result[name] == null))
+            result.Remove(name);
+        return result;
+    }
+
+    private JsonArray? CorrectedActions(JsonObject old, JsonObject draft, ScriptFaults faults)
+    {
+        var actions = draft[Actions]?.DeepClone().AsArray();
+        if (actions == null || old[Actions] is not JsonArray before)
+            return actions;
+        var hasOtherSpell = (faults & ScriptFaults.Action) != 0;
+        foreach (var cast in before.Where(IsCast))
+            for (int i = 0; i < actions.Count; ++i)
+                if (IsCast(actions[i]) && (hasOtherSpell || SpellOf(actions[i]!) == SpellOf(cast!)))
+                {
+                    actions[i] = CorrectedCast(cast!.AsObject(), actions[i]!.AsObject(), faults);
+                    break;
+                }
+        return actions;
+
+        bool IsCast(JsonNode? action) => action?[Id] is { } id && (int)id == CastAction;
+        long SpellOf(JsonNode action) => ParametersOf(action.AsObject())[CastSpell];
+    }
+
+    /// <summary>The cast of the user, with what is wrong from the draft.</summary>
+    protected abstract JsonObject CorrectedCast(JsonObject old, JsonObject draft, ScriptFaults faults);
+    protected abstract int CastAction { get; }
+    /// <summary>The first time and the pauses of the event are where nearly all of them have them.</summary>
+    protected abstract bool HasUsualSlots(int eventType);
+
+    protected static ScriptParameters ParametersOf(JsonObject o) => o[Params] is { } values ? DraftJson.Read<ScriptParameters>(values.ToJsonString()) : default;
+
+    private static int FlagsOf(JsonObject e) => e[Flags] is { } flags ? (int)flags : 0;
 
     private static void RemoveReadable(JsonNode? node)
     {
@@ -200,6 +262,26 @@ public class EventAiComposer(IMcpToolCaller tools) : ScriptComposerBase(tools)
         return actions.All(a => a.Id == EventAiActionType.Text) ? [.. actions.SelectMany(a => a.Params).Where(text => text != 0)] : null;
     }
 
+    protected override int CastAction => (int)EventAiActionType.Cast;
+    // (other events with a range have their pauses there, too, but their first slots are something else, and nothing says that these are wrong)
+    protected override bool HasUsualSlots(int eventType) => true;
+
+    protected override JsonObject CorrectedCast(JsonObject old, JsonObject draft, ScriptFaults faults)
+    {
+        const int target = 1, flags = 2;
+        var (values, better) = (ParametersOf(old), ParametersOf(draft));
+        values = values.With(CastSpell, better[CastSpell]);
+        if ((faults & ScriptFaults.Target) != 0)
+            values = values.With(target, better[target]);
+        if ((faults & ScriptFaults.CastFlags) != 0)
+            values = values.With(flags, better[flags]);
+        else if ((faults & ScriptFaults.Moment) != 0) // e.g. the dead cast only what is triggered
+            values = values.With(flags, values[flags] | better[flags]);
+        var result = old.DeepClone().AsObject();
+        result[Params] = values.ToIndexedJson();
+        return result;
+    }
+
     protected override IEnumerable<long> LinesOf(ScriptDrafts drafts, long entryOrGuid) => drafts.Of<DbScriptDraft>(ScriptTools.DbScriptUpdate).SelectMany(d => d.Rows)
         .Where(row => row is { Command: DbScriptCommand.Talk, Source: DbScriptObject.OriginalSource }).SelectMany(DbScriptSceneReader.TextIdsOf);
 
@@ -220,6 +302,26 @@ public class SmartScriptComposer(IMcpToolCaller tools) : ScriptComposerBase(tool
     {
         var actions = DraftJson.Read<SmartEvent>(e.ToJsonString()).Actions ?? [];
         return actions.All(IsOwnLine) ? [.. actions.Select(a => a.Params[0])] : null;
+    }
+
+    protected override int CastAction => (int)SmartActionType.Cast;
+    // (its slots are not the same on all cores)
+    protected override bool HasUsualSlots(int eventType) => eventType != (int)SmartEventType.FriendlyHealth;
+
+    protected override JsonObject CorrectedCast(JsonObject old, JsonObject draft, ScriptFaults faults)
+    {
+        const int flags = 1;
+        var (values, better) = (ParametersOf(old), ParametersOf(draft));
+        values = values.With(CastSpell, better[CastSpell]);
+        if ((faults & ScriptFaults.CastFlags) != 0)
+            values = values.With(flags, better[flags]);
+        else if ((faults & ScriptFaults.Moment) != 0) // e.g. the dead cast only what is triggered
+            values = values.With(flags, values[flags] | better[flags]);
+        var result = old.DeepClone().AsObject();
+        result[Params] = values.ToIndexedJson();
+        if ((faults & ScriptFaults.Target) != 0 && draft[Target] is { } target)
+            result[Target] = target.DeepClone();
+        return result;
     }
 
     protected override IEnumerable<long> LinesOf(ScriptDrafts drafts, long entryOrGuid) => drafts.Of<SmartScriptDraft>(ScriptTools.SmartScriptUpdate)

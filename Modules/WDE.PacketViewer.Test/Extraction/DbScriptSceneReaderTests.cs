@@ -62,6 +62,51 @@ public class DbScriptSceneReaderTests
         Assert.That(scene.Steps[1].Time, Is.EqualTo(new TimeRange(12000, 15000)));
     }
 
+    private const string Emote = """{"kind": "Step", "command": 1, "source": "OriginalSource", "params": [{"name": "Emote", "value": 5}]}""";
+
+    private static async Task<ScriptedScene> ReadOne(Scripts tools, DbScriptReference script, IMySqlExecutor? executor = null) =>
+        (await new DbScriptSceneReader(Substitute.For<IDatabaseProvider>(), executor ?? Substitute.For<IMySqlExecutor>(), tools, []).Read(new SceneScripts(script, null, ScriptDrafts.None), new SceneContent(Entry, [Entry], []))).Single();
+
+    [TestCase(0, null, true)]
+    [TestCase(0, 5, true)]
+    [TestCase(1, null, false)]
+    public async Task ARelayOfADeadEventNeverStarts(int phaseMask, int? chance, bool starts)
+    {
+        var relay = new DbScriptReference(DbScriptTable.Relay, 1);
+        var scene = await ReadOne(new Scripts
+        {
+            Rows = { [relay] = Emote },
+            Events = $$"""{"id": 11, "phaseMask": {{phaseMask}}, "chance": {{chance ?? 100}}, "actions": [{"id": 53, "params": [{"index": 0, "value": 1}]}]}"""
+        }, relay);
+        Assert.That(scene.NeverStarts == null, Is.EqualTo(starts));
+        Assert.That(scene.Trigger?.Kind, Is.EqualTo(starts ? SceneTriggerKind.Spawn : (SceneTriggerKind?)null));
+        Assert.That(scene.Notes.Any(n => n.Contains("only in 5%")), Is.EqualTo(chance != null));
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task AQuestHasToKnowItsScript(bool knows)
+    {
+        var script = new DbScriptReference(DbScriptTable.QuestStart, 100);
+        var executor = Substitute.For<IMySqlExecutor>();
+        var quests = knows ? Table([200]) : Table();
+        executor.ExecuteSelectSql(Arg.Is<string>(q => q.Contains("quest_template") && q.Contains("`StartScript` = 100"))).Returns(quests);
+        var scene = await ReadOne(new Scripts { Rows = { [script] = Emote } }, script, executor);
+        Assert.That(scene.NeverStarts == null, Is.EqualTo(knows));
+        if (knows)
+            Assert.That(scene.Trigger, Is.EqualTo(new ScriptedTrigger(SceneTriggerKind.QuestAccept, 200)));
+    }
+
+    [TestCase("", LostReason.Terminated, false)]
+    [TestCase("""{"name": "Search creature", "value": 9}""", LostReason.None, true)]
+    [TestCase("""{"name": "Search condition", "value": 1}""", LostReason.None, false)]
+    public async Task NothingComesAfterTheEnd(string search, LostReason lost, bool isOptional)
+    {
+        var script = new DbScriptReference(DbScriptTable.Event, 1);
+        var scene = await ReadOne(new Scripts { Rows = { [script] = $$"""{{Emote}}, {"kind": "Step", "command": 31, "params": [{{search}}]}, {{Emote}}""" } }, script);
+        Assert.That(scene.Steps.Select(s => (s.Lost, s.IsOptional)), Is.EqualTo(new[] { (LostReason.None, false), (lost, isOptional) }));
+    }
+
     [Test]
     public void AMissingScriptIsNotAnEmptyOne()
     {

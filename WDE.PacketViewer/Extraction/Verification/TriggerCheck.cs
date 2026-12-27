@@ -27,6 +27,18 @@ public sealed record ScriptedTrigger(SceneTriggerKind Kind, uint Id = 0, uint Op
         (SmartScriptType.Creature, SmartEventType.SpellHit) => new ScriptedTrigger(SceneTriggerKind.UseItem, (uint)e.Params[0]),
         (SmartScriptType.Creature, SmartEventType.SpellClick) => new ScriptedTrigger(SceneTriggerKind.SpellClick, Entry: script.EntryOrGuid > 0 ? (uint)script.EntryOrGuid : null),
         (SmartScriptType.Creature, SmartEventType.JustSummoned or SmartEventType.Respawn) => new ScriptedTrigger(SceneTriggerKind.Spawn),
+        (SmartScriptType.Creature, SmartEventType.Aggro) => new ScriptedTrigger(SceneTriggerKind.Aggro),
+        (SmartScriptType.Creature, SmartEventType.Death) => new ScriptedTrigger(SceneTriggerKind.Death),
+        _ => null
+    };
+
+    /// <returns>null = nothing which a sniff shows, e.g. a timer</returns>
+    public static ScriptedTrigger? Of(EventAiEvent e) => e.Id switch
+    {
+        EventAiEventType.Spawned => new ScriptedTrigger(SceneTriggerKind.Spawn),
+        EventAiEventType.Aggro => new ScriptedTrigger(SceneTriggerKind.Aggro),
+        EventAiEventType.Death => new ScriptedTrigger(SceneTriggerKind.Death),
+        EventAiEventType.SpellHit => new ScriptedTrigger(SceneTriggerKind.UseItem, (uint)e.Params[0]),
         _ => null
     };
 
@@ -47,6 +59,8 @@ public sealed record ScriptedTrigger(SceneTriggerKind Kind, uint Id = 0, uint Op
         SceneTriggerKind.UseGameObject => $"gameobject {Entry} is used",
         SceneTriggerKind.SpellClick => $"{Entry} is clicked",
         SceneTriggerKind.AreaTrigger => $"the player enters areatrigger {Id}",
+        SceneTriggerKind.Aggro => "it begins to fight",
+        SceneTriggerKind.Death => "it dies",
         _ => "it spawns"
     };
 }
@@ -59,6 +73,8 @@ public sealed record TriggerCheck
     public required VerificationResult Result { get; init; }
     [Description("What happened in the sniff around the start: a scene has its own reason, so this is only a hint")]
     public string? Sniff { get; init; }
+    [Description("What is wrong with the start, no matter what happened in the sniff")]
+    public string? Why { get; init; }
     public int? Packet { get; init; }
 
     /// <summary>The times of the start are not exact: the script can have pauses which the sniff has not.</summary>
@@ -89,7 +105,7 @@ public sealed record TriggerCheck
         var found = same ?? sameKind ?? other;
         return new TriggerCheck
         {
-            Script = trigger.ToString(), Packet = found?.Packet, Sniff = same != null || found == null ? null : SceneTrigger.Of(found)?.Description,
+            Script = trigger.ToString(), Why = found == null ? $"Nothing happened in the {NearMs / 1000} s before and after the start of the script" : null, Packet = found?.Packet, Sniff = same != null || found == null ? null : SceneTrigger.Of(found)?.Description,
             // it was there before, or the player did something else: a sniff has all what the player does
             Result = same != null ? VerificationResult.Confirmed : sameKind != null || trigger.Kind is not (SceneTriggerKind.UseItem or SceneTriggerKind.AreaTrigger) ? VerificationResult.Differs : VerificationResult.CantTell
         };
@@ -97,8 +113,14 @@ public sealed record TriggerCheck
 
     private static SniffEvent Closer(SniffEvent? one, SniffEvent other, long time) => one == null || Math.Abs(other.TimeMs - time) < Math.Abs(one.TimeMs - time) ? other : one;
 
-    private static bool IsHit(ScriptedTrigger trigger, SniffEvent e, string mainActor) =>
-        trigger.Kind == SceneTriggerKind.UseItem && e.Type == SniffEventType.SpellCast && (trigger.Id == 0 || e.Spell == trigger.Id) && (e.Target == mainActor || e.Targets?.Contains(mainActor) == true);
+    /// <summary>It happens to the main actor, and is no trigger of a draft.</summary>
+    private static bool IsHit(ScriptedTrigger trigger, SniffEvent e, string mainActor) => trigger.Kind switch
+    {
+        SceneTriggerKind.UseItem => e.Type == SniffEventType.SpellCast && (trigger.Id == 0 || e.Spell == trigger.Id) && (e.Target == mainActor || e.Targets?.Contains(mainActor) == true),
+        SceneTriggerKind.Aggro => e.Type is SniffEventType.CombatEnter or SniffEventType.AiReaction && e.Guid == mainActor,
+        SceneTriggerKind.Death => e.Type == SniffEventType.Death && e.Guid == mainActor,
+        _ => false
+    };
 
     private static bool IsSame(ScriptedTrigger trigger, SceneTrigger seen) => trigger.Kind == seen.Kind && (trigger.Id == 0 || trigger.Id == seen.Id) && trigger.Kind switch
     {

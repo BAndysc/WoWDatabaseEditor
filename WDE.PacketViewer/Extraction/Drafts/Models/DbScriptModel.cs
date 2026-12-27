@@ -63,6 +63,7 @@ public enum DbScriptCommand
     SetRun = 25,
     StandState = 28,
     NpcFlags = 29,
+    TerminateScript = 31,
     Face = 36,
     StartRelay = 45,
     CastWithValues = 46
@@ -115,7 +116,8 @@ public static class DbScriptParameters
 {
     public const string Text = "Text", Emote = "Emote", Sound = "Sound", Spell = "Spell", Run = "Run", X = "X", Y = "Y", Z = "Z", O = "O", Speed = "Speed", VerticalSpeed = "Vertical speed",
         StandState = "Stand state", NpcFlags = "NPC flags", Mode = "Mode", Faction = "Faction", Creature = "Creature", DespawnDelay = "Despawn delay", Relay = "Relay", ResetFacing = "Reset facing",
-        RandomTemplate = "Random template", PathId = "Path id", Flags = "Flags", ForcedMovement = "Forced movement";
+        RandomTemplate = "Random template", PathId = "Path id", Flags = "Flags", ForcedMovement = "Forced movement",
+        SearchCreature = "Search creature", PoolId = "Pool id", SearchCondition = "Search condition";
 
     /// <param name="number">from 2, the first one is <see cref="Text"/></param>
     public static string RandomText(int number) => $"Random text {number}";
@@ -144,6 +146,8 @@ public sealed record DbScriptRow
     public required DbScriptRowKind Kind { get; init; }
     public bool? InIf { get; init; }
     public long? Milliseconds { get; init; }
+    /// <summary>Only of <see cref="DbScriptRowKind.If"/>.</summary>
+    public long? ConditionId { get; init; }
     public string? Text { get; init; }
     public DbScriptCommand? Command { get; init; }
     /// <summary>Only when it is read.</summary>

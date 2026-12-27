@@ -74,11 +74,33 @@ public class CreatureVerifierTests
     }
 
     [Test]
+    public void CastFlagsWhichTheSniffContradictsDiffer()
+    {
+        Fought(Bolt, [3000, 13000, 24000]);
+        Casts(Timed(3000, 4000, 10000, 11000) with { Target = CombatTarget.RandomEnemy, NeedsNoAura = true, OnlyPlayers = true });
+        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(VerificationResult.Confirmed));
+        var seen = fights.Spells[Bolt];
+        (seen.OverOwnAura, seen.OnCreatures) = (2, 1);
+        var check = Verify().Checks.Single();
+        Assert.That((check.Result, check.Faults), Is.EqualTo((VerificationResult.Differs, ScriptFaults.CastFlags)));
+        Assert.That(check.Why, Does.Contain("aura").And.Contain("players only"));
+    }
+
+    [TestCase(10000, VerificationResult.Differs)]
+    [TestCase(FightLength, VerificationResult.CantTell)]
+    public void ATimerCantEndTheFightInTheMiddle(int after, VerificationResult result)
+    {
+        Fought(Bolt, [3000]);
+        script.Others.Add(new ScriptedOther(new ScriptPlace(ScriptPart.Event, 0), "Evade", after));
+        Assert.That(Verify().Checks.Select(c => c.Result), result == VerificationResult.Differs ? Has.Some.EqualTo(result) : Has.None.EqualTo(VerificationResult.Differs));
+    }
+
+    [Test]
     public void AnEventInANeverSetPhaseDiffersOnce()
     {
         Fought(Bolt, [3000, 13000, 24000]);
         CastsOf(0, Timed(3000, 4000, 10000, 11000));
-        script.EventsWhichNeverRun.Add(0);
+        script.EventsWhichNeverRun[0] = DeadEventReason.Phase;
         Assert.That(Verify().Checks.Single().Why, Does.Contain("never runs"));
     }
 

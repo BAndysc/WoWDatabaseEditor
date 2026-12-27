@@ -101,7 +101,8 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
     private static EventAiAction Cast(uint spell, EventAiTarget target, int flags = 0) => new(EventAiActionType.Cast, [spell, (long)target, flags]);
 
     private static EventAiAction Cast(CombatSpell spell) =>
-        Cast(spell.Spell, ToTarget(spell.Target), spell.CastFlags | (spell.IsMainSpell ? (int)EventAiCastFlags.MainSpell : 0));
+        Cast(spell.Spell, ToTarget(spell.Target), spell.CastFlags | (int)((spell.IsMainSpell ? EventAiCastFlags.MainSpell : 0) |
+            (spell.NeedsNoAura ? EventAiCastFlags.AuraNotPresent : 0) | (spell.OnlyPlayers ? EventAiCastFlags.PlayerOnly : 0)));
 
     /// <returns>null = the spell is cast by an event with other ones</returns>
     private static EventAiEvent? EventOf(CombatSpell spell)
@@ -117,7 +118,7 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
         };
         return e is var (id, parameters) ? new EventAiEvent
         {
-            Id = id, Flags = EventAiEventFlags.CombatAction | (spell.RepeatMax > 0 ? EventAiEventFlags.Repeatable : 0), Params = parameters, Actions = [Cast(spell)]
+            Id = id, Chance = spell.Chance == CombatSpell.Always ? null : spell.Chance, Flags = EventAiEventFlags.CombatAction | (spell.RepeatMax > 0 ? EventAiEventFlags.Repeatable : 0), Params = parameters, Actions = [Cast(spell)]
         } : null;
     }
 
