@@ -294,7 +294,9 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
             scene.Plays.Count(p => SceneTrigger.Find(events, scene.MainActor, starters, p.TimeMs)?.Description == trigger.Description) * 2 <= scene.Plays.Count)
             return null;
         trigger = await WithGiver(trigger, scene.MainEntry);
-        if (scene.Plays.Count <= 1 && !await trigger.IsAbout(steps.Select(s => s.Entry).ToHashSet(), database))
+        var acting = steps.Select(s => s.Entry).ToHashSet();
+        var isSummon = trigger.Kind == SceneTriggerKind.UseItem && spells.Value.SummonedBy(trigger.Id).Any(acting.Contains);
+        if (scene.Plays.Count <= 1 && !isSummon && !await trigger.IsAbout(acting, database))
             notes.Add($"Nothing in the sniff links '{trigger.Description}' with the scene, it can be a coincidence: check that the scene has something to do with it before you use this start");
         var delay = scene.StartMs - trigger.TimeMs;
         // what the actors did before it has another reason
