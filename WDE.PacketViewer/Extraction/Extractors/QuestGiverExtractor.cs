@@ -1,0 +1,83 @@
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using WDE.Common.Database;
+using WDE.Module.Attributes;
+using WDE.PacketViewer.Extraction.Movement;
+using WDE.PacketViewer.Mcp.SniffEvents;
+using WDE.QueryGenerators.Base;
+using WDE.SqlQueryGenerator;
+
+namespace WDE.PacketViewer.Extraction.Extractors;
+
+/// <summary>Who gave a quest to the player and who took it back.</summary>
+[AutoRegister]
+[SingleInstance]
+public class QuestGiverExtractor : ISniffCandidateExtractor
+{
+    private readonly ICachedDatabaseProvider database;
+    private readonly IQuestRelationProvider? relations;
+
+    public QuestGiverExtractor(ICachedDatabaseProvider database, IEnumerable<IQuestRelationProvider> relations)
+    {
+        this.database = database;
+        this.relations = relations.FirstOrDefault();
+    }
+
+    public string Kind => "questgiver";
+    public string Description => "Creatures and gameobjects which start or end a quest in the sniff, but not in the database";
+
+    public sealed record Relation(bool Starts, bool IsGameObject, uint Entry, uint Quest);
+
+    /// <summary>The relations with the packets they are seen in.</summary>
+    public static Dictionary<Relation, List<int>> Find(IEnumerable<IReadOnlyList<SniffEvent>> sniffs)
+    {
+        var result = new Dictionary<Relation, List<int>>();
+        foreach (var events in sniffs)
+            foreach (var e in events)
+            {
+                if (e.Type is not ("quest_accept" or "quest_reward") || e.Quest is not { } quest || e.Entry is not { } entry || e.ObjectType is not ("Creature" or "Vehicle" or "GameObject"))
+                    continue;
+                var relation = new Relation(e.Type == "quest_accept", e.ObjectType == "GameObject", entry, quest);
+                if (!result.TryGetValue(relation, out var packets))
+                    result[relation] = packets = new List<int>();
+                packets.Add(e.Packet);
+            }
+        return result;
+    }
+
+    public async Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
+    {
+        if (relations == null)
+            return;
+        foreach (var (relation, packets) in Find(context.Sniffs.Select(s => s.Events)))
+        {
+            token.ThrowIfCancellationRequested();
+            var name = relation.IsGameObject ? database.GetCachedGameObjectTemplate(relation.Entry)?.Name : database.GetCachedCreatureTemplate(relation.Entry)?.Name;
+            if (context.OnlyEntry is { } only && relation.Entry != only || name == null || await database.GetQuestTemplate(relation.Quest) is not { } quest)
+                continue;
+            var type = relation.IsGameObject ? QuestRelationObjectType.GameObject : QuestRelationObjectType.Creature;
+            var known = relation.Starts ? await database.GetQuestStarters(relation.Quest) : await database.GetQuestEnders(relation.Quest);
+            var exists = known.Any(k => k.Type == type && k.Entry == relation.Entry);
+            if (exists && !context.IncludeExisting)
+                continue;
+            var verb = relation.Starts ? "starts" : "ends";
+            var notes = new List<string>();
+            if (exists)
+                notes.Add("The database has it already");
+            else if (known.Count == 0)
+                notes.Add($"Nothing {verb} the quest in the database");
+            else
+                notes.Add($"In the database it is {string.Join(", ", known.Select(k => $"{k.Type} {k.Entry}"))}: both, or one of them instead of the other? It can be the same person in another phase");
+            result.Add(new SniffCandidate
+            {
+                Id = $"questgiver:{verb}:{type}:{relation.Entry}:{relation.Quest}", Kind = Kind, Entry = relation.Entry, Packets = packets.Take(5).ToList(), Notes = notes,
+                Confidence = known.Count == 0 || exists ? ExtractionConfidence.High : ExtractionConfidence.Medium,
+                Title = $"{name} ({relation.Entry}) {verb} \"{quest.Name}\" ({relation.Quest})",
+                Details = new { quest = relation.Quest, relation.Starts, inDatabase = known.Select(k => new { type = k.Type.ToString(), entry = k.Entry }).ToList() },
+                CreateQuery = exists ? null : _ => Task.FromResult<IQuery?>(relations.Insert(relation.Starts, type, relation.Entry, relation.Quest))
+            });
+        }
+    }
+}

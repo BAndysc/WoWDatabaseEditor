@@ -22,7 +22,7 @@ public class SniffExtractCandidatesInput
 {
     [Description("Packet viewer documents (packet_documents). Give all sniffs of the same content together: a path seen only in parts is joined")]
     public required List<int> DocumentIndexes { get; init; }
-    [Description("Only these kinds: addon, ambient, areaphase, combat, coverage, patrol, phase, scene, spawn, visibility, wander. Omitted = all")]
+    [Description("Only these kinds: addon, ambient, areaphase, combat, coverage, patrol, phase, questgiver, scene, spawn, visibility, wander. Omitted = all")]
     public List<string>? Kinds { get; init; }
     [Description("Only this creature/gameobject entry")]
     public uint? Entry { get; init; }
@@ -81,7 +81,7 @@ public class SniffExtractCandidatesTool : McpTool<SniffExtractCandidatesInput, S
     }
 
     public override string Name => "sniff_extract_candidates";
-    public override string Description => "Compares whole sniffs with the world database and proposes changes: patrol paths, random movement, creature addons, missing spawns, phase auras (spell_area), phases with the quest steps which switch them (phase_area and conditions, Cataclysm and newer), drafts of combat scripts and of what creatures repeat outside of combat, and creatures which act but have no script. Every candidate has a stable id, a confidence, the source packets and notes on what to check. Review them and apply the good ones with sniff_apply_candidates; scripts come as drafts for the script tool of the core.";
+    public override string Description => "Compares whole sniffs with the world database and proposes changes: quest givers, patrol paths, random movement, creature addons, missing spawns, phase auras (spell_area), phases with the quest steps which switch them (phase_area and conditions, Cataclysm and newer), drafts of combat scripts and of what creatures repeat outside of combat, and creatures which act but have no script. Every candidate has a stable id, a confidence, the source packets and notes on what to check. Review them and apply the good ones with sniff_apply_candidates; scripts come as drafts for the script tool of the core.";
 
     protected override async Task<SniffExtractCandidatesOutput> Execute(SniffExtractCandidatesInput input, CancellationToken token)
     {

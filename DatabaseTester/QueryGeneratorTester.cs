@@ -36,6 +36,7 @@ public class QueryGeneratorTester
     private readonly IQueryGenerator<SpellAreaUpdate> spellArea;
     private readonly IEnumerable<IPhaseAreaProvider> phaseAreas;
     private readonly IEnumerable<ICreaturePathAttachmentProvider> pathAttachments;
+    private readonly IEnumerable<IQuestRelationProvider> questRelations;
 
     public QueryGeneratorTester(IQueryGenerator<CreatureSpawnModelEssentials> creature,
         IQueryGenerator<GameObjectSpawnModelEssentials> gameobject,
@@ -64,8 +65,10 @@ public class QueryGeneratorTester
         IQueryGenerator<CreatureMovementUpdate> creatureMovement,
         IQueryGenerator<SpellAreaUpdate> spellArea,
         IEnumerable<IPhaseAreaProvider> phaseAreas,
-        IEnumerable<ICreaturePathAttachmentProvider> pathAttachments)
+        IEnumerable<ICreaturePathAttachmentProvider> pathAttachments,
+        IEnumerable<IQuestRelationProvider> questRelations)
     {
+        this.questRelations = questRelations;
         this.creature = creature;
         this.gameobject = gameobject;
         this.spawnGroupTemplate = spawnGroupTemplate;
@@ -272,6 +275,10 @@ public class QueryGeneratorTester
                     new PhaseCondition(1, PhaseQuestStates.Complete, 0, 0, false, "1"), new PhaseCondition(1, 0, 1, 1, true, "1")
                 }
             });
+        foreach (var questRelation in questRelations)
+            foreach (var starts in new[] { true, false })
+                foreach (var type in new[] { QuestRelationObjectType.Creature, QuestRelationObjectType.GameObject })
+                    yield return () => questRelation.Insert(starts, type, 0xFFFFFF - 1, 1);
         foreach (var attachment in pathAttachments)
         {
             yield return () => attachment.Attach(0xFFFFFF - 1, attachment.AllocatePathId(0xFFFFFF - 1));

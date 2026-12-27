@@ -467,8 +467,31 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
 
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketQuestGiverQuestComplete packet)
     {
-        Add(basePacket, "quest_reward", null).Quest = packet.QuestId;
+        questEnders.Remove(packet.QuestId, out var ender);
+        Add(basePacket, "quest_reward", ender).Quest = packet.QuestId;
         return base.Process(in basePacket, in packet);
+    }
+
+    // the packet of the reward does not tell who gives it, the ones before it do
+    private readonly Dictionary<uint, UniversalGuid> questEnders = new();
+
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketQuestGiverCompleteQuestRequest packet)
+    {
+        AddQuestEnder(packet.QuestId, packet.QuestGiver);
+        return base.Process(in basePacket, in packet);
+    }
+
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketQuestGiverRequestItems packet)
+    {
+        AddQuestEnder(packet.QuestId, packet.QuestGiver);
+        return base.Process(in basePacket, in packet);
+    }
+
+    private void AddQuestEnder(uint quest, UniversalGuid guid)
+    {
+        // the player: a quest which completes itself
+        if (guid.Type is UniversalHighGuid.Creature or UniversalHighGuid.Vehicle or UniversalHighGuid.GameObject)
+            questEnders[quest] = guid;
     }
 
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketQuestFailed packet)
