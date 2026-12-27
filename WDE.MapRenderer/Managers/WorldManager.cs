@@ -83,8 +83,9 @@ public class WorldManager : System.IDisposable
             wdtPath = gameFiles.Wdt(gameContext.CurrentMap->Directory);
             wdlPath = gameFiles.Wdl(gameContext.CurrentMap->Directory);
         }
-        var wdtBytes = await gameFiles.ReadFile(wdtPath);
-        var wdlBytes = await gameFiles.ReadFile(wdlPath);
+        // both are only read here: the arrays go back to the pool whichever way this ends
+        using var wdtBytes = await gameFiles.ReadFile(wdtPath);
+        using var wdlBytes = await gameFiles.ReadFile(wdlPath);
         if (wdtBytes == null)
         {
             CurrentWdt = null;
