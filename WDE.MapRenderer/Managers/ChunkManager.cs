@@ -465,7 +465,6 @@ namespace WDE.MapRenderer.Managers
 
             var WDTflag = worldManager.CurrentWdt?.Header.flags;
 
-
             string fullName, fullNameTex0, fullNameObj0, fullNameLod;
             unsafe
             {
@@ -488,43 +487,87 @@ namespace WDE.MapRenderer.Managers
                 return;
             }
 
+            // parsing the file and all the work on its content stay off the game thread
             await engine.EnterThreadPool;
+            var adt = ParseAdt(fullName, file, fileTex0, fileObj0, fileLod, WDTflag);
+            var terrain = PrepareTerrain(adt, chunk);
 
-            chunk.heights = new float[Constants.ChunksInBlockX * 9, Constants.ChunksInBlockY * 9];
-            var middleHeights = chunk.middleHeights = new float[ChunkInstance.SquaresInRow * ChunkInstance.SquaresInRow];
-            var groundEffects = chunk.groundEffects = new uint[ChunkInstance.SquaresInRow * ChunkInstance.SquaresInRow];
+            await engine.EnterGameLoop;
 
-            // All ChunksInBlock sub-chunk splat/holes maps are merged into ONE 2D texture per tile
-            // (a 16x16 grid of the per-chunk cells), sampled bindlessly with a sub-UV computed from
-            // ChunkId - so terrain has just two ordinary bindless 2D textures per tile instead of a
-            // set-1 sampler2DArray. See lit.frag atlasUV(): the chunk-local UV is clamped + half-texel
-            // inset so linear filtering never crosses a cell seam (no bleed; matches the old per-layer
-            // ClampToEdge exactly).
-            const int splatCell = 64, holesCell = 4;
-            int splatAtlasW = Constants.ChunksInBlockX * splatCell; // 1024
-            int holesAtlasW = Constants.ChunksInBlockX * holesCell; // 64
-            Rgba32[] splatAtlas = new Rgba32[splatAtlasW * splatAtlasW];
-            Rgba32[] holesAtlas = new Rgba32[holesAtlasW * holesAtlasW];
-            Vector4[] heightsNormal = null!;
-            Int4[] chunkToSplatIdxBindless = null!;
-            ADT adt = null!;
+            if (cancelationToken.IsCancellationRequested)
+            {
+                terrain.ReturnArrays();
+                tasksource.SetResult();
+                return;
+            }
 
-            heightsNormal = new Vector4[1 * Constants.VerticesInChunk * Constants.ChunksInBlock];
-            chunkToSplatIdxBindless = new Int4[ChunkToSplatSlotElements];
+            CreateTerrainColliders(chunk, terrain);
+            await CreateTerrain(chunk, adt, terrain);
+            if (adt.HasLiquid)
+                CreateWater(chunk, adt);
 
+            if (cancelationToken.IsCancellationRequested)
+            {
+                tasksource.SetResult();
+                return;
+            }
+
+            // Retain placements so objects can be spawned later (only in the inner ring; not here).
+            chunk.m2Placements = adt.M2Objects;
+            chunk.wmoPlacements = adt.WorldMapObjects;
+
+            tasksource.SetResult();
+        }
+
+        // All ChunksInBlock sub-chunk splat/holes maps are merged into ONE 2D texture per tile
+        // (a 16x16 grid of the per-chunk cells), sampled bindlessly with a sub-UV computed from
+        // ChunkId - so terrain has just two ordinary bindless 2D textures per tile instead of a
+        // set-1 sampler2DArray. See lit.frag atlasUV(): the chunk-local UV is clamped + half-texel
+        // inset so linear filtering never crosses a cell seam (no bleed; matches the old per-layer
+        // ClampToEdge exactly).
+        private const int SplatCell = 64;
+        private const int HolesCell = 4;
+        private const int SplatAtlasSize = Constants.ChunksInBlockX * SplatCell; // 1024
+        private const int HolesAtlasSize = Constants.ChunksInBlockX * HolesCell; // 64
+
+        /// <summary>What is made of the file of a tile off the game thread; the game thread makes the terrain of it.</summary>
+        private sealed class TerrainTileData
+        {
+            /// <summary>For every vertex: its normal, the color painted on it and its height, the way lit.vert reads them</summary>
+            public Vector4[] HeightsNormal = null!;
+            public Rgba32[] SplatAtlas = null!;
+            public Rgba32[] HolesAtlas = null!;
+            /// <summary>Vertices of each chunk and the indices which are the same for all of them, both from the array pools</summary>
+            public Vector3[][] SubVertices = null!;
+            public ushort[] ColliderIndices = null!;
+            public float MinHeight, MaxHeight;
+
+            public void ReturnArrays()
+            {
+                foreach (var vertices in SubVertices)
+                    if (vertices != null)
+                        ArrayPool<Vector3>.Shared.Return(vertices);
+                ArrayPool<ushort>.Shared.Return(ColliderIndices);
+            }
+        }
+
+        /// <summary>The position of the corner of a tile from which its chunks go</summary>
+        private static Vector3 GetTilePosition(ADT adt) => new(adt.Chunks[0].BasePosition.X, adt.Chunks[0].BasePosition.Y, 0);
+
+        private ADT ParseAdt(string name, PooledArray<byte> file, PooledArray<byte>? fileTex0, PooledArray<byte>? fileObj0, PooledArray<byte>? fileLod, WdtFlags? wdtFlags)
+        {
             try
             {
-                adt = new ADT(gameFiles.WoWVersion, new MemoryBinaryReader(file),
+                return new ADT(gameFiles.WoWVersion, new MemoryBinaryReader(file),
                     fileTex0 == null ? null : new MemoryBinaryReader(fileTex0),
                     fileObj0 == null ? null : new MemoryBinaryReader(fileObj0),
-                    fileLod == null ? null : new MemoryBinaryReader(fileLod), WDTflag,
+                    fileLod == null ? null : new MemoryBinaryReader(fileLod), wdtFlags,
                     dbcManager.LiquidObjectStore, dbcManager.LiquidTypeStore, dbcManager.LiquidMaterialStore);
             }
             catch (Exception e)
             {
-                Console.WriteLine("Exception while loading ADT " + fullName);
+                Console.WriteLine("Exception while loading ADT " + name);
                 Console.WriteLine(e);
-                adt = null;
                 throw;
             }
             finally
@@ -534,9 +577,18 @@ namespace WDE.MapRenderer.Managers
                 fileObj0?.Dispose();
                 fileLod?.Dispose();
             }
+        }
 
-            if (adt == null)
-                return;
+        /// <summary>Everything about the ground of a tile which doesn't need the game thread: heights, the maps of its
+        /// layers and holes, and what the chunk remembers for lookups (heights, areas, what grows where).</summary>
+        private static TerrainTileData PrepareTerrain(ADT adt, ChunkInstance chunk)
+        {
+            chunk.heights = new float[Constants.ChunksInBlockX * 9, Constants.ChunksInBlockY * 9];
+            var middleHeights = chunk.middleHeights = new float[ChunkInstance.SquaresInRow * ChunkInstance.SquaresInRow];
+            var groundEffects = chunk.groundEffects = new uint[ChunkInstance.SquaresInRow * ChunkInstance.SquaresInRow];
+            var splatAtlas = new Rgba32[SplatAtlasSize * SplatAtlasSize];
+            var holesAtlas = new Rgba32[HolesAtlasSize * HolesAtlasSize];
+            var heightsNormal = new Vector4[Constants.VerticesInChunk * Constants.ChunksInBlock];
 
             // All the CPU-heavy prep (vertex grids, per-pixel splat/shadow merge, holes cells)
             // stays on the thread pool - the game loop below only creates meshes/entities/GPU
@@ -588,8 +640,8 @@ namespace WDE.MapRenderer.Managers
                 {
                     // this chunk's cell in the per-tile atlas. ChunkId = i*16+j (array order),
                     // so the shader's cell = (ChunkId%16, ChunkId/16) = (j, i) - keep these in sync.
-                    int splatCellX = j * splatCell, splatCellY = i * splatCell;
-                    int holesCellX = j * holesCell, holesCellY = i * holesCell;
+                    int splatCellX = j * SplatCell, splatCellY = i * SplatCell;
+                    int holesCellX = j * HolesCell, holesCellY = i * HolesCell;
 
                     var c = adt.Chunks[i * Constants.ChunksInBlockX + j];
                     chunk.areaIds[i, j] = c.AreaId;
@@ -650,7 +702,7 @@ namespace WDE.MapRenderer.Managers
                         {
                             for (int hy = 0; hy < 4; hy++)
                             {
-                                holesAtlas[(holesCellX + hx) + (holesCellY + hy) * holesAtlasW] =
+                                holesAtlas[(holesCellX + hx) + (holesCellY + hy) * HolesAtlasSize] =
                                     new Rgba32(holes[hx, hy] ? 255 : 0, 0, 0);
                             }
                         }
@@ -671,24 +723,28 @@ namespace WDE.MapRenderer.Managers
                             col.G = (byte)Math.Min(col.G, left);
                             left -= col.G;
                             col.R = (byte)Math.Min(col.R, left);
-                            splatAtlas[(splatCellX + _x) + (splatCellY + _y) * splatAtlasW] = col;
+                            splatAtlas[(splatCellX + _x) + (splatCellY + _y) * SplatAtlasSize] = col;
                         }
                     }
                 }
             }
 
-            await engine.EnterGameLoop;
-
-            if (cancelationToken.IsCancellationRequested)
+            return new TerrainTileData
             {
-                foreach (var v in subVertices)
-                    if (v != null)
-                        ArrayPool<Vector3>.Shared.Return(v);
-                ArrayPool<ushort>.Shared.Return(colliderIndices);
-                tasksource.SetResult();
-                return;
-            }
+                HeightsNormal = heightsNormal,
+                SplatAtlas = splatAtlas,
+                HolesAtlas = holesAtlas,
+                SubVertices = subVertices,
+                ColliderIndices = colliderIndices,
+                MinHeight = minHeight,
+                MaxHeight = maxHeight
+            };
+        }
 
+        private void CreateTerrainColliders(ChunkInstance chunk, TerrainTileData terrain)
+        {
+            var subVertices = terrain.SubVertices;
+            var colliderIndices = terrain.ColliderIndices;
             // colliders: one managed mesh + entity per sub-chunk (mesh/entity managers are
             // game-thread only)
             for (int idx = 0; idx < Constants.ChunksInBlock; ++idx)
@@ -705,7 +761,16 @@ namespace WDE.MapRenderer.Managers
                 entityManager.SetParent(entity, chunk.groupNode);
             }
             ArrayPool<ushort>.Shared.Return(colliderIndices);
+        }
 
+        /// <summary>The textures, the material and the entity which draw the ground of a tile.</summary>
+        private async ValueTask CreateTerrain(ChunkInstance chunk, ADT adt, TerrainTileData terrain)
+        {
+            var heightsNormal = terrain.HeightsNormal;
+            var splatAtlas = terrain.SplatAtlas;
+            var holesAtlas = terrain.HolesAtlas;
+            float minHeight = terrain.MinHeight, maxHeight = terrain.MaxHeight;
+            var chunkToSplatIdxBindless = new Int4[ChunkToSplatSlotElements];
             int chnk = 0;
             var material = materialManager.CreateMaterial<LitMaterialData_t>(pipeline);
             chunk.material = material;
@@ -714,16 +779,16 @@ namespace WDE.MapRenderer.Managers
 
             var chunkMesh = woWMeshManager.MeshOfChunk;
             var t = new Transform();
-            t.Position = new Vector3(adt.Chunks[0].BasePosition.X, adt.Chunks[0].BasePosition.Y, 0);
+            t.Position = GetTilePosition(adt);
             t.Scale = new Vector3(1);
         
             // one merged 2D atlas texture each, sampled bindlessly (indices baked into the material
             // data below). SetFiltering/SetWrapping must precede GetBindlessIndex (the sampler slot
             // is resolved from the texture's current state).
-            chunk.splatMapTex = textureManager.CreateTexture(new Rgba32[][] { splatAtlas }, splatAtlasW, splatAtlasW, false);
+            chunk.splatMapTex = textureManager.CreateTexture(new Rgba32[][] { splatAtlas }, SplatAtlasSize, SplatAtlasSize, false);
             textureManager.SetFiltering(chunk.splatMapTex, FilteringMode.Linear);
             textureManager.SetWrapping(chunk.splatMapTex, WrapMode.ClampToEdge);
-            chunk.holesMapTex = textureManager.CreateTexture(new Rgba32[][] { holesAtlas }, holesAtlasW, holesAtlasW, false);
+            chunk.holesMapTex = textureManager.CreateTexture(new Rgba32[][] { holesAtlas }, HolesAtlasSize, HolesAtlasSize, false);
             textureManager.SetFiltering(chunk.holesMapTex, FilteringMode.Nearest);
             textureManager.SetWrapping(chunk.holesMapTex, WrapMode.ClampToEdge);
 
@@ -814,100 +879,85 @@ namespace WDE.MapRenderer.Managers
             chunk.terrainEntity = terrainEntity;
             entityManager.SetParent(terrainEntity, chunk.groupNode);
             chunk.terrainLoaded = true;
+        }
 
-            // water here
-            if (adt.HasLiquid)
+        private void CreateWater(ChunkInstance chunk, ADT adt)
+        {
+            var tilePosition = GetTilePosition(adt);
+            float adtposx = tilePosition.X;
+            float adtposy = tilePosition.Y;
+
+            bool allWaterLayersHaveEqualSize = true;
+            float? waterHeight = null;
+
+            for (int chunkY = 0; chunkY < Constants.ChunksInBlockY; ++chunkY) // for each subchunk
             {
-                float adtposx = t.Position.X;
-                float adtposy = t.Position.Y;
+                for (int chunkX = 0; chunkX < Constants.ChunksInBlockX; ++chunkX)
+                {
+                    var liquidChunk = adt.MH2OLiquidChunks[chunkY * Constants.ChunksInBlockX + chunkX];
+                    if (liquidChunk.LayerCount != 1 ||
+                        !liquidChunk.LiquidInstances![0].IsSingleHeight ||
+                        (waterHeight.HasValue &&
+                        Math.Abs(liquidChunk.LiquidInstances[0].MinHeightLevel - waterHeight.Value) > float.Epsilon))
+                    {
+                        allWaterLayersHaveEqualSize = false;
+                        break;
+                    }
 
-                bool allWaterLayersHaveEqualSize = true;
-                float? waterHeight = null;
-
+                    waterHeight = liquidChunk.LiquidInstances[0].MinHeightLevel;
+                }
+            }
+            
+            IMesh waterMesh;
+            Vector3 meshPosition = Vector3.Zero;
+            if (allWaterLayersHaveEqualSize)
+            {
+                var merged = woWMeshManager.GenerateGiganticWaterMesh(waterHeight!.Value);
+                waterMesh = meshManager.CreateMesh(merged.Item1, merged.Item2);
+                meshPosition = new Vector3(adtposx, adtposy, 0);
+            }
+            else
+            {
+                List<Vector3[]> verticesSet = new List<Vector3[]>();
+                List<ushort[]> indicesSet = new List<ushort[]>();
+                List<Vector3> offsets = new List<Vector3>();
+                
                 for (int chunkY = 0; chunkY < Constants.ChunksInBlockY; ++chunkY) // for each subchunk
                 {
                     for (int chunkX = 0; chunkX < Constants.ChunksInBlockX; ++chunkX)
                     {
                         var liquidChunk = adt.MH2OLiquidChunks[chunkY * Constants.ChunksInBlockX + chunkX];
-                        if (liquidChunk.LayerCount != 1 ||
-                            !liquidChunk.LiquidInstances![0].IsSingleHeight ||
-                            (waterHeight.HasValue &&
-                            Math.Abs(liquidChunk.LiquidInstances[0].MinHeightLevel - waterHeight.Value) > float.Epsilon))
-                        {
-                            allWaterLayersHaveEqualSize = false;
-                            break;
-                        }
-
-                        waterHeight = liquidChunk.LiquidInstances[0].MinHeightLevel;
-                    }
-                }
-                
-                IMesh waterMesh;
-                Vector3 meshPosition = Vector3.Zero;
-                if (allWaterLayersHaveEqualSize)
-                {
-                    var merged = woWMeshManager.GenerateGiganticWaterMesh(waterHeight!.Value);
-                    waterMesh = meshManager.CreateMesh(merged.Item1, merged.Item2);
-                    meshPosition = new Vector3(adtposx, adtposy, 0);
-                }
-                else
-                {
-                    List<Vector3[]> verticesSet = new List<Vector3[]>();
-                    List<ushort[]> indicesSet = new List<ushort[]>();
-                    List<Vector3> offsets = new List<Vector3>();
+                        var chunkposx = adtposx - ( (chunkY) * Constants.ChunkSize);
+                        var chunkposy = adtposy - ( (chunkX) * Constants.ChunkSize);
                     
-                    for (int chunkY = 0; chunkY < Constants.ChunksInBlockY; ++chunkY) // for each subchunk
-                    {
-                        for (int chunkX = 0; chunkX < Constants.ChunksInBlockX; ++chunkX)
-                        {
-                            var liquidChunk = adt.MH2OLiquidChunks[chunkY * Constants.ChunksInBlockX + chunkX];
-                            var chunkposx = adtposx - ( (chunkY) * Constants.ChunkSize);
-                            var chunkposy = adtposy - ( (chunkX) * Constants.ChunkSize);
-                        
-                            if (liquidChunk.LiquidInstances == null)
-                                continue;
+                        if (liquidChunk.LiquidInstances == null)
+                            continue;
 
-                            for (var index = 0; index < liquidChunk.LiquidInstances.Length; index++)
-                            {
-                                var (vertices, indices) = woWMeshManager.GenerateWaterMesh(ref liquidChunk.LiquidInstances[index]);
-                                verticesSet.Add(vertices);
-                                indicesSet.Add(indices);
-                                offsets.Add(new Vector3(chunkposx, chunkposy, 0));
-                            }
+                        for (var index = 0; index < liquidChunk.LiquidInstances.Length; index++)
+                        {
+                            var (vertices, indices) = woWMeshManager.GenerateWaterMesh(ref liquidChunk.LiquidInstances[index]);
+                            verticesSet.Add(vertices);
+                            indicesSet.Add(indices);
+                            offsets.Add(new Vector3(chunkposx, chunkposy, 0));
                         }
                     }
-                    var merged = MeshBatcher.MergeMeshes(verticesSet, indicesSet, offsets);
-                    waterMesh = meshManager.CreateMesh(merged.Item1, merged.Item2);
                 }
-
-                var trsMatrix = Utilities.TRS(meshPosition, Quaternion.Identity, Vectors.One);
-                var waterEntity = entityManager.CreateEntity(archetypes.TerrainEntityArchetype, "Water renderer"u8);
-                entityManager.GetComponent<LocalToWorld>(waterEntity).Matrix = trsMatrix;
-                var meshRenderer = new MeshRenderer() { Mesh = waterMesh, SubMeshId = 0, Material = woWMeshManager.WaterMaterial, Opaque = false };
-                entityManager.AddArrayComponent(waterEntity, meshRenderer);
-                localBounds = waterMesh.Bounds;
-                localBounds = localBounds.WithSize(localBounds.Size with { Z = Math.Max(localBounds.Size.Z, 10) });
-                var worldBounds = RenderManager.LocalToWorld((MeshBounds)localBounds, new LocalToWorld() { Matrix = trsMatrix });
-                entityManager.GetComponent<WorldMeshBounds>(waterEntity) = worldBounds;
-
-                entityManager.SetParent(waterEntity, chunk.groupNode);
-                chunk.meshes.Add(waterMesh);
+                var merged = MeshBatcher.MergeMeshes(verticesSet, indicesSet, offsets);
+                waterMesh = meshManager.CreateMesh(merged.Item1, merged.Item2);
             }
 
+            var trsMatrix = Utilities.TRS(meshPosition, Quaternion.Identity, Vectors.One);
+            var waterEntity = entityManager.CreateEntity(archetypes.TerrainEntityArchetype, "Water renderer"u8);
+            entityManager.GetComponent<LocalToWorld>(waterEntity).Matrix = trsMatrix;
+            var meshRenderer = new MeshRenderer() { Mesh = waterMesh, SubMeshId = 0, Material = woWMeshManager.WaterMaterial, Opaque = false };
+            entityManager.AddArrayComponent(waterEntity, meshRenderer);
+            var localBounds = waterMesh.Bounds;
+            localBounds = localBounds.WithSize(localBounds.Size with { Z = Math.Max(localBounds.Size.Z, 10) });
+            var worldBounds = RenderManager.LocalToWorld((MeshBounds)localBounds, new LocalToWorld() { Matrix = trsMatrix });
+            entityManager.GetComponent<WorldMeshBounds>(waterEntity) = worldBounds;
 
-            /////////////
-
-            if (cancelationToken.IsCancellationRequested)
-            {
-                tasksource.SetResult();
-                return;
-            }
-
-            // Retain placements so objects can be spawned later (only in the inner ring; not here).
-            chunk.m2Placements = adt.M2Objects;
-            chunk.wmoPlacements = adt.WorldMapObjects;
-
-            tasksource.SetResult();
+            entityManager.SetParent(waterEntity, chunk.groupNode);
+            chunk.meshes.Add(waterMesh);
         }
 
         private async ValueTask LoadModules(ChunkInstance chunk, CancellationToken cancellationToken)
