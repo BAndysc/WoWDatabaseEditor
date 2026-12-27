@@ -469,7 +469,7 @@ namespace WDE.MapRenderer.Managers
             chunk.groupNode = entityManager.CreateEntity(archetypes.GroupArchetype, $"Chunk[{chunk.X}, {chunk.Z}]");
             entityManager.SetParent(chunk.groupNode, EnsureChunksRoot());
 
-            var WDTflag = worldManager.CurrentWdt?.Header.flags;
+            var WDTflag = worldManager.GetTileFlags(x, y);
 
             string fullName, fullNameTex0, fullNameObj0, fullNameLod;
             chunk.swappedFrom = worldManager.GetSwappedTileDirectory(x, y);

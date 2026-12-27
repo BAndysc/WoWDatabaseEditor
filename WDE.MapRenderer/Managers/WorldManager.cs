@@ -202,6 +202,7 @@ public class WorldManager : System.IDisposable
     // A tile which such a map has is shown in place of the tile of the open map.
     private readonly List<uint> terrainSwaps = new();
     private string?[,] swappedTiles = new string?[64, 64];
+    private WdtFlags[,] swappedTileFlags = new WdtFlags[64, 64];
     private int terrainSwapsAsked;
 
     /// <summary>Goes up when the tiles of the laid over maps change: who shows tiles looks again at where they come from</summary>
@@ -217,6 +218,12 @@ public class WorldManager : System.IDisposable
     public string? GetSwappedTileDirectory(int chunkX, int chunkY)
     {
         return chunkX < 0 || chunkX >= 64 || chunkY < 0 || chunkY >= 64 ? null : swappedTiles[chunkY, chunkX];
+    }
+
+    /// <summary>How the tile here is written: as its own map says when it comes from a laid over map</summary>
+    public WdtFlags? GetTileFlags(int chunkX, int chunkY)
+    {
+        return GetSwappedTileDirectory(chunkX, chunkY) != null ? swappedTileFlags[chunkY, chunkX] : CurrentWdt?.Header.flags;
     }
 
     /// <summary>Lays these maps over the open one (none = only the open one). Cheap when nothing changes.</summary>
@@ -237,6 +244,7 @@ public class WorldManager : System.IDisposable
     private async ValueTask LoadTerrainSwaps(int asked, int mapId)
     {
         var tiles = new string?[64, 64];
+        var flags = new WdtFlags[64, 64];
         // a later map of the list lies over an earlier one
         for (int i = 0; i < terrainSwaps.Count && asked == terrainSwapsAsked; ++i)
         {
@@ -264,12 +272,16 @@ public class WorldManager : System.IDisposable
             foreach (var chunk in wdt.Chunks)
             {
                 if (chunk.HasAdt)
+                {
                     tiles[chunk.Y, chunk.X] = directory;
+                    flags[chunk.Y, chunk.X] = wdt.Header.flags;
+                }
             }
         }
         if (asked != terrainSwapsAsked || mapId != gameContext.CurrentMapId)
             return;
         swappedTiles = tiles;
+        swappedTileFlags = flags;
         TerrainSwapsVersion++;
     }
 
