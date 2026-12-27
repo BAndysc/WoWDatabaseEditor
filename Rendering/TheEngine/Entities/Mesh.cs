@@ -9,6 +9,7 @@ using System.Text;
 using Silk.NET.Vulkan;
 using TheEngine.Resources;
 using TheEngine.Handles;
+using TheEngine.PhysicsSystem;
 using TheEngine.Interfaces;
 using TheEngine.Structures;
 using TheMaths;
@@ -116,6 +117,32 @@ namespace TheEngine.Entities
             }
         }
 
+        // where the triangles are, made when the first ray asks and forgotten when the geometry changes
+        private TriangleRaycast.Block[]? raycastBlocks;
+
+        public bool Raycast(int submesh, in Matrix localToWorld, in Ray ray, Vector3 origin, out Vector3 point)
+        {
+            if (disposed)
+                throw new Exception("Mesh is disposed");
+            Debug.Assert(positions != null);
+            var vertices = new ReadOnlySpan<Vector3>(positions, 0, verticesCount);
+            int start = IndexStart(submesh);
+            int count = IndexCount(submesh);
+            return shortIndices != null
+                ? Raycast<ushort>(vertices, shortIndices.AsSpan(0, indicesCount), start, count, in localToWorld, in ray, origin, out point)
+                : Raycast<uint>(vertices, bigIndices.AsSpan(0, indicesCount), start, count, in localToWorld, in ray, origin, out point);
+        }
+
+        private bool Raycast<T>(ReadOnlySpan<Vector3> vertices, ReadOnlySpan<T> indices, int start, int count,
+            in Matrix localToWorld, in Ray ray, Vector3 origin, out Vector3 point) where T : unmanaged
+        {
+            // two threads can make them at once: they make the same
+            var blocks = raycastBlocks;
+            if (blocks == null && count >= TriangleRaycast.MinIndicesForBlocks)
+                raycastBlocks = blocks = TriangleRaycast.BuildBlocks(vertices, indices);
+            return TriangleRaycast.Raycast(vertices, indices, start, count, blocks, in localToWorld, in ray, origin, out point);
+        }
+
         internal Mesh(Engine engine, MeshHandle handle, bool managedOnly)
         {
             this.engine = engine;
@@ -187,6 +214,7 @@ namespace TheEngine.Entities
 
         public void SetIndices(ReadOnlySpan<ushort> indices, int submesh)
         {
+            raycastBlocks = null;
             if (bigIndices != null)
                 throw new Exception("Can't SetIndices(ushort) on a mesh that was created with SetIndices(uint)");
             
@@ -221,6 +249,7 @@ namespace TheEngine.Entities
 
         public void SetIndices(ReadOnlySpan<uint> indices, int submesh)
         {
+            raycastBlocks = null;
             if (shortIndices != null)
                 throw new Exception("Can't SetIndices(uint) on a mesh that was created with SetIndices(ushort)");
             
@@ -256,6 +285,7 @@ namespace TheEngine.Entities
         
         public void SetVertices(ReadOnlySpan<Vector3> vertices)
         {
+            raycastBlocks = null;
             if (positions == null || positions.Length < vertices.Length)
                 positions = new Vector3[vertices.Length];
                     
@@ -283,6 +313,7 @@ namespace TheEngine.Entities
         
         public void SetGeometry(ReadOnlySpan<UniversalVertex> vertices, ReadOnlySpan<ushort> indices)
         {
+            raycastBlocks = null;
             if (submeshesRange != null || bigIndices != null)
                 throw new Exception("Can't replace the geometry of a mesh with submeshes or 32 bit indices");
 
@@ -307,6 +338,7 @@ namespace TheEngine.Entities
         // no alloc method
         public void SetVertices(Vector3 v1, Vector3 v2)
         {
+            raycastBlocks = null;
             if (positions == null || positions.Length < 2)
                 positions = new Vector3[2];
                     

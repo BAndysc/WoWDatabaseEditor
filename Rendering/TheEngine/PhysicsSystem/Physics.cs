@@ -246,42 +246,9 @@ namespace TheEngine.PhysicsSystem
     
     public static class Physics
     {
-        public static bool RayIntersectsObject(IMesh mesh, int submeshId, Matrix localToWorld, Ray ray, Vector3? compareOrigin, out Vector3 outIntersectionPoint)
+        public static bool RayIntersectsObject(IMesh mesh, int submeshId, in Matrix localToWorld, in Ray ray, Vector3? compareOrigin, out Vector3 outIntersectionPoint)
         {
-            outIntersectionPoint = Vector3.Zero;
-            bool intersects = false;
-            float minSqDist = Single.MaxValue;
-            var origin = compareOrigin ?? ray.Position;
-            foreach (var triangle in mesh.GetFaces(submeshId))
-            {
-                var v1 = triangle.Item1;
-                var v2 = triangle.Item2;
-                var v3 = triangle.Item3;
-
-                var v1_w = Vector4.Transform(v1, localToWorld);
-                var v2_w = Vector4.Transform(v2, localToWorld);
-                var v3_w = Vector4.Transform(v3, localToWorld);
-
-                if (RayIntersectsTriangleOnlyFront(in ray, v1_w.XYZ(), v2_w.XYZ(), v3_w.XYZ(), out var inte))
-                {
-                    if (!intersects)
-                    {
-                        outIntersectionPoint = inte;
-                        minSqDist =  (origin - inte).LengthSquared();
-                        intersects = true;
-                    }
-                    else
-                    {
-                        var distA = (origin - inte).LengthSquared();
-                        if (distA < minSqDist)
-                        {
-                            minSqDist = distA;
-                            outIntersectionPoint = inte;
-                        }
-                    }
-                }   
-            }
-            return intersects;
+            return mesh.Raycast(submeshId, in localToWorld, in ray, compareOrigin ?? ray.Position, out outIntersectionPoint);
         }
 
         public static bool RayIntersectsQuad(in Ray ray, in Vector3 v0, in Vector3 v1, in Vector3 v2, in Vector3 v3,
