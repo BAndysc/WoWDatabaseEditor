@@ -80,7 +80,7 @@ public sealed class ScriptPlays(ISniffSceneReader reader, ISniffScriptReader cre
     /// <returns>null = the creature has no script with a start which a sniff shows</returns>
     public async Task<PlayedScripts?> Verify(uint entry, IReadOnlyList<SniffDocument> sniffs, ScriptDrafts drafts, CancellationToken token)
     {
-        var scenes = await reader.Read(new SceneScripts(null, null, drafts), new SceneContent(entry, [entry], []) { Spells = spells });
+        var scenes = await reader.Read(new SceneScripts(null, null, drafts), new SceneContent(entry, [entry], []) { Spells = spells, Hits = SpellHits.Of(sniffs.Select(s => s.Sniff), entry) });
         var ownScripts = new Dictionary<uint, ScriptedScene>();
         var played = new List<PlayedScript>();
         var neverStarted = new List<string>();

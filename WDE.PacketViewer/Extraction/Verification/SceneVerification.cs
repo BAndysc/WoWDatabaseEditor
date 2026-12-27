@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
 using System.Text.Json.Serialization;
+using WDE.PacketViewer.Extraction.Drafts;
 
 namespace WDE.PacketViewer.Extraction.Verification;
 
@@ -17,7 +18,12 @@ public sealed record SceneStepCheck
     [Description("When it was seen, in ms from the start of the scene in the sniff")]
     public long? SeenAt { get; init; }
     public int? Packet { get; init; }
+    /// <summary>The script does it twice: the other step, and the packet where it happened once.</summary>
+    [JsonIgnore]
+    public RepeatedStep? Repeats { get; init; }
 }
+
+public readonly record struct RepeatedStep(ScriptRow By, SceneStepKind Kind, int Packet);
 
 public sealed record MissingSceneStep
 {

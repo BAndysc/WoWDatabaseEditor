@@ -370,14 +370,14 @@ public sealed class SceneVerifier
     }
 
     /// <summary>Another step which does the same, and took what happened in the sniff.</summary>
-    private ScriptedStep? TwinOf(ScriptedStep step, long offset)
+    private (ScriptedStep Twin, SceneStep Seen)? TwinOf(ScriptedStep step, long offset)
     {
         if (step.Kind is SceneStepKind.Move)
             return null;
         for (int i = 0; i < scripted.Count; ++i)
             if (matches[i] != -1 && scripted[i] is var other && other.Kind == step.Kind && other.Entry == step.Entry && (other.Ids.Any(step.Ids.Contains) || other.Texts.Any(step.Texts.Contains)) &&
                 IsInTime(step, seen[matches[i]], offset))
-                return other;
+                return (other, seen[matches[i]]);
         return null;
     }
 
@@ -408,8 +408,8 @@ public sealed class SceneVerifier
             return check with { Result = VerificationResult.CantTell, Why = "It comes before the first or after the last packet of the range: give a wider range to compare it" };
         if (IsState(step.Kind))
             return check with { Result = VerificationResult.CantTell, Why = "The sniff shows only changes: it can have been so already" };
-        if (TwinOf(step, offset) is { } twin)
-            return check with { Result = VerificationResult.Differs, Why = $"{twin.Place.Script}, row {twin.Place.Row} does the same at this time: it would happen twice, in the sniff it happened once" };
+        if (TwinOf(step, offset) is var (twin, once))
+            return check with { Result = VerificationResult.Differs, Repeats = new RepeatedStep(twin.Place, step.Kind, once.Packet), Why = $"{twin.Place.Script}, row {twin.Place.Row} does the same at this time: it would happen twice, in the sniff it happened once" };
         return check with { Result = VerificationResult.NotSeen, Why = "It did not happen in the sniff, or it was something else (see 'missing')" };
     }
 

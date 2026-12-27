@@ -25,6 +25,18 @@ public sealed class SpellHits
             where actors.Contains(target)
             select (new Cast(objects[e.Guid!].Entry, e.Spell!.Value), objects[target].Entry));
 
+    /// <summary>All creatures which the spells of an entry hit.</summary>
+    /// <param name="sniffs">to look in</param>
+    /// <param name="caster">the entry</param>
+    public static SpellHits Of(IEnumerable<SniffEventCollector> sniffs, uint caster) =>
+        new(from sniff in sniffs
+            let objects = sniff.ObjectsByGuid()
+            from e in sniff.Events
+            where e is { Type: SniffEventType.SpellCast, Spell: > 0 } && e.Entry == caster
+            from target in e.Targets ?? (e.Target is { } only ? [only] : [])
+            where objects.TryGetValue(target, out var hit) && hit.IsCreature
+            select (new Cast(caster, e.Spell!.Value), objects[target].Entry));
+
     /// <returns>the entries of the creatures which were hit</returns>
     public IEnumerable<uint> By(uint caster, uint spell) => hits[new Cast(caster, spell)];
 }

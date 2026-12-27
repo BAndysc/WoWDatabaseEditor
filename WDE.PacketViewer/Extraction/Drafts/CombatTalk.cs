@@ -29,6 +29,8 @@ public sealed class CombatTalk
 {
     /// <summary>The line can come before the packet with the combat flag.</summary>
     private const int BeforeAggroMs = 1000, AfterAggroMs = 1500;
+    /// <summary>A line which comes so soon after the choice of a gossip option answers to it.</summary>
+    private const int AnswerMs = 2000;
     private const int BeforeDeathMs = 300, AfterDeathMs = 500;
     private const int BeforeSpawnMs = 200, AfterSpawnMs = 1500;
     /// <summary>With less fights the chance can't be told.</summary>
@@ -45,6 +47,8 @@ public sealed class CombatTalk
         public HashSet<string> SaidAfterSpawn { get; } = new();
         /// <summary>The lines at other times.</summary>
         public Dictionary<string, int> Elsewhere { get; } = new();
+        /// <summary>What it says when a player chooses a gossip option.</summary>
+        public HashSet<string> Answers { get; } = new();
         /// <summary>Killed at once: the line can be the one of the aggro or of the death. The other fights can tell which one it is.</summary>
         public List<(SniffEvent Line, bool IsAfterDeath)> Unclear { get; } = new();
         public HashSet<string> SaidWhenKilledAtOnce { get; } = new();
@@ -66,10 +70,12 @@ public sealed class CombatTalk
     private readonly Dictionary<string, SniffEvent> pending = new();
     /// <summary>When the creatures saw their enemy, of the fights without a combat flag.</summary>
     private readonly Dictionary<string, long> reactions = new();
+    /// <summary>When a player chose an option of their gossip.</summary>
+    private readonly Dictionary<string, long> asked = new();
 
     public void Add(SniffEvent e)
     {
-        if (e.Guid is not { } guid || e.Entry is not { } entry || e.Type is not (SniffEventType.Spawn or SniffEventType.Chat or SniffEventType.CombatEnter or SniffEventType.CombatExit or SniffEventType.Death or SniffEventType.AiReaction))
+        if (e.Guid is not { } guid || e.Entry is not { } entry || e.Type is not (SniffEventType.Spawn or SniffEventType.Chat or SniffEventType.CombatEnter or SniffEventType.CombatExit or SniffEventType.Death or SniffEventType.AiReaction or SniffEventType.GossipSelect))
             return;
         if (!entries.TryGetValue(entry, out var data))
             data = entries[entry] = new OfEntry();
@@ -85,6 +91,9 @@ public sealed class CombatTalk
                 }
                 else
                     spawned[guid] = e.TimeMs;
+                break;
+            case SniffEventType.GossipSelect:
+                asked[guid] = e.TimeMs;
                 break;
             case SniffEventType.AiReaction:
                 reactions[guid] = e.TimeMs;
@@ -116,6 +125,12 @@ public sealed class CombatTalk
                 data.Fled++;
                 data.FleeHealth = Math.Max(data.FleeHealth, e.HealthPct ?? 0);
                 break;
+            // the fight can begin after it, but the gossip makes it speak
+            case SniffEventType.Chat when !string.IsNullOrEmpty(e.Text) && asked.TryGetValue(guid, out var question) && e.TimeMs - question <= AnswerMs:
+                data.Answers.Add(e.Text);
+                Forget(guid);
+                CountElsewhere(data, e.Text);
+                break;
             case SniffEventType.Chat when !string.IsNullOrEmpty(e.Text):
                 // (a fight can begin with the spawn)
                 if (spawned.TryGetValue(guid, out var since) && e.TimeMs - since <= AfterSpawnMs)
@@ -140,6 +155,7 @@ public sealed class CombatTalk
         fights.Clear();
         spawned.Clear();
         reactions.Clear();
+        asked.Clear();
     }
 
     private static void AddLine(OfEntry data, Fight fight, SniffEvent e)
@@ -178,11 +194,11 @@ public sealed class CombatTalk
 
     private void Forget(string guid)
     {
-        if (!pending.Remove(guid, out var line))
-            return;
-        var elsewhere = entries[line.Entry!.Value].Elsewhere;
-        elsewhere[line.Text!] = elsewhere.GetValueOrDefault(line.Text!) + 1;
+        if (pending.Remove(guid, out var line))
+            CountElsewhere(entries[line.Entry!.Value], line.Text!);
     }
+
+    private static void CountElsewhere(OfEntry data, string text) => data.Elsewhere[text] = data.Elsewhere.GetValueOrDefault(text) + 1;
 
     /// <summary>What was said at these moments, no matter if it was said at others, too.</summary>
     public IReadOnlyList<(CombatCast When, string Text)> SaidAt(uint entry)
@@ -224,6 +240,8 @@ public sealed class CombatTalk
             }));
             notes.Add($"Speaks at {count} of {times} {what}{(times < FightsToTellChance ? ", too few to tell the chance" : "")}: {string.Join(", ", said.Select(l => $"'{l.Key}'"))}");
         }
+        if (data.Answers.Count > 0)
+            notes.Add($"Left out, said right after the player chose an option of the gossip: {string.Join(", ", data.Answers.Select(text => $"'{text}'"))}. An event of the gossip option says it");
         if (data.KilledAtOnce > 0)
             notes.Add($"It was killed at once {data.KilledAtOnce} times, so these lines can be the ones of the beginning of the fight or of the death: {string.Join(", ", data.SaidWhenKilledAtOnce.Select(text => $"'{text}'"))}");
         if (data.Fled > 0)

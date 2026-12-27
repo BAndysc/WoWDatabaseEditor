@@ -38,6 +38,17 @@ public class CombatTalkTests
         Assert.That(Lines(), Is.EqualTo("Aggro 75% 0 Die!|For Loken!; Death 25% 0 Argh"));
     }
 
+    [TestCase(1000, "")]
+    [TestCase(10000, "Aggro 100% 0 Good luck")]
+    public void AnAnswerIsNoLineOfTheFight(long after, string lines)
+    {
+        Event(0, "a", SniffEventType.GossipSelect);
+        Event(after, "a", SniffEventType.Chat, "Good luck");
+        Event(after + 200, "a", SniffEventType.CombatEnter);
+        talk.EndOfSniff();
+        Assert.That(Lines(), Is.EqualTo(lines));
+    }
+
     [Test]
     public void WhatItSaysAllTheTimeIsNoLineOfAFight()
     {

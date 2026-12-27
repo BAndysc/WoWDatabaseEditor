@@ -140,14 +140,25 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
         if (spells.Value.WarningOfMissingData() is { } warning)
             notes.Insert(0, warning);
 
+        var notesOfScene = notes.ToList();
         var drafts = await KeepExisting(await writers[0].Scene(scene.MainEntry, steps, repeat, trigger, notes), notes);
+        var verification = await Verify(scene, drafts);
+        // the creatures keep the events which they have: what those do in the scene is not written once more
+        if (verification?.Steps.Select(s => s.Repeats).OfType<RepeatedStep>().ToList() is { Count: > 0 } repeated &&
+            steps.Where(s => !repeated.Any(r => r.Kind == s.Kind && r.Packet == s.Packet)).ToList() is { Count: > 0 } others)
+        {
+            notes.Clear();
+            notes.AddRange(notesOfScene);
+            notes.AddRange(steps.Except(others).Select(s => $"Left out, an event which the creature has already does it: {Describe(s, severalActors.Contains(s.Entry)).Trim()}"));
+            drafts = await KeepExisting(await writers[0].Scene(scene.MainEntry, others, repeat, trigger, notes), notes);
+            verification = await Verify(scene, drafts);
+        }
         // the creature which starts the scene gets a script, too
         foreach (var entry in steps.Select(s => s.Entry).Concat(trigger is { Entry: { } starter, IsGameObject: false } ? [starter] : []).Distinct())
             if (ServerScript.NoteOf(await database.GetCreatureTemplate(entry)) is { } note)
                 notes.Insert(0, note);
         var existing = await FindExisting(scene.Content, notes);
         var written = ScriptDrafts.Of(drafts);
-        var verification = sceneReader == null ? null : (await scene.Content.Compare(sceneReader, creatureReader, new SceneScripts(null, null, written), spells.Value)).FirstOrDefault();
         return new SniffSceneDraftOutput
         {
             Existing = existing, Timeline = timeline, Drafts = drafts, Notes = notes.Distinct().ToList(),
@@ -155,6 +166,10 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
             DraftProblems = await DraftValidator.Validate(tools, written, token) is { Count: > 0 } problems ? problems : null
         };
     }
+
+    /// <returns>null = nothing reads the scripts of the core</returns>
+    private async Task<SceneVerification?> Verify(DraftedScene scene, IReadOnlyList<SniffScriptDraft> drafts) =>
+        sceneReader == null ? null : (await scene.Content.Compare(sceneReader, creatureReader, new SceneScripts(null, null, ScriptDrafts.Of(drafts)), spells.Value)).FirstOrDefault();
 
     /// <summary>The scene of the packets, with the lines which only other plays have.</summary>
     private async Task<DraftedScene> Load(SniffSceneDraftInput input, CancellationToken token)
