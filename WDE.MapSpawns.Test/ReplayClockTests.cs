@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using NUnit.Framework;
 using WDE.SniffRenderer.Rendering;
 
@@ -154,5 +155,37 @@ public class ReplayTimelineTests
     {
         Assert.IsTrue(new ReplayTimeline(new SniffReplay()).IsEmpty);
         Assert.IsNull(new ReplayTimeline(new SniffReplay()).FindNext(0));
+    }
+}
+
+public class ReplayCastLookupTests
+{
+    private static SniffSpellCast Cast(uint spell, long start, long go, long fail = SniffSpellCast.Never, uint castTime = 0) =>
+        new() { Spell = spell, StartTime = start, GoTime = go, FailTime = fail, CastTime = castTime };
+
+    private static readonly List<SniffSpellCast> Casts = new()
+    {
+        Cast(1, 1000, 3000),                              // went off after two seconds
+        Cast(2, 5000, SniffSpellCast.Never, fail: 5600),  // was interrupted
+        Cast(3, 9000, SniffSpellCast.Never, castTime: 1500) // the sniff has no end of it: the time of the cast counts
+    };
+
+    [Test]
+    public void TheCastWhichGoesOnIsFound()
+    {
+        Assert.AreEqual(1u, ReplayStatusSystem.FindCastAt(Casts, 1000)!.Spell);
+        Assert.AreEqual(1u, ReplayStatusSystem.FindCastAt(Casts, 2999)!.Spell);
+        Assert.AreEqual(2u, ReplayStatusSystem.FindCastAt(Casts, 5300)!.Spell);
+        Assert.AreEqual(3u, ReplayStatusSystem.FindCastAt(Casts, 10_400)!.Spell);
+    }
+
+    [Test]
+    public void NothingBeforeBetweenAndAfterTheCasts()
+    {
+        Assert.IsNull(ReplayStatusSystem.FindCastAt(Casts, 999));
+        Assert.IsNull(ReplayStatusSystem.FindCastAt(Casts, 3000)); // it went off
+        Assert.IsNull(ReplayStatusSystem.FindCastAt(Casts, 5600)); // it failed
+        Assert.IsNull(ReplayStatusSystem.FindCastAt(Casts, 10_500));
+        Assert.IsNull(ReplayStatusSystem.FindCastAt(new List<SniffSpellCast>(), 0));
     }
 }

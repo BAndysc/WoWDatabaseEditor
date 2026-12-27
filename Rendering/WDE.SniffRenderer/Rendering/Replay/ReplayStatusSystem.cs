@@ -57,10 +57,12 @@ public sealed class ReplayStatusSystem
     }
 
     /// <summary>The cast which an object is in the middle of, null when there is none.</summary>
-    public SniffSpellCast? GetCastAt(int index, long time)
+    public SniffSpellCast? GetCastAt(int index, long time) =>
+        casts.TryGetValue(index, out var ofCaster) ? FindCastAt(ofCaster, time) : null;
+
+    /// <summary>The cast which goes on at a time, among the casts of one caster in the order of their start.</summary>
+    public static SniffSpellCast? FindCastAt(List<SniffSpellCast> ofCaster, long time)
     {
-        if (!casts.TryGetValue(index, out var ofCaster))
-            return null;
         // the last one which started not after the time
         int low = 0, high = ofCaster.Count - 1, found = -1;
         while (low <= high)
