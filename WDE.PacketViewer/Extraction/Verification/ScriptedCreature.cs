@@ -66,6 +66,8 @@ public sealed record ScriptedAmbient(ScriptPlace Place, AmbientAction Action, bo
 {
     /// <summary>The target is the one of the action. Otherwise only the server can find it.</summary>
     public bool KnowsTarget { get; init; }
+    /// <summary>In percent. 0 = something else than a chance can stop it, too.</summary>
+    public int Chance { get; init; }
     /// <summary>The timer does not stop in combat.</summary>
     public bool AlsoInFights { get; init; }
     /// <summary>From the event to the action, when the timer starts a list. null = no list, or not known.</summary>

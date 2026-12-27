@@ -107,7 +107,7 @@ public class EventAiScriptReader : ISniffScriptReader
                             Kind = action.Id == EventAiActionType.Cast ? AmbientKind.Spell : AmbientKind.Emotes, Spell = action.Id == EventAiActionType.Cast ? (uint)action.Params[0] : 0,
                             Emotes = action.Id == EventAiActionType.Cast ? [] : [.. action.Params.Where(p => p != 0).Select(p => (uint)p).Distinct()],
                             RepeatMin = (int)e.Params[2], RepeatMax = (int)e.Params[3]
-                        }, !isInPhase && !isRandom && chance == EventAiEvent.Always) { AlsoInFights = e.Id == EventAiEventType.Timer, KnowsTarget = (EventAiTarget)action.Params[1] == EventAiTarget.Self });
+                        }, !isInPhase && !isRandom && chance == EventAiEvent.Always) { Chance = isInPhase || isRandom ? 0 : chance, AlsoInFights = e.Id == EventAiEventType.Timer, KnowsTarget = (EventAiTarget)action.Params[1] == EventAiTarget.Self });
                     break;
                 case EventAiActionType.Cast:
                     var how = isInPhase || isRandom ? null : e.Id == EventAiEventType.Death
@@ -128,7 +128,7 @@ public class EventAiScriptReader : ISniffScriptReader
                             creature.Notes.Add($"Event {place.Index} says the text {id}, which is not in broadcast_text");
                     }
                     if (texts.Count > 0 && e.Id == EventAiEventType.TimerOutOfCombat && e.Flags?.HasFlag(EventAiEventFlags.Repeatable) == true)
-                        creature.Ambient.Add(new ScriptedAmbient(place, ScriptedAmbient.Saying(texts, (int)e.Params[2], (int)e.Params[3]), !isInPhase && !isRandom && chance == EventAiEvent.Always));
+                        creature.Ambient.Add(new ScriptedAmbient(place, ScriptedAmbient.Saying(texts, (int)e.Params[2], (int)e.Params[3]), !isInPhase && !isRandom && chance == EventAiEvent.Always) { Chance = isInPhase || isRandom ? 0 : chance });
                     else if (texts.Count > 0 && !texts.Contains(CombatTalk.FleeText))
                         creature.Lines.Add(new ScriptedLine(place, chance, isInPhase || isRandom ? null : e.Id switch
                         {
@@ -149,7 +149,7 @@ public class EventAiScriptReader : ISniffScriptReader
                 case EventAiActionType.StartRelayScript when e.Id == EventAiEventType.TimerOutOfCombat && e.Flags?.HasFlag(EventAiEventFlags.Repeatable) == true &&
                                                              action.Params[0] > 0 && (EventAiTarget)action.Params[1] == EventAiTarget.Self && ReadTimedCasts(await RowsOf(action.Params[0], drafts), e) is { Count: > 0 } timed:
                     foreach (var cast in timed)
-                        creature.Ambient.Add(new ScriptedAmbient(place, cast.Action, !isInPhase && !isRandom && chance == EventAiEvent.Always) { KnowsTarget = true, AtMs = cast.AtMs });
+                        creature.Ambient.Add(new ScriptedAmbient(place, cast.Action, !isInPhase && !isRandom && chance == EventAiEvent.Always) { Chance = isInPhase || isRandom ? 0 : chance, KnowsTarget = true, AtMs = cast.AtMs });
                     break;
                 case EventAiActionType.StartRelayScript when AnswerOf(e, 0) != null && action.Params[0] > 0 && ReadTimedCasts(await RowsOf(action.Params[0], drafts), e) is { Count: > 0 } late:
                     foreach (var cast in late)

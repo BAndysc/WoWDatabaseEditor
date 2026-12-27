@@ -1,6 +1,7 @@
 using System.Linq;
 using NUnit.Framework;
 using WDE.PacketViewer.Extraction.Combat;
+using WDE.PacketViewer.Extraction.Verification;
 using WDE.PacketViewer.Mcp.SniffEvents;
 
 namespace WDE.PacketViewer.Test.Extraction;
@@ -30,6 +31,16 @@ public class AmbientObservationTests
             foreach (var line in said.Split(' '))
                 seen.AddLine(new SniffEvent { Type = SniffEventType.Chat, Guid = guid, Text = line }, null);
         Assert.That(seen.UnitsWithOwnLines(), Has.Count.EqualTo(units));
+    }
+
+    [TestCase(2, true, Description = "a timer which was interrupted")]
+    [TestCase(15, false)]
+    public void ATimerCanBeInterrupted(int interrupted, bool isTimer)
+    {
+        var seen = new AmbientObservation();
+        seen.Intervals.AddRange(Enumerable.Range(0, 30).Select(i => 4800 + i % 4 * 1200));
+        seen.Intervals.AddRange(Enumerable.Repeat(660000, interrupted));
+        Assert.That(seen.RegularPauses, Is.EqualTo(isTimer ? new TimeRange(4800, 8400) : (TimeRange?)null));
     }
 
     [Test]

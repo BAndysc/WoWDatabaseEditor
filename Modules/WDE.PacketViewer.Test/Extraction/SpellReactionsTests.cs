@@ -1,11 +1,37 @@
+using System.Collections.Generic;
 using System.Linq;
+using NSubstitute;
 using NUnit.Framework;
+using WDE.Common.Services;
 using WDE.PacketViewer.Extraction.Combat;
+using WDE.PacketViewer.Extraction.Verification;
+using WDE.PacketViewer.Mcp.SniffEvents;
+using WowPacketParser.Proto;
 
 namespace WDE.PacketViewer.Test.Extraction;
 
 public class SpellReactionsTests
 {
+    /// <summary>The missile flies 30 yards.</summary>
+    [TestCase(30f, 500, 700)]
+    [TestCase(0f, 1500, 1700)]
+    public void TheFlightOfTheMissileIsNoPause(float speed, int after, int until)
+    {
+        const uint entry = 1;
+        var spells = Substitute.For<IDbcSpellService>();
+        spells.GetMissileSpeed(Hit).Returns(speed);
+        var record = new SpellReactions();
+        var hits = new WDE.PacketViewer.Extraction.Combat.SpellHits(new Dictionary<string, SniffObjectInfo> { ["a"] = new() { Entry = entry } }, _ => record, spells);
+        hits.Add(new SniffEvent { Type = SniffEventType.Spawn, Guid = "caster", ObjectType = UniversalHighGuid.Creature, Position = [0, 0, 0] });
+        hits.Add(new SniffEvent { Type = SniffEventType.Move, Guid = "a", ObjectType = UniversalHighGuid.Creature, From = [30, 90, 0], Position = [30, 0, 0], DurationMs = 5000 });
+        for (int i = 1; i < 4; ++i)
+        {
+            hits.Add(new SniffEvent { TimeMs = i * 60000, Type = SniffEventType.SpellCast, Guid = "caster", ObjectType = UniversalHighGuid.Creature, Spell = Hit, Target = "a" });
+            record.AddCast("a", Answer, i * 60000 + 1400 + i * 100);
+        }
+        Assert.That(record.Find().Single().After, Is.EqualTo(new TimeRange(after, until)));
+    }
+
     private const uint Hit = 1, Answer = 2;
 
     [TestCase(3, 3, 0, 1)]

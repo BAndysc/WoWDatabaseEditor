@@ -93,7 +93,7 @@ public sealed partial class CreatureVerifier
         {
             if (answers.Hit != known.To && ambient?.WasHitBy(answers.Hit) == true)
             {
-                Check(cast.Place, what, VerificationResult.CantTell, $"{spells.Named(answers.Hit)} hit it, but the cast came {known.After} after {spells.Named(known.To)} ({known.Count} times): find out with sniff_events which one it is", packets: fights.AllCasts.Of(cast.Spell));
+                Check(cast.Place, what, VerificationResult.CantTell, $"{spells.Named(answers.Hit)} hit it, but the cast comes {known.Describe(spells.Named(known.To))} ({known.Count} times): find out with sniff_events which one it is", packets: fights.AllCasts.Of(cast.Spell));
                 return;
             }
             var problem = WrongAnswer(answers, known);
@@ -113,7 +113,7 @@ public sealed partial class CreatureVerifier
             else if (fights.FarewellSpells.Contains(cast.Spell))
                 Check(cast.Place, what, VerificationResult.Differs, "It was cast only right before the creature despawned or died", packets: fights.PacketsOf(cast.Spell));
             else if (fights.Reactions.TryGetValue(cast.Spell, out var reaction))
-                Check(cast.Place, what, VerificationResult.Differs, $"It always came {reaction.After} after {spells.Named(reaction.To)} of {reaction.Caster} hit it ({reaction.Count} times): an event of that hit casts it", packets: fights.PacketsOf(cast.Spell));
+                Check(cast.Place, what, VerificationResult.Differs, $"It always comes {reaction.Describe(spells.Named(reaction.To))} ({reaction.Count} times): an event of that hit casts it", packets: fights.PacketsOf(cast.Spell));
             else if (fights.SpawnSpells.ContainsKey(cast.Spell))
                 Check(cast.Place, what, VerificationResult.Differs, "It was cast only when the creature spawned", packets: fights.PacketsOf(cast.Spell));
             else if (fights.SpellsOfAnyTime.Contains(cast.Spell) && fights.AllCasts.TryGet(cast.Spell, out var ofAnyTime))
@@ -450,6 +450,10 @@ public sealed partial class CreatureVerifier
                 yield return new CastProblem(ScriptFaults.Repeat, $"The next casts: {repeat}");
             else if (isAlwaysDue && TimerComparison.IsAlwaysMissed(seen.Repeat, how.RepeatMax))
                 yield return new CastProblem(ScriptFaults.Repeat, $"The next casts: all {seen.Repeat.Count} came much later, after {TimeRange.Of(seen.Repeat)}");
+            else if (isAlwaysDue && TimerComparison.IsAlwaysLater(seen.Repeat, new TimeRange(how.RepeatMin, how.RepeatMax)))
+                yield return new CastProblem(ScriptFaults.Repeat, $"The next casts: not one of {seen.Repeat.Count} came as soon as the timer says, they came after {TimeRange.Of(seen.Repeat)}");
+            else if (TooOftenAgain(seen.Repeat, new TimeRange(how.RepeatMin, how.RepeatMax), cast.Chance) is { } again)
+                yield return new CastProblem(ScriptFaults.Chance, again);
             else if (seen.Repeat.Count == 0 && isAlwaysDue && TimerComparison.IsNeverRepeated(seen.LongestWithout, how.RepeatMax))
                 yield return new CastProblem(ScriptFaults.Repeat, $"No fight had a second cast, one went on for {seen.LongestWithout / 1000f:0.#} s without it");
         }
@@ -498,6 +502,16 @@ public sealed partial class CreatureVerifier
                 counts = counts with { Without = counts.Without + 1 };
         }
         return counts;
+    }
+
+    /// <summary>After a time without luck the timer has to run once more, so the pause is at least two times as long.</summary>
+    /// <returns>null = it can be the chance of the script</returns>
+    private static string? TooOftenAgain(IReadOnlyCollection<int> pauses, TimeRange timer, int chance)
+    {
+        if (chance is <= 0 or >= Always || timer.Min <= 0)
+            return null;
+        var atFirst = pauses.Count(pause => TimerComparison.IsEarly(pause, 2 * timer.Min));
+        return TimerComparison.IsTooOften(atFirst, pauses.Count, chance) ? $"{atFirst} of {pauses.Count} pauses are of one timer, so the next one came nearly each time: the script does it in {chance}%" : null;
     }
 
     private string? CompareTimes(IReadOnlyCollection<int> seen, TimeRange timer) => TimerComparison.Compare(seen, timer) ?? TimerComparison.CompareWidth(seen, timer, longestFightMs);

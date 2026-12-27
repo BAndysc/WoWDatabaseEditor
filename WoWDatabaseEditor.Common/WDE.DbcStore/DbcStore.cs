@@ -590,6 +590,7 @@ namespace WDE.DbcStore
         public TimeSpan? GetSpellCastingTime(uint spellId) => spellServiceImpl.GetSpellCastingTime(spellId);
         public TimeSpan? GetSpellDuration(uint spellId) => spellServiceImpl.GetSpellDuration(spellId) ?? spellSchema.DurationOf(spellId);
         public SpellRange? GetSpellRange(uint spellId) => spellServiceImpl.GetSpellRange(spellId) ?? spellSchema.RangeOf(spellId);
+        public float? GetMissileSpeed(uint spellId) => spellServiceImpl.GetMissileSpeed(spellId) ?? spellSchema.MissileSpeedOf(spellId);
         public TimeSpan? GetSpellCategoryRecoveryTime(uint spellId) => spellServiceImpl.GetSpellCategoryRecoveryTime(spellId);
         public string GetName(uint spellId) => spellServiceImpl.GetName(spellId);
         public event Action<ISpellService>? Changed;

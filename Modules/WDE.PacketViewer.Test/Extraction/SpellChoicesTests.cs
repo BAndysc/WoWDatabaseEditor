@@ -19,6 +19,11 @@ public class SpellChoicesTests
         Assert.That(found.Single().Pauses, Is.All.EqualTo(Pause));
     }
 
+    [TestCase(new uint[] { 1, 2, 2, 1, 2, 2, 1, 2, 2, 1, 2, 2 }, new uint[] { 1, 2, 2 })]
+    [TestCase(new uint[] { 1, 1, 2, 1, 2, 2, 2, 1, 1, 2, 1, 1 }, new uint[0])]
+    public void TheSameOrderAgainAndAgainIsARound(uint[] casts, uint[] round) =>
+        Assert.That(Find(casts.Select((spell, i) => (spell, i * Pause))).Single().Round, Is.EqualTo(round));
+
     [Test]
     public void SpellsWhichTakeTurnsAreNoChoice() => Assert.That(Find(Enumerable.Range(0, 20).Select(i => ((uint)(i % 2 + 1), i * Pause))), Is.Empty);
 

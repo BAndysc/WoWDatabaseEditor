@@ -903,6 +903,8 @@ namespace WDE.Common.Services
         TimeSpan? GetSpellDuration(uint spellId);
         /// <summary>Null = not known. The loaders of the client versions don't read it, the service itself does.</summary>
         SpellRange? GetSpellRange(uint spellId) => null;
+        /// <summary>Of its missile, in yards per second. 0 = it hits at once, null = not known, like the range.</summary>
+        float? GetMissileSpeed(uint spellId) => null;
         TimeSpan? GetSpellCategoryRecoveryTime(uint spellId);
         string? GetDescription(uint spellId);
         uint GetSpellEffectMiscValueA(uint spellId, int index);

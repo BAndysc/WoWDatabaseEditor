@@ -198,7 +198,7 @@ public class SmartScriptReader : ISniffScriptReader
                             Emotes = action.Id == SmartActionType.Cast ? [] : [.. action.Params.Where(p => p != 0).Select(p => (uint)p).Distinct()],
                             TargetEntry = action.Target is { Id: SmartTargetType.ClosestCreature } target ? (uint)target.Params[0] : null,
                             RepeatMin = (int)e.Params[2], RepeatMax = (int)e.Params[3]
-                        }, !isInPhase && chance == Always) { AtMs = isInList ? listTime.Middle : null, AlsoInFights = RepeatsAlways(e), KnowsTarget = action.Target is null or { Id: SmartTargetType.None or SmartTargetType.Self or SmartTargetType.ClosestCreature } });
+                        }, !isInPhase && chance == Always) { Chance = isInPhase ? 0 : chance, AtMs = isInList ? listTime.Middle : null, AlsoInFights = RepeatsAlways(e), KnowsTarget = action.Target is null or { Id: SmartTargetType.None or SmartTargetType.Self or SmartTargetType.ClosestCreature } });
                     else
                         AddElsewhere(creature.StartedBy(place), action, texts);
                     break;
@@ -226,7 +226,7 @@ public class SmartScriptReader : ISniffScriptReader
                             creature.EventsWhichNeverRun[place.Index] = DeadEventReason.NoText;
                     }
                     else if (e.Id == SmartEventType.UpdateOutOfCombat && !isInList && e.Flags?.HasFlag(SmartEventFlags.NotRepeatable) != true)
-                        creature.Ambient.Add(new ScriptedAmbient(place, ScriptedAmbient.Saying(lines, (int)e.Params[2], (int)e.Params[3]), !isInPhase && chance == Always));
+                        creature.Ambient.Add(new ScriptedAmbient(place, ScriptedAmbient.Saying(lines, (int)e.Params[2], (int)e.Params[3]), !isInPhase && chance == Always) { Chance = isInPhase ? 0 : chance });
                     else
                         creature.Lines.Add(new ScriptedLine(place, chance, isInPhase || isInList ? null : e.Id switch
                         {

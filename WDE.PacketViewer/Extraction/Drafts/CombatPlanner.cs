@@ -252,7 +252,9 @@ public static class CombatPlanner
         if (likeThis != null)
             notes.Add($"{name}: cast like in the scripts of {groups[0].Select(p => p.Entry).Distinct().Count()} other creature(s)");
 
-        var (rangeMin, rangeMax) = cast != CombatCast.Range ? (0, 0) : InReach(seen.Range, likeThis != null
+        // (some scripts let shooters shoot only when the enemy is next to them)
+        var isShotNextToIt = likeThis != null && seen is { IsShot: true, Range.Max: >= BowRange } && Median(likeThis.Select(p => p.RangeMax)) <= MeleeRange;
+        var (rangeMin, rangeMax) = cast != CombatCast.Range ? (0, 0) : InReach(seen.Range, likeThis != null && !isShotNextToIt
             ? (Median(likeThis.Select(p => p.RangeMin)), Median(likeThis.Select(p => p.RangeMax)))
             : (isFromAfar ? MeleeRange : 0, isFromAfar ? BowRange : MainSpellRange));
 
@@ -304,6 +306,8 @@ public static class CombatPlanner
         CombatCast.LowHealth => seen.Health.Count == 0 || seen.Health.Max() <= Median(precedents.Select(p => p.Cast.HealthPct)) + 5,
         CombatCast.HurtFriend or CombatCast.FriendWithoutBuff => !seen.IsAroundCaster,
         // it would cast as soon as the enemy is there, not only later
+        // each of many fights begins with it, no matter how far away the enemy is
+        CombatCast.Range when seen.First.Count >= ManySamples && seen.FightsWithout == 0 && seen.BeginsFights(AggroMs) => false,
         CombatCast.Range => seen.First.Count < 2 || seen.First.Min() <= ReachesEnemyMs || Median(precedents.Select(p => p.Cast.RangeMin)) > MeleeRange,
         _ => !IsFromAfar(seen) && !IsOfLowHealth(seen)
     };

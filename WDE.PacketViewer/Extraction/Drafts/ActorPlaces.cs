@@ -26,12 +26,7 @@ public readonly record struct SpawnAura(uint Entry, uint Spell, long TimeMs, int
 /// <summary>Where the actors of a scene are, at any moment of it.</summary>
 public sealed class ActorPlaces
 {
-    /// <param name="TimeMs">when it leaves</param>
-    /// <param name="ArrivesMs">when it is at the last place</param>
-    /// <param name="Places">one place = it is just there</param>
-    private readonly record struct Way(long TimeMs, long ArrivesMs, IReadOnlyList<ScenePosition> Places);
-
-    private readonly record struct Actor(uint Entry, List<Way> Ways);
+    private readonly record struct Actor(uint Entry, List<ActorWay> Ways);
 
     private readonly List<Actor> actors = new();
     /// <summary>Of each guid.</summary>
@@ -55,7 +50,7 @@ public sealed class ActorPlaces
     {
         this.start = start;
         guidsOf = guids.Distinct().ToLookup(guid => objects[guid].Entry);
-        var ways = new Dictionary<string, List<Way>>();
+        var ways = new Dictionary<string, List<ActorWay>>();
         // a rider is where its vehicle is, its own place is the one on it. null = nobody knows on what it rides
         var vehicleOf = new Dictionary<string, string?>();
         foreach (var guid in guids)
@@ -95,7 +90,7 @@ public sealed class ActorPlaces
                         appeared.TryAdd(moved, (e.TimeMs, e.Type == SniffEventType.Spawn));
                         break;
                 }
-            if (WayOf(e) is not { } way)
+            if (ActorWay.Of(e) is not { } way)
                 continue;
             if (ways.TryGetValue(moved, out var own) && !vehicleOf.ContainsKey(moved))
                 own.Add(way);
@@ -116,14 +111,6 @@ public sealed class ActorPlaces
 
     public IEnumerable<UnclearLine> UnclearLinesOf(uint entry) => unclearLines.Where(l => l.Entry == entry);
 
-    /// <returns>null = it does not tell a place</returns>
-    private static Way? WayOf(SniffEvent e) => ScenePosition.Of(e.Position) is not { } to ? null : e.Type switch
-    {
-        SniffEventType.Spawn or SniffEventType.InRange => new Way(e.TimeMs, e.TimeMs, [to]),
-        SniffEventType.Move or SniffEventType.MoveRandom or SniffEventType.Jump => new Way(e.TimeMs, e.TimeMs + (e.DurationMs ?? 0), PlacesOf(e, to)),
-        _ => null
-    };
-
     /// <returns>when the first actor of the entry spawns in the scene, null = one was there before, or nobody knows</returns>
     public long? SpawnOf(uint entry)
     {
@@ -134,19 +121,6 @@ public sealed class ActorPlaces
             else if (!(first < seen.TimeMs - start))
                 first = seen.TimeMs - start;
         return first;
-    }
-
-    private static List<ScenePosition> PlacesOf(SniffEvent move, ScenePosition to)
-    {
-        var places = new List<ScenePosition>();
-        if (ScenePosition.Of(move.From) is { } from)
-            places.Add(from);
-        foreach (var point in move.Points ?? [])
-            if (ScenePosition.Of(point) is { } place)
-                places.Add(place);
-        if (places.Count == 0 || places[^1] != to)
-            places.Add(to);
-        return places;
     }
 
     /// <returns>when all actors of the entry are dead, null = some of them live on</returns>
@@ -187,26 +161,12 @@ public sealed class ActorPlaces
     private ScenePosition? PlaceOf(Actor actor, long time)
     {
         var at = start + time;
-        Way? last = null;
+        ActorWay? last = null;
         foreach (var way in actor.Ways)
             if (way.TimeMs <= at)
                 last = way;
             else
                 break;
-        if (last is not { } current)
-            return null;
-        var left = current.ArrivesMs <= current.TimeMs ? 1 : Math.Min(1, (float)(at - current.TimeMs) / (current.ArrivesMs - current.TimeMs));
-        var length = 0f;
-        for (int i = 1; i < current.Places.Count; ++i)
-            length += current.Places[i - 1].DistanceTo(current.Places[i]);
-        length *= left;
-        for (int i = 1; i < current.Places.Count; ++i)
-        {
-            var part = current.Places[i - 1].DistanceTo(current.Places[i]);
-            if (part > 0 && length <= part)
-                return current.Places[i - 1].Towards(current.Places[i], length / part);
-            length -= part;
-        }
-        return current.Places[^1];
+        return last?.PlaceAt(at);
     }
 }

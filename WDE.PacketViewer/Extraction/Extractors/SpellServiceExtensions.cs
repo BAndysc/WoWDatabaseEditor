@@ -103,9 +103,11 @@ internal static class SpellServiceExtensions
     }
 
     /// <summary>Part of a quest or of a scene, not of a fight: a credit, the animation of the spawn, a signal to another creature or its death, the way into a vehicle.</summary>
-    public static bool IsNoCombatSpell(this IDbcSpellService spells, uint spell) => spells.Exists(spell) &&
-        (spells.HasEffect(spell, e => e is SpellEffectType.KillCredit or SpellEffectType.KillCredit2 or SpellEffectType.QuestComplete or SpellEffectType.Spawn) ||
-         spells.IsBoarding(spell) || !spells.HasEffect(spell, e => e is not (SpellEffectType.None or SpellEffectType.Dummy or SpellEffectType.InstaKill)) && spells.HasTarget(spell, t => t == SpellTarget.UnitNearbyEntry));
+    public static bool IsNoCombatSpell(this IDbcSpellService spells, uint spell) => spells.IsNoTimerSpell(spell) || spells.Exists(spell) && !spells.HasEffect(spell, e => e is not (SpellEffectType.None or SpellEffectType.Dummy or SpellEffectType.InstaKill)) && spells.HasTarget(spell, t => t == SpellTarget.UnitNearbyEntry);
+
+    /// <summary>Credits, spawns and the way into a vehicle: something happens then, a creature does not do it again and again.</summary>
+    public static bool IsNoTimerSpell(this IDbcSpellService spells, uint spell) => spells.Exists(spell) &&
+        (spells.HasEffect(spell, e => e is SpellEffectType.KillCredit or SpellEffectType.KillCredit2 or SpellEffectType.QuestComplete or SpellEffectType.Spawn) || spells.IsBoarding(spell));
 
     /// <summary>The caster gets into a vehicle.</summary>
     public static bool IsBoarding(this IDbcSpellService spells, uint spell)

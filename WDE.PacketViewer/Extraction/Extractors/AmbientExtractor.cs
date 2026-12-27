@@ -84,8 +84,9 @@ public class AmbientExtractor : ISniffCandidateExtractor
             var notes = new List<string>();
             foreach (var answer in record.Answers.Values)
             {
-                var (spell, to, after, count, _, hits, _) = answer.Reaction;
-                var when = $"{spells.Named(spell)}. It comes {after} after {spells.Named(to)} of {answer.Reaction.Caster} hits it ({count} of {hits} times)";
+                var (spell, to, _, count, _, hits, _) = answer.Reaction;
+                var after = answer.Reaction.After;
+                var when = $"{spells.Named(spell)}. It comes {answer.Reaction.Describe(spells.Named(to))} ({count} of {hits} times)";
                 if (!answer.IsOfScript(spells))
                 {
                     notes.Add($"Not in the draft: {when}" + (answer.IsOfSpell(spells) ? ": that spell casts it on its own" : answer.Reaction.GoesOn ? ", and then again and again: an event of that hit begins with it, and no timer" : ": an event of that hit casts it, and no timer"));
@@ -107,7 +108,8 @@ public class AmbientExtractor : ISniffCandidateExtractor
                     continue;
                 }
                 var choice = key.Kind == AmbientKind.Spell ? choices.GetValueOrDefault(key.Spell) : null;
-                var (min, max) = Range(choice?.Pauses ?? item.Intervals);
+                var regular = choice == null ? item.RegularPauses : null;
+                var (min, max) = regular is { } pauses ? (TimeRounding.Down(pauses.Min), TimeRounding.Up(pauses.Max)) : Range(choice?.Pauses ?? item.Intervals);
                 var target = item.MostFrequentTarget;
                 if (!record.IsOfEntry(key, item))
                 {
@@ -127,7 +129,8 @@ public class AmbientExtractor : ISniffCandidateExtractor
                 if (follows.Contains(key) || others.Contains(key))
                     continue;
                 if (choice != null)
-                    notes.Add($"{string.Join(" or ", choice.Spells.Select(s => spells.Named(s)))}: one of them comes every {min / 1000f:0.#} - {max / 1000f:0.#} s, each alone has no regular pauses. So one timer casts a random one");
+                    notes.Add($"{string.Join(" or ", choice.Spells.Select(s => spells.Named(s)))}: one of them comes every {min / 1000f:0.#} - {max / 1000f:0.#} s, each alone has no regular pauses. " +
+                              (choice.Round.Count > 0 ? $"They come in the same order again and again ({string.Join(", ", choice.Round)}): a list of these casts is closer to it than the draft, which casts a random one" : "So one timer casts a random one"));
                 var after = key.Kind == AmbientKind.Spell ? next[key.Spell].OrderBy(n => n.DelayMs).ToList() : [];
                 foreach (var (spell, delay, times) in after)
                     notes.Add($"{spells.Named(spell)} always comes {delay / 1000f:0.#} s after {spells.Named(key.Spell)} ({times} times): one event does both");
@@ -138,6 +141,8 @@ public class AmbientExtractor : ISniffCandidateExtractor
                     OrElse = choice == null ? [] : [.. choice.Spells.Skip(1).Select(s => new AmbientSpell(s, isDrafted[AmbientKey.Of(s)].MostFrequentTarget, spells.NeedsTarget(s)))],
                     Then = [.. after.Select(n => new AmbientFollower(n.Spell, n.DelayMs, isDrafted[AmbientKey.Of(n.Spell)].MostFrequentTarget, spells.NeedsTarget(n.Spell)))]
                 });
+                if (regular is { } usual)
+                    notes.Add($"{NameOf(key, item)}: {item.Intervals.Count(pause => pause > usual.Max)} of {item.Intervals.Count} pauses were longer than the timer, up to {item.Intervals.Max() / 1000f:0.#} s. The creature was busy then, or a condition stops it");
                 if (max > min * MaxSpread && choice == null)
                     notes.Add("The pauses are too different for a timer: rather a scene (sniff_scene_draft), or a reaction to something");
                 var what = NameOf(key, item);

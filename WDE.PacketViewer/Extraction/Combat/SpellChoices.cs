@@ -10,7 +10,11 @@ public readonly record struct TimedCast(uint Spell, long TimeMs);
 /// <summary>One timer casts one of the spells each time.</summary>
 /// <param name="Spells">the most frequent first</param>
 /// <param name="Pauses">from any of them to the next one, in milliseconds</param>
-public sealed record SpellChoice(IReadOnlyList<uint> Spells, IReadOnlyList<int> Pauses);
+public sealed record SpellChoice(IReadOnlyList<uint> Spells, IReadOnlyList<int> Pauses)
+{
+    /// <summary>The casts of one round, when they come in the same order again and again. Empty = it is random.</summary>
+    public IReadOnlyList<uint> Round { get; init; } = [];
+}
 
 /// <summary>Finds the spells which share one timer: together they come regularly, each alone does not.</summary>
 internal static class SpellChoices
@@ -73,7 +77,28 @@ internal static class SpellChoices
         var shared = WithoutOutliers(together);
         if (shared.Max > shared.Min * MaxSpread || alone.Values.Any(pauses => pauses.Count == 0 || WithoutOutliers(pauses).Max * 100 < shared.Max * AloneIsLonger))
             return null;
-        return new SpellChoice(spells, together);
+        return new SpellChoice(spells, together) { Round = RoundOf([.. runs.Select(run => run.Where(cast => alone.ContainsKey(cast.Spell)).Select(cast => cast.Spell).ToList())]) };
+    }
+
+    private const int LongestRound = 6;
+    /// <summary>With fewer rounds it can be an accident.</summary>
+    private const int MinRounds = 3;
+    /// <summary>In percent of the casts: one can be out of sight.</summary>
+    private const int InOrder = 85;
+
+    private static IReadOnlyList<uint> RoundOf(IReadOnlyList<List<uint>> runs)
+    {
+        for (int length = 2; length <= LongestRound; ++length)
+        {
+            var (same, all) = (0, 0);
+            foreach (var run in runs)
+                for (int i = length; i < run.Count; ++i, ++all)
+                    if (run[i] == run[i - length])
+                        same++;
+            if (all >= (MinRounds - 1) * length && same * 100 >= all * InOrder)
+                return runs.MaxBy(run => run.Count)!.Take(length).ToList();
+        }
+        return [];
     }
 
     private static TimeRange WithoutOutliers(List<int> pauses)

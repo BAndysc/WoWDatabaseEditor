@@ -122,7 +122,7 @@ public class SniffCreatureDraftTool : McpTool<SniffCreatureDraftInput, SniffCrea
                      .OrderBy(c => summons.IsOfClass(c.Key)).ThenBy(c => c.Key))
         {
             token.ThrowIfCancellationRequested();
-            if (await Draft(candidate.Key, candidate.ToList(), checker, sniffs, input.IgnoreExisting) is { } creature)
+            if (await Draft(candidate.Key, [.. candidate, .. candidates.Where(c => c.Entry == candidate.Key && c.Drafts.Count == 0)], checker, sniffs, input.IgnoreExisting) is { } creature)
                 creatures.Add(creature);
         }
         var found = candidates.Select(c => c.Entry!.Value).ToHashSet();
@@ -142,6 +142,11 @@ public class SniffCreatureDraftTool : McpTool<SniffCreatureDraftInput, SniffCrea
         };
     }
 
+    /// <param name="entry">of the creature</param>
+    /// <param name="candidates">also the ones without a draft: their notes tell why</param>
+    /// <param name="checker">of the sniffs</param>
+    /// <param name="sniffs">the events</param>
+    /// <param name="ignoreExisting">as if it had no script</param>
     /// <returns>null = the script is good already</returns>
     private async Task<CreatureDraftDto?> Draft(uint entry, IReadOnlyList<SniffCandidate> candidates, CreatureChecker checker, IReadOnlyList<SniffEventCollector> sniffs, bool ignoreExisting)
     {
@@ -171,7 +176,7 @@ public class SniffCreatureDraftTool : McpTool<SniffCreatureDraftInput, SniffCrea
         var targetNotes = await spellTargets.Value.NotesOf(sniffs, final.AllCasts);
         return new CreatureDraftDto
         {
-            Entry = entry, Name = database.GetCachedCreatureTemplate(entry)?.Name, Confidence = candidates.Min(c => c.Confidence), Existing = existing.Origin, ScoreBefore = existing.IsEmpty ? null : before.Score,
+            Entry = entry, Name = database.GetCachedCreatureTemplate(entry)?.Name, Confidence = candidates.Where(c => c.Drafts.Count > 0).Min(c => c.Confidence), Existing = existing.Origin, ScoreBefore = existing.IsEmpty ? null : before.Score,
             Changes = changes, Drafts = drafts, Verification = checker.Verify(entry, final).OnlyProblems(),
             Notes = [.. ServerScript.NoteOf(await database.GetCreatureTemplate(entry)) is { } onServer ? [onServer] : Array.Empty<string>(), .. planNotes, .. targetNotes, .. candidates.SelectMany(c => c.Notes).Where(n => !n.EndsWith(SniffCandidate.MergeHint) && n != CombatExtractor.MomentsAreGuesses).Distinct()]
         };

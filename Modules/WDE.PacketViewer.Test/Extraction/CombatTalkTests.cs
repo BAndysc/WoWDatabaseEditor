@@ -49,6 +49,20 @@ public class CombatTalkTests
         Assert.That(Lines(), Is.EqualTo(lines));
     }
 
+    [TestCase(4, "Spawn 100% 0 Run!")]
+    [TestCase(1, "", Description = "the others are silent, so something else makes it speak")]
+    public void ThePauseBeforeTheLineOfTheSpawn(int speaking, string lines)
+    {
+        for (int i = 0; i < 4; ++i)
+        {
+            Event(i * 100000 + 1, "c" + i, SniffEventType.Spawn);
+            if (i < speaking)
+                Event(i * 100000 + 2500, "c" + i, SniffEventType.Chat, "Run!");
+        }
+        talk.EndOfSniff();
+        Assert.That(Lines(), Is.EqualTo(lines));
+    }
+
     [Test]
     public void WhatItSaysAllTheTimeIsNoLineOfAFight()
     {

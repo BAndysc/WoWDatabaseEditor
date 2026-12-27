@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using WDE.PacketViewer.Extraction.Verification;
 using WDE.PacketViewer.Mcp.SniffEvents;
 
 namespace WDE.PacketViewer.Extraction.Drafts;
@@ -46,7 +47,12 @@ public sealed class CombatTalk
     /// <summary>A line which comes so soon after the choice of a gossip option answers to it.</summary>
     private const int AnswerMs = 2000;
     private const int BeforeDeathMs = 300, AfterDeathMs = 500;
-    private const int BeforeSpawnMs = 200, AfterSpawnMs = 1500;
+    private const int BeforeSpawnMs = 300, AfterSpawnMs = 1500;
+    /// <summary>When nearly each spawn is followed by a line, it can come so late.</summary>
+    private const int LongAfterSpawnMs = 3500;
+    private const int MinLate = 2;
+    /// <summary>In percent of the spawns.</summary>
+    private const int NearlyEach = 75;
     /// <summary>With less fights the chance can't be told.</summary>
     private const int FightsToTellChance = 3;
     private const int DefaultFleeHealth = 15;
@@ -59,6 +65,10 @@ public sealed class CombatTalk
         public Dictionary<CombatCast, Dictionary<string, (SniffEvent first, int count)>> Lines { get; } = new() { [CombatCast.Aggro] = new(), [CombatCast.Death] = new(), [CombatCast.Spawn] = new() };
         /// <summary>What was said right after a spawn, also when a fight began then.</summary>
         public HashSet<string> SaidAfterSpawn { get; } = new();
+        /// <summary>The first line after a spawn which came later than the ones at once, and how much later than the spawn.</summary>
+        public List<LateLine> Late { get; } = new();
+        /// <summary>How long after the spawns such lines came, null = there are none.</summary>
+        public TimeRange? LateAfter;
         /// <summary>The lines at other times.</summary>
         public Dictionary<string, int> Elsewhere { get; } = new();
         /// <summary>What it says when a player chooses a gossip option.</summary>
@@ -67,6 +77,8 @@ public sealed class CombatTalk
         public List<(SniffEvent Line, bool IsAfterDeath)> Unclear { get; } = new();
         public HashSet<string> SaidWhenKilledAtOnce { get; } = new();
     }
+
+    private readonly record struct LateLine(SniffEvent Line, int AfterMs);
 
     private readonly Dictionary<uint, OfEntry> entries = new();
     private sealed class Fight
@@ -82,6 +94,8 @@ public sealed class CombatTalk
     private readonly Dictionary<string, long> spawned = new();
     /// <summary>The last line of a creature, when nothing tells yet what it is for.</summary>
     private readonly Dictionary<string, SniffEvent> pending = new();
+    /// <summary>When the creature of a pending line spawned, when that was not long before.</summary>
+    private readonly Dictionary<string, long> pendingSince = new();
     /// <summary>When the creatures saw their enemy, of the fights without a combat flag.</summary>
     private readonly Dictionary<string, long> reactions = new();
     /// <summary>When a player chose an option of their gossip, or clicked them.</summary>
@@ -160,6 +174,8 @@ public sealed class CombatTalk
                 {
                     Forget(guid);
                     pending[guid] = e;
+                    if (e.TimeMs - since is > AfterSpawnMs and <= LongAfterSpawnMs && since > 0)
+                        pendingSince[guid] = since;
                 }
                 break;
         }
@@ -188,9 +204,33 @@ public sealed class CombatTalk
             Count(data.Lines[atStart ? CombatCast.Aggro : CombatCast.Death], e);
     }
 
+    /// <summary>The first lines are of the spawn when nearly all spawns have one, no matter that a pause is before them.</summary>
+    private static void ResolveLate(OfEntry data)
+    {
+        if (data.Late.Count == 0)
+            return;
+        var lines = data.Lines[CombatCast.Spawn];
+        var isOfSpawn = data.Late.Count >= MinLate && (data.Late.Count + lines.Values.Sum(l => l.count)) * 100 >= data.Spawns * NearlyEach;
+        // (each spawn with another line: they are parts of an event)
+        var texts = data.Late.Select(l => l.Line.Text!).Concat(lines.Keys).Distinct().Count();
+        isOfSpawn &= texts == 1 || texts < data.Late.Count + lines.Values.Sum(l => l.count);
+        foreach (var (line, _) in data.Late)
+            if (isOfSpawn)
+                Count(lines, line);
+            else
+                CountElsewhere(data, line.Text!);
+        if (isOfSpawn)
+        {
+            data.SaidAfterSpawn.UnionWith(data.Late.Select(l => l.Line.Text!));
+            data.LateAfter = TimeRange.Of(data.Late.Select(l => l.AfterMs).ToList());
+        }
+        data.Late.Clear();
+    }
+
     /// <summary>What nothing else tells is a line of the death when it comes after it. Otherwise it is the one of the aggro: more creatures have it.</summary>
     private static void Resolve(OfEntry data)
     {
+        ResolveLate(data);
         var (onAggro, onDeath) = (data.Lines[CombatCast.Aggro], data.Lines[CombatCast.Death]);
         var known = data.Unclear.Select(u => onAggro.ContainsKey(u.Line.Text!) ? CombatCast.Aggro : onDeath.ContainsKey(u.Line.Text!) ? CombatCast.Death : (CombatCast?)null).ToList();
         foreach (var ((line, isAfterDeath), when) in data.Unclear.Zip(known))
@@ -212,8 +252,14 @@ public sealed class CombatTalk
 
     private void Forget(string guid)
     {
-        if (pending.Remove(guid, out var line))
-            CountElsewhere(entries[line.Entry!.Value], line.Text!);
+        var isLate = pendingSince.Remove(guid, out var since);
+        if (!pending.Remove(guid, out var line))
+            return;
+        var data = entries[line.Entry!.Value];
+        if (isLate)
+            data.Late.Add(new LateLine(line, (int)(line.TimeMs - since)));
+        else
+            CountElsewhere(data, line.Text!);
     }
 
     private static void CountElsewhere(OfEntry data, string text) => data.Elsewhere[text] = data.Elsewhere.GetValueOrDefault(text) + 1;
@@ -254,6 +300,8 @@ public sealed class CombatTalk
             {
                 Occasions = times, Times = count, UnclearTimes = when == CombatCast.Spawn ? 0 : data.UnclearLines
             });
+            if (when == CombatCast.Spawn && data.LateAfter is { } late)
+                notes.Add($"The line comes up to {late.Max / 1000f:0.#} s after the spawn: the draft says it at once. When more follows, draft the scene of the spawn (sniff_scene_draft), it has the pauses");
             notes.Add($"Speaks at {count} of {times} {what}{(times < FightsToTellChance ? ", too few to tell the chance" : "")}: {string.Join(", ", said.Select(l => $"'{l.Key}'"))}");
         }
         if (data.Answers.Count > 0)

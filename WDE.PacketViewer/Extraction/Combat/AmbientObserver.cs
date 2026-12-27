@@ -4,6 +4,7 @@ using System.Linq;
 using WDE.Common.Database;
 using WDE.Common.Services;
 using WDE.PacketViewer.Extraction.Extractors;
+using WDE.PacketViewer.Extraction.Verification;
 using WDE.PacketViewer.Mcp.SniffEvents;
 
 namespace WDE.PacketViewer.Extraction.Combat;
@@ -76,6 +77,28 @@ public sealed class AmbientObservation
     public const int MaxSpread = 10;
     /// <summary>Gestures of a talk, a dance of many steps, reactions: no timer makes such pauses.</summary>
     public bool IsIrregular => Intervals.Count > 0 && Intervals.Max() > Intervals.Min() * MaxSpread;
+
+    private const int ManyPauses = 20;
+    /// <summary>The longest of the usual pauses is so many times the shortest one.</summary>
+    private const int UsualSpread = 3;
+    /// <summary>In percent of the pauses.</summary>
+    private const int MostPauses = 80;
+    /// <summary>The first of so many can be too short.</summary>
+    private const int ShortOutliers = 20;
+
+    /// <summary>Of an irregular action whose pauses are nearly all close to each other: a timer which was interrupted a few times. null = it is regular, or there is no such timer.</summary>
+    public TimeRange? RegularPauses
+    {
+        get
+        {
+            if (Intervals.Count < ManyPauses || !IsIrregular)
+                return null;
+            var sorted = Intervals.Order().ToList();
+            var first = sorted.Count / ShortOutliers;
+            var last = sorted.FindLastIndex(pause => pause <= sorted[first] * UsualSpread);
+            return (last - first + 1) * 100 >= sorted.Count * MostPauses ? new TimeRange(sorted[first], sorted[last]) : null;
+        }
+    }
 
     /// <summary>How many times creatures began with it: in sight and outside of fights, without a break.</summary>
     internal int Runs { get; set; }
@@ -276,7 +299,7 @@ public sealed class AmbientObserver
         var units = new Dictionary<string, Unit>();
         var spoken = sniff.Events.Where(IsLine).ToList();
         var fightsOf = sniff.Events.Where(e => e is { Type: SniffEventType.CombatEnter, Guid: not null }).ToLookup(e => e.Guid!, e => e.TimeMs);
-        var hits = new SpellHits(entryOf, entry => onlyEntry.HasValue && entry != onlyEntry ? null : RecordOf(entry).Hits);
+        var hits = new SpellHits(sniff.ObjectsByGuid(), entry => onlyEntry.HasValue && entry != onlyEntry ? null : RecordOf(entry).Hits, spells);
         AmbientRecord RecordOf(uint entry) => records.TryGetValue(entry, out var record) ? record : records[entry] = new AmbientRecord { Entry = entry };
 
         foreach (var e in sniff.Events)
@@ -317,7 +340,7 @@ public sealed class AmbientObserver
                         seen.Emotes[(uint)emote] = seen.Emotes.GetValueOrDefault((uint)emote) + 1;
                     break;
                 }
-                case SniffEventType.SpellCast when e.Spell is { } spell and not CombatObserver.SpellDazed && inPeace && e.TimeMs >= unit.AnswersUntil && !(e.TimeMs - unit.ReactedAt <= SameUpdateMs) && e.Triggered != true && e.ByPlayer != true && !spells.IsNoCombatSpell(spell):
+                case SniffEventType.SpellCast when e.Spell is { } spell and not CombatObserver.SpellDazed && inPeace && e.TimeMs >= unit.AnswersUntil && !(e.TimeMs - unit.ReactedAt <= SameUpdateMs) && e.Triggered != true && e.ByPlayer != true && !spells.IsNoTimerSpell(spell):
                 {
                     if (Add(record, unit, e, AmbientKey.Of(spell)) is not { } seen)
                         break;

@@ -26,4 +26,6 @@ public class SpellSchemaReader
     };
 
     public SpellRange? RangeOf(uint spellId) => schema.Value?.RangeOf((int)spellId) is var (min, max) ? new SpellRange(min, max) : null;
+
+    public float? MissileSpeedOf(uint spellId) => (float?)schema.Value?.GetDouble((int)spellId, SpellFields.Speed);
 }

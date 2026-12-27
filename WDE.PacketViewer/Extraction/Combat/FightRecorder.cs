@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using WDE.Common.Database;
+using WDE.Common.Services;
 using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Extractors;
 using WDE.PacketViewer.Mcp.SniffEvents;
@@ -14,7 +15,8 @@ namespace WDE.PacketViewer.Extraction.Combat;
 /// <param name="talk">gets all events, too</param>
 /// <param name="records">of the entries, new ones are added</param>
 /// <param name="database">tells which targets are creatures</param>
-internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, DeathSpells deathSpells, CombatTalk talk, Dictionary<uint, CombatRecord> records, ICachedDatabaseProvider database)
+/// <param name="spells">how fast their missiles are</param>
+internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, DeathSpells deathSpells, CombatTalk talk, Dictionary<uint, CombatRecord> records, ICachedDatabaseProvider database, IDbcSpellService spells)
 {
     /// <summary>Two casts so close are one, on many targets, or a pulse.</summary>
     private const int SameCastMs = 500;
@@ -91,7 +93,7 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
 
     public void Run()
     {
-        var hits = new SpellHits(entryOf, entry => onlyEntry == null || entry == onlyEntry ? RecordOf(entry).Hits : null);
+        var hits = new SpellHits(sniff.ObjectsByGuid(), entry => onlyEntry == null || entry == onlyEntry ? RecordOf(entry).Hits : null, spells);
         foreach (var e in sniff.Events)
         {
             hits.Add(e);

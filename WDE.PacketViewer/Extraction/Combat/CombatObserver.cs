@@ -53,7 +53,7 @@ public sealed class CombatObserver
         foreach (var sniff in sniffs)
         {
             token.ThrowIfCancellationRequested();
-            new FightRecorder(sniff, onlyEntry, deathSpells, talk, records, database).Run();
+            new FightRecorder(sniff, onlyEntry, deathSpells, talk, records, database, spells).Run();
             talk.EndOfSniff();
         }
         foreach (var record in records.Values)
@@ -72,7 +72,8 @@ public sealed class CombatObserver
         triggered.UnionWith(record.FollowingSpells.Keys);
         record.NoCombatSpells = cast.Where(spells.IsNoCombatSpell).ToList();
         cast.ExceptWith(triggered);
-        record.Reactions = record.Hits.Find().Where(r => cast.Contains(r.Spell)).ToDictionary(r => r.Spell);
+        var reactions = record.Hits.Find().ToList();
+        record.Reactions = reactions.Where(r => cast.Contains(r.Spell)).ToDictionary(r => r.Spell);
         cast.ExceptWith(record.Reactions.Keys);
         record.SpellsOfAnyTime = cast.Where(s => record.Moments.GetValueOrDefault(s)?.InPeace is >= MinInPeace and var inPeace && inPeace >= record.PacketsOf(s).Count()).ToList();
         record.Spawns = talk.SpawnsOf(record.Entry);
@@ -85,7 +86,7 @@ public sealed class CombatObserver
         record.UnknownSpells = spells.SpellCount > 0 ? cast.Where(s => !spells.Exists(s)).ToList() : [];
         cast.ExceptWith(record.UnknownSpells);
         record.Spells = cast.ToDictionary(spell => spell, spell => Observe(record.Fights, spell));
-        record.DeathSpells = deathSpells.Where(d => d.Entry == record.Entry &&
+        record.DeathSpells = deathSpells.Where(d => d.Entry == record.Entry && !(d.IsBeforeDeath && reactions.Any(r => r.Spell == d.Spell)) &&
             (d.Reason == DeathSpellReason.OfMany || !triggered.Contains(d.Spell) && (spells.SpellCount == 0 || spells.Exists(d.Spell))));
         var notes = new List<string>();
         record.Lines = talk.LinesOf(record.Entry, notes);
@@ -105,7 +106,7 @@ public sealed class CombatObserver
         foreach (var spell in record.FarewellSpells)
             notes.Add($"{spells.Named(spell)} is cast only right before it despawns or dies (packet {record.PacketsOf(spell).First()}): it belongs to what makes the creature leave, and not to the fight");
         foreach (var reaction in record.Reactions.Values)
-            notes.Add($"{spells.Named(reaction.Spell)} always comes {reaction.After} after {spells.Named(reaction.To)} of {reaction.Caster} hits it ({reaction.Count} times, packet {record.AllCasts.Of(reaction.Spell)?[0]}): an event of that hit casts it, and not a timer of the fight");
+            notes.Add($"{spells.Named(reaction.Spell)} always comes {reaction.Describe(spells.Named(reaction.To))} ({reaction.Count} times, packet {record.AllCasts.Of(reaction.Spell)?[0]}): an event of that hit casts it, and not a timer of the fight");
         foreach (var (spell, times, isOfScript) in record.SpawnSpells.Values)
             notes.Add($"{spells.Named(spell)} is cast only when it spawns ({times} of {record.Spawns} times, packet {record.AllCasts.Of(spell)![0]}): " +
                       (isOfScript ? "the draft has an event of the spawn" : "an aura which it always has (creature_template_addon), or an event of the spawn, and not of the fight"));
@@ -147,6 +148,7 @@ public sealed class CombatObserver
         var after = new Dictionary<(uint Spell, uint First), int>();
         // in the same update of the creature, and not at the beginning of the fight: an event of the aggro can cast both
         var atOnce = new Dictionary<(uint Spell, uint First), int>();
+        var begun = new HashSet<uint>();
         foreach (var fight in fights)
         {
             var casts = fight.Casts;
@@ -154,6 +156,8 @@ public sealed class CombatObserver
             {
                 var cast = casts[i];
                 count[cast.Spell] = count.GetValueOrDefault(cast.Spell) + 1;
+                if (cast is { HasStart: true, HasBar: false })
+                    begun.Add(cast.Spell);
                 for (int j = i - 1; j >= 0 && cast.TimeMs - casts[j].TimeMs <= FollowsMs; --j)
                 {
                     var pair = (cast.Spell, casts[j].Spell);
@@ -166,12 +170,22 @@ public sealed class CombatObserver
         var result = new Dictionary<uint, uint>();
         foreach (var ((spell, first), times) in after.OrderByDescending(a => a.Value))
             if (times >= MinFollowing && times * 100 >= count[spell] * MostlyFollows && !result.ContainsKey(first))
-                result.TryAdd(spell, first);
+                AddPair(spell, first);
         foreach (var ((spell, first), times) in atOnce)
             if (times >= MinAtOnce && times == count[spell] && !result.ContainsKey(first))
-                result.TryAdd(spell, first);
+                AddPair(spell, first);
         AddWithoutStart(fights, result);
         return result;
+
+        // the client is never told that a spell begins which another one casts, no matter which one comes first.
+        // When it is told of both, an event of the creature casts both
+        void AddPair(uint spell, uint first)
+        {
+            if (!begun.Contains(spell))
+                result.TryAdd(spell, first);
+            else if (!begun.Contains(first) && after[(spell, first)] * 100 >= count[first] * MostlyFollows)
+                result.TryAdd(first, spell);
+        }
     }
 
     /// <summary>Never told to begin, and always in the moment in which another cast begins: that spell casts it, no matter

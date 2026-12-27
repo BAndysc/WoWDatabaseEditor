@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using WDE.PacketViewer.Extraction.Verification;
@@ -14,6 +15,12 @@ namespace WDE.PacketViewer.Extraction.Combat;
 /// <param name="Casts">how many times it was cast, more than the answers = it goes on with it after a hit</param>
 public readonly record struct SpellReaction(uint Spell, uint To, TimeRange After, int Count, bool ByClick, int Hits = 0, int Casts = 0)
 {
+    /// <summary>When it comes: "2 s after 5 (Bolt) of another creature hits it".</summary>
+    /// <param name="to">the name of the spell which hits</param>
+    public string Describe(string to) => After.Max <= AtOnceMs ? $"at once when {to} of {Caster} hits it" : $"{After} after {to} of {Caster} hits it";
+    /// <summary>In milliseconds.</summary>
+    private const int AtOnceMs = 500;
+
     public string Caster => ByClick ? "the player who clicks it" : "another creature";
     public bool GoesOn => Casts > Count + Count / RareAgain;
 
@@ -43,6 +50,10 @@ internal sealed class SpellReactions
     /// <summary>The same spell again so soon is one hit of many.</summary>
     private const int SameHitMs = 500;
 
+    private const int EarlyMs = 500;
+    /// <summary>The time of a hit is calculated from the last places which the client was told, so one of so many can be wrong.</summary>
+    private const int EarlyOf = 5;
+
     /// <summary>A player rarely clicks a creature, so what follows is no accident.</summary>
     private const int MinCountOfClicks = 1;
 
@@ -63,6 +74,8 @@ internal sealed class SpellReactions
     {
         /// <summary>From the hits to the first casts.</summary>
         public readonly List<int> FirstMs = new();
+        /// <summary>How many of them came before the missile could be there.</summary>
+        public int Early;
         /// <summary>With the ones after the first.</summary>
         public int Casts;
     }
@@ -80,7 +93,7 @@ internal sealed class SpellReactions
         AddHit(guid, spell, timeMs);
     }
 
-    /// <summary>A spell of another creature hit it.</summary>
+    /// <summary>A spell of another creature hit it, or will hit it when its missile arrives.</summary>
     public void AddHit(string guid, uint spell, long timeMs)
     {
         if (!creatures.TryGetValue(guid, out var creature))
@@ -118,7 +131,11 @@ internal sealed class SpellReactions
             else
             {
                 if (!isGoingOn)
-                    known.FirstMs.Add((int)(timeMs - hitMs));
+                {
+                    known.FirstMs.Add((int)Math.Max(0, timeMs - hitMs));
+                    if (timeMs < hitMs - EarlyMs)
+                        known.Early++;
+                }
                 creature.Chains.Add(new Chain(pair, timeMs));
             }
         }
@@ -127,7 +144,7 @@ internal sealed class SpellReactions
     /// <summary>The spells which are never cast without such a hit before, and which most of these hits make it cast.</summary>
     public IEnumerable<SpellReaction> Find()
     {
-        foreach (var ofSpell in answers.Where(a => a.Value.Casts * 100 >= casts[a.Key.Spell] * MostAnswers).GroupBy(a => a.Key.Spell))
+        foreach (var ofSpell in answers.Where(a => a.Value.Early * EarlyOf <= a.Value.FirstMs.Count && a.Value.Casts * 100 >= casts[a.Key.Spell] * MostAnswers).GroupBy(a => a.Key.Spell))
         {
             SpellReaction? best = null;
             foreach (var (pair, known) in ofSpell)

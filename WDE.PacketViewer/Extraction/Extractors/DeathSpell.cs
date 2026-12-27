@@ -45,8 +45,17 @@ public sealed class DeathSpell(uint entry, uint spell)
     internal int Openings { get; set; }
     internal bool IsAlwaysTriggered { get; private set; } = true;
 
-    internal void Add(SniffEvent cast, string guid)
+    /// <summary>In milliseconds: the client is told about the death that long after the script of it at the latest.</summary>
+    private const int ToldMs = 120;
+    /// <summary>Each cast came so long before the death that the death did not make it.</summary>
+    public bool IsBeforeDeath { get; private set; } = true;
+
+    /// <param name="cast">the event</param>
+    /// <param name="guid">of the creature</param>
+    /// <param name="deathAfterMs">from the cast to the death, negative = it was dead already</param>
+    internal void Add(SniffEvent cast, string guid, long deathAfterMs)
     {
+        IsBeforeDeath &= deathAfterMs > ToldMs;
         packets.Add(cast.Packet);
         dead.Add(guid);
         IsAlwaysTriggered &= cast.Triggered == true;
@@ -119,12 +128,12 @@ public sealed class DeathSpells : IReadOnlyCollection<DeathSpell>
                     if (!cast.TryGetValue((entry, spell), out var found))
                         found = cast[(entry, spell)] = new DeathSpell(entry, spell);
                     // the dead have no cast bar
-                    if (e.CastTimeMs is not > 0 && deaths[e.Guid].Select(time => Math.Abs(time - e.TimeMs)).DefaultIfEmpty(long.MaxValue).Min() is <= DeathMs and var toDeath)
+                    if (e.CastTimeMs is not > 0 && deaths[e.Guid].Select(time => time - e.TimeMs).DefaultIfEmpty(long.MaxValue).MinBy(Math.Abs) is >= -DeathMs and <= DeathMs and var untilDeath)
                     {
                         if (e.Target != null && e.Target != e.Guid && reactions.TryGetValue(e.Guid, out var reaction) && e.TimeMs - reaction is <= OpeningMs and var sinceReaction &&
-                            (sinceReaction < toDeath || !isForTheDead(spell)))
+                            (sinceReaction < Math.Abs(untilDeath) || !isForTheDead(spell)))
                             found.Openings++;
-                        found.Add(e, e.Guid);
+                        found.Add(e, e.Guid, untilDeath);
                     }
                     else
                         found.Others++;

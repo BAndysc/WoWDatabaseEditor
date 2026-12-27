@@ -1,22 +1,31 @@
 using System;
 using System.Collections.Generic;
+using WDE.Common.Services;
+using WDE.PacketViewer.Extraction.Drafts;
+using WDE.PacketViewer.Extraction.Verification;
 using WDE.PacketViewer.Mcp.SniffEvents;
 
 namespace WDE.PacketViewer.Extraction.Combat;
 
 /// <summary>Tells the creatures of one sniff which spells hit them. The events have to come in the order of time.</summary>
-/// <param name="entryOf">the entries of the creatures, by their guids</param>
+/// <param name="objects">of the sniff, by their guids</param>
 /// <param name="reactionsOf">null = the creatures of the entry are not observed</param>
-internal sealed class SpellHits(IReadOnlyDictionary<string, uint> entryOf, Func<uint, SpellReactions?> reactionsOf)
+/// <param name="spells">how fast their missiles are</param>
+internal sealed class SpellHits(IReadOnlyDictionary<string, SniffObjectInfo> objects, Func<uint, SpellReactions?> reactionsOf, IDbcSpellService spells)
 {
     /// <summary>From the click of a player to the spell which it casts.</summary>
     private const int ClickMs = 1000;
 
     /// <summary>When a player clicked them, the click casts a spell on them.</summary>
     private readonly Dictionary<string, long> clicked = new();
+    /// <summary>The last event of each creature which tells where it is.</summary>
+    private readonly Dictionary<string, SniffEvent> places = new();
+    private const int MillisecondsInSecond = 1000;
 
     public void Add(SniffEvent e)
     {
+        if (e is { IsOfCreature: true, Guid: { } moved } && ActorWay.IsWay(e))
+            places[moved] = e;
         switch (e)
         {
             case { Type: SniffEventType.PlayerSpellClick, IsOfCreature: true, Guid: { } creature }:
@@ -30,15 +39,25 @@ internal sealed class SpellHits(IReadOnlyDictionary<string, uint> entryOf, Func<
                     AddHit(e, e.Target, spell);
                 break;
             case { Type: SniffEventType.SpellCast, IsOfCreature: false, Spell: { } ofPlayer, Target: { } target }:
-                if (clicked.Remove(target, out var time) && e.TimeMs - time <= ClickMs && entryOf.TryGetValue(target, out var entry))
-                    reactionsOf(entry)?.AddClick(target, ofPlayer, e.TimeMs);
+                if (clicked.Remove(target, out var time) && e.TimeMs - time <= ClickMs && objects.TryGetValue(target, out var clickedOne))
+                    reactionsOf(clickedOne.Entry)?.AddClick(target, ofPlayer, e.TimeMs);
                 break;
         }
     }
 
     private void AddHit(SniffEvent cast, string target, uint spell)
     {
-        if (target != cast.Guid && entryOf.TryGetValue(target, out var entry))
-            reactionsOf(entry)?.AddHit(target, spell, cast.TimeMs);
+        if (target != cast.Guid && objects.TryGetValue(target, out var hit))
+            reactionsOf(hit.Entry)?.AddHit(target, spell, cast.TimeMs + FlightOf(cast, target, spell));
     }
+
+    /// <summary>How long the missile flies, in milliseconds. 0 = it hits at once, or nobody knows where they are.</summary>
+    private long FlightOf(SniffEvent cast, string target, uint spell) =>
+        spells.GetMissileSpeed(spell) is > 0 and var speed && PlaceOf(cast.Guid, cast.TimeMs) is { } from && PlaceOf(target, cast.TimeMs) is { } to
+            ? (long)(from.DistanceTo(to) / speed * MillisecondsInSecond) : 0;
+
+    private ScenePosition? PlaceOf(string? guid, long timeMs) => guid == null ? null
+        : places.TryGetValue(guid, out var last) ? ActorWay.Of(last)?.PlaceAt(timeMs)
+        // it comes in sight only after the cast
+        : objects.TryGetValue(guid, out var info) ? ScenePosition.Of(info.FirstPosition) : null;
 }

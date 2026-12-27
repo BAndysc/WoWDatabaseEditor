@@ -76,6 +76,13 @@ public static class TimerComparison
     /// <summary>It never came when it had to, nor the time after that: one longer pause can be a creature which was stunned.</summary>
     public static bool IsAlwaysMissed(IReadOnlyCollection<int> pauses, int repeatMax) => pauses.Count > 0 && pauses.All(p => IsNeverRepeated(p, repeatMax));
 
+    /// <summary>Fewer can be a creature which was busy each time.</summary>
+    private const int ManyTimes = 10;
+
+    /// <summary>Not one of many came in the range: the shortest one is a creature which was not busy.</summary>
+    public static bool IsAlwaysLater(IReadOnlyCollection<int> pauses, TimeRange timer) =>
+        pauses.Count >= ManyTimes && pauses.Min() > timer.Max + Math.Max(0, EarlyMs - (timer.Max - timer.Min));
+
     /// <summary>It happened too often for the chance.</summary>
     public static bool IsTooOften(int times, int occasions, int chancePct)
     {

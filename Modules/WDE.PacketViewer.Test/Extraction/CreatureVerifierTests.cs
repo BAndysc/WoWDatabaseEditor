@@ -64,6 +64,17 @@ public class CreatureVerifierTests
         Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result));
     }
 
+    [TestCase(5900, 6000, 100, VerificationResult.Confirmed)]
+    [TestCase(2700, 5500, 100, VerificationResult.Differs, Description = "no pause is that short")]
+    [TestCase(5900, 7000, 25, VerificationResult.Differs, Description = "each timer had luck")]
+    [TestCase(2900, 3500, 50, VerificationResult.Confirmed, Description = "each second one had luck")]
+    public void ManyPausesTellTheTimerAndItsChance(int repeatMin, int repeatMax, int chance, VerificationResult result)
+    {
+        Fought(Bolt, [2000, 8100, 14200, 20300, 26400, 32500, 38600, 44700, 50800, 56900, 63000, 69100]);
+        Casts(Timed(1500, 2500, repeatMin, repeatMax), chance);
+        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result));
+    }
+
     [TestCase(CombatTarget.Victim, 1, 3, VerificationResult.Differs)]
     [TestCase(CombatTarget.Victim, 9, 1, VerificationResult.Confirmed)]
     [TestCase(CombatTarget.RandomEnemy, 1, 3, VerificationResult.Confirmed)]
