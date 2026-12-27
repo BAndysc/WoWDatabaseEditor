@@ -87,6 +87,10 @@ public sealed record CreatureVerification
     public required int Deaths { get; init; }
     [Description("How much of what could be compared is the same, in percent. Omitted = nothing could be compared")]
     public required int? Score { get; init; }
+    [Description("How many things the sniff confirms")]
+    public required int Confirmed { get; init; }
+    [Description("How many things of the script were not compared, nobody knows if they are right (CantTell): a high score says nothing about them, look them up with sniff_events")]
+    public required int NotCompared { get; init; }
     public required IReadOnlyList<ScriptCheck> Checks { get; init; }
     [Description("What the creature did in the sniff and the script does not do")]
     public required IReadOnlyList<MissingInScript> Missing { get; init; }

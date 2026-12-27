@@ -113,6 +113,8 @@ public class CombatExtractor : ISniffCandidateExtractor
     /// <summary>Heroic dungeons have many spells of their own. What is cast in normal ones can be the same everywhere.</summary>
     private static DungeonModes OnlyIn(DungeonModes? seen) => seen is { } modes && !modes.Overlaps(DungeonModes.Normal | DungeonModes.Outside) ? modes : DungeonModes.None;
 
+    private const int ShownLines = 3;
+
     private static int TimesOf(CombatObservation seen) => seen.First.Count + seen.Repeat.Count;
 
     private void AddNotes(CombatRecord record, IReadOnlyList<CombatSpell> combat, List<string> notes)
@@ -136,6 +138,9 @@ public class CombatExtractor : ISniffCandidateExtractor
         foreach (var death in record.DeathSpells.Because(DeathSpellReason.KillsCreature))
             notes.Add($"Left out: {spells.Named(death.Spell)} comes with {death.Deaths} of {record.Deaths} deaths, and kills the creature or belongs to what does. See what happens before it with sniff_events (packets {string.Join(", ", death.Packets.Take(5))}) and make an event of it");
         notes.AddRange(record.LineNotes);
+        var told = record.Lines.Select(l => l.Line).Concat(record.SpellLines.OfSpells.SelectMany(l => l)).SelectMany(l => l.Texts).Concat(record.SpellLines.Others.Select(l => l.Text)).ToHashSet();
+        if (record.Said.Keys.Where(text => !told.Contains(text) && text != CombatTalk.FleeText).ToList() is { Count: > 0 } others)
+            notes.Add($"Left out, said outside of fights: {string.Join(", ", others.Take(ShownLines).Select(t => $"'{t}'"))}{(others.Count > ShownLines ? $" and {others.Count - ShownLines} more" : "")}. A scene of its own (sniff_extract_candidates), or before the fight");
         foreach (var death in record.DeathSpells.Because(DeathSpellReason.Death))
             notes.Add($"{spells.Named(death.Spell)}: cast in {death.Deaths} of {record.Deaths} deaths");
         if (record.UnknownSpells.Count > 0)

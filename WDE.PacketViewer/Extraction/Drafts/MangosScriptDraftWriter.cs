@@ -174,12 +174,21 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
         return events.Count == 0 ? [] : [EventAi(entry, events)];
     }
 
+    /// <summary>The core says a text in the way of its broadcast text, a script can't change that.</summary>
+    private static void NoteOtherChatType(SceneStep line, IBroadcastText text, List<string> notes)
+    {
+        if (((MangosChatType)text.ChatTypeId).InPackets is { } usual && line.ChatType is { } heard && (CreatureTextType)heard != usual)
+            notes.Add($"'{text.Text ?? line.Text}' is a {(CreatureTextType)heard} in the sniff, but the broadcast text {text.Id} is a {usual}: change its ChatTypeID");
+    }
+
     /// <returns>null = the database knows none of the texts</returns>
     private static EventAiAction? Say(SceneStep line, SceneBroadcastTexts texts, List<string> notes)
     {
         var said = (line.OtherTexts ?? []).Prepend(line.Text!).ToList();
         foreach (var unknown in said.Where(t => texts.Of(t) == null))
             notes.Add($"broadcast_text has no '{unknown}': add it and then the text to the script");
+        foreach (var known in said.Select(texts.Of).OfType<IBroadcastText>())
+            NoteOtherChatType(line, known, notes);
         long[] ids = [.. said.Select(texts.Of).OfType<IBroadcastText>().Select(t => (long)t.Id)];
         if (ids.Length > MaxTextsOfEvent)
             notes.Add($"The creature says {ids.Length} texts, the draft has the {MaxTextsOfEvent} most frequent ones: an action takes no more");
@@ -324,8 +333,7 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
                                 notes.Add($"The random text '{other}' is left out: not in broadcast_text, or more than {DbScriptParameters.MaxTexts} texts");
                         }
                         Step(DbScriptCommand.Talk, parameters.ToArray());
-                        if (((MangosChatType)text.ChatTypeId).InPackets is { } usual && step.ChatType is { } heard && (CreatureTextType)heard != usual)
-                            notes.Add($"'{step.Text}' is a {(CreatureTextType)heard} in the sniff, but the broadcast text {text.Id} is a {usual}: change its ChatTypeID");
+                        NoteOtherChatType(step, text, notes);
                         hasVoice = text.SoundEntriesId != 0 || text.Sound1 != 0 || text.Sound2 != 0;
                         if (step.Id != 0 && text.EmoteId1 == 0)
                             Step(DbScriptCommand.Emote, (DbScriptParameters.Emote, step.Id));

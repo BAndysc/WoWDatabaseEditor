@@ -12,7 +12,10 @@ public readonly record struct TimeRange(int Min, int Max)
     public TimeRange Later(TimeRange by) => new(Min + by.Min, Max + Math.Max(by.Min, by.Max));
     public TimeRange Later(int milliseconds) => Later(new TimeRange(milliseconds, milliseconds));
 
-    public override string ToString() => Min == Max ? $"{Min / 1000f:0.#} s" : $"{Min / 1000f:0.#} - {Max / 1000f:0.#} s";
+    /// <summary>Less is shown in milliseconds: seconds by mistake are easy to see then.</summary>
+    private const int ShortMs = 100;
+
+    public override string ToString() => Max is > 0 and < ShortMs ? Min == Max ? $"{Min} ms" : $"{Min} - {Max} ms" : Min == Max ? $"{Min / 1000f:0.#} s" : $"{Min / 1000f:0.#} - {Max / 1000f:0.#} s";
 }
 
 /// <summary>Compares the pauses which were seen with a timer of a script. The server acts late when the creature is busy,

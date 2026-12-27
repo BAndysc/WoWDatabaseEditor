@@ -59,6 +59,8 @@ public sealed record CombatSpell
     public int RepeatMax { get; init; }
     /// <summary>Of its own, or of the friend.</summary>
     public int HealthPct { get; init; }
+    /// <summary>The health must not be less, 0 = any.</summary>
+    public int HealthMinPct { get; init; }
     public int RangeMin { get; init; }
     public int RangeMax { get; init; }
     /// <summary>What a caster does instead of melee: it stays away from the victim.</summary>
@@ -70,6 +72,10 @@ public sealed record CombatSpell
     public bool NeedsNoAura { get; init; }
     /// <summary>Of the random targets.</summary>
     public bool OnlyPlayers { get; init; }
+    /// <summary>At once, without its cast time.</summary>
+    public bool IsTriggered { get; init; }
+    /// <summary>The target casts it, and not the creature.</summary>
+    public bool IsByTarget { get; init; }
     /// <summary>The other cast flags of the script system of the core.</summary>
     public int CastFlags { get; init; }
     /// <summary>What the creature says with it.</summary>
@@ -99,6 +105,9 @@ public sealed class CombatObservation
     /// <summary>The casts on a target which still had to have the aura of the one before.</summary>
     public int OverOwnAura { get; set; }
 
+    /// <summary>The ones with a cast time.</summary>
+    public int WithBar { get; set; }
+
     public bool IsHeal { get; init; }
     /// <summary>It can be cast on friends only.</summary>
     public bool IsForFriends { get; init; }
@@ -120,6 +129,9 @@ public sealed class CombatObservation
     public int DurationMs { get; init; }
     /// <summary>The creature has it once, and until the end of the fight.</summary>
     public bool IsEndlessAura { get; init; }
+
+    /// <summary>It was cast again and again, but then a fight went on much longer without it.</summary>
+    public bool Stops(int repeatMax) => Repeat.Count > 0 && TimerComparison.IsNeverRepeated(LongestWithout, Math.Max(repeatMax, Repeat.Max()));
 
     /// <summary>It gives itself an aura which stays, and never did it twice in a fight.</summary>
     public bool IsOncePerFight => IsEndlessAura && OnSelf > OnOthers && Repeat.Count == 0;
@@ -182,6 +194,8 @@ public static class CombatPlanner
             notes.Add($"{name}: only {seen.FightsWith} of {seen.FightsWith + seen.WithoutMs.Count(ms => TimerComparison.IsOver(ms, comesUntil))} fights which were long enough had it. The chance stands for that, the reason can be another one: a distance, the health");
         else if (cast == CombatCast.Timed && seen.FightsWithout >= EnoughSamples && seen.FightsWithout > seen.FightsWith)
             notes.Add($"{name}: only {seen.FightsWith} of {seen.FightsWith + seen.FightsWithout} fights had it: it may need a chance, a later first cast or a condition");
+        if (repeatMax > 0 && chance == CombatSpell.Always && seen.Stops(repeatMax))
+            notes.Add($"{name}: it stopped. A fight went on for {seen.LongestWithout / 1000f:0.#} s after its last cast: rather it belongs to a phase of the fight, or to a condition");
         if (likeThis != null)
             notes.Add($"{name}: cast like in the scripts of {groups[0].Select(p => p.Entry).Distinct().Count()} other creature(s)");
 

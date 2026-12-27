@@ -464,6 +464,8 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
                 e.Targets.Add(guid.ToHexString());
         }
         e.Target = Guid(packet.Data->TargetUnit);
+        if (e is { Target: not null, Targets: null })
+            e.HitNobody = true;
         if (packet.Data->DstLocation != null)
             e.Position = Vec(*packet.Data->DstLocation);
         AddStateOfCaster(e, packet.Data);
@@ -1154,6 +1156,8 @@ public sealed class SniffEvent
     public float? HealthPct { get; set; }
     public string? Target { get; set; }
     public List<string>? Targets { get; set; }
+    /// <summary>true = the cast missed its target, or was resisted.</summary>
+    public bool? HitNobody { get; set; }
     public float[]? Position { get; set; }
     public float? Orientation { get; set; }
     /// <summary>Of a move: where it starts, the points go on from there.</summary>

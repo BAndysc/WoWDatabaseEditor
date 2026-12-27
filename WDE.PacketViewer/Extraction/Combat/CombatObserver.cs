@@ -20,7 +20,8 @@ namespace WDE.PacketViewer.Extraction.Combat;
 /// <param name="Target">the one it was aimed at, null = nobody, or many</param>
 /// <param name="OnCreature">the target is no player</param>
 /// <param name="HasBar">it takes time, this is only its start</param>
-public readonly record struct FightCast(uint Spell, long TimeMs, int Packet, float? HealthPct, bool OnSelf, bool HasStart = true, string? Target = null, bool OnCreature = false, bool HasBar = false);
+/// <param name="HitNobody">it missed: the target has no aura of it</param>
+public readonly record struct FightCast(uint Spell, long TimeMs, int Packet, float? HealthPct, bool OnSelf, bool HasStart = true, string? Target = null, bool OnCreature = false, bool HasBar = false, bool HitNobody = false);
 
 /// <summary>One fight of one creature, as far as the player saw it.</summary>
 public sealed class Fight
@@ -235,6 +236,8 @@ public sealed class CombatObserver
             {
                 if (!started.Remove((guid, spell)))
                     AddCast(RecordOf(entry), fight, e, spell, entryOf);
+                else if (e.HitNobody == true && fight.Casts.FindLastIndex(c => c.Spell == spell) is >= 0 and var index)
+                    fight.Casts[index] = fight.Casts[index] with { HitNobody = true };
                 return;
             }
             // it is started again when it was interrupted, or when the swing it waits for doesn't come
@@ -351,7 +354,7 @@ public sealed class CombatObserver
                 return;
         var onSelf = e.Target == null ? e.Targets is { Count: 1 } targets && targets[0] == e.Guid : e.Target == e.Guid;
         var target = e.Target ?? (e.Targets is [var only] ? only : null);
-        fight.Casts.Add(new FightCast(spell, e.TimeMs, e.Packet, e.HealthPct, onSelf, e.Type != SniffEventType.SpellCast, target, !onSelf && target != null && IsCreature(target), e.CastTimeMs > 0));
+        fight.Casts.Add(new FightCast(spell, e.TimeMs, e.Packet, e.HealthPct, onSelf, e.Type != SniffEventType.SpellCast, target, !onSelf && target != null && IsCreature(target), e.CastTimeMs > 0, e.HitNobody == true));
         if (onSelf)
             return;
         foreach (var other in e.Target != null ? [e.Target] : e.Targets ?? [])
@@ -501,7 +504,8 @@ public sealed class CombatObserver
                 {
                     if (lastOn.TryGetValue(cast.Target, out var on) && (cast.TimeMs - on) * 100 < seen.DurationMs * SurelyThere)
                         seen.OverOwnAura++;
-                    lastOn[cast.Target] = cast.TimeMs;
+                    if (!cast.HitNobody)
+                        lastOn[cast.Target] = cast.TimeMs;
                 }
                 if (last is { } before)
                     seen.Repeat.Add((int)(cast.TimeMs - before));
@@ -516,6 +520,8 @@ public sealed class CombatObserver
                     seen.OnOthers++;
                 if (cast.OnCreature)
                     seen.OnCreatures++;
+                if (cast.HasBar)
+                    seen.WithBar++;
             }
             if (last is { } end)
                 seen.LongestWithout = Math.Max(seen.LongestWithout, (int)(fight.EndMs - end));

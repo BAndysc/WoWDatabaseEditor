@@ -73,6 +73,45 @@ public class CreatureVerifierTests
         Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result));
     }
 
+    /// <summary>The event tells no moment, but the sniff does.</summary>
+    [TestCase(1, VerificationResult.CantTell)]
+    [TestCase(5, VerificationResult.Differs)]
+    public void ALineOfTheBeginningIsNotRightAtAnyTime(int times, VerificationResult result)
+    {
+        fights.Lines = [new CombatLine(CombatCast.Aggro, 100, 0, new SceneStep { Kind = SceneStepKind.Talk, Entry = Entry, Time = 0, Text = "Die!" })];
+        fights.Said["Die!"] = times;
+        script.Lines.Add(new ScriptedLine(new ScriptPlace(ScriptPart.Event, 0), 100, null, ["Die!"]));
+        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result));
+    }
+
+    [TestCase(0, VerificationResult.Confirmed)]
+    [TestCase(50, VerificationResult.Differs)]
+    public void TheHealthIsNotLessThanTheRange(int healthMin, VerificationResult result)
+    {
+        Fought(Bolt, [3000], [3000]);
+        fights.Spells[Bolt].Health.AddRange([1, 0]);
+        Casts(new CombatSpell { Spell = Bolt, Cast = CombatCast.LowHealth, Target = CombatTarget.Victim, HealthPct = 80, HealthMinPct = healthMin });
+        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result));
+    }
+
+    [Test]
+    public void ACastTimeIsNotTriggered()
+    {
+        Fought(Bolt, [3000]);
+        fights.Spells[Bolt].WithBar = 1;
+        Casts(Timed(2000, 4000, 0, 0) with { IsTriggered = true });
+        Assert.That(Verify().Checks.Single().Faults, Is.EqualTo(ScriptFaults.CastFlags));
+    }
+
+    [Test]
+    public void LateFirstCastsAndFightsWithoutOneCountTogether()
+    {
+        Fought(Bolt, [20600], [], []);
+        fights.Spells[Bolt].WholeWithoutMs.AddRange([13000, 14000]);
+        Casts(Timed(7500, 8000, 0, 0));
+        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(VerificationResult.Differs));
+    }
+
     /// <summary>The spell of heroic dungeons is not the one of the event.</summary>
     [TestCase(DungeonModes.Heroic, DungeonModes.Normal, VerificationResult.CantTell)]
     [TestCase(DungeonModes.Heroic, DungeonModes.Heroic, VerificationResult.NotSeen)]

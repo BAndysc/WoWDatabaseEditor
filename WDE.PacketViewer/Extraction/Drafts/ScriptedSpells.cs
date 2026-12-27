@@ -13,6 +13,7 @@ public static class ScriptedSpells
         {
             Spell = (uint)action.Params[0], CastFlags = (int)(flags & ~(EventAiCastFlags.MainSpell | EventAiCastFlags.AuraNotPresent | EventAiCastFlags.PlayerOnly)),
             IsMainSpell = flags.HasFlag(EventAiCastFlags.MainSpell), NeedsNoAura = flags.HasFlag(EventAiCastFlags.AuraNotPresent), OnlyPlayers = flags.HasFlag(EventAiCastFlags.PlayerOnly),
+            IsTriggered = flags.HasFlag(EventAiCastFlags.Triggered), IsByTarget = flags.HasFlag(EventAiCastFlags.ByTarget),
             Target = (EventAiTarget)action.Params[1] switch
             {
                 EventAiTarget.Self or EventAiTarget.None => CombatTarget.Self,
@@ -29,7 +30,7 @@ public static class ScriptedSpells
         return e.Id switch
         {
             EventAiEventType.TimerInCombat => cast with { Cast = CombatCast.Timed, FirstMin = (int)e.Params[0], FirstMax = (int)e.Params[1] },
-            EventAiEventType.Health => cast with { Cast = CombatCast.LowHealth, HealthPct = (int)e.Params[0] },
+            EventAiEventType.Health => cast with { Cast = CombatCast.LowHealth, HealthPct = (int)e.Params[0], HealthMinPct = (int)e.Params[1] },
             EventAiEventType.Death => cast with { Cast = CombatCast.Death, RepeatMin = 0, RepeatMax = 0 },
             EventAiEventType.Aggro => cast with { Cast = CombatCast.Aggro, RepeatMin = 0, RepeatMax = 0 },
             EventAiEventType.Range => cast with { Cast = CombatCast.Range, RangeMin = (int)e.Params[0], RangeMax = (int)e.Params[1] },
@@ -47,7 +48,7 @@ public static class ScriptedSpells
         var cast = new CombatSpell
         {
             Spell = (uint)action[0], CastFlags = (int)(castFlags & ~(SmartCastFlags.CombatMove | SmartCastFlags.AuraNotPresent)),
-            IsMainSpell = castFlags.HasFlag(SmartCastFlags.CombatMove), NeedsNoAura = castFlags.HasFlag(SmartCastFlags.AuraNotPresent),
+            IsMainSpell = castFlags.HasFlag(SmartCastFlags.CombatMove), NeedsNoAura = castFlags.HasFlag(SmartCastFlags.AuraNotPresent), IsTriggered = castFlags.HasFlag(SmartCastFlags.Triggered),
             Target = target switch
             {
                 SmartTargetType.Self => CombatTarget.Self,
@@ -66,7 +67,7 @@ public static class ScriptedSpells
             case SmartEventType.UpdateInCombat:
                 return cast with { Cast = CombatCast.Timed, FirstMin = (int)e[0], FirstMax = (int)e[1] };
             case SmartEventType.Health:
-                return cast with { Cast = CombatCast.LowHealth, HealthPct = (int)e[1] };
+                return cast with { Cast = CombatCast.LowHealth, HealthPct = (int)e[1], HealthMinPct = (int)e[0] };
             case SmartEventType.Death:
                 return cast with { Cast = CombatCast.Death, RepeatMin = 0, RepeatMax = 0 };
             case SmartEventType.Aggro:

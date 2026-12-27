@@ -28,7 +28,7 @@ public static class DraftValidator
 
     private sealed record Answer(IReadOnlyList<Problem>? Problems);
 
-    /// <summary>Only errors: a warning about a text or a path is expected when another draft adds it.</summary>
+    /// <summary>Errors, and the warnings which no other draft can be the answer to: it can add e.g. the text or the path.</summary>
     public static async Task<IReadOnlyList<DraftProblem>> Validate(IMcpToolCaller tools, ScriptDrafts drafts, CancellationToken token)
     {
         var result = new List<DraftProblem>();
@@ -40,7 +40,7 @@ public static class DraftValidator
             try
             {
                 foreach (var problem in Read(await tools.Call(validate, arguments, token)))
-                    if (problem.Severity is DiagnosticSeverity.Critical or DiagnosticSeverity.Error)
+                    if (problem.Severity is DiagnosticSeverity.Critical or DiagnosticSeverity.Error || problem.Severity == DiagnosticSeverity.Warning && drafts.All.Count == 1)
                         result.Add(new DraftProblem { Draft = i, Tool = tool, IsRejected = false, Message = problem.Message });
             }
             catch (McpToolException e)

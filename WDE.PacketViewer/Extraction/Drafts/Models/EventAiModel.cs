@@ -129,6 +129,8 @@ public enum EventAiCastFlags
 {
     None = 0,
     Triggered = 0x2,
+    /// <summary>The target casts it on itself.</summary>
+    ByTarget = 0x10,
     AuraNotPresent = 0x20,
     MainSpell = 0x100,
     PlayerOnly = 0x200

@@ -77,6 +77,7 @@ public sealed class CreatureVerifier
         var compared = checks.Count(c => c.Result != VerificationResult.CantTell) + missing.Count;
         return new CreatureVerification
         {
+            Confirmed = confirmed, NotCompared = checks.Count(c => c.Result == VerificationResult.CantTell),
             Origin = script.Origin, Events = script.Events, Fights = fights.Fights.Count, Deaths = fights.Deaths, Score = compared == 0 ? null : confirmed * 100 / compared,
             Checks = checks.OrderBy(c => c.Place.Part).ThenBy(c => c.Place.Index).ToList(), Missing = missing, Notes = script.Notes.Concat(fights.LineNotes).Distinct().ToList()
         };
@@ -198,6 +199,11 @@ public sealed class CreatureVerifier
                 TimesOf(seen), fights.PacketsOf(cast.Spell));
             return;
         }
+        if (problems.Count == 0 && cast is { Chance: Always, How: { RepeatMax: > 0 } endless } && seen.Stops(endless.RepeatMax))
+        {
+            Check(cast.Place, what, VerificationResult.Confirmed, $"But it stopped: a fight went on for {seen.LongestWithout / 1000f:0.#} s after its last cast. Rather it belongs to a phase of the fight, or to a condition", TimesOf(seen), fights.PacketsOf(cast.Spell));
+            return;
+        }
         var guess = cast.How == null ? "It was cast in fights, but when the script casts it is not compared" : problems.Count == 0 && cast.How is { RepeatMax: > 0 } && seen.Repeat.Count == 0 ? "The first cast. No fight had a second one, so nothing tells if the repeat time is right" : null;
         Check(cast.Place, what, problems.Count > 0 ? VerificationResult.Differs : cast.How == null ? VerificationResult.CantTell : VerificationResult.Confirmed, problems.Count == 0 ? guess : string.Join("; ", problems.Select(p => p.Text)),
             TimesOf(seen), fights.PacketsOf(cast.Spell), problems.Aggregate(ScriptFaults.None, (all, problem) => all | problem.Fault));
@@ -231,7 +237,7 @@ public sealed class CreatureVerifier
         { Cast: CombatCast.Timed } how => $"after {new TimeRange(how.FirstMin, how.FirstMax)}{Repeats(how)} casts",
         { Cast: CombatCast.Aggro } => "at the beginning of the fight casts",
         { Cast: CombatCast.Death } => "when it dies casts",
-        { Cast: CombatCast.LowHealth } how => $"below {how.HealthPct}% health{Repeats(how)} casts",
+        { Cast: CombatCast.LowHealth } how => $"{(how.HealthMinPct > 0 ? $"from {how.HealthMinPct} to" : "below")} {how.HealthPct}% health{Repeats(how)} casts",
         { Cast: CombatCast.Range } how => $"from {how.RangeMin} - {how.RangeMax} yd{Repeats(how)} casts",
         { Cast: CombatCast.HurtFriend } how => $"for a hurt friend{Repeats(how)} casts",
         { } how => $"for a friend without the aura{Repeats(how)} casts"
@@ -289,6 +295,10 @@ public sealed class CreatureVerifier
             yield break;
         if (cast.IsOnPlayers && seen.OnCreatures * 2 > seen.OnSelf + seen.OnOthers)
             yield return new CastProblem(ScriptFaults.Target, $"The script casts it on players only, it was cast on creatures {seen.OnCreatures} of {seen.OnOthers + seen.OnSelf} times");
+        if (how.IsByTarget)
+            yield return new CastProblem(ScriptFaults.CastFlags, "The script lets the target cast it (cast flag), the creature cast it itself");
+        if (how.IsTriggered && seen.WithBar > 0)
+            yield return new CastProblem(ScriptFaults.CastFlags, $"The script casts it at once (cast flag triggered), {seen.WithBar} casts had a cast time");
         if (how.NeedsNoAura && seen.OverOwnAura >= EnoughOverAura)
             yield return new CastProblem(ScriptFaults.CastFlags, $"The script waits until the target does not have the aura any more (cast flag), it was cast {seen.OverOwnAura} times on a target which had it");
         if (how is { OnlyPlayers: true, Target.IsRandom: true } && seen.OnCreatures > 0)
@@ -330,6 +340,11 @@ public sealed class CreatureVerifier
             case CombatCast.Timed when CompareTimes(seen.First, new TimeRange(how.FirstMin, how.FirstMax)) is { } first:
                 yield return new CastProblem(ScriptFaults.FirstTime, $"The first cast: {first}");
                 break;
+            // (a few late ones alone can be a creature which was stunned)
+            case CombatCast.Timed when cast.Chance == Always && seen.First.Count(f => TimerComparison.IsOver(f, how.FirstMax)) is > 0 and var tooLate &&
+                                       seen.WholeWithoutMs.Count(ms => TimerComparison.IsOver(ms, how.FirstMax)) is var never && tooLate + never >= EnoughOccasions && tooLate + never > ClearlyMore * (seen.First.Count - tooLate):
+                yield return new CastProblem(ScriptFaults.FirstTime, $"{tooLate} of {seen.First.Count} first casts came later, after up to {seen.First.Max() / 1000f:0.#} s, and {never} fights went on long enough without one");
+                break;
             case CombatCast.Aggro when seen.First.Count(f => f > AggroMs) is > 0 and var late && late * 2 >= seen.First.Count:
                 yield return new CastProblem(ScriptFaults.Moment, $"{late} of {seen.First.Count} first casts came later in the fight, after up to {seen.First.Max() / 1000f:0.#} s: rather a timer");
                 break;
@@ -337,6 +352,8 @@ public sealed class CreatureVerifier
                 yield return new CastProblem(ScriptFaults.Moment, $"{healthy} of {seen.Health.Count} casts were at more health, up to {seen.Health.Max():0}%");
                 break;
         }
+        if (how.Cast == CombatCast.LowHealth && how.HealthMinPct > 0 && seen.Health.Count(h => h < how.HealthMinPct - HealthTolerance) is > 0 and var weak && weak * 3 > seen.Health.Count)
+            yield return new CastProblem(ScriptFaults.Moment, $"{weak} of {seen.Health.Count} casts were at less health, down to {seen.Health.Min():0}%");
         if (how.RepeatMax > 0)
         {
             // the victim can be too close for the next one, nothing tells where it was
@@ -459,7 +476,10 @@ public sealed class CreatureVerifier
             else if (line.When is { } then && fights.SaidAt.Any(s => s.When == then && IsOneOf(line.Texts, s.Text)))
                 Check(line.Place, what, VerificationResult.CantTell, "It was said then, but at other moments as often");
             else if (fights.Said.Where(s => IsOneOf(line.Texts, s.Key)).Sum(s => s.Value) is > 0 and var times)
-                Check(line.Place, what, line.When == null ? VerificationResult.Confirmed : VerificationResult.Differs, line.When == null ? $"Said {times} times. When it is said is not compared, see sniff_events" : $"Said {times} times, but at other moments");
+                if (line.When == null)
+                    VerifyMoment(line, what, times);
+                else
+                    Check(line.Place, what, VerificationResult.Differs, $"Said {times} times, but at other moments");
             else if (line.When is { } at)
                 Unseen(line.Place, what, line.Chance, OccasionsOf(at), at switch { CombatCast.Death => "deaths", CombatCast.Spawn => "spawns", _ => "fights" });
             else
@@ -473,6 +493,22 @@ public sealed class CreatureVerifier
         foreach (var (spell, texts) in fights.SpellLines.OfSpells.Select(l => (l.Key, l.SelectMany(line => line.Texts))))
             foreach (var text in texts.Where(t => !script.Says(t)))
                 missing.Add(new MissingInScript { What = $"a line when it casts {spells.Named(spell)}", Spell = spell, Text = text, Packets = Shown(fights.PacketsOf(spell)) });
+    }
+
+    /// <summary>The event of the script is none which tells when a line has to come: its spell, or the moment in the sniff can.</summary>
+    private void VerifyMoment(ScriptedLine line, string what, int times)
+    {
+        foreach (var cast in script.Casts.Where(c => c.Place == line.Place))
+            if (fights.SpellLines.OfSpells[cast.Spell].SelectMany(l => l.Texts).Any(t => IsOneOf(line.Texts, t)))
+            {
+                var casts = fights.PacketsOf(cast.Spell).Count();
+                Check(line.Place, what, VerificationResult.Confirmed, times < casts ? $"Said {times} times with {spells.Named(cast.Spell)}, which was cast {casts} times: if it is no accident, it needs an event of its own" : null);
+                return;
+            }
+        if (fights.Lines.FirstOrDefault(l => l.When != CombatCast.Timed && TextsOf(l).Any(t => IsOneOf(line.Texts, t))) is { } known && !script.Lines.Any(l => l.When == known.When && l.Texts.Any(t => IsOneOf(line.Texts, t))))
+            Check(line.Place, what, times >= EnoughOccasions ? VerificationResult.Differs : VerificationResult.CantTell, $"Said {times} times {CombatLine.NameOf(known.When)}, the script says it at another moment");
+        else
+            Check(line.Place, what, VerificationResult.CantTell, $"Said {times} times. When it is said is not compared, see sniff_events");
     }
 
     private static IEnumerable<string> TextsOf(CombatLine line) => line.Line.Texts;

@@ -25,7 +25,7 @@ public class CreatureScriptMergerTests
 
     private static CreatureVerification Check(params (ScriptPlace place, VerificationResult result)[] checks) => new()
     {
-        Origin = ScriptOrigin.Database, Events = 1, Fights = 5, Deaths = 0, Score = 0, Missing = [], Notes = [],
+        Confirmed = 0, NotCompared = 0, Origin = ScriptOrigin.Database, Events = 1, Fights = 5, Deaths = 0, Score = 0, Missing = [], Notes = [],
         Checks = [.. checks.Select(c => new ScriptCheck { Place = c.place, What = "casts", Result = c.result, Why = "why" })]
     };
 
