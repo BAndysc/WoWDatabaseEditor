@@ -46,14 +46,14 @@ internal sealed unsafe class VulkanMeshPool : IDisposable
     private Task<(VkBuffer buffer, VmaAllocation memory)>? nextBuffer;
     // what is left when the bigger buffer is started
     private const double GetsFullAt = 0.75;
-    private const long GetsFullWithin = 64L << 20;
+    private const long GetsFullWithin = 24L << 20;
     // the freed ranges can be too small for what comes: with less than this at the end they don't count
-    private const long GetsFullAtTheEndWithin = 16L << 20;
+    private const long GetsFullAtTheEndWithin = 8L << 20;
     // with this much more room than that the bigger buffer was made for nothing
     private const long EnoughRoom = 2 * GetsFullWithin;
     // doubles up to this, from there on it grows by this much: a doubled buffer is mostly empty, and while it
     // is copied there are both
-    private const long MaxGrowth = 256L << 20;
+    private const long MaxGrowth = 128L << 20;
 
     public VulkanMeshPool(VulkanRenderBackend backend, VulkanContext ctx, BufferUsageFlags usage, int granularity, long initialBytes, string name)
     {
