@@ -1958,7 +1958,8 @@ internal sealed unsafe class VulkanRenderBackend : IRenderBackend
 
         using var image = SixLabors.ImageSharp.Image.LoadPixelData<Rgba32>(pixels, color.Width, color.Height);
         // native top-down memory: the texel rows are already in display order, no flip needed
-        image.SaveAsPng(fileName);
+        // the alpha which blending leaves in the target is not a part of the picture
+        image.SaveAsPng(fileName, new SixLabors.ImageSharp.Formats.Png.PngEncoder { ColorType = SixLabors.ImageSharp.Formats.Png.PngColorType.Rgb });
     }
 
     // Deferred (stall-free) 1×1 picking readback: a tiny persistently-mapped staging buffer with one
