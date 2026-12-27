@@ -139,6 +139,8 @@ public static class CombatPlanner
         var (repeatMin, repeatMax) = cast is CombatCast.Aggro or CombatCast.Death ? (0, 0) : Repeats(seen, likeThis, cast, notes, name);
         if (repeatMax > 0) // 0 = only once
             repeatMin = Math.Max(repeatMin, ShortestRepeat);
+        if (cast == CombatCast.Timed && seen.FightsWithout >= EnoughSamples && seen.FightsWithout > seen.FightsWith)
+            notes.Add($"{name}: only {seen.FightsWith} of {seen.FightsWith + seen.FightsWithout} fights had it: it may need a chance, a later first cast or a condition");
         if (likeThis != null)
             notes.Add($"{name}: cast like in the scripts of {groups[0].Select(p => p.Entry).Distinct().Count()} other creature(s)");
 

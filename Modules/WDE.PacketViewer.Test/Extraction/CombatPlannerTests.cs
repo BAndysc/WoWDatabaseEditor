@@ -64,6 +64,13 @@ public class CombatPlannerTests
     }
 
     [Test]
+    public void ASpellOfFewFightsIsNoted()
+    {
+        Plan(new CombatObservation { Spell = 1, First = { 1500 }, OnOthers = 1, FightsWith = 1, FightsWithout = 5 });
+        Assert.That(notes, Has.Some.Contains("1 of 6 fights"));
+    }
+
+    [Test]
     public void SeenOnceRepeatsWithAGuess()
     {
         var plan = Plan(new CombatObservation { Spell = 1, First = { 4000 }, OnOthers = 1, LongestWithout = 12000 });
