@@ -1,7 +1,7 @@
 {
   "id": "npc_vendor",
   "compatibility": [
-    "TrinityWrath"
+    "TrinityWrath", "Azeroth"
   ],
   "name": "Npc Vendor",
   "single_solution_name": "Npc {name} Vendor",
@@ -14,9 +14,7 @@
   "group_name": "NPC Vendor",
   "icon_path": "Icons/document_loot.png",
   "picker": "CreatureParameter",
-  "primary_key": [
-    "item"
-  ],
+  "primary_key": ["entry", "item", "ExtendedCost"],
   "groups": [
     {
       "group_name": "group",

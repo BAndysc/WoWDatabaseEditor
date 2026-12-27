@@ -1,7 +1,7 @@
 {
   "id": "waypoint_data",
   "compatibility": [
-    "TrinityCata"
+    "TrinityCata", "Azeroth"
   ],
   "name": "Waypoint data",
   "single_solution_name": "Creature path {key}",

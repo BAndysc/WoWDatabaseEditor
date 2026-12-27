@@ -2,7 +2,7 @@
   "id": "quest_details",
   "compatibility": [
     "TrinityWrath", "TrinityCata",
-    "TrinityMaster"
+    "TrinityMaster", "Azeroth"
   ],
   "name": "Quest Details",
   "single_solution_name": "Quest Details Table",

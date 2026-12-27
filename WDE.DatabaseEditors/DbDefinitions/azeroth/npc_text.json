@@ -1,0 +1,568 @@
+﻿{
+  "id": "npc_text_azeroth",
+  "compatibility": [
+    "Azeroth"
+  ],
+  "name": "Npc Text",
+  "single_solution_name": "{name} npc text editor",
+  "multi_solution_name": "Multiple npc texts editor",
+  "description": "Npc text is the text visible when you talk with an npc",
+  "table_name": "npc_text",
+  "table_index_name": "ID",
+  "record_mode": "MultiRecord",
+  "picker": "NpcTextParameter",
+  "group_name": "Common scripting tables",
+  "icon_path": "Icons/document_npc_text.png",
+  "sort_by": [
+    "ID"
+  ],
+  "primary_key": [
+    "ID"
+  ],
+  "groups": [
+    {
+      "group_name": "group",
+      "fields": [
+        {
+          "name": "ID",
+          "db_column_name": "ID",
+          "value_type": "uint"
+        },
+        {
+          "name": "Text 0 0",
+          "db_column_name": "text0_0",
+          "value_type": "string",
+          "can_be_null": true
+        },
+        {
+          "name": "Text 0 1",
+          "db_column_name": "text0_1",
+          "value_type": "string",
+          "can_be_null": true
+        },
+        {
+          "name": "Broadcast Text ID 0",
+          "db_column_name": "BroadcastTextID0",
+          "value_type": "int",
+          "zero_is_blank": true
+        },
+        {
+          "name": "Lang 0",
+          "db_column_name": "lang0",
+          "value_type": "LanguageParameter",
+          "zero_is_blank": true
+        },
+        {
+          "name": "Probability 0",
+          "db_column_name": "Probability0",
+          "value_type": "float",
+          "zero_is_blank": true
+        },
+        {
+          "name": "Emote Delay 0 0",
+          "db_column_name": "em0_0",
+          "value_type": "uint",
+          "zero_is_blank": true
+        },
+        {
+          "name": "Emote 0 0",
+          "db_column_name": "em0_1",
+          "value_type": "EmoteParameter",
+          "zero_is_blank": true
+        },
+        {
+          "name": "Emote Delay 0 1",
+          "db_column_name": "em0_2",
+          "value_type": "uint",
+          "zero_is_blank": true
+        },
+        {
+          "name": "Emote 0 1",
+          "db_column_name": "em0_3",
+          "value_type": "EmoteParameter",
+          "zero_is_blank": true
+        },
+        {
+          "name": "Emote Delay 0 2",
+          "db_column_name": "em0_4",
+          "value_type": "uint",
+          "zero_is_blank": true
+        },
+        {
+          "name": "Emote 0 2",
+          "db_column_name": "em0_5",
+          "value_type": "EmoteParameter",
+          "zero_is_blank": true
+        },
+        {
+          "name": "Text 1 0",
+          "db_column_name": "text1_0",
+          "value_type": "string",
+          "can_be_null": true
+        },
+        {
+          "name": "Text 1 1",
+          "db_column_name": "text1_1",
+          "value_type": "string",
+          "can_be_null": true
+        },
+        {
+          "name": "Broadcast Text ID 1",
+          "db_column_name": "BroadcastTextID1",
+          "value_type": "int",
+          "zero_is_blank": true
+        },
+        {
+          "name": "Lang 1",
+          "db_column_name": "lang1",
+          "value_type": "LanguageParameter",
+          "zero_is_blank": true
+        },
+        {
+          "name": "Probability 1",
+          "db_column_name": "Probability1",
+          "value_type": "float",
+          "zero_is_blank": true
+        },
+        {
+          "name": "Emote Delay 1 0",
+          "db_column_name": "em1_0",
+          "value_type": "uint",
+          "zero_is_blank": true
+        },
+        {
+          "name": "Emote 1 0",
+          "db_column_name": "em1_1",
+          "value_type": "EmoteParameter",
+          "zero_is_blank": true
+        },
+        {
+          "name": "Emote Delay 1 1",
+          "db_column_name": "em1_2",
+          "value_type": "uint",
+          "zero_is_blank": true
+        },
+        {
+          "name": "Emote 1 1",
+          "db_column_name": "em1_3",
+          "value_type": "EmoteParameter",
+          "zero_is_blank": true
+        },
+        {
+          "name": "Emote Delay 1 2",
+          "db_column_name": "em1_4",
+          "value_type": "uint",
+          "zero_is_blank": true
+        },
+        {
+          "name": "Emote 1 2",
+          "db_column_name": "em1_5",
+          "value_type": "EmoteParameter",
+          "zero_is_blank": true
+        },
+        {
+          "name": "Text 2 0",
+          "db_column_name": "text2_0",
+          "value_type": "string",
+          "can_be_null": true
+        },
+        {
+          "name": "Text 2 1",
+          "db_column_name": "text2_1",
+          "value_type": "string",
+          "can_be_null": true
+        },
+        {
+          "name": "Broadcast Text ID 2",
+          "db_column_name": "BroadcastTextID2",
+          "value_type": "int",
+          "zero_is_blank": true
+        },
+        {
+          "name": "Lang 2",
+          "db_column_name": "lang2",
+          "value_type": "LanguageParameter",
+          "zero_is_blank": true
+        },
+        {
+          "name": "Probability 2",
+          "db_column_name": "Probability2",
+          "value_type": "float",
+          "zero_is_blank": true
+        },
+        {
+          "name": "Emote Delay 2 0",
+          "db_column_name": "em2_0",
+          "value_type": "uint",
+          "zero_is_blank": true
+        },
+        {
+          "name": "Emote 2 0",
+          "db_column_name": "em2_1",
+          "value_type": "EmoteParameter",
+          "zero_is_blank": true
+        },
+        {
+          "name": "Emote Delay 2 1",
+          "db_column_name": "em2_2",
+          "value_type": "uint",
+          "zero_is_blank": true
+        },
+        {
+          "name": "Emote 2 1",
+          "db_column_name": "em2_3",
+          "value_type": "EmoteParameter",
+          "zero_is_blank": true
+        },
+        {
+          "name": "Emote Delay 2 2",
+          "db_column_name": "em2_4",
+          "value_type": "uint",
+          "zero_is_blank": true
+        },
+        {
+          "name": "Emote 2 2",
+          "db_column_name": "em2_5",
+          "value_type": "EmoteParameter",
+          "zero_is_blank": true
+        },
+        {
+          "name": "Text 3 0",
+          "db_column_name": "text3_0",
+          "value_type": "string",
+          "can_be_null": true
+        },
+        {
+          "name": "Text 3 1",
+          "db_column_name": "text3_1",
+          "value_type": "string",
+          "can_be_null": true
+        },
+        {
+          "name": "Broadcast Text ID 3",
+          "db_column_name": "BroadcastTextID3",
+          "value_type": "int",
+          "zero_is_blank": true
+        },
+        {
+          "name": "Lang 3",
+          "db_column_name": "lang3",
+          "value_type": "LanguageParameter",
+          "zero_is_blank": true
+        },
+        {
+          "name": "Probability 3",
+          "db_column_name": "Probability3",
+          "value_type": "float",
+          "zero_is_blank": true
+        },
+        {
+          "name": "Emote Delay 3 0",
+          "db_column_name": "em3_0",
+          "value_type": "uint",
+          "zero_is_blank": true
+        },
+        {
+          "name": "Emote 3 0",
+          "db_column_name": "em3_1",
+          "value_type": "EmoteParameter",
+          "zero_is_blank": true
+        },
+        {
+          "name": "Emote Delay 3 1",
+          "db_column_name": "em3_2",
+          "value_type": "uint",
+          "zero_is_blank": true
+        },
+        {
+          "name": "Emote 3 1",
+          "db_column_name": "em3_3",
+          "value_type": "EmoteParameter",
+          "zero_is_blank": true
+        },
+        {
+          "name": "Emote Delay 3 2",
+          "db_column_name": "em3_4",
+          "value_type": "uint",
+          "zero_is_blank": true
+        },
+        {
+          "name": "Emote 3 2",
+          "db_column_name": "em3_5",
+          "value_type": "EmoteParameter",
+          "zero_is_blank": true
+        },
+        {
+          "name": "Text 4 0",
+          "db_column_name": "text4_0",
+          "value_type": "string",
+          "can_be_null": true
+        },
+        {
+          "name": "Text 4 1",
+          "db_column_name": "text4_1",
+          "value_type": "string",
+          "can_be_null": true
+        },
+        {
+          "name": "Broadcast Text ID 4",
+          "db_column_name": "BroadcastTextID4",
+          "value_type": "int",
+          "zero_is_blank": true
+        },
+        {
+          "name": "Lang 4",
+          "db_column_name": "lang4",
+          "value_type": "LanguageParameter",
+          "zero_is_blank": true
+        },
+        {
+          "name": "Probability 4",
+          "db_column_name": "Probability4",
+          "value_type": "float",
+          "zero_is_blank": true
+        },
+        {
+          "name": "Emote Delay 4 0",
+          "db_column_name": "em4_0",
+          "value_type": "uint",
+          "zero_is_blank": true
+        },
+        {
+          "name": "Emote 4 0",
+          "db_column_name": "em4_1",
+          "value_type": "EmoteParameter",
+          "zero_is_blank": true
+        },
+        {
+          "name": "Emote Delay 4 1",
+          "db_column_name": "em4_2",
+          "value_type": "uint",
+          "zero_is_blank": true
+        },
+        {
+          "name": "Emote 4 1",
+          "db_column_name": "em4_3",
+          "value_type": "EmoteParameter",
+          "zero_is_blank": true
+        },
+        {
+          "name": "Emote Delay 4 2",
+          "db_column_name": "em4_4",
+          "value_type": "uint",
+          "zero_is_blank": true
+        },
+        {
+          "name": "Emote 4 2",
+          "db_column_name": "em4_5",
+          "value_type": "EmoteParameter",
+          "zero_is_blank": true
+        },
+        {
+          "name": "Text 5 0",
+          "db_column_name": "text5_0",
+          "value_type": "string",
+          "can_be_null": true
+        },
+        {
+          "name": "Text 5 1",
+          "db_column_name": "text5_1",
+          "value_type": "string",
+          "can_be_null": true
+        },
+        {
+          "name": "Broadcast Text ID 5",
+          "db_column_name": "BroadcastTextID5",
+          "value_type": "int",
+          "zero_is_blank": true
+        },
+        {
+          "name": "Lang 5",
+          "db_column_name": "lang5",
+          "value_type": "LanguageParameter",
+          "zero_is_blank": true
+        },
+        {
+          "name": "Probability 5",
+          "db_column_name": "Probability5",
+          "value_type": "float",
+          "zero_is_blank": true
+        },
+        {
+          "name": "Emote Delay 5 0",
+          "db_column_name": "em5_0",
+          "value_type": "uint",
+          "zero_is_blank": true
+        },
+        {
+          "name": "Emote 5 0",
+          "db_column_name": "em5_1",
+          "value_type": "EmoteParameter",
+          "zero_is_blank": true
+        },
+        {
+          "name": "Emote Delay 5 1",
+          "db_column_name": "em5_2",
+          "value_type": "uint",
+          "zero_is_blank": true
+        },
+        {
+          "name": "Emote 5 1",
+          "db_column_name": "em5_3",
+          "value_type": "EmoteParameter",
+          "zero_is_blank": true
+        },
+        {
+          "name": "Emote Delay 5 2",
+          "db_column_name": "em5_4",
+          "value_type": "uint",
+          "zero_is_blank": true
+        },
+        {
+          "name": "Emote 5 2",
+          "db_column_name": "em5_5",
+          "value_type": "EmoteParameter",
+          "zero_is_blank": true
+        },
+        {
+          "name": "Text 6 0",
+          "db_column_name": "text6_0",
+          "value_type": "string",
+          "can_be_null": true
+        },
+        {
+          "name": "Text 6 1",
+          "db_column_name": "text6_1",
+          "value_type": "string",
+          "can_be_null": true
+        },
+        {
+          "name": "Broadcast Text ID 6",
+          "db_column_name": "BroadcastTextID6",
+          "value_type": "int",
+          "zero_is_blank": true
+        },
+        {
+          "name": "Lang 6",
+          "db_column_name": "lang6",
+          "value_type": "LanguageParameter",
+          "zero_is_blank": true
+        },
+        {
+          "name": "Probability 6",
+          "db_column_name": "Probability6",
+          "value_type": "float",
+          "zero_is_blank": true
+        },
+        {
+          "name": "Emote Delay 6 0",
+          "db_column_name": "em6_0",
+          "value_type": "uint",
+          "zero_is_blank": true
+        },
+        {
+          "name": "Emote 6 0",
+          "db_column_name": "em6_1",
+          "value_type": "EmoteParameter",
+          "zero_is_blank": true
+        },
+        {
+          "name": "Emote Delay 6 1",
+          "db_column_name": "em6_2",
+          "value_type": "uint",
+          "zero_is_blank": true
+        },
+        {
+          "name": "Emote 6 1",
+          "db_column_name": "em6_3",
+          "value_type": "EmoteParameter",
+          "zero_is_blank": true
+        },
+        {
+          "name": "Emote Delay 6 2",
+          "db_column_name": "em6_4",
+          "value_type": "uint",
+          "zero_is_blank": true
+        },
+        {
+          "name": "Emote 6 2",
+          "db_column_name": "em6_5",
+          "value_type": "EmoteParameter",
+          "zero_is_blank": true
+        },
+        {
+          "name": "Text 7 0",
+          "db_column_name": "text7_0",
+          "value_type": "string",
+          "can_be_null": true
+        },
+        {
+          "name": "Text 7 1",
+          "db_column_name": "text7_1",
+          "value_type": "string",
+          "can_be_null": true
+        },
+        {
+          "name": "Broadcast Text ID 7",
+          "db_column_name": "BroadcastTextID7",
+          "value_type": "int",
+          "zero_is_blank": true
+        },
+        {
+          "name": "Lang 7",
+          "db_column_name": "lang7",
+          "value_type": "LanguageParameter",
+          "zero_is_blank": true
+        },
+        {
+          "name": "Probability 7",
+          "db_column_name": "Probability7",
+          "value_type": "float",
+          "zero_is_blank": true
+        },
+        {
+          "name": "Emote Delay 7 0",
+          "db_column_name": "em7_0",
+          "value_type": "uint",
+          "zero_is_blank": true
+        },
+        {
+          "name": "Emote 7 0",
+          "db_column_name": "em7_1",
+          "value_type": "EmoteParameter",
+          "zero_is_blank": true
+        },
+        {
+          "name": "Emote Delay 7 1",
+          "db_column_name": "em7_2",
+          "value_type": "uint",
+          "zero_is_blank": true
+        },
+        {
+          "name": "Emote 7 1",
+          "db_column_name": "em7_3",
+          "value_type": "EmoteParameter",
+          "zero_is_blank": true
+        },
+        {
+          "name": "Emote Delay 7 2",
+          "db_column_name": "em7_4",
+          "value_type": "uint",
+          "zero_is_blank": true
+        },
+        {
+          "name": "Emote 7 2",
+          "db_column_name": "em7_5",
+          "value_type": "EmoteParameter",
+          "zero_is_blank": true
+        },
+        {
+          "name": "Verified Build",
+          "db_column_name": "VerifiedBuild",
+          "value_type": "int",
+          "can_be_null": true
+        }
+      ]
+    }
+  ]
+}

@@ -2,7 +2,7 @@
   "id": "quest_offer_reward",
   "compatibility": [
     "TrinityWrath", "TrinityCata",
-    "TrinityMaster"
+    "TrinityMaster", "Azeroth"
   ],
   "name": "Quest Offer Reward",
   "single_solution_name": "Quest Offer Reward Table",
