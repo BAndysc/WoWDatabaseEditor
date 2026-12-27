@@ -120,6 +120,7 @@ namespace WDE.PacketViewer.Processing.Processors
             public uint BoxMoney { get; }
             public bool IsFromDatabase => !IsFromSniff;
             public PacketGossipPoi? ActionPoi { get; set; }
+            public int GossipOptionId { get; }
 
             public GossipMenuOption(GossipMessageOption option)
             {
@@ -132,6 +133,7 @@ namespace WDE.PacketViewer.Processing.Processors
                 BoxMoney = option.BoxCost;
                 BoxText = option.BoxText.BytesLength == 0 ? null : option.BoxText.ToString();
                 IsFromSniff = true;
+                GossipOptionId = option.GossipOptionId;
                 switch (Icon)
                 {
                     case GossipOptionIcon.Vendor:
@@ -184,6 +186,7 @@ namespace WDE.PacketViewer.Processing.Processors
             public GossipMenuOption(IGossipMenuOption db)
             {
                 IsFromSniff = false;
+                GossipOptionId = db.GossipOptionId;
                 Index = db.OptionIndex;
                 Text = db.Text ?? "";
                 Icon = db.Icon;
@@ -289,22 +292,7 @@ namespace WDE.PacketViewer.Processing.Processors
                 return false;
 
             var b = packet.BroadcastText!;
-            broadcastTexts[b.Id] = new AbstractBroadcastText()
-            { 
-                Id = b.Id,
-                Language = (uint)b.Language,
-                Text = b.Text0.ToString(),
-                Text1 = b.Text1.ToString(),
-                EmoteId1 = b.Emotes[0].EmoteId,
-                EmoteId2 = b.Emotes[1].EmoteId,
-                EmoteId3 = b.Emotes[2].EmoteId,
-                EmoteDelay1 = b.Emotes[0].Delay,
-                EmoteDelay2 = b.Emotes[1].Delay,
-                EmoteDelay3 = b.Emotes[2].Delay,
-                SoundEntriesId = b.Sounds[0],
-                EmotesId = b.EmotesId,
-                Flags = b.Flags
-            };
+            broadcastTexts[b.Id] = SniffNpcText.BroadcastTextOf(b);
             return base.Process(in basePacket, in packet);
         }
 
@@ -404,121 +392,8 @@ namespace WDE.PacketViewer.Processing.Processors
                         Id = npcText.entry
                     }));
 
-                var inserts = await npcTextsToInsert.SelectAsync(async npcText =>
-                {
-                    var bcast1 = await GetBroadcastText(npcText.Item2[0].broadcastText);
-                    var bcast2 = await GetBroadcastText(npcText.Item2[1].broadcastText);
-                    var bcast3 = await GetBroadcastText(npcText.Item2[2].broadcastText);
-                    var bcast4 = await GetBroadcastText(npcText.Item2[3].broadcastText);
-                    var bcast5 = await GetBroadcastText(npcText.Item2[4].broadcastText);
-                    var bcast6 = await GetBroadcastText(npcText.Item2[5].broadcastText);
-                    var bcast7 = await GetBroadcastText(npcText.Item2[6].broadcastText);
-                    var bcast8 = await GetBroadcastText(npcText.Item2[7].broadcastText);
-                    return new AbstractNpcTextFull()
-                    {
-                        Id = npcText.entry,
-                        Text0_0 = bcast1?.Text,
-                        Text0_1 = bcast1?.Text1,
-                        BroadcastTextID0 = (int?)bcast1?.Id ?? 0,
-                        Lang0 = (byte?)bcast1?.Language ?? 0,
-                        Probability0 = npcText.Item2[0].probability,
-                        EmoteDelay0_0 = bcast1?.EmoteDelay1 ?? 0,
-                        Emote0_0 = bcast1?.EmoteId1 ?? 0,
-                        EmoteDelay0_1 = bcast1?.EmoteDelay2 ?? 0,
-                        Emote0_1 = bcast1?.EmoteId2 ?? 0,
-                        EmoteDelay0_2 = bcast1?.EmoteDelay3 ?? 0,
-                        Emote0_2 = bcast1?.EmoteId3 ?? 0,
+                var inserts = await npcTextsToInsert.SelectAsync(npcText => SniffNpcText.Create(npcText.entry, npcText.Item2, GetBroadcastText));
 
-
-                        Text1_0 = bcast2?.Text,
-                        Text1_1 = bcast2?.Text1,
-                        BroadcastTextID1 = (int?)bcast2?.Id ?? 0,
-                        Lang1 = (byte?)bcast2?.Language ?? 0,
-                        Probability1 = npcText.Item2[1].probability,
-                        EmoteDelay1_0 = bcast2?.EmoteDelay1 ?? 0,
-                        Emote1_0 = bcast2?.EmoteId1 ?? 0,
-                        EmoteDelay1_1 = bcast2?.EmoteDelay2 ?? 0,
-                        Emote1_1 = bcast2?.EmoteId2 ?? 0,
-                        EmoteDelay1_2 = bcast2?.EmoteDelay3 ?? 0,
-                        Emote1_2 = bcast2?.EmoteId3 ?? 0,
-
-                        Text2_0 = bcast3?.Text,
-                        Text2_1 = bcast3?.Text1,
-                        BroadcastTextID2 = (int?)bcast3?.Id ?? 0,
-                        Lang2 = (byte?)bcast3?.Language ?? 0,
-                        Probability2 = npcText.Item2[2].probability,
-                        EmoteDelay2_0 = bcast3?.EmoteDelay1 ?? 0,
-                        Emote2_0 = bcast3?.EmoteId1 ?? 0,
-                        EmoteDelay2_1 = bcast3?.EmoteDelay2 ?? 0,
-                        Emote2_1 = bcast3?.EmoteId2 ?? 0,
-                        EmoteDelay2_2 = bcast3?.EmoteDelay3 ?? 0,
-                        Emote2_2 = bcast3?.EmoteId3 ?? 0,
-
-
-                        Text3_0 = bcast4?.Text,
-                        Text3_1 = bcast4?.Text1,
-                        BroadcastTextID3 = (int?)bcast4?.Id ?? 0,
-                        Lang3 = (byte?)bcast4?.Language ?? 0,
-                        Probability3 = npcText.Item2[3].probability,
-                        EmoteDelay3_0 = bcast4?.EmoteDelay1 ?? 0,
-                        Emote3_0 = bcast4?.EmoteId1 ?? 0,
-                        EmoteDelay3_1 = bcast4?.EmoteDelay2 ?? 0,
-                        Emote3_1 = bcast4?.EmoteId2 ?? 0,
-                        EmoteDelay3_2 = bcast4?.EmoteDelay3 ?? 0,
-                        Emote3_2 = bcast4?.EmoteId3 ?? 0,
-
-                        Text4_0 = bcast5?.Text,
-                        Text4_1 = bcast5?.Text1,
-                        BroadcastTextID4 = (int?)bcast5?.Id ?? 0,
-                        Lang4 = (byte?)bcast5?.Language ?? 0,
-                        Probability4 = npcText.Item2[3].probability,
-                        EmoteDelay4_0 = bcast5?.EmoteDelay1 ?? 0,
-                        Emote4_0 = bcast5?.EmoteId1 ?? 0,
-                        EmoteDelay4_1 = bcast5?.EmoteDelay2 ?? 0,
-                        Emote4_1 = bcast5?.EmoteId2 ?? 0,
-                        EmoteDelay4_2 = bcast5?.EmoteDelay3 ?? 0,
-                        Emote4_2 = bcast5?.EmoteId3 ?? 0,
-
-
-                        Text5_0 = bcast6?.Text,
-                        Text5_1 = bcast6?.Text1,
-                        BroadcastTextID5 = (int?)bcast6?.Id ?? 0,
-                        Lang5 = (byte?)bcast6?.Language ?? 0,
-                        Probability5 = npcText.Item2[5].probability,
-                        EmoteDelay5_0 = bcast6?.EmoteDelay1 ?? 0,
-                        Emote5_0 = bcast6?.EmoteId1 ?? 0,
-                        EmoteDelay5_1 = bcast6?.EmoteDelay2 ?? 0,
-                        Emote5_1 = bcast6?.EmoteId2 ?? 0,
-                        EmoteDelay5_2 = bcast6?.EmoteDelay3 ?? 0,
-                        Emote5_2 = bcast6?.EmoteId3 ?? 0,
-
-
-                        Text6_0 = bcast7?.Text,
-                        Text6_1 = bcast7?.Text1,
-                        BroadcastTextID6 = (int?)bcast7?.Id ?? 0,
-                        Lang6 = (byte?)bcast7?.Language ?? 0,
-                        Probability6 = npcText.Item2[6].probability,
-                        EmoteDelay6_0 = bcast7?.EmoteDelay1 ?? 0,
-                        Emote6_0 = bcast7?.EmoteId1 ?? 0,
-                        EmoteDelay6_1 = bcast7?.EmoteDelay2 ?? 0,
-                        Emote6_1 = bcast7?.EmoteId2 ?? 0,
-                        EmoteDelay6_2 = bcast7?.EmoteDelay3 ?? 0,
-                        Emote6_2 = bcast7?.EmoteId3 ?? 0,
-
-                        Text7_0 = bcast8?.Text,
-                        Text7_1 = bcast8?.Text1,
-                        BroadcastTextID7 = (int?)bcast8?.Id ?? 0,
-                        Lang7 = (byte?)bcast8?.Language ?? 0,
-                        Probability7 = npcText.Item2[7].probability,
-                        EmoteDelay7_0 = bcast8?.EmoteDelay1 ?? 0,
-                        Emote7_0 = bcast8?.EmoteId1 ?? 0,
-                        EmoteDelay7_1 = bcast8?.EmoteDelay2 ?? 0,
-                        Emote7_1 = bcast8?.EmoteId2 ?? 0,
-                        EmoteDelay7_2 = bcast8?.EmoteDelay3 ?? 0,
-                        Emote7_2 = bcast8?.EmoteId3 ?? 0
-                    };
-                });
-                
                 multiQuery.Add(npcTextInsertGenerator.BulkInsert(inserts.ToList()));
             
                 multiQuery.BlankLine();
@@ -674,7 +549,7 @@ namespace WDE.PacketViewer.Processing.Processors
             var options = menu.Value.Options.Select(option => (option.Index, new AbstractGossipMenuOption
             {
                 MenuId = menu.Key,
-                OptionIndex = option.Index,
+                OptionIndex = option.Index, GossipOptionId = option.GossipOptionId,
                 Icon = option.Icon,
                 Text = option.Text,
                 BroadcastTextId = (int)option.BroadcastTextId,
@@ -694,7 +569,7 @@ namespace WDE.PacketViewer.Processing.Processors
                 return (option.Index, new AbstractGossipMenuOption
                 {
                     MenuId = menu.Key,
-                    OptionIndex = option.Index,
+                    OptionIndex = option.Index, GossipOptionId = option.GossipOptionId,
                     Icon = option.Icon,
                     Text = option.Text,
                     BroadcastTextId = (int)option.BroadcastTextId,
@@ -835,7 +710,7 @@ namespace WDE.PacketViewer.Processing.Processors
             if (db.HasOptionType && sniff.OptionType != db.OptionType)
                 return false;
 
-            if ((uint)sniff.NpcFlags != db.NpcFlag)
+            if (db.HasOptionType && (uint)sniff.NpcFlags != db.NpcFlag)
                 return false;
 
             if (sniff.Text != db.Text)

@@ -1,0 +1,274 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using WDE.Common.Database;
+using WDE.Module.Attributes;
+using WDE.PacketViewer.Extraction.Drafts;
+using WDE.PacketViewer.Extraction.Movement;
+using WDE.PacketViewer.Mcp.SniffEvents;
+using WDE.PacketViewer.Utils;
+using WDE.QueryGenerators.Base;
+using WDE.QueryGenerators.Models;
+using WDE.SqlQueryGenerator;
+
+namespace WDE.PacketViewer.Extraction.Extractors;
+
+/// <summary>Gossip menus, their texts and options, and which menu a creature opens with. Only adds what is missing: the
+/// conditions, scripts and the options which this player could not see stay.</summary>
+[AutoRegister]
+[SingleInstance]
+public class GossipExtractor : ISniffCandidateExtractor
+{
+    private readonly ICachedDatabaseProvider database;
+    private readonly IQueryGenerator<IGossipMenuLine> menuGenerator;
+    private readonly IQueryGenerator<IGossipMenuOption> optionGenerator;
+    private readonly IQueryGenerator<INpcTextFull> textGenerator;
+    private readonly IQueryGenerator<CreatureGossipUpdate> creatureGenerator;
+    private readonly IQueryGenerator<GossipOptionLinkUpdate> linkGenerator;
+    private readonly ICreatureGossipMenusProvider? creatureMenus;
+
+    public GossipExtractor(ICachedDatabaseProvider database,
+        IQueryGenerator<IGossipMenuLine> menuGenerator,
+        IQueryGenerator<IGossipMenuOption> optionGenerator,
+        IQueryGenerator<INpcTextFull> textGenerator,
+        IQueryGenerator<CreatureGossipUpdate> creatureGenerator,
+        IQueryGenerator<GossipOptionLinkUpdate> linkGenerator,
+        IEnumerable<ICreatureGossipMenusProvider> creatureMenus)
+    {
+        this.database = database;
+        this.menuGenerator = menuGenerator;
+        this.optionGenerator = optionGenerator;
+        this.textGenerator = textGenerator;
+        this.creatureGenerator = creatureGenerator;
+        this.linkGenerator = linkGenerator;
+        this.creatureMenus = creatureMenus.FirstOrDefault();
+    }
+
+    public string Kind => "gossip";
+    public string Description => "Gossip menus, texts and options which are not in the database, creatures which open with another menu than in the database";
+
+    public sealed class Menu
+    {
+        public uint Id { get; init; }
+        public List<int> Packets { get; } = new();
+        public SortedSet<uint> Entries { get; } = new();
+        public SortedSet<uint> Texts { get; } = new();
+        public SortedDictionary<uint, GossipWindowOption> Options { get; } = new();
+        /// <summary>The menus which options open</summary>
+        public Dictionary<uint, uint> Links { get; } = new();
+        /// <summary>Options which had another text another time</summary>
+        public SortedSet<uint> Changing { get; } = new();
+    }
+
+    public static Dictionary<uint, Menu> Find(IEnumerable<IReadOnlyList<GossipWindow>> sniffs)
+    {
+        var result = new Dictionary<uint, Menu>();
+        Menu Get(uint id) => result.TryGetValue(id, out var menu) ? menu : result[id] = new Menu { Id = id };
+        foreach (var windows in sniffs)
+            foreach (var window in windows)
+            {
+                // the menu 0 is made by a script, or it only lists quests
+                if (window.OpenedBy is { Menu: not 0 } by && window.Menu != 0)
+                    Get(by.Menu).Links.TryAdd(by.Option, window.Menu);
+                if (window.Menu == 0)
+                    continue;
+                var menu = Get(window.Menu);
+                menu.Packets.Add(window.Packet);
+                menu.Entries.Add(window.Entry);
+                if (window.Text != 0)
+                    menu.Texts.Add(window.Text);
+                foreach (var option in window.Options)
+                    if (!menu.Options.TryAdd(option.Index, option) && menu.Options[option.Index].Text != option.Text)
+                        menu.Changing.Add(option.Index);
+            }
+        return result;
+    }
+
+    /// <summary>The options without one with the same text or the same number. The latter has another text (conflict).</summary>
+    public static (List<GossipWindowOption> Missing, List<(GossipWindowOption Sniff, IGossipMenuOption Database)> Conflicts) Compare(
+        IEnumerable<GossipWindowOption> sniffed, IReadOnlyList<IGossipMenuOption> known)
+    {
+        var missing = new List<GossipWindowOption>();
+        var conflicts = new List<(GossipWindowOption, IGossipMenuOption)>();
+        foreach (var option in sniffed)
+        {
+            if (known.Any(k => SceneText.Same(k.Text, option.Text)))
+                continue;
+            if (known.FirstOrDefault(k => k.OptionIndex == option.Index) is { } other)
+                conflicts.Add((option, other));
+            else
+                missing.Add(option);
+        }
+        return (missing, conflicts);
+    }
+
+    // what the icon of the old clients is for; new cores have only the icon
+    private static (GossipOption Type, GameDefines.NpcFlags Flag) TypeOf(GossipOptionIcon icon, string text) => icon switch
+    {
+        GossipOptionIcon.Vendor => (GossipOption.Vendor, GameDefines.NpcFlags.Vendor),
+        GossipOptionIcon.Taxi => (GossipOption.TaxiVendor, GameDefines.NpcFlags.FlightMaster),
+        GossipOptionIcon.Trainer => (GossipOption.Trainer, GameDefines.NpcFlags.Trainer),
+        GossipOptionIcon.Interact1 => (GossipOption.SpiritHealer, GameDefines.NpcFlags.SpiritHealer),
+        GossipOptionIcon.Interact2 => (GossipOption.Innkeeper, GameDefines.NpcFlags.Innkeeper),
+        GossipOptionIcon.MoneyBag when text.Contains("auction", StringComparison.OrdinalIgnoreCase) => (GossipOption.Auctioneer, GameDefines.NpcFlags.Auctioneer),
+        GossipOptionIcon.MoneyBag => (GossipOption.Banker, GameDefines.NpcFlags.Banker),
+        GossipOptionIcon.Talk => (GossipOption.Petitioner, GameDefines.NpcFlags.Petitioner),
+        GossipOptionIcon.Tabard => (GossipOption.TabardDesigner, GameDefines.NpcFlags.TabardDesigner),
+        GossipOptionIcon.Battle => (GossipOption.Battlefield, GameDefines.NpcFlags.BattleMaster),
+        _ => (GossipOption.Gossip, GameDefines.NpcFlags.Gossip)
+    };
+
+    public async Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
+    {
+        var menus = Find(context.Sniffs.Select(s => s.GossipWindows));
+        var npcTexts = new Dictionary<uint, IReadOnlyList<(uint BroadcastText, float Probability)>>();
+        foreach (var sniff in context.Sniffs)
+            foreach (var (id, texts) in sniff.NpcTexts)
+                npcTexts.TryAdd(id, texts);
+        foreach (var menu in menus.Values.OrderBy(m => m.Id))
+        {
+            token.ThrowIfCancellationRequested();
+            // only opened by an option: seen in another sniff maybe
+            if (menu.Packets.Count > 0 && (context.OnlyEntry is not { } only || menu.Entries.Contains(only)))
+                await ExtractMenu(context, menu, npcTexts, result);
+        }
+        await ExtractCreatures(context, result, token);
+    }
+
+    private string NameOf(uint entry) => database.GetCachedCreatureTemplate(entry)?.Name ?? database.GetCachedGameObjectTemplate(entry)?.Name ?? entry.ToString();
+
+    private async Task ExtractMenu(SniffExtractionContext context, Menu menu, Dictionary<uint, IReadOnlyList<(uint BroadcastText, float Probability)>> npcTexts, List<SniffCandidate> result)
+    {
+        var knownTexts = (await database.GetGossipMenuAsync(menu.Id))?.Text.Select(t => t.Id).ToHashSet() ?? new HashSet<uint>();
+        var knownOptions = await database.GetGossipMenuOptionsAsync(menu.Id);
+        var texts = menu.Texts.Where(t => !knownTexts.Contains(t)).ToList();
+        var (options, conflicts) = Compare(menu.Options.Values, knownOptions);
+        var notes = new List<string>();
+        var links = new List<(uint Option, uint Menu)>();
+        foreach (var (index, opened) in menu.Links)
+            if (menu.Options.TryGetValue(index, out var option) && knownOptions.FirstOrDefault(k => SceneText.Same(k.Text, option.Text)) is { } known && known.ActionMenuId != opened)
+            {
+                if (known.ActionMenuId == 0)
+                {
+                    links.Add((known.OptionIndex, opened));
+                    notes.Add($"Option {known.OptionIndex} \"{known.Text}\" opened the menu {opened}, nothing in the database: check that a script doesn't do it");
+                }
+                else
+                    notes.Add($"Option {known.OptionIndex} \"{known.Text}\" opened the menu {opened}, {known.ActionMenuId} in the database");
+            }
+        if (texts.Count == 0 && options.Count == 0 && links.Count == 0 && !context.IncludeExisting)
+            return;
+
+        var newNpcTexts = new List<uint>();
+        foreach (var text in texts)
+        {
+            if (await database.GetNpcText(text) != null)
+                continue;
+            if (npcTexts.ContainsKey(text))
+                newNpcTexts.Add(text);
+            else
+                notes.Add($"Neither the database nor the sniff has the npc_text {text}");
+        }
+        if (knownTexts.Count > 0 && texts.Count > 0)
+            notes.Add($"The menu has other texts in the database ({string.Join(", ", knownTexts)}): which one is shown needs conditions");
+        foreach (var (sniff, other) in conflicts)
+            notes.Add($"Option {sniff.Index} is \"{sniff.Text}\" in the sniff, \"{other.Text}\" in the database: left out");
+        foreach (var index in menu.Changing)
+            notes.Add($"Option {index} had different texts in the sniff, the first one is taken");
+
+        var names = string.Join(", ", menu.Entries.Take(3).Select(NameOf)) + (menu.Entries.Count > 3 ? "..." : "");
+        static string Many(int count, string what) => count == 1 ? $"1 {what}" : $"{count} {what}s";
+        var missing = string.Join(" and ", new[] { texts.Count > 0 ? Many(texts.Count, "text") : null, options.Count > 0 ? Many(options.Count, "option") : null, links.Count > 0 ? Many(links.Count, "link") + " to another menu" : null }.Where(x => x != null));
+        result.Add(new SniffCandidate
+        {
+            Id = $"gossip:menu:{menu.Id}", Kind = Kind, Entry = menu.Entries.Min, Notes = notes, Packets = menu.Packets.Take(5).ToList(),
+            Confidence = conflicts.Count > 0 || links.Count > 0 || menu.Changing.Count > 0 || knownTexts.Count > 0 && texts.Count > 0 ? ExtractionConfidence.Medium : ExtractionConfidence.High,
+            Title = missing.Length == 0 ? $"Gossip menu {menu.Id} of {names} is in the database" : $"Gossip menu {menu.Id} of {names}: {missing} not in the database",
+            Details = new
+            {
+                menu = menu.Id, creatures = menu.Entries, texts = menu.Texts, missingTexts = texts, newNpcTexts,
+                options = menu.Options.Values.Select(o => new { index = o.Index, icon = ((GossipOptionIcon)o.Npc).ToString(), text = o.Text, opensMenu = menu.Links.TryGetValue(o.Index, out var opened) ? opened : (uint?)null, isMissing = options.Contains(o) }).ToList()
+            },
+            CreateQuery = missing.Length == 0 ? null : _ => CreateQuery(context, menu, texts, newNpcTexts, options, links, npcTexts, names)
+        });
+    }
+
+    private async Task<IQuery?> CreateQuery(SniffExtractionContext context, Menu menu, List<uint> texts, List<uint> newNpcTexts, List<GossipWindowOption> options, List<(uint Option, uint Menu)> links,
+        Dictionary<uint, IReadOnlyList<(uint BroadcastText, float Probability)>> npcTexts, string names)
+    {
+        var transaction = Queries.BeginTransaction(DataDatabaseType.World);
+        if (newNpcTexts.Count > 0)
+        {
+            var rows = new List<INpcTextFull>();
+            foreach (var text in newNpcTexts)
+                rows.Add(await SniffNpcText.Create(text, npcTexts[text], id => GetBroadcastText(context, id)));
+            transaction.Add(textGenerator.BulkInsert(rows));
+        }
+        if (texts.Count > 0)
+            transaction.Add(menuGenerator.BulkInsert(texts.Select(t => (IGossipMenuLine)new AbstractGossipMenuLine { MenuId = menu.Id, TextId = t, __comment = names }).ToList()));
+        if (options.Count > 0)
+        {
+            var rows = new List<IGossipMenuOption>();
+            foreach (var option in options)
+            {
+                var icon = (GossipOptionIcon)option.Npc;
+                var (type, flag) = TypeOf(icon, option.Text);
+                rows.Add(new AbstractGossipMenuOption
+                {
+                    MenuId = menu.Id, OptionIndex = option.Index, GossipOptionId = option.GossipOptionId, Icon = icon, OptionType = type, NpcFlag = (uint)flag,
+                    Text = option.Text, BroadcastTextId = await FindBroadcastText(option.Text),
+                    ActionMenuId = menu.Links.TryGetValue(option.Index, out var opened) ? (int)opened : 0,
+                    BoxCoded = option.Coded ? 1u : 0, BoxMoney = option.Money, BoxText = option.BoxText,
+                    BoxBroadcastTextId = option.BoxText == null ? 0 : await FindBroadcastText(option.BoxText)
+                });
+            }
+            transaction.Add(optionGenerator.BulkInsert(rows));
+        }
+        foreach (var (option, opened) in links)
+            transaction.Add(linkGenerator.Update(new GossipOptionLinkUpdate { MenuId = menu.Id, OptionIndex = option, ActionMenuId = opened }));
+        return transaction.Close();
+    }
+
+    private async Task<int> FindBroadcastText(string text) => (int?)(await database.GetBroadcastTextByTextAsync(text))?.Id ?? 0;
+
+    private async Task<IBroadcastText?> GetBroadcastText(SniffExtractionContext context, uint id)
+    {
+        if (id == 0)
+            return null;
+        foreach (var sniff in context.Sniffs)
+            if (sniff.BroadcastTexts.TryGetValue(id, out var text))
+                return text;
+        return await database.GetBroadcastTextByIdAsync(id);
+    }
+
+    private async Task ExtractCreatures(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
+    {
+        foreach (var windows in context.Sniffs.SelectMany(s => s.GossipWindows).Where(w => w is { IsFirst: true, IsCreature: true, Menu: not 0 }).GroupBy(w => (w.Entry, w.Menu)))
+        {
+            token.ThrowIfCancellationRequested();
+            var (entry, menu) = windows.Key;
+            if (context.OnlyEntry is { } only && entry != only || database.GetCachedCreatureTemplate(entry) is not { } template)
+                continue;
+            // several are possible only where they have a table
+            var known = creatureMenus != null ? await creatureMenus.GetMenus(entry) : template.GossipMenuId == 0 ? Array.Empty<uint>() : new[] { template.GossipMenuId };
+            bool exists = known.Contains(menu);
+            if (exists && !context.IncludeExisting)
+                continue;
+            var notes = new List<string>();
+            if (!exists && known.Count > 0)
+                notes.Add($"In the database it opens with {string.Join(", ", known)}. A script can show another menu, e.g. after a quest" + (creatureMenus == null ? "; the SQL replaces it" : ""));
+            if ((template.NpcFlags & GameDefines.NpcFlags.Gossip) == 0)
+                notes.Add("The creature has no gossip npc flag in the database");
+            result.Add(new SniffCandidate
+            {
+                Id = $"gossip:creature:{entry}:{menu}", Kind = Kind, Entry = entry, Notes = notes, Packets = windows.Select(w => w.Packet).Take(5).ToList(),
+                Confidence = known.Count == 0 || exists ? ExtractionConfidence.High : ExtractionConfidence.Low,
+                Title = $"{template.Name} ({entry}) opens with the gossip menu {menu}" + (exists ? ", as in the database" : ""),
+                Details = new { menu, inDatabase = known },
+                CreateQuery = exists ? null : _ => Task.FromResult<IQuery?>(creatureGenerator.Update(new CreatureGossipUpdate { Entry = entry, GossipMenuId = menu, __comment = template.Name }))
+            });
+        }
+    }
+}

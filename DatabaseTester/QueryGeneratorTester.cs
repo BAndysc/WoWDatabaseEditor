@@ -20,6 +20,7 @@ public class QueryGeneratorTester
     private readonly IQueryGenerator<IGossipMenuOption> gossipMenuOption;
     private readonly IQueryGenerator<IGossipMenuLine> gossipMenu;
     private readonly IQueryGenerator<CreatureGossipUpdate> creatureTemplateDiff;
+    private readonly IQueryGenerator<GossipOptionLinkUpdate> gossipOptionLink;
     private readonly IQueryGenerator<IPointOfInterest> pointOfInterest;
     private readonly IQueryGenerator<INpcTextFull> npcTextInsert;
     private readonly IQueryGenerator<INpcText> npcTextDelete;
@@ -52,6 +53,7 @@ public class QueryGeneratorTester
         IQueryGenerator<IGossipMenuOption> gossipMenuOption,
         IQueryGenerator<IGossipMenuLine> gossipMenu,
         IQueryGenerator<CreatureGossipUpdate> creatureTemplateDiff,
+        IQueryGenerator<GossipOptionLinkUpdate> gossipOptionLink,
         IQueryGenerator<IPointOfInterest> pointOfInterest,
         IQueryGenerator<INpcTextFull> npcTextInsert,
         IQueryGenerator<INpcText> npcTextDelete,
@@ -87,6 +89,7 @@ public class QueryGeneratorTester
         this.gossipMenuOption = gossipMenuOption;
         this.gossipMenu = gossipMenu;
         this.creatureTemplateDiff = creatureTemplateDiff;
+        this.gossipOptionLink = gossipOptionLink;
         this.pointOfInterest = pointOfInterest;
         this.npcTextInsert = npcTextInsert;
         this.npcTextDelete = npcTextDelete;
@@ -235,6 +238,12 @@ public class QueryGeneratorTester
         {
             Entry = 1,
             GossipMenuId = 1
+        });
+        yield return () => gossipOptionLink.Update(new GossipOptionLinkUpdate()
+        {
+            MenuId = 1,
+            OptionIndex = 1,
+            ActionMenuId = 1
         });
         yield return () => pointOfInterest.Insert(new AbstractPointOfInterest()
         {

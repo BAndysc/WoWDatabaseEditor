@@ -5,6 +5,7 @@ using WDE.Common.Database;
 using WDE.Common.DBC;
 using WDE.Common.Services;
 using WDE.Module.Attributes;
+using WDE.PacketViewer.Extraction;
 using WDE.PacketViewer.Extraction.Phases;
 using WDE.PacketViewer.Processing;
 using WDE.PacketViewer.Processing.Processors;
@@ -381,10 +382,45 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
     // ---- gossip / quests / interactions ---------------------------------------------------------
 
     private readonly Dictionary<uint, Dictionary<uint, string>> gossipOptions = new();
+    // what the player did last and the server did not answer yet
+    private UniversalGuid? gossipHello;
+    // two clicks get two answers, and an addon can choose an option between them
+    private int gossipHellosPending;
+    private DateTime gossipHelloTime;
+    private (UniversalGuid Source, uint Menu, uint Option)? gossipSelected;
+
+    /// <summary>The gossip menus which the player saw.</summary>
+    public List<GossipWindow> GossipWindows { get; } = new();
+    /// <summary>The broadcast texts of the texts of gossip menus.</summary>
+    public Dictionary<uint, IReadOnlyList<(uint BroadcastText, float Probability)>> NpcTexts { get; } = new();
+    /// <summary>Those which the server sent, the database can have older ones or none.</summary>
+    public Dictionary<uint, IBroadcastText> BroadcastTexts { get; } = new();
+
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketNpcText packet)
+    {
+        var texts = new List<(uint, float)>();
+        foreach (ref readonly var text in packet.Texts.AsSpan())
+            texts.Add((text.BroadcastTextId, text.Probability));
+        NpcTexts[packet.Entry] = texts;
+        return base.Process(in basePacket, in packet);
+    }
+
+    protected override unsafe bool Process(ref readonly PacketBase basePacket, ref readonly PacketDbReply packet)
+    {
+        if (packet.KindCase == PacketDbReply.KindOneofCase.BroadcastText)
+            BroadcastTexts[packet.BroadcastText.Id] = SniffNpcText.BroadcastTextOf(packet.BroadcastText);
+        return base.Process(in basePacket, in packet);
+    }
 
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketGossipHello packet)
     {
         Add(basePacket, "gossip_hello", packet.GossipSource);
+        var helloTime = basePacket.Time.ToDateTime();
+        bool again = gossipHello is { } last && last.Equals(packet.GossipSource) && helloTime - gossipHelloTime < TimeSpan.FromSeconds(1);
+        gossipHellosPending = again ? gossipHellosPending + 1 : 1;
+        gossipHello = packet.GossipSource;
+        gossipHelloTime = helloTime;
+        gossipSelected = null;
         return base.Process(in basePacket, in packet);
     }
 
@@ -394,6 +430,20 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
         foreach (ref readonly var option in packet.Options.AsSpan())
             options[option.OptionIndex] = option.Text.ToString() ?? "";
         gossipOptions[packet.MenuId] = options;
+        var windowOptions = new List<GossipWindowOption>();
+        foreach (ref readonly var option in packet.Options.AsSpan())
+            windowOptions.Add(new GossipWindowOption(option.OptionIndex, option.OptionNpc, option.Text.ToString() ?? "", option.BoxCoded, option.BoxCost,
+                option.BoxText.BytesLength == 0 ? null : option.BoxText.ToString(), option.GossipOptionId));
+        bool isFirst = gossipHellosPending > 0 && gossipHello is { } hello && hello.Equals(packet.GossipSource);
+        GossipWindows.Add(new GossipWindow(basePacket.Number, packet.GossipSource.Entry, packet.GossipSource.Type is UniversalHighGuid.Creature or UniversalHighGuid.Vehicle,
+            packet.MenuId, packet.TextId, windowOptions)
+        {
+            IsFirst = isFirst,
+            // another object: the option did something else and it is a later conversation
+            OpenedBy = !isFirst && gossipSelected is { } selected && selected.Source.Equals(packet.GossipSource) ? (selected.Menu, selected.Option) : null
+        });
+        gossipHellosPending = isFirst ? gossipHellosPending - 1 : 0;
+        gossipSelected = null;
         var e = Add(basePacket, "gossip_menu", packet.GossipSource);
         e.Id = packet.MenuId;
         e.TextId = packet.TextId;
@@ -408,6 +458,7 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
         var e = Add(basePacket, "gossip_select", packet.GossipUnit);
         e.Id = packet.MenuId;
         e.OptionId = packet.OptionId;
+        gossipSelected = (packet.GossipUnit, packet.MenuId, packet.OptionId);
         if (gossipOptions.TryGetValue(packet.MenuId, out var options) && options.TryGetValue(packet.OptionId, out var text))
             e.Text = text;
         return base.Process(in basePacket, in packet);
