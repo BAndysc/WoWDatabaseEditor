@@ -88,7 +88,9 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         }
         var time = (long)(packet.BaseData.Time.ToDateTime() - startTime).TotalMilliseconds;
         reply.PacketId.Add(time, packet.BaseData.Number);
-        reply.MaxMilliseconds = (long)(packet.BaseData.Time.ToDateTime() - startTime).TotalMilliseconds;
+        // never back: a packet with a time before the first one (a sniff which was cut, or not understood) made
+        // the replay end before it started
+        reply.MaxMilliseconds = Math.Max(reply.MaxMilliseconds, time);
         return base.Process(in packet);
     }
 

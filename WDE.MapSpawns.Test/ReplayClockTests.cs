@@ -30,6 +30,19 @@ public class ReplayClockTests
     }
 
     [Test]
+    public void AReplayOfNothingStandsAtItsStart()
+    {
+        var clock = PlayingClock();
+        clock.Advance(500, 0);
+        Assert.AreEqual(0, clock.Time);
+        // a length which makes no sense must not throw: it stopped the whole view
+        clock.Advance(500, -1000);
+        Assert.AreEqual(0, clock.Time);
+        clock.Seek(3000, -1000);
+        Assert.AreEqual(0, clock.Time);
+    }
+
+    [Test]
     public void StaysInsideTheReplay()
     {
         var clock = PlayingClock(8);

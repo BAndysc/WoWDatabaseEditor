@@ -31,7 +31,7 @@ public struct ReplayClock : IComponentData
 
     public void Seek(long time, long end)
     {
-        time = Math.Clamp(time, 0, end);
+        time = Math.Clamp(time, 0, Math.Max(0, end));
         if (time == Time)
             return;
         Time = time;
@@ -62,7 +62,7 @@ public struct ReplayClock : IComponentData
         float step = Speed * deltaMs + leftover;
         long whole = (long)step;
         leftover = step - whole;
-        Time = Math.Clamp(Time + whole, 0, end);
+        Time = Math.Clamp(Time + whole, 0, Math.Max(0, end)); // a replay of nothing has no length
     }
 
     /// <summary>To call before the objects are updated to the current time</summary>
