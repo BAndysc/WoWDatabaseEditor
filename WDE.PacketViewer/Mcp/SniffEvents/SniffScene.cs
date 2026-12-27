@@ -31,15 +31,36 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
     public async Task<IReadOnlyList<SceneVerification>> Compare(ISniffSceneReader reader, ISniffScriptReader? creatures, SceneScripts scripts, IDbcSpellService spells)
     {
         var entries = Steps.Select(s => s.Entry).Distinct().ToList();
-        var scenes = await reader.Read(scripts,
-            new SceneContent(MainEntry, entries, Steps.Where(s => !string.IsNullOrEmpty(s.Text)).Select(s => s.Text!).Distinct().ToList()) { Spells = spells, Hits = SpellHits.Of(Events, Actors, Objects), SummonerEntry = Objects.SummonerOf(MainEntry), NeverFights = !Events.Any(e => e.IsFightOf(MainEntry)) });
+        var texts = Steps.Where(s => !string.IsNullOrEmpty(s.Text)).Select(s => s.Text!).Distinct().ToList();
+        var hits = SpellHits.Of(Events, Actors, Objects);
+        // the script can belong to any actor: it starts the others
+        var leaders = new Dictionary<ScriptedScene, string>();
+        var scenes = new List<ScriptedScene>();
+        foreach (var leader in LeadersOf(scripts))
+        {
+            var entry = Objects[leader].Entry;
+            var content = new SceneContent(entry, entries, texts) { Spells = spells, Hits = hits, SummonerEntry = Objects.SummonerOf(entry), NeverFights = !Events.Any(e => e.IsFightOf(entry)) };
+            foreach (var scene in await reader.Read(scripts, content))
+                if (scenes.All(s => s.Name != scene.Name) && leaders.TryAdd(scene, leader))
+                    scenes.Add(scene);
+        }
         var own = new List<ScriptedScene>();
         if (creatures != null && scenes.Count > 0)
             foreach (var entry in entries)
                 own.Add(ScriptedScene.OfCreature(entry, await creatures.ReadCreature(entry, entry, scripts.Drafts)));
-        return scenes.Select(s => Verify(s, [.. scenes.Where(other => other != s), .. own], spells, s.Trigger is { } trigger ? TriggerCheck.TimeOf(trigger, Events, Actors[0], StartMs) - StartMs : null))
+        return scenes.Select(s => Verify(s, [.. scenes.Where(other => other != s), .. own], spells, s.Trigger is { } trigger ? TriggerCheck.TimeOf(trigger, Events, leaders[s], StartMs) - StartMs : null) with { Leader = leaders[s] })
+            // (what the other actors do somewhere else says nothing about the scene)
+            .Where(r => r.Leader == Actors[0] || r.Matched > 0)
             // (several objects can have the same script: the right one is the one which was used)
             .OrderByDescending(r => r.Matched).ThenByDescending(r => r.Score).ThenByDescending(r => WithTrigger(r).Trigger is { Result: VerificationResult.Confirmed }).ToList();
+    }
+
+    /// <summary>One actor of each entry, the main one first. When the script is given it is the one who has it.</summary>
+    private IEnumerable<string> LeadersOf(SceneScripts scripts)
+    {
+        if (scripts is { DbScript: null, SmartScript: null })
+            return Actors.DistinctBy(a => Objects[a].Entry);
+        return [scripts.SmartScript is { ScriptType: SmartScriptType.Creature, EntryOrGuid: > 0 and var entry } && Actors.Find(a => Objects[a].Entry == entry) is { } owner ? owner : Actors[0]];
     }
 
     /// <param name="script">to compare with the scene</param>
@@ -52,7 +73,7 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
     /// <summary>The result with what the sniff tells about the start of the script.</summary>
     public SceneVerification WithTrigger(SceneVerification result) => result.NeverStarts is { } never
         ? result.With(new TriggerCheck { Script = result.StartedBy?.ToString() ?? "nothing", Result = VerificationResult.Differs, Why = never })
-        : result.StartedBy is { } trigger ? result.With(TriggerCheck.Of(trigger, Events, Actors[0], StartMs + result.StartsAt))
+        : result.StartedBy is { } trigger ? result.With(TriggerCheck.Of(trigger, Events, result.Leader ?? Actors[0], StartMs + result.StartsAt))
         : result;
 
     /// <param name="sniff">the events</param>

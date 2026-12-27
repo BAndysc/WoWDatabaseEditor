@@ -124,8 +124,9 @@ internal static class SpellServiceExtensions
     /// <summary>With a bow or a gun.</summary>
     public static bool IsRangedAttack(this IDbcSpellService spells, uint spell) => spells.Exists(spell) && spells.GetAttributes<SpellAttr0>(spell).HasFlag(SpellAttr0.UsesRangedSlot);
 
+    /// <summary>A heal of anybody is for them, too: nobody heals the enemy.</summary>
     public static bool IsForFriends(this IDbcSpellService spells, uint spell) => spells.Exists(spell) &&
-        spells.HasTarget(spell, t => t is SpellTarget.UnitTargetAlly or SpellTarget.UnitTargetParty or SpellTarget.UnitTargetRaid or SpellTarget.UnitTargetChainhealAlly) &&
+        spells.HasTarget(spell, t => t is SpellTarget.UnitTargetAny && spells.IsHeal(spell) || t is SpellTarget.UnitTargetAlly or SpellTarget.UnitTargetParty or SpellTarget.UnitTargetRaid or SpellTarget.UnitTargetChainhealAlly) &&
         !spells.HasTarget(spell, IsOneEnemy);
 
     /// <summary>The caster has to choose the target, the spell does not find one.</summary>

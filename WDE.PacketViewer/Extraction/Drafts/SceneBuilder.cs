@@ -26,6 +26,7 @@ public static class SceneBuilder
     public const int SameMomentMs = 100;
     /// <summary>A cast can end so much later than its cast time.</summary>
     private const int LateMs = 500;
+    private const int SpawnAfterLineMs = 1000;
 
     public static List<SceneStep> Build(SniffEventCollector sniff, HashSet<string> actors, IReadOnlyDictionary<string, SniffObjectInfo> objects,
         int fromPacket, int toPacket, IDbcSpellService spells, string? mainActor = null)
@@ -43,7 +44,16 @@ public static class SceneBuilder
             if (e.Packet < fromPacket || e.Packet > toPacket || e.Guid == null || !actors.Contains(e.Guid) || e.Entry is not { } entry)
                 continue;
             if (e.Type == SniffEventType.Spawn && start is { } sceneStart)
+            {
                 appeared[e.Guid] = e.TimeMs - sceneStart;
+                // the packet of its first line can come before the one with the speaker
+                if (steps.Find(s => s.Actor == e.Guid) is { AppearedAt: null, Time: var firstLine } && e.TimeMs - sceneStart - firstLine <= SpawnAfterLineMs)
+                {
+                    appeared[e.Guid] = firstLine;
+                    foreach (var step in steps.Where(s => s.Actor == e.Guid))
+                        step.AppearedAt = firstLine;
+                }
+            }
             if (e.Type == SniffEventType.Spawn && SummonOf(e) is { } summon)
             {
                 if (start == null)

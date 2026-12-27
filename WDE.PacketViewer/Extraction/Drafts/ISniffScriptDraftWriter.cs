@@ -87,7 +87,7 @@ public sealed class SceneStep
     /// <summary>The guid of the creature in the sniff, null = one of the entry.</summary>
     public string? Actor { get; init; }
     /// <summary>When the actor came, null = it was there from the start.</summary>
-    public long? AppearedAt { get; init; }
+    public long? AppearedAt { get; set; }
     /// <summary>1, 2... tells the actors of one entry apart.</summary>
     public int Number { get; set; } = 1;
     /// <summary>The spawn of the actor in the database, only when several actors have the entry.</summary>
