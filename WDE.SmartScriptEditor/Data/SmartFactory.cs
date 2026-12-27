@@ -271,6 +271,12 @@ namespace WDE.SmartScriptEditor.Data
                     source.GetParameter(0).Value = action.GetParameter(3).Value;
                     source.GetParameter(1).Value = action.GetParameter(4).Value;
                     source.GetParameter(2).Value = action.GetParameter(5).Value;
+                    if (action.ParametersCount > 6 && source.ParametersCount > 3)
+                    {
+                        source.GetParameter(3).Value = action.GetParameter(6).Value;
+                        action.GetParameter(6).Value = 0;
+                    }
+                    source.StringParam = line.ActionStringParam;
                     action.GetParameter(2).Value = 0;
                     action.GetParameter(3).Value = 0;
                     action.GetParameter(4).Value = 0;
@@ -499,7 +505,8 @@ namespace WDE.SmartScriptEditor.Data
             }
             else
             {
-                for (var i = 0; i < data.StringParameters.Count; ++i)
+                // a definition can be shared with cores that don't have the string
+                for (var i = 0; i < data.StringParameters.Count && i < element.StringParametersCount; ++i)
                 {
                     element.GetStringParameter(i).Name = data.StringParameters[i].Name;
                     if (!update)

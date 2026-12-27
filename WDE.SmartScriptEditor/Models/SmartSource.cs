@@ -122,9 +122,16 @@ namespace WDE.SmartScriptEditor.Models
 
         public ParameterValueHolder<long> Condition => condition;
 
-        /// target_param_string of the cores that have it (TrinityCore master). No UI yet, the value is only
-        /// carried from load to save so that saving a script does not clear it
-        public string? StringParam { get; set; }
+        /// target_param_string of the cores that have it (TrinityCore master)
+        public string? StringParam
+        {
+            get => this.GetStringValueOrDefault(0);
+            set
+            {
+                if (StringParametersCount > 0)
+                    GetStringParameter(0).Value = value ?? "";
+            }
+        }
 
         protected override string ReadableImpl
         {
@@ -164,6 +171,8 @@ namespace WDE.SmartScriptEditor.Models
                             isTarget = !isSource,
                             
                         });
+                    if (!string.IsNullOrEmpty(StringParam))
+                        output += $" with string id '{StringParam}'";
                     if ((Conditions?.Count ?? 0) == 0)
                         return output;
                     return $"{output} (+)";

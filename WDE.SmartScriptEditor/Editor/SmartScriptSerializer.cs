@@ -143,6 +143,7 @@ namespace WDE.SmartScriptEditor.Exporter
                     TargetZ = a.Target.GetFloatValueOrDefault(2),
                     TargetO = a.Target.GetFloatValueOrDefault(3),
                     TargetStringParam = a.Target.StringParam,
+                    ActionStringParam = a.Source.StringParam,
                     Comment = shortComments ? a.Comment : CleanComment(e.Readable.RemoveTags()) + " - " + CleanComment(a.Readable.RemoveTags()) +
                               (string.IsNullOrEmpty(a.Comment) ? "" : " // " + a.Comment)
                 };
@@ -160,6 +161,7 @@ namespace WDE.SmartScriptEditor.Exporter
                     line.EventParam6 = 0;
                     line.EventParam7 = 0;
                     line.EventParam8 = 0;
+                    line.EventStringParam = "";
                     line.EventCooldownMin = 0;
                     line.EventCooldownMax = 0;
                 }

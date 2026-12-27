@@ -76,6 +76,9 @@ public sealed class SmartDataEntry
     public bool Deprecated { get; init; }
     public required List<SmartDataParameterInfo> Parameters { get; init; }
 
+    [Description("Names of the text parameters (stringParams of smart_script_update; for a source or target its stringParam); null = none")]
+    public List<string>? StringParameters { get; init; }
+
     [Description("Script types this entry can be used with; null = any")]
     public List<string>? UsableWithScriptTypes { get; init; }
 }
@@ -89,9 +92,13 @@ public class SmartDataSearchTool : McpTool<SmartDataSearchInput, List<SmartDataE
     public override bool IsAvailable => currentCoreVersion.Current.SmartScriptFeatures.SupportedTypes.Count > 0;
     private readonly Lazy<ISmartDataManager> smartDataManager;
 
+    private readonly Lazy<IEditorFeatures> editorFeatures;
+
     public SmartDataSearchTool(Lazy<ISmartDataManager> smartDataManager,
+        Lazy<IEditorFeatures> editorFeatures,
         ICurrentCoreVersion currentCoreVersion)
     {
+        this.editorFeatures = editorFeatures;
         this.currentCoreVersion = currentCoreVersion;
         this.smartDataManager = smartDataManager;
     }
@@ -162,11 +169,23 @@ public class SmartDataSearchTool : McpTool<SmartDataSearchInput, List<SmartDataE
                                     ? kvp.Value.Name
                                     : $"{kvp.Value.Name}: {kvp.Value.Description}")
                     }).ToList(),
+                StringParameters = StringParameterNames(input.Type, d),
                 UsableWithScriptTypes = ScriptTypeNames(d.UsableWithScriptTypes)
             })
             .ToList();
 
         return Task.FromResult(result);
+    }
+
+    private List<string>? StringParameterNames(SmartDataKind kind, SmartGenericJsonData data)
+    {
+        var count = kind switch
+        {
+            SmartDataKind.Event => editorFeatures.Value.EventParametersCount.StringCount,
+            SmartDataKind.Action => editorFeatures.Value.ActionParametersCount.StringCount,
+            _ => editorFeatures.Value.TargetParametersCount.StringCount
+        };
+        return count == 0 || data.StringParameters is not { Count: > 0 } parameters ? null : parameters.Take(count).Select(p => p.Name).ToList();
     }
 
     private static List<string>? ScriptTypeNames(SmartScriptTypeMask? mask)

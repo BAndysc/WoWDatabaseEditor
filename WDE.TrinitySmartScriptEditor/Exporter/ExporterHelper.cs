@@ -147,7 +147,9 @@ namespace WDE.TrinitySmartScriptEditor.Exporter
             if (currentCoreVersion.Current.SmartScriptFeatures.DifficultyInSeparateColumn)
             {
                 columns["Difficulties"] = difficulties;
-                // the same cores (TrinityCore master) have the string parameter of the target
+                // the same cores (TrinityCore master) have the string parameters
+                columns["event_param_string"] = line.EventStringParam ?? "";
+                columns["action_param_string"] = string.IsNullOrEmpty(line.ActionStringParam) ? null : line.ActionStringParam;
                 columns["target_param_string"] = string.IsNullOrEmpty(line.TargetStringParam) ? null : line.TargetStringParam;
             }
 

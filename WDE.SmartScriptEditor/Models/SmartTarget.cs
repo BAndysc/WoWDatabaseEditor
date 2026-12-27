@@ -24,7 +24,6 @@ namespace WDE.SmartScriptEditor.Models
             
             se.Condition.Value = Condition.Value;
             se.Conditions = Conditions?.ToList();
-            se.StringParam = StringParam;
             
             return se;
         }

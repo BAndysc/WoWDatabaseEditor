@@ -379,6 +379,12 @@
                 "type": "Parameter"
             }
         ],
+        "sparameters": [
+            {
+                "name": "String id",
+                "description": "Only objects with this StringId (of the spawn, the template or the script)"
+            }
+        ],
         "description": "{pram1value:choose(0):Any creature|Creature {pram1}} in {pram2} - {pram3} yards{pram4value:choose(0):| (max {pram4} targets)}",
         "tags": [
             "TrinityMaster",
@@ -424,6 +430,12 @@
                 "name": "Max targets",
                 "description": "Randomly keep at most this many targets (0 = all)",
                 "type": "Parameter"
+            }
+        ],
+        "sparameters": [
+            {
+                "name": "String id",
+                "description": "Only objects with this StringId (of the spawn, the template or the script)"
             }
         ],
         "description": "{pram1value:choose(0):Any creature|Creature {pram1}} in {pram2} yd{pram3value:choose(0):| (max {pram3} targets)}",
@@ -557,6 +569,12 @@
                 "type": "Parameter"
             }
         ],
+        "sparameters": [
+            {
+                "name": "String id",
+                "description": "Only objects with this StringId (of the spawn, the template or the script)"
+            }
+        ],
         "description": "{pram1value:choose(0):Any gameobject|Gameobject {pram1}} in {pram2} - {pram3} yards{pram4value:choose(0):| (max {pram4} targets)}",
         "tags": [
             "TrinityMaster",
@@ -602,6 +620,12 @@
                 "name": "Max targets",
                 "description": "Randomly keep at most this many targets (0 = all)",
                 "type": "Parameter"
+            }
+        ],
+        "sparameters": [
+            {
+                "name": "String id",
+                "description": "Only objects with this StringId (of the spawn, the template or the script)"
             }
         ],
         "description": "{pram1value:choose(0):Any gameobject|Gameobject {pram1}} in {pram2} yd{pram3value:choose(0):| (max {pram3} targets)}",
@@ -812,6 +836,12 @@
                 }
             }
         ],
+        "sparameters": [
+            {
+                "name": "String id",
+                "description": "Only objects with this StringId (of the spawn, the template or the script)"
+            }
+        ],
         "description": "Closest {pram3value:choose(0|1|2|3):alive|dead|effectively alive|effectively dead} creature {pram1} in {pram2value:choose(0):100|{pram2}} yards",
         "types": "Creature",
         "tags": [
@@ -833,6 +863,12 @@
                 "name": "Distance",
                 "description": "Maximum distance to check for gameobject. If 0, will find in 100 yards, but it is not recommended",
                 "type": "Parameter"
+            }
+        ],
+        "sparameters": [
+            {
+                "name": "String id",
+                "description": "Only objects with this StringId (of the spawn, the template or the script)"
             }
         ],
         "description": "Closest gameobject {pram1} in {pram2value:choose(0):100|{pram2}} yards",

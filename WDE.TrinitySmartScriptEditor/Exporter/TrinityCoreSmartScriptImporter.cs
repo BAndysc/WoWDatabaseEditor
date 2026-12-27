@@ -167,6 +167,8 @@ namespace WDE.TrinitySmartScriptEditor.Exporter
                             action.Source.GetParameter(i).Copy(action.Target.GetParameter(i));
                             action.Target.GetParameter(i).Value = 0;
                         }
+                        action.Source.StringParam = action.Target.StringParam;
+                        action.Target.StringParam = null;
 
                         smartFactory.UpdateTarget(action.Target, 0);
                     }

@@ -55,6 +55,9 @@ namespace WDE.Common.Database
         /// target_param_string of the cores that have it (TrinityCore master), null otherwise
         string? TargetStringParam => null;
 
+        /// action_param_string of the cores that have it (TrinityCore master): the string of the caster of a cross cast
+        string? ActionStringParam => null;
+
         int EventCooldownMin { get; }
 
         int EventCooldownMax { get; }
@@ -148,6 +151,7 @@ namespace WDE.Common.Database
         public float EventFloatParam2 { get; set; }
         public string? EventStringParam { get; set; }
         public string? TargetStringParam { get; set; }
+        public string? ActionStringParam { get; set; }
         public int EventCooldownMin { get; set; }
         public int EventCooldownMax { get; set; }
         public int ActionType { get; set; }

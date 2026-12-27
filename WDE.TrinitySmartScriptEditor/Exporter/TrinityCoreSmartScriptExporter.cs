@@ -414,6 +414,7 @@ namespace WDE.TrinitySmartScriptEditor.Exporter
                 smartFactory.UpdateTarget(action.Target, action.Source.Id);
                 for (int i = 0; i < action.Target.ParametersCount; ++i)
                     action.Target.GetParameter(i).Copy(action.Source.GetParameter(i));
+                action.Target.StringParam = action.Source.StringParam;
 
                 // do not reset source, it doesn't matter, but at least correct comment will be generated
                 // smartFactory.UpdateSource(actualAction.Source, 0);
@@ -425,6 +426,13 @@ namespace WDE.TrinitySmartScriptEditor.Exporter
                 action.GetParameter(3).Value = action.Source.GetParameter(0).Value;
                 action.GetParameter(4).Value = action.Source.GetParameter(1).Value;
                 action.GetParameter(5).Value = action.Source.GetParameter(2).Value;
+                if (action.ParametersCount > 6 && action.Source.ParametersCount > 3)
+                    action.GetParameter(6).Value = action.Source.GetParameter(3).Value;
+            }
+            else
+            {
+                // only a cross cast has a place for it
+                action.Source.StringParam = null;
             }
         }
 
