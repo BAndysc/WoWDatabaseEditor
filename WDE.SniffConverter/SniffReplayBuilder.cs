@@ -253,6 +253,8 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         if (guid.Type != UniversalHighGuid.Player) // theirs come from the appearance, which is kept
             obj.VirtualItems.Add(time, default);
         obj.IsDead.Add(time, !values.TryGetInt("UNIT_FIELD_HEALTH", out _) && values.TryGetInt("UNIT_FIELD_MAXHEALTH", out _));
+        obj.Health.Add(time, 0);
+        obj.Target.Add(time, default);
     }
 
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketQueryPlayerNameResponseWrapper packet)
@@ -300,7 +302,12 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         if (values.TryGetInt("UNIT_FIELD_HEALTH", out var health))
         {
             obj.IsDead.Add(time, health == 0);
+            obj.Health.Add(time, health);
         }
+        if (values.TryGetInt("UNIT_FIELD_MAXHEALTH", out var maxHealth))
+            obj.MaxHealth.Add(time, maxHealth);
+        if (values.TryGetGuid("UNIT_FIELD_TARGET", out var target))
+            obj.Target.Add(time, target);
         if (values.TryGetInt("UNIT_FIELD_FLAGS", out var unitFlags))
         {
             obj.IsInCombat.Add(time, (unitFlags & (int)GameDefines.UnitFlags.InCombat) != 0);

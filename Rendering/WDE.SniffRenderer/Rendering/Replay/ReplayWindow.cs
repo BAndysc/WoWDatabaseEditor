@@ -295,6 +295,15 @@ public sealed class ReplayWindow
             ImGui.TextUnformatted("Dead"u8);
         else if (obj.IsInCombat.GetValueAt(time))
             ImGui.TextUnformatted("In combat"u8);
+        long maxHealth = obj.MaxHealth.GetValueAt(time);
+        if (maxHealth > 0)
+        {
+            long health = obj.Health.GetValueAt(time);
+            ImGuiEx.Text($"Health: {health * 100 / maxHealth}% ({health} / {maxHealth})");
+        }
+        var target = obj.Target.GetValueAt(time);
+        if (!target.IsEmpty())
+            ImGuiEx.Text($"Target: {GetName(target)}");
         if (obj.ChannelSpell.GetValueAt(time) is var channel && channel != 0)
             ImGuiEx.Text($"Keeps up: {GetSpellName(channel)} ({channel})");
         else if (obj.IsCastingSpell.GetValueAt(time))

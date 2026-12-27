@@ -54,6 +54,11 @@ public class SniffObject
             Rotation.Add(time, null);
     }
     public TimedValue<bool> IsDead { get; } = new();
+    /// <summary>0 of both = the sniff never said it</summary>
+    public TimedValue<long> Health { get; } = new();
+    public TimedValue<long> MaxHealth { get; } = new();
+    /// <summary>Whom the unit has as its target, e.g. whom it fights with</summary>
+    public TimedValue<UniversalGuid> Target { get; } = new();
     public TimedValue<bool> IsInCombat { get; } = new();
     public TimedValue<bool> IsCastingSpell { get; } = new();
     // the spell which the unit keeps up after casting it, e.g. a drain: 0 = none

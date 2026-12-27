@@ -208,6 +208,9 @@ public class SniffGameModule : IGameModule
             if (request.GoToSelected && selected.HasValue)
                 camera.GoTo(selected.Value);
             var selectedGuid = selected.HasValue ? scene.GetGuid(selection.Selected) : default;
+            var selectedObject = selected.HasValue ? scene.GetObject(selection.Selected) : null;
+            var selectedTarget = selectedObject?.Target.GetValueAt(clock.Time) ?? default;
+            long selectedMaxHealth = selectedObject?.MaxHealth.GetValueAt(clock.Time) ?? 0;
 
             request.Done.TrySetResult(new SniffReplayControlOutput
             {
@@ -224,6 +227,10 @@ public class SniffGameModule : IGameModule
                 SelectedEntry = selected.HasValue ? selectedGuid.Entry : null,
                 SelectedName = selected.HasValue ? window.GetName(selectedGuid) : null,
                 SelectedPosition = selected is { } at ? [at.X, at.Y, at.Z] : null,
+                SelectedHealth = selectedMaxHealth > 0 ? selectedObject!.Health.GetValueAt(clock.Time) : null,
+                SelectedMaxHealth = selectedMaxHealth > 0 ? selectedMaxHealth : null,
+                SelectedTargetGuid = selectedTarget.IsEmpty() ? null : selectedTarget.ToHexString(),
+                SelectedTargetName = selectedTarget.IsEmpty() ? null : window.GetName(selectedTarget),
                 SniffDayTime = dayTime.Enabled && dayTime.IsKnown
             });
         }

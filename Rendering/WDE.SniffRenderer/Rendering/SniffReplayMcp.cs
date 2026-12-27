@@ -86,6 +86,10 @@ public sealed class SniffReplayControlOutput
     public uint? SelectedEntry { get; init; }
     public string? SelectedName { get; init; }
     public float[]? SelectedPosition { get; init; }
+    public long? SelectedHealth { get; init; }
+    public long? SelectedMaxHealth { get; init; }
+    public string? SelectedTargetGuid { get; init; }
+    public string? SelectedTargetName { get; init; }
     public bool SniffDayTime { get; init; }
 }
 
