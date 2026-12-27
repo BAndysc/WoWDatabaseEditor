@@ -62,10 +62,10 @@ public sealed class ReplaySpeechSystem
     {
         var replay = scene.Replay;
         var guid = scene.GetGuid(index);
-        var speaker = guid.Type is UniversalHighGuid.Player ? null : databaseProvider.GetCachedCreatureTemplate(guid.Entry);
+        var speaker = guid.Type is UniversalHighGuid.Player ? null : databaseProvider.GetCachedCreatureTemplate(replay.GetEntry(guid));
         var speakerName = speaker?.Name ?? (guid.Type is UniversalHighGuid.Player
             ? replay.PlayerNames.GetValueOrDefault(guid) ?? "Player"
-            : replay.CreatureNames.GetValueOrDefault(guid.Entry) ?? "Creature");
+            : replay.CreatureNames.GetValueOrDefault(replay.GetEntry(guid)) ?? "Creature");
         var player = replay.AllObjects.GetValueOrDefault(replay.PlayerGuid)?.Appearance.GetValueAt(time);
         var text = ChatText.Fill(message.Text, speakerName, replay.PlayerNames.GetValueOrDefault(replay.PlayerGuid) ?? "Player",
             player?.Sex == 1, player?.Race ?? 0, player?.Class ?? 0);

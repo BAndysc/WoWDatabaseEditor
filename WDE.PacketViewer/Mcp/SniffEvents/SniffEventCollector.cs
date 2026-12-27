@@ -119,10 +119,10 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
         };
         if (guid is { } g && !g.IsEmpty())
         {
-            e.Guid = g.ToHexString();
-            e.Entry = g.Entry != 0 ? g.Entry : null;
-            e.ObjectType = g.Type.ToString();
             var info = GetObject(g, basePacket);
+            e.Guid = info.Guid;
+            e.Entry = info.Entry != 0 ? info.Entry : null;
+            e.ObjectType = info.ObjectType;
             info.LastPacket = basePacket.Number;
             info.EventCounts[type] = info.EventCounts.TryGetValue(type, out var c) ? c + 1 : 1;
         }
@@ -824,6 +824,9 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
             if (created.Guid.Type is UniversalHighGuid.Item or UniversalHighGuid.DynamicObject or UniversalHighGuid.Transport)
                 continue;
             bool spawned = created.CreateType != CreateObjectType.InRange;
+            // (the guids of pets don't have it on old clients)
+            if (created.Guid.Entry == 0 && created.Guid.Type is UniversalHighGuid.Pet && created.Values.TryGetInt("OBJECT_FIELD_ENTRY", out var entry))
+                GetObject(created.Guid, basePacket).Entry = (uint)entry;
             var e = Add(basePacket, spawned ? "spawn" : "in_range", created.Guid);
             Vec3? pos = created.Movement != null ? created.Movement->Position : created.Stationary != null ? created.Stationary->Position : null;
             float? o = created.Movement != null ? created.Movement->Orientation : created.Stationary != null ? created.Stationary->Orientation : null;

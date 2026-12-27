@@ -209,7 +209,7 @@ public class SniffPathsWindow
         waypointService.RequestImportPath(new WaypointImportRequest
         {
             Points = points,
-            AttachEntry = guid.Type is UniversalHighGuid.Creature or UniversalHighGuid.Vehicle or UniversalHighGuid.Pet ? guid.Entry : 0,
+            AttachEntry = guid.Type is UniversalHighGuid.Creature or UniversalHighGuid.Vehicle ? guid.Entry : 0,
             AttachHint = new Vector3(points[0].X, points[0].Y, points[0].Z),
         });
     }

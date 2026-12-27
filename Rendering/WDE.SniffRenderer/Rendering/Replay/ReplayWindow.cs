@@ -347,7 +347,7 @@ public sealed class ReplayWindow
                 var guid = scene.GetGuid(index);
                 nearbyLabels[index] = label = guid.Type is UniversalHighGuid.Player
                     ? $"{GetName(guid)}##nearby{index}"
-                    : $"{GetName(guid)} ({guid.Entry})##nearby{index}";
+                    : $"{GetName(guid)} ({replay.GetEntry(guid)})##nearby{index}";
             }
             if (ImGui.Selectable(label, index == selected, ImGuiSelectableFlags.AllowDoubleClick))
             {
@@ -373,9 +373,9 @@ public sealed class ReplayWindow
         else if (guid.Type is UniversalHighGuid.Player)
             ImGuiEx.Text($"Player: {GetName(guid)}");
         else if (ReplayScene.IsGameObject(guid))
-            ImGuiEx.Text($"Gameobject: {GetName(guid)} ({guid.Entry})");
+            ImGuiEx.Text($"Gameobject: {GetName(guid)} ({replay.GetEntry(guid)})");
         else
-            ImGuiEx.Text($"Unit: {GetName(guid)} ({guid.Entry})");
+            ImGuiEx.Text($"Unit: {GetName(guid)} ({replay.GetEntry(guid)})");
         var auras = scene.GetObject(index).Auras.GetValueAt(scene.Clock.Time);
         if (auras.Count > 0)
         {
@@ -468,7 +468,7 @@ public sealed class ReplayWindow
         var guid = scene.GetGuid(index);
         var obj = scene.GetObject(index);
         uint vehicleId = obj.VehicleId.GetValueAt(time);
-        string label = seat < 0 ? $"{GetName(guid)} ({guid.Entry})" : $"seat {seat}: {GetName(guid)} ({guid.Entry})";
+        string label = seat < 0 ? $"{GetName(guid)} ({replay.GetEntry(guid)})" : $"seat {seat}: {GetName(guid)} ({replay.GetEntry(guid)})";
         if (vehicleId != 0)
             label += $"  [vehicle {vehicleId}]";
         vehicleTree.Add((index, depth, seat));
@@ -510,11 +510,11 @@ public sealed class ReplayWindow
             return replay.PlayerNames.GetValueOrDefault(guid) ?? "Player";
         if (ReplayScene.IsGameObject(guid))
         {
-            // the guid of a ship doesn't always have its entry
-            uint entry = guid.Entry == 0 && replay.AllObjects.TryGetValue(guid, out var obj) ? obj.Entry : guid.Entry;
+            uint entry = replay.GetEntry(guid);
             return databaseProvider.GetCachedGameObjectTemplate(entry)?.Name ?? replay.GameObjectNames.GetValueOrDefault(entry) ?? UnknownName;
         }
-        return databaseProvider.GetCachedCreatureTemplate(guid.Entry)?.Name ?? replay.CreatureNames.GetValueOrDefault(guid.Entry) ?? UnknownName;
+        uint creature = replay.GetEntry(guid);
+        return databaseProvider.GetCachedCreatureTemplate(creature)?.Name ?? replay.CreatureNames.GetValueOrDefault(creature) ?? UnknownName;
     }
 
     private string GetSpellName(uint spell) => (spellService.Exists(spell) ? spellService.GetName(spell) : gameContext.DbcManager.GetSpellName(spell)) ?? UnknownName;
@@ -537,7 +537,7 @@ public sealed class ReplayWindow
         if (guid.Type is UniversalHighGuid.Player)
             ImGui.TextUnformatted(GetName(guid));
         else
-            ImGuiEx.Text($"{GetName(guid)} ({guid.Entry})");
+            ImGuiEx.Text($"{GetName(guid)} ({replay.GetEntry(guid)})");
         // the text of the guid is made once for an object, not every frame
         if (selectedGuidOf != index)
         {

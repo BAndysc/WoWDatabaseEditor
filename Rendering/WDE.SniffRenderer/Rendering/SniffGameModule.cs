@@ -212,7 +212,7 @@ public class SniffGameModule : IGameModule
         float nearestDistance = float.MaxValue;
         foreach (var (guid, obj) in scene.Replay.AllObjects)
         {
-            if (guid.Entry != entry || guid.Type is UniversalHighGuid.Player || !obj.ExistsAt(time))
+            if (scene.Replay.GetEntry(guid) != entry || guid.Type is UniversalHighGuid.Player || !obj.ExistsAt(time))
                 continue;
             float distance = Vector3.DistanceSquared(scene.GetPlaceAt(obj, time).XYZ(), from);
             if (distance < nearestDistance && scene.IndexOf(guid) is var index and >= 0)
@@ -247,7 +247,7 @@ public class SniffGameModule : IGameModule
             result[i] = new SniffReplayNearbyObject
             {
                 Guid = guid.ToHexString(),
-                Entry = guid.Entry,
+                Entry = scene.Replay.GetEntry(guid),
                 Name = window.GetName(guid),
                 IsGameObject = ReplayScene.IsGameObject(guid),
                 Distance = distance,
@@ -365,7 +365,7 @@ public class SniffGameModule : IGameModule
                 VisibilityRange = visibilityRing.Range > 0 ? visibilityRing.Range : null,
                 FarVisibilityRange = visibilityRing.FarRange > 0 ? visibilityRing.FarRange : null,
                 SelectedGuid = selected.HasValue ? selectedGuid.ToHexString() : null,
-                SelectedEntry = selected.HasValue ? selectedGuid.Entry : null,
+                SelectedEntry = selected.HasValue ? scene.Replay.GetEntry(selectedGuid) : null,
                 SelectedName = selected.HasValue ? window.GetName(selectedGuid) : null,
                 SelectedPosition = selected is { } at ? [at.X, at.Y, at.Z] : null,
                 SelectedHealth = selectedMaxHealth > 0 ? selectedObject!.Health.GetValueAt(clock.Time) : null,

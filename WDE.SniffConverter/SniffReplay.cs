@@ -8,6 +8,8 @@ namespace WDE.SniffRenderer.Rendering;
 public class SniffReplay
 {
     public Dictionary<UniversalGuid, SniffObject> AllObjects { get; init; } = new();
+    /// <summary>The entry of an object: not every guid has it (the pets of old clients, ships), then it is what the object says itself</summary>
+    public uint GetEntry(UniversalGuid guid) => guid.Entry != 0 || !AllObjects.TryGetValue(guid, out var obj) ? guid.Entry : obj.Entry;
     public long MaxMilliseconds { get; set; }
     /// <summary>The time of the first packet: the zero of all the milliseconds here</summary>
     public DateTime StartTime { get; set; }

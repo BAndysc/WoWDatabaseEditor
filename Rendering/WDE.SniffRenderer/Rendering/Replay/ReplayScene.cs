@@ -396,13 +396,14 @@ public sealed class ReplayScene : IDisposable
         string name;
         bool isGameObject = false;
         float scale = 0;
+        uint shownEntry = slot.Object.Entry != 0 ? slot.Object.Entry : slot.Guid.Entry;
         switch (slot.Guid.Type)
         {
             case UniversalHighGuid.Vehicle or UniversalHighGuid.Creature or UniversalHighGuid.Pet:
             {
                 // a creature which the database doesn't know is shown as the sniff has it
-                var template = databaseProvider.GetCachedCreatureTemplate(slot.Guid.Entry);
-                name = template?.Name ?? Replay.CreatureNames.GetValueOrDefault(slot.Guid.Entry) ?? "Creature " + slot.Guid.Entry;
+                var template = databaseProvider.GetCachedCreatureTemplate(shownEntry);
+                name = template?.Name ?? Replay.CreatureNames.GetValueOrDefault(shownEntry) ?? "Creature " + shownEntry;
                 var unit = template != null
                     ? new CreatureInstance(gameContext, template, (uint)model, renderLayer)
                     : new CreatureInstance(gameContext, name, (uint)model, renderLayer);
@@ -422,8 +423,7 @@ public sealed class ReplayScene : IDisposable
             case UniversalHighGuid.GameObject or UniversalHighGuid.Transport:
             {
                 // the sniffed display id is enough to draw it; the template only adds the name and the default size
-                uint entry = slot.Object.Entry != 0 ? slot.Object.Entry : slot.Guid.Entry;
-                var template = databaseProvider.GetCachedGameObjectTemplate(entry);
+                var template = databaseProvider.GetCachedGameObjectTemplate(shownEntry);
                 var displayId = model > 0 ? (uint)model : template?.DisplayId ?? 0;
                 if (displayId == 0)
                     return false;
@@ -431,7 +431,7 @@ public sealed class ReplayScene : IDisposable
                 var gameObject = new GameObjectInstance(gameContext, template, displayId, scale > 0 ? scale : null, renderLayer);
                 gameObject.Load().FireAndForget();
                 slot.Instance = gameObject;
-                name = template?.Name ?? Replay.GameObjectNames.GetValueOrDefault(entry) ?? "Gameobject";
+                name = template?.Name ?? Replay.GameObjectNames.GetValueOrDefault(shownEntry) ?? "Gameobject";
                 isGameObject = true;
                 break;
             }
@@ -441,7 +441,6 @@ public sealed class ReplayScene : IDisposable
 
         slot.Appearance = appearance;
         // (with the entry: many have the same name)
-        uint shownEntry = slot.Object.Entry != 0 ? slot.Object.Entry : slot.Guid.Entry;
         slot.Entity = entityManager.CreateEntity(isGameObject ? gameObjectArchetype : unitArchetype,
             shownEntry != 0 ? $"{name} ({shownEntry})" : name);
         entityManager.SetParent(slot.Entity, isGameObject ? gameObjects : slot.Guid.Type is UniversalHighGuid.Player ? players : creatures);

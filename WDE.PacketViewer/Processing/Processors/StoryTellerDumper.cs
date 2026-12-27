@@ -69,6 +69,8 @@ namespace WDE.PacketViewer.Processing.Processors
         private WriterBuilder? writer = null;
         private Dictionary<UniversalGuid, WriterBuilder>? perGuidWriter = null;
         private readonly Dictionary<UniversalGuid, int> guids = new();
+        // on old clients the guid of a pet doesn't have the entry of the creature
+        private readonly Dictionary<UniversalGuid, uint> petEntries = new();
         private int currentShortGuid;
         private readonly Dictionary<uint, Dictionary<uint, string>> gossips = new();
         private HashSet<uint> activePhases = new();
@@ -236,8 +238,9 @@ namespace WDE.PacketViewer.Processing.Processors
             }
             if (guid.Type == UniversalHighGuid.Creature || guid.Type == UniversalHighGuid.Vehicle || guid.Type == UniversalHighGuid.Pet)
             {
-                var pretty = GetPrettyFormat(guid.Type, guid.Entry, shortGuid);
-                return pretty ?? "Creature " + guid.Entry + (shortGuid > 0 ? " (GUID " + shortGuid + ")" : "") + (withFull?" "+(guid.KindCase == UniversalGuid.KindOneofCase.Guid64 ? guid.Guid64.Low : guid.Guid128.Low).ToString("X8"):"");
+                uint entry = guid.Entry != 0 ? guid.Entry : petEntries.GetValueOrDefault(guid);
+                var pretty = GetPrettyFormat(guid.Type, entry, shortGuid);
+                return pretty ?? "Creature " + entry + (shortGuid > 0 ? " (GUID " + shortGuid + ")" : "") + (withFull?" "+(guid.KindCase == UniversalGuid.KindOneofCase.Guid64 ? guid.Guid64.Low : guid.Guid128.Low).ToString("X8"):"");
             }
             if (guid.Type == UniversalHighGuid.GameObject || guid.Type == UniversalHighGuid.Transport)
             {
@@ -1077,6 +1080,10 @@ namespace WDE.PacketViewer.Processing.Processors
 
         public bool UnfilteredPreProcess(ref readonly PacketHolder packet)
         {
+            if (packet.KindCase == PacketHolder.KindOneofCase.UpdateObject)
+                foreach (ref readonly var created in packet.UpdateObject.Created.AsSpan())
+                    if (created.Guid.Type is UniversalHighGuid.Pet && created.Guid.Entry == 0 && created.Values.TryGetInt("OBJECT_FIELD_ENTRY", out var entry))
+                        petEntries[created.Guid] = (uint)entry;
             return fromGuidSpawnTimeProcessor.Process(in packet);
         }
     }
