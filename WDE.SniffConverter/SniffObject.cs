@@ -23,8 +23,8 @@ public class SniffObject
     public TimedValue<int> Model { get; } = new();
     // players only: race, sex, customization and visible items
     public TimedValue<PlayerAppearance?> Appearance { get; } = new();
-    // gameobjects only: the full rotation of the create block (null = only Orientation is known), the GO state
-    // byte (0 active/open, 1 ready/closed, 2 alternative) and OBJECT_FIELD_SCALE_X (0 = not sent)
+    // gameobjects only: the full rotation of the create block (null = only Orientation is known) and the GO state
+    // byte (0 active/open, 1 ready/closed, 2 alternative). Units too: OBJECT_FIELD_SCALE_X (0 = not sent)
     public TimedValue<Quaternion?> Rotation { get; } = new();
     public TimedValue<int> GameObjectState { get; } = new();
     public TimedValue<GameObjectAnimation> GameObjectAnimations { get; } = new();

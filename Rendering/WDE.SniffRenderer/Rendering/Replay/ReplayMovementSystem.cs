@@ -16,6 +16,8 @@ public struct ReplayPlacement : IComponentData
     public float Speed;
     /// <summary>The model was on a vehicle, which could have tilted it</summary>
     public bool Tilted;
+    /// <summary>The size which the unit was given last, 0 = the one of its template</summary>
+    public float Scale;
 
     public static readonly Vector4 Nowhere = new(float.NaN);
 
@@ -45,6 +47,13 @@ public sealed class ReplayMovementSystem
             var unit = scene.GetUnit(index);
             ref var placement = ref scene.Get<ReplayPlacement>(index);
             ref readonly var ride = ref scene.Get<ReplayRide>(index);
+
+            var scale = obj.Scale.GetValueAt(clock.Time);
+            if (scale > 0 && scale != placement.Scale)
+            {
+                unit.ObjectScale = scale;
+                placement.Scale = scale;
+            }
 
             var place = scene.GetPlaceAt(obj, clock.Time);
             placement.Speed = obj.MoveSpeed.GetValueAt(clock.Time);

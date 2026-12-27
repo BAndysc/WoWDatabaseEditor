@@ -107,6 +107,20 @@ public class CreatureInstance : WorldObjectInstance
     /// <summary>Size of the instance when it stands on its own (known once loaded)</summary>
     public float BaseScale { get; private set; } = 1;
 
+    /// <summary>The size of the unit itself, e.g. as the server sent it. The model has a size of its own on top of it.</summary>
+    public float ObjectScale
+    {
+        set
+        {
+            if (objectEntity == Entity.Empty || Mdx == null)
+                return;
+            BaseScale = Mdx.scale * value;
+            gameContext.EntityManager.GetComponent<Unit>(objectEntity).BaseScale = BaseScale;
+            Transform.Scale = BaseScale * Vector3.One;
+            TransformChanged();
+        }
+    }
+
     public float Orientation
     {
         get
