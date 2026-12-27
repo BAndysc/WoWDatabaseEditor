@@ -1,4 +1,5 @@
 using Hexa.NET.ImGui;
+using SixLabors.ImageSharp.PixelFormats;
 using TheEngine;
 using TheEngine.Input;
 using TheEngine.Interfaces;
@@ -21,6 +22,9 @@ public class WorldMapGameModule : IGameModule
     private const float MinTileSize = 4;
     private const float MaxTileSize = 512;
     private const int MaxConcurrentTileLoads = 8;
+    // the small pictures of all the tiles are loaded with the map, next to the world itself
+    private const int MaxConcurrentPreviewLoads = 4;
+    private const int PreviewSize = 128;
 
     private const uint BackgroundColor = 0xFF101010;
     private const uint WaterColor = 0xFF804020;
@@ -38,6 +42,7 @@ public class WorldMapGameModule : IGameModule
     private readonly AreaTableStore areaTableStore;
     private readonly IGameFiles gameFiles;
     private readonly ITextureManager textureManager;
+    private readonly WoWTextureManager woWTextureManager;
     private readonly Engine engine;
 
     public object? ViewModel => null;
@@ -56,9 +61,17 @@ public class WorldMapGameModule : IGameModule
     private string? currentMapDirectory;
 
     // value null = load attempted, no usable minimap (fall back to a colored square)
+    private readonly Dictionary<(int x, int y), ITexture?> previews = new();
+    private readonly HashSet<(int x, int y)> previewsBeingLoaded = new();
+    // the same in full size: only the tiles which were looked at from close
     private readonly Dictionary<(int x, int y), ITexture?> tileTextures = new();
     private readonly HashSet<(int x, int y)> tilesBeingLoaded = new();
     private int loadGeneration;
+
+    // the tiles of the map whose previews are loaded before anybody asks; null = not known yet which there are
+    private List<(int x, int y)>? tilesToPreload;
+    private int nextTileToPreload;
+    private WDT? wdtOfPreviousMap;
 
     public WorldMapGameModule(IInputManager inputManager,
         IGameContext gameContext,
@@ -68,6 +81,7 @@ public class WorldMapGameModule : IGameModule
         AreaTableStore areaTableStore,
         IGameFiles gameFiles,
         ITextureManager textureManager,
+        WoWTextureManager woWTextureManager,
         Engine engine)
     {
         this.inputManager = inputManager;
@@ -78,6 +92,7 @@ public class WorldMapGameModule : IGameModule
         this.areaTableStore = areaTableStore;
         this.gameFiles = gameFiles;
         this.textureManager = textureManager;
+        this.woWTextureManager = woWTextureManager;
         this.engine = engine;
     }
 
@@ -92,19 +107,57 @@ public class WorldMapGameModule : IGameModule
         {
             mapOpened = !mapOpened;
             if (mapOpened)
-            {
                 centerOnCameraRequest = true;
-                trsLoadTask ??= LoadTrsAsync();
-            }
         }
+
+        trsLoadTask ??= LoadTrsAsync();
+        RefreshCurrentMapTiles();
+        PreloadTiles();
+    }
+
+    private void PreloadTiles()
+    {
+        if (currentMapDirectory == null)
+            return;
+
+        if (tilesToPreload == null)
+        {
+            // which tiles there are is known when the map is read; until then it can still be the previous one
+            if (worldManager.CurrentWdt == null || worldManager.CurrentWdt == wdtOfPreviousMap)
+                return;
+            tilesToPreload = FindTilesToPreload();
+            nextTileToPreload = 0;
+        }
+
+        while (nextTileToPreload < tilesToPreload.Count && previewsBeingLoaded.Count < MaxConcurrentPreviewLoads)
+        {
+            var (x, y) = tilesToPreload[nextTileToPreload++];
+            if (MinimapTilePath(x, y) is { } file)
+                RequestLoad(x, y, file, PreviewSize, previews, previewsBeingLoaded);
+        }
+    }
+
+    private List<(int x, int y)> FindTilesToPreload()
+    {
+        var tiles = new List<(int x, int y)>();
+        for (int y = 0; y < Constants.Blocks; ++y)
+            for (int x = 0; x < Constants.Blocks; ++x)
+                // where the client has no list of the pictures: only those of the tiles which are there
+                if (worldManager.IsChunkPresent(x, y, out _) ||
+                    currentMapTiles != null && currentMapTiles.ContainsKey((x, y)) ||
+                    gameFiles.Minimap(currentMapDirectory!, x, y) is { FileType: FileId.Type.FileId })
+                    tiles.Add((x, y));
+
+        // the map opens around the camera
+        var camera = WowToCanvas(cameraManager.Position.XY(), new Vector2(Constants.Blocks, Constants.Blocks)) - new Vector2(0.5f, 0.5f);
+        tiles.Sort((a, b) => Vector2.DistanceSquared(new Vector2(a.x, a.y), camera).CompareTo(Vector2.DistanceSquared(new Vector2(b.x, b.y), camera)));
+        return tiles;
     }
 
     public unsafe void RenderGUI()
     {
         if (!mapOpened)
             return;
-
-        RefreshCurrentMapTiles();
 
         ImGui.SetNextWindowSize(new Vector2(700, 740), ImGuiCond.FirstUseEver);
         if (ImGui.Begin("Map"u8, ref mapOpened))
@@ -150,6 +203,7 @@ public class WorldMapGameModule : IGameModule
                 }
 
                 drawList.AddRectFilled(origin, origin + canvasSize, BackgroundColor);
+                bool isClose = tileSize * io.DisplayFramebufferScale.X > PreviewSize;
 
                 var scroll = new Vector2(ImGui.GetScrollX(), ImGui.GetScrollY());
                 int minX = Math.Max(0, (int)(scroll.X / tileSize));
@@ -167,9 +221,15 @@ public class WorldMapGameModule : IGameModule
                         FileId? minimapFile = MinimapTilePath(x, y);
 
                         ITexture? texture = null;
-                        bool loadFinished = minimapFile != null && tileTextures.TryGetValue((x, y), out texture);
+                        bool loadFinished = minimapFile != null && previews.TryGetValue((x, y), out texture);
                         if (minimapFile != null && !loadFinished)
-                            RequestTileLoad(x, y, minimapFile.Value);
+                            RequestLoad(x, y, minimapFile.Value, PreviewSize, previews, previewsBeingLoaded);
+                        if (isClose && texture != null)
+                        {
+                            if (!tileTextures.TryGetValue((x, y), out var fullSize))
+                                RequestLoad(x, y, minimapFile!.Value, 0, tileTextures, tilesBeingLoaded);
+                            texture = fullSize ?? texture;
+                        }
 
                         var hasAdt = worldManager.IsChunkPresent(x, y, out var adtType);
                         if (texture != null)
@@ -226,7 +286,7 @@ public class WorldMapGameModule : IGameModule
                 if (ImGui.IsItemDeactivated() && !draggedSinceActivated && hoverValid)
                 {
                     var hasTarget = worldManager.IsChunkPresent(hoverTileX, hoverTileY, out _) ||
-                                    (tileTextures.TryGetValue((hoverTileX, hoverTileY), out var hoverTex) && hoverTex != null);
+                                    (previews.TryGetValue((hoverTileX, hoverTileY), out var hoverTex) && hoverTex != null);
                     if (hasTarget)
                         cameraManager.Relocate(new Vector3(hoverWow, 300));
                 }
@@ -282,12 +342,21 @@ public class WorldMapGameModule : IGameModule
 
     private void OnChangedMap(int mapId)
     {
+        wdtOfPreviousMap = worldManager.CurrentWdt;
         ClearTileCache();
     }
 
     private void ClearTileCache()
     {
         loadGeneration++;
+        foreach (var texture in previews.Values)
+        {
+            if (texture != null)
+                textureManager.DisposeTexture(texture);
+        }
+        previews.Clear();
+        previewsBeingLoaded.Clear();
+        tilesToPreload = null;
         foreach (var texture in tileTextures.Values)
         {
             if (texture != null)
@@ -374,48 +443,76 @@ public class WorldMapGameModule : IGameModule
         return true;
     }
 
-    private void RequestTileLoad(int x, int y, FileId file)
+    /// <param name="maxSize">0 = the whole picture</param>
+    private void RequestLoad(int x, int y, FileId file, int maxSize, Dictionary<(int x, int y), ITexture?> loaded, HashSet<(int x, int y)> beingLoaded)
     {
-        if (tilesBeingLoaded.Count >= MaxConcurrentTileLoads || tilesBeingLoaded.Contains((x, y)))
+        if (beingLoaded.Count >= MaxConcurrentTileLoads || !beingLoaded.Add((x, y)))
             return;
-        tilesBeingLoaded.Add((x, y));
-        LoadTileAsync(x, y, file, loadGeneration).ListenErrors();
+        LoadTileAsync(x, y, file, maxSize, loaded, beingLoaded, loadGeneration).ListenErrors();
     }
 
-    private async Task LoadTileAsync(int x, int y, FileId file, int generation)
+    private async Task LoadTileAsync(int x, int y, FileId file, int maxSize, Dictionary<(int x, int y), ITexture?> loaded, HashSet<(int x, int y)> beingLoaded, int generation)
     {
         ITexture? texture = null;
-        var bytes = await gameFiles.ReadFile(file, true);
-        if (bytes != null)
+        try
         {
-            await engine.EnterThreadPool;
-            BLP? blp = null;
-            try
-            {
-                blp = new BLP(bytes.AsArray(), 0, bytes.Length);
-            }
-            catch (Exception e)
-            {
-                Console.WriteLine($"Invalid minimap BLP {file}: {e.Message}");
-            }
-            finally
-            {
-                bytes.Dispose();
-            }
-            if (blp != null)
-                texture = await textureManager.CreateTextureAsync(blp.Data, (int)blp.RealWidth, (int)blp.RealHeight,
-                    blp.Header.Mips == BLP.MipmapLevelAndFlagType.MipsNone, FilteringMode.Linear, WrapMode.ClampToEdge);
-            else
-                await engine.EnterGameLoop; // resume on the game loop so the cache write below is thread-safe
+            texture = await LoadPictureAsync(file, maxSize).ConfigureAwait(false);
         }
+        catch (Exception e)
+        {
+            Console.WriteLine($"Invalid minimap BLP {file}: {e.Message}");
+        }
+        await engine.EnterGameLoop; // the cache is of the game thread
 
         if (generation == loadGeneration)
         {
-            tilesBeingLoaded.Remove((x, y));
-            tileTextures[(x, y)] = texture;
+            beingLoaded.Remove((x, y));
+            loaded[(x, y)] = texture;
         }
         else if (texture != null)
             textureManager.DisposeTexture(texture);
+    }
+
+    /// <summary>Ends on any thread</summary>
+    private async ValueTask<ITexture?> LoadPictureAsync(FileId file, int maxSize)
+    {
+        BLP blp;
+        using (var bytes = await gameFiles.ReadFileInBackground(file, true).ConfigureAwait(false))
+        {
+            if (bytes == null)
+                return null;
+            await engine.EnterThreadPool;
+            blp = new BLP(bytes.AsArray(), 0, bytes.Length, maxSize, textureManager.SupportsCompressedTextures);
+        }
+
+        if (maxSize > 0 && blp.RealWidth > maxSize && blp.CompressedData == null)
+        {
+            // no smaller levels in the file
+            var (pixels, width, height) = Shrink(blp.Data[0], (int)blp.RealWidth, (int)blp.RealHeight, maxSize);
+            return await textureManager.CreateTextureAsync(new[] { pixels }, width, height, true, FilteringMode.Linear, WrapMode.ClampToEdge);
+        }
+        return await woWTextureManager.CreateTexture(blp, WrapMode.ClampToEdge);
+    }
+
+    private static (Rgba32[] pixels, int width, int height) Shrink(Rgba32[] pixels, int width, int height, int maxSize)
+    {
+        while (width > maxSize && height > 1)
+        {
+            int newWidth = width / 2, newHeight = height / 2;
+            var smaller = new Rgba32[newWidth * newHeight];
+            for (int y = 0; y < newHeight; ++y)
+            {
+                for (int x = 0; x < newWidth; ++x)
+                {
+                    int i = y * 2 * width + x * 2;
+                    Rgba32 a = pixels[i], b = pixels[i + 1], c = pixels[i + width], d = pixels[i + width + 1];
+                    smaller[y * newWidth + x] = new Rgba32((byte)((a.R + b.R + c.R + d.R) / 4), (byte)((a.G + b.G + c.G + d.G) / 4),
+                        (byte)((a.B + b.B + c.B + d.B) / 4), (byte)((a.A + b.A + c.A + d.A) / 4));
+                }
+            }
+            (pixels, width, height) = (smaller, newWidth, newHeight);
+        }
+        return (pixels, width, height);
     }
 
     private static Vector2 CanvasToWow(Vector2 canvasPos, Vector2 canvasSize)

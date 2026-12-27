@@ -127,6 +127,12 @@ namespace WDE.MapRenderer.Managers
                 return null;
             }
 
+            return await CreateTexture(blp, WrapMode.Repeat);
+        }
+
+        /// <summary>The texture of a file which was read, on any thread</summary>
+        public async ValueTask<ITexture> CreateTexture(BLP blp, WrapMode wrapping)
+        {
             // GPU upload runs async on the transfer queue and the ValueTask completes on the render thread
             if (blp.CompressedData != null)
             {
@@ -137,11 +143,11 @@ namespace WDE.MapRenderer.Managers
                     _ => TextureFormat.BC3
                 };
                 return await textureManager.CreateCompressedTextureAsync(blp.CompressedData, blp.CompressedLevels, (int)blp.RealWidth, (int)blp.RealHeight,
-                    format, FilteringMode.Linear, WrapMode.Repeat);
+                    format, FilteringMode.Linear, wrapping);
             }
             var generateMips = blp.Header.Mips == BLP.MipmapLevelAndFlagType.MipsNone;
             return await textureManager.CreateTextureAsync(blp.Data, (int)blp.RealWidth, (int)blp.RealHeight, generateMips,
-                FilteringMode.Linear, WrapMode.Repeat);
+                FilteringMode.Linear, wrapping);
         }
 
         public void Dispose()
