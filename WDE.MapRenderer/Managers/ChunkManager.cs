@@ -1138,6 +1138,14 @@ namespace WDE.MapRenderer.Managers
                     }
 
                     var m = await task;
+                    // see LoadWorldMapObjects: the chunk could have been unloaded in the meantime
+                    if (cancellationToken.IsCancellationRequested || !loadedM2s.ContainsKey(m2.Id))
+                    {
+                        for (int k = i; k < pending.Count; k++)
+                            ReleaseM2(pending[k].m2.Id);
+                        firstUnowned = pending.Count;
+                        return;
+                    }
                     var t = new Transform();
                     t.Position = new Vector3(32 * Constants.BlockSize - m2.AbsolutePosition.Z, (32 * Constants.BlockSize - m2.AbsolutePosition.X), m2.AbsolutePosition.Y);
                     t.Scale = Vector3.One * m2.Scale;
@@ -1380,6 +1388,15 @@ namespace WDE.MapRenderer.Managers
                     }
 
                     var wmoInstance = await task;
+                    // the chunk could have been unloaded while the building was being loaded (e.g. another map was
+                    // opened): then nothing remembers the building any more, and nothing would ever destroy it
+                    if (cancellationToken.IsCancellationRequested || !loadedWmos.ContainsKey(wmoReference.Id))
+                    {
+                        for (int k = p; k < pending.Count; k++)
+                            ReleaseWmo(pending[k].wmoRef.Id);
+                        firstUnowned = pending.Count;
+                        return;
+                    }
                     if (wmoInstance == null)
                     {
                         ReleaseWmo(wmoReference.Id);
