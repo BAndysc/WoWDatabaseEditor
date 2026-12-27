@@ -175,7 +175,7 @@ public sealed record TriggerCheck
                 same = Closer(same, e, startMs);
             else if (SceneTrigger.Of(e) is { } seen && (seen.Kind != SceneTriggerKind.Spawn || e.Guid == mainActor))
             {
-                if (IsSame(trigger, seen))
+                if (IsSame(trigger, seen) && !IsClickOnAnother(trigger, e, mainActor))
                     same = Closer(same, e, startMs);
                 else if (trigger.Kind == seen.Kind)
                     sameKind = Closer(sameKind, e, startMs);
@@ -188,6 +188,9 @@ public sealed record TriggerCheck
             same = null;
         return new Found(same, sameKind, other);
     }
+
+    /// <summary>Players click one creature of the entry after another, each starts its own script.</summary>
+    private static bool IsClickOnAnother(ScriptedTrigger trigger, SniffEvent e, string mainActor) => trigger.Kind == SceneTriggerKind.SpellClick && e.Guid != null && e.Guid != mainActor;
 
     private static SniffEvent Closer(SniffEvent? one, SniffEvent other, long time) => one == null || Math.Abs(other.TimeMs - time) < Math.Abs(one.TimeMs - time) ? other : one;
 

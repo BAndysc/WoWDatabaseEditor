@@ -53,6 +53,14 @@ public class TriggerCheckTests
     public void AShortTimerIsTheSpawn(EventAiEventType type, int first, EventAiEventFlags flags, bool isAtSpawn) =>
         Assert.That(ScriptedStart.Of(new EventAiEvent { Id = type, Params = [first, first], Flags = flags })?.IsAtSpawn == true, Is.EqualTo(isAtSpawn));
 
+    [Test]
+    public void AClickOnAnotherCreatureIsNoStart()
+    {
+        var trigger = new ScriptedTrigger(SceneTriggerKind.SpellClick, Entry: Entry);
+        List<SniffEvent> events = [Event(SniffEventType.PlayerSpellClick, Start - 3000), Event(SniffEventType.PlayerSpellClick, Start + 100, guid: "another")];
+        Assert.That(TriggerCheck.TimeOf(trigger, events, Actor, Start), Is.EqualTo(Start - 3000));
+    }
+
     [TestCase(false, true)]
     [TestCase(true, false)]
     public void OnlyAFightCanBeLeft(bool fights, bool isWrong)
