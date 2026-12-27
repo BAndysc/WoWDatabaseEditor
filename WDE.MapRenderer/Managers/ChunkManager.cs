@@ -51,6 +51,8 @@ namespace WDE.MapRenderer.Managers
         // for the ground clutter, 128x128 squares: height of the middle and the GroundEffectTexture
         public float[]? middleHeights;
         public uint[]? groundEffects;
+        // how high the liquid of each of the 16x16 chunks of the tile stands, NaN = there is none
+        public float[]? liquidLevels;
         public Task? chunkLoading;
         // the folder of the map laid over the open one from which the tile is, null = of the open map itself
         public string? swappedFrom;
@@ -299,6 +301,20 @@ namespace WDE.MapRenderer.Managers
             // return null;
         }
         
+        /// <summary>How high the liquid of the ground stands at a place (the sea, a lake, lava), null where there is
+        /// none or the ground is not loaded. Not that of buildings.</summary>
+        public float? LiquidLevelAt(Vector3 position)
+        {
+            var tile = position.WoWPositionToChunk();
+            if (!chunksXY.TryGetValue(tile, out var chunk) || chunk.liquidLevels is not { } levels)
+                return null;
+            var relative = tile.ChunkToWoWPosition() - position;
+            int x = Math.Clamp((int)(relative.X / Constants.ChunkSize), 0, Constants.ChunksInBlockY - 1);
+            int y = Math.Clamp((int)(relative.Y / Constants.ChunkSize), 0, Constants.ChunksInBlockX - 1);
+            float level = levels[x * Constants.ChunksInBlockX + y];
+            return float.IsNaN(level) ? null : level;
+        }
+
         private float? FastHeightAtPosition(float x, float y)
         {
             Vector3 wowPos = new Vector3(x, y, 0);
@@ -925,6 +941,16 @@ namespace WDE.MapRenderer.Managers
         private void CreateWater(ChunkInstance chunk, ADT adt)
         {
             var tilePosition = GetTilePosition(adt);
+
+            var levels = new float[Constants.ChunksInBlock];
+            for (int i = 0; i < levels.Length; ++i)
+            {
+                var liquids = adt.MH2OLiquidChunks[i].LiquidInstances;
+                levels[i] = float.NaN;
+                for (int j = 0; liquids != null && j < liquids.Length; ++j)
+                    levels[i] = float.IsNaN(levels[i]) ? liquids[j].MaxHeightLevel : MathF.Max(levels[i], liquids[j].MaxHeightLevel);
+            }
+            chunk.liquidLevels = levels;
 
             // a tile which is all under one sheet of water, e.g. of the sea: one big square will do
             bool isOneSheet = true;

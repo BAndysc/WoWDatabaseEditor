@@ -60,6 +60,9 @@ namespace WDE.MapRenderer.Managers
 
         /// <summary>Light at the camera now</summary>
         public BlendedLight CurrentLight { get; } = new();
+        // how far below the top of the water the eye is under it, and how far it sees there
+        private const float UnderwaterMargin = 0.2f;
+        private const float UnderwaterSight = 110;
 
         private const uint DefaultLightId = 1;
 
@@ -125,13 +128,28 @@ namespace WDE.MapRenderer.Managers
                 // fog is now a per-camera property; drive the game view camera's fog from the sky.
                 var fogEnd = Math.Max(CurrentLight.GetFloat(LightFloatParamType.FogDistance) / 36, 1000);
                 var mult = Math.Max(CurrentLight.GetFloat(LightFloatParamType.FogMultiplier), 0.5f);
-                gameContext.Engine.CameraManager.MainCamera.Fog = new FogSettings()
+                var eye = cameraManager.Position;
+                if (gameContext.ChunkManager.LiquidLevelAt(eye) is { } level && eye.Z < level - UnderwaterMargin)
                 {
-                    Enabled = true,
-                    Color = CurrentLight.GetColor(LightIntParamType.FogInTheBackground),
-                    End = fogEnd,
-                    Start = fogEnd * mult,
-                };
+                    // under water nobody sees far, and all is of its color
+                    gameContext.Engine.CameraManager.MainCamera.Fog = new FogSettings()
+                    {
+                        Enabled = true,
+                        Color = CurrentLight.GetColor(LightIntParamType.OceanDeep),
+                        End = UnderwaterSight,
+                        Start = 0,
+                    };
+                }
+                else
+                {
+                    gameContext.Engine.CameraManager.MainCamera.Fog = new FogSettings()
+                    {
+                        Enabled = true,
+                        Color = CurrentLight.GetColor(LightIntParamType.FogInTheBackground),
+                        End = fogEnd,
+                        Start = fogEnd * mult,
+                    };
+                }
             }
 
             float timeOfDay = (timeManager.Time.TotalMinutes + timeManager.MinuteFraction) / 1440.0f;
