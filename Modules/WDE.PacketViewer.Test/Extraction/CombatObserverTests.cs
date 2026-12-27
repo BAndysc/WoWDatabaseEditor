@@ -52,4 +52,30 @@ public class CombatObserverTests
         Assert.That(record.Spells.Keys, Is.EqualTo(new[] { Rush }));
         Assert.That(record.FollowingSpells, Is.EqualTo(new Dictionary<uint, uint> { [Charge] = Rush }));
     }
+
+    [Test]
+    public void ASpellOfAnyTimeIsNoSpellOfTheFight()
+    {
+        for (int i = 0; i < 4; ++i)
+            Add(SniffEventType.SpellCast, i * 10000, Charge);
+        // the last one before the fight begins it
+        Add(SniffEventType.SpellCast, 58000, Rush);
+        Add(SniffEventType.CombatEnter, 60000);
+        Add(SniffEventType.SpellCast, 63000, Charge);
+        Add(SniffEventType.SpellCast, 66000, Rush);
+        var record = Observe();
+        Assert.That(record.Spells.Keys, Is.EqualTo(new[] { Rush }));
+        Assert.That(record.SpellsOfAnyTime, Is.EqualTo(new[] { Charge }));
+    }
+
+    [Test]
+    public void AnInterruptedCastWhichBeginsAgainIsOne()
+    {
+        Add(SniffEventType.CombatEnter, 0);
+        Add(SniffEventType.SpellCastStart, 3000, Rush, 1500);
+        Add(SniffEventType.SpellCastStart, 4200, Rush, 1500);
+        Add(SniffEventType.SpellCast, 5700, Rush);
+        Add(SniffEventType.SpellCastStart, 23000, Rush, 1500);
+        Assert.That(Observe().Spells[Rush].Repeat, Is.EqualTo(new[] { 20000 }));
+    }
 }

@@ -44,6 +44,10 @@ public sealed class CombatRecord
     public IReadOnlyDictionary<uint, uint> FollowingSpells { get; internal set; } = new Dictionary<uint, uint>();
     /// <summary>The packets of all casts on its own, in fights and outside of them.</summary>
     public Dictionary<uint, List<int>> AllCasts { get; } = new();
+    /// <summary>How many times each spell was cast far from any fight.</summary>
+    internal Dictionary<uint, int> CastsInPeace { get; } = new();
+    /// <summary>What it casts in fights, but as often outside of them: the fight is not the reason.</summary>
+    public IReadOnlyList<uint> SpellsOfAnyTime { get; internal set; } = [];
     /// <summary>What the player who controls the creature cast.</summary>
     public HashSet<uint> CastByPlayer { get; } = new();
     /// <summary>Credits of quests and such: no part of the fight.</summary>
@@ -66,6 +70,11 @@ public sealed class CombatObserver
     private const int MinFollowing = 3;
     /// <summary>In percent: the other spell can be out of sight.</summary>
     private const int MostlyFollows = 80;
+    /// <summary>An interrupted cast begins again that soon, when the creature may cast again.</summary>
+    private const int RestartMs = 8000;
+    /// <summary>A cast can begin the fight.</summary>
+    private const int OpensFightMs = 5000;
+    private const int MinInPeace = 3;
     /// <summary>Every creature dazes a target it hits from behind.</summary>
     public const uint SpellDazed = 1604;
 
@@ -103,14 +112,17 @@ public sealed class CombatObserver
         var entryOf = sniff.Objects.GroupBy(o => o.Value.Guid).ToDictionary(o => o.Key, o => o.First().Key.Entry);
         var current = new Dictionary<string, Fight>();
         // the casts with a cast bar which are not done yet
-        var started = new HashSet<(string guid, uint spell)>();
+        var started = new Dictionary<(string guid, uint spell), long>();
+
+        var fightsOf = sniff.Events.Where(e => e is { Type: SniffEventType.CombatEnter, Guid: not null }).ToLookup(e => e.Guid!, e => e.TimeMs);
 
         CombatRecord RecordOf(uint entry) => records.TryGetValue(entry, out var record) ? record : records[entry] = new CombatRecord { Entry = entry };
 
         Fight Begin(string guid, uint entry, SniffEvent e, long? start)
         {
             var record = RecordOf(entry);
-            started.RemoveWhere(s => s.guid == guid);
+            foreach (var cast in started.Keys.Where(s => s.guid == guid).ToList())
+                started.Remove(cast);
             record.Units.Add(guid);
             var fight = current[guid] = new Fight { Guid = guid, FirstPacket = e.Packet, StartMs = start, EndMs = e.TimeMs };
             record.Fights.Add(fight);
@@ -133,10 +145,15 @@ public sealed class CombatObserver
                 var ofEntry = RecordOf(entry);
                 if (e.ByPlayer == true)
                     ofEntry.CastByPlayer.Add(any);
-                else if (ofEntry.AllCasts.TryGetValue(any, out var packets))
-                    packets.Add(e.Packet);
                 else
-                    ofEntry.AllCasts[any] = [e.Packet];
+                {
+                    if (ofEntry.AllCasts.TryGetValue(any, out var packets))
+                        packets.Add(e.Packet);
+                    else
+                        ofEntry.AllCasts[any] = [e.Packet];
+                    if (fight == null && !fightsOf[e.Guid].Any(start => start >= e.TimeMs && start - e.TimeMs <= OpensFightMs))
+                        ofEntry.CastsInPeace[any] = ofEntry.CastsInPeace.GetValueOrDefault(any) + 1;
+                }
             }
             switch (e.Type)
             {
@@ -157,9 +174,10 @@ public sealed class CombatObserver
                     // a cast with a cast bar comes twice, at its start and when it is done. So does one which waits for the next swing
                     if (e.Type == SniffEventType.SpellCastStart)
                     {
-                        // one for the next swing is started again when the swing doesn't come
-                        if (!started.Add((e.Guid, spell)) && e.CastTimeMs == 0)
+                        // it is started again when it was interrupted, or when the swing it waits for doesn't come
+                        if (started.TryGetValue((e.Guid, spell), out var before) && (e.CastTimeMs == 0 || e.TimeMs - before <= RestartMs))
                             break;
+                        started[(e.Guid, spell)] = e.TimeMs;
                         AddCast(records[entry], fight, e, spell, entryOf);
                     }
                     else if (!started.Remove((e.Guid, spell)))
@@ -195,6 +213,8 @@ public sealed class CombatObserver
         triggered.UnionWith(record.FollowingSpells.Keys);
         record.NoCombatSpells = cast.Where(spells.IsNoCombatSpell).ToList();
         cast.ExceptWith(triggered);
+        record.SpellsOfAnyTime = cast.Where(s => record.CastsInPeace.GetValueOrDefault(s) is >= MinInPeace and var inPeace && inPeace >= record.PacketsOf(s).Count()).ToList();
+        cast.ExceptWith(record.SpellsOfAnyTime);
         cast.ExceptWith(record.NoCombatSpells);
         record.UnknownSpells = spells.SpellCount > 0 ? cast.Where(s => !spells.Exists(s)).ToList() : [];
         cast.ExceptWith(record.UnknownSpells);

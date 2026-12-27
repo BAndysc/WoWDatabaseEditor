@@ -82,7 +82,7 @@ public sealed class CreatureVerifier
             foreach (var cast in casts)
                 VerifyCast(cast, casts.Count() == 1);
 
-        var scripted = script.Casts.Select(c => c.Spell).Concat(script.CastsOfStarted).ToHashSet();
+        var scripted = script.Casts.Select(c => c.Spell).Concat(script.CastsElsewhere).ToHashSet();
         // a spell which a scripted one casts
         scripted.UnionWith(scripted.SelectMany(spells.TriggeredSpells).ToList());
         foreach (var (spell, seen) in fights.Spells)
@@ -117,6 +117,8 @@ public sealed class CreatureVerifier
                 Check(cast.Place, what, VerificationResult.Confirmed, packets: casts);
             else if (fights.KillingSpells.TryGetValue(cast.Spell, out var killing))
                 Check(cast.Place, what, VerificationResult.Differs, "It was cast only when it killed the creature", packets: killing.Packets);
+            else if (fights.SpellsOfAnyTime.Contains(cast.Spell))
+                Check(cast.Place, what, VerificationResult.CantTell, "It was cast outside of fights as often as in them, so rather something else makes it cast", packets: fights.AllCasts[cast.Spell]);
             else if (fights.CastByPlayer.Contains(cast.Spell))
                 Check(cast.Place, what, VerificationResult.CantTell, "Cast by the player who controls the creature");
             else if (cast.How != null && fights.FollowingSpells.TryGetValue(cast.Spell, out var first))
@@ -317,7 +319,8 @@ public sealed class CreatureVerifier
         {
             var isSpell = key.Kind == AmbientKind.Spell;
             if (seen.Intervals.Count < RegularIntervals || script.Ambient.Any(a => a.Action.Kind == key.Kind && a.Action.Spell == key.Spell) || key.Kind == AmbientKind.Lines && seen.IsScene ||
-                isSpell && (triggered.Contains(key.Spell) || !spells.Exists(key.Spell) || script.Casts.Any(c => c.Spell == key.Spell)))
+                key.Kind == AmbientKind.Emotes && seen.Emotes.Keys.All(script.EmotesElsewhere.Contains) || ambient.ShareOf(seen) == AmbientShare.Few ||
+                isSpell && (triggered.Contains(key.Spell) || !spells.Exists(key.Spell) || (script.Casts.Any(c => c.Spell == key.Spell) || script.CastsElsewhere.Contains(key.Spell))))
                 continue;
             missing.Add(new MissingInScript
             {

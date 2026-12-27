@@ -75,6 +75,12 @@ public class AmbientExtractor : ISniffCandidateExtractor
             {
                 var (min, max) = Range(item.Intervals);
                 var target = item.MostFrequentTarget;
+                var share = record.ShareOf(item);
+                if (share == AmbientShare.Few)
+                {
+                    notes.Add($"Not in the draft: {NameOf(key, item)}. Only {item.Units.Count} of {record.UnitsWithTimeFor(item)} creatures did it, so it belongs to some spawns or to something near them: a script of the spawns, or a condition");
+                    continue;
+                }
                 actions.Add(new AmbientAction
                 {
                     Kind = key.Kind, Spell = key.Spell, Line = key.Kind == AmbientKind.Lines ? LineOf(entry, item) : null, Emotes = item.Emotes.OrderByDescending(e => e.Value).Select(e => e.Key).ToList(),
@@ -83,6 +89,8 @@ public class AmbientExtractor : ISniffCandidateExtractor
                 if (max > min * MaxSpread)
                     notes.Add("The pauses are too different for a timer: rather a scene (sniff_scene_draft), or a reaction to something");
                 var what = NameOf(key, item);
+                if (share == AmbientShare.Some)
+                    notes.Add($"{what}: only {item.Units.Count} of {record.UnitsWithTimeFor(item)} creatures did it. Check if they have something in common, with the draft all of them do it");
                 notes.Add($"{what}: {item.Count} times by {item.Units.Count} creature(s), every {item.Intervals.Min() / 1000f:0.#} - {item.Intervals.Max() / 1000f:0.#} s" +
                           (target.HasValue ? $", on {target} {database.GetCachedCreatureTemplate(target.Value)?.Name}" : ""));
             }
@@ -99,10 +107,10 @@ public class AmbientExtractor : ISniffCandidateExtractor
                 Id = $"ambient:{entry}", Kind = Kind, Entry = entry, Notes = notes,
                 SniffGuids = repeated.SelectMany(r => r.Value.Units).Distinct().Take(20).ToList(),
                 Packets = repeated.SelectMany(r => r.Value.Packets).Order().Take(5).ToList(),
-                Confidence = !ofClass && repeated.All(r => r.Value.Intervals.Count >= GoodIntervals) && actions.All(a => a.RepeatMax <= a.RepeatMin * MaxSpread) ? ExtractionConfidence.Medium : ExtractionConfidence.Low,
+                Confidence = !ofClass && repeated.All(r => record.ShareOf(r.Value) == AmbientShare.Most && r.Value.Intervals.Count >= GoodIntervals) && actions.All(a => a.RepeatMax <= a.RepeatMin * MaxSpread) ? ExtractionConfidence.Medium : ExtractionConfidence.Low,
                 Title = $"{template.Name} ({entry}): repeats {string.Join(", ", repeated.Select(r => NameOf(r.Key, r.Value)))}",
                 Details = repeated.Select(r => SeenAction.Of(r.Key, r.Value)).ToList(),
-                Drafts = writers.Count > 0 ? await writers[0].Ambient(entry, actions, notes) : []
+                Drafts = writers.Count > 0 && actions.Count > 0 ? await writers[0].Ambient(entry, actions, notes) : []
             });
         }
     }

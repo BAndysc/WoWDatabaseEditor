@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using WDE.Common.Database;
@@ -61,11 +62,42 @@ public sealed class AmbientObservation
     public uint? MostFrequentTarget => TargetEntries.Count > 0 && TargetEntries.Values.Sum() > OnSelf ? TargetEntries.MaxBy(t => t.Value).Key : null;
 }
 
+/// <summary>How many of the creatures of an entry do something.</summary>
+public enum AmbientShare
+{
+    Most,
+    /// <summary>Less than a half.</summary>
+    Some,
+    /// <summary>Less than a quarter: it belongs to some spawns, or to something near them.</summary>
+    Few
+}
+
 /// <summary>What the creatures of one entry do outside of combat.</summary>
 public sealed class AmbientRecord
 {
     public required uint Entry { get; init; }
     public Dictionary<AmbientKey, AmbientObservation> Actions { get; } = new();
+    /// <summary>With fewer creatures it can be a chance that the others didn't do it.</summary>
+    private const int FewUnits = 4;
+
+    /// <summary>The longest time of each creature in sight without a break, outside of combat, in milliseconds.</summary>
+    public Dictionary<string, long> LongestSight { get; } = new();
+
+    /// <summary>The creatures which did it, or had the time to do it.</summary>
+    public int UnitsWithTimeFor(AmbientObservation seen)
+    {
+        var longest = seen.Intervals.Count == 0 ? 0 : seen.Intervals.Max();
+        return seen.Units.Count + LongestSight.Count(unit => unit.Value > longest && !seen.Units.Contains(unit.Key));
+    }
+
+    public AmbientShare ShareOf(AmbientObservation seen) => UnitsWithTimeFor(seen) switch
+    {
+        < FewUnits => AmbientShare.Most,
+        var units when seen.Units.Count * 4 < units => AmbientShare.Few,
+        var units when seen.Units.Count * 2 < units => AmbientShare.Some,
+        _ => AmbientShare.Most
+    };
+
     /// <summary>How long each creature was seen outside of combat, in milliseconds.</summary>
     public List<long> SeenFor { get; } = new();
 }
@@ -91,6 +123,7 @@ public sealed class AmbientObserver
 
     private sealed class Unit
     {
+        public required string Guid { get; init; }
         public required AmbientRecord Record { get; init; }
         /// <summary>null = it fights</summary>
         public long? PeaceSince;
@@ -121,7 +154,7 @@ public sealed class AmbientObserver
             if (!records.TryGetValue(entry, out var record))
                 record = records[entry] = new AmbientRecord { Entry = entry };
             if (!units.TryGetValue(e.Guid, out var unit))
-                unit = units[e.Guid] = new Unit { Record = record, PeaceSince = e.InCombat == true ? null : e.TimeMs };
+                unit = units[e.Guid] = new Unit { Guid = e.Guid, Record = record, PeaceSince = e.InCombat == true ? null : e.TimeMs };
             unit.LastSeen = e.TimeMs;
             var inPeace = unit.PeaceSince.HasValue && e.InCombat != true;
             switch (e.Type)
@@ -198,7 +231,10 @@ public sealed class AmbientObserver
     private static void EndPeace(Unit unit)
     {
         if (unit.PeaceSince is { } since && unit.LastSeen > since)
+        {
             unit.Record.SeenFor.Add(unit.LastSeen - since);
+            unit.Record.LongestSight[unit.Guid] = Math.Max(unit.Record.LongestSight.GetValueOrDefault(unit.Guid), unit.LastSeen - since);
+        }
     }
 
     private static AmbientObservation? Add(AmbientRecord record, Unit unit, SniffEvent e, AmbientKey what)

@@ -87,7 +87,7 @@ public static class CreatureScriptMerger
         static EventSubject Of(ScriptPlace place, ScriptSubjectKind kind, uint id = 0) => new(place.Part == ScriptPart.Event ? place.Index : null, new ScriptSubject(kind, id));
         foreach (var cast in script.Casts)
             yield return Of(cast.Place, ScriptSubjectKind.Spell, cast.Spell);
-        foreach (var spell in script.CastsOfStarted)
+        foreach (var spell in script.CastsElsewhere)
             yield return new EventSubject(null, new ScriptSubject(ScriptSubjectKind.Spell, spell));
         foreach (var line in script.Lines)
             if (line.When is CombatCast.Aggro or CombatCast.Death)

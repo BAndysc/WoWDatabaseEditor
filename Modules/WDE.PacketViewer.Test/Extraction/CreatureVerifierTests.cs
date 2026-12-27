@@ -149,7 +149,17 @@ public class CreatureVerifierTests
     public void ASpellOfAStartedScriptIsNotMissing()
     {
         Fought(Bolt, [3000]);
-        script.CastsOfStarted.Add(Bolt);
+        script.CastsElsewhere.Add(Bolt);
         Assert.That(Verify().Missing, Is.Empty);
+    }
+
+    [Test]
+    public void ASpellOfAnyTimeIsNotMissedInFights()
+    {
+        Fought(Bolt, [], [], [], []);
+        fights.SpellsOfAnyTime = [Bolt];
+        fights.AllCasts[Bolt] = [5];
+        Casts(Timed(1000, 2000, 3000, 4000));
+        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(VerificationResult.CantTell));
     }
 }

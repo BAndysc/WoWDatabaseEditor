@@ -57,8 +57,10 @@ public sealed class ScriptedCreature
     public List<ScriptedLine> Lines { get; } = new();
     public List<ScriptedFlight> Flights { get; } = new();
     public List<ScriptedAmbient> Ambient { get; } = new();
-    /// <summary>What the scripts cast which this one starts: relays, timed lists. When is not compared.</summary>
-    public HashSet<uint> CastsOfStarted { get; } = new();
+    /// <summary>What is cast by the scripts which this one starts (relays, timed lists), and the auras it has always. When is not compared.</summary>
+    public HashSet<uint> CastsElsewhere { get; } = new();
+    /// <summary>The emotes of the scripts which this one starts.</summary>
+    public HashSet<uint> EmotesElsewhere { get; } = new();
     /// <summary>The events which do something that is not compared. They must not be replaced as a whole.</summary>
     public HashSet<int> EventsWithMore { get; } = new();
     /// <summary>Neither events nor a spell list.</summary>

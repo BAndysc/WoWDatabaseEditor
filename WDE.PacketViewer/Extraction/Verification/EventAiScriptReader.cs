@@ -122,7 +122,7 @@ public class EventAiScriptReader : ISniffScriptReader
         var rows = drafts.Of<DbScriptDraft>(ScriptTools.DbScriptUpdate).FirstOrDefault(d => d.Type == DbScriptTable.Relay && d.Id == relay)?.Rows
                    ?? (await tools.TryRead<DbScriptContent>(ScriptTools.DbScriptGet, new DbScriptReference(DbScriptTable.Relay, relay)))?.Rows ?? [];
         foreach (var row in rows.Where(r => r.Command is DbScriptCommand.Cast or DbScriptCommand.CastWithValues))
-            creature.CastsOfStarted.UnionWith(Enumerable.Range(1, DbScriptParameters.MaxRandom).Select(DbScriptParameters.RandomSpell).Prepend(DbScriptParameters.Spell)
+            creature.CastsElsewhere.UnionWith(Enumerable.Range(1, DbScriptParameters.MaxRandom).Select(DbScriptParameters.RandomSpell).Prepend(DbScriptParameters.Spell)
                 .Select(name => (uint)row[name]).Where(spell => spell != 0));
     }
 

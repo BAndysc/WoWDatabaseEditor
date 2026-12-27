@@ -62,7 +62,7 @@ public class CreatureScriptMergerTests
     public void WhatAStartedScriptCastsIsNotAdded()
     {
         var script = Script((0, Bolt));
-        script.CastsOfStarted.Add(Shield);
+        script.CastsElsewhere.Add(Shield);
         Assert.That(CreatureScriptMerger.Plan(script, Check(), Script((0, Shield))).IsEmpty);
     }
 

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -15,27 +16,38 @@ public sealed class CreatureChecker
     private readonly IReadOnlyDictionary<uint, CombatRecord> fights;
     private readonly IReadOnlyDictionary<uint, AmbientRecord> ambient;
     private readonly ISniffScriptReader reader;
+    private readonly IDatabaseProvider database;
     private readonly IDbcSpellService spells;
 
-    private CreatureChecker(IReadOnlyDictionary<uint, CombatRecord> fights, IReadOnlyDictionary<uint, AmbientRecord> ambient, ISniffScriptReader reader, IDbcSpellService spells)
+    private CreatureChecker(IReadOnlyDictionary<uint, CombatRecord> fights, IReadOnlyDictionary<uint, AmbientRecord> ambient, ISniffScriptReader reader, IDatabaseProvider database, IDbcSpellService spells)
     {
         this.fights = fights;
         this.ambient = ambient;
         this.reader = reader;
+        this.database = database;
         this.spells = spells;
     }
 
     public static Task<CreatureChecker> Create(IReadOnlyList<SniffEventCollector> sniffs, uint? onlyEntry, ICachedDatabaseProvider database, IDbcSpellService spells, ISniffScriptReader reader, CancellationToken token) =>
         Task.Run(() => new CreatureChecker(
             new CombatObserver(database, spells).Observe(sniffs, onlyEntry, token).ToDictionary(r => r.Entry),
-            new AmbientObserver(spells).Observe(sniffs, onlyEntry).ToDictionary(r => r.Entry), reader, spells), token);
+            new AmbientObserver(spells).Observe(sniffs, onlyEntry).ToDictionary(r => r.Entry), reader, database, spells), token);
 
     /// <summary>The ones which fought, spoke or died.</summary>
     public IEnumerable<uint> Entries => fights.Keys.Order();
 
     public bool WasSeen(uint entry) => ambient.ContainsKey(entry);
 
-    public Task<ScriptedCreature> Read(uint entry, uint? spawnGuid, ScriptDrafts drafts) => reader.ReadCreature(ScriptIdOf(entry, spawnGuid), entry, drafts);
+    public async Task<ScriptedCreature> Read(uint entry, uint? spawnGuid, ScriptDrafts drafts)
+    {
+        var script = await reader.ReadCreature(ScriptIdOf(entry, spawnGuid), entry, drafts);
+        // the auras which it has always are cast when it appears
+        if (await database.GetCreatureTemplateAddon(entry) is { Auras: { } auras })
+            foreach (var aura in auras.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+                if (uint.TryParse(aura, out var spell))
+                    script.CastsElsewhere.Add(spell);
+        return script;
+    }
 
     public CreatureVerification Verify(uint entry, ScriptedCreature script) =>
         CreatureVerifier.Verify(script, fights.GetValueOrDefault(entry) ?? new CombatRecord { Entry = entry }, ambient.GetValueOrDefault(entry), spells);

@@ -48,8 +48,21 @@ public class SmartScriptReader : ISniffScriptReader
     {
         var events = drafts.Of<SmartScriptDraft>(ScriptTools.SmartScriptUpdate).FirstOrDefault(d => d.ScriptType == SmartScriptType.TimedActionList && d.EntryOrGuid == list)?.Script.Events
                      ?? (await tools.TryRead<SmartScriptContent>(ScriptTools.SmartScriptGet, new SmartScriptReference(list, SmartScriptType.TimedActionList)))?.Events ?? [];
-        creature.CastsOfStarted.UnionWith(events.SelectMany(e => e.Actions ?? [])
-            .Where(a => a.Id is SmartActionType.Cast or SmartActionType.SelfCast or SmartActionType.InvokerCast).Select(a => (uint)a.Params[0]));
+        foreach (var action in events.SelectMany(e => e.Actions ?? []))
+            AddElsewhere(creature, action);
+    }
+
+    private static void AddElsewhere(ScriptedCreature creature, SmartAction action)
+    {
+        switch (action.Id)
+        {
+            case SmartActionType.Cast or SmartActionType.SelfCast or SmartActionType.InvokerCast:
+                creature.CastsElsewhere.Add((uint)action.Params[0]);
+                break;
+            case SmartActionType.Emote or SmartActionType.RandomEmote:
+                creature.EmotesElsewhere.UnionWith(action.Params.Where(p => p != 0).Select(p => (uint)p));
+                break;
+        }
     }
 
     private async Task Read(ScriptedCreature creature, SmartEvent e, ScriptPlace place, ILookup<long, string> texts, ScriptDrafts drafts)
@@ -60,7 +73,8 @@ public class SmartScriptReader : ISniffScriptReader
         foreach (var action in e.Actions ?? [])
         {
             // what others do is not of this creature
-            if (action.Source is not (null or { Id: SmartTargetType.None or SmartTargetType.Self }))
+            var isOwn = action.Source is null or { Id: SmartTargetType.None or SmartTargetType.Self } || action.Id == SmartActionType.Talk && action.Source.SpeakerOf(0) == 0;
+            if (!isOwn)
             {
                 creature.EventsWithMore.Add(place.Index);
                 continue;
@@ -81,6 +95,8 @@ public class SmartScriptReader : ISniffScriptReader
                             TargetEntry = action.Target is { Id: SmartTargetType.ClosestCreature } target ? (uint)target.Params[0] : null,
                             RepeatMin = (int)e.Params[2], RepeatMax = (int)e.Params[3]
                         }, !isInPhase && chance == Always));
+                    else
+                        AddElsewhere(creature, action);
                     break;
                 case SmartActionType.Cast or SmartActionType.SelfCast or SmartActionType.InvokerCast:
                     var on = action.Id == SmartActionType.SelfCast ? SmartTargetType.Self : action.Target?.Id ?? SmartTargetType.None;
@@ -111,6 +127,11 @@ public class SmartScriptReader : ISniffScriptReader
                     creature.EventsWithMore.Add(place.Index);
                     creature.Notes.Add($"Event {place.Index} starts the timed list {action.Params[0]}: compare it with sniff_verify_scene");
                     await ReadList(creature, action.Params[0], drafts);
+                    break;
+                case SmartActionType.CallRandomTimedActionList or SmartActionType.CallRandomRangeTimedActionList:
+                    creature.EventsWithMore.Add(place.Index);
+                    foreach (var list in action.RandomLists())
+                        await ReadList(creature, list, drafts);
                     break;
                 default:
                     creature.EventsWithMore.Add(place.Index);

@@ -101,6 +101,8 @@ public class CombatExtractor : ISniffCandidateExtractor
     {
         if (record.NoCombatSpells.Count > 0)
             notes.Add($"Left out, no part of the fight: {string.Join(", ", record.NoCombatSpells.Select(s => spells.Named(s)))}");
+        if (record.SpellsOfAnyTime.Count > 0)
+            notes.Add($"Left out, cast outside of fights as often: {string.Join(", ", record.SpellsOfAnyTime.Select(s => spells.Named(s)))}");
         if (record.CastByPlayer.Count > 0)
             notes.Add($"Left out, cast by the player who controls it: {string.Join(", ", record.CastByPlayer.Select(s => spells.Named(s)))}");
         foreach (var (spell, creatures) in record.TargetEntries.Where(c => record.Spells.ContainsKey(c.Key)))
