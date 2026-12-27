@@ -19,6 +19,12 @@ namespace WDE.MapRenderer.Managers
         PooledArray<byte>? ReadFileSyncPool(FileId fileId);
         byte[]? ReadFileSync(FileId fileId, bool silent = false);
         byte[]? ReadFileSyncLocked(FileId fileId, bool silent = false);
+        /// <summary>Reads a file on the thread which asks, whichever it is, side by side with other reads. Null when
+        /// the file is not there or can't be read.</summary>
+        byte[]? ReadFileOnAnyThread(FileId fileId) => ReadFileSyncLocked(fileId, true);
+        /// <summary>Whether reads on several threads at once are worth it: each of them needs a reader of the archives
+        /// of its own, and with some kinds of archives one more reader takes a second to open.</summary>
+        bool ReadsSideBySide => false;
         string Adt(string mapName, int x, int y);
         string AdtTex0(string mapName, int x, int y);
         string AdtObj0(string mapName, int x, int y);

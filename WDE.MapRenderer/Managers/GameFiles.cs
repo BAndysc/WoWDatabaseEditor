@@ -175,6 +175,41 @@ public class GameFiles : IGameFiles, IDisposable
         return bytes;
     }
 
+    public bool ReadsSideBySide => mpqSync.Library == MpqLibrary.Managed;
+
+    public byte[]? ReadFileOnAnyThread(FileId fileId)
+    {
+        semaphore.Wait();
+        IMpqArchive? archive = null;
+        try
+        {
+            // as ReadFile does: a free copy of the archive, or one more
+            lock (archivePoolLock)
+                archive = availableArchives.Count > 0 ? availableArchives.Pop() : null;
+            if (archive == null)
+            {
+                lock (cloneLock)
+                    archive = mpqSync.Clone();
+                lock (archivePoolLock)
+                    allArchives.Add(archive);
+            }
+            return archive.ReadFile(fileId);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+        finally
+        {
+            if (archive != null)
+            {
+                lock (archivePoolLock)
+                    availableArchives.Push(archive);
+            }
+            semaphore.Release();
+        }
+    }
+
     public byte[]? ReadFileSyncLocked(FileId fileId, bool silent = false)
     {
         byte[]? bytes;

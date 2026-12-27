@@ -34,15 +34,16 @@ public ref struct ItemDisplayInfo
     public readonly int particleColorID;
 
 
-    public ItemDisplayInfo(IDbcIterator dbcIterator, GameFilesVersion version)
+    public ItemDisplayInfo(IDbcIterator dbcIterator, GameFilesVersion version, DbcStringCache strings)
     {
         Id = dbcIterator.GetUInt(0);
-        LeftModel = dbcIterator.GetString(1);
-        RightModel = dbcIterator.GetString(2);
-        LeftModelTexture = dbcIterator.GetString(3);
-        RightModelTexture = dbcIterator.GetString(4);
-        Icon1 = ManagedString.Create(dbcIterator.GetString(5));
-        Icon2 = ManagedString.Create(dbcIterator.GetString(6));
+        LeftModel = new FileId(strings.Get(dbcIterator, 1));
+        RightModel = new FileId(strings.Get(dbcIterator, 2));
+        LeftModelTexture = new FileId(strings.Get(dbcIterator, 3));
+        RightModelTexture = new FileId(strings.Get(dbcIterator, 4));
+        // the icons (5, 6) are not read: nothing here shows them, and they are a text of its own for nearly every row
+        Icon1 = ManagedString.Empty;
+        Icon2 = ManagedString.Empty;
         geosetGroup1 = dbcIterator.GetInt(7);
         geosetGroup2 = dbcIterator.GetInt(8);
         geosetGroup3 = dbcIterator.GetInt(9);
@@ -51,17 +52,17 @@ public ref struct ItemDisplayInfo
         groupSoundIndex = dbcIterator.GetInt(12);
         helmetGeosetVisMale = dbcIterator.GetInt(13);
         helmetGeosetVisFemale = dbcIterator.GetInt(14);
-        UpperArmTexture = ManagedString.Create(dbcIterator.GetString(15));
-        LowerArmTexture = ManagedString.Create(dbcIterator.GetString(16));
-        HandsTexture = ManagedString.Create(dbcIterator.GetString(17));
-        UpperTorsoTexture = ManagedString.Create(dbcIterator.GetString(18));
-        LowerTorsoTexture = ManagedString.Create(dbcIterator.GetString(19));
-        UpperLegTexture = ManagedString.Create(dbcIterator.GetString(20));
-        LowerLegTexture = ManagedString.Create(dbcIterator.GetString(21));
-        FootTexture = ManagedString.Create(dbcIterator.GetString(22));
+        UpperArmTexture = strings.Get(dbcIterator, 15);
+        LowerArmTexture = strings.Get(dbcIterator, 16);
+        HandsTexture = strings.Get(dbcIterator, 17);
+        UpperTorsoTexture = strings.Get(dbcIterator, 18);
+        LowerTorsoTexture = strings.Get(dbcIterator, 19);
+        UpperLegTexture = strings.Get(dbcIterator, 20);
+        LowerLegTexture = strings.Get(dbcIterator, 21);
+        FootTexture = strings.Get(dbcIterator, 22);
         if (version == GameFilesVersion.Mop_5_4_8)
         {
-            Texture9 = ManagedString.Create(dbcIterator.GetString(23));
+            Texture9 = strings.Get(dbcIterator, 23);
             itemVisual = dbcIterator.GetInt(24);
             particleColorID = dbcIterator.GetInt(25);
         }

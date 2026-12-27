@@ -69,14 +69,53 @@ namespace WDE.MapRenderer.Managers
 
         private Dictionary<string, Task<IWDC>>? openedAhead;
 
+        // every table which is taken in here: their files are read at once, side by side. The archives of some
+        // clients give a table only after its patches are worked into it, and that is most of the time it takes.
+        private static readonly string[] Tables =
+        {
+            "AnimationData", "AnimKitSegment", "AreaTable", "AreaTrigger", "CharacterFacialHairStyles", "CharHairGeosets",
+            "CharSections", "ChrRaces", "ComponentTextureFileData", "CreatureDisplayInfo", "CreatureDisplayInfoExtra",
+            "CreatureModelData", "CurrencyTypes", "Emotes", "FactionTemplate", "GameObjectDisplayInfo", "GroundEffectDoodad",
+            "GroundEffectTexture", "HelmetGeosetVisData", "Item", "ItemAppearance", "ItemDisplayInfo", "ItemDisplayInfoMaterialRes",
+            "ItemModifiedAppearance", "Light", "LightData", "LightFloatBand", "LightIntBand", "LightParams", "LightSkybox",
+            "LiquidMaterial", "LiquidObject", "LiquidType", "Map", "ModelFileData", "NPCModelItemSlotDisplayInfo",
+            "TextureFileData", "Vehicle", "VehicleSeat", "WMOAreaTable", "WorldMapArea"
+        };
+
+        private readonly Dictionary<string, byte[]> readAhead = new();
+
+        private void ReadAhead()
+        {
+            var files = new byte[]?[Tables.Length];
+            // The storage of the newer clients gives a file at once, but one more reader of it takes a second to
+            // open: there the files are read one after another.
+            if (!gameFiles.ReadsSideBySide)
+            {
+                for (int i = 0; i < Tables.Length; ++i)
+                    files[i] = ReadTable(Tables[i], file => gameFiles.ReadFileSync(file, true));
+            }
+            else
+                Parallel.For(0, Tables.Length, i => files[i] = ReadTable(Tables[i], gameFiles.ReadFileOnAnyThread));
+            for (int i = 0; i < Tables.Length; ++i)
+            {
+                if (files[i] != null)
+                    readAhead[Tables[i]] = files[i]!;
+            }
+        }
+
+        // a table is of the one kind or of the other, by the client: that the first is not there is no news
+        private static byte[]? ReadTable(string name, Func<FileId, byte[]?> read)
+        {
+            return read($"DBFilesClient\\{name}.dbc") ?? read($"DBFilesClient\\{name}.db2");
+        }
+
         private void OpenAhead()
         {
             openedAhead = new();
             foreach (var name in TablesOpenedAhead)
             {
-                // the files are read here, one after another: only the reading of what is in them is spread
-                var bytes = gameFiles.ReadFileSync($"DBFilesClient\\{name}.db2", true);
-                if (bytes != null)
+                // only the reading of what is in the files is spread here: the files are read already
+                if (readAhead.Remove(name, out var bytes))
                     openedAhead[name] = Task.Run(() => opener.OpenWdc(name, bytes));
             }
         }
@@ -95,10 +134,8 @@ namespace WDE.MapRenderer.Managers
                 }
             }
 
-            // a table is of the one kind or of the other, by the client: that the first is not there is no news
-            var bytes = gameFiles.ReadFileSync($"DBFilesClient\\{name}.dbc", true);
-            if (bytes == null)
-                bytes = gameFiles.ReadFileSync($"DBFilesClient\\{name}.db2", true);
+            if (!readAhead.Remove(name, out var bytes))
+                bytes = ReadTable(name, file => gameFiles.ReadFileSync(file, true));
 
             if (bytes == null)
                 throw new Exception($"Couldn't find {name} DBC!");
@@ -166,6 +203,7 @@ namespace WDE.MapRenderer.Managers
         {
             this.gameFiles = gameFiles;
             this.opener = opener;
+            ReadAhead();
             if (gameFiles.WoWVersion == GameFilesVersion.Legion_7_3_5)
                 OpenAhead();
             AreaTableStore = new((dynamic)OpenDbc("AreaTable"), gameFiles.WoWVersion);
@@ -252,6 +290,9 @@ namespace WDE.MapRenderer.Managers
             GroundEffectTextureStore = new((dynamic)OpenDbc("GroundEffectTexture"));
             GroundEffectDoodadStore = new((dynamic)OpenDbc("GroundEffectDoodad"));
             FactionTemplateStore = new((dynamic)OpenDbc("FactionTemplate"));
+            // what was read ahead and not asked for (a table which this client has but which is not used with it)
+            readAhead.Clear();
+            openedAhead = null;
         }
 
         public IEnumerable<(System.Type, object)> Stores()

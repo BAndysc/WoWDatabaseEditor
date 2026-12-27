@@ -46,6 +46,13 @@ public readonly struct FileId : IEquatable<FileId>
         FileType = Type.FileName;
     }
 
+    public FileId(ManagedString fileName)
+    {
+        FileName = fileName;
+        FileDataId = 0;
+        FileType = Type.FileName;
+    }
+
     public FileId(uint fileId)
     {
         FileName = ManagedString.Empty;
