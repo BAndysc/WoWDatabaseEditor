@@ -28,6 +28,14 @@ public sealed class SpellVisualManager : System.IDisposable
     private const float FadeMs = 2500;
     private const float MaxMissileMs = 8000;
 
+    private enum EffectStage : byte
+    {
+        None,
+        Appears,
+        Stays,
+        Goes
+    }
+
     private sealed class ActiveEffect
     {
         public SpellEffectInstance Instance = null!;
@@ -43,6 +51,9 @@ public sealed class SpellVisualManager : System.IDisposable
         public bool StaysChecked;       // a model which stays was looked at: has it anything to do while it stays?
         public bool Fading;
         public float FadeRemainingMs;
+        // A model which stays can have three animations: it appears (Stand), it is there (Hold), it goes (Decay)
+        public EffectStage Stage;
+        public float StageRemainingMs;
         // missile
         public bool IsMissile;
         public Vector3 From;
@@ -210,8 +221,8 @@ public sealed class SpellVisualManager : System.IDisposable
             return;
         for (int i = 0; i < active.Count; ++i)
         {
-            if (active[i].Group == group && !active[i].Fading)
-                BeginFade(active[i]);
+            if (active[i].Group == group && !active[i].Fading && active[i].Stage != EffectStage.Goes)
+                Stop(active[i]);
         }
     }
 
@@ -316,6 +327,29 @@ public sealed class SpellVisualManager : System.IDisposable
                     record.StaysChecked = true;
                     if (instance.Model is { } stays && stays.sequences.Length > 0 && stays.GetAnimationIndexByAnimationId(0) == null)
                         record.DurationFromModel = true;
+                    // The appearing is played once and then the staying goes round: played on and on, the
+                    // appearing flashed above the unit for as long as the aura was there.
+                    else if (SequenceLength(instance, M2AnimationType.Hold) > 0 && SequenceLength(instance, M2AnimationType.Stand) is var appears and > 0)
+                    {
+                        record.Stage = EffectStage.Appears;
+                        record.StageRemainingMs = appears;
+                    }
+                }
+                if (record.Stage != EffectStage.None)
+                {
+                    record.StageRemainingMs -= deltaMs;
+                    if (record.StageRemainingMs <= 0 && record.Stage == EffectStage.Appears)
+                    {
+                        record.Stage = EffectStage.Stays;
+                        if (instance.Animation is { } staying)
+                            staying.SetNewAnimation = (int)M2AnimationType.Hold;
+                    }
+                    else if (record.StageRemainingMs <= 0 && record.Stage == EffectStage.Goes)
+                    {
+                        record.Stage = EffectStage.None;
+                        BeginFade(record);
+                        continue;
+                    }
                 }
                 if (record.DurationFromModel)
                 {
@@ -342,6 +376,25 @@ public sealed class SpellVisualManager : System.IDisposable
             }
             instance.SetTransform(in record.Placement);
         }
+    }
+
+    // an effect which has an animation of going plays it first
+    private void Stop(ActiveEffect record)
+    {
+        if (record.Stage is EffectStage.Appears or EffectStage.Stays &&
+            SequenceLength(record.Instance, M2AnimationType.Decay) is var length and > 0 && record.Instance.Animation is { } animation)
+        {
+            record.Stage = EffectStage.Goes;
+            record.StageRemainingMs = length;
+            animation.SetNewAnimation = (int)M2AnimationType.Decay;
+        }
+        else
+            BeginFade(record);
+    }
+
+    private static float SequenceLength(SpellEffectInstance instance, M2AnimationType type)
+    {
+        return instance.Model is { } model && model.GetAnimationIndexByAnimationId((int)type) is { } index ? model.sequences[index].duration : 0;
     }
 
     private void BeginFade(ActiveEffect record)
@@ -373,6 +426,7 @@ public sealed class SpellVisualManager : System.IDisposable
         var record = freeRecords.Count > 0 ? freeRecords.Pop() : new ActiveEffect();
         record.Instance = instance;
         record.StaysChecked = false;
+        record.Stage = EffectStage.None;
         record.Group = 0;
         record.Owner = null;
         record.Target = null;
