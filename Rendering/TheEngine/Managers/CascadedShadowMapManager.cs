@@ -218,8 +218,19 @@ namespace TheEngine.Managers
                 LightViewProj[c] = view * proj;
                 SplitDistances[c] = splits[c + 1];
                 MinCasterRadius[c] = MathF.Max(settings.CasterMinTexels, 0f) * radius * 2f / Math.Max(currentResolution, 1);
+
+                // with a shadow camera which is not a number there is no shadow of anything, and nothing else says why:
+                // what it was made of is said, once
+                if (!saidBroken && !(float.IsFinite(eye.X + eye.Y + eye.Z) && float.IsFinite(depthRange)))
+                {
+                    saidBroken = true;
+                    Console.WriteLine($"[shadows] the shadow camera of cascade {c} could not be placed: direction of the light {lightDirection}, " +
+                                      $"camera {camera.Transform.Position}, reach of the casters {casterReach}, radius {radius}");
+                }
             }
         }
+
+        private bool saidBroken;
 
         private void DisposeTextures()
         {
