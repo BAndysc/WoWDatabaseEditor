@@ -15,6 +15,15 @@ public class ChatTextTests
         Assert.AreEqual(expected, ChatText.Fill(text, "Gnoll", "Bob", female));
     }
 
+    [TestCase(@"|TInterface\Icons\inv_misc_hook_01.blp:32|t Hook the drake!", "Hook the drake!")]
+    [TestCase("|cffff2020Warning:|r the |cFF00FF00green|r one", "Warning: the green one")]
+    [TestCase("Take |cff0070dd|Hitem:1234:0:0|h[Old Sword]|h|r with you", "Take [Old Sword] with you")]
+    [TestCase("A | alone stays", "A | alone stays")]
+    public void DropsWhatTheClientDrawsInstead(string text, string expected)
+    {
+        Assert.AreEqual(expected, ChatText.Fill(text, "Gnoll", "Bob", false));
+    }
+
     [TestCase("Do something, you useless $r.", 3, 7, "Do something, you useless dwarf.")]
     [TestCase("A $R and a $C, here?", 22, 11, "A Worgen and a Druid, here?")]
     [TestCase("Well met, $c.", 4, 6, "Well met, death knight.")]

@@ -28,6 +28,10 @@ public static partial class ChatText
         "Demon Hunter"
     };
 
+    // what the client draws instead of showing: a picture, a color and its end, a link and its ends
+    [GeneratedRegex(@"\|T[^|]*\|t|\|c[0-9a-fA-F]{8}|\|r|\|H[^|]*\|h|\|h", RegexOptions.None)]
+    private static partial Regex MarkupRegex();
+
     /// <summary>Fills the text, the player is who reads it. A race or class of 0 = not known: its placeholder stays.</summary>
     public static string Fill(string text, string speaker, string player, bool isPlayerFemale, int playerRace = 0, int playerClass = 0)
     {
@@ -46,6 +50,8 @@ public static partial class ChatText
                 return char.IsLower(kind) ? name.ToLowerInvariant() : name;
             });
         }
+        if (text.Contains('|'))
+            text = MarkupRegex().Replace(text, "").Trim();
         return text.Replace("%s", speaker);
     }
 }

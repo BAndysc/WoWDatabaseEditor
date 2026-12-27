@@ -861,6 +861,8 @@ public class SniffReplayBuilder : PacketProcessor<bool>
 
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketClientUseGameObject packet)
     {
+        if (packet.GameObject.IsEmpty())
+            return base.Process(in basePacket, in packet); // not a use: older parsers gave this for what the server says of a gameobject
         var time = (long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds;
         reply.PlayerUpdates.Add(time, PlayerUpdate.UseGameObject(basePacket.Number, packet.GameObject));
         return base.Process(in basePacket, in packet);
