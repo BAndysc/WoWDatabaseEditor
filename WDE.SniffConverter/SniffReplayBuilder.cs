@@ -588,7 +588,7 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         return base.Process(in basePacket, in packet);
     }
 
-    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketMonsterMove packet)
+    protected override unsafe bool Process(ref readonly PacketBase basePacket, ref readonly PacketMonsterMove packet)
     {
         var time = (long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds;
 
@@ -637,7 +637,12 @@ public class SniffReplayBuilder : PacketProcessor<bool>
             obj.MoveSpeed.Add(time + packet.MoveTime, 0);
             obj.IsFlying.Add(time, packet.Flags.HasFlagFast(UniversalSplineFlag.Flying));
 
-            if (totalDistance > 0)
+            if (packet.Jump != null && packet.Jump->Gravity != 0 && packet.Flags.HasFlagFast(UniversalSplineFlag.Parabolic))
+            {
+                AddJump(time, obj, packet.Position.ToVector3(), packet.Points[^1].ToVector3(), moveTime, packet.Jump->Gravity,
+                    Math.Max(packet.Jump->StartTime, packet.Jump->Duration));
+            }
+            else if (totalDistance > 0)
             {
                 float distance = 0;
                 Vector3 previous = packet.Position.ToVector3();
@@ -689,6 +694,27 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         }
 
         return base.Process(in basePacket, in packet);
+    }
+
+    private const int JumpSteps = 12;
+
+    /// <summary>A jump goes straight to where it lands and over it in an arc: as high at a time as the pull which
+    /// the packet tells makes it, from the moment the arc begins.</summary>
+    private static void AddJump(long time, SniffObject obj, Vector3 from, Vector3 to, float moveTime, float pull, uint arcStart)
+    {
+        float arcTime = arcStart < moveTime ? (moveTime - arcStart) / 1000 : moveTime / 1000;
+        float before = arcStart < moveTime ? arcStart : 0;
+        var direction = to - from;
+        if (direction.X != 0 || direction.Y != 0)
+            obj.Orientation.Add(time, MathF.Atan2(direction.Y, direction.X));
+        for (int step = 1; step <= JumpSteps; ++step)
+        {
+            float part = step / (float)JumpSteps;
+            float inArc = Math.Max(0, part * moveTime - before) / 1000;
+            var place = Vector3.Lerp(from, to, part);
+            place.Z += (arcTime - inArc) * 0.5f * MathF.Abs(pull) * inArc;
+            obj.AddPosition((long)(time + part * moveTime), place);
+        }
     }
 
     // the links which are on, by the one who has the aura
