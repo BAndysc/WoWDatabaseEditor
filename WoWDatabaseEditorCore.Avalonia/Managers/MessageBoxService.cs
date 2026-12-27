@@ -27,9 +27,10 @@ namespace WoWDatabaseEditorCore.Avalonia.Managers
 {
     [SingleInstance]
     [AutoRegister]
-    public class MessageBoxService : IMessageBoxService
+    public class MessageBoxService : IMessageBoxService, IOpenMessageBoxService
     {
         private readonly IMainWindowHolder mainWindowHolder;
+        private volatile OpenMessageBox? openMessageBox;
         private bool loaded;
         private bool started; // the delayed start after the first activation ran
 
@@ -62,6 +63,8 @@ namespace WoWDatabaseEditorCore.Avalonia.Managers
                 tcs.TrySetResult();
             }
         }
+
+        public OpenMessageBox? OpenMessageBox => openMessageBox;
 
         public MessageBoxService(IMainWindowHolder mainWindowHolder,
             IEventAggregator eventAggregator)
@@ -107,6 +110,7 @@ namespace WoWDatabaseEditorCore.Avalonia.Managers
             dialogOpened.Add(owner);
             MarkBusy();
             var viewModel = new MessageBoxViewModel<T>(messageBox);
+            openMessageBox = new OpenMessageBox(messageBox.Title, messageBox.MainInstruction, messageBox.Content, messageBox.Buttons.Select(b => b.Name).ToList());
             try
             {
                 if (GlobalApplication.SingleView)
@@ -142,6 +146,7 @@ namespace WoWDatabaseEditorCore.Avalonia.Managers
                 // all of this must happen even when showing fails: a stuck entry would queue every later message
                 // box (and every dialog waiting for WhenIdle) forever
                 dialogOpened.Remove(owner);
+                openMessageBox = null;
                 if (pending.Count > 0 && dialogOpened.Count == 0)
                 {
                     var pendingTask = pending[0];

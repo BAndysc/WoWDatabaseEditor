@@ -16,7 +16,7 @@ public class McpJsonRpcDispatcherTests
     [SetUp]
     public void Setup()
     {
-        var registry = new McpToolRegistry(new IMcpTool[] { new TestTool() }, new FakeMainThread());
+        var registry = new McpToolRegistry(new IMcpTool[] { new TestTool() }, new FakeMainThread(), new FakeMessageBoxes());
         dispatcher = new McpJsonRpcDispatcher(registry);
     }
 

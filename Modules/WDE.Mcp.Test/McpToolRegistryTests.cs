@@ -3,6 +3,7 @@ using DescriptionAttribute = System.ComponentModel.DescriptionAttribute;
 using ModelContextProtocol.Protocol;
 using NUnit.Framework;
 using WDE.Common.Services.Mcp;
+using WDE.Common.Services.MessageBox;
 using WDE.Common.Tasks;
 using WDE.Mcp.Services;
 
@@ -28,6 +29,11 @@ public class FakeMainThread : IMainThread
         ScheduledCount++;
         return Task.FromResult(func());
     }
+}
+
+public class FakeMessageBoxes : IOpenMessageBoxService
+{
+    public OpenMessageBox? OpenMessageBox { get; set; }
 }
 
 public enum TestKind
@@ -89,17 +95,27 @@ public class DuplicateNameTool : McpTool<EmptyInput, string>
         => Task.FromResult("dup");
 }
 
+public sealed class NeverEndingTool : McpTool<EmptyInput, string>
+{
+    public override string Name => "never_ending";
+    public override string Description => "waits for the user";
+    protected override Task<string> Execute(EmptyInput input, CancellationToken token)
+        => new TaskCompletionSource<string>().Task;
+}
+
 [TestFixture]
 public class McpToolRegistryTests
 {
     private FakeMainThread mainThread = null!;
     private McpToolRegistry registry = null!;
+    private FakeMessageBoxes messageBoxes = null!;
 
     [SetUp]
     public void Setup()
     {
         mainThread = new FakeMainThread();
-        registry = new McpToolRegistry(new IMcpTool[] { new TestTool(), new BackgroundThrowingTool(), new DuplicateNameTool() }, mainThread);
+        messageBoxes = new FakeMessageBoxes();
+        registry = new McpToolRegistry(new IMcpTool[] { new TestTool(), new BackgroundThrowingTool(), new DuplicateNameTool() }, mainThread, messageBoxes);
     }
 
     private static string Text(CallToolResult result) => ((TextContentBlock)result.Content![0]).Text;
@@ -153,6 +169,42 @@ public class McpToolRegistryTests
         var output = JsonSerializer.Deserialize<JsonElement>(Text(result));
         Assert.That(output.GetProperty("entry").GetInt64(), Is.EqualTo(123));
         Assert.That(output.GetProperty("kind").GetString(), Is.EqualTo("Beta"));
+    }
+
+    [Test]
+    public async Task CallTool_TellsAboutTheOpenMessageBox()
+    {
+        var args = new Dictionary<string, JsonElement> { ["entry"] = JsonDocument.Parse("1").RootElement };
+        Assert.That((await registry.CallTool("test_tool", args, CancellationToken.None)).Content, Has.Count.EqualTo(1));
+
+        messageBoxes.OpenMessageBox = new OpenMessageBox("Terms of use", "Do you agree?", "the terms", new[] { "Yes", "No" });
+        var result = await registry.CallTool("test_tool", args, CancellationToken.None);
+        Assert.That(result.IsError, Is.Null.Or.False);
+        Assert.That(((TextContentBlock)result.Content[1]).Text, Does.Contain("Terms of use").And.Contain("Do you agree?").And.Contain("Yes, No"));
+    }
+
+    [Test]
+    public async Task CallTool_WhichWaitsForTheUser_AnswersWithTheQuestion()
+    {
+        registry = new McpToolRegistry(new IMcpTool[] { new NeverEndingTool() }, mainThread, messageBoxes);
+        var call = registry.CallTool("never_ending", null, CancellationToken.None);
+        messageBoxes.OpenMessageBox = new OpenMessageBox("Unsaved changes", "Save?", "", new[] { "Yes" });
+        var result = await call;
+        Assert.That(result.IsError, Is.True);
+        Assert.That(Text(result), Does.Contain("Unsaved changes"));
+    }
+
+    [Test]
+    public async Task CallTool_WrongEnumValue_ListsTheValues()
+    {
+        var args = new Dictionary<string, JsonElement>
+        {
+            ["entry"] = JsonDocument.Parse("1").RootElement,
+            ["kind"] = JsonDocument.Parse("\"gamma\"").RootElement
+        };
+        var result = await registry.CallTool("test_tool", args, CancellationToken.None);
+        Assert.That(result.IsError, Is.True);
+        Assert.That(Text(result), Does.Contain("Alpha, Beta"));
     }
 
     [Test]

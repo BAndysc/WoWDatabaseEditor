@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.AI;
 using ModelContextProtocol.Protocol;
 using WDE.Common.Services.Mcp;
+using WDE.Common.Services.MessageBox;
 using WDE.Common.Tasks;
 using WDE.Module.Attributes;
 
@@ -25,12 +26,19 @@ public interface IMcpToolRegistry
 [SingleInstance]
 public class McpToolRegistry : IMcpToolRegistry
 {
+    // a tool which waits for the user longer than this answers with the question instead
+    private static readonly TimeSpan MessageBoxPatience = TimeSpan.FromSeconds(5);
+    // the box was there before the tool: most tools don't care, but the question of the tool can wait behind it
+    private static readonly TimeSpan OldMessageBoxPatience = TimeSpan.FromSeconds(60);
+
     private readonly IMainThread mainThread;
+    private readonly IOpenMessageBoxService messageBoxes;
     private readonly Lazy<Dictionary<string, (IMcpTool tool, Tool descriptor)>> tools;
     private readonly Lazy<McpArgumentValidator> argumentValidator;
 
-    public McpToolRegistry(IEnumerable<IMcpTool> allTools, IMainThread mainThread)
+    public McpToolRegistry(IEnumerable<IMcpTool> allTools, IMainThread mainThread, IOpenMessageBoxService messageBoxes)
     {
+        this.messageBoxes = messageBoxes;
         this.mainThread = mainThread;
         tools = new Lazy<Dictionary<string, (IMcpTool, Tool)>>(() => BuildCatalog(allTools));
         argumentValidator = new Lazy<McpArgumentValidator>(() => new McpArgumentValidator(tools.Value.Values.Select(t => t.tool)));
@@ -93,9 +101,12 @@ public class McpToolRegistry : IMcpToolRegistry
 
         try
         {
-            var result = entry.tool.ThreadMode == McpToolThreadMode.Background
-                ? await entry.tool.Execute(input, token)
-                : await mainThread.Schedule(() => entry.tool.Execute(input, token));
+            var execution = entry.tool.ThreadMode == McpToolThreadMode.Background
+                ? entry.tool.Execute(input, token)
+                : mainThread.Schedule(() => entry.tool.Execute(input, token));
+            if (!await CompletesWithoutTheUser(execution, token))
+                return Error("The tool is still running, but it can't finish before the user answers. " + DescribeOpenMessageBox());
+            var result = await execution;
 
             var text = result switch
             {
@@ -103,10 +114,11 @@ public class McpToolRegistry : IMcpToolRegistry
                 string s => s,
                 _ => JsonSerializer.Serialize(result, result.GetType(), McpToolSerialization.Options)
             };
-            return new CallToolResult
-            {
-                Content = new List<ContentBlock> { new TextContentBlock { Text = text } }
-            };
+            var content = new List<ContentBlock> { new TextContentBlock { Text = text } };
+            // whatever the caller waits for (a sniff which loads "forever") may wait for this answer
+            if (DescribeOpenMessageBox() is { } question)
+                content.Add(new TextContentBlock { Text = question });
+            return new CallToolResult { Content = content };
         }
         catch (OperationCanceledException)
         {
@@ -125,6 +137,37 @@ public class McpToolRegistry : IMcpToolRegistry
                 return Error(toolException.Message);
             return Error($"Tool failed: {inner.Message}");
         }
+    }
+
+    private async Task<bool> CompletesWithoutTheUser(Task execution, CancellationToken token)
+    {
+        var old = messageBoxes.OpenMessageBox;
+        var asked = old;
+        var askedAt = Environment.TickCount64;
+        while (!execution.IsCompleted)
+        {
+            await Task.WhenAny(execution, Task.Delay(250, token));
+            token.ThrowIfCancellationRequested();
+            var open = messageBoxes.OpenMessageBox;
+            if (!ReferenceEquals(open, asked))
+            {
+                asked = open;
+                askedAt = Environment.TickCount64;
+            }
+            else if (asked != null && Environment.TickCount64 - askedAt > (ReferenceEquals(asked, old) ? OldMessageBoxPatience : MessageBoxPatience).TotalMilliseconds && !execution.IsCompleted)
+            {
+                _ = execution.ContinueWith(static t => Console.WriteLine($"[MCP] A tool failed after the user answered: {t.Exception!.GetBaseException()}"), TaskContinuationOptions.OnlyOnFaulted);
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private string? DescribeOpenMessageBox()
+    {
+        if (messageBoxes.OpenMessageBox is not { } box)
+            return null;
+        return $"NOTE: the editor shows a message box and waits for the user (ask them to answer it, there is no tool for it): \"{box.Title}\" - {box.MainInstruction}\n{box.Content}\nButtons: {string.Join(", ", box.Buttons)}";
     }
 
     private object BindInput(IMcpTool tool, IDictionary<string, JsonElement>? arguments)
@@ -201,6 +244,8 @@ public class McpToolRegistry : IMcpToolRegistry
         var type = AppDomain.CurrentDomain.GetAssemblies()
             .Select(a => a.GetType(typeName, false))
             .FirstOrDefault(t => t != null);
+        if (type is { IsEnum: true })
+            return $"one of: {string.Join(", ", Enum.GetNames(type))}";
         var fields = type?.GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance)
             .Where(p => p.CanWrite)
             .Select(p => JsonNamingPolicy.CamelCase.ConvertName(p.Name))
