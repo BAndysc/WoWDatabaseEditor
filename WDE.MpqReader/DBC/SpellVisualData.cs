@@ -77,11 +77,15 @@ public readonly struct SpellVisualEffectName
 {
     public readonly FileId File;
     public readonly float Scale;
+    /// <summary>The texture of the model which the model leaves to who shows it (the wings of a demon hunter are
+    /// one model for all the wings there are), 0 = it has all its textures</summary>
+    public readonly uint Texture;
 
-    public SpellVisualEffectName(FileId file, float scale)
+    public SpellVisualEffectName(FileId file, float scale, uint texture = 0)
     {
         File = file;
         Scale = scale;
+        Texture = texture;
     }
 }
 
@@ -189,7 +193,7 @@ public sealed class SpellVisualData
         {
             var file = row.GetInt("ModelFileDataID");
             if (file > 0)
-                data.effectNames[(uint)row.Id] = new SpellVisualEffectName((uint)file, row.GetFloat("Scale"));
+                data.effectNames[(uint)row.Id] = new SpellVisualEffectName((uint)file, row.GetFloat("Scale"), (uint)Math.Max(0, row.GetInt("TextureFileDataID")));
         }
 
         var models = new Dictionary<int, SpellVisualKitEffect>();

@@ -412,7 +412,7 @@ public sealed class SpellVisualManager : System.IDisposable
         if (active.Count >= MaxActive)
             return null;
         SpellEffectInstance instance;
-        if (pool.TryGetValue(name.File.ToString(), out var stack) && stack.Count > 0)
+        if (pool.TryGetValue(SpellEffectInstance.KindOf(name.File, name.Texture), out var stack) && stack.Count > 0)
         {
             instance = stack.Pop();
             instance.Restart();
@@ -420,7 +420,7 @@ public sealed class SpellVisualManager : System.IDisposable
         }
         else
         {
-            instance = new SpellEffectInstance(gameContext, name.File, renderLayer);
+            instance = new SpellEffectInstance(gameContext, name.File, renderLayer, name.Texture);
             instance.Load().AsTask().ListenErrors();
         }
         var record = freeRecords.Count > 0 ? freeRecords.Pop() : new ActiveEffect();
@@ -461,7 +461,7 @@ public sealed class SpellVisualManager : System.IDisposable
             instance.Dispose();
             return;
         }
-        string key = instance.Path.ToString();
+        string key = instance.Kind;
         if (!pool.TryGetValue(key, out var stack))
             pool[key] = stack = new Stack<SpellEffectInstance>();
         if (stack.Count >= MaxPooledPerModel)

@@ -34,10 +34,18 @@ public sealed class SpellEffectInstance : WorldObjectInstance
     /// <summary>true while particles or trails of this effect are still alive.</summary>
     public bool HasLiveParticles => effects != null && effects.IsAlive;
 
-    public SpellEffectInstance(IGameContext gameContext, FileId path, RenderLayer renderLayer) : base(gameContext, renderLayer)
+    private readonly uint texture;
+
+    /// <param name="texture">the file of the texture which the model leaves to who shows it, 0 = none</param>
+    public SpellEffectInstance(IGameContext gameContext, FileId path, RenderLayer renderLayer, uint texture = 0) : base(gameContext, renderLayer)
     {
         this.path = path;
+        this.texture = texture;
     }
+
+    /// <summary>What tells one kind of these from another: used ones of the same kind can stand in for each other</summary>
+    public static string KindOf(FileId path, uint texture) => texture == 0 ? path.ToString() : path + ":" + texture;
+    public string Kind => KindOf(path, texture);
 
     public async ValueTask Load()
     {
@@ -55,7 +63,7 @@ public sealed class SpellEffectInstance : WorldObjectInstance
         MdxManager.MdxInstance? mesh = null;
         if (skin.Batches.Length > 0 && skin.Vertices.Length > 0)
         {
-            mesh = await mdxManager.LoadM2Mesh(path);
+            mesh = texture != 0 ? await mdxManager.LoadM2Mesh(path, texture) : await mdxManager.LoadM2Mesh(path);
             if (disposed)
                 return;
         }

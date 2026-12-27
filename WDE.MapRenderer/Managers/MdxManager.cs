@@ -1233,6 +1233,25 @@ namespace WDE.MapRenderer.Managers
             return (mdx, null);
         }
         
+        private readonly Dictionary<(FileId, uint), WeakReference<MdxInstance>> meshesWithTexture = new();
+
+        /// <summary>A model with the texture which it leaves to who shows it (the texture of an "object skin").</summary>
+        public async ValueTask<MdxInstance?> LoadM2Mesh(FileId path, uint objectSkin)
+        {
+            if (meshesWithTexture.TryGetValue((path, objectSkin), out var known) && known.TryGetTarget(out var instance))
+                return instance;
+            var file = await InternalLoadM2Mesh(path);
+            if (file == null)
+                return null;
+            var materials = await CreateMaterials(file.m2, file.skin, path.ToString(), null, false,
+                type => type == M2Texture.TextureType.TEX_COMPONENT_OBJECT_SKIN ? (FileId)objectSkin : null);
+            if (materials == null)
+                return null;
+            instance = new MdxInstance { mesh = file.mesh, materials = materials, model = file.m2, fileId = path, displayId = 0 };
+            meshesWithTexture[(path, objectSkin)] = new WeakReference<MdxInstance>(instance);
+            return instance;
+        }
+
         public async ValueTask<MdxInstance?> LoadM2Mesh(FileId path)
         {
             if (meshes.TryGetValue(path, out var mesh1))
