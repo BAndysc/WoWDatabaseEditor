@@ -1,95 +1,66 @@
-using System.Collections;
-using TheEngine;
-using TheEngine.Components;
 using TheEngine.ECS;
 using TheEngine.Entities;
-using TheEngine.Handles;
-using TheEngine.Interfaces;
-using TheEngine.Managers;
 using TheMaths;
 using WDE.MpqReader.Structures;
 
 namespace WDE.MapRenderer.Managers;
 
+/// <summary>The building which a map without terrain is made of, e.g. most of the old dungeons.</summary>
 public class GlobalWorldMapObjectManager
 {
-    public Archetypes Archetypes { get; }
-    private readonly IRenderManager renderManager;
+    private const string Name = "Global WMO";
+
     private readonly IEntityManager entityManager;
     private readonly WorldManager worldManager;
     private readonly WmoManager wmoManager;
-    private readonly Engine engine;
+    private readonly ChunkManager chunkManager;
 
-    private List<StaticRenderHandle> handles = new();
-    private List<Entity> entities = new();
+    private Entity entity;
     private WmoManager.WmoInstance? currentWmoInstance;
+    private CancellationTokenSource? loading;
 
-    public GlobalWorldMapObjectManager(IRenderManager renderManager,
-        IEntityManager entityManager,
-        Archetypes archetypes,
+    public GlobalWorldMapObjectManager(IEntityManager entityManager,
         WorldManager worldManager,
         WmoManager wmoManager,
-        Engine engine)
+        ChunkManager chunkManager)
     {
-        Archetypes = archetypes;
-        this.renderManager = renderManager;
         this.entityManager = entityManager;
         this.worldManager = worldManager;
         this.wmoManager = wmoManager;
-        this.engine = engine;
+        this.chunkManager = chunkManager;
     }
 
     public async ValueTask Load()
     {
         if (worldManager.CurrentWdt?.WorldMapObject is not { } wmo)
             return;
-        
+
+        var cancel = loading = new CancellationTokenSource();
         FileId wmoPath = wmo.fileId ?? worldManager.CurrentWdt?.Mwmo!;
 
-        var wmoInstance = currentWmoInstance = await wmoManager.LoadWorldMapObject(wmoPath);
-        if (wmoInstance == null)
+        var wmoInstance = await wmoManager.LoadWorldMapObject(wmoPath);
+        if (wmoInstance == null || cancel.IsCancellationRequested)
             return;
-
-        await engine.NextFrame;
+        currentWmoInstance = wmoInstance;
 
         var wmoTransform = new Transform();
         wmoTransform.Position = wmo.pos;
-        wmoTransform.Rotation = Utilities.FromEuler(wmo.rot.X,  wmo.rot.Y + 180, wmo.rot.Z);
-                
-        foreach (var mesh in wmoInstance.Meshes)
-        {
-            int i = 0;
-            foreach (var material in mesh.Item2)
-            {
-                handles.Add(renderManager.RegisterStaticRenderer(mesh.Item1.Handle, material, i++, wmoTransform));
-                
-                if (!material.BlendingEnabled)
-                {
-                    var entity = entityManager.CreateEntity(Archetypes.CollisionOnlyArchetype, $"Global WMO collider");
-                    entityManager.GetComponent<LocalToWorld>(entity).Matrix = wmoTransform.LocalToWorldMatrix;
-                    var meshRenderer = new MeshRenderer() { Mesh = mesh.Item1, SubMeshId = i - 1 };
-                    entityManager.AddArrayComponent(entity, meshRenderer);
-                    entityManager.GetComponent<WorldMeshBounds>(entity) = RenderManager.LocalToWorld((MeshBounds)mesh.Item1.Bounds, new LocalToWorld() { Matrix = wmoTransform.LocalToWorldMatrix });   
-                    entities.Add(entity);
-                }
-            }
+        wmoTransform.Rotation = Utilities.FromEuler(wmo.rot.X, wmo.rot.Y + 180, wmo.rot.Z);
+        var matrix = wmoTransform.LocalToWorldMatrix;
 
-            await engine.NextFrame;
-        }
+        // the collider, the lights and the doodads are under it
+        (entity, _) = chunkManager.SpawnWorldMapObject(wmoInstance, in matrix, Name, Entity.Empty);
+        await chunkManager.LoadWorldMapObjectDoodads(wmoInstance, (int)wmo.doodadSet, Name, entity, matrix, cancel.Token);
     }
-    
-    public async ValueTask Unload()
-    {
-        foreach (var handle in handles)
-            renderManager.UnregisterStaticRenderer(handle);
 
-        await engine.NextFrame;
-        
-        foreach (var entity in entities)
+    public ValueTask Unload()
+    {
+        loading?.Cancel();
+        loading = null;
+        if (entity != Entity.Empty && entityManager.Exist(entity))
             entityManager.DestroyEntity(entity);
-        
-        handles.Clear();
-        entities.Clear();
+        entity = Entity.Empty;
         currentWmoInstance = null; // free the reference to the WMO instance so it can be garbage collected
+        return ValueTask.CompletedTask;
     }
 }

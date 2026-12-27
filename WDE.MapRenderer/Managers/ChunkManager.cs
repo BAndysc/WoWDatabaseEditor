@@ -1398,65 +1398,16 @@ namespace WDE.MapRenderer.Managers
 
                     chunk.wmos.Add(wmoReference.Id);
                     firstUnowned = p + 1;
-                    Entity entityCollider = entityManager.CreateEntity(archetypes.CollisionOnlyArchetype, $"{wmoReference.Id} collider");
-                    var entity = entityManager.CreateEntity(archetypes.WorldObjectMeshRendererArchetype, $"{wmoReference.Id}");
-
-                    engine.EntityManager.GetComponent<LocalToWorld>(entity) = new LocalToWorld() { Matrix = wmoMatrix };
-                    entityManager.GetComponent<LocalToWorld>(entityCollider).Matrix = wmoMatrix;
-                    entityManager.GetComponent<LegacyCollider>(entityCollider).CollisionMask = Collisions.COLLISION_MASK_WMO;
+                    var (entity, entityCollider) = SpawnWorldMapObject(wmoInstance, in wmoMatrix, wmoReference.Id.ToString(), EnsureWmoGroupNode());
 
                     // re-read: a sibling chunk may have incremented the refcount since stage 1
                     loadedWmos[wmoReference.Id] = loadedWmos[wmoReference.Id] with { Entity = entity, ColliderEntity = entityCollider };
 
-                    entityManager.SetParent(entity, EnsureWmoGroupNode());
-                    entityManager.SetParent(entityCollider, entity);
-
-                    if (wmoInstance.wmoData.Lights != null)
-                    {
-                        var lights = wmoInstance.wmoData.Lights;
-                        int i = 0;
-                        foreach (var light in lights)
-                        {
-                            var lightEntity = entityManager.CreateEntity(archetypes.PointLightsArchetype);
-
-                            entityManager.GetComponent<EntityName>(lightEntity)
-                                = $"WMO Light[{wmoReference.Id}, {i}]";
-
-                            entityManager.SetParent(lightEntity, entity);
-
-                            ref var lightData = ref entityManager.GetComponent<Light>(lightEntity);
-                            lightData.Type = LightType.Point;
-                            lightData.AttenuationStart = light.attenStart;
-                            lightData.AttenuationEnd = light.attenEnd;
-                            lightData.Intensity = light.intensity;
-                            lightData.Color = new Vector4(light.color.r / 255.0f, light.color.g / 255.0f, light.color.b / 255.0f, light.color.a / 255.0f);
-
-                            entityManager.GetComponent<LocalToWorld>(lightEntity)
-                                .Matrix = Matrix.CreateTranslation(light.position) * wmoMatrix;
-                            i++;
-                        }
-                    }
-
-                    foreach (var mesh in wmoInstance.Meshes)
-                    {
-                        int i = 0;
-                        foreach (var material in mesh.Item2)
-                        {
-                            entity.SetRenderer(entityManager, mesh.Item1, i++, material);
-
-                            if (!material.BlendingEnabled)
-                            {
-                                entityCollider.SetRenderer(entityManager, mesh.Item1, i - 1, null);
-                            }
-                        }
-                    }
-
                     if (LoadBudgetExceeded())
                         await engine.NextFrame;
 
-                    // doodad set 0 (always-loaded), parented to the WMO entity so it cascade-destroys; no refcount
-                    if (!dontLoadDoodads)
-                        await LoadWmoDoodads(wmoInstance, wmoReference, entity, wmoMatrix, cancellationToken);
+                    // parented to the WMO entity so they cascade-destroy; no refcount
+                    await LoadWorldMapObjectDoodads(wmoInstance, wmoReference.DoodadSet, wmoReference.Id.ToString(), entity, wmoMatrix, cancellationToken);
                 }
             }
             catch
@@ -1467,7 +1418,72 @@ namespace WDE.MapRenderer.Managers
             }
         }
 
-        private async ValueTask LoadWmoDoodads(WmoManager.WmoInstance wmoInstance, WorldMapObjectPlacementData wmoReference,
+        /// <summary>The entities of a building: the one which draws it, with its lights (and later its doodads) under it,
+        /// and the one which things collide with.</summary>
+        public (Entity Entity, Entity Collider) SpawnWorldMapObject(WmoManager.WmoInstance wmoInstance, in Matrix wmoMatrix, string name, Entity parent)
+        {
+            Entity entityCollider = entityManager.CreateEntity(archetypes.CollisionOnlyArchetype, $"{name} collider");
+            var entity = entityManager.CreateEntity(archetypes.WorldObjectMeshRendererArchetype, name);
+
+            engine.EntityManager.GetComponent<LocalToWorld>(entity) = new LocalToWorld() { Matrix = wmoMatrix };
+            entityManager.GetComponent<LocalToWorld>(entityCollider).Matrix = wmoMatrix;
+            entityManager.GetComponent<LegacyCollider>(entityCollider).CollisionMask = Collisions.COLLISION_MASK_WMO;
+
+            entityManager.SetParent(entity, parent);
+            entityManager.SetParent(entityCollider, entity);
+
+            if (wmoInstance.wmoData.Lights != null)
+            {
+                var lights = wmoInstance.wmoData.Lights;
+                int i = 0;
+                foreach (var light in lights)
+                {
+                    var lightEntity = entityManager.CreateEntity(archetypes.PointLightsArchetype);
+
+                    entityManager.GetComponent<EntityName>(lightEntity)
+                        = $"WMO Light[{name}, {i}]";
+
+                    entityManager.SetParent(lightEntity, entity);
+
+                    ref var lightData = ref entityManager.GetComponent<Light>(lightEntity);
+                    lightData.Type = LightType.Point;
+                    lightData.AttenuationStart = light.attenStart;
+                    lightData.AttenuationEnd = light.attenEnd;
+                    lightData.Intensity = light.intensity;
+                    lightData.Color = new Vector4(light.color.r / 255.0f, light.color.g / 255.0f, light.color.b / 255.0f, light.color.a / 255.0f);
+
+                    entityManager.GetComponent<LocalToWorld>(lightEntity)
+                        .Matrix = Matrix.CreateTranslation(light.position) * wmoMatrix;
+                    i++;
+                }
+            }
+
+            foreach (var mesh in wmoInstance.Meshes)
+            {
+                int i = 0;
+                foreach (var material in mesh.Item2)
+                {
+                    entity.SetRenderer(entityManager, mesh.Item1, i++, material);
+
+                    if (!material.BlendingEnabled)
+                    {
+                        entityCollider.SetRenderer(entityManager, mesh.Item1, i - 1, null);
+                    }
+                }
+            }
+
+            return (entity, entityCollider);
+        }
+
+        /// <summary>The doodads of a building: its first set and the one which was chosen where it was placed.
+        /// They are destroyed together with the building.</summary>
+        public ValueTask LoadWorldMapObjectDoodads(WmoManager.WmoInstance wmoInstance, int doodadSet, string name,
+            Entity wmoEntity, Matrix wmoMatrix, CancellationToken cancellationToken)
+        {
+            return dontLoadDoodads ? ValueTask.CompletedTask : LoadWmoDoodads(wmoInstance, doodadSet, name, wmoEntity, wmoMatrix, cancellationToken);
+        }
+
+        private async ValueTask LoadWmoDoodads(WmoManager.WmoInstance wmoInstance, int doodadSet, string name,
             Entity wmoEntity, Matrix wmoMatrix, CancellationToken cancellationToken)
         {
             var doodads = wmoInstance.wmoData.DoodadsDefinition;
@@ -1483,8 +1499,8 @@ namespace WDE.MapRenderer.Managers
             {
                 // every building has its first set, and the one which was chosen where it was placed
                 AddDoodads(sets[0].FirstInstanceIndex, sets[0].Count);
-                if (wmoReference.DoodadSet > 0 && wmoReference.DoodadSet < sets.Length)
-                    AddDoodads(sets[wmoReference.DoodadSet].FirstInstanceIndex, sets[wmoReference.DoodadSet].Count);
+                if (doodadSet > 0 && doodadSet < sets.Length)
+                    AddDoodads(sets[doodadSet].FirstInstanceIndex, sets[doodadSet].Count);
             }
             if (cancellationToken.IsCancellationRequested)
                 return;
@@ -1514,9 +1530,9 @@ namespace WDE.MapRenderer.Managers
                     * Matrix.CreateTranslation(doodad.Position) * wmoMatrix;
 
                 if (doodadMesh != null)
-                    SpawnM2Instance(doodadMesh, doodadWorld, $"{wmoReference.Id} doodad {d}", wmoEntity);
+                    SpawnM2Instance(doodadMesh, doodadWorld, $"{name} doodad {d}", wmoEntity);
                 else
-                    SpawnEffectsOnly(effectsModel!, doodadWorld, $"{wmoReference.Id} doodad {d}", wmoEntity);
+                    SpawnEffectsOnly(effectsModel!, doodadWorld, $"{name} doodad {d}", wmoEntity);
 
                 if (LoadBudgetExceeded())
                     await engine.NextFrame;
