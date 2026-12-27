@@ -249,8 +249,8 @@ public sealed class CombatObserver
             {
                 if (!started.Remove((guid, spell)))
                     AddCast(RecordOf(entry), fight, e, spell, entryOf);
-                else if (e.HitNobody == true && fight.Casts.FindLastIndex(c => c.Spell == spell) is >= 0 and var index)
-                    fight.Casts[index] = fight.Casts[index] with { HitNobody = true };
+                else if (fight.Casts.FindLastIndex(c => c.Spell == spell) is >= 0 and var index)
+                    fight.Casts[index] = WithEnd(RecordOf(entry), fight.Casts[index], e, spell, entryOf);
                 return;
             }
             // it is started again when it was interrupted, or when the swing it waits for doesn't come
@@ -380,11 +380,29 @@ public sealed class CombatObserver
         for (int i = fight.Casts.Count - 1; i >= 0 && e.TimeMs - fight.Casts[i].TimeMs < SameCastMs; --i)
             if (fight.Casts[i].Spell == spell)
                 return;
-        var onSelf = e.Target == null ? e.Targets is { Count: 1 } targets && targets[0] == e.Guid : e.Target == e.Guid;
+        var target = TargetOf(record, e, spell, entryOf);
+        fight.Casts.Add(new FightCast(spell, e.TimeMs, e.Packet, e.HealthPct, target.IsSelf, e.Type != SniffEventType.SpellCast, target.Guid, target.IsCreature, e.CastTimeMs > 0, e.HitNobody == true));
+    }
+
+    /// <summary>With old clients only the end of a cast tells whom it hits.</summary>
+    private FightCast WithEnd(CombatRecord record, FightCast cast, SniffEvent end, uint spell, IReadOnlyDictionary<string, uint> entryOf)
+    {
+        cast = cast with { HitNobody = cast.HitNobody || end.HitNobody == true };
+        if (cast.Target != null || cast.OnSelf)
+            return cast;
+        var target = TargetOf(record, end, spell, entryOf);
+        return cast with { OnSelf = target.IsSelf, Target = target.Guid, OnCreature = target.IsCreature };
+    }
+
+    /// <summary>The guid is null when there is none, or several.</summary>
+    private readonly record struct CastTarget(string? Guid, bool IsSelf, bool IsCreature);
+
+    /// <summary>The creatures among the targets are added to the record.</summary>
+    private CastTarget TargetOf(CombatRecord record, SniffEvent e, uint spell, IReadOnlyDictionary<string, uint> entryOf)
+    {
         var target = e.Target ?? (e.Targets is [var only] ? only : null);
-        fight.Casts.Add(new FightCast(spell, e.TimeMs, e.Packet, e.HealthPct, onSelf, e.Type != SniffEventType.SpellCast, target, !onSelf && target != null && IsCreature(target), e.CastTimeMs > 0, e.HitNobody == true));
-        if (onSelf)
-            return;
+        if (target != null && target == e.Guid)
+            return new CastTarget(target, true, false);
         foreach (var other in e.Target != null ? [e.Target] : e.Targets ?? [])
             if (other != e.Guid && IsCreature(other))
             {
@@ -393,6 +411,7 @@ public sealed class CombatObserver
                     creatures = record.TargetEntries[spell] = new();
                 creatures.Add(creature);
             }
+        return new CastTarget(target, false, target != null && IsCreature(target));
 
         bool IsCreature(string guid) => entryOf.TryGetValue(guid, out var entry) && database.GetCachedCreatureTemplate(entry) != null;
     }

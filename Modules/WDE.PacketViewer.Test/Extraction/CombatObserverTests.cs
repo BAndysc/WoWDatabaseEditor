@@ -41,6 +41,20 @@ public class CombatObserverTests
         Assert.That(Observe().Spells[Cleave].Repeat, Is.EqualTo(new[] { 12000 }));
     }
 
+    /// <summary>Old clients get no target with the start.</summary>
+    [TestCase("a", 1, 0)]
+    [TestCase("b", 0, 1)]
+    public void TheEndOfACastTellsItsTarget(string target, int onSelf, int onOthers)
+    {
+        Add(SniffEventType.CombatEnter, 0);
+        Add(SniffEventType.SpellCastStart, 3000, Cleave, 1500);
+        Add(SniffEventType.SpellCast, 4500, Cleave);
+        sniff.Events[^1].Targets = [target];
+        Add(SniffEventType.CombatExit, 9000);
+        var seen = Observe().Spells[Cleave];
+        Assert.That((seen.OnSelf, seen.OnOthers), Is.EqualTo((onSelf, onOthers)));
+    }
+
     [Test]
     public void ACreatureWhichIsKilledAtOnceFought()
     {
