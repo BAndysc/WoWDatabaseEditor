@@ -244,7 +244,7 @@ public sealed class CombatTalk
             notes.Add($"Speaks at {count} of {times} {what}{(times < FightsToTellChance ? ", too few to tell the chance" : "")}: {string.Join(", ", said.Select(l => $"'{l.Key}'"))}");
         }
         if (data.Answers.Count > 0)
-            notes.Add($"Left out, said right after the player chose an option of the gossip: {string.Join(", ", data.Answers.Select(text => $"'{text}'"))}. An event of the gossip option says it");
+            notes.Add($"Left out, said right after the player chose an option of the gossip, or clicked it: {string.Join(", ", data.Answers.Select(text => $"'{text}'"))}. An event of the gossip option or of the click says it");
         if (data.KilledAtOnce > 0)
             notes.Add($"It was killed at once {data.KilledAtOnce} times, so these lines can be the ones of the beginning of the fight or of the death: {string.Join(", ", data.SaidWhenKilledAtOnce.Select(text => $"'{text}'"))}");
         if (data.Fled > 0)

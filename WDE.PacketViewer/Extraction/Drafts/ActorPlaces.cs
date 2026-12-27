@@ -13,6 +13,9 @@ namespace WDE.PacketViewer.Extraction.Drafts;
 /// <param name="Packet">which tells it</param>
 public readonly record struct ActorRide(uint Entry, long TimeMs, int Packet);
 
+/// <summary>A line in a language which the player does not understand.</summary>
+public readonly record struct UnclearLine(uint Entry, long TimeMs, int Packet);
+
 /// <summary>Where the actors of a scene are, at any moment of it.</summary>
 public sealed class ActorPlaces
 {
@@ -32,6 +35,7 @@ public sealed class ActorPlaces
     private readonly Dictionary<string, long> lastSeen = new();
     /// <summary>When they got on a vehicle.</summary>
     private readonly List<ActorRide> rides = new();
+    private readonly List<UnclearLine> unclearLines = new();
     private readonly ILookup<uint, string> guidsOf;
     private readonly long start;
 
@@ -70,6 +74,9 @@ public sealed class ActorPlaces
                         if (e.TimeMs >= start)
                             rides.Add(new ActorRide(objects[moved].Entry, e.TimeMs - start, e.Packet));
                         break;
+                    case SniffEventType.Chat when e.UnclearText != null && e.TimeMs >= start:
+                        unclearLines.Add(new UnclearLine(objects[moved].Entry, e.TimeMs - start, e.Packet));
+                        break;
                     case SniffEventType.VehicleExit:
                         vehicleOf.Remove(moved);
                         break;
@@ -93,6 +100,8 @@ public sealed class ActorPlaces
 
     /// <summary>When the ones of the entry got on a vehicle.</summary>
     public IEnumerable<ActorRide> RidesOf(uint entry) => rides.Where(r => r.Entry == entry);
+
+    public IEnumerable<UnclearLine> UnclearLinesOf(uint entry) => unclearLines.Where(l => l.Entry == entry);
 
     /// <returns>null = it does not tell a place</returns>
     private static Way? WayOf(SniffEvent e) => ScenePosition.Of(e.Position) is not { } to ? null : e.Type switch

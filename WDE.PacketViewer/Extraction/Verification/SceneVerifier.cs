@@ -410,6 +410,10 @@ public sealed class SceneVerifier
             foreach (var ride in places.RidesOf(step.Entry))
                 if (ride.TimeMs >= step.Time.Min + offset - TimeTolerance && ride.TimeMs <= step.Time.Max + offset + TimeTolerance)
                     return check with { SeenAt = ride.TimeMs, Packet = ride.Packet };
+        if (step.Kind == SceneStepKind.Talk && places != null)
+            foreach (var unclear in places.UnclearLinesOf(step.Entry))
+                if (unclear.TimeMs >= step.Time.Min + offset - TimeTolerance && unclear.TimeMs <= step.Time.Max + offset + TimeTolerance)
+                    return check with { Result = VerificationResult.CantTell, Why = "It says something then, but in a language which the player does not understand", SeenAt = unclear.TimeMs, Packet = unclear.Packet };
         // the line is early or late, and the emote with it
         if (IsEmote(step.Kind) && LineWith(step) is { } moved && partsTaken.Add((moved, false)))
             return check with { SeenAt = moved.Time, Packet = moved.Packet != 0 ? moved.Packet : null };

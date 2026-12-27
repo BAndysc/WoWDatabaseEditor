@@ -57,6 +57,16 @@ public static class SceneNotes
             }
     }
 
+    /// <summary>Lines whose text the sniff does not have.</summary>
+    /// <param name="events">of the sniff</param>
+    /// <param name="actors">the guids</param>
+    /// <param name="fromPacket">the first packet of the scene</param>
+    /// <param name="toPacket">the last packet of the scene</param>
+    /// <param name="startMs">when the draft starts in the sniff</param>
+    public static IEnumerable<string> OfUnclearLines(IReadOnlyList<SniffEvent> events, IReadOnlySet<string> actors, int fromPacket, int toPacket, long startMs) =>
+        events.Where(e => e.UnclearText != null && e.Packet >= fromPacket && e.Packet <= toPacket && e.Guid != null && actors.Contains(e.Guid)).Take(MaxShown)
+            .Select(e => $"{e.Entry} says something at {e.TimeMs - startMs} ms (packet {e.Packet}) in {(SpokenLanguage)(e.Language ?? 0)}, which the player does not understand: the sniff has only random words, the line is left out");
+
     private static string CasterOf(IReadOnlyList<SniffEvent> events, int spawn, uint spell)
     {
         for (int i = spawn; i >= 0 && events[spawn].TimeMs - events[i].TimeMs <= SceneTrigger.MaxDelay; --i)

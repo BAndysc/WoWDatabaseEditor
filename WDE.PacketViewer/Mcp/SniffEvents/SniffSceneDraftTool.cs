@@ -133,6 +133,7 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
 
         await AddOtherScripts(scene);
         notes.AddRange(SceneNotes.OfFights(scene.Sniff.Events, scene.Actors, input.FromPacket, input.ToPacket, scene.StartMs));
+        notes.AddRange(SceneNotes.OfUnclearLines(scene.Sniff.Events, scene.Actors, input.FromPacket, input.ToPacket, scene.StartMs));
         notes.AddRange(SceneNotes.OfVehicles(scene.Sniff.Events, scene.Actors, input.FromPacket, input.ToPacket, scene.StartMs));
         notes.AddRange(SceneNotes.OfSpawnsBefore(scene.Sniff.Events, scene.Content.Actors, steps, scene.Content.Objects, spells.Value, scene.StartMs));
         var trigger = await FindTrigger(scene);

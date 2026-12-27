@@ -607,6 +607,8 @@ public sealed class CreatureVerifier
             }
             else if (line.When is { } then && fights.SaidAt.Any(s => s.When == then && IsOneOf(line.Texts, s.Text)))
                 Check(line.Place, what, VerificationResult.CantTell, "It was said then, but at other moments as often");
+            else if (fights.UnclearLines > 0 && !fights.Said.Keys.Any(said => IsOneOf(line.Texts, said)))
+                Check(line.Place, what, VerificationResult.CantTell, $"Not heard, but it said {fights.UnclearLines} lines in a language which the player does not understand");
             else if (line.Health is { } health)
                 VerifyHealth(line, $"{what} {health}", health);
             else if (fights.Said.Where(s => IsOneOf(line.Texts, s.Key)).Sum(s => s.Value) is > 0 and var times)

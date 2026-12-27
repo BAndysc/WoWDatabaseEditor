@@ -273,6 +273,17 @@ public class CreatureVerifierTests
         Assert.That(CreatureVerifier.Verify(script, fights, record, spells).Checks.Single().Result, Is.EqualTo(expected));
     }
 
+    [TestCase(0, VerificationResult.NotSeen)]
+    [TestCase(1, VerificationResult.CantTell)]
+    public void ALineInAnotherLanguageIsNotMissing(int unclearLines, VerificationResult expected)
+    {
+        for (int i = 0; i < 5; ++i)
+            fights.Fights.Add(new Fight { Guid = "c", FirstPacket = 1, StartMs = 0, SeenFromMs = 0, EndMs = FightLength });
+        fights.UnclearLines = unclearLines;
+        script.Lines.Add(new ScriptedLine(new ScriptPlace(ScriptPart.Event, 0), 100, CombatCast.Aggro, ["For the Alliance!"]));
+        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(expected));
+    }
+
     [TestCase(3, true, VerificationResult.Differs)]
     [TestCase(3, false, VerificationResult.Confirmed)]
     [TestCase(2, true, VerificationResult.Confirmed, Description = "too few to tell")]

@@ -226,7 +226,11 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
         if (packet.IsAddonMessage())
             return false;
         var e = Add(basePacket, SniffEventType.Chat, packet.Sender);
-        e.Text = chatProcessor.GetTextForChar(basePacket);
+        var text = chatProcessor.GetTextForChar(basePacket);
+        if (e.IsOfCreature && !SpokenLanguages.IsUnderstood((SpokenLanguage)packet.Language, RaceOfPlayer()))
+            e.UnclearText = text;
+        else
+            e.Text = text;
         e.ChatType = packet.Type;
         e.Language = packet.Language != 0 ? packet.Language : null;
         e.Emote = chatProcessor.GetEmoteForChat(basePacket);
@@ -235,6 +239,8 @@ public unsafe class SniffEventCollector : CompoundProcessor<bool, IWaypointProce
         e.HealthPct = HealthOf(packet.Sender);
         return base.Process(in basePacket, in packet);
     }
+
+    private CharacterRaces RaceOfPlayer() => PlayerGuid is { } player ? SpokenLanguages.RaceOf((byte)updateObjectFollower.GetIntOrDefault(player, "UNIT_FIELD_BYTES_0", 0)) : CharacterRaces.None;
 
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketQueryCreatureResponse packet)
     {
@@ -1193,6 +1199,8 @@ public sealed class SniffEvent
     [Newtonsoft.Json.JsonIgnore]
     public bool IsOfCreature => ObjectType is UniversalHighGuid.Creature or UniversalHighGuid.Vehicle;
     public string? Text { get; set; }
+    /// <summary>Said in the language of the other faction: the client got random words, not the text.</summary>
+    public string? UnclearText { get; set; }
     public int? ChatType { get; set; }
     public int? Language { get; set; }
     public int? Emote { get; set; }

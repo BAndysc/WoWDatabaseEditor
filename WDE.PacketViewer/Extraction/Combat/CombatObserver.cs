@@ -71,6 +71,8 @@ public sealed class CombatRecord
     public int Spawns { get; internal set; }
     /// <summary>All its lines, with how many times it said them.</summary>
     public Dictionary<string, int> Said { get; } = new();
+    /// <summary>How many lines it said in a language which the player does not understand.</summary>
+    public int UnclearLines { get; internal set; }
     /// <summary>What a script can cast in a fight.</summary>
     public IReadOnlyDictionary<uint, CombatObservation> Spells { get; internal set; } = new Dictionary<uint, CombatObservation>();
     /// <summary>What it casts in the moment of its death.</summary>
@@ -353,6 +355,9 @@ public sealed class CombatObserver
                         RecordOf(entry).Moments[spell].AtEnd++;
             switch (e.Type)
             {
+                case SniffEventType.Chat when e.UnclearText != null:
+                    RecordOf(entry).UnclearLines++;
+                    break;
                 case SniffEventType.Chat when !string.IsNullOrEmpty(e.Text):
                     var said = RecordOf(entry).Said;
                     said[e.Text] = said.GetValueOrDefault(e.Text) + 1;
