@@ -66,6 +66,9 @@ namespace WoWDatabaseEditorCore.Avalonia.Managers
 
         public OpenMessageBox? OpenMessageBox => openMessageBox;
 
+        private volatile int requestedCount;
+        public int RequestedCount => requestedCount;
+
         public MessageBoxService(IMainWindowHolder mainWindowHolder,
             IEventAggregator eventAggregator)
         {
@@ -162,6 +165,7 @@ namespace WoWDatabaseEditorCore.Avalonia.Managers
         public Task<T?> ShowDialog<T>(IMessageBox<T> messageBox)
         {
             var topWindow = mainWindowHolder.TopWindow;
+            requestedCount++;
 
             // Only one message box is shown at a time, whatever window it would belong to. They used to be queued per
             // owner window, and as the "top window" changes while dialogs open, the first run showed the error

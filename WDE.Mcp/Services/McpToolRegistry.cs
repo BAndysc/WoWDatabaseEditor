@@ -28,8 +28,8 @@ public class McpToolRegistry : IMcpToolRegistry
 {
     // a tool which waits for the user longer than this answers with the question instead
     private static readonly TimeSpan MessageBoxPatience = TimeSpan.FromSeconds(5);
-    // the box was there before the tool: most tools don't care, but the question of the tool can wait behind it
-    private static readonly TimeSpan OldMessageBoxPatience = TimeSpan.FromSeconds(60);
+    // the box was there before the tool and the tool asked nothing: it only works long, or a window it opens waits
+    private static readonly TimeSpan OldMessageBoxPatience = TimeSpan.FromMinutes(5);
 
     private readonly IMainThread mainThread;
     private readonly IOpenMessageBoxService messageBoxes;
@@ -104,8 +104,11 @@ public class McpToolRegistry : IMcpToolRegistry
             var execution = entry.tool.ThreadMode == McpToolThreadMode.Background
                 ? entry.tool.Execute(input, token)
                 : mainThread.Schedule(() => entry.tool.Execute(input, token));
-            if (!await CompletesWithoutTheUser(execution, token))
-                return Error("The tool is still running, but it can't finish before the user answers. " + DescribeOpenMessageBox());
+            var waits = await WaitForTheTool(execution, token);
+            if (waits != ToolWait.Done)
+                return Error((waits == ToolWait.ForTheUser
+                    ? "The tool is still running, but it can't finish before the user answers. "
+                    : "The tool is still running after 5 minutes. Maybe it is only slow, maybe it waits until the user answers. ") + DescribeOpenMessageBox());
             var result = await execution;
 
             var text = result switch
@@ -139,9 +142,17 @@ public class McpToolRegistry : IMcpToolRegistry
         }
     }
 
-    private async Task<bool> CompletesWithoutTheUser(Task execution, CancellationToken token)
+    private enum ToolWait
+    {
+        Done,
+        ForTheUser,
+        TooLong
+    }
+
+    private async Task<ToolWait> WaitForTheTool(Task execution, CancellationToken token)
     {
         var old = messageBoxes.OpenMessageBox;
+        var requested = messageBoxes.RequestedCount;
         var asked = old;
         var askedAt = Environment.TickCount64;
         while (!execution.IsCompleted)
@@ -154,13 +165,17 @@ public class McpToolRegistry : IMcpToolRegistry
                 asked = open;
                 askedAt = Environment.TickCount64;
             }
-            else if (asked != null && Environment.TickCount64 - askedAt > (ReferenceEquals(asked, old) ? OldMessageBoxPatience : MessageBoxPatience).TotalMilliseconds && !execution.IsCompleted)
+            else if (asked != null)
             {
+                // the question of the tool can wait behind the box which was open already
+                bool forTheUser = !ReferenceEquals(asked, old) || messageBoxes.RequestedCount != requested;
+                if (Environment.TickCount64 - askedAt <= (forTheUser ? MessageBoxPatience : OldMessageBoxPatience).TotalMilliseconds || execution.IsCompleted)
+                    continue;
                 _ = execution.ContinueWith(static t => Console.WriteLine($"[MCP] A tool failed after the user answered: {t.Exception!.GetBaseException()}"), TaskContinuationOptions.OnlyOnFaulted);
-                return false;
+                return forTheUser ? ToolWait.ForTheUser : ToolWait.TooLong;
             }
         }
-        return true;
+        return ToolWait.Done;
     }
 
     private string? DescribeOpenMessageBox()

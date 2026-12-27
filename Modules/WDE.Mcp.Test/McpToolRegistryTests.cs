@@ -34,6 +34,7 @@ public class FakeMainThread : IMainThread
 public class FakeMessageBoxes : IOpenMessageBoxService
 {
     public OpenMessageBox? OpenMessageBox { get; set; }
+    public int RequestedCount { get; set; }
 }
 
 public enum TestKind
@@ -192,6 +193,18 @@ public class McpToolRegistryTests
         var result = await call;
         Assert.That(result.IsError, Is.True);
         Assert.That(Text(result), Does.Contain("Unsaved changes"));
+    }
+
+    [Test]
+    public async Task CallTool_WhoseQuestionWaitsBehindAnotherOne_AnswersWithTheOpenOne()
+    {
+        messageBoxes.OpenMessageBox = new OpenMessageBox("Terms of use", "Do you agree?", "", new[] { "Yes" });
+        registry = new McpToolRegistry(new IMcpTool[] { new NeverEndingTool() }, mainThread, messageBoxes);
+        var call = registry.CallTool("never_ending", null, CancellationToken.None);
+        messageBoxes.RequestedCount++;
+        var result = await call;
+        Assert.That(result.IsError, Is.True);
+        Assert.That(Text(result), Does.Contain("Terms of use"));
     }
 
     [Test]
