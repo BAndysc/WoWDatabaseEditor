@@ -637,7 +637,25 @@ public partial class AnimationSystem
         return true;
     }
 
-    private const float AnimationDistance = 100;
+    // nearer than this everything is animated in every frame
+    private const float FullRateDistance = 150;
+    // further away the poses are computed less often: (distance, milliseconds between two poses)
+    private static readonly (float Distance, float Interval)[] ReducedRates = { (300, 33), (500, 66), (800, 125) };
+    // a big model is seen from further: a model this many times bigger than a man counts as that many times nearer
+    private const float ReferenceSize = 3;
+    private const float MaxSizeFactor = 6;
+
+    /// <returns>Milliseconds between two poses, 0 = every frame, infinity = it doesn't move at all</returns>
+    private static float GetPoseInterval(float distance, float size)
+    {
+        distance /= Math.Clamp(size / ReferenceSize, 1, MaxSizeFactor);
+        if (distance < FullRateDistance)
+            return 0;
+        foreach (var rate in ReducedRates)
+            if (distance < rate.Distance)
+                return rate.Interval;
+        return float.PositiveInfinity;
+    }
 
     private float cachedDelta;
 
@@ -658,8 +676,10 @@ public partial class AnimationSystem
                     continue;
 
                 var animationData = animationAccess[i];
-                // far away nothing moves, but everything has the pose of what it does
-                bool far = Vector3.DistanceSquared(cameraPosition, localToWorldAccess[i].Position) > AnimationDistance * AnimationDistance;
+                // very far away nothing moves, but everything has the pose of what it does
+                float interval = GetPoseInterval(Vector3.Distance(cameraPosition, localToWorldAccess[i].Position),
+                    worldMeshBounds.HasValue ? worldMeshBounds.Value[i].box.Size.Length() : 0);
+                bool far = float.IsPositiveInfinity(interval);
                 if (far)
                 {
                     animationData.SetNewOneShotAnimation = 0;
@@ -684,7 +704,23 @@ public partial class AnimationSystem
 
                 if (far)
                     animationData._bodyFade = animationData._upperFade = default;
-                if (!AnimationTickTime(delta, animationData))
+
+                float step = delta;
+                if (interval > 0 && !far)
+                {
+                    // not all in the same frame
+                    if (animationData._sincePose < 0)
+                        animationData._sincePose = interval * (itr[i].Id * 0.618034f % 1);
+                    animationData._sincePose += delta;
+                    if (animationData._sincePose < interval && animationData._posed)
+                        continue;
+                    step = animationData._sincePose;
+                    animationData._sincePose = 0;
+                }
+                else
+                    animationData._sincePose = -1;
+
+                if (!AnimationTickTime(step, animationData))
                     continue;
 
                 animationData._uploadedSlots = 0;

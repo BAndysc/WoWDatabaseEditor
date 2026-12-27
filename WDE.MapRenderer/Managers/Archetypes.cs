@@ -56,6 +56,7 @@ public class M2AnimationComponentData : IManagedComponentData
     public uint _upperLength;
     public AnimationFade _upperFade;
     public bool _posed; // the caches hold a pose, not just the defaults
+    public float _sincePose = -1; // ms since the last pose of a model which is far and gets them less often, -1 = it gets them in every frame
     // global buffer offsets (assigned once at entity creation via AnimationSystem.AllocateAnimationSlots)
     public int BoneBase;
     public int ColorBase;
