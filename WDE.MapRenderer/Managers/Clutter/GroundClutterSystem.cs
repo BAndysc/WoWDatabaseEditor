@@ -339,12 +339,12 @@ public sealed class GroundClutterSystem : IDisposable
         }
     }
 
-    private unsafe string? GetModelPath(uint id, ClutterModel model)
+    private unsafe FileId? GetModelPath(uint id, ClutterModel model)
     {
         if (!doodads.TryGetValue(id, out var doodad))
             return null;
         model.AlignToTerrain = (doodad->Flags & GroundEffectDoodadFlags.AlignToTerrain) != 0;
-        return ModelsDirectory + doodad->Model.ToString();
+        return doodad->ModelFileId != 0 ? new FileId(doodad->ModelFileId) : ModelsDirectory + doodad->Model.ToString();
     }
 
     private unsafe int Generate(in Cell cell, float density, float baseHeight)

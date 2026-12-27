@@ -22,11 +22,35 @@ public unsafe ref struct GroundEffectTexture
         }
         Density = row.GetUInt(1 + 2 * DoodadsCount);
     }
+
+    /// <summary>A row of Legion</summary>
+    public GroundEffectTexture(IWdcIterator row)
+    {
+        Id = (uint)row.Id;
+        for (int i = 0; i < DoodadsCount; ++i)
+        {
+            DoodadId[i] = row.GetUShort("DoodadID", i);
+            // a signed byte in the table: nothing is ever less likely than not at all
+            DoodadWeight[i] = (uint)Math.Max(0, (int)row.GetSByte("DoodadWeight", i));
+        }
+        Density = row.GetUInt("Density");
+    }
 }
 
 public class GroundEffectTextureStore : NativeBaseDbcStore<uint, GroundEffectTexture>
 {
     public GroundEffectTextureStore(IDBC rows) : base(rows.RecordCount)
+    {
+        int index = 0;
+        foreach (var row in rows)
+        {
+            ref var o = ref this.ElementAt(index++);
+            o = new GroundEffectTexture(row);
+            Set(o.Id, ref o);
+        }
+    }
+
+    public GroundEffectTextureStore(IWDC rows) : base(rows.RecordCount)
     {
         int index = 0;
         foreach (var row in rows)
