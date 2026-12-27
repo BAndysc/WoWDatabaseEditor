@@ -2,6 +2,7 @@ using TheEngine.PhysicsSystem;
 using TheMaths;
 using WDE.MapRenderer.Managers;
 using WDE.MapRenderer.Managers.Entities;
+using WDE.PacketViewer.Utils;
 using WowPacketParser.Proto;
 
 namespace WDE.SniffRenderer.Rendering;
@@ -36,6 +37,13 @@ public sealed class ReplayCamera
     // the ground lifts the camera a bit late, it is kept higher over it than this
     private const float MaxLateLift = 0.6f;
     private const float LiftTime = 0.15f;
+
+    // Somebody on something big (a siege engine, a dragon) is looked at from further away, or the camera would be
+    // inside it: the usual distance is right for what is this big (the radius which its model collides with), and it grows with it
+    private const float SizeForDistance = 2.5f;
+    private const float MaxFar = 5;
+    // by how much the distance is longer now
+    private float far = 1;
 
     private readonly ReplayScene scene;
     private readonly IGameContext gameContext;
@@ -128,6 +136,31 @@ public sealed class ReplayCamera
         followed = place.XYZ();
     }
 
+    /// <summary>By how much the camera is to be further away than usual: the biggest of the player, its mount and
+    /// what carries it says it.</summary>
+    private float GetFar()
+    {
+        if (!scene.Replay.AllObjects.TryGetValue(scene.Replay.PlayerGuid, out var obj))
+            return 1;
+        long time = scene.Clock.Time;
+        float size = 0;
+        var guid = scene.Replay.PlayerGuid;
+        for (int depth = 0; depth < 5; ++depth)
+        {
+            if (scene.GetShownUnit(guid) is { } unit)
+            {
+                if (unit.Model is { } model)
+                    size = MathF.Max(size, model.collision_sphere_radius * unit.BaseScale);
+                if (unit.Mount is { } mount)
+                    size = MathF.Max(size, mount.model.collision_sphere_radius * mount.scale);
+            }
+            guid = obj.Vehicle.GetValueAt(time).Vehicle;
+            if (guid.IsEmpty() || !scene.Replay.AllObjects.TryGetValue(guid, out obj))
+                break;
+        }
+        return Math.Clamp(size / SizeForDistance, 1, MaxFar);
+    }
+
     /// <summary>How much higher the camera has to be: one which goes down a slope with the player would end under
     /// the ground.</summary>
     private float GetLift(Vector3 camera, float playerHeight)
@@ -196,6 +229,7 @@ public sealed class ReplayCamera
             smoothed = position;
             lift = 0;
             reach = 1;
+            far = 1;
             groundLooked = sightLooked = false;
         }
         else
@@ -203,18 +237,19 @@ public sealed class ReplayCamera
             // moved by hand since the last frame: from now on it is kept where it was put
             if (Vector3.DistanceSquared(camera, placed) > 0.0001f)
             {
-                offset = camera - smoothed;
+                offset = (camera - smoothed) / far;
                 lift = 0;
                 reach = 1;
             }
             float seconds = Math.Clamp(deltaMs / 1000, 0, 0.1f);
+            far += (GetFar() - far) * Share(seconds, EaseOutTime);
             smoothed += (position - smoothed) * Share(seconds, FollowTime);
             // somebody fast would leave the camera far behind
             var behind = smoothed - position;
             if (behind.LengthSquared() > MaxBehind * MaxBehind)
                 smoothed = position + Vector3.Normalize(behind) * MaxBehind;
 
-            var wanted = smoothed + offset;
+            var wanted = smoothed + offset * far;
             float neededLift = GetLift(wanted, smoothed.Z);
             lift += (neededLift - lift) * Share(seconds, neededLift > lift ? LiftTime : EaseOutTime);
             lift = MathF.Max(lift, neededLift - MaxLateLift);
