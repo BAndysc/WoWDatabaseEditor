@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Collections;
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using SixLabors.ImageSharp.PixelFormats;
 using TheEngine.Resources;
@@ -317,7 +318,9 @@ namespace WDE.MapRenderer.Managers
         private const uint HeightsGlobalBinding = 3;
         private const uint ChunkToSplatGlobalBinding = 4;
         private const int HeightsSlotElements = Constants.VerticesInChunk * Constants.ChunksInBlock;
-        private const int ChunkToSplatSlotElements = Constants.ChunksInBlock;
+        // for each chunk: the textures of its layers, their height textures, and how much the heights count (see lit.vert)
+        private const int SplatElementsPerChunk = 4;
+        private const int ChunkToSplatSlotElements = Constants.ChunksInBlock * SplatElementsPerChunk;
         private readonly IStaticGlobalBuffer<Vector4> heightsGlobalBuffer;
         private readonly IStaticGlobalBuffer<Int4> chunkToSplatGlobalBuffer;
 
@@ -377,6 +380,25 @@ namespace WDE.MapRenderer.Managers
             const int initialTileSlots = 64;
             heightsGlobalBuffer = engine.CreateStaticGlobalBuffer<Vector4>(HeightsGlobalBinding, HeightsSlotElements, initialTileSlots);
             chunkToSplatGlobalBuffer = engine.CreateStaticGlobalBuffer<Int4>(ChunkToSplatGlobalBinding, ChunkToSplatSlotElements, initialTileSlots);
+        }
+
+        /// <summary>The color painted on a vertex of the ground as one number, the way lit.vert reads it</summary>
+        private static float PackVertexColor(byte[]? colors, int vertex)
+        {
+            if (colors == null)
+                return NeutralPackedColor;
+            // blue, green, red
+            return colors[vertex * 4 + 2] + colors[vertex * 4 + 1] * 256 + colors[vertex * 4] * 65536;
+        }
+
+        private const float NeutralPackedColor = AdtChunk.NeutralVertexColor * (1 + 256 + 65536);
+
+        private static string GetHeightTexturePath(string texturePath)
+        {
+            const string extension = ".blp";
+            return texturePath.EndsWith(extension, StringComparison.OrdinalIgnoreCase)
+                ? string.Concat(texturePath.AsSpan(0, texturePath.Length - extension.Length), "_h", extension)
+                : texturePath + "_h";
         }
 
         [StructLayout(LayoutKind.Sequential, Pack = 4)]
@@ -488,7 +510,7 @@ namespace WDE.MapRenderer.Managers
             ADT adt = null!;
 
             heightsNormal = new Vector4[1 * Constants.VerticesInChunk * Constants.ChunksInBlock];
-            chunkToSplatIdxBindless = new Int4[Constants.ChunksInBlock];
+            chunkToSplatIdxBindless = new Int4[ChunkToSplatSlotElements];
 
             try
             {
@@ -608,11 +630,12 @@ namespace WDE.MapRenderer.Managers
                             }
                             vert.Z.MinMax(ref minHeight, ref maxHeight);
 
+                            // the normal points up, so two of its coordinates are enough: the third place is for the color
                             var norm = c.Normals[k_];
                             heightsNormal[k++] = new Vector4(
                                 norm.X,
                                 norm.Y,
-                                norm.Z,
+                                PackVertexColor(c.VertexColors, k_),
                                 c.Heights[k_] + basePos.Z
                             );
                             k_++;
@@ -711,46 +734,50 @@ namespace WDE.MapRenderer.Managers
             {
                 for (int j = 0; j < Constants.ChunksInBlockY; ++j)
                 {
-                    int? r = null;
-                    int? g = null;
-                    int? b = null;
-                    int? a = null;
-                    int defaultSlot = emptyBindlessIndex;
-                    foreach (var splat in adt.Chunks[chnk].Splats)
+                    var colors = new Int4(emptyBindlessIndex);
+                    var heights = new Int4(emptyBindlessIndex);
+                    // without a height texture all the layers are as high: they just fade one into another
+                    var heightScales = Vector4.Zero;
+                    var heightOffsets = Vector4.One;
+                    var splats = adt.Chunks[chnk].Splats;
+                    for (int layer = 0; layer < splats.Length; ++layer)
                     {
-                        if (splat.TextureId >= adt.Textures.Length)
-                        {
-                            if (r == null)
-                                r = defaultSlot;
-                            else if (g == null)
-                                g = defaultSlot;
-                            else if (b == null)
-                                b = defaultSlot;
-                            else if (a == null)
-                                a = defaultSlot;
+                        if (splats[layer].TextureId >= adt.Textures.Length)
                             continue;
-                        }
-                        var texturePath = adt.Textures[(int)splat.TextureId];
-                        int slot;
-                        if (!textureToBindlessIndex.TryGetValue(texturePath, out slot))
+                        int textureId = (int)splats[layer].TextureId;
+                        var texturePath = adt.Textures[textureId];
+                        if (!textureToBindlessIndex.TryGetValue(texturePath, out var slot))
                         {
                             var splatTex = await woWTextureManager.GetTexture(texturePath);
                             slot = textureManager.GetBindlessIndex(splatTex);
                             textureToBindlessIndex[texturePath] = slot;
                             chunk.bindlessSplatTextures.Add(splatTex);
                         }
+                        colors[layer] = slot;
 
-                        if (r == null)
-                            r = slot;
-                        else if (g == null)
-                            g = slot;
-                        else if (b == null)
-                            b = slot;
-                        else if (a == null)
-                            a = slot;
+                        if (adt.TextureHeights == null || textureId >= adt.TextureHeights.Length)
+                            continue;
+                        var heightPath = GetHeightTexturePath(texturePath);
+                        if (!textureToBindlessIndex.TryGetValue(heightPath, out var heightSlot))
+                        {
+                            var heightTex = await woWTextureManager.GetTexture(heightPath);
+                            heightSlot = heightTex == woWTextureManager.EmptyTexture ? -1 : textureManager.GetBindlessIndex(heightTex);
+                            textureToBindlessIndex[heightPath] = heightSlot;
+                            if (heightSlot != -1)
+                                chunk.bindlessSplatTextures.Add(heightTex);
+                        }
+                        if (heightSlot == -1)
+                            continue;
+                        heights[layer] = heightSlot;
+                        heightScales[layer] = adt.TextureHeights[textureId].Scale;
+                        heightOffsets[layer] = adt.TextureHeights[textureId].Offset;
                     }
 
-                    chunkToSplatIdxBindless[chnk] = new Int4(r ?? defaultSlot, g ?? defaultSlot, b ?? defaultSlot, a ?? defaultSlot);
+                    int first = chnk * SplatElementsPerChunk;
+                    chunkToSplatIdxBindless[first] = colors;
+                    chunkToSplatIdxBindless[first + 1] = heights;
+                    chunkToSplatIdxBindless[first + 2] = Unsafe.BitCast<Vector4, Int4>(heightScales);
+                    chunkToSplatIdxBindless[first + 3] = Unsafe.BitCast<Vector4, Int4>(heightOffsets);
 
                     chnk++;
                 }

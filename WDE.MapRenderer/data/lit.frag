@@ -8,6 +8,9 @@ layout(location = 0) in vec4 Color;
 layout(location = 2) in vec4 WorldPos;
 layout(location = 3) flat in ivec4 SplatId;
 layout(location = 4) in vec4 Normal;
+layout(location = 6) flat in ivec4 HeightId;
+layout(location = 7) flat in vec4 HeightScale;
+layout(location = 8) flat in vec4 HeightOffset;
 layout (location = 0) out vec4 FragColor;
 layout (location = 1) out uint ObjectIndexOutputBuffer;
 #endif
@@ -74,7 +77,19 @@ void main()
     vec4 col2 = sampleSplat(SplatId.g);
     vec4 col3 = sampleSplat(SplatId.b);
     vec4 col4 = sampleSplat(SplatId.a);
-    FragColor = vec4((1.0-colSplat.r-colSplat.g-colSplat.b) * col1.rgb + colSplat.r * col2.rgb + colSplat.g * col3.rgb + colSplat.b * col4.rgb, 1.0);
+    vec4 weights = vec4(1.0 - colSplat.r - colSplat.g - colSplat.b, colSplat.rgb);
+    if (HeightScale != vec4(0.0))
+    {
+        // where layers meet, the one which is higher there wins: stones stick out of the sand between them
+        vec4 heights = vec4(sampleSplat(HeightId.r).a, sampleSplat(HeightId.g).a, sampleSplat(HeightId.b).a, sampleSplat(HeightId.a).a);
+        vec4 raised = weights * (heights * HeightScale + HeightOffset);
+        float highest = max(max(raised.x, raised.y), max(raised.z, raised.w));
+        raised *= vec4(1.0) - clamp(vec4(highest) - raised, 0.0, 1.0);
+        float total = raised.x + raised.y + raised.z + raised.w;
+        if (total > 0.0001)
+            weights = raised / total;
+    }
+    FragColor = vec4((weights.x * col1.rgb + weights.y * col2.rgb + weights.z * col3.rgb + weights.w * col4.rgb) * Color.rgb, 1.0);
 
     // prebaked ADT (MCSH) shadow, stored in the splat atlas alpha; only when dynamic cascaded
     // shadows are off (cascadeCount <= 0), otherwise lighting() already darkens these areas and

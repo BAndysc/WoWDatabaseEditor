@@ -29,7 +29,13 @@ layout(location = 0) out vec4 Color;
 layout(location = 2) out vec4 WorldPos;
 layout(location = 3) flat out ivec4 SplatId;
 layout(location = 4) out vec4 Normal;
+layout(location = 6) flat out ivec4 HeightId;
+layout(location = 7) flat out vec4 HeightScale;
+layout(location = 8) flat out vec4 HeightOffset;
 #endif
+
+// the color painted on the ground which changes nothing
+const float NEUTRAL_COLOR = 127.0;
 
 void main()
 {
@@ -46,9 +52,19 @@ void main()
     gl_Position = projection * view * worldPos;
     TexCoord = vec4(uv1, 0.0, 0.0);
 #ifndef DEPTH_PASS
-    SplatId = chunkToSplatData[materials[matIdx].splatOffset + localVertex / 145];
-    Normal = vec4(normalize(normalHeight.xyz), 1.0);
+    // four elements for a chunk: textures of the layers, their height textures, and how much the heights count
+    int splat = materials[matIdx].splatOffset + ChunkId * 4;
+    SplatId = chunkToSplatData[splat];
+    HeightId = chunkToSplatData[splat + 1];
+    HeightScale = intBitsToFloat(chunkToSplatData[splat + 2]);
+    HeightOffset = intBitsToFloat(chunkToSplatData[splat + 3]);
+    // the ground never faces down: the third coordinate of the normal follows from the two others,
+    // its place has the painted color, a byte for each of red, green and blue
+    vec2 normalXY = normalHeight.xy;
+    Normal = vec4(normalize(vec3(normalXY, sqrt(max(1.0 - dot(normalXY, normalXY), 0.0001)))), 1.0);
+    float packedColor = normalHeight.z;
+    vec3 painted = vec3(mod(packedColor, 256.0), mod(floor(packedColor / 256.0), 256.0), floor(packedColor / 65536.0));
     WorldPos = worldPos;
-    Color = color;
+    Color = vec4(painted / NEUTRAL_COLOR, 1.0);
 #endif
 }

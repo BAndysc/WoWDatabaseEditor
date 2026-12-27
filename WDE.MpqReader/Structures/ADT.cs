@@ -144,6 +144,11 @@ namespace WDE.MpqReader.Structures
         public Vector3 BasePosition { get; }
         public float[] Heights { get; } = new float[9 * 9 + 8 * 8];
         public Vector3[] Normals { get; } = new Vector3[9 * 9 + 8 * 8];
+        /// <summary>Colors painted on the ground, one for a vertex: blue, green, red and a byte which is not used.
+        /// <see cref="NeutralVertexColor"/> changes nothing, brighter ones make the ground brighter. null = not painted.</summary>
+        public byte[]? VertexColors { get; private set; }
+        public const byte NeutralVertexColor = 127;
+        private const int HasVertexColorsFlag = 0x40;
         public bool[,]? Holes { get; } = null;
         public byte[,,]? SplatMap { get; private set; }
         public ShadowMap? ShadowMap { get; private set; } = null;
@@ -194,7 +199,8 @@ namespace WDE.MpqReader.Structures
             groundEffectDisabled = new Bitset64(reader.ReadUInt64());
             reader.Offset += 16; // skip rest of the header
             BasePosition = reader.ReadVector3();
-            reader.Offset += 12; // skip rest of the header
+            var offsMCCV = reader.ReadInt32();
+            reader.Offset += 8; // skip rest of the header
             
             if (gameFilesVersion > GameFilesVersion.Cataclysm_4_3_4)
             {
@@ -222,6 +228,8 @@ namespace WDE.MpqReader.Structures
                             Normals[i] = new Vector3(x / 127.0f, y / 127.0f, z / 127.0f);
                         }
                     }
+                    else if (chunkName == "MCCV" && size >= Heights.Length * 4)
+                        VertexColors = new LimitedReader(reader, size).ReadBytes(Heights.Length * 4).ToArray();
 
                     reader.Offset = offset + size;
                 }
@@ -244,6 +252,12 @@ namespace WDE.MpqReader.Structures
                     var z = (sbyte)reader.ReadByte();
                     Normals[i] = new Vector3(x / 127.0f, y / 127.0f, z / 127.0f);
                 }
+            }
+
+            if (offsMCCV > 0 && (chunkFlags & HasVertexColorsFlag) != 0 && gameFilesVersion <= GameFilesVersion.Cataclysm_4_3_4)
+            {
+                reader.Offset = offsMCCV;
+                VertexColors = reader.ReadBytes(Heights.Length * 4).ToArray();
             }
 
             if (offsMCLY > 0)
@@ -754,9 +768,29 @@ namespace WDE.MpqReader.Structures
         }
     }
 
+    public readonly struct AdtTextureHeight
+    {
+        public const int SizeInFile = 16;
+
+        public readonly uint Flags;
+        public readonly float Scale;
+        public readonly float Offset;
+
+        public AdtTextureHeight(IBinaryReader reader)
+        {
+            Flags = reader.ReadUInt32();
+            Scale = reader.ReadFloat();
+            Offset = reader.ReadFloat();
+            reader.ReadUInt32();
+        }
+    }
+
     public class ADT
     {
         public string[] Textures { get; }
+        /// <summary>How the height of each of <see cref="Textures"/> counts where the layers of the ground meet (since
+        /// Mists of Pandaria), null = the layers just fade one into another.</summary>
+        public AdtTextureHeight[]? TextureHeights { get; }
         public WorldMapObjectPlacementData[] WorldMapObjects { get; }
         public M2PlacementData[] M2Objects { get; }
         public SMChunkInfo[] ChunkInfo { get; } = new SMChunkInfo[16 * 16];
@@ -892,6 +926,12 @@ namespace WDE.MpqReader.Structures
 
                     if (chunkName == "MTEX")
                         Textures = ChunkedUtils.ReadZeroTerminatedStringArrays(partialReader, false, out _);
+                    else if (chunkName == "MTXP")
+                    {
+                        TextureHeights = new AdtTextureHeight[size / AdtTextureHeight.SizeInFile];
+                        for (int i = 0; i < TextureHeights.Length; ++i)
+                            TextureHeights[i] = new AdtTextureHeight(partialReader);
+                    }
                     else if (chunkName == "MCNK")
                         Chunks[chunkId++].LoadTexPart(partialReader);
             
