@@ -16,6 +16,9 @@ namespace WDE.MpqReader.Structures
         public readonly PooledArray<Vector3>? Vertices;
         public readonly PooledArray<Color>? VertexColors;
         public readonly PooledArray<Color>? VertexColors2;
+        /// <summary>How much of each layer there is at a vertex, for the materials of several layers: red, green and
+        /// blue are the first three, the fourth has the rest</summary>
+        public readonly PooledArray<Color>? LayerWeights;
         public readonly ushort[] CollisionOnlyIndices;
         public readonly PooledArray<Vector3>? Normals;
         public readonly List<PooledArray<Vector2>> UVs = new();
@@ -74,6 +77,8 @@ namespace WDE.MpqReader.Structures
                     else
                         VertexColors2 = colors;
                 }
+                else if (chunkName == "MOC2")
+                    LayerWeights = ReadVertexColors(partialReader, size);
                 else if (chunkName == "MLIQ")
                     Liquid = new WorldMapObjectLiquid(reader, in wmoHeader, in Header);
                 else if (chunkName == "MORB")
@@ -221,6 +226,7 @@ namespace WDE.MpqReader.Structures
         {
             VertexColors?.Dispose();
             VertexColors2?.Dispose();
+            LayerWeights?.Dispose();
             Polygons?.Dispose();
             Indices?.Dispose();
             Vertices?.Dispose();

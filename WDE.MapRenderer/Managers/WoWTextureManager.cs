@@ -21,6 +21,8 @@ namespace WDE.MapRenderer.Managers
         public ITexture EmptyTexture { get; }
         /// <summary>For what has no texture by design, e.g. the ground under a dungeon which nobody is to see</summary>
         public ITexture UntexturedTexture { get; }
+        /// <summary>For a layer which is not there: black and see-through, it adds nothing</summary>
+        public ITexture NoTexture { get; }
         
         private const byte UntexturedGray = 40;
 
@@ -35,6 +37,8 @@ namespace WDE.MapRenderer.Managers
             this.engine = engine;
             EmptyTexture = textureManager.CreateTexture(
                     new[] { new Rgba32[] { new(255, 0, 0, 255) } }, 1, 1, false);
+            NoTexture = textureManager.CreateTexture(
+                    new[] { new Rgba32[] { new(0, 0, 0, 0) } }, 1, 1, false);
             UntexturedTexture = textureManager.CreateTexture(
                     new[] { new Rgba32[] { new(UntexturedGray, UntexturedGray, UntexturedGray, 255) } }, 1, 1, false);
         }

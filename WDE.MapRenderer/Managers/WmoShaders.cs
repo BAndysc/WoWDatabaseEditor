@@ -20,7 +20,11 @@ public enum WmoPixelShader
     AdditiveMaskedEnvMetal = 14,
     TwoLayerDiffuseMod2x = 15,
     TwoLayerDiffuseMod2xNA = 16,
-    TwoLayerDiffuseAlpha = 17
+    TwoLayerDiffuseAlpha = 17,
+    /// <summary>The first two of four layers</summary>
+    Layers = 18,
+    /// <summary>The other two of four layers, added to the first two</summary>
+    LayersRest = 19
 }
 
 /// <summary>Where the coordinates of the textures come from, see wmo.vert</summary>
@@ -64,6 +68,9 @@ public static class WmoShaders
         (WmoVertexShader.Plain, WmoPixelShader.TwoLayerDiffuseMod2x),
         (WmoVertexShader.Plain, WmoPixelShader.TwoLayerDiffuseMod2xNA),
         (WmoVertexShader.Plain, WmoPixelShader.TwoLayerDiffuseAlpha),
+        (WmoVertexShader.Plain, WmoPixelShader.Diffuse), // seen from far away
+        (WmoVertexShader.Plain, WmoPixelShader.Diffuse), // layers with depth: the first one for now
+        (WmoVertexShader.Plain, WmoPixelShader.Layers),
     };
 
     public static WmoPixelShader GetPixelShader(uint shader) => shader < Shaders.Length ? Shaders[shader].Pixel : WmoPixelShader.Diffuse;

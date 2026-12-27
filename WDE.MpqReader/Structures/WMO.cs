@@ -326,6 +326,8 @@ namespace WDE.MpqReader.Structures
         public FileId? texture1Name { get; init; }
         public FileId? texture2Name { get; init; }
         public FileId? texture3Name { get; init; }
+        /// <summary>The fourth layer of a material of several layers</summary>
+        public FileId? texture4Name { get; init; }
     
         /// <param name="textures">the names of the textures by where they are in the list of names; null in the
         /// clients whose files have no names: there a texture is the number of its file</param>
@@ -358,13 +360,14 @@ namespace WDE.MpqReader.Structures
                     texture2Name = new FileId(texture_2);
                 if (texture_3 != 0)
                     texture3Name = new FileId(texture_3);
-                // The materials of several layers (since Dragonflight) have no first texture: their layers are
-                // in the places after it. Shown with their first layer until the layers are laid over each other.
-                if (shader == LayeredShader && texture_1 == 0)
+                // The layers of a material of several layers (since Dragonflight) are in the places after the
+                // first texture, two of them where other materials keep a color and flags.
+                if (shader == LayeredShader)
                 {
                     texture1Name = texture2Name;
                     texture2Name = texture3Name;
-                    texture3Name = default(FileId?);
+                    texture3Name = color_2 != 0 ? new FileId(color_2) : default(FileId?);
+                    texture4Name = flags_2 != 0 ? new FileId(flags_2) : default(FileId?);
                 }
                 return;
             }

@@ -15,7 +15,7 @@ layout(location = 8) out vec4 Color2;
 struct MaterialData
 {
     float alphaTest;
-    float notSupported;
+    int layer_mask;
     int shader_id;
     int unlit;
     int brightAtNight;
@@ -25,7 +25,7 @@ struct MaterialData
     int texture2Index;
     int texture3Index;
     int vertex_shader;
-    int wmo_pad3;
+    int one_layer;
 };
 layout(std430, set = 1, binding = 16) readonly buffer InstancingMaterialIndex { int materialIndices[]; };
 layout(std430, set = 1, binding = 0) readonly buffer MaterialDataArray { MaterialData materials[]; };

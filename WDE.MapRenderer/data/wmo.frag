@@ -18,7 +18,7 @@ layout (location = 1) out uint ObjectIndexOutputBuffer;
 struct MaterialData
 {
     float alphaTest;
-    float notSupported;
+    int layer_mask;
     int shader_id;
     int unlit;
     int brightAtNight;
@@ -28,7 +28,7 @@ struct MaterialData
     int texture2Index;
     int texture3Index;
     int vertex_shader;
-    int wmo_pad3;
+    int one_layer;
 };
 layout(std430, set = 1, binding = 0) readonly buffer MaterialDataArray { MaterialData materials[]; };
 #define M(field) materials[MATERIAL_INDEX].field
@@ -79,7 +79,8 @@ void main()
     int shader = M(shader_id);
     vec4 tex2 = shader >= 3 && shader != 4 ? SAMPLE_BINDLESS(M(texture2Index), TexCoord2.xy) : vec4(0.0);
     vec4 tex3 = shader == 7 || shader == 10 || shader == 11 || shader == 14 || shader == 15 || shader == 17 ? SAMPLE_BINDLESS(M(texture3Index), TexCoord3.xy) : vec4(0.0);
-    float blend = Color2.a;
+    // where nothing says how the layers are laid, only the first one is seen
+    float blend = M(one_layer) != 0 ? 1.0 : Color2.a;
     vec3 diffuse = tex.rgb;
     // what shines on its own
     vec3 glow = vec3(0.0);
@@ -120,9 +121,25 @@ void main()
     else if (shader == 17) // TwoLayerDiffuseAlpha
         diffuse = mix(mix(tex.rgb, tex2.rgb, tex2.a), tex.rgb, tex3.a) * tex3.rgb * 2.0;
 
-    uint decalPickId;
-    vec3 decalGlow;
-    diffuse = ApplyDecals(diffuse, Normal.xyz, WorldPos.xyz, false, decalGlow, decalPickId);
+    else if (shader == 18 || shader == 19) // Layers, LayersRest
+    {
+        // Four layers, each with coordinates of its own, as much of each as the vertices say. They are drawn in
+        // two goes, two layers a go: a vertex has two sets of coordinates.
+        vec3 first = Color2.rgb;
+        vec4 weights = vec4(first, 1.0 - clamp(first.r + first.g + first.b, 0.0, 1.0));
+        int mask = M(layer_mask);
+        weights *= vec4(float(mask & 1), float((mask >> 1) & 1), float((mask >> 2) & 1), float((mask >> 3) & 1));
+        float all = weights.x + weights.y + weights.z + weights.w;
+        // nothing of the layers it has: the first one then
+        weights = all > 0.0001 ? weights / all : vec4(1.0, 0.0, 0.0, 0.0);
+        vec2 mine = shader == 18 ? weights.xy : weights.zw;
+        diffuse = tex.rgb * mine.x + SAMPLE_BINDLESS(M(texture2Index), TexCoord2.xy).rgb * mine.y;
+    }
+
+    uint decalPickId = 0u;
+    vec3 decalGlow = vec3(0.0);
+    if (shader != 19)
+        diffuse = ApplyDecals(diffuse, Normal.xyz, WorldPos.xyz, false, decalGlow, decalPickId);
 
     vec3 lighted = lighting(diffuse, Normal.xyz, WorldPos.xyz);
     vec3 interiorLight = diffuse * max3(Color.rgb, vec3(0.3));
@@ -130,6 +147,12 @@ void main()
     finalColor = mix(finalColor, diffuse, float(orInt(M(brightAtNight), M(unlit))));
 
     FragColor = ApplyFog(vec4(finalColor + glow + decalGlow, 1.0), WorldPos.xyz);
+    if (shader == 19)
+    {
+        // added to what the first go drew: only what these layers bring, not the light and the fog once more
+        vec3 nothing = mix(lighting(vec3(0.0), Normal.xyz, WorldPos.xyz), vec3(0.0), float(max(M(interior), orInt(M(brightAtNight), M(unlit)))));
+        FragColor = vec4(max(FragColor.rgb - ApplyFog(vec4(nothing, 1.0), WorldPos.xyz).rgb, vec3(0.0)), 1.0);
+    }
     ObjectIndexOutputBuffer = decalPickId != 0u ? decalPickId : objectIndex;
 }
 
