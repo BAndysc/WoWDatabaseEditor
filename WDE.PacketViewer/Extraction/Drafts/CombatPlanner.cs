@@ -204,7 +204,10 @@ public static class CombatPlanner
                 return (Math.Min(min, likeMin), Math.Max(max, likeMax));
             // the others cast it more often than this creature
             if (!TimerComparison.IsNeverRepeated(seen.LongestWithout, likeMax))
+            {
+                notes.Add($"{name}: no second cast in a fight was seen, the repeat time is the one of the other scripts");
                 return (likeMin, likeMax);
+            }
         }
         if (seen.Repeat.Count > 0)
             return Wider(min, max);

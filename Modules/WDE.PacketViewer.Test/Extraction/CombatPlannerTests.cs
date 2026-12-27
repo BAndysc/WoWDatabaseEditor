@@ -63,6 +63,7 @@ public class CombatPlannerTests
             Other(5, CombatCast.Timed, CombatTarget.RandomEnemy), Other(6, CombatCast.Timed, CombatTarget.RandomEnemy), Other(7, CombatCast.Aggro));
         Assert.That((plan.Cast, plan.Target), Is.EqualTo((CombatCast.Timed, CombatTarget.RandomEnemy)));
         Assert.That((plan.FirstMin, plan.FirstMax, plan.RepeatMin, plan.RepeatMax), Is.EqualTo((1000, 6000, 10000, 14000)));
+        Assert.That(notes, Has.Some.Contains("the repeat time is the one of the other scripts"));
     }
 
     [Test]
