@@ -1469,25 +1469,15 @@ namespace WDE.MapRenderer.Managers
                     break;
                 simplerLooks.Add(parts);
             }
+            var (indices, partRanges) = JoinParts(skin, simplerLooks);
             await engine.EnterGameLoop;
             
-            var md = new MeshData(vertices, normals, uv1, new ushort[] { }, null, null, uv2, boneWeights, boneIndices);
+            var md = new MeshData(vertices, normals, uv1, indices, null, null, uv2, boneWeights, boneIndices);
             
             var mesh = meshManager.CreateMesh(md);
-            mesh.SetSubmeshCount(skin.SubMeshes.Length * (1 + simplerLooks.Count));
-
-            int j = 0;
-            foreach (var subMesh in skin.SubMeshes)
-            {
-                var sectionIndexCount = subMesh.indexCount;
-                var sectionIndexStart = subMesh.indexStart | (subMesh.Level << 16);
-                var indices = skin.Indices.AsSpan(sectionIndexStart, Math.Min(sectionIndexCount, skin.Indices.Length - sectionIndexStart));
-                mesh.SetIndices(indices, j++);
-            }
-            foreach (var look in simplerLooks)
-                foreach (var part in look)
-                    mesh.SetIndices(part, j++);
-            mesh.RebuildIndices();
+            mesh.SetSubmeshCount(partRanges.Length);
+            for (int i = 0; i < partRanges.Length; ++i)
+                mesh.SetSubmeshIndicesRange(i, partRanges[i].Start, partRanges[i].Length);
 
             var internalMesh_ = new InternalMesh()
             {
@@ -1513,6 +1503,43 @@ namespace WDE.MapRenderer.Managers
             }
         }
         
+        /// <summary>The triangles of all the parts of a model one after another, then those of its simpler looks, and
+        /// where each part is. In one go: a character has hundreds of parts, and adding them to the mesh one by one
+        /// copied all the ones before each time (gigabytes for a crowd, a frame of a third of a second).</summary>
+        private static (ushort[] Indices, (int Start, int Length)[] Parts) JoinParts(M2Skin skin, List<ushort[][]> simplerLooks)
+        {
+            var parts = new (int Start, int Length)[skin.SubMeshes.Length * (1 + simplerLooks.Count)];
+            int total = 0;
+            int part = 0;
+            for (int i = 0; i < skin.SubMeshes.Length; ++i)
+                Add(PartIndices(skin, i).Length);
+            foreach (var look in simplerLooks)
+                foreach (var indices in look)
+                    Add(indices.Length);
+
+            var joined = new ushort[total];
+            part = 0;
+            for (int i = 0; i < skin.SubMeshes.Length; ++i)
+                PartIndices(skin, i).CopyTo(joined.AsSpan(parts[part++].Start));
+            foreach (var look in simplerLooks)
+                foreach (var indices in look)
+                    indices.CopyTo(joined.AsSpan(parts[part++].Start));
+            return (joined, parts);
+
+            void Add(int length)
+            {
+                parts[part++] = (total, length);
+                total += length;
+            }
+        }
+
+        private static ReadOnlySpan<ushort> PartIndices(M2Skin skin, int part)
+        {
+            ref readonly var section = ref skin.SubMeshes[part];
+            int start = section.indexStart | (section.Level << 16);
+            return skin.Indices.AsSpan(start, Math.Min(section.indexCount, skin.Indices.Length - start));
+        }
+
         public async ValueTask<(M2, M2Skin)?> LoadM2File(FileId path)
         {
             var file = await LoadM2WithSkins(path);
