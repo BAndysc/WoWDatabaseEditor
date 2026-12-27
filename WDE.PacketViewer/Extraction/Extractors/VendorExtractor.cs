@@ -86,7 +86,7 @@ public class VendorExtractor : ISniffCandidateExtractor
                 Id = $"vendor:{entry}", Kind = Kind, Entry = entry, Notes = notes,
                 Packets = lists.Select(l => l.Packet).Take(5).ToList(),
                 Confidence = limited > 0 ? ExtractionConfidence.Medium : ExtractionConfidence.High,
-                Title = missing.Count == 0 ? $"{template.Name} ({entry}) sells the same as in the database" : $"{template.Name} ({entry}) sells {missing.Count} more items",
+                Title = missing.Count == 0 ? $"{template.Name} ({entry}) sells the same as in the database" : $"{template.Name} ({entry}) sells {missing.Count} more {(missing.Count == 1 ? "item" : "items")}",
                 Details = new
                 {
                     inDatabase = known.Count, inSniff = sniffed.Select(i => (i.Item, i.Type, i.ExtendedCost)).Distinct().Count(),

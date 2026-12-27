@@ -1,0 +1,34 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:AvaloniaStyles.Controls;assembly=AvaloniaStyles"
+             xmlns:avaloniaEdit="https://github.com/avaloniaui/avaloniaedit"
+             xmlns:viewModels="clr-namespace:WDE.PacketViewer.ViewModels;assembly=WDE.PacketViewer"
+             x:DataType="viewModels:SniffSuggestionsDocumentViewModel"
+             x:Class="WDE.PacketViewer.Avalonia.Views.SniffSuggestionsDocumentView">
+    <DockPanel>
+        <ProgressBar DockPanel.Dock="Top" Height="2" IsIndeterminate="True" IsVisible="{CompiledBinding IsLoading}" />
+        <Grid ColumnDefinitions="3*,5,2*">
+            <controls:GridView Name="List" Items="{CompiledBinding Visible}" SelectedItem="{CompiledBinding Selected, Mode=TwoWay}"
+                               DoubleTapped="OnDoubleTapped"
+                               ToolTip.Tip="Double click goes to the packet">
+                <controls:GridView.Columns>
+                    <controls:GridColumnDefinition Name="" Property="IsChecked" Checkable="True" PreferedWidth="32" />
+                    <controls:GridColumnDefinition Name="Kind" Property="Kind" PreferedWidth="80" />
+                    <controls:GridColumnDefinition Name="Confidence" Property="Confidence" PreferedWidth="80" />
+                    <controls:GridColumnDefinition Name="Has" Property="Type" PreferedWidth="80" />
+                    <controls:GridColumnDefinition Name="What" Property="Title" PreferedWidth="700" />
+                </controls:GridView.Columns>
+            </controls:GridView>
+            <GridSplitter Grid.Column="1" Classes="vertical" />
+            <Grid Grid.Column="2" RowDefinitions="Auto,*">
+                <ScrollViewer MaxHeight="180">
+                    <SelectableTextBlock Text="{CompiledBinding Notes}" TextWrapping="Wrap" Margin="6" />
+                </ScrollViewer>
+                <avaloniaEdit:TextEditor Grid.Row="1" IsReadOnly="True" ShowLineNumbers="True" Padding="2"
+                                         Document="{CompiledBinding Preview, Converter={x:Static NativeTextDocumentConverter.Instance}}"
+                                         AvalonEditExtra.SyntaxExtension="sql"
+                                         FontFamily="Consolas,Menlo,Courier,Courier New" />
+            </Grid>
+        </Grid>
+    </DockPanel>
+</UserControl>

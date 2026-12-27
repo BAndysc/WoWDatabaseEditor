@@ -14,6 +14,7 @@ using Avalonia.Threading;
 using DynamicData.Binding;
 using Microsoft.Extensions.Logging;
 using Prism.Commands;
+using Prism.Ioc;
 using PropertyChanged.SourceGenerator;
 using WDE.Common;
 using WDE.Common.Collections;
@@ -94,7 +95,8 @@ namespace WDE.PacketViewer.ViewModels
             ISnifferProxy snifferProxy,
             PrettyFlagParameter prettyFlagParameter,
             Func<IUpdateFieldsHistory> historyCreator,
-            IStatusBar statusBar)
+            IStatusBar statusBar,
+            IContainerProvider containerProvider)
         {
             this.statusBar = statusBar;
             this.memoryAllocator = AutoDispose(new RefCountedArena());
@@ -188,6 +190,9 @@ namespace WDE.PacketViewer.ViewModels
                 FilteringInProgress = false;
             });
             
+            OpenSuggestionsCommand = new DelegateCommand(() =>
+                documentManager.OpenDocument(containerProvider.Resolve<SniffSuggestionsDocumentViewModel>((typeof(PacketDocumentViewModel), this))));
+
             OpenHelpCommand = new DelegateCommand(() => windowManager.OpenUrl("https://github.com/BAndysc/WoWDatabaseEditor/wiki/Packet-Viewer"));
             
             On(() => SelectedPacket, doc =>
@@ -1411,6 +1416,7 @@ namespace WDE.PacketViewer.ViewModels
         public AsyncAutoCommand FindRelatedPacketsCommands { get; }
         public AsyncAutoCommand ExplainSelectedPacketCommand { get; }
         public AsyncAutoCommand GoToPacketCommand { get; }
+        public ICommand OpenSuggestionsCommand { get; }
         public ICommand OpenHelpCommand { get; }
         public IAsyncCommand SaveToFileCommand { get; }
         public AsyncCommand ApplyFilterCommand { get; }
