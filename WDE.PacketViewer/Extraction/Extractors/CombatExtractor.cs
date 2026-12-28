@@ -218,7 +218,7 @@ public class CombatExtractor : ISniffCandidateExtractor
                 : spells.IsPartOf(spell, first)
                 ? $"Left out: {spells.Named(spell)}. It always begins with {spells.Named(first)} (packet {record.PacketsOf(spell).First()}) and is a part of it, but the data of the spell does not cast it: " +
                   "check that the core has a script for that. If not, the event has to cast both, or the creature never does it"
-                : $"Left out: {spells.Named(spell)}. {(record.PacketsOf(spell).Count() == 1 ? "The only cast came in the same moment as" : "It always comes at once after")} {spells.Named(first)} (packet {record.PacketsOf(spell).First()}). When that spell does not cast it, the event has to cast both");
+                : DraftQuestion.Of($"Left out: {spells.Named(spell)}. {(record.PacketsOf(spell).Count() == 1 ? "The only cast came in the same moment as" : "It always comes at once after")} {spells.Named(first)} (packet {record.PacketsOf(spell).First()}). When that spell does not cast it, the event has to cast both"));
         foreach (var death in record.DeathSpells.Because(DeathSpellReason.KillsCreature))
             notes.Add($"Left out: {spells.Named(death.Spell)} comes with {death.Deaths} of {record.Deaths} deaths, " +
                 "and kills the creature or belongs to what does. See what happens before it with sniff_events (packets " +
