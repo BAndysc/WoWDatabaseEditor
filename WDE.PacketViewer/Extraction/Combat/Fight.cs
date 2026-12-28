@@ -78,6 +78,12 @@ public sealed class Fight
     public List<FightHealth> Health { get; } = new();
     /// <summary>When it saw a new enemy during the fight, the event of the aggro comes again then.</summary>
     public List<long> Reactions { get; } = new();
+    /// <summary>When it began again right after its end. Nothing tells if the timers did, too.</summary>
+    internal List<long> WentOn { get; } = [];
+
+    /// <summary>The time between them is no pause of a timer, or perhaps not.</summary>
+    internal bool IsInterrupted(long fromMs, long toMs) => WentOn.Exists(again => again > fromMs && again <= toMs);
+
     /// <summary>In the order of their ends.</summary>
     public List<FightBreak> Breaks { get; } = new();
 

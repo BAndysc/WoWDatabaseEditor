@@ -394,6 +394,8 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
         var goesOn = unit.LastFight != null && e.TimeMs - unit.FoughtUntil <= SameFightMs && !(unit.ReactedAt >= unit.FoughtUntil);
         var fight = goesOn ? unit.Fight = unit.LastFight! : Begin(unit, entry, e, opening.Count > 0 ? opening[0].TimeMs : e.TimeMs);
         unit.WentOnAt = goesOn ? e.TimeMs : null;
+        if (goesOn)
+            fight.WentOn.Add(e.TimeMs);
         unit.LastFight = null;
         fight.HasReacted |= opening.Any(o => o.Type == SniffEventType.AiReaction);
         foreach (var cast in opening)
@@ -476,7 +478,7 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
 
     /// <summary>When a cast began whose end was seen: before the player came close enough to see it, or before the fight.</summary>
     private long StartOf(Unit unit, Fight fight, SniffEvent end, uint spell) =>
-        spells.CastTimeOf(spell) is > 0 and <= LongestBarMs and var bar && (end.TimeMs - unit.SeenSince < bar || end.TimeMs - fight.StartMs <= bar + SameUpdateMs) ? end.TimeMs - bar : end.TimeMs;
+        spells.CastTimeOf(spell) is > 0 and <= LongestBarMs and var bar && (end.TimeMs - unit.SeenSince <= bar + SameUpdateMs || end.TimeMs - fight.StartMs <= bar + SameUpdateMs) ? end.TimeMs - bar : end.TimeMs;
 
     /// <summary>Whom the casts of the fight are for.</summary>
     /// <summary>With its shield it can go on to fight.</summary>

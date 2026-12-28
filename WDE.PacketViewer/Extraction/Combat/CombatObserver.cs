@@ -361,15 +361,20 @@ public sealed class CombatObserver
             IsEndlessAura = spells.IsEndlessAura(spell), IsBuffAround = spells.IsBuffAround(spell),
             DurationMs = spells.GetSpellDuration(spell) is { TotalMilliseconds: > 0 and < int.MaxValue } duration ? (int)duration.TotalMilliseconds : 0
         };
+        var unsurePauses = new List<int>();
         foreach (var fight in fights)
-            AddCasts(seen, fight, onSelf);
+            AddCasts(seen, fight, onSelf, unsurePauses);
+        // (better than to know nothing)
+        if (seen.Repeat.Count == 0)
+            seen.Repeat.AddRange(unsurePauses);
         return seen;
     }
 
     /// <param name="seen">gets the casts of its spell</param>
     /// <param name="fight">with all casts</param>
     /// <param name="onSelf">only the casts on itself or only the others, null = all</param>
-    private static void AddCasts(CombatObservation seen, Fight fight, bool? onSelf)
+    /// <param name="unsurePauses">gets the ones in which the fight ended and began again</param>
+    private static void AddCasts(CombatObservation seen, Fight fight, bool? onSelf, List<int> unsurePauses)
     {
         var lastOn = new Dictionary<string, long>();
         long? last = null;
@@ -388,7 +393,7 @@ public sealed class CombatObserver
                 AddFirstCast(seen, fight, cast);
             // (the timers can begin again after a break)
             else if (fight.ActiveMs(before, cast.TimeMs) == cast.TimeMs - before)
-                seen.Repeat.Add((int)(cast.TimeMs - before));
+                (fight.IsInterrupted(before, cast.TimeMs) ? unsurePauses : seen.Repeat).Add((int)(cast.TimeMs - before));
             last = cast.TimeMs;
             seen.Add(cast);
         }
@@ -412,7 +417,7 @@ public sealed class CombatObserver
 
     private static void AddFirstCast(CombatObservation seen, Fight fight, FightCast cast)
     {
-        if (fight.StartMs is { } start)
+        if (fight.StartMs is { } start && !fight.IsInterrupted(start, cast.TimeMs))
             seen.AddFirst((int)fight.ActiveMs(start, cast.TimeMs), (int)fight.ActiveMs(fight.Reactions.Where(reacted => reacted <= cast.TimeMs).Append(start).Max(), cast.TimeMs));
         if (cast.HealthPct is { } health)
             seen.HealthOfFirst.Add(health);

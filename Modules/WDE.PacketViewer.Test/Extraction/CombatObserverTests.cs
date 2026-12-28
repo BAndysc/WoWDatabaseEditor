@@ -121,6 +121,35 @@ public class CombatObserverTests
         Assert.That(fights.Select(f => (f.StartMs, f.EndMs)), Is.EqualTo(new (long?, long)[] { (0, 20000), (40000, 40000) }));
     }
 
+    /// <summary>Its timers can have begun again.</summary>
+    [Test]
+    public void TimesOverTheEndOfAFightTellNothing()
+    {
+        Add(SniffEventType.CombatEnter, 0);
+        Add(SniffEventType.SpellCast, 500, Cleave);
+        Add(SniffEventType.CombatExit, 2000);
+        Add(SniffEventType.CombatEnter, 3000);
+        Add(SniffEventType.SpellCast, 9000, Cleave);
+        Add(SniffEventType.SpellCast, 9500, Rush);
+        Add(SniffEventType.SpellCast, 19000, Cleave);
+        var record = Observe();
+        Assert.That(record.Spells[Cleave].Repeat, Is.EqualTo(new[] { 10000 }));
+        Assert.That(record.Spells[Rush].First, Is.Empty);
+    }
+
+    /// <summary>In sight for exactly as long as the cast takes: the start was not told.</summary>
+    [Test]
+    public void ACastWhoseEndIsSeenFirstBeganBefore()
+    {
+        var spells = Substitute.For<IDbcSpellService>();
+        spells.GetSpellCastingTime(Rush).Returns(TimeSpan.FromMilliseconds(3000));
+        Add(SniffEventType.InRange, 0);
+        Add(SniffEventType.CombatEnter, 0);
+        Add(SniffEventType.SpellCast, 3004, Rush);
+        Add(SniffEventType.SpellCastStart, 3700, Rush, 3000);
+        Assert.That(Observe(spells).Spells[Rush].Repeat, Is.EqualTo(new[] { 3696 }));
+    }
+
     [TestCase(2900, Description = "the client is told that it sees the enemy before it is told of the fight")]
     [TestCase(3100)]
     public void WhoSeesTheEnemyAgainBeginsANewFight(long reaction)
