@@ -10,15 +10,15 @@ namespace WDE.PacketViewer.Extraction.Drafts;
 /// <param name="IsSeen">false = the actor was out of sight in all pauses</param>
 public readonly record struct PlayPauses(SceneRepeat Repeat, int Unseen, bool IsSeen)
 {
-    private const int MsPerSecond = 1000;
+    private const int MsPerSecond = Amounts.MsPerSecond;
 
-    /// <param name="plays">at least two, the first one first</param>
+    /// <param name="actor">the guid of who plays it</param>
+    /// <param name="starts">at least two, the first one first</param>
     /// <param name="events">of the sniff</param>
-    public static PlayPauses Of(IReadOnlyList<SceneBuilder.ScenePlay> plays, IReadOnlyList<SniffEvent> events)
+    public static PlayPauses Of(string actor, IReadOnlyList<long> starts, IReadOnlyList<SniffEvent> events)
     {
-        var actor = plays[0].Actor;
         var gone = events.Where(e => e.Guid == actor && e.Type is (SniffEventType.OutOfRange or SniffEventType.Despawn)).Select(e => e.TimeMs).ToList();
-        var pauses = plays.Zip(plays.Skip(1), (play, next) => (Ms: (int)(next.TimeMs - play.TimeMs), IsSeen: !gone.Any(time => time > play.TimeMs && time < next.TimeMs))).ToList();
+        var pauses = starts.Zip(starts.Skip(1), (start, next) => (Ms: (int)(next - start), IsSeen: !gone.Any(time => time > start && time < next))).ToList();
         var seen = pauses.Where(p => p.IsSeen).ToList();
         var used = seen.Count > 0 ? seen : pauses;
         return new PlayPauses(new SceneRepeat(used.Min(p => p.Ms) / MsPerSecond * MsPerSecond, (used.Max(p => p.Ms) + MsPerSecond - 1) / MsPerSecond * MsPerSecond),

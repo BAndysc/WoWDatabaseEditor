@@ -9,8 +9,7 @@ public class PlayPausesTests
 {
     private const string Actor = "a";
 
-    private static PlayPauses Of(long[] plays, params (long Time, string Guid)[] gone) => PlayPauses.Of(
-        [.. plays.Select(time => new SceneBuilder.ScenePlay(Actor, (int)time, time, []))],
+    private static PlayPauses Of(long[] plays, params (long Time, string Guid)[] gone) => PlayPauses.Of(Actor, plays,
         [.. gone.Select(g => new SniffEvent { Type = SniffEventType.OutOfRange, TimeMs = g.Time, Guid = g.Guid })]);
 
     [Test]

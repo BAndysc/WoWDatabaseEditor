@@ -101,10 +101,11 @@ public class SceneExtractor : ISniffCandidateExtractor
             var triggers = plays.Where(p => p.Trigger != null).GroupBy(p => p.Trigger!.Description).OrderByDescending(g => g.Count()).ToList();
             foreach (var trigger in triggers.Take(3))
                 notes.Add($"Right before it ({trigger.Count()} of {plays.Count} times): {trigger.Key}");
-            var starts = plays.Where(p => p.Sniff == scene.Sniff).Select(p => p.StartMs).Order().ToList();
-            if (starts.Count > 1)
-                notes.Add($"Played {starts.Count} times in this sniff, every {starts.Zip(starts.Skip(1), (a, b) => b - a).Min() / 1000} - " +
-                    $"{starts.Zip(starts.Skip(1), (a, b) => b - a).Max() / 1000} s");
+            var inSniff = plays.Where(p => p.Sniff == scene.Sniff).ToList();
+            // two spawns can play it, each at its own times
+            var starts = inSniff.Where(p => p.Actors[0] == scene.Actors[0]).Select(p => p.StartMs).Order().ToList();
+            if (inSniff.Count > 1)
+                notes.Add($"Played {inSniff.Count} times in this sniff" + (starts.Count > 1 ? $", {PlayPauses.Of(scene.Actors[0], starts, context.Sniffs[scene.Sniff].Events).Describe()}" : ""));
             if (context.Sniffs.Count > 1)
                 notes.Add($"It is in the sniffs: {string.Join(", ", plays.Select(p => p.Sniff).Distinct().Order())} (position in documentIndexes)");
             var names = string.Join(", ", entries.Take(4).Select(e => $"{database.GetCachedCreatureTemplate(e)?.Name} ({e})"));

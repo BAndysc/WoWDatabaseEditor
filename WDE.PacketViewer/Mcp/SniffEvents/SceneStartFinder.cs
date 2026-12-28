@@ -68,7 +68,7 @@ internal sealed class SceneStartFinder(IDatabaseProvider database, IDbcSpellServ
         SceneRepeat? repeat = null;
         if (scene.Plays.Count > 1)
         {
-            var pauses = PlayPauses.Of(scene.Plays, scene.Sniff.Events);
+            var pauses = PlayPauses.Of(scene.MainActor, [.. scene.Plays.Select(p => p.TimeMs)], scene.Sniff.Events);
             repeat = pauses.Repeat;
             scene.Notes.Add($"The scene is played {scene.Plays.Count} times, it starts at packets {string.Join(", ", scene.Plays.Take(MaxPlays).Select(p => p.Packet))}, {pauses.Describe()}: " +
                             (trigger == null && !scene.NeedsPlayer ? "the draft starts it with a timer. " : "") + "Compare the plays, one can have a step the others don't have");
