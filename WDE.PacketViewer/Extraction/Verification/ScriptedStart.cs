@@ -74,7 +74,7 @@ public readonly record struct ScriptedStart(ScriptedStartKind Kind, TimeRange Af
     }
 
     private string? WhyNotAfter(long sinceSpawn) => sinceSpawn < After.Min - ToleranceMs || !Repeats && sinceSpawn > After.Max + ToleranceMs
-        ? $"In the sniff it is {Math.Max(0, sinceSpawn) / 1000f:0.#} s after the spawn" : null;
+        ? $"In the sniff it is {Math.Max(0, sinceSpawn).Seconds()} after the spawn" : null;
 
     public override string ToString() => Kind == ScriptedStartKind.Evade ? "it leaves a fight" : $"{After} after the spawn";
 }

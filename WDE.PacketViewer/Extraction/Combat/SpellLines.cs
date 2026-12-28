@@ -47,7 +47,7 @@ public sealed record SpellLines(ILookup<uint, SceneStep> OfSpells, IReadOnlyList
             return None;
 
         var casts = fights.SelectMany(f => f.Casts).CountBy(c => c.Spell).ToDictionary();
-        var linesOf = together.Where(t => t.Value * 100 >= times[t.Key.Text].Count * MostlyTogether).GroupBy(t => t.Key.Text, t => t.Key.Spell)
+        var linesOf = together.Where(t => Amounts.IsAtLeast(t.Value, times[t.Key.Text].Count, MostlyTogether)).GroupBy(t => t.Key.Text, t => t.Key.Spell)
             // with several spells it belongs to the rarest one
             .Select(t => (Text: t.Key, Spell: t.MinBy(spell => casts[spell]))).GroupBy(t => (t.Spell, times[t.Text].First.ChatType), t => t.Text); // a shout and a warning come together
         var ofSpells = new List<(uint Spell, SceneStep Line)>();
@@ -56,7 +56,7 @@ public sealed record SpellLines(ILookup<uint, SceneStep> OfSpells, IReadOnlyList
         {
             var texts = lines.OrderByDescending(text => times[text].Count).ToList();
             var spell = lines.Key.Spell;
-            if (texts.Sum(text => together[(text, spell)]) * 100 < casts[spell] * MostlySaid)
+            if (!Amounts.IsAtLeast(texts.Sum(text => together[(text, spell)]), casts[spell], MostlySaid))
                 continue;
             taken.UnionWith(texts);
             ofSpells.Add((spell, SceneStep.Saying(entry, texts.Select(text => times[text].First))));

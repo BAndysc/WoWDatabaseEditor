@@ -8,6 +8,7 @@ using WDE.Common.Database;
 using WDE.Common.Services;
 using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Verification;
+using WDE.PacketViewer.Extraction;
 
 namespace WDE.PacketViewer.Mcp.SniffEvents;
 
@@ -166,10 +167,9 @@ public sealed class ScriptPlays(ISniffSceneReader reader, ISniffScriptReader cre
     private static int? ScoreOf(SceneVerification verified)
     {
         int right = verified.Steps.Count(s => s.Result == VerificationResult.Confirmed), compared = verified.Steps.Count(s => s.Result != VerificationResult.CantTell);
-        return Percent(right, compared);
+        return Amounts.Percent(right, compared);
     }
 
-    private static int? Percent(int part, int all) => all == 0 ? null : part * 100 / all;
 
     /// <summary>The one of the entry which acts from one event to the other: the closest one to the place, without a place the first one.</summary>
     private static string? FindActor(SniffEventCollector sniff, int from, int to, uint entry, ScenePosition? near)
@@ -215,9 +215,9 @@ public sealed class ScriptPlays(ISniffSceneReader reader, ISniffScriptReader cre
         var wrongStarts = starts.Select(p => p.WrongStartMs).OfType<long>().ToList();
         return new PlayedScript
         {
-            Script = scene.Name, StartedBy = trigger.ToString(), Happened = happened, Score = Percent(compared - wrong.Count, compared), Wrong = wrong, Plays = [.. plays.Select(p => p.Play)],
+            Script = scene.Name, StartedBy = trigger.ToString(), Happened = happened, Score = Amounts.Percent(compared - wrong.Count, compared), Wrong = wrong, Plays = [.. plays.Select(p => p.Play)],
             WrongStart = wrongStarts.Count * 2 <= starts.Count ? null
-                : $"The steps are right only when the script starts {string.Join(", ", wrongStarts.Select(ms => $"{ms / 1000f:0.#} s"))} after its trigger: " +
+                : $"The steps are right only when the script starts {string.Join(", ", wrongStarts.Select(ms => $"{ms.Seconds()}"))} after its trigger: " +
                     "change the first pause, or something else starts it"
         };
     }

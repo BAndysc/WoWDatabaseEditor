@@ -7,6 +7,7 @@ using WDE.Common.Services;
 using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Extractors;
 using WDE.PacketViewer.Mcp.SniffEvents;
+using WDE.PacketViewer.Extraction.Verification;
 
 namespace WDE.PacketViewer.Extraction.Combat;
 
@@ -100,7 +101,7 @@ public sealed class CombatObserver
         {
             record.Lines = [.. record.Lines, chatter];
             record.SpellLines = record.SpellLines with { Others = [] };
-            notes.Add($"Speaks in fights every {timer.Pauses.Min() / 1000f:0.#} - {timer.Pauses.Max() / 1000f:0.#} s ({timer.Pauses.Count} pauses), " +
+            notes.Add($"Speaks in fights every {TimeRange.Of(timer.Pauses)} ({timer.Pauses.Count} pauses), " +
                 $"so rather a timer with a random line than its health: {string.Join(", ", chatter.Line.Texts.Select(text => $"'{text}'"))}");
         }
         foreach (var lines in record.SpellLines.OfSpells)
@@ -134,7 +135,7 @@ public sealed class CombatObserver
         foreach (var (spell, moments) in record.Moments)
             if (moments.AtSpawn == moments.All && moments.AtSpawn is > 0 and var times && (times >= MinAtSpawn || moments.OnSelf == times)
                 && !ofOthers.Contains(spell) && (spells.SpellCount == 0 || spells.Exists(spell)))
-                result[spell] = new SpawnSpell(spell, times, times >= MinAtSpawn && moments.OnSelf == times && times * 100 >= record.Spawns * MostSpawns && spells.BuffDurationOf(spell) == null);
+                result[spell] = new SpawnSpell(spell, times, times >= MinAtSpawn && moments.OnSelf == times && Amounts.IsAtLeast(times, record.Spawns, MostSpawns) && spells.BuffDurationOf(spell) == null);
         return result;
     }
 
@@ -204,7 +205,7 @@ public sealed class CombatObserver
         }
         var result = new Dictionary<uint, uint>();
         foreach (var ((spell, first), times) in after.OrderByDescending(a => a.Value))
-            if (times >= MinFollowing && times * 100 >= count[spell] * MostlyFollows && !result.ContainsKey(first))
+            if (times >= MinFollowing && Amounts.IsAtLeast(times, count[spell], MostlyFollows) && !result.ContainsKey(first))
                 AddPair(spell, first);
         foreach (var ((spell, first), times) in atOnce)
             if (times >= MinAtOnce && times == count[spell] && !result.ContainsKey(first))
@@ -218,7 +219,7 @@ public sealed class CombatObserver
         {
             if (!begun.Contains(spell))
                 result.TryAdd(spell, first);
-            else if (!begun.Contains(first) && after[(spell, first)] * 100 >= count[first] * MostlyFollows)
+            else if (!begun.Contains(first) && Amounts.IsAtLeast(after[(spell, first)], count[first], MostlyFollows))
                 result.TryAdd(first, spell);
         }
     }
@@ -277,7 +278,7 @@ public sealed class CombatObserver
                     seen.Twice++;
                 if (cast.Target != null)
                 {
-                    if (lastOn.TryGetValue(cast.Target, out var on) && (cast.TimeMs - on) * 100 < seen.DurationMs * SurelyThere)
+                    if (lastOn.TryGetValue(cast.Target, out var on) && !Amounts.IsAtLeast(cast.TimeMs - on, seen.DurationMs, SurelyThere))
                         seen.OverOwnAura++;
                     if (!cast.HitNobody)
                         lastOn[cast.Target] = cast.TimeMs;

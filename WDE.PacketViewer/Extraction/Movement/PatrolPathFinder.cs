@@ -59,6 +59,12 @@ public static class PatrolPathFinder
 {
     /// <summary>Two passes over the same place differ by at most this many yards.</summary>
     private const float Tolerance = 2.5f;
+    private const float MinTolerance = 0.75f;
+    /// <summary>An area that many times as wide as the tolerance is small.</summary>
+    private const float AreaPerTolerance = 15;
+    private const float MinLoopYards = 20;
+    /// <summary>Less is no part of a path.</summary>
+    private const float MinPartYards = 8;
     private const float MinOverlap = 12;
     private const float MinExtent = 5;
     /// <summary>The diameter of usual random movement.</summary>
@@ -278,7 +284,7 @@ public static class PatrolPathFinder
             return (1, 3);
         var closed = shape == PatrolShape.Partial ? lap : lap.Append(lap[0]).ToList();
         // in a small area a wide path would cover everything
-        var tolerance = Math.Clamp(Extent(lap.Select(p => p.Position).ToArray()) / 15, 0.75f, Tolerance);
+        var tolerance = Math.Clamp(Extent(lap.Select(p => p.Position).ToArray()) / AreaPerTolerance, MinTolerance, Tolerance);
         float seen = 0, onPath = 0;
         var path = new PathProximity(closed, tolerance);
         foreach (var observation in observations)
@@ -380,10 +386,10 @@ public static class PatrolPathFinder
         }
 
         // 3. it came back to where it was first seen
-        if (walk.Length >= 20 && Near(samples[0], samples[^1]))
+        if (walk.Length >= MinLoopYards && Near(samples[0], samples[^1]))
             return (PatrolShape.Loop, ExtractionConfidence.Medium, walk.Cut(0, walk.Length), "loop, seen once");
 
-        return walk.Length >= 8
+        return walk.Length >= MinPartYards
             ? (PatrolShape.Partial, ExtractionConfidence.Low, walk.Cut(0, walk.Length), "only a part was seen: the unit was not seen coming back")
             : null;
     }

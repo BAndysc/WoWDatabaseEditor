@@ -96,7 +96,7 @@ public sealed class AmbientObservation
             var sorted = Intervals.Order().ToList();
             var first = sorted.Count / ShortOutliers;
             var last = sorted.FindLastIndex(pause => pause <= sorted[first] * UsualSpread);
-            return (last - first + 1) * 100 >= sorted.Count * MostPauses ? new TimeRange(sorted[first], sorted[last]) : null;
+            return Amounts.IsAtLeast(last - first + 1, sorted.Count, MostPauses) ? new TimeRange(sorted[first], sorted[last]) : null;
         }
     }
 
@@ -228,7 +228,7 @@ public sealed class AmbientRecord
         var result = new Dictionary<uint, AmbientFollow>();
         // with the longest pause first: a chain hangs on its first spell
         foreach (var ((first, then), pauses) in Pauses.OrderByDescending(p => p.Value.Average()))
-            if (pauses.Count >= MinFollows && pauses.Max() - pauses.Min() <= SamePause && pauses.Count * 100 >= Math.Max(CountOf(first), CountOf(then)) * MostlyFollows &&
+            if (pauses.Count >= MinFollows && pauses.Max() - pauses.Min() <= SamePause && Amounts.IsAtLeast(pauses.Count, Math.Max(CountOf(first), CountOf(then)), MostlyFollows) &&
                 !result.ContainsKey(first) && result.Values.All(f => f.First != then))
                 result.TryAdd(then, new AmbientFollow(first, (pauses.Min() + pauses.Max()) / 2, pauses.Count));
         return result;

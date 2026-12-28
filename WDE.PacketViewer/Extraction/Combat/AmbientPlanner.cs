@@ -113,14 +113,12 @@ internal sealed class AmbientPlanner
             return $"Only {seen.Units.Count} of {record.UnitsWithTimeFor(seen)} creatures did it, " +
                    "so it belongs to some spawns or to something near them: a script of the spawns, or a condition";
         if (key.Kind == AmbientKind.Emotes && seen.IsIrregular)
-            return $"{seen.Count} times with pauses of {PausesOf(seen)} s: rather gestures of a talk (sniff_scene_draft) or a reaction to something, no timer";
+            return $"{seen.Count} times with pauses of {TimeRange.Of(seen.Intervals)}: rather gestures of a talk (sniff_scene_draft) or a reaction to something, no timer";
         if (ChoiceOf(key) == null && !others.Contains(key) && seen.Stops)
-            return $"{seen.Count} times by {seen.Units.Count} creature(s) with pauses of {PausesOf(seen)} s, " +
-                   $"but then nothing for up to {seen.LongestSilence / 1000f:0.#} s: something starts it, and no timer. See sniff_events for what comes before";
+            return $"{seen.Count} times by {seen.Units.Count} creature(s) with pauses of {TimeRange.Of(seen.Intervals)}, " +
+                   $"but then nothing for up to {seen.LongestSilence.Seconds()}: something starts it, and no timer. See sniff_events for what comes before";
         return null;
     }
-
-    private static string PausesOf(AmbientObservation seen) => $"{seen.Intervals.Min() / 1000f:0.#} - {seen.Intervals.Max() / 1000f:0.#}";
 
     private SpellChoice? ChoiceOf(AmbientKey key) => key.Kind == AmbientKind.Spell ? choices.GetValueOrDefault(key.Spell) : null;
 
@@ -131,12 +129,12 @@ internal sealed class AmbientPlanner
         var (min, max) = regular is { } pauses ? new TimeRange(TimeRounding.Down(pauses.Min), TimeRounding.Up(pauses.Max)) : TimerOf(choice?.Pauses ?? seen.Intervals);
         if (choice != null)
             plan.Notes.Add($"{string.Join(" or ", choice.Spells.Select(s => spells.Named(s)))}: " +
-                           $"one of them comes every {min / 1000f:0.#} - {max / 1000f:0.#} s, each alone has no regular pauses. " +
+                           $"one of them comes every {new TimeRange(min, max)}, each alone has no regular pauses. " +
                            (choice.Round.Count > 0 ? $"They come in the same order again and again ({string.Join(", ", choice.Round)}): " +
                                                      "a list of these casts is closer to it than the draft, which casts a random one" : "So one timer casts a random one"));
         var after = key.Kind == AmbientKind.Spell ? next[key.Spell].OrderBy(n => n.DelayMs).ToList() : [];
         foreach (var (spell, delay, times) in after)
-            plan.Notes.Add($"{spells.Named(spell)} always comes {delay / 1000f:0.#} s after {spells.Named(key.Spell)} ({times} times): one event does both");
+            plan.Notes.Add($"{spells.Named(spell)} always comes {delay.Seconds()} after {spells.Named(key.Spell)} ({times} times): one event does both");
         plan.Actions.Add(new AmbientAction
         {
             Kind = key.Kind, Spell = key.Spell, Line = key.Kind == AmbientKind.Lines ? LineOf(seen) : null,
@@ -147,7 +145,7 @@ internal sealed class AmbientPlanner
         });
         if (regular is { } usual)
             plan.Notes.Add($"{namer.NameOf(key, seen)}: {seen.Intervals.Count(pause => pause > usual.Max)} of {seen.Intervals.Count} pauses were longer than the " +
-                           $"timer, up to {seen.Intervals.Max() / 1000f:0.#} s. The creature was busy then, or a condition stops it");
+                           $"timer, up to {seen.Intervals.Max().Seconds()}. The creature was busy then, or a condition stops it");
         // a timer is not that irregular: something else starts the action
         if (max > min * AmbientObservation.MaxSpread && choice == null)
             plan.Notes.Add("The pauses are too different for a timer: rather a scene (sniff_scene_draft), or a reaction to something");
@@ -166,9 +164,9 @@ internal sealed class AmbientPlanner
         if (seen.Units.Count * 2 < record.UnitsWithTimeFor(seen))
             plan.Notes.Add($"{what}: only {seen.Units.Count} of {record.UnitsWithTimeFor(seen)} creatures did it. " +
                            "Check if they have something in common, with the draft all of them do it");
-        plan.Notes.Add($"{what}: {seen.Count} times by {seen.Units.Count} creature(s), every {PausesOf(seen)} s" + (target is { } on ? $", on {CreatureNamed(on)}" : ""));
+        plan.Notes.Add($"{what}: {seen.Count} times by {seen.Units.Count} creature(s), every {TimeRange.Of(seen.Intervals)}" + (target is { } on ? $", on {CreatureNamed(on)}" : ""));
         if (seen.TimesOfAll is { } always)
-            plan.Notes.Add($"{what}: each creature did it exactly {always} times from its spawn to its despawn, and then nothing for at least {seen.SilentAfter.Min() / 1000f:0.#} s. " +
+            plan.Notes.Add($"{what}: each creature did it exactly {always} times from its spawn to its despawn, and then nothing for at least {seen.SilentAfter.Min().Seconds()}. " +
                            $"The timer of the draft never stops: a list of {always} steps which begins at the spawn is closer to it");
         if (seen.UnitsWithOwnLines() is { Count: > 0 } different)
             plan.Notes.Add($"{what}: the creatures {string.Join(", ", different.Take(MaxTargetsTold))} have no line in common, " +

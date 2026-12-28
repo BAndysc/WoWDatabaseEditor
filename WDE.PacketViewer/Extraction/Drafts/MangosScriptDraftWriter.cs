@@ -117,7 +117,7 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
             {
                 var times = CombatPlanner.TimesOf(timer);
                 events.Add(new EventAiEvent { Id = EventAiEventType.TimerInCombat, Flags = EventAiEventFlags.Repeatable,
-                    Params = [times.FirstMin, times.FirstMax, times.RepeatMin, times.RepeatMax], Actions = [speaks] });
+                    Params = [times.First.Min, times.First.Max, times.Repeat.Min, times.Repeat.Max], Actions = [speaks] });
             }
         // the dead cast only what is triggered, and have no victim
         // (an event for each: a script which has one of them already takes only the others)

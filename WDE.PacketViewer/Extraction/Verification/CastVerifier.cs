@@ -287,7 +287,7 @@ internal sealed class CastVerifier(CreatureComparison comparison)
         else if (times.WhyUnclear(cast, seen, isOnlyOne) is { } unclear)
             part.CantTell(unclear, packets, when);
         else if (cast is { Chance: Always, How: { RepeatMax: > 0 } endless } && seen.Stops(endless.RepeatMax))
-            part.Confirm($"But it stopped: a fight went on for {seen.LongestWithout / 1000f:0.#} s after its last cast. Rather it belongs to a phase of the fight, or to a condition", packets, when);
+            part.Confirm($"But it stopped: a fight went on for {seen.LongestWithout.Seconds()} after its last cast. Rather it belongs to a phase of the fight, or to a condition", packets, when);
         else if (cast.How == null)
             part.CantTell(cast.InPhase == null ? "It was cast in fights, but when the script casts it is not compared" : ComparedInPhase, packets, when);
         else if (cast.InPhase != null)

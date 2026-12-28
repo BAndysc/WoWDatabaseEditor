@@ -130,7 +130,7 @@ public sealed class SceneVerifier
             var before = widths.GetValueOrDefault(step.Place.Script);
             widths[step.Place.Script] = Math.Max(before, width);
             if (width - before >= WideWaitMs)
-                yield return $"{step.Place.Script}, row {step.Place.Row} waits a random time of up to {(width - before) / 1000f:0.#} s more: " +
+                yield return $"{step.Place.Script}, row {step.Place.Row} waits a random time of up to {(width - before).Seconds()} more: " +
                     $"it comes {seen[matches[i]].Time} ms after the beginning of this scene, but nearly every time would be right. " +
                     "Compare the wait with other plays";
         }
@@ -151,7 +151,7 @@ public sealed class SceneVerifier
     private static string? WhyNotFound(ScriptedSearch search, ActorPlaces places, long start)
     {
         if (places.SpawnOf(search.For) is { } spawn && search.Time.Max + start + TimeTolerance < spawn)
-            return $"It is not there yet, it spawns {(spawn - search.Time.Max - start) / 1000f:0.#} s later in the sniff: the script does not find it";
+            return $"It is not there yet, it spawns {(spawn - search.Time.Max - start).Seconds()} later in the sniff: the script does not find it";
         return places.DistanceOf(search.From, search.For, MiddleOf(search.Time) + start) is { } distance && distance > search.Yards + Math.Min(SearchTolerance, search.Yards)
             ? $"It is {distance:0} yd away in the sniff: the script does not find it" : null;
     }
@@ -292,7 +292,7 @@ public sealed class SceneVerifier
         LostReason.None when IsDead(step, offset, out var runner) =>
             $"The script does not do it: {runner} is dead by then, and the dead run no script. Start it from the event of the death, or let another creature do it",
         LostReason.None when LeavesAt(step.Entry) is { } leaves && step.Time.Min > leaves + TimeTolerance =>
-            $"The script does not do it: the summon {step.Entry} despawns {(step.Time.Min - leaves) / 1000f:0.#} s before it, unless it fights",
+            $"The script does not do it: the summon {step.Entry} despawns {(step.Time.Min - leaves).Seconds()} before it, unless it fights",
         LostReason.SourceIsGone => "The script does not do it: its source has despawned before",
         LostReason.NoCondition => "The script does not do it: its condition does not exist, the server skips the step",
         LostReason.NoSuchSpawn => "The script does not do it: the database has no spawn with the guid of its buddy",
@@ -344,7 +344,7 @@ public sealed class SceneVerifier
                 problems.Add(early);
             if (!IsInTime(step, match, offset))
             {
-                problems.Insert(0, $"It comes {Math.Abs(match.Time - offset - MiddleOf(step.Time)) / 1000f:0.#} s {(match.Time - offset > MiddleOf(step.Time) ? "later" : "earlier")} in the sniff");
+                problems.Insert(0, $"It comes {Math.Abs(match.Time - offset - MiddleOf(step.Time)).Seconds()} {(match.Time - offset > MiddleOf(step.Time) ? "later" : "earlier")} in the sniff");
                 // the steps after it are late as well: they are right, when this one is
                 var next = Enumerable.Range(i + 1, scripted.Count - i - 1).Where(n => matches[n] != -1 && scripted[n].Place.Script == step.Place.Script).Cast<int?>().FirstOrDefault();
                 var moved = match.Time - MiddleOf(step.Time);
@@ -390,7 +390,7 @@ public sealed class SceneVerifier
         foreach (var scriptedSummon in summons[seenSummon.Id])
             if (scriptedSummon.StaysMs is { } stays && scriptedSummon.Time == summon.Time && seenSummon.Time + stays + TimeTolerance is var gone &&
                 (FindLater(seenSummon.Id, gone)?.Time ?? places?.LastSeenOf(seenSummon.Id)) is { } later && later > gone)
-                return $"The script lets {seenSummon.Id} go after {stays / 1000f:0.#} s, in the sniff it is still there {(later - seenSummon.Time) / 1000f:0.#} s later";
+                return $"The script lets {seenSummon.Id} go after {stays.Seconds()}, in the sniff it is still there {(later - seenSummon.Time).Seconds()} later";
         return null;
     }
 

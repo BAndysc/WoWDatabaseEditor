@@ -22,7 +22,7 @@ public static class FightEmotes
         foreach (var emotes in fights.SelectMany(fight => fight.Emotes.Select(emote => (fight, emote))).GroupBy(e => e.emote.Emote))
         {
             var times = emotes.Count();
-            bool IsMostly(int count) => count >= EnoughTimes && count * 100 >= times * Mostly;
+            bool IsMostly(int count) => count >= EnoughTimes && Amounts.IsAtLeast(count, times, Mostly);
 
             var afterDeath = emotes.Where(e => IsAfter(e.fight.DeathsInSniff, e.emote.TimeMs)).ToList();
             if (IsMostly(afterDeath.Count))

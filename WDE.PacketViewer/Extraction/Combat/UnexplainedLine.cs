@@ -10,8 +10,8 @@ public readonly record struct LineMoment(int? AfterMs, float? HealthPct)
 {
     public override string ToString() => (AfterMs, HealthPct) switch
     {
-        ({ } after, { } health) => $"after {after / 1000f:0.#} s at {health:0}% health",
-        ({ } after, null) => $"after {after / 1000f:0.#} s",
+        ({ } after, { } health) => $"after {after.Seconds()} at {health:0}% health",
+        ({ } after, null) => $"after {after.Seconds()}",
         (null, { } health) => $"at {health:0}% health",
         _ => "once"
     };

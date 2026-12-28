@@ -247,7 +247,7 @@ internal sealed class MangosSceneWriter(uint mainEntry, SceneTrigger? trigger, S
         Despawn(new Roles(DbScriptObject.OriginalSource, DbScriptObject.OriginalTarget, null));
         FinishRelay();
         notes.Add($"{leader.Entry} leaves before the end and a script stops without its source: the rest is the relay {rest} of {next.Entry}, " + (isThere ? "check that it is there by then"
-            : $"which comes {(time - leavesAt) / 1000f:0.#} s later. Nothing in the draft starts it: do it when the creature is spawned, or draft it as a scene of its own"));
+            : $"which comes {(time - leavesAt).Seconds()} later. Nothing in the draft starts it: do it when the creature is spawned, or draft it as a scene of its own"));
         (rows, currentRelay, leader) = ([], rest, Actor.Of(next));
     }
 

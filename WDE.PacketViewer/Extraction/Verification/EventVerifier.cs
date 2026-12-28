@@ -93,7 +93,7 @@ internal sealed class EventVerifier(CreatureComparison comparison)
             foreach (var other in others)
                 if (other.EndsFightAfterMs is { } end && fights.Fights.Count(f => f.StartMs is { } start && TimerComparison.IsOver(f.EndMs - start, end)) is > 0 and var longer)
                     comparison.Part(other.Place, other.Name)
-                        .Differ($"It would end every fight {(end < AtOnceMs ? "at once" : $"after {end / 1000f:0.#} s")}, but {longer} of {fights.Fights.Count} went on");
+                        .Differ($"It would end every fight {(end < AtOnceMs ? "at once" : $"after {end.Seconds()}")}, but {longer} of {fights.Fights.Count} went on");
             if (others.Where(o => o.EndsFightAfterMs == null).Select(o => o.Name).Distinct().ToList() is { Count: > 0 } names)
                 comparison.Part(others.Key, $"does {string.Join(", ", names)}").CantTell("Such actions are not compared");
         }

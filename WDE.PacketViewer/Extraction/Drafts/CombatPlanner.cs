@@ -241,8 +241,8 @@ public static class CombatPlanner
             _ => CombatTarget.Victim
         };
 
-        var (firstMin, firstMax) = cast is CombatCast.Timed ? First(seen, likeThis) : (0, 0);
-        var (repeatMin, repeatMax) = cast is CombatCast.Aggro or CombatCast.Death or CombatCast.Spawn ? (0, 0) : Repeats(seen, likeThis, cast, notes, name);
+        var (firstMin, firstMax) = cast is CombatCast.Timed ? First(seen, likeThis) : default;
+        var (repeatMin, repeatMax) = cast is CombatCast.Aggro or CombatCast.Death or CombatCast.Spawn ? default : Repeats(seen, likeThis, cast, notes, name);
         if (repeatMax > 0) // 0 = only once
             repeatMin = Math.Max(repeatMin, ShortestRepeat);
         var comesUntil = cast == CombatCast.Aggro ? AggroMs : firstMax;
@@ -253,7 +253,7 @@ public static class CombatPlanner
         else if (cast == CombatCast.Timed && seen.FightsWithout >= EnoughSamples && seen.FightsWithout > seen.FightsWith)
             notes.Add($"{name}: only {seen.FightsWith} of {seen.FightsWith + seen.FightsWithout} fights had it: it may need a chance, a later first cast or a condition");
         if (repeatMax > 0 && chance == CombatSpell.Always && seen.Stops(repeatMax))
-            notes.Add($"{name}: it stopped. A fight went on for {seen.LongestWithout / 1000f:0.#} s after its last cast: rather it belongs to a phase of the fight, or to a condition");
+            notes.Add($"{name}: it stopped. A fight went on for {seen.LongestWithout.Seconds()} after its last cast: rather it belongs to a phase of the fight, or to a condition");
         if (seen.IsTwice)
             notes.Add($"{name}: cast twice in the same moment, {seen.Twice} of {seen.OnSelf + seen.OnOthers} times. The draft does it once: add the same event again if that is meant");
         if (target == CombatTarget.Victim && seen is { OnVictim: 0, OnOtherEnemy: > 0 })
@@ -388,25 +388,25 @@ public static class CombatPlanner
 
     private static int HealthOf(CombatObservation seen) => (int)MathF.Ceiling(seen.Health.Max() / HealthStep) * HealthStep;
 
-    private static (int, int) First(CombatObservation seen, List<CombatSpell>? likeThis)
+    private static TimeRange First(CombatObservation seen, List<CombatSpell>? likeThis)
     {
         if (seen.First.Count == 0)
-            return likeThis != null ? (Median(likeThis.Select(p => p.FirstMin)), Median(likeThis.Select(p => p.FirstMax))) : (0, UsualRepeatMin);
+            return likeThis != null ? new TimeRange(Median(likeThis.Select(p => p.FirstMin)), Median(likeThis.Select(p => p.FirstMax))) : new TimeRange(0, UsualRepeatMin);
         var (min, max) = Range(seen.First);
         if (seen.First.Count >= EnoughSamples)
-            return (min, max);
+            return new TimeRange(min, max);
         return likeThis != null
-            ? (Math.Min(min, Median(likeThis.Select(p => p.FirstMin))), Math.Max(max, Median(likeThis.Select(p => p.FirstMax))))
+            ? new TimeRange(Math.Min(min, Median(likeThis.Select(p => p.FirstMin))), Math.Max(max, Median(likeThis.Select(p => p.FirstMax))))
             : Wider(min, max);
     }
 
-    private static (int, int) Repeats(CombatObservation seen, List<CombatSpell>? likeThis, CombatCast cast, List<string> notes, string name)
+    private static TimeRange Repeats(CombatObservation seen, List<CombatSpell>? likeThis, CombatCast cast, List<string> notes, string name)
     {
-        var (min, max) = seen.Repeat.Count > 0 ? Range(seen.Repeat) : (0, 0);
+        var (min, max) = seen.Repeat.Count > 0 ? Range(seen.Repeat) : default;
         if (seen.Repeat.Count >= EnoughSamples)
-            return (min, max);
+            return new TimeRange(min, max);
         if (seen.IsOncePerFight)
-            return (0, 0);
+            return default;
         // on itself it is not cast again while the aura is still there
         var aura = seen.OnSelf > seen.OnOthers ? Math.Min(seen.DurationMs, LongestAura) : 0;
         if (likeThis != null)
@@ -415,38 +415,37 @@ public static class CombatPlanner
             if (likeMax == 0)
                 return Wider(min, max);
             if (seen.Repeat.Count > 0)
-                return (Math.Min(min, likeMin), Math.Max(max, likeMax));
+                return new TimeRange(Math.Min(min, likeMin), Math.Max(max, likeMax));
             // the others cast it more often than this creature
             if (likeMax >= aura && !TimerComparison.IsNeverRepeated(seen.LongestWithout, likeMax))
             {
                 notes.Add($"{name}: no second cast in a fight was seen, the repeat time is the one of the other scripts");
-                return (likeMin, likeMax);
+                return new TimeRange(likeMin, likeMax);
             }
         }
         if (seen.Repeat.Count > 0)
             return Wider(min, max);
         if (cast == CombatCast.LowHealth || seen.LongestWithout >= SurelyOnce)
-            return (0, 0);
+            return default;
         notes.Add($"{name}: no second cast in a fight was seen, the repeat time is a guess");
         if (cast == CombatCast.Timed && seen.Health.Count > 0 && seen.Health.Max() <= LowHealthPct)
             notes.Add($"{name}: cast only at {(seen.Health.Min() == seen.Health.Max() ? "" : $"{seen.Health.Min():0.#} - ")}{seen.Health.Max():0.#}% health. " +
                 "The draft has a timer, but perhaps the health starts it: a health event, or a scene");
         // not before what was seen without it, and not while its aura is still there
         var from = Round(Math.Max(Math.Max(UsualRepeatMin, seen.LongestWithout), Math.Max(aura, Math.Min(seen.DurationMs, SurelyOnce))), true);
-        return (from, Math.Max(UsualRepeatMax, from * 3 / 2));
+        return new TimeRange(from, Math.Max(UsualRepeatMax, from * 3 / 2));
     }
 
-    private static (int, int) Wider(int min, int max) => (Round(min * 3 / 4, false), Round(max * 5 / 4, true));
+    private static TimeRange Wider(int min, int max) => new(Round(min * 3 / 4, false), Round(max * 5 / 4, true));
 
-    /// <summary>The first time and the pauses, in the order of the parameters of a timer in combat.</summary>
-    public static (int FirstMin, int FirstMax, int RepeatMin, int RepeatMax) TimesOf(LineTimer timer)
-    {
-        var first = timer.First.Count >= EnoughSamples ? Range(timer.First) : Wider(timer.First.Min(), timer.First.Max());
-        var pauses = Range(timer.Pauses);
-        return (first.Item1, first.Item2, pauses.Item1, pauses.Item2);
-    }
+    /// <param name="First">after the start of the fight</param>
+    /// <param name="Repeat">the pauses</param>
+    public readonly record struct LineTimes(TimeRange First, TimeRange Repeat);
 
-    private static (int, int) Range(IReadOnlyCollection<int> samples)
+    public static LineTimes TimesOf(LineTimer timer) =>
+        new(timer.First.Count >= EnoughSamples ? Range(timer.First) : Wider(timer.First.Min(), timer.First.Max()), Range(timer.Pauses));
+
+    private static TimeRange Range(IReadOnlyCollection<int> samples)
     {
         var sorted = samples.Order().ToList();
         // a busy creature casts later, but never earlier than its timer
@@ -455,7 +454,7 @@ public static class CombatPlanner
         var (min, max) = (sorted[tooEarly], sorted[^(1 + tooLate)]);
         // the shortest one of a few is not the shortest there is: evenly spread times go on that far on average
         var unseen = sorted.Count > 1 ? Math.Min((max - min) / (sorted.Count - 1), min / MaxUnseen) : 0;
-        return (Round(min - unseen, false), Round(max, true));
+        return new TimeRange(Round(min - unseen, false), Round(max, true));
     }
 
     private static int Round(int ms, bool up) => up ? TimeRounding.Up(ms) : TimeRounding.Down(ms);

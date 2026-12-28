@@ -73,14 +73,14 @@ internal sealed class CastTimes(CreatureComparison comparison)
             yield break;
         var never = seen.WholeWithoutMs.Count(ms => TimerComparison.IsOver(ms, how.FirstMax));
         if (tooLate + never >= EnoughOccasions && tooLate + never > ClearlyMore * (seen.First.Count - tooLate))
-            yield return new CastProblem(ScriptFaults.FirstTime, $"{tooLate} of {seen.First.Count} first casts came later, after up to {seen.First.Max() / 1000f:0.#} s, " +
+            yield return new CastProblem(ScriptFaults.FirstTime, $"{tooLate} of {seen.First.Count} first casts came later, after up to {seen.First.Max().Seconds()}, " +
                                                                  $"and {never} fights went on long enough without one");
     }
 
     private static IEnumerable<CastProblem> AggroProblems(CombatObservation seen)
     {
         if (seen.FirstSinceEnemy.Count(f => f > AggroMs) is > 0 and var late && late * 2 >= seen.First.Count)
-            yield return new CastProblem(ScriptFaults.Moment, $"{late} of {seen.First.Count} first casts came later in the fight, after up to {seen.First.Max() / 1000f:0.#} s: rather a timer");
+            yield return new CastProblem(ScriptFaults.Moment, $"{late} of {seen.First.Count} first casts came later in the fight, after up to {seen.First.Max().Seconds()}: rather a timer");
     }
 
     private static IEnumerable<CastProblem> HealthProblems(ScriptedCast cast, CombatSpell how, CombatObservation seen)
@@ -112,7 +112,7 @@ internal sealed class CastTimes(CreatureComparison comparison)
         else if (TimerComparison.TooOftenAgain(seen.Repeat, timer, cast.Chance) is { } again)
             yield return new CastProblem(ScriptFaults.Chance, again);
         else if (seen.Repeat.Count == 0 && isAlwaysDue && TimerComparison.IsNeverRepeated(seen.LongestWithout, how.RepeatMax))
-            yield return new CastProblem(ScriptFaults.Repeat, $"No fight had a second cast, one went on for {seen.LongestWithout / 1000f:0.#} s without it");
+            yield return new CastProblem(ScriptFaults.Repeat, $"No fight had a second cast, one went on for {seen.LongestWithout.Seconds()} without it");
     }
 
     private IEnumerable<CastProblem> OnceProblems(ScriptedCast cast, CombatSpell how, CombatObservation seen)
@@ -179,8 +179,8 @@ internal sealed class CastTimes(CreatureComparison comparison)
     {
         if (cast is { Chance: Always, How: { RepeatMax: > 0 } timer } && seen.Repeat.Count == 0 && TimerComparison.IsOver(seen.LongestWithout, timer.RepeatMax))
             return $"{(seen.First.Count > 0 ? "The first cast is right" : "The beginnings of the fights with the cast were not seen")}, " +
-                $"but the next one had to come after {timer.RepeatMax / 1000f:0.#} s, " +
-                   $"and a fight went on for {seen.LongestWithout / 1000f:0.#} s without it: rather the repeat time is longer";
+                $"but the next one had to come after {timer.RepeatMax.Seconds()}, " +
+                   $"and a fight went on for {seen.LongestWithout.Seconds()} without it: rather the repeat time is longer";
         if (isOnlyOne && WhyLate(cast, seen) is { } late)
             return late;
         return cast is { Chance: Always, InPhase: null, How.Cast: CombatCast.Timed } && seen.First.Count == 0 && seen.Repeat.Count == 0

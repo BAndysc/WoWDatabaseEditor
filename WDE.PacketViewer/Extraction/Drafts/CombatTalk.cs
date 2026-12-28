@@ -212,7 +212,7 @@ public sealed class CombatTalk
         if (data.Late.Count == 0)
             return;
         var lines = data.Lines[CombatCast.Spawn];
-        var isOfSpawn = data.Late.Count >= MinLate && (data.Late.Count + lines.Values.Sum(l => l.count)) * 100 >= data.Spawns * NearlyEach;
+        var isOfSpawn = data.Late.Count >= MinLate && Amounts.IsAtLeast(data.Late.Count + lines.Values.Sum(l => l.count), data.Spawns, NearlyEach);
         // (each spawn with another line: they are parts of an event)
         var texts = data.Late.Select(l => l.Line.Text!).Concat(lines.Keys).Distinct().Count();
         isOfSpawn &= texts == 1 || texts < data.Late.Count + lines.Values.Sum(l => l.count);
@@ -304,7 +304,7 @@ public sealed class CombatTalk
                 Occasions = times, Times = count, UnclearTimes = when == CombatCast.Spawn ? 0 : data.UnclearLines
             });
             if (when == CombatCast.Spawn && data.LateAfter is { } late)
-                notes.Add($"The line comes up to {late.Max / 1000f:0.#} s after the spawn: the draft says it at once. " +
+                notes.Add($"The line comes up to {late.Max.Seconds()} after the spawn: the draft says it at once. " +
                     "When more follows, draft the scene of the spawn (sniff_scene_draft), it has the pauses");
             notes.Add($"Speaks at {count} of {times} {what}{(times < FightsToTellChance ? ", too few to tell the chance" : "")}: {string.Join(", ", said.Select(l => $"'{l.Key}'"))}");
         }

@@ -44,7 +44,7 @@ public sealed record SceneVerification
     public required string Script { get; init; }
     public required ScriptOrigin Origin { get; init; }
     [Description("How much of the script and the scene is the same, in percent. 0 = also when nothing starts the script. Omitted = nothing could be compared")]
-    public int? Score => NeverStarts != null ? 0 : Compared == 0 ? null : Confirmed * 100 / Compared;
+    public int? Score => NeverStarts != null ? 0 : Amounts.Percent(Confirmed, Compared);
     [JsonIgnore]
     public int Compared { get; init; }
     [JsonIgnore]

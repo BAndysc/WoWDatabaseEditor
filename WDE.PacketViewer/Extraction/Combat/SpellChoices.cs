@@ -72,10 +72,10 @@ internal static class SpellChoices
                 before = cast;
             }
         }
-        if (together.Count < MinPauses || sameTwice * 100 < together.Count * MinSameTwice || sameTwice == together.Count)
+        if (together.Count < MinPauses || !Amounts.IsAtLeast(sameTwice, together.Count, MinSameTwice) || sameTwice == together.Count)
             return null;
         var shared = WithoutOutliers(together);
-        if (shared.Max > shared.Min * MaxSpread || alone.Values.Any(pauses => pauses.Count == 0 || WithoutOutliers(pauses).Max * 100 < shared.Max * AloneIsLonger))
+        if (shared.Max > shared.Min * MaxSpread || alone.Values.Any(pauses => pauses.Count == 0 || !Amounts.IsAtLeast(WithoutOutliers(pauses).Max, shared.Max, AloneIsLonger)))
             return null;
         return new SpellChoice(spells, together) { Round = RoundOf([.. runs.Select(run => run.Where(cast => alone.ContainsKey(cast.Spell)).Select(cast => cast.Spell).ToList())]) };
     }
@@ -95,7 +95,7 @@ internal static class SpellChoices
                 for (int i = length; i < run.Count; ++i, ++all)
                     if (run[i] == run[i - length])
                         same++;
-            if (all >= (MinRounds - 1) * length && same * 100 >= all * InOrder)
+            if (all >= (MinRounds - 1) * length && Amounts.IsAtLeast(same, all, InOrder))
                 return runs.MaxBy(run => run.Count)!.Take(length).ToList();
         }
         return [];

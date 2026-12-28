@@ -436,6 +436,9 @@ namespace WDE.PacketViewer.Mcp
     [SingleInstance]
     public class PacketListTool : McpTool<PacketListInput, PacketListOutput>
     {
+        /// <summary>Characters of the first line of a packet.</summary>
+        private const int MaxPreview = 120;
+
         private readonly IDocumentManager documentManager;
 
         public PacketListTool(IDocumentManager documentManager)
@@ -462,8 +465,8 @@ namespace WDE.PacketViewer.Mcp
                 var text = await document.GetPacketTextAsync(packet);
                 var newLine = text.IndexOf('\n');
                 var preview = (newLine >= 0 ? text[..newLine] : text).TrimEnd('\r').Trim();
-                if (preview.Length > 120)
-                    preview = preview[..120];
+                if (preview.Length > MaxPreview)
+                    preview = preview[..MaxPreview];
                 packets.Add(new PacketListItem
                 {
                     Id = packet.Id,

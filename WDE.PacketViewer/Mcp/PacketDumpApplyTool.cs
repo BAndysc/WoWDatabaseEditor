@@ -59,6 +59,9 @@ namespace WDE.PacketViewer.Mcp
     [SingleInstance]
     public class PacketDumpApplyTool : McpTool<PacketDumpApplyInput, PacketDumpApplyOutput>
     {
+        /// <summary>Characters of the title of a block.</summary>
+        private const int MaxTitle = 80;
+
         private readonly IDocumentManager documentManager;
         private readonly IEnumerable<IPacketDumperProvider> dumperProviders;
         private readonly Lazy<IMySqlExecutor> executor;
@@ -308,8 +311,8 @@ namespace WDE.PacketViewer.Mcp
                 }
                 var title = header.Select(h => h.Trim().TrimStart('-').Trim()).FirstOrDefault(h => h.Length > 0)
                             ?? current.First().Trim();
-                if (title.Length > 80)
-                    title = title[..80];
+                if (title.Length > MaxTitle)
+                    title = title[..MaxTitle];
                 blocks.Add(new DumpBlock { Title = title, Sql = sql, Ids = ids });
                 header.Clear();
                 current.Clear();

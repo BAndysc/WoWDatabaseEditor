@@ -17,7 +17,7 @@ public readonly record struct TimeRange(int Min, int Max)
     /// <summary>Less is shown in milliseconds: seconds by mistake are easy to see then.</summary>
     private const int ShortMs = 100;
 
-    public override string ToString() => Max is > 0 and < ShortMs ? Min == Max ? $"{Min} ms" : $"{Min} - {Max} ms" : Min == Max ? $"{Min / 1000f:0.#} s" : $"{Min / 1000f:0.#} - {Max / 1000f:0.#} s";
+    public override string ToString() => Max is > 0 and < ShortMs ? Min == Max ? $"{Min} ms" : $"{Min} - {Max} ms" : Min == Max ? Min.Seconds() : $"{Min / (float)Amounts.MsPerSecond:0.#} - {Max.Seconds()}";
 }
 
 /// <summary>Compares the pauses which were seen with a timer of a script. The server acts late when the creature is busy,
@@ -41,9 +41,9 @@ public static class TimerComparison
             return null;
         var early = seen.Count(s => s < timer.Min - EarlyMs);
         if (early * EarlyOutliers > seen.Count)
-            return $"{early} of {seen.Count} came earlier, after {seen.Min() / 1000f:0.#} s";
+            return $"{early} of {seen.Count} came earlier, after {seen.Min().Seconds()}";
         var late = seen.Count(s => s > timer.Max + LateMs);
-        return late >= EnoughLate && late * 2 > seen.Count ? $"{late} of {seen.Count} came later, after up to {seen.Max() / 1000f:0.#} s" : null;
+        return late >= EnoughLate && late * 2 > seen.Count ? $"{late} of {seen.Count} came later, after up to {seen.Max().Seconds()}" : null;
     }
 
     /// <summary>Less than this is no accident.</summary>

@@ -134,7 +134,7 @@ public sealed record TriggerCheck
             return new TriggerCheck
             {
                 Script = trigger.ToString(), Result = VerificationResult.Differs, Packet = same.Packet,
-                Why = $"It happened {delay / 1000f:0.#} s before the script had to start: the first pause of the script is too short by that"
+                Why = $"It happened {delay.Seconds()} before the script had to start: the first pause of the script is too short by that"
             };
         // a sniff has all area triggers which the player entered
         if (same == null && trigger.Kind == SceneTriggerKind.AreaTrigger && FindAreaTrigger(events, trigger.Id) is { } elsewhere)

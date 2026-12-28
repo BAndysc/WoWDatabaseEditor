@@ -95,7 +95,7 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
         if (timer == null)
             return default;
         var times = CombatPlanner.TimesOf(timer);
-        return [times.FirstMin, times.FirstMax, times.RepeatMin, times.RepeatMax];
+        return [times.First.Min, times.First.Max, times.Repeat.Min, times.Repeat.Max];
     }
 
     private (SmartEventType id, ScriptParameters parameters) EventOf(CombatSpell spell) => spell.Cast switch

@@ -54,6 +54,8 @@ public static class PhaseFinder
 {
     /// <summary>The server updates the phases together with the quest.</summary>
     private const int SameMomentMs = 1500;
+    /// <summary>Of two steps which are that close to each other the kind decides, and not the time.</summary>
+    private const int AboutSameMs = 250;
 
     private enum State
     {
@@ -160,7 +162,7 @@ public static class PhaseFinder
             var distance = Math.Abs(at - time);
             if (distance > SameMomentMs)
                 continue;
-            var key = (distance / 250, step.Kind == PhaseStepKind.Objective ? 1 : 0);
+            var key = (distance / AboutSameMs, step.Kind == PhaseStepKind.Objective ? 1 : 0);
             if (best != null && key.CompareTo(bestKey) >= 0)
                 continue;
             best = step;

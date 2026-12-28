@@ -34,7 +34,7 @@ public static class SceneNotes
         var summoned = steps.Select(s => s.SummonedActor).OfType<string>().ToHashSet();
         for (int i = SceneTrigger.LowerBound(events, startMs - SceneTrigger.MaxDelay); i < events.Count && events[i].TimeMs <= startMs; ++i)
             if (events[i] is { Type: SniffEventType.Spawn, Guid: { } guid } e && guid != actors[0] && actors.Contains(guid) && !summoned.Contains(guid))
-                yield return $"{e.Entry} is spawned {(startMs - e.TimeMs) / 1000f:0.#} s before the first step (packet {e.Packet}): " + (objects
+                yield return $"{e.Entry} is spawned {(startMs - e.TimeMs).Seconds()} before the first step (packet {e.Packet}): " + (objects
                     .GetValueOrDefault(guid)?.CreatedBySpell is > 0 and var spell
                     ? $"by {spells.Named(spell)}{CasterOf(events, i, spell)}. The draft doesn't cast it, check that something does: " +
                         "a cast of the script, or the quest" : "the draft doesn't summon it, check that something does");

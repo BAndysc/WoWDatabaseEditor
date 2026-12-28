@@ -144,7 +144,7 @@ internal sealed class SpellReactions
     /// <summary>The spells which are never cast without such a hit before, and which most of these hits make it cast.</summary>
     public IEnumerable<SpellReaction> Find()
     {
-        foreach (var ofSpell in answers.Where(a => a.Value.Early * EarlyOf <= a.Value.FirstMs.Count && a.Value.Casts * 100 >= casts[a.Key.Spell] * MostAnswers).GroupBy(a => a.Key.Spell))
+        foreach (var ofSpell in answers.Where(a => a.Value.Early * EarlyOf <= a.Value.FirstMs.Count && Amounts.IsAtLeast(a.Value.Casts, casts[a.Key.Spell], MostAnswers)).GroupBy(a => a.Key.Spell))
         {
             SpellReaction? best = null;
             foreach (var (pair, known) in ofSpell)
