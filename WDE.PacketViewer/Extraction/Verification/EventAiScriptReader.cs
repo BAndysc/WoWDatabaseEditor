@@ -171,7 +171,11 @@ public class EventAiScriptReader : ISniffScriptReader
                 case EventAiActionType.None:
                     break;
                 default:
-                    creature.EventsWithMore.Add(place.Index);
+                    if (action.Id == EventAiActionType.KillCredit)
+                        creature.Credits.Add(new ScriptedCredit(place, (uint)action.Params[0]));
+                    // a credit alone can be replaced by the spell which gives it
+                    if (action.Id != EventAiActionType.KillCredit || e.Actions!.Count(a => a.Id != EventAiActionType.None) > 1)
+                        creature.EventsWithMore.Add(place.Index);
                     int? comesAfter = chance != EventAiEvent.Always || isInPhase || isRandom ? null : e.Id switch
                     {
                         EventAiEventType.Aggro => 0,

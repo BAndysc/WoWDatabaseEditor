@@ -22,6 +22,7 @@ public static class CreatureVerifier
         new LineVerifier(comparison, new CastTimes(comparison)).Verify();
         new AmbientVerifier(comparison).Verify();
         events.VerifyStarted();
+        events.VerifyCredits();
         events.VerifyOthers();
         TellOtherCasts(comparison);
         TellOtherLines(comparison);
@@ -88,7 +89,7 @@ public static class CreatureVerifier
         return new CreatureVerification
         {
             Origin = script.Origin, Events = script.Events, Fights = fights.Fights.Count, Deaths = fights.Deaths,
-            Confirmed = confirmed, NotCompared = notCompared, Score = Amounts.Percent(confirmed, compared),
+            Confirmed = confirmed, WithReservation = checks.Count(c => c.HasReservation), NotCompared = notCompared, Score = Amounts.Percent(confirmed, compared),
             Checks = checks.OrderBy(c => c.Place.Part).ThenBy(c => c.Place.Index).ToList(), Missing = comparison.Missing,
             Notes = script.Notes.Concat(fights.LineNotes).Distinct().ToList()
         };

@@ -86,6 +86,9 @@ public sealed record ScriptedAmbient(ScriptPlace Place, AmbientAction Action, bo
 /// <param name="EndsFightAfterMs">the creature dies, leaves or stops to fight at the latest so long after the beginning of each fight, null = it does not</param>
 public readonly record struct ScriptedOther(ScriptPlace Place, string Name, int? EndsFightAfterMs = null);
 
+/// <summary>The player gets the credit for a creature, without a spell.</summary>
+public readonly record struct ScriptedCredit(ScriptPlace Place, uint Creature);
+
 /// <summary>Why an event never runs.</summary>
 public enum DeadEventReason
 {
@@ -142,6 +145,7 @@ public sealed class ScriptedCreature
     /// <summary>The auras it has always.</summary>
     public HashSet<uint> Auras { get; } = new();
     public List<ScriptedOther> Others { get; } = new();
+    public List<ScriptedCredit> Credits { get; } = new();
     public Dictionary<int, DeadEventReason> EventsWhichNeverRun { get; } = new();
     /// <summary>The events which run only under conditions or in some difficulties: two of them can do the same.</summary>
     public HashSet<int> LimitedEvents { get; } = new();
@@ -186,6 +190,7 @@ public sealed class ScriptedCreature
         part.Flights.AddRange(Flights.Where(f => RunsIn(f.Place, modes)));
         part.Ambient.AddRange(Ambient.Where(a => RunsIn(a.Place, modes)));
         part.Others.AddRange(Others.Where(o => RunsIn(o.Place, modes)));
+        part.Credits.AddRange(Credits.Where(c => RunsIn(c.Place, modes)));
         foreach (var (place, started) in Started.Where(s => RunsIn(s.Key, modes)))
             part.Started[place] = started;
         foreach (var (index, reason) in EventsWhichNeverRun)

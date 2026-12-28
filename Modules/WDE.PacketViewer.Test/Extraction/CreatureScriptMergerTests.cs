@@ -25,7 +25,7 @@ public class CreatureScriptMergerTests
 
     private static CreatureVerification Check(params (ScriptPlace place, VerificationResult result)[] checks) => new()
     {
-        Confirmed = 0, NotCompared = 0, Origin = ScriptOrigin.Database, Events = 1, Fights = 5, Deaths = 0, Score = 0, Missing = [], Notes = [],
+        Confirmed = 0, WithReservation = 0, NotCompared = 0, Origin = ScriptOrigin.Database, Events = 1, Fights = 5, Deaths = 0, Score = 0, Missing = [], Notes = [],
         Checks = [.. checks.Select(c => new ScriptCheck { Place = c.place, What = "casts", Result = c.result, Why = "why" })]
     };
 
@@ -39,6 +39,16 @@ public class CreatureScriptMergerTests
         var plan = CreatureScriptMerger.Plan(Script((0, Bolt), (1, Shield)), Check((Event(0), VerificationResult.Confirmed), (Event(1), VerificationResult.Differs)), Script((0, Bolt), (1, Shield), (2, Heal)));
         Assert.That(Taken(plan), Is.EqualTo("1->1 2->new"));
         Assert.That(plan.Notes, Is.Empty);
+    }
+
+    [Test]
+    public void TheSpellComesInsteadOfItsCredit()
+    {
+        var script = Script((0, Bolt));
+        script.Credits.Add(new ScriptedCredit(Event(1), 9));
+        var check = Check((Event(0), VerificationResult.Confirmed), (Event(1), VerificationResult.Differs));
+        check = check with { Checks = [check.Checks[0], check.Checks[1] with { RightSpell = Shield, Faults = ScriptFaults.Action }] };
+        Assert.That(Taken(CreatureScriptMerger.Plan(script, check, Script((0, Shield)))), Is.EqualTo("0->1"));
     }
 
     [Test]

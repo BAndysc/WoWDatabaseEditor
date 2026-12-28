@@ -82,6 +82,22 @@ internal sealed class EventVerifier(CreatureComparison comparison)
         }
     }
 
+    /// <summary>A spell of the creature can give the credit already: then the player gets it twice, or the event has to cast the spell.</summary>
+    public void VerifyCredits()
+    {
+        foreach (var credit in script.Credits)
+            foreach (var spell in fights.AllCasts.Spells)
+                if (spells.LeadsToCredit(spell, credit.Creature))
+                {
+                    var isCast = script.AllCasts.Contains(spell);
+                    comparison.Part(credit.Place, $"gives the credit for {credit.Creature}").Differ(
+                        $"{spells.Named(spell)}, which it cast {fights.AllCasts.Of(spell)!.Count} times, leads to this credit: " +
+                        (isCast ? "the script casts it as well, so the player gets it twice" : "the event has to cast it instead"),
+                        fights.AllCasts.Of(spell), faults: ScriptFaults.Action, rightSpell: isCast ? null : spell);
+                    break;
+                }
+    }
+
     private bool WasPlayed(uint emote) => comparison.Ambient?.Actions.Any(a => a.Key.Kind == AmbientKind.Emotes && a.Value.Emotes.ContainsKey(emote)) == true;
 
     public void VerifyOthers()

@@ -602,6 +602,7 @@ namespace WDE.DbcStore
         public (SpellTarget, SpellTarget) GetSpellEffectTargetType(uint spellId, int index) => spellServiceImpl.GetSpellEffectTargetType(spellId, index);
         public uint GetSpellEffectMiscValueA(uint spellId, int index) => spellServiceImpl.GetSpellEffectMiscValueA(spellId, index);
         public uint GetSpellEffectTriggerSpell(uint spellId, int index) => spellServiceImpl.GetSpellEffectTriggerSpell(spellId, index);
+        public IReadOnlyList<uint> GetSpellsOfScriptEffects(uint spellId) => spellSchema.SpellsOfScriptEffects(spellId);
     }
 
     internal class FactionTemplateParameter : ParameterNumbered

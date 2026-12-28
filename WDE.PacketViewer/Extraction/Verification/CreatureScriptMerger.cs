@@ -16,7 +16,9 @@ public enum ScriptSubjectKind
     Flight,
     AmbientSpell,
     AmbientEmotes,
-    AmbientLines
+    AmbientLines,
+    /// <summary>Of a creature, for the player.</summary>
+    Credit
 }
 
 public readonly record struct ScriptSubject(ScriptSubjectKind Kind, uint Id = 0)
@@ -247,6 +249,8 @@ public sealed class CreatureScriptMerger
             // (what it says with a spell belongs to the spell)
             else if (line.RepeatInFights != null && !script.Casts.Any(c => c.Place == line.Place))
                 yield return Of(line.Place, ScriptSubjectKind.FightLine);
+        foreach (var credit in script.Credits)
+            yield return Of(credit.Place, ScriptSubjectKind.Credit, credit.Creature);
         foreach (var flight in script.Flights)
             yield return Of(flight.Place, ScriptSubjectKind.Flight);
         foreach (var ambient in script.Ambient)

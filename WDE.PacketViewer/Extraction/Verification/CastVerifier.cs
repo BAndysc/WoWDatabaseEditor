@@ -323,7 +323,7 @@ internal sealed class CastVerifier(CreatureComparison comparison)
         else if (cast.How is { RepeatMax: > 0 } && seen.Repeat.Count == 0)
             part.Confirm("The first cast. No fight had a second one, so nothing tells if the repeat time is right", packets, when);
         else
-            part.Confirm(isOnlyOne ? CastTimes.TooWide(cast, seen) : null, packets, when);
+            part.Confirm(isOnlyOne ? CastTimes.TooWide(cast, seen) ?? (cast.How.RepeatMax > 0 ? FewPauses(seen.Repeat.Count) : null) : null, packets, when);
     }
 
     private const string ComparedInPhase = "It was cast in fights. The event has a phase: only the target and the shortest pauses are compared, not when the phase begins";

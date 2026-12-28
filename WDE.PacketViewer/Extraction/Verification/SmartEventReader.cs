@@ -51,8 +51,11 @@ internal sealed class SmartEventReader
     public async Task Read()
     {
         foreach (var action in e.Actions ?? [])
+            // (its source is the one who gets it)
+            if (action.Id == SmartActionType.CallKilledMonster)
+                AddOther(action);
             // what others do is not of this creature
-            if (action.Source is null or { Id: SmartTargetType.None or SmartTargetType.Self } || action.Id == SmartActionType.Talk && action.Source.SpeakerOf(0) == 0)
+            else if (action.Source is null or { Id: SmartTargetType.None or SmartTargetType.Self } || action.Id == SmartActionType.Talk && action.Source.SpeakerOf(0) == 0)
                 await Read(action);
             else
             {
@@ -176,7 +179,11 @@ internal sealed class SmartEventReader
 
     private void AddOther(SmartAction action)
     {
-        creature.EventsWithMore.Add(place.Index);
+        if (action.Id == SmartActionType.CallKilledMonster)
+            creature.Credits.Add(new ScriptedCredit(place, (uint)action.Params[0]));
+        // a credit alone can be replaced by the spell which gives it
+        if (action.Id != SmartActionType.CallKilledMonster || e.Actions!.Count > 1)
+            creature.EventsWithMore.Add(place.Index);
         int? comesAfter = chance != Always || !IsPlain ? null : e.Id switch
         {
             SmartEventType.Aggro => 0,

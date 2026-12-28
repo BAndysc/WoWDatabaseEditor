@@ -73,6 +73,8 @@ public sealed record ScriptCheck
     /// <summary>What the sniff has something against, None = nothing.</summary>
     [JsonIgnore]
     public ScriptFaults Faults { get; init; }
+    [JsonIgnore]
+    public bool HasReservation => Result == VerificationResult.Confirmed && Why != null;
 }
 
 /// <summary>The sniff shows it, the script does not do it.</summary>
@@ -99,6 +101,8 @@ public sealed record CreatureVerification
     public required int? Score { get; init; }
     [Description("How many things the sniff confirms")]
     public required int Confirmed { get; init; }
+    [Description("How many of the confirmed ones have a reservation, e.g. too few pauses to know the times (see why in the checks): with many of them a high score tells little")]
+    public required int WithReservation { get; init; }
     [Description("How many things of the script were not compared, nobody knows if they are right (CantTell): a high score says nothing about them, look them up with sniff_events")]
     public required int NotCompared { get; init; }
     public required IReadOnlyList<ScriptCheck> Checks { get; init; }
@@ -112,7 +116,7 @@ public sealed record CreatureVerification
     public bool HasProblems => Score is < Perfect;
 
     /// <summary>What is wrong, what nobody knows, and what is right with a reservation.</summary>
-    public CreatureVerification OnlyDoubts() => this with { Checks = [.. Checks.Where(c => c.Result != VerificationResult.Confirmed || c.Why != null)] };
+    public CreatureVerification OnlyDoubts() => this with { Checks = [.. Checks.Where(c => c.Result != VerificationResult.Confirmed || c.HasReservation)] };
 
     /// <summary>For an overview of many creatures.</summary>
     public CreatureVerification OnlyProblems() => this with { Checks = [.. Checks.Where(c => c.Result is VerificationResult.Differs or VerificationResult.NotSeen)] };

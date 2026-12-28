@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using WDE.ClientData;
 using WDE.ClientData.Spells;
 using WDE.Common.Services;
@@ -28,4 +29,22 @@ public class SpellSchemaReader
     public SpellRange? RangeOf(uint spellId) => schema.Value?.RangeOf((int)spellId) is var (min, max) ? new SpellRange(min, max) : null;
 
     public float? MissileSpeedOf(uint spellId) => (float?)schema.Value?.GetDouble((int)spellId, SpellFields.Speed);
+
+    /// <summary>The numbers of its dummy and script effects which are ids of spells.</summary>
+    public IReadOnlyList<uint> SpellsOfScriptEffects(uint spellId)
+    {
+        if (schema.Value is not { } spells)
+            return [];
+        List<uint>? found = null;
+        foreach (var effect in spells.Effects((int)spellId))
+        {
+            if ((SpellEffectType)effect.GetLong(SpellFields.Effect) is not (SpellEffectType.Dummy or SpellEffectType.ScriptEffect))
+                continue;
+            // the number which the server rolls begins with the next one, when there is something to roll
+            var number = (int)effect.GetDouble(SpellFields.EffectBasePoints) + (effect.GetLong(SpellFields.EffectDieSides) > 0 ? 1 : 0);
+            if (number > 0 && number != spellId && spells.Exists(number))
+                (found ??= new()).Add((uint)number);
+        }
+        return found ?? (IReadOnlyList<uint>)[];
+    }
 }

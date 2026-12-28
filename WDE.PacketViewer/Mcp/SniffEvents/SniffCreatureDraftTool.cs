@@ -224,7 +224,7 @@ public class SniffCreatureDraftTool : McpTool<SniffCreatureDraftInput, SniffCrea
         var casts = script.Casts.Where(c => c.Place == place).ToList();
         var ambient = script.Ambient.Where(a => a.Place == place).Select(a => a.Action.Describe(spells.Value)).ToList();
         var does = casts.Select(c => $"{c.Describe()} {spells.Value.Named(c.Spell)}")
-            .Concat(ambient).Concat(subjects.Where(s => s.Kind != ScriptSubjectKind.Spell && !(ambient.Count > 0 && IsAmbient(s.Kind))).Select(Describe)).Distinct();
+            .Concat(ambient).Concat(subjects.Where(s => s.Kind is not (ScriptSubjectKind.Spell or ScriptSubjectKind.Credit) && !(ambient.Count > 0 && IsAmbient(s.Kind))).Select(Describe)).Distinct();
         var lines = script.Lines.Where(l => l.Place == place).ToList();
         if (subjects.Count == 0)
             does = does.Concat(lines.Select(l => l.When is { } when ? $"a line {CombatLine.NameOf(when)}" : l.RepeatInFights is { } repeat ? $"every {repeat} in fights a line" : "a line").Distinct());
@@ -246,6 +246,7 @@ public class SniffCreatureDraftTool : McpTool<SniffCreatureDraftInput, SniffCrea
         ScriptSubjectKind.DeathLine => $"a line {CombatLine.NameOf(CombatCast.Death)}",
         ScriptSubjectKind.SpawnLine => $"a line {CombatLine.NameOf(CombatCast.Spawn)}",
         ScriptSubjectKind.FightLine => $"a line {CombatLine.NameOf(CombatCast.Timed)}",
+        ScriptSubjectKind.Credit => $"gives the credit for {subject.Id}",
         _ => "runs for help"
     };
 }

@@ -70,11 +70,11 @@ internal sealed class AmbientVerifier(CreatureComparison comparison)
         // its other lines and emotes have pauses of their own
         var others = OthersOf(scripted.Action, seen);
         var problems = ProblemsOf(scripted, seen, others == null).ToList();
-        var when = new SeenTimes { Count = seen.Count, Repeat = TimeRange.Of(seen.Intervals) };
+        var when = new SeenTimes { Count = seen.Count, Repeat = TimeRange.Of(seen.Intervals), RepeatCount = seen.Intervals.Count };
         if (problems.Count > 0)
             part.Differ(string.Join("; ", problems.Select(p => p.Text)), seen.Packets, when, problems.Aggregate(ScriptFaults.None, (all, problem) => all | problem.Fault));
         else
-            part.Confirm(others == null ? null : $"It also {others}, so the pauses are not compared", seen.Packets, when);
+            part.Confirm(others == null ? scripted.IsRegular ? FewPauses(seen.Intervals.Count) : null : $"It also {others}, so the pauses are not compared", seen.Packets, when);
     }
 
     /// <summary>What it does as well and this event does not.</summary>

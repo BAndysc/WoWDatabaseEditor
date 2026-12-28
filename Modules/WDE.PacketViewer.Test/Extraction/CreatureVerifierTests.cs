@@ -733,7 +733,38 @@ public class CreatureVerifierTests
     {
         Fought(Bolt, [3000, 13000], [6500, 17500]);
         Casts(Timed(3000, 4000, 10000, 11000));
-        Assert.That(Verify().Checks.Single().Why, Is.Null);
+        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(VerificationResult.Confirmed));
+    }
+
+    [TestCase(7u, false, Bolt)]
+    [TestCase(7u, true, null)]
+    [TestCase(8u, false, null)]
+    public void ACreditWhichASpellGivesIsNoAction(uint creature, bool isCast, uint? right)
+    {
+        spells.GetSpellEffectsCount(Shield).Returns(1);
+        spells.GetSpellEffectType(Shield, 0).Returns(SpellEffectType.KillCredit);
+        spells.GetSpellEffectMiscValueA(Shield, 0).Returns(7u);
+        spells.GetSpellEffectsCount(Bolt).Returns(1);
+        spells.GetSpellEffectTriggerSpell(Bolt, 0).Returns(Shield);
+        fights.AllCasts.Add(Bolt, 5, 6);
+        script.Credits.Add(new ScriptedCredit(new ScriptPlace(ScriptPart.Event, 1), creature));
+        if (isCast)
+            script.Casts.Add(new ScriptedCast(new ScriptPlace(ScriptPart.Event, 0), 100, Bolt, null));
+        var check = Verify().Checks.SingleOrDefault(c => c.Place.Index == 1);
+        Assert.That(check?.Result, Is.EqualTo(creature == 7 ? VerificationResult.Differs : null));
+        Assert.That(check?.RightSpell, Is.EqualTo(right));
+    }
+
+    [TestCase(1, true)]
+    [TestCase(2, true)]
+    [TestCase(3, false)]
+    public void FewPausesAreAReservation(int pauses, bool hasReservation)
+    {
+        Fought(Bolt, [.. Enumerable.Range(0, pauses + 1).Select(i => 3000 + i * 10000)]);
+        Casts(Timed(3000, 4000, 9500, 11000));
+        var result = Verify();
+        Assert.That(result.Score, Is.EqualTo(100));
+        Assert.That(result.WithReservation, Is.EqualTo(hasReservation ? 1 : 0));
     }
 
     [Test]

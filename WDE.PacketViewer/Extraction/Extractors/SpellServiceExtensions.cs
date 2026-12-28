@@ -112,6 +112,10 @@ internal static class SpellServiceExtensions
         return false;
     }
 
+    /// <summary>The spell gives the credit, or one which it casts.</summary>
+    public static bool LeadsToCredit(this IDbcSpellService spells, uint spell, uint creature) =>
+        spells.TriggeredSpells(spell).Prepend(spell).Concat(spells.GetSpellsOfScriptEffects(spell)).Any(cast => spells.GivesCredit(cast, creature));
+
     /// <summary>Part of a quest or of a scene, not of a fight: a credit, the animation of the spawn, a signal to another creature or its death, the way into a vehicle.</summary>
     public static bool IsNoCombatSpell(this IDbcSpellService spells, uint spell) => spells.IsNoTimerSpell(spell)
         || spells.Exists(spell) && !spells.HasEffect(spell, e => e is not (SpellEffectType.None or SpellEffectType.Dummy or SpellEffectType.InstaKill))
