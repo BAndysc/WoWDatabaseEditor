@@ -210,6 +210,11 @@ internal sealed class CastVerifier(CreatureComparison comparison)
             part.Differ("It was cast only right before the creature despawned, died or stopped to fight", fights.PacketsOf(spell));
         else if (fights.StepSpells.Contains(spell))
             part.CantTell("It was cast once, in the same moment as other spells: rather a step of a scene than a timer", fights.PacketsOf(spell));
+        else if (fights.FeignedDeathSpells.Contains(spell))
+            if (cast.How is { Cast: CombatCast.LowHealth })
+                part.CantTell("It was cast only without health, when the creature seems to die: right if the event comes in that moment", fights.PacketsOf(spell));
+            else
+                part.Differ("It was cast only without health, when the creature seems to die", fights.PacketsOf(spell));
         else if (fights.Reactions.TryGetValue(spell, out var reaction))
             part.Differ($"It always comes {reaction.Describe(spells.Named(reaction.To))} ({reaction.Count} times): an event of that hit casts it", fights.PacketsOf(spell));
         else if (fights.SpawnSpells.ContainsKey(spell))

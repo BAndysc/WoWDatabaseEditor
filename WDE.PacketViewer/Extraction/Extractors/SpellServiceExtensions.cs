@@ -116,6 +116,10 @@ internal static class SpellServiceExtensions
     /// <summary>The target runs around on its own.</summary>
     public static bool IsFear(this IDbcSpellService spells, uint spell) => spells.HasAura(spell, a => a is SpellAuraType.ModFear or SpellAuraType.ModFear2 or SpellAuraType.ModConfuse);
 
+    /// <summary>Who has it looks like dead. The spells for creatures often have no aura of that, but one of a script, and it can't move.</summary>
+    public static bool CanBeFeignDeath(this IDbcSpellService spells, uint spell) => spells.HasAura(spell, a => a == SpellAuraType.FeignDeath) ||
+        spells.HasAura(spell, a => a == SpellAuraType.Dummy) && spells.HasAura(spell, a => a == SpellAuraType.ModStun);
+
     /// <summary>The caster gets into a vehicle.</summary>
     public static bool IsBoarding(this IDbcSpellService spells, uint spell) => spells.HasAura(spell, a => a == SpellAuraType.ControlVehicle);
 

@@ -36,6 +36,8 @@ public sealed class CombatRecord
     internal HashSet<uint> DeathSpellsOnEnemy { get; } = new();
     /// <summary>What it cast only once, in the same moment as another one of them: rather one step of a scene than several timers.</summary>
     public IReadOnlyList<uint> StepSpells { get; internal set; } = [];
+    /// <summary>What it casts only without health, in fights in which it seems to die and does not.</summary>
+    public IReadOnlyList<uint> FeignedDeathSpells { get; internal set; } = [];
     /// <summary>The spells which always follow another one at once, with that one: it casts them.</summary>
     public IReadOnlyDictionary<uint, uint> FollowingSpells { get; internal set; } = new Dictionary<uint, uint>();
     /// <summary>The packets of all casts on its own, in fights and outside of them.</summary>

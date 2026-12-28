@@ -24,6 +24,8 @@ public sealed class CombatObserver
     /// <summary>In percent: the other spell can be out of sight.</summary>
     private const int MostlyFollows = 80;
     private const int MinInPeace = 2;
+    /// <summary>In percent: some scripts leave one point of health to who seems to die.</summary>
+    private const float SeemsDeadPct = 0.1f;
     private const int MinFarewells = 2;
     private const int MinAtSpawn = 2;
     /// <summary>In percent of the spawns.</summary>
@@ -87,6 +89,8 @@ public sealed class CombatObserver
         cast.ExceptWith(record.NoCombatSpells);
         record.FarewellSpells = cast.Where(s => IsFarewell(record, s)).ToList();
         cast.ExceptWith(record.FarewellSpells);
+        record.FeignedDeathSpells = FindFeignedDeath(record, cast);
+        cast.ExceptWith(record.FeignedDeathSpells);
         record.StepSpells = FindSteps(record, cast);
         cast.ExceptWith(record.StepSpells);
         record.UnknownSpells = spells.SpellCount > 0 ? cast.Where(s => !spells.Exists(s)).ToList() : [];
@@ -118,6 +122,9 @@ public sealed class CombatObserver
         if (record.StepSpells.Count > 0)
             notes.Add($"{string.Join(" and ", record.StepSpells.Select(s => spells.Named(s)))}: cast once, in the same moment as each other (packet {record.PacketsOf(record.StepSpells[0]).First()}). " +
                 "Rather a step of a scene in the fight than timers, so they are not drafted: see with sniff_events what comes before them");
+        if (record.FeignedDeathSpells.Count > 0)
+            notes.Add($"It seems to die, and casts without health {string.Join(", ", record.FeignedDeathSpells.Select(s => spells.Named(s)))} (packet {record.PacketsOf(record.FeignedDeathSpells[0]).First()}): " +
+                "the steps of a scene, which begins when its health would be 0. They are not drafted: see sniff_events");
         foreach (var reaction in record.Reactions.Values)
             notes.Add($"{spells.Named(reaction.Spell)} always comes {reaction.Describe(spells.Named(reaction.To))} ({reaction.Count} times, " +
                 $"packet {record.AllCasts.Of(reaction.Spell)?[0]}): an event of that hit casts it, and not a timer of the fight");
@@ -149,6 +156,20 @@ public sealed class CombatObserver
     }
 
     private static bool IsAtExit(CombatRecord record, uint spell) => record.Moments.GetValueOrDefault(spell) is { AtExit: > 0 } moments && moments.AtExit == moments.All;
+
+    /// <summary>A boss which seems to die casts them together, or one after another until it gets up: no timers, nor events of its health of their own.</summary>
+    private List<uint> FindFeignedDeath(CombatRecord record, IReadOnlySet<uint> cast)
+    {
+        var result = new HashSet<uint>();
+        foreach (var fight in record.Fights)
+            if (fight.Casts.Any(c => IsWithoutHealth(c) && c.OnSelf && spells.CanBeFeignDeath(c.Spell)))
+                result.UnionWith(fight.Casts.Where(c => IsWithoutHealth(c) && cast.Contains(c.Spell)).Select(c => c.Spell));
+        foreach (var fight in record.Fights)
+            result.ExceptWith(fight.Casts.Where(c => !IsWithoutHealth(c)).Select(c => c.Spell));
+        return [.. result];
+
+        static bool IsWithoutHealth(FightCast cast) => cast.HealthPct < SeemsDeadPct;
+    }
 
     /// <summary>Different spells which were cast once, all at the same time: several timers would rarely end together. An event of the aggro or of low health can do it.</summary>
     private List<uint> FindSteps(CombatRecord record, IReadOnlySet<uint> cast)

@@ -225,6 +225,33 @@ public class CombatObserverTests
         Assert.That(Observe().StepSpells, isStep ? Is.EquivalentTo(new[] { Rush, Charge }) : Is.Empty);
     }
 
+    [TestCase(0f, 0f, new[] { Rush, Charge })]
+    [TestCase(0.01f, 0f, new[] { Rush, Charge }, Description = "one point of health is left")]
+    [TestCase(0f, 40f, new[] { Charge }, Description = "one is also cast in the fight")]
+    [TestCase(1f, 0f, new uint[0], Description = "it has health")]
+    public void WhatABossCastsWhenItSeemsToDieIsNoTimer(float health, float rushBefore, uint[] steps)
+    {
+        var spells = Substitute.For<IDbcSpellService>();
+        spells.Exists(Charge).Returns(true);
+        spells.GetSpellEffectsCount(Charge).Returns(1);
+        spells.GetSpellAuraType(Charge, 0).Returns(SpellAuraType.FeignDeath);
+        Add(SniffEventType.CombatEnter, 0);
+        if (rushBefore > 0)
+            AddCast(10000, Rush, rushBefore);
+        AddCast(30000, Rush, health);
+        AddCast(30000, Charge, health);
+        Add(SniffEventType.CombatExit, 60000);
+        var record = new CombatObserver(Substitute.For<ICachedDatabaseProvider>(), spells).Observe([sniff], null, default).Single();
+        Assert.That(record.FeignedDeathSpells, Is.EquivalentTo(steps));
+
+        void AddCast(long time, uint spell, float pct)
+        {
+            Add(SniffEventType.SpellCast, time, spell);
+            sniff.Events[^1].HealthPct = pct;
+            sniff.Events[^1].Targets = ["a"];
+        }
+    }
+
     [Test]
     public void ASpellOfAnotherSpellIsLeftOut()
     {

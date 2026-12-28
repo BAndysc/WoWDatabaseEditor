@@ -40,6 +40,7 @@ public static class CreatureVerifier
         known.UnionWith(comparison.Ambient?.Answers.Keys ?? Enumerable.Empty<uint>());
         known.UnionWith(fights.FarewellSpells);
         known.UnionWith(fights.StepSpells);
+        known.UnionWith(fights.FeignedDeathSpells);
         known.UnionWith(fights.SpawnSpells.Keys);
         known.UnionWith(fights.UnknownSpells);
 
