@@ -6,6 +6,11 @@ using WDE.PacketViewer.Mcp.SniffEvents;
 
 namespace WDE.PacketViewer.Extraction.Drafts;
 
+/// <summary>A place away from the way of a creature.</summary>
+/// <param name="Place">on the way of the script</param>
+/// <param name="Yards">from where it went</param>
+public readonly record struct Detour(ScenePosition Place, float Yards);
+
 /// <summary>A move which goes around: a script which only knows its end would take the straight way.</summary>
 /// <param name="From">where the move starts</param>
 /// <param name="Points">where it goes through, with the end</param>
@@ -74,7 +79,7 @@ public sealed record SceneRoute(ScenePosition From, IReadOnlyList<ScenePosition>
     /// <param name="scripted">the way of the script</param>
     /// <param name="seen">where it went</param>
     /// <param name="isSeenToTheEnd">it can't have gone on after what was seen</param>
-    public static (ScenePosition Place, float Yards) FindDetour(IReadOnlyList<ScenePosition> scripted, IReadOnlyList<ScenePosition> seen, bool isSeenToTheEnd)
+    public static Detour FindDetour(IReadOnlyList<ScenePosition> scripted, IReadOnlyList<ScenePosition> seen, bool isSeenToTheEnd)
     {
         var places = Sample(scripted);
         int first = 0, last = 0;
@@ -85,14 +90,14 @@ public sealed record SceneRoute(ScenePosition From, IReadOnlyList<ScenePosition>
             if (places[i].DistanceTo(seen[^1]) <= places[last].DistanceTo(seen[^1]))
                 last = i;
         }
-        var farthest = (Place: seen[0], Yards: 0f);
+        var farthest = new Detour(seen[0], 0);
         for (int i = first; i <= (isSeenToTheEnd ? places.Count - 1 : last); ++i)
         {
             var away = seen.Count == 1 ? places[i].DistanceTo(seen[0]) : float.MaxValue;
             for (int j = 1; j < seen.Count; ++j)
                 away = Math.Min(away, places[i].DistanceTo(seen[j - 1], seen[j]));
             if (away > farthest.Yards)
-                farthest = (places[i], away);
+                farthest = new Detour(places[i], away);
         }
         return farthest;
     }

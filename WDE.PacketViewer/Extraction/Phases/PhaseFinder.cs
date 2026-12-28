@@ -57,6 +57,8 @@ public static class PhaseFinder
     /// <summary>Of two steps which are that close to each other the kind decides, and not the time.</summary>
     private const int AboutSameMs = 250;
 
+    private readonly record struct TimedStep(long TimeMs, PhaseStep Step);
+
     private enum State
     {
         None,
@@ -68,10 +70,10 @@ public static class PhaseFinder
     public static List<FoundPhase> Find(IReadOnlyList<SniffEvent> events, IReadOnlyList<AreaChange> areas)
     {
         var shifts = events.Where(e => e is { Type: SniffEventType.PhaseShift, Phases: not null }).ToList();
-        var steps = new List<(long time, PhaseStep step)>();
+        var steps = new List<TimedStep>();
         foreach (var e in events)
             if (e.Quest is { } quest && ToStep(e, quest) is { } step)
-                steps.Add((e.TimeMs, step));
+                steps.Add(new TimedStep(e.TimeMs, step));
 
         MarkLastObjectives(steps);
 
@@ -139,21 +141,21 @@ public static class PhaseFinder
     };
 
     /// <summary>Not every server tells that a quest is complete: then it is when the last objective before the reward is done.</summary>
-    private static void MarkLastObjectives(List<(long time, PhaseStep step)> steps)
+    private static void MarkLastObjectives(List<TimedStep> steps)
     {
-        foreach (var quest in steps.Where(s => s.step.Kind == PhaseStepKind.Reward).Select(s => s.step.Quest).ToHashSet())
+        foreach (var quest in steps.Where(s => s.Step.Kind == PhaseStepKind.Reward).Select(s => s.Step.Quest).ToHashSet())
         {
-            if (steps.Any(s => s.step.Quest == quest && s.step.Kind == PhaseStepKind.Complete))
+            if (steps.Any(s => s.Step.Quest == quest && s.Step.Kind == PhaseStepKind.Complete))
                 continue;
-            var last = steps.FindLastIndex(s => s.step.Quest == quest && s.step.Kind == PhaseStepKind.Objective);
+            var last = steps.FindLastIndex(s => s.Step.Quest == quest && s.Step.Kind == PhaseStepKind.Objective);
             if (last != -1)
-                steps[last] = (steps[last].time, steps[last].step with { Kind = PhaseStepKind.Complete });
+                steps[last] = steps[last] with { Step = steps[last].Step with { Kind = PhaseStepKind.Complete } };
         }
     }
 
     /// <summary>The closest step. Of the ones at the same moment, the one which says more: the last objective also
     /// completes the quest.</summary>
-    private static PhaseStep? StepAt(List<(long time, PhaseStep step)> steps, long time)
+    private static PhaseStep? StepAt(List<TimedStep> steps, long time)
     {
         PhaseStep? best = null;
         (long, int) bestKey = default;
@@ -228,7 +230,7 @@ public static class PhaseFinder
         return result;
     }
 
-    private static bool IsMet(FoundPhaseCondition condition, List<(long time, PhaseStep step)> steps, long time)
+    private static bool IsMet(FoundPhaseCondition condition, List<TimedStep> steps, long time)
     {
         bool objective = false, known = false;
         var state = State.None;

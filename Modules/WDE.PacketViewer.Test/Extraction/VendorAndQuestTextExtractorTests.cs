@@ -22,13 +22,13 @@ public class VendorAndQuestTextExtractorTests
     [Test]
     public void QuestTextsWithVariablesAreTheSame()
     {
-        var emotes = new[] { (1, 0u) };
+        var emotes = new[] { new QuestTextEmote(1, 0) };
         var sniffed = new QuestTextRow("Well done, Someone.\n\nTake it.", emotes);
-        Assert.That(QuestTextExtractor.Difference(sniffed, new QuestTextRow("Well done, $n.\n\nTake it.", emotes)), Is.EqualTo(((string?)null, (object?)null)));
-        var (text, newEmotes) = QuestTextExtractor.Difference(sniffed, new QuestTextRow("", System.Array.Empty<(int, uint)>()));
+        Assert.That(QuestTextExtractor.Difference(sniffed, new QuestTextRow("Well done, $n.\n\nTake it.", emotes)), Is.EqualTo(new QuestTextExtractor.Changes(null, null)));
+        var (text, newEmotes) = QuestTextExtractor.Difference(sniffed, new QuestTextRow("", []));
         Assert.That(text, Is.EqualTo(sniffed.Text));
         Assert.That(newEmotes, Is.EqualTo(emotes));
         // nothing in the sniff takes nothing away
-        Assert.That(QuestTextExtractor.Difference(new QuestTextRow("", System.Array.Empty<(int, uint)>()), new QuestTextRow("a", emotes)).emotes, Is.Null);
+        Assert.That(QuestTextExtractor.Difference(new QuestTextRow("", []), new QuestTextRow("a", emotes)).Emotes, Is.Null);
     }
 }

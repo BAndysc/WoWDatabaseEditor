@@ -87,12 +87,12 @@ internal sealed class MangosSceneWriter(uint mainEntry, SceneTrigger? trigger, S
 
     private static DbScriptBuddy BuddyOf(SceneStep step) => step.SpawnGuid is { } guid ? new DbScriptBuddy(DbScriptBuddyMode.ByGuid, step.Entry, guid) : Nearest(step.Entry, step.SearchDistance);
 
-    private void Add(Roles roles, DbScriptCommand command, params (string Name, double Value)[] parameters) => AddVariant(roles, command, null, parameters);
+    private void Add(Roles roles, DbScriptCommand command, IReadOnlyList<DbScriptParameter> parameters) => AddVariant(roles, command, null, parameters);
 
-    private void AddVariant(Roles roles, DbScriptCommand command, string? variant, params (string Name, double Value)[] parameters) => rows.Add(new DbScriptRow
+    private void AddVariant(Roles roles, DbScriptCommand command, string? variant, IReadOnlyList<DbScriptParameter> parameters) => rows.Add(new DbScriptRow
     {
         Kind = DbScriptRowKind.Step, Command = command, Variant = variant, Source = roles.Source, Target = roles.Target, Buddy = roles.Buddy,
-        Params = [.. parameters.Select(p => new DbScriptParameter(p.Name, p.Value))]
+        Params = parameters
     });
 
     private async Task Write(SceneStep step, Roles roles)
@@ -104,10 +104,10 @@ internal sealed class MangosSceneWriter(uint mainEntry, SceneTrigger? trigger, S
                 break;
             // the command knows which emotes are states, and 0 resets them
             case SceneStepKind.Emote or SceneStepKind.EmoteState:
-                Add(roles, DbScriptCommand.Emote, (DbScriptParameters.Emote, step.Id));
+                Add(roles, DbScriptCommand.Emote, [new(DbScriptParameters.Emote, step.Id)]);
                 break;
             case SceneStepKind.Sound:
-                Add(roles, DbScriptCommand.Sound, (DbScriptParameters.Sound, step.Id));
+                Add(roles, DbScriptCommand.Sound, [new(DbScriptParameters.Sound, step.Id)]);
                 break;
             case SceneStepKind.Cast:
                 await Cast(step, roles);
@@ -120,56 +120,56 @@ internal sealed class MangosSceneWriter(uint mainEntry, SceneTrigger? trigger, S
                 break;
             case SceneStepKind.Jump when step.Position is { } p:
                 var jump = step.Jump ?? JumpSpeed.Default;
-                AddVariant(roles, DbScriptCommand.SetMovement, DbScriptParameters.JumpVariant, (DbScriptParameters.X, p[0]), (DbScriptParameters.Y, p[1]),
-                    (DbScriptParameters.Z, p[2]), (DbScriptParameters.Speed, jump.Horizontal), (DbScriptParameters.VerticalSpeed, jump.Vertical));
+                AddVariant(roles, DbScriptCommand.SetMovement, DbScriptParameters.JumpVariant, [new(DbScriptParameters.X, p[0]), new(DbScriptParameters.Y, p[1]),
+                    new(DbScriptParameters.Z, p[2]), new(DbScriptParameters.Speed, jump.Horizontal), new(DbScriptParameters.VerticalSpeed, jump.Vertical)]);
                 break;
             case SceneStepKind.Turn:
                 Turn(step, roles);
                 break;
             case SceneStepKind.StandState:
-                Add(roles, DbScriptCommand.StandState, (DbScriptParameters.StandState, step.Id));
+                Add(roles, DbScriptCommand.StandState, [new(DbScriptParameters.StandState, step.Id)]);
                 break;
             case SceneStepKind.AnimKit or SceneStepKind.AnimKitState:
                 notes.Add(SceneNotes.NoAnimKit(step));
                 break;
             case SceneStepKind.AddNpcFlags or SceneStepKind.RemoveNpcFlags:
                 var mode = step.Kind == SceneStepKind.AddNpcFlags ? DbScriptFlagsMode.Add : DbScriptFlagsMode.Remove;
-                Add(roles, DbScriptCommand.NpcFlags, (DbScriptParameters.NpcFlags, step.Id), (DbScriptParameters.Mode, (int)mode));
+                Add(roles, DbScriptCommand.NpcFlags, [new(DbScriptParameters.NpcFlags, step.Id), new(DbScriptParameters.Mode, (int)mode)]);
                 break;
             case SceneStepKind.AddUnitFlags or SceneStepKind.RemoveUnitFlags:
                 var change = step.Kind == SceneStepKind.AddUnitFlags ? DbScriptFlagsMode.Add : DbScriptFlagsMode.Remove;
-                Add(roles, DbScriptCommand.UnitFlags, (DbScriptParameters.UnitFlags, step.Id), (DbScriptParameters.Mode, (int)change));
+                Add(roles, DbScriptCommand.UnitFlags, [new(DbScriptParameters.UnitFlags, step.Id), new(DbScriptParameters.Mode, (int)change)]);
                 break;
             case SceneStepKind.Faction:
-                Add(roles, DbScriptCommand.Faction, (DbScriptParameters.Faction, step.Id));
+                Add(roles, DbScriptCommand.Faction, [new(DbScriptParameters.Faction, step.Id)]);
                 break;
             case SceneStepKind.KillCredit:
                 if (!hasPlayer)
                     notes.Add($"The credit {step.Id} needs the player as the target of the script: start the relay from what the player does");
-                Add(roles, DbScriptCommand.KillCredit, (DbScriptParameters.Creature, step.Id));
+                Add(roles, DbScriptCommand.KillCredit, [new(DbScriptParameters.Creature, step.Id)]);
                 break;
             case SceneStepKind.Summon when step.Position != null:
                 AddVariant(roles, DbScriptCommand.Summon, step.SummonsActive ? DbScriptParameters.ActiveSummonVariant : null, SummonParameters(step));
                 break;
             case SceneStepKind.Equip when step.IsUsualEquipment:
-                AddVariant(roles, DbScriptCommand.Equip, DbScriptParameters.UsualEquipmentVariant);
+                AddVariant(roles, DbScriptCommand.Equip, DbScriptParameters.UsualEquipmentVariant, []);
                 break;
             case SceneStepKind.Equip when step.Equipment is { } held:
-                Add(roles, DbScriptCommand.Equip, (DbScriptParameters.MainHand, held.MainHand), (DbScriptParameters.OffHand, held.OffHand), (DbScriptParameters.Ranged, held.Ranged));
+                Add(roles, DbScriptCommand.Equip, [new(DbScriptParameters.MainHand, held.MainHand), new(DbScriptParameters.OffHand, held.OffHand), new(DbScriptParameters.Ranged, held.Ranged)]);
                 break;
             case SceneStepKind.SummonObject:
                 RespawnObject(step);
                 break;
             case SceneStepKind.RemoveAura:
-                Add(roles, DbScriptCommand.RemoveAura, (DbScriptParameters.Spell, step.Id));
+                Add(roles, DbScriptCommand.RemoveAura, [new(DbScriptParameters.Spell, step.Id)]);
                 break;
             case SceneStepKind.Active:
-                Add(roles, DbScriptCommand.Active, (DbScriptParameters.Active, step.Id));
+                Add(roles, DbScriptCommand.Active, [new(DbScriptParameters.Active, step.Id)]);
                 break;
             case SceneStepKind.Attack:
                 if (!hasPlayer)
                     notes.Add($"{step.Entry} attacks the player, who has to be the target of the script: start the relay from what the player does");
-                Add(roles, DbScriptCommand.AttackStart);
+                Add(roles, DbScriptCommand.AttackStart, []);
                 break;
             case SceneStepKind.Despawn:
                 Despawn(roles);
@@ -202,32 +202,32 @@ internal sealed class MangosSceneWriter(uint mainEntry, SceneTrigger? trigger, S
         }
         // several of an entry: each one by its guid
         if (objectsOf.Contains(step.Id))
-            Add(new Roles(DbScriptObject.OriginalSource, DbScriptObject.OriginalTarget, null), DbScriptCommand.RespawnObject, (DbScriptParameters.GameObject, spawn), (DbScriptParameters.DespawnDelay, stays));
+            Add(new Roles(DbScriptObject.OriginalSource, DbScriptObject.OriginalTarget, null), DbScriptCommand.RespawnObject, [new(DbScriptParameters.GameObject, spawn), new(DbScriptParameters.DespawnDelay, stays)]);
         else
             AddVariant(new Roles(DbScriptObject.Buddy, DbScriptObject.OriginalTarget, Nearest(step.Id, step.TargetSearchDistance) with { IsGameObject = true }), DbScriptCommand.RespawnObject,
-                DbScriptParameters.RespawnBuddyVariant, (DbScriptParameters.DespawnDelay, stays));
+                DbScriptParameters.RespawnBuddyVariant, [new(DbScriptParameters.DespawnDelay, stays)]);
     }
 
     /// <summary>The command despawns its target.</summary>
     private void Despawn(Roles roles) =>
-        Add(roles with { Source = DbScriptObject.OriginalSource, Target = roles.Source }, DbScriptCommand.Despawn, (DbScriptParameters.DespawnDelay, 0));
+        Add(roles with { Source = DbScriptObject.OriginalSource, Target = roles.Source }, DbScriptCommand.Despawn, [new(DbScriptParameters.DespawnDelay, 0)]);
 
     private void Talk(SceneStep step, Roles roles)
     {
         var hasVoice = false;
         if (texts.Of(step.Text ?? "") is { } text)
         {
-            var parameters = new List<(string, double)> { (DbScriptParameters.Text, text.Id) };
+            var parameters = new List<DbScriptParameter> { new(DbScriptParameters.Text, text.Id) };
             foreach (var other in step.OtherTexts)
                 if (parameters.Count < DbScriptParameters.MaxTexts && texts.Of(other) is { } otherText)
-                    parameters.Add((DbScriptParameters.RandomText(parameters.Count + 1), otherText.Id));
+                    parameters.Add(new DbScriptParameter(DbScriptParameters.RandomText(parameters.Count + 1), otherText.Id));
                 else
                     notes.Add($"The random text '{other}' is left out: not in broadcast_text, or more than {DbScriptParameters.MaxTexts} texts");
-            Add(roles, DbScriptCommand.Talk, [.. parameters]);
+            Add(roles, DbScriptCommand.Talk, parameters);
             NoteOtherChatType(step.Text, step.ChatType, text, notes);
             hasVoice = text.SoundEntriesId != 0 || text.Sound1 != 0 || text.Sound2 != 0;
             if (step.Id != 0 && text.EmoteId1 == 0)
-                Add(roles, DbScriptCommand.Emote, (DbScriptParameters.Emote, step.Id));
+                Add(roles, DbScriptCommand.Emote, [new(DbScriptParameters.Emote, step.Id)]);
         }
         else
         {
@@ -235,7 +235,7 @@ internal sealed class MangosSceneWriter(uint mainEntry, SceneTrigger? trigger, S
             notes.Add($"broadcast_text has no '{step.Text}': add it and replace the comment by a Talk step");
         }
         if (step.Voice != 0 && !hasVoice)
-            Add(roles, DbScriptCommand.Sound, (DbScriptParameters.Sound, step.Voice));
+            Add(roles, DbScriptCommand.Sound, [new(DbScriptParameters.Sound, step.Voice)]);
     }
 
     private async Task Cast(SceneStep step, Roles roles)
@@ -250,12 +250,12 @@ internal sealed class MangosSceneWriter(uint mainEntry, SceneTrigger? trigger, S
                 Kind = DbScriptRowKind.Step, Command = DbScriptCommand.Cast, Source = DbScriptObject.OriginalSource, Target = DbScriptObject.Buddy,
                 Buddy = Nearest(target, step.TargetSearchDistance), Params = [new DbScriptParameter(DbScriptParameters.Spell, step.Id)]
             }]));
-            Add(roles, DbScriptCommand.StartRelay, (DbScriptParameters.Relay, ofCaster));
+            Add(roles, DbScriptCommand.StartRelay, [new(DbScriptParameters.Relay, ofCaster)]);
             return;
         }
         if (hasNoRow)
             notes.Add($"{step.Entry} casts {step.Id} on something unknown: the draft casts it on the target of the script, fix the target");
-        Add(roles, DbScriptCommand.Cast, (DbScriptParameters.Spell, step.Id));
+        Add(roles, DbScriptCommand.Cast, [new(DbScriptParameters.Spell, step.Id)]);
     }
 
     private async Task FollowPath(SceneStep step, SceneRoute route, Roles roles)
@@ -271,28 +271,28 @@ internal sealed class MangosSceneWriter(uint mainEntry, SceneTrigger? trigger, S
                       $"up to {route.Deviation:0} yd away from the straight line: the draft adds it as the {MangosWaypointRow.Table} {path}{step.FacingAfterPath}");
         }
         runs[Actor.Of(step)] = step.Runs;
-        AddVariant(roles, DbScriptCommand.SetMovement, DbScriptParameters.SplineVariant, (DbScriptParameters.PathId, path),
-            (DbScriptParameters.Flags, (int)DbScriptMovementFlags.WaypointPath),
-            (DbScriptParameters.ForcedMovement, (int)(step.Runs ? DbScriptForcedMovement.Run : DbScriptForcedMovement.Walk)),
-            (DbScriptParameters.Speed, route.IsSmooth ? Math.Round(route.Speed, 2) : 0));
+        AddVariant(roles, DbScriptCommand.SetMovement, DbScriptParameters.SplineVariant, [new(DbScriptParameters.PathId, path),
+            new(DbScriptParameters.Flags, (int)DbScriptMovementFlags.WaypointPath),
+            new(DbScriptParameters.ForcedMovement, (int)(step.Runs ? DbScriptForcedMovement.Run : DbScriptForcedMovement.Walk)),
+            new(DbScriptParameters.Speed, route.IsSmooth ? Math.Round(route.Speed, 2) : 0)]);
     }
 
     private void Move(SceneStep step, float[] position, Roles roles)
     {
         if (!runs.TryGetValue(Actor.Of(step), out var running) || running != step.Runs)
-            Add(roles, DbScriptCommand.SetRun, (DbScriptParameters.Run, step.Runs ? 1 : 0));
+            Add(roles, DbScriptCommand.SetRun, [new(DbScriptParameters.Run, step.Runs ? 1 : 0)]);
         runs[Actor.Of(step)] = step.Runs;
-        (string, double)[] place = [(DbScriptParameters.X, position[0]), (DbScriptParameters.Y, position[1]), (DbScriptParameters.Z, position[2])];
-        Add(roles, DbScriptCommand.Move, step.Orientation is { } o ? [.. place, (DbScriptParameters.O, o)] : place);
+        DbScriptParameter[] place = [new(DbScriptParameters.X, position[0]), new(DbScriptParameters.Y, position[1]), new(DbScriptParameters.Z, position[2])];
+        Add(roles, DbScriptCommand.Move, step.Orientation is { } o ? [.. place, new(DbScriptParameters.O, o)] : place);
     }
 
     private void Turn(SceneStep step, Roles roles)
     {
         if (roles is { IsByBuddy: true, Target: DbScriptObject.OriginalSource } or { IsByBuddy: false, Buddy: not null } || step.TargetsPlayer && hasPlayer)
-            Add(roles, DbScriptCommand.Face);
+            Add(roles, DbScriptCommand.Face, []);
         else if (step.Orientation is { } facing)
             // a move to nowhere; the target means nothing to it
-            Add(new Roles(roles.Source, DbScriptObject.OriginalTarget, roles.IsByBuddy ? roles.Buddy : null), DbScriptCommand.Move, (DbScriptParameters.O, facing));
+            Add(new Roles(roles.Source, DbScriptObject.OriginalTarget, roles.IsByBuddy ? roles.Buddy : null), DbScriptCommand.Move, [new(DbScriptParameters.O, facing)]);
     }
 
     // ---- the source leaves -------------------------------------------------------------------------
@@ -303,7 +303,7 @@ internal sealed class MangosSceneWriter(uint mainEntry, SceneTrigger? trigger, S
         var rest = newestRelay = await freeIds.FindRelay(mainEntry, newestRelay + 1);
         var isThere = next.AppearedAt is not { } appears || appears <= leavesAt;
         if (isThere)
-            Add(new Roles(DbScriptObject.Buddy, DbScriptObject.OriginalTarget, BuddyOf(next)), DbScriptCommand.StartRelay, (DbScriptParameters.Relay, rest));
+            Add(new Roles(DbScriptObject.Buddy, DbScriptObject.OriginalTarget, BuddyOf(next)), DbScriptCommand.StartRelay, [new(DbScriptParameters.Relay, rest)]);
         else
             time = next.AppearedAt!.Value;
         Despawn(new Roles(DbScriptObject.OriginalSource, DbScriptObject.OriginalTarget, null));

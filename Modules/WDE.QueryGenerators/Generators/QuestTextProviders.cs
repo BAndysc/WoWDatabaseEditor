@@ -40,17 +40,17 @@ internal abstract class BaseQuestTextProvider : IQuestTextProvider
         var rows = await executor.ExecuteSelectSql($"SELECT {string.Join(", ", columns)} FROM `{TableOf(kind)}` WHERE `{KeyColumn}` = {quest}");
         if (rows.Rows == 0)
             return null;
-        var emotes = new List<(int, uint)>();
+        var emotes = new List<QuestTextEmote>();
         for (int i = 0; i < MaxEmotes; ++i)
             if (Convert.ToInt32(rows.Value(0, i * 2)) is var emote and not 0)
-                emotes.Add((emote, Convert.ToUInt32(rows.Value(0, i * 2 + 1))));
+                emotes.Add(new QuestTextEmote(emote, Convert.ToUInt32(rows.Value(0, i * 2 + 1))));
         return new QuestTextRow(kind == QuestTextKind.OfferReward ? rows.Value(0, MaxEmotes * 2)?.ToString() : null, emotes)
         {
             Build = BuildColumn != null && !rows.IsNull(0, rows.Columns - 1) ? Convert.ToInt64(rows.Value(0, rows.Columns - 1)) : 0
         };
     }
 
-    public IQuery Update(QuestTextKind kind, uint quest, string? text, IReadOnlyList<(int emote, uint delay)>? emotes, bool isNew, string? comment)
+    public IQuery Update(QuestTextKind kind, uint quest, string? text, IReadOnlyList<QuestTextEmote>? emotes, bool isNew, string? comment)
     {
         var transaction = Queries.BeginTransaction(DataDatabaseType.World);
         var table = transaction.Table(DatabaseTable.WorldTable(TableOf(kind)));

@@ -66,10 +66,10 @@ public class QuestGiverExtractor : ISniffCandidateExtractor
                 continue;
             var type = relation.IsGameObject ? QuestRelationObjectType.GameObject : QuestRelationObjectType.Creature;
             var known = (relation.Starts ? await database.GetQuestStarters(relation.Quest) : await database.GetQuestEnders(relation.Quest))
-                .Select(k => (k.Type, k.Entry)).ToList();
+                .Select(k => new QuestGiver(k.Type, k.Entry)).ToList();
             if (relation.Starts)
                 known = known.Union(eventQuests.StartersOf(relation.Quest)).ToList();
-            var exists = known.Contains((type, relation.Entry));
+            var exists = known.Contains(new QuestGiver(type, relation.Entry));
             if (exists && !context.IncludeExisting)
                 continue;
             var verb = relation.Starts ? "starts" : "ends";

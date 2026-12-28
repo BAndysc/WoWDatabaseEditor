@@ -6,6 +6,9 @@ using WDE.QueryGenerators.Base;
 
 namespace WDE.PacketViewer.Extraction.GameEvents;
 
+/// <summary>A creature or an object which starts or ends a quest.</summary>
+public readonly record struct QuestGiver(QuestRelationObjectType Type, uint Entry);
+
 /// <summary>The quests of the holidays: the database has them apart, they are offered only during their game event.</summary>
 public sealed class EventQuests
 {
@@ -22,8 +25,8 @@ public sealed class EventQuests
     }
 
     /// <summary>Who starts the quest during an event only.</summary>
-    public IEnumerable<(QuestRelationObjectType Type, uint Entry)> StartersOf(uint quest) =>
-        ofQuest[quest].Where(q => q.Starter.HasValue).Select(q => (q.Type, q.Starter!.Value));
+    public IEnumerable<QuestGiver> StartersOf(uint quest) =>
+        ofQuest[quest].Where(q => q.Starter.HasValue).Select(q => new QuestGiver(q.Type, q.Starter!.Value));
 
     /// <summary>The event of a quest which a creature or an object starts, null = the quest is there all year, or nobody knows.</summary>
     /// <param name="quest">the quest</param>

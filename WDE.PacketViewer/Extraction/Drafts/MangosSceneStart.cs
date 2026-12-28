@@ -123,7 +123,7 @@ internal sealed class MangosSceneStart(uint mainEntry, SceneTrigger trigger, lon
     private static DbScriptRow SummonRow(SceneStep summon) => new()
     {
         Kind = DbScriptRowKind.Step, Command = DbScriptCommand.Summon, Source = DbScriptObject.OriginalSource, Target = DbScriptObject.OriginalTarget,
-        Params = [.. SummonParameters(summon).Select(p => new DbScriptParameter(p.Name, p.Value))]
+        Params = SummonParameters(summon)
     };
 
     private async Task NoteExisting(DbScriptTable table, long id)

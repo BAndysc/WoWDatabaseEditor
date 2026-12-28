@@ -40,7 +40,7 @@ public class EventQuestsTests
     [Test]
     public void OnlyNamedStartersAreKnown()
     {
-        Assert.That(Quests.StartersOf(MidsummerQuest), Is.EqualTo(new[] { (QuestRelationObjectType.Creature, Giver) }));
+        Assert.That(Quests.StartersOf(MidsummerQuest), Is.EqualTo(new[] { new QuestGiver(QuestRelationObjectType.Creature, Giver) }));
         Assert.That(Quests.StartersOf(VeilQuest), Is.Empty);
     }
 }

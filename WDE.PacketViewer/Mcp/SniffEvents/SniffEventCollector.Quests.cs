@@ -248,11 +248,11 @@ public unsafe partial class SniffEventCollector
         return base.Process(in basePacket, in packet);
     }
 
-    private static List<(int, uint)> EmotesOf(ReadOnlySpan<QuestEmote> emotes)
+    private static List<QuestTextEmote> EmotesOf(ReadOnlySpan<QuestEmote> emotes)
     {
-        var result = new List<(int, uint)>(emotes.Length);
+        var result = new List<QuestTextEmote>(emotes.Length);
         foreach (ref readonly var emote in emotes)
-            result.Add((emote.Emote, emote.Delay));
+            result.Add(new QuestTextEmote(emote.Emote, emote.Delay));
         return result;
     }
 

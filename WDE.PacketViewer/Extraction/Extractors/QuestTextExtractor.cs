@@ -28,12 +28,15 @@ public class QuestTextExtractor : ISniffCandidateExtractor
     public string Kind => "questtext";
     public string Description => "Texts of the reward window of quests, and emotes of quest givers in the windows of quests, which the database does not have";
 
-    /// <summary>What to write, null = it is the same. No emotes in the sniff say nothing: they are not taken away.</summary>
-    public static (string? text, IReadOnlyList<(int, uint)>? emotes) Difference(QuestTextRow sniffed, QuestTextRow? known)
+    /// <summary>What to write, null = it is the same.</summary>
+    public readonly record struct Changes(string? Text, IReadOnlyList<QuestTextEmote>? Emotes);
+
+    /// <summary>No emotes in the sniff say nothing: they are not taken away.</summary>
+    public static Changes Difference(QuestTextRow sniffed, QuestTextRow? known)
     {
         var text = string.IsNullOrWhiteSpace(sniffed.Text) || SceneText.Same(known?.Text, sniffed.Text) ? null : sniffed.Text;
         var emotes = sniffed.Emotes.Count == 0 || known != null && known.Emotes.SequenceEqual(sniffed.Emotes) ? null : sniffed.Emotes;
-        return (text, emotes);
+        return new Changes(text, emotes);
     }
 
     public async Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
@@ -58,7 +61,7 @@ public class QuestTextExtractor : ISniffCandidateExtractor
             if (text != null)
                 notes.Add("Check that the text has no name, class or race of the player: $n, $c and $r stand for them");
             if (emotes != null && known is { Emotes.Count: > 0 })
-                notes.Add($"Emotes in the database: {string.Join(", ", known.Emotes.Select(e => e.emote))}");
+                notes.Add($"Emotes in the database: {string.Join(", ", known.Emotes.Select(e => e.Emote))}");
             // what the database has was seen later than the sniff
             var isOutdated = (replaces || emotes != null && known is { Emotes.Count: > 0 }) && known!.Build > sniffed.Build && sniffed.Build > 0;
             if (isOutdated)
@@ -70,7 +73,7 @@ public class QuestTextExtractor : ISniffCandidateExtractor
                 Id = $"questtext:{window}:{questId}", Kind = Kind, Notes = notes, Packets = windows.Select(w => w.Packet).Take(SniffCandidate.MaxPackets).ToList(),
                 Confidence = isOutdated ? ExtractionConfidence.Low : replaces || emotes != null && known is { Emotes.Count: > 0 } ? ExtractionConfidence.Medium : ExtractionConfidence.High,
                 Title = $"\"{quest.Name}\" ({questId}): {what} of the {window} window",
-                Details = new { quest = questId, text, emotes = emotes?.Select(e => new { emote = e.Item1, delay = e.Item2 }).ToList() },
+                Details = new { quest = questId, text, emotes = emotes?.Select(e => new { emote = e.Emote, delay = e.DelayMs }).ToList() },
                 CreateQuery = _ => Task.FromResult<IQuery?>(texts.Update(kind, questId, text, emotes, known == null, quest.Name))
             });
         }

@@ -45,11 +45,11 @@ internal static class MangosDrafts
     public static SceneSummon? SummonOf(SceneTrigger? trigger) => trigger?.Summon is { Cause.Kind: not (SceneTriggerKind.AreaTrigger or SceneTriggerKind.SpellClick) } summon ? summon : null;
 
     /// <param name="summon">a step with a position</param>
-    public static (string Name, double Value)[] SummonParameters(SceneStep summon) =>
+    public static DbScriptParameter[] SummonParameters(SceneStep summon) =>
     [
-        (DbScriptParameters.Creature, summon.Id), (DbScriptParameters.DespawnDelay, summon.StaysMs ?? SceneStep.UsualStayMs),
-        (DbScriptParameters.X, summon.Position![0]), (DbScriptParameters.Y, summon.Position[1]), (DbScriptParameters.Z, summon.Position[2]),
-        (DbScriptParameters.O, summon.Orientation ?? 0)
+        new(DbScriptParameters.Creature, summon.Id), new(DbScriptParameters.DespawnDelay, summon.StaysMs ?? SceneStep.UsualStayMs),
+        new(DbScriptParameters.X, summon.Position![0]), new(DbScriptParameters.Y, summon.Position[1]), new(DbScriptParameters.Z, summon.Position[2]),
+        new(DbScriptParameters.O, summon.Orientation ?? 0)
     ];
 
     /// <summary>The core says a text in the way of its broadcast text, a script can't change that.</summary>

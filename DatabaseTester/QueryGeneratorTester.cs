@@ -411,9 +411,9 @@ public class QueryGeneratorTester
                 yield return () =>
                 {
                     questText.Get(kind, 1).GetAwaiter().GetResult();
-                    return questText.Update(kind, 0xFFFFFF - 1, "it's", new[] { (1, 2u) }, true, "test");
+                    return questText.Update(kind, 0xFFFFFF - 1, "it's", [new QuestTextEmote(1, 2)], true, "test");
                 };
-                yield return () => questText.Update(kind, 0xFFFFFF - 1, "abc", new[] { (1, 2u) }, false, "test");
+                yield return () => questText.Update(kind, 0xFFFFFF - 1, "abc", [new QuestTextEmote(1, 2)], false, "test");
             }
         foreach (var held in equipment)
         {

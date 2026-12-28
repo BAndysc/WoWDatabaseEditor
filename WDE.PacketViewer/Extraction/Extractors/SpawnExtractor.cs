@@ -121,16 +121,16 @@ public class SpawnExtractor : ISniffCandidateExtractor
             notes.Add(area is { } wandered
                 ? $"It wandered around up to {wandered.Distance:0} yd: its home is the middle of that"
                 : "It was moving: the first seen position is not its home");
-            if (nearest is { distance: <= WanderingDistance } free)
+            if (nearest is { Yards: <= WanderingDistance } free)
             {
                 confidence = ExtractionConfidence.Low;
-                notes.Add($"Probably the spawn {free.guid}, {free.distance:0} yd away, which was not seen elsewhere");
+                notes.Add($"Probably the spawn {free.Guid}, {free.Yards:0} yd away, which was not seen elsewhere");
             }
         }
-        else if (nearest is { distance: <= WanderingDistance } other)
+        else if (nearest is { Yards: <= WanderingDistance } other)
         {
             confidence = ExtractionConfidence.Medium;
-            notes.Add($"The spawn {other.guid} of the entry, {other.distance:0} yd away, was not seen: maybe it only has a wrong position");
+            notes.Add($"The spawn {other.Guid} of the entry, {other.Yards:0} yd away, was not seen: maybe it only has a wrong position");
         }
         if (item.Sightings.Any(s => s.Info.Spawned))
             notes.Add("It was also seen appearing (a respawn, or a script spawns it)");
@@ -278,10 +278,14 @@ public class SpawnExtractor : ISniffCandidateExtractor
         return best;
     }
 
-    private static (uint guid, float distance)? NearestFreeSpawn(SniffExtractionContext context, SniffedObject item, Vector3 position, HashSet<(bool, uint)> matched)
+    /// <param name="Guid">of a spawn which was not seen</param>
+    /// <param name="Yards">from what was seen</param>
+    private readonly record struct FreeSpawn(uint Guid, float Yards);
+
+    private static FreeSpawn? NearestFreeSpawn(SniffExtractionContext context, SniffedObject item, Vector3 position, HashSet<(bool, uint)> matched)
     {
         return SpawnsOf(context, item).Where(s => s.Map == item.Map && !matched.Contains((item.IsGameObject, s.Guid)))
-            .Select(s => ((uint, float)?)(s.Guid, Vector3.Distance(position, s.Position))).MinBy(s => s!.Value.Item2);
+            .Select(s => (FreeSpawn?)new FreeSpawn(s.Guid, Vector3.Distance(position, s.Position))).MinBy(s => s!.Value.Yards);
     }
 
     private static bool HasSpawnOnTheSpot(SniffExtractionContext context, SniffedObject item, Vector3 position)
