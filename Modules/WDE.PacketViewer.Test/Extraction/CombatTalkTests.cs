@@ -39,6 +39,17 @@ public class CombatTalkTests
         Assert.That(Lines(), Is.EqualTo("Aggro 75% 0 Die!|For Loken!; Death 25% 0 Argh"));
     }
 
+    [TestCase("enemy", "")]
+    [TestCase("somebody", "Aggro 100% 0 One less!")]
+    public void ALineToSomebodyWhoJustDiedIsOfTheKill(string speaksTo, string lines)
+    {
+        Event(0, "a", SniffEventType.CombatEnter);
+        Event(1000, "enemy", SniffEventType.Death);
+        talk.Add(new SniffEvent { TimeMs = 1100, Guid = "a", Entry = 7, Type = SniffEventType.Chat, Text = "One less!", Target = speaksTo });
+        talk.EndOfSniff();
+        Assert.That(Lines(), Is.EqualTo(lines));
+    }
+
     /// <summary>One of three fights begins some time after the spawn, and it says the same line again.</summary>
     [Test]
     public void ALineOfTheSpawnIsNotOneOfTheAggroToo()

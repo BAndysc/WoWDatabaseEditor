@@ -61,6 +61,14 @@ public sealed class CombatTalk
     /// <summary>Until then a line answers to the player who chose an option of the gossip, or clicked the creature.</summary>
     private readonly Dictionary<string, long> answersUntil = new();
 
+    /// <summary>When the last ones died.</summary>
+    private readonly Dictionary<string, long> deaths = new();
+    /// <summary>The packet of the death can come before the line.</summary>
+    private const int AfterKillMs = 1000;
+
+    /// <summary>It speaks to somebody who died just now: a line of the kill.</summary>
+    private bool IsOfKill(SniffEvent line) => line.Target is { } target && target != line.Guid && deaths.TryGetValue(target, out var died) && line.TimeMs - died <= AfterKillMs;
+
     /// <summary>The spells of the items which a player used.</summary>
     private readonly HashSet<uint> itemSpells = new();
     /// <summary>When a player used an item on them.</summary>
@@ -122,6 +130,7 @@ public sealed class CombatTalk
                 }
                 break;
             case SniffEventType.Death:
+                deaths[guid] = e.TimeMs;
                 AddDeath(data, guid, e.TimeMs);
                 break;
             case SniffEventType.Chat when e.Text == FleeText:
@@ -132,6 +141,9 @@ public sealed class CombatTalk
             case SniffEventType.Chat when !string.IsNullOrEmpty(e.Text) && IsAnswer(e):
                 data.Answers.Add(e.Text);
                 Forget(guid);
+                data.CountElsewhere(e.Text);
+                break;
+            case SniffEventType.Chat when !string.IsNullOrEmpty(e.Text) && IsOfKill(e):
                 data.CountElsewhere(e.Text);
                 break;
             case SniffEventType.Chat when !string.IsNullOrEmpty(e.Text):
@@ -224,6 +236,7 @@ public sealed class CombatTalk
         reactionEnds.Clear();
         answersUntil.Clear();
         itemHits.Clear();
+        deaths.Clear();
     }
 
     private static void AddLine(SpokenLines data, Fight fight, SniffEvent e)
