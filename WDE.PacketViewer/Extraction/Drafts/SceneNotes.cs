@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using WDE.Common.Database;
 using WDE.Common.Services;
 using WDE.PacketViewer.Extraction.Extractors;
 using WDE.PacketViewer.Extraction.Verification;
 using WDE.PacketViewer.Mcp.SniffEvents;
+using WowPacketParser.Proto;
 
 namespace WDE.PacketViewer.Extraction.Drafts;
 
@@ -184,6 +186,20 @@ public static class SceneNotes
                     return true;
             return false;
         }
+    }
+
+    /// <summary>A script can let the player say a line, or see one of a boss: no creature is in the packet, so the lines are no steps.</summary>
+    /// <param name="events">of the sniff</param>
+    /// <param name="fromPacket">the first packet of the scene</param>
+    /// <param name="toPacket">the last packet of the scene</param>
+    /// <param name="startMs">when the draft starts in the sniff</param>
+    public static IEnumerable<string> OfLinesOfPlayer(IReadOnlyList<SniffEvent> events, int fromPacket, int toPacket, long startMs)
+    {
+        var lines = events.Where(e => e.Packet >= fromPacket && e.Packet <= toPacket && e is { Type: SniffEventType.Chat, ObjectType: UniversalHighGuid.Player, Text.Length: > 0, ChatType: { } type }
+            && Enum.IsDefined((CreatureTextType)type)).ToList();
+        if (lines.Count > 0)
+            yield return $"The player is the speaker of lines which only a script can say, they are not in the draft: " +
+                lines.First(MaxShown, e => $"'{e.Text}' at {e.TimeMs - startMs} ms ({(CreatureTextType)e.ChatType!}, packet {e.Packet})", ", ");
     }
 
     private static bool IsOfQuest(SniffEvent e) => e.Type is SniffEventType.QuestAccept or SniffEventType.QuestReward;

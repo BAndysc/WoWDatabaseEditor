@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using NSubstitute;
 using NUnit.Framework;
+using WDE.Common.Database;
 using WDE.Common.Services;
 using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Mcp.SniffEvents;
@@ -95,5 +96,13 @@ public class SceneNotesTests
         SceneTrigger? Find(long time) => SceneTrigger.Find([Cast(1, time, "a"), Of(2, 5000, SniffEventType.Emote), Of(3, 6000, SniffEventType.Chat)], "a", new HashSet<string> { "a" }, 6000);
         Assert.That(Find(4900), Is.EqualTo(Find(4900)! with { Kind = SceneTriggerKind.UseItem, Id = Spell, HitsMainActor = true }));
         Assert.That(Find(3000), Is.Null);
+    }
+
+    [TestCase(CreatureTextType.BossWhisper, 1)]
+    [TestCase((CreatureTextType)1, 0, Description = "what a player says itself")]
+    public void LinesWithThePlayerAsTheSpeakerAreTold(CreatureTextType type, int notes)
+    {
+        SniffEvent[] events = [new() { Packet = 5, TimeMs = 1500, Type = SniffEventType.Chat, ObjectType = UniversalHighGuid.Player, Guid = "P", Target = "P", Text = "I think it needs...", ChatType = (int)type }];
+        Assert.That(SceneNotes.OfLinesOfPlayer(events, 1, 9, 1000).Count(), Is.EqualTo(notes));
     }
 }
