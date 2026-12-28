@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Numerics;
 using System.Linq;
 using WDE.Common.Services;
+using WDE.PacketViewer.Extraction.Extractors;
 using WDE.PacketViewer.Extraction.Verification;
 using WDE.PacketViewer.Mcp.SniffEvents;
 
@@ -44,6 +45,11 @@ public static class SceneNotes
     public static IEnumerable<string> OfUnknownSpells(IReadOnlyList<SceneStep> steps, IDbcSpellService spells) =>
         spells.SpellCount == 0 ? [] : steps.Where(s => s.Kind == SceneStepKind.Cast && !spells.Exists(s.Id)).Select(s => (s.Entry, s.Id)).Distinct()
             .Select(cast => $"{cast.Entry} casts {cast.Id}, which is not in the client data: the server needs the spell in its own tables, or casts nothing");
+
+    /// <summary>The drafts cast on creatures and players, not at a place.</summary>
+    public static IEnumerable<string> OfPlaces(IReadOnlyList<SceneStep> steps, IDbcSpellService spells) =>
+        steps.Where(s => s is { Kind: SceneStepKind.Cast, TargetsSelf: true, Position: not null } && spells.NeedsPlace(s.Id)).DistinctBy(s => (s.Entry, s.Id))
+            .Select(s => $"{s.Entry} casts {s.Id} at {ScenePosition.Of(s.Position)} (packet {s.Packet}), and nobody is hit there: the draft casts it on {s.Entry} itself, choose a target at that place");
 
     /// <summary>The draft lets the main actor summon them, but the sniff doesn't tell who does it.</summary>
     /// <param name="steps">of the scene</param>

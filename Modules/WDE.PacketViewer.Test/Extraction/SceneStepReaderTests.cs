@@ -31,4 +31,25 @@ public class SceneStepReaderTests
         var read = SceneStepReader.Read(events, new HashSet<string> { "a" }, objects, 0, 10000, spells, null);
         Assert.That(read.Select(s => s.Packet), Is.EqualTo(steps));
     }
+
+    [TestCase(SpellTarget.UnitDestAreaEntry, true)]
+    [TestCase(SpellTarget.UnitSrcAreaEntry, false, Description = "around the caster: it needs no target")]
+    public void ASpellAtAPlaceIsForWhoIsThere(SpellTarget where, bool isOnHit)
+    {
+        const uint Rat = 9;
+        var spells = Substitute.For<IDbcSpellService>();
+        spells.Exists(Raise).Returns(true);
+        spells.GetSpellEffectsCount(Raise).Returns(1);
+        spells.GetSpellEffectTargetType(Raise, 0).Returns((where, SpellTarget.NoTarget));
+        var objects = new Dictionary<string, SniffObjectInfo>
+        {
+            ["a"] = new() { Entry = 7, ObjectType = UniversalHighGuid.Creature }, ["rat"] = new() { Entry = Rat, ObjectType = UniversalHighGuid.Creature }
+        };
+        var cast = new SniffEvent
+        {
+            Packet = 1, TimeMs = 1, Type = SniffEventType.SpellCast, Guid = "a", Entry = 7, Spell = Raise, ObjectType = UniversalHighGuid.Creature, Position = [1, 2, 3], Targets = ["rat"]
+        };
+        var step = SceneStepReader.Read([cast], new HashSet<string> { "a" }, objects, 0, 10, spells, null).Single();
+        Assert.That((step.TargetsSelf, step.TargetEntry), Is.EqualTo((!isOnHit, isOnHit ? Rat : (uint?)null)));
+    }
 }

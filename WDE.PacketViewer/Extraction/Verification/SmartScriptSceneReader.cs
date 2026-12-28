@@ -242,6 +242,8 @@ public class SmartScriptSceneReader : ISniffSceneReader
         private readonly Dictionary<SmartActor, ScenePosition> endsOfWalks = new();
         private readonly Dictionary<SmartActor, Walk> walks = new();
         private readonly Queue<Walk> newWalks = new();
+        /// <summary>What each script stored, by the id.</summary>
+        private readonly Dictionary<(SmartActor Of, long Id), SmartTarget> stored = new();
         /// <summary>The one whose points are visited now.</summary>
         private Walk? current;
         /// <summary>When the last timed list of each creature ends.</summary>
@@ -389,6 +391,7 @@ public class SmartScriptSceneReader : ISniffSceneReader
                 scene.Notes.Add("The scripts start each other for ever, the rest is left out");
                 return;
             }
+            action = action with { Source = FromStored(action.Source, self), Target = FromStored(action.Target, self) };
             foreach (var target in new[] { action.Source, action.Target })
                 if (target is { Id: SmartTargetType.ClosestCreature } && target.Params[1] is > 0 and var yards)
                     scene.Searches.Add(new ScriptedSearch(place, self.Entry, (uint)target.Params[0], (int)yards, time));
@@ -402,19 +405,21 @@ public class SmartScriptSceneReader : ISniffSceneReader
                     foreach (var list in action.RandomLists())
                         await AddTimedList(list, actor, time, true, depth + 1);
                     return;
+                case SmartActionType.StoreTarget when ReceiverOf(action) is { } toStore:
+                    stored[(self, action.Params[0])] = toStore;
+                    return;
                 case SmartActionType.SetData:
-                    // the editor writes the one who gets it as the source
-                    var receiver = action.Target is { Id: not SmartTargetType.None } ? action.Target : action.Source;
+                    var receiver = ReceiverOf(action);
+                    if (receiver.GameObjectOf() is { } gameObject)
+                    {
+                        await SendToGameObject(action, place, self, gameObject, time);
+                        return;
+                    }
                     var receivedBy = receiver.ActorOf(self);
-                    if ((await Start(receivedBy, SmartEventType.DataSet, e => e.Params[0] == action.Params[0] && e.Params[1] == action.Params[1], time, isOptional, depth)).Count == 0)
+                    if ((await Start(receivedBy, SmartEventType.DataSet, e => IsDataOf(e, action), time, isOptional, depth)).Count == 0)
                     {
                         var who = receivedBy.Entry == 0 ? "something which is no known creature" : receivedBy.Entry.ToString();
-                        // (of the database: the C++ script of the other one can wait for it)
-                        if (scene.Origin == ScriptOrigin.Draft)
-                            scene.Failures.Add(new ScriptedFailure(place, time, $"{self.Entry}: sends the data {action.Params[0]} {action.Params[1]} to {who}",
-                                "No event of its SmartScript waits for it: nothing happens"));
-                        else
-                            scene.Notes.Add($"{place.Script}, row {place.Row} sends the data {action.Params[0]} {action.Params[1]} to {who}, and no event of its SmartScript waits for it");
+                        TellNobodyWaits(action, place, self, who, time);
                     }
                     return;
                 case SmartActionType.CreateTimedEvent:
@@ -494,6 +499,33 @@ public class SmartScriptSceneReader : ISniffSceneReader
                 foreach (var target in hit)
                     await Start(target, SmartEventType.SpellHit, e => e.Params[0] == step.Ids[0], time.Later(library.CastTimeOf(step.Ids[0])), isOptional, depth);
             }
+        }
+
+        /// <summary>The editor writes the one who gets something as the source.</summary>
+        private static SmartTarget? ReceiverOf(SmartAction action) => action.Target is { Id: not SmartTargetType.None } ? action.Target : action.Source;
+
+        /// <summary>What a script stored is what it found then.</summary>
+        private SmartTarget? FromStored(SmartTarget? target, SmartActor self) =>
+            target is { Id: SmartTargetType.Stored } && stored.TryGetValue((self, target.Params[0]), out var found) ? found : target;
+
+        /// <summary>What a gameobject does with it is not compared.</summary>
+        private async Task SendToGameObject(SmartAction action, ScriptRow place, SmartActor self, uint gameObject, TimeRange time)
+        {
+            var (events, _) = await library.EventsOf(new SmartScriptReference(gameObject, SmartScriptType.GameObject));
+            if (!events.Any(e => IsDataOf(e, action)))
+                TellNobodyWaits(action, place, self, $"the gameobject {gameObject}", time);
+        }
+
+        private static bool IsDataOf(SmartEvent e, SmartAction action) => e.Id == SmartEventType.DataSet && e.Params[0] == action.Params[0] && e.Params[1] == action.Params[1];
+
+        private void TellNobodyWaits(SmartAction action, ScriptRow place, SmartActor self, string who, TimeRange time)
+        {
+            // (of the database: the C++ script of the other one can wait for it)
+            if (scene.Origin == ScriptOrigin.Draft)
+                scene.Failures.Add(new ScriptedFailure(place, time, $"{self.Entry}: sends the data {action.Params[0]} {action.Params[1]} to {who}",
+                    "No event of its SmartScript waits for it: nothing happens"));
+            else
+                scene.Notes.Add($"{place.Script}, row {place.Row} sends the data {action.Params[0]} {action.Params[1]} to {who}, and no event of its SmartScript waits for it");
         }
 
         private async Task Summon(uint entry, int? staysMs, TimeRange time, bool isOptional, int depth)

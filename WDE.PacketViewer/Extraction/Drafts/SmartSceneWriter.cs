@@ -39,8 +39,10 @@ internal sealed class SmartSceneWriter(uint mainEntry, IReadOnlyList<SceneStep> 
                 summons.TryAdd((step.Id, step.SummonedNumber), step.Time);
         var others = steps.Where(s => s.Entry != mainEntry || s.Number != 1).DistinctBy(s => (s.Entry, s.Number)).OrderBy(s => s.Number).ToList();
 
-        var startsMain = IsStartedByAnother ? triggerEvent! with { Actions = [SetData(mainEntry, lastSignal + 1)] } : null;
-        var isStartedInScene = startsMain != null && trigger!.Entry != null && !trigger.IsGameObject && others.Any(o => o.Entry == trigger.Entry);
+        // the one who starts the main actor, when it is an actor of the scene, too
+        var starter = IsStartedByAnother && trigger is { IsGameObject: false, Entry: { } triggered } ? others.Find(o => o.Entry == triggered) : null;
+        var startsMain = IsStartedByAnother ? triggerEvent! with { Actions = [SetData(mainEntry, lastSignal + 1, yards: starter?.SearchDistance ?? SceneStep.UsualSearch)] } : null;
+        var isStartedInScene = starter != null;
         TellStart(lastSignal);
 
         var scene = new SmartSceneContext(dialect, new SmartScenePaths(database, dialect, notes), others, lastSignal, notes);

@@ -147,7 +147,7 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
     private static IEnumerable<SceneStep> FindSpawns(SniffEventCollector sniff, List<string> actors, IReadOnlyDictionary<string, SniffObjectInfo> objects,
         List<SceneStep> steps, long start, int toPacket)
     {
-        var known = steps.Select(s => s.SummonedActor).OfType<string>().Append(actors[0]).ToHashSet();
+        var known = steps.Select(s => s.SummonedActor).OfType<string>().ToHashSet();
         for (int i = SceneTrigger.LowerBound(sniff.Events, start - SceneTrigger.MaxDelay); i < sniff.Events.Count && sniff.Events[i].Packet <= toPacket; ++i)
             if (sniff.Events[i] is { Type: SniffEventType.Spawn, Guid: { } guid, Entry: { } entry } e && actors.Contains(guid) && known.Add(guid))
                 yield return new SceneStep
@@ -164,7 +164,7 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
     public IEnumerable<string> NotSummoned(IReadOnlyList<SceneVerification> scripts, IDbcSpellService spells)
     {
         var summoned = scripts.SelectMany(s => s.Summoned).ToHashSet();
-        foreach (var together in Appeared.Where(s => !summoned.Contains(s.Id) && Objects[s.SummonedActor!].CreatedBySpell > 0).DistinctBy(s => s.Id).GroupBy(s => s.Time))
+        foreach (var together in Appeared.Where(s => s.SummonedActor != Actors[0] && !summoned.Contains(s.Id) && Objects[s.SummonedActor!].CreatedBySpell > 0).DistinctBy(s => s.Id).GroupBy(s => s.Time))
         {
             var summons = together.Select(s => $"{s.Id} (by {spells.Named(Objects[s.SummonedActor!].CreatedBySpell!.Value)})");
             yield return $"No script here summons {string.Join(", ", summons)}, seen at {together.Key} ms (packet {together.First().Packet}). " +

@@ -51,6 +51,20 @@ public class SceneVerifierTests
 
     private SceneVerification Verify(params ScriptedScene[] others) => SceneVerifier.Verify(script, others, seen, [Actor], spells);
 
+    /// <summary>All pauses are twice as long as in the sniff: each step is wrong by its own pause, and not by all of them.</summary>
+    [Test]
+    public void WrongPausesDoNotAddUp()
+    {
+        const int Pause = 3500;
+        string[] lines = ["one", "two", "three", "four"];
+        foreach (var (i, line) in lines.Index())
+        {
+            ScriptSays(2 * Pause * i, line);
+            Says(Pause * i, line);
+        }
+        Assert.That(Verify().Steps.Skip(1).Select(s => s.Why), Is.All.StartsWith("It comes 3.5 s earlier"));
+    }
+
     [TestCase("script", 14000, VerificationResult.Confirmed)]
     [TestCase("script", 18000, VerificationResult.Differs)]
     [TestCase("Creature 7", 18000, VerificationResult.Confirmed, Description = "two timers")]

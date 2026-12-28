@@ -77,6 +77,7 @@ public enum SmartActionType
     WaypointStart = 53,
     WaypointPause = 54,
     SetRun = 59,
+    StoreTarget = 64,
     SetOrientation = 66,
     CreateTimedEvent = 67,
     MoveToPosition = 69,
@@ -118,7 +119,13 @@ public enum SmartTargetType
     CreatureRange = 9,
     CreatureGuid = 10,
     CreatureDistance = 11,
+    /// <summary>What <see cref="SmartActionType.StoreTarget"/> found.</summary>
+    Stored = 12,
+    GameObjectRange = 13,
+    GameObjectGuid = 14,
+    GameObjectDistance = 15,
     ClosestCreature = 19,
+    ClosestGameObject = 20,
     ClosestPlayer = 21,
     ClosestFriend = 26,
     OwnerOrSummoner = 23
@@ -219,6 +226,14 @@ public static class SmartTargetExtensions
         SmartTargetType.CreatureGuid => (uint)target.Params[1],
         SmartTargetType.ClosestCreature or SmartTargetType.CreatureRange or SmartTargetType.CreatureDistance => (uint)target.Params[0],
         _ => 0
+    };
+
+    /// <returns>the entry of the gameobject, null = it is none</returns>
+    public static uint? GameObjectOf(this SmartTarget? target) => target?.Id switch
+    {
+        SmartTargetType.GameObjectGuid => (uint)target.Params[1],
+        SmartTargetType.GameObjectRange or SmartTargetType.GameObjectDistance or SmartTargetType.ClosestGameObject => (uint)target.Params[0],
+        _ => null
     };
 
     /// <returns>the guid in the database, when it is one spawn</returns>

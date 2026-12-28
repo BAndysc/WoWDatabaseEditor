@@ -207,6 +207,28 @@ public class SmartScriptSceneReaderTests
         Assert.That(scene.Failures.Count(f => f.What.Contains("sends the data")), Is.EqualTo(failures));
     }
 
+    [TestCase(1, 0)]
+    [TestCase(2, 1)]
+    public async Task AGameObjectCanWaitForTheSignal(int waitsFor, int failures)
+    {
+        const uint Pile = 190594;
+        var signal = Do(SmartActionType.SetData, 0, 1) with { Source = new SmartTarget(SmartTargetType.ClosestGameObject, ScriptParameters.Create([Pile, 50])) };
+        var scene = await ReadFirst(Draft(Entry, SmartScriptType.Creature, On(SmartEventType.AcceptedQuest, [1], signal, Do(SmartActionType.Emote, 6))),
+            Draft(Pile, SmartScriptType.GameObject, On(SmartEventType.DataSet, [0, waitsFor], Do(SmartActionType.SetPhase, 2))));
+        Assert.That(scene.Failures.Count, Is.EqualTo(failures));
+    }
+
+    [TestCase(1, 80u)]
+    [TestCase(2, null, Description = "nobody was stored there")]
+    public async Task WhoWasStoredActs(int stored, uint? actor)
+    {
+        const uint Other = 80;
+        var scene = await ReadFirst(Draft(Entry, SmartScriptType.Creature, On(SmartEventType.AcceptedQuest, [1],
+            Do(SmartActionType.StoreTarget, 1) with { Target = new SmartTarget(SmartTargetType.ClosestCreature, ScriptParameters.Create([Other, 100])) },
+            Do(SmartActionType.Emote, 6), Do(SmartActionType.Emote, 5) with { Source = new SmartTarget(SmartTargetType.Stored, ScriptParameters.Create([stored])) })));
+        Assert.That(scene.Steps.FirstOrDefault(s => s.Ids.Contains(5u))?.Entry, Is.EqualTo(actor));
+    }
+
     [TestCase(1, 2)]
     [TestCase(2, 1)]
     public async Task TheOneWhichIsHitGoesOnWithTheScene(int waitsFor, int steps)

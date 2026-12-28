@@ -154,8 +154,14 @@ internal static class SpellServiceExtensions
     public static bool NeedsTarget(this IDbcSpellService spells, uint spell) => spells.Exists(spell) && spells.HasTarget(spell, t => IsOneEnemy(t) ||
         t is SpellTarget.UnitTargetAny or SpellTarget.UnitTargetAlly or SpellTarget.UnitTargetParty or SpellTarget.UnitTargetRaid or SpellTarget.UnitTargetChainhealAlly or SpellTarget.DestTargetAny);
 
+    /// <summary>The caster has to choose the place, the spell does not find one.</summary>
+    public static bool NeedsPlace(this IDbcSpellService spells, uint spell) => spells.AllPlaces(spell, IsChosenPlace);
+
     /// <summary>The spell has no target to choose: the creature itself, or everything around it.</summary>
-    public static bool IsAroundCaster(this IDbcSpellService spells, uint spell)
+    public static bool IsAroundCaster(this IDbcSpellService spells, uint spell) => spells.AllPlaces(spell, IsCasterOrAround);
+
+    /// <summary>Where each effect of the spell goes, false = it goes nowhere.</summary>
+    private static bool AllPlaces(this IDbcSpellService spells, uint spell, Func<SpellTarget, bool> isIt)
     {
         if (!spells.Exists(spell))
             return false;
@@ -167,7 +173,7 @@ internal static class SpellServiceExtensions
             var where = a == SpellTarget.NoTarget ? b : a;
             if (where == SpellTarget.NoTarget)
                 continue;
-            if (!IsCasterOrAround(where))
+            if (!isIt(where))
                 return false;
             any = true;
         }
@@ -183,6 +189,9 @@ internal static class SpellServiceExtensions
         or SpellTarget.DestNearbyEntry or SpellTarget.DestNearbyEntryOrSelfPos;
 
     private static bool IsOneEnemy(SpellTarget target) => target is SpellTarget.UnitTargetEnemy or SpellTarget.DestTargetEnemy;
+
+    private static bool IsChosenPlace(SpellTarget target) => target is SpellTarget.UnitDestAreaEntry or SpellTarget.UnitDestAreaEnemy or SpellTarget.UnitDestAreaAlly
+        or SpellTarget.UnitDestAreaParty or SpellTarget.DestDest or SpellTarget.DestDestRandom or SpellTarget.DestDestRadius;
 
     private static bool IsCasterOrAround(SpellTarget target) => target is SpellTarget.UnitCaster or SpellTarget.SrcCaster or SpellTarget.DestCaster
         or SpellTarget.UnitSrcAreaEnemy or SpellTarget.UnitSrcAreaAlly or SpellTarget.UnitSrcAreaParty or SpellTarget.UnitSrcAreaEntry

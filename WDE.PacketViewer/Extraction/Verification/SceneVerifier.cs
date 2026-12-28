@@ -243,10 +243,10 @@ public sealed partial class SceneVerifier
         if (!IsInTime(step, match, offset))
         {
             problems.Insert(0, $"It comes {Math.Abs(match.Time - offset - MiddleOf(step.Time)).Seconds()} {(match.Time - offset > MiddleOf(step.Time) ? "later" : "earlier")} in the sniff");
-            // the steps after it are late as well: they are right, when this one is
+            // the steps after it are late as well, only what is wrong with their own pauses counts for them
             var next = Enumerable.Range(index + 1, scripted.Count - index - 1).Where(n => matches[n] != -1 && scripted[n].Place.Script == step.Place.Script).Cast<int?>().FirstOrDefault();
             var from = match.Time - MiddleOf(step.Time);
-            if (next is { } n && IsInTime(scripted[n], seen[matches[n]], from) && !IsInTime(scripted[n], seen[matches[n]], offset))
+            if (next is { } n && !IsInTime(scripted[n], seen[matches[n]], offset) && LateBy(n, from) < LateBy(n, offset))
                 moved = from;
         }
         else if (last is { } before && WrongPause(before, index) is { } wrongPause)
@@ -261,6 +261,9 @@ public sealed partial class SceneVerifier
             return check with { Result = VerificationResult.CantTell, Why = $"It happens only when something summons {step.Entry} (see 'missing')" };
         return check with { Result = VerificationResult.Confirmed, Why = UnheardOf(step, match) };
     }
+
+    /// <summary>How far the step is from its time, in any direction.</summary>
+    private long LateBy(int index, long offset) => Math.Abs(seen[matches[index]].Time - offset - MiddleOf(scripted[index].Time));
 
     /// <summary>Everything after a random wait of a list comes later by the same time, so the pause between two steps is known better than the steps.</summary>
     /// <returns>null = nothing is wrong with it</returns>

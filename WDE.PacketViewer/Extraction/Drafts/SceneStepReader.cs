@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using WDE.Common.Services;
 using WDE.PacketViewer.Extraction.Combat;
+using WDE.PacketViewer.Extraction.Extractors;
 using WDE.PacketViewer.Mcp.SniffEvents;
 using WowPacketParser.Proto;
 
@@ -236,7 +237,8 @@ internal sealed class SceneStepReader
     private SceneStep StepOf(SniffEvent e, SceneStepKind kind, ActorState actor)
     {
         var info = objects.GetValueOrDefault(e.Guid!);
-        var target = e.Target != null ? objects.GetValueOrDefault(e.Target) : null;
+        var targetGuid = e.Target ?? HitAtPlace(e, kind);
+        var target = targetGuid != null ? objects.GetValueOrDefault(targetGuid) : null;
         var isMove = kind == SceneStepKind.Move;
         return new SceneStep
         {
@@ -248,11 +250,15 @@ internal sealed class SceneStepReader
             Route = isMove ? SceneRoute.Of(e) : null,
             Runs = isMove && SceneRoute.SpeedOf(e) > SceneBuilder.FastestWalkOf(info),
             Jump = kind == SceneStepKind.Jump ? JumpOf(e) : null,
-            TargetsSelf = e.Target == null || e.Target == e.Guid,
+            TargetsSelf = targetGuid == null || targetGuid == e.Guid,
             TargetsPlayer = target?.ObjectType == UniversalHighGuid.Player,
             TargetEntry = target is { Entry: > 0, ObjectType: UniversalHighGuid.Creature or UniversalHighGuid.Vehicle } ? target.Entry : null
         };
     }
+
+    /// <summary>The spell goes to a place, and the sniff tells only who was there.</summary>
+    private string? HitAtPlace(SniffEvent e, SceneStepKind kind) =>
+        kind == SceneStepKind.Cast && e is { Position: not null, Targets: { } hit, Spell: { } spell } && spells.NeedsPlace(spell) ? hit.FirstOrDefault(guid => guid != e.Guid) : null;
 
     private static uint IdOf(SniffEvent e, SceneStepKind kind, SniffObjectInfo? actor) => kind switch
     {
