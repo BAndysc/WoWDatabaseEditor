@@ -73,6 +73,9 @@ public class SpellTargetExtractor : ISniffCandidateExtractor
         var seen = compared.Seen;
         if (compared.HitsAll || !compared.Known.IsEmpty || seen.Search.HasOtherTargets || hasServerScript)
             return ExtractionConfidence.Low;
+        // (what hits all around can have hit the only creature there)
+        if (!seen.Search.IsNearby && compared.Hits.Sum(h => h.Times) < EnoughCasts)
+            return ExtractionConfidence.Low;
         return seen.Search.IsNearby && !seen.IsFoundByPlace && seen.Casts >= EnoughCasts ? ExtractionConfidence.High : ExtractionConfidence.Medium;
     }
 
