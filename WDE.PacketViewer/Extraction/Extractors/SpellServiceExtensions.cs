@@ -48,6 +48,10 @@ internal static class SpellServiceExtensions
         return false;
     }
 
+    /// <summary>All of its effects are dummies: what it does only a script of the server knows.</summary>
+    public static bool IsOnlyDummy(this IDbcSpellService spells, uint spell) =>
+        spells.HasEffect(spell, e => e is SpellEffectType.Dummy) && !spells.HasEffect(spell, e => e is not (SpellEffectType.None or SpellEffectType.Dummy));
+
     /// <summary>It ends on its own when the caster attacks or is seen.</summary>
     public static bool IsStealth(this IDbcSpellService spells, uint spell) => spells.HasAura(spell, a => a == SpellAuraType.ModStealth);
 

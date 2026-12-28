@@ -806,6 +806,21 @@ public class CreatureVerifierTests
         Assert.That(check.Missing, Is.Empty);
     }
 
+    [TestCase(SpellEffectType.Dummy, false)]
+    [TestCase(SpellEffectType.SchoolDamage, true)]
+    public void ASpellWhichNeedsAScriptOfTheServerIsNoCorrection(SpellEffectType effect, bool isWrong)
+    {
+        spells.Exists(Arg.Any<uint>()).Returns(true);
+        spells.SpellCount.Returns(2);
+        spells.GetName(Arg.Any<uint>()).Returns("Bolt");
+        spells.GetSpellEffectsCount(Arg.Any<uint>()).Returns(1);
+        spells.GetSpellEffectType(Bolt, 0).Returns(SpellEffectType.Charge);
+        spells.GetSpellEffectType(Shield, 0).Returns(effect);
+        Fought(Shield, [3000]);
+        CastsOf(0, Timed(3000, 4000, 10000, 11000));
+        Assert.That(Verify().Checks.Single().Result == VerificationResult.Differs, Is.EqualTo(isWrong));
+    }
+
     /// <summary>An effect casts it, so it was cast.</summary>
     [Test]
     public void ATriggeredCastIsNotReplacedByOneWithItsName()

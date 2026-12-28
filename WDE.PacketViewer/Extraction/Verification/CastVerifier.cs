@@ -286,6 +286,11 @@ internal sealed class CastVerifier(CreatureComparison comparison)
                     part.StandsFor(other, $"The creature casts {other} with the same name, and that one casts it: the script does it directly", fights.PacketsOf(other));
                 return true;
             }
+            if (spells.IsOnlyDummy(other) && !spells.IsOnlyDummy(cast.Spell))
+            {
+                part.StandsFor(other, $"Never cast, but {other} with the same name was. That one does nothing without a script of the server: take it only when the server has one", fights.PacketsOf(other));
+                return true;
+            }
             // (the right spell can be for somebody else, or at other times, too)
             var seen = fights.Spells[other];
             var problems = ProblemsOf(cast with { Spell = other }, seen, true);

@@ -15,6 +15,7 @@ internal sealed class CastTimes(CreatureComparison comparison)
     private const int MaxOccasionsInFight = EnoughOccasions - 1;
     /// <summary>A creature which casts from there is always in the range.</summary>
     private const int LongRange = 30;
+    private const int MeleeRange = 5;
     /// <summary>What a creature does when it gets an enemy is seen even in a fight which is that short.</summary>
     private const int OpeningMs = 500;
     /// <summary>One hit rarely takes so much, in percent.</summary>
@@ -131,6 +132,9 @@ internal sealed class CastTimes(CreatureComparison comparison)
     {
         // the victim can be too close for the next one, nothing tells where it was
         var isAlwaysDue = cast.Chance == Always && how is not { Cast: CombatCast.Range, RangeMin: > 0 };
+        // (a shooter whose enemy came to it stops)
+        if ((how.IsMainSpell || how.RepeatMin <= CombatPlanner.MainSpellMs && seen.Range is { Max: > MeleeRange }) && seen.FightsWith < FightsOfShooter && seen.Repeat.Count < FightsOfShooter)
+            isAlwaysDue = false;
         var timer = new TimeRange(how.RepeatMin, how.RepeatMax);
         if (Compare(seen.Repeat, timer) is { } repeat)
             yield return new CastProblem(ScriptFaults.Repeat, $"The next casts: {repeat}");
@@ -142,8 +146,7 @@ internal sealed class CastTimes(CreatureComparison comparison)
             yield return new CastProblem(ScriptFaults.Chance, again);
         else if (TooOftenInFights(cast, timer) is { } often)
             yield return new CastProblem(ScriptFaults.Chance, often);
-        // (a shooter whose enemy came to it in the few fights)
-        else if (seen.Repeat.Count == 0 && isAlwaysDue && !(how.IsMainSpell && seen.FightsWith < FightsOfShooter) && TimerComparison.IsNeverRepeated(seen.LongestWhileCasting, how.RepeatMax))
+        else if (seen.Repeat.Count == 0 && isAlwaysDue && TimerComparison.IsNeverRepeated(seen.LongestWhileCasting, how.RepeatMax))
             yield return new CastProblem(ScriptFaults.Repeat, $"No fight had a second cast, one went on for {seen.LongestWhileCasting.Seconds()} without it");
     }
 
