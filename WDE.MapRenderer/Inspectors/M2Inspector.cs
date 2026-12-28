@@ -494,7 +494,7 @@ public class M2Inspector : IInspectorDrawer<M2>
 
         if (ImGui.BeginTable("geometry_table"u8, 3, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingFixedFit))
         {
-            ImGui.TableSetupColumn("Property"u8, ImGuiTableColumnFlags.WidthFixed, 200);
+            ImGui.TableSetupColumn("Property"u8, ImGuiTableColumnFlags.WidthFixed, 200f);
             ImGui.TableSetupColumn("Value"u8, ImGuiTableColumnFlags.WidthStretch);
             ImGui.TableSetupColumn("Details"u8, ImGuiTableColumnFlags.WidthStretch);
             ImGui.TableHeadersRow();

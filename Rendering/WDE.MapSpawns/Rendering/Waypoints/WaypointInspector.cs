@@ -440,12 +440,12 @@ public sealed class WaypointInspector : IInspectorSection
             return;
 
         ImGui.TableSetupScrollFreeze(0, 1);
-        ImGui.TableSetupColumn("#"u8, ImGuiTableColumnFlags.WidthFixed, 28);
+        ImGui.TableSetupColumn("#"u8, ImGuiTableColumnFlags.WidthFixed, 28f);
         ImGui.TableSetupColumn("Position"u8, ImGuiTableColumnFlags.WidthStretch, 1f);
         if (hasOrientation)
-            ImGui.TableSetupColumn("O"u8, ImGuiTableColumnFlags.WidthFixed, 44);
-        ImGui.TableSetupColumn(""u8, ImGuiTableColumnFlags.WidthFixed, 28);
-        ImGui.TableSetupColumn(""u8, ImGuiTableColumnFlags.WidthFixed, 28);
+            ImGui.TableSetupColumn("O"u8, ImGuiTableColumnFlags.WidthFixed, 44f);
+        ImGui.TableSetupColumn(""u8, ImGuiTableColumnFlags.WidthFixed, 28f);
+        ImGui.TableSetupColumn(""u8, ImGuiTableColumnFlags.WidthFixed, 28f);
         ImGui.TableHeadersRow();
 
         int removeAt = -1;

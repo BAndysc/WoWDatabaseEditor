@@ -25,6 +25,7 @@ public sealed class SpawnGroupInspector : IInspectorSection
     private readonly ISpawnGroupEditorService service;
     private readonly SpawnGroupEditorModule module;
     private readonly EntryPickerService entryPicker;
+    private readonly ICachedDatabaseProvider cachedDatabase;
 
     private string nameBuffer = "";
     private uint addToGroupId;
@@ -34,11 +35,12 @@ public sealed class SpawnGroupInspector : IInspectorSection
     private readonly List<SpawnGroupMember> members = new();
 
     public SpawnGroupInspector(ISpawnGroupEditorService service, SpawnGroupEditorModule module,
-        EntryPickerService entryPicker)
+        EntryPickerService entryPicker, ICachedDatabaseProvider cachedDatabase)
     {
         this.service = service;
         this.module = module;
         this.entryPicker = entryPicker;
+        this.cachedDatabase = cachedDatabase;
     }
 
     public string Title => "Spawn groups";
@@ -65,7 +67,7 @@ public sealed class SpawnGroupInspector : IInspectorSection
                     ? "PICKING MEMBERS — click a spawn: add/remove it from the group · Esc/right-click: stop"
                     : "PICKING MEMBERS — click spawns: add/remove from the selection · Esc/right-click: stop";
             if (module.SelectedGroupId != 0)
-                return "Click: select a spawn · \"Add/remove members\" in the panel edits membership · right-click: menu";
+                return "Click a grouped spawn: edit its group · \"Add/remove members\" in the panel edits membership · right-click: menu";
             return "Click a grouped spawn: edit its group · \"Pick members\" in the panel starts a new group";
         }
     }
@@ -390,21 +392,27 @@ public sealed class SpawnGroupInspector : IInspectorSection
 
         bool slots = details != null && service.SupportsFormationSlots() &&
                      details.Type == SpawnGroupTemplateType.Creature;
+        // without a formation the room belongs to the names; "All in formation" below starts one
+        bool formation = slots && (details!.Formation != null || details.MemberSlots.Values.Any(s => s.SlotId >= 0));
         bool changed = false;
 
         var tableFlags = ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingStretchProp;
-        if (ImGui.BeginTable("members"u8, slots ? 5 : 2, tableFlags))
+        // an own id per number of columns: ImGui keeps the widths of a table by its id
+        if (formation ? ImGui.BeginTable("formationmembers"u8, 5, tableFlags)
+            : slots ? ImGui.BeginTable("chancemembers"u8, 3, tableFlags)
+            : ImGui.BeginTable("members"u8, 2, tableFlags))
         {
             // explicit weight: a long creature name must not inflate this column's share and
             // squeeze the fixed slot/chance inputs (or push the table past the panel width)
             ImGui.TableSetupColumn("Member"u8, ImGuiTableColumnFlags.WidthStretch, 1f);
-            if (slots)
+            if (formation)
             {
-                ImGui.TableSetupColumn(""u8, ImGuiTableColumnFlags.WidthFixed, 28);   // make-leader
-                ImGui.TableSetupColumn("Slot"u8, ImGuiTableColumnFlags.WidthFixed, 52);
-                ImGui.TableSetupColumn("Chance"u8, ImGuiTableColumnFlags.WidthFixed, 52);
+                ImGui.TableSetupColumn(""u8, ImGuiTableColumnFlags.WidthFixed, 24f);   // make-leader
+                ImGui.TableSetupColumn("Slot"u8, ImGuiTableColumnFlags.WidthFixed, 34f);
             }
-            ImGui.TableSetupColumn(""u8, ImGuiTableColumnFlags.WidthFixed, 28);
+            if (slots)
+                ImGui.TableSetupColumn("Chance"u8, ImGuiTableColumnFlags.WidthFixed, 42f);
+            ImGui.TableSetupColumn(""u8, ImGuiTableColumnFlags.WidthFixed, 24f);
 
             SpawnGroupMember? removeTarget = null;
             for (int i = 0; i < members.Count; ++i)
@@ -417,8 +425,8 @@ public sealed class SpawnGroupInspector : IInspectorSection
                 var spawn = module.FindSpawn(m);
                 string label = spawn != null ? SpawnGroupEditorModule.DescribeSpawn(spawn) : $"guid {m.Guid}";
                 bool isLeader = slots && details!.SlotOf(m.Guid).SlotId == 0;
-                if (isLeader)
-                    label = Lucide.Crown + " " + label; // the formation leader
+                if (slots)
+                    ImGui.AlignTextToFramePadding(); // the fields of the row are higher than the text
                 if (spawn != null)
                 {
                     // row -> 3D sync: click highlights the spawn in the world, double-click flies to it
@@ -428,23 +436,23 @@ public sealed class SpawnGroupInspector : IInspectorSection
                     {
                         if (ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left))
                             module.HighlightSpawn(spawn, flyTo: true);
-                        ImGui.SetTooltip("Click: highlight in the world · double-click: fly camera to it"u8);
+                        ImGui.SetTooltip($"{label}\nClick: highlight in the world · double-click: fly camera to it");
                     }
                 }
                 else
                     ImGui.TextUnformatted(label);
 
-                if (slots)
+                if (formation)
                 {
                     var slot = details!.SlotOf(m.Guid);
 
                     ImGui.TableNextColumn();
-                    ImGui.BeginDisabled(isLeader);
-                    if (ImGui.SmallButton(Lucide.Crown))
+                    ImGui.PushStyleColor(ImGuiCol.Text, isLeader ? SpawnGroupEditorModule.LeaderDecalColor : ImGui.GetStyle().Colors[(int)ImGuiCol.TextDisabled]);
+                    if (ImGui.SmallButton(Lucide.Crown) && !isLeader)
                         module.MakeLeader(groupId, m.Guid);
-                    ImGui.EndDisabled();
+                    ImGui.PopStyleColor();
                     if (ImGui.IsItemHovered())
-                        ImGui.SetTooltip(isLeader ? "Already the leader"u8 : "Make this member the formation leader (slot 0)"u8);
+                        ImGui.SetTooltip(isLeader ? "The leader of the formation"u8 : "Make this member the formation leader (slot 0)"u8);
 
                     ImGui.TableNextColumn();
                     int slotId = slot.SlotId;
@@ -457,7 +465,11 @@ public sealed class SpawnGroupInspector : IInspectorSection
                     }
                     if (ImGui.IsItemHovered())
                         ImGui.SetTooltip("Formation slot: 0 = leader, -1 = not part of the formation"u8);
+                }
 
+                if (slots)
+                {
+                    var slot = details!.SlotOf(m.Guid);
                     ImGui.TableNextColumn();
                     int chance = (int)slot.Chance;
                     ImGui.SetNextItemWidth(-1);
@@ -673,6 +685,10 @@ public sealed class SpawnGroupInspector : IInspectorSection
             service.NotifyDetailsChanged(d.Id);
     }
 
+    private string EntryName(SpawnGroupTemplateType type, uint entry) => type == SpawnGroupTemplateType.Creature
+        ? cachedDatabase.GetCachedCreatureTemplate(entry)?.Name ?? ""
+        : cachedDatabase.GetCachedGameObjectTemplate(entry)?.Name ?? "";
+
     private void DrawRandomEntries(SpawnGroupDetails d)
     {
         ImGui.SeparatorText("Random entries"u8);
@@ -684,10 +700,10 @@ public sealed class SpawnGroupInspector : IInspectorSection
             ImGui.BeginTable("randentries"u8, 5, ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingStretchProp))
         {
             ImGui.TableSetupColumn("Entry"u8, ImGuiTableColumnFlags.WidthStretch, 1f);
-            ImGui.TableSetupColumn("Min"u8, ImGuiTableColumnFlags.WidthFixed, 44);
-            ImGui.TableSetupColumn("Max"u8, ImGuiTableColumnFlags.WidthFixed, 44);
-            ImGui.TableSetupColumn("Chance"u8, ImGuiTableColumnFlags.WidthFixed, 52);
-            ImGui.TableSetupColumn(""u8, ImGuiTableColumnFlags.WidthFixed, 28);
+            ImGui.TableSetupColumn("Min"u8, ImGuiTableColumnFlags.WidthFixed, 44f);
+            ImGui.TableSetupColumn("Max"u8, ImGuiTableColumnFlags.WidthFixed, 44f);
+            ImGui.TableSetupColumn("Chance"u8, ImGuiTableColumnFlags.WidthFixed, 52f);
+            ImGui.TableSetupColumn(""u8, ImGuiTableColumnFlags.WidthFixed, 28f);
             ImGui.TableHeadersRow();
 
             int removeAt = -1;
@@ -698,7 +714,8 @@ public sealed class SpawnGroupInspector : IInspectorSection
                 ImGui.PushID(i);
 
                 ImGui.TableNextColumn();
-                ImGui.TextUnformatted(e.Entry.ToString());
+                ImGui.AlignTextToFramePadding();
+                ImGuiEx.Text($"{e.Entry} {EntryName(d.Type, e.Entry)}");
 
                 ImGui.TableNextColumn();
                 int min = (int)e.MinCount;

@@ -42,6 +42,7 @@ public class PoolEditorModule : IGameModule
     private readonly IGameViewOverlayService overlays;
     private readonly IGameNotificationService notifications;
     private readonly PoolInspector inspector;
+    private readonly SelectionFollower follower;
 
     // context-menu commands run on the UI thread - engine/service mutations hop back via this queue
     private readonly ConcurrentQueue<Action> engineActions = new();
@@ -99,6 +100,7 @@ public class PoolEditorModule : IGameModule
         IGameNotificationService notifications)
     {
         this.spawnSelectionService = spawnSelectionService;
+        follower = new SelectionFollower(spawnSelectionService);
         this.notifications = notifications;
         this.gameContext = gameContext;
         this.toolService = toolService;
@@ -143,10 +145,12 @@ public class PoolEditorModule : IGameModule
             if (pending.Count > 0)
                 pending.Clear();
             service.MemberPickArmed = false;
+            follower.Stop();
             DisableDecalsFrom(0);
             return;
         }
 
+        FollowSelection();
         DrawDecals();
 
         if (interaction.IsCaptured)
@@ -198,13 +202,9 @@ public class PoolEditorModule : IGameModule
                     else
                         Toggle(spawn);
                 }
-                else if (SelectedPoolId == 0)
+                else if (PoolOf(spawn) is { } poolId)
                 {
-                    // clicking a pooled spawn opens its pool - direct membership wins over entry-wide
-                    if (memberPool is { } poolId)
-                        SelectedPoolId = poolId;
-                    else if (entryPool is { } entryPoolId)
-                        SelectedPoolId = entryPoolId;
+                    SelectedPoolId = poolId; // clicking a pooled spawn opens its pool
                 }
                 // not armed: the click otherwise just selects/inspects
                 spawnSelectionService.SelectedSpawn.Value = spawn;
@@ -221,6 +221,22 @@ public class PoolEditorModule : IGameModule
             if (spawn != null)
                 spawnSelectionService.SelectedSpawn.Value = spawn;
         }
+    }
+
+    private void FollowSelection()
+    {
+        if (!service.HasData || service.MemberPickArmed || follower.Next() is not { } spawn)
+            return;
+        // the shown pool stays for a spawn without a pool, it might become a member
+        if (PoolOf(spawn) is { } pool)
+            SelectedPoolId = pool;
+    }
+
+    /// <summary>Direct membership wins over entry-wide.</summary>
+    private uint? PoolOf(SpawnInstance spawn)
+    {
+        bool isCreature = spawn is CreatureSpawnInstance;
+        return service.PoolOf(new PoolMember(isCreature, spawn.Guid)) ?? service.PoolOfEntry(new PoolEntryKey(isCreature, spawn.Entry));
     }
 
     public IEnumerable<(string, ICommand, object?)>? GenerateContextMenu()

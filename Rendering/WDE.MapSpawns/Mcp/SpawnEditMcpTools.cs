@@ -340,11 +340,14 @@ public class SpawnSetFieldsTool : McpTool<SpawnSetFieldsInput, SpawnEditOpOutput
         if (input.Fields.Count == 0)
             throw new McpToolException("Fields must contain at least one column -> value pair.");
         var service = await gateway.Value.RequireAvailable(token);
+        var revision = service.Revision;
         await SpawnEditHelpers.ApplyFields(service, input.IsCreature, input.Guid, input.Fields,
             string.IsNullOrWhiteSpace(input.Description) ? "Set spawn fields (MCP)" : input.Description!, token);
         return new SpawnEditOpOutput
         {
-            Message = $"Pending edit of {input.Fields.Count} field(s) on {(input.IsCreature ? "creature" : "gameobject")} {input.Guid} recorded. Run spawn_save to persist.",
+            Message = service.Revision == revision
+                ? $"The {(input.IsCreature ? "creature" : "gameobject")} {input.Guid} has these values already: nothing changed."
+                : $"Pending edit of {input.Fields.Count} field(s) on {(input.IsCreature ? "creature" : "gameobject")} {input.Guid} recorded. Run spawn_save to persist.",
             State = SpawnEditStateDto.From(service)
         };
     }

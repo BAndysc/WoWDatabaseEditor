@@ -207,8 +207,8 @@ public sealed class FormationInspector : IInspectorSection
         ImGui.TableSetupColumn("Leader"u8);
         ImGui.TableSetupColumn("Dist"u8);
         ImGui.TableSetupColumn("Angle"u8);
-        ImGui.TableSetupColumn(""u8, ImGuiTableColumnFlags.WidthFixed, 24);
-        ImGui.TableSetupColumn(""u8, ImGuiTableColumnFlags.WidthFixed, 24);
+        ImGui.TableSetupColumn(""u8, ImGuiTableColumnFlags.WidthFixed, 24f);
+        ImGui.TableSetupColumn(""u8, ImGuiTableColumnFlags.WidthFixed, 24f);
         ImGui.TableHeadersRow();
 
         EditableFormation? removeTarget = null;

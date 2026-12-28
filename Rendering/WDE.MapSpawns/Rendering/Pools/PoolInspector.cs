@@ -69,7 +69,7 @@ public sealed class PoolInspector : IInspectorSection
                     ? "PICKING MEMBERS — click a spawn: add/remove it from the pool · Esc/right-click: stop"
                     : "PICKING MEMBERS — click spawns: add/remove from the selection · Esc/right-click: stop";
             if (module.SelectedPoolId != 0)
-                return "Click: select a spawn · \"Add/remove members\" in the panel edits membership · right-click: menu";
+                return "Click a pooled spawn: edit its pool · \"Add/remove members\" in the panel edits membership · right-click: menu";
             return "Click a pooled spawn: edit its pool · \"Pick members\" in the panel starts a new pool";
         }
     }
@@ -384,8 +384,8 @@ public sealed class PoolInspector : IInspectorSection
         if (members.Count > 0 && ImGui.BeginTable("poolmembers"u8, 3, tableFlags))
         {
             ImGui.TableSetupColumn("Member"u8);
-            ImGui.TableSetupColumn("Chance"u8, ImGuiTableColumnFlags.WidthFixed, 52);
-            ImGui.TableSetupColumn(""u8, ImGuiTableColumnFlags.WidthFixed, 28);
+            ImGui.TableSetupColumn("Chance"u8, ImGuiTableColumnFlags.WidthFixed, 52f);
+            ImGui.TableSetupColumn(""u8, ImGuiTableColumnFlags.WidthFixed, 28f);
 
             PoolMember? removeTarget = null;
             foreach (var m in members)
@@ -398,6 +398,7 @@ public sealed class PoolInspector : IInspectorSection
                 var data = d.DataOf(m);
                 string memberLabel = spawn != null ? PoolEditorModule.DescribeSpawn(spawn)
                     : $"{(m.IsCreature ? "creature" : "gameobject")} guid {m.Guid}";
+                ImGui.AlignTextToFramePadding(); // the chance field of the row is higher than the text
                 if (spawn != null)
                 {
                     // row -> 3D sync: click highlights the spawn in the world, double-click flies to it
@@ -498,8 +499,8 @@ public sealed class PoolInspector : IInspectorSection
         if (d.EntryMembers.Count > 0 && ImGui.BeginTable("poolentrymembers"u8, 3, tableFlags))
         {
             ImGui.TableSetupColumn("Entry"u8);
-            ImGui.TableSetupColumn("Chance"u8, ImGuiTableColumnFlags.WidthFixed, 52);
-            ImGui.TableSetupColumn(""u8, ImGuiTableColumnFlags.WidthFixed, 28);
+            ImGui.TableSetupColumn("Chance"u8, ImGuiTableColumnFlags.WidthFixed, 52f);
+            ImGui.TableSetupColumn(""u8, ImGuiTableColumnFlags.WidthFixed, 28f);
 
             PoolEntryKey? removeTarget = null;
             foreach (var (entry, data) in d.EntryMembers.OrderBy(kv => kv.Key.Entry).ToList())
@@ -508,6 +509,7 @@ public sealed class PoolInspector : IInspectorSection
                 ImGui.PushID(entry.IsCreature ? (int)entry.Entry : -(int)entry.Entry);
 
                 ImGui.TableNextColumn();
+                ImGui.AlignTextToFramePadding();
                 ImGuiEx.Text($"{entry.Entry} {EntryName(entry)}");
                 if (data.Description is { Length: > 0 } entryDescription && ImGui.IsItemHovered())
                     ImGui.SetTooltip(entryDescription);

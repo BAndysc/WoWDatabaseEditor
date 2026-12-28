@@ -53,6 +53,7 @@ public class SpawnGroupEditorModule : IGameModule
     private readonly IWorldSpawnEditService editService;
     private readonly IGameNotificationService notifications;
     private readonly SpawnGroupInspector inspector;
+    private readonly SelectionFollower follower;
 
     // internal: SpawnGroupInspector draws a legend with the exact same colors
     internal static readonly Vector4 PendingDecalColor = new(0.30f, 0.90f, 0.45f, 0.9f);  // green
@@ -126,6 +127,7 @@ public class SpawnGroupEditorModule : IGameModule
         IGameNotificationService notifications)
     {
         this.spawnSelectionService = spawnSelectionService;
+        follower = new SelectionFollower(spawnSelectionService);
         this.notifications = notifications;
         this.engine = engine;
         this.gameContext = gameContext;
@@ -141,7 +143,7 @@ public class SpawnGroupEditorModule : IGameModule
         this.raycastSystem = raycastSystem;
         this.cachedDatabase = cachedDatabase;
         this.editService = editService;
-        inspector = new SpawnGroupInspector(service, this, entryPicker);
+        inspector = new SpawnGroupInspector(service, this, entryPicker, cachedDatabase);
     }
 
     public void Initialize()
@@ -192,12 +194,14 @@ public class SpawnGroupEditorModule : IGameModule
             if (pending.Count > 0)
                 pending.Clear();
             service.MemberPickArmed = false;
+            follower.Stop();
             DisableDecalsFrom(0);
             ghostSlots.Clear();
             ClearPhantoms();
             return;
         }
 
+        FollowSelection();
         DrawDecals();
         ComputeFormationSlots();
         UpdatePhantoms();
@@ -243,7 +247,7 @@ public class SpawnGroupEditorModule : IGameModule
                     else
                         Toggle(spawn);
                 }
-                else if (SelectedGroupId == 0 && memberGroup is { } groupId)
+                else if (memberGroup is { } groupId)
                 {
                     SelectedGroupId = groupId; // clicking a grouped spawn opens its group
                 }
@@ -262,6 +266,15 @@ public class SpawnGroupEditorModule : IGameModule
             if (spawn != null)
                 spawnSelectionService.SelectedSpawn.Value = spawn;
         }
+    }
+
+    private void FollowSelection()
+    {
+        if (!service.HasData || service.MemberPickArmed || follower.Next() is not { } spawn)
+            return;
+        // the shown group stays for a spawn without a group, it might become a member
+        if (service.GroupOf(new SpawnGroupMember(spawn is CreatureSpawnInstance, spawn.Guid)) is { } group)
+            SelectedGroupId = group;
     }
 
     /// <summary>The inspector's "add member by guid" row: resolves the guid against the loaded
