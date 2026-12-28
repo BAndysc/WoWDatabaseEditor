@@ -28,6 +28,7 @@ public class SniffEventIndexService
             if (cache.TryGetValue(document, out var task) && !task.IsFaulted && !task.IsCanceled)
                 return task;
             var collector = containerProvider.Resolve<SniffEventCollector>();
+            collector.ClientMajorVersion = document.ClientMajorVersion;
             task = document.RunOverAllPackets(collector, CancellationToken.None).ContinueWith(t =>
             {
                 t.GetAwaiter().GetResult();

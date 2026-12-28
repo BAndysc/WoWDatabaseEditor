@@ -21,6 +21,7 @@ message Packets {
   uint64 gameVersion = 2;
   uint32 dumpType = 3;
   repeated PacketHolder packets = 4;
+  uint32 clientMajorVersion = 5; // 0 = not known (parsed by an older parser)
 }
 
 message PacketBase {

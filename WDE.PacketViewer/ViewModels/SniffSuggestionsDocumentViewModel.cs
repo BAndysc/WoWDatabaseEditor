@@ -86,6 +86,7 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
     [Notify] private bool isLoading;
     [Notify] private string status = "";
     [Notify] private string? emptyText;
+    [Notify] private string? warning;
     [Notify] private IReadOnlyList<string> notes = Array.Empty<string>();
     [Notify] private IReadOnlyList<SniffSuggestionPacket> packets = Array.Empty<SniffSuggestionPacket>();
 
@@ -174,6 +175,7 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
             foreach (var sniff in documents)
                 sniffs.Add(await index.Get(sniff));
             var candidates = await Task.Run(() => extraction.Extract(sniffs, null, null, false, closed.Token), closed.Token);
+            Warning = extraction.WarningOf(sniffs);
             compared = documents.Zip(sniffs, (d, s) => (new WeakReference<PacketDocumentViewModel>(d), s)).ToList();
             var wasChecked = all.Where(a => a.IsChecked == true).Select(a => a.Candidate.Id).ToHashSet();
             var kinds = candidates.Select(c => c.Kind).Distinct().Select(k => new SniffSuggestionCategory(k, extraction.Extractors.FirstOrDefault(e => e.Kind == k)?.Description))

@@ -702,6 +702,7 @@ namespace WDE.PacketViewer.ViewModels
 
                 var splitter = new SplitUpdateProcessor(new GuidExtractorProcessor(), AllPacketsSplit?.Count ?? 0, memoryAllocator);
                 sniffGameBuild = packets.GameVersion;
+                ClientMajorVersion = packets.ClientMajorVersion;
                 prettyFlagParameter.InitializeBuild(sniffGameBuild);
                 splitter.Initialize(sniffGameBuild);
                 if (splitUpdate)
@@ -1220,6 +1221,7 @@ namespace WDE.PacketViewer.ViewModels
                 }
                 
                 sniffGameBuild = packets.GameVersion;
+                ClientMajorVersion = packets.ClientMajorVersion;
                 prettyFlagParameter.InitializeBuild(sniffGameBuild);
                 using (AllPackets.SuspendNotifications())
                 {
@@ -1483,6 +1485,8 @@ namespace WDE.PacketViewer.ViewModels
         public ObservableCollection<DetectedActionViewModel> DetectedActions { get; } = new();
         public ObservableCollection<DetectedEventViewModel> DetectedEvents { get; } = new();
         private ulong sniffGameBuild;
+        /// <summary>The major version of the client which made the sniff, 0 = not known.</summary>
+        public uint ClientMajorVersion { get; private set; }
         
         public IFilterData FilterData { get; set; } = new FilterData();
         public ICommand ToggleFindCommand { get; }

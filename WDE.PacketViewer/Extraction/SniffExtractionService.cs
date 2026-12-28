@@ -3,8 +3,10 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using WDE.Common.CoreVersion;
 using WDE.Common.Database;
 using WDE.Module.Attributes;
+using WDE.PacketViewer.Extraction.Movement;
 using WDE.PacketViewer.Extraction.Verification;
 using WDE.PacketViewer.Mcp.SniffEvents;
 
@@ -17,10 +19,12 @@ public class SniffExtractionService
     private readonly ICachedDatabaseProvider database;
     private readonly ISniffScriptUsageProvider? scriptUsage;
     private readonly ISniffScriptComposer? composer;
+    private readonly ICurrentCoreVersion core;
 
     public SniffExtractionService(ICachedDatabaseProvider database, IEnumerable<ISniffCandidateExtractor> extractors,
-        IEnumerable<ISniffScriptUsageProvider> scriptUsage, IEnumerable<ISniffScriptComposer> composers)
+        IEnumerable<ISniffScriptUsageProvider> scriptUsage, IEnumerable<ISniffScriptComposer> composers, ICurrentCoreVersion core)
     {
+        this.core = core;
         composer = composers.FirstOrDefault();
         this.scriptUsage = scriptUsage.FirstOrDefault();
         this.database = database;
@@ -28,6 +32,10 @@ public class SniffExtractionService
     }
 
     public IReadOnlyList<ISniffCandidateExtractor> Extractors { get; }
+
+    /// <summary>What to know about the sniffs before anything of them is used. null = nothing special</summary>
+    public string? WarningOf(IEnumerable<SniffEventCollector> sniffs) =>
+        new SniffAge(sniffs.Select(s => s.ClientMajorVersion).DefaultIfEmpty().Max(), (uint)core.Current.Version.Major).Warning;
 
     /// <summary>Runs the extractors of the given kinds, null = all. The drafts are ready to be written.</summary>
     public async Task<List<SniffCandidate>> Extract(IReadOnlyList<SniffEventCollector> sniffs, IReadOnlyCollection<string>? kinds,
@@ -51,11 +59,27 @@ public class SniffExtractionService
     {
         await database.GetCreatureTemplatesAsync();
         await database.GetGameObjectTemplatesAsync();
-        var context = await SniffExtractionContext.Create(sniffs, database, scriptUsage, entry, includeExisting, token);
+        var context = await SniffExtractionContext.Create(sniffs, database, scriptUsage, entry, includeExisting, token, (uint)core.Current.Version.Major);
         var result = new List<SniffCandidate>();
         foreach (var extractor in Extractors)
             if (kinds == null || kinds.Contains(extractor.Kind, StringComparer.OrdinalIgnoreCase))
                 await extractor.Extract(context, result, token);
+        DoubtOtherWorlds(context, result);
         return result;
+    }
+
+    /// <summary>What was seen on the old continents by a client from after Cataclysm says little about them before it.</summary>
+    private static void DoubtOtherWorlds(SniffExtractionContext context, List<SniffCandidate> candidates)
+    {
+        var objects = context.Creatures.Concat(context.GameObjects).ToDictionary(o => o.GuidString);
+        foreach (var candidate in candidates)
+        {
+            if (candidate.SniffGuids.Count == 0 || !objects.TryGetValue(candidate.SniffGuids[0], out var item) ||
+                context.AgeOf(item) is var age && !age.IsOtherWorld(item.Map))
+                continue;
+            candidate.Notes.Add(age.OtherWorldNote);
+            if (candidate.Confidence == ExtractionConfidence.High)
+                candidate.Confidence = ExtractionConfidence.Medium;
+        }
     }
 }

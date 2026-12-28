@@ -19,7 +19,7 @@ public sealed class SniffCandidate
     public required string Title { get; init; }
     /// <summary>The beginning of the title: what it is about. Only needed when it isn't a creature or an object.</summary>
     public string? Subject { get; init; }
-    public required ExtractionConfidence Confidence { get; init; }
+    public required ExtractionConfidence Confidence { get; set; }
     public uint? Entry { get; init; }
     public uint? DatabaseGuid { get; init; }
     /// <summary>More of them tell nobody more.</summary>

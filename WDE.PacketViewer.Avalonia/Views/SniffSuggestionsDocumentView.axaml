@@ -72,6 +72,14 @@
     <DockPanel>
         <ProgressBar DockPanel.Dock="Top" Height="2" MinHeight="2" IsIndeterminate="True" IsVisible="{CompiledBinding IsLoading}" />
 
+        <Border DockPanel.Dock="Top" BorderBrush="{StaticResource SuggestionLine}" BorderThickness="0,0,0,1" Padding="10,5"
+                IsVisible="{CompiledBinding Warning, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <DockPanel>
+                <Ellipse Classes="confidence medium" Margin="0,0,8,0" />
+                <TextBlock Text="{CompiledBinding Warning}" TextWrapping="Wrap" VerticalAlignment="Center" />
+            </DockPanel>
+        </Border>
+
         <!-- what will be done, always in the same place -->
         <Border DockPanel.Dock="Bottom" BorderBrush="{StaticResource SuggestionLine}" BorderThickness="0,1,0,0" Padding="10,6">
             <DockPanel>

@@ -63,6 +63,8 @@ public sealed class SniffExtractionContext
     public required GameObjectSpawns GameObjectSpawns { get; init; }
     /// <summary>Scripts which make creatures act though they have no script of their own.</summary>
     public required CreatureScriptUses OtherScripts { get; init; }
+    /// <summary>0 = not known.</summary>
+    public required uint CoreMajorVersion { get; init; }
     /// <summary>Also report what the database has already, to compare.</summary>
     public bool IncludeExisting { get; init; }
     public uint? OnlyEntry { get; init; }
@@ -70,6 +72,9 @@ public sealed class SniffExtractionContext
     /// <summary>The core has `phaseMask`, the phase ids of newer clients say nothing there.</summary>
     public bool HasPhaseMasks => hasPhaseMasks ??= CreatureSpawns.Values.Any(spawns => spawns.Any(s => s.PhaseMask != null));
     private bool? hasPhaseMasks;
+
+    /// <summary>The age of the sniff with the object.</summary>
+    public SniffAge AgeOf(SniffedObject item) => new(Sniffs[item.Sightings[0].Sniff].ClientMajorVersion, CoreMajorVersion);
 
     private PlayerSummons? playerSummons;
     public PlayerSummons PlayerSummons => playerSummons ??= new PlayerSummons(Sniffs);
@@ -90,7 +95,7 @@ public sealed class SniffExtractionContext
     }
 
     public static async Task<SniffExtractionContext> Create(IReadOnlyList<SniffEventCollector> sniffs, ICachedDatabaseProvider database,
-        ISniffScriptUsageProvider? scriptUsage, uint? onlyEntry, bool includeExisting, CancellationToken token)
+        ISniffScriptUsageProvider? scriptUsage, uint? onlyEntry, bool includeExisting, CancellationToken token, uint coreMajorVersion = 0)
     {
         // right after the start the templates are still loading: every creature would look like it has none
         await database.WaitForCache();
@@ -170,7 +175,7 @@ public sealed class SniffExtractionContext
         return new SniffExtractionContext
         {
             OtherScripts = scriptUsage == null ? CreatureScriptUses.None : await scriptUsage.FindScripts(creatureSpawns.Keys),
-            Sniffs = sniffs, UnknownEntries = unknownEntries, Creatures = creatures, GameObjects = gameObjects, CreatureSpawns = creatureSpawns,
+            CoreMajorVersion = coreMajorVersion, Sniffs = sniffs, UnknownEntries = unknownEntries, Creatures = creatures, GameObjects = gameObjects, CreatureSpawns = creatureSpawns,
             GameObjectSpawns = gameObjectSpawns, IncludeExisting = includeExisting, OnlyEntry = onlyEntry
         };
     }

@@ -74,6 +74,8 @@ public sealed class SniffExtractCandidatesOutput
     public required int Total { get; init; }
     [Description("Number of candidates per kind and confidence")]
     public required IReadOnlyList<CandidateCount> Counts { get; init; }
+    [Description("What to know about the sniffs before anything of them is used. Omitted = nothing special")]
+    public string? Warning { get; init; }
     public required List<SniffCandidateDto> Candidates { get; init; }
 }
 
@@ -109,10 +111,10 @@ public class SniffExtractCandidatesTool : McpTool<SniffExtractCandidatesInput, S
             .Where(c => c.Confidence >= input.MinConfidence)
             .OrderBy(c => c.Kind, StringComparer.Ordinal).ThenByDescending(c => c.Confidence).ThenBy(c => c.Entry).ThenBy(c => c.Id, StringComparer.Ordinal).ToList();
         var documents = input.DocumentIndexes.Distinct().ToList();
-        var sniffs = new List<IReadOnlyList<SniffEvent>>();
-        if (documents.Count > 1)
-            foreach (var document in documents)
-                sniffs.Add((await SniffQueryHelpers.Load(documentManager, index, document, token)).Events);
+        var compared = new List<SniffEventCollector>();
+        foreach (var document in documents)
+            compared.Add(await SniffQueryHelpers.Load(documentManager, index, document, token));
+        List<IReadOnlyList<SniffEvent>> sniffs = [.. compared.Select(c => c.Events)];
         var page = new List<SniffCandidateDto>();
         foreach (var candidate in all.Skip(input.Offset).Take(input.Limit))
         {
@@ -132,6 +134,7 @@ public class SniffExtractCandidatesTool : McpTool<SniffExtractCandidatesInput, S
         return new SniffExtractCandidatesOutput
         {
             Total = all.Count,
+            Warning = service.Value.WarningOf(compared),
             Counts = all.CountBy(c => (c.Kind, c.Confidence)).Select(c => new CandidateCount(c.Key.Kind, c.Key.Confidence, c.Value)).ToList(),
             Candidates = page
         };

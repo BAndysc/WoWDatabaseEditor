@@ -102,6 +102,9 @@ IDespawnDetector, ISpellCastProcessor>
 
     private long gameBuild;
 
+    /// <summary>The major version of the client, 0 = not known.</summary>
+    public uint ClientMajorVersion { get; set; }
+
     public override void Initialize(ulong gameBuild)
     {
         this.gameBuild = (long)gameBuild;
