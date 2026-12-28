@@ -28,6 +28,8 @@ public class QueryGeneratorTester
     private readonly IQueryGenerator<ISmartScriptWaypoint> smartScriptWaypoint;
     private readonly IQueryGenerator<IScriptWaypoint> scriptWaypoint;
     private readonly IQueryGenerator<IMangosWaypoint> mangosWaypoint;
+    private readonly IQueryGenerator<ICreatureFormation> creatureFormation;
+    private readonly IQueryGenerator<ISpawnGroupFormation> spawnGroupFormation;
     private readonly IQueryGenerator<IMangosCreatureMovement> mangosCreatureMovement;
     private readonly IQueryGenerator<IMangosCreatureMovementTemplate> mangosCreatureMovementTemplate;
     private readonly IQueryGenerator<IWaypointPathHeader> waypointPathHeader;
@@ -84,7 +86,9 @@ public class QueryGeneratorTester
         IEnumerable<ISpellClickProvider> spellClicks,
         IEnumerable<ISpellTargetProvider> spellTargets,
         IEnumerable<IVehicleAccessoryProvider> vehicleRiders,
-        IQueryGenerator<CreatureTemplateUpdate> creatureTemplates)
+        IQueryGenerator<CreatureTemplateUpdate> creatureTemplates,
+        IQueryGenerator<ICreatureFormation> creatureFormation,
+        IQueryGenerator<ISpawnGroupFormation> spawnGroupFormation)
     {
         this.equipment = equipment;
         this.spellClicks = spellClicks;
@@ -124,6 +128,8 @@ public class QueryGeneratorTester
         this.spellArea = spellArea;
         this.phaseAreas = phaseAreas;
         this.pathAttachments = pathAttachments;
+        this.creatureFormation = creatureFormation;
+        this.spawnGroupFormation = spawnGroupFormation;
     }
 
     public IEnumerable<DatabaseTable?> Tables()
@@ -385,7 +391,7 @@ public class QueryGeneratorTester
         {
             yield return () => attachment.Attach(0xFFFFFF - 1, attachment.PathIdsOf(0xFFFFFF - 1).First);
             yield return () => attachment.Detach(0xFFFFFF - 1, attachment.PathIdsOf(0xFFFFFF - 1).First);
-            yield return () => attachment.EnableMovement(0xFFFFFF - 1);
+            yield return () => attachment.EnableMovement(0xFFFFFF - 1, attachment.BackAndForth);
             if (attachment.EntryPathNeedsAddon)
                 yield return () => creatureAddon.Update(new CreatureAddonUpdate { Key = 0xFFFFFF - 1, IsTemplate = true, PathId = attachment.EntryPathIdsOf(0xFFFFFF - 1).First });
         }
@@ -450,6 +456,19 @@ public class QueryGeneratorTester
 
         yield return (mangosCreatureMovementTemplate.TableName, Gated(() => mangosCreatureMovementTemplate.TryInsert(point), "creature_movement_template"));
         yield return (mangosCreatureMovementTemplate.TableName, Gated(() => mangosCreatureMovementTemplate.TryDelete(point), "creature_movement_template"));
+
+        var member = new TestFormationRow(TestPathId, TestPathId);
+        yield return (creatureFormation.TableName, Gated(() => creatureFormation.TryDelete(member), "creature_formations"));
+        yield return (creatureFormation.TableName, Gated(() => creatureFormation.TryBulkInsert([member]), "creature_formations"));
+        yield return (creatureFormation.TableName, Gated(() => creatureFormation.TryDelete(member), "creature_formations"));
+
+        var formation = new AbstractSpawnGroupFormation
+        {
+            Id = TestPathId, FormationType = FormationShape.Formation3, Spread = 2, MovementType = MovementType.LinearPath, Comment = "it's"
+        };
+        yield return (spawnGroupFormation.TableName, Gated(() => spawnGroupFormation.TryDelete(formation), "spawn_group_formation"));
+        yield return (spawnGroupFormation.TableName, Gated(() => spawnGroupFormation.TryInsert(formation), "spawn_group_formation"));
+        yield return (spawnGroupFormation.TableName, Gated(() => spawnGroupFormation.TryDelete(formation), "spawn_group_formation"));
     }
 
     // a provider missing on this core -> the runner's TableNotSupportedException skip path
@@ -482,6 +501,15 @@ public class QueryGeneratorTester
         float IMangosCreatureMovement.Orientation => 0;
         float IMangosCreatureMovementTemplate.Orientation => 0;
         public UniversalWaypoint ToUniversal() => new() { PathId = PathId, PointId = PointId, X = X, Y = Y, Z = Z };
+    }
+
+    private sealed record TestFormationRow(uint LeaderGuid, uint MemberGuid) : ICreatureFormation
+    {
+        public float Dist => 2.5f;
+        public float Angle => 90;
+        public uint GroupAi => 515;
+        public int Point1 => 0;
+        public int Point2 => 0;
     }
 
     private class TestPathName : IMangosWaypointsPathName

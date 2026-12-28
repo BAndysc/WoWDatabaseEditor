@@ -24,13 +24,17 @@ public interface ICreaturePathAttachmentProvider
     /// creature with an empty table must read as unattached, not as an empty path).</summary>
     uint? ResolveAttachedPathId(uint creatureGuid, IBaseCreatureAddon? addon, MovementType movementType);
 
+    /// <summary>The movement of a creature which goes back the same way at the end of its path. When it is
+    /// <see cref="MovementType.Waypoint"/>, the core knows only loops: the points of the way back have to be in the path.</summary>
+    MovementType BackAndForth => MovementType.Waypoint;
+
     /// <summary>The keys for new paths of this creature, see <see cref="CreaturePathIds.FindPathId"/>.</summary>
     PathIdRange PathIdsOf(uint creatureGuid);
 
     /// <summary>SQL attaching the path to the creature and enabling waypoint movement. Must be
     /// idempotent (it also runs when opening an already-attached path for editing). Used only in
     /// headless hosts — the full editor uses <see cref="AttachFields"/> instead.</summary>
-    IQuery Attach(uint creatureGuid, uint pathId);
+    IQuery Attach(uint creatureGuid, uint pathId, MovementType movement = MovementType.Waypoint);
 
     /// <summary>SQL detaching the creature from the path (movement back to idle). Must be idempotent.
     /// Used only in headless hosts — the full editor uses <see cref="DetachFields"/> instead.</summary>
@@ -56,7 +60,7 @@ public interface ICreaturePathAttachmentProvider
     bool EntryPathNeedsAddon { get; }
 
     /// <summary>SQL only for the waypoint movement of the spawn: it has no value for the entry in any core.</summary>
-    IQuery EnableMovement(uint creatureGuid);
+    IQuery EnableMovement(uint creatureGuid, MovementType movement = MovementType.Waypoint);
 
     /// <summary>The same as document fields, see <see cref="AttachFields"/>.</summary>
     IReadOnlyList<(string column, long value)> EnableMovementFields();

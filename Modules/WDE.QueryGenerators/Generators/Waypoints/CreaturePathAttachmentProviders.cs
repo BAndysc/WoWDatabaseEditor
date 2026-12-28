@@ -26,13 +26,13 @@ internal abstract class BaseTrinityCreaturePathAttachmentProvider : ICreaturePat
 
     public PathIdRange PathIdsOf(uint creatureGuid) => new(creatureGuid * PathsOfSpawn, PathsOfSpawn);
 
-    public IQuery Attach(uint creatureGuid, uint pathId)
+    public IQuery Attach(uint creatureGuid, uint pathId, MovementType movement)
     {
         var multi = Queries.BeginTransaction(DataDatabaseType.World);
         multi.Table(DatabaseTable.WorldTable("creature_addon")).InsertIgnore(new { guid = creatureGuid });
         multi.Table(DatabaseTable.WorldTable("creature_addon"))
             .Where(row => row.Column<uint>("guid") == creatureGuid).Set(AddonPathColumn, pathId).Update();
-        multi.Add(MovementTypeSql.Set(creatureGuid, 2));
+        multi.Add(MovementTypeSql.Set(creatureGuid, (int)movement));
         return multi.Close();
     }
 
@@ -66,7 +66,7 @@ internal abstract class BaseTrinityCreaturePathAttachmentProvider : ICreaturePat
 
     public bool EntryPathNeedsAddon => true;
 
-    public IQuery EnableMovement(uint creatureGuid) => MovementTypeSql.Set(creatureGuid, 2);
+    public IQuery EnableMovement(uint creatureGuid, MovementType movement) => MovementTypeSql.Set(creatureGuid, (int)movement);
 
     public IReadOnlyList<(string column, long value)> EnableMovementFields() => new (string, long)[] { ("MovementType", 2) };
 }
@@ -109,7 +109,9 @@ internal class MangosCreaturePathAttachmentProvider : ICreaturePathAttachmentPro
 
     public PathIdRange PathIdsOf(uint creatureGuid) => new(creatureGuid, 1);
 
-    public IQuery Attach(uint creatureGuid, uint pathId) => MovementTypeSql.Set(creatureGuid, 2);
+    public IQuery Attach(uint creatureGuid, uint pathId, MovementType movement) => MovementTypeSql.Set(creatureGuid, (int)movement);
+
+    public MovementType BackAndForth => MovementType.LinearPath;
 
     public IQuery Detach(uint creatureGuid, uint pathId) => MovementTypeSql.Set(creatureGuid, 0);
 
@@ -129,7 +131,7 @@ internal class MangosCreaturePathAttachmentProvider : ICreaturePathAttachmentPro
 
     public bool EntryPathNeedsAddon => false;
 
-    public IQuery EnableMovement(uint creatureGuid) => MovementTypeSql.Set(creatureGuid, 2);
+    public IQuery EnableMovement(uint creatureGuid, MovementType movement) => MovementTypeSql.Set(creatureGuid, (int)movement);
 
     public IReadOnlyList<(string column, long value)> EnableMovementFields() => new (string, long)[] { ("MovementType", 2) };
 }

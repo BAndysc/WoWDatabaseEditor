@@ -1,7 +1,5 @@
-using System.Threading.Tasks;
 using WDE.Common.Database;
 using WDE.Common.Services.QueryParser;
-using WDE.Common.Services.QueryParser.Models;
 using WDE.MapSpawns.Models.Waypoints;
 using WDE.Module.Attributes;
 using WDE.QueryGenerators.Base;
@@ -10,7 +8,7 @@ namespace WDE.MapSpawns.Models.Solution;
 
 /// <summary>Paths changed by SQL, for the waypoint tables which have no table editor on the core.</summary>
 [AutoRegister]
-public class WaypointsQueryParser : IQueryParserProvider
+public class WaypointsQueryParser : KeyColumnQueryParser
 {
     private readonly Dictionary<DatabaseTable, (WaypointSource source, string column)> tables = new();
     private readonly HashSet<WaypointsSolutionItem> paths = new();
@@ -28,33 +26,11 @@ public class WaypointsQueryParser : IQueryParserProvider
         }
     }
 
-    public bool IsFallback => true;
+    protected override string? KeyColumnOf(DatabaseTable table) => tables.TryGetValue(table, out var path) ? path.column : null;
 
-    public Task<bool> ParseDelete(DeleteQuery query, IQueryParsingContext context) =>
-        Task.FromResult(query.Where.Conditions.All(c => Add(query.TableName, c.Columns, c.Values)));
+    protected override void Add(DatabaseTable table, uint key) => paths.Add(new WaypointsSolutionItem { Source = (int)tables[table].source, Key = key });
 
-    public Task<bool> ParseUpdate(UpdateQuery query, IQueryParsingContext context) =>
-        Task.FromResult(query.Where.Conditions.All(c => Add(query.TableName, c.Columns, c.Values)));
-
-    public Task<bool> ParseInsert(InsertQuery query, IQueryParsingContext context) =>
-        Task.FromResult(query.Inserts.All(row => Add(query.TableName, query.Columns, row)));
-
-    private bool Add(DatabaseTable table, IReadOnlyList<string> columns, IReadOnlyList<object?> values)
-    {
-        if (!tables.TryGetValue(table, out var path))
-            return false;
-        for (int i = 0; i < columns.Count; ++i)
-        {
-            if (columns[i].Equals(path.column, StringComparison.OrdinalIgnoreCase) && values[i] is long key)
-            {
-                paths.Add(new WaypointsSolutionItem { Source = (int)path.source, Key = (uint)key });
-                return true;
-            }
-        }
-        return false;
-    }
-
-    public void Finish(IQueryParsingContext context)
+    public override void Finish(IQueryParsingContext context)
     {
         foreach (var path in paths)
             context.ProduceItem(path);
