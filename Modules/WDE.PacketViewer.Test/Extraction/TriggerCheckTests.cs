@@ -24,6 +24,8 @@ public class TriggerCheckTests
     [TestCase(1000, 0, VerificationResult.Confirmed)]
     [TestCase(2700, 0, VerificationResult.Differs)]
     [TestCase(2700, 2000, VerificationResult.Confirmed, Description = "a random pause")]
+    [TestCase(-1000, 0, VerificationResult.Confirmed)]
+    [TestCase(-2700, 0, VerificationResult.Differs, Description = "it would have to start before")]
     public void AScriptWhichHadToStartLaterLacksAPause(int delay, int slack, VerificationResult expected)
     {
         var trigger = new ScriptedTrigger(SceneTriggerKind.QuestAccept, Quest);

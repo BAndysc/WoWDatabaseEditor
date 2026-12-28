@@ -51,6 +51,20 @@ public class SceneVerifierTests
 
     private SceneVerification Verify(params ScriptedScene[] others) => SceneVerifier.Verify(script, others, seen, [Actor], spells);
 
+    [TestCase("script", 14000, VerificationResult.Confirmed)]
+    [TestCase("script", 18000, VerificationResult.Differs)]
+    [TestCase("Creature 7", 18000, VerificationResult.Confirmed, Description = "two timers")]
+    public void ARandomWaitMovesAllStepsOfAListTogether(string name, int pause, VerificationResult expected)
+    {
+        const int random = 100000;
+        script = NewScript(name);
+        script.Steps.Add(Step(script, 0, SceneStepKind.Talk) with { Texts = ["a"], Time = new TimeRange(0, random) });
+        script.Steps.Add(Step(script, 0, SceneStepKind.Talk) with { Texts = ["b"], Time = new TimeRange(pause, pause + random) });
+        Says(0, "a");
+        Says(14000, "b");
+        Assert.That(Verify().Steps[1].Result, Is.EqualTo(expected));
+    }
+
     [TestCase(2f, VerificationResult.Confirmed)]
     [TestCase(0.5f, VerificationResult.Differs)]
     public void ASummonLooksWhereItDoesInTheSniff(float orientation, VerificationResult expected)

@@ -318,6 +318,7 @@ public sealed class SceneVerifier
         var checks = new List<SceneStepCheck>(scripted.Count);
         // each script has its own pauses: a wrong one moves only what comes after it in the same script, or in one which it starts later
         var offsets = new Dictionary<string, long>();
+        var before = new Dictionary<string, int>();
         for (int i = 0; i < scripted.Count; ++i)
         {
             var step = scripted[i];
@@ -351,6 +352,9 @@ public sealed class SceneVerifier
                 if (next is { } n && IsInTime(scripted[n], seen[matches[n]], moved) && !IsInTime(scripted[n], seen[matches[n]], offset))
                     offsets[step.Place.Script] = moved;
             }
+            else if (before.TryGetValue(step.Place.Script, out var last) && WrongPause(last, i) is { } wrongPause)
+                problems.Insert(0, wrongPause);
+            before[step.Place.Script] = i;
             if (problems.Count == 0 && step.TurnsTo == TurnTo.Home && match.Orientation is { } facing)
             {
                 checks.Add(check with { Result = VerificationResult.CantTell,
@@ -371,6 +375,19 @@ public sealed class SceneVerifier
             });
         }
         return checks;
+    }
+
+    /// <summary>Everything after a random wait of a list comes later by the same time, so the pause between two steps is known better than the steps.</summary>
+    /// <returns>null = nothing is wrong with it</returns>
+    private string? WrongPause(int last, int next)
+    {
+        var (from, to) = (scripted[last].Time, scripted[next].Time);
+        if (from.Min == from.Max || !ScriptedScene.IsList(scripted[next].Place.Script))
+            return null;
+        int least = Math.Min(to.Min - from.Min, to.Max - from.Max), most = Math.Max(to.Min - from.Min, to.Max - from.Max);
+        var pause = seen[matches[next]].Time - seen[matches[last]].Time;
+        return pause >= least - TimeTolerance && pause <= most + TimeTolerance ? null
+            : $"It comes {pause.Seconds()} after the step before it in the sniff, in the script {new TimeRange(least, most)}";
     }
 
     /// <summary>One of several random lines: the others were heard as well, but not this one.</summary>

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using WDE.Common.Database;
 using WDE.PacketViewer.Extraction.Combat;
@@ -150,6 +151,9 @@ public sealed class ScriptedScene
 
     /// <summary>The name of the scene which the events of a creature play.</summary>
     public static string NameOfCreature(long entryOrGuid) => $"{SmartScriptType.Creature} {entryOrGuid}";
+
+    /// <summary>The events of a creature have a timer each. All other scripts are lists: a random wait moves everything after it.</summary>
+    public static bool IsList(string script) => !script.StartsWith($"{SmartScriptType.Creature} ", StringComparison.Ordinal);
 
     /// <summary>What a creature does on its own can happen in the middle of a scene: the lines and the spells of a fight, what it
     /// repeats. The steps have no times.</summary>
