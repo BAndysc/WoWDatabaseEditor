@@ -57,6 +57,13 @@ public class SceneExtractor : ISniffCandidateExtractor
         public List<string> Actors => Lines.Select(l => l.Guid!).Distinct().Concat(Listeners).ToList();
     }
 
+    /// <summary>An end of long.MaxValue = it did not end.</summary>
+    private readonly record struct FightTime(long StartMs, long EndMs, bool IsDeath)
+    {
+        /// <summary>What is said then belongs to the fight, also right before and after it.</summary>
+        public bool Has(long time) => time >= StartMs - CombatLineTime && (EndMs == long.MaxValue || time <= EndMs + CombatLineTime);
+    }
+
     public async Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
     {
         var scenes = new List<Scene>();
@@ -128,7 +135,7 @@ public class SceneExtractor : ISniffCandidateExtractor
 
     public static List<Scene> Find(IReadOnlyList<SniffEvent> events, IEnumerable<SniffObjectInfo> objects, int sniff)
     {
-        var fights = new Dictionary<string, List<(long from, long to)>>();
+        var fights = new Dictionary<string, List<FightTime>>();
         var creatures = objects.Where(o => o.IsCreature).DistinctBy(o => o.Guid).ToDictionary(o => o.Guid, o => o.Entry);
         var positions = objects.Where(o => o.FirstPosition != null).GroupBy(o => o.Guid).ToDictionary(g => g.Key, g => ToVector(g.First().FirstPosition!));
         foreach (var e in events)
@@ -138,11 +145,11 @@ public class SceneExtractor : ISniffCandidateExtractor
             if (!fights.TryGetValue(e.Guid, out var list))
                 list = fights[e.Guid] = new();
             if (e.Type == SniffEventType.CombatEnter)
-                list.Add((e.TimeMs - CombatLineTime, long.MaxValue));
-            else if (list.Count > 0 && list[^1].to == long.MaxValue)
-                list[^1] = (list[^1].from, e.TimeMs + CombatLineTime);
+                list.Add(new FightTime(e.TimeMs, long.MaxValue, false));
+            else if (list.Count > 0 && list[^1].EndMs == long.MaxValue)
+                list[^1] = list[^1] with { EndMs = e.TimeMs, IsDeath = e.Type == SniffEventType.Death };
             else
-                list.Add((e.TimeMs - CombatLineTime, e.TimeMs + CombatLineTime));
+                list.Add(new FightTime(e.TimeMs, e.TimeMs, e.Type == SniffEventType.Death));
         }
 
         var open = new List<(Vector3 at, int? map, List<SniffEvent> lines)>();
@@ -153,7 +160,7 @@ public class SceneExtractor : ISniffCandidateExtractor
             if (e.Guid == null)
                 continue;
             if (e.Type != SniffEventType.Chat || string.IsNullOrEmpty(e.Text) || e.Entry is null or 0 || !e.IsOfCreature ||
-                fights.TryGetValue(e.Guid, out var list) && list.Any(f => e.TimeMs >= f.from && e.TimeMs <= f.to))
+                fights.TryGetValue(e.Guid, out var list) && list.Any(f => f.Has(e.TimeMs) && !(f.EndMs <= e.TimeMs && !f.IsDeath && IsInTalk(e))))
             {
                 if (e.Type is SniffEventType.Move or SniffEventType.Jump && e.Position is { } position)
                     positions[e.Guid] = ToVector(position);
@@ -181,6 +188,9 @@ public class SceneExtractor : ISniffCandidateExtractor
             }
         }
         done.AddRange(open.Select(o => o.lines));
+
+        // it spoke before the fight, or during it to others, and goes on now
+        bool IsInTalk(SniffEvent line) => open.Any(o => o.lines[^1].Guid == line.Guid && line.TimeMs - o.lines[^1].TimeMs <= MaxPause);
 
         var result = new List<Scene>();
         foreach (var lines in done.SelectMany(SplitTalks).SelectMany(SplitPlays).SelectMany(talk => SplitAtQuests(talk, events)))

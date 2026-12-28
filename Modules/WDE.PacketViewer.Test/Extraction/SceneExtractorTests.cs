@@ -29,6 +29,19 @@ public class SceneExtractorTests
         Assert.That(scene.Trigger?.Description, Is.EqualTo("quest 77 is accepted"));
     }
 
+    [TestCase(SniffEventType.CombatExit, 1500, new[] { 1, 2, 5 }, Description = "it goes on with what it said before the fight")]
+    [TestCase(SniffEventType.CombatExit, 15000, new[] { 1, 2 }, Description = "too long ago")]
+    [TestCase(SniffEventType.Death, 1500, new[] { 1, 2 }, Description = "the line of its death")]
+    public void ALineAfterTheFightCanBeOfTheTalk(SniffEventType end, int fightMs, int[] lines)
+    {
+        var events = new List<SniffEvent>
+        {
+            Event(1, 1000, SniffEventType.Chat, "a", "Prophet!"), Event(2, 7000, SniffEventType.Chat, "a", "Release them!"), Event(3, 14000, SniffEventType.CombatEnter, "a"),
+            Event(4, 14000 + fightMs, end, "a"), Event(5, 14100 + fightMs, SniffEventType.Chat, "a", "Thank you.")
+        };
+        Assert.That(SceneExtractor.Find(events, [At("a", 0)], 0).Single().Lines.Select(l => l.Packet), Is.EqualTo(lines));
+    }
+
     [TestCase(false, 5)]
     [TestCase(true, 3, Description = "it jumped before the scene, too: that is no part of it")]
     public void ItEndsWithTheLastNewThingWhichTheActorsDo(bool isHabit, int lastPacket)
