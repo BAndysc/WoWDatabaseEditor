@@ -19,7 +19,11 @@ public class AmbientObserverTests
         Substitute.For<IDespawnDetector>(), Substitute.For<ISpellCastProcessor>(), Substitute.For<IAuraSlotTracker>(), Substitute.For<IUpdateObjectFollower>(), Substitute.For<IPlayerGuidFollower>(), Substitute.For<IMapAreaStore>());
 
     [SetUp]
-    public void Clear() => sniff.Events.Clear();
+    public void Clear()
+    {
+        sniff.Events.Clear();
+        sniff.Objects.Clear();
+    }
 
     private void Add(SniffEventType type, long time, string guid = "a", uint? spell = null, string? text = null) => sniff.Events.Add(new SniffEvent
     {
@@ -45,6 +49,23 @@ public class AmbientObserverTests
         Add(SniffEventType.InRange, 0);
         Add(SniffEventType.Chat, 30000, text: text);
         Assert.That(Observe().Actions.GetValueOrDefault(AmbientKey.Lines)?.Count ?? 0, Is.EqualTo(lines));
+    }
+
+    [TestCase(0, true)]
+    [TestCase(1500, false, Description = "a timer of its own")]
+    public void AnEmoteInTheMomentOfAHitAnswersIt(int after, bool isAnswer)
+    {
+        foreach (var guid in new[] { "a", "striker" })
+            sniff.Objects[new UniversalGuid { Entry = guid[0] }] = new SniffObjectInfo { Guid = guid, Entry = Entry };
+        for (int i = 0; i < 6; ++i)
+        {
+            Add(SniffEventType.SpellCast, i * 4000, "striker", spell: Butchering);
+            sniff.Events[^1].Target = "a";
+            Add(SniffEventType.Emote, i * 4000 + after);
+            sniff.Events[^1].Emote = i % 2 == 0 ? 43 : 441;
+        }
+        var record = Observe();
+        Assert.That((record.EmotesOfHits?.To, record.Actions.ContainsKey(AmbientKey.Emotes)), Is.EqualTo((isAnswer ? Butchering : (uint?)null, !isAnswer)));
     }
 
     /// <summary>A guard appears where a creature dies, and casts something then.</summary>

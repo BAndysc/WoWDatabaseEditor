@@ -70,6 +70,8 @@ internal sealed class AmbientPlanner
     {
         foreach (var answer in record.Answers.Values)
             AddAnswer(answer);
+        if (record.EmotesOfHits is { } emotes)
+            AddAnswer(emotes);
         foreach (var (key, seen) in repeated)
             if (record.BuffDurationOf(key, seen, spells) is { } duration)
                 AddBuff(key, seen, duration);
@@ -100,6 +102,15 @@ internal sealed class AmbientPlanner
             Answers = new SpellAnswer(to, new TimeRange(TimeRounding.Down(after.Min), TimeRounding.Up(after.Max)), answer.IsOnCaster)
         });
     }
+
+    private void AddAnswer(EmoteAnswer answer)
+    {
+        plan.Notes.Add($"{namer.NameOf(AmbientKey.Emotes, answer.Seen)}: played at once when {spells.Named(answer.To)} of another creature hits it " +
+                       $"({answer.Count} of {answer.Hits} hits, first in packet {answer.Seen.Packets[0]}): the draft has an event of that hit");
+        plan.Actions.Add(new AmbientAction { Kind = AmbientKind.Emotes, Emotes = MostFrequentEmotes(answer.Seen), RepeatMin = 0, RepeatMax = 0, Answers = new SpellAnswer(answer.To, default) });
+    }
+
+    private static List<uint> MostFrequentEmotes(AmbientObservation seen) => [.. seen.Emotes.OrderByDescending(e => e.Value).Select(e => e.Key)];
 
     private void AddBuff(AmbientKey key, AmbientObservation seen, int duration)
     {
@@ -142,7 +153,7 @@ internal sealed class AmbientPlanner
         plan.Actions.Add(new AmbientAction
         {
             Kind = key.Kind, Spell = key.Spell, Line = key.Kind == AmbientKind.Lines ? LineOf(seen) : null,
-            Emotes = seen.Emotes.OrderByDescending(e => e.Value).Select(e => e.Key).ToList(),
+            Emotes = MostFrequentEmotes(seen),
             TargetEntry = seen.MostFrequentTarget, NeedsTarget = key.Kind == AmbientKind.Spell && spells.NeedsTarget(key.Spell), RepeatMin = min, RepeatMax = max,
             OrElse = choice == null ? [] : [.. choice.Spells.Skip(1).Select(s => new AmbientSpell(s, TargetOf(s), spells.NeedsTarget(s)))],
             Then = [.. after.Select(n => new AmbientFollower(n.Spell, n.DelayMs, TargetOf(n.Spell), spells.NeedsTarget(n.Spell)))]

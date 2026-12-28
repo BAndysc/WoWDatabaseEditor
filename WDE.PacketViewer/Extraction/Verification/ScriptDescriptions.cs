@@ -34,6 +34,8 @@ public static class ScriptDescriptions
             _ => $"says {OneOf((action.Line?.Texts ?? []).Take(VerificationLimits.ShownTexts))}"
         };
 
+    public static string Describe(this ScriptedEmoteAnswer answer, IDbcSpellService spells) => $"plays one of the emotes {string.Join(", ", answer.Emotes)} when {spells.Named(answer.Hit)} hits it";
+
     /// <summary>'one text' or 'another'</summary>
     internal static string OneOf(IEnumerable<string> texts) => string.Join(" or ", texts.Select(t => $"'{t}'"));
 }

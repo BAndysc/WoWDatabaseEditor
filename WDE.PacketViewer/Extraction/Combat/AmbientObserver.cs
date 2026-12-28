@@ -73,6 +73,8 @@ public sealed class AmbientObserver
                 run.RemoveAll(cast => record.Answers.ContainsKey(cast.Spell));
             if (record.Actions.TryGetValue(AmbientKey.Emotes, out var emotes) && emotes.Emotes.Keys.All(record.EmotesOfLines.Contains))
                 record.Actions.Remove(AmbientKey.Emotes);
+            else if (emotes != null && (record.EmotesOfHits = record.FindEmotesOfHits(emotes)) != null)
+                record.Actions.Remove(AmbientKey.Emotes);
         }
         return records.Values.ToList();
     }
@@ -185,8 +187,11 @@ public sealed class AmbientObserver
             switch (e.Type)
             {
                 case SniffEventType.Emote when e.Emote is > 0 and var emote:
-                    if (AddSeen(unit, e, AmbientKey.Emotes) is { } seen)
-                        seen.Emotes[(uint)emote] = seen.Emotes.GetValueOrDefault((uint)emote) + 1;
+                    if (AddSeen(unit, e, AmbientKey.Emotes) is not { } seen)
+                        break;
+                    seen.Emotes[(uint)emote] = seen.Emotes.GetValueOrDefault((uint)emote) + 1;
+                    foreach (var hit in unit.Record.Hits.HitsAt(unit.Guid, e.TimeMs))
+                        unit.Record.EmotesAtHits[hit] = unit.Record.EmotesAtHits.GetValueOrDefault(hit) + 1;
                     break;
                 case SniffEventType.SpellCast when e.Spell is { } spell and not CombatObserver.SpellDazed && !(e.TimeMs - unit.ReactedAt <= SameUpdateMs)
                                                    && e.Triggered != true && e.ByPlayer != true && !spells.IsNoTimerSpell(spell):

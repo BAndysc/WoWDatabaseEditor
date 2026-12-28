@@ -118,6 +118,9 @@ public class EventAiScriptReader : ISniffScriptReader
                     creature.Casts.Add(new ScriptedCast(place, placed.Chance, (uint)action.Params[0], placed.IsPlain ? HowIsCast(e, action) : null) { Answers = AnswerOf(e, 0),
                         InPhase = placed is { IsInPhase: true, IsRandom: false } ? ScriptedSpells.Read(e, action) : null });
                     break;
+                case EventAiActionType.Emote or EventAiActionType.RandomEmote when e is { Id: EventAiEventType.SpellHit, Params: [> 0 and var hit, ..] }:
+                    creature.EmotesOfHits.Add(new ScriptedEmoteAnswer(place, (uint)hit, EmotesOf(action)));
+                    break;
                 case EventAiActionType.Text or EventAiActionType.TextOfTemplate:
                     AddLine(creature, placed, await TextsOf(creature, place, action));
                     break;
@@ -138,7 +141,9 @@ public class EventAiScriptReader : ISniffScriptReader
 
     private static AmbientAction TimedAction(EventAiAction action, TimeRange repeat) => action.Id == EventAiActionType.Cast
         ? new AmbientAction { Kind = AmbientKind.Spell, Spell = (uint)action.Params[0], Emotes = [], RepeatMin = repeat.Min, RepeatMax = repeat.Max }
-        : new AmbientAction { Kind = AmbientKind.Emotes, Emotes = [.. action.Params.Where(p => p != 0).Select(p => (uint)p).Distinct()], RepeatMin = repeat.Min, RepeatMax = repeat.Max };
+        : new AmbientAction { Kind = AmbientKind.Emotes, Emotes = EmotesOf(action), RepeatMin = repeat.Min, RepeatMax = repeat.Max };
+
+    private static IReadOnlyList<uint> EmotesOf(EventAiAction action) => [.. action.Params.Where(p => p != 0).Select(p => (uint)p).Distinct()];
 
     private static CombatSpell? HowIsCast(EventAiEvent e, EventAiAction cast) => e.Id switch
     {

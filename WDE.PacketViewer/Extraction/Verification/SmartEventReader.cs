@@ -86,6 +86,9 @@ internal sealed class SmartEventReader
             case SmartActionType.Cast or SmartActionType.SelfCast or SmartActionType.InvokerCast:
                 AddCast(action);
                 break;
+            case SmartActionType.Emote or SmartActionType.RandomEmote when !isInList && e is { Id: SmartEventType.SpellHit, Params: [> 0 and var hit, ..] }:
+                creature.EmotesOfHits.Add(new ScriptedEmoteAnswer(place, (uint)hit, [.. EmotesOf(action).Distinct()]));
+                break;
             case SmartActionType.Talk:
                 AddLine(action.Params[0]);
                 break;

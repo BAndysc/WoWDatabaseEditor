@@ -80,6 +80,9 @@ public sealed record ScriptedAmbient(ScriptPlace Place, AmbientAction Action, bo
     };
 }
 
+/// <summary>It plays one of the emotes when the spell hits it.</summary>
+public readonly record struct ScriptedEmoteAnswer(ScriptPlace Place, uint Hit, IReadOnlyList<uint> Emotes);
+
 /// <summary>An action which is not compared.</summary>
 /// <param name="Place">the event</param>
 /// <param name="Name">of the action</param>
@@ -145,6 +148,7 @@ public sealed class ScriptedCreature
     public List<ScriptedLine> Lines { get; } = new();
     public List<ScriptedFlight> Flights { get; } = new();
     public List<ScriptedAmbient> Ambient { get; } = new();
+    public List<ScriptedEmoteAnswer> EmotesOfHits { get; } = new();
     /// <summary>The scripts which this one starts. When they do it is not compared.</summary>
     public Dictionary<ScriptPlace, StartedScript> Started { get; } = new();
     /// <summary>The auras it has always.</summary>
@@ -196,6 +200,7 @@ public sealed class ScriptedCreature
         part.Lines.AddRange(Lines.Where(l => RunsIn(l.Place, modes)));
         part.Flights.AddRange(Flights.Where(f => RunsIn(f.Place, modes)));
         part.Ambient.AddRange(Ambient.Where(a => RunsIn(a.Place, modes)));
+        part.EmotesOfHits.AddRange(EmotesOfHits.Where(e => RunsIn(e.Place, modes)));
         part.Others.AddRange(Others.Where(o => RunsIn(o.Place, modes)));
         part.Credits.AddRange(Credits.Where(c => RunsIn(c.Place, modes)));
         foreach (var (place, started) in Started.Where(s => RunsIn(s.Key, modes)))

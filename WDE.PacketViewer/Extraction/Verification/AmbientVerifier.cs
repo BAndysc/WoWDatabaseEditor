@@ -25,8 +25,20 @@ internal sealed class AmbientVerifier(CreatureComparison comparison)
     {
         foreach (var scripted in script.Ambient)
             VerifyAction(comparison.Part(scripted.Place, scripted.Action.Describe(spells, scripted.AlsoInFights)), scripted);
+        foreach (var answer in script.EmotesOfHits)
+            VerifyAnswer(comparison.Part(answer.Place, answer.Describe(spells)), answer);
         if (ambient != null)
             AddMissing(ambient);
+    }
+
+    private void VerifyAnswer(CheckedPart part, ScriptedEmoteAnswer scripted)
+    {
+        if (ambient?.EmotesOfHits is not { } seen || !scripted.Emotes.Any(seen.Seen.Emotes.ContainsKey))
+            part.CantTell(ambient?.WasHitBy(scripted.Hit) == true ? "The spell hit it, but no emote came in that moment again and again" : "The spell was not seen hitting it");
+        else if (seen.To == scripted.Hit)
+            part.Confirm($"{seen.Count} of {seen.Hits} hits", seen.Seen.Packets);
+        else
+            part.Differ($"It plays them when {spells.Named(seen.To)} hits it ({seen.Count} of {seen.Hits} hits)", seen.Seen.Packets, faults: ScriptFaults.Moment);
     }
 
     // ---- one action --------------------------------------------------------------------------------
@@ -88,7 +100,7 @@ internal sealed class AmbientVerifier(CreatureComparison comparison)
             case AmbientKind.Lines when seen.Lines.Keys.Where(line => !actions.Exists(a => Says(a, line))).ToList() is { Count: > 0 } lines:
                 return $"says {string.Join(", ", lines.Take(ShownTexts).Select(line => $"'{line}'"))}{(lines.Count > ShownTexts ? $" and {lines.Count - ShownTexts} more" : "")}";
             case AmbientKind.Emotes when seen.Emotes.Keys.Where(emote => !actions.Exists(a => a.Emotes.Contains(emote))).ToList() is { Count: > 0 } emotes:
-                var unknown = emotes.Where(emote => !script.EmotesElsewhere.Contains(emote) && !script.Ambient.Any(a => a.Action.Emotes.Contains(emote))).ToList();
+                var unknown = emotes.Where(emote => !IsPlayed(emote)).ToList();
                 return $"plays the emotes {string.Join(", ", emotes)}{(unknown.Count > 0 ? $" (nothing in the script plays {string.Join(", ", unknown)})" : "")}";
             default:
                 return null;
@@ -179,6 +191,12 @@ internal sealed class AmbientVerifier(CreatureComparison comparison)
                     Seen = new SeenTimes { Count = answer.Seen.Count, First = SeenRange.Of(answer.Reaction.After) }
                 }, answer.Seen.Packets);
 
+        if (record.EmotesOfHits is { } emotes && !emotes.Seen.Emotes.Keys.Any(IsPlayed))
+            comparison.AddMissing(new MissingInScript
+            {
+                What = $"{Describe(AmbientKey.Emotes, emotes.Seen)} at once when {spells.Named(emotes.To)} of another creature hits it", Seen = new SeenTimes { Count = emotes.Count }
+            }, emotes.Seen.Packets);
+
         var triggered = record.Actions.Keys.Where(a => a.Kind == AmbientKind.Spell).SelectMany(a => spells.TriggeredSpells(a.Spell)).ToHashSet();
         foreach (var (key, seen) in record.Actions)
         {
@@ -195,6 +213,8 @@ internal sealed class AmbientVerifier(CreatureComparison comparison)
             }, seen.Packets);
         }
     }
+
+    private bool IsPlayed(uint emote) => script.EmotesElsewhere.Contains(emote) || script.Ambient.Any(a => a.Action.Emotes.Contains(emote)) || script.EmotesOfHits.Any(a => a.Emotes.Contains(emote));
 
     private string Describe(AmbientKey key, AmbientObservation seen) => key.Kind switch
     {

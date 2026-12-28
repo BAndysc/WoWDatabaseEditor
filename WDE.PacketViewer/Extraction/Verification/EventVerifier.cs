@@ -100,7 +100,8 @@ internal sealed class EventVerifier(CreatureComparison comparison)
                 }
     }
 
-    private bool WasPlayed(uint emote) => comparison.Ambient?.Actions.Any(a => a.Key.Kind == AmbientKind.Emotes && a.Value.Emotes.ContainsKey(emote)) == true;
+    private bool WasPlayed(uint emote) => comparison.Ambient?.Actions.Any(a => a.Key.Kind == AmbientKind.Emotes && a.Value.Emotes.ContainsKey(emote)) == true
+                                             || comparison.Ambient?.EmotesOfHits?.Seen.Emotes.ContainsKey(emote) == true;
 
     public void VerifyOthers()
     {

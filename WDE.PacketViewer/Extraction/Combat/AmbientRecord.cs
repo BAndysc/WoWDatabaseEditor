@@ -36,6 +36,13 @@ public readonly record struct AmbientAnswer(SpellReaction Reaction, AmbientObser
     public bool IsOfSpell(IDbcSpellService spells) => spells.TriggeredSpells(Reaction.To).Contains(Reaction.Spell);
 }
 
+/// <summary>The emotes which creatures play outside of fights when a spell of another one hits them, e.g. a parry.</summary>
+/// <param name="To">the spell</param>
+/// <param name="Count">how many of the hits they answered</param>
+/// <param name="Hits">how many there were</param>
+/// <param name="Seen">the emotes</param>
+public readonly record struct EmoteAnswer(uint To, int Count, int Hits, AmbientObservation Seen);
+
 /// <summary>What the creatures of one entry do outside of combat.</summary>
 public sealed class AmbientRecord
 {
@@ -74,7 +81,20 @@ public sealed class AmbientRecord
 
     /// <summary>What they cast because a spell of somebody else hit them: no timer does it, so it is no action.</summary>
     public IReadOnlyDictionary<uint, AmbientAnswer> Answers { get; internal set; } = new Dictionary<uint, AmbientAnswer>();
+    /// <summary>No timer plays them, so they are no action. null = no spell makes them play an emote</summary>
+    public EmoteAnswer? EmotesOfHits { get; internal set; }
     internal SpellReactions Hits { get; } = new();
+    /// <summary>How many emotes came in the moment in which each spell hit the creature.</summary>
+    internal Dictionary<uint, int> EmotesAtHits { get; } = new();
+
+    private const int MinEmotesOfHits = 5;
+    /// <summary>In percent of the emotes, and of the hits.</summary>
+    private const int MostEmotesOfHits = 80, MostAnsweredHits = 50;
+
+    internal EmoteAnswer? FindEmotesOfHits(AmbientObservation emotes) =>
+        EmotesAtHits.Count > 0 && EmotesAtHits.MaxBy(e => e.Value) is var (to, count) && Hits.CountOfHits(to) is var times && count >= MinEmotesOfHits
+        && Amounts.IsAtLeast(count, emotes.Count, MostEmotesOfHits) && Amounts.IsAtLeast(count, times, MostAnsweredHits) ? new EmoteAnswer(to, count, times, emotes) : null;
+
     public bool WasHitBy(uint spell) => Hits.WasHitBy(spell);
 
     /// <summary>The casts of each creature without a break.</summary>

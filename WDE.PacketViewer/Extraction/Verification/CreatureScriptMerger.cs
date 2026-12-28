@@ -269,6 +269,8 @@ public sealed class CreatureScriptMerger
             yield return Of(credit.Place, ScriptSubjectKind.Credit, credit.Creature);
         foreach (var flight in script.Flights)
             yield return Of(flight.Place, ScriptSubjectKind.Flight);
+        foreach (var answer in script.EmotesOfHits)
+            yield return Of(answer.Place, ScriptSubjectKind.AmbientEmotes, answer.Hit);
         foreach (var ambient in script.Ambient)
             yield return Of(ambient.Place, ambient.Action.Kind switch
             {

@@ -62,7 +62,7 @@ public class AmbientExtractor : ISniffCandidateExtractor
                     _ => true
                 })
                 .OrderByDescending(t => t.Key.Kind).ThenBy(t => t.Key.Spell).ToList();
-            if (repeated.Count == 0 && record.Answers.Count == 0 || database.GetCachedCreatureTemplate(entry) is not { } template)
+            if (repeated.Count == 0 && record.Answers.Count == 0 && record.EmotesOfHits == null || database.GetCachedCreatureTemplate(entry) is not { } template)
                 continue;
             var existing = context.ScriptsOf(template);
             if (existing != null && !context.IncludeExisting)
@@ -86,7 +86,7 @@ public class AmbientExtractor : ISniffCandidateExtractor
                     && repeated.All(r => record.ShareOf(r.Value) == AmbientShare.Most && r.Value.Intervals.Count >= GoodIntervals)
                     && actions.All(a => a.RepeatMax <= a.RepeatMin * AmbientObservation.MaxSpread) ? ExtractionConfidence.Medium : ExtractionConfidence.Low,
                 Title = $"{template.Name} ({entry}): " + (repeated.Count > 0 ? $"repeats {string.Join(", ", repeated.Select(r => namer.NameOf(r.Key, r.Value)))}"
-                    : $"answers to spells with {string.Join(", ", record.Answers.Keys.Select(s => spells.Named(s)))}"),
+                    : $"answers to spells with {string.Join(", ", record.Answers.Keys.Select(s => spells.Named(s)).Concat(record.EmotesOfHits is { } played ? [namer.NameOf(AmbientKey.Emotes, played.Seen)] : []))}"),
                 Details = repeated.Select(r => SeenAction.Of(r.Key, r.Value)).ToList(),
                 Drafts = writers.Count > 0 && actions.Count > 0 ? await writers[0].Ambient(entry, actions, notes) : []
             });

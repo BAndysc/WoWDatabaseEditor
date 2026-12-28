@@ -233,7 +233,8 @@ public class SniffCreatureDraftTool : McpTool<SniffCreatureDraftInput, SniffCrea
     {
         var place = new ScriptPlace(ScriptPart.Event, index);
         var casts = script.Casts.Where(c => c.Place == place).ToList();
-        var ambient = script.Ambient.Where(a => a.Place == place).Select(a => a.Action.Describe(spells.Value)).ToList();
+        var ambient = script.Ambient.Where(a => a.Place == place).Select(a => a.Action.Describe(spells.Value))
+            .Concat(script.EmotesOfHits.Where(e => e.Place == place).Select(e => e.Describe(spells.Value))).ToList();
         var does = casts.Select(c => $"{c.Describe()} {spells.Value.Named(c.Spell)}")
             .Concat(ambient).Concat(subjects.Where(s => s.Kind is not (ScriptSubjectKind.Spell or ScriptSubjectKind.Credit) && !(ambient.Count > 0 && IsAmbient(s.Kind))).Select(Describe)).Distinct();
         var lines = script.Lines.Where(l => l.Place == place).ToList();

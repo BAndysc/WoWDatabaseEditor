@@ -446,6 +446,16 @@ public class CreatureVerifierTests
         Assert.That(checks.Select(c => c.Result), Is.EqualTo(new[] { VerificationResult.Confirmed, expected }));
     }
 
+    [TestCase(Bolt, VerificationResult.Confirmed)]
+    [TestCase(Shield, VerificationResult.Differs)]
+    public void AnEmoteComesWithTheHitOfItsSpell(uint awaited, VerificationResult expected)
+    {
+        var record = new AmbientRecord { Entry = Entry, EmotesOfHits = new EmoteAnswer(Bolt, 9, 10, new AmbientObservation { Count = 9, Emotes = { [43] = 9 } }) };
+        script.EmotesOfHits.Add(new ScriptedEmoteAnswer(new ScriptPlace(ScriptPart.Event, 0), awaited, [43]));
+        var report = CreatureVerifier.Verify(script, fights, record, spells);
+        Assert.That((report.Checks.Single().Result, report.Missing.Count), Is.EqualTo((expected, 0)));
+    }
+
     [TestCase(AmbientKind.Spell, 9000, VerificationResult.Confirmed)]
     [TestCase(AmbientKind.Spell, 600000, VerificationResult.Differs)]
     [TestCase(AmbientKind.Lines, 600000, VerificationResult.Confirmed, Description = "the player can be too far away to hear it")]

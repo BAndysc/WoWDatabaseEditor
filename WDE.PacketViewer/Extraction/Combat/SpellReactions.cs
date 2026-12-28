@@ -181,6 +181,12 @@ internal sealed class SpellReactions
         hits[spell] = hits.GetValueOrDefault(spell) + 1;
     }
 
+    /// <summary>The spells of other creatures which hit it in that moment.</summary>
+    public IEnumerable<uint> HitsAt(string guid, long timeMs) => !creatures.TryGetValue(guid, out var creature) ? []
+        : creature.Hits.Where(h => Math.Abs(timeMs - h.Value.ArrivalMs) <= SameMomentMs && !sources.ContainsKey(h.Key)).Select(h => h.Key);
+
+    public int CountOfHits(uint spell) => hits.GetValueOrDefault(spell);
+
     /// <summary>A spell of anybody hit one of them, nothing tells if it is the reason of something.</summary>
     public void Note(uint spell) => noted.Add(spell);
 
