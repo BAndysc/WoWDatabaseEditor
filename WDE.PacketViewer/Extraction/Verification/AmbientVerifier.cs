@@ -185,7 +185,8 @@ internal sealed class AmbientVerifier(CreatureComparison comparison)
             {
                 What = $"outside of fights {Describe(key, seen)}{(isBuff ? " on itself, a long buff" : " again and again")}",
                 Spell = key.Kind == AmbientKind.Spell ? key.Spell : null,
-                Seen = new SeenTimes { Count = seen.Count, Repeat = TimeRange.Of(seen.Intervals) }
+                Seen = new SeenTimes { Count = seen.Count, Repeat = TimeRange.Of(seen.Intervals) },
+                IsOfLines = key.Kind == AmbientKind.Lines
             }, seen.Packets);
         }
     }

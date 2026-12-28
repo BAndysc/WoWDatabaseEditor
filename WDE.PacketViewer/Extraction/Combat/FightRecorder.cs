@@ -231,8 +231,8 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
                 break;
             case SniffEventType.AuraApplied when e.Spell is { } aura:
                 RecordOf(entry).Auras.Add(aura);
-                if (e.TimeMs - unit.SpawnedAt <= AtSpawnMs)
-                    RecordOf(entry).SpawnAuras.Add(aura);
+                if (e.TimeMs - unit.SpawnedAt <= AtSpawnMs && (e.Target == null || e.Target == e.Guid))
+                    RecordOf(entry).SpawnAuras.Add(aura, e.Packet);
                 break;
             case SniffEventType.Spawn:
                 unit.SpawnedAt = e.TimeMs;

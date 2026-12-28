@@ -13,7 +13,7 @@ namespace WDE.PacketViewer.Extraction.Verification;
 internal sealed class CastVerifier(CreatureComparison comparison)
 {
     private const int Always = CombatSpell.Always;
-    private const int EnoughSpawns = 3;
+    internal const int EnoughSpawns = 3;
     /// <summary>With more deaths a script which always casts can't be right when only some deaths have it.</summary>
     private const int EnoughDeaths = 5;
 
@@ -145,8 +145,8 @@ internal sealed class CastVerifier(CreatureComparison comparison)
 
     private void VerifySpawnCast(CheckedPart part, ScriptedCast cast)
     {
-        if (fights.SpawnAuras.Contains(cast.Spell))
-            part.Confirm(packets: fights.PacketsOf(cast.Spell));
+        if (fights.SpawnAuras.TryGet(cast.Spell, out var applied))
+            part.Confirm(packets: applied);
         else if (!fights.AllCasts.TryGet(cast.Spell, out var casts))
             part.Unseen(cast.Chance, fights.Spawns, "spawns");
         else if (fights.SpawnsWith(cast.Spell) > 0)

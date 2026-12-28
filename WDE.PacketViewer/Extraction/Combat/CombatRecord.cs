@@ -52,8 +52,8 @@ public sealed class CombatRecord
     public Dictionary<uint, uint> Causes { get; } = new();
     /// <summary>All auras which were on it, of anybody.</summary>
     public HashSet<uint> Auras { get; } = new();
-    /// <summary>The ones which it got in the moment of its spawn. (its cast is not in the sniff: nobody saw the creature yet)</summary>
-    public HashSet<uint> SpawnAuras { get; } = new();
+    /// <summary>The ones which it got in the moment of its spawn, and of nobody else. (its cast is not in the sniff: nobody saw the creature yet)</summary>
+    public SpellPackets SpawnAuras { get; } = new();
     public List<Surrender> Surrenders { get; } = new();
     /// <summary>What nothing here compares nor drafts: the scene tools do. null = it never gives up.</summary>
     public string? SurrenderNote => Surrenders is [var first, ..]

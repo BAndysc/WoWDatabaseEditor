@@ -203,9 +203,35 @@ public class CreatureVerifierTests
     {
         fights.Spawns = 5;
         if (hasAura)
-            fights.SpawnAuras.Add(Bolt);
+            fights.SpawnAuras.Add(Bolt, 1);
         Casts(new CombatSpell { Spell = Bolt, Cast = CombatCast.Spawn, Target = CombatTarget.Self });
         Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result));
+    }
+
+    [TestCase(false, 1)]
+    [TestCase(true, 0)]
+    public void ARareLineOutsideOfFightsIsTold(bool isScripted, int notes)
+    {
+        const string text = "Onward!";
+        var seen = new AmbientObservation { Count = 1 };
+        seen.AddLine(new SniffEvent { Type = SniffEventType.Chat, Text = text, Guid = "c" }, null);
+        if (isScripted)
+            script.Lines.Add(new ScriptedLine(new ScriptPlace(ScriptPart.Event, 0), 100, null, [text]));
+        var record = new AmbientRecord { Entry = Entry, Actions = { [AmbientKey.Lines] = seen } };
+        Assert.That(CreatureVerifier.Verify(script, fights, record, spells).Notes.Count(n => n.StartsWith("Also says")), Is.EqualTo(notes));
+    }
+
+    [TestCase(5, false, 1)]
+    [TestCase(4, false, 0, Description = "not each time")]
+    [TestCase(5, true, 0, Description = "the script gives it")]
+    public void AnAuraOfEachSpawnNeedsAScript(int spawnsWithIt, bool isScripted, int notes)
+    {
+        fights.Spawns = 5;
+        for (int i = 0; i < spawnsWithIt; ++i)
+            fights.SpawnAuras.Add(Bolt, i);
+        if (isScripted)
+            script.Auras.Add(Bolt);
+        Assert.That(Verify().Notes.Count(n => n.Contains("each time when it spawns")), Is.EqualTo(notes));
     }
 
     [Test]

@@ -1,6 +1,7 @@
 using System.Linq;
 using WDE.Common.Services;
 using WDE.PacketViewer.Extraction.Combat;
+using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Extractors;
 
 namespace WDE.PacketViewer.Extraction.Verification;
@@ -10,6 +11,7 @@ namespace WDE.PacketViewer.Extraction.Verification;
 public static class CreatureVerifier
 {
     private const int ShownCasts = 6;
+    private const int ShownLines = 3;
 
     public static CreatureVerification Verify(ScriptedCreature script, CombatRecord fights, AmbientRecord? ambient, IDbcSpellService spells)
     {
@@ -22,6 +24,7 @@ public static class CreatureVerifier
         events.VerifyStarted();
         events.VerifyOthers();
         TellOtherCasts(comparison);
+        TellOtherLines(comparison);
         return ResultOf(comparison);
     }
 
@@ -44,12 +47,32 @@ public static class CreatureVerifier
         known.UnionWith(fights.SpawnSpells.Keys);
         known.UnionWith(fights.UnknownSpells);
 
+        // the cast itself is not in the sniff when nobody saw the creature yet
+        foreach (var aura in fights.SpawnAuras.Spells.Where(s => !known.Contains(s) && !fights.AllCasts.Contains(s) && spells.Exists(s) && !spells.IsBoarding(s)))
+            if (fights.SpawnAuras.Of(aura) is { } applied && fights.Spawns >= CastVerifier.EnoughSpawns && applied.Count >= fights.Spawns)
+                comparison.AddNote($"It has {spells.Named(aura)} each time when it spawns ({fights.Spawns} times, packet {applied[0]}), and neither the script nor creature_template_addon gives it");
+
         var others = fights.AllCasts.Spells.Where(s => !known.Contains(s)).Select(s => (Spell: s, Packets: fights.AllCasts.Of(s)!)).OrderBy(c => c.Packets[0]).ToList();
         if (others.Count == 0)
             return;
         var shown = others.Take(ShownCasts).Select(c => $"{spells.Named(c.Spell)} {c.Packets.Count} times (packet {c.Packets[0]})");
         comparison.AddNote($"Also cast, but not in the script: {string.Join(", ", shown)}{(others.Count > ShownCasts ? $" and {others.Count - ShownCasts} more" : "")}. " +
                            "Rather a part of a scene, or an answer to something, than a timer: see sniff_events");
+    }
+
+    /// <summary>What it says outside of fights, and what is neither in the script nor told somewhere else.</summary>
+    private static void TellOtherLines(CreatureComparison comparison)
+    {
+        if (comparison.Ambient is not { } ambient || !ambient.Actions.TryGetValue(AmbientKey.Lines, out var said))
+            return;
+        var script = comparison.Script;
+        var known = script.Ambient.SelectMany(a => a.Action.Line?.Texts ?? []).Concat(comparison.Missing.Select(m => m.Text).OfType<string>()).ToList();
+        var others = said.Lines.Where(l => !script.Says(l.Key) && !script.LinesOfOthers.ContainsKey(l.Key) && !known.Exists(text => SceneText.Same(text, l.Key))).ToList();
+        if (others.Count == 0 || comparison.Missing.Any(m => m.IsOfLines))
+            return;
+        var shown = others.Take(ShownLines).Select(l => $"'{l.Key}' {l.Value.Count} times (packet {l.Value.First.Packet})");
+        comparison.AddNote($"Also says outside of fights, but not in the script: {string.Join(", ", shown)}{(others.Count > ShownLines ? $" and {others.Count - ShownLines} more" : "")}. " +
+                           "A part of a scene (sniff_extract_candidates), or a timer which is too rare to tell");
     }
 
     private static CreatureVerification ResultOf(CreatureComparison comparison)
