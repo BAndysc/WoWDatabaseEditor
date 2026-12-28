@@ -93,6 +93,15 @@ public class CombatPlannerTests
         Assert.That(Plan(seen).Cast, Is.EqualTo(expected));
     }
 
+    [TestCase(92000, 23.7f, CombatCast.LowHealth)]
+    [TestCase(92000, 80f, CombatCast.Timed)]
+    [TestCase(9000, 23.7f, CombatCast.Timed, Description = "a timer can end then")]
+    public void WhatComesOnceAtTheEndOfALongFightIsOfItsHealth(int firstMs, float health, CombatCast expected)
+    {
+        var seen = new CombatObservation { Spell = 1, First = { firstMs }, Health = { health }, HealthOfFirst = { health }, OnSelf = 1, FightsWith = 1 };
+        Assert.That(Plan(seen).Cast, Is.EqualTo(expected));
+    }
+
     [Test]
     public void AnAuraOnItselfIsNotRepeatedTooSoon()
     {

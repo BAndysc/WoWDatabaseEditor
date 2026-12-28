@@ -100,7 +100,7 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
         /// <summary>What belongs to the fight: it begins when the creature sees the enemy, or with a cast on somebody.</summary>
         public List<SniffEvent> TakeOpening(long fightMs)
         {
-            var first = Opening.FindIndex(e => fightMs - e.TimeMs <= OpeningMs && (e.Type == SniffEventType.AiReaction || IsCastOnOther(e)));
+            var first = Opening.FindIndex(e => fightMs - e.TimeMs <= OpeningMs && (e.Type == SniffEventType.AiReaction || IsCastOnOther(e) || fightMs - e.TimeMs <= SameUpdateMs));
             var taken = first == -1 ? [] : Opening.GetRange(first, Opening.Count - first);
             Opening.Clear();
             return taken;

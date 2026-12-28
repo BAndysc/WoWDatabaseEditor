@@ -217,8 +217,14 @@ public static class CombatPlanner
     private static bool NeedsDistance(CombatObservation seen) => seen.Range?.Min >= MeleeRange && seen.OnOthers > seen.OnSelf;
 
     /// <summary>A timer casts at any health.</summary>
-    private static bool IsOfLowHealth(CombatObservation seen) => IsNearDeath(seen) || seen.Health.Count >= CombatTimes.EnoughSamples && seen.Health.Max() <= LowHealthPct
+    private static bool IsOfLowHealth(CombatObservation seen) => IsNearDeath(seen) || IsLastPhase(seen) || seen.Health.Count >= CombatTimes.EnoughSamples && seen.Health.Max() <= LowHealthPct
         && !IsAtOneTime(seen) && (seen.OnSelf > seen.OnOthers || IsAtOneHealth(seen) || IsMissedByLongFight(seen));
+
+    private const int LastPhasePct = 35, LastPhaseMs = 45000;
+
+    /// <summary>Once, and long after the start of the fight: a timer rarely waits so long, and then for this moment.</summary>
+    private static bool IsLastPhase(CombatObservation seen) => seen is { Repeat.Count: 0, IsShot: false, First.Count: > 0, Health.Count: > 0 } &&
+        seen.First.Min() >= LastPhaseMs && seen.Health.Max() is > 0 and <= LastPhasePct;
 
     /// <summary>In milliseconds.</summary>
     private const int SameTime = 1500;

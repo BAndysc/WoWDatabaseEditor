@@ -193,6 +193,16 @@ public class CombatObserverTests
         Assert.That(Observe().Spells[Rush].First, Is.EqualTo(new[] { 6000, 6000 }));
     }
 
+    [TestCase(1000, 1)]
+    [TestCase(5000, 0, Description = "what it does on itself some time before the fight is not of the fight")]
+    public void ACastOnItselfInTheMomentOfTheAggroIsOfTheFight(long fight, int casts)
+    {
+        Add(SniffEventType.SpellCast, 1000, Rush);
+        Add(SniffEventType.CombatEnter, fight);
+        Add(SniffEventType.SpellCast, fight + 3000, Cleave);
+        Assert.That(Observe().Spells.GetValueOrDefault(Rush)?.First.Count ?? 0, Is.EqualTo(casts));
+    }
+
     [Test]
     public void AnAnswerToAPlayerIsNotOfTheFight()
     {
