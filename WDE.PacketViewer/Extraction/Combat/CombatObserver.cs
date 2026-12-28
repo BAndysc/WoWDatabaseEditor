@@ -82,6 +82,8 @@ public sealed class CombatObserver
         record.NoCombatSpells = cast.Where(spells.IsNoCombatSpell).ToList();
         cast.ExceptWith(triggered);
         var reactions = record.Hits.Find().ToList();
+        record.EndlessChannels = cast.Where(s => spells.IsEndlessChannel(s) && (record.ChannelsInPeace.Contains(s) || record.Moments.GetValueOrDefault(s) is { InPeace: > 0 })).ToList();
+        cast.ExceptWith(record.EndlessChannels);
         record.Reactions = reactions.Where(r => cast.Contains(r.Spell)).ToDictionary(r => r.Spell);
         cast.ExceptWith(record.Reactions.Keys);
         record.StepsOfReactions = record.Hits.StepsAfter(record.Reactions.Keys, cast);

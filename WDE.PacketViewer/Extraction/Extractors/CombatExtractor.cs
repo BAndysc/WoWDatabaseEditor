@@ -188,6 +188,8 @@ public class CombatExtractor : ISniffCandidateExtractor
             notes.Add($"Left out, a credit, a signal or the way into a vehicle rather than an attack: {string.Join(", ", record.NoCombatSpells.Select(s => spells.Named(s)))}");
         if (record.SpellsOfAnyTime.Count > 0)
             notes.Add($"Left out, cast outside of fights as often: {string.Join(", ", record.SpellsOfAnyTime.Select(s => spells.Named(s)))}");
+        foreach (var spell in record.EndlessChannels)
+            notes.Add($"Left out: {spells.Named(spell)} (packet {record.PacketsOf(spell).First()}) is a channel without an end, which it keeps up outside of fights. With a timer of the fight it would stop to fight for it");
         if (record.CastByPlayer.Count > 0)
             notes.Add($"Left out, cast by the player who controls it: {string.Join(", ", record.CastByPlayer.Select(s => spells.Named(s)))}");
         foreach (var (spell, creatures) in record.TargetEntries.Where(c => record.Spells.ContainsKey(c.Key)))

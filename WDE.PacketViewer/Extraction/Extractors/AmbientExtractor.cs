@@ -47,10 +47,10 @@ public class AmbientExtractor : ISniffCandidateExtractor
             new(what.Kind, what.Spell, seen.Emotes, seen.Lines.ToDictionary(l => l.Key, l => l.Value.Count), seen.Intervals.Order().Take(Samples).ToList(), seen.TargetEntries);
     }
 
-    private IEnumerable<string> WhatItDoes(AmbientRecord record, IReadOnlyCollection<KeyValuePair<AmbientKey, AmbientObservation>> repeated)
+    private IEnumerable<string> WhatItDoes(AmbientRecord record, IReadOnlyCollection<EndlessChannel> beams, IReadOnlyCollection<KeyValuePair<AmbientKey, AmbientObservation>> repeated)
     {
-        if (record.EndlessChannels.Count > 0)
-            yield return $"channels {string.Join(", ", record.EndlessChannels.Select(c => spells.Named(c.Spell)))}";
+        if (beams.Count > 0)
+            yield return $"channels {string.Join(", ", beams.Select(c => spells.Named(c.Spell)))}";
         if (repeated.Count > 0)
             yield return $"repeats {string.Join(", ", repeated.Select(r => namer.NameOf(r.Key, r.Value)))}";
         else if (record.Answers.Count > 0 || record.EmotesOfHits != null)
@@ -72,13 +72,15 @@ public class AmbientExtractor : ISniffCandidateExtractor
                     _ => true
                 })
                 .OrderByDescending(t => t.Key.Kind).ThenBy(t => t.Key.Spell).ToList();
-            if (repeated.Count == 0 && record.Answers.Count == 0 && record.EmotesOfHits == null && record.EndlessChannels.Count == 0 || database.GetCachedCreatureTemplate(entry) is not { } template)
+            var beams = record.EndlessChannels.Where(c => c.Target != null).ToList();
+            if (repeated.Count == 0 && record.Answers.Count == 0 && record.EmotesOfHits == null && beams.Count == 0 || database.GetCachedCreatureTemplate(entry) is not { } template)
                 continue;
             var existing = context.ScriptsOf(template);
             if (existing != null && !context.IncludeExisting)
                 continue;
 
-            var (actions, notes) = new AmbientPlanner(record, repeated, namer, spells, database).Plan();
+            var auras = (await database.GetCreatureTemplateAddon(entry)).AuraSpells().ToHashSet();
+            var (actions, notes) = new AmbientPlanner(record, repeated, namer, spells, database, auras).Plan();
             if (things.ContainsKey(AmbientKey.Emotes))
                 notes.Add("Emotes can belong to a talk of two creatures: check with sniff_events if they come as answers");
             if (existing != null)
@@ -90,12 +92,12 @@ public class AmbientExtractor : ISniffCandidateExtractor
             result.Add(new SniffCandidate
             {
                 Id = $"ambient:{entry}", Kind = Kind, Entry = entry, Notes = notes,
-                SniffGuids = record.EndlessChannels.SelectMany(c => c.Units).Concat(repeated.SelectMany(r => r.Value.Units)).Distinct().Take(SniffCandidate.MaxGuids).ToList(),
-                Packets = record.EndlessChannels.SelectMany(c => c.Packets).Concat(repeated.SelectMany(r => r.Value.Packets)).Order().Take(SniffCandidate.MaxPackets).ToList(),
-                Confidence = !ofClass && repeated.Count + record.EndlessChannels.Count > 0 && record.EndlessChannels.All(c => c.IsOfMost)
+                SniffGuids = beams.SelectMany(c => c.Units).Concat(repeated.SelectMany(r => r.Value.Units)).Distinct().Take(SniffCandidate.MaxGuids).ToList(),
+                Packets = beams.SelectMany(c => c.Packets).Concat(repeated.SelectMany(r => r.Value.Packets)).Order().Take(SniffCandidate.MaxPackets).ToList(),
+                Confidence = !ofClass && repeated.Count + beams.Count > 0 && beams.All(c => c.IsOfMost)
                     && repeated.All(r => record.ShareOf(r.Value) == AmbientShare.Most && r.Value.Intervals.Count >= GoodIntervals)
                     && actions.All(a => a.RepeatMax <= a.RepeatMin * AmbientObservation.MaxSpread) ? ExtractionConfidence.Medium : ExtractionConfidence.Low,
-                Title = $"{template.Name} ({entry}): {string.Join("; ", WhatItDoes(record, repeated))}",
+                Title = $"{template.Name} ({entry}): {string.Join("; ", WhatItDoes(record, beams, repeated))}",
                 Details = repeated.Select(r => SeenAction.Of(r.Key, r.Value)).ToList(),
                 Drafts = writers.Count > 0 && actions.Count > 0 ? await writers[0].Ambient(entry, actions, notes) : []
             });

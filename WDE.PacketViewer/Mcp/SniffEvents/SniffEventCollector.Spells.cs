@@ -53,7 +53,14 @@ public unsafe partial class SniffEventCollector
         return base.Process(in basePacket, in packet);
     }
 
-    private readonly HashSet<UniversalGuid> castsWithBar = new();
+    private readonly HashSet<CastWithBar> castsWithBar = new();
+
+    /// <param name="Id">of the cast. Old clients have none: the caster, which casts one spell at a time</param>
+    /// <param name="Spell">that it casts</param>
+    private readonly record struct CastWithBar(UniversalGuid Id, uint Spell)
+    {
+        public static CastWithBar Of(PacketSpellData* data) => new(data->IdKindCase == PacketSpellData.IdKindOneofCase.CastGuid ? data->CastGuid : data->Caster, data->Spell);
+    }
 
     /// <summary>The server sets these for casts which an aura or another spell made.</summary>
     private const uint TriggeredCastFlags = 0x1 | 0x4;
@@ -170,8 +177,7 @@ public unsafe partial class SniffEventCollector
         if (packet.Data->CastTime > 0 && e is { Triggered: true, TriggeredBy: null })
         {
             e.Triggered = null;
-            if (castGuid is { } own)
-                castsWithBar.Add(own);
+            castsWithBar.Add(CastWithBar.Of(packet.Data));
         }
         return base.Process(in basePacket, in packet);
     }
@@ -195,7 +201,7 @@ public unsafe partial class SniffEventCollector
         if (packet.Data->DstLocation != null)
             e.Position = Vec(*packet.Data->DstLocation);
         AddStateOfCaster(e, packet.Data);
-        if (packet.Data->IdKindCase == PacketSpellData.IdKindOneofCase.CastGuid && castsWithBar.Remove(packet.Data->CastGuid) && e.TriggeredBy == null)
+        if (castsWithBar.Remove(CastWithBar.Of(packet.Data)) && e.TriggeredBy == null)
             e.Triggered = null;
         return base.Process(in basePacket, in packet);
     }

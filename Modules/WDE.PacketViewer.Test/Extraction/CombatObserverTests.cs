@@ -358,6 +358,25 @@ public class CombatObserverTests
         Assert.That((record.SpawnSpells.ContainsKey(Rush), record.Spells.ContainsKey(Rush)), Is.EqualTo((isOfSpawn, !isOfSpawn)));
     }
 
+    [TestCase(true)]
+    [TestCase(false, Description = "a boss which channels only in fights")]
+    public void AChannelWithoutAnEndIsNoTimer(bool isSeenInPeace)
+    {
+        var spells = Substitute.For<IDbcSpellService>();
+        spells.Exists(Rush).Returns(true);
+        spells.GetSpellDuration(Rush).Returns(TimeSpan.MaxValue);
+        spells.GetAttributes<SpellAttr1>(Rush).Returns(SpellAttr1.IsSelfChannelled);
+        Add(SniffEventType.InRange, 0);
+        if (isSeenInPeace)
+            sniff.Events[^1].Channels = new SniffChannelling(Rush, null);
+        Add(SniffEventType.CombatEnter, 5000);
+        Add(SniffEventType.SpellCast, 9000, Rush);
+        Add(SniffEventType.SpellCast, 11000, Cleave);
+        Add(SniffEventType.CombatExit, 15000);
+        var record = Observe(spells);
+        Assert.That((record.EndlessChannels.Contains(Rush), record.Spells.ContainsKey(Rush)), Is.EqualTo((isSeenInPeace, !isSeenInPeace)));
+    }
+
     [TestCase("Boulder Rush (Charge)", true, Description = "the parts of one ability")]
     [TestCase("Cleave", false)]
     public void APartOfAnAbilityIsLeftOutAtOnce(string name, bool isPart)

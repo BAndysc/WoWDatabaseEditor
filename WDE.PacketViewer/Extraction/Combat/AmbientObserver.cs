@@ -313,8 +313,13 @@ public sealed class AmbientObserver
         unit.Channel = null;
     }
 
+    /// <summary>Who does nothing for so long after its spawn does not begin with a channel.</summary>
+    private const int IdleMs = 10_000;
+
     private static void EndPeace(Unit unit)
     {
+        if (unit.Channel == null && unit.PeaceSince is { } idle && unit.LastSeen - idle >= IdleMs)
+            unit.Record.SeenIdle.Add(unit.Guid);
         EndChannel(unit, unit.LastSeen);
         unit.Run = null;
         foreach (var (what, last) in unit.Last)

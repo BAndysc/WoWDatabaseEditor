@@ -280,6 +280,8 @@ internal sealed class CastVerifier(CreatureComparison comparison)
             part.CantTell("Cast while a player controlled the creature: when is not compared, see sniff_events");
         else if (fights.SpellsAfterSurrender.Contains(cast.Spell))
             part.CantTell("Cast only after it gave up: a step of that scene");
+        else if (cast.How != null && fights.EndlessChannels.Contains(cast.Spell))
+            part.CantTell("It is a channel without an end, which it keeps up outside of fights: when is not compared. In a fight it stops to attack for it", fights.PacketsOf(cast.Spell));
         else if (fights.StepsOfReactions.FirstOrDefault(s => s.Spell == cast.Spell) is { Spell: > 0 } step)
             part.CantTell($"It always comes {step.After} after {spells.Named(step.First)}: the next step of that answer");
         else if (cast.How != null && fights.FollowingSpells.TryGetValue(cast.Spell, out var first))

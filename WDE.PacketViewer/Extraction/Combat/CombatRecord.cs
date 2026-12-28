@@ -82,6 +82,10 @@ public sealed class CombatRecord
     public SpellPackets CastWhileControlled { get; } = new();
     /// <summary>What it cast only after it gave up.</summary>
     public IReadOnlyList<uint> SpellsAfterSurrender { get; internal set; } = [];
+    /// <summary>What creatures channeled already when they came into sight, and did not fight.</summary>
+    internal HashSet<uint> ChannelsInPeace { get; } = [];
+    /// <summary>Channels without an end which they keep up outside of fights, e.g. beams: no timer of a fight casts them.</summary>
+    public IReadOnlyList<uint> EndlessChannels { get; internal set; } = [];
     /// <summary>What it casts always so long after another spell with which it answers to somebody: the next step of the answer.</summary>
     public IReadOnlyList<SpellStep> StepsOfReactions { get; internal set; } = [];
     /// <summary>It changes its faction soon after its spawn, null = it does not.</summary>

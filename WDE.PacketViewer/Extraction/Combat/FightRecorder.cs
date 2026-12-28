@@ -199,6 +199,12 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
         }
     }
 
+    private void AddChannel(uint entry, SniffEvent e)
+    {
+        if (e is { Channels: { } channelling, InCombat: not true })
+            RecordOf(entry).ChannelsInPeace.Add(channelling.Spell);
+    }
+
     /// <summary>What a creature becomes when it spawns it is by then.</summary>
     private const int ReadyMs = 3000;
 
@@ -293,9 +299,11 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
             case SniffEventType.Spawn:
                 unit.SpawnedAt = e.TimeMs;
                 unit.SeenSince = null;
+                AddChannel(entry, e);
                 break;
             case SniffEventType.InRange:
                 unit.SeenSince = e.TimeMs;
+                AddChannel(entry, e);
                 break;
             case SniffEventType.AiReaction:
                 SeeEnemy(unit, entry, e);

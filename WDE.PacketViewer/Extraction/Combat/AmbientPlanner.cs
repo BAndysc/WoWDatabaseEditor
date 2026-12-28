@@ -43,6 +43,7 @@ internal sealed class AmbientPlanner
     private readonly AmbientNamer namer;
     private readonly IDbcSpellService spells;
     private readonly ICachedDatabaseProvider database;
+    private readonly IReadOnlySet<uint> addonAuras;
 
     private readonly Dictionary<AmbientKey, AmbientObservation> isDrafted;
     /// <summary>The spells which always come after another one, by that one.</summary>
@@ -55,10 +56,16 @@ internal sealed class AmbientPlanner
 
     private readonly AmbientPlan plan = new([], []);
 
+    /// <param name="record">what was seen of the creature</param>
+    /// <param name="repeated">what of it comes again and again</param>
+    /// <param name="namer">for the notes</param>
+    /// <param name="spells">for what the spells do</param>
+    /// <param name="database">for the names of the targets</param>
+    /// <param name="addonAuras">what the creature gets without a script</param>
     public AmbientPlanner(AmbientRecord record, IReadOnlyList<KeyValuePair<AmbientKey, AmbientObservation>> repeated, AmbientNamer namer,
-        IDbcSpellService spells, ICachedDatabaseProvider database)
+        IDbcSpellService spells, ICachedDatabaseProvider database, IReadOnlySet<uint> addonAuras)
     {
-        (this.record, this.repeated, this.namer, this.spells, this.database) = (record, repeated, namer, spells, database);
+        (this.record, this.repeated, this.namer, this.spells, this.database, this.addonAuras) = (record, repeated, namer, spells, database, addonAuras);
         isDrafted = repeated.Where(r => record.IsOfEntry(r.Key, r.Value) && record.BuffDurationOf(r.Key, r.Value, spells) == null).ToDictionary(r => r.Key, r => r.Value);
         next = record.Follows.Where(f => IsDrafted(f.Key) && IsDrafted(f.Value.First)).ToLookup(f => f.Value.First, f => (f.Key, f.Value.DelayMs, f.Value.Times));
         follows = next.SelectMany(n => n).Select(n => AmbientKey.Of(n.Spell)).ToHashSet();
@@ -119,12 +126,21 @@ internal sealed class AmbientPlanner
         plan.Notes.Add($"{spells.Named(channel.Spell)}{(channel.Target is { } on ? $" on {CreatureNamed(on)}" : "")}: a channel without an end, {channel.Units.Count} creature(s) keep it up outside of fights " +
                        $"(seen beginning {channel.Casts} times, and {channel.Sights} times when they came into sight, first in packet {channel.Packets[0]}). " +
                        (channel.Repeat is { } again ? $"It was cast again every {again}" : "No creature cast it again" + (channel.KeptMs >= LongMs ? $", one kept it up for {channel.KeptMs.Seconds()}" : "") + ": once is enough, and again when it is home after a fight"));
+        // (what it does on itself is an aura: the scripts of the databases cast mostly the beams, five of six channels like this are in the addons)
+        if (channel.Target == null)
+        {
+            plan.Notes.Add("Not in the draft: " + (addonAuras.Contains(channel.Spell) ? "creature_template_addon has it already"
+                : "it belongs to the auras of creature_template_addon, or of creature_addon when only some spawns have it (sniff_extract_candidates, kind addon). Only a creature which stops it for something else needs a script for it"));
+            return;
+        }
         if (!channel.IsOfMost)
         {
             plan.Notes.Add($"Not in the draft: only {channel.Units.Count} creatures channel {spells.Named(channel.Spell)}, {channel.Others} others of the entry don't. " +
                            $"Give it to the script of these spawns: {string.Join(", ", channel.Units.Take(MaxTargetsTold))}");
             return;
         }
+        if (channel.Others > 0)
+            plan.Notes.Add($"{channel.Others} creature(s) of the entry were seen without {spells.Named(channel.Spell)}: look at them, they can need a script of their own");
         plan.Actions.Add(new AmbientAction
         {
             Kind = AmbientKind.Spell, Spell = channel.Spell, FirstMs = BuffAfterMs, TargetEntry = channel.Target, NeedsTarget = spells.NeedsTarget(channel.Spell),

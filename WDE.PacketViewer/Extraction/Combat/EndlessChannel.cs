@@ -39,7 +39,10 @@ public sealed record EndlessChannel(uint Spell, uint? Target, IReadOnlyCollectio
     private const int RepeatSpread = 10_000;
     private const int MinTimes = 2;
 
-    public bool IsOfMost => Units.Count > Others;
+    /// <summary>In percent of the creatures. The ones without the channel do something else, which it would stop.</summary>
+    private const int MostUnits = 75;
+
+    public bool IsOfMost => Amounts.IsAtLeast(Units.Count, Units.Count + Others, MostUnits);
 
     /// <param name="spell">an endless channel</param>
     /// <param name="sights">null = never seen in the middle of it</param>
