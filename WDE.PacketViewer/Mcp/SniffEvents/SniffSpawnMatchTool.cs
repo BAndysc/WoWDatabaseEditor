@@ -1,7 +1,7 @@
-using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
+using System.Numerics;
 using System.Threading;
 using System.Threading.Tasks;
 using WDE.Common.Database;
@@ -84,38 +84,13 @@ public class SniffSpawnMatchTool : McpTool<SniffSpawnMatchInput, SniffSpawnMatch
                         (input.Entry is not { } entry || o.Entry == entry))
             .ToList();
 
+        var spawns = await LoadSpawns(objects, token);
         var matched = new List<SpawnMatchDto>();
         var missing = new List<SpawnMatchDto>();
-        var spawnCache = new Dictionary<(bool, uint), IReadOnlyList<(uint guid, int map, float x, float y, float z, SmallReadOnlyList<int>? phases)>>();
-        var gameObjectEntries = objects.Where(o => o.ObjectType == UniversalHighGuid.GameObject).Select(o => o.Entry).Distinct().ToList();
-        var gameObjectSpawns = await GameObjectSpawns.Load(databaseProvider, gameObjectEntries, token);
-        foreach (var entry in gameObjectEntries)
-            spawnCache[(true, entry)] = gameObjectSpawns.Of(entry).Select(g => (g.Guid, g.Map, g.X, g.Y, g.Z, g.PhaseId)).ToList();
-        var choices = (await databaseProvider.GetCreatureSpawnChoicesAsync()).ToLookup(c => c.Entry);
         foreach (var o in objects)
         {
-            token.ThrowIfCancellationRequested();
-            bool isGo = o.ObjectType == UniversalHighGuid.GameObject;
-            if (!spawnCache.TryGetValue((isGo, o.Entry), out var spawns))
-            {
-                spawns = SpawnChoiceExtensions.WithChoices(o.Entry, await databaseProvider.GetCreaturesByEntryAsync(o.Entry), [.. choices[o.Entry]]).Select(c => (c.Guid, c.Map, c.X, c.Y, c.Z, c.PhaseId)).ToList();
-                spawnCache[(isGo, o.Entry)] = spawns;
-            }
-            var p = o.FirstPosition!;
-            (uint guid, float dist, float rank)? best = null;
-            foreach (var s in spawns)
-            {
-                if (o.Map.HasValue && s.map != o.Map.Value)
-                    continue;
-                var dx = s.x - p[0];
-                var dy = s.y - p[1];
-                var dz = s.z - p[2];
-                var dist = MathF.Sqrt(dx * dx + dy * dy + dz * dz);
-                var rank = dist + SniffExtractionContext.PhasePenalty(o.Phases, s.phases);
-                if (dist <= input.Radius && (best == null || rank < best.Value.rank))
-                    best = (s.guid, dist, rank);
-            }
-            var dto = new SpawnMatchDto
+            var closest = FindClosest(o, spawns[new SpawnKey(IsGameObject(o), o.Entry)], input.Radius);
+            (closest.HasValue ? matched : missing).Add(new SpawnMatchDto
             {
                 Phases = o.Phases,
                 SniffGuid = o.Guid,
@@ -125,10 +100,9 @@ public class SniffSpawnMatchTool : McpTool<SniffSpawnMatchInput, SniffSpawnMatch
                 Spawned = o.Spawned,
                 SniffPosition = o.FirstPosition,
                 SniffOrientation = o.FirstOrientation,
-                DatabaseGuid = best?.guid,
-                Distance = best?.dist
-            };
-            (best.HasValue ? matched : missing).Add(dto);
+                DatabaseGuid = closest?.Guid,
+                Distance = closest?.Distance
+            });
         }
         return new SniffSpawnMatchOutput
         {
@@ -136,5 +110,48 @@ public class SniffSpawnMatchTool : McpTool<SniffSpawnMatchInput, SniffSpawnMatch
             Matched = matched,
             Missing = missing
         };
+    }
+
+    private readonly record struct SpawnKey(bool IsGameObject, uint Entry);
+    private readonly record struct SpawnPlace(uint Guid, int Map, Vector3 Position, SmallReadOnlyList<int>? Phases);
+    private readonly record struct ClosestSpawn(uint Guid, float Distance);
+
+    private static bool IsGameObject(SniffObjectInfo o) => o.ObjectType == UniversalHighGuid.GameObject;
+
+    private async Task<ILookup<SpawnKey, SpawnPlace>> LoadSpawns(IReadOnlyList<SniffObjectInfo> objects, CancellationToken token)
+    {
+        var entries = objects.ToLookup(IsGameObject, o => o.Entry);
+        var gameObjectEntries = entries[true].Distinct().ToList();
+        var gameObjects = await GameObjectSpawns.Load(databaseProvider, gameObjectEntries, token);
+        var places = gameObjectEntries.SelectMany(entry => gameObjects.Of(entry)
+            .Select(g => (Key: new SpawnKey(true, entry), Place: new SpawnPlace(g.Guid, g.Map, new Vector3(g.X, g.Y, g.Z), g.PhaseId)))).ToList();
+        var choices = (await databaseProvider.GetCreatureSpawnChoicesAsync()).ToLookup(c => c.Entry);
+        foreach (var entry in entries[false].Distinct())
+        {
+            token.ThrowIfCancellationRequested();
+            foreach (var c in SpawnChoiceExtensions.WithChoices(entry, await databaseProvider.GetCreaturesByEntryAsync(entry), [.. choices[entry]]))
+                places.Add((new SpawnKey(false, entry), new SpawnPlace(c.Guid, c.Map, new Vector3(c.X, c.Y, c.Z), c.PhaseId)));
+        }
+        return places.ToLookup(p => p.Key, p => p.Place);
+    }
+
+    /// <returns>null = there is none in the radius</returns>
+    private static ClosestSpawn? FindClosest(SniffObjectInfo o, IEnumerable<SpawnPlace> spawns, float radius)
+    {
+        ClosestSpawn? closest = null;
+        var lowestRank = float.MaxValue;
+        var position = new Vector3(o.FirstPosition![0], o.FirstPosition[1], o.FirstPosition[2]);
+        foreach (var spawn in spawns)
+        {
+            if (o.Map.HasValue && spawn.Map != o.Map.Value)
+                continue;
+            var distance = Vector3.Distance(position, spawn.Position);
+            var rank = distance + SniffExtractionContext.PhasePenalty(o.Phases, spawn.Phases);
+            if (distance > radius || rank >= lowestRank)
+                continue;
+            lowestRank = rank;
+            closest = new ClosestSpawn(spawn.Guid, distance);
+        }
+        return closest;
     }
 }
