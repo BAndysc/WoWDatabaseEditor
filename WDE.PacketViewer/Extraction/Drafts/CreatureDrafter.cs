@@ -190,7 +190,7 @@ public class CreatureDrafter
         if (script.Started.TryGetValue(place, out var started) && started.Casts.Count > 0)
             does = does.Append($"starts scripts which cast {string.Join(", ", started.Casts.Select(s => spells.Named(s)))}");
         var texts = lines.SelectMany(l => l.Texts).Distinct().Select(t => $"'{t}'").ToList();
-        return string.Join(", ", does) + (texts.Count > 0 ? $": {string.Join(" or ", texts)}" : "") + (script.EventModes.TryGetValue(index, out var modes) ? $" (only in {modes.Describe()})" : "");
+        return string.Join(", ", does) + (texts.Count > 0 ? $": {string.Join(" or ", texts)}" : "") + (script.EventModes.TryGetValue(index, out var modes) && !modes.HasFlag(DungeonModesExtensions.Everywhere) ? $" (only in {modes.Describe()})" : "");
     }
 
     private static bool IsAmbient(ScriptSubjectKind kind) => kind is ScriptSubjectKind.AmbientSpell or ScriptSubjectKind.AmbientEmotes or ScriptSubjectKind.AmbientLines;

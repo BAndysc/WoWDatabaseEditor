@@ -80,23 +80,28 @@ public class SmartScriptComposerTests
     [TestCase(3800, 3800, 1, 1000, 4000)]
     // (so far from it, there is no range with both)
     [TestCase(20000, 20000, 1, 7000, 9000)]
+    // (a guess of the draft which is wider than that tells even less)
+    [TestCase(4100, 4100, 1, 1000, 4500, 1000, 90000)]
     [TestCase(7500, 8800, 5, 7000, 9000)]
     [TestCase(1200, 2300, 5, 1000, 2500)]
-    public async Task FewTimesOnlyMakeTheRangeWider(int seenMin, int seenMax, int count, int min, int max)
+    public async Task FewTimesOnlyMakeTheRangeWider(int seenMin, int seenMax, int count, int min, int max, int draftMin = 7000, int draftMax = 9000)
     {
-        var e = await Corrected(ScriptFaults.Repeat, new SeenTimes { Count = count + 1, Repeat = new SeenRange(seenMin, seenMax, null), RepeatCount = count });
+        var e = await Corrected(ScriptFaults.Repeat, new SeenTimes { Count = count + 1, Repeat = new SeenRange(seenMin, seenMax, null), RepeatCount = count }, RangeEvent(draftMin, draftMax));
         Assert.That(e.Params, Is.EqualTo(new long[] { 0, 40, min, max }));
     }
+
+    private static EventAiEvent RangeEvent(int repeatMin, int repeatMax) => new()
+    {
+        Id = EventAiEventType.Range, Flags = EventAiEventFlags.CombatAction | EventAiEventFlags.Repeatable, Params = [5, 30, repeatMin, repeatMax],
+        Actions = [new EventAiAction(EventAiActionType.Cast, [Bolt, 1, 0])]
+    };
 
     private async Task<EventAiEvent> Corrected(ScriptFaults faults, SeenTimes? seen = null, EventAiEvent? drafted = null)
     {
         tools.Call(default!, default!).ReturnsForAnyArgs(OfUser);
         var draft = new SniffScriptDraft
         {
-            Tool = ScriptTools.EventAiUpdate, Arguments = new EventAiDraft(1, new EventAiScript([drafted ?? new EventAiEvent
-            {
-                Id = EventAiEventType.Range, Flags = EventAiEventFlags.CombatAction | EventAiEventFlags.Repeatable, Params = [5, 30, 7000, 9000], Actions = [new EventAiAction(EventAiActionType.Cast, [Bolt, 1, 0])]
-            }]))
+            Tool = ScriptTools.EventAiUpdate, Arguments = new EventAiDraft(1, new EventAiScript([drafted ?? RangeEvent(7000, 9000)]))
         };
         var e = EventsOf((await EventAiComposerTests.Composer(tools).Merge(1, [draft], new MergePlan([new TakenEvent(0, 0, [], "why", faults) { Seen = seen }], []))).Single()).Single()!;
         Assert.That((int)e["phaseMask"]!, Is.EqualTo(2));

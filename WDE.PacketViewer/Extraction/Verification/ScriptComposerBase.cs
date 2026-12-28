@@ -252,10 +252,10 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
     {
         if (seen is not { } times || times.Min >= old.Min && times.Max <= old.Max)
             return draft;
+        var wider = new TimeRange(Math.Min(old.Min, TimeRounding.Down(times.Min)), Math.Max(old.Max, TimeRounding.Up(times.Max)));
         // (from the one to the other it would be any time)
         if (times.Min > FarFrom * old.Max || FarFrom * times.Max < old.Min)
-            return draft;
-        var wider = new TimeRange(Math.Min(old.Min, TimeRounding.Down(times.Min)), Math.Max(old.Max, TimeRounding.Up(times.Max)));
+            return draft.Length < wider.Length ? draft : wider;
         return count < FewTimes || wider.Max - wider.Min < draft.Max - draft.Min ? wider : draft;
     }
 

@@ -62,8 +62,8 @@ public sealed record MergePlan(IReadOnlyList<TakenEvent> Taken, IReadOnlyList<st
 public sealed class CreatureScriptMerger
 {
     private const int Always = 100;
-    /// <summary>So few first casts, so much later than the timer, are no other timer: something kept the creature from casting.</summary>
-    private const int FewTimes = 3, FarLater = 4;
+    /// <summary>So few casts, so much later than the timer, are no other timer: something kept the creature from casting.</summary>
+    private const int FewTimes = 3, FarLater = 3;
 
     private readonly ScriptedCreature script, draft;
     private readonly CreatureVerification check;
@@ -152,8 +152,17 @@ public sealed class CreatureScriptMerger
             notes.Add($"The position {position} of the spell list differs, change creature_spell_list by hand: {why}");
     }
 
-    private bool IsSeldomAndLate(ScriptCheck differing) => (differing.Faults & ~ScriptFaults.Chance) == ScriptFaults.FirstTime && differing.Seen is { FirstCount: < FewTimes, First: { } first }
-        && script.Casts.Any(c => c.Place == differing.Place && c.How is { } how && first.Max > FarLater * how.FirstMax);
+    private bool IsSeldomAndLate(ScriptCheck differing)
+    {
+        if (script.Casts.FirstOrDefault(c => c.Place == differing.Place)?.How is not { } how)
+            return false;
+        return (differing.Faults & ~ScriptFaults.Chance) switch
+        {
+            ScriptFaults.FirstTime => differing.Seen is { FirstCount: < FewTimes, First: { } first } && first.Max > FarLater * how.FirstMax,
+            ScriptFaults.Repeat => how.RepeatMax > 0 && differing.Seen is { RepeatCount: > 0 and < FewTimes, Repeat: { } repeat } && repeat.Min > FarLater * how.RepeatMax,
+            _ => false
+        };
+    }
 
     // ---- what is missing ---------------------------------------------------------------------------
 
