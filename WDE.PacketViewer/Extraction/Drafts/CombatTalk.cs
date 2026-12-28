@@ -92,6 +92,8 @@ public sealed class CombatTalk
         public int FightsWithItem, LinesOfItem;
         /// <summary>Killed at once: the line can be the one of the aggro or of the death. The other fights can tell which one it is.</summary>
         public List<SniffEvent> Unclear { get; } = new();
+        /// <summary>The first and the second one of them which came in the same moment: who is killed at once says what it says to its enemy, and then its last words.</summary>
+        public Dictionary<SniffEvent, CombatCast> OfPairs { get; } = new(ReferenceEqualityComparer.Instance);
         public HashSet<string> SaidWhenKilledAtOnce { get; } = new();
         /// <summary>Lines of creatures which appeared in a fight: the spawn and the aggro are the same moment.</summary>
         public HashSet<string> SaidInFightFromSpawn { get; } = new();
@@ -315,7 +317,11 @@ public sealed class CombatTalk
         if (!isWithFirst && fight.Unclear is { } first && data.Unclear.Remove(first))
             data.Lines[CombatCast.Aggro].Add(first);
         if (isWithFirst)
+        {
             data.Unclear.Add(e);
+            data.OfPairs[fight.Unclear!] = CombatCast.Aggro;
+            data.OfPairs[e] = CombatCast.Death;
+        }
         else if (atStart && fight.Death - fight.Start <= AfterAggroMs)
             data.Unclear.Add(fight.Unclear = e);
         else if (atStart && fight.IsWithItem)
@@ -405,7 +411,8 @@ public sealed class CombatTalk
     {
         var usual = MomentOf(data.Lines[CombatCast.Aggro].Count > 0, data.Lines[CombatCast.Death].Count > 0);
         var known = data.Unclear.ConvertAll(line => IsToldOfDead(line) ? CombatCast.Death : data.Lines[CombatCast.Aggro].ContainsKey(line.Text!) ? CombatCast.Aggro
-            : data.Lines[CombatCast.Death].ContainsKey(line.Text!) ? CombatCast.Death : MomentOf(onAggro.Contains(line.Text!), onDeath.Contains(line.Text!)));
+            : data.Lines[CombatCast.Death].ContainsKey(line.Text!) ? CombatCast.Death : MomentOf(onAggro.Contains(line.Text!), onDeath.Contains(line.Text!))
+              ?? (data.OfPairs.TryGetValue(line, out var ofPair) ? ofPair : null));
         usual ??= MomentOf(known.Contains(CombatCast.Aggro), known.Contains(CombatCast.Death));
         foreach (var (line, moment) in data.Unclear.Zip(known))
         {

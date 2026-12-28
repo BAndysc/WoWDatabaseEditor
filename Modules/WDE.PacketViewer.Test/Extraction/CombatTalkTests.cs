@@ -58,6 +58,17 @@ public class CombatTalkTests
         Assert.That(Lines(), Is.EqualTo("Spawn 65% 0 Die!"));
     }
 
+    [Test]
+    public void WhoIsKilledAtOnceSaysItsLastWordsAsTheSecondLine()
+    {
+        Event(0, "a", SniffEventType.AiReaction);
+        Event(0, "a", SniffEventType.Death);
+        Event(140, "a", SniffEventType.Chat, "Die!", 0);
+        Event(140, "a", SniffEventType.Chat, "I've dug my own grave...", 0);
+        talk.EndOfSniff();
+        Assert.That(Lines(), Is.EqualTo("Aggro 100% 0 Die!; Death 100% 0 I've dug my own grave..."));
+    }
+
     [TestCase(18000, 110, Description = "the end of the fight comes before the death of the same moment")]
     [TestCase(1200, 120, Description = "who sees its enemy speaks at once, and not after more than a second")]
     public void ALineAfterTheDeathIsOfTheDeath(int diesAt, int later)
@@ -214,7 +225,7 @@ public class CombatTalkTests
     }
 
     [TestCase(110, "Aggro 100% 0 Die!; Death 100% 0 Argh")]
-    [TestCase(20, "Aggro 100% 0 Die!|Argh", Description = "some say two lines at the beginning of a fight")]
+    [TestCase(20, "Aggro 100% 0 Die!; Death 100% 0 Argh")]
     public void KilledByOneHit(int second, string lines)
     {
         Event(0, "a", SniffEventType.Chat, "Die!");
