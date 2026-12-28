@@ -225,7 +225,7 @@ internal sealed class AmbientVerifier(CreatureComparison comparison)
                 continue;
             comparison.AddMissing(new MissingInScript
             {
-                What = $"outside of fights {Describe(key, seen)}{(isBuff ? " on itself, a long buff" : " again and again")}",
+                What = $"outside of fights {Describe(key, seen)}{(isBuff ? " on itself, a long buff" : seen.AnswersPlayers ? $" when a spell of a player hits it ({string.Join(", ", seen.HitsOfPlayers.Select(s => spells.Named(s)))})" : " again and again")}",
                 Spell = key.Kind == AmbientKind.Spell ? key.Spell : null,
                 Seen = new SeenTimes { Count = seen.Count, Repeat = SeenRange.Of(seen.Intervals) },
                 IsOfLines = key.Kind == AmbientKind.Lines

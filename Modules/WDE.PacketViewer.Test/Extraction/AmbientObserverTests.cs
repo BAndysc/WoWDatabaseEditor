@@ -160,4 +160,52 @@ public class AmbientObserverTests
         }
         Assert.That(Observe().Actions[AmbientKey.Of(Butchering)].TimesOfAll, Is.EqualTo(expected));
     }
+
+    private void AddHitOfPlayer(long time, uint spell)
+    {
+        sniff.Events.Add(new SniffEvent { Type = SniffEventType.SpellCast, TimeMs = time, Packet = sniff.Events.Count, Guid = "player", ObjectType = UniversalHighGuid.Player, Spell = spell, Target = "a" });
+    }
+
+    /// <summary>Each spell of the player hit it too rarely to be the reason alone.</summary>
+    [TestCase(0, true)]
+    [TestCase(1000, false)]
+    public void SeveralSpellsOfPlayersMakeItCast(int after, bool isAnswer)
+    {
+        AddCreature("a", Entry);
+        Add(SniffEventType.InRange, 0);
+        for (uint i = 1; i <= 4; ++i)
+        {
+            AddHitOfPlayer(i * 12000, 200 + i);
+            Add(SniffEventType.SpellCast, i * 12000 + after, spell: Butchering);
+        }
+        Assert.That(Observe().Actions[AmbientKey.Of(Butchering)].AnswersPlayers, Is.EqualTo(isAnswer));
+    }
+
+    [TestCase(0, true)]
+    [TestCase(400, false)]
+    public void AnEmoteInTheMomentOfASpellBelongsToIt(int after, bool isTogether)
+    {
+        Add(SniffEventType.InRange, 0);
+        for (int i = 1; i <= 6; ++i)
+        {
+            sniff.Events.Add(new SniffEvent { Type = SniffEventType.Emote, TimeMs = i * 9000, Packet = sniff.Events.Count, Guid = "a", Entry = Entry, ObjectType = UniversalHighGuid.Creature, Emote = 15 });
+            Add(SniffEventType.SpellCast, i * 9000 + after, spell: Butchering);
+        }
+        var record = Observe();
+        Assert.That((record.TogetherOf(AmbientKey.Emotes), record.TogetherOf(AmbientKey.Of(Butchering))),
+            Is.EqualTo(isTogether ? (AmbientKey.Of(Butchering), AmbientKey.Of(Butchering)) : ((AmbientKey?)null, (AmbientKey?)null)));
+    }
+
+    [TestCase(100, HitSource.Player, true)]
+    [TestCase(5000, HitSource.Player, false)]
+    [TestCase(100, HitSource.Creature, false, Description = "the observer of the fights knows these hits")]
+    public void WhatComesWithItsDeathIsOfTheDeath(int untilDeath, HitSource source, bool isOfDeath)
+    {
+        Add(SniffEventType.InRange, 0);
+        Add(SniffEventType.SpellCast, 20000, spell: Butchering);
+        Add(SniffEventType.Death, 20000 + untilDeath);
+        var record = Observe();
+        var answer = new AmbientAnswer(new SpellReaction(Butchering, 200, default, 1, source), record.Actions[AmbientKey.Of(Butchering)]);
+        Assert.That(record.IsOfDeath(answer), Is.EqualTo(isOfDeath));
+    }
 }

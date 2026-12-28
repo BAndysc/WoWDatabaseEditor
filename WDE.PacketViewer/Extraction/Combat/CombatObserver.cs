@@ -84,11 +84,13 @@ public sealed class CombatObserver
         triggered.UnionWith(record.FollowingSpells.Keys);
         record.NoCombatSpells = cast.Where(spells.IsNoCombatSpell).ToList();
         cast.ExceptWith(triggered);
+        record.Ticks = ChannelTicks.Find(record.Fights, cast, spells);
+        cast.ExceptWith(record.Ticks.Select(t => t.Spell));
         var reactions = record.Hits.Find().ToList();
         record.EndlessChannels = TakeOut(cast, s => spells.IsEndlessChannel(s) && (record.ChannelsInPeace.Contains(s) || record.Moments.GetValueOrDefault(s) is { InPeace: > 0 }));
         record.Reactions = reactions.Where(r => cast.Contains(r.Spell)).ToDictionary(r => r.Spell);
         cast.ExceptWith(record.Reactions.Keys);
-        record.StepsOfReactions = record.Hits.StepsAfter(record.Reactions.Keys, cast);
+        record.StepsOfReactions = record.Hits.StepsAfter(reactions.Select(r => r.Spell), cast);
         cast.ExceptWith(record.StepsOfReactions.Select(s => s.Spell));
         record.SpellsAfterSurrender = TakeOut(cast, s => record.Moments.GetValueOrDefault(s) is { } moments && moments.AfterSurrender == moments.All);
         record.NoCombatSpells = record.NoCombatSpells.Except(record.SpellsAfterSurrender).ToList();

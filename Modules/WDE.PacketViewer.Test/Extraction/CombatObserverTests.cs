@@ -492,6 +492,26 @@ public class CombatObserverTests
         Assert.That(SpellPairs.Find(Observe().Fights, [Rush, Cleave]), Has.Count.EqualTo(pairs));
     }
 
+    [TestCase("Boulder Rush", 9000, 1)]
+    [TestCase("Boulder Rush", 30000, 0, Description = "also without the channel")]
+    [TestCase("Cleave", 9000, 0, Description = "nothing tells that it belongs to it")]
+    public void TicksOfAChannelHaveNoTimer(string name, long last, int ticks)
+    {
+        var spells = Substitute.For<IDbcSpellService>();
+        spells.SpellCount.Returns(2);
+        spells.Exists(default).ReturnsForAnyArgs(true);
+        spells.GetName(Rush).Returns("Boulder Rush");
+        spells.GetName(Charge).Returns(name);
+        spells.GetSpellDuration(Rush).Returns(System.TimeSpan.FromSeconds(5));
+        Add(SniffEventType.CombatEnter, 0);
+        Add(SniffEventType.SpellCast, 5000, Rush);
+        foreach (var time in new[] { 6000, 7000, 8000, last })
+            Add(SniffEventType.SpellCast, time, Charge);
+        Add(SniffEventType.CombatExit, 60000);
+        var record = Observe(spells);
+        Assert.That((record.Ticks.Count, record.Spells.ContainsKey(Charge)), Is.EqualTo((ticks, ticks == 0)));
+    }
+
     [TestCase("Boulder Rush (Charge)", true, Description = "the parts of one ability")]
     [TestCase("Cleave", false)]
     public void APartOfAnAbilityIsLeftOutAtOnce(string name, bool isPart)

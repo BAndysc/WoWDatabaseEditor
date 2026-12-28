@@ -100,6 +100,9 @@ internal sealed class CombatNotes(CombatRecord record, IDbcSpellService spells)
     /// <summary>What something else casts.</summary>
     private void AddEffects()
     {
+        foreach (var (spell, channel, count) in record.Ticks)
+            notes.Add($"Left out: {spells.Named(spell)}. It comes only while the creature channels {spells.Named(channel)} ({count} times, first in packet {record.PacketsOf(spell).First()}): " +
+                "a tick of that, and no timer. Check that the core has a script for it when the data of the spell does not cast it");
         if (record.UnexplainedCasts.Count > 0)
             notes.Add($"Not in the draft, marked as cast by something else, and nothing which was seen does it: {string.Join(", ", record.UnexplainedCasts.Select(s =>
                 $"{spells.Named(s)} {record.TriggeredCasts.Of(s)!.Count} times, first in packet {record.TriggeredCasts.Of(s)![0]}"))}. An effect which only the server knows, or a script casts it as triggered");

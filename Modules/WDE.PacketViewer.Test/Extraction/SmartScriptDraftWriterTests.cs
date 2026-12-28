@@ -77,6 +77,23 @@ public class SmartScriptDraftWriterTests
             Is.EqualTo("9997 2 0; 11 10 0; 9996 2100 2200; 1"));
     }
 
+    [Test]
+    public async Task WhatComesAtOnceIsOneEvent()
+    {
+        var both = AmbientKey.Of(10);
+        var drafts = await Writer.Ambient(7, [new AmbientAction { Kind = AmbientKind.Spell, Spell = 10, RepeatMin = 1000, RepeatMax = 2000, Together = both },
+            new AmbientAction { Kind = AmbientKind.Emotes, Emotes = [15, 4], RepeatMin = 1000, RepeatMax = 2000, Together = both }], new List<string>());
+        Assert.That(Json(drafts.Single()).SelectToken("script.events")!.Single()["actions"]!.Count(), Is.EqualTo(2));
+    }
+
+    [Test]
+    public async Task TheNextStepOfAnAnswerIsInItsList()
+    {
+        var action = new AmbientAction { Kind = AmbientKind.Spell, Spell = 10, RepeatMin = 0, RepeatMax = 0, Answers = new SpellAnswer(55, new TimeRange(0, 200)), Then = [new AmbientFollower(11, 5500, null, false)] };
+        var drafts = await Writer.Ambient(7, [action], new List<string>());
+        Assert.That(string.Join("; ", Json(drafts.Single()).SelectToken("script.events[0].actions")!.Select(a => $"{a["id"]} {string.Join(" ", a["params"]!)}")), Is.EqualTo("9997 2 0; 11 10; 9996 5500 5500; 11 11"));
+    }
+
     [TestCase(0, 200, "8 [55]: 11 10")]
     [TestCase(1000, 4000, "8 [55]: 9997 2 0; 9996 1000 4000; 11 10")]
     public async Task AnAnswerIsAnEventOfTheHit(int from, int to, string expected)

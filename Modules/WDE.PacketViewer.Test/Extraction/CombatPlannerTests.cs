@@ -367,6 +367,14 @@ public class CombatPlannerTests
         Assert.That((plan.RepeatMin, plan.RepeatMax), Is.EqualTo((10000, expectedMax)));
     }
 
+    [TestCase(7500, CombatCast.Timed)]
+    [TestCase(19000, CombatCast.LowHealth)]
+    public void AlwaysAtTheSameTimeIsATimer(int last, CombatCast expected)
+    {
+        var seen = new CombatObservation { Spell = 1, OnSelf = 5, First = { 6100, 6100, 6300, 7000, last }, Health = { 48, 22, 30, 35, 41 } };
+        Assert.That(Plan(seen).Cast, Is.EqualTo(expected));
+    }
+
     [TestCase(1, false, 1)]
     [TestCase(1, true, 0, Description = "a heal at low health needs no other reason")]
     [TestCase(3, false, 0)]

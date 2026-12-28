@@ -212,7 +212,14 @@ public static class CombatPlanner
 
     /// <summary>A timer casts at any health.</summary>
     private static bool IsOfLowHealth(CombatObservation seen) => IsNearDeath(seen) || seen.Health.Count >= CombatTimes.EnoughSamples && seen.Health.Max() <= LowHealthPct
-        && (seen.OnSelf > seen.OnOthers || IsAtOneHealth(seen) || IsMissedByLongFight(seen));
+        && !IsAtOneTime(seen) && (seen.OnSelf > seen.OnOthers || IsAtOneHealth(seen) || IsMissedByLongFight(seen));
+
+    /// <summary>In milliseconds.</summary>
+    private const int SameTime = 1500;
+
+    /// <summary>Always about so long after the beginning of the fight, no matter how much health it has then: a timer.</summary>
+    internal static bool IsAtOneTime(CombatObservation seen) => !seen.IsHeal && seen.First.Count >= CombatTimes.ManySamples && seen.First.Max() - seen.First.Min() <= SameTime
+        && seen.Health.Max() - seen.Health.Min() > SameHealth;
 
     /// <summary>(without health it lives on for a scene, or it is shielded and goes on fighting: that tells nothing)</summary>
     private static bool IsNearDeath(CombatObservation seen) => seen.Repeat.Count == 0 && seen.Health.Count > 0 && seen.Health.Max() is > 0 and <= NearDeathPct;

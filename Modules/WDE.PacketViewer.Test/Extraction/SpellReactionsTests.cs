@@ -79,6 +79,22 @@ public class SpellReactionsTests
         Assert.That(record.StepsAfter([Answer], [step]), Is.EqualTo(Enumerable.Repeat(new SpellStep(step, Answer, new TimeRange(1000, 1200), 3), steps)));
     }
 
+    [TestCase(200, 1)]
+    [TestCase(900, 0, Description = "such a long wait has to be exact")]
+    public void AStepCanComeLater(int spread, int steps)
+    {
+        const uint step = 3;
+        var record = new SpellReactions();
+        for (int i = 0; i < 4; ++i)
+        {
+            record.AddCast("a", Answer, i * 60000);
+            // (the last one was out of sight)
+            if (i < 3)
+                record.AddCast("a", step, i * 60000 + 5300 + i * spread / 2);
+        }
+        Assert.That(record.StepsAfter([Answer], [step]), Has.Count.EqualTo(steps));
+    }
+
     [TestCase(Hit, false)]
     [TestCase(Answer, true)]
     public void ASpellWhichAnswersItselfIsNotDrafted(uint answer, bool isDrafted)

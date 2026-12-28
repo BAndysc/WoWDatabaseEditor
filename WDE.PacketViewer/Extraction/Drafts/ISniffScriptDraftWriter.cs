@@ -34,6 +34,8 @@ public sealed class AmbientAction
     public IReadOnlyList<AmbientFollower> Then { get; init; } = [];
     /// <summary>The spells one of which is cast instead of it, the most frequent first.</summary>
     public IReadOnlyList<AmbientSpell> OrElse { get; init; } = [];
+    /// <summary>All with the same key are done at once, null = it comes alone.</summary>
+    public AmbientKey? Together { get; init; }
     /// <summary>The spell which makes it do that when it hits the creature, null = a timer does it.</summary>
     public SpellAnswer? Answers { get; init; }
 }

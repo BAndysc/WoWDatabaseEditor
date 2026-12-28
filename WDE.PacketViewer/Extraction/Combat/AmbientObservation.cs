@@ -69,6 +69,20 @@ public sealed class AmbientObservation
     public List<int> Packets { get; } = new();
     public int Count { get; set; }
     public int OnSelf { get; set; }
+    /// <summary>How many came in the moment in which a spell of a player hit the creature.</summary>
+    public int AtHitsOfPlayers { get; set; }
+    /// <summary>These spells.</summary>
+    public HashSet<uint> HitsOfPlayers { get; } = [];
+    /// <summary>How many came right before the creature died.</summary>
+    public int AtOwnDeath { get; set; }
+
+    private const int MinHits = 3;
+    /// <summary>In percent.</summary>
+    private const int NearlyAll = 95;
+
+    /// <summary>What players do to it makes it cast, with more than one spell.</summary>
+    public bool AnswersPlayers => AtHitsOfPlayers >= MinHits && Amounts.IsAtLeast(AtHitsOfPlayers, Count, NearlyAll);
+    public bool IsOfOwnDeath => Count > 0 && Amounts.IsAtLeast(AtOwnDeath, Count, NearlyAll);
 
     /// <summary>The longest pause of a timer is so many times its shortest one, not more.</summary>
     public const int MaxSpread = 10;

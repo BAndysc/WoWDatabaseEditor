@@ -107,11 +107,20 @@ internal sealed class AmbientPlanner
                 ? ", and then again and again: an event of that hit begins with it, and no timer" : ": an event of that hit casts it, and no timer"));
             return;
         }
+        if (record.IsOfDeath(answer))
+        {
+            plan.Notes.Add($"Not in the draft: {when}, and the creature dies in the same moment ({answer.Seen.AtOwnDeath} times). One event does it, not both: the script of the death has it");
+            return;
+        }
         plan.Notes.Add($"{when}: the draft has an event of that hit");
+        var steps = record.StepsOfAnswers.Where(s => s.First == spell).OrderBy(s => s.After.Min).ToList();
+        foreach (var step in steps)
+            plan.Notes.Add($"{spells.Named(step.Spell)} always comes {step.After} after that ({step.Count} times): the same event does both");
         plan.Actions.Add(new AmbientAction
         {
             Kind = AmbientKind.Spell, Spell = spell, TargetEntry = answer.Seen.MostFrequentTarget, NeedsTarget = spells.NeedsTarget(spell), RepeatMin = 0, RepeatMax = 0,
-            Answers = new SpellAnswer(to, new TimeRange(TimeRounding.Down(after.Min), TimeRounding.Up(after.Max)), answer.IsOnCaster)
+            Answers = new SpellAnswer(to, new TimeRange(TimeRounding.Down(after.Min), TimeRounding.Up(after.Max)), answer.IsOnCaster),
+            Then = [.. steps.Select(s => new AmbientFollower(s.Spell, (s.After.Min + s.After.Max) / 2, null, false))]
         });
     }
 
@@ -169,6 +178,9 @@ internal sealed class AmbientPlanner
                    "so it belongs to some spawns or to something near them: a script of the spawns, or a condition";
         if (seen.AfterDeath is { } after)
             return $"It always came {after} after a creature died ({seen.SinceDeath.Count} of {seen.Count} times): something which happens at the death starts it, and no timer";
+        if (key.Kind == AmbientKind.Spell && seen.AnswersPlayers)
+            return $"{seen.AtHitsOfPlayers} of {seen.Count} casts came in the moment in which a spell of a player hit it: {string.Join(", ", seen.HitsOfPlayers.Select(s => spells.Named(s)))}. " +
+                   "Events of these hits cast it, and no timer";
         if (key.Kind == AmbientKind.Emotes && seen.IsIrregular)
             return $"{seen.Count} times with pauses of {TimeRange.Of(seen.Intervals)}: rather gestures of a talk (sniff_scene_draft) or a reaction to something, no timer";
         if (key.Kind == AmbientKind.Spell && record.Parts.TryGetValue(key.Spell, out var part))
@@ -195,8 +207,15 @@ internal sealed class AmbientPlanner
         var after = key.Kind == AmbientKind.Spell ? next[key.Spell].OrderBy(n => n.DelayMs).ToList() : [];
         foreach (var (spell, delay, times) in after)
             plan.Notes.Add($"{spells.Named(spell)} always comes {delay.Seconds()} after {spells.Named(key.Spell)} ({times} times): one event does both");
+        var together = record.TogetherOf(key);
+        if (together != null && plan.Actions.Find(a => a.Together == together) is { } partner)
+        {
+            (min, max) = (partner.RepeatMin, partner.RepeatMax);
+            plan.Notes.Add($"{namer.NameOf(key, seen)} always comes in the same moment as {(partner.Kind == AmbientKind.Spell ? spells.Named(partner.Spell) : partner.Kind == AmbientKind.Emotes ? "the emotes" : "the lines")}: one event does both");
+        }
         plan.Actions.Add(new AmbientAction
         {
+            Together = together,
             Kind = key.Kind, Spell = key.Spell, Line = key.Kind == AmbientKind.Lines ? LineOf(seen) : null,
             Emotes = MostFrequentEmotes(seen),
             TargetEntry = seen.MostFrequentTarget, NeedsTarget = key.Kind == AmbientKind.Spell && spells.NeedsTarget(key.Spell), RepeatMin = min, RepeatMax = max,

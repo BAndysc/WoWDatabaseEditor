@@ -94,6 +94,8 @@ public sealed class CombatRecord
     public IReadOnlyList<uint> EndlessChannels { get; internal set; } = [];
     /// <summary>What it casts always so long after another spell with which it answers to somebody: the next step of the answer.</summary>
     public IReadOnlyList<SpellStep> StepsOfReactions { get; internal set; } = [];
+    /// <summary>What comes again and again while it channels another spell.</summary>
+    public IReadOnlyList<ChannelTick> Ticks { get; internal set; } = [];
     /// <summary>It changes its faction soon after its spawn, null = it does not.</summary>
     public SpawnFaction? SpawnFaction { get; internal set; }
     public FightEnablers Enablers { get; } = new();

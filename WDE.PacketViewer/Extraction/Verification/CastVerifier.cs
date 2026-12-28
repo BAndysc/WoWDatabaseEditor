@@ -288,6 +288,8 @@ internal sealed class CastVerifier(CreatureComparison comparison)
             part.CantTell("It is a channel without an end, which it keeps up outside of fights: when is not compared. In a fight it stops to attack for it", fights.PacketsOf(cast.Spell));
         else if (fights.StepsOfReactions.FirstOrDefault(s => s.Spell == cast.Spell) is { Spell: > 0 } step)
             part.CantTell($"It always comes {step.After} after {spells.Named(step.First)}: the next step of that answer");
+        else if (cast.How != null && fights.Ticks.FirstOrDefault(t => t.Spell == cast.Spell) is { Spell: > 0 } tick)
+            part.CantTell($"It comes only while the creature channels {spells.Named(tick.Channel)}: a tick of that, and no timer", fights.PacketsOf(cast.Spell));
         else if (cast.How != null && fights.FollowingSpells.TryGetValue(cast.Spell, out var first))
             part.CantTell($"It always comes at once after {spells.Named(first)}: that spell casts it, or both belong to one event");
         else if (cast.How is { Target: CombatTarget.RandomEnemyButVictim })

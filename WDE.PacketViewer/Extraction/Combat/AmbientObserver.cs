@@ -25,6 +25,11 @@ public sealed class AmbientObserver
     /// <summary>A script waits rarely longer than that for its next step.</summary>
     private const int MaxFollow = 10000;
 
+    /// <summary>A step of a script takes always about the same time.</summary>
+    private const int MaxStepSpreadMs = 1000;
+    /// <summary>The client is told about a death a little later.</summary>
+    private const int DeathMs = 250;
+
     private readonly IDbcSpellService spells;
 
     public AmbientObserver(IDbcSpellService spells)
@@ -71,6 +76,10 @@ public sealed class AmbientObserver
                 if (record.Actions.Remove(AmbientKey.Of(reaction.Spell), out var seen))
                     answers[reaction.Spell] = new AmbientAnswer(reaction, seen);
             record.Answers = answers;
+            var casts = record.Actions.Keys.Where(a => a.Kind == AmbientKind.Spell).Select(a => a.Spell).ToList();
+            record.StepsOfAnswers = [.. record.Hits.StepsAfter(answers.Keys, casts).Where(step => step.After.Length <= MaxStepSpreadMs)];
+            foreach (var step in record.StepsOfAnswers)
+                record.Actions.Remove(AmbientKey.Of(step.Spell));
             record.EndlessChannels = FindChannels(record);
             foreach (var channel in record.EndlessChannels)
                 record.Actions.Remove(AmbientKey.Of(channel.Spell));
@@ -104,7 +113,7 @@ public sealed class AmbientObserver
         private readonly IReadOnlyList<SniffEvent> events;
         private readonly Dictionary<string, uint> entryOf;
         private readonly List<SniffEvent> spoken;
-        private readonly ILookup<string, long> fightsOf;
+        private readonly ILookup<string, long> fightsOf, deathsOf;
         private readonly SpellHitObserver hits;
         private readonly ChannelledTargets targets;
         private readonly Dictionary<string, Unit> units = new();
@@ -125,6 +134,7 @@ public sealed class AmbientObserver
             entryOf = sniff.Objects.GroupBy(o => o.Value.Guid).ToDictionary(o => o.Key, o => o.First().Key.Entry);
             spoken = events.Where(IsLine).ToList();
             fightsOf = events.Where(e => e is { Type: SniffEventType.CombatEnter, Guid: not null }).ToLookup(e => e.Guid!, e => e.TimeMs);
+            deathsOf = events.Where(e => e is { Type: SniffEventType.Death, Guid: not null }).ToLookup(e => e.Guid!, e => e.TimeMs);
             var objects = sniff.ObjectsByGuid();
             targets = new ChannelledTargets(objects);
             hits = new SpellHitObserver(objects, entry => IsLeftOut(entry) ? null : RecordOf(entry).Hits, spells, withPlayers: true);
@@ -223,6 +233,8 @@ public sealed class AmbientObserver
                     unit.TimesSinceSpawn = new Dictionary<AmbientKey, int>();
                     return true;
                 case SniffEventType.Death or SniffEventType.Despawn or SniffEventType.OutOfRange:
+                    if (e.Type == SniffEventType.Death)
+                        unit.Record.Deaths++;
                     EndPeace(unit);
                     if (e.Type == SniffEventType.Despawn && unit.TimesSinceSpawn != null)
                         foreach (var (what, times) in unit.TimesSinceSpawn)
@@ -269,6 +281,12 @@ public sealed class AmbientObserver
             if (unit.Run == null)
                 unit.Record.Runs.Add(unit.Run = []);
             unit.Run.Add(new TimedCast(spell, e.TimeMs));
+            var byPlayers = unit.Record.Hits.HitsOfPlayersAt(unit.Guid, e.TimeMs).ToList();
+            seen.HitsOfPlayers.UnionWith(byPlayers);
+            if (byPlayers.Count > 0)
+                seen.AtHitsOfPlayers++;
+            if (deathsOf[unit.Guid].Any(death => death - e.TimeMs is >= 0 and <= DeathMs))
+                seen.AtOwnDeath++;
 
             foreach (var (before, time) in unit.Last)
             {
@@ -348,6 +366,9 @@ public sealed class AmbientObserver
         if (again && e.TimeMs - before < MinInterval)
             return null;
         unit.Last[what] = e.TimeMs;
+        foreach (var (other, time) in unit.Last)
+            if (other.Kind != what.Kind && e.TimeMs - time <= AmbientRecord.SameMoment)
+                unit.Record.SameMoments[(other, what)] = unit.Record.SameMoments.GetValueOrDefault((other, what)) + 1;
         if (!unit.Record.Actions.TryGetValue(what, out var seen))
             seen = unit.Record.Actions[what] = new AmbientObservation();
         if (again)

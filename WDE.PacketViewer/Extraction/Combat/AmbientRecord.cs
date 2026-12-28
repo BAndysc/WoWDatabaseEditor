@@ -95,6 +95,30 @@ public sealed class AmbientRecord
         EmotesAtHits.Count > 0 && EmotesAtHits.MaxBy(e => e.Value) is var (to, count) && Hits.CountOfHits(to) is var times && count >= MinEmotesOfHits
         && Amounts.IsAtLeast(count, emotes.Count, MostEmotesOfHits) && Amounts.IsAtLeast(count, times, MostAnsweredHits) ? new EmoteAnswer(to, count, times, emotes) : null;
 
+    /// <summary>The casts which always come so long after an answer.</summary>
+    public IReadOnlyList<SpellStep> StepsOfAnswers { get; internal set; } = [];
+    /// <summary>How many of them died.</summary>
+    public int Deaths { get; internal set; }
+    /// <summary>The creature always dies with the hit, so the script of its death has it. Only for hits of players: the observer of the fights knows the ones of creatures, and takes them for the reason.</summary>
+    public bool IsOfDeath(AmbientAnswer answer) => answer.Reaction.Source is HitSource.Player or HitSource.Item && answer.Seen.IsOfOwnDeath && answer.Seen.AtOwnDeath * 2 >= Deaths;
+
+    /// <summary>How many times two different things came in the same moment.</summary>
+    internal Dictionary<(AmbientKey First, AmbientKey Then), int> SameMoments { get; } = new();
+
+    /// <summary>In percent of both.</summary>
+    private const int AlwaysTogether = 95;
+
+    /// <summary>A gesture, a line or a cast which always comes in the moment of another one: one event does both.</summary>
+    /// <returns>the key of both, null = it comes alone</returns>
+    public AmbientKey? TogetherOf(AmbientKey key)
+    {
+        foreach (var ((first, then), times) in SameMoments)
+            if ((first == key || then == key) && first.Kind != then.Kind && Actions.TryGetValue(first, out var one) && Actions.TryGetValue(then, out var other)
+                && times + SameMoments.GetValueOrDefault((then, first)) is >= MinParts and var both && Amounts.IsAtLeast(both, Math.Max(one.Count, other.Count), AlwaysTogether))
+                return first.Kind < then.Kind ? first : then;
+        return null;
+    }
+
     public bool WasHitBy(uint spell) => Hits.WasHitBy(spell);
 
     /// <summary>What they channel without an end, e.g. a beam. It is no action.</summary>
@@ -125,7 +149,7 @@ public sealed class AmbientRecord
 
     private const int MinParts = 5;
     /// <summary>In milliseconds.</summary>
-    private const int SameMoment = 50;
+    internal const int SameMoment = 50;
 
     private Dictionary<uint, AmbientFollow> FindParts()
     {

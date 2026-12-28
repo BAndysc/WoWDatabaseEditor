@@ -31,7 +31,7 @@ internal sealed class SmartAmbientWriter(uint entry, IDatabaseProvider database,
         {
             var repeat = new TimeRange(action.RepeatMin, action.RepeatMax);
             var isRandom = repeat.Length > 0 && !action.IsOnce;
-            return new Timer(action.FirstMs is { } first ? new TimeRange(first, first) : repeat, repeat, action.Then.Count > 0 || isRandom ? new AmbientKey(action.Kind, action.Spell) : null);
+            return new Timer(action.FirstMs is { } first ? new TimeRange(first, first) : repeat, repeat, action.Together is { } both ? both : action.Then.Count > 0 || isRandom ? new AmbientKey(action.Kind, action.Spell) : null);
         }
     }
 
@@ -65,7 +65,17 @@ internal sealed class SmartAmbientWriter(uint entry, IDatabaseProvider database,
     private async Task<SmartEvent> AnswerOf(AmbientAction action, SpellAnswer answer)
     {
         var does = await ActionOf(action);
-        return new SmartEvent { Id = SmartEventType.SpellHit, Params = [answer.Hit], Actions = answer.IsAtOnce ? [does] : [BeginList, After(answer.After), does] };
+        return new SmartEvent { Id = SmartEventType.SpellHit, Params = [answer.Hit], Actions = [.. WithAnswer(answer, does, action.Then)] };
+    }
+
+    private static List<SmartAction> WithAnswer(SpellAnswer answer, SmartAction does, IReadOnlyList<AmbientFollower> followers)
+    {
+        if (followers.Count == 0)
+            return answer.IsAtOnce ? [does] : [BeginList, After(answer.After), does];
+        var list = WithNext(does, followers);
+        if (!answer.IsAtOnce)
+            list.Insert(1, After(answer.After));
+        return list;
     }
 
     /// <summary>One list with the pauses between the spells.</summary>

@@ -185,6 +185,10 @@ internal sealed class SpellReactions
     public IEnumerable<uint> HitsAt(string guid, long timeMs) => !creatures.TryGetValue(guid, out var creature) ? []
         : creature.Hits.Where(h => Math.Abs(timeMs - h.Value.ArrivalMs) <= SameMomentMs && !sources.ContainsKey(h.Key)).Select(h => h.Key);
 
+    /// <summary>The spells of players which hit it in that moment.</summary>
+    public IEnumerable<uint> HitsOfPlayersAt(string guid, long timeMs) => !creatures.TryGetValue(guid, out var creature) ? []
+        : creature.Hits.Where(h => Math.Abs(timeMs - h.Value.ArrivalMs) <= SameMomentMs && sources.ContainsKey(h.Key)).Select(h => h.Key);
+
     public int CountOfHits(uint spell) => hits.GetValueOrDefault(spell);
 
     /// <summary>A spell of anybody hit one of them, nothing tells if it is the reason of something.</summary>
@@ -275,13 +279,18 @@ internal sealed class SpellReactions
         {
             SpellStep? best = null;
             foreach (var answer in answers)
-                if (WaitsBetween(answer, spell) is { Count: >= MinCount } waits && TimeRange.Of(waits) is { } after && (best is not { } other || after.Max < other.After.Max))
+                if ((WaitsBetween(answer, spell) ?? LaterWaits(answer, spell)) is { Count: >= MinCount } waits && TimeRange.Of(waits) is { } after && (best is not { } other || after.Max < other.After.Max))
                     best = new SpellStep(spell, answer, after, waits.Count);
             if (best is { } step)
                 result.Add(step);
         }
         return result;
     }
+
+    /// <summary>Such a long wait has to be exact.</summary>
+    private const int LaterMs = 10000;
+
+    private List<int>? LaterWaits(uint first, uint then) => WaitsAfterLast(first, then, LaterMs) is { Count: > 0 } waits && waits.Max() - waits.Min() <= SameWait ? waits : null;
 
     private const int SoonMs = 3000;
     /// <summary>In milliseconds: other timers would differ more from it.</summary>
@@ -296,7 +305,7 @@ internal sealed class SpellReactions
         var result = new List<SpellStep>();
         foreach (var spell in others)
             foreach (var first in firsts)
-                if (WaitsAfterLast(first, spell) is { Count: >= MinSameWaits } waits && TimeRange.Of(waits) is { } after && after.Max - after.Min <= SameWait)
+                if (WaitsAfterLast(first, spell, SoonMs) is { Count: >= MinSameWaits } waits && TimeRange.Of(waits) is { } after && after.Max - after.Min <= SameWait)
                 {
                     result.Add(new SpellStep(spell, first, after, waits.Count));
                     break;
@@ -305,7 +314,7 @@ internal sealed class SpellReactions
     }
 
     /// <returns>null = there is a cast without the first one soon before it</returns>
-    private List<int>? WaitsAfterLast(uint first, uint then)
+    private List<int>? WaitsAfterLast(uint first, uint then, int longestMs)
     {
         var waits = new List<int>();
         foreach (var creature in creatures.Values)
@@ -317,7 +326,7 @@ internal sealed class SpellReactions
             foreach (var step in steps)
             {
                 var last = begun.FindLastIndex(time => time <= step);
-                if (last == -1 || step - begun[last] > SoonMs)
+                if (last == -1 || step - begun[last] > longestMs)
                     return null;
                 waits.Add((int)(step - begun[last]));
             }

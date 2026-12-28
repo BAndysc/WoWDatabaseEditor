@@ -27,15 +27,21 @@ internal sealed class MangosAmbientWriter(uint entry, MangosFreeIds freeIds, Sce
     public async Task<IReadOnlyList<SniffScriptDraft>> Write(IReadOnlyList<AmbientAction> actions)
     {
         var events = new List<EventAiEvent>();
-        foreach (var action in actions)
-            if (await ActionsOf(action) is { Count: > 0 } does)
+        foreach (var together in actions.GroupBy(a => (a.Together, Alone: a.Together == null ? a : null)))
+        {
+            var action = together.First();
+            var does = new List<EventAiAction>();
+            foreach (var one in together)
+                does.AddRange(await ActionsOf(one));
+            if (does.Count > 0)
                 events.Add(action.Answers is { Hit: var hit }
                     ? new EventAiEvent { Id = EventAiEventType.SpellHit, Flags = EventAiEventFlags.Repeatable, Params = [hit, AnySchool, 0, 0], Actions = does }
                     : new EventAiEvent
                     {
-                        Id = EventAiEventType.TimerOutOfCombat, Flags = (action.IsOnce ? 0 : EventAiEventFlags.Repeatable) | (does.Count > 1 ? EventAiEventFlags.RandomAction : 0),
+                        Id = EventAiEventType.TimerOutOfCombat, Flags = (action.IsOnce ? 0 : EventAiEventFlags.Repeatable) | (action.OrElse.Count > 0 ? EventAiEventFlags.RandomAction : 0),
                         Params = [action.FirstMs ?? action.RepeatMin, action.FirstMs ?? action.RepeatMax, action.RepeatMin, action.RepeatMax], Actions = does
                     });
+        }
         return events.Count > 0 ? [.. relays, EventAi(entry, events)] : relays;
     }
 
