@@ -272,10 +272,16 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
     {
         if (seen is not { } times || times.Min >= old.Min && times.Max <= old.Max)
             return draft;
+        // (not one of them fits: between them and the times of the user is nothing)
+        if (count is > 1 and < FewTimes && (times.Min > old.Max || times.Max < old.Min))
+            return Around(times);
         var wider = new TimeRange(Math.Min(old.Min, TimeRounding.Down(times.Min)), Math.Max(old.Max, TimeRounding.Up(times.Max)));
         // (from the one to the other it would be any time)
         if (times.Min > FarFrom * old.Max || FarFrom * times.Max < old.Min)
             return draft.Length < wider.Length ? draft : wider;
+        // (the server can be late, but never early: an early one tells only that the shortest time is wrong)
+        if (count < FewTimes && times.Min < old.Min && (times.Median ?? times.Min) <= old.Max)
+            return wider with { Max = old.Max };
         // (the draft leaves out single long pauses. When most of them fit the times of the user, those are right)
         if (count < FewTimes || wider.Length < draft.Length)
             return wider;

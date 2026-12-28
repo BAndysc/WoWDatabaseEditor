@@ -45,6 +45,9 @@ internal sealed class CastTimes(CreatureComparison comparison)
         if (how.Cast == CombatCast.Timed && found.Count > 0 && !found.Exists(p => p.Fault.HasFlag(ScriptFaults.FirstTime)) &&
             seen.First.Count > 0 && seen.First.Min() is var earliest && TimerComparison.IsEarly(earliest, how.FirstMin))
             found.Add(new CastProblem(ScriptFaults.FirstTime, $"The first cast came a bit earlier, too, after {earliest.Seconds()}"));
+        if (how is { Cast: CombatCast.Timed, RepeatMax: > 0 } && found.Exists(p => p.Fault == ScriptFaults.FirstTime) && !found.Exists(p => p.Fault.HasFlag(ScriptFaults.Repeat)) &&
+            seen.Repeat.Count > 0 && seen.Repeat.Min() is var shortest && TimerComparison.IsEarly(shortest, how.RepeatMin))
+            found.Add(new CastProblem(ScriptFaults.Repeat, $"The next casts came a bit earlier, too, after {shortest.Seconds()}"));
         return found;
     }
 

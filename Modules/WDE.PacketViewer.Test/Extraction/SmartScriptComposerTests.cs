@@ -129,6 +129,16 @@ public class SmartScriptComposerTests
         Assert.That(e.Params, Is.EqualTo(new long[] { 5, 30, min, max }));
     }
 
+    /// <summary>The user has 1 - 2 s. The creature can be busy, but its timer never comes too early.</summary>
+    [TestCase(400, 9000, 1500, 0, 2000)]
+    [TestCase(8000, 9000, 8500, 8000, 9000)]
+    [TestCase(100, 200, 150, 0, 500)]
+    public async Task TwoPausesChangeOnlyWhatTheyDisprove(int shortest, int longest, int median, int min, int max)
+    {
+        var e = await Corrected(ScriptFaults.Repeat, new SeenTimes { Count = 3, Repeat = new SeenRange(shortest, longest, median), RepeatCount = 2 });
+        Assert.That((e.Params[2], e.Params[3]), Is.EqualTo(((long)min, (long)max)));
+    }
+
     /// <summary>It casts at the beginning of each fight, and nothing is known about its pauses.</summary>
     [Test]
     public async Task ATimerOfTheBeginningKeepsItsPauses()
