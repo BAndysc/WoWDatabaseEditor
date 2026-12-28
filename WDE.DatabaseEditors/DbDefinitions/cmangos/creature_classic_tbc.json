@@ -22,6 +22,18 @@
       "foreign_key": [
         "guid"
       ]
+    },
+    {
+      "table_name": "creature_conditional_spawn",
+      "foreign_key": [
+        "Guid"
+      ]
+    },
+    {
+      "table_name": "creature_spawn_data",
+      "foreign_key": [
+        "Guid"
+      ]
     }
   ],
   "groups": [
@@ -137,6 +149,43 @@
           "value_type": "MultiSpellParameter",
           "can_be_null": true,
           "preferred_width": 75.0
+        }
+      ]
+    },
+    {
+      "group_name": "Conditional Spawn",
+      "fields": [
+        {
+          "name": "Entry Alliance",
+          "help": "Creature entry spawned when the instance belongs to the Alliance team.",
+          "db_column_name": "EntryAlliance",
+          "foreign_table": "creature_conditional_spawn",
+          "value_type": "CreatureParameter"
+        },
+        {
+          "name": "Entry Horde",
+          "help": "Creature entry spawned when the instance belongs to the Horde team.",
+          "db_column_name": "EntryHorde",
+          "foreign_table": "creature_conditional_spawn",
+          "value_type": "CreatureParameter"
+        },
+        {
+          "name": "Conditional Spawn Comment",
+          "db_column_name": "Comments",
+          "foreign_table": "creature_conditional_spawn",
+          "value_type": "string"
+        }
+      ]
+    },
+    {
+      "group_name": "Additional Spawn Data",
+      "fields": [
+        {
+          "name": "Template Id",
+          "db_column_name": "Id",
+          "foreign_table": "creature_spawn_data",
+          "value_type": "TableReference(creature_spawn_data_template#Entry)Parameter",
+          "zero_is_blank": true
         }
       ]
     },
