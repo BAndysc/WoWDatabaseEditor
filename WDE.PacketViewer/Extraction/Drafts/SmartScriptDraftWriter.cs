@@ -93,7 +93,7 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
     {
         if (timer == null)
             return default;
-        var times = CombatPlanner.TimesOf(timer);
+        var times = CombatTimes.TimesOf(timer);
         return [times.First.Min, times.First.Max, times.Repeat.Min, times.Repeat.Max];
     }
 

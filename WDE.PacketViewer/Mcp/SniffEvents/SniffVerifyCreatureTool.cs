@@ -60,6 +60,8 @@ public sealed class SniffVerifyCreatureOutput
     public required int WithProblems { get; init; }
     [Description("What makes all results less reliable. Omitted = nothing")]
     public string? Warning { get; init; }
+    [Description("The entries which could not be checked, and why. Omitted = none")]
+    public IReadOnlyList<string>? Skipped { get; init; }
     public required IReadOnlyList<VerifiedCreatureDto> Creatures { get; init; }
 }
 
@@ -114,12 +116,18 @@ public class SniffVerifyCreatureTool : McpTool<SniffVerifyCreatureInput, SniffVe
 
         var documents = new List<SniffDocument>();
         foreach (var document in input.DocumentIndexes.Distinct())
-            documents.Add(new SniffDocument(document, (await SniffQueryHelpers.Load(documentManager, index, document, token)).Item2));
+            documents.Add(new SniffDocument(document, await SniffQueryHelpers.Load(documentManager, index, document, token)));
         List<SniffEventCollector> sniffs = [.. documents.Select(d => d.Sniff)];
         await database.WaitForCache();
         var checker = await CreatureChecker.Create(sniffs, entries is [var single] ? single : null, database, spells.Value, reader, token);
-        if (entries?.FirstOrDefault(e => !checker.WasSeen(e)) is { } absent and not 0)
-            throw new McpToolException($"The creature {absent} is not in the sniffs");
+        var skipped = new List<string>();
+        if (entries != null)
+        {
+            skipped.AddRange(entries.Where(e => !checker.WasSeen(e)).Select(e => $"The creature {e} is not in the sniffs"));
+            skipped.AddRange(entries.Where(e => checker.WasSeen(e) && database.GetCachedCreatureTemplate(e) == null).Select(e => $"The database has no creature {e}"));
+            if (skipped.Count == entries.Count)
+                throw new McpToolException(string.Join("; ", skipped));
+        }
 
         var drafts = ScriptDraftInput.Read(input.Drafts);
         // the scripts of a spawn have no scenes of their own
@@ -129,12 +137,8 @@ public class SniffVerifyCreatureTool : McpTool<SniffVerifyCreatureInput, SniffVe
         foreach (var entry in entries ?? checker.Entries)
         {
             token.ThrowIfCancellationRequested();
-            if (database.GetCachedCreatureTemplate(entry) is not { } template)
-            {
-                if (entries != null)
-                    throw new McpToolException($"The database has no creature {entry}");
+            if (database.GetCachedCreatureTemplate(entry) is not { } template || !checker.WasSeen(entry) && entries != null)
                 continue;
-            }
             var script = await checker.Read(entry, input.SpawnGuid, drafts);
             if (entries == null && !input.IncludeWithoutScript && script.IsEmpty)
                 continue;
@@ -146,6 +150,8 @@ public class SniffVerifyCreatureTool : McpTool<SniffVerifyCreatureInput, SniffVe
                 script.Notes.AddRange(await spellTargets.Value.NotesOf(sniffs, script.AllCasts));
             var scenes = plays == null ? null : await plays.Verify(entry, documents, drafts, token);
             var verification = checker.Verify(entry, script);
+            if (entries != null && input.SpawnGuid == null)
+                verification = await SpawnScripts.Explain(database, checker, entry, verification);
             // the score is about the fights and the timers
             if (scenes?.DescribeWrong() is { } wrongScenes)
                 verification = verification with { Notes = [wrongScenes, .. verification.Notes] };
@@ -156,7 +162,7 @@ public class SniffVerifyCreatureTool : McpTool<SniffVerifyCreatureInput, SniffVe
         List<DraftProblem> problems = [.. await DraftValidator.Validate(tools, drafts, token), .. DraftedTexts.Check(drafts, documents.SelectMany(d => d.Sniff.Events))];
         return new SniffVerifyCreatureOutput
         {
-            DraftProblems = problems.Count > 0 ? problems : null,
+            DraftProblems = problems.Count > 0 ? problems : null, Skipped = skipped.Count > 0 ? skipped : null,
             Warning = spells.Value.WarningOfMissingData(), Checked = creatures.Count, WithProblems = wrong.Count,
             Creatures = entries != null ? creatures : wrong.OrderBy(c => c.Verification.Score).ThenBy(c => c.Entry).Take(input.Limit)
                 .Select(c => new VerifiedCreatureDto { Entry = c.Entry, Name = c.Name, Verification = c.Verification.OnlyProblems() }).ToList()

@@ -23,7 +23,7 @@ public sealed class CombatRecord
     public DeathSpells DeathSpells { get; internal set; } = DeathSpells.None;
     public IReadOnlyList<CombatLine> Lines { get; internal set; } = [];
     /// <summary>All lines of these moments, also the ones which it says at any time.</summary>
-    public IReadOnlyList<(CombatCast When, string Text)> SaidAt { get; internal set; } = [];
+    public IReadOnlyList<SaidLine> SaidAt { get; internal set; } = [];
     public IReadOnlyList<string> LineNotes { get; internal set; } = [];
     /// <summary>What it says in the middle of fights.</summary>
     public SpellLines SpellLines { get; internal set; } = SpellLines.None;

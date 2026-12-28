@@ -135,6 +135,9 @@ public unsafe partial class SniffEventCollector
         if (IsCreature(created.Guid))
         {
             TakeInitialState(basePacket, in created, info, spawned);
+            // its script lets it attack in the moment of its spawn
+            if (spawned && (created.Values.GetIntOrDefault(UpdateFields.UnitFlags) & (long)GameDefines.UnitFlags.InCombat) != 0)
+                Add(basePacket, SniffEventType.CombatEnter, created.Guid);
             // its script lets it go in the moment of its spawn
             if (spawned && created.Movement != null && created.Movement->SplineData != null && created.Movement->SplineData->MoveData != null)
                 AddMove(basePacket, created.Guid);

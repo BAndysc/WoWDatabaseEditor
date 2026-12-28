@@ -7,7 +7,7 @@ using WowPacketParser.Proto;
 
 namespace WDE.PacketViewer.Extraction.Drafts;
 
-/// <summary>Actors which attack the player when they are done with their part. No packet tells who begins a fight, but how it goes on does.</summary>
+/// <summary>Actors which attack the player when they are done with their part. How the fight goes on tells who begins it.</summary>
 /// <param name="events">of the sniff</param>
 /// <param name="melee">of the sniff</param>
 /// <param name="objects">all objects of the sniff by the guid</param>
@@ -42,7 +42,8 @@ public sealed class SceneAttacks(IReadOnlyList<SniffEvent> events, MeleeLog mele
     {
         if (FirstFightOf(actor, startMs) is not { Entry: { } entry } fight || HasPlayerBegun(actor, fight.TimeMs))
             return null;
-        var last = steps.FindLast(s => s.Actor == actor && s is not { Kind: SceneStepKind.Move, TargetsPlayer: true } && s.Time + startMs < fight.TimeMs);
+        var last = steps.FindLast(s => s.Actor == actor && s is not { Kind: SceneStepKind.Move, TargetsPlayer: true } && s.Time + startMs < fight.TimeMs)
+            ?? steps.Find(s => s.SummonedActor == actor);
         if (last == null)
             return null;
         var chase = ChaseOf(actor, last.Time + startMs, fight.TimeMs);

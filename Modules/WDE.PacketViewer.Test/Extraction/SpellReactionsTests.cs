@@ -21,7 +21,7 @@ public class SpellReactionsTests
         var spells = Substitute.For<IDbcSpellService>();
         spells.GetMissileSpeed(Hit).Returns(speed);
         var record = new SpellReactions();
-        var hits = new WDE.PacketViewer.Extraction.Combat.SpellHits(new Dictionary<string, SniffObjectInfo> { ["a"] = new() { Entry = entry } }, _ => record, spells, withPlayers: false);
+        var hits = new SpellHitObserver(new Dictionary<string, SniffObjectInfo> { ["a"] = new() { Entry = entry } }, _ => record, spells, withPlayers: false);
         hits.Add(new SniffEvent { Type = SniffEventType.Spawn, Guid = "caster", ObjectType = UniversalHighGuid.Creature, Position = [0, 0, 0] });
         hits.Add(new SniffEvent { Type = SniffEventType.Move, Guid = "a", ObjectType = UniversalHighGuid.Creature, From = [30, 90, 0], Position = [30, 0, 0], DurationMs = 5000 });
         for (int i = 1; i < 4; ++i)
@@ -164,5 +164,22 @@ public class SpellReactionsTests
             record.AddCast("a", Answer, hit + againMs);
         }
         Assert.That(record.Find().Count(), Is.EqualTo(reactions));
+    }
+
+    [TestCase(SniffEventType.SpellCast, false, Description = "a player in a fight")]
+    [TestCase(SniffEventType.SpellCast, true, Description = "a creature which a player controls")]
+    [TestCase(SniffEventType.AuraApplied, false)]
+    public void AHitOfAnybodyIsKnown(SniffEventType type, bool ofCreature)
+    {
+        var record = new SpellReactions();
+        var hits = new SpellHitObserver(new Dictionary<string, SniffObjectInfo> { ["a"] = new() { Entry = 7 } }, _ => record, Substitute.For<IDbcSpellService>(), withPlayers: true);
+        var isAura = type == SniffEventType.AuraApplied;
+        hits.Add(new SniffEvent
+        {
+            Type = type, Spell = Hit, ByPlayer = true, InCombat = true, Guid = isAura ? "a" : "b", Target = isAura ? null : "a",
+            ObjectType = ofCreature ? UniversalHighGuid.Creature : UniversalHighGuid.Player
+        });
+        Assert.That(record.WasHitBy(Hit));
+        Assert.That(record.WasHitBy(Answer), Is.False);
     }
 }

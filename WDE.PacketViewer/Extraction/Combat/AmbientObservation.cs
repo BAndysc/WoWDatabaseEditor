@@ -1,0 +1,152 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using WDE.PacketViewer.Extraction.Verification;
+using WDE.PacketViewer.Mcp.SniffEvents;
+
+namespace WDE.PacketViewer.Extraction.Combat;
+
+public enum AmbientKind
+{
+    Spell,
+    /// <summary>All emotes: they share one timer.</summary>
+    Emotes,
+    /// <summary>All lines, a random one is said.</summary>
+    Lines
+}
+
+/// <summary>What is repeated. Only a spell has an id.</summary>
+public readonly record struct AmbientKey(AmbientKind Kind, uint Spell = 0)
+{
+    public static readonly AmbientKey Emotes = new(AmbientKind.Emotes), Lines = new(AmbientKind.Lines);
+    public static AmbientKey Of(uint spell) => new(AmbientKind.Spell, spell);
+}
+
+/// <summary>One thing which the creatures of an entry do outside of combat.</summary>
+public sealed class AmbientObservation
+{
+    /// <summary>The next line is always the same one: a monologue. A random one follows sometimes.</summary>
+    private const float SameNext = 0.8f;
+    private const int FewLines = 3;
+
+    private readonly Dictionary<(string line, string next), int> followedBy = new();
+
+    /// <summary>The first event of each line, and how many times it was said.</summary>
+    public Dictionary<string, (SniffEvent First, int Count)> Lines { get; } = new();
+    /// <summary>What each creature says, by its guid.</summary>
+    private readonly Dictionary<string, HashSet<string>> linesOf = new();
+
+    /// <summary>The creatures which have other lines than the rest of their entry: not one line of several of them is said by two.</summary>
+    /// <returns>their guids, empty = they share lines, or nobody can tell yet</returns>
+    public IReadOnlyCollection<string> UnitsWithOwnLines()
+    {
+        var talkative = linesOf.Where(l => l.Value.Count >= FewLines).ToList();
+        return talkative.Count > 1 && talkative.Sum(l => l.Value.Count) == talkative.SelectMany(l => l.Value).Distinct().Count() ? [.. talkative.Select(l => l.Key)] : [];
+    }
+
+    /// <summary>How many lines were said while others spoke next to it.</summary>
+    public int InTalk { get; set; }
+
+    /// <summary>The lines belong to a scene: others answer, or they come in the same order.</summary>
+    public bool IsScene => InTalk * 2 > Count || Lines.Count >= FewLines && IsMonologue || Lines.Values.All(l => l.Count == 1);
+
+    private bool IsMonologue => followedBy.Count > 0 && followedBy.GroupBy(f => f.Key.line).Sum(g => g.Max(f => f.Value)) >= followedBy.Values.Sum() * SameNext;
+
+    public void AddLine(SniffEvent e, string? before)
+    {
+        Lines[e.Text!] = Lines.TryGetValue(e.Text!, out var said) ? (said.First, said.Count + 1) : (e, 1);
+        if (!linesOf.TryGetValue(e.Guid ?? "", out var own))
+            own = linesOf[e.Guid ?? ""] = new HashSet<string>();
+        own.Add(e.Text!);
+        if (before != null)
+            followedBy[(before, e.Text!)] = followedBy.GetValueOrDefault((before, e.Text!)) + 1;
+    }
+
+    public List<int> Intervals { get; } = new();
+    public Dictionary<uint, int> Emotes { get; } = new();
+    public Dictionary<uint, int> TargetEntries { get; } = new();
+    public HashSet<string> Units { get; } = new();
+    public List<int> Packets { get; } = new();
+    public int Count { get; set; }
+    public int OnSelf { get; set; }
+
+    /// <summary>The longest pause of a timer is so many times its shortest one, not more.</summary>
+    public const int MaxSpread = 10;
+    /// <summary>Gestures of a talk, a dance of many steps, reactions: no timer makes such pauses.</summary>
+    public bool IsIrregular => Intervals.Count > 0 && Intervals.Max() > Intervals.Min() * MaxSpread;
+
+    private const int ManyPauses = 20;
+    /// <summary>The longest of the usual pauses is so many times the shortest one.</summary>
+    private const int UsualSpread = 3;
+    /// <summary>In percent of the pauses.</summary>
+    private const int MostPauses = 80;
+    /// <summary>The first of so many can be too short.</summary>
+    private const int ShortOutliers = 20;
+
+    /// <summary>Of an irregular action whose pauses are nearly all close to each other: a timer which was interrupted a few times. null = it is regular, or there is no such timer.</summary>
+    public TimeRange? RegularPauses
+    {
+        get
+        {
+            if (Intervals.Count < ManyPauses || !IsIrregular)
+                return null;
+            var sorted = Intervals.Order().ToList();
+            var first = sorted.Count / ShortOutliers;
+            var last = sorted.FindLastIndex(pause => pause <= sorted[first] * UsualSpread);
+            return Amounts.IsAtLeast(last - first + 1, sorted.Count, MostPauses) ? new TimeRange(sorted[first], sorted[last]) : null;
+        }
+    }
+
+    /// <summary>From the last death of another creature, each time when there was one before it.</summary>
+    internal List<int> SinceDeath { get; } = new();
+    /// <summary>After how many deaths: several creatures can do it after one.</summary>
+    private int deaths;
+    private long? lastDeathAt;
+
+    internal void AddSinceDeath(long time, long death)
+    {
+        SinceDeath.Add((int)(time - death));
+        if (lastDeathAt != death)
+            deaths++;
+        lastDeathAt = death;
+    }
+
+    private const int EnoughDeaths = 3;
+    /// <summary>In milliseconds: a script waits always the same time.</summary>
+    private const int DeathSpread = 1000;
+    /// <summary>It always came so long after a creature died, but the first time: the death starts it, and no timer. null = no</summary>
+    public TimeRange? AfterDeath => deaths >= EnoughDeaths && Count - SinceDeath.Count <= 1 && TimeRange.Of(SinceDeath) is { } after && after.Max - after.Min <= DeathSpread ? after : null;
+
+    /// <summary>How many times creatures began with it: in sight and outside of fights, without a break.</summary>
+    internal int Runs { get; set; }
+    /// <summary>How long the creatures which did it were in sight, all the time.</summary>
+    internal List<long> SeenFor { get; } = new();
+    /// <summary>How long the creatures were in sight before they did it the first time.</summary>
+    internal List<int> SilentBefore { get; } = new();
+    /// <summary>How long they were in sight after the last time.</summary>
+    internal List<int> SilentAfter { get; } = new();
+
+    /// <summary>How many times each creature did it from its spawn to its despawn.</summary>
+    internal List<int> TimesInLife { get; } = new();
+    private const int EnoughLives = 5;
+    /// <summary>All creatures did it so many times, and then were silent for longer than any pause: steps of a list, no endless timer. null = no such number</summary>
+    public int? TimesOfAll => TimesInLife.Count >= EnoughLives && TimesInLife[0] is > 1 and var times && TimesInLife.TrueForAll(t => t == times) &&
+                              SilentAfter.Min() > Intervals.Max() ? times : null;
+
+    private const int MinStops = 3;
+    /// <summary>A silence of so many of its longest pauses is no pause of the timer.</summary>
+    private const int LongSilence = 3;
+    /// <summary>Creatures in sight for long do it a few times, and not before nor after: something starts it, and no timer.</summary>
+    public bool Stops => Intervals.Count > 0 && Intervals.Max() * LongSilence is var longest && SilentBefore.Count(ms => ms > longest) + SilentAfter
+        .Count(ms => ms > longest) is >= MinStops and var silences && silences >= Runs;
+    public int LongestSilence => SilentBefore.Concat(SilentAfter).DefaultIfEmpty().Max();
+
+    /// <summary>With fewer creatures it can be a part of a scene.</summary>
+    private const int BuffedUnits = 3;
+    /// <summary>Each of them casts a long buff on itself, and not again before it is over. Nor were they without it for long.</summary>
+    public bool IsOwnBuff(int durationMs) => Units.Count >= BuffedUnits && OnSelf == Count && Intervals.All(pause => pause >= durationMs / 2) &&
+        SilentBefore.Count(ms => ms > durationMs) * 2 <= Units.Count;
+
+    /// <summary>null = itself</summary>
+    public uint? MostFrequentTarget => TargetEntries.Count > 0 && TargetEntries.Values.Sum() > OnSelf ? TargetEntries.MaxBy(t => t.Value).Key : null;
+}

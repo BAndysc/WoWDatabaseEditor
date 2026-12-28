@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using WDE.PacketViewer.Mcp.SniffEvents;
 using WDE.Common.Database;
 using WDE.Common.Utils;
 using WDE.PacketViewer.Utils;
@@ -27,7 +28,7 @@ namespace WDE.PacketViewer.Processing.Processors
         private GossipMenu? currentGossipMenu;
         private Dictionary<uint, GossipMenu> menus = new();
         private Dictionary<uint, IBroadcastText> broadcastTexts = new();
-        private List<(uint entry, List<(uint broadcastText, float probability)>)> npcTexts = new();
+        private List<(uint entry, List<NpcTextOption>)> npcTexts = new();
         private (uint menuId, uint optionIndex)? lastChosenOption;
 
         private HashSet<uint> templatesNotExistingInDb = new();
@@ -262,10 +263,10 @@ namespace WDE.PacketViewer.Processing.Processors
 
         protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketNpcText packet)
         {
-            List<(uint broadcastText, float probability)> texts = new();
+            List<NpcTextOption> texts = new();
             foreach (ref readonly var text in packet.Texts.AsSpan())
             {
-                texts.Add((text.BroadcastTextId, text.Probability));
+                texts.Add(new NpcTextOption(text.BroadcastTextId, text.Probability));
             }
             npcTexts.Add((packet.Entry, texts));
             return base.Process(in basePacket, in packet);
@@ -374,7 +375,7 @@ namespace WDE.PacketViewer.Processing.Processors
                 }));
             }
 
-            List<(uint entry, List<(uint broadcastText, float probability)>)> npcTextsToInsert = new();
+            List<(uint entry, List<NpcTextOption>)> npcTextsToInsert = new();
             foreach (var npcText in npcTexts)
             {
                 var model = await databaseProvider.GetNpcText(npcText.entry);

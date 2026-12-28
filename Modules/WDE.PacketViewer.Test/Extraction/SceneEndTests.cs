@@ -96,6 +96,16 @@ public class SceneEndTests
     {
         var way = new SceneStep { Kind = SceneStepKind.Move, Entry = A, Actor = "a", Time = 2000, Packet = 20, Position = [0, 0, 0] };
         SniffEvent Other(int packet, SniffEventType type) => new() { Packet = packet, TimeMs = packet * 100, Type = type, Guid = "c", Entry = A, Text = "x", Position = [distance, 0, 0] };
-        Assert.That(SceneNotes.OfOtherPlaces([Other(50, SniffEventType.Chat), Other(70, SniffEventType.Move)], [Step(0, A), way]).Any(), Is.EqualTo(isTold));
+        Assert.That(SceneNotes.OfOtherPlaces([Other(50, SniffEventType.Chat), Other(70, SniffEventType.Move)], [Step(0, A), way], new Dictionary<string, SniffObjectInfo>()).Any(),
+            Is.EqualTo(isTold));
+    }
+
+    [TestCase(200f, true)]
+    [TestCase(20f, false, Description = "they stand together")]
+    public void OneWayIsNotForSpawnsWhichStandElsewhere(float distance, bool isTold)
+    {
+        SniffObjectInfo At(string guid, float x) => new() { Guid = guid, Entry = A, ObjectType = UniversalHighGuid.Creature, FirstPosition = [x, 0, 0] };
+        var way = new SceneStep { Kind = SceneStepKind.Move, Entry = A, Actor = "a", Time = 2000, Packet = 20, Position = [5, 0, 0] };
+        Assert.That(SceneNotes.OfOtherPlaces([], [way], new Dictionary<string, SniffObjectInfo> { ["a"] = At("a", 0), ["b"] = At("b", distance) }).Any(), Is.EqualTo(isTold));
     }
 }

@@ -39,6 +39,10 @@ public sealed record CombatLine(CombatCast When, int Chance, int HealthPct, Scen
     };
 }
 
+/// <param name="When">the moment</param>
+/// <param name="Text">the line which was said then</param>
+public readonly record struct SaidLine(CombatCast When, string Text);
+
 /// <summary>Finds the lines of the fights in the events of sniffs.</summary>
 public sealed class CombatTalk
 {
@@ -60,7 +64,7 @@ public sealed class CombatTalk
 
     private sealed class OfEntry
     {
-        public int Fights, Deaths, Spawns, Fled, KilledAtOnce, UnclearLines;
+        public int Fights, Deaths, Spawns, Fled, KilledAtOnce;
         public float FleeHealth;
         public Dictionary<CombatCast, Dictionary<string, (SniffEvent first, int count)>> Lines { get; } = new() { [CombatCast.Aggro] = new(), [CombatCast.Death] = new(), [CombatCast.Spawn] = new() };
         /// <summary>What was said right after a spawn, also when a fight began then.</summary>
@@ -71,12 +75,23 @@ public sealed class CombatTalk
         public TimeRange? LateAfter;
         /// <summary>The lines at other times.</summary>
         public Dictionary<string, int> Elsewhere { get; } = new();
-        /// <summary>What it says when a player chooses a gossip option.</summary>
+        /// <summary>What it says when a player chooses a gossip option, clicks it or uses an item on it.</summary>
         public HashSet<string> Answers { get; } = new();
+        /// <summary>Lines at the beginning of a fight which began with an item of a player: the item, or the fight, makes it speak.</summary>
+        public List<SniffEvent> AfterItem { get; } = new();
+        /// <summary>The fights which began with an item, and the lines after one without a fight.</summary>
+        public int FightsWithItem, LinesOfItem;
         /// <summary>Killed at once: the line can be the one of the aggro or of the death. The other fights can tell which one it is.</summary>
         public List<(SniffEvent Line, bool IsAfterDeath)> Unclear { get; } = new();
         public HashSet<string> SaidWhenKilledAtOnce { get; } = new();
+        /// <summary>Lines of creatures which appeared in a fight: the spawn and the aggro are the same moment.</summary>
+        public HashSet<string> SaidInFightFromSpawn { get; } = new();
     }
+
+    /// <param name="Time">of the spawn</param>
+    /// <param name="Line">which came with it, null = none</param>
+    /// <param name="IsFighting">from the first moment</param>
+    private readonly record struct Appearance(long Time, string? Line, bool IsFighting);
 
     private readonly record struct LateLine(SniffEvent Line, int AfterMs);
 
@@ -86,12 +101,15 @@ public sealed class CombatTalk
         public long Start;
         public long? Death;
         public bool Spoke;
+        public bool IsWithItem;
     }
 
     /// <summary>The last one of each creature.</summary>
     private readonly Dictionary<string, Fight> fights = new();
     /// <summary>When the creatures spawned which did not speak yet.</summary>
     private readonly Dictionary<string, long> spawned = new();
+    /// <summary>The last spawn of each creature.</summary>
+    private readonly Dictionary<string, Appearance> appearances = new();
     /// <summary>The last line of a creature, when nothing tells yet what it is for.</summary>
     private readonly Dictionary<string, SniffEvent> pending = new();
     /// <summary>When the creature of a pending line spawned, when that was not long before.</summary>
@@ -100,6 +118,24 @@ public sealed class CombatTalk
     private readonly Dictionary<string, long> reactions = new();
     /// <summary>When a player chose an option of their gossip, or clicked them.</summary>
     private readonly Dictionary<string, long> asked = new();
+
+    /// <summary>The spells of the items which a player used.</summary>
+    private readonly HashSet<uint> itemSpells = new();
+    /// <summary>When a player used an item on them.</summary>
+    private readonly Dictionary<string, long> itemHits = new();
+
+    /// <summary>What players do with their items; not only the events of creatures are needed for that.</summary>
+    public void AddItem(SniffEvent e)
+    {
+        if (e.Spell is not { } spell)
+            return;
+        if (e.Type == SniffEventType.PlayerUseItem)
+            itemSpells.Add(spell);
+        else if (e is { Type: SniffEventType.SpellCast, IsOfCreature: false, Target: { } target } && itemSpells.Contains(spell))
+            itemHits[target] = e.TimeMs;
+    }
+
+    private bool IsHitByItem(string guid, long time) => itemHits.TryGetValue(guid, out var hit) && time - hit <= AnswerMs;
 
     /// <summary>The player made it speak.</summary>
     public bool IsAnswer(SniffEvent line) => asked.TryGetValue(line.Guid!, out var question) && line.TimeMs - question <= AnswerMs;
@@ -117,7 +153,9 @@ public sealed class CombatTalk
             case SniffEventType.Spawn:
                 data.Spawns++;
                 reactions.Remove(guid);
-                if (Take(guid, e.TimeMs - BeforeSpawnMs) is { } early)
+                var early = Take(guid, e.TimeMs - BeforeSpawnMs);
+                appearances[guid] = new Appearance(e.TimeMs, early?.Text, false);
+                if (early != null)
                 {
                     data.SaidAfterSpawn.Add(early.Text!);
                     Count(data.Lines[CombatCast.Spawn], early);
@@ -131,9 +169,17 @@ public sealed class CombatTalk
             case SniffEventType.AiReaction:
                 reactions[guid] = e.TimeMs;
                 break;
+            // (it appears in the fight already: what it says then is of the spawn)
+            case SniffEventType.CombatEnter when appearances.TryGetValue(guid, out var appeared) && appeared.Time == e.TimeMs:
+                appearances[guid] = appeared with { IsFighting = true };
+                if (appeared.Line != null)
+                    data.SaidInFightFromSpawn.Add(appeared.Line);
+                break;
             case SniffEventType.CombatEnter:
                 data.Fights++;
-                fights[guid] = new Fight { Start = e.TimeMs };
+                fights[guid] = new Fight { Start = e.TimeMs, IsWithItem = IsHitByItem(guid, e.TimeMs) };
+                if (fights[guid].IsWithItem)
+                    data.FightsWithItem++;
                 if (Take(guid, e.TimeMs - BeforeAggroMs) is { } before)
                     AddLine(data, fights[guid], before);
                 break;
@@ -171,9 +217,15 @@ public sealed class CombatTalk
                 if (fights.TryGetValue(guid, out var current) && (e.TimeMs - current.Start <= AfterAggroMs || e.TimeMs - current.Death <= AfterDeathMs))
                     AddLine(data, current, e);
                 else if (spawned.Remove(guid, out var spawnTime) && e.TimeMs - spawnTime <= AfterSpawnMs)
+                {
                     Count(data.Lines[CombatCast.Spawn], e);
+                    if (appearances[guid].IsFighting)
+                        data.SaidInFightFromSpawn.Add(e.Text);
+                }
                 else
                 {
+                    if (IsHitByItem(guid, e.TimeMs))
+                        data.LinesOfItem++;
                     Forget(guid);
                     pending[guid] = e;
                     if (e.TimeMs - since is > AfterSpawnMs and <= LongAfterSpawnMs && since > 0)
@@ -189,19 +241,24 @@ public sealed class CombatTalk
             Forget(guid);
         fights.Clear();
         spawned.Clear();
+        appearances.Clear();
         reactions.Clear();
         asked.Clear();
+        itemHits.Clear();
     }
 
     private static void AddLine(OfEntry data, Fight fight, SniffEvent e)
     {
-        var atStart = !fight.Spoke && e.TimeMs - fight.Start <= AfterAggroMs;
+        var isSoon = e.TimeMs - fight.Start <= AfterAggroMs;
+        var atStart = !fight.Spoke && isSoon;
         // a second line at the beginning
         if (!atStart && fight.Death == null)
             return;
         fight.Spoke = true;
-        if (atStart && fight.Death - fight.Start <= AfterAggroMs)
+        if (isSoon && fight.Death - fight.Start <= AfterAggroMs)
             data.Unclear.Add((e, e.TimeMs > fight.Death));
+        else if (atStart && fight.IsWithItem)
+            data.AfterItem.Add(e);
         else
             Count(data.Lines[atStart ? CombatCast.Aggro : CombatCast.Death], e);
     }
@@ -229,12 +286,30 @@ public sealed class CombatTalk
         data.Late.Clear();
     }
 
-    /// <summary>What nothing else tells is a line of the death when it comes after it. Otherwise it is the one of the aggro: more creatures have it.</summary>
+    /// <summary>The item makes it speak when it does so without a fight, too, or when it says nothing at the beginning of the other fights.</summary>
+    private static void ResolveItems(OfEntry data)
+    {
+        var onAggro = data.Lines[CombatCast.Aggro];
+        var isOfItem = onAggro.Count == 0 && (data.LinesOfItem > 0 || data.Fights > data.FightsWithItem);
+        foreach (var line in data.AfterItem)
+            if (isOfItem)
+            {
+                data.Answers.Add(line.Text!);
+                CountElsewhere(data, line.Text!);
+            }
+            else
+                Count(onAggro, line);
+        data.AfterItem.Clear();
+    }
+
+    /// <summary>The fights which were longer tell when the creatures speak. What nothing tells is a line of the death when it comes after it, otherwise the one of the aggro: more creatures have it.</summary>
     private static void Resolve(OfEntry data)
     {
         ResolveLate(data);
+        ResolveItems(data);
         var (onAggro, onDeath) = (data.Lines[CombatCast.Aggro], data.Lines[CombatCast.Death]);
-        var known = data.Unclear.Select(u => onAggro.ContainsKey(u.Line.Text!) ? CombatCast.Aggro : onDeath.ContainsKey(u.Line.Text!) ? CombatCast.Death : (CombatCast?)null).ToList();
+        CombatCast? usual = (onAggro.Count > 0, onDeath.Count > 0) switch { (true, false) => CombatCast.Aggro, (false, true) => CombatCast.Death, _ => null };
+        var known = data.Unclear.Select(u => onAggro.ContainsKey(u.Line.Text!) ? CombatCast.Aggro : onDeath.ContainsKey(u.Line.Text!) ? CombatCast.Death : usual).ToList();
         foreach (var ((line, isAfterDeath), when) in data.Unclear.Zip(known))
         {
             if (when == null)
@@ -244,7 +319,6 @@ public sealed class CombatTalk
             }
             Count(data.Lines[when ?? (isAfterDeath ? CombatCast.Death : CombatCast.Aggro)], line);
         }
-        data.UnclearLines += data.Unclear.Count;
         data.Unclear.Clear();
     }
 
@@ -268,13 +342,14 @@ public sealed class CombatTalk
     private static void CountElsewhere(OfEntry data, string text) => data.Elsewhere[text] = data.Elsewhere.GetValueOrDefault(text) + 1;
 
     /// <summary>What was said at these moments, no matter if it was said at others, too.</summary>
-    public IReadOnlyList<(CombatCast When, string Text)> SaidAt(uint entry)
+    public IReadOnlyList<SaidLine> SaidAt(uint entry)
     {
         if (!entries.TryGetValue(entry, out var data))
             return [];
         Resolve(data);
-        return [.. data.Lines.SelectMany(l => l.Value.Keys.Select(text => (l.Key, text))), .. data.SaidAfterSpawn.Select(text => (CombatCast.Spawn, text)),
-            .. data.SaidWhenKilledAtOnce.SelectMany(text => new[] { (CombatCast.Aggro, text), (CombatCast.Death, text) })];
+        return [.. data.Lines.SelectMany(l => l.Value.Keys.Select(text => new SaidLine(l.Key, text))), .. data.SaidAfterSpawn.Select(text => new SaidLine(CombatCast.Spawn, text)),
+            .. data.SaidInFightFromSpawn.Select(text => new SaidLine(CombatCast.Aggro, text)),
+            .. data.SaidWhenKilledAtOnce.SelectMany(text => new SaidLine[] { new(CombatCast.Aggro, text), new(CombatCast.Death, text) })];
     }
 
     public int SpawnsOf(uint entry) => entries.TryGetValue(entry, out var data) ? data.Spawns : 0;
@@ -301,7 +376,7 @@ public sealed class CombatTalk
             var chance = times >= FightsToTellChance ? Amounts.RoundPercent(count * 100f / times) : 100;
             result.Add(new CombatLine(when, chance, 0, SceneStep.Saying(entry, said.Select(l => l.Value.first)))
             {
-                Occasions = times, Times = count, UnclearTimes = when == CombatCast.Spawn ? 0 : data.UnclearLines
+                Occasions = times, Times = count, UnclearTimes = when == CombatCast.Spawn ? 0 : data.KilledAtOnce
             });
             if (when == CombatCast.Spawn && data.LateAfter is { } late)
                 notes.Add($"The line comes up to {late.Max.Seconds()} after the spawn: the draft says it at once. " +
@@ -309,8 +384,8 @@ public sealed class CombatTalk
             notes.Add($"Speaks at {count} of {times} {what}{(times < FightsToTellChance ? ", too few to tell the chance" : "")}: {string.Join(", ", said.Select(l => $"'{l.Key}'"))}");
         }
         if (data.Answers.Count > 0)
-            notes.Add("Left out, said right after the player chose an option of the gossip, or clicked it: " +
-                $"{string.Join(", ", data.Answers.Select(text => $"'{text}'"))}. An event of the gossip option or of the click says it");
+            notes.Add("Left out, said right after the player chose an option of the gossip, clicked it or used an item on it: " +
+                $"{string.Join(", ", data.Answers.Select(text => $"'{text}'"))}. An event of the gossip option, of the click or of the spell says it");
         if (data.KilledAtOnce > 0)
             notes.Add($"It was killed at once {data.KilledAtOnce} times, so these lines can be the ones of the beginning of the fight or of the death: " +
                 $"{string.Join(", ", data.SaidWhenKilledAtOnce.Select(text => $"'{text}'"))}");

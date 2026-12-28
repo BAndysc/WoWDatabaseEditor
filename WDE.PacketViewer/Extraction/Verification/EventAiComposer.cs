@@ -1,0 +1,85 @@
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json.Nodes;
+using WDE.Common.Services.Mcp;
+using WDE.Module.Attributes;
+using WDE.PacketViewer.Extraction.Drafts;
+using WDE.PacketViewer.Extraction.Drafts.Models;
+using static WDE.PacketViewer.Extraction.Drafts.Models.ScriptJson;
+
+namespace WDE.PacketViewer.Extraction.Verification;
+
+[AutoRegister]
+[SingleInstance]
+[RequiresCore("CMaNGOS-WoTLK", "CMaNGOS-TBC", "CMaNGOS-Classic")]
+public class EventAiComposer(IMcpToolCaller tools) : ScriptComposerBase(tools)
+{
+    protected override string UpdateTool => ScriptTools.EventAiUpdate;
+    protected override string GetTool => ScriptTools.EventAiGet;
+    protected override int SpeakAction => (int)EventAiActionType.Text;
+    protected override object ReferenceOf(JsonObject arguments) => new EventAiReference((long)arguments[EntryOrGuid]!);
+
+    protected override IReadOnlyList<SceneDeed>? OnlyDeedsOf(JsonNode e)
+    {
+        var deeds = new List<SceneDeed>();
+        foreach (var action in DraftJson.Read<EventAiEvent>(e.ToJsonString()).Actions ?? [])
+            switch (action.Id)
+            {
+                case EventAiActionType.None:
+                    break;
+                case EventAiActionType.Text:
+                    deeds.AddRange(action.Params.Where(text => text != 0).Select(text => new SceneDeed(SceneStepKind.Talk, text)));
+                    break;
+                case EventAiActionType.KillCredit:
+                    deeds.Add(new SceneDeed(SceneStepKind.KillCredit, action.Params[0]));
+                    break;
+                case EventAiActionType.SetFacing:
+                    deeds.Add(new SceneDeed(SceneStepKind.Turn));
+                    break;
+                case EventAiActionType.Despawn:
+                    deeds.Add(new SceneDeed(SceneStepKind.Despawn));
+                    break;
+                default:
+                    return null;
+            }
+        return deeds;
+    }
+
+    protected override int CastAction => (int)EventAiActionType.Cast;
+    // (other events with a range have their pauses there, too, but their first slots are something else, and nothing says that these are wrong)
+    protected override bool HasUsualSlots(int eventType) => true;
+
+    protected override JsonObject CorrectedCast(JsonObject old, JsonObject draft, ScriptFaults faults)
+    {
+        const int target = 1, flags = 2;
+        var (values, better) = (ParametersOf(old), ParametersOf(draft));
+        values = values.With(CastSpell, better[CastSpell]);
+        if ((faults & ScriptFaults.Target) != 0 || (faults & ScriptFaults.Moment) != 0 && (IsOfEvent(values[target]) || IsOfEvent(better[target])))
+            values = values.With(target, better[target]);
+        if ((faults & ScriptFaults.CastFlags) != 0)
+            values = values.With(flags, better[flags]);
+        else if ((faults & ScriptFaults.Moment) != 0) // e.g. the dead cast only what is triggered
+            values = values.With(flags, values[flags] | better[flags]);
+        var result = old.DeepClone().AsObject();
+        result[Params] = values.ToIndexedJson();
+        return result;
+
+        // it is somebody else in every kind of event
+        static bool IsOfEvent(long who) => (EventAiTarget)who is EventAiTarget.EventTarget or EventAiTarget.Invoker;
+    }
+
+    protected override IEnumerable<SceneDeed> DeedsOf(ScriptDrafts drafts, long entryOrGuid) => drafts.Of<DbScriptDraft>(ScriptTools.DbScriptUpdate).SelectMany(d => d.Rows)
+        // (it is the target of a relay which the player starts)
+        .Where(row => row.Source != DbScriptObject.Buddy).SelectMany(DeedsOf);
+
+    private static IEnumerable<SceneDeed> DeedsOf(DbScriptRow row) => row.Command switch
+    {
+        DbScriptCommand.Talk => DbScriptSceneReader.TextIdsOf(row).Select(text => new SceneDeed(SceneStepKind.Talk, text)),
+        DbScriptCommand.KillCredit => [new SceneDeed(SceneStepKind.KillCredit, (long)row[DbScriptParameters.Creature])],
+        DbScriptCommand.Face => [new SceneDeed(SceneStepKind.Turn)],
+        DbScriptCommand.Despawn when row.Target != DbScriptObject.Buddy => [new SceneDeed(SceneStepKind.Despawn)],
+        _ => []
+    };
+
+    protected override JsonArray? EventsOf(JsonObject answer) => answer[Script]?[Events]?.AsArray();
+}

@@ -36,7 +36,7 @@ internal sealed class LineVerifier(CreatureComparison comparison, CastTimes time
         else if (line.RepeatInFights is { } repeat && fights.Lines.FirstOrDefault(l => l.When == CombatCast.Timed && HasOneOf(l, line.Texts)) is { Timer: { } timer })
             VerifyRepeat(part with { What = $"{part.What} every {repeat} in fights" }, line, repeat, timer.Pauses);
         else if (line.When is { } then && fights.SaidAt.Any(s => s.When == then && IsOneOf(line.Texts, s.Text)))
-            part.CantTell("It was said then, but at other moments as often");
+            part.CantTell("It was said then, but it can be the line of another moment as well");
         else if (fights.UnclearLines > 0 && !fights.Said.Keys.Any(said => IsOneOf(line.Texts, said)))
             part.CantTell($"Not heard, but it said {fights.UnclearLines} lines in a language which the player does not understand");
         else if (line.Health is { } health)
@@ -71,7 +71,8 @@ internal sealed class LineVerifier(CreatureComparison comparison, CastTimes time
             part.Differ($"Said in about {seen.Chance}% of the {occasions} cases, the script says it in {chance}%", faults: ScriptFaults.Chance);
         else
             part.Confirm(Math.Abs(chance - seen.Chance) <= ChanceTolerance ? null
-                : $"But it was said in about {seen.Chance}% of the {occasions} cases, the script says it in {chance}%: they are too few to tell the chance");
+                : $"But it was said in about {seen.Chance}% of the {occasions} cases, the script says it in {chance}%: " +
+                    (occasions < EnoughOccasions ? "they are too few to tell the chance" : $"{seen.UnclearTimes} of the lines came when it was killed at once, they can be of the death"));
     }
 
     private void VerifyRepeat(CheckedPart part, ScriptedLine line, TimeRange timer, IReadOnlyCollection<int> pauses)

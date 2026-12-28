@@ -13,7 +13,7 @@ namespace WDE.PacketViewer.Extraction.Combat;
 /// <param name="reactionsOf">null = the creatures of the entry are not observed</param>
 /// <param name="spells">how fast their missiles are</param>
 /// <param name="withPlayers">the spells of players count, too: in fights they hit all the time</param>
-internal sealed class SpellHits(IReadOnlyDictionary<string, SniffObjectInfo> objects, Func<uint, SpellReactions?> reactionsOf, IDbcSpellService spells, bool withPlayers)
+internal sealed class SpellHitObserver(IReadOnlyDictionary<string, SniffObjectInfo> objects, Func<uint, SpellReactions?> reactionsOf, IDbcSpellService spells, bool withPlayers)
 {
     /// <summary>From the click of a player to the spell which it casts.</summary>
     private const int ClickMs = 1000;
@@ -30,6 +30,8 @@ internal sealed class SpellHits(IReadOnlyDictionary<string, SniffObjectInfo> obj
     {
         if (e is { IsOfCreature: true, Guid: { } moved } && ActorWay.IsWay(e))
             places[moved] = e;
+        if (e is { Spell: { } any, Type: SniffEventType.SpellCast or SniffEventType.AuraApplied })
+            NoteAll(e, any);
         switch (e)
         {
             case { Type: SniffEventType.Death, Guid: { } killed }:
@@ -57,6 +59,24 @@ internal sealed class SpellHits(IReadOnlyDictionary<string, SniffObjectInfo> obj
                             reactionsOf(hit.Entry)?.AddHitOfPlayer(hitOne, ofPlayer, e.TimeMs, FlightOf(e, hitOne, ofPlayer));
                 break;
         }
+    }
+
+    /// <summary>Also the hits which can't be told apart from an accident, e.g. the ones of players in a fight.</summary>
+    private void NoteAll(SniffEvent e, uint spell)
+    {
+        if (e.Type == SniffEventType.AuraApplied)
+            Note(e.Guid, spell);
+        else if (e.Targets == null)
+            Note(e.Target, spell);
+        else
+            foreach (var target in e.Targets)
+                Note(target, spell);
+    }
+
+    private void Note(string? target, uint spell)
+    {
+        if (target != null && objects.TryGetValue(target, out var hit))
+            reactionsOf(hit.Entry)?.Note(spell);
     }
 
     private void AddHit(SniffEvent cast, string target, uint spell)

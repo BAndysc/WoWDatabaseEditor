@@ -65,7 +65,7 @@ public static class PhaseFinder
         Rewarded
     }
 
-    public static List<FoundPhase> Find(IReadOnlyList<SniffEvent> events, IReadOnlyList<(int packet, int map, int zone, int area)> areas)
+    public static List<FoundPhase> Find(IReadOnlyList<SniffEvent> events, IReadOnlyList<AreaChange> areas)
     {
         var shifts = events.Where(e => e is { Type: SniffEventType.PhaseShift, Phases: not null }).ToList();
         var steps = new List<(long time, PhaseStep step)>();
@@ -85,7 +85,7 @@ public static class PhaseFinder
                 if (previous?.Contains(phase) == true)
                     continue;
                 if (!found.TryGetValue(phase, out var item))
-                    item = found[phase] = new FoundPhase { Phase = phase, FromTheStart = previous == null, Zone = areas.LastOrDefault(a => a.packet <= shift.Packet).zone };
+                    item = found[phase] = new FoundPhase { Phase = phase, FromTheStart = previous == null, Zone = areas.LastOrDefault(a => a.Packet <= shift.Packet).Zone };
                 Changed(item, shift, previous == null ? null : StepAt(steps, shift.TimeMs), previous == null, true);
             }
             if (previous != null)

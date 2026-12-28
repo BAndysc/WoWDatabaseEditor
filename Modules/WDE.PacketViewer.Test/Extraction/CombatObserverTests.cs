@@ -89,6 +89,19 @@ public class CombatObserverTests
         Assert.That(fights.Select(f => (f.StartMs, f.EndMs)), Is.EqualTo(new (long?, long)[] { (0, 20000), (40000, 40000) }));
     }
 
+    [TestCase(2900, Description = "the client is told that it sees the enemy before it is told of the fight")]
+    [TestCase(3100)]
+    public void WhoSeesTheEnemyAgainBeginsANewFight(long reaction)
+    {
+        Add(SniffEventType.CombatEnter, 0);
+        Add(SniffEventType.SpellCastStart, 500, Rush, 0);
+        Add(SniffEventType.CombatExit, 2000);
+        foreach (var (time, type) in new[] { (reaction, SniffEventType.AiReaction), (3000L, SniffEventType.CombatEnter) }.OrderBy(e => e.Item1))
+            Add(type, time);
+        Add(SniffEventType.SpellCastStart, 3600, Rush, 0);
+        Assert.That(Observe().Spells[Rush].Repeat, Is.Empty);
+    }
+
     [Test]
     public void AFightWithoutACastBeginsWhenItSeesTheEnemy()
     {

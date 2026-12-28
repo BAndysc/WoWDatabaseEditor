@@ -35,6 +35,8 @@ internal sealed class SceneStepReader
         /// <summary>null = not known since its last move.</summary>
         public Facing? Facing { get; set; }
         public HashSet<uint> Casts { get; } = [];
+        /// <summary>The casts with a start whose end did not come yet, by the spell: when they began in the sniff.</summary>
+        public Dictionary<uint, List<long>> Going { get; } = [];
         /// <summary>The spells which its casts trigger.</summary>
         public HashSet<uint> Triggered { get; } = [];
     }
@@ -209,7 +211,7 @@ internal sealed class SceneStepReader
         if (spell == CombatObserver.SpellDazed || e.ByPlayer == true)
             return false;
         actor.Casts.Add(spell);
-        if (e.TriggeredBy is { } parent && !IsOfOwnSpawn(e, parent, actor) || actor.Triggered.Contains(spell) || EndsKnownCast(e, spell))
+        if (e.TriggeredBy is { } parent && !IsOfOwnSpawn(e, parent, actor) || actor.Triggered.Contains(spell) || EndsKnownCast(e, spell, actor))
             return false;
         if (spells.Exists(spell))
             for (int i = 0, count = spells.GetSpellEffectsCount(spell); i < count; ++i)
@@ -222,17 +224,22 @@ internal sealed class SceneStepReader
     private static bool IsOfOwnSpawn(SniffEvent e, uint parent, ActorState actor) =>
         !actor.Casts.Contains(parent) && actor.SpawnedAt is { } spawn && e.TimeMs - spawn <= SceneBuilder.SameMomentMs;
 
-    private bool EndsKnownCast(SniffEvent e, uint spell)
+    private bool EndsKnownCast(SniffEvent e, uint spell, ActorState actor)
     {
+        if (!actor.Going.TryGetValue(spell, out var going))
+            actor.Going[spell] = going = [];
         if (e.Type != SniffEventType.SpellCast)
+        {
+            going.Add(e.TimeMs);
             return false;
+        }
         var longest = (spells.GetSpellCastingTime(spell)?.TotalMilliseconds ?? 0) + LateMs;
-        return steps.Exists(s => s.Kind == SceneStepKind.Cast && s.Actor == e.Guid && s.Id == spell && !IsOnOther(s, e) && e.TimeMs - start - s.Time <= longest);
+        going.RemoveAll(begun => e.TimeMs - begun > longest);
+        if (going.Count == 0)
+            return false;
+        going.RemoveAt(0);
+        return true;
     }
-
-    /// <summary>Several casts at once, each on another creature.</summary>
-    private bool IsOnOther(SceneStep cast, SniffEvent e) =>
-        cast.TargetEntry is { } known && e.Target is { } target && objects.GetValueOrDefault(target) is { IsCreature: true, Entry: not 0 } info && info.Entry != known;
 
     private SceneStep StepOf(SniffEvent e, SceneStepKind kind, ActorState actor)
     {

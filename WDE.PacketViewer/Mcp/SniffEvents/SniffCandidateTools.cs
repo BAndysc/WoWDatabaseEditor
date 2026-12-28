@@ -108,7 +108,7 @@ public class SniffExtractCandidatesTool : McpTool<SniffExtractCandidatesInput, S
         var sniffs = new List<IReadOnlyList<SniffEvent>>();
         if (documents.Count > 1)
             foreach (var document in documents)
-                sniffs.Add((await SniffQueryHelpers.Load(documentManager, index, document, token)).Item2.Events);
+                sniffs.Add((await SniffQueryHelpers.Load(documentManager, index, document, token)).Events);
         var page = new List<SniffCandidateDto>();
         foreach (var candidate in all.Skip(input.Offset).Take(input.Limit))
         {
@@ -253,7 +253,7 @@ internal static class SniffCandidateHelpers
             throw new McpToolException($"Unknown kind '{unknown}'. Kinds: " + string.Join("; ", service.Extractors.Select(e => $"{e.Kind} - {e.Description}")));
         var sniffs = new List<SniffEventCollector>();
         foreach (var documentIndex in documentIndexes.Distinct())
-            sniffs.Add((await SniffQueryHelpers.Load(documentManager, index, documentIndex, token)).Item2);
+            sniffs.Add(await SniffQueryHelpers.Load(documentManager, index, documentIndex, token));
         return await Task.Run(() => service.Extract(sniffs, kinds, entry, includeExisting, token), token);
     }
 }

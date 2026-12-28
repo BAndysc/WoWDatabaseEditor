@@ -112,6 +112,8 @@ internal sealed class CastVerifier(CreatureComparison comparison)
             VerifySpawnCast(part, cast);
         else if (cast.Answers is { } answer && ReactionOf(cast.Spell) is { } reaction)
             VerifyAnswer(part, cast.Spell, answer, reaction);
+        else if (cast.Answers is { Hit: var awaited } && comparison.Ambient?.WasHitBy(awaited) == false && fights.AllCasts.TryGet(cast.Spell, out var casts))
+            VerifyWithoutHit(part, awaited, casts);
         else if (fights.Spells.TryGetValue(cast.Spell, out var seen))
             VerifySeen(part, cast, seen, isOnlyOne);
         else if (!IsCastAtOtherMoment(part, cast) && !IsCastInAnotherWay(part, cast))
@@ -146,6 +148,17 @@ internal sealed class CastVerifier(CreatureComparison comparison)
             part.Differ($"It comes {comes}, the script casts it {(answer.IsAtOnce ? "at once" : $"after {answer.After}")}", packets, when);
         else
             part.Confirm(packets: packets, seen: when);
+    }
+
+    /// <summary>It cast the spell, but the hit which the script waits for never came.</summary>
+    private void VerifyWithoutHit(CheckedPart part, uint awaited, IReadOnlyList<int> casts)
+    {
+        var why = $"It was cast {casts.Count} times, but {spells.Named(awaited)} never hit it in the sniff: something else makes it cast";
+        // (the hits of a spell which only the server knows are in no sniff)
+        if (casts.Count >= EnoughOccasions && spells.Exists(awaited))
+            part.Differ(why, casts);
+        else
+            part.CantTell(why, casts);
     }
 
     private void VerifySpawnCast(CheckedPart part, ScriptedCast cast)

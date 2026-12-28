@@ -8,6 +8,7 @@ using ProtoZeroSharp;
 using TheMaths;
 using WDE.Common.Database;
 using WDE.Module.Attributes;
+using WDE.PacketViewer.Processing.Processors.Utils;
 using WDE.PacketViewer.Utils;
 using WowPacketParser.Proto;
 using WowPacketParser.Proto.Processing;
@@ -68,6 +69,8 @@ namespace WDE.PacketViewer.Processing.Processors
             public float? JumpGravity { get; set; }
             public UniversalSplineFlag Flags { get; set; }
             public TimeSpan? Wait { get; set; }
+            /// <summary>The unit was stopped before the end, and not by a fight. null = it was not. The waypoints are the planned ones.</summary>
+            public SplineStop? Stop { get; set; }
 
             public float FinalLength()
             {
@@ -168,8 +171,11 @@ namespace WDE.PacketViewer.Processing.Processors
 
             CheckIfNotRandom(state, packet.Mover, packet.Flags, packet.Jump);
             
-            if (packet.PackedPoints.Count + packet.Points.Count == 0 || packet.Points.Count == 0)
+            if (packet.Points.Count == 0)
+            {
+                Stop(state, basePacket.Time.ToDateTime(), packet.Position);
                 return true;
+            }
 
             // it gets on a vehicle: the point is the offset of the seat, and no place in the world
             if (packet.Flags.HasFlagFast(UniversalSplineFlag.TransportEnter) && !packet.TransportGuid.IsEmpty())
@@ -207,42 +213,8 @@ namespace WDE.PacketViewer.Processing.Processors
             }
             else if (state.Paths.Count > 0 && !resumeAfterPause && !waitAfterTheLast.HasValue)
             {
-                Debug.Assert(state.LastSegment != null);
                 PacketToOriginalSplinePacket[basePacket.Number] = state.Paths[^1].FirstPacketNumber;
-
-                var howManyFinished = timeSinceLastMovement.TotalMilliseconds / state.LastMoveTime;
-
-                var totalDist = state.LastSegment.InitialNpcPosition.TotalDistance(state.LastSegment.Waypoints);
-                var allowedDist = totalDist * howManyFinished;
-
-                int rejectAt = -1;
-                var tempDist = 0.0;
-                var prev = state.LastSegment.InitialNpcPosition;
-                for (var index = 0; index < state.LastSegment.Waypoints.Count; index++)
-                {
-                    var cur = state.LastSegment.Waypoints[index];
-                    tempDist += prev.Distance2D(cur);
-                    if (tempDist > allowedDist)
-                    {
-                        rejectAt = index;
-                        break;
-                    }
-                    prev = cur;
-                }
-
-                if (rejectAt > -1)
-                {
-                    int toRemove = (state.LastSegment.Waypoints.Count - rejectAt);
-                    state.Paths[^1].Segments[^1].MoveTime = (uint)(howManyFinished * state.Paths[^1].Segments[^1].MoveTime);
-                    for (int i = 0; i < toRemove; ++i)
-                        state.Paths[^1].Segments[^1].Waypoints.RemoveAt(state.Paths[^1].Segments[^1].Waypoints.Count - 1);
-                    state.Paths[^1].Segments[^1].Waypoints.Add(packet.Position);
-                }
-
-                if (state.Paths[^1].Segments[^1].Waypoints.Count == 0)
-                {
-                    state.Paths[^1].Segments.RemoveAt(state.Paths[^1].Segments.Count - 1);
-                }
+                CutLastSegment(state, packet.Position, timeSinceLastMovement);
             }
 
             float distance = 0;
@@ -288,6 +260,33 @@ namespace WDE.PacketViewer.Processing.Processors
             return true;
         }
 
+        /// <summary>Remembers where the unit stopped, when its last spline was still going on. The path stays as it was planned.</summary>
+        private static void Stop(IWaypointProcessor.UnitMovementState state, DateTime time, Vec3 position)
+        {
+            var since = time - state.LastMovement;
+            if (state.LastSegment is { Stop: null } last && since.TotalMilliseconds < state.LastMoveTime)
+                last.Stop = new SplineStop(position, since.TotalMilliseconds / state.LastMoveTime, time);
+        }
+
+        /// <summary>The client is told that a unit fights a bit after it stopped.</summary>
+        private static readonly TimeSpan StopsForFight = TimeSpan.FromSeconds(1);
+
+        private static void SetInCombat(IWaypointProcessor.UnitMovementState state, uint unitFlags, DateTime time)
+        {
+            state.InCombat = (unitFlags & (uint)GameDefines.UnitFlags.InCombat) == (uint)GameDefines.UnitFlags.InCombat;
+            if (state.InCombat && state.LastSegment is { Stop: { } stop } last && time - stop.Time <= StopsForFight)
+                last.Stop = null;
+        }
+
+        private static void CutLastSegment(IWaypointProcessor.UnitMovementState state, Vec3 position, TimeSpan since)
+        {
+            if (state.LastSegment is not { } last)
+                return;
+            var done = since.TotalMilliseconds / state.LastMoveTime;
+            if (InterruptedSpline.Cut(last.InitialNpcPosition, last.Waypoints, position, done))
+                last.MoveTime = (uint)(done * last.MoveTime);
+        }
+
         private void CheckIfNotRandom(IWaypointProcessor.UnitMovementState state, UniversalGuid mover, UniversalSplineFlag flags, SplineJump* jump)
         {
             if ((flags & UniversalSplineFlag.Parabolic) != 0  ||
@@ -307,7 +306,7 @@ namespace WDE.PacketViewer.Processing.Processors
                 var state = Get(create.Guid);
                 state.JustSpawned = create.CreateType == CreateObjectType.Spawn;
                 if (create.Values.TryGetInt(UpdateFields.UnitFlags, out var flags))
-                    state.InCombat = (flags & (uint)GameDefines.UnitFlags.InCombat) == (uint)GameDefines.UnitFlags.InCombat;
+                    SetInCombat(state, (uint)flags, basePacket.Time.ToDateTime());
 
                 if (create.Movement != null && create.Movement->SplineData != null && create.Movement->SplineData->MoveData != null)
                     ProcessUpdateMovement(basePacket, state, ref *create.Movement);
@@ -319,7 +318,7 @@ namespace WDE.PacketViewer.Processing.Processors
                 if (update.Values.TryGetInt(UpdateFields.UnitFlags, out var flags))
                 {
                     var state = Get(update.Guid);
-                    state.InCombat = (flags & (uint)GameDefines.UnitFlags.InCombat) == (uint)GameDefines.UnitFlags.InCombat;
+                    SetInCombat(state, (uint)flags, basePacket.Time.ToDateTime());
                     state.HadCombat |= state.InCombat;
                 }
             }

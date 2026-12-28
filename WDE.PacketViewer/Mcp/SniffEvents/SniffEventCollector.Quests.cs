@@ -26,15 +26,15 @@ public unsafe partial class SniffEventCollector
     /// <summary>The gossip menus which the player saw.</summary>
     public List<GossipWindow> GossipWindows { get; } = new();
     /// <summary>The broadcast texts of the texts of gossip menus.</summary>
-    public Dictionary<uint, IReadOnlyList<(uint BroadcastText, float Probability)>> NpcTexts { get; } = new();
+    public Dictionary<uint, IReadOnlyList<NpcTextOption>> NpcTexts { get; } = new();
     /// <summary>Those which the server sent, the database can have older ones or none.</summary>
     public Dictionary<uint, IBroadcastText> BroadcastTexts { get; } = new();
 
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketNpcText packet)
     {
-        var texts = new List<(uint, float)>();
+        var texts = new List<NpcTextOption>();
         foreach (ref readonly var text in packet.Texts.AsSpan())
-            texts.Add((text.BroadcastTextId, text.Probability));
+            texts.Add(new NpcTextOption(text.BroadcastTextId, text.Probability));
         NpcTexts[packet.Entry] = texts;
         return base.Process(in basePacket, in packet);
     }
@@ -174,16 +174,16 @@ public unsafe partial class SniffEventCollector
     }
 
     /// <summary>What vendors showed to the player.</summary>
-    public List<(int Packet, uint Entry, List<VendorItemRow> Items)> VendorLists { get; } = new();
+    public List<VendorWindow> VendorLists { get; } = new();
     /// <summary>The windows of quests the player opened.</summary>
-    public List<(int Packet, QuestTextKind Kind, uint Quest, QuestTextRow Row)> QuestWindows { get; } = new();
+    public List<QuestWindow> QuestWindows { get; } = new();
 
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketVendorInventory packet)
     {
         var items = new List<VendorItemRow>();
         foreach (ref readonly var item in packet.Items.AsSpan())
             items.Add(new VendorItemRow(item.Item, item.Type, item.ExtendedCost, item.Slot, item.MaxCount, item.PlayerConditionId, item.IgnoreFiltering));
-        VendorLists.Add((basePacket.Number, packet.Entry, items));
+        VendorLists.Add(new VendorWindow(basePacket.Number, packet.Entry, items));
         var e = Add(basePacket, SniffEventType.VendorList, null);
         e.Entry = packet.Entry;
         e.ObjectType = UniversalHighGuid.Creature;
@@ -233,7 +233,7 @@ public unsafe partial class SniffEventCollector
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketQuestGiverOfferReward packet)
     {
         var text = packet.RewardText.ToString() ?? "";
-        QuestWindows.Add((basePacket.Number, QuestTextKind.OfferReward, packet.QuestId, new QuestTextRow(text, EmotesOf(packet.Emotes.AsSpan())) { Build = gameBuild }));
+        QuestWindows.Add(new QuestWindow(basePacket.Number, QuestTextKind.OfferReward, packet.QuestId, new QuestTextRow(text, EmotesOf(packet.Emotes.AsSpan())) { Build = gameBuild }));
         AddQuestEnder(packet.QuestId, packet.QuestGiver);
         var e = Add(basePacket, SniffEventType.QuestOfferReward, packet.QuestGiver);
         e.Quest = packet.QuestId;
@@ -243,7 +243,7 @@ public unsafe partial class SniffEventCollector
 
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketQuestGiverQuestDetails packet)
     {
-        QuestWindows.Add((basePacket.Number, QuestTextKind.Details, packet.QuestId, new QuestTextRow(null, EmotesOf(packet.Emotes.AsSpan())) { Build = gameBuild }));
+        QuestWindows.Add(new QuestWindow(basePacket.Number, QuestTextKind.Details, packet.QuestId, new QuestTextRow(null, EmotesOf(packet.Emotes.AsSpan())) { Build = gameBuild }));
         Add(basePacket, SniffEventType.QuestDetails, packet.QuestGiver).Quest = packet.QuestId;
         return base.Process(in basePacket, in packet);
     }
@@ -280,9 +280,17 @@ public unsafe partial class SniffEventCollector
         return base.Process(in basePacket, in packet);
     }
 
+    private readonly record struct UsedGameObject(UniversalGuid GameObject, DateTime Time);
+    private UsedGameObject? lastUse;
+    private const int SameClickMs = 50;
+
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketClientUseGameObject packet)
     {
-        Add(basePacket, SniffEventType.PlayerUseGameobject, packet.GameObject);
+        // the client sends a request and a report of one click
+        var time = basePacket.Time.ToDateTime();
+        if (lastUse is not { } last || !last.GameObject.Equals(packet.GameObject) || (time - last.Time).TotalMilliseconds > SameClickMs)
+            Add(basePacket, SniffEventType.PlayerUseGameobject, packet.GameObject);
+        lastUse = new UsedGameObject(packet.GameObject, time);
         return base.Process(in basePacket, in packet);
     }
 

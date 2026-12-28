@@ -85,10 +85,44 @@ public unsafe partial class SniffEventCollector
             e.TriggeredBy = data->TriggeredBySpell;
         if ((data->Flags & TriggeredCastFlags) != 0 || e.TriggeredBy != null)
             e.Triggered = true;
-        if ((updateObjectFollower.GetIntOrDefault(caster, UpdateFields.UnitFlags, 0) & (long)GameDefines.UnitFlags.PlayerControlled) != 0 ||
-            updateObjectFollower.TryGetGuid(caster, UpdateFields.UnitCharmedBy, out var charmer) && charmer.Type == UniversalHighGuid.Player)
+        if (IsCastByPlayer(e, data, caster))
             e.ByPlayer = true;
         e.HealthPct = HealthOf(caster);
+    }
+
+    /// <summary>The client asks the creature which it controls to cast something.</summary>
+    private static bool IsRequest(ProtoZeroSharp.Utf8String opcode) => opcode.Equals("CMSG_PET_CAST_SPELL"u8) || opcode.Equals("CMSG_PET_ACTION"u8);
+
+    /// <summary>The answer to a request comes so soon.</summary>
+    private const int AnswerMs = 1500;
+    private long? lastRequestMs;
+    private bool hasClientPackets;
+    private readonly HashSet<UniversalGuid> requestedCasts = new();
+
+    private void TakeRequest(ref readonly PacketBase packet)
+    {
+        hasClientPackets |= packet.Opcode.Span.StartsWith("CMSG_"u8);
+        if (IsRequest(packet.Opcode))
+            lastRequestMs = (long)(packet.Time.ToDateTime() - startTime!.Value).TotalMilliseconds;
+    }
+
+    /// <summary>The server lets a creature cast also while a player controls it. The requests tell which casts are the ones of the player,
+    /// the ones of other players are not in the sniff.</summary>
+    private bool IsCastByPlayer(SniffEvent e, PacketSpellData* data, UniversalGuid caster)
+    {
+        UniversalGuid? charmer = updateObjectFollower.TryGetGuid(caster, UpdateFields.UnitCharmedBy, out var by) && by.Type == UniversalHighGuid.Player ? by : null;
+        if (charmer == null)
+            return (updateObjectFollower.GetIntOrDefault(caster, UpdateFields.UnitFlags, 0) & (long)GameDefines.UnitFlags.PlayerControlled) != 0;
+        if (!hasClientPackets || PlayerGuid is not { } player || !charmer.Value.Equals(player))
+            return true;
+        UniversalGuid? cast = data->IdKindCase == PacketSpellData.IdKindOneofCase.CastGuid ? data->CastGuid : null;
+        if (cast is { } started && requestedCasts.Contains(started))
+            return true;
+        if (lastRequestMs is not { } request || e.TimeMs - request > AnswerMs)
+            return false;
+        if (cast is { } own)
+            requestedCasts.Add(own);
+        return true;
     }
 
     /// <summary>In milliseconds: the server sends the health together with the next updates.</summary>

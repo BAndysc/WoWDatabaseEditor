@@ -61,6 +61,19 @@ public class PatrolPathFinderTests
         Assert.That(ends.All(p => p.WaitMs == 5000));
     }
 
+    [TestCase(4, 70, true, Description = "criss-cross in a few yards")]
+    [TestCase(4, 16, false, Description = "once around the square")]
+    [TestCase(40, 700, false, Description = "the way through a large room")]
+    public void ManyWindingsInAFewYardsAreNoPath(float side, float length, bool isShuffling)
+    {
+        var path = new PatrolPath
+        {
+            Shape = PatrolShape.Loop, Confidence = ExtractionConfidence.High, Speed = 2.5f, Length = length, Reason = "",
+            Points = [new(new Vector3(0, 0, 0)), new(new Vector3(side, 0, 0)), new(new Vector3(side, side, 0)), new(new Vector3(0, side, 0))]
+        };
+        Assert.That(PatrolPathFinder.IsShuffling(path), Is.EqualTo(isShuffling));
+    }
+
     [Test]
     public void JoinsPartsSeenAtDifferentTimes()
     {

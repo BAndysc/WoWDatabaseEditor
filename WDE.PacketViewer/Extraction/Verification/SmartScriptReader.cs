@@ -48,6 +48,7 @@ public class SmartScriptReader : ISniffScriptReader
             creature.ConditionalEvents.UnionWith(conditional);
             creature.Notes.Add($"Event {string.Join(", ", conditional)}: {OnlyUnderConditions}");
         }
+        creature.SummonEvents.UnionWith(events.Index().Where(e => e.Item.Id == SmartEventType.JustSummoned).Select(e => e.Index));
         foreach (var (index, e) in events.Index())
             if (ModesOf(e) is { } modes)
             {
@@ -93,7 +94,7 @@ public class SmartScriptReader : ISniffScriptReader
     /// <summary>The events which nothing in the script lets run.</summary>
     /// <param name="events">of the script of a creature</param>
     /// <param name="ofLists">what its timed lists do</param>
-    public static IEnumerable<(int Index, DeadEventReason Reason)> DeadEventsOf(IReadOnlyList<SmartEvent> events, IReadOnlyList<SmartAction> ofLists)
+    public static IEnumerable<DeadEvent> DeadEventsOf(IReadOnlyList<SmartEvent> events, IReadOnlyList<SmartAction> ofLists)
     {
         // null = nobody knows which ones it comes to
         long? phases = 0;
@@ -117,15 +118,15 @@ public class SmartScriptReader : ISniffScriptReader
             }
         for (int i = 0; i < events.Count; ++i)
             if (events[i].Flags?.HasFlag(SmartEventFlags.DebugOnly) == true)
-                yield return (i, DeadEventReason.DebugOnly);
+                yield return new DeadEvent(i, DeadEventReason.DebugOnly);
             else if (events[i].Id is SmartEventType.QuestAccepted or SmartEventType.QuestObjectiveCompleted or SmartEventType.QuestCompleted or SmartEventType.QuestRewarded)
-                yield return (i, DeadEventReason.QuestOnly);
+                yield return new DeadEvent(i, DeadEventReason.QuestOnly);
             else if (phases is { } reached && events[i].Phases is not (null or 0) and var mask && (mask & reached) == 0)
-                yield return (i, DeadEventReason.Phase);
+                yield return new DeadEvent(i, DeadEventReason.Phase);
             else if (events[i].Id == SmartEventType.TimedEventTriggered && !isAnyTimedEvent && !timedEvents.Contains(events[i].Params[0]))
-                yield return (i, DeadEventReason.TimedEvent);
+                yield return new DeadEvent(i, DeadEventReason.TimedEvent);
             else if (events[i].Id == SmartEventType.Health && events[i].Params[1] < events[i].Params[0])
-                yield return (i, DeadEventReason.EmptyRange);
+                yield return new DeadEvent(i, DeadEventReason.EmptyRange);
     }
 
     private async Task<IReadOnlyList<SmartEvent>> EventsOfList(long list, ScriptDrafts drafts) =>

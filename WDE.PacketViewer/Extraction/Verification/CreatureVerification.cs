@@ -85,6 +85,8 @@ public sealed record MissingInScript
     public string? Text { get; init; }
     public SeenTimes? Seen { get; init; }
     public IReadOnlyList<int>? Packets { get; init; }
+    [Description("The scripts of these spawns do it: it is not missing when the creature was one of them (see its place)")]
+    public IReadOnlyList<uint>? InScriptsOfSpawns { get; init; }
     /// <summary>All the lines which it says again and again outside of fights.</summary>
     [JsonIgnore]
     public bool IsOfLines { get; init; }

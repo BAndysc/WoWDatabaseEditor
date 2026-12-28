@@ -73,6 +73,7 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
             return draft;
         }
         var toPacket = CutAtNextStart(scene, trigger, seen);
+        ShortenBarrages(scene, seen);
         var repeat = SceneStartFinder.FindRepeat(scene, trigger);
         await AddNotesOfSteps(scene, trigger, toPacket);
 
@@ -110,7 +111,7 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
     private async Task AddNotesOfSteps(DraftedScene scene, SceneTrigger? trigger, int toPacket)
     {
         var (steps, events, notes) = (scene.Steps, scene.Sniff.Events, scene.Notes);
-        notes.AddRange(SceneNotes.OfOtherPlaces(events, steps));
+        notes.AddRange(SceneNotes.OfOtherPlaces(events, steps, scene.Content.Objects));
         notes.AddRange(SceneNotes.OfSummons(steps));
         notes.AddRange(SceneNotes.OfRepeats(steps));
         notes.AddRange(SceneNotes.OfUnknownSpells(steps, spells.Value));
@@ -135,6 +136,17 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
         scene.Notes.Insert(0, $"{next.What} at packet {next.Packet}, and only then {string.Join(", ", next.Actors)} acts: that is another start, so the draft ends there. " +
                               $"Draft what comes then from packet {next.Packet} on, with its own actors");
         return next.Packet - 1;
+    }
+
+    private void ShortenBarrages(DraftedScene scene, List<SceneStep> seen)
+    {
+        foreach (var barrage in SceneBarrage.Find(scene.Steps))
+        {
+            var rest = barrage.Rest.ToHashSet();
+            scene.Steps.RemoveAll(rest.Contains);
+            seen.RemoveAll(rest.Contains);
+            scene.Notes.Insert(0, barrage.Describe(spells.Value));
+        }
     }
 
     /// <summary>A script of the server runs instead of the one of the database. (The creature which starts the scene gets a script, too.)</summary>

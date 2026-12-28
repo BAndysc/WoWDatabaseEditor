@@ -76,7 +76,7 @@ public class EventAiScriptReader : ISniffScriptReader
     internal static bool IsOfDifficulty(EventAiEvent e) => ((e.Flags ?? 0) & EventAiEventFlags.Difficulties) != 0;
 
     /// <summary>A creature begins in the phase 0.</summary>
-    public static IEnumerable<(int Index, DeadEventReason Reason)> DeadEventsOf(IReadOnlyList<EventAiEvent> events)
+    public static IEnumerable<DeadEvent> DeadEventsOf(IReadOnlyList<EventAiEvent> events)
     {
         const int allPhases = -1, firstPhase = 1;
         var hasPhases = events.SelectMany(e => e.Actions ?? [])
@@ -84,13 +84,13 @@ public class EventAiScriptReader : ISniffScriptReader
         var hasRangedMode = events.SelectMany(e => e.Actions ?? []).Any(a => a.Id == EventAiActionType.SetRangedMode);
         for (int i = 0; i < events.Count; ++i)
             if (events[i].Flags?.HasFlag(EventAiEventFlags.DebugOnly) == true)
-                yield return (i, DeadEventReason.DebugOnly);
+                yield return new DeadEvent(i, DeadEventReason.DebugOnly);
             else if (events[i].Id == EventAiEventType.Health && events[i].Params[0] < events[i].Params[1])
-                yield return (i, DeadEventReason.EmptyRange);
+                yield return new DeadEvent(i, DeadEventReason.EmptyRange);
             else if (!hasRangedMode && events[i].Flags?.HasFlag(EventAiEventFlags.RangedModeOnly) == true)
-                yield return (i, DeadEventReason.RangedMode);
+                yield return new DeadEvent(i, DeadEventReason.RangedMode);
             else if (unchecked((int)(events[i].PhaseMask ?? 0)) is var never && (never == allPhases || !hasPhases && (never & firstPhase) != 0))
-                yield return (i, DeadEventReason.Phase);
+                yield return new DeadEvent(i, DeadEventReason.Phase);
     }
 
     private async Task Read(ScriptedCreature creature, EventAiEvent e, ScriptPlace place, ScriptDrafts drafts)

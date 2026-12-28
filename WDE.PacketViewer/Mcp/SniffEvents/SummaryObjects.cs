@@ -31,15 +31,15 @@ internal sealed class SummaryObjects(IReadOnlyList<SniffEvent> window, ICachedDa
     public static async Task<SummaryObjects> Load(IReadOnlyList<SniffEvent> window, ICachedDatabaseProvider database, ISniffScriptUsageProvider? scriptUsage, ISpellService spells) =>
         scriptUsage == null ? new SummaryObjects(window, database, null, null, spells) : new SummaryObjects(window, database,
             await scriptUsage.FindTexts([.. window.Where(IsLine).Select(e => e.Text!).Distinct()]),
-            await scriptUsage.FindScripts([.. window.Where(e => e.ObjectType == UniversalHighGuid.Creature && e.Entry is > 0).Select(e => e.Entry!.Value).Distinct()]), spells);
+            await scriptUsage.FindScripts([.. window.Where(e => e.IsOfCreature && e.Entry is > 0).Select(e => e.Entry!.Value).Distinct()]), spells);
 
     /// <returns>the most important ones first</returns>
     public async Task<List<SummaryObject>> Summarize(SniffEventCollector sniff, string? player)
     {
         var objects = new List<SummaryObject>();
-        foreach (var ofObject in window.Where(e => e.Entry is not null && e.Guid != player && e.ObjectType is UniversalHighGuid.Creature or UniversalHighGuid.GameObject && ActiveTypes.Contains(e.Type))
-                     .GroupBy(e => (e.ObjectType!.Value, e.Entry!.Value)))
-            objects.Add(await Summarize(sniff, player, ofObject.Key.Item1, ofObject.Key.Item2, ofObject.ToList()));
+        foreach (var ofObject in window.Where(e => e.Entry is not null && e.Guid != player && (e.IsOfCreature || e.ObjectType == UniversalHighGuid.GameObject) && ActiveTypes.Contains(e.Type))
+                     .GroupBy(e => (Type: e.IsOfCreature ? UniversalHighGuid.Creature : UniversalHighGuid.GameObject, Entry: e.Entry!.Value)))
+            objects.Add(await Summarize(sniff, player, ofObject.Key.Type, ofObject.Key.Entry, ofObject.ToList()));
         return [.. objects.OrderByDescending(ImportanceOf)];
     }
 

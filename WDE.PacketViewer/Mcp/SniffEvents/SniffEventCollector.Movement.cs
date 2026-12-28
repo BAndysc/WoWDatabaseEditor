@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using WDE.PacketViewer.Processing.Processors;
+using WDE.PacketViewer.Processing.Processors.Utils;
 using WDE.PacketViewer.Utils;
 using WowPacketParser.Proto;
 
@@ -92,6 +93,16 @@ public unsafe partial class SniffEventCollector
         return z >= MinRise && z * z > x * x + y * y;
     }
 
+    /// <summary>The way which the unit really went.</summary>
+    private static List<Vec3> WayOf(IWaypointProcessor.Segment segment)
+    {
+        if (segment.Stop is not { } stop)
+            return segment.Waypoints;
+        List<Vec3> way = [.. segment.Waypoints];
+        InterruptedSpline.Cut(segment.InitialNpcPosition, way, stop.Position, stop.Done);
+        return way;
+    }
+
     /// <summary>The path which begins with the packet.</summary>
     private void AddMove(PacketBase basePacket, UniversalGuid mover)
     {
@@ -117,8 +128,10 @@ public unsafe partial class SniffEventCollector
         }
         var points = new List<float[]>();
         foreach (var segment in path.Segments)
-            foreach (var p in segment.Waypoints)
+            foreach (var p in WayOf(segment))
                 points.Add(Vec(p));
+        if (path.Segments is [.., { Stop: { } stop } stopped])
+            move.DurationMs = path.TotalMoveTime - (uint)((1 - stop.Done) * stopped.MoveTime);
         if (points.Count > 0)
         {
             move.Position = points[^1];

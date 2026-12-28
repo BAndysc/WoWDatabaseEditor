@@ -31,7 +31,7 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
     public const int OpeningMs = 500;
     /// <summary>What it does so soon after a fight belongs to its end, also when the next one begins with it.</summary>
     private const int AfterFightMs = 2000;
-    /// <summary>A fight which begins again that soon went on: for a moment there was no enemy.</summary>
+    /// <summary>A fight which begins again that soon went on: for a moment there was no enemy. But who sees its enemy as a new one began a new fight, with new timers.</summary>
     private const int SameFightMs = 3000;
     /// <summary>What it does so soon after a player chose an option is the answer to it, and not of the fight which begins with it.</summary>
     private const int AnswerMs = 1000;
@@ -49,6 +49,8 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
         /// <summary>It can go on.</summary>
         public Fight? LastFight;
         public long? FoughtUntil;
+        /// <summary>When its last fight went on after a short break.</summary>
+        public long? WentOnAt;
         public long? SpawnedAt;
         /// <summary>When a player chose an option of its gossip.</summary>
         public long? AnsweredAt;
@@ -94,10 +96,11 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
 
     public void Run()
     {
-        var hits = new SpellHits(sniff.ObjectsByGuid(), entry => onlyEntry == null || entry == onlyEntry ? RecordOf(entry).Hits : null, spells, withPlayers: false);
+        var hits = new SpellHitObserver(sniff.ObjectsByGuid(), entry => onlyEntry == null || entry == onlyEntry ? RecordOf(entry).Hits : null, spells, withPlayers: false);
         foreach (var e in sniff.Events)
         {
             hits.Add(e);
+            talk.AddItem(e);
             if (e.Guid == null || e.Entry is not { } entry || !e.IsOfCreature || onlyEntry.HasValue && entry != onlyEntry)
                 continue;
             talk.Add(e);
@@ -245,6 +248,8 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
                 break;
             case SniffEventType.AiReaction:
                 unit.ReactedAt = e.TimeMs;
+                if (fight != null && e.TimeMs - unit.WentOnAt <= OpeningMs)
+                    fight = Begin(unit, entry, e, e.TimeMs);
                 if (fight == null)
                     unit.AddToOpening(e);
                 else if (fight is { HasReacted: false, StartMs: not null, Casts.Count: 0 })
@@ -276,8 +281,9 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
     private void EnterCombat(Unit unit, uint entry, SniffEvent e)
     {
         var opening = unit.TakeOpening(e.TimeMs);
-        var fight = unit.LastFight is { } last && e.TimeMs - unit.FoughtUntil <= SameFightMs ? unit.Fight = last
-            : Begin(unit, entry, e, opening.Count > 0 ? opening[0].TimeMs : e.TimeMs);
+        var goesOn = unit.LastFight != null && e.TimeMs - unit.FoughtUntil <= SameFightMs && !(unit.ReactedAt >= unit.FoughtUntil);
+        var fight = goesOn ? unit.Fight = unit.LastFight! : Begin(unit, entry, e, opening.Count > 0 ? opening[0].TimeMs : e.TimeMs);
+        unit.WentOnAt = goesOn ? e.TimeMs : null;
         unit.LastFight = null;
         fight.HasReacted |= opening.Any(o => o.Type == SniffEventType.AiReaction);
         foreach (var cast in opening)

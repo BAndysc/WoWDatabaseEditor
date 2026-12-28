@@ -115,7 +115,7 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
         foreach (var chatter in lines)
             if (chatter is { When: CombatCast.Timed, Timer: { } timer } && Say(chatter.Line, texts, notes) is { } speaks)
             {
-                var times = CombatPlanner.TimesOf(timer);
+                var times = CombatTimes.TimesOf(timer);
                 events.Add(new EventAiEvent { Id = EventAiEventType.TimerInCombat, Flags = EventAiEventFlags.Repeatable,
                     Params = [times.First.Min, times.First.Max, times.Repeat.Min, times.Repeat.Max], Actions = [speaks] });
             }

@@ -15,7 +15,7 @@ public class PhaseFinderTests
         { Packet = (int)time, TimeMs = time, Type = SniffEventType.QuestKillCredit, Quest = quest, Id = credit, Count = 1, Required = 1 };
 
     private static FoundPhase Find(uint phase, params SniffEvent[] events) =>
-        PhaseFinder.Find(events, new List<(int, int, int, int)> { (0, 1, 10, 11) }).Single(p => p.Phase == phase);
+        PhaseFinder.Find(events, [new AreaChange(0, 1, 10, 11)]).Single(p => p.Phase == phase);
 
     [Test]
     public void BetweenTwoQuests()

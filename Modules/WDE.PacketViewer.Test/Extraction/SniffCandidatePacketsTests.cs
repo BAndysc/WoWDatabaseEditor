@@ -17,7 +17,7 @@ public class SniffCandidatePacketsTests
 
     private static SniffEvent Event(int packet, string? guid, uint? entry) => new() { Packet = packet, Type = SniffEventType.Chat, Guid = guid, Entry = entry };
 
-    private static (int?, int) Find(uint? entry, string? guid, params int[] packets) => SniffCandidatePackets.Find(Sniffs, new SniffCandidate
+    private static PacketOfSniff Find(uint? entry, string? guid, params int[] packets) => SniffCandidatePackets.Find(Sniffs, new SniffCandidate
     {
         Id = "", Kind = "", Title = "", Confidence = ExtractionConfidence.Low, Entry = entry,
         SniffGuids = guid == null ? new() : new() { guid }, Packets = packets.ToList()
@@ -26,11 +26,11 @@ public class SniffCandidatePacketsTests
     [Test]
     public void TheSniffWhereThePacketIsAboutTheCreature()
     {
-        Assert.That(Find(5, null, 5), Is.EqualTo(((int?)1, 5)));
-        Assert.That(Find(null, "C", 1, 5), Is.EqualTo(((int?)0, 5)));
-        Assert.That(Find(null, null, 9, 7), Is.EqualTo(((int?)1, 7)), "only one has this packet");
-        Assert.That(Find(null, null, 9), Is.EqualTo(((int?)null, 9)));
-        Assert.That(Find(8, null, 100), Is.EqualTo(((int?)null, 100)));
+        Assert.That(Find(5, null, 5), Is.EqualTo(new PacketOfSniff(1, 5)));
+        Assert.That(Find(null, "C", 1, 5), Is.EqualTo(new PacketOfSniff(0, 5)));
+        Assert.That(Find(null, null, 9, 7), Is.EqualTo(new PacketOfSniff(1, 7)), "only one has this packet");
+        Assert.That(Find(null, null, 9), Is.EqualTo(new PacketOfSniff(null, 9)));
+        Assert.That(Find(8, null, 100), Is.EqualTo(new PacketOfSniff(null, 100)));
     }
 
     [Test]
@@ -47,6 +47,6 @@ public class SniffCandidatePacketsTests
     public void AChosenPacketOfTheCandidate()
     {
         var candidate = new SniffCandidate { Id = "", Kind = "", Title = "", Confidence = ExtractionConfidence.Low, Entry = 5, Packets = new() { 5, 7 } };
-        Assert.That(SniffCandidatePackets.Find(Sniffs, candidate, new[] { 7 }), Is.EqualTo(((int?)1, 7)));
+        Assert.That(SniffCandidatePackets.Find(Sniffs, candidate, new[] { 7 }), Is.EqualTo(new PacketOfSniff(1, 7)));
     }
 }

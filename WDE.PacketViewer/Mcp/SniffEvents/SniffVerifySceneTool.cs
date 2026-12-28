@@ -108,7 +108,7 @@ public class SniffVerifySceneTool : McpTool<SniffVerifySceneInput, SniffVerifySc
     {
         if (reader == null)
             throw new McpToolException("No script system for this core");
-        var (_, sniff) = await SniffQueryHelpers.Load(documentManager, index, input.DocumentIndex, token);
+        var sniff = await SniffQueryHelpers.Load(documentManager, index, input.DocumentIndex, token);
         var notes = new List<string>();
         var scene = await SniffScene.Load(sniff, input.Actors, input.FromPacket, input.ToPacket, spells.Value, database, notes);
         if (scene.Steps.Count == 0)

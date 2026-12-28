@@ -245,16 +245,18 @@ public static class SceneNotes
 
     private const int SoonAfterMs = 10000;
 
-    /// <summary>Other creatures of the entry which go somewhere else after the same line: a script with one place sends all of them there.</summary>
+    /// <summary>Other creatures of the entry which go somewhere else after the same line, or stand somewhere else: a script with one place sends all of them there.</summary>
     /// <param name="events">of the sniff</param>
     /// <param name="steps">of the scene</param>
-    public static IEnumerable<string> OfOtherPlaces(IReadOnlyList<SniffEvent> events, IReadOnlyList<SceneStep> steps)
+    /// <param name="objects">all objects of the sniff by the guid</param>
+    public static IEnumerable<string> OfOtherPlaces(IReadOnlyList<SniffEvent> events, IReadOnlyList<SceneStep> steps, IReadOnlyDictionary<string, SniffObjectInfo> objects)
     {
         foreach (var move in steps.Where(s => s is { Kind: SceneStepKind.Move, Actor: not null, Position: not null }).DistinctBy(s => s.Entry))
         {
-            if (steps.LastOrDefault(s => s.Kind == SceneStepKind.Talk && s.Entry == move.Entry && s.Time <= move.Time) is not { } line || ScenePosition.Of(move.Position) is not { } end)
+            if (ScenePosition.Of(move.Position) is not { } end)
                 continue;
-            var (lines, pause) = (line.Texts.ToHashSet(), move.Time - line.Time);
+            var line = steps.LastOrDefault(s => s.Kind == SceneStepKind.Talk && s.Entry == move.Entry && s.Time <= move.Time);
+            var (lines, pause) = (line?.Texts.ToHashSet() ?? [], move.Time - (line?.Time ?? 0));
             var saidAt = new Dictionary<string, long>();
             var (others, elsewhere) = (0, 0);
             foreach (var e in events)
@@ -272,11 +274,20 @@ public static class SceneNotes
             if (elsewhere > 0)
                 yield return $"{elsewhere} of {others} other creatures {move.Entry} go to another place after the same line: " +
                     $"the place of the draft ({end}) is only right for this one. Give each spawn its own way, or let it go to a creature or an object there";
+            else if (others == 0 && FarOnesOf(objects, move.Actor!) is > 0 and var far)
+                yield return $"{far} other creatures {move.Entry} were seen more than {OtherPlaceYards} yards away from this one: " +
+                    $"the place of the draft ({end}) is only right here. When they share the script, each spawn needs its own way, or a creature or an object to go to";
         }
     }
 
     private const int SamePauseMs = 1500;
     private const float SamePlaceYards = 5;
+    /// <summary>Who stands so far away is another spawn, with places of its own.</summary>
+    private const int OtherPlaceYards = 50;
+
+    private static int FarOnesOf(IReadOnlyDictionary<string, SniffObjectInfo> objects, string actor) =>
+        objects.GetValueOrDefault(actor) is { FirstPosition: not null } own
+            ? objects.Values.Count(o => o.Entry == own.Entry && o.IsCreature && o.Map == own.Map && o.FirstPosition != null && Vector3.Distance(PositionOf(o), PositionOf(own)) > OtherPlaceYards) : 0;
 
     /// <summary>A fight has no fixed times: what the actors do in one, and after somebody dies, must not wait for the steps before it.</summary>
     /// <param name="events">of the sniff</param>
@@ -292,8 +303,8 @@ public static class SceneNotes
         foreach (var death in inScene.Where(e => e.Type == SniffEventType.Death && e.Packet < lastStep).Take(MaxShown))
             yield return $"{death.Entry} dies at {death.TimeMs - startMs} ms (packet {death.Packet}): the draft goes on at a fixed time. Start what comes after it from the event of the death";
         // (what comes after a fight of the start is told by the trigger)
-        foreach (var start in inScene.Where(e => e.Type == SniffEventType.CombatEnter && e.TimeMs - startMs > SceneBuilder.SameMomentMs && !steps.Any(s => s.Kind == SceneStepKind.Attack && s.Actor == e.Guid)).DistinctBy(e => e.Guid)
-            .GroupBy(e => e.Entry!.Value).Take(MaxShown))
+        foreach (var start in inScene.Where(e => e.Type == SniffEventType.CombatEnter).DistinctBy(e => e.Guid)
+            .Where(e => e.TimeMs - startMs > SceneBuilder.SameMomentMs && !steps.Any(s => s.Kind == SceneStepKind.Attack && s.Actor == e.Guid)).GroupBy(e => e.Entry!.Value).Take(MaxShown))
             yield return $"{start.Key} begins to fight at {start.First().TimeMs - startMs} ms (packet {start.First().Packet}): " +
                 "the draft has no step which attacks. When nobody pulls it there, let it attack its enemy, or change its faction";
         foreach (var casts in inScene.Where(e => e is { Type: SniffEventType.SpellCast or SniffEventType.SpellCastStart, InCombat: true, Spell: not null }).GroupBy(e => e.Entry!.Value).Take(MaxShown))

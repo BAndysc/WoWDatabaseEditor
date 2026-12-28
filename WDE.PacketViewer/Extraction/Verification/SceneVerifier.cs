@@ -238,9 +238,11 @@ public sealed partial class SceneVerifier
             problems.Add(lost);
         if (step.Kind == SceneStepKind.Summon && LeavesTooEarly(step, match) is { } early)
             problems.Add(early);
-        if (!IsInTime(step, match, offset))
+        var drift = last is { } previous ? DriftOf(previous, offset) : 0;
+        if (!IsInTime(step, match, offset) && !IsInTime(step, match, offset + drift))
         {
-            problems.Insert(0, $"It comes {Math.Abs(match.Time - offset - MiddleOf(step.Time)).Seconds()} {(match.Time - offset > MiddleOf(step.Time) ? "later" : "earlier")} in the sniff");
+            var late = match.Time - offset - drift - MiddleOf(step.Time);
+            problems.Insert(0, $"It comes {Math.Abs(late).Seconds()} {(late > 0 ? "later" : "earlier")} in the sniff");
             // the steps after it are late as well, only what is wrong with their own pauses counts for them
             var next = Enumerable.Range(index + 1, scripted.Count - index - 1).Where(n => matches[n] != -1 && scripted[n].Place.Script == step.Place.Script).Cast<int?>().FirstOrDefault();
             var from = match.Time - MiddleOf(step.Time);
@@ -258,6 +260,14 @@ public sealed partial class SceneVerifier
         if (notSummoned.Contains(step.Entry))
             return check with { Result = VerificationResult.CantTell, Why = $"It happens only when something summons {step.Entry} (see 'missing')" };
         return check with { Result = VerificationResult.Confirmed, Why = UnheardOf(step, match) };
+    }
+
+    /// <summary>The step was in time, but not exactly: the ones after it are late by the same time, which is no fault of their own.</summary>
+    /// <returns>0 = it has a random time, or was not in time itself</returns>
+    private long DriftOf(int index, long offset)
+    {
+        var (step, match) = (scripted[index], seen[matches[index]]);
+        return step.Time.Min == step.Time.Max && IsInTime(step, match, offset) ? match.Time - offset - step.Time.Min : 0;
     }
 
     /// <summary>How far the step is from its time, in any direction.</summary>

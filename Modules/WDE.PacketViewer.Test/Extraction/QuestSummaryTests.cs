@@ -18,4 +18,17 @@ public class QuestSummaryTests
         // 2 is cast once outside, 3 by another one, 4 is the spell of an item
         Assert.That(SniffQuestSummaryTool.RoutineCasts(events, "p", 10, 15), Is.EquivalentTo(new[] { 1u }));
     }
+
+    [TestCase(SniffEventType.Spawn, 4000, 4, Description = "the reward makes somebody appear")]
+    [TestCase(SniffEventType.Spawn, 9000, 3, Description = "too late")]
+    [TestCase(SniffEventType.QuestAccept, 4000, 3, Description = "the next quest")]
+    public void TheAnswerToTheRewardBelongsToTheQuest(SniffEventType next, int timeMs, int lastPacket)
+    {
+        SniffEvent[] events =
+        [
+            new() { Packet = 1, TimeMs = 0, Type = SniffEventType.QuestAccept, Quest = 5 }, new() { Packet = 2, TimeMs = 1000, Type = SniffEventType.QuestReward, Quest = 5 },
+            new() { Packet = 3, TimeMs = 2000, Type = SniffEventType.Chat }, new() { Packet = 4, TimeMs = timeMs, Type = next, Quest = 6 }
+        ];
+        Assert.That(QuestRange.Find(new SniffQuestSummaryInput { DocumentIndex = 0, Quest = 5 }, events).To, Is.EqualTo(lastPacket));
+    }
 }

@@ -54,10 +54,6 @@ public sealed partial class SceneVerifier
                                      (IsEmote(step.Kind) && step.Ids.Contains(s.Id) || step.Kind == SceneStepKind.Sound && step.Ids.Contains(s.Voice)) &&
                                      !partsTaken.Contains((s, step.Kind == SceneStepKind.Sound))) is { } line && partsTaken.Add((line, step.Kind == SceneStepKind.Sound)))
             return check with { SeenAt = line.Time, Packet = line.Packet != 0 ? line.Packet : null };
-        if (step.Kind == SceneStepKind.Cast && Enumerable.Range(0, scripted.Count).Any(i => matches[i] != -1 && scripted[i].Kind == SceneStepKind.Cast
-            && scripted[i].Entry == step.Entry && scripted[i].Place.Script == step.Place.Script && scripted[i].Time == step.Time
-            && scripted[i].Ids.Any(step.Ids.Contains)))
-            return check with { Result = VerificationResult.CantTell, Why = "The same cast several times in one moment is compared once" };
         if (step.Lost == LostReason.None && IsDead(step, offset, out var dead))
             return check with { Result = VerificationResult.CantTell, Why = $"{dead} died before it in the sniff, nothing tells if it would be done" };
         if (step.Kind == SceneStepKind.Despawn && step.Runner is { } gone && places?.DeathOf(gone) is { } died && step.Time.Max + offset > died)

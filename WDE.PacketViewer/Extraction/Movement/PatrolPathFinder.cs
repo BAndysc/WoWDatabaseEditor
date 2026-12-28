@@ -93,6 +93,12 @@ public static partial class PatrolPathFinder
         return new Evidence(seen > 0 ? onPath / seen : 0, length > 0 ? onPath / length : 0);
     }
 
+    /// <summary>A lap in a small area which is so many times as long as the area is wide goes criss-cross: the unit only shuffles about.</summary>
+    private const float MaxWindings = 6;
+
+    internal static bool IsShuffling(PatrolPath path) =>
+        Extent(path.Points.Select(p => p.Position).ToArray()) is < MinLoopYards and var extent && path.Length > extent * MaxWindings;
+
     /// <summary>The path walked in these observations, or null when the unit hardly moved. Observations of several
     /// sniffs, or of several lives of one spawn, can be given together.</summary>
     public static PatrolPath? Find(IReadOnlyList<MovementTrack> observations)
@@ -131,7 +137,7 @@ public static partial class PatrolPathFinder
             if (FindLap(walk) is not { } found)
                 continue;
             var path = Result(found.Shape, found.Confidence, found.Points, found.Reason);
-            if (path.Points.Count >= 2 && (best == null || path.Confidence > best.Confidence ||
+            if (path.Points.Count >= 2 && !IsShuffling(path) && (best == null || path.Confidence > best.Confidence ||
                                           path.Confidence == best.Confidence && path.Length > best.Length))
                 best = path;
         }

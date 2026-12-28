@@ -111,6 +111,8 @@ internal sealed class SpellReactions
 
     private readonly Dictionary<string, Creature> creatures = new();
     private readonly Dictionary<uint, int> hits = new();
+    /// <summary>All spells which hit them at least once.</summary>
+    private readonly HashSet<uint> noted = new();
     private readonly Dictionary<uint, int> casts = new();
     /// <summary>Of the spells which creatures don't cast.</summary>
     private readonly Dictionary<uint, HitSource> sources = new();
@@ -143,8 +145,11 @@ internal sealed class SpellReactions
         hits[spell] = hits.GetValueOrDefault(spell) + 1;
     }
 
+    /// <summary>A spell of anybody hit one of them, nothing tells if it is the reason of something.</summary>
+    public void Note(uint spell) => noted.Add(spell);
+
     /// <summary>The spell hit one of them.</summary>
-    public bool WasHitBy(uint spell) => hits.ContainsKey(spell);
+    public bool WasHitBy(uint spell) => noted.Contains(spell) || hits.ContainsKey(spell);
 
     /// <summary>It cast a spell on its own.</summary>
     public void AddCast(string guid, uint spell, long timeMs)

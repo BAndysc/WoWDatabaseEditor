@@ -89,6 +89,11 @@ public readonly record struct ScriptedOther(ScriptPlace Place, string Name, int?
 /// <summary>The player gets the credit for a creature, without a spell.</summary>
 public readonly record struct ScriptedCredit(ScriptPlace Place, uint Creature);
 
+/// <summary>Nothing in the script lets the event run.</summary>
+/// <param name="Index">of the event</param>
+/// <param name="Reason">why</param>
+public readonly record struct DeadEvent(int Index, DeadEventReason Reason);
+
 /// <summary>Why an event never runs.</summary>
 public enum DeadEventReason
 {
@@ -151,6 +156,8 @@ public sealed class ScriptedCreature
     public HashSet<int> LimitedEvents { get; } = new();
     /// <summary>The ones of them with conditions.</summary>
     public HashSet<int> ConditionalEvents { get; } = new();
+    /// <summary>The events which run only when something summons the creature, and not at every spawn.</summary>
+    public HashSet<int> SummonEvents { get; } = new();
     /// <summary>The events which run only in these difficulties of dungeons. The others run everywhere.</summary>
     public Dictionary<int, DungeonModes> EventModes { get; } = new();
     /// <summary>The events which do something that is not compared. They must not be replaced as a whole.</summary>
@@ -200,6 +207,7 @@ public sealed class ScriptedCreature
         part.Auras.UnionWith(Auras);
         part.LimitedEvents.UnionWith(LimitedEvents);
         part.ConditionalEvents.UnionWith(ConditionalEvents);
+        part.SummonEvents.UnionWith(SummonEvents);
         foreach (var (text, other) in LinesOfOthers)
             part.LinesOfOthers[text] = other;
         part.EventsWithMore.UnionWith(EventsWithMore);

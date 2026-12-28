@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using WDE.Common.Database;
 using WowPacketParser.Proto;
+using WDE.PacketViewer.Mcp.SniffEvents;
 
 namespace WDE.PacketViewer.Utils;
 
@@ -29,7 +30,7 @@ public static class SniffNpcText
             Flags = b.Flags
         };
 
-    public static async Task<AbstractNpcTextFull> Create(uint id, IReadOnlyList<(uint BroadcastText, float Probability)> texts, Func<uint, Task<IBroadcastText?>> getBroadcastText)
+    public static async Task<AbstractNpcTextFull> Create(uint id, IReadOnlyList<NpcTextOption> texts, Func<uint, Task<IBroadcastText?>> getBroadcastText)
     {
         var b = new IBroadcastText?[Count];
         for (int i = 0; i < Count && i < texts.Count; ++i)

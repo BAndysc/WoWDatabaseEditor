@@ -1,0 +1,77 @@
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json.Nodes;
+using WDE.Common.Database;
+using WDE.Common.Services.Mcp;
+using WDE.Module.Attributes;
+using WDE.PacketViewer.Extraction.Combat;
+using WDE.PacketViewer.Extraction.Drafts;
+using WDE.PacketViewer.Extraction.Drafts.Models;
+using static WDE.PacketViewer.Extraction.Drafts.Models.ScriptJson;
+
+namespace WDE.PacketViewer.Extraction.Verification;
+
+[AutoRegister]
+[SingleInstance]
+[RequiresCore("TrinityWrath", "TrinityMaster", "TrinityCata", "Azeroth")]
+public class SmartScriptComposer(IMcpToolCaller tools, ISmartScriptDialect dialect) : ScriptComposerBase(tools)
+{
+    protected override string UpdateTool => ScriptTools.SmartScriptUpdate;
+    protected override string GetTool => ScriptTools.SmartScriptGet;
+    protected override int SpeakAction => (int)SmartActionType.Talk;
+    protected override object ReferenceOf(JsonObject arguments) => DraftJson.Read<SmartScriptReference>(arguments.ToJsonString());
+
+    protected override IReadOnlyList<SceneDeed>? OnlyDeedsOf(JsonNode e)
+    {
+        var deeds = (DraftJson.Read<SmartEvent>(e.ToJsonString()).Actions ?? []).Select(DeedOf).ToList();
+        return deeds.Contains(null) ? null : [.. deeds.OfType<SceneDeed>()];
+    }
+
+    protected override void Limit(JsonObject e, DungeonModes modes)
+    {
+        if (dialect.ListsDifficulties)
+            e[Difficulties] = new JsonArray([.. modes.ToDifficulties().Select(d => JsonValue.Create(d))]);
+        else
+            base.Limit(e, modes);
+    }
+
+    protected override int CastAction => (int)SmartActionType.Cast;
+    // (its slots are not the same on all cores)
+    protected override bool HasUsualSlots(int eventType) => eventType != (int)SmartEventType.FriendlyHealth;
+
+    protected override JsonObject CorrectedCast(JsonObject old, JsonObject draft, ScriptFaults faults)
+    {
+        const int flags = 1;
+        var (values, better) = (ParametersOf(old), ParametersOf(draft));
+        values = values.With(CastSpell, better[CastSpell]);
+        if ((faults & ScriptFaults.CastFlags) != 0)
+            values = values.With(flags, better[flags]);
+        else if ((faults & ScriptFaults.Moment) != 0) // e.g. the dead cast only what is triggered
+            values = values.With(flags, values[flags] | better[flags]);
+        var result = old.DeepClone().AsObject();
+        result[Params] = values.ToIndexedJson();
+        if (draft[Target] is { } target && ((faults & ScriptFaults.Target) != 0 || (faults & ScriptFaults.Moment) != 0 && (IsOfEvent(old[Target]) || IsOfEvent(target))))
+            result[Target] = target.DeepClone();
+        return result;
+
+        // it is somebody else in every kind of event
+        static bool IsOfEvent(JsonNode? target) => target?[Id] is { } id && (int)id == (int)SmartTargetType.Invoker;
+    }
+
+    protected override IEnumerable<SceneDeed> DeedsOf(ScriptDrafts drafts, long entryOrGuid) => drafts.Of<SmartScriptDraft>(ScriptTools.SmartScriptUpdate)
+        .Where(d => d.EntryOrGuid == entryOrGuid && d.ScriptType == SmartScriptType.Creature).SelectMany(d => d.Script.Events).SelectMany(e => e.Actions ?? []).Select(DeedOf).OfType<SceneDeed>();
+
+    /// <returns>null = another creature does it, or it can't be compared</returns>
+    private static SceneDeed? DeedOf(SmartAction action) => action.Id switch
+    {
+        SmartActionType.CallKilledMonster => new SceneDeed(SceneStepKind.KillCredit, action.Params[0]),
+        _ when action.Source.SpeakerOf(0) != 0 => null,
+        SmartActionType.Talk => new SceneDeed(SceneStepKind.Talk, action.Params[0]),
+        SmartActionType.SetOrientation => new SceneDeed(SceneStepKind.Turn),
+        SmartActionType.Despawn => new SceneDeed(SceneStepKind.Despawn),
+        _ => null
+    };
+
+    protected override bool CanExist(JsonObject arguments) => DraftJson.Read<SmartScriptReference>(arguments.ToJsonString()).ScriptType != SmartScriptType.TimedActionList;
+    protected override JsonArray? EventsOf(JsonObject answer) => answer[Events]?.AsArray();
+}

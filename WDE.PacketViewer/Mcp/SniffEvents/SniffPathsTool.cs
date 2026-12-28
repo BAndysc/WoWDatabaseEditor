@@ -86,7 +86,7 @@ public class SniffPathsTool : McpTool<SniffPathsInput, SniffPathsOutput>
 
     protected override async Task<SniffPathsOutput> Execute(SniffPathsInput input, CancellationToken token)
     {
-        var (_, collector) = await SniffQueryHelpers.Load(documentManager, index, input.DocumentIndex, token);
+        var collector = await SniffQueryHelpers.Load(documentManager, index, input.DocumentIndex, token);
         var wantedGuid = SniffQueryHelpers.ResolveGuid(collector, input.Guid, input.Entry);
         var guid = collector.Waypoints.State.Keys.FirstOrDefault(g => string.Equals(Utils.GuidExtensions.ToHexString(ref g), wantedGuid, StringComparison.OrdinalIgnoreCase));
         if (!collector.Waypoints.State.TryGetValue(guid, out var state))

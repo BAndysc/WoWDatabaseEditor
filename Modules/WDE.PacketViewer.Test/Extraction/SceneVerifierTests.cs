@@ -614,15 +614,46 @@ public class SceneVerifierTests
         Assert.That(Verify().Steps.Single().Why, Does.Contain($"on {Actor + 1}"));
     }
 
-    [Test]
-    public void TheSameCastInOneMomentIsComparedOnce()
+    private const uint Blood = 100;
+    private void Casts(long time) => seen.Add(new SceneStep { Kind = SceneStepKind.Cast, Entry = Actor, Time = time, Packet = (int)time, Id = Blood });
+    private void ScriptCasts(int time) => script.Steps.Add(Step(script, time, SceneStepKind.Cast) with { Ids = [Blood] });
+
+    [TestCase(2, true)]
+    [TestCase(1, false, Description = "the script does it once too often")]
+    public void TheSameCastSeveralTimesInOneMomentIsCounted(int casts, bool isRight)
     {
-        const uint blood = 100;
-        seen.Add(new SceneStep { Kind = SceneStepKind.Cast, Entry = Actor, Time = 0, Id = blood });
+        for (int i = 0; i < casts; ++i)
+            Casts(0);
         Says(5000, "One");
-        script.Steps.Add(Step(script, 0, SceneStepKind.Cast) with { Ids = [blood] });
-        script.Steps.Add(Step(script, 0, SceneStepKind.Cast) with { Ids = [blood] });
+        ScriptCasts(0);
+        ScriptCasts(0);
         ScriptSays(5000, "One");
-        Assert.That(Results(Verify()).Split(' '), Is.EquivalentTo(new[] { "Confirmed", "CantTell", "Confirmed" }));
+        Assert.That(Verify().Steps.All(s => s.Result == VerificationResult.Confirmed), Is.EqualTo(isRight));
+    }
+
+    [Test]
+    public void TheFirstOfSeveralCastsIsTheFirstOneOfTheScript()
+    {
+        Says(0, "Charged!");
+        foreach (var time in new[] { 900, 2500, 4000 })
+            Casts(time);
+        ScriptSays(0, "Charged!");
+        foreach (var time in new[] { 1500, 2500, 3500 })
+            ScriptCasts(time);
+        Assert.That(Verify().Steps.Skip(1).Select(s => s.Packet), Is.EqualTo(new int?[] { 900, 2500, 4000 }));
+    }
+
+    [TestCase(11600, null, Description = "the one before it was 0.8 s late already")]
+    [TestCase(14000, "3.2 s later")]
+    public void ASmallDelayIsNoFaultOfTheNextSteps(int last, string? expected)
+    {
+        Says(0, "One");
+        Says(5800, "Two");
+        Says(last, "Three");
+        ScriptSays(0, "One");
+        ScriptSays(5000, "Two");
+        ScriptSays(10000, "Three");
+        var why = Verify().Steps[2].Why;
+        Assert.That(why, expected == null ? Is.Null : Does.Contain(expected));
     }
 }

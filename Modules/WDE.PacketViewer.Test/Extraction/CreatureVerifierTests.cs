@@ -147,6 +147,18 @@ public class CreatureVerifierTests
         Assert.That(doubts.Select(c => c.Why), Is.All.Not.Null);
     }
 
+    [TestCase(false, VerificationResult.Differs)]
+    [TestCase(true, VerificationResult.CantTell)]
+    public void OnlySomeOfTheSpawnsAreSummoned(bool isOnlyForSummons, VerificationResult result)
+    {
+        const string text = "Fresh meat!";
+        script.Lines.Add(new ScriptedLine(new ScriptPlace(ScriptPart.Event, 0), 100, CombatCast.Spawn, [text]));
+        fights.Lines = [new CombatLine(CombatCast.Spawn, 20, 0, new SceneStep { Kind = SceneStepKind.Talk, Entry = Entry, Time = 0, Text = text }) { Occasions = 5, Times = 1 }];
+        if (isOnlyForSummons)
+            script.SummonEvents.Add(0);
+        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result));
+    }
+
     [TestCase(false, VerificationResult.NotSeen)]
     [TestCase(true, VerificationResult.CantTell)]
     public void AnEventWithConditionsCanBeOff(bool isConditional, VerificationResult result)
@@ -432,6 +444,21 @@ public class CreatureVerifierTests
         Assert.That(checks.Select(c => c.Result), Is.EqualTo(new[] { VerificationResult.Confirmed, expected }));
     }
 
+    [TestCase(AmbientKind.Spell, 9000, VerificationResult.Confirmed)]
+    [TestCase(AmbientKind.Spell, 600000, VerificationResult.Differs)]
+    [TestCase(AmbientKind.Lines, 600000, VerificationResult.Confirmed, Description = "the player can be too far away to hear it")]
+    public void WhatIsSeenOnceIsNoTimer(AmbientKind kind, int silence, VerificationResult expected)
+    {
+        var seen = new AmbientObservation { Count = 2 };
+        seen.AddLine(new SniffEvent { Type = SniffEventType.Chat, Text = "Onward!" }, null);
+        seen.SilentAfter.Add(silence);
+        var action = kind == AmbientKind.Lines ? ScriptedAmbient.Saying(["Onward!"], 5000, 6000) : new AmbientAction { Kind = kind, Spell = Bolt, RepeatMin = 5000, RepeatMax = 6000 };
+        script.Ambient.Add(new ScriptedAmbient(new ScriptPlace(ScriptPart.Event, 0), action, true));
+        var check = CreatureVerifier.Verify(script, fights, new AmbientRecord { Entry = Entry, Actions = { [new AmbientKey(kind, action.Spell)] = seen } }, spells).Checks.Single();
+        Assert.That(check.Result, Is.EqualTo(expected));
+        Assert.That(check.Why, Is.Not.Null);
+    }
+
     [Test]
     public void ATimerOfFightsDoesNotCastOutsideOfThem()
     {
@@ -456,6 +483,19 @@ public class CreatureVerifierTests
         var verification = CreatureVerifier.Verify(script, fights, record, spells);
         Assert.That(verification.Checks.SingleOrDefault()?.Result, Is.EqualTo(expected));
         Assert.That(verification.Missing, Has.Count.EqualTo(hit == null ? 1 : 0));
+    }
+
+    [TestCase(4, VerificationResult.Differs)]
+    [TestCase(1, VerificationResult.CantTell)]
+    public void AHitWhichNeverCameMakesNothingCast(int casts, VerificationResult expected)
+    {
+        for (int i = 1; i <= casts; ++i)
+            fights.AllCasts.Add(Bolt, i);
+        spells.Exists(Arg.Any<uint>()).Returns(true);
+        script.Casts.Add(new ScriptedCast(new ScriptPlace(ScriptPart.Event, 0), 100, Bolt, null) { Answers = new SpellAnswer(Shield, new TimeRange(0, 0)) });
+        var check = CreatureVerifier.Verify(script, fights, new AmbientRecord { Entry = Entry }, spells).Checks.Single();
+        Assert.That(check.Result, Is.EqualTo(expected));
+        Assert.That(check.Why, Does.Contain("never hit it"));
     }
 
     [Test]
@@ -922,7 +962,7 @@ public class CreatureVerifierTests
     public void ALineSaidAtOtherMomentsTooTellsNothing()
     {
         fights.Said["Die!"] = 2;
-        fights.SaidAt = [(CombatCast.Spawn, "Die!")];
+        fights.SaidAt = [new SaidLine(CombatCast.Spawn, "Die!")];
         script.Lines.Add(new ScriptedLine(new ScriptPlace(ScriptPart.Event, 0), 100, CombatCast.Spawn, ["Die!"]));
         Assert.That(Verify().Checks.Single().Result, Is.EqualTo(VerificationResult.CantTell));
     }

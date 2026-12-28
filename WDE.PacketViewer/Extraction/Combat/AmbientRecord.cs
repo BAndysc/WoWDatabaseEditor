@@ -1,0 +1,119 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using WDE.Common.Services;
+using WDE.PacketViewer.Extraction.Extractors;
+
+namespace WDE.PacketViewer.Extraction.Combat;
+
+/// <summary>How many of the creatures of an entry do something.</summary>
+public enum AmbientShare
+{
+    Most,
+    /// <summary>Less than a half.</summary>
+    Some,
+    /// <summary>Less than a quarter: it belongs to some spawns, or to something near them.</summary>
+    Few
+}
+
+/// <summary>A spell which always comes the same time after another one: one script does both.</summary>
+/// <param name="First">the spell before it</param>
+/// <param name="DelayMs">from that one, in the middle of what was seen</param>
+/// <param name="Times">it was seen so many times</param>
+public readonly record struct AmbientFollow(uint First, int DelayMs, int Times);
+
+/// <summary>A cast outside of fights which answers a hit.</summary>
+/// <param name="Reaction">to what, and when</param>
+/// <param name="Seen">the casts</param>
+public readonly record struct AmbientAnswer(SpellReaction Reaction, AmbientObservation Seen)
+{
+    /// <summary>An event of the hit in the script of the creature does it. When a player clicks, the scene of the click does it, and some spells cast the other one on their own.</summary>
+    public bool IsOfScript(IDbcSpellService spells) => Reaction is { ByClick: false, GoesOn: false, IsChain: false } && (spells.SpellCount == 0 || spells.Exists(Reaction.Spell)) && !IsOfSpell(spells) &&
+                                                       (Seen.MostFrequentTarget != null || !spells.NeedsTarget(Reaction.Spell));
+    /// <summary>The spell of the hit casts it.</summary>
+    public bool IsOfSpell(IDbcSpellService spells) => spells.TriggeredSpells(Reaction.To).Contains(Reaction.Spell);
+}
+
+/// <summary>What the creatures of one entry do outside of combat.</summary>
+public sealed class AmbientRecord
+{
+    public required uint Entry { get; init; }
+    public Dictionary<AmbientKey, AmbientObservation> Actions { get; } = new();
+    /// <summary>The emotes which came with a line. Far from the player only the emote is seen, not the line.</summary>
+    public HashSet<uint> EmotesOfLines { get; } = new();
+    /// <summary>With fewer creatures it can be a chance that the others didn't do it.</summary>
+    private const int FewUnits = 4;
+
+    /// <summary>The longest time of each creature in sight without a break, outside of combat, in milliseconds.</summary>
+    public Dictionary<string, long> LongestSight { get; } = new();
+
+    /// <summary>The creatures which did it, or had the time to do it.</summary>
+    public int UnitsWithTimeFor(AmbientObservation seen)
+    {
+        var longest = seen.Intervals.Count == 0 ? 0 : seen.Intervals.Max();
+        return seen.Units.Count + LongestSight.Count(unit => unit.Value > longest && !seen.Units.Contains(unit.Key));
+    }
+
+    public AmbientShare ShareOf(AmbientObservation seen) => UnitsWithTimeFor(seen) switch
+    {
+        < FewUnits => AmbientShare.Most,
+        var units when seen.Units.Count * 4 < units => AmbientShare.Few,
+        var units when seen.Units.Count * 2 < units => AmbientShare.Some,
+        _ => AmbientShare.Most
+    };
+
+    /// <summary>A script of the entry can have it: a spell which only some do changes how they look, the others must not get it.</summary>
+    public bool IsOfEntry(AmbientKey key, AmbientObservation seen) => ShareOf(seen) switch
+    {
+        AmbientShare.Most => true,
+        AmbientShare.Some => key.Kind != AmbientKind.Spell,
+        _ => false
+    };
+
+    /// <summary>What they cast because a spell of somebody else hit them: no timer does it, so it is no action.</summary>
+    public IReadOnlyDictionary<uint, AmbientAnswer> Answers { get; internal set; } = new Dictionary<uint, AmbientAnswer>();
+    internal SpellReactions Hits { get; } = new();
+    public bool WasHitBy(uint spell) => Hits.WasHitBy(spell);
+
+    /// <summary>The casts of each creature without a break.</summary>
+    internal List<List<TimedCast>> Runs { get; } = new();
+    /// <summary>The spells which share one timer.</summary>
+    public IReadOnlyList<SpellChoice> Choices => choices ??= SpellChoices.Find(Runs);
+    private IReadOnlyList<SpellChoice>? choices;
+
+    /// <summary>The pauses from the last cast of a spell to the next one of another.</summary>
+    internal Dictionary<(uint First, uint Then), List<int>> Pauses { get; } = new();
+
+    /// <summary>The spells which follow another one, by the spell.</summary>
+    public IReadOnlyDictionary<uint, AmbientFollow> Follows => follows ??= FindFollows();
+    private Dictionary<uint, AmbientFollow>? follows;
+
+    private const int MinFollows = 3;
+    /// <summary>In milliseconds: a timer of the server is that exact.</summary>
+    private const int SamePause = 400;
+    /// <summary>In percent of the casts of both spells: the other one can be out of sight.</summary>
+    private const int MostlyFollows = 80;
+
+    private Dictionary<uint, AmbientFollow> FindFollows()
+    {
+        int CountOf(uint spell) => Actions.TryGetValue(AmbientKey.Of(spell), out var seen) ? seen.Count : 0;
+        var result = new Dictionary<uint, AmbientFollow>();
+        // with the longest pause first: a chain hangs on its first spell
+        foreach (var ((first, then), pauses) in Pauses.OrderByDescending(p => p.Value.Average()))
+            if (pauses.Count >= MinFollows && pauses.Max() - pauses.Min() <= SamePause && Amounts.IsAtLeast(pauses.Count, Math.Max(CountOf(first), CountOf(then)), MostlyFollows) &&
+                !result.ContainsKey(first) && result.Values.All(f => f.First != then))
+                result.TryAdd(then, new AmbientFollow(first, (pauses.Min() + pauses.Max()) / 2, pauses.Count));
+        return result;
+    }
+
+    /// <summary>A buff which each casts on itself. The most creatures which could do it in the time of the buff did.</summary>
+    private bool IsOwnBuff(AmbientObservation seen, int durationMs) =>
+        seen.IsOwnBuff(durationMs) && seen.SeenFor.Count(ms => ms > durationMs) is var with && SeenFor.Count(ms => ms > durationMs) <= with * 2;
+
+    /// <returns>null = it is no buff which the creatures cast on themselves</returns>
+    public int? BuffDurationOf(AmbientKey key, AmbientObservation seen, IDbcSpellService spells) =>
+        key.Kind == AmbientKind.Spell && spells.BuffDurationOf(key.Spell) is { } duration && IsOwnBuff(seen, duration) ? duration : null;
+
+    /// <summary>How long each creature was seen outside of combat, in milliseconds.</summary>
+    public List<long> SeenFor { get; } = new();
+}

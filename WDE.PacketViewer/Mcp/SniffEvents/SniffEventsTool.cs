@@ -79,7 +79,7 @@ public class SniffEventsTool : McpTool<SniffEventsInput, SniffEventsOutput>
 
     protected override async Task<SniffEventsOutput> Execute(SniffEventsInput input, CancellationToken token)
     {
-        var (_, collector) = await SniffQueryHelpers.Load(documentManager, index, input.DocumentIndex, token);
+        var collector = await SniffQueryHelpers.Load(documentManager, index, input.DocumentIndex, token);
         var wantedGuid = input.Guid == null ? null : SniffQueryHelpers.ResolveGuid(collector, input.Guid, input.Entry);
         var types = input.Types?.ToHashSet();
         var entryByGuid = collector.Objects.Values.ToDictionary(o => o.Guid, o => (o.Entry, o.ObjectType));

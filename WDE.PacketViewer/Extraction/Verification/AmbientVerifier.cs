@@ -14,6 +14,7 @@ internal sealed class AmbientVerifier(CreatureComparison comparison)
 {
     /// <summary>So many pauses are needed to call something regular.</summary>
     private const int RegularIntervals = 3;
+    private const string NoPauses = "No creature was seen doing it twice, so nothing tells if the times are right";
 
     private readonly ScriptedCreature script = comparison.Script;
     private readonly CombatRecord fights = comparison.Fights;
@@ -74,7 +75,7 @@ internal sealed class AmbientVerifier(CreatureComparison comparison)
         if (problems.Count > 0)
             part.Differ(string.Join("; ", problems.Select(p => p.Text)), seen.Packets, when, problems.Aggregate(ScriptFaults.None, (all, problem) => all | problem.Fault));
         else
-            part.Confirm(others == null ? scripted.IsRegular ? FewPauses(seen.Intervals.Count) : null : $"It also {others}, so the pauses are not compared", seen.Packets, when);
+            part.Confirm(others == null ? scripted.IsRegular ? seen.Intervals.Count == 0 ? NoPauses : FewPauses(seen.Intervals.Count) : null : $"It also {others}, so the pauses are not compared", seen.Packets, when);
     }
 
     /// <summary>What it does as well and this event does not.</summary>
@@ -119,6 +120,8 @@ internal sealed class AmbientVerifier(CreatureComparison comparison)
         var isOnlyOne = script.Ambient.Count(a => a.Action.Kind == action.Kind && a.Action.Spell == action.Spell) == 1;
         if (isOnlyOne && TimerComparison.Compare(seen.Intervals, timer) is { } wrong)
             return new CastProblem(ScriptFaults.FirstTime | ScriptFaults.Repeat, $"The pauses: {wrong}");
+        if (isOnlyOne && seen.Intervals.Count == 0 && action.Kind != AmbientKind.Lines && seen.SilentAfter.Count > 0 && TimerComparison.IsNeverRepeated(seen.SilentAfter.Max(), action.RepeatMax))
+            return new CastProblem(ScriptFaults.Moment, $"No creature did it twice, one was in sight for {seen.SilentAfter.Max().Seconds()} after it: something starts it, and no timer");
         return seen.Stops ? new CastProblem(ScriptFaults.Moment,
             $"After it creatures were in sight for up to {seen.LongestSilence.Seconds()} without it: something starts it, and no timer") : null;
     }

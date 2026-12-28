@@ -3,42 +3,12 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
-using WDE.Common.Database;
 using WDE.Common.Services.Mcp;
-using WDE.Module.Attributes;
 using WDE.PacketViewer.Extraction.Combat;
-using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Drafts.Models;
 using static WDE.PacketViewer.Extraction.Drafts.Models.ScriptJson;
 
 namespace WDE.PacketViewer.Extraction.Verification;
-
-/// <summary>Puts scripts together for the update tool of the core. The events are not read into the typed models: they
-/// can have things which the models don't know, and nothing of the script of the user can be lost.</summary>
-[NonUniqueProvider]
-public interface ISniffScriptComposer
-{
-    /// <summary>One draft per script instead of several which would replace each other.</summary>
-    IReadOnlyList<SniffScriptDraft> Join(IReadOnlyList<SniffScriptDraft> drafts);
-
-    /// <summary>The update tools replace whole scripts: the events which the creatures have already come before the ones of the drafts.</summary>
-    /// <returns>the drafts, and the creatures which had events</returns>
-    Task<(IReadOnlyList<SniffScriptDraft> Drafts, IReadOnlyList<KeptEvents> Kept)> KeepExisting(IReadOnlyList<SniffScriptDraft> drafts);
-
-    /// <summary>The script of the creature with the planned events of the draft. Other drafts (texts) are kept.</summary>
-    Task<IReadOnlyList<SniffScriptDraft>> Merge(long entryOrGuid, IReadOnlyList<SniffScriptDraft> joined, MergePlan plan);
-}
-
-/// <summary>What a creature does itself in a script, without the time.</summary>
-/// <param name="Kind">of the step</param>
-/// <param name="Id">the text or the creature of the credit, 0 = the kind tells enough</param>
-public readonly record struct SceneDeed(SceneStepKind Kind, long Id = 0);
-
-/// <summary>So many events of the script of a creature were put before a draft.</summary>
-/// <param name="EntryOrGuid">the creature</param>
-/// <param name="Count">of the events</param>
-/// <param name="Replaced">the others: they only do what the draft does as well, when the same happens</param>
-public readonly record struct KeptEvents(long EntryOrGuid, int Count, int Replaced = 0);
 
 public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptComposer
 {
@@ -87,7 +57,7 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
         return result;
     }
 
-    public async Task<(IReadOnlyList<SniffScriptDraft> Drafts, IReadOnlyList<KeptEvents> Kept)> KeepExisting(IReadOnlyList<SniffScriptDraft> drafts)
+    public async Task<ExtendedDrafts> KeepExisting(IReadOnlyList<SniffScriptDraft> drafts)
     {
         var result = new List<SniffScriptDraft>();
         var kept = new List<KeptEvents>();
@@ -111,7 +81,7 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
             arguments[Script]![Events] = events;
             result.Add(new SniffScriptDraft { Tool = UpdateTool, Arguments = arguments });
         }
-        return (result, kept);
+        return new ExtendedDrafts(result, kept);
     }
 
     private const int HitBySpell = (int)EventAiEventType.SpellHit;
@@ -291,144 +261,4 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
                 break;
         }
     }
-}
-
-[AutoRegister]
-[SingleInstance]
-[RequiresCore("CMaNGOS-WoTLK", "CMaNGOS-TBC", "CMaNGOS-Classic")]
-public class EventAiComposer(IMcpToolCaller tools) : ScriptComposerBase(tools)
-{
-    protected override string UpdateTool => ScriptTools.EventAiUpdate;
-    protected override string GetTool => ScriptTools.EventAiGet;
-    protected override int SpeakAction => (int)EventAiActionType.Text;
-    protected override object ReferenceOf(JsonObject arguments) => new EventAiReference((long)arguments[EntryOrGuid]!);
-
-    protected override IReadOnlyList<SceneDeed>? OnlyDeedsOf(JsonNode e)
-    {
-        var deeds = new List<SceneDeed>();
-        foreach (var action in DraftJson.Read<EventAiEvent>(e.ToJsonString()).Actions ?? [])
-            switch (action.Id)
-            {
-                case EventAiActionType.None:
-                    break;
-                case EventAiActionType.Text:
-                    deeds.AddRange(action.Params.Where(text => text != 0).Select(text => new SceneDeed(SceneStepKind.Talk, text)));
-                    break;
-                case EventAiActionType.KillCredit:
-                    deeds.Add(new SceneDeed(SceneStepKind.KillCredit, action.Params[0]));
-                    break;
-                case EventAiActionType.SetFacing:
-                    deeds.Add(new SceneDeed(SceneStepKind.Turn));
-                    break;
-                case EventAiActionType.Despawn:
-                    deeds.Add(new SceneDeed(SceneStepKind.Despawn));
-                    break;
-                default:
-                    return null;
-            }
-        return deeds;
-    }
-
-    protected override int CastAction => (int)EventAiActionType.Cast;
-    // (other events with a range have their pauses there, too, but their first slots are something else, and nothing says that these are wrong)
-    protected override bool HasUsualSlots(int eventType) => true;
-
-    protected override JsonObject CorrectedCast(JsonObject old, JsonObject draft, ScriptFaults faults)
-    {
-        const int target = 1, flags = 2;
-        var (values, better) = (ParametersOf(old), ParametersOf(draft));
-        values = values.With(CastSpell, better[CastSpell]);
-        if ((faults & ScriptFaults.Target) != 0 || (faults & ScriptFaults.Moment) != 0 && (IsOfEvent(values[target]) || IsOfEvent(better[target])))
-            values = values.With(target, better[target]);
-        if ((faults & ScriptFaults.CastFlags) != 0)
-            values = values.With(flags, better[flags]);
-        else if ((faults & ScriptFaults.Moment) != 0) // e.g. the dead cast only what is triggered
-            values = values.With(flags, values[flags] | better[flags]);
-        var result = old.DeepClone().AsObject();
-        result[Params] = values.ToIndexedJson();
-        return result;
-
-        // it is somebody else in every kind of event
-        static bool IsOfEvent(long who) => (EventAiTarget)who is EventAiTarget.EventTarget or EventAiTarget.Invoker;
-    }
-
-    protected override IEnumerable<SceneDeed> DeedsOf(ScriptDrafts drafts, long entryOrGuid) => drafts.Of<DbScriptDraft>(ScriptTools.DbScriptUpdate).SelectMany(d => d.Rows)
-        // (it is the target of a relay which the player starts)
-        .Where(row => row.Source != DbScriptObject.Buddy).SelectMany(DeedsOf);
-
-    private static IEnumerable<SceneDeed> DeedsOf(DbScriptRow row) => row.Command switch
-    {
-        DbScriptCommand.Talk => DbScriptSceneReader.TextIdsOf(row).Select(text => new SceneDeed(SceneStepKind.Talk, text)),
-        DbScriptCommand.KillCredit => [new SceneDeed(SceneStepKind.KillCredit, (long)row[DbScriptParameters.Creature])],
-        DbScriptCommand.Face => [new SceneDeed(SceneStepKind.Turn)],
-        DbScriptCommand.Despawn when row.Target != DbScriptObject.Buddy => [new SceneDeed(SceneStepKind.Despawn)],
-        _ => []
-    };
-
-    protected override JsonArray? EventsOf(JsonObject answer) => answer[Script]?[Events]?.AsArray();
-}
-
-[AutoRegister]
-[SingleInstance]
-[RequiresCore("TrinityWrath", "TrinityMaster", "TrinityCata", "Azeroth")]
-public class SmartScriptComposer(IMcpToolCaller tools, ISmartScriptDialect dialect) : ScriptComposerBase(tools)
-{
-    protected override string UpdateTool => ScriptTools.SmartScriptUpdate;
-    protected override string GetTool => ScriptTools.SmartScriptGet;
-    protected override int SpeakAction => (int)SmartActionType.Talk;
-    protected override object ReferenceOf(JsonObject arguments) => DraftJson.Read<SmartScriptReference>(arguments.ToJsonString());
-
-    protected override IReadOnlyList<SceneDeed>? OnlyDeedsOf(JsonNode e)
-    {
-        var deeds = (DraftJson.Read<SmartEvent>(e.ToJsonString()).Actions ?? []).Select(DeedOf).ToList();
-        return deeds.Contains(null) ? null : [.. deeds.OfType<SceneDeed>()];
-    }
-
-    protected override void Limit(JsonObject e, DungeonModes modes)
-    {
-        if (dialect.ListsDifficulties)
-            e[Difficulties] = new JsonArray([.. modes.ToDifficulties().Select(d => JsonValue.Create(d))]);
-        else
-            base.Limit(e, modes);
-    }
-
-    protected override int CastAction => (int)SmartActionType.Cast;
-    // (its slots are not the same on all cores)
-    protected override bool HasUsualSlots(int eventType) => eventType != (int)SmartEventType.FriendlyHealth;
-
-    protected override JsonObject CorrectedCast(JsonObject old, JsonObject draft, ScriptFaults faults)
-    {
-        const int flags = 1;
-        var (values, better) = (ParametersOf(old), ParametersOf(draft));
-        values = values.With(CastSpell, better[CastSpell]);
-        if ((faults & ScriptFaults.CastFlags) != 0)
-            values = values.With(flags, better[flags]);
-        else if ((faults & ScriptFaults.Moment) != 0) // e.g. the dead cast only what is triggered
-            values = values.With(flags, values[flags] | better[flags]);
-        var result = old.DeepClone().AsObject();
-        result[Params] = values.ToIndexedJson();
-        if (draft[Target] is { } target && ((faults & ScriptFaults.Target) != 0 || (faults & ScriptFaults.Moment) != 0 && (IsOfEvent(old[Target]) || IsOfEvent(target))))
-            result[Target] = target.DeepClone();
-        return result;
-
-        // it is somebody else in every kind of event
-        static bool IsOfEvent(JsonNode? target) => target?[Id] is { } id && (int)id == (int)SmartTargetType.Invoker;
-    }
-
-    protected override IEnumerable<SceneDeed> DeedsOf(ScriptDrafts drafts, long entryOrGuid) => drafts.Of<SmartScriptDraft>(ScriptTools.SmartScriptUpdate)
-        .Where(d => d.EntryOrGuid == entryOrGuid && d.ScriptType == SmartScriptType.Creature).SelectMany(d => d.Script.Events).SelectMany(e => e.Actions ?? []).Select(DeedOf).OfType<SceneDeed>();
-
-    /// <returns>null = another creature does it, or it can't be compared</returns>
-    private static SceneDeed? DeedOf(SmartAction action) => action.Id switch
-    {
-        SmartActionType.CallKilledMonster => new SceneDeed(SceneStepKind.KillCredit, action.Params[0]),
-        _ when action.Source.SpeakerOf(0) != 0 => null,
-        SmartActionType.Talk => new SceneDeed(SceneStepKind.Talk, action.Params[0]),
-        SmartActionType.SetOrientation => new SceneDeed(SceneStepKind.Turn),
-        SmartActionType.Despawn => new SceneDeed(SceneStepKind.Despawn),
-        _ => null
-    };
-
-    protected override bool CanExist(JsonObject arguments) => DraftJson.Read<SmartScriptReference>(arguments.ToJsonString()).ScriptType != SmartScriptType.TimedActionList;
-    protected override JsonArray? EventsOf(JsonObject answer) => answer[Events]?.AsArray();
 }

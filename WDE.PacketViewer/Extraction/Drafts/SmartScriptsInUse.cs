@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Threading.Tasks;
 using WDE.Common.Database;
 using WDE.Common.Services.Mcp;
 using WDE.PacketViewer.Extraction.Drafts.Models;
+using WDE.PacketViewer.Extraction.Verification;
 
 namespace WDE.PacketViewer.Extraction.Drafts;
 
@@ -16,8 +16,6 @@ internal readonly record struct SmartScriptUse(long LastSignal, long NextGroup);
 /// <summary>Looks into the scripts which exist already, so that a draft fits to them.</summary>
 internal sealed class SmartScriptsInUse(IDatabaseProvider database, IMcpToolCaller tools)
 {
-    private const int MaxShownSpawns = 5;
-
     /// <summary>A second scene gets its own signals and texts. The script which is open in the editor counts, saved or not.</summary>
     public async Task<SmartScriptUse> Of(uint entry)
     {
@@ -51,12 +49,8 @@ internal sealed class SmartScriptsInUse(IDatabaseProvider database, IMcpToolCall
             notes.Add($"{type} {entry} has a script of {lines.Count} lines");
         if (type != SmartScriptType.Creature)
             return;
-        var ofSpawns = (await database.GetSmartScriptEntriesByType(type)).Where(id => id < 0).ToHashSet();
-        if (ofSpawns.Count == 0)
-            return;
-        var spawns = (await database.GetCreaturesByEntryAsync(entry)).Where(s => ofSpawns.Contains(-(int)s.Guid)).Select(s => $"-{s.Guid}").ToList();
-        if (spawns.Count > 0)
-            notes.Add($"{spawns.Count} spawns of {entry} have a script of their own ({string.Join(", ", spawns.Take(MaxShownSpawns))}{(spawns.Count > MaxShownSpawns ? "..." : "")}): " +
+        if (await SpawnScripts.Find(database, entry) is { Count: > 0 } spawns)
+            notes.Add($"{spawns.Count} spawns of {entry} have a script of their own ({spawns.First(ShownItems.InNote, guid => $"-{guid}")}): " +
                       "they don't run the one of the entry, so look at it (smart_script_get) and add the events there when the actor is one of them");
     }
 }

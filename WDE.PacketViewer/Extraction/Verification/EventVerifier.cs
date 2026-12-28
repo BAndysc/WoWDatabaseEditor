@@ -75,7 +75,8 @@ internal sealed class EventVerifier(CreatureComparison comparison)
             var why = (seen.Count > 0 ? $"Seen: {string.Join(", ", seen)}. " : "") + (unseen.Count > 0 ? $"Not seen: {string.Join(", ", unseen)}. " : "") +
                       "The times are not compared, see sniff_verify_scene";
             var part = comparison.Part(place, "starts other scripts");
-            if (seen.Count > 0)
+            // (one emote of a long list confirms nothing)
+            if (seen.Count > 0 && seen.Count >= unseen.Count)
                 part.Confirm(why, started.Casts.SelectMany(spell => fights.AllCasts.Of(spell) ?? []));
             else
                 part.CantTell(why);

@@ -116,10 +116,9 @@ public sealed partial class SceneVerifier
         {
             if (!isIt(scripted[i].Kind))
                 continue;
-            var expected = MiddleOf(scripted[i].Time) + offsetOf(scripted[i]);
             for (int j = 0; j < seen.Count; ++j)
                 if (IsSame(scripted[i], seen[j]))
-                    pairs.Add(new Pair(i, j, Math.Abs(seen[j].Time - expected) + DistanceOf(scripted[i], seen[j]) * YardMs));
+                    pairs.Add(new Pair(i, j, CostOf(i, j)));
         }
         foreach (var pair in pairs.OrderBy(p => p.Cost))
         {
@@ -128,5 +127,22 @@ public sealed partial class SceneVerifier
             matches[pair.Scripted] = pair.Seen;
             isTaken[pair.Seen] = true;
         }
+        Uncross();
+
+        float CostOf(int script, int step) =>
+            Math.Abs(seen[step].Time - MiddleOf(scripted[script].Time) - offsetOf(scripted[script])) + DistanceOf(scripted[script], seen[step]) * YardMs;
+
+        // the same step several times: the first one of the script is the first one of the sniff
+        void Uncross()
+        {
+            for (int i = 0; i < scripted.Count; ++i)
+                for (int j = i + 1; j < scripted.Count; ++j)
+                    if (matches[i] is var first && matches[j] is var second && first != -1 && second != -1 && isIt(scripted[i].Kind) && isIt(scripted[j].Kind) &&
+                        IsCrossed(i, j) && IsSame(scripted[i], seen[second]) && IsSame(scripted[j], seen[first]) && CostOf(i, second) + CostOf(j, first) <= CostOf(i, first) + CostOf(j, second))
+                        (matches[i], matches[j]) = (second, first);
+        }
+
+        bool IsCrossed(int i, int j) =>
+            Math.Sign(MiddleOf(scripted[i].Time) - MiddleOf(scripted[j].Time)) is not 0 and var order && Math.Sign(seen[matches[i]].Time - seen[matches[j]].Time) == -order;
     }
 }

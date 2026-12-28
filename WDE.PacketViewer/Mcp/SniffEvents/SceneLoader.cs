@@ -20,7 +20,7 @@ internal sealed class SceneLoader(IDocumentManager documentManager, SniffEventIn
     /// <summary>The scene of the packets, with the lines which only other plays have.</summary>
     public async Task<DraftedScene> Load(SniffSceneDraftInput input, CancellationToken token)
     {
-        var (_, sniff) = await SniffQueryHelpers.Load(documentManager, index, input.DocumentIndex, token);
+        var sniff = await SniffQueryHelpers.Load(documentManager, index, input.DocumentIndex, token);
         var notes = new List<string>();
         var content = await SniffScene.Load(sniff, input.Actors, input.FromPacket, input.ToPacket, spells, database, notes);
         if (input.Skip is { Count: > 0 } skip)
@@ -53,7 +53,7 @@ internal sealed class SceneLoader(IDocumentManager documentManager, SniffEventIn
         {
             if (other == scene.Input.DocumentIndex)
                 continue;
-            var (_, otherSniff) = await SniffQueryHelpers.Load(documentManager, index, other, token);
+            var otherSniff = await SniffQueryHelpers.Load(documentManager, index, other, token);
             int playsThere = 0;
             foreach (var guid in otherSniff.Objects.Values.Where(o => o.Entry == scene.MainEntry).Select(o => o.Guid).Distinct())
                 foreach (var play in SceneBuilder.FindPlays(ofMainActor, otherSniff.Events, guid))

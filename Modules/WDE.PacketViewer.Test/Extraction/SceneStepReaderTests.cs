@@ -32,6 +32,18 @@ public class SceneStepReaderTests
         Assert.That(read.Select(s => s.Packet), Is.EqualTo(steps));
     }
 
+    [TestCase(new[] { 1000, 1000 }, new int[0], 2, Description = "both casts are at once: the script does it twice")]
+    [TestCase(new[] { 2500, 2500 }, new[] { 1000 }, 2, Description = "only one of them is the end of the cast")]
+    [TestCase(new[] { 2500 }, new[] { 1000 }, 1)]
+    public void EachCastWithoutAStartIsAStep(int[] casts, int[] starts, int steps)
+    {
+        var spells = Substitute.For<IDbcSpellService>();
+        spells.GetSpellCastingTime(Raise).Returns(TimeSpan.FromMilliseconds(CastTimeMs));
+        var objects = new Dictionary<string, SniffObjectInfo> { ["a"] = new() { Entry = 7, ObjectType = UniversalHighGuid.Creature } };
+        List<SniffEvent> events = [.. starts.Select(s => Cast(SniffEventType.SpellCastStart, s)), .. casts.Select(c => Cast(SniffEventType.SpellCast, c))];
+        Assert.That(SceneStepReader.Read(events, new HashSet<string> { "a" }, objects, 0, 10000, spells, null), Has.Count.EqualTo(steps));
+    }
+
     [TestCase(SpellTarget.UnitDestAreaEntry, true)]
     [TestCase(SpellTarget.UnitSrcAreaEntry, false, Description = "around the caster: it needs no target")]
     public void ASpellAtAPlaceIsForWhoIsThere(SpellTarget where, bool isOnHit)

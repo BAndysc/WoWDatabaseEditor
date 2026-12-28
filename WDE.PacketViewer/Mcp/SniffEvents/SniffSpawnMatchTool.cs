@@ -74,7 +74,7 @@ public class SniffSpawnMatchTool : McpTool<SniffSpawnMatchInput, SniffSpawnMatch
 
     protected override async Task<SniffSpawnMatchOutput> Execute(SniffSpawnMatchInput input, CancellationToken token)
     {
-        var (_, collector) = await SniffQueryHelpers.Load(documentManager, index, input.DocumentIndex, token);
+        var collector = await SniffQueryHelpers.Load(documentManager, index, input.DocumentIndex, token);
         var objects = collector.Objects.Values
             .Where(o => o.ObjectType is UniversalHighGuid.Creature or UniversalHighGuid.GameObject or UniversalHighGuid.Vehicle &&
                         o.FirstPosition != null && o.Entry != 0 &&

@@ -50,7 +50,8 @@ public sealed class SniffSceneDraftOutput
     public required List<string> Timeline { get; init; }
     [Description("Inputs for the named script tools. They are drafts: set the trigger, check the targets and add safety nets")]
     public required IReadOnlyList<SniffScriptDraft> Drafts { get; init; }
-    [Description("The drafts, compared with the scene like sniff_verify_scene does it: only the steps with a problem. Verify again after your changes")]
+    [Description("The drafts, compared with the scene like sniff_verify_scene does it: only the steps with a problem. A score of 100 only says that the draft plays the timeline again: whether something else belongs to the scene (another actor, " +
+                 "what the player does) is told by the notes and sniff_events. Verify again after your changes")]
     public SceneVerification? Verification { get; init; }
     [Description("What the script editor finds wrong in the drafts. Omitted = nothing")]
     public IReadOnlyList<DraftProblem>? DraftProblems { get; init; }

@@ -3,6 +3,7 @@ using System.Linq;
 using NUnit.Framework;
 using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Mcp.SniffEvents;
+using WowPacketParser.Proto;
 
 namespace WDE.PacketViewer.Test.Extraction;
 
@@ -38,6 +39,40 @@ public class CombatTalkTests
         Assert.That(Lines(), Is.EqualTo("Aggro 75% 0 Die!|For Loken!; Death 25% 0 Argh"));
     }
 
+    [TestCase(200)]
+    [TestCase(-100, Description = "the packet of the line can come first")]
+    public void ALineOfOneWhichAppearsFightingIsOfTheSpawn(int lineAt)
+    {
+        const string line = "We will battle together!";
+        if (lineAt < 0)
+            Event(lineAt, "a", SniffEventType.Chat, line);
+        Event(0, "a", SniffEventType.Spawn);
+        Event(0, "a", SniffEventType.CombatEnter);
+        if (lineAt > 0)
+            Event(lineAt, "a", SniffEventType.Chat, line);
+        talk.EndOfSniff();
+        Assert.That(Lines(), Is.EqualTo("Spawn 100% 0 " + line));
+        Assert.That(talk.SaidAt(7), Is.EquivalentTo(new SaidLine[] { new(CombatCast.Spawn, line), new(CombatCast.Spawn, line), new(CombatCast.Aggro, line) }), "an event of the aggro does the same");
+    }
+
+    [TestCase(false, "Death 35% 0 Pig!")]
+    [TestCase(true, "Aggro 65% 0 Die!|Pig!", Description = "who lives longer tells when they speak")]
+    public void ALineOfOneKilledAtOnce(bool hasLongFight, string lines)
+    {
+        Event(0, "a", SniffEventType.AiReaction);
+        Event(0, "a", SniffEventType.Death);
+        Event(120, "a", SniffEventType.Chat, "Pig!");
+        foreach (var (guid, start) in new[] { ("b", 50000), ("c", 90000) })
+        {
+            Event(start, guid, SniffEventType.CombatEnter);
+            if (hasLongFight && guid == "b")
+                Event(start + 180, guid, SniffEventType.Chat, "Die!");
+            Event(start + 20000, guid, SniffEventType.Death);
+        }
+        talk.EndOfSniff();
+        Assert.That(Lines(), Is.EqualTo(lines));
+    }
+
     [TestCase(1000, "")]
     [TestCase(10000, "Aggro 100% 0 Good luck")]
     public void AnAnswerIsNoLineOfTheFight(long after, string lines)
@@ -47,6 +82,30 @@ public class CombatTalkTests
         Event(after + 200, "a", SniffEventType.CombatEnter);
         talk.EndOfSniff();
         Assert.That(Lines(), Is.EqualTo(lines));
+    }
+
+    [TestCase(false, true, "", Description = "the other fight without the rod is silent")]
+    [TestCase(true, false, "", Description = "it speaks without a fight, too")]
+    [TestCase(false, false, "Aggro 100% 0 Enough!", Description = "nothing tells which of the two it is")]
+    public void AnItemMakesItSpeak(bool alsoWithoutFight, bool hasOtherFight, string lines)
+    {
+        const uint Rod = 56033;
+        talk.AddItem(new SniffEvent { Type = SniffEventType.PlayerUseItem, Spell = Rod });
+        UseRodOn("a", 1000);
+        Event(1010, "a", SniffEventType.CombatEnter);
+        Event(1200, "a", SniffEventType.Chat, "Enough!");
+        if (alsoWithoutFight)
+        {
+            UseRodOn("b", 50000);
+            Event(50200, "b", SniffEventType.Chat, "Back to work...");
+        }
+        if (hasOtherFight)
+            Event(90000, "c", SniffEventType.CombatEnter);
+        talk.EndOfSniff();
+        Assert.That(Lines(), Is.EqualTo(lines));
+
+        void UseRodOn(string guid, long time) =>
+            talk.AddItem(new SniffEvent { TimeMs = time, Type = SniffEventType.SpellCast, ObjectType = UniversalHighGuid.Player, Guid = "player", Spell = Rod, Target = guid });
     }
 
     [TestCase(4, "Spawn 100% 0 Run!")]
@@ -81,7 +140,7 @@ public class CombatTalkTests
         Event(10, "a", SniffEventType.CombatEnter);
         Event(150, "a", SniffEventType.Chat, "Die!");
         talk.EndOfSniff();
-        Assert.That(talk.SaidAt(7), Is.EquivalentTo(new[] { (CombatCast.Aggro, "Die!"), (CombatCast.Spawn, "Die!") }));
+        Assert.That(talk.SaidAt(7), Is.EquivalentTo(new SaidLine[] { new(CombatCast.Aggro, "Die!"), new(CombatCast.Spawn, "Die!") }));
     }
 
     [Test]

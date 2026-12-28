@@ -118,7 +118,7 @@ public class SniffCreatureDraftTool : McpTool<SniffCreatureDraftInput, SniffCrea
         var only = entries is { Count: 1 } ? entries.First() : (uint?)null;
         var sniffs = new List<SniffEventCollector>();
         foreach (var document in input.DocumentIndexes.Distinct())
-            sniffs.Add((await SniffQueryHelpers.Load(documentManager, index, document, token)).Item2);
+            sniffs.Add(await SniffQueryHelpers.Load(documentManager, index, document, token));
         var candidates = await Task.Run(() => service.Value.Extract(sniffs, Kinds, only, true, token), token);
         var checker = await CreatureChecker.Create(sniffs, only, database, spells.Value, reader, token);
 

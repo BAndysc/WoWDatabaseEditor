@@ -64,7 +64,7 @@ IDespawnDetector, ISpellCastProcessor, IAuraSlotTracker>
     }
     public UniversalGuid? PlayerGuid => playerGuidFollower.PlayerGuid;
     /// <summary>The zones and areas the player was in (the area of the world states packet), in order.</summary>
-    public List<(int packet, int map, int zone, int area)> Areas { get; } = new();
+    public List<AreaChange> Areas { get; } = new();
     /// <summary>The names which the server told in the sniff, for entries the database doesn't have.</summary>
     public Dictionary<uint, string> CreatureNames { get; } = new();
     public Dictionary<uint, string> GameObjectNames { get; } = new();
@@ -108,6 +108,8 @@ IDespawnDetector, ISpellCastProcessor, IAuraSlotTracker>
         // the time of the first packet, as in the replay: the first event can come seconds later
         startTime ??= packet.BaseData.Time.ToDateTime();
         playerGuidFollower.Process(in packet);
+        if (packet.KindCase == PacketHolder.KindOneofCase.None)
+            TakeRequest(in packet.BaseData);
         var ret = base.Process(in packet);
         updateObjectFollower.Process(in packet);
         return ret;
@@ -176,7 +178,7 @@ IDespawnDetector, ISpellCastProcessor, IAuraSlotTracker>
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketInitWorldStates packet)
     {
         currentMap = packet.MapId;
-        Areas.Add((basePacket.Number, packet.MapId, packet.ZoneId, packet.AreaId));
+        Areas.Add(new AreaChange(basePacket.Number, packet.MapId, packet.ZoneId, packet.AreaId));
         foreach (ref readonly var state in packet.WorldStates.AsSpan())
             worldStates[state.Id] = state.Value;
         return base.Process(in basePacket, in packet);

@@ -11,6 +11,7 @@ using WDE.PacketViewer.Utils;
 using WDE.QueryGenerators.Base;
 using WDE.QueryGenerators.Models;
 using WDE.SqlQueryGenerator;
+using WDE.PacketViewer.Mcp.SniffEvents;
 
 namespace WDE.PacketViewer.Extraction.Extractors;
 
@@ -128,7 +129,7 @@ public class GossipExtractor : ISniffCandidateExtractor
     public async Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
     {
         var menus = Find(context.Sniffs.Select(s => s.GossipWindows));
-        var npcTexts = new Dictionary<uint, IReadOnlyList<(uint BroadcastText, float Probability)>>();
+        var npcTexts = new Dictionary<uint, IReadOnlyList<NpcTextOption>>();
         foreach (var sniff in context.Sniffs)
             foreach (var (id, texts) in sniff.NpcTexts)
                 npcTexts.TryAdd(id, texts);
@@ -145,7 +146,7 @@ public class GossipExtractor : ISniffCandidateExtractor
 
     private string NameOf(uint entry) => database.GetCachedCreatureTemplate(entry)?.Name ?? database.GetCachedGameObjectTemplate(entry)?.Name ?? entry.ToString();
 
-    private async Task ExtractMenu(SniffExtractionContext context, Menu menu, Dictionary<uint, IReadOnlyList<(uint BroadcastText, float Probability)>> npcTexts, List<SniffCandidate> result)
+    private async Task ExtractMenu(SniffExtractionContext context, Menu menu, Dictionary<uint, IReadOnlyList<NpcTextOption>> npcTexts, List<SniffCandidate> result)
     {
         var knownTexts = (await database.GetGossipMenuAsync(menu.Id))?.Text.Select(t => t.Id).ToHashSet() ?? new HashSet<uint>();
         var knownOptions = await database.GetGossipMenuOptionsAsync(menu.Id);
@@ -204,7 +205,7 @@ public class GossipExtractor : ISniffCandidateExtractor
     }
 
     private async Task<IQuery?> CreateQuery(SniffExtractionContext context, Menu menu, List<uint> texts, List<uint> newNpcTexts, List<GossipWindowOption> options, List<(uint Option, uint Menu)> links,
-        Dictionary<uint, IReadOnlyList<(uint BroadcastText, float Probability)>> npcTexts, string names)
+        Dictionary<uint, IReadOnlyList<NpcTextOption>> npcTexts, string names)
     {
         var transaction = Queries.BeginTransaction(DataDatabaseType.World);
         if (newNpcTexts.Count > 0)

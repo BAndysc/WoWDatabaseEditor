@@ -28,6 +28,9 @@ internal sealed class CreatureComparison(ScriptedCreature script, CombatRecord f
     {
         if (check is { Result: VerificationResult.NotSeen, Place.Part: ScriptPart.Event } && Script.ConditionalEvents.Contains(check.Place.Index))
             check = check with { Result = VerificationResult.CantTell, Why = $"{check.Why}. But the event has conditions, they can have been false" };
+        if (check is { Result: VerificationResult.NotSeen, Place.Part: ScriptPart.Event } or { Result: VerificationResult.Differs, Faults: ScriptFaults.Chance, Place.Part: ScriptPart.Event }
+            && Script.SummonEvents.Contains(check.Place.Index))
+            check = check with { Result = VerificationResult.CantTell, Why = $"{check.Why}. But the event is only for summoned creatures, and all spawns are counted: see which of them were summoned" };
         // (all of the event is told once)
         if (check.Place.Part != ScriptPart.Event || !Script.EventsWhichNeverRun.ContainsKey(check.Place.Index))
             checks.Add(check with { Packets = Shown(packets) });

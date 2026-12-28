@@ -38,7 +38,7 @@ public class SceneAttacksTests
     /// <summary>The time is the one in the scene.</summary>
     private void Happens(int time, SniffEventType type, string who = Npc, string? target = null) => events.Add(new SniffEvent
     {
-        Guid = who, Entry = who == Npc ? Entry : null, ObjectType = Objects[who].ObjectType, TimeMs = Start + time, Packet = LinePacket + events.Count, Type = type, Target = target,
+        Guid = who, Entry = Objects[who].Entry is > 0 and var entry ? entry : null, ObjectType = Objects[who].ObjectType, TimeMs = Start + time, Packet = LinePacket + events.Count, Type = type, Target = target,
         Spell = type == SniffEventType.SpellCast ? 100u : null
     });
 
@@ -57,6 +57,17 @@ public class SceneAttacksTests
 
         Assert.That(Attack(), Is.Not.Null.And.Property(nameof(SceneStep.Time)).EqualTo(2000).And.Property(nameof(SceneStep.TargetsPlayer)).True);
         Assert.That(steps.Select(s => s.Kind), Is.EqualTo(new[] { SceneStepKind.Talk, SceneStepKind.Attack }), "the server moves it");
+    }
+
+    [Test]
+    public void WhoIsSummonedCanAttackAtOnce()
+    {
+        steps.Add(new SceneStep { Kind = SceneStepKind.Summon, Entry = Entry, Actor = Npc, SummonedActor = Beast, Time = 3000, Id = 8 });
+        Happens(3000, SniffEventType.Spawn, Beast);
+        Happens(3000, SniffEventType.CombatEnter, Beast);
+        melee.Add(Beast, Player, Start + 5000);
+
+        Assert.That(Attack(), Is.Not.Null.And.Property(nameof(SceneStep.Actor)).EqualTo(Beast).And.Property(nameof(SceneStep.Time)).EqualTo(3000));
     }
 
     [TestCase(Player, true)]

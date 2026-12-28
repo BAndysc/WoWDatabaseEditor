@@ -130,7 +130,7 @@ public class SniffQuestSummaryTool : McpTool<SniffQuestSummaryInput, SniffQuestS
 
     protected override async Task<SniffQuestSummaryOutput> Execute(SniffQuestSummaryInput input, CancellationToken token)
     {
-        var (_, collector) = await SniffQueryHelpers.Load(documentManager, index, input.DocumentIndex, token);
+        var collector = await SniffQueryHelpers.Load(documentManager, index, input.DocumentIndex, token);
         var range = QuestRange.Find(input, collector.Events);
         var window = collector.Events.Where(e => e.Packet >= range.From && e.Packet <= range.To).ToList();
         var playerGuid = collector.PlayerGuid is { } guid ? Utils.GuidExtensions.ToHexString(ref guid) : null;

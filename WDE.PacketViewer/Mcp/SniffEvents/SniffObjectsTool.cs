@@ -88,7 +88,7 @@ public class SniffObjectsTool : McpTool<SniffObjectsInput, SniffObjectsOutput>
 
     protected override async Task<SniffObjectsOutput> Execute(SniffObjectsInput input, CancellationToken token)
     {
-        var (_, collector) = await SniffQueryHelpers.Load(documentManager, index, input.DocumentIndex, token);
+        var collector = await SniffQueryHelpers.Load(documentManager, index, input.DocumentIndex, token);
         var all = collector.Objects.Values
             .Where(o => (input.FromPacket is not { } from || o.LastPacket >= from) &&
                         (input.ToPacket is not { } to || o.FirstPacket <= to) &&

@@ -77,7 +77,7 @@ public class PhaseExtractor : ISniffCandidateExtractor
                 {
                     aura.Applied++;
                     if (aura.Zone == 0)
-                        aura.Zone = sniff.Areas.LastOrDefault(a => a.packet <= e.Packet).zone;
+                        aura.Zone = sniff.Areas.LastOrDefault(a => a.Packet <= e.Packet).Zone;
                     if (step != null && aura.Start == 0)
                     {
                         aura.Start = step.Quest!.Value;
