@@ -171,6 +171,10 @@ namespace WDE.PacketViewer.Processing.Processors
             if (packet.PackedPoints.Count + packet.Points.Count == 0 || packet.Points.Count == 0)
                 return true;
 
+            // it gets on a vehicle: the point is the offset of the seat, and no place in the world
+            if (packet.Flags.HasFlagFast(UniversalSplineFlag.TransportEnter) && !packet.TransportGuid.IsEmpty())
+                return true;
+
             //if (packet.PackedPoints.Count == 0 && packet.Points.Count == 1 &&
             //    packet.FacingCase != PacketMonsterMove.FacingOneofCase.None)
             //{
