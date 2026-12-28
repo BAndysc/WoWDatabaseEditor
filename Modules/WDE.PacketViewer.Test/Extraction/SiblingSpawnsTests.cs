@@ -1,6 +1,7 @@
 using NSubstitute;
 using NUnit.Framework;
 using WDE.Common.Database;
+using WDE.Common.Utils;
 using WDE.PacketViewer.Extraction;
 
 namespace WDE.PacketViewer.Test.Extraction;
@@ -16,6 +17,8 @@ public class SiblingSpawnsTests
         spawn.Respawn.Returns(respawn);
         spawn.SpawnMask.Returns(mask);
         spawn.Difficulties.Returns((string?)null);
+        spawn.PhaseMask.Returns((uint?)null);
+        spawn.PhaseId.Returns((SmallReadOnlyList<int>?)null);
         spawn.EquipmentId.Returns(equipment);
         return spawn;
     }
@@ -29,8 +32,20 @@ public class SiblingSpawnsTests
             Spawn(Dungeon, new RespawnTime(7200), 3, 0)
         ];
 
-        Assert.That(SiblingSpawns.Of(spawns, Dungeon), Is.EqualTo(new SiblingSpawns(new RespawnTime(300, 400), 3, null, 1, null)));
+        Assert.That(SiblingSpawns.Of(spawns, Dungeon), Is.EqualTo(new SiblingSpawns(new RespawnTime(300, 400), 3, null, 1, null, null, null)));
         Assert.That(SiblingSpawns.Of(spawns, 0).SpawnMask, Is.Null, "the difficulties of another map say nothing");
+    }
+
+    [Test]
+    public void ThePhaseIsTheOneOfTheOthersOnTheMap()
+    {
+        var phased = Spawn(Northrend, default, 1, 0);
+        phased.PhaseMask.Returns(4u);
+        Assert.That(SiblingSpawns.Of([phased, Spawn(Dungeon, default, 1, 0)], Northrend).PhaseMask, Is.EqualTo(4));
+
+        var withId = Spawn(Northrend, default, 1, 0);
+        withId.PhaseId.Returns(new SmallReadOnlyList<int>(180));
+        Assert.That(SiblingSpawns.Of([withId], Northrend).PhaseId, Is.EqualTo(180));
     }
 
     [Test]

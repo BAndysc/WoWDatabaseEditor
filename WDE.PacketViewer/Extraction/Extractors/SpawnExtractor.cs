@@ -28,6 +28,8 @@ public class SpawnExtractor : ISniffCandidateExtractor
     /// <summary>Two on the same spot are this close, only the numbers are rounded.</summary>
     private const float SameSpot = 0.1f;
     private const string UnknownRespawn = "The entry has no other spawn: the respawn time is not known, check it";
+    /// <summary>The first bit is the phase everybody is in on cores with masks.</summary>
+    private const uint NormalPhaseMask = 1;
     /// <summary>The phase everybody is in on newer clients.</summary>
     private const uint DefaultPhase = 169;
 
@@ -116,21 +118,19 @@ public class SpawnExtractor : ISniffCandidateExtractor
         if (item.Sightings.Any(s => s.Info.Spawned))
             notes.Add("It was also seen appearing (a respawn, or a script spawns it)");
 
-        if (phases.Count > 0)
-        {
-            notes.Add(FoundPhases(item) != null
-                ? $"It appeared or disappeared together with phase {string.Join(", ", phases)}" + (phases.Count > 1 ? ": choose one" : "")
-                : $"The player was in phase {string.Join(", ", phases)}" + (phases.Count > 1 ? ". It didn't come or go with one of them: choose one, or maybe it has none" : ""));
-            if (phases.Count > 1 && confidence == ExtractionConfidence.High)
-                confidence = ExtractionConfidence.Medium;
-        }
+        var siblings = item.IsGameObject
+            ? SiblingSpawns.Of(context.GameObjectSpawns.Of(item.Entry), item.Map)
+            : SiblingSpawns.Of(context.CreatureSpawns[item.Entry], item.Map);
+        phases = ChoosePhases(context, item, phases, siblings, notes);
+        if (phases.Count > 1 && confidence == ExtractionConfidence.High)
+            confidence = ExtractionConfidence.Medium;
         if (place.IsTwin || HasSpawnOnTheSpot(context, item, place.Position))
         {
             confidence = ExtractionConfidence.Low;
             notes.Add("Another one stood on exactly the same spot at the same time: probably a script adds it, or it is of another phase");
         }
 
-        var row = await FindRow(context, place, area, notes);
+        var row = await FindRow(place, area, siblings, notes);
         return new SniffCandidate
         {
             Id = $"spawn:{item.GuidString}", Kind = Kind, Entry = item.Entry, SniffGuids = new List<string> { item.GuidString },
@@ -145,20 +145,40 @@ public class SpawnExtractor : ISniffCandidateExtractor
     /// <summary>The columns besides the place.</summary>
     private readonly record struct SpawnRow(SiblingSpawns Siblings, float WanderDistance, int EquipmentId);
 
-    private async Task<SpawnRow> FindRow(SniffExtractionContext context, SeenPlace place, WanderArea? area, List<string> notes)
+    private async Task<SpawnRow> FindRow(SeenPlace place, WanderArea? area, SiblingSpawns siblings, List<string> notes)
     {
-        var item = place.Units[0];
-        if (item.IsGameObject)
-        {
-            var objects = SiblingSpawns.Of(context.GameObjectSpawns.Of(item.Entry), item.Map);
-            if (objects.Respawn == null)
-                notes.Add(UnknownRespawn);
-            return new SpawnRow(objects, 0, 0);
-        }
-        var siblings = SiblingSpawns.Of(context.CreatureSpawns[item.Entry], item.Map);
         if (siblings.Respawn == null)
             notes.Add(UnknownRespawn);
-        return new SpawnRow(siblings, FindWanderDistance(place, area, siblings, notes), await FindEquipment(item, siblings, notes));
+        var item = place.Units[0];
+        return item.IsGameObject
+            ? new SpawnRow(siblings, 0, 0)
+            : new SpawnRow(siblings, FindWanderDistance(place, area, siblings, notes), await FindEquipment(item, siblings, notes));
+    }
+
+    /// <summary>The phases the spawn can be of, as far as they can be told apart.</summary>
+    private static List<uint> ChoosePhases(SniffExtractionContext context, SniffedObject item, List<uint> phases, SiblingSpawns siblings, List<string> notes)
+    {
+        if (phases.Count == 0)
+            return phases;
+        var seen = FoundPhases(item) != null
+            ? $"It appeared or disappeared together with phase {string.Join(", ", phases)}"
+            : $"The player was in phase {string.Join(", ", phases)}";
+        if (context.HasPhaseMasks)
+        {
+            notes.Add(seen + (siblings.PhaseMask is { } mask
+                ? $". The core has masks instead: it gets {mask} like the other spawns of the entry"
+                : ". The core has masks instead: choose one, it gets the normal phase"));
+            return [];
+        }
+        if (phases.Count > 1 && siblings.PhaseId is { } usual && phases.Contains(usual))
+        {
+            notes.Add($"{seen}: it gets {usual} like the other spawns of the entry");
+            return [usual];
+        }
+        notes.Add(phases.Count == 1 ? seen
+            : FoundPhases(item) != null ? $"{seen}: choose one"
+            : $"{seen}. It didn't come or go with one of them: choose one, or maybe it has none");
+        return phases;
     }
 
     /// <summary>0 = it stands.</summary>
@@ -176,7 +196,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
     /// <summary>The set with the things it held.</summary>
     private async Task<int> FindEquipment(SniffedObject item, SiblingSpawns siblings, List<string> notes)
     {
-        if (equipment is not { HasManySets: true })
+        if (equipment is not { Rules.HasManySets: true })
             return 0;
         if (item.First.Look is not { } look)
             return siblings.EquipmentId ?? 0;
@@ -260,7 +280,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
             var orientation = Orientation(item);
             var spawn = new GameObjectSpawnModelEssentials
             {
-                Guid = guid, Entry = item.Entry, Map = item.Map, SpawnMask = row.Siblings.SpawnMask ?? SiblingSpawns.FirstDifficulty, Difficulties = row.Siblings.Difficulties, PhaseMask = 1, PhaseId = phaseId,
+                Guid = guid, Entry = item.Entry, Map = item.Map, SpawnMask = row.Siblings.SpawnMask ?? SiblingSpawns.FirstDifficulty, Difficulties = row.Siblings.Difficulties, PhaseMask = row.Siblings.PhaseMask ?? NormalPhaseMask, PhaseId = phaseId,
                 X = position.X, Y = position.Y, Z = position.Z, O = orientation, Respawn = row.Siblings.Respawn,
                 Rotation0 = rotation?[0] ?? 0, Rotation1 = rotation?[1] ?? 0,
                 Rotation2 = rotation?[2] ?? MathF.Sin(orientation / 2), Rotation3 = rotation?[3] ?? MathF.Cos(orientation / 2),
@@ -273,7 +293,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
         {
             var spawn = new CreatureSpawnModelEssentials
             {
-                Guid = guid, Entry = item.Entry, Map = item.Map, SpawnMask = row.Siblings.SpawnMask ?? SiblingSpawns.FirstDifficulty, Difficulties = row.Siblings.Difficulties, PhaseMask = 1, PhaseId = phaseId,
+                Guid = guid, Entry = item.Entry, Map = item.Map, SpawnMask = row.Siblings.SpawnMask ?? SiblingSpawns.FirstDifficulty, Difficulties = row.Siblings.Difficulties, PhaseMask = row.Siblings.PhaseMask ?? NormalPhaseMask, PhaseId = phaseId,
                 X = position.X, Y = position.Y, Z = position.Z, O = Orientation(item),
                 Respawn = row.Siblings.Respawn, EquipmentId = row.EquipmentId, WanderDistance = row.WanderDistance,
                 MovementType = row.WanderDistance > 0 ? MovementType.Random : MovementType.Idle, __comment = item.Name

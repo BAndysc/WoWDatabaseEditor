@@ -1,29 +1,34 @@
 using System.Collections.Generic;
 using System.Linq;
 using WDE.Common.Database;
+using WDE.Common.Utils;
 
 namespace WDE.PacketViewer.Extraction;
 
 /// <summary>What a sniff does not tell about a spawn, taken from the other spawns of the entry: what most of them have.</summary>
-public readonly record struct SiblingSpawns(RespawnTime? Respawn, uint? SpawnMask, string? Difficulties, int? EquipmentId, float? WanderDistance)
+public readonly record struct SiblingSpawns(RespawnTime? Respawn, uint? SpawnMask, string? Difficulties, int? EquipmentId, float? WanderDistance, uint? PhaseMask, uint? PhaseId)
 {
     /// <summary>`spawnMask` with the first difficulty only, also the one outside of dungeons.</summary>
     public const uint FirstDifficulty = 1;
 
     public static SiblingSpawns Of(IReadOnlyList<ICreature> spawns, int map)
     {
-        // the difficulties are those of the map
+        // the difficulties and the phases are those of the map
         var there = spawns.Where(s => s.Map == map).ToList();
         return new SiblingSpawns(UsualRespawn(spawns.Select(s => s.Respawn)), Usual(there.Select(s => s.SpawnMask)),
-            Usual(there.Select(s => s.Difficulties)), Usual(spawns.Select(s => (int?)s.EquipmentId)), UsualWanderDistance(spawns));
+            Usual(there.Select(s => s.Difficulties)), Usual(spawns.Select(s => (int?)s.EquipmentId)), UsualWanderDistance(spawns),
+            Usual(there.Select(s => s.PhaseMask)), Usual(there.Select(s => OnlyPhase(s.PhaseId))));
     }
 
     public static SiblingSpawns Of(IReadOnlyList<IGameObject> spawns, int map)
     {
         var there = spawns.Where(s => s.Map == map).ToList();
         return new SiblingSpawns(UsualRespawn(spawns.Select(s => s.Respawn)), Usual(there.Select(s => s.SpawnMask)),
-            Usual(there.Select(s => s.Difficulties)), null, null);
+            Usual(there.Select(s => s.Difficulties)), null, null,
+            Usual(there.Select(s => s.PhaseMask)), Usual(there.Select(s => OnlyPhase(s.PhaseId))));
     }
+
+    private static uint? OnlyPhase(SmallReadOnlyList<int>? phases) => phases is { Count: 1 } one ? (uint)one[0] : null;
 
     /// <summary>null = most of them don't wander.</summary>
     private static float? UsualWanderDistance(IReadOnlyList<ICreature> spawns)

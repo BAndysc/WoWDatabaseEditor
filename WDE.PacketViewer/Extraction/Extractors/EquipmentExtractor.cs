@@ -12,36 +12,25 @@ using WDE.SqlQueryGenerator;
 
 namespace WDE.PacketViewer.Extraction.Extractors;
 
-/// <param name="Items">of one set</param>
-/// <param name="Count">how many creatures held it</param>
-public readonly record struct HeldItems(EquipmentItems Items, int Count);
-
 /// <summary>What creatures held in their hands in the sniff, but have not in the database.</summary>
 [AutoRegister]
 [SingleInstance]
 public class EquipmentExtractor : ISniffCandidateExtractor
 {
-    private readonly ICachedDatabaseProvider database;
+    /// <summary>One creature can be in the middle of a script, so many are not.</summary>
+    private const int EnoughToReplace = 3;
+
     private readonly HeldItemNames names;
     private readonly ICreatureEquipmentProvider? equipment;
 
-    public EquipmentExtractor(ICachedDatabaseProvider database, IParameterFactory parameters, IEnumerable<ICreatureEquipmentProvider> equipment)
+    public EquipmentExtractor(IParameterFactory parameters, IEnumerable<ICreatureEquipmentProvider> equipment)
     {
-        this.database = database;
         names = new HeldItemNames(parameters);
         this.equipment = equipment.FirstOrDefault();
     }
 
     public string Kind => "equipment";
     public string Description => "Weapons and other things creatures hold in the sniff, but not in the database";
-
-    /// <summary>The sets which are not known, the one most of them held first.</summary>
-    public static List<HeldItems> Missing(IEnumerable<EquipmentItems> seen, IEnumerable<EquipmentItems> known)
-    {
-        var knownSets = known.ToHashSet();
-        return seen.Where(s => !s.IsEmpty && !knownSets.Contains(s)).GroupBy(s => s)
-            .Select(g => new HeldItems(g.Key, g.Count())).OrderByDescending(g => g.Count).ThenBy(g => g.Items.MainHand).ThenBy(g => g.Items.OffHand).ToList();
-    }
 
     public async Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
     {
@@ -50,57 +39,79 @@ public class EquipmentExtractor : ISniffCandidateExtractor
         foreach (var group in context.Creatures.Where(c => c.First.Look != null && !c.First.SummonedByPlayer).GroupBy(c => c.Entry))
         {
             token.ThrowIfCancellationRequested();
-            var entry = group.Key;
             var units = group.ToList();
-            if (units.All(u => u.First.Look!.Equipment.IsEmpty) || context.PlayerSummons.NoteOf(entry, out _) != null)
+            if (units.All(u => u.First.Look!.Equipment.IsEmpty) || context.PlayerSummons.NoteOf(group.Key, out _) != null)
                 continue;
-            var known = await equipment.GetSets(entry);
-            var missing = Missing(units.Select(u => u.First.Look!.Equipment), known.Select(k => k.Items));
-            var unknown = missing.RemoveAll(m => !names.Exist(m.Items));
-            // a creature can have one set only, and some of them hold it: nothing to choose the other for
-            if (!equipment.HasManySets && known.Any(k => units.Any(u => u.First.Look!.Equipment == k.Items)))
-                missing.Clear();
-            if (missing.Count == 0 && (!context.IncludeExisting || known.Count == 0))
-                continue;
-
-            var notes = new List<string>();
-            var emptyHands = units.Count(u => u.First.Look!.Equipment.IsEmpty);
-            if (known.Count > 0)
-                notes.Add($"The database has {string.Join(", ", known.Select(k => $"{k.Id}: {names.Describe(k.Items)}"))}");
-            if (emptyHands > 0)
-                notes.Add($"{emptyHands} of {units.Count} held nothing: a script can give it to them, or take it away");
-            if (unknown > 0)
-                notes.Add($"{unknown} set(s) left out, the editor does not have their items");
-            bool replaces = known.Count > 0 && !equipment.HasManySets;
-            if (missing.Count > 0)
-            {
-                if (replaces)
-                    notes.Add("A creature can have one set only: applying this replaces the one it has");
-                else if (known.Count > 0)
-                    notes.Add("The set is added after the others: spawns have it when their equipment id says so");
-                if (missing.Count > 1)
-                    notes.Add(equipment.HasManySets ? "Which spawn has which set is not chosen: that is `equipment_id` of the spawn" : "Only the first set can be applied, a creature can have one");
-            }
-            // the ones seen with empty hands would hold it as well
-            bool forSpawns = equipment.SpawnsNameTheirSet && known.Count == 0 && emptyHands == 0;
-            if (forSpawns && missing.Count > 0)
-                notes.Add("All spawns of the creature get the first set, without that they would hold nothing");
-            var name = units[0].Name;
-            result.Add(new SniffCandidate
-            {
-                Id = $"equipment:{entry}", Kind = Kind, Entry = entry, Notes = notes,
-                SniffGuids = units.Where(u => !u.First.Look!.Equipment.IsEmpty).Select(u => u.GuidString).Take(SniffCandidate.MaxGuids).ToList(),
-                Packets = units.Where(u => !u.First.Look!.Equipment.IsEmpty).Select(u => u.First.FirstPacket).Order().Take(SniffCandidate.MaxPackets).ToList(),
-                Confidence = replaces ? ExtractionConfidence.Low : known.Count == 0 && emptyHands == 0 ? ExtractionConfidence.High : ExtractionConfidence.Medium,
-                Title = missing.Count == 0 ? $"{name} ({entry}) holds the same as in the database"
-                    : $"{name} ({entry}) holds {missing.First(ShownItems.InTitle, m => names.Describe(m.Items), " or ")}",
-                Details = new
-                {
-                    inDatabase = known.Count, seen = units.Count,
-                    missing = missing.Select(m => new { mainHand = m.Items.MainHand, offHand = m.Items.OffHand, ranged = m.Items.Ranged, seen = m.Count }).ToList()
-                },
-                CreateQuery = missing.Count == 0 ? null : async _ => await equipment.Add(entry, missing.Select(m => m.Items).ToList(), forSpawns, name)
-            });
+            if (await Suggest(context, group.Key, units, equipment) is { } candidate)
+                result.Add(candidate);
         }
+    }
+
+    private async Task<SniffCandidate?> Suggest(SniffExtractionContext context, uint entry, List<SniffedObject> units, ICreatureEquipmentProvider provider)
+    {
+        var known = await provider.GetSets(entry);
+        var seen = units.Select(u => new SeenHands(SpawnOf(u), u.First.Look!.Equipment)).ToList();
+        var unknown = seen.Where(s => !names.Exist(s.Items)).Select(s => s.Items).Distinct().Count();
+        seen.RemoveAll(s => !names.Exist(s.Items));
+        // what another creature of the same spawn holds is not changed
+        var spawns = context.CreatureSpawns[entry].Where(s => s is not ChosenCreature).ToList();
+        var plan = EquipmentPlan.Find(seen, known, await provider.GetOfSpawns(entry, spawns), provider.Rules);
+        // sets which only creatures without a spawn held can not be given to anybody, when the entry has no list of them
+        bool changes = plan.ForEntry != null || plan.Spawns.Count > 0 || provider.Rules.HasManySets && plan.Missing.Count > 0;
+        if (!changes && (!context.IncludeExisting || known.Count == 0))
+            return null;
+
+        var emptyHands = seen.Count(s => s.Items.IsEmpty);
+        var name = units[0].Name;
+        var held = units.Where(u => !u.First.Look!.Equipment.IsEmpty).ToList();
+        return new SniffCandidate
+        {
+            Id = $"equipment:{entry}", Kind = Kind, Entry = entry, Notes = Notes(plan, known, units.Count, emptyHands, unknown, changes, provider.Rules),
+            SniffGuids = held.Select(u => u.GuidString).Take(SniffCandidate.MaxGuids).ToList(),
+            Packets = held.Select(u => u.First.FirstPacket).Order().Take(SniffCandidate.MaxPackets).ToList(),
+            Confidence = ConfidenceOf(plan, known, emptyHands),
+            Title = !changes ? $"{name} ({entry}) holds the same as in the database"
+                : plan.Missing.Count == 0 ? $"{name} ({entry}): {(plan.ForEntry != null ? "all" : plan.Spawns.Count)} spawns hold another set than in the database"
+                : $"{name} ({entry}) holds {plan.Missing.First(ShownItems.InTitle, m => names.Describe(m.Items), " or ")}",
+            Details = new
+            {
+                inDatabase = known.Count, seen = units.Count, spawns = plan.Spawns.Count,
+                missing = plan.Missing.Select(m => new { mainHand = m.Items.MainHand, offHand = m.Items.OffHand, ranged = m.Items.Ranged, seen = m.Count }).ToList()
+            },
+            CreateQuery = !changes ? null : async _ => await provider.Change(new EquipmentChange(entry, name)
+            {
+                NewSets = plan.Missing.Select(m => m.Items).ToList(), ForEntry = plan.ForEntry, Spawns = plan.Spawns
+            })
+        };
+    }
+
+    private static uint? SpawnOf(SniffedObject unit) => unit.AlternativeSpawns.Count == 0 ? unit.DatabaseCreature?.Guid : null;
+
+    private static ExtractionConfidence ConfidenceOf(EquipmentPlan plan, IReadOnlyList<EquipmentSet> known, int emptyHands) =>
+        plan.Replaces && plan.Missing[0].Count < EnoughToReplace ? ExtractionConfidence.Low
+        : known.Count == 0 && emptyHands == 0 && plan.Missing.Count == 1 ? ExtractionConfidence.High
+        : ExtractionConfidence.Medium;
+
+    private List<string> Notes(EquipmentPlan plan, IReadOnlyList<EquipmentSet> known, int seen, int emptyHands, int unknown, bool changes, EquipmentRules rules)
+    {
+        var notes = new List<string>();
+        if (known.Count > 0)
+            notes.Add($"The database has {string.Join(", ", known.Select(k => $"{k.Id}: {names.Describe(k.Items)}"))}");
+        if (emptyHands > 0)
+            notes.Add($"{emptyHands} of {seen} held nothing: a script can give it to them, or take it away");
+        if (unknown > 0)
+            notes.Add($"{unknown} set(s) left out, the editor does not have their items");
+        if (!changes)
+            return notes;
+
+        if (plan.Replaces)
+            notes.Add($"Nobody held the set of the entry: it is replaced by the one {plan.Missing[0].Count} of {seen} held");
+        else if (plan.ForEntry is { } forEntry)
+            notes.Add(forEntry.IsRandom ? "All spawns get a random one of the sets" : "All creatures of the entry get the set");
+        if (plan.Spawns.Count > 0)
+            notes.Add($"{plan.Spawns.Count} spawn(s) get {(plan.Spawns.All(s => s.Held.IsRandom) ? "a random one of the sets, they held different ones" : "what they held")}");
+        else if (rules.HasManySets && plan.ForEntry == null)
+            notes.Add("The set is only added: no spawn of the database was seen with it");
+        return notes;
     }
 }

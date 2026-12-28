@@ -362,9 +362,13 @@ public class QueryGeneratorTester
             }
         foreach (var held in equipment)
         {
-            yield return () => held.Add(0xFFFFFF - 1, new[] { new EquipmentItems(1, 2, 3), new EquipmentItems(0, 2, 0) }, true, "it's").GetAwaiter().GetResult();
+            yield return () => held.Change(new EquipmentChange(UnusedEntry, "it's")
+            {
+                NewSets = [new EquipmentItems(4, 5, 6), new EquipmentItems(0, 5, 0)], ForEntry = new HeldSet(new EquipmentItems(4, 5, 6)),
+                Spawns = [new SpawnEquipment(0xFFFFFF - 1, new HeldSet(new EquipmentItems(0, 5, 0))), new SpawnEquipment(0xFFFFFF - 2, new HeldSet(new EquipmentItems(4, 5, 6)))]
+            }).GetAwaiter().GetResult();
             // the second set of a creature which has one, a set which another creature has
-            yield return () => held.Add(68, new[] { new EquipmentItems(1899, 143, 0) }, false, "it's").GetAwaiter().GetResult();
+            yield return () => held.Change(new EquipmentChange(68, "it's") { NewSets = [new EquipmentItems(1899, 143, 0)], ForEntry = new HeldSet(new EquipmentItems(1899, 143, 0)) }).GetAwaiter().GetResult();
         }
         foreach (var spellClick in spellClicks)
             yield return () =>
@@ -418,6 +422,8 @@ public class QueryGeneratorTester
     // still have them), so the runner checks the table exists before executing. A missing per-core
     // provider surfaces as TableNotSupportedException, the runner's existing skip path.
 
+    /// <summary>A creature of no core. 100 ids of it still fit into the columns of sets.</summary>
+    private const uint UnusedEntry = 83001;
     private const uint TestPathId = 0xFFFFF0;
 
     /// <summary>(gate table, query) pairs: the runner skips entries whose table is absent in the

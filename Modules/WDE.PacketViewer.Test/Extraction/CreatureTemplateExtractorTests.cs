@@ -1,5 +1,6 @@
 using NUnit.Framework;
 using WDE.Common.Database;
+using WDE.PacketViewer.Extraction;
 using WDE.PacketViewer.Extraction.Extractors;
 using WDE.PacketViewer.Mcp.SniffEvents;
 using WDE.QueryGenerators.Base;
@@ -54,7 +55,7 @@ public class CreatureTemplateExtractorTests
     {
         var sword = new EquipmentItems(1, 0, 0);
         var bow = new EquipmentItems(0, 0, 2);
-        var missing = EquipmentExtractor.Missing(new[] { bow, sword, default, sword, new EquipmentItems(3, 0, 0) }, new[] { new EquipmentItems(3, 0, 0) });
+        var missing = EquipmentPlan.FindMissing(new[] { bow, sword, default, sword, new EquipmentItems(3, 0, 0) }, new[] { new EquipmentItems(3, 0, 0) });
         Assert.That(missing, Is.EqualTo(new HeldItems[] { new(sword, 2), new(bow, 1) }));
     }
 }

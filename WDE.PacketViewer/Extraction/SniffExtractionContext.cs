@@ -67,6 +67,10 @@ public sealed class SniffExtractionContext
     public bool IncludeExisting { get; init; }
     public uint? OnlyEntry { get; init; }
 
+    /// <summary>The core has `phaseMask`, the phase ids of newer clients say nothing there.</summary>
+    public bool HasPhaseMasks => hasPhaseMasks ??= CreatureSpawns.Values.Any(spawns => spawns.Any(s => s.PhaseMask != null));
+    private bool? hasPhaseMasks;
+
     private PlayerSummons? playerSummons;
     public PlayerSummons PlayerSummons => playerSummons ??= new PlayerSummons(Sniffs);
 
