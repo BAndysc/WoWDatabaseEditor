@@ -615,7 +615,6 @@
         "description": "{source}: Set {pram2value:choose(0):UNIT_FLAGS to {pram1}|UNIT_FLAGS_2 to {pram1value}}",
         "tags": [
             "Azeroth",
-            "TrinityMaster",
             "TrinityCata"
         ],
         "target_types": "Creature",
@@ -641,7 +640,8 @@
         ],
         "description": "{source}: Set {pram2value:choose(0):UNIT_FLAGS to {pram1}|UNIT_FLAGS_2 to {pram1value}}",
         "tags": [
-            "TrinityWrath"
+            "TrinityWrath",
+            "TrinityMaster"
         ],
         "target_types": "Creature",
         "target_is_source": true
@@ -667,7 +667,6 @@
         "description": "{source}: Remove {pram2value:choose(0):UNIT_FLAGS to {pram1}|UNIT_FLAGS_2 to {pram1value}}",
         "tags": [
             "Azeroth",
-            "TrinityMaster",
             "TrinityCata"
         ],
         "target_types": "Creature",
@@ -693,7 +692,8 @@
         ],
         "description": "{source}: Remove {pram2value:choose(0):UNIT_FLAGS to {pram1}|UNIT_FLAGS_2 to {pram1value}}",
         "tags": [
-            "TrinityWrath"
+            "TrinityWrath",
+            "TrinityMaster"
         ],
         "target_types": "Creature",
         "target_is_source": true
