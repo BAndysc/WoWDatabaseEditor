@@ -83,6 +83,12 @@ public class CreatureAddonExtractor : ISniffCandidateExtractor
                 result.Add(ToCandidate(new AddonRow(ofEntry.Key, true, template != null, template), looks[0].State, common.WithAuras(castAlways), [.. looks.Select(l => l.Unit)],
                     looks.Count > 1 ? ExtractionConfidence.High : ExtractionConfidence.Medium,
                     spawnCount <= 1 ? "The entry has a single spawn" : $"The same for all {looks.Count} seen spawns ({spawnCount} in the database)", NoteOf(castAlways)));
+            else if (common == null && SharedBy(looks) is { } shared && looks.Exists(l => UsesEntry(l, shared)))
+            {
+                result.Add(ToCandidate(new AddonRow(ofEntry.Key, true, template != null, template), looks[0].State, shared.WithAuras(castAlways), [.. looks.Select(l => l.Unit)],
+                    ExtractionConfidence.Medium, $"All {looks.Count} seen spawns have it ({spawnCount} in the database), the rest of their look differs", NoteOf(castAlways)));
+                AddSpawns(looks.Where(l => !UsesEntry(l, shared)).ToList(), template, spawnCount, result, shared);
+            }
             else
             {
                 if (common == null && looks.Count > 0)
@@ -146,7 +152,19 @@ public class CreatureAddonExtractor : ISniffCandidateExtractor
         return looks.Count > 1 && looks.TrueForAll(l => l.Difference == looks[0].Difference) ? looks[0].Difference : null;
     }
 
-    private void AddSpawns(List<Look> looks, IBaseCreatureAddon? template, int spawnCount, List<SniffCandidate> result)
+    /// <summary>With fewer it can be a coincidence.</summary>
+    private const int MinSharing = 3;
+
+    /// <summary>What all have though they look different: the row of the entry can hold it for all which have no row of their own.</summary>
+    /// <returns>null = nothing</returns>
+    public static Difference? SharedBy(IReadOnlyCollection<Difference> looks) => looks.Count >= MinSharing && looks.Aggregate(Common) is { Any: true } shared ? shared : null;
+
+    /// <summary>It needs no row of its own when the entry has what all share.</summary>
+    private static bool UsesEntry(Look look, Difference shared) => look.Own == null && look.Difference == shared;
+
+    private static Difference? SharedBy(List<Look> looks) => looks.DistinctBy(l => l.Unit.DatabaseGuid).Count() >= MinSharing ? SharedBy([.. looks.Select(l => l.Difference)]) : null;
+
+    private void AddSpawns(List<Look> looks, IBaseCreatureAddon? template, int spawnCount, List<SniffCandidate> result, Difference? shared = null)
     {
         // some spawns fly and some don't: they were only seen in the middle of a flight
         bool someFly = looks.Select(l => l.State.AnimTier).Distinct().Count() > 1;
@@ -161,7 +179,8 @@ public class CreatureAddonExtractor : ISniffCandidateExtractor
                 continue;
             var first = ofSpawn.First();
             result.Add(ToCandidate(new AddonRow(ofSpawn.Key, false, first.Own != null, first.Own ?? template), first.State, difference, [first.Unit], ExtractionConfidence.Medium,
-                looks.Count > 1 ? "Other spawns of the entry look different" : $"Only 1 of {spawnCount} spawns was seen"));
+                looks.Count > 1 || shared != null ? "Other spawns of the entry look different" : $"Only 1 of {spawnCount} spawns was seen",
+                shared != null ? "Its own row replaces the one of the entry, so it repeats what all of them have" : null));
         }
     }
 

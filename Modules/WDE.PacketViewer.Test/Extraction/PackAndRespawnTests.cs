@@ -37,6 +37,14 @@ public class PackAndRespawnTests
         Assert.That(CreatureAddonExtractor.Common(new(null, null, null, null, null, null, "10"), new(null, null, null, null, null, null, "")).Any, Is.False);
     }
 
+    [TestCase(3, "10")]
+    [TestCase(2, null, Description = "too few")]
+    public void WhatAllHaveIsOfTheEntry(int count, string? auras)
+    {
+        CreatureAddonExtractor.Difference[] looks = [new(null, null, null, null, null, 5, "10 11"), new(null, null, null, null, null, 6, "10"), new(null, 1, null, null, null, null, "10")];
+        Assert.That(CreatureAddonExtractor.SharedBy(looks[..count]), Is.EqualTo(auras == null ? null : new CreatureAddonExtractor.Difference(null, null, null, null, null, null, auras)));
+    }
+
     [TestCase("", "10 20")]
     [TestCase("15", "10 15 20")]
     public void AurasOfEachSpawnJoinTheOnesWhichWereSeen(string seen, string expected)
