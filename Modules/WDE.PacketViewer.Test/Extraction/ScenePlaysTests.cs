@@ -68,6 +68,31 @@ public class ScenePlaysTests
         Assert.That(steps[1].OtherTexts, Is.EqualTo(new[] { "Hey!" }));
     }
 
+    /// <summary>It says one of two lines, and each has a gesture of its own.</summary>
+    [TestCase(false, new[] { "Well.|I need more bandages." })]
+    [TestCase(true, new[] { "Well.", "I need more bandages." }, Description = "in the other play it says both")]
+    [TestCase(false, new[] { "Well.", "I need more bandages." }, 700, Description = "the pause is another one, so it is another line")]
+    public void AnotherLineAtTheSameTimeIsAnAlternative(bool saysBoth, string[] expected, int later = 0)
+    {
+        SniffEvent Line(int packet, long time, string text, int emote) => new() { Packet = packet, TimeMs = time, Type = SniffEventType.Chat, Text = text, Emote = emote, Guid = "actor" };
+        List<SniffEvent> events = [.. Play(10, 1000), Line(14, 20000, "Well.", 274), .. Play(20, 200000), Line(24, 219050 + later, "I need more bandages.", 1)];
+        if (saysBoth)
+            events.Add(Line(25, 219100, "Well.", 274));
+        foreach (var e in events)
+            e.Entry = 7;
+        var scene = SceneBuilder.SceneOf(events, "actor", 10, 14);
+        var steps = scene.Select(e => new SceneStep
+        {
+            Kind = e.Text == null ? SceneStepKind.Emote : SceneStepKind.Talk, Entry = 7, Actor = "actor", Id = (uint)e.Emote!.Value, Text = e.Text, Time = e.TimeMs - 1000
+        }).ToList();
+
+        foreach (var play in SceneBuilder.FindPlays(scene, events, "actor"))
+            SceneBuilder.AddUnheardLines(steps, 1000, play, events, new HashSet<uint> { 7 }, 7);
+
+        Assert.That(steps.Where(s => s.Kind == SceneStepKind.Talk).Select(s => string.Join("|", s.Texts)).Order(), Is.EquivalentTo(expected));
+        Assert.That(steps.SelectMany(s => s.Lines).Single(l => l.Text == "I need more bandages.").Emote, Is.EqualTo(1));
+    }
+
     [Test]
     public void LinesOfAnotherCreatureOfTheEntryAreNotOfTheScene()
     {

@@ -123,8 +123,8 @@ public class CreatureTemplateExtractor : ISniffCandidateExtractor
             result.Add(new SniffCandidate
             {
                 Id = $"template:{entry}", Kind = Kind, Entry = entry, Notes = notes,
-                SniffGuids = units.Select(u => u.GuidString).Take(20).ToList(),
-                Packets = units.Select(u => u.First.FirstPacket).Order().Take(5).ToList(),
+                SniffGuids = units.Select(u => u.GuidString).Take(SniffCandidate.MaxGuids).ToList(),
+                Packets = units.Select(u => u.First.FirstPacket).Order().Take(SniffCandidate.MaxPackets).ToList(),
                 Confidence = units.Count >= 3 && !maybeByScript ? ExtractionConfidence.High : ExtractionConfidence.Medium,
                 Title = changes ? $"{template.Name} ({entry}): {string.Join(", ", parts)}" : $"{template.Name} ({entry}) is as in the database",
                 Details = new

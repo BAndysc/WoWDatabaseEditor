@@ -187,7 +187,7 @@ public class LootExtractor : ISniffCandidateExtractor
             result.Add(new SniffCandidate
             {
                 Id = $"loot:{type.ToString().ToLowerInvariant()}:{entry}", Kind = Kind, Entry = entry, Notes = notes,
-                Packets = seen.Packets.Take(5).ToList(),
+                Packets = seen.Packets.Take(SniffCandidate.MaxPackets).ToList(),
                 Confidence = seen.Openings >= GoodSample ? ExtractionConfidence.High : ExtractionConfidence.Medium,
                 Title = $"{name} ({entry}){(type is LootSourceType.Creature or LootSourceType.GameObject ? "" : $", {type.ToString().ToLowerInvariant()}")}: " +
                         (missing.Count > 0 ? $"{missing.Count} dropped {(missing.Count == 1 ? "item is" : "items are")} not in its loot" : setMoney

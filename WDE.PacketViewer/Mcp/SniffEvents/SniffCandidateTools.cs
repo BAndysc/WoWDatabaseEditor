@@ -93,6 +93,9 @@ public class SniffExtractCandidatesTool : McpTool<SniffExtractCandidatesInput, S
         this.service = service;
     }
 
+    /// <summary>Of a creature. (the actors of a scene are all needed for its draft)</summary>
+    private const int FewGuids = 3;
+
     public override string Name => "sniff_extract_candidates";
     public override string Description => "Compares whole sniffs with the world database and proposes changes: " +
         "quest givers, texts and emotes of quest windows, gossip menus, what vendors sell, targets of spells which look for an entry, patrol paths, " +
@@ -121,7 +124,7 @@ public class SniffExtractCandidatesTool : McpTool<SniffExtractCandidatesInput, S
             page.Add(new SniffCandidateDto
             {
                 Id = candidate.Id, Kind = candidate.Kind, Title = candidate.Title, Confidence = candidate.Confidence.ToString(), Entry = candidate.Entry,
-                DatabaseGuid = candidate.DatabaseGuid, SniffGuids = candidate.SniffGuids.Count > 0 ? candidate.SniffGuids.Take(input.Details ? 20 : 3).ToList() : null,
+                DatabaseGuid = candidate.DatabaseGuid, SniffGuids = candidate.SniffGuids.Count > 0 ? candidate.SniffGuids.Take(input.Details || candidate.Scene != null ? SniffCandidate.MaxGuids : FewGuids).ToList() : null,
                 Packets = candidate.Packets.Count > 0 ? candidate.Packets : null, PacketIn = place, Notes = candidate.Notes.Count > 0 ? candidate.Notes : null,
                 CanApply = candidate.CreateQuery != null, Details = input.Details ? candidate.Details : null, Sql = sql,
                 Drafts = input.Details && candidate.Drafts.Count > 0 ? candidate.Drafts : null

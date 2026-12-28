@@ -57,7 +57,7 @@ public class RandomMovementExtractor : ISniffCandidateExtractor
             {
                 Id = $"wander:{guid}", Kind = Kind, Entry = spawn.Entry, DatabaseGuid = guid, Notes = notes,
                 SniffGuids = units.Select(u => u.GuidString).ToList(),
-                Packets = units.SelectMany(u => u.Tracks).Select(t => t.FirstPacket).Order().Take(5).ToList(),
+                Packets = units.SelectMany(u => u.Tracks).Select(t => t.FirstPacket).Order().Take(SniffCandidate.MaxPackets).ToList(),
                 Confidence = moves >= 10 ? ExtractionConfidence.High : ExtractionConfidence.Medium,
                 Title = $"{units[0].Name} ({spawn.Entry}): wanders up to {distance:0} yd",
                 Details = new { distance, moves },

@@ -69,8 +69,8 @@ public class SpellClickExtractor : ISniffCandidateExtractor
             result.Add(new SniffCandidate
             {
                 Id = $"spellclick:{entry}", Kind = Kind, Entry = entry, Notes = notes,
-                SniffGuids = clicks.Select(c => c.Guid).Distinct().Take(20).ToList(),
-                Packets = clicks.Select(c => c.Packet).Take(5).ToList(),
+                SniffGuids = clicks.Select(c => c.Guid).Distinct().Take(SniffCandidate.MaxGuids).ToList(),
+                Packets = clicks.Select(c => c.Packet).Take(SniffCandidate.MaxPackets).ToList(),
                 Confidence = between ? times >= 2 && times * 2 >= total ? ExtractionConfidence.High : ExtractionConfidence.Medium
                     : times > 0 && best!.Key.Flags.HasFlag(NpcSpellClickFlags.CasterClicker) && times * 2 >= total ? ExtractionConfidence.Medium : ExtractionConfidence.Low,
                 Title = $"{template.Name} ({entry}): a click " + (best == null ? "cast nothing that was seen"

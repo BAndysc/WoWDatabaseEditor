@@ -30,7 +30,7 @@ public class SceneExtractor : ISniffCandidateExtractor
     private const float MaxDistance = 60;
     /// <summary>After such a pause other creatures which don't speak to the ones before have a talk of their own.</summary>
     private const int NewTalkPause = 12000;
-    private const int MaxShownLines = 12;
+    private const int MaxShownLines = 12, ShownPlays = 10, ShownTriggers = 3;
     private const int MaxActors = 8;
 
     private readonly ICachedDatabaseProvider database;
@@ -69,7 +69,7 @@ public class SceneExtractor : ISniffCandidateExtractor
         foreach (var scene in scenes.OrderByDescending(s => s.Lines.Count))
         {
             var said = scene.Lines.Select(l => (l.Entry, l.Text)).ToHashSet();
-            var same = groups.FirstOrDefault(g => g[0].Lines.Count(l => said.Contains((l.Entry, l.Text))) * 2 >= said.Count);
+            var same = groups.FirstOrDefault(g => !AreOfOtherQuests(g[0].Trigger, scene.Trigger) && g[0].Lines.Count(l => said.Contains((l.Entry, l.Text))) * 2 >= said.Count || IsOtherAnswer(g[0], scene));
             if (same != null)
                 same.Add(scene);
             else
@@ -99,7 +99,7 @@ public class SceneExtractor : ISniffCandidateExtractor
             if (scripted > 0)
                 notes.Add($"{scripted} of {texts.Count} lines are scripted already");
             var triggers = plays.Where(p => p.Trigger != null).GroupBy(p => p.Trigger!.Description).OrderByDescending(g => g.Count()).ToList();
-            foreach (var trigger in triggers.Take(3))
+            foreach (var trigger in triggers.Take(ShownTriggers))
                 notes.Add($"Right before it ({trigger.Count()} of {plays.Count} times): {trigger.Key}");
             var inSniff = plays.Where(p => p.Sniff == scene.Sniff).ToList();
             // two spawns can play it, each at its own times
@@ -108,7 +108,7 @@ public class SceneExtractor : ISniffCandidateExtractor
                 notes.Add($"Played {inSniff.Count} times in this sniff" + (starts.Count > 1 ? $", {PlayPauses.Of(scene.Actors[0], starts, context.Sniffs[scene.Sniff].Events).Describe()}" : ""));
             if (context.Sniffs.Count > 1)
                 notes.Add($"It is in the sniffs: {string.Join(", ", plays.Select(p => p.Sniff).Distinct().Order())} (position in documentIndexes)");
-            var names = string.Join(", ", entries.Take(4).Select(e => $"{database.GetCachedCreatureTemplate(e)?.Name} ({e})"));
+            var names = entries.First(ShownItems.InTitle, e => $"{database.GetCachedCreatureTemplate(e)?.Name} ({e})");
             result.Add(new SniffCandidate
             {
                 Id = $"scene:{entries[0]}:{StableHash(texts[0].text):x}", Kind = Kind, Entry = entries[0], Notes = notes, SniffGuids = scene.Actors.Take(MaxActors).ToList(),
@@ -116,12 +116,12 @@ public class SceneExtractor : ISniffCandidateExtractor
                 Scene = new SniffSceneRange(scene.Sniff, scene.FromPacket, scene.ToPacket, scene.Actors.Take(MaxActors).ToList()),
                 Confidence = plays.Count > 1 || scene.Trigger != null && await scene.Trigger.IsAbout(entries, database) ? ExtractionConfidence.High
                     : entries.Count > 1 || scene.Trigger != null ? ExtractionConfidence.Medium : ExtractionConfidence.Low,
-                Title = $"{names}: {scene.Lines.Count} lines, \"{Shorten(texts[0].text)}\"",
+                Title = $"{names}: {scene.Lines.Count} line{(scene.Lines.Count == 1 ? "" : "s")}, \"{Shorten(texts[0].text)}\"",
                 Details = new
                 {
                     sniff = scene.Sniff, fromPacket = scene.FromPacket, toPacket = scene.ToPacket, actors = scene.Actors.Take(MaxActors).ToList(),
                     lines = scene.Lines.Take(MaxShownLines).Select(l => $"{l.TimeMs - scene.StartMs} ms {l.Entry}: {l.Text}").ToList(),
-                    plays = plays.Skip(1).Take(10).Select(p => new { sniff = p.Sniff, fromPacket = p.FromPacket, toPacket = p.ToPacket }).ToList()
+                    plays = plays.Skip(1).Take(ShownPlays).Select(p => new { sniff = p.Sniff, fromPacket = p.FromPacket, toPacket = p.ToPacket }).ToList()
                 }
             });
         }
@@ -184,10 +184,10 @@ public class SceneExtractor : ISniffCandidateExtractor
         done.AddRange(open.Select(o => o.lines));
 
         var result = new List<Scene>();
-        foreach (var lines in done.SelectMany(SplitTalks).SelectMany(SplitPlays))
+        foreach (var lines in done.SelectMany(SplitTalks).SelectMany(SplitPlays).SelectMany(talk => SplitAtQuests(talk, events)))
         {
-            // the same line again and again is not a talk
-            if (lines.Select(l => l.Text).Distinct().Count() < 2)
+            // the same line again and again is not a talk, one line is only a scene when it is clear what starts it
+            if (lines.Select(l => l.Text).Distinct().Count() < 2 && !IsOneAnswer(lines, events))
                 continue;
             var actors = lines.Select(l => l.Guid!).ToHashSet();
             long start = lines[0].TimeMs, end = lines[^1].TimeMs;
@@ -300,6 +300,47 @@ public class SceneExtractor : ISniffCandidateExtractor
             first = i;
         }
         yield return lines[first..];
+    }
+
+    /// <summary>Who speaks right after the player took or finished its quest does it because of that: what was said before is another scene.</summary>
+    private static IEnumerable<List<SniffEvent>> SplitAtQuests(List<SniffEvent> lines, IReadOnlyList<SniffEvent> events)
+    {
+        var first = 0;
+        for (int i = 1; i < lines.Count; ++i)
+            if (IsAnswer(lines[i], events, OfQuest, lines[i - 1].Packet))
+            {
+                yield return lines[first..i];
+                first = i;
+            }
+        yield return lines[first..];
+    }
+
+    /// <summary>The creature says it every time right after the player took or finished its quest, or selected an option, and at no other time.</summary>
+    private static bool IsOneAnswer(List<SniffEvent> lines, IReadOnlyList<SniffEvent> events) =>
+        lines is [var line] && IsAnswer(line, events, OfQuestOrGossip) &&
+        events.All(e => e.Type != SniffEventType.Chat || e.Entry != line.Entry || e.Text != line.Text || e.Target != line.Target || IsAnswer(e, events, OfQuestOrGossip));
+
+    /// <summary>One of several random lines, to the same thing which the player does.</summary>
+    private static bool IsOtherAnswer(Scene one, Scene other) => one.Lines is [var a] && other.Lines is [var b] && a.Entry == b.Entry && one.Trigger != null &&
+        (one.Trigger.Kind, one.Trigger.Id, one.Trigger.Option) == (other.Trigger?.Kind, other.Trigger?.Id, other.Trigger?.Option);
+
+    /// <summary>E.g. every fight in an arena is announced with the same words.</summary>
+    private static bool AreOfOtherQuests(SceneTrigger? one, SceneTrigger? other) => one != null && other != null && one.Kind == other.Kind && one.Id != other.Id &&
+        one.Kind is SceneTriggerKind.QuestAccept or SceneTriggerKind.QuestReward;
+
+    private static readonly SniffEventType[] OfQuest = [SniffEventType.QuestAccept, SniffEventType.QuestReward];
+    private static readonly SniffEventType[] OfQuestOrGossip = [.. OfQuest, SniffEventType.GossipSelect];
+
+    /// <param name="line">of a creature</param>
+    /// <param name="events">of the sniff</param>
+    /// <param name="deeds">of the player, with the creature</param>
+    /// <param name="afterPacket">the player does it after it</param>
+    private static bool IsAnswer(SniffEvent line, IReadOnlyList<SniffEvent> events, SniffEventType[] deeds, int afterPacket = 0)
+    {
+        for (int i = SceneTrigger.LowerBound(events, line.TimeMs - SceneTrigger.MaxDelay); i < events.Count && events[i].Packet < line.Packet; ++i)
+            if (events[i] is var deed && deed.Packet > afterPacket && deed.Guid == line.Guid && deeds.Contains(deed.Type))
+                return true;
+        return false;
     }
 
     private static bool IsSameLine(SniffEvent a, SniffEvent b) => a.Guid == b.Guid && a.Text == b.Text;

@@ -97,8 +97,8 @@ public class CombatExtractor : ISniffCandidateExtractor
 
             result.Add(new SniffCandidate
             {
-                Id = $"combat:{entry}", Kind = Kind, Entry = entry, SniffGuids = record.Units.Take(20).ToList(), Notes = notes,
-                Packets = casts.Keys.SelectMany(record.PacketsOf).Concat(deathSpells.SelectMany(d => d.Packets)).Order().Take(5).ToList(),
+                Id = $"combat:{entry}", Kind = Kind, Entry = entry, SniffGuids = record.Units.Take(SniffCandidate.MaxGuids).ToList(), Notes = notes,
+                Packets = casts.Keys.SelectMany(record.PacketsOf).Concat(deathSpells.SelectMany(d => d.Packets)).Order().Take(SniffCandidate.MaxPackets).ToList(),
                 Confidence = !ofClass && casts.Count > 0 && casts.Values.All(s => s.First.Count >= GoodSampleCount) ? ExtractionConfidence.Medium : ExtractionConfidence.Low,
                 Title = $"{template.Name} ({entry}): {string.Join("; ", WhatItDoes(record, spawnSpells))}",
                 Details = casts.Select(c => SeenSpell.Of(c.Value, spells.GetName(c.Key))).ToList(),
@@ -145,7 +145,7 @@ public class CombatExtractor : ISniffCandidateExtractor
         if (record.CastByPlayer.Count > 0)
             notes.Add($"Left out, cast by the player who controls it: {string.Join(", ", record.CastByPlayer.Select(s => spells.Named(s)))}");
         foreach (var (spell, creatures) in record.TargetEntries.Where(c => record.Spells.ContainsKey(c.Key)))
-            notes.Add($"{spells.Named(spell)}: cast on {string.Join(", ", creatures.Take(5).Select(c => $"{database.GetCachedCreatureTemplate(c)!.Name} ({c})"))}");
+            notes.Add($"{spells.Named(spell)}: cast on {creatures.First(ShownItems.InNote, c => $"{database.GetCachedCreatureTemplate(c)!.Name} ({c})")}");
         if (record.Spells.Where(c => TimesOf(c.Value) < GoodSampleCount).Select(c => TimesOf(c.Value) is > 0 and var times ? $"{spells.Named(c.Key)} {times}"
             : $"{spells.Named(c.Key)} (its fights were not seen from the beginning)").ToList() is { Count: > 0 } rare)
             notes.Add($"Seen only a few times, so the times in the script are wider than that: {string.Join(", ", rare)}");
@@ -166,7 +166,7 @@ public class CombatExtractor : ISniffCandidateExtractor
         foreach (var death in record.DeathSpells.Because(DeathSpellReason.KillsCreature))
             notes.Add($"Left out: {spells.Named(death.Spell)} comes with {death.Deaths} of {record.Deaths} deaths, " +
                 "and kills the creature or belongs to what does. See what happens before it with sniff_events (packets " +
-                $"{string.Join(", ", death.Packets.Take(5))}) and make an event of it");
+                $"{death.Packets.First(ShownItems.InNote)}) and make an event of it");
         notes.AddRange(record.LineNotes);
         if (record.SurrenderNote is { } surrender)
             notes.Add(surrender);

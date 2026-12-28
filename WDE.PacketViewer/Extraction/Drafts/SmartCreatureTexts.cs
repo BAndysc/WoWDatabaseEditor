@@ -13,8 +13,8 @@ internal sealed class SmartCreatureTexts
     private readonly IReadOnlyList<ICreatureText> existing;
     private readonly SceneBroadcastTexts broadcastTexts;
     private readonly List<CreatureTextRow> added;
-    private readonly Dictionary<string, long> newGroups = new();
-    private readonly HashSet<string> addedTexts = new();
+    /// <summary>Of each text, in the database or drafted. A random line can be heard with other variants, or alone.</summary>
+    private readonly Dictionary<string, long> groups = new();
     private readonly Dictionary<long, long> nextIds = new();
     private long nextGroup;
 
@@ -33,19 +33,26 @@ internal sealed class SmartCreatureTexts
     {
         var variants = line.Lines.ToList();
         var found = known = existing.FirstOrDefault(t => variants.Any(v => IsSame(t, v.Text)));
-        if (!newGroups.TryGetValue(variants[0].Text, out var group))
-            group = newGroups[variants[0].Text] = found?.GroupId ?? nextGroup++;
+        var group = GroupOfAny(variants) ?? found?.GroupId ?? nextGroup++;
         // the texts of a group are said at random
         if (!nextIds.TryGetValue(group, out var nextId))
             nextId = existing.Where(t => t.GroupId == group).Select(t => t.Id + 1L).DefaultIfEmpty(0).Max();
         foreach (var variant in variants)
-            if (!existing.Any(t => t.GroupId == group && IsSame(t, variant.Text)) && addedTexts.Add(variant.Text))
+            if (groups.TryAdd(variant.Text, group) && !existing.Any(t => t.GroupId == group && IsSame(t, variant.Text)))
                 added.Add(NewText(group, nextId++, variant));
         nextIds[group] = nextId;
         return group;
 
         // (the text of the database can have a typo which the broadcast text does not have)
         bool IsSame(ICreatureText text, string line) => SceneText.Same(text.Text, line) || text.BroadcastTextId != 0 && broadcastTexts.Of(line)?.Id == text.BroadcastTextId;
+    }
+
+    private long? GroupOfAny(List<SpokenLine> variants)
+    {
+        foreach (var variant in variants)
+            if (groups.TryGetValue(variant.Text, out var group))
+                return group;
+        return null;
     }
 
     private CreatureTextRow NewText(long group, long id, SpokenLine line) => new()

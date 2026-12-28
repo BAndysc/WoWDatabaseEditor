@@ -70,7 +70,7 @@ public static class KillCredits
         foreach (var same in found.GroupBy(f => (f.Credit.Id, f.Credit.Quest, f.Giver.Entry, f.Giver.IsActor, f.Giver.IsHit)))
         {
             var (first, count) = (same.First().Credit, same.Count());
-            var packets = string.Join(", ", same.Take(MaxShownPackets).Select(f => f.Credit.Packet)) + (count > MaxShownPackets ? "..." : "");
+            var packets = same.ToList().First(MaxShownPackets, f => f.Credit.Packet.ToString());
             notes.Add($"The player gets the credit {first.Id} of the quest {first.Quest} " +
                 $"{(count == 1 ? $"at {first.TimeMs - sceneStart} ms (packet {packets})" : $"{count} times (packets {packets})")}, " +
                 "no death and no spell gives it: " +

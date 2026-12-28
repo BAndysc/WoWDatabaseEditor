@@ -23,6 +23,8 @@ public sealed class SniffCandidate
     public required ExtractionConfidence Confidence { get; init; }
     public uint? Entry { get; init; }
     public uint? DatabaseGuid { get; init; }
+    /// <summary>More of them tell nobody more.</summary>
+    public const int MaxGuids = 20, MaxPackets = 5;
     public List<string> SniffGuids { get; init; } = new();
     public List<int> Packets { get; init; } = new();
     /// <summary>The end of the note about a script which is there already.</summary>

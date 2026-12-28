@@ -60,7 +60,7 @@ public sealed class PlayerSummons
         if (!entries.TryGetValue(entry, out var seen) || seen.OfPlayers * 2 <= seen.Count)
             return null;
         ofClass = seen.OfOthers;
-        var spells = seen.Spells.Count > 0 ? $" with the spell {string.Join(", ", seen.Spells.Order().Take(5))}" : "";
+        var spells = seen.Spells.Count > 0 ? $" with the spell {seen.Spells.Order().ToList().First(ShownItems.InNote)}" : "";
         return seen.OfOthers
             ? $"Summoned by players{spells}: probably a pet, a guardian or a totem of a class, which acts by its spells"
             : $"Summoned by the player{spells}: a part of a quest, or a pet, a guardian or a totem of the class";

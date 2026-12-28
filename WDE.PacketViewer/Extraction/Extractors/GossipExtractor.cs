@@ -185,13 +185,13 @@ public class GossipExtractor : ISniffCandidateExtractor
         foreach (var index in menu.Changing)
             notes.Add($"Option {index} had different texts in the sniff, the first one is taken");
 
-        var names = string.Join(", ", menu.Entries.Take(3).Select(NameOf)) + (menu.Entries.Count > 3 ? "..." : "");
+        var names = menu.Entries.First(ShownItems.InTitle, NameOf);
         static string Many(int count, string what) => count == 1 ? $"1 {what}" : $"{count} {what}s";
         var missing = string.Join(" and ", new[] { texts.Count > 0 ? Many(texts.Count, "text") : null, options.Count > 0 ? Many(options.Count, "option") : null,
             links.Count > 0 ? Many(links.Count, "link") + " to another menu" : null }.Where(x => x != null));
         result.Add(new SniffCandidate
         {
-            Id = $"gossip:menu:{menu.Id}", Kind = Kind, Entry = menu.Entries.Min, Notes = notes, Packets = menu.Packets.Take(5).ToList(),
+            Id = $"gossip:menu:{menu.Id}", Kind = Kind, Entry = menu.Entries.Min, Notes = notes, Packets = menu.Packets.Take(SniffCandidate.MaxPackets).ToList(),
             Confidence = conflicts.Count > 0 || links.Count > 0 || menu.Changing.Count > 0 || knownTexts.Count > 0 && texts.Count > 0 ? ExtractionConfidence.Medium : ExtractionConfidence.High,
             Title = missing.Length == 0 ? $"Gossip menu {menu.Id} of {names} is in the database" : $"Gossip menu {menu.Id} of {names}: {missing} not in the database",
             Details = new
@@ -290,7 +290,7 @@ public class GossipExtractor : ISniffCandidateExtractor
                 ? ", but has no gossip npc flag there" : ", has no gossip npc flag" : "");
             result.Add(new SniffCandidate
             {
-                Id = $"gossip:creature:{entry}:{menu}", Kind = Kind, Entry = entry, Notes = notes, Packets = windows.Select(w => w.Packet).Take(5).ToList(),
+                Id = $"gossip:creature:{entry}:{menu}", Kind = Kind, Entry = entry, Notes = notes, Packets = windows.Select(w => w.Packet).Take(SniffCandidate.MaxPackets).ToList(),
                 Confidence = known.Count == 0 || exists ? ExtractionConfidence.High : ExtractionConfidence.Low,
                 Title = title,
                 Details = new { menu, inDatabase = known, addGossipFlag = addFlag },
@@ -320,8 +320,8 @@ public class GossipExtractor : ISniffCandidateExtractor
             var hasMenu = menus.Count > 0;
             result.Add(new SniffCandidate
             {
-                Id = $"gossip:flag:{entry}", Kind = Kind, Entry = entry, Packets = units.Select(u => u.First.FirstPacket).Order().Take(5).ToList(),
-                SniffGuids = units.Select(u => u.GuidString).Take(20).ToList(),
+                Id = $"gossip:flag:{entry}", Kind = Kind, Entry = entry, Packets = units.Select(u => u.First.FirstPacket).Order().Take(SniffCandidate.MaxPackets).ToList(),
+                SniffGuids = units.Select(u => u.GuidString).Take(SniffCandidate.MaxGuids).ToList(),
                 Confidence = hasMenu ? ExtractionConfidence.High : ExtractionConfidence.Medium,
                 Notes = new List<string> { hasMenu ? $"It has the gossip menu {string.Join(", ", menus)} in the database"
                     : "Nobody opened its gossip in the sniff and the database has none: the menu is not known" },

@@ -123,7 +123,7 @@ public class CreatureAddonExtractor : ISniffCandidateExtractor
             result.Add(new SniffCandidate
             {
                 Id = isTemplate ? $"addon:entry:{key}" : $"addon:{key}", Kind = Kind, Entry = unit.Entry, DatabaseGuid = isTemplate ? null : key,
-                SniffGuids = units.Select(u => u.GuidString).Take(20).ToList(), Packets = new List<int> { state.Packet }, Notes = notes, Confidence = confidence,
+                SniffGuids = units.Select(u => u.GuidString).Take(SniffCandidate.MaxGuids).ToList(), Packets = new List<int> { state.Packet }, Notes = notes, Confidence = confidence,
                 Title = $"{unit.Name} ({unit.Entry}){(isTemplate ? "" : $" guid {key}")}: {Describe(diff)}",
                 Details = new { diff.Mount, diff.StandState, diff.AnimTier, diff.VisFlags, diff.Sheath, diff.Emote, auras = diff.Auras },
                 CreateQuery = _ => Task.FromResult<IQuery?>(addons.TryUpdate(update))

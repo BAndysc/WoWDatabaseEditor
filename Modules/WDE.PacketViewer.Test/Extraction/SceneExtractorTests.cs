@@ -53,6 +53,30 @@ public class SceneExtractorTests
         Assert.That(scene.Actors, Is.EqualTo(actors));
     }
 
+    [TestCase("a", new[] { 4, 5 })]
+    [TestCase("b", new[] { 1, 4, 5 }, Description = "somebody else has the quest: the talk just goes on")]
+    public void TheAnswerToAQuestBeginsAnotherScene(string giver, int[] lines)
+    {
+        var events = new List<SniffEvent>
+        {
+            Event(1, 1000, SniffEventType.Chat, "a", "%s moans"), Event(2, 4000, SniffEventType.Move, "a"), Event(3, 7000, SniffEventType.QuestReward, giver, quest: 77),
+            Event(4, 8500, SniffEventType.Chat, "a", "Schlemiel!"), Event(5, 11000, SniffEventType.Chat, "c", "Huh?")
+        };
+        var scene = SceneExtractor.Find(events, [At("a", 0), At("b", 10), At("c", 10)], 0).Single();
+        Assert.That(scene.Lines.Select(l => l.Packet), Is.EqualTo(lines));
+    }
+
+    [TestCase(true, false, 1)]
+    [TestCase(false, false, 0, Description = "nothing tells why it says it")]
+    [TestCase(true, true, 0, Description = "it says it all the time")]
+    public void OneLineIsASceneWhenItAnswersToAQuest(bool isQuest, bool saysItAgain, int scenes)
+    {
+        var events = new List<SniffEvent> { Event(1, 1000, isQuest ? SniffEventType.QuestAccept : SniffEventType.GossipHello, "a", quest: 77), Event(2, 1100, SniffEventType.Chat, "a", "Good luck!") };
+        if (saysItAgain)
+            events.Add(Event(3, 90000, SniffEventType.Chat, "a", "Good luck!"));
+        Assert.That(SceneExtractor.Find(events, [At("a", 0)], 0), Has.Count.EqualTo(scenes));
+    }
+
     [Test]
     public void ItBeginsWithWhatComesAtOnceAfterTheTrigger()
     {

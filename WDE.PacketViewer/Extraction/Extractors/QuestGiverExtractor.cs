@@ -77,7 +77,7 @@ public class QuestGiverExtractor : ISniffCandidateExtractor
                     "both, or one of them instead of the other? It can be the same person in another phase");
             result.Add(new SniffCandidate
             {
-                Id = $"questgiver:{verb}:{type}:{relation.Entry}:{relation.Quest}", Kind = Kind, Entry = relation.Entry, Packets = packets.Take(5).ToList(), Notes = notes,
+                Id = $"questgiver:{verb}:{type}:{relation.Entry}:{relation.Quest}", Kind = Kind, Entry = relation.Entry, Packets = packets.Take(SniffCandidate.MaxPackets).ToList(), Notes = notes,
                 Confidence = known.Count == 0 || exists ? ExtractionConfidence.High : ExtractionConfidence.Medium,
                 Title = $"{name} ({relation.Entry}) {verb} \"{quest.Name}\" ({relation.Quest})",
                 Details = new { quest = relation.Quest, relation.Starts, inDatabase = known.Select(k => new { type = k.Type.ToString(), entry = k.Entry }).ToList() },

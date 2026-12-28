@@ -72,7 +72,7 @@ public class VehicleExtractor : ISniffCandidateExtractor
                 if (place.Seen * 4 < seen * 3)
                     notes.Add($"Seat {place.Seat}: {Name(place.Rider)} was on {place.Seen} of {seen}, a script can put it there");
                 if (place.Others.Count > 0)
-                    notes.Add($"Seat {place.Seat} was also taken by {string.Join(", ", place.Others.Take(5).Select(Name))}");
+                    notes.Add($"Seat {place.Seat} was also taken by {place.Others.First(ShownItems.InNote, Name)}");
             }
             foreach (var rider in missing.Select(p => p.Rider).Distinct())
                 if (context.CreatureSpawns.TryGetValue(rider, out var spawns) && spawns.Count > 0)
@@ -81,12 +81,12 @@ public class VehicleExtractor : ISniffCandidateExtractor
             result.Add(new SniffCandidate
             {
                 Id = $"vehicle:{entry}", Kind = Kind, Entry = entry, Notes = notes,
-                SniffGuids = riders.Select(VehicleOf).Distinct().Take(20).ToList(),
-                Packets = riders.Select(r => r.FirstPacket).Order().Take(5).ToList(),
+                SniffGuids = riders.Select(VehicleOf).Distinct().Take(SniffCandidate.MaxGuids).ToList(),
+                Packets = riders.Select(r => r.FirstPacket).Order().Take(SniffCandidate.MaxPackets).ToList(),
                 Confidence = fewest * 2 < seen ? ExtractionConfidence.Low : fewest >= 2 && fewest * 4 >= seen * 3 ? ExtractionConfidence.High : ExtractionConfidence.Medium,
                 Title = missing.Count == 0 ? $"{template.Name} ({entry}) comes with the same riders in the database"
                     : $"{template.Name} ({entry}) comes with " +
-                    $"{string.Join(", ", missing.Take(4).Select(p => $"{Name(p.Rider)} on seat {p.Seat}"))}{(missing.Count > 4 ? " …" : "")}",
+                    $"{missing.First(ShownItems.InTitle, p => $"{Name(p.Rider)} on seat {p.Seat}")}",
                 Details = new { seen, places = places.Select(p => new { seat = p.Seat, rider = p.Rider, seen = p.Seen, others = p.Others }).ToList(),
                     database = known.Select(k => new { seat = k.Seat, rider = k.Rider }).ToList() },
                 CreateQuery = missing.Count == 0 ? null : async _ => await accessories.Add(entry,

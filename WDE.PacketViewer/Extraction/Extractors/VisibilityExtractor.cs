@@ -99,8 +99,8 @@ public class VisibilityExtractor : ISniffCandidateExtractor
             result.Add(new SniffCandidate
             {
                 Id = $"visibility:entry:{entry}", Kind = Kind, Entry = entry,
-                SniffGuids = units.Select(u => u.GuidString).Take(20).ToList(),
-                Packets = units.Select(u => u.First.FirstPacket).Order().Take(5).ToList(), Notes = notes,
+                SniffGuids = units.Select(u => u.GuidString).Take(SniffCandidate.MaxGuids).ToList(),
+                Packets = units.Select(u => u.First.FirstPacket).Order().Take(SniffCandidate.MaxPackets).ToList(), Notes = notes,
                 Confidence = sniffed == Infinite ? ExtractionConfidence.Low
                     : far.Count >= SightingsToBeSure ? ExtractionConfidence.High : ExtractionConfidence.Medium,
                 Title = $"{unit.Name} ({entry}): seen from {usual:0} yards, visibility distance {Name(sniffed)}",

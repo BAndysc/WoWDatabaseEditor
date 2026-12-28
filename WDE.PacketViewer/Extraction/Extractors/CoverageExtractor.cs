@@ -65,7 +65,7 @@ public class CoverageExtractor : ISniffCandidateExtractor
             var summon = context.PlayerSummons.NoteOf(group.Key, out var ofClass);
             result.Add(new SniffCandidate
             {
-                Id = $"coverage:{group.Key}", Kind = Kind, Entry = group.Key, SniffGuids = guids.Take(20).ToList(), Details = counts,
+                Id = $"coverage:{group.Key}", Kind = Kind, Entry = group.Key, SniffGuids = guids.Take(SniffCandidate.MaxGuids).ToList(), Details = counts,
                 Packets = guids.SelectMany(g => firstPackets.GetValueOrDefault(g) ?? new List<int>()).Order().Take(ShownPackets).ToList(),
                 Notes = summon == null ? new List<string>() : new List<string> { summon },
                 Confidence = ofClass ? ExtractionConfidence.Low : counts.ContainsKey(SniffEventType.Chat) ? ExtractionConfidence.High : ExtractionConfidence.Medium,

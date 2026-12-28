@@ -67,7 +67,7 @@ public class PatrolExtractor : ISniffCandidateExtractor
 
             var notes = new List<string> { path.Reason };
             var name = $"{unit.Name ?? "creature"} ({unit.Entry})";
-            var packets = units.SelectMany(u => u.Tracks).Select(t => t.FirstPacket).Order().Take(5).ToList();
+            var packets = units.SelectMany(u => u.Tracks).Select(t => t.FirstPacket).Order().Take(SniffCandidate.MaxPackets).ToList();
             var guids = units.Select(u => u.GuidString).ToList();
 
             if (unit.DatabaseCreature is not { } spawn)
@@ -124,14 +124,14 @@ public class PatrolExtractor : ISniffCandidateExtractor
             result.Add(new SniffCandidate
             {
                 Id = $"patrol:entry{entry}", Kind = Kind, Entry = entry, Confidence = ExtractionConfidence.Low,
-                SniffGuids = units.Select(u => u.unit.GuidString).Take(20).ToList(), Packets = units.SelectMany(u => u.packets).Order().Take(5).ToList(),
+                SniffGuids = units.Select(u => u.unit.GuidString).Take(SniffCandidate.MaxGuids).ToList(), Packets = units.SelectMany(u => u.packets).Order().Take(SniffCandidate.MaxPackets).ToList(),
                 Title = $"{units[0].unit.Name ?? "creature"} ({entry}): {(units.Count == 1 ? "a path" : $"{units.Count} paths")}, but no spawn",
                 Notes = new List<string>
                 {
                     "The creatures have no spawn in the database: add the spawns first (kind 'spawn'), then look for the paths again",
                     "The points of the paths are listed when only this entry is asked for"
                 },
-                Details = units.Take(20).Select(u => new
+                Details = units.Take(SniffCandidate.MaxGuids).Select(u => new
                 {
                     guid = u.unit.GuidString, shape = u.path.Shape.ToString(), length = u.path.Length, points = u.path.Points.Count
                 }).ToList()

@@ -154,6 +154,19 @@ public class SmartScriptDraftWriterTests
     }
 
     [Test]
+    public async Task EveryLineOfARandomGroupLeadsToIt()
+    {
+        SceneStep Say(long time, string text, params SpokenLine[] others) => new() { Kind = SceneStepKind.Talk, Entry = 1, Time = time, Text = text, Others = [.. others] };
+
+        var drafts = await Writer.Scene(1, [Say(0, "a", new SpokenLine("b")), Say(1000, "b"), Say(2000, "c")], null, null, new List<string>());
+
+        var texts = Json(drafts.Single(d => d.Tool == "table_change")).SelectTokens("$..rows[*]").GroupBy(r => (int)r["GroupID"]!, r => (string)r["Text"]!);
+        Assert.That(texts.Select(g => (g.Key, string.Concat(g))), Is.EqualTo(new[] { (0, "ab"), (1, "c") }));
+        var said = Json(drafts.Single(d => d.Tool != "table_change")).SelectTokens("$..actions[?(@.id == 1)]").Select(a => (int?)a.SelectToken("params[0]") ?? 0);
+        Assert.That(said, Is.EqualTo(new[] { 0, 0, 1 }));
+    }
+
+    [Test]
     public async Task ActorsOfOneEntryHaveTheirOwnParts()
     {
         SceneStep Emote(long time, uint entry, string actor, uint id) => new() { Kind = SceneStepKind.Emote, Entry = entry, Actor = actor, Time = time, Id = id };

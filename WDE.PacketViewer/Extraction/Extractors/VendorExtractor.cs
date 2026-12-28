@@ -84,7 +84,7 @@ public class VendorExtractor : ISniffCandidateExtractor
             result.Add(new SniffCandidate
             {
                 Id = $"vendor:{entry}", Kind = Kind, Entry = entry, Notes = notes,
-                Packets = lists.Select(l => l.Packet).Take(5).ToList(),
+                Packets = lists.Select(l => l.Packet).Take(SniffCandidate.MaxPackets).ToList(),
                 Confidence = limited > 0 ? ExtractionConfidence.Medium : ExtractionConfidence.High,
                 Title = missing.Count == 0 ? $"{template.Name} ({entry}) sells the same as in the database"
                     : $"{template.Name} ({entry}) sells {missing.Count} more {(missing.Count == 1 ? "item" : "items")}",

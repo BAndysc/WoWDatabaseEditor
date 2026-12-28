@@ -21,7 +21,6 @@ public class AmbientExtractor : ISniffCandidateExtractor
 {
     private const int MinIntervals = 3;
     private const int GoodIntervals = 8;
-    private const int MaxGuids = 20, MaxPackets = 5;
     private readonly ICachedDatabaseProvider database;
     private readonly IDbcSpellService spells;
     private readonly AmbientNamer namer;
@@ -82,8 +81,8 @@ public class AmbientExtractor : ISniffCandidateExtractor
             result.Add(new SniffCandidate
             {
                 Id = $"ambient:{entry}", Kind = Kind, Entry = entry, Notes = notes,
-                SniffGuids = repeated.SelectMany(r => r.Value.Units).Distinct().Take(MaxGuids).ToList(),
-                Packets = repeated.SelectMany(r => r.Value.Packets).Order().Take(MaxPackets).ToList(),
+                SniffGuids = repeated.SelectMany(r => r.Value.Units).Distinct().Take(SniffCandidate.MaxGuids).ToList(),
+                Packets = repeated.SelectMany(r => r.Value.Packets).Order().Take(SniffCandidate.MaxPackets).ToList(),
                 Confidence = !ofClass && repeated.Count > 0
                     && repeated.All(r => record.ShareOf(r.Value) == AmbientShare.Most && r.Value.Intervals.Count >= GoodIntervals)
                     && actions.All(a => a.RepeatMax <= a.RepeatMin * AmbientObservation.MaxSpread) ? ExtractionConfidence.Medium : ExtractionConfidence.Low,

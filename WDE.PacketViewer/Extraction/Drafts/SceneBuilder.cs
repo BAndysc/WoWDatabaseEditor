@@ -201,6 +201,10 @@ public static class SceneBuilder
             var emote = (uint)(e.Emote ?? 0);
             var at = steps.FindIndex(s => s.Entry == entry && Math.Abs(s.Time - time) < SameLineMs && s.Id == emote &&
                                           (s.Kind == SceneStepKind.Talk || s.Kind == SceneStepKind.Emote && emote != 0));
+            // the player heard another line then, so this one was not said: a random one of them is, each with its own gesture
+            if (at == -1)
+                at = steps.FindIndex(s => s.Kind == SceneStepKind.Talk && s.Actor != null && s.Entry == entry && Math.Abs(s.Time - time) <= SameMomentMs &&
+                                          steps.TrueForAll(other => other.Entry != entry || other.Actor == s.Actor) && !IsSaidIn(s, e));
             if (at != -1 && steps[at].Kind == SceneStepKind.Talk)
             {
                 steps[at].Others.Add(SpokenLine.Of(e));
@@ -221,6 +225,15 @@ public static class SceneBuilder
             added.Add(step);
         }
         return added;
+
+        // in the other play, together with its line
+        bool IsSaidIn(SceneStep line, SniffEvent other)
+        {
+            for (int i = SceneTrigger.LowerBound(events, other.TimeMs - SameLineMs); i < events.Count && events[i].TimeMs <= other.TimeMs + SameLineMs; ++i)
+                if (events[i].Type == SniffEventType.Chat && events[i].Entry == other.Entry && line.Texts.Contains(events[i].Text))
+                    return true;
+            return false;
+        }
     }
 
     /// <summary>It turns to the player when it is talked to, too.</summary>

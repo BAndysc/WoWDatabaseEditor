@@ -98,7 +98,7 @@ public class AreaPhaseExtractor : ISniffCandidateExtractor
             var update = new PhaseAreaUpdate { Phase = phase.Phase, Area = (uint)phase.Zone, Comment = steps, Conditions = conditions };
             result.Add(new SniffCandidate
             {
-                Id = $"areaphase:{phase.Phase}", Kind = Kind, Confidence = confidence, Notes = notes, Packets = phase.Packets.Take(10).ToList(),
+                Id = $"areaphase:{phase.Phase}", Kind = Kind, Confidence = confidence, Notes = notes, Packets = phase.Packets.Take(SniffCandidate.MaxPackets).ToList(),
                 Subject = subject,
                 Title = $"{subject} in zone {Zone(phase.Zone)}{(titleSteps.Length > 0 ? ", " + titleSteps : "")}",
                 Details = new
@@ -116,9 +116,9 @@ public class AreaPhaseExtractor : ISniffCandidateExtractor
             var ids = zone.Select(p => p.Phase).ToList();
             result.Add(new SniffCandidate
             {
-                Id = $"areaphase:zone:{zone.Key}", Kind = Kind, Confidence = ExtractionConfidence.Low, Packets = zone.SelectMany(p => p.Packets.Take(1)).Distinct().Order().Take(10).ToList(),
+                Id = $"areaphase:zone:{zone.Key}", Kind = Kind, Confidence = ExtractionConfidence.Low, Packets = zone.SelectMany(p => p.Packets.Take(1)).Distinct().Order().Take(SniffCandidate.MaxPackets).ToList(),
                 Title = $"{ids.Count} phase{(ids.Count == 1 ? "" : "s")} in zone {Zone(zone.Key)} which no quest switches: " +
-                    $"{string.Join(", ", ids.Take(MaxPhasesInTitle))}{(ids.Count > MaxPhasesInTitle ? ", …" : "")}",
+                    $"{ids.First(MaxPhasesInTitle)}",
                 Notes = ["They come and go with smaller areas, a script or an aura, or they are always there: nothing is known to write as their conditions"],
                 Details = new { zone = zone.Key, phases = zone.Select(p => new { phase = p.Phase, activeFromTheStart = p.FromTheStart, changes = p.Unexplained }).ToList() }
             });

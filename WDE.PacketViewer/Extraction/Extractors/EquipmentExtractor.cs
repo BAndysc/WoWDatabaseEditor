@@ -88,11 +88,11 @@ public class EquipmentExtractor : ISniffCandidateExtractor
             result.Add(new SniffCandidate
             {
                 Id = $"equipment:{entry}", Kind = Kind, Entry = entry, Notes = notes,
-                SniffGuids = units.Where(u => !u.First.Look!.Equipment.IsEmpty).Select(u => u.GuidString).Take(20).ToList(),
-                Packets = units.Where(u => !u.First.Look!.Equipment.IsEmpty).Select(u => u.First.FirstPacket).Order().Take(5).ToList(),
+                SniffGuids = units.Where(u => !u.First.Look!.Equipment.IsEmpty).Select(u => u.GuidString).Take(SniffCandidate.MaxGuids).ToList(),
+                Packets = units.Where(u => !u.First.Look!.Equipment.IsEmpty).Select(u => u.First.FirstPacket).Order().Take(SniffCandidate.MaxPackets).ToList(),
                 Confidence = replaces ? ExtractionConfidence.Low : known.Count == 0 && emptyHands == 0 ? ExtractionConfidence.High : ExtractionConfidence.Medium,
                 Title = missing.Count == 0 ? $"{name} ({entry}) holds the same as in the database"
-                    : $"{name} ({entry}) holds {string.Join(" or ", missing.Take(3).Select(m => Describe(m.Items)))}{(missing.Count > 3 ? " or …" : "")}",
+                    : $"{name} ({entry}) holds {missing.First(ShownItems.InTitle, m => Describe(m.Items), " or ")}",
                 Details = new
                 {
                     inDatabase = known.Count, seen = units.Count,

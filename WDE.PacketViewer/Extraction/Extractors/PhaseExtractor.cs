@@ -140,7 +140,7 @@ public class PhaseExtractor : ISniffCandidateExtractor
             };
             result.Add(new SniffCandidate
             {
-                Id = $"phase:{spell}", Kind = Kind, Confidence = confidence, Notes = notes, Packets = aura.Packets.Take(10).ToList(),
+                Id = $"phase:{spell}", Kind = Kind, Confidence = confidence, Notes = notes, Packets = aura.Packets.Take(SniffCandidate.MaxPackets).ToList(),
                 Subject = spells.Named(spell),
                 Title = $"{spells.Named(spell)} in zone {parameters.Named("ZoneAreaParameter", (uint)aura.Zone)}" +
                         (aura.Start != 0 ? $", from {await database.NamedQuest(aura.Start)} {(aura.StartActive ? "taken" : "rewarded")}" : "") +

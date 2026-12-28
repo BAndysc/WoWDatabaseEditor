@@ -68,7 +68,7 @@ public class QuestTextExtractor : ISniffCandidateExtractor
             var what = text == null ? "emotes" : emotes == null ? "text" : "text and emotes";
             result.Add(new SniffCandidate
             {
-                Id = $"questtext:{window}:{questId}", Kind = Kind, Notes = notes, Packets = windows.Select(w => w.Packet).Take(5).ToList(),
+                Id = $"questtext:{window}:{questId}", Kind = Kind, Notes = notes, Packets = windows.Select(w => w.Packet).Take(SniffCandidate.MaxPackets).ToList(),
                 Confidence = isOutdated ? ExtractionConfidence.Low : replaces || emotes != null && known is { Emotes.Count: > 0 } ? ExtractionConfidence.Medium : ExtractionConfidence.High,
                 Title = $"\"{quest.Name}\" ({questId}): {what} of the {window} window",
                 Details = new { quest = questId, text, emotes = emotes?.Select(e => new { emote = e.Item1, delay = e.Item2 }).ToList() },
