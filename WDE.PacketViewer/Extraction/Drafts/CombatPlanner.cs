@@ -56,7 +56,7 @@ public static class CombatPlanner
         var draftedFirst = first;
         if (cast == CombatCast.Timed && CombatTimes.IsAnyTime(first))
         {
-            notes.Add($"{name}: the first casts came {TimeRange.Of(seen.First)} after the start of the fights, too different for a timer. The draft begins with the early ones, but rather something else makes it cast: a distance, a condition, an enemy which is no player");
+            notes.Add(DraftQuestion.Of($"{name}: the first casts came {TimeRange.Of(seen.First)} after the start of the fights, too different for a timer. The draft begins with the early ones, but rather something else makes it cast: a distance, a condition, an enemy which is no player"));
             draftedFirst = CombatTimes.Early(first);
         }
         var repeat = CombatTimes.Repeats(seen, likeThis, cast, notes, name);
@@ -75,9 +75,10 @@ public static class CombatPlanner
         else if (cast == CombatCast.Timed && seen.FightsWithout >= CombatTimes.EnoughSamples && seen.FightsWithout > seen.FightsWith)
             notes.Add($"{name}: only {seen.FightsWith} of {seen.FightsWith + seen.FightsWithout} fights had it: it may need a chance, a later first cast or a condition");
         if (repeat.Max > 0 && chance == CombatSpell.Always && !(cast == CombatCast.Range && range.Min >= MeleeRange) && seen.Stops(repeat.Max))
-            notes.Add($"{name}: it stopped. A fight went on for {seen.LongestWithout.Seconds()} after its last cast: rather it belongs to a phase of the fight, or to a condition");
-        if (cast == CombatCast.Range && seen.First.Count > 0 && seen.First.Min() >= LateMs)
-            notes.Add($"{name}: the first one came {TimeRange.Of(seen.First)} after the start of the fight, the draft casts it from the beginning: rather it belongs to a later phase of the fight");
+            notes.Add(DraftQuestion.Of($"{name}: it stopped. A fight went on for {seen.LongestWithout.Seconds()} after its last cast: rather it belongs to a phase of the fight, or to a condition" +
+                (seen.OnSelf > seen.OnOthers ? " (e.g. its aura has all its stacks: see spell_info)" : "")));
+        if (cast == CombatCast.Range && seen.First.Count > 0 && seen.First.Min() > ReachesEnemyMs)
+            notes.Add(DraftQuestion.Of($"{name}: the first one came {TimeRange.Of(seen.First)} after the start of the fight, the draft casts it as soon as the enemy is in range: rather a timer, or a later phase of the fight"));
         if (seen.IsTwice)
             notes.Add($"{name}: cast twice in the same moment, {seen.Twice} of {seen.OnSelf + seen.OnOthers} times. The draft does it once: add the same event again if that is meant");
         if (target == CombatTarget.Victim && seen is { OnVictim: 0, OnOtherEnemy: > 0 })
@@ -89,9 +90,9 @@ public static class CombatPlanner
         else if (cast == CombatCast.LowHealth && !seen.IsHeal && seen.Health.Count < CombatTimes.EnoughSamples)
             notes.Add($"{name}: a guess, it was seen only {seen.Health.Count} time(s) with a known health, at {seen.Health.Max():0}%: a timer which came late looks the same");
         if (cast == CombatCast.LowHealth && seen.FightsWithLessHealthBefore(healthPct) is > 0 and var waited)
-            notes.Add($"{name}: in {waited} fights it had down to {seen.HealthBefore.Min():0}% health for a while and did not cast yet. " +
+            notes.Add(DraftQuestion.Of($"{name}: in {waited} fights it had down to {seen.HealthBefore.Min():0}% health for a while and did not cast yet. " +
                 "So the health alone does not start it: rather it is a step which comes some time after (the creature is defeated, then it heals), " +
-                "see what else happens then with sniff_events");
+                "see what else happens then with sniff_events"));
 
         return new CombatSpell
         {
@@ -198,8 +199,9 @@ public static class CombatPlanner
         repeat.Min > MaxMainSpellPauseMs || seen.First.Count >= CombatTimes.EnoughSamples && seen.First.Min() > ReachesEnemyMs;
 
     /// <summary>The range is not what it waits for: it comes long after the enemy is there.</summary>
-    private static bool ComesAfterEnemy(CombatObservation seen, Reach range) => range.Min < MeleeRange && seen.First.Count >= CombatTimes.EnoughSamples && seen.First.Max() > 2 * ReachesEnemyMs
-        && (range.Max > NearRange || seen.First.Min() >= NotAtOnceMs);
+    private static bool ComesAfterEnemy(CombatObservation seen, Reach range) => range.Min < MeleeRange && seen.First.Count > 0 &&
+        (seen.First.Min() > ReachesEnemyMs ||
+         seen.First.Count >= CombatTimes.EnoughSamples && seen.First.Max() > 2 * ReachesEnemyMs && (range.Max > NearRange || seen.First.Min() >= NotAtOnceMs));
 
     /// <summary>From farther away the cast would only fail.</summary>
     private static Reach InReach(SpellRange? range, Reach usual)

@@ -29,7 +29,7 @@ public class SniffCreatureDraftInput
     public bool IgnoreExisting { get; init; }
     [Description("Low, Medium or High (default Low = everything)")]
     public ExtractionConfidence MinConfidence { get; init; }
-    [Description("True = without the scripts themselves: what the drafts do and change, their checks and notes. Good for an overview of many creatures, then ask for the ones you want")]
+    [Description("True = without the scripts, the notes and what is only doubtful: what the drafts do and change, their open questions and what is still wrong. Good for an overview of many creatures, then ask for the ones you want")]
     public bool OnlySummary { get; init; }
     public int Offset { get; init; }
     [Description("Max creatures to return (default 10)")]
@@ -43,12 +43,12 @@ public sealed class SniffCreatureDraftOutput
     public string? Warning { get; init; }
     [Description("What is true for all drafts")]
     public required string Note { get; init; }
-    public required IReadOnlyList<CreatureDraft> Creatures { get; init; }
+    [Description("The entries which were asked for and have no draft, and why")]
+    public IReadOnlyList<CreatureWithoutDraft>? WithoutDraft { get; init; }
     [Description("Only with 'entries': what the core does on its own for these creatures and the database lacks or has in another way (auras and emote states, equipment, flags, seats, " +
                  "paths, formations, gossip). It belongs into these tables and not into a script. Look at them with sniff_extract_candidates (kind, entry, details), write them with sniff_apply_candidates. Omitted = nothing")]
-    public IReadOnlyList<NativeSuggestions>? WithoutScript { get; init; }
-    [Description("The entries which were asked for and have no draft")]
-    public IReadOnlyList<CreatureWithoutDraft>? WithoutDraft { get; init; }
+    public IReadOnlyList<NativeSuggestions>? TableSuggestions { get; init; }
+    public required IReadOnlyList<CreatureDraft> Creatures { get; init; }
 }
 
 /// <param name="Entry">of the creature</param>
@@ -92,7 +92,7 @@ public class SniffCreatureDraftTool : McpTool<SniffCreatureDraftInput, SniffCrea
         "A script which is there already is checked against the sniffs first (sniff_verify_creature): what is confirmed, or can't be seen in a sniff, stays; " +
         "what differs is replaced and what is missing is added. The result is checked again. Give the drafts to the named script tools, first with execute=false; " +
         "when you change one, check it with sniff_verify_creature (drafts). Creatures whose scripts have problems which can't be solved so come without drafts, " +
-        "with notes. What needs no script but a row of a table (auras, equipment, paths...) is listed too when you ask for entries. Read the notes: what makes a creature cast can't be seen in a sniff, only guessed. Scenes are drafted with sniff_scene_draft.";
+        "with notes. What needs no script but a row of a table (auras, equipment, paths...) is listed too when you ask for entries. Answer the openQuestions first and read the notes: what makes a creature cast can't be seen in a sniff, only guessed. Scenes are drafted with sniff_scene_draft.";
 
     protected override async Task<SniffCreatureDraftOutput> Execute(SniffCreatureDraftInput input, CancellationToken token)
     {
@@ -109,8 +109,8 @@ public class SniffCreatureDraftTool : McpTool<SniffCreatureDraftInput, SniffCrea
         return new SniffCreatureDraftOutput
         {
             Total = creatures.Count, Warning = spells.Value.WarningOfMissingData(), Note = CombatExtractor.MomentsAreGuesses,
-            Creatures = [.. creatures.Skip(input.Offset).Take(input.Limit).Select(c => input.OnlySummary ? c with { Drafts = null } : c)], WithoutDraft = without.Count > 0 ? without : null,
-            WithoutScript = native.Count > 0 ? native : null
+            Creatures = [.. creatures.Skip(input.Offset).Take(input.Limit).Select(c => input.OnlySummary ? c.Summary() : c)], WithoutDraft = without.Count > 0 ? without : null,
+            TableSuggestions = native.Count > 0 ? native : null
         };
     }
 

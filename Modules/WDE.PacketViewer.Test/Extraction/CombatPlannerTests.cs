@@ -34,6 +34,16 @@ public class CombatPlannerTests
         Assert.That(After(9000, 11000), Is.EqualTo(CombatCast.Timed));
     }
 
+    [Test]
+    public void ADoubtAboutTheDraftIsAQuestion()
+    {
+        var seen = new CombatObservation { Spell = 1, OnSelf = 7, LongestWithout = 90000, LatestMs = 30000 };
+        seen.First.Add(3000);
+        seen.Repeat.AddRange([3500, 3600, 3500, 3600, 3500, 3600]);
+        Plan(seen);
+        Assert.That(DraftQuestion.In(notes), Has.One.Contains("it stopped").And.One.Contains("stacks"));
+    }
+
     [TestCase(false, 10000)]
     [TestCase(true, 120000, Description = "the others cast it while it is still there")]
     public void ABuffForAllAroundComesAgainWhenItIsOver(bool isBuffAround, int expected)

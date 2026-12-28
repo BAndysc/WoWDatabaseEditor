@@ -35,6 +35,21 @@ public class SmartScriptComposer(IMcpToolCaller tools, ISmartScriptDialect diale
             base.Limit(e, modes);
     }
 
+    protected override IReadOnlyList<SniffScriptDraft> OnlyUsedTexts(IReadOnlyList<SniffScriptDraft> drafts)
+    {
+        var said = ScriptDrafts.Of(drafts).Of<SmartScriptDraft>(ScriptTools.SmartScriptUpdate).SelectMany(d => d.Script.Events).SelectMany(e => e.Actions ?? [])
+            .Where(a => a.Id == SmartActionType.Talk).Select(a => a.Params[0]).ToHashSet();
+        return [.. drafts.Select(draft => WithTextsOf(said, draft)).OfType<SniffScriptDraft>()];
+    }
+
+    /// <returns>null = nothing is left of the draft</returns>
+    private static SniffScriptDraft? WithTextsOf(IReadOnlySet<long> groups, SniffScriptDraft draft)
+    {
+        var rows = ScriptDrafts.Of([draft]).RowsOf<CreatureTextRow>(CreatureTextRow.Table).ToList();
+        var used = rows.Where(row => groups.Contains(row.Group)).ToList();
+        return used.Count == rows.Count ? draft : used.Count == 0 ? null : SniffScriptDraft.Insert<CreatureTextRow>(CreatureTextRow.Table, used);
+    }
+
     protected override string PhasesOfEvent => ScriptJson.Phases;
     protected override int HealthEvent => (int)SmartEventType.Health;
     protected override int HighestHealthSlot => 1;

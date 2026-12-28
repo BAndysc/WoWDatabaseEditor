@@ -283,7 +283,7 @@ internal sealed class AmbientPlanner
                            $"timer, up to {seen.Intervals.Max().Seconds()}. The creature was busy then, or a condition stops it");
         // a timer is not that irregular: something else starts the action
         if (max > min * AmbientObservation.MaxSpread && choice == null)
-            plan.Notes.Add("The pauses are too different for a timer: rather a scene (sniff_scene_draft), or a reaction to something");
+            plan.Notes.Add(DraftQuestion.Of("The pauses are too different for a timer: rather a scene (sniff_scene_draft), or a reaction to something"));
         TellWho(namer.NameOf(key, seen), seen);
     }
 

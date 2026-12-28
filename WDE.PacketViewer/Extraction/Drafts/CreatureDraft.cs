@@ -21,13 +21,19 @@ public sealed record CreatureDraft
     public required ScriptOrigin Existing { get; init; }
     [Description("The score of the script which is there, see sniff_verify_creature")]
     public int? ScoreBefore { get; init; }
+    [Description("Answer these before you use the draft: the sniff speaks against the way in which it is built, e.g. a timer where the health seems to start a spell. The score does not know them. Omitted = none")]
+    public IReadOnlyList<string>? OpenQuestions { get; init; }
     [Description("What was changed, or what the events of a new script do: events are counted from 0")]
     public required IReadOnlyList<string> Changes { get; init; }
     [Description("Whole scripts for the named tools, in this order. Empty = the script which is there has problems, but they have to be changed by hand: see the notes. Omitted with onlySummary")]
     public required IReadOnlyList<SniffScriptDraft>? Drafts { get; init; }
-    [Description("The check of the draft against the sniffs it was made from: what is still wrong or missing, and what they can't prove (CantTell, Plausible, or Confirmed with a why). Look these parts up before you use the draft, the score does not count them")]
+    [Description("The check of the draft against the sniffs it was made from: what is still wrong or missing, and what they can't prove (CantTell, Plausible, or Confirmed with a why). Look these parts up before you use the draft, the score does not count them. The draft was made from the same sniffs, so a high score only says that it repeats them. With onlySummary without the doubts")]
     public required CreatureVerification Verification { get; init; }
+    [Description("Empty with onlySummary")]
     public required IReadOnlyList<string> Notes { get; init; }
+    /// <summary>For an overview of many creatures.</summary>
+    public CreatureDraft Summary() => this with { Drafts = null, Notes = [], Verification = Verification.OnlyProblems() with { Notes = [] } };
+
     /// <summary>The same in short: only which spells and lines.</summary>
     [JsonIgnore]
     public IReadOnlyList<string> ShortChanges { get; init; } = [];

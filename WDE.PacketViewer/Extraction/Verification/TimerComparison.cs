@@ -21,7 +21,7 @@ public readonly record struct TimeRange(int Min, int Max)
     /// <summary>Less is shown in milliseconds: seconds by mistake are easy to see then.</summary>
     private const int ShortMs = 100;
 
-    public override string ToString() => Max is > 0 and < ShortMs ? Min == Max ? $"{Min} ms" : $"{Min} - {Max} ms" : Min == Max ? Min.Seconds() : $"{Min / (float)Amounts.MsPerSecond:0.#} - {Max.Seconds()}";
+    public override string ToString() => Max is > 0 and < ShortMs ? Min == Max ? $"{Min} ms" : $"{Min} - {Max} ms" : Min.Seconds() == Max.Seconds() ? Min.Seconds() : $"{Min / (float)Amounts.MsPerSecond:0.#} - {Max.Seconds()}";
 }
 
 /// <summary>Of many times, in milliseconds.</summary>

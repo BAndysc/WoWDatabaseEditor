@@ -117,7 +117,8 @@ public class CreatureDrafter
             changes = [.. kept.NewTexts.Select(t => $"New text of a group which the script says already: '{t}'"),
                 .. plan.Lines.Select(l => $"Event {l.Event} now says {string.Join(" or ", l.Texts.Select(t => $"'{t}'"))}, too"),
                 .. changed.Select(c => $"{NameOf(native.PlaceOf(c.Index))} {(c.Taken.IsCorrection ? "corrected" : "added")}: {Describe(merged, c.Index, c.Taken.Subjects)}{NewTarget(merged, c)}" +
-                    (c.Taken.IsCorrection ? CreatureDraft.Before + c.Taken.Why : ""))];
+                    (c.Taken.IsCorrection ? CreatureDraft.Before + c.Taken.Why : "")),
+                .. MovedLines(existing, merged, changed.Select(c => c.Index).ToHashSet())];
             shortChanges = [.. changed.GroupBy(c => c.Taken.IsCorrection).OrderByDescending(c => c.Key)
                 .Select(c => $"{(c.Key ? "corrects" : "adds")} {string.Join(", ", c.SelectMany(e => e.Taken.Subjects).Select(NameOf).Distinct())}"),
                 .. kept.NewTexts.Count + plan.Lines.Count > 0 ? ["adds texts"] : Array.Empty<string>()];
@@ -135,6 +136,9 @@ public class CreatureDrafter
         var final = await checker.Read(entry, null, ScriptDrafts.Of(drafts));
         var targetNotes = await spellTargets.NotesOf(sniffs, final.AllCasts);
         var serverScript = ServerScript.NoteOf(await database.GetCreatureTemplate(entry));
+        IReadOnlyList<string> notes = [.. serverScript != null ? [serverScript] : Array.Empty<string>(), .. planNotes, .. native.Notes,
+            .. targetNotes, .. candidates.SelectMany(c => c.Notes).Where(n => !n.EndsWith(SniffCandidate.MergeHint) && n != CombatExtractor.MomentsAreGuesses).Distinct()];
+        var questions = DraftQuestion.In(notes);
         return new CreatureDraft
         {
             HasServerScript = serverScript != null,
@@ -143,10 +147,20 @@ public class CreatureDrafter
             Entry = entry, Name = database.GetCachedCreatureTemplate(entry)?.Name, Confidence = candidates.Where(c => c.Drafts.Count > 0).Min(c => c.Confidence),
             Existing = existing.Origin, ScoreBefore = existing.IsEmpty ? null : before.Score,
             Changes = changes, ShortChanges = shortChanges, Drafts = drafts, Verification = checker.Verify(entry, final).OnlyDoubts(),
-            Notes = [.. serverScript != null ? [serverScript] : Array.Empty<string>(), .. planNotes, .. native.Notes,
-                .. targetNotes, .. candidates.SelectMany(c => c.Notes).Where(n => !n.EndsWith(SniffCandidate.MergeHint) && n != CombatExtractor.MomentsAreGuesses)
-                .Distinct()]
+            OpenQuestions = questions.Count > 0 ? questions : null, Notes = [.. notes.Where(n => !DraftQuestion.Is(n))]
         };
+    }
+
+    /// <summary>Lines in events of their own which have to come together with a corrected one.</summary>
+    /// <param name="before">the script which is there</param>
+    /// <param name="after">with the corrections</param>
+    /// <param name="told">the events whose changes are listed already</param>
+    private static IEnumerable<string> MovedLines(ScriptedCreature before, ScriptedCreature after, IReadOnlySet<int> told)
+    {
+        var old = before.Lines.ToLookup(l => l.Place);
+        return after.Lines.Where(l => l.Health != null && l.Place.Part == ScriptPart.Event && !told.Contains(l.Place.Index))
+            .Select(l => (Line: l, Before: old[l.Place].FirstOrDefault()?.Health)).Where(l => l.Before != null && l.Before != l.Line.Health)
+            .Select(l => $"{NameOf(l.Line.Place)} goes with it: a line {l.Line.Health}: {string.Join(" or ", l.Line.Texts.Select(t => $"'{t}'"))}{CreatureDraft.Before}{l.Before}");
     }
 
     /// <param name="Index">in the merged script</param>

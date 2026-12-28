@@ -51,7 +51,7 @@ public class ScriptSuggestions(CreatureDrafter drafter, ScriptToolClient client)
         {
             Id = $"script:{creature.Entry}", Kind = creature.Existing == ScriptOrigin.None ? NewScript : Correction, Entry = creature.Entry,
             Title = $"{creature.Name} ({creature.Entry}): {string.Join("; ", title)}", Confidence = creature.Confidence,
-            SniffGuids = [.. creature.SniffGuids], Packets = [.. creature.Packets], Notes = [.. creature.Notes],
+            SniffGuids = [.. creature.SniffGuids], Packets = [.. creature.Packets], Notes = [.. (creature.OpenQuestions ?? []).Select(DraftQuestion.Of), .. creature.Notes],
             Summary = summary, Drafts = drafts, HasWholeScripts = true,
             CreateQuery = before == null ? null : isExecuted => MakeSql(creature, drafts, isExecuted ? before : null)
         };

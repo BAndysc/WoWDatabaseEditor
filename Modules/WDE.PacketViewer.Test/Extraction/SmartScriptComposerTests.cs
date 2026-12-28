@@ -47,6 +47,23 @@ public class SmartScriptComposerTests
         Assert.That(EventsOf(drafts[0])[0]!["readable"], Is.Null);
     }
 
+    [Test]
+    public async Task ATextWhichNoEventSaysIsNotAdded()
+    {
+        var text = new CreatureTextRow { Entry = 1, Group = 3, Id = 0, Text = "x", Type = 12, Language = 0, Emote = 0, Sound = 0, BroadcastTextId = 0 };
+        var draft = new SniffScriptDraft
+        {
+            Tool = ScriptTools.SmartScriptUpdate,
+            Arguments = new SmartScriptDraft(1, SmartScriptType.Creature, new SmartScript([
+                new SmartEvent { Id = SmartEventType.Aggro, Actions = [new SmartAction(SmartActionType.Talk, [3])] },
+                new SmartEvent { Id = SmartEventType.Health, Actions = [new SmartAction(SmartActionType.Talk, [4])] }]))
+        };
+
+        var merged = await composer.Merge(1, [SniffScriptDraft.Insert(CreatureTextRow.Table, [text, text with { Group = 4 }]), draft], new MergePlan([new TakenEvent(0, null, [], "")], []));
+
+        Assert.That(ScriptDrafts.Of(merged).RowsOf<CreatureTextRow>(CreatureTextRow.Table).Select(row => row.Group), Is.EqualTo(new[] { 3 }));
+    }
+
     [TestCase(1, 1)]
     [TestCase(2, 2)]
     public async Task AnEventWhichOnlySaysTheSameIsReplaced(int group, int events)
