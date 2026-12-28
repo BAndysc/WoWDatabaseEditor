@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using NSubstitute;
@@ -34,7 +35,7 @@ public class CreatureVerifierTests
         var seen = new CombatObservation { Spell = spell };
         foreach (var times in casts)
         {
-            var fight = new Fight { Guid = "c", FirstPacket = 1, StartMs = 0, SeenFromMs = 0, EndMs = FightLength };
+            var fight = new Fight { Guid = "c", FirstPacket = 1, StartMs = 0, SeenFromMs = 0, EndMs = Math.Max(FightLength, times.LastOrDefault()) };
             fight.Casts.AddRange(times.Select(t => new FightCast(spell, t, t, 100, false)));
             fights.Fights.Add(fight);
             seen.First.AddRange(times.Take(1));
@@ -64,10 +65,13 @@ public class CreatureVerifierTests
         Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result));
     }
 
-    [TestCase(false, 1)]
-    [TestCase(true, 0, Description = "the script needs only the first one")]
-    public void ASpellWhichComesWithAnotherOneIsNotForgotten(bool isTriggered, int notes)
+    [TestCase(false, "Shield", 1)]
+    [TestCase(true, "Shield", 0, Description = "the script needs only the first one")]
+    [TestCase(false, "Bolt Off-Hand", 0, Description = "a part of the first one")]
+    public void ASpellWhichComesWithAnotherOneIsNotForgotten(bool isTriggered, string name, int notes)
     {
+        spells.GetName(Bolt).Returns("Bolt");
+        spells.GetName(Shield).Returns(name);
         Fought(Bolt, [3000, 9000]);
         Casts(Timed(3000, 3000, 6000, 6000));
         fights.Fights[0].Casts.Add(new FightCast(Shield, 3000, 3000, 100, true));
@@ -205,6 +209,17 @@ public class CreatureVerifierTests
         if (hasAura)
             fights.SpawnAuras.Add(Bolt, 1);
         Casts(new CombatSpell { Spell = Bolt, Cast = CombatCast.Spawn, Target = CombatTarget.Self });
+        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result));
+    }
+
+    [TestCase(4, 1, VerificationResult.Differs)]
+    [TestCase(4, 50, VerificationResult.Confirmed, Description = "it can be luck")]
+    [TestCase(1, 1, VerificationResult.Confirmed, Description = "one fight can be luck")]
+    public void TheTimeAfterTheLastCastTellsTheChance(int count, int chance, VerificationResult result)
+    {
+        // more than one timer after the first cast, and then the fight goes on
+        Fought(Bolt, [.. Enumerable.Repeat(new[] { 3000, 16000 }, count)]);
+        Casts(Timed(3000, 3000, 3000, 12000), chance);
         Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result));
     }
 

@@ -47,6 +47,10 @@ internal static class SpellServiceExtensions
                     yield return creature;
     }
 
+    /// <summary>The first spell surely casts the one which always comes with it: its data tells it, or they are parts of one ability. Spells which no client has are such parts, too.</summary>
+    public static bool IsPartOf(this IDbcSpellService spells, uint spell, uint first) => spells.TriggeredSpells(first).Contains(spell) ||
+        spells.SpellCount > 0 && (!spells.Exists(spell) || spells.GetName(first) is { Length: > 0 } name && spells.GetName(spell)?.StartsWith(name, StringComparison.Ordinal) == true);
+
     private static bool HasTarget(this IDbcSpellService spells, uint spell, Func<SpellTarget, bool> isIt)
     {
         for (int i = 0, count = spells.GetSpellEffectsCount(spell); i < count; ++i)

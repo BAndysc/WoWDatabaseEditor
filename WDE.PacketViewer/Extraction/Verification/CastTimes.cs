@@ -111,8 +111,29 @@ internal sealed class CastTimes(CreatureComparison comparison)
             yield return new CastProblem(ScriptFaults.Repeat, $"The next casts: not one of {seen.Repeat.Count} came as soon as the timer says, they came after {TimeRange.Of(seen.Repeat)}");
         else if (TimerComparison.TooOftenAgain(seen.Repeat, timer, cast.Chance) is { } again)
             yield return new CastProblem(ScriptFaults.Chance, again);
+        else if (TooOftenInFights(cast, timer) is { } often)
+            yield return new CastProblem(ScriptFaults.Chance, often);
         else if (seen.Repeat.Count == 0 && isAlwaysDue && TimerComparison.IsNeverRepeated(seen.LongestWithout, how.RepeatMax))
             yield return new CastProblem(ScriptFaults.Repeat, $"No fight had a second cast, one went on for {seen.LongestWithout.Seconds()} without it");
+    }
+
+    /// <summary>Counts how many times the timer can have elapsed after the first cast of each fight, also after its last one: so short fights are no luck.</summary>
+    private string? TooOftenInFights(ScriptedCast cast, TimeRange timer)
+    {
+        if (cast.Chance is <= 0 or >= Always || timer.Min <= 0)
+            return null;
+        int times = 0, chances = 0;
+        foreach (var fight in comparison.Fights.Fights)
+        {
+            var casts = fight.Casts.Where(c => c.Spell == cast.Spell).ToList();
+            if (casts.Count == 0)
+                continue;
+            var again = casts.Count - 1;
+            times += again;
+            chances += Math.Max(again, TimerComparison.MostTimes(fight.EndMs - casts[0].TimeMs, timer.Min));
+        }
+        return TimerComparison.IsTooOften(times, chances, cast.Chance)
+            ? $"After the first cast of a fight it came {times} times more, and the timer elapsed at most {chances} times: the script does it in {cast.Chance}%" : null;
     }
 
     private IEnumerable<CastProblem> OnceProblems(ScriptedCast cast, CombatSpell how, CombatObservation seen)

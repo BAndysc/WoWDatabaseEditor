@@ -49,7 +49,7 @@ internal sealed class CastVerifier(CreatureComparison comparison)
             if (!scripted.Contains(spell))
                 AddMissing(spell, $"casts {spells.Named(spell)} in fights", fights.PacketsOf(spell), TimesOf(seen));
         foreach (var (spell, first) in fights.FollowingSpells)
-            if (!scripted.Contains(spell) && !spells.TriggeredSpells(first).Contains(spell))
+            if (!scripted.Contains(spell) && !spells.IsPartOf(spell, first))
                 comparison.AddNote($"Not in the script: {spells.Named(spell)}. It always came at once after {spells.Named(first)} (packet {fights.PacketsOf(spell).First()}): " +
                                    "right if that spell casts it, or else the event of that spell has to cast both");
         foreach (var death in fights.DeathSpells.Because(DeathSpellReason.KillsCreature).Where(d => !scripted.Contains(d.Spell)))

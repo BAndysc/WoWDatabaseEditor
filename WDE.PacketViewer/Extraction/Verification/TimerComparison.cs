@@ -115,6 +115,9 @@ public static class TimerComparison
     /// <summary>The timer can't have elapsed so soon.</summary>
     public static bool IsEarly(int milliseconds, int timerMin) => milliseconds + EarlyMs < timerMin;
 
+    /// <summary>How many times a timer can have elapsed in this time.</summary>
+    public static int MostTimes(long milliseconds, int timerMin) => (int)((milliseconds + EarlyMs) / timerMin);
+
     /// <summary>How many times a timer had to elapse in this time.</summary>
     /// <param name="milliseconds">how long it was in sight</param>
     /// <param name="firstMax">until the first time</param>
