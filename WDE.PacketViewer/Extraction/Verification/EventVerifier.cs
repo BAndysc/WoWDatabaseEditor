@@ -74,8 +74,8 @@ internal sealed class EventVerifier(CreatureComparison comparison)
                 (fights.Said.Keys.Any(said => SceneText.Same(text, said)) ? seen : unseen).Add($"'{text}'");
 
             var why = (seen.Count > 0 ? $"Seen: {string.Join(", ", seen)}. " : "") + (unseen.Count > 0 ? $"Not seen: {string.Join(", ", unseen)}. " : "") +
-                      "The times are not compared, see sniff_verify_scene";
-            var part = comparison.Part(place, "starts other scripts");
+                      (started is { AfterSpawn: not null, Casts.Count: 1 } && FirstAfterSpawn(started.Casts.First()) is { } first ? $"It came {first} after the spawn" : "The times are not compared, see sniff_verify_scene");
+            var part = comparison.Part(place, started.AfterSpawn is { } after ? $"once {after} after its spawn does something" : "starts other scripts");
             // (one emote of a long list confirms nothing)
             if (seen.Count > 0 && seen.Count >= unseen.Count)
                 part.Confirm(why, started.Casts.SelectMany(spell => fights.AllCasts.Of(spell) ?? []));
@@ -99,6 +99,8 @@ internal sealed class EventVerifier(CreatureComparison comparison)
                     break;
                 }
     }
+
+    private TimeRange? FirstAfterSpawn(uint spell) => comparison.Ambient?.Actions.GetValueOrDefault(AmbientKey.Of(spell))?.FirstAfterSpawn;
 
     private bool WasPlayed(uint emote) => comparison.Ambient?.Actions.Any(a => a.Key.Kind == AmbientKind.Emotes && a.Value.Emotes.ContainsKey(emote)) == true
                                              || comparison.Ambient?.EmotesOfHits?.Seen.Emotes.ContainsKey(emote) == true;

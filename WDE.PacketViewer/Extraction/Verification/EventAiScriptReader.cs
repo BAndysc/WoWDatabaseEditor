@@ -141,6 +141,7 @@ public class EventAiScriptReader : ISniffScriptReader
                     break;
             }
         }
+        creature.AddStart(place, ScriptedStart.Of(e));
     }
 
     private static AmbientAction TimedAction(EventAiAction action, TimeRange repeat) => action.Id == EventAiActionType.Cast

@@ -305,6 +305,10 @@ public sealed class AmbientObserver
                 seen.HitsOfPlayers[hit] = seen.HitsOfPlayers.GetValueOrDefault(hit) + 1;
             if (byPlayers.Count > 0)
                 seen.AtHitsOfPlayers++;
+            // (what comes right before a fight is of the fight)
+            if (unit.TimesSinceSpawn is { } since && since.GetValueOrDefault(AmbientKey.Of(spell)) == 1 && unit.PeaceSince == unit.SeenSince
+                && !fightsOf[unit.Guid].Any(start => start - e.TimeMs is >= 0 and <= BeforeAggro))
+                seen.AfterSpawn.Add((int)(e.TimeMs - unit.SeenSince));
             if (deathsOf[unit.Guid].Any(death => death - e.TimeMs is >= 0 and <= DeathMs))
                 seen.AtOwnDeath++;
             AddPauses(e, AmbientKey.Of(spell), unit);
@@ -367,6 +371,8 @@ public sealed class AmbientObserver
         if (unit.PeaceSince is { } since && unit.LastSeen > since)
         {
             unit.Record.SeenFor.Add(unit.LastSeen - since);
+            if (unit.TimesSinceSpawn != null && since == unit.SeenSince)
+                unit.Record.SeenFromSpawn.Add(unit.LastSeen - since);
             unit.Record.LongestSight[unit.Guid] = Math.Max(unit.Record.LongestSight.GetValueOrDefault(unit.Guid), unit.LastSeen - since);
         }
     }

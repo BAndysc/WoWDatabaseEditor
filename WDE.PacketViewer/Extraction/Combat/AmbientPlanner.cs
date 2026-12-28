@@ -31,7 +31,7 @@ internal sealed class AmbientPlanner
 {
     private const int MaxTargetsTold = 5;
     /// <summary>After the spawn, or a fight.</summary>
-    private const int BuffAfterMs = 1000;
+    private static readonly TimeRange AfterBegin = new(1000, 1000);
     private const int MsPerMinute = 60_000;
     /// <summary>A channel which was kept up for less tells nothing.</summary>
     private const int LongMs = 10_000;
@@ -68,7 +68,7 @@ internal sealed class AmbientPlanner
         IDbcSpellService spells, ICachedDatabaseProvider database, IReadOnlySet<uint> addonAuras)
     {
         (this.record, this.repeated, this.namer, this.spells, this.database, this.addonAuras) = (record, repeated, namer, spells, database, addonAuras);
-        isDrafted = repeated.Where(r => record.IsOfEntry(r.Key, r.Value) && record.BuffDurationOf(r.Key, r.Value, spells) == null
+        isDrafted = repeated.Where(r => (record.IsOfEntry(r.Key, r.Value) || record.OnceAfterSpawn(r.Key, r.Value, spells) != null) && record.BuffDurationOf(r.Key, r.Value, spells) == null
             && !(r.Key.Kind == AmbientKind.Spell && record.Parts.ContainsKey(r.Key.Spell))).ToDictionary(r => r.Key, r => r.Value);
         next = record.Follows.Where(f => isDrafted.ContainsKey(f.Key) && IsDrafted(f.Value.First)).ToLookup(f => f.Value.First, f => new NextStep(f.Key, f.Value.DelayMs, f.Value.Times));
         follows = next.SelectMany(n => n).Select(n => n.Key).ToHashSet();
@@ -91,7 +91,11 @@ internal sealed class AmbientPlanner
                 AddBuff(key, seen, duration);
             else if (WhyNotDrafted(key, seen) is { } reason)
                 plan.Notes.Add($"Not in the draft: {namer.NameOf(key, seen)}. {reason}");
-            else if (!follows.Contains(key) && !others.Contains(key))
+            else if (follows.Contains(key) || others.Contains(key))
+                continue;
+            else if (record.OnceAfterSpawn(key, seen, spells) is { } afterSpawn)
+                AddOnce(key, seen, afterSpawn);
+            else
                 AddTimer(key, seen);
         return plan;
     }
@@ -158,7 +162,7 @@ internal sealed class AmbientPlanner
                            $"{string.Join(", ", channel.Farther.Take(MaxTargetsTold).Select(f => $"{f.Unit} on {f.Target} ({f.Yards:0} yd, the closest is {f.ClosestYards:0} yd away)"))}. Their spawns need the guid of the target");
         plan.Actions.Add(new AmbientAction
         {
-            Kind = AmbientKind.Spell, Spell = channel.Spell, FirstMs = BuffAfterMs, TargetEntry = channel.Target, NeedsTarget = spells.NeedsTarget(channel.Spell),
+            Kind = AmbientKind.Spell, Spell = channel.Spell, First = AfterBegin, TargetEntry = channel.Target, NeedsTarget = spells.NeedsTarget(channel.Spell),
             RepeatMin = TimeRounding.Down(channel.Repeat?.Min ?? 0), RepeatMax = TimeRounding.Up(channel.Repeat?.Max ?? 0)
         });
     }
@@ -167,7 +171,7 @@ internal sealed class AmbientPlanner
 
     private void AddBuff(AmbientKey key, AmbientObservation seen, int duration)
     {
-        plan.Actions.Add(new AmbientAction { Kind = key.Kind, Spell = key.Spell, FirstMs = BuffAfterMs, RepeatMin = duration, RepeatMax = duration });
+        plan.Actions.Add(new AmbientAction { Kind = key.Kind, Spell = key.Spell, First = AfterBegin, RepeatMin = duration, RepeatMax = duration });
         plan.Notes.Add($"{namer.NameOf(key, seen)}: {seen.Units.Count} creatures cast it on themselves, {(seen.Intervals.Count == 0 ? "once each" : $"and again after {TimeRange.Of(seen.Intervals)}")}. " +
                        $"It is a buff of {duration / MsPerMinute} minutes, the draft casts it at once and again when it is over");
     }
@@ -175,6 +179,8 @@ internal sealed class AmbientPlanner
     /// <returns>null = it has a timer</returns>
     private string? WhyNotDrafted(AmbientKey key, AmbientObservation seen)
     {
+        if (record.OnceAfterSpawn(key, seen, spells) != null)
+            return null;
         if (!record.IsOfEntry(key, seen))
             return $"Only {seen.Units.Count} of {record.UnitsWithTimeFor(seen)} creatures did it, " +
                    "so it belongs to some spawns or to something near them: a script of the spawns, or a condition";
@@ -198,6 +204,29 @@ internal sealed class AmbientPlanner
 
     private SpellChoice? ChoiceOf(AmbientKey key) => key.Kind == AmbientKind.Spell ? choices.GetValueOrDefault(key.Spell) : null;
 
+    private static TimeRange Rounded(TimeRange time) => new(TimeRounding.Down(time.Min), TimeRounding.Up(time.Max));
+
+    private void AddOnce(AmbientKey key, AmbientObservation seen, TimeRange afterSpawn)
+    {
+        plan.Actions.Add(new AmbientAction
+        {
+            Kind = key.Kind, Spell = key.Spell, First = Rounded(afterSpawn), RepeatMin = 0, RepeatMax = 0,
+            TargetEntry = seen.MostFrequentTarget, NeedsTarget = spells.NeedsTarget(key.Spell), Then = FollowersOf(key)
+        });
+        plan.Notes.Add($"{namer.NameOf(key, seen)}: once {afterSpawn} after the spawn, {seen.Count} times by {seen.Units.Count} creature(s)" +
+                       (seen.MostFrequentTarget is { } on ? $", on {CreatureNamed(on)}" : ""));
+    }
+
+    /// <summary>What comes after a spell, in the order of time.</summary>
+    private List<AmbientFollower> FollowersOf(AmbientKey key)
+    {
+        var after = key.Kind == AmbientKind.Spell ? next[key.Spell].OrderBy(n => n.DelayMs).ToList() : [];
+        foreach (var (step, delay, times) in after)
+            plan.Notes.Add($"{namer.NameOf(step, isDrafted[step])} always comes {delay.Seconds()} after {spells.Named(key.Spell)} ({times} times): one event does both");
+        return [.. after.Select(n => n.Key.Kind == AmbientKind.Emotes ? AmbientFollower.OfEmote(isDrafted[n.Key].Emotes.Keys.First(), n.DelayMs)
+            : new AmbientFollower(n.Key.Spell, n.DelayMs, TargetOf(n.Key.Spell), spells.NeedsTarget(n.Key.Spell)))];
+    }
+
     private void AddTimer(AmbientKey key, AmbientObservation seen)
     {
         var choice = ChoiceOf(key);
@@ -208,9 +237,7 @@ internal sealed class AmbientPlanner
                            $"one of them comes every {new TimeRange(min, max)}, each alone has no regular pauses. " +
                            (choice.Round.Count > 0 ? $"They come in the same order again and again ({string.Join(", ", choice.Round)}): " +
                                                      "a list of these casts is closer to it than the draft, which casts a random one" : "So one timer casts a random one"));
-        var after = key.Kind == AmbientKind.Spell ? next[key.Spell].OrderBy(n => n.DelayMs).ToList() : [];
-        foreach (var (step, delay, times) in after)
-            plan.Notes.Add($"{namer.NameOf(step, isDrafted[step])} always comes {delay.Seconds()} after {spells.Named(key.Spell)} ({times} times): one event does both");
+        var after = FollowersOf(key);
         var together = record.TogetherOf(key);
         if (together != null && plan.Actions.Find(a => a.Together == together) is { } partner)
         {
@@ -224,8 +251,9 @@ internal sealed class AmbientPlanner
             Emotes = MostFrequentEmotes(seen),
             TargetEntry = seen.MostFrequentTarget, NeedsTarget = key.Kind == AmbientKind.Spell && spells.NeedsTarget(key.Spell), RepeatMin = min, RepeatMax = max,
             OrElse = choice == null ? [] : [.. choice.Spells.Skip(1).Select(s => new AmbientSpell(s, TargetOf(s), spells.NeedsTarget(s)))],
-            Then = [.. after.Select(n => n.Key.Kind == AmbientKind.Emotes ? AmbientFollower.OfEmote(isDrafted[n.Key].Emotes.Keys.First(), n.DelayMs)
-                : new AmbientFollower(n.Key.Spell, n.DelayMs, TargetOf(n.Key.Spell), spells.NeedsTarget(n.Key.Spell)))]
+            // (when it is later than the pauses, something else held it up)
+            First = seen.FirstAfterSpawn is { } first && first.Max <= max ? Rounded(first) : null,
+            Then = after
         });
         if (regular is { } usual)
             plan.Notes.Add($"{namer.NameOf(key, seen)}: {seen.Intervals.Count(pause => pause > usual.Max)} of {seen.Intervals.Count} pauses were longer than the " +

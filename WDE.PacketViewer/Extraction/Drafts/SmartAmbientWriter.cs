@@ -31,7 +31,7 @@ internal sealed class SmartAmbientWriter(uint entry, IDatabaseProvider database,
         {
             var repeat = new TimeRange(action.RepeatMin, action.RepeatMax);
             var isRandom = repeat.Length > 0 && !action.IsOnce;
-            return new Timer(action.FirstMs is { } first ? new TimeRange(first, first) : repeat, repeat, action.Together is { } both ? both : action.Then.Count > 0 || isRandom ? new AmbientKey(action.Kind, action.Spell) : null);
+            return new Timer(action.First ?? repeat, repeat, action.Together is { } both ? both : action.Then.Count > 0 || isRandom ? new AmbientKey(action.Kind, action.Spell) : null);
         }
     }
 

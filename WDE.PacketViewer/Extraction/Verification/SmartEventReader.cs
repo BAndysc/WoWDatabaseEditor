@@ -62,6 +62,7 @@ internal sealed class SmartEventReader
                 creature.EventsWithMore.Add(place.Index);
                 creature.Others.Add(new ScriptedOther(place, $"{NameOf(action)} of others"));
             }
+        creature.AddStart(place, ScriptedStart.Of(e));
     }
 
     private async Task Read(SmartAction action)

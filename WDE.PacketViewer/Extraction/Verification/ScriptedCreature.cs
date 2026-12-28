@@ -133,9 +133,11 @@ public static class DeadEventReasons
     };
 }
 
-/// <summary>What the scripts do which an event starts: relays and timed lists.</summary>
+/// <summary>What the scripts do which an event starts: relays and timed lists. Also what a timer does once.</summary>
 public sealed class StartedScript
 {
+    /// <summary>From the spawn, when only that starts it. null = another event does</summary>
+    public TimeRange? AfterSpawn { get; set; }
     public HashSet<uint> Casts { get; } = new();
     public HashSet<uint> Emotes { get; } = new();
     public List<string> Lines { get; } = new();
@@ -232,6 +234,13 @@ public sealed class ScriptedCreature
     /// <summary>What is cast by the scripts which this one starts, and the auras.</summary>
     public IEnumerable<uint> CastsElsewhere => Started.Values.SelectMany(s => s.Casts).Concat(Auras);
     public IEnumerable<uint> EmotesElsewhere => Started.Values.SelectMany(s => s.Emotes);
+    /// <summary>Remembers the time of what the event does only once.</summary>
+    internal void AddStart(ScriptPlace place, ScriptedStart? start)
+    {
+        if (start is { Kind: ScriptedStartKind.Timer, Repeats: false, After: var after } && Started.TryGetValue(place, out var started))
+            started.AfterSpawn = after;
+    }
+
     public StartedScript StartedBy(ScriptPlace place) => Started.TryGetValue(place, out var started) ? started : Started[place] = new StartedScript();
     /// <summary>An action kills it, at any time.</summary>
     public bool Dies { get; set; }

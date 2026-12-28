@@ -25,7 +25,7 @@ public sealed class AmbientAction
     /// <summary>The spell does not find the target on its own.</summary>
     public bool NeedsTarget { get; init; }
     /// <summary>null = the first time comes like all others.</summary>
-    public int? FirstMs { get; init; }
+    public TimeRange? First { get; init; }
     public required int RepeatMin { get; init; }
     public required int RepeatMax { get; init; }
     /// <summary>The timer starts again only when the creature comes home from a fight.</summary>

@@ -45,6 +45,9 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
     /// <summary>What it keeps forever, e.g. to see somebody hidden, is no spell of the fight, also when it comes a little later.</summary>
     private const int KeptAtSpawnMs = 3000;
 
+    /// <summary>What is cast until then comes with the spawn, later ones are of a timer. In milliseconds.</summary>
+    public static int TimeOfSpawnSpell(IDbcSpellService spells, uint spell, bool isOnSelf) => isOnSelf && spells.IsEndlessAura(spell) ? KeptAtSpawnMs : AtSpawnMs;
+
     private readonly record struct LastCast(uint Spell, long TimeMs, bool IsOnSelf);
 
     /// <summary>What has to be known about a creature to understand its next event.</summary>
@@ -257,7 +260,7 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
             moments.InPeace++;
         if (unit.Fight == null && !unit.IsAtReaction(e) && IsOnSelf(e) && NextFight(e) - e.TimeMs is >= OpeningMs and <= OpensFightMs)
             moments.BeforeFight++;
-        if (begunAt - unit.SpawnedAt <= (IsOnSelf(e) && spells.IsEndlessAura(spell) ? KeptAtSpawnMs : AtSpawnMs))
+        if (begunAt - unit.SpawnedAt <= TimeOfSpawnSpell(spells, spell, IsOnSelf(e)))
             moments.AtSpawn++;
         if (IsOnSelf(e))
             moments.OnSelf++;

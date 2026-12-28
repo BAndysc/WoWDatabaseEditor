@@ -39,7 +39,7 @@ internal sealed class MangosAmbientWriter(uint entry, MangosFreeIds freeIds, Sce
                     : new EventAiEvent
                     {
                         Id = EventAiEventType.TimerOutOfCombat, Flags = (action.IsOnce ? 0 : EventAiEventFlags.Repeatable) | (action.OrElse.Count > 0 ? EventAiEventFlags.RandomAction : 0),
-                        Params = [action.FirstMs ?? action.RepeatMin, action.FirstMs ?? action.RepeatMax, action.RepeatMin, action.RepeatMax], Actions = does
+                        Params = [action.First?.Min ?? action.RepeatMin, action.First?.Max ?? action.RepeatMax, action.RepeatMin, action.RepeatMax], Actions = does
                     });
         }
         return events.Count > 0 ? [.. relays, EventAi(entry, events)] : relays;

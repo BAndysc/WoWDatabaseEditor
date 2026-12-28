@@ -58,6 +58,25 @@ public class AmbientObserverTests
         Assert.That(Observe().Actions[AmbientKey.Of(Butchering)].IsFarewell, Is.EqualTo(isFarewell));
     }
 
+    [TestCase(0, 0, false, true)]
+    [TestCase(0, 3, false, false, Description = "others spawn and don't cast it")]
+    [TestCase(4000, 0, false, false, Description = "no timer is that different")]
+    [TestCase(0, 0, true, false, Description = "the first spell of the fight")]
+    public void ACastAfterTheSpawnIsATimer(int laterEach, int others, bool fights, bool isTimer)
+    {
+        for (int i = 0; i < 3 + others; ++i)
+        {
+            Add(SniffEventType.Spawn, i * 20000, $"c{i}");
+            if (i < 3)
+                Add(SniffEventType.SpellCast, i * 20000 + 1500 + i * laterEach, $"c{i}", Butchering);
+            if (fights)
+                Add(SniffEventType.CombatEnter, i * 20000 + 2000, $"c{i}");
+            Add(SniffEventType.Despawn, i * 20000 + 15000, $"c{i}");
+        }
+        var (record, key) = (Observe(), AmbientKey.Of(Butchering));
+        Assert.That(record.OnceAfterSpawn(key, record.Actions[key], Substitute.For<IDbcSpellService>()) != null, Is.EqualTo(isTimer));
+    }
+
     [TestCase("$N has done it again!", 0)]
     [TestCase("Somebody has done it again!", 1)]
     public void ALineWithTheNameOfThePlayerIsNoTimer(string text, int lines)

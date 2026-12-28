@@ -151,6 +151,16 @@ public sealed class AmbientObservation
     public int? TimesOfAll => TimesInLife.Count >= EnoughLives && TimesInLife[0] is > 1 and var times && TimesInLife.TrueForAll(t => t == times) &&
                               SilentAfter.Min() > Intervals.Max() ? times : null;
 
+    /// <summary>How long after its spawn each creature did it the first time, in milliseconds.</summary>
+    internal List<int> AfterSpawn { get; } = new();
+    private const int EnoughSpawns = 3;
+    /// <summary>In milliseconds: a timer of the spawn is short, and nearly the same for all.</summary>
+    private const int MaxAfterSpawn = 10_000, SpawnSpread = 1500;
+    /// <summary>The first time after the spawn, when it is a timer. null = nobody saw enough spawns, or the times are too different</summary>
+    public TimeRange? FirstAfterSpawn => AfterSpawn.Count >= EnoughSpawns && TimeRange.Of(AfterSpawn) is { Max: <= MaxAfterSpawn } after && after.Length <= SpawnSpread ? after : null;
+    /// <summary>It came only once, always after a spawn.</summary>
+    internal TimeRange? OnceAfterSpawn => Intervals.Count == 0 && AfterSpawn.Count == Count && !AnswersPlayers ? FirstAfterSpawn : null;
+
     private const int MinStops = 3;
     /// <summary>A silence of so many of its longest pauses is no pause of the timer.</summary>
     private const int LongSilence = 3;

@@ -229,7 +229,8 @@ internal sealed class AmbientVerifier(CreatureComparison comparison)
         {
             var isBuff = record.BuffDurationOf(key, seen, spells) != null;
             var isRepeated = seen.Intervals.Count >= RegularIntervals && !seen.Stops && record.IsOfEntry(key, seen);
-            if (!isBuff && !isRepeated || IsKnown(key, seen) || triggered.Contains(key.Spell) && key.Kind == AmbientKind.Spell)
+            var once = record.OnceAfterSpawn(key, seen, spells);
+            if (!isBuff && !isRepeated && once == null || IsKnown(key, seen) || triggered.Contains(key.Spell) && key.Kind == AmbientKind.Spell)
                 continue;
             if (key.Kind == AmbientKind.Spell && record.Parts.TryGetValue(key.Spell, out var part))
             {
@@ -239,9 +240,9 @@ internal sealed class AmbientVerifier(CreatureComparison comparison)
             }
             comparison.AddMissing(new MissingInScript
             {
-                What = $"outside of fights {Describe(key, seen)}{(isBuff ? " on itself, a long buff" : seen.AnswersPlayers ? $" when a spell of a player hits it ({string.Join(", ", seen.HitsOfPlayers.Keys.Select(s => spells.Named(s)))})" : " again and again")}",
+                What = $"outside of fights {Describe(key, seen)}{(isBuff ? " on itself, a long buff" : once is { } after ? $" once, {after} after its spawn" : seen.AnswersPlayers ? $" when a spell of a player hits it ({string.Join(", ", seen.HitsOfPlayers.Keys.Select(s => spells.Named(s)))})" : " again and again")}",
                 Spell = key.Kind == AmbientKind.Spell ? key.Spell : null,
-                Seen = new SeenTimes { Count = seen.Count, Repeat = SeenRange.Of(seen.Intervals) },
+                Seen = new SeenTimes { Count = seen.Count, First = once is { } first ? SeenRange.Of(first) : null, Repeat = SeenRange.Of(seen.Intervals) },
                 IsOfLines = key.Kind == AmbientKind.Lines
             }, seen.Packets);
         }

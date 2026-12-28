@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using WDE.Common.Services;
 using WDE.PacketViewer.Extraction.Extractors;
+using WDE.PacketViewer.Extraction.Verification;
 
 namespace WDE.PacketViewer.Extraction.Combat;
 
@@ -78,6 +79,16 @@ public sealed class AmbientRecord
         AmbientShare.Some => key.Kind != AmbientKind.Spell,
         _ => false
     };
+
+    /// <summary>How long the creatures whose spawn was seen were in sight after it, until they fought, in milliseconds.</summary>
+    internal List<long> SeenFromSpawn { get; } = [];
+    /// <summary>In percent of the spawns.</summary>
+    private const int MostSpawns = 80;
+
+    /// <summary>A spell which nearly all of them cast once, so long after they spawned. (What comes with the spawn is in the record of the fights.)</summary>
+    /// <returns>null = it is something else</returns>
+    public TimeRange? OnceAfterSpawn(AmbientKey key, AmbientObservation seen, IDbcSpellService spells) =>
+        key.Kind == AmbientKind.Spell && seen.OnceAfterSpawn is { } after && after.Max > FightRecorder.TimeOfSpawnSpell(spells, key.Spell, seen.OnSelf == seen.Count) && Amounts.IsAtLeast(seen.Count, SeenFromSpawn.Count(ms => ms > after.Max), MostSpawns) ? after : null;
 
     /// <summary>What they cast because a spell of somebody else hit them: no timer does it, so it is no action.</summary>
     public IReadOnlyDictionary<uint, AmbientAnswer> Answers { get; internal set; } = new Dictionary<uint, AmbientAnswer>();

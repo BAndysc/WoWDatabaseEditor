@@ -29,7 +29,7 @@ public static class ScriptDescriptions
     private static string Repeats(CombatSpell how) => how.RepeatMax > 0 ? $", every {new TimeRange(how.RepeatMin, how.RepeatMax)}," : "";
 
     public static string Describe(this AmbientAction action, IDbcSpellService spells, EmoteNames emotes, bool alsoInFights = false) =>
-        $"{(alsoInFights ? "in and out of fights" : "outside of fights")} {(action.IsOnce ? "once, and again after a fight," : $"every {new TimeRange(action.RepeatMin, action.RepeatMax)}")} " + action.Kind switch
+        $"{(alsoInFights ? "in and out of fights" : "outside of fights")} {(action.IsOnce ? $"once{(action.First is { } first ? $" after {first}" : "")}, and again after a fight," : $"every {new TimeRange(action.RepeatMin, action.RepeatMax)}")} " + action.Kind switch
         {
             AmbientKind.Spell => $"casts {spells.Named(action.Spell)}",
             AmbientKind.Emotes => $"plays the emotes {emotes.Of(action.Emotes)}",
