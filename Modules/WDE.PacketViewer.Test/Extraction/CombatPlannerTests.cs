@@ -105,6 +105,14 @@ public class CombatPlannerTests
         Assert.That((plan.NeedsNoAura, plan.OnlyPlayers), Is.EqualTo((needsNoAura, onlyPlayers)));
     }
 
+    [TestCase(0, 2)]
+    [TestCase(1, 0)]
+    public void ACastBarIsNotTriggered(int withBar, int flags)
+    {
+        var other = Other(5, CombatCast.Timed) with { Cast = new CombatSpell { Spell = 1, IsTriggered = true, CastFlags = 2 } };
+        Assert.That(Plan(new CombatObservation { Spell = 1, First = { 2000 }, OnOthers = 3, WithBar = withBar }, other).CastFlags, Is.EqualTo(flags));
+    }
+
     [TestCase(2, 25)]
     [TestCase(4, 100)]
     public void TheFightsSeenFromTheirBeginningTellTheChance(int whole, int chance)

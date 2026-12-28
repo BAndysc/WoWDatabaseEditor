@@ -82,6 +82,8 @@ public static class KillCredits
                           { Entry: { } giver } => $"the draft gives it with the script of {giver}",
                           _ => "no actor does something in this moment, find out what gives it"
                       }) +
+                      (FindAreaTrigger(first, events) is { } area
+                          ? $". The player enters areatrigger {area} in this moment: its script can give it to the right player without a timer" : "") +
                       (!same.Key.IsHit && FindSpellOfPlayer(first, events)?.Spell is { } spell
                           ? $". Right before it the player casts {spells.Named(spell)} (packet {first.Packet} is the credit): " +
                           "rather a script answers to this spell, check it" : ""));
@@ -93,6 +95,15 @@ public static class KillCredits
             steps.Insert(at == -1 ? steps.Count : at, new SceneStep { Kind = SceneStepKind.KillCredit, Entry = entry, Actor = actor, AppearedAt = appearedAt,
                 Time = Math.Max(time, 0), Packet = e.Packet, Id = credit, TargetsPlayer = true });
         }
+    }
+
+    /// <summary>Which the player enters right before the credit, null = none.</summary>
+    private static uint? FindAreaTrigger(SniffEvent credit, IReadOnlyList<SniffEvent> events)
+    {
+        for (int i = events.FirstAt(credit.TimeMs - SpellBeforeMs); i < events.Count && events[i].TimeMs <= credit.TimeMs; ++i)
+            if (events[i] is { Type: SniffEventType.PlayerEnterAreatrigger, Id: { } id })
+                return id;
+        return null;
     }
 
     /// <summary>The last spell of a player before the credit, null = none.</summary>

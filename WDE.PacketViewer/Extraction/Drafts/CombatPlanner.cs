@@ -94,9 +94,13 @@ public static class CombatPlanner
             // (the scripts of the others can have more to say than what fits this creature)
             NeedsNoAura = seen.OverOwnAura == 0 && likeThis != null && MostFrequent(likeThis.Select(p => p.NeedsNoAura)),
             OnlyPlayers = target.IsRandom && seen.OnCreatures == 0 && likeThis != null && MostFrequent(likeThis.Select(p => p.OnlyPlayers)),
-            CastFlags = likeThis != null ? MostFrequent(likeThis.Select(p => p.CastFlags)) : 0
+            CastFlags = FlagsOf(seen, likeThis)
         };
     }
+
+    /// <summary>A script which casts it at once, and so without the cast bar of this creature, does not know better.</summary>
+    private static int FlagsOf(CombatObservation seen, List<CombatSpell>? likeThis) =>
+        likeThis?.Where(p => !p.IsTriggered || seen.WithBar == 0).Select(p => p.CastFlags).ToList() is { Count: > 0 } flags ? MostFrequent(flags) : 0;
 
     private static CombatTarget TargetOf(CombatObservation seen, CombatCast cast, List<CombatSpell>? likeThis) => cast switch
     {

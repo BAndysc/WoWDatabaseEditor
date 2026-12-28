@@ -207,6 +207,8 @@ public class CombatExtractor : ISniffCandidateExtractor
         foreach (var spell in combat)
             if (spell.OnCreature is { } creature)
                 notes.Add($"{spells.Named(spell.Spell)}: in its deaths it was cast on {database.GetCachedCreatureTemplate(creature)?.Name} ({creature}), which it did not fight with: not for the killer");
+        foreach (var (spell, first, after, count) in SpellPairs.Find(record.Fights, combat.Select(c => c.Spell).ToHashSet()))
+            notes.Add($"{spells.Named(spell)} came {after} after {spells.Named(first)} each time ({count} times): rather one event which casts both, with a pause, than the two of the draft");
         foreach (var (spell, first) in record.FollowingSpells)
             notes.Add(spells.IsPartOf(spell, first)
                 ? $"Left out, {spells.Named(first)} casts it: {spells.Named(spell)}. It always comes at the same time"

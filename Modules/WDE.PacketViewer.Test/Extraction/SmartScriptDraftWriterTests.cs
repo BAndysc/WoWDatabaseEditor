@@ -143,6 +143,20 @@ public class SmartScriptDraftWriterTests
         Assert.That((int)Json(drafts.Single()).SelectToken("$..actions[1].target.id")!, Is.EqualTo(target));
     }
 
+    [TestCase(SceneTriggerKind.GossipSelect, "Hello, $n.", 1, Description = "the player is the invoker")]
+    [TestCase(SceneTriggerKind.Spawn, "Hello, $n.", 21)]
+    [TestCase(SceneTriggerKind.Spawn, "Hello.", 1)]
+    public async Task ALineWithTheNameOfThePlayerNeedsOne(SceneTriggerKind kind, string text, int source)
+    {
+        var say = new SceneStep { Kind = SceneStepKind.Talk, Entry = 1, Time = 0, Text = text };
+        var trigger = new SceneTrigger { Kind = kind, Id = 3, Entry = 1, TimeMs = 0, Description = "" };
+
+        var drafts = await Writer.Scene(1, new[] { say }, null, trigger, new List<string>());
+
+        var talk = Json(drafts[^1]).SelectTokens("$..actions[?(@.id == 1)]").Single();
+        Assert.That(((int?)talk.SelectToken("source.id") ?? 1, (int?)talk.SelectToken("params[2]")), Is.EqualTo((source, source == 1 ? null : (int?)1)));
+    }
+
     [Test]
     public async Task WhoGivesUpMustNotDieBefore()
     {

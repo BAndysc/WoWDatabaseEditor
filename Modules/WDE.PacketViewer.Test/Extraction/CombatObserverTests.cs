@@ -377,6 +377,19 @@ public class CombatObserverTests
         Assert.That((record.EndlessChannels.Contains(Rush), record.Spells.ContainsKey(Rush)), Is.EqualTo((isSeenInPeace, !isSeenInPeace)));
     }
 
+    [TestCase(1200, 1)]
+    [TestCase(2500, 0, Description = "two timers")]
+    public void TwoSpellsWithTheSamePauseAreAPair(int second, int pairs)
+    {
+        Add(SniffEventType.CombatEnter, 0);
+        Add(SniffEventType.SpellCast, 5000, Rush);
+        Add(SniffEventType.SpellCast, 6000, Cleave);
+        Add(SniffEventType.SpellCast, 25000, Rush);
+        Add(SniffEventType.SpellCast, 25000 + second, Cleave);
+        Add(SniffEventType.CombatExit, 60000);
+        Assert.That(SpellPairs.Find(Observe().Fights, [Rush, Cleave]), Has.Count.EqualTo(pairs));
+    }
+
     [TestCase("Boulder Rush (Charge)", true, Description = "the parts of one ability")]
     [TestCase("Cleave", false)]
     public void APartOfAnAbilityIsLeftOutAtOnce(string name, bool isPart)

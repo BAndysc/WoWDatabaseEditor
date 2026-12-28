@@ -55,6 +55,14 @@ public class KillCreditsTests
         Assert.That(notes.Single(), Does.Contain($"with the script of {Crusader}"));
     }
 
+    [TestCase(100, true)]
+    [TestCase(5000, false)]
+    public void AnAreatriggerCanGiveIt(int before, bool isTold)
+    {
+        Add(new SniffEvent { Type = SniffEventType.PlayerEnterAreatrigger, Id = 6021, TimeMs = Start + 2600 - before }, Credit(2600));
+        Assert.That(notes.Single().Contains("areatrigger 6021"), Is.EqualTo(isTold));
+    }
+
     [Test]
     public void TheSameMomentHasOneTime() => Assert.That(Add(Credit(9050)).Last(), Has.Property(nameof(SceneStep.Time)).EqualTo(9000L).And.Property(nameof(SceneStep.Entry)).EqualTo(Speaker));
 

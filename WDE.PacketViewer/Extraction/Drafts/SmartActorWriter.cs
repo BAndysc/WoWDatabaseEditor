@@ -171,7 +171,11 @@ internal sealed class SmartActorWriter(SmartSceneContext scene, SmartCreatureTex
     private void Talk(SceneStep step)
     {
         var group = texts.GroupOf(step, out var known);
-        Add(SmartActionType.Talk, [group]);
+        // (the player of the event hears it anyway. In an event of another creature that one would be named)
+        if (player.Id != SmartTargetType.Invoker && (SceneText.HasPlayerVariable(step.Text ?? "") || step.Others.Any(line => SceneText.HasPlayerVariable(line.Text))))
+            actions.Add(new SmartAction(SmartActionType.Talk, [group, 0, 1]) { Source = player }); // (the editor writes the listener as the source)
+        else
+            Add(SmartActionType.Talk, [group]);
         // a new text gets the emote and the voice with it
         if (known == null)
             return;
