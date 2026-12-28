@@ -271,6 +271,15 @@ public class CreatureVerifierTests
         Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result));
     }
 
+    [TestCase(null, 0, 1, Description = "an aura of the addon")]
+    [TestCase(77u, 1, 0, Description = "a beam needs a script")]
+    public void AChannelOnItselfIsNotMissingInTheScript(uint? target, int missing, int notes)
+    {
+        var record = new AmbientRecord { Entry = Entry, EndlessChannels = [new EndlessChannel(Bolt, target, ["c"], 0, 2, 3, null, 60000, [5])] };
+        var result = CreatureVerifier.Verify(script, fights, record, spells);
+        Assert.That((result.Missing.Count, result.Notes.Count(n => n.StartsWith("Keeps up the channel"))), Is.EqualTo((missing, notes)));
+    }
+
     [TestCase(false, 1)]
     [TestCase(true, 0)]
     public void ARareLineOutsideOfFightsIsTold(bool isScripted, int notes)

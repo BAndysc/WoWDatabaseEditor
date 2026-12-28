@@ -213,10 +213,14 @@ internal sealed class AmbientVerifier(CreatureComparison comparison)
             }, emotes.Seen.Packets);
 
         foreach (var channel in record.EndlessChannels)
-            if (channel.IsOfMost && !IsCast(channel.Spell))
+            if (!channel.IsOfMost || IsCast(channel.Spell))
+                continue;
+            else if (channel.Target == null)
+                comparison.AddNote($"Keeps up the channel {spells.Named(channel.Spell)} on itself outside of fights (packet {channel.Packets[0]}): an aura of its addon (sniff_extract_candidates of the kind addon tells if it is there), and nothing for its script");
+            else
                 comparison.AddMissing(new MissingInScript
                 {
-                    What = $"keeps up the channel {spells.Named(channel.Spell)}{(channel.Target is { } on ? $" on {on}" : "")} outside of fights", Spell = channel.Spell,
+                    What = $"keeps up the channel {spells.Named(channel.Spell)} on {channel.Target} outside of fights", Spell = channel.Spell,
                     Seen = new SeenTimes { Count = channel.Casts + channel.Sights }
                 }, channel.Packets);
 
@@ -227,6 +231,12 @@ internal sealed class AmbientVerifier(CreatureComparison comparison)
             var isRepeated = seen.Intervals.Count >= RegularIntervals && !seen.Stops && record.IsOfEntry(key, seen);
             if (!isBuff && !isRepeated || IsKnown(key, seen) || triggered.Contains(key.Spell) && key.Kind == AmbientKind.Spell)
                 continue;
+            if (key.Kind == AmbientKind.Spell && record.Parts.TryGetValue(key.Spell, out var part))
+            {
+                comparison.AddNote($"{spells.Named(key.Spell)} comes only in the same moment as {spells.Named(part.First)} ({part.Times} of {seen.Count} times), which is cast alone, too: " +
+                                   "the event of that one casts both now and then, so it needs no timer of its own");
+                continue;
+            }
             comparison.AddMissing(new MissingInScript
             {
                 What = $"outside of fights {Describe(key, seen)}{(isBuff ? " on itself, a long buff" : seen.AnswersPlayers ? $" when a spell of a player hits it ({string.Join(", ", seen.HitsOfPlayers.Keys.Select(s => spells.Named(s)))})" : " again and again")}",
