@@ -179,6 +179,20 @@ public class CombatObserverTests
         Assert.That(record.Fights[0].Reactions, Is.EqualTo(new[] { 15000L }));
     }
 
+    /// <summary>The other fight has a timer: it saw a new enemy in the moment of the cast.</summary>
+    [Test]
+    public void ACastInTheMomentOfALateReactionCanBeOfATimer()
+    {
+        Add(SniffEventType.CombatEnter, 0);
+        Add(SniffEventType.AiReaction, 6000);
+        Add(SniffEventType.SpellCastStart, 6000, Rush, 0);
+        Add(SniffEventType.CombatExit, 20000);
+        Add(SniffEventType.CombatEnter, 100000);
+        Add(SniffEventType.AiReaction, 101000);
+        Add(SniffEventType.SpellCastStart, 107000, Rush, 0);
+        Assert.That(Observe().Spells[Rush].First, Is.EqualTo(new[] { 6000, 6000 }));
+    }
+
     [Test]
     public void AnAnswerToAPlayerIsNotOfTheFight()
     {

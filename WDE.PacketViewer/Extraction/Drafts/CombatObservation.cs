@@ -154,6 +154,24 @@ public sealed class CombatObservation
         sinceEnemy.Add(sinceNewEnemy);
     }
 
+    /// <param name="Index">of the first cast</param>
+    /// <param name="SinceFlag">in milliseconds</param>
+    private readonly record struct AtLateReaction(int Index, int SinceFlag);
+    private readonly List<AtLateReaction> atLateReactions = [];
+
+    /// <summary>The last first cast came in the moment in which the creature saw an enemy, but it fought before that.</summary>
+    /// <param name="sinceFlag">from the time when it began to fight</param>
+    internal void AddAtLateReaction(int sinceFlag) => atLateReactions.Add(new AtLateReaction(First.Count - 1, sinceFlag));
+
+    /// <summary>What it casts at each aggro comes in that moment, too. When the other fights have a timer, it ran already, and the enemy was a new one.</summary>
+    internal void ResolveLateReactions()
+    {
+        if (atLateReactions.Count * 2 <= First.Count)
+            foreach (var (index, sinceFlag) in atLateReactions)
+                First[index] = sinceFlag;
+        atLateReactions.Clear();
+    }
+
     /// <summary>Never cast twice, and always when the creature sees its enemy.</summary>
     public bool BeginsFights(int withinMs) => Repeat.Count == 0 && First.Count > 0 && FirstSinceEnemy.Count(ms => ms > withinMs) * OutliersOf <= First.Count;
 

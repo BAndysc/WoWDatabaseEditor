@@ -384,8 +384,8 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
             unit.AddToOpening(e);
             return;
         }
-        if (fight is { HasReacted: false, StartMs: not null, Casts.Count: 0 })
-            fight.StartMs = e.TimeMs; // the aggro comes only now
+        if (fight is { HasReacted: false, StartMs: { } flagged, Casts.Count: 0 })
+            (fight.StartMs, fight.FlaggedMs) = (e.TimeMs, flagged); // the aggro comes only now
         else
             fight.Reactions.Add(e.TimeMs);
         fight.HasReacted = true;

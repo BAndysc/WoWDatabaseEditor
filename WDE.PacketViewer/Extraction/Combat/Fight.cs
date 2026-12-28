@@ -60,6 +60,8 @@ public sealed class Fight
     public required int FirstPacket { get; init; }
     /// <summary>null = it was fighting already when the player came.</summary>
     public required long? StartMs { get; set; }
+    /// <summary>When the client was told that it fights, when it saw its enemy only later. null = at the start</summary>
+    internal long? FlaggedMs { get; set; }
     /// <summary>It saw its enemy: it can be in a fight of its friends before.</summary>
     internal bool HasReacted { get; set; }
     internal List<BystanderCast> OnBystanders { get; } = [];

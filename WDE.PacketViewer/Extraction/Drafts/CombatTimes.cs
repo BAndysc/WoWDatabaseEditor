@@ -16,6 +16,8 @@ public static class CombatTimes
     private const int MaxUnseen = 3;
     /// <summary>One of so many can be wrong.</summary>
     private const int OutliersOf = 10;
+    /// <summary>In percent of the way from the shortest time to the middle one: twice as far, and a quarter more for few samples.</summary>
+    private const int MostlyWithin = 250;
     /// <summary>Of a spell which was seen once per fight: half of the spells in curated scripts repeat within these.</summary>
     public const int UsualRepeatMin = 9000, UsualRepeatMax = 20000;
     /// <summary>A fight which went on so long without another cast: the spell is cast once.</summary>
@@ -128,6 +130,9 @@ public static class CombatTimes
         var tooEarly = sorted.Count / OutliersOf;
         var tooLate = sorted.Count >= ManySamples ? Math.Max(1, tooEarly) : 0;
         var (min, max) = (sorted[tooEarly], sorted[^(1 + tooLate)]);
+        // evenly spread times end as far after the middle as they begin before it: the rest are casts which something held up
+        if (sorted.Count >= OutliersOf)
+            max = Math.Min(max, min + (Median(sorted) - min) * MostlyWithin / 100);
         // the shortest one of a few is not the shortest there is: evenly spread times go on that far on average
         var unseen = sorted.Count > 1 ? Math.Min((max - min) / (sorted.Count - 1), min / MaxUnseen) : 0;
         return new TimeRange(Round(min - unseen, false), Round(max, true));

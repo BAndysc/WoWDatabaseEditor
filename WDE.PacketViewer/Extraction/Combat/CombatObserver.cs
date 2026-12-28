@@ -364,6 +364,7 @@ public sealed class CombatObserver
         var unsurePauses = new List<int>();
         foreach (var fight in fights)
             AddCasts(seen, fight, onSelf, unsurePauses);
+        seen.ResolveLateReactions();
         // (better than to know nothing)
         if (seen.Repeat.Count == 0)
             seen.Repeat.AddRange(unsurePauses);
@@ -418,7 +419,11 @@ public sealed class CombatObserver
     private static void AddFirstCast(CombatObservation seen, Fight fight, FightCast cast)
     {
         if (fight.StartMs is { } start && !fight.IsInterrupted(start, cast.TimeMs))
+        {
             seen.AddFirst((int)fight.ActiveMs(start, cast.TimeMs), (int)fight.ActiveMs(fight.Reactions.Where(reacted => reacted <= cast.TimeMs).Append(start).Max(), cast.TimeMs));
+            if (fight.FlaggedMs is { } flagged && cast.TimeMs - start <= FightRecorder.SameUpdateMs)
+                seen.AddAtLateReaction((int)fight.ActiveMs(flagged, cast.TimeMs));
+        }
         if (cast.HealthPct is { } health)
             seen.HealthOfFirst.Add(health);
         // it goes down only, so the last one is the lowest
