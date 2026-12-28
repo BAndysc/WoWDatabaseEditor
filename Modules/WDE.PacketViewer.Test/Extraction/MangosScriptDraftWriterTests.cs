@@ -53,6 +53,14 @@ public class MangosScriptDraftWriterTests
     }
 
     [Test]
+    public async Task TheAnswersToAHitAreOneEvent()
+    {
+        AmbientAction Answer(uint spell, uint hit) => new() { Kind = AmbientKind.Spell, Spell = spell, RepeatMin = 0, RepeatMax = 0, Answers = new SpellAnswer(hit, default) };
+        var drafts = await Writer(new OpenRelays()).Ambient(7, [Answer(10, 55), Answer(11, 55), Answer(10, 56)], new List<string>());
+        Assert.That(Json(drafts.Single()).SelectToken("script.events")!.Select(e => e["actions"]!.Count()), Is.EqualTo(new[] { 2, 1 }));
+    }
+
+    [Test]
     public async Task WhatComesAtOnceIsOneEvent()
     {
         var both = AmbientKey.Of(10);

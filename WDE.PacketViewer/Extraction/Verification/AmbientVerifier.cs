@@ -84,7 +84,7 @@ internal sealed class AmbientVerifier(CreatureComparison comparison)
     {
         var inFights = fights.Fights.SelectMany(f => f.Casts).Where(c => c.Spell == spell).Select(c => c.Packet).ToHashSet();
         if (casts.Where(packet => !inFights.Contains(packet)).ToList() is { Count: > 0 } inPeace)
-            part.Confirm($"Cast {inPeace.Count} times, the pauses are not compared", inPeace);
+            part.Plausible($"Cast {inPeace.Count} times, the pauses are not compared", inPeace);
         else
             part.Differ($"It was cast {casts.Count} times, but only in fights", casts);
     }
@@ -97,8 +97,10 @@ internal sealed class AmbientVerifier(CreatureComparison comparison)
         var when = new SeenTimes { Count = seen.Count, Repeat = SeenRange.Of(seen.Intervals), RepeatCount = seen.Intervals.Count };
         if (problems.Count > 0)
             part.Differ(string.Join("; ", problems.Select(p => p.Text)), seen.Packets, when, problems.Aggregate(ScriptFaults.None, (all, problem) => all | problem.Fault));
+        else if (others == null && scripted.IsRegular && seen.Intervals.Count == 0)
+            part.Plausible(NoPauses, seen.Packets, when);
         else
-            part.Confirm(others == null ? scripted.IsRegular ? seen.Intervals.Count == 0 ? NoPauses : FewPauses(seen.Intervals.Count) : null : $"It also {others}, so the pauses are not compared", seen.Packets, when);
+            part.Confirm(others == null ? scripted.IsRegular ? FewPauses(seen.Intervals.Count) : null : $"It also {others}, so the pauses are not compared", seen.Packets, when);
     }
 
     /// <summary>What it does as well and this event does not. The event can have several actions, and choose one of them.</summary>
@@ -194,8 +196,8 @@ internal sealed class AmbientVerifier(CreatureComparison comparison)
 
     private void AddMissing(AmbientRecord record)
     {
-        foreach (var (spell, answer) in record.Answers)
-            if (answer.IsOfScript(spells) && !IsCast(spell))
+        foreach (var answer in record.Answers.Values.Concat(record.AnswersToSeveral))
+            if (answer.Reaction.Spell is var spell && answer.IsOfScript(spells) && !IsCast(spell))
                 comparison.AddMissing(new MissingInScript
                 {
                     What = $"casts {spells.Named(spell)} {answer.Reaction.Describe(spells.Named(answer.Reaction.To))}", Spell = spell,
@@ -225,7 +227,7 @@ internal sealed class AmbientVerifier(CreatureComparison comparison)
                 continue;
             comparison.AddMissing(new MissingInScript
             {
-                What = $"outside of fights {Describe(key, seen)}{(isBuff ? " on itself, a long buff" : seen.AnswersPlayers ? $" when a spell of a player hits it ({string.Join(", ", seen.HitsOfPlayers.Select(s => spells.Named(s)))})" : " again and again")}",
+                What = $"outside of fights {Describe(key, seen)}{(isBuff ? " on itself, a long buff" : seen.AnswersPlayers ? $" when a spell of a player hits it ({string.Join(", ", seen.HitsOfPlayers.Keys.Select(s => spells.Named(s)))})" : " again and again")}",
                 Spell = key.Kind == AmbientKind.Spell ? key.Spell : null,
                 Seen = new SeenTimes { Count = seen.Count, Repeat = SeenRange.Of(seen.Intervals) },
                 IsOfLines = key.Kind == AmbientKind.Lines

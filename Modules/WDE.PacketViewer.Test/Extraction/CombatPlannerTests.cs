@@ -367,6 +367,15 @@ public class CombatPlannerTests
         Assert.That((plan.RepeatMin, plan.RepeatMax), Is.EqualTo((10000, expectedMax)));
     }
 
+    [TestCase(192000, 22500)]
+    [TestCase(40000, 40000)]
+    public void FirstCastsAtAnyTimeAreNoTimer(int last, int expectedMax)
+    {
+        var plan = Plan(new CombatObservation { Spell = 1, OnOthers = 4, First = { 4000, 30000, 36000, last }, Repeat = { 12000 } });
+        Assert.That((plan.FirstMin, plan.FirstMax), Is.EqualTo((2500, expectedMax)));
+        Assert.That(notes.Exists(n => n.Contains("too different for a timer")), Is.EqualTo(last != expectedMax));
+    }
+
     [TestCase(7500, CombatCast.Timed)]
     [TestCase(19000, CombatCast.LowHealth)]
     public void AlwaysAtTheSameTimeIsATimer(int last, CombatCast expected)

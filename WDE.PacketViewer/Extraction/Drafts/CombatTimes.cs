@@ -41,6 +41,13 @@ public static class CombatTimes
             : Wider(min, max);
     }
 
+    /// <summary>No timer of a script draws from such a range.</summary>
+    public static bool IsAnyTime(TimeRange first) => first.Max > SurelyOnce && first.Max > first.Min * AnyTimeSpread;
+    private const int AnyTimeSpread = 10;
+
+    /// <summary>The beginning of a range which is too wide.</summary>
+    public static TimeRange Early(TimeRange first) => new(first.Min, first.Min + UsualRepeatMax);
+
     /// <returns>The pauses, from 0 to 0 = only once in a fight.</returns>
     /// <param name="seen">all casts of the spell</param>
     /// <param name="likeThis">the scripts of other creatures with it, null = there are none</param>

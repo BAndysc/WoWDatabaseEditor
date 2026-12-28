@@ -100,6 +100,7 @@ public sealed class CombatObserver
         record.StepsOfAnyTime = record.SpellsOfAnyTime.Count == 0 ? []
             : record.Hits.StepsAfterSome(record.SpellsOfAnyTime, cast.Except(record.SpellsOfAnyTime).Where(s => record.Moments.GetValueOrDefault(s) is { InPeace: > 0 }));
         cast.ExceptWith(record.StepsOfAnyTime.Select(s => s.Spell));
+        record.SpellsAfterLines = TakeOut(cast, s => record.Moments.GetValueOrDefault(s)?.IsAfterLine == true);
         record.SpellsBeforeFights = TakeOut(cast, spell => record.CastsOnBystanders.TryGet(spell, out var before) && record.PacketsOf(spell).All(before.Contains)
             && !record.SpellsOfAnyTime.Contains(spell));
         record.PreparingSpells = TakeOut(cast, s => record.Moments.GetValueOrDefault(s) is { BeforeFight: >= MinBeforeFights } moments && Amounts.IsAtLeast(moments.BeforeFight, moments.All, MostBeforeFights));

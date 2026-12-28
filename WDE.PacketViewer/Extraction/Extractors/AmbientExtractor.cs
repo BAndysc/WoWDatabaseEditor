@@ -53,8 +53,8 @@ public class AmbientExtractor : ISniffCandidateExtractor
             yield return $"channels {string.Join(", ", beams.Select(c => spells.Named(c.Spell)))}";
         if (repeated.Count > 0)
             yield return $"repeats {string.Join(", ", repeated.Select(r => namer.NameOf(r.Key, r.Value)))}";
-        else if (record.Answers.Count > 0 || record.EmotesOfHits != null)
-            yield return $"answers to spells with {string.Join(", ", record.Answers.Keys.Select(s => spells.Named(s)).Concat(record.EmotesOfHits is { } played ? [namer.NameOf(AmbientKey.Emotes, played.Seen)] : []))}";
+        else if (record.Answers.Count > 0 || record.AnswersToSeveral.Count > 0 || record.EmotesOfHits != null)
+            yield return $"answers to spells with {string.Join(", ", record.Answers.Keys.Concat(record.AnswersToSeveral.Select(a => a.Reaction.Spell)).Distinct().Select(s => spells.Named(s)).Concat(record.EmotesOfHits is { } played ? [namer.NameOf(AmbientKey.Emotes, played.Seen)] : []))}";
     }
 
     public async Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
@@ -73,7 +73,7 @@ public class AmbientExtractor : ISniffCandidateExtractor
                 })
                 .OrderByDescending(t => t.Key.Kind).ThenBy(t => t.Key.Spell).ToList();
             var beams = record.EndlessChannels.Where(c => c.Target != null).ToList();
-            if (repeated.Count == 0 && record.Answers.Count == 0 && record.EmotesOfHits == null && beams.Count == 0 || database.GetCachedCreatureTemplate(entry) is not { } template)
+            if (repeated.Count == 0 && record.Answers.Count == 0 && record.AnswersToSeveral.Count == 0 && record.EmotesOfHits == null && beams.Count == 0 || database.GetCachedCreatureTemplate(entry) is not { } template)
                 continue;
             var existing = context.ScriptsOf(template);
             if (existing != null && !context.IncludeExisting)

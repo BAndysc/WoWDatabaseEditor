@@ -80,6 +80,7 @@ public sealed class AmbientObserver
             record.StepsOfAnswers = [.. record.Hits.StepsAfter(answers.Keys, casts).Where(step => step.After.Length <= MaxStepSpreadMs)];
             foreach (var step in record.StepsOfAnswers)
                 record.Actions.Remove(AmbientKey.Of(step.Spell));
+            record.AnswersToSeveral = [.. casts.SelectMany(record.TakeAnswersToSeveral)];
             record.EndlessChannels = FindChannels(record);
             foreach (var channel in record.EndlessChannels)
                 record.Actions.Remove(AmbientKey.Of(channel.Spell));
@@ -282,7 +283,8 @@ public sealed class AmbientObserver
                 unit.Record.Runs.Add(unit.Run = []);
             unit.Run.Add(new TimedCast(spell, e.TimeMs));
             var byPlayers = unit.Record.Hits.HitsOfPlayersAt(unit.Guid, e.TimeMs).ToList();
-            seen.HitsOfPlayers.UnionWith(byPlayers);
+            foreach (var hit in byPlayers)
+                seen.HitsOfPlayers[hit] = seen.HitsOfPlayers.GetValueOrDefault(hit) + 1;
             if (byPlayers.Count > 0)
                 seen.AtHitsOfPlayers++;
             if (deathsOf[unit.Guid].Any(death => death - e.TimeMs is >= 0 and <= DeathMs))

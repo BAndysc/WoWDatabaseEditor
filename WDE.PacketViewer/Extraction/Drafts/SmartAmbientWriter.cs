@@ -43,9 +43,14 @@ internal sealed class SmartAmbientWriter(uint entry, IDatabaseProvider database,
         var events = new List<SmartEvent>();
         foreach (var together in actions.Where(a => a.Answers == null).GroupBy(Timer.Of))
             events.Add(await TimerOf(together.Key, [.. together]));
-        foreach (var action in actions)
-            if (action.Answers is { } answer)
-                events.Add(await AnswerOf(action, answer));
+        foreach (var ofHit in actions.Where(a => a.Answers != null).GroupBy(a => (a.Answers!.Value.Hit, Alone: a.IsOnlyAnswer ? null : a)))
+        {
+            var answer = await AnswerOf(ofHit.First(), ofHit.First().Answers!.Value);
+            var others = new List<SmartAction>();
+            foreach (var other in ofHit.Skip(1))
+                others.Add(await ActionOf(other));
+            events.Add(answer with { Actions = [.. answer.Actions!, .. others] });
+        }
         return [.. lists, Draft(entry, events)];
     }
 

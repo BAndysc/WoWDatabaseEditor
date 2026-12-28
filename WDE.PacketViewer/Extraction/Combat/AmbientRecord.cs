@@ -95,6 +95,21 @@ public sealed class AmbientRecord
         EmotesAtHits.Count > 0 && EmotesAtHits.MaxBy(e => e.Value) is var (to, count) && Hits.CountOfHits(to) is var times && count >= MinEmotesOfHits
         && Amounts.IsAtLeast(count, emotes.Count, MostEmotesOfHits) && Amounts.IsAtLeast(count, times, MostAnsweredHits) ? new EmoteAnswer(to, count, times, emotes) : null;
 
+    /// <summary>What answers to several spells of players, an answer for each of them.</summary>
+    public IReadOnlyList<AmbientAnswer> AnswersToSeveral { get; internal set; } = [];
+
+    /// <summary>When each of the casts came with a hit, and most of these hits made it cast, it is no action any more.</summary>
+    internal IReadOnlyList<AmbientAnswer> TakeAnswersToSeveral(uint spell)
+    {
+        if (!Actions.TryGetValue(AmbientKey.Of(spell), out var seen) || !seen.AnswersPlayers)
+            return [];
+        var answers = seen.HitsOfPlayers.Where(hit => hit.Value * 3 >= Hits.CountOfHits(hit.Key) * 2)
+            .Select(hit => new AmbientAnswer(new SpellReaction(spell, hit.Key, default, hit.Value, HitSource.Player, Hits.CountOfHits(hit.Key), hit.Value), seen)).ToList();
+        if (answers.Count > 0)
+            Actions.Remove(AmbientKey.Of(spell));
+        return answers;
+    }
+
     /// <summary>The casts which always come so long after an answer.</summary>
     public IReadOnlyList<SpellStep> StepsOfAnswers { get; internal set; } = [];
     /// <summary>How many of them died.</summary>

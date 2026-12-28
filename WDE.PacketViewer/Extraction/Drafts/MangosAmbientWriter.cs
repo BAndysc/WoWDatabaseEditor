@@ -27,9 +27,9 @@ internal sealed class MangosAmbientWriter(uint entry, MangosFreeIds freeIds, Sce
     public async Task<IReadOnlyList<SniffScriptDraft>> Write(IReadOnlyList<AmbientAction> actions)
     {
         var events = new List<EventAiEvent>();
-        foreach (var together in actions.GroupBy(a => (a.Together, Alone: a.Together == null ? a : null)))
+        foreach (var together in actions.GroupBy(a => (a.Together, Hit: a.IsOnlyAnswer ? a.Answers?.Hit : null, Alone: a.Together == null && !a.IsOnlyAnswer ? a : null)).SelectMany(g => g.Chunk(EventAiEvent.MaxActions)))
         {
-            var action = together.First();
+            var action = together[0];
             var does = new List<EventAiAction>();
             foreach (var one in together)
                 does.AddRange(await ActionsOf(one));

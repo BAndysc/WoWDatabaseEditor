@@ -62,6 +62,8 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
         public long? SeenSince;
         /// <summary>When a player chose an option of its gossip.</summary>
         public long? AnsweredAt;
+        /// <summary>When it said something the last time.</summary>
+        public long? SpokeAt;
         /// <summary>When it saw an enemy the last time.</summary>
         public long? ReactedAt;
         /// <summary>When a script changed what it is the last time.</summary>
@@ -249,6 +251,8 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
         if (!record.Moments.TryGetValue(spell, out var moments))
             moments = record.Moments[spell] = new CastMoments();
         moments.All++;
+        if (begunAt - unit.SpokeAt is <= SoonAfterLineMs and var sinceLine)
+            moments.SinceLine.Add((int)Math.Max(0, sinceLine)); // (it can speak while it casts)
         if (unit.Fight == null && !unit.IsAtReaction(e) && (e.TimeMs - unit.FoughtUntil <= AfterFightMs && IsOnSelf(e) || !IsRightBeforeFight(e)))
             moments.InPeace++;
         if (unit.Fight == null && !unit.IsAtReaction(e) && IsOnSelf(e) && NextFight(e) - e.TimeMs is >= OpeningMs and <= OpensFightMs)
@@ -264,6 +268,8 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
         unit.LastCasts.RemoveAll(c => e.TimeMs - c.TimeMs > FarewellMs);
         unit.LastCasts.Add(new LastCast(spell, e.TimeMs, IsOnSelf(e)));
     }
+
+    private const int SoonAfterLineMs = 5000;
 
     private bool IsRightBeforeFight(SniffEvent e) => NextFight(e) - e.TimeMs <= OpensFightMs;
 
@@ -289,6 +295,8 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
     private void AddEvent(Unit unit, uint entry, SniffEvent e)
     {
         var fight = unit.Fight;
+        if (e.Type == SniffEventType.Chat)
+            unit.SpokeAt = e.TimeMs;
         switch (e.Type)
         {
             case SniffEventType.Chat when e.UnclearText != null:

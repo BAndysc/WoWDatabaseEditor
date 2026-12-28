@@ -78,7 +78,7 @@ internal sealed class AmbientPlanner
 
     public AmbientPlan Plan()
     {
-        foreach (var answer in record.Answers.Values)
+        foreach (var answer in record.Answers.Values.Concat(record.AnswersToSeveral))
             AddAnswer(answer);
         if (record.EmotesOfHits is { } emotes)
             AddAnswer(emotes);
@@ -179,7 +179,7 @@ internal sealed class AmbientPlanner
         if (seen.AfterDeath is { } after)
             return $"It always came {after} after a creature died ({seen.SinceDeath.Count} of {seen.Count} times): something which happens at the death starts it, and no timer";
         if (key.Kind == AmbientKind.Spell && seen.AnswersPlayers)
-            return $"{seen.AtHitsOfPlayers} of {seen.Count} casts came in the moment in which a spell of a player hit it: {string.Join(", ", seen.HitsOfPlayers.Select(s => spells.Named(s)))}. " +
+            return $"{seen.AtHitsOfPlayers} of {seen.Count} casts came in the moment in which a spell of a player hit it: {string.Join(", ", seen.HitsOfPlayers.Keys.Select(s => spells.Named(s)))}. " +
                    "Events of these hits cast it, and no timer";
         if (key.Kind == AmbientKind.Emotes && seen.IsIrregular)
             return $"{seen.Count} times with pauses of {TimeRange.Of(seen.Intervals)}: rather gestures of a talk (sniff_scene_draft) or a reaction to something, no timer";

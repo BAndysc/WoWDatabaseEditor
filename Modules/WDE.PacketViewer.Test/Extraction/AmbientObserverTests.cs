@@ -178,7 +178,9 @@ public class AmbientObserverTests
             AddHitOfPlayer(i * 12000, 200 + i);
             Add(SniffEventType.SpellCast, i * 12000 + after, spell: Butchering);
         }
-        Assert.That(Observe().Actions[AmbientKey.Of(Butchering)].AnswersPlayers, Is.EqualTo(isAnswer));
+        var record = Observe();
+        Assert.That(record.AnswersToSeveral.Select(a => a.Reaction.To), Is.EqualTo(isAnswer ? new uint[] { 201, 202, 203, 204 } : []));
+        Assert.That(record.Actions.ContainsKey(AmbientKey.Of(Butchering)), Is.EqualTo(!isAnswer));
     }
 
     [TestCase(0, true)]

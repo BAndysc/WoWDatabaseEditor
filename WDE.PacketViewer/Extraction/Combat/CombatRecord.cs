@@ -94,6 +94,8 @@ public sealed class CombatRecord
     public IReadOnlyList<uint> EndlessChannels { get; internal set; } = [];
     /// <summary>What it casts always so long after another spell with which it answers to somebody: the next step of the answer.</summary>
     public IReadOnlyList<SpellStep> StepsOfReactions { get; internal set; } = [];
+    /// <summary>What it casts always so long after a line of its own, also outside of fights.</summary>
+    public IReadOnlyList<uint> SpellsAfterLines { get; internal set; } = [];
     /// <summary>What comes again and again while it channels another spell.</summary>
     public IReadOnlyList<ChannelTick> Ticks { get; internal set; } = [];
     /// <summary>It changes its faction soon after its spawn, null = it does not.</summary>
@@ -207,4 +209,13 @@ internal sealed class CastMoments
     public int AtExit;
     /// <summary>On itself, in the moment in which it got another faction, or somebody left it as a vehicle.</summary>
     public int WithChange;
+    /// <summary>From its last line to each cast which came soon after one, in milliseconds.</summary>
+    public readonly List<int> SinceLine = [];
+
+    /// <summary>One time can be an accident.</summary>
+    private const int MinLines = 2;
+    /// <summary>In milliseconds: a script always waits as long.</summary>
+    private const int SameWait = 700;
+    /// <summary>What makes it speak makes it cast, too, and not a fight: it came without one.</summary>
+    public bool IsAfterLine => InPeace > 0 && All >= MinLines && SinceLine.Count == All && SinceLine.Max() - SinceLine.Min() <= SameWait;
 }

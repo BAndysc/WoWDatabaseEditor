@@ -431,7 +431,7 @@ public class CreatureVerifierTests
         Assert.That(Verify().Checks.Single().Result, Is.EqualTo(expected));
     }
 
-    [TestCase(4600, VerificationResult.Confirmed)]
+    [TestCase(4600, VerificationResult.Plausible)]
     [TestCase(12000, VerificationResult.Differs)]
     [TestCase(-4600, VerificationResult.Differs)]
     public void TheSpellsOfAListHaveTheirPause(int pause, VerificationResult expected)
@@ -443,7 +443,7 @@ public class CreatureVerifierTests
         Add(Bolt, 5000);
         Add(Shield, 5000 + pause);
         var checks = CreatureVerifier.Verify(script, fights, record, spells).Checks;
-        Assert.That(checks.Select(c => c.Result), Is.EqualTo(new[] { VerificationResult.Confirmed, expected }));
+        Assert.That(checks.Select(c => c.Result), Is.EqualTo(new[] { VerificationResult.Plausible, expected }));
     }
 
     [TestCase(Bolt, VerificationResult.Confirmed)]
@@ -456,9 +456,9 @@ public class CreatureVerifierTests
         Assert.That((report.Checks.Single().Result, report.Missing.Count), Is.EqualTo((expected, 0)));
     }
 
-    [TestCase(AmbientKind.Spell, 9000, VerificationResult.Confirmed)]
+    [TestCase(AmbientKind.Spell, 9000, VerificationResult.Plausible)]
     [TestCase(AmbientKind.Spell, 600000, VerificationResult.Differs)]
-    [TestCase(AmbientKind.Lines, 600000, VerificationResult.Confirmed, Description = "the player can be too far away to hear it")]
+    [TestCase(AmbientKind.Lines, 600000, VerificationResult.Plausible, Description = "the player can be too far away to hear it")]
     public void WhatIsSeenOnceIsNoTimer(AmbientKind kind, int silence, VerificationResult expected)
     {
         var seen = new AmbientObservation { Count = 2 };

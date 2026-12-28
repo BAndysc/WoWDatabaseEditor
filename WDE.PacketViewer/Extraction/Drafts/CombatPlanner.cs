@@ -53,12 +53,18 @@ public static class CombatPlanner
         var cast = seen.IsOnlyInOpenings ? CombatCast.Aggro : likeThis?[0].Cast ?? Guess(seen);
         var target = TargetOf(seen, cast, likeThis);
         var first = cast == CombatCast.Timed ? CombatTimes.First(seen, likeThis) : default;
+        var draftedFirst = first;
+        if (cast == CombatCast.Timed && CombatTimes.IsAnyTime(first))
+        {
+            notes.Add($"{name}: the first casts came {TimeRange.Of(seen.First)} after the start of the fights, too different for a timer. The draft begins with the early ones, but rather something else makes it cast: a distance, a condition, an enemy which is no player");
+            draftedFirst = CombatTimes.Early(first);
+        }
         var repeat = CombatTimes.Repeats(seen, likeThis, cast, notes, name);
         var range = cast == CombatCast.Range ? RangeOf(seen, likeThis) : default;
         var isMain = !IsRareOrLate(seen, repeat) && (seen.Repeat.Count < (likeThis == null ? 1 : CombatTimes.EnoughSamples) || seen.Repeat.Min() <= MaxMainSpellPauseMs) &&
                      (likeThis == null ? cast == CombatCast.Range && !IsFromAfar(seen) && (seen.IsShot || !NeedsDistance(seen)) : likeThis.Count(p => p.IsMainSpell) * 2 > likeThis.Count);
         if (cast == CombatCast.Range && !isMain && ComesAfterEnemy(seen, range))
-            (cast, range, first) = (CombatCast.Timed, default, CombatTimes.First(seen, null));
+            (cast, range, first, draftedFirst) = (CombatCast.Timed, default, CombatTimes.First(seen, null), CombatTimes.First(seen, null));
         var comesUntil = cast == CombatCast.Aggro ? AggroMs : first.Max;
         var chance = cast is CombatCast.Timed or CombatCast.Aggro ? ChanceOf(seen, comesUntil, cast == CombatCast.Aggro) : CombatSpell.Always;
         var healthPct = HealthPctOf(seen, cast, likeThis);
@@ -89,7 +95,7 @@ public static class CombatPlanner
 
         return new CombatSpell
         {
-            Spell = seen.Spell, Cast = cast, Target = target, FirstMin = first.Min, FirstMax = first.Max, RepeatMin = repeat.Min, RepeatMax = repeat.Max,
+            Spell = seen.Spell, Cast = cast, Target = target, FirstMin = draftedFirst.Min, FirstMax = draftedFirst.Max, RepeatMin = repeat.Min, RepeatMax = repeat.Max,
             HealthPct = healthPct,
             RangeMin = range.Min,
             RangeMax = range.Max,

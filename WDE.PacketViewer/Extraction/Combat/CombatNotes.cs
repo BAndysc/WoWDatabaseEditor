@@ -12,6 +12,7 @@ namespace WDE.PacketViewer.Extraction.Combat;
 internal sealed class CombatNotes(CombatRecord record, IDbcSpellService spells)
 {
     private const int ShownLines = 5;
+    private const int WithLineMs = 500;
     private readonly List<string> notes = [];
 
     public IReadOnlyList<string> Write()
@@ -56,6 +57,9 @@ internal sealed class CombatNotes(CombatRecord record, IDbcSpellService spells)
     /// <summary>The casts which are steps of scenes.</summary>
     private void AddSteps()
     {
+        foreach (var spell in record.SpellsAfterLines)
+            notes.Add($"Left out: {spells.Named(spell)}. It always begins {(record.Moments[spell].SinceLine.Max() <= WithLineMs ? "together with" : $"{TimeRange.Of(record.Moments[spell].SinceLine)} after")} a line of its own ({record.Moments[spell].All} times, first in packet {record.PacketsOf(spell).First()}), " +
+                "also outside of fights: what makes it speak makes it cast, too, e.g. somebody it sees. sniff_scene_draft from the line on drafts both");
         foreach (var spell in record.FarewellSpells)
             notes.Add($"{spells.Named(spell)} is cast only {(CombatObserver.IsAtExit(record, spell) ? "in the moment in which it stops to fight" : "right before it despawns or dies")} " +
                 $"(packet {record.PacketsOf(spell).First()}): it belongs to what makes the creature leave, and not to the fight");

@@ -492,6 +492,23 @@ public class CombatObserverTests
         Assert.That(SpellPairs.Find(Observe().Fights, [Rush, Cleave]), Has.Count.EqualTo(pairs));
     }
 
+    [TestCase(true, 2000, true)]
+    [TestCase(true, 4000, false, Description = "the pause is another one each time")]
+    [TestCase(false, 2000, false, Description = "only in fights: the line can be the one of the aggro")]
+    public void ACastAfterALineIsNoPartOfTheFight(bool alsoInPeace, int secondPause, bool isAfterLine)
+    {
+        void Say(long time, string guid) => sniff.Events.Add(new SniffEvent { Type = SniffEventType.Chat, TimeMs = time, Packet = sniff.Events.Count, Guid = guid, Entry = Entry, ObjectType = UniversalHighGuid.Creature, Text = "Who goes there?!" });
+        if (!alsoInPeace)
+            Add(SniffEventType.CombatEnter, 900);
+        Say(1000, "a");
+        Add(SniffEventType.SpellCast, 3000, Rush);
+        Add(SniffEventType.CombatEnter, 99000, guid: "b");
+        Say(100000, "b");
+        Add(SniffEventType.SpellCast, 100000 + secondPause, Rush, guid: "b");
+        Add(SniffEventType.CombatExit, 160000, guid: "b");
+        Assert.That(Observe().SpellsAfterLines.Contains(Rush), Is.EqualTo(isAfterLine));
+    }
+
     [TestCase("Boulder Rush", 9000, 1)]
     [TestCase("Boulder Rush", 30000, 0, Description = "also without the channel")]
     [TestCase("Cleave", 9000, 0, Description = "nothing tells that it belongs to it")]

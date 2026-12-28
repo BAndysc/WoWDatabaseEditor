@@ -30,6 +30,8 @@ public sealed class AmbientAction
     public required int RepeatMax { get; init; }
     /// <summary>The timer starts again only when the creature comes home from a fight.</summary>
     public bool IsOnce => Answers == null && RepeatMax == 0;
+    /// <summary>It answers at once, and nothing comes after it: one event can do all such answers to a hit.</summary>
+    public bool IsOnlyAnswer => Answers is { IsAtOnce: true } && Then.Count == 0;
     /// <summary>The spells which come after it, in the order of time.</summary>
     public IReadOnlyList<AmbientFollower> Then { get; init; } = [];
     /// <summary>The spells one of which is cast instead of it, the most frequent first.</summary>

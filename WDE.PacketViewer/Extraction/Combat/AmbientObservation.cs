@@ -71,8 +71,8 @@ public sealed class AmbientObservation
     public int OnSelf { get; set; }
     /// <summary>How many came in the moment in which a spell of a player hit the creature.</summary>
     public int AtHitsOfPlayers { get; set; }
-    /// <summary>These spells.</summary>
-    public HashSet<uint> HitsOfPlayers { get; } = [];
+    /// <summary>How many of them came with each spell.</summary>
+    public Dictionary<uint, int> HitsOfPlayers { get; } = [];
     /// <summary>How many came right before the creature died.</summary>
     public int AtOwnDeath { get; set; }
 
