@@ -61,92 +61,118 @@ public class PatrolExtractor : ISniffCandidateExtractor
     {
         var walkers = context.Creatures.Where(c => !c.IsSummon && c.WasAlreadyThere && c.Tracks.Count > 0 && c.RandomRatio <= RandomMovementRatio);
         var stops = new PathStopReader(context.Sniffs, spells);
-        var withoutSpawn = new Dictionary<uint, List<(SniffedObject unit, PatrolPath path, List<int> packets)>>();
+        var withoutSpawn = new Dictionary<uint, List<Walker>>();
         foreach (var group in walkers.GroupBy(c => c.DatabaseGuid is { } guid ? "db" + guid : c.GuidString))
         {
             token.ThrowIfCancellationRequested();
             var units = group.ToList();
-            var unit = units[0];
-            var path = PatrolPathFinder.Find(units.SelectMany(u => u.Tracks).ToList());
-            if (path == null)
+            if (PatrolPathFinder.Find(units.SelectMany(u => u.Tracks).ToList()) is not { } path)
                 continue;
 
-            var notes = new List<string> { path.Reason };
-            var name = $"{unit.Name ?? "creature"} ({unit.Entry})";
-            var packets = units.SelectMany(u => u.Tracks).Select(t => t.FirstPacket).Order().Take(SniffCandidate.MaxPackets).ToList();
-            var guids = units.Select(u => u.GuidString).ToList();
-
-            if (unit.DatabaseCreature is not { } spawn)
+            var walker = new Walker(units, path);
+            if (walker.Unit.DatabaseCreature is { } spawn)
             {
-                if (!context.OnlyEntry.HasValue)
-                {
-                    if (!withoutSpawn.TryGetValue(unit.Entry, out var others))
-                        others = withoutSpawn[unit.Entry] = new();
-                    others.Add((unit, path, packets));
-                    continue;
-                }
-                notes.Add("The creature has no spawn in the database: add the spawn first (kind 'spawn')");
-                result.Add(new SniffCandidate
-                {
-                    Id = $"patrol:{unit.GuidString}", Kind = Kind, Entry = unit.Entry, SniffGuids = guids, Packets = packets, Notes = notes,
-                    Title = $"{name}: a path, but no spawn", Confidence = ExtractionConfidence.Low, Details = Details(path, path.Points)
-                });
-                continue;
+                if (await OfSpawn(context, walker, spawn, stops) is { } candidate)
+                    result.Add(candidate);
             }
-
-            var points = PatrolPathFinder.StartAt(path, new Vector3(spawn.X, spawn.Y, spawn.Z));
-            var existing = (await paths.Of(spawn))?.Points;
-            if (existing is { Count: > 1 })
-            {
-                if (!context.IncludeExisting)
-                    continue;
-                notes.Add($"The spawn has a path of {existing.Count} points already, applying replaces it. The new points are up to " +
-                          $"{points.Max(p => PatrolPathFinder.DistanceTo(existing.Select(e => new TrackPoint(e.Position)).ToList(), p.Position)):0.#} yd from it");
-            }
-            if (path.Shape == PatrolShape.Partial)
-                notes.Add("The end of the path was not seen: the creature would walk straight from the last point to the first one");
-            if (path.Speed > RunSpeed)
-                notes.Add($"It runs ({path.Speed:0.#} yd/s)");
-            if (unit.AlternativeSpawns.Count > 0)
-                notes.Add($"Other spawns of the entry at the same place: {string.Join(", ", unit.AlternativeSpawns)}");
-
-            if (existing is not { Count: > 1 } && stops.Read(units) is { Count: > 0 } busy)
-                notes.Add($"It does something at {busy.Count} of its stops: add the path, then look for the scripts of its points (kind '{PathScriptExtractor.KindName}')");
-            else if (existing is { Count: > 1 } && existing.Any(p => p.HasScript))
-                notes.Add("Points of the path in the database start scripts: the new points have none, set them again");
-
-            var ofEntry = await IsPathOfEntry(context, spawn);
-            if (ofEntry)
-                notes.Add("The entry has a single spawn: the path is added to the entry");
-
-            result.Add(new SniffCandidate
-            {
-                Id = $"patrol:{spawn.Guid}", Kind = Kind, Entry = unit.Entry, DatabaseGuid = spawn.Guid, SniffGuids = guids, Packets = packets,
-                Notes = notes, Confidence = path.Confidence, Details = Details(path, points),
-                Title = $"{name}: {ShapeName(path.Shape)} path, {points.Count} points, {path.Length:0} yd",
-                CreateQuery = _ => CreateQuery(spawn, points, path.Speed > RunSpeed, unit.Name, ofEntry),
-                Preview = new SniffPreview.Path(spawn.Map, spawn.Entry, spawn.Guid, ofEntry, Comment(unit.Name, spawn, ofEntry),
-                    points.Select((p, i) => new Point(0, (uint)i + 1, p, path.Speed > RunSpeed).ToUniversal()).ToList())
-            });
+            else if (context.OnlyEntry.HasValue)
+                result.Add(WithoutSpawn(walker));
+            else if (withoutSpawn.TryGetValue(walker.Unit.Entry, out var others))
+                others.Add(walker);
+            else
+                withoutSpawn[walker.Unit.Entry] = [walker];
         }
+        result.AddRange(withoutSpawn.Values.Select(WithoutSpawns));
+    }
 
-        // one line per entry: a walker without a spawn has nothing to apply yet
-        foreach (var (entry, units) in withoutSpawn)
-            result.Add(new SniffCandidate
-            {
-                Id = $"patrol:entry{entry}", Kind = Kind, Entry = entry, Confidence = ExtractionConfidence.Low,
-                SniffGuids = units.Select(u => u.unit.GuidString).Take(SniffCandidate.MaxGuids).ToList(), Packets = units.SelectMany(u => u.packets).Order().Take(SniffCandidate.MaxPackets).ToList(),
-                Title = $"{units[0].unit.Name ?? "creature"} ({entry}): {(units.Count == 1 ? "a path" : $"{units.Count} paths")}, but no spawn",
-                Notes = new List<string>
-                {
-                    "The creatures have no spawn in the database: add the spawns first (kind 'spawn'), then look for the paths again",
-                    "The points of the paths are listed when only this entry is asked for"
-                },
-                Details = units.Take(SniffCandidate.MaxGuids).Select(u => new
-                {
-                    guid = u.unit.GuidString, shape = u.path.Shape.ToString(), length = u.path.Length, points = u.path.Points.Count
-                }).ToList()
-            });
+    /// <returns>null = the spawn has a path already</returns>
+    private async Task<SniffCandidate?> OfSpawn(SniffExtractionContext context, Walker walker, ICreature spawn, PathStopReader stops)
+    {
+        var (unit, path) = (walker.Unit, walker.Path);
+        var existing = (await paths.Of(spawn))?.Points;
+        if (existing is { Count: > 1 } && !context.IncludeExisting)
+            return null;
+
+        var points = PatrolPathFinder.StartAt(path, new Vector3(spawn.X, spawn.Y, spawn.Z));
+        var ofEntry = await IsPathOfEntry(context, spawn);
+        var notes = NotesOf(walker, points, existing, stops);
+        if (ofEntry)
+            notes.Add("The entry has a single spawn: the path is added to the entry");
+
+        return new SniffCandidate
+        {
+            Id = $"patrol:{spawn.Guid}", Kind = Kind, Entry = unit.Entry, DatabaseGuid = spawn.Guid, SniffGuids = walker.Guids, Packets = walker.Packets,
+            Notes = notes, Confidence = path.Confidence, Details = Details(path, points),
+            Title = $"{walker.Name}: {ShapeName(path.Shape)} path, {points.Count} points, {path.Length:0} yd",
+            CreateQuery = _ => CreateQuery(spawn, points, path.Speed > RunSpeed, unit.Name, ofEntry),
+            Preview = new SniffPreview.Path(spawn.Map, spawn.Entry, spawn.Guid, ofEntry, Comment(unit.Name, spawn, ofEntry),
+                points.Select((p, i) => new Point(0, (uint)i + 1, p, path.Speed > RunSpeed).ToUniversal()).ToList())
+        };
+    }
+
+    /// <param name="walker">with a spawn in the database</param>
+    /// <param name="points">the new path</param>
+    /// <param name="existing">the path in the database, null = none</param>
+    /// <param name="stops">tells what it does on the way</param>
+    private static List<string> NotesOf(Walker walker, List<TrackPoint> points, IReadOnlyList<SpawnPathPoint>? existing, PathStopReader stops)
+    {
+        var path = walker.Path;
+        var notes = new List<string> { path.Reason };
+        if (existing is { Count: > 1 })
+            notes.Add($"The spawn has a path of {existing.Count} points already, applying replaces it. The new points are up to " +
+                      $"{points.Max(p => PatrolPathFinder.DistanceTo(existing.Select(e => new TrackPoint(e.Position)).ToList(), p.Position)):0.#} yd from it");
+        if (path.Shape == PatrolShape.Partial)
+            notes.Add("The end of the path was not seen: the creature would walk straight from the last point to the first one");
+        if (path.Speed > RunSpeed)
+            notes.Add($"It runs ({path.Speed:0.#} yd/s)");
+        if (walker.Unit.AlternativeSpawns.Count > 0)
+            notes.Add($"Other spawns of the entry at the same place: {string.Join(", ", walker.Unit.AlternativeSpawns)}");
+
+        if (existing is not { Count: > 1 })
+        {
+            if (stops.Read(walker.Units) is { Count: > 0 } busy)
+                notes.Add($"It does something at {busy.Count} of its stops: add the path, then look for the scripts of its points (kind '{PathScriptExtractor.KindName}')");
+        }
+        else if (existing.Any(p => p.HasScript))
+            notes.Add("Points of the path in the database start scripts: the new points have none, set them again");
+        return notes;
+    }
+
+    private SniffCandidate WithoutSpawn(Walker walker) => new()
+    {
+        Id = $"patrol:{walker.Unit.GuidString}", Kind = Kind, Entry = walker.Unit.Entry, SniffGuids = walker.Guids, Packets = walker.Packets,
+        Notes = [walker.Path.Reason, "The creature has no spawn in the database: add the spawn first (kind 'spawn')"],
+        Title = $"{walker.Name}: a path, but no spawn", Confidence = ExtractionConfidence.Low, Details = Details(walker.Path, walker.Path.Points)
+    };
+
+    /// <summary>One line per entry: a walker without a spawn has nothing to apply yet.</summary>
+    private SniffCandidate WithoutSpawns(List<Walker> walkers) => new()
+    {
+        Id = $"patrol:entry{walkers[0].Unit.Entry}", Kind = Kind, Entry = walkers[0].Unit.Entry, Confidence = ExtractionConfidence.Low,
+        SniffGuids = walkers.Select(w => w.Unit.GuidString).Take(SniffCandidate.MaxGuids).ToList(), Packets = walkers.SelectMany(w => w.Packets).Order().Take(SniffCandidate.MaxPackets).ToList(),
+        Title = $"{walkers[0].Name}: {(walkers.Count == 1 ? "a path" : $"{walkers.Count} paths")}, but no spawn",
+        Notes =
+        [
+            "The creatures have no spawn in the database: add the spawns first (kind 'spawn'), then look for the paths again",
+            "The points of the paths are listed when only this entry is asked for"
+        ],
+        Details = walkers.Take(SniffCandidate.MaxGuids).Select(w => new
+        {
+            guid = w.Unit.GuidString, shape = w.Path.Shape.ToString(), length = w.Path.Length, points = w.Path.Points.Count
+        }).ToList()
+    };
+
+    /// <summary>A creature with the path which it walked.</summary>
+    /// <param name="units">the same creature, once for each time it was in sight</param>
+    /// <param name="path">of all of them</param>
+    private sealed class Walker(List<SniffedObject> units, PatrolPath path)
+    {
+        public List<SniffedObject> Units => units;
+        public SniffedObject Unit => units[0];
+        public PatrolPath Path => path;
+        public string Name { get; } = $"{units[0].Name ?? "creature"} ({units[0].Entry})";
+        public List<string> Guids { get; } = units.Select(u => u.GuidString).ToList();
+        public List<int> Packets { get; } = units.SelectMany(u => u.Tracks).Select(t => t.FirstPacket).Order().Take(SniffCandidate.MaxPackets).ToList();
     }
 
     private static string ShapeName(PatrolShape shape) => shape switch
