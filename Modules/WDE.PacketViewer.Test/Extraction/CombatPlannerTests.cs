@@ -228,6 +228,16 @@ public class CombatPlannerTests
         Assert.That(notes, Has.Some.Contains("1 of 6 fights"));
     }
 
+    /// <summary>One pause of 3.6 s tells 5 s at most. A longer silence is a longer pause, a very long one another phase.</summary>
+    [TestCase(6000, 5000)]
+    [TestCase(12300, 12500)]
+    [TestCase(80000, 5000)]
+    public void ASilenceMakesTheOnlyPauseLonger(int silence, int repeatMax)
+    {
+        var plan = Plan(new CombatObservation { Spell = 1, First = { 4000 }, Repeat = { 3600 }, OnOthers = 2, LongestWithout = silence, LongestWhileCasting = silence });
+        Assert.That(plan.RepeatMax, Is.EqualTo(repeatMax));
+    }
+
     [Test]
     public void SeenOnceRepeatsWithAGuess()
     {

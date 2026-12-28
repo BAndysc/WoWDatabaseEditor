@@ -92,7 +92,7 @@ public static class CombatTimes
             }
         }
         if (seen.Repeat.Count > 0)
-            return Wider(min, max);
+            return UntilSilence(Wider(min, max), seen);
         if (cast == CombatCast.LowHealth || seen.LongestWithout >= SurelyOnce)
             return default;
         notes.Add($"{name}: no second cast in a fight was seen, the repeat time is a guess");
@@ -106,6 +106,13 @@ public static class CombatTimes
 
     /// <summary>One or two samples: the real times go on by a quarter to both sides.</summary>
     private static TimeRange Wider(int min, int max) => new(Round(min * 3 / 4, false), Round(max * 5 / 4, true));
+
+    /// <summary>So many times longer it is another phase of the fight, and no pause.</summary>
+    private const int StoppedAfter = 3, StoppedAfterMs = 20000;
+
+    /// <summary>With one or two samples a fight which went on without it tells of longer pauses, too.</summary>
+    private static TimeRange UntilSilence(TimeRange repeat, CombatObservation seen) =>
+        TimerComparison.IsOver(seen.LongestWhileCasting, repeat.Max) && seen.LongestWhileCasting <= Math.Min(StoppedAfterMs, StoppedAfter * repeat.Max) ? repeat with { Max = Round(seen.LongestWhileCasting, true) } : repeat;
 
     /// <param name="First">after the start of the fight</param>
     /// <param name="Repeat">the pauses</param>
