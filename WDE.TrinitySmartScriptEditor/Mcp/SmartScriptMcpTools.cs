@@ -406,6 +406,9 @@ public sealed class SmartScriptUpdateInput
 
     [Description("When true, the generated SQL is also executed against the database. Default: false = only return the SQL for review. Not allowed while the script's document is open in the editor.")]
     public bool Execute { get; init; }
+
+    [Description("True = only the SQL, also when the script is open in the editor: the document stays as it is. Has no effect with execute")]
+    public bool OnlySql { get; init; }
 }
 
 public sealed class SmartScriptUpdateOutput
@@ -475,7 +478,7 @@ public class SmartScriptUpdateTool : McpTool<SmartScriptUpdateInput, SmartScript
     {
         var type = SmartScriptMcpModel.ParseScriptType(input.ScriptType);
 
-        var openDocument = SmartScriptMcpModel.FindOpenDocument(documentManager.Value, input.EntryOrGuid, type);
+        var openDocument = input is { OnlySql: true, Execute: false } ? null : SmartScriptMcpModel.FindOpenDocument(documentManager.Value, input.EntryOrGuid, type);
         if (openDocument != null)
         {
             var applied = ApplyToOpenDocument(openDocument, input, type);

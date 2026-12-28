@@ -25,6 +25,9 @@ namespace WDE.MangosEventAiEditor.Mcp
 
         [Description("When true, the generated SQL is executed against the world database. When false (default), the SQL is only returned for review. Not allowed while the document is open in the editor - the changes are applied to the open document instead and the user saves them.")]
         public bool Execute { get; set; }
+
+        [Description("True = only the SQL, also when the script is open in the editor: the document stays as it is. Has no effect with execute")]
+        public bool OnlySql { get; set; }
     }
 
     public class EventAiUpdateOutput
@@ -92,7 +95,7 @@ namespace WDE.MangosEventAiEditor.Mcp
             if (input.Script == null!)
                 throw new McpToolException("Missing required 'script' object.");
 
-            var openDocument = EventAiMcpModelBuilder.FindOpenDocument(documentManager.Value, input.EntryOrGuid);
+            var openDocument = input is { OnlySql: true, Execute: false } ? null : EventAiMcpModelBuilder.FindOpenDocument(documentManager.Value, input.EntryOrGuid);
             if (openDocument != null)
             {
                 if (input.Execute)

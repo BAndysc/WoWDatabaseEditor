@@ -525,6 +525,9 @@ public sealed class TableChangeInput
 
     [Description("When true, the generated SQL is also executed against the database. Default: false = only return the SQL for review")]
     public bool Execute { get; init; }
+
+    [Description("True = only the SQL, also when the table is open in the editor: the document stays as it is. Has no effect with execute")]
+    public bool OnlySql { get; init; }
 }
 
 public sealed class TableChangeOutput
@@ -601,12 +604,13 @@ public class TableChangeTool : McpTool<TableChangeInput, TableChangeOutput>
                 Fields = input.Fields?.ToDictionary(
                     f => f.Key.Contains('.') ? f.Key : $"{foreign.TableName}.{f.Key}",
                     f => f.Value),
-                Execute = input.Execute
+                Execute = input.Execute,
+                OnlySql = input.OnlySql
             };
         }
 
         var openDocuments = FindOpenDocuments(definition);
-        if (input.Operation == TableOperation.Update && openDocuments.Count > 0 &&
+        if (input.Operation == TableOperation.Update && openDocuments.Count > 0 && input is not { OnlySql: true, Execute: false } &&
             input.Key is { Count: > 0 } && input.Fields is { Count: > 0 } && input.Where == null)
         {
             // every open document of the table, not only the first one: with two creature_template tabs open, a
