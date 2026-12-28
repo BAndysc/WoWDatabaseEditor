@@ -46,89 +46,110 @@ public class CreatureAddonExtractor : ISniffCandidateExtractor
         public bool Any => Mount.HasValue || StandState.HasValue || AnimTier.HasValue || VisFlags.HasValue || Sheath.HasValue || Emote.HasValue || Auras.Length > 0;
     }
 
+    /// <summary>How a unit looked.</summary>
+    /// <param name="Unit">that was seen</param>
+    /// <param name="State">when it came into sight</param>
+    /// <param name="Own">the addon of the spawn itself, null = it has none</param>
+    /// <param name="Difference">to what the database gives it</param>
+    private sealed record Look(SniffedObject Unit, SniffCreatureState State, ICreatureAddon? Own, Difference Difference);
+
+    /// <summary>The row which has to change.</summary>
+    /// <param name="Key">entry or guid</param>
+    /// <param name="IsTemplate">true = of the entry</param>
+    /// <param name="Exists">false = it is a new row</param>
+    /// <param name="Current">what the units have now, from any row</param>
+    private readonly record struct AddonRow(uint Key, bool IsTemplate, bool Exists, IBaseCreatureAddon? Current);
+
     public async Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
     {
-        foreach (var entryGroup in context.Creatures.Where(c => !c.IsSummon && !c.IsPassenger).GroupBy(c => c.Entry))
+        foreach (var ofEntry in context.Creatures.Where(c => !c.IsSummon && !c.IsPassenger).GroupBy(c => c.Entry))
         {
             token.ThrowIfCancellationRequested();
-            var entry = entryGroup.Key;
-            var seen = entryGroup.Select(c => (unit: c, state: c.Sightings.Select(s => s.Info.State).FirstOrDefault(s => s != null)))
-                .Where(c => c.state != null && c.state.StandState != StandStateDead).ToList();
-            if (seen.Count == 0)
+            var template = await database.GetCreatureTemplateAddon(ofEntry.Key);
+            if (await LooksOf(ofEntry, template) is not { Count: > 0 } looks)
                 continue;
 
-            var template = await database.GetCreatureTemplateAddon(entry);
-            var differences = new List<(SniffedObject unit, SniffCreatureState state, ICreatureAddon? own, Difference diff)>();
-            foreach (var (unit, state) in seen)
+            var spawnCount = context.CreatureSpawns[ofEntry.Key].Count;
+            if (CommonOfEntry(looks, spawnCount) is { } common)
             {
-                var own = unit.DatabaseCreature is { } spawn ? await database.GetCreatureAddon(entry, spawn.Guid) : null;
-                differences.Add((unit, state!, own, Compare(state!, (IBaseCreatureAddon?)own ?? template)));
+                if (common.Any)
+                    result.Add(ToCandidate(new AddonRow(ofEntry.Key, true, template != null, template), looks[0].State, common, [.. looks.Select(l => l.Unit)],
+                        looks.Count > 1 ? ExtractionConfidence.High : ExtractionConfidence.Medium,
+                        spawnCount <= 1 ? "The entry has a single spawn" : $"The same for all {looks.Count} seen spawns ({spawnCount} in the database)"));
             }
-
-            var first = differences[0].diff;
-            var spawnCount = context.CreatureSpawns[entry].Count;
-            // one spawn is the entry. A script gives random looks to some creatures: only what it had each time belongs to it
-            if (spawnCount <= 1 && differences.Count > 1 && differences.All(d => d.own == null))
-            {
-                first = differences.Select(d => d.diff).Aggregate(Common);
-                differences = differences.Select(d => (d.unit, d.state, d.own, first)).ToList();
-            }
-            bool same = differences.All(d => d.own == null && d.diff == first) && (differences.Count > 1 || spawnCount <= 1);
-            if (same)
-            {
-                if (first.Any)
-                    Add(entry, true, template != null, template, differences[0].state, first, differences.Select(d => d.unit).ToList(),
-                        differences.Count > 1 ? ExtractionConfidence.High : ExtractionConfidence.Medium,
-                        spawnCount <= 1 ? "The entry has a single spawn" : $"The same for all {differences.Count} seen spawns ({spawnCount} in the database)");
-                continue;
-            }
-
-            // some spawns fly and some don't: they were only seen in the middle of a flight
-            if (differences.Select(d => d.state.AnimTier).Distinct().Count() > 1)
-                differences = differences.Select(d => (d.unit, d.state, d.own, d.diff with { AnimTier = null })).ToList();
-
-            foreach (var respawns in differences.Where(d => d.unit.DatabaseCreature != null).GroupBy(d => d.unit.DatabaseCreature!.Guid))
-            {
-                // a script gives random looks to some creatures: only what the spawn had each time belongs to it
-                var diff = respawns.Select(d => d.diff).Aggregate(Common);
-                if (!diff.Any)
-                    continue;
-                var (unit, state, own, _) = respawns.First();
-                Add(unit.DatabaseCreature!.Guid, false, own != null, (IBaseCreatureAddon?)own ?? template, state, diff,
-                    new List<SniffedObject> { unit }, ExtractionConfidence.Medium,
-                    differences.Count > 1 ? "Other spawns of the entry look different" : $"Only 1 of {spawnCount} spawns was seen");
-            }
+            else
+                AddSpawns(looks, template, spawnCount, result);
         }
+    }
 
-        void Add(uint key, bool isTemplate, bool rowExists, IBaseCreatureAddon? current, SniffCreatureState state, Difference diff,
-            List<SniffedObject> units, ExtractionConfidence confidence, string note)
+    private async Task<List<Look>> LooksOf(IGrouping<uint, SniffedObject> ofEntry, IBaseCreatureAddon? template)
+    {
+        var looks = new List<Look>();
+        foreach (var unit in ofEntry)
         {
-            var unit = units[0];
-            var notes = new List<string> { note };
-            var auras = Merge(current?.Auras, diff.Auras);
-            if (diff.Auras.Length > 0)
-                notes.Add("Check that the auras are not given by a script, a spell of the creature or a quest: " + string.Join(", ",
-                    diff.Auras.Split(' ').Select(a => spells.Named(uint.Parse(a)))));
-            bool newRow = !rowExists && current == null;
-            var update = new CreatureAddonUpdate
-            {
-                Key = key, IsTemplate = isTemplate, RowExists = rowExists, Current = current,
-                Mount = diff.Mount, StandState = diff.StandState, AnimTier = diff.AnimTier, VisFlags = diff.VisFlags, Emote = diff.Emote,
-                // the core reads these from the row as soon as there is one, instead of its defaults
-                Sheath = newRow ? state.Sheath : diff.Sheath,
-                PvP = newRow && (columns & CreatureAddonColumns.PvP) != 0 ? state.PvP : null,
-                Auras = diff.Auras.Length > 0 ? auras : null,
-                Comment = $"{unit.Name} ({unit.Entry})"
-            };
-            result.Add(new SniffCandidate
-            {
-                Id = isTemplate ? $"addon:entry:{key}" : $"addon:{key}", Kind = Kind, Entry = unit.Entry, DatabaseGuid = isTemplate ? null : key,
-                SniffGuids = units.Select(u => u.GuidString).Take(SniffCandidate.MaxGuids).ToList(), Packets = new List<int> { state.Packet }, Notes = notes, Confidence = confidence,
-                Title = $"{unit.Name} ({unit.Entry}){(isTemplate ? "" : $" guid {key}")}: {Describe(diff)}",
-                Details = new { diff.Mount, diff.StandState, diff.AnimTier, diff.VisFlags, diff.Sheath, diff.Emote, auras = diff.Auras },
-                CreateQuery = _ => Task.FromResult<IQuery?>(addons.TryUpdate(update))
-            });
+            if (unit.Sightings.Select(s => s.Info.State).FirstOrDefault(s => s != null) is not { StandState: not StandStateDead } state)
+                continue;
+            var own = unit.DatabaseCreature is { } spawn ? await database.GetCreatureAddon(ofEntry.Key, spawn.Guid) : null;
+            looks.Add(new Look(unit, state, own, Compare(state, own ?? template)));
         }
+        return looks;
+    }
+
+    /// <returns>null = the spawns look different, or it is not known that all do the same</returns>
+    private static Difference? CommonOfEntry(List<Look> looks, int spawnCount)
+    {
+        if (looks.Exists(l => l.Own != null))
+            return null;
+        // one spawn is the entry. A script gives random looks to some creatures: only what it had each time belongs to it
+        if (spawnCount <= 1)
+            return looks.Select(l => l.Difference).Aggregate(Common);
+        return looks.Count > 1 && looks.TrueForAll(l => l.Difference == looks[0].Difference) ? looks[0].Difference : null;
+    }
+
+    private void AddSpawns(List<Look> looks, IBaseCreatureAddon? template, int spawnCount, List<SniffCandidate> result)
+    {
+        // some spawns fly and some don't: they were only seen in the middle of a flight
+        bool someFly = looks.Select(l => l.State.AnimTier).Distinct().Count() > 1;
+        foreach (var ofSpawn in looks.Where(l => l.Unit.DatabaseCreature != null).GroupBy(l => l.Unit.DatabaseCreature!.Guid))
+        {
+            // a script gives random looks to some creatures: only what the spawn had each time belongs to it
+            var difference = ofSpawn.Select(l => l.Difference).Aggregate(Common);
+            if (someFly)
+                difference = difference with { AnimTier = null };
+            if (!difference.Any)
+                continue;
+            var first = ofSpawn.First();
+            result.Add(ToCandidate(new AddonRow(ofSpawn.Key, false, first.Own != null, first.Own ?? template), first.State, difference, [first.Unit], ExtractionConfidence.Medium,
+                looks.Count > 1 ? "Other spawns of the entry look different" : $"Only 1 of {spawnCount} spawns was seen"));
+        }
+    }
+
+    private SniffCandidate ToCandidate(AddonRow row, SniffCreatureState state, Difference difference, List<SniffedObject> units, ExtractionConfidence confidence, string note)
+    {
+        var unit = units[0];
+        var notes = new List<string> { note };
+        if (difference.Auras.Length > 0)
+            notes.Add("Check that the auras are not given by a script, a spell of the creature or a quest: " + string.Join(", ",
+                difference.Auras.Split(' ').Select(a => spells.Named(uint.Parse(a)))));
+        bool isNew = !row.Exists && row.Current == null;
+        var update = new CreatureAddonUpdate
+        {
+            Key = row.Key, IsTemplate = row.IsTemplate, RowExists = row.Exists, Current = row.Current,
+            Mount = difference.Mount, StandState = difference.StandState, AnimTier = difference.AnimTier, VisFlags = difference.VisFlags, Emote = difference.Emote,
+            // the core reads these from the row as soon as there is one, instead of its defaults
+            Sheath = isNew ? state.Sheath : difference.Sheath,
+            PvP = isNew && (columns & CreatureAddonColumns.PvP) != 0 ? state.PvP : null,
+            Auras = difference.Auras.Length > 0 ? Merge(row.Current?.Auras, difference.Auras) : null,
+            Comment = $"{unit.Name} ({unit.Entry})"
+        };
+        return new SniffCandidate
+        {
+            Id = row.IsTemplate ? $"addon:entry:{row.Key}" : $"addon:{row.Key}", Kind = Kind, Entry = unit.Entry, DatabaseGuid = row.IsTemplate ? null : row.Key,
+            SniffGuids = units.Select(u => u.GuidString).Take(SniffCandidate.MaxGuids).ToList(), Packets = [state.Packet], Notes = notes, Confidence = confidence,
+            Title = $"{unit.Name} ({unit.Entry}){(row.IsTemplate ? "" : $" guid {row.Key}")}: {Describe(difference)}",
+            Details = new { difference.Mount, difference.StandState, difference.AnimTier, difference.VisFlags, difference.Sheath, difference.Emote, auras = difference.Auras },
+            CreateQuery = _ => Task.FromResult<IQuery?>(addons.TryUpdate(update))
+        };
     }
 
     public static Difference Common(Difference a, Difference b)

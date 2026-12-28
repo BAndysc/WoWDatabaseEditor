@@ -41,13 +41,7 @@ public class AreaPhaseExtractor : ISniffCandidateExtractor
         if (phaseAreas == null || context.OnlyEntry.HasValue)
             return;
 
-        var phases = new Dictionary<uint, FoundPhase>();
-        foreach (var sniff in context.Sniffs)
-            foreach (var phase in PhaseFinder.Find(sniff.Events, sniff.Areas))
-                // of several sniffs the one which explains it better
-                if (phase.Phase != DefaultPhase && (!phases.TryGetValue(phase.Phase, out var other) || Rate(phase) > Rate(other)))
-                    phases[phase.Phase] = phase;
-
+        var phases = Find(context);
         var known = await phaseAreas.GetAreas(phases.Keys);
         var withoutQuest = new List<FoundPhase>();
         foreach (var phase in phases.Values.OrderBy(p => p.Phase))
@@ -55,74 +49,103 @@ public class AreaPhaseExtractor : ISniffCandidateExtractor
             token.ThrowIfCancellationRequested();
             // nothing to write of these, and a zone can have a hundred of them
             if (phase.Conditions.Count == 0 && phase.OnlySeenWithQuest == null && !known.ContainsKey(phase.Phase))
-            {
                 withoutQuest.Add(phase);
-                continue;
-            }
-            var notes = new List<string>();
-            var existing = new List<string>();
-            if (known.TryGetValue(phase.Phase, out var areas))
-            {
-                if (!context.IncludeExisting)
-                    continue;
-                foreach (var line in await phaseAreas.GetConditions(phase.Phase))
-                    existing.Add($"[{line.ElseGroup}] {(string.IsNullOrEmpty(line.Comment) ? Describe(line) : line.Comment)}");
-                notes.Add($"The database has the phase already, area {string.Join(", ", areas)}. Applying this replaces its conditions");
-            }
-
-            var conditions = new List<PhaseCondition>();
-            foreach (var condition in phase.Conditions)
-                if (await ToCondition(phase.Phase, condition, notes) is { } converted)
-                    conditions.Add(converted);
-            bool complete = conditions.Count == phase.Conditions.Count;
-
-            if (phase.Begin == null)
-                notes.Add(phase.FromTheStart ? "It was active when the sniff started" : "No quest did anything when it became active");
-            if (phase.OnlySeenWithQuest is { } quest)
-                notes.Add($"It was first seen after quest {quest} was taken: maybe it needs the quest to be in progress");
-            if (phase.End == null)
-                notes.Add("What ends it was not seen");
-            if (phase.Unexplained > 0)
-                notes.Add($"It changed {phase.Unexplained} time(s) without a quest: the player walked into or out of a smaller area, or a script or an aura switches it");
-            if (phase.Contradictions > 0)
-                notes.Add($"It was active {phase.Contradictions} time(s) when these conditions were not met: there is another reason for it, e.g. another quest");
-            notes.Add("The area is the whole zone: check whether it should be a smaller area");
-
-            var confidence = phase.Contradictions > 0 || phase.Conditions.Count == 0 ? ExtractionConfidence.Low
-                : phase is { Begin: not null, End: not null } && complete ? ExtractionConfidence.High : ExtractionConfidence.Medium;
-            // (the comment of the rows stays short, names are only for the title)
-            var titleSteps = string.Join(", ", new[] { phase.Begin is { } b ? $"from {b.Describe(await database.NamedQuest(b.Quest))}" : null,
-                phase.End is { } e ? $"until {e.Describe(await database.NamedQuest(e.Quest))}" : null }.Where(s => s != null));
-            var subject = $"Phase {parameters.Named("PhaseParameter", phase.Phase)}";
-            var steps = string.Join(", ", new[] { phase.Begin is { } begin ? $"from {begin}" : null, phase.End is { } end ? $"until {end}" : null }.Where(s => s != null));
-            var update = new PhaseAreaUpdate { Phase = phase.Phase, Area = (uint)phase.Zone, Comment = steps, Conditions = conditions };
-            result.Add(new SniffCandidate
-            {
-                Id = $"areaphase:{phase.Phase}", Kind = Kind, Confidence = confidence, Notes = notes, Packets = phase.Packets.Take(SniffCandidate.MaxPackets).ToList(),
-                Subject = subject,
-                Title = $"{subject} in zone {Zone(phase.Zone)}{(titleSteps.Length > 0 ? ", " + titleSteps : "")}",
-                Details = new
-                {
-                    zone = phase.Zone, conditions = conditions.Select(c => c.Comment).ToList(),
-                    databaseConditions = existing.Count > 0 ? existing : null, unexplainedChanges = phase.Unexplained
-                },
-                // without a condition everybody would have the phase all the time
-                CreateQuery = phase.Zone == 0 || conditions.Count == 0 ? null : _ => Task.FromResult<IQuery?>(phaseAreas.Insert(update))
-            });
+            else if (context.IncludeExisting || !known.ContainsKey(phase.Phase))
+                result.Add(await ToCandidate(phase, known.GetValueOrDefault(phase.Phase)));
         }
+        result.AddRange(withoutQuest.GroupBy(p => p.Zone).Select(OfZone));
+    }
 
-        foreach (var zone in withoutQuest.GroupBy(p => p.Zone))
+    private static Dictionary<uint, FoundPhase> Find(SniffExtractionContext context)
+    {
+        var phases = new Dictionary<uint, FoundPhase>();
+        foreach (var sniff in context.Sniffs)
+            foreach (var phase in PhaseFinder.Find(sniff.Events, sniff.Areas))
+                // of several sniffs the one which explains it better
+                if (phase.Phase != DefaultPhase && (!phases.TryGetValue(phase.Phase, out var other) || Rate(phase) > Rate(other)))
+                    phases[phase.Phase] = phase;
+        return phases;
+    }
+
+    /// <param name="phase">seen in the sniffs</param>
+    /// <param name="knownAreas">where the database has it already, null = nowhere</param>
+    private async Task<SniffCandidate> ToCandidate(FoundPhase phase, IReadOnlyList<uint>? knownAreas)
+    {
+        var notes = new List<string>();
+        var existing = new List<string>();
+        if (knownAreas != null)
         {
-            var ids = zone.Select(p => p.Phase).ToList();
-            result.Add(new SniffCandidate
-            {
-                Id = $"areaphase:zone:{zone.Key}", Kind = Kind, Confidence = ExtractionConfidence.Low, Packets = zone.SelectMany(p => p.Packets.Take(1)).Distinct().Order().Take(SniffCandidate.MaxPackets).ToList(),
-                Title = $"{ids.Count} phase{(ids.Count == 1 ? "" : "s")} in zone {Zone(zone.Key)} which no quest switches: " +
-                    $"{ids.First(MaxPhasesInTitle)}",
-                Notes = ["They come and go with smaller areas, a script or an aura, or they are always there: nothing is known to write as their conditions"],
-                Details = new { zone = zone.Key, phases = zone.Select(p => new { phase = p.Phase, activeFromTheStart = p.FromTheStart, changes = p.Unexplained }).ToList() }
-            });
+            foreach (var line in await phaseAreas!.GetConditions(phase.Phase))
+                existing.Add($"[{line.ElseGroup}] {(string.IsNullOrEmpty(line.Comment) ? Describe(line) : line.Comment)}");
+            notes.Add($"The database has the phase already, area {string.Join(", ", knownAreas)}. Applying this replaces its conditions");
         }
+
+        var conditions = new List<PhaseCondition>();
+        foreach (var condition in phase.Conditions)
+            if (await ToCondition(phase.Phase, condition, notes) is { } converted)
+                conditions.Add(converted);
+        AddDoubts(phase, notes);
+
+        // (the comment of the rows stays short, names are only for the title)
+        var titleSteps = StepsOf(phase.Begin is { } b ? b.Describe(await database.NamedQuest(b.Quest)) : null, phase.End is { } e ? e.Describe(await database.NamedQuest(e.Quest)) : null);
+        var subject = $"Phase {parameters.Named("PhaseParameter", phase.Phase)}";
+        var update = new PhaseAreaUpdate { Phase = phase.Phase, Area = (uint)phase.Zone, Comment = StepsOf(phase.Begin?.ToString(), phase.End?.ToString()), Conditions = conditions };
+        return new SniffCandidate
+        {
+            Id = $"areaphase:{phase.Phase}", Kind = Kind, Confidence = ConfidenceOf(phase, conditions.Count == phase.Conditions.Count), Notes = notes,
+            Packets = phase.Packets.Take(SniffCandidate.MaxPackets).ToList(), Subject = subject,
+            Title = $"{subject} in zone {Zone(phase.Zone)}{(titleSteps.Length > 0 ? ", " + titleSteps : "")}",
+            Details = new
+            {
+                zone = phase.Zone, conditions = conditions.Select(c => c.Comment).ToList(),
+                databaseConditions = existing.Count > 0 ? existing : null, unexplainedChanges = phase.Unexplained
+            },
+            // without a condition everybody would have the phase all the time
+            CreateQuery = phase.Zone == 0 || conditions.Count == 0 ? null : _ => Task.FromResult<IQuery?>(phaseAreas!.Insert(update))
+        };
+    }
+
+    private static void AddDoubts(FoundPhase phase, List<string> notes)
+    {
+        if (phase.Begin == null)
+            notes.Add(phase.FromTheStart ? "It was active when the sniff started" : "No quest did anything when it became active");
+        if (phase.OnlySeenWithQuest is { } quest)
+            notes.Add($"It was first seen after quest {quest} was taken: maybe it needs the quest to be in progress");
+        if (phase.End == null)
+            notes.Add("What ends it was not seen");
+        if (phase.Unexplained > 0)
+            notes.Add($"It changed {phase.Unexplained} time(s) without a quest: the player walked into or out of a smaller area, or a script or an aura switches it");
+        if (phase.Contradictions > 0)
+            notes.Add($"It was active {phase.Contradictions} time(s) when these conditions were not met: there is another reason for it, e.g. another quest");
+        notes.Add("The area is the whole zone: check whether it should be a smaller area");
+    }
+
+    private static string StepsOf(string? begin, string? end) => (begin, end) switch
+    {
+        (null, null) => "",
+        (_, null) => $"from {begin}",
+        (null, _) => $"until {end}",
+        _ => $"from {begin}, until {end}"
+    };
+
+    /// <param name="phase">seen in the sniffs</param>
+    /// <param name="complete">all of its conditions can be written</param>
+    private static ExtractionConfidence ConfidenceOf(FoundPhase phase, bool complete) =>
+        phase.Contradictions > 0 || phase.Conditions.Count == 0 ? ExtractionConfidence.Low
+        : complete && phase is { Begin: not null, End: not null } ? ExtractionConfidence.High : ExtractionConfidence.Medium;
+
+    /// <summary>One line for all phases of the zone which no quest switches.</summary>
+    private SniffCandidate OfZone(IGrouping<int, FoundPhase> zone)
+    {
+        var ids = zone.Select(p => p.Phase).ToList();
+        return new SniffCandidate
+        {
+            Id = $"areaphase:zone:{zone.Key}", Kind = Kind, Confidence = ExtractionConfidence.Low,
+            Packets = zone.SelectMany(p => p.Packets.Take(1)).Distinct().Order().Take(SniffCandidate.MaxPackets).ToList(),
+            Title = $"{ids.Count} phase{(ids.Count == 1 ? "" : "s")} in zone {Zone(zone.Key)} which no quest switches: {ids.First(MaxPhasesInTitle)}",
+            Notes = ["They come and go with smaller areas, a script or an aura, or they are always there: nothing is known to write as their conditions"],
+            Details = new { zone = zone.Key, phases = zone.Select(p => new { phase = p.Phase, activeFromTheStart = p.FromTheStart, changes = p.Unexplained }).ToList() }
+        };
     }
 
     private const int MaxPhasesInTitle = 8;
