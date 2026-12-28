@@ -156,7 +156,9 @@ public class CombatExtractor : ISniffCandidateExtractor
             if (spell.OnCreature is { } creature)
                 notes.Add($"{spells.Named(spell.Spell)}: in its deaths it was cast on {database.GetCachedCreatureTemplate(creature)?.Name} ({creature}), which it did not fight with: not for the killer");
         foreach (var (spell, first) in record.FollowingSpells)
-            notes.Add($"Left out, {spells.Named(first)} casts it: {spells.Named(spell)}. It always comes at the same time");
+            notes.Add(spells.TriggeredSpells(first).Contains(spell)
+                ? $"Left out, {spells.Named(first)} casts it: {spells.Named(spell)}. It always comes at the same time"
+                : $"Left out: {spells.Named(spell)}. It always comes at once after {spells.Named(first)} (packet {record.PacketsOf(spell).First()}). When that spell does not cast it, the event has to cast both");
         foreach (var death in record.DeathSpells.Because(DeathSpellReason.KillsCreature))
             notes.Add($"Left out: {spells.Named(death.Spell)} comes with {death.Deaths} of {record.Deaths} deaths, " +
                 "and kills the creature or belongs to what does. See what happens before it with sniff_events (packets " +

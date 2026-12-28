@@ -64,6 +64,19 @@ public class CreatureVerifierTests
         Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result));
     }
 
+    [TestCase(false, 1)]
+    [TestCase(true, 0, Description = "the script needs only the first one")]
+    public void ASpellWhichComesWithAnotherOneIsNotForgotten(bool isTriggered, int notes)
+    {
+        Fought(Bolt, [3000, 9000]);
+        Casts(Timed(3000, 3000, 6000, 6000));
+        fights.Fights[0].Casts.Add(new FightCast(Shield, 3000, 3000, 100, true));
+        fights.FollowingSpells = new Dictionary<uint, uint> { [Shield] = Bolt };
+        spells.GetSpellEffectsCount(Bolt).Returns(isTriggered ? 1 : 0);
+        spells.GetSpellEffectTriggerSpell(Bolt, 0).Returns(Shield);
+        Assert.That(Verify().Notes.Count(n => n.StartsWith("Not in the script")), Is.EqualTo(notes));
+    }
+
     [TestCase(5900, 6000, 100, VerificationResult.Confirmed)]
     [TestCase(2700, 5500, 100, VerificationResult.Differs, Description = "no pause is that short")]
     [TestCase(5900, 7000, 25, VerificationResult.Differs, Description = "each timer had luck")]
