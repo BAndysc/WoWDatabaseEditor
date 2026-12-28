@@ -367,6 +367,23 @@ public class SniffReplayBuilderTests
         new() { Updated = { new Written.UpdateObject { Guid = who, Values = values } } };
 
     [Test]
+    public void AnUpdateOfAUnitLeavesInItsHandsWhatItDoesNotTell()
+    {
+        var unit = SniffPackets.Creature(448, 2);
+        Written.UpdateValues Holds(params int?[] items) => new() { Fields = new() { Unit = new() { VirtualItems = { items.Select(i => new Written.VisibleItemFields { ItemID = i }) } } } };
+        var replay = new SniffPackets()
+            .Create(0, unit, 100, 100, 10)
+            .Add(1000, p => p.UpdateObject = Told(unit, Holds(1903, 2081, 0)))
+            .Add(2000, p => p.UpdateObject = Told(unit, Holds(null, null, null)))
+            .Add(3000, p => p.UpdateObject = Told(unit, Holds(0, null, null)))
+            .Build();
+
+        var held = replay.AllObjects.Single().Value.VirtualItems;
+        Assert.That(held.GetValueAt(2500), Is.EqualTo((1903u, 2081u, 0u)));
+        Assert.That(held.GetValueAt(3500), Is.EqualTo((0u, 2081u, 0u)));
+    }
+
+    [Test]
     public void ChannelIsAtTheTargetsWhichTheFieldsTell()
     {
         var caster = SniffPackets.Player(2);

@@ -611,7 +611,8 @@ message UpdateValuesLegacy {
 }
 
 message VisibleItemFields {
-  int32 itemID = 1;
+  // null = the packet doesn't tell it
+  optional google.protobuf.Int32Value itemID = 1;
   uint32 itemAppearanceModID = 2;
   uint32 itemVisual = 3;
 }

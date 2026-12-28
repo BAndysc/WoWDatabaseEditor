@@ -12,11 +12,17 @@ public static unsafe class UpdateValueExtensions
     /// <summary>What a unit holds: main hand, off hand, ranged. Null = the packet says nothing of that hand.</summary>
     public static (uint? MainHand, uint? OffHand, uint? Ranged) GetVirtualItems(this UpdateValues values, ulong build)
     {
-        bool pairs = values.ValuesCase != UpdateValues.ValuesOneofCase.Fields && build >= FirstBuildWithItemPairs;
-        return (values.TryGetInt(UpdateFields.UnitVirtualItem, out var mainHand) ? (uint)mainHand : null,
-            values.TryGetInt(pairs ? UpdateFields.UnitVirtualItem + " + 2" : UpdateFields.UnitVirtualItem + " + 1", out var offHand) ? (uint)offHand : null,
-            values.TryGetInt(pairs ? UpdateFields.UnitVirtualItem + " + 4" : UpdateFields.UnitVirtualItem + " + 2", out var ranged) ? (uint)ranged : null);
+        var fields = values.GetVirtualItemFields(build);
+        return (values.TryGetInt(fields.MainHand, out var mainHand) ? (uint)mainHand : null,
+            values.TryGetInt(fields.OffHand, out var offHand) ? (uint)offHand : null,
+            values.TryGetInt(fields.Ranged, out var ranged) ? (uint)ranged : null);
     }
+
+    /// <summary>The fields with the items.</summary>
+    public static (string MainHand, string OffHand, string Ranged) GetVirtualItemFields(this UpdateValues values, ulong build) =>
+        values.ValuesCase != UpdateValues.ValuesOneofCase.Fields && build >= FirstBuildWithItemPairs
+            ? (UpdateFields.UnitVirtualItem, UpdateFields.UnitVirtualItem + " + 2", UpdateFields.UnitVirtualItem + " + 4")
+            : (UpdateFields.UnitVirtualItem, UpdateFields.UnitVirtualItem + " + 1", UpdateFields.UnitVirtualItem + " + 2");
 
     private static int? Unpack(Google.Protobuf.WellKnownTypes.Int32Value* ptr) => ptr != null ? ptr->Value : null;
     private static long? Unpack(Google.Protobuf.WellKnownTypes.Int64Value* ptr) => ptr != null ? ptr->Value : null;
@@ -216,9 +222,9 @@ public static unsafe class UpdateValueExtensions
         (ref UpdateValuesUnitDataFields fields) => (UpdateFields.UnitMaxPower + " + 1", fields.MaxPower.Count > 1 ? fields.MaxPower[1].Value.Value : null),
         (ref UpdateValuesUnitDataFields fields) => (UpdateFields.UnitLevel, Unpack(fields.Level)),
         (ref UpdateValuesUnitDataFields fields) => (UpdateFields.UnitFaction, Unpack(fields.FactionTemplate)),
-        (ref UpdateValuesUnitDataFields fields) => (UpdateFields.UnitVirtualItem, fields.VirtualItems.Count > 0 ? fields.VirtualItems[0].ItemID : null),
-        (ref UpdateValuesUnitDataFields fields) => (UpdateFields.UnitVirtualItem + " + 1", fields.VirtualItems.Count > 1 ? fields.VirtualItems[1].ItemID : null),
-        (ref UpdateValuesUnitDataFields fields) => (UpdateFields.UnitVirtualItem + " + 2", fields.VirtualItems.Count > 2 ? fields.VirtualItems[2].ItemID : null),
+        (ref UpdateValuesUnitDataFields fields) => (UpdateFields.UnitVirtualItem, fields.VirtualItems.Count > 0 ? Unpack(fields.VirtualItems[0].ItemID) : null),
+        (ref UpdateValuesUnitDataFields fields) => (UpdateFields.UnitVirtualItem + " + 1", fields.VirtualItems.Count > 1 ? Unpack(fields.VirtualItems[1].ItemID) : null),
+        (ref UpdateValuesUnitDataFields fields) => (UpdateFields.UnitVirtualItem + " + 2", fields.VirtualItems.Count > 2 ? Unpack(fields.VirtualItems[2].ItemID) : null),
         (ref UpdateValuesUnitDataFields fields) => (UpdateFields.UnitFlags, Unpack(fields.Flags)),
         (ref UpdateValuesUnitDataFields fields) => (UpdateFields.UnitFlags2, Unpack(fields.Flags2)),
         (ref UpdateValuesUnitDataFields fields) => (UpdateFields.UnitFlags3, Unpack(fields.Flags3)),
