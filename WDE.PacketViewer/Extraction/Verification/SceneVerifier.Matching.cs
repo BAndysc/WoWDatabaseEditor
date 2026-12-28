@@ -1,0 +1,130 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using WDE.PacketViewer.Extraction.Drafts;
+
+namespace WDE.PacketViewer.Extraction.Verification;
+
+/// <content>Finds which steps of the script and of the sniff are the same ones.</content>
+public sealed partial class SceneVerifier
+{
+    private static long MiddleOf(TimeRange time) => ((long)time.Min + time.Max) / 2;
+
+    /// <summary>There is no other one like it: it tells which moment of the script it is.</summary>
+    private static bool IsDistinctive(SceneStepKind kind) => kind is SceneStepKind.Talk or SceneStepKind.Cast or SceneStepKind.Summon or SceneStepKind.Jump
+        or SceneStepKind.Faction or SceneStepKind.Despawn or SceneStepKind.KillCredit;
+
+    private static bool IsEmote(SceneStepKind kind) => kind is SceneStepKind.Emote or SceneStepKind.EmoteState;
+
+    private static bool IsState(SceneStepKind kind) => kind is SceneStepKind.StandState or SceneStepKind.EmoteState or SceneStepKind.AnimKitState
+        or SceneStepKind.AddNpcFlags or SceneStepKind.RemoveNpcFlags or SceneStepKind.Faction;
+
+    private static bool IsSame(ScriptedStep script, SceneStep step)
+    {
+        // the sniff does not tell who gives it
+        if (script.Kind == SceneStepKind.KillCredit)
+            return step.Kind == SceneStepKind.KillCredit && script.Ids.Contains(step.Id);
+        if (script.Entry != step.Entry && !step.IsSummonerUnknown || script.Kind != step.Kind && !(IsEmote(script.Kind) && IsEmote(step.Kind)))
+            return false;
+        if (script.Route != null) // they are not paired one by one
+            return false;
+        return script.Kind switch
+        {
+            SceneStepKind.Talk => script.Texts.Any(t => SceneText.Same(t, step.Text) || step.OtherTexts.Any(other => SceneText.Same(t, other))),
+            SceneStepKind.Move or SceneStepKind.Jump => DistanceOf(script, step) <= SameMoveYards,
+            SceneStepKind.AddNpcFlags or SceneStepKind.RemoveNpcFlags => script.Ids.Any(id => (id & step.Id) != 0),
+            SceneStepKind.Turn or SceneStepKind.Despawn => true,
+            _ => script.Ids.Contains(step.Id)
+        };
+    }
+
+    private static float DistanceOf(ScriptedStep script, SceneStep step) => script.Position is { } a && ScenePosition.Of(step.Position) is { } b ? a.DistanceTo(b) : 0;
+
+    /// <summary>The scene can start before or after the script: most of the steps tell when.</summary>
+    /// <param name="triggeredAt">then the script starts, when one of the steps agrees</param>
+    private long FindStart(long? triggeredAt)
+    {
+        var offsets = new List<long>();
+        foreach (var onlyDistinctive in new[] { true, false })
+        {
+            foreach (var script in scripted)
+                if (!onlyDistinctive || IsDistinctive(script.Kind))
+                    offsets.AddRange(seen.Where(s => IsSame(script, s)).Select(s => s.Time - MiddleOf(script.Time)));
+            if (offsets.Count > 0)
+                break;
+        }
+        // nothing of the script can come before it starts
+        if (triggeredAt is { } earliest && offsets.RemoveAll(o => o < earliest - TimeTolerance) > 0 && offsets.Count == 0)
+            return earliest;
+        if (offsets.Count == 0)
+            return 0;
+        if (triggeredAt is { } trigger && offsets.Exists(o => Math.Abs(o - trigger) <= TimeTolerance))
+            offsets.RemoveAll(o => Math.Abs(o - trigger) > TimeTolerance);
+        // the one with the most others around it, the closest ones count more; then the closest to the start
+        return offsets.Distinct().OrderByDescending(o => offsets.Sum(other => Math.Max(0, TimeTolerance - Math.Abs(other - o)))).ThenBy(Math.Abs).First();
+    }
+
+    private void Match(long start)
+    {
+        MatchThose(IsDistinctive, step => start);
+        // the rest goes with the closest step which is known already: the times before it can be wrong
+        var anchors = Enumerable.Range(0, scripted.Count).Where(i => matches[i] != -1).Select(i =>
+            (at: MiddleOf(scripted[i].Time), offset: seen[matches[i]].Time - MiddleOf(scripted[i].Time))).ToList();
+        MatchThose(kind => !IsDistinctive(kind), step => anchors.Count == 0 ? start : anchors.MinBy(a => Math.Abs(a.at - MiddleOf(step.Time))).offset);
+        for (int i = 0; i < scripted.Count; ++i)
+            if (scripted[i].IsOfAll && matches[i] != -1)
+                TakeSame(scripted[i], seen[matches[i]]);
+        owner = FindOwner();
+    }
+
+    private string? FindOwner()
+    {
+        var own = Enumerable.Range(0, scripted.Count).Where(i => matches[i] != -1 && scripted[i] is { IsByAnother: false, IsOfAll: false })
+            .Select(i => seen[matches[i]].Actor).OfType<string>().ToList();
+        var most = own.GroupBy(a => a).MaxBy(g => g.Count());
+        return most != null && most.Count() * 2 > own.Count ? most.Key : null;
+    }
+
+    /// <summary>The script has two creatures of one entry, and gives the step to the wrong one of them.</summary>
+    private string? WhyOtherActor(ScriptedStep step, SceneStep match, long offset)
+    {
+        if (owner == null || step.IsOfAll || match.Actor is not { } actor || step.IsByAnother is not { } isByAnother || isByAnother != (actor == owner))
+            return null;
+        // the right one can do the same, then only the pair is wrong
+        for (int i = 0; i < seen.Count; ++i)
+            if (!isTaken[i] && seen[i].Actor is { } other && isByAnother != (other == owner) && IsSame(step, seen[i]) && IsInTime(step, seen[i], offset))
+                return null;
+        return isByAnother ? $"In the sniff the {step.Entry} with the script does it itself, not another one"
+            : $"Another {step.Entry} does it in the sniff, not the one with the script: use it as the buddy or the target";
+    }
+
+    /// <summary>The others do the same in this moment, each once.</summary>
+    private void TakeSame(ScriptedStep script, SceneStep first)
+    {
+        var done = new HashSet<string?> { first.Actor };
+        for (int i = 0; i < seen.Count; ++i)
+            if (!isTaken[i] && Math.Abs(seen[i].Time - first.Time) <= TimeTolerance && IsSame(script, seen[i]) && done.Add(seen[i].Actor))
+                isTaken[i] = true;
+    }
+
+    private void MatchThose(Func<SceneStepKind, bool> isIt, Func<ScriptedStep, long> offsetOf)
+    {
+        var pairs = new List<Pair>();
+        for (int i = 0; i < scripted.Count; ++i)
+        {
+            if (!isIt(scripted[i].Kind))
+                continue;
+            var expected = MiddleOf(scripted[i].Time) + offsetOf(scripted[i]);
+            for (int j = 0; j < seen.Count; ++j)
+                if (IsSame(scripted[i], seen[j]))
+                    pairs.Add(new Pair(i, j, Math.Abs(seen[j].Time - expected) + DistanceOf(scripted[i], seen[j]) * YardMs));
+        }
+        foreach (var pair in pairs.OrderBy(p => p.Cost))
+        {
+            if (matches[pair.Scripted] != -1 || isTaken[pair.Seen])
+                continue;
+            matches[pair.Scripted] = pair.Seen;
+            isTaken[pair.Seen] = true;
+        }
+    }
+}

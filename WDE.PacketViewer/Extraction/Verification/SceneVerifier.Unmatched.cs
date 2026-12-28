@@ -1,0 +1,169 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using WDE.PacketViewer.Extraction.Drafts;
+using WDE.PacketViewer.Extraction.Extractors;
+
+namespace WDE.PacketViewer.Extraction.Verification;
+
+/// <content>The steps which only the script or only the sniff has.</content>
+public sealed partial class SceneVerifier
+{
+    /// <summary>Another step which does the same, and took what happened in the sniff.</summary>
+    private (ScriptedStep Twin, SceneStep Seen)? TwinOf(ScriptedStep step, long offset)
+    {
+        if (step.Kind is SceneStepKind.Move)
+            return null;
+        for (int i = 0; i < scripted.Count; ++i)
+            if (matches[i] != -1 && scripted[i] is var other && other.Kind == step.Kind && other.Entry == step.Entry && (other.Ids.Any(step.Ids.Contains) || other.Texts.Any(step.Texts.Contains)) &&
+                (IsInTime(step, seen[matches[i]], offset) || step.Kind == SceneStepKind.Talk && other.Place.Script != step.Place.Script && IsAbout(step, seen[matches[i]], offset)))
+                return (other, seen[matches[i]]);
+        return null;
+
+        // nobody says the same again so soon
+        static bool IsAbout(ScriptedStep step, SceneStep line, long offset) => line.Time >= step.Time.Min + offset - SameLineMs && line.Time <= step.Time.Max + offset + SameLineMs;
+    }
+
+    private SceneStepCheck Unmatched(SceneStepCheck check, ScriptedStep step, long offset)
+    {
+        // the packet of the vehicle can be all that tells about it
+        if (step.Kind == SceneStepKind.Cast && step.Ids.Any(spells.IsBoarding) && places != null)
+            foreach (var ride in places.RidesOf(step.Entry))
+                if (ride.TimeMs >= step.Time.Min + offset - TimeTolerance && ride.TimeMs <= step.Time.Max + offset + TimeTolerance)
+                    return check with { SeenAt = ride.TimeMs, Packet = ride.Packet };
+        if (step.Kind == SceneStepKind.Cast && places != null)
+            foreach (var aura in places.SpawnAurasOf(step.Entry))
+                if (step.Ids.Contains(aura.Spell) && aura.TimeMs >= step.Time.Min + offset - TimeTolerance && aura.TimeMs <= step.Time.Max + offset + TimeTolerance)
+                    return check with { SeenAt = aura.TimeMs, Packet = aura.Packet };
+        if (step.Kind == SceneStepKind.Talk && places != null)
+            foreach (var unclear in places.UnclearLinesOf(step.Entry))
+                if (unclear.TimeMs >= step.Time.Min + offset - TimeTolerance && unclear.TimeMs <= step.Time.Max + offset + TimeTolerance)
+                    return check with { Result = VerificationResult.CantTell,
+                        Why = "It says something then, but in a language which the player does not understand", SeenAt = unclear.TimeMs, Packet = unclear.Packet };
+        // the line is early or late, and the emote with it
+        if (IsEmote(step.Kind) && LineWith(step) is { } moved && partsTaken.Add((moved, false)))
+            return check with { SeenAt = moved.Time, Packet = moved.Packet != 0 ? moved.Packet : null };
+        // an emote or a voice can be a part of the line
+        if (seen.FirstOrDefault(s => s.Kind == SceneStepKind.Talk && s.Entry == step.Entry && IsInTime(step, s, offset) &&
+                                     (IsEmote(step.Kind) && step.Ids.Contains(s.Id) || step.Kind == SceneStepKind.Sound && step.Ids.Contains(s.Voice)) &&
+                                     !partsTaken.Contains((s, step.Kind == SceneStepKind.Sound))) is { } line && partsTaken.Add((line, step.Kind == SceneStepKind.Sound)))
+            return check with { SeenAt = line.Time, Packet = line.Packet != 0 ? line.Packet : null };
+        if (step.Kind == SceneStepKind.Cast && Enumerable.Range(0, scripted.Count).Any(i => matches[i] != -1 && scripted[i].Kind == SceneStepKind.Cast
+            && scripted[i].Entry == step.Entry && scripted[i].Place.Script == step.Place.Script && scripted[i].Time == step.Time
+            && scripted[i].Ids.Any(step.Ids.Contains)))
+            return check with { Result = VerificationResult.CantTell, Why = "The same cast several times in one moment is compared once" };
+        if (step.Lost == LostReason.None && IsDead(step, offset, out var dead))
+            return check with { Result = VerificationResult.CantTell, Why = $"{dead} died before it in the sniff, nothing tells if it would be done" };
+        if (step.Kind == SceneStepKind.Despawn && step.Runner is { } gone && places?.DeathOf(gone) is { } died && step.Time.Max + offset > died)
+            return check with { Result = VerificationResult.CantTell, Why = $"{gone} died before it in the sniff" };
+        if (WhyLost(step, offset) is { } lost)
+            return check with { Result = VerificationResult.Differs, Why = lost };
+        if (step.Kind == SceneStepKind.Despawn && !step.IsOptional && FindLater(step.Entry, step.Time.Max + offset + TimeTolerance) is { } later)
+            return check with { Result = VerificationResult.Differs, Why = $"It is still there in the sniff: {Describe(later)}{(later.Packet != 0 ? $" (packet {later.Packet})" : "")}" };
+        if (step.Kind == SceneStepKind.Summon && AppearsInstead(step, offset) is { } instead)
+            return check with { Result = VerificationResult.Differs, Why = $"In the sniff {instead.Id} appears there, not {step.Ids[0]}", SeenAt = instead.Time,
+                Packet = instead.Packet != 0 ? instead.Packet : null };
+        if (step.Kind == SceneStepKind.Summon && !step.Ids.Any(actors.Contains))
+            return check with { Result = VerificationResult.CantTell, Why = $"{step.Ids[0]} is not one of the actors: add it to compare when it comes" };
+        if (!actors.Contains(step.Entry))
+            return check with { Result = VerificationResult.CantTell, Why = $"{step.Entry} is not one of the actors: add it to compare what it does" };
+        if (step.IsOptional)
+            return check with { Result = VerificationResult.CantTell, Why = "Not in this play of the scene, but the script does it only sometimes" };
+        if (step.Time.Max + offset < -SceneBuilder.SameMomentMs || seen.Count == 0 || step.Time.Max + offset > seen[^1].Time + TimeTolerance)
+            return check with { Result = VerificationResult.CantTell, Why = "It comes before the first or after the last packet of the range: give a wider range to compare it" };
+        if (IsState(step.Kind))
+            return OtherStateAt(step, offset) is { } other
+                ? check with { Result = VerificationResult.Differs, Why = $"It changes to something else in the sniff: {Describe(other)}", SeenAt = other.Time,
+                    Packet = other.Packet != 0 ? other.Packet : null }
+                : check with { Result = VerificationResult.CantTell, Why = "The sniff shows only changes: it can have been so already" };
+        if (TwinOf(step, offset) is var (twin, once))
+            return check with { Result = VerificationResult.Differs, Repeats = new RepeatedStep(twin.Place, step.Kind, once.Packet),
+                Why = $"{twin.Place.Script}, row {twin.Place.Row} does the same at this time: it would happen twice, in the sniff it happened once" };
+        return check with { Result = VerificationResult.NotSeen, Why = "It did not happen in the sniff, or it was something else (see 'missing')" };
+    }
+
+    /// <returns>a change of the same state at the same time which nothing in the script does, null = none</returns>
+    private SceneStep? OtherStateAt(ScriptedStep step, long offset)
+    {
+        for (int i = 0; i < seen.Count; ++i)
+            if (!isTaken[i] && seen[i].Kind == step.Kind && seen[i].Entry == step.Entry && IsInTime(step, seen[i], offset))
+                return seen[i];
+        return null;
+    }
+
+    /// <returns>another creature which appears then at the place of the summon, null = none</returns>
+    private SceneStep? AppearsInstead(ScriptedStep summon, long offset)
+    {
+        for (int i = 0; i < seen.Count; ++i)
+            if (!isTaken[i] && seen[i] is { Kind: SceneStepKind.Summon, Position: not null } appears && summon.Position != null
+                && IsInTime(summon, appears, offset) && DistanceOf(summon, appears) <= SameMoveYards)
+                return appears;
+        return null;
+    }
+
+    /// <returns>the line in the sniff which has the emote, when the script says it together with the emote</returns>
+    private SceneStep? LineWith(ScriptedStep emote)
+    {
+        for (int i = 0; i < scripted.Count; ++i)
+            if (matches[i] != -1 && scripted[i] is { Kind: SceneStepKind.Talk } line && line.Entry == emote.Entry && line.Time == emote.Time && line.Place.Script == emote.Place.Script &&
+                emote.Ids.Contains(seen[matches[i]].Id) && !partsTaken.Contains((seen[matches[i]], false)))
+                return seen[matches[i]];
+        return null;
+    }
+
+    /// <returns>what the only actor of the entry does after the time, null = nothing, or there are several actors</returns>
+    private SceneStep? FindLater(uint entry, long time)
+    {
+        SceneStep? later = null;
+        string? actor = null;
+        foreach (var step in seen)
+        {
+            if (step.Entry != entry)
+                continue;
+            if (actor != null && step.Actor != actor)
+                return null;
+            actor = step.Actor;
+            if (later == null && step.Time > time && step.Kind != SceneStepKind.Despawn)
+                later = step;
+        }
+        return later;
+    }
+
+    /// <summary>It despawns on its own, when its time is over.</summary>
+    private bool IsEndOfSummon(SceneStep step, long start) => step.Kind == SceneStepKind.Despawn
+        && summons[step.Entry].Any(s => s.StaysMs != null && Math.Abs(s.LeavesAt + start - step.Time) <= TimeTolerance);
+
+    private List<MissingSceneStep> Missing(IReadOnlyList<ScriptedStep> others, long start)
+    {
+        var missing = new List<MissingSceneStep>();
+        for (int i = 0; i < seen.Count; ++i)
+            if (!isTaken[i] && (!seen[i].IsSummonerUnknown || notSummoned.Contains(seen[i].Id)) && !IsEndOfSummon(seen[i], start))
+                missing.Add(new MissingSceneStep
+                {
+                    Kind = seen[i].Kind,
+                    What = notSummoned.Contains(seen[i].Id) && seen[i].Kind == SceneStepKind.Summon
+                        ? $"{seen[i].Id} appears{(ScenePosition.Of(seen[i].Position) is { } place ? $" at {place}" : "")}. " +
+                        "The database has no spawn there and nothing in the scripts summons it" : Describe(seen[i]), SeenAt = seen[i].Time,
+                        Packet = seen[i].Packet != 0 ? seen[i].Packet : null,
+                    // (every script turns and despawns somebody)
+                    DoneBy = seen[i].Kind is SceneStepKind.Turn or SceneStepKind.Despawn ? null : others.Where(s => IsSame(s, seen[i])).MinBy(s => DistanceOf(s, seen[i]))?.Place
+                });
+        for (int i = 0; i < scripted.Count; ++i)
+            if (scripted[i].HasLineEmote == false && matches[i] != -1 && seen[matches[i]] is { Id: > 0 } line && !partsTaken.Contains((line, false)) && !HasEmoteAt(line, start))
+                missing.Add(new MissingSceneStep
+                {
+                    What = $"{line.Entry}: Emote {line.Id} with the line '{Shorten(line.Text ?? "")}', its broadcast_text has none", SeenAt = line.Time, Packet = line.Packet != 0 ? line.Packet : null
+                });
+        // a pulse is one thing which the script lacks
+        return missing.GroupBy(m => (m.What, m.DoneBy))
+            .SelectMany(same => same.Count() is >= MinPulses and var times ? [same.First() with { Times = times }] : same.AsEnumerable()).OrderBy(m => m.SeenAt).ToList();
+    }
+
+    private bool HasEmoteAt(SceneStep line, long start)
+    {
+        foreach (var step in scripted)
+            if (IsEmote(step.Kind) && step.Entry == line.Entry && step.Ids.Contains(line.Id) && Math.Abs(MiddleOf(step.Time) + start - line.Time) <= TimeTolerance)
+                return true;
+        return false;
+    }
+}
