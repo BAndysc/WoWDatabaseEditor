@@ -71,11 +71,25 @@ public class AmbientObservationTests
         var record = new AmbientRecord { Entry = 7 };
         foreach (var spell in new uint[] { 1, 2, 3, 4 })
             record.Actions[AmbientKey.Of(spell)] = new AmbientObservation { Count = 4 };
-        record.Pauses[(1, 2)] = [4500, 4600, 4550, 4500];
-        record.Pauses[(1, 3)] = [5000, 5100, 5050, 5000];
-        record.Pauses[(2, 3)] = [500, 500, 500, 500];
-        record.Pauses[(1, 4)] = [500, 3000, 9000, 700];
-        Assert.That(record.Follows.OrderBy(f => f.Key).Select(f => (f.Key, f.Value.First, f.Value.DelayMs)), Is.EqualTo(new[] { (2u, 1u, 4550), (3u, 1u, 5050) }));
+        record.Pauses[(1, AmbientKey.Of(2))] = [4500, 4600, 4550, 4500];
+        record.Pauses[(1, AmbientKey.Of(3))] = [5000, 5100, 5050, 5000];
+        record.Pauses[(2, AmbientKey.Of(3))] = [500, 500, 500, 500];
+        record.Pauses[(1, AmbientKey.Of(4))] = [500, 3000, 9000, 700];
+        Assert.That(record.Follows.OrderBy(f => f.Key.Spell).Select(f => (f.Key.Spell, f.Value.First, f.Value.DelayMs)), Is.EqualTo(new[] { (2u, 1u, 4550), (3u, 1u, 5050) }));
+    }
+
+    /// <summary>With several emotes nobody knows which one comes then.</summary>
+    [TestCase(1, true)]
+    [TestCase(2, false)]
+    public void TheOnlyEmoteCanFollowASpell(int emotes, bool follows)
+    {
+        var record = new AmbientRecord { Entry = 7 };
+        record.Actions[AmbientKey.Of(1)] = new AmbientObservation { Count = 4 };
+        var seen = record.Actions[AmbientKey.Emotes] = new AmbientObservation { Count = 4 };
+        for (uint emote = 0; emote < emotes; ++emote)
+            seen.Emotes[emote + 15] = 2;
+        record.Pauses[(1, AmbientKey.Emotes)] = [4800, 4850, 4900, 4800];
+        Assert.That(record.Follows.ContainsKey(AmbientKey.Emotes), Is.EqualTo(follows));
     }
 
     [Test]

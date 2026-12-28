@@ -102,6 +102,15 @@ public class MangosScriptDraftWriterTests
     }
 
     [Test]
+    public async Task AnEmoteAfterASpellIsInItsRelay()
+    {
+        var action = new AmbientAction { Kind = AmbientKind.Spell, Spell = 10, RepeatMin = 1000, RepeatMax = 2000, Then = [AmbientFollower.OfEmote(15, 4800)] };
+        var drafts = await Writer(new OpenRelays()).Ambient(7, [action], new List<string>());
+        Assert.That(string.Join("; ", Json(drafts[0])["rows"]!.Select(r => r["milliseconds"] is { } wait ? $"{wait}" : $"{r["command"]} {r.SelectToken("params[0].value")}")),
+            Is.EqualTo($"{(int)DbScriptCommand.Cast} 10; 4800; {(int)DbScriptCommand.Emote} 15"));
+    }
+
+    [Test]
     public async Task TheRelayOfASpellKnowsWhoCastIt()
     {
         var trigger = new SceneTrigger { Kind = SceneTriggerKind.UseItem, Id = 3, HitsMainActor = true, TimeMs = 0, Description = "" };

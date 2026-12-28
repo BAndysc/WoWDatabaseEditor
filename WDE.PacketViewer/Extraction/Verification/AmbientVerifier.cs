@@ -174,7 +174,7 @@ internal sealed class AmbientVerifier(CreatureComparison comparison)
     /// <returns>null = nothing is wrong, or no other spell of the list comes always before this one</returns>
     private string? WrongOrder(ScriptedAmbient scripted)
     {
-        if (scripted is not { AtMs: { } at, Action: { Kind: AmbientKind.Spell, Spell: var spell } } || !ambient!.Follows.TryGetValue(spell, out var follow))
+        if (scripted is not { AtMs: { } at, Action: { Kind: AmbientKind.Spell, Spell: var spell } } || !ambient!.Follows.TryGetValue(AmbientKey.Of(spell), out var follow))
             return null;
         var before = script.Ambient.FirstOrDefault(a => a.Place == scripted.Place && a is { AtMs: not null, Action.Kind: AmbientKind.Spell } && a.Action.Spell == follow.First);
         if (before?.AtMs is not { } atBefore || Math.Abs(at - atBefore - follow.DelayMs) <= ListTolerance)

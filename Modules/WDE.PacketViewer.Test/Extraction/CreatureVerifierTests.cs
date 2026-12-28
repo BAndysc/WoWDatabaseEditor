@@ -449,7 +449,7 @@ public class CreatureVerifierTests
     public void TheSpellsOfAListHaveTheirPause(int pause, VerificationResult expected)
     {
         var record = new AmbientRecord { Entry = Entry, Actions = { [AmbientKey.Of(Bolt)] = new AmbientObservation { Count = 4 }, [AmbientKey.Of(Shield)] = new AmbientObservation { Count = 4 } } };
-        record.Pauses[(Bolt, Shield)] = [4500, 4600, 4550, 4500];
+        record.Pauses[(Bolt, AmbientKey.Of(Shield))] = [4500, 4600, 4550, 4500];
         void Add(uint spell, int atMs) =>
             script.Ambient.Add(new ScriptedAmbient(new ScriptPlace(ScriptPart.Event, 0), new AmbientAction { Kind = AmbientKind.Spell, Spell = spell, RepeatMin = 5000, RepeatMax = 6000 }, true) { AtMs = atMs });
         Add(Bolt, 5000);

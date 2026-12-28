@@ -152,11 +152,11 @@ public sealed class AmbientRecord
     private IReadOnlyList<SpellChoice>? choices;
 
     /// <summary>The pauses from the last cast of a spell to the next one of another.</summary>
-    internal Dictionary<(uint First, uint Then), List<int>> Pauses { get; } = new();
+    internal Dictionary<(uint First, AmbientKey Then), List<int>> Pauses { get; } = new();
 
-    /// <summary>The spells which follow another one, by the spell.</summary>
-    public IReadOnlyDictionary<uint, AmbientFollow> Follows => follows ??= FindFollows();
-    private Dictionary<uint, AmbientFollow>? follows;
+    /// <summary>What follows a spell: other spells, and the emotes when it has only one.</summary>
+    public IReadOnlyDictionary<AmbientKey, AmbientFollow> Follows => follows ??= FindFollows();
+    private Dictionary<AmbientKey, AmbientFollow>? follows;
 
     /// <summary>The spells which are only cast in the moment of another one, by the spell. The other one is cast alone, too: its event casts both now and then.</summary>
     public IReadOnlyDictionary<uint, AmbientFollow> Parts => parts ??= FindParts();
@@ -190,14 +190,15 @@ public sealed class AmbientRecord
     /// <summary>In percent of the casts of both spells: the other one can be out of sight.</summary>
     private const int MostlyFollows = 80;
 
-    private Dictionary<uint, AmbientFollow> FindFollows()
+    private Dictionary<AmbientKey, AmbientFollow> FindFollows()
     {
-        int CountOf(uint spell) => Actions.TryGetValue(AmbientKey.Of(spell), out var seen) ? seen.Count : 0;
-        var result = new Dictionary<uint, AmbientFollow>();
+        int CountOf(AmbientKey key) => Actions.TryGetValue(key, out var seen) ? seen.Count : 0;
+        var result = new Dictionary<AmbientKey, AmbientFollow>();
         // with the longest pause first: a chain hangs on its first spell
         foreach (var ((first, then), pauses) in Pauses.OrderByDescending(p => p.Value.Average()))
-            if (pauses.Count >= MinFollows && pauses.Max() - pauses.Min() <= SamePause && Amounts.IsAtLeast(pauses.Count, Math.Max(CountOf(first), CountOf(then)), MostlyFollows) &&
-                !result.ContainsKey(first) && result.Values.All(f => f.First != then))
+            if (pauses.Count >= MinFollows && pauses.Max() - pauses.Min() <= SamePause && Amounts.IsAtLeast(pauses.Count, Math.Max(CountOf(AmbientKey.Of(first)), CountOf(then)), MostlyFollows) &&
+                !result.ContainsKey(AmbientKey.Of(first)) && result.Values.All(f => AmbientKey.Of(f.First) != then) &&
+                (then.Kind != AmbientKind.Emotes || Actions.GetValueOrDefault(then)?.Emotes.Count == 1))
                 result.TryAdd(then, new AmbientFollow(first, (pauses.Min() + pauses.Max()) / 2, pauses.Count));
         return result;
     }

@@ -46,8 +46,10 @@ internal sealed class AmbientPlanner
     private readonly IReadOnlySet<uint> addonAuras;
 
     private readonly Dictionary<AmbientKey, AmbientObservation> isDrafted;
-    /// <summary>The spells which always come after another one, by that one.</summary>
-    private readonly ILookup<uint, (uint Spell, int DelayMs, int Times)> next;
+    /// <summary>Always so long after a spell.</summary>
+    private readonly record struct NextStep(AmbientKey Key, int DelayMs, int Times);
+    /// <summary>What always comes after a spell, by that one.</summary>
+    private readonly ILookup<uint, NextStep> next;
     private readonly HashSet<AmbientKey> follows;
     /// <summary>Of the spells of which one timer casts a random one, by the first of them.</summary>
     private readonly Dictionary<uint, SpellChoice> choices;
@@ -68,8 +70,8 @@ internal sealed class AmbientPlanner
         (this.record, this.repeated, this.namer, this.spells, this.database, this.addonAuras) = (record, repeated, namer, spells, database, addonAuras);
         isDrafted = repeated.Where(r => record.IsOfEntry(r.Key, r.Value) && record.BuffDurationOf(r.Key, r.Value, spells) == null
             && !(r.Key.Kind == AmbientKind.Spell && record.Parts.ContainsKey(r.Key.Spell))).ToDictionary(r => r.Key, r => r.Value);
-        next = record.Follows.Where(f => IsDrafted(f.Key) && IsDrafted(f.Value.First)).ToLookup(f => f.Value.First, f => (f.Key, f.Value.DelayMs, f.Value.Times));
-        follows = next.SelectMany(n => n).Select(n => AmbientKey.Of(n.Spell)).ToHashSet();
+        next = record.Follows.Where(f => isDrafted.ContainsKey(f.Key) && IsDrafted(f.Value.First)).ToLookup(f => f.Value.First, f => new NextStep(f.Key, f.Value.DelayMs, f.Value.Times));
+        follows = next.SelectMany(n => n).Select(n => n.Key).ToHashSet();
         choices = record.Choices.Where(c => c.Spells.All(s => IsDrafted(s) && !follows.Contains(AmbientKey.Of(s)) && !next.Contains(s))).ToDictionary(c => c.Spells[0]);
         others = choices.Values.SelectMany(c => c.Spells.Skip(1)).Select(AmbientKey.Of).ToHashSet();
     }
@@ -207,8 +209,8 @@ internal sealed class AmbientPlanner
                            (choice.Round.Count > 0 ? $"They come in the same order again and again ({string.Join(", ", choice.Round)}): " +
                                                      "a list of these casts is closer to it than the draft, which casts a random one" : "So one timer casts a random one"));
         var after = key.Kind == AmbientKind.Spell ? next[key.Spell].OrderBy(n => n.DelayMs).ToList() : [];
-        foreach (var (spell, delay, times) in after)
-            plan.Notes.Add($"{spells.Named(spell)} always comes {delay.Seconds()} after {spells.Named(key.Spell)} ({times} times): one event does both");
+        foreach (var (step, delay, times) in after)
+            plan.Notes.Add($"{namer.NameOf(step, isDrafted[step])} always comes {delay.Seconds()} after {spells.Named(key.Spell)} ({times} times): one event does both");
         var together = record.TogetherOf(key);
         if (together != null && plan.Actions.Find(a => a.Together == together) is { } partner)
         {
@@ -222,7 +224,8 @@ internal sealed class AmbientPlanner
             Emotes = MostFrequentEmotes(seen),
             TargetEntry = seen.MostFrequentTarget, NeedsTarget = key.Kind == AmbientKind.Spell && spells.NeedsTarget(key.Spell), RepeatMin = min, RepeatMax = max,
             OrElse = choice == null ? [] : [.. choice.Spells.Skip(1).Select(s => new AmbientSpell(s, TargetOf(s), spells.NeedsTarget(s)))],
-            Then = [.. after.Select(n => new AmbientFollower(n.Spell, n.DelayMs, TargetOf(n.Spell), spells.NeedsTarget(n.Spell)))]
+            Then = [.. after.Select(n => n.Key.Kind == AmbientKind.Emotes ? AmbientFollower.OfEmote(isDrafted[n.Key].Emotes.Keys.First(), n.DelayMs)
+                : new AmbientFollower(n.Key.Spell, n.DelayMs, TargetOf(n.Key.Spell), spells.NeedsTarget(n.Key.Spell)))]
         });
         if (regular is { } usual)
             plan.Notes.Add($"{namer.NameOf(key, seen)}: {seen.Intervals.Count(pause => pause > usual.Max)} of {seen.Intervals.Count} pauses were longer than the " +

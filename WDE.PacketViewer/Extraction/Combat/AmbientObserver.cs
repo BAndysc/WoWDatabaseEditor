@@ -259,6 +259,7 @@ public sealed class AmbientObserver
                     if (AddSeen(unit, e, AmbientKey.Emotes) is not { } seen)
                         break;
                     seen.Emotes[(uint)emote] = seen.Emotes.GetValueOrDefault((uint)emote) + 1;
+                    AddPauses(e, AmbientKey.Emotes, unit);
                     foreach (var hit in unit.Record.Hits.HitsAt(unit.Guid, e.TimeMs))
                         unit.Record.EmotesAtHits[hit] = unit.Record.EmotesAtHits.GetValueOrDefault(hit) + 1;
                     break;
@@ -278,6 +279,19 @@ public sealed class AmbientObserver
             }
         }
 
+        /// <summary>How long after the spells of the creature it comes.</summary>
+        private static void AddPauses(SniffEvent e, AmbientKey key, Unit unit)
+        {
+            foreach (var (before, time) in unit.Last)
+            {
+                if (before.Kind != AmbientKind.Spell || before == key || e.TimeMs - time > MaxFollow)
+                    continue;
+                if (!unit.Record.Pauses.TryGetValue((before.Spell, key), out var pauses))
+                    pauses = unit.Record.Pauses[(before.Spell, key)] = [];
+                pauses.Add((int)(e.TimeMs - time));
+            }
+        }
+
         private void AddCast(SniffEvent e, uint spell, Unit unit, AmbientObservation seen)
         {
             // (what appears after it can't know of it)
@@ -293,15 +307,7 @@ public sealed class AmbientObserver
                 seen.AtHitsOfPlayers++;
             if (deathsOf[unit.Guid].Any(death => death - e.TimeMs is >= 0 and <= DeathMs))
                 seen.AtOwnDeath++;
-
-            foreach (var (before, time) in unit.Last)
-            {
-                if (before.Kind != AmbientKind.Spell || before.Spell == spell || e.TimeMs - time > MaxFollow)
-                    continue;
-                if (!unit.Record.Pauses.TryGetValue((before.Spell, spell), out var pauses))
-                    pauses = unit.Record.Pauses[(before.Spell, spell)] = [];
-                pauses.Add((int)(e.TimeMs - time));
-            }
+            AddPauses(e, AmbientKey.Of(spell), unit);
 
             var target = e.Target ?? (e.Targets is { Count: 1 } targets ? targets[0] : null);
             if (target == null || target == e.Guid)
