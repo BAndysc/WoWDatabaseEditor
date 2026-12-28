@@ -11,6 +11,8 @@ public sealed record CreatureDraft
 {
     /// <summary>In a change: what comes after it was in the script until now.</summary>
     public const string Before = ". Before: ";
+    /// <summary>In a change, after the old part of the script: what is wrong with it.</summary>
+    public const string Because = ". Why: ";
 
     public required uint Entry { get; init; }
     public string? Name { get; init; }

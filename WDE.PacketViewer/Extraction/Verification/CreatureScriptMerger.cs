@@ -133,7 +133,7 @@ public sealed class CreatureScriptMerger
         else if (differing.All(IsSeldomAndLate))
             notes.Add($"Event {index} is kept, but {why}. That is too seldom and too late to change its timer: check if it needs a chance or a condition");
         else if (better is { } draftEvent && subjects.Count == 1 && known[subjects[0]].Count() == 1 && !script.EventsWithMore.Contains(index))
-            taken.Add(new TakenEvent(draftEvent, index, subjects, why, differing.Aggregate(ScriptFaults.None, (all, one) => all | one.Faults))
+            taken.Add(new TakenEvent(draftEvent, index, subjects, ReasonOf(differing), differing.Aggregate(ScriptFaults.None, (all, one) => all | one.Faults))
             {
                 Seen = differing.Select(d => d.Seen).FirstOrDefault(s => s != null)
             });
@@ -146,13 +146,16 @@ public sealed class CreatureScriptMerger
         var spell = script.Casts.FirstOrDefault(c => c.Place == new ScriptPlace(ScriptPart.SpellList, position))?.Spell;
         var subject = new ScriptSubject(ScriptSubjectKind.Spell, spell ?? 0);
         if (spell != null && !differing.All(IsSeldomAndLate) && drafted.FirstOrDefault(d => d.Count() == 1 && d.First() == subject) is { } better && known[subject].Count() == 1)
-            taken.Add(new TakenEvent(better.Key, null, [subject], why, differing.Aggregate(ScriptFaults.None, (all, one) => all | one.Faults))
+            taken.Add(new TakenEvent(better.Key, null, [subject], ReasonOf(differing), differing.Aggregate(ScriptFaults.None, (all, one) => all | one.Faults))
             {
                 Seen = differing.Select(d => d.Seen).FirstOrDefault(s => s != null), Position = position
             });
         else
             notes.Add($"The position {position} of the spell list differs, change creature_spell_list by hand: {why}");
     }
+
+    /// <summary>What the script does now, and what is wrong with that.</summary>
+    private static string ReasonOf(IReadOnlyList<ScriptCheck> differing) => string.Join("; ", differing.Select(d => $"{d.What}{CreatureDraft.Because}{d.Why}"));
 
     private bool IsSeldomAndLate(ScriptCheck differing)
     {

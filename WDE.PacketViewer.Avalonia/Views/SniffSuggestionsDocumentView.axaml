@@ -46,6 +46,10 @@
         <Style Selector="TextBlock Run.detail">
             <Setter Property="Foreground" Value="{StaticResource SuggestionSoftText}" />
         </Style>
+        <!-- some themes select with a strong color: the grey is hard to read on it -->
+        <Style Selector="ListBoxItem:selected TextBlock Run.detail">
+            <Setter Property="Foreground" Value="{Binding $parent[ListBoxItem].Foreground}" />
+        </Style>
         <Style Selector="ScrollViewer.whole">
             <Setter Property="Grid.RowSpan" Value="3" />
         </Style>

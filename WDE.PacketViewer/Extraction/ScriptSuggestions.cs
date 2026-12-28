@@ -44,7 +44,7 @@ public class ScriptSuggestions(CreatureDrafter drafter, ScriptToolClient client)
     {
         var drafts = creature.Drafts ?? [];
         // the old values under the new ones
-        List<string> summary = creature.Changes.Count > 0 ? [.. creature.Changes.Select(c => c.Replace(CreatureDraft.Before, "\nBefore: "))] : WhatIsWrong(creature.Verification);
+        List<string> summary = creature.Changes.Count > 0 ? [.. creature.Changes.Select(c => c.Replace(CreatureDraft.Before, "\nBefore: ").Replace(CreatureDraft.Because, "\nWhy: "))] : WhatIsWrong(creature.Verification);
         var title = creature.ShortChanges.Count > 0 ? creature.ShortChanges : summary;
         var before = client.CanMakeSql(drafts) ? await client.ScriptsOf(drafts) : null;
         return new SniffCandidate
