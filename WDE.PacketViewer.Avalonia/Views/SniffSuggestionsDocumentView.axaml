@@ -114,10 +114,22 @@
 
             <!-- suggestions -->
             <DockPanel Grid.Column="2">
-                <DockPanel DockPanel.Dock="Top" Margin="8,6">
-                    <CheckBox VerticalAlignment="Center" Margin="0,0,8,0" MinWidth="0" IsChecked="{CompiledBinding AreShownChecked}" IsEnabled="{CompiledBinding CanCheckShown}"
-                              ToolTip.Tip="Checks or unchecks everything in the list which has SQL" />
+                <!-- two rows: the column is narrow in a small window -->
+                <DockPanel DockPanel.Dock="Top" Margin="8,6,8,0">
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4" Margin="8,0,0,0">
+                        <Button Command="{CompiledBinding ExpandAllCommand}">Expand all</Button>
+                        <Button Command="{CompiledBinding CollapseAllCommand}">Collapse all</Button>
+                    </StackPanel>
+                    <TextBox Text="{CompiledBinding SearchText}" PlaceholderText="Search by name, entry, text">
+                        <TextBox.InnerLeftContent>
+                            <WdeImage ImageUri="Icons/icon_search_mono.png" Width="14" Height="14" Margin="6,0,0,0" Opacity="0.6" />
+                        </TextBox.InnerLeftContent>
+                    </TextBox>
+                </DockPanel>
+                <DockPanel DockPanel.Dock="Top" Margin="8,4,8,6">
+                    <CheckBox VerticalAlignment="Center" Margin="20,0,8,0" MinWidth="0" IsChecked="{CompiledBinding AreShownChecked}" IsEnabled="{CompiledBinding CanCheckShown}"
+                              ToolTip.Tip="Checks or unchecks everything in the list which has SQL" />
+                    <WrapPanel ItemSpacing="4" LineSpacing="4">
                         <ToggleButton IsChecked="{CompiledBinding ShowHigh}" ToolTip.Tip="Show what is almost certain">
                             <StackPanel Orientation="Horizontal" Spacing="5">
                                 <Ellipse Classes="confidence high" />
@@ -136,14 +148,7 @@
                                 <TextBlock MinWidth="72" Text="{CompiledBinding LowCount, StringFormat='Guess {0}'}" />
                             </StackPanel>
                         </ToggleButton>
-                        <Button Command="{CompiledBinding ExpandAllCommand}">Expand all</Button>
-                        <Button Command="{CompiledBinding CollapseAllCommand}">Collapse all</Button>
-                    </StackPanel>
-                    <TextBox Text="{CompiledBinding SearchText}" PlaceholderText="Search by name, entry, text">
-                        <TextBox.InnerLeftContent>
-                            <WdeImage ImageUri="Icons/icon_search_mono.png" Width="14" Height="14" Margin="6,0,0,0" Opacity="0.6" />
-                        </TextBox.InnerLeftContent>
-                    </TextBox>
+                    </WrapPanel>
                 </DockPanel>
                 <Panel>
                     <ListBox Name="List" Classes="plain" ItemsSource="{CompiledBinding Rows}" SelectedItem="{CompiledBinding Selected, Mode=TwoWay}"

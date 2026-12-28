@@ -66,6 +66,7 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
     private List<(WeakReference<PacketDocumentViewModel> Document, SniffEventCollector Sniff)> compared = new();
     private int previewVersion;
     private bool isBulkCheck;
+    private bool isCompared;
     private readonly SniffSuggestionCategory everything = new(null, "All suggestions");
     private readonly HashSet<string> expanded = new();
 
@@ -167,6 +168,7 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
             return;
         }
         IsLoading = true;
+        UpdateEmptyText();
         Status = "Comparing the sniff with the database...";
         try
         {
@@ -190,6 +192,7 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
             var previous = SelectedCategory?.Kind;
             Categories = kinds.Values.Prepend(everything).ToList();
             SelectedCategory = Categories.FirstOrDefault(k => k.Kind == previous) ?? everything;
+            isCompared = true;
             Filter();
         }
         catch (OperationCanceledException)
@@ -203,8 +206,14 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
         finally
         {
             IsLoading = false;
+            UpdateEmptyText();
         }
     }
+
+    /// <summary>Why the list is empty, nothing as long as that is not known (the status tells what goes on).</summary>
+    private void UpdateEmptyText() => EmptyText = Rows.Count > 0 || !isCompared || IsLoading
+        ? null
+        : all.Count == 0 ? "The database has everything which is in the sniff" : "Nothing matches the filters";
 
     private void Filter()
     {
@@ -245,7 +254,7 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
         }
         Rows = new ObservableCollection<SniffSuggestionRow>(list);
         Selected = selectedKey == null ? null : Rows.FirstOrDefault(r => KeyOf(r) == selectedKey);
-        EmptyText = Rows.Count > 0 || IsLoading ? null : all.Count == 0 ? "The database has everything which is in the sniff" : "Nothing matches the filters";
+        UpdateEmptyText();
         UpdateStatus();
     }
 
