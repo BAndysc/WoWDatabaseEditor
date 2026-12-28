@@ -82,6 +82,20 @@ public class PatrolPathFinderTests
         AssertCorners(path, Square);
     }
 
+    [TestCase(false)]
+    [TestCase(true)]
+    public void TheWayToThePathIsNoPartOfIt(bool isReversed)
+    {
+        // from a place 5 yd beside the path to its end, to the other end, and a part of the way back
+        Vector3[] walk = [new(20, 5, 0), new(0, 0, 0), new(30, 0, 0), new(60, 20, 0), new(35, 3.33f, 0)];
+        if (isReversed)
+            System.Array.Reverse(walk);
+        var path = PatrolPathFinder.Find(new[] { Track(walk.Select(p => new TrackPoint(p))) })!;
+        Assert.That(path.Shape, Is.EqualTo(PatrolShape.BackAndForth));
+        Assert.That(path.Length, Is.EqualTo(2 * (30 + 36)).Within(6), string.Join("; ", path.Points));
+        AssertCorners(path, Line);
+    }
+
     [Test]
     public void StraightWalkIsPartial()
     {

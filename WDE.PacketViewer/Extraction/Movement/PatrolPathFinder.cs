@@ -35,6 +35,8 @@ public static partial class PatrolPathFinder
     private const float MinLapYards = 8;
     /// <summary>So far the way back has to be the same as the way there.</summary>
     private const float MinMirroredYards = 6;
+    /// <summary>So far beside its path a unit can come to it.</summary>
+    private const float ApproachTolerance = 7;
     /// <summary>Part of a lap which has to repeat, and which two laps can differ by.</summary>
     private const float MinRepeatedPart = 0.2f, MaxLapDifference = 0.1f;
     /// <summary>Parts of the seen movement which are on the path.</summary>
@@ -179,9 +181,12 @@ public static partial class PatrolPathFinder
         var turn = FindTurns(samples, step).Where(t => ReachesEnd(t, n, step)).OrderByDescending(t => t.Matched).FirstOrDefault();
         if (turn.Matched > 0)
         {
-            var there = turn.Index >= n - 1 - turn.Index
-                ? walk.Cut(0, turn.Index * step)
-                : walk.Cut(turn.Index * step, walk.Length);
+            var isStart = turn.Index >= n - 1 - turn.Index;
+            var seen = isStart ? samples.AsSpan(0, turn.Index + 1).ToArray() : samples.AsSpan(turn.Index).ToArray().Reverse().ToArray();
+            var approach = LengthOfApproach(seen, step);
+            var there = isStart ? walk.Cut(approach, turn.Index * step) : walk.Cut(turn.Index * step, walk.Length - approach);
+            if (approach > 0)
+                return new FoundLap(PatrolShape.BackAndForth, ExtractionConfidence.Medium, there, "back and forth, one of the ends seen once");
             return new FoundLap(PatrolShape.BackAndForth, ExtractionConfidence.Medium, there, "back and forth, only one end seen - the path can be longer");
         }
 
@@ -192,6 +197,21 @@ public static partial class PatrolPathFinder
         return walk.Length >= MinPartYards
             ? new FoundLap(PatrolShape.Partial, ExtractionConfidence.Low, walk.Cut(0, walk.Length), "only a part was seen: the unit was not seen coming back")
             : null;
+    }
+
+    /// <summary>A unit comes to its path from beside it, e.g. after a fight, walks to the end of the path and turns: until there it is not
+    /// yet a part of the way back. 0 = it was on the path from the beginning.</summary>
+    private static float LengthOfApproach(Vector3[] samples, float step)
+    {
+        for (int turn = (samples.Length - 1) / 2; turn * step >= MinMirroredYards; --turn)
+        {
+            int k = 1;
+            while (k <= turn && Vector3.Distance(samples[turn - k], samples[turn + k]) <= ApproachTolerance)
+                ++k;
+            if (k > turn)
+                return turn * step;
+        }
+        return 0;
     }
 
     private static bool ReachesEnd(Turn turn, int n, float step) =>
