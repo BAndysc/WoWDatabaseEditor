@@ -22,8 +22,8 @@ public class DbScriptSceneReader : ISniffSceneReader
     private const int MaxDepth = 5;
     private const int MaxScripts = 20;
 
-    /// <summary>Entry 0 = it is no creature, or not known. IsAnother = not the one with the script, but another one of its entry.</summary>
-    private readonly record struct Actor(uint Entry, long? Guid = null, bool IsGameObject = false, bool IsAnother = false)
+    /// <summary>Entry 0 = it is no creature, or not known. IsAnother = not the one with the script, but another one of its entry, null = not known.</summary>
+    private readonly record struct Actor(uint Entry, long? Guid = null, bool IsGameObject = false, bool? IsAnother = false)
     {
         public static readonly Actor GameObject = new(0, null, true);
 
@@ -106,7 +106,8 @@ public class DbScriptSceneReader : ISniffSceneReader
             var scene = new ScriptedScene { Name = root.Path?.ToString() ?? NameOf(root.Script!), Origin = isDraft ? ScriptOrigin.Draft : ScriptOrigin.Database,
                 Trigger = root.Script is { } started ? ScriptedTrigger.Of(started) : null };
             var expansion = new Expansion(this, scene, drafts, scripts.Drafts, content.Spells, content.Hits, content.MainEntry);
-            var actor = new Actor(content.MainEntry);
+            // an event is mostly started by a player, and a movement script by the one on the path: the actor can be a buddy of them
+            var actor = new Actor(content.MainEntry, IsAnother: root.Script is { Type: DbScriptTable.Event or DbScriptTable.CreatureMovement } ? null : false);
             if (root.Script is { Type: DbScriptTable.Relay, Id: var startedRelay })
                 await expansion.FindStart(startedRelay, ai.Events, dead, drafts.Count > 1 || drafts.Count > 0 && ai.Origin == ScriptOrigin.Draft);
             else if (root.Script is { } used && UserOf(used.Type) is { } user && await FindUsers(user, used.Id, scripts.Drafts) is var users)
@@ -736,7 +737,8 @@ public class DbScriptSceneReader : ISniffSceneReader
             DbScriptObject.OriginalSource => actors.Source,
             DbScriptObject.OriginalTarget => actors.Target,
             _ => row.Buddy is { IsGameObject: not true } buddy ? new Actor((uint)buddy.Entry, buddy.Mode == DbScriptBuddyMode.ByGuid ? buddy.SearchValue : null,
-                IsAnother: buddy.Entry == mainEntry) : default
+                // who looks for a buddy does not find itself, anybody else can find each of them
+                IsAnother: buddy.Entry != mainEntry ? false : actors.Source is { IsAnother: not null } source && source.Entry == mainEntry ? true : null) : default
         };
     }
 }
