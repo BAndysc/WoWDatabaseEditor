@@ -82,8 +82,9 @@ public class CombatExtractor : ISniffCandidateExtractor
                 }))
                 .Concat(spawnSpells.Select(s => new CombatSpell { Spell = s, Cast = CombatCast.Spawn, Target = CombatTarget.Self })).ToList();
             AddNotes(record, combat, notes);
-            if (record.SpawnSpells.Keys.Where(auras.Contains).ToList() is { Count: > 0 } always)
-                notes.Add($"Not drafted, creature_template_addon has the aura already: {string.Join(", ", always.Select(s => spells.Named(s)))}");
+            foreach (var spell in record.SpawnSpells.Values)
+                notes.Add(spell.Describe(record, spells.Named(spell.Spell)) + (auras.Contains(spell.Spell) ? "creature_template_addon has the aura already"
+                    : spell.IsOfScript ? "the draft has an event of the spawn" : SpawnSpell.Unclear));
             foreach (var death in ofMany[true])
                 notes.Add($"{spells.Named(death.Spell)}: cast in {death.Deaths} of {record.Deaths} deaths. Other creatures cast it, too, and scripts of the database do it when they die");
             foreach (var death in ofMany[false])

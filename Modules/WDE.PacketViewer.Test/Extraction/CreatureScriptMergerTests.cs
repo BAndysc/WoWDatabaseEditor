@@ -67,6 +67,15 @@ public class CreatureScriptMergerTests
         Assert.That(CreatureScriptMerger.Plan(script, Check(), Script((0, Shield))).IsEmpty);
     }
 
+    [TestCase(true, "")]
+    [TestCase(false, "0->new")]
+    public void ATimerInAndOutOfFightsIsNotDoubled(bool alsoInFights, string expected)
+    {
+        var script = new ScriptedCreature { Origin = ScriptOrigin.Database, Events = 1 };
+        script.Ambient.Add(new ScriptedAmbient(Event(0), new AmbientAction { Kind = AmbientKind.Spell, Spell = Bolt, RepeatMin = 30000, RepeatMax = 60000 }, true) { AlsoInFights = alsoInFights });
+        Assert.That(Taken(CreatureScriptMerger.Plan(script, Check((Event(0), VerificationResult.CantTell)), Script((0, Bolt)))), Is.EqualTo(expected));
+    }
+
     [TestCase(false, "0->new")]
     [TestCase(true, "")]
     public void AnEventWhichStartsListsWithNewSpellsIsAdded(bool isKnown, string expected)

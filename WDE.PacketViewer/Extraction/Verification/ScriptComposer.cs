@@ -196,7 +196,7 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
     /// <summary>The event of the user, with what the sniff has something against from the draft.</summary>
     private JsonObject Corrected(JsonObject old, JsonObject draft, ScriptFaults faults, SeenTimes? seen)
     {
-        if ((int)old[Id]! != (int)draft[Id]!)
+        if ((int)old[Id]! != (int)draft[Id]! && !CanStay(old, draft, faults))
             faults |= ScriptFaults.Moment;
         var isSameMoment = (faults & ScriptFaults.Moment) == 0 && HasUsualSlots((int)old[Id]!);
         var result = old.DeepClone().AsObject();
@@ -225,6 +225,13 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
             result.Remove(name);
         return result;
     }
+
+    /// <summary>The slots which mean the same in all events with a timer.</summary>
+    private const ScriptFaults InAllTimers = ScriptFaults.Repeat | ScriptFaults.Chance | ScriptFaults.Target | ScriptFaults.CastFlags | ScriptFaults.Action;
+
+    /// <summary>The draft has a plain timer when the sniff doesn't tell more. That is no reason to lose the range or the health of the user.</summary>
+    private bool CanStay(JsonObject old, JsonObject draft, ScriptFaults faults) => (faults & ~InAllTimers) == 0 && HasUsualSlots((int)old[Id]!) && HasUsualSlots((int)draft[Id]!) &&
+        RangeAt(ParametersOf(old), RepeatMin).Max > 0 && RangeAt(ParametersOf(draft), RepeatMin).Max > 0;
 
     /// <summary>The highest value is in the next slot.</summary>
     private static TimeRange RangeAt(ScriptParameters values, int slot) => new((int)values[slot], (int)Math.Max(values[slot], values[slot + 1]));

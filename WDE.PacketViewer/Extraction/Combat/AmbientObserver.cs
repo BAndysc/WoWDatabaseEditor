@@ -102,11 +102,23 @@ public sealed class AmbientObservation
 
     /// <summary>From the last death of another creature, each time when there was one before it.</summary>
     internal List<int> SinceDeath { get; } = new();
+    /// <summary>After how many deaths: several creatures can do it after one.</summary>
+    private int deaths;
+    private long? lastDeathAt;
+
+    internal void AddSinceDeath(long time, long death)
+    {
+        SinceDeath.Add((int)(time - death));
+        if (lastDeathAt != death)
+            deaths++;
+        lastDeathAt = death;
+    }
+
     private const int EnoughDeaths = 3;
     /// <summary>In milliseconds: a script waits always the same time.</summary>
     private const int DeathSpread = 1000;
     /// <summary>It always came so long after a creature died, but the first time: the death starts it, and no timer. null = no</summary>
-    public TimeRange? AfterDeath => SinceDeath.Count >= EnoughDeaths && Count - SinceDeath.Count <= 1 && TimeRange.Of(SinceDeath) is { } after && after.Max - after.Min <= DeathSpread ? after : null;
+    public TimeRange? AfterDeath => deaths >= EnoughDeaths && Count - SinceDeath.Count <= 1 && TimeRange.Of(SinceDeath) is { } after && after.Max - after.Min <= DeathSpread ? after : null;
 
     /// <summary>How many times creatures began with it: in sight and outside of fights, without a break.</summary>
     internal int Runs { get; set; }
@@ -382,7 +394,7 @@ public sealed class AmbientObserver
                         break;
                     // (what appears after it can't know of it)
                     if (lastDeath != null && lastDeath.Guid != e.Guid && lastDeath.TimeMs >= unit.SeenSince && e.TimeMs - lastDeath.TimeMs <= MaxFollow)
-                        seen.SinceDeath.Add((int)(e.TimeMs - lastDeath.TimeMs));
+                        seen.AddSinceDeath(e.TimeMs, lastDeath.TimeMs);
                     if (unit.Run == null)
                         record.Runs.Add(unit.Run = []);
                     unit.Run.Add(new TimedCast(spell, e.TimeMs));

@@ -66,9 +66,11 @@ internal sealed class CastVerifier(CreatureComparison comparison)
                                "Other creatures cast it in their death, too: look if their scripts do it");
         foreach (var death in fights.DeathSpells.Because(DeathSpellReason.Death).Where(d => !scripted.Contains(d.Spell)))
             AddMissing(death.Spell, $"casts {spells.Named(death.Spell)} when it dies", death.Packets);
-        foreach (var (spell, count, isOfScript) in fights.SpawnSpells.Values)
-            if (isOfScript && !scripted.Contains(spell))
-                AddMissing(spell, $"casts {spells.Named(spell)} when it spawns ({count} of {fights.Spawns} times)", fights.AllCasts.Of(spell));
+        foreach (var atSpawn in fights.SpawnSpells.Values.Where(s => !scripted.Contains(s.Spell)))
+            if (atSpawn.IsOfScript)
+                AddMissing(atSpawn.Spell, $"casts {spells.Named(atSpawn.Spell)} when it spawns ({atSpawn.Times} of {fights.Spawns} times)", fights.AllCasts.Of(atSpawn.Spell));
+            else
+                comparison.AddNote(atSpawn.Describe(fights, spells.Named(atSpawn.Spell)) + SpawnSpell.Unclear);
     }
 
     private void AddMissing(uint spell, string what, IEnumerable<int>? packets, SeenTimes? seen = null) =>
@@ -239,10 +241,11 @@ internal sealed class CastVerifier(CreatureComparison comparison)
     {
         if (!fights.AllCasts.Contains(cast.Spell) && SameNamed(cast.Spell) is { } other)
         {
-            // (the right spell can be for somebody else, too)
-            var wrongTarget = spells.SpellCount > 0 && fights.Spells.TryGetValue(other, out var seen) ? CastTargets.Wrong(cast, seen) : null;
-            part.Differ($"Never cast, but another spell with this name was: {other}{(wrongTarget != null ? $". {wrongTarget}" : "")}", fights.PacketsOf(other),
-                faults: ScriptFaults.Moment | ScriptFaults.Action | (wrongTarget != null ? ScriptFaults.Target : ScriptFaults.None), rightSpell: other);
+            // (the right spell can be for somebody else, or at other times, too)
+            var seen = fights.Spells[other];
+            var problems = ProblemsOf(cast with { Spell = other }, seen, true);
+            part.Differ($"Never cast, but another spell with this name was: {other}{string.Concat(problems.Select(p => $". {p.Text}"))}", fights.PacketsOf(other), TimesOf(seen),
+                problems.Aggregate(ScriptFaults.Action, (all, problem) => all | problem.Fault), other);
         }
         else if (fights.CastByPlayer.Contains(cast.Spell))
             part.CantTell("Cast by the player who controls the creature");

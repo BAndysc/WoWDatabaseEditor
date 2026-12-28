@@ -117,7 +117,14 @@ public readonly record struct Surrender(int Packet, int LastPacket, uint Faction
 /// <param name="Spell">the spell</param>
 /// <param name="Times">how many times</param>
 /// <param name="IsOfScript">an event of the spawn can do it: on itself, nearly every time, and no buff which has to be renewed</param>
-public readonly record struct SpawnSpell(uint Spell, int Times, bool IsOfScript);
+public readonly record struct SpawnSpell(uint Spell, int Times, bool IsOfScript)
+{
+    /// <summary>What can do it when it is not sure that an event of the spawn does.</summary>
+    public const string Unclear = "an aura which it always has (creature_template_addon), or an event of the spawn, and not of the fight";
+
+    /// <returns>the beginning of a note</returns>
+    public string Describe(CombatRecord record, string name) => $"{name} is cast only when it spawns ({Times} of {record.Spawns} times, packet {record.AllCasts.Of(Spell)![0]}): ";
+}
 
 /// <summary>How many times a spell was cast in the moments which are no part of a fight.</summary>
 internal sealed class CastMoments

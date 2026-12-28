@@ -118,6 +118,31 @@ public class SmartScriptComposerTests
         Assert.That(e.Actions![0].Params, Is.EqualTo(new long[] { Bolt, 4, 0 }));
     }
 
+    /// <summary>The sniff has nothing against the range, the draft only doesn't know it.</summary>
+    [TestCase(ScriptFaults.Repeat, 9, new long[] { 8, 25, 7000, 9000 })]
+    [TestCase(ScriptFaults.Action, 9, new long[] { 8, 25, 3000, 5000 })]
+    [TestCase(ScriptFaults.FirstTime, 0, new long[] { 1000, 2000, 7000, 9000 })]
+    public async Task ATimerDoesNotTakeAwayTheRange(ScriptFaults faults, int id, long[] parameters)
+    {
+        const string ofUser = """
+            {"script": {"events": [{"id": 9, "flags": 1025, "params": [{"index": 0, "value": 8}, {"index": 1, "value": 25}, {"index": 2, "value": 3000}, {"index": 3, "value": 5000}],
+            "actions": [{"id": 11, "params": [{"index": 0, "value": 100}]}]}]}, "fromOpenDocument": false}
+            """;
+        tools.Call(default!, default!).ReturnsForAnyArgs(ofUser);
+        var draft = new SniffScriptDraft
+        {
+            Tool = ScriptTools.EventAiUpdate, Arguments = new EventAiDraft(1, new EventAiScript([new EventAiEvent
+            {
+                Id = EventAiEventType.TimerInCombat, Params = [1000, 2000, 7000, 9000], Actions = [new EventAiAction(EventAiActionType.Cast, [Bolt + 1, 1, 0])]
+            }]))
+        };
+
+        var e = EventsOf((await new EventAiComposer(tools).Merge(1, [draft], new MergePlan([new TakenEvent(0, 0, [], "why", faults)], []))).Single()).Single()!;
+
+        var merged = DraftJson.Read<EventAiEvent>(e.ToJsonString());
+        Assert.That(((int)merged.Id, merged.Params), Is.EqualTo((id, ScriptParameters.Create(parameters))));
+    }
+
     [Test]
     public async Task TheTargetOfAnotherKindOfEventIsReplaced()
     {

@@ -60,6 +60,17 @@ public class AmbientObserverTests
         Assert.That(Observe().Actions[AmbientKey.Of(Butchering)].AfterDeath, Is.Null);
     }
 
+    [Test]
+    public void ManyAfterOneDeathTellNothing()
+    {
+        foreach (var guid in new[] { "a", "b", "c", "d" })
+            Add(SniffEventType.InRange, 0, guid);
+        Add(SniffEventType.Death, 10000, "boss");
+        foreach (var guid in new[] { "a", "b", "c", "d" })
+            Add(SniffEventType.SpellCast, 11000, guid, spell: Butchering);
+        Assert.That(Observe().Actions[AmbientKey.Of(Butchering)].AfterDeath, Is.Null);
+    }
+
     [TestCase(200, 4000)]
     [TestCase(3000, null, Description = "a timer does not wait for deaths")]
     public void WhatFollowsEachDeathIsNoTimer(int spread, int? after)

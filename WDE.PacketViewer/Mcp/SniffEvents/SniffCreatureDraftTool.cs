@@ -175,7 +175,7 @@ public class SniffCreatureDraftTool : McpTool<SniffCreatureDraftInput, SniffCrea
             var merged = plan.IsEmpty ? drafted : await checker.Read(entry, null, ScriptDrafts.Of(drafts));
             changes = [.. kept.NewTexts.Select(t => $"New text of a group which the script says already: '{t}'"),
                 .. plan.Lines.Select(l => $"Event {l.Event} now says {string.Join(" or ", l.Texts.Select(t => $"'{t}'"))}, too"),
-                .. plan.Taken.Select(t => t.InsteadOf is { } old ? $"Event {old} corrected, now it {Describe(merged, old, t.Subjects)}. It was {t.Why}"
+                .. plan.Taken.Select(t => t.InsteadOf is { } old ? $"Event {old} corrected: {Describe(merged, old, t.Subjects)}. Before: {t.Why}"
                 : $"Event {added} added: {Describe(merged, added++, t.Subjects)}")];
             planNotes = plan.Notes;
         }

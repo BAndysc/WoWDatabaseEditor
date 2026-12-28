@@ -10,7 +10,7 @@ namespace WDE.PacketViewer.Extraction.Verification;
 public static class ScriptDescriptions
 {
     /// <summary>When it is cast, without the spell: "after 2 - 5 s, every 10 s, casts".</summary>
-    public static string Describe(this ScriptedCast cast) => cast.How switch
+    public static string Describe(this ScriptedCast cast) => cast is { How: null, InPhase: { } inPhase } ? $"in its phase {Describe(cast with { How = inPhase })}" : cast.How switch
     {
         null when cast.Answers is { } answer => $"{(answer.IsAtOnce ? "when" : $"{answer.After} after")} the spell {answer.Hit} hits it casts",
         null => "casts",
