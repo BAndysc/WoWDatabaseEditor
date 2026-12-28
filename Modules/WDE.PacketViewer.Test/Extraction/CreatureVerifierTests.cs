@@ -216,7 +216,7 @@ public class CreatureVerifierTests
     public void AVictimCanBeTooCloseForTheNextCast(int rangeMin, VerificationResult result)
     {
         Fought(Bolt, [3000]);
-        fights.Spells[Bolt].LongestWithout = FightLength - 3000;
+        fights.Spells[Bolt].LongestWithout = fights.Spells[Bolt].LongestWhileCasting = FightLength - 3000;
         Casts(new CombatSpell { Spell = Bolt, Cast = CombatCast.Range, Target = CombatTarget.Victim, RangeMin = rangeMin, RangeMax = 30, RepeatMin = 2300, RepeatMax = 5000 });
         Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result));
     }
@@ -955,9 +955,9 @@ public class CreatureVerifierTests
     {
         Fought(Bolt, [1000]);
         Casts(Timed(0, 2000, 5000, 9000));
-        fights.Spells[Bolt].LongestWithout = 32000;
+        fights.Spells[Bolt].LongestWithout = fights.Spells[Bolt].LongestWhileCasting = 32000;
         Assert.That(Verify().Checks.Single().Why, Does.Contain("No fight had a second cast"));
-        fights.Spells[Bolt].LongestWithout = 8000;
+        fights.Spells[Bolt].LongestWithout = fights.Spells[Bolt].LongestWhileCasting = 8000;
         var check = Verify().Checks.Single();
         Assert.That(check.Result, Is.EqualTo(VerificationResult.Plausible));
         Assert.That(check.Why, Does.Contain("Only one cast was seen"));

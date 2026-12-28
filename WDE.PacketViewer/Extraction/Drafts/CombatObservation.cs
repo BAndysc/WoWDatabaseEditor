@@ -19,6 +19,8 @@ public sealed class CombatObservation
     public List<int> Repeat { get; init; } = new();
     /// <summary>The longest time a fight went on after a cast without another one.</summary>
     public int LongestWithout { get; set; }
+    /// <summary>The same, but only as long as the creature cast something: when it stops with all of its spells, it can be stunned or far from its enemy.</summary>
+    public int LongestWhileCasting { get; set; }
     /// <summary>The health of the creature when it cast, in percent.</summary>
     public List<float> Health { get; init; } = new();
     /// <summary>The same, only of the casts on itself.</summary>

@@ -454,7 +454,7 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
         if (e.Type == SniffEventType.SpellCast)
         {
             if (!unit.Started.Remove(spell))
-                AddCast(RecordOf(entry), fight, e, spell, StartOf(unit, e, spell));
+                AddCast(RecordOf(entry), fight, e, spell, StartOf(unit, fight, e, spell));
             else if (fight.Casts.FindLastIndex(c => c.Spell == spell) is >= 0 and var index)
                 fight.Casts[index] = WithEnd(RecordOf(entry), fight.Casts[index], e, spell);
             return;
@@ -474,9 +474,9 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
     /// <summary>The client data has much more for some spells, which means something else.</summary>
     private const int LongestBarMs = 10000;
 
-    /// <summary>When a cast began whose end was seen: before the player came close enough to see it.</summary>
-    private long StartOf(Unit unit, SniffEvent end, uint spell) =>
-        spells.CastTimeOf(spell) is > 0 and <= LongestBarMs and var bar && end.TimeMs - unit.SeenSince < bar ? end.TimeMs - bar : end.TimeMs;
+    /// <summary>When a cast began whose end was seen: before the player came close enough to see it, or before the fight.</summary>
+    private long StartOf(Unit unit, Fight fight, SniffEvent end, uint spell) =>
+        spells.CastTimeOf(spell) is > 0 and <= LongestBarMs and var bar && (end.TimeMs - unit.SeenSince < bar || end.TimeMs - fight.StartMs <= bar + SameUpdateMs) ? end.TimeMs - bar : end.TimeMs;
 
     /// <summary>Whom the casts of the fight are for.</summary>
     /// <summary>With its shield it can go on to fight.</summary>

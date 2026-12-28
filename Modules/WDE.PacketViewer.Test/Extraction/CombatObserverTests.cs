@@ -48,6 +48,36 @@ public class CombatObserverTests
         Assert.That(Observe().Spells[Cleave].Repeat, Is.EqualTo(new[] { 12000 }));
     }
 
+    /// <summary>The kill makes it cast, no matter how long the fight is.</summary>
+    [TestCase(300, true)]
+    [TestCase(4000, false)]
+    public void WhatComesAfterEachKillIsNoTimer(int after, bool isAfterDeaths)
+    {
+        Add(SniffEventType.CombatEnter, 0);
+        foreach (var death in new[] { 7000, 21000, 40000, 52000 })
+        {
+            Add(SniffEventType.Death, death, guid: $"enemy{death}");
+            Add(SniffEventType.SpellCastStart, death + after, Rush, 1500);
+        }
+        Add(SniffEventType.CombatExit, 60000);
+        var record = Observe();
+        Assert.That((record.SpellsAfterDeaths.Contains(Rush), record.Spells.ContainsKey(Rush)), Is.EqualTo((isAfterDeaths, !isAfterDeaths)));
+    }
+
+    /// <summary>It stopped with everything: it can't reach its enemy, or it is stunned. With one spell nothing tells that.</summary>
+    [TestCase(Charge, 6000)]
+    [TestCase(Cleave, 36000)]
+    public void SilenceOfACreatureWhichCastsNothingTellsNothing(uint other, int longestWithout)
+    {
+        Add(SniffEventType.CombatEnter, 0);
+        Add(SniffEventType.SpellCast, 2000, Cleave);
+        Add(SniffEventType.SpellCast, 4000, other);
+        Add(SniffEventType.SpellCast, 8000, Cleave);
+        Add(SniffEventType.SpellCast, 14000, other);
+        Add(SniffEventType.CombatExit, 50000);
+        Assert.That(Observe().Spells[Cleave].LongestWhileCasting, Is.EqualTo(longestWithout));
+    }
+
     /// <summary>Old clients get no target with the start.</summary>
     [TestCase("a", 1, 0)]
     [TestCase("b", 0, 1)]

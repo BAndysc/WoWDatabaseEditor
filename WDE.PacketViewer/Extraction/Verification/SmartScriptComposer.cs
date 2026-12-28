@@ -35,6 +35,7 @@ public class SmartScriptComposer(IMcpToolCaller tools, ISmartScriptDialect diale
             base.Limit(e, modes);
     }
 
+    protected override int AggroEvent => (int)SmartEventType.Aggro;
     protected override int CastAction => (int)SmartActionType.Cast;
     // (its slots are not the same on all cores)
     protected override bool HasUsualSlots(int eventType) => eventType != (int)SmartEventType.FriendlyHealth;

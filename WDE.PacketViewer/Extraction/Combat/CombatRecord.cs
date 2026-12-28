@@ -98,6 +98,8 @@ public sealed class CombatRecord
     public IReadOnlyList<SpellStep> StepsOfReactions { get; internal set; } = [];
     /// <summary>What it casts always so long after a line of its own, also outside of fights.</summary>
     public IReadOnlyList<uint> SpellsAfterLines { get; internal set; } = [];
+    /// <summary>What comes always right after somebody died.</summary>
+    public IReadOnlyList<uint> SpellsAfterDeaths { get; internal set; } = [];
     /// <summary>What comes in fights always the same time after another spell which has no regular timer.</summary>
     public IReadOnlyList<SpellStep> StepsOfFights { get; internal set; } = [];
     /// <summary>The auras without an end which others of the entry had already when they came into sight, and did not fight.</summary>

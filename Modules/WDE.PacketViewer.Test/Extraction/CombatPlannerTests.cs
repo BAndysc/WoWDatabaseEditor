@@ -359,12 +359,12 @@ public class CombatPlannerTests
     }
 
     /// <summary>The others cast it more often than this creature did.</summary>
-    [TestCase(12000, 14000)]
-    [TestCase(20000, 20000)]
-    public void TheTimesOfOthersHaveToFit(int longestWithout, int expectedMax)
+    [TestCase(12000, 10000, 14000)]
+    [TestCase(20000, 15000, 25000)]
+    public void TheTimesOfOthersHaveToFit(int longestWithout, int expectedMin, int expectedMax)
     {
         var plan = Plan(new CombatObservation { Spell = 1, First = { 2000 }, OnOthers = 1, LongestWithout = longestWithout }, Other(5, CombatCast.Timed));
-        Assert.That((plan.RepeatMin, plan.RepeatMax), Is.EqualTo((10000, expectedMax)));
+        Assert.That((plan.RepeatMin, plan.RepeatMax), Is.EqualTo((expectedMin, expectedMax)));
     }
 
     [TestCase(192000, 22500)]

@@ -23,7 +23,7 @@ public static class CombatPlanner
     private const int AtOnceMs = 100;
     private const int UsualHurtPct = 50;
     /// <summary>A caster which repeats a spell so soon does nothing else.</summary>
-    private const int MainSpellMs = 4500;
+    public const int MainSpellMs = 4500;
     private const int MainSpellRange = 40;
     /// <summary>A caster with no shorter pause than that would only stand there: it fights in melee.</summary>
     private const int MaxMainSpellPauseMs = 6000;

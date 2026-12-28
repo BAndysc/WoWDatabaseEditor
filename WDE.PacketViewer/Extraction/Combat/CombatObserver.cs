@@ -119,6 +119,8 @@ public sealed class CombatObserver
         record.ChangeSpells = TakeOut(cast, s => record.Moments.GetValueOrDefault(s) is { WithChange: > 0 } moments && moments.WithChange == moments.All);
         record.StepSpells = FindSteps(record, cast);
         cast.ExceptWith(record.StepSpells);
+        record.SpellsAfterDeaths = SpellsAfterDeaths.Find(record.Fights, cast);
+        cast.ExceptWith(record.SpellsAfterDeaths);
         record.StepsOfFights = FightSteps.Find(record.Fights, cast);
         cast.ExceptWith(record.StepsOfFights.Select(s => s.Spell));
         var travels = TakeOut(cast, s => record.Moments.GetValueOrDefault(s) is { All: 1 } && spells.IsTravel(s));
@@ -394,6 +396,7 @@ public sealed class CombatObserver
         {
             seen.LatestMs = Math.Max(seen.LatestMs, (int)(end - fight.SeenFromMs));
             seen.LongestWithout = Math.Max(seen.LongestWithout, (int)fight.ActiveMs(end, fight.EndMs));
+            seen.LongestWhileCasting = Math.Max(seen.LongestWhileCasting, (int)fight.ActiveMs(end, Math.Max(end, fight.CastsUntilMs)));
             seen.FightsWith++;
             if (fight.StartMs != null)
                 seen.WholeFightsWith++;

@@ -56,6 +56,7 @@ public class EventAiComposer(IMcpToolCaller tools, ICachedDatabaseProvider datab
         return deeds;
     }
 
+    protected override int AggroEvent => (int)EventAiEventType.Aggro;
     protected override int CastAction => (int)EventAiActionType.Cast;
     // (other events with a range have their pauses there, too, but their first slots are something else, and nothing says that these are wrong)
     protected override bool HasUsualSlots(int eventType) => true;

@@ -90,6 +90,23 @@ public sealed class Fight
         return Math.Max(0, active);
     }
 
+    private const int FewCasts = 4, StopMs = 10_000, MuchLongerThanBefore = 3;
+    private long? castsUntilMs;
+
+    /// <summary>Until when it could cast. A creature with several spells which stops with all of them long before the end is stunned, or can't
+    /// reach its enemy: then nothing tells that a timer did not come. (known when the fight is over)</summary>
+    public long CastsUntilMs => castsUntilMs ??= FindCastsUntil();
+
+    private long FindCastsUntil()
+    {
+        if (Casts.Count < FewCasts || Casts.TrueForAll(c => c.Spell == Casts[0].Spell))
+            return EndMs;
+        var longest = Casts[0].TimeMs - SeenFromMs;
+        for (int i = 1; i < Casts.Count; ++i)
+            longest = Math.Max(longest, Casts[i].TimeMs - Casts[i - 1].TimeMs);
+        return EndMs - Casts[^1].TimeMs >= Math.Max(StopMs, MuchLongerThanBefore * longest) ? Casts[^1].TimeMs : EndMs;
+    }
+
     /// <summary>The times of all deaths in the sniff of the fight, in order.</summary>
     internal IReadOnlyList<long> DeathsInSniff { get; init; } = [];
 }

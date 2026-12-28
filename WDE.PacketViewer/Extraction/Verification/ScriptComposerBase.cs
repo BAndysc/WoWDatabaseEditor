@@ -165,6 +165,8 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
     private const int FirstMin = 0, RepeatMin = 2;
     /// <summary>So few of them tell only that the times of the user are too narrow.</summary>
     private const int FewTimes = 3;
+    /// <summary>So many times longer or shorter is no limit of the same timer.</summary>
+    private const int FarFrom = 2;
     /// <summary>In the flags of an event: whether it repeats.</summary>
     private const int RepeatFlag = 0x1;
     /// <summary>The parameter of a cast action.</summary>
@@ -173,7 +175,8 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
     /// <summary>The event of the user, with what the sniff has something against from the draft.</summary>
     private JsonObject Corrected(JsonObject old, JsonObject draft, ScriptFaults faults, SeenTimes? seen)
     {
-        if ((int)old[Id]! != (int)draft[Id]! && !CanStay(old, draft, faults))
+        var isTimerOfBeginning = IsTimerOfBeginning(old, draft, faults) && seen?.First != null;
+        if ((int)old[Id]! != (int)draft[Id]! && !isTimerOfBeginning && !CanStay(old, draft, faults))
             faults |= ScriptFaults.Moment;
         var isSameMoment = (faults & ScriptFaults.Moment) == 0 && HasUsualSlots((int)old[Id]!);
         var result = old.DeepClone().AsObject();
@@ -181,13 +184,13 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
         {
             result[Id] = draft[Id]!.DeepClone();
             result.Remove(Name); // of the old one
-            result[Params] = draft[Params]?.DeepClone();
+            result[Params] = WithOldRepeat(old, draft, faults, seen)?.ToIndexedJson() ?? draft[Params]?.DeepClone();
         }
         else if ((faults & Times) != 0)
         {
             var (values, better) = (ParametersOf(old), ParametersOf(draft));
             if ((faults & ScriptFaults.FirstTime) != 0)
-                values = WithRange(values, FirstMin, BetterOf(RangeAt(values, FirstMin), RangeAt(better, FirstMin), seen?.First, seen?.FirstCount ?? 0));
+                values = WithRange(values, FirstMin, isTimerOfBeginning ? Around(seen!.First!.Value) : BetterOf(RangeAt(values, FirstMin), RangeAt(better, FirstMin), seen?.First, seen?.FirstCount ?? 0));
             if ((faults & ScriptFaults.Repeat) != 0)
                 values = WithRange(values, RepeatMin, BetterOf(RangeAt(values, RepeatMin), RangeAt(better, RepeatMin), seen?.Repeat, seen?.RepeatCount ?? 0));
             result[Params] = values.ToIndexedJson();
@@ -202,6 +205,22 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
             result.Remove(name);
         return result;
     }
+
+    /// <summary>The draft casts it once, at the beginning of the fight. But the sniff has nothing against the pauses of the user: its fights were too short for them.</summary>
+    private bool IsTimerOfBeginning(JsonObject old, JsonObject draft, ScriptFaults faults) => (int)draft[Id]! == AggroEvent && (faults & (ScriptFaults.Moment | ScriptFaults.Repeat)) == 0 &&
+        (faults & ScriptFaults.FirstTime) != 0 && HasUsualSlots((int)old[Id]!) && RangeAt(ParametersOf(old), RepeatMin).Max > 0;
+
+    /// <summary>Without a second cast in the sniff the pauses of the draft are a guess, and the user knows better.</summary>
+    /// <returns>null = the ones of the draft are right</returns>
+    private ScriptParameters? WithOldRepeat(JsonObject old, JsonObject draft, ScriptFaults faults, SeenTimes? seen)
+    {
+        if ((faults & ScriptFaults.Repeat) != 0 || seen is not { RepeatCount: 0 } || !HasUsualSlots((int)old[Id]!) || !HasUsualSlots((int)draft[Id]!))
+            return null;
+        var values = ParametersOf(draft);
+        return RangeAt(ParametersOf(old), RepeatMin) is { Max: > 0 } repeat && RangeAt(values, RepeatMin).Max > 0 ? WithRange(values, RepeatMin, repeat) : null;
+    }
+
+    private static TimeRange Around(SeenRange seen) => new(TimeRounding.Down(seen.Min), TimeRounding.Up(seen.Max));
 
     /// <summary>The slots which mean the same in all events with a timer.</summary>
     private const ScriptFaults InAllTimers = ScriptFaults.Repeat | ScriptFaults.Chance | ScriptFaults.Target | ScriptFaults.CastFlags | ScriptFaults.Action;
@@ -219,6 +238,9 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
     private static TimeRange BetterOf(TimeRange old, TimeRange draft, SeenRange? seen, int count)
     {
         if (seen is not { } times || times.Min >= old.Min && times.Max <= old.Max)
+            return draft;
+        // (from the one to the other it would be any time)
+        if (times.Min > FarFrom * old.Max || FarFrom * times.Max < old.Min)
             return draft;
         var wider = new TimeRange(Math.Min(old.Min, TimeRounding.Down(times.Min)), Math.Max(old.Max, TimeRounding.Up(times.Max)));
         return count < FewTimes || wider.Max - wider.Min < draft.Max - draft.Min ? wider : draft;
@@ -246,6 +268,8 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
     /// <summary>The cast of the user, with what is wrong from the draft.</summary>
     protected abstract JsonObject CorrectedCast(JsonObject old, JsonObject draft, ScriptFaults faults);
     protected abstract int CastAction { get; }
+    /// <summary>The event of the beginning of a fight.</summary>
+    protected abstract int AggroEvent { get; }
     /// <summary>The first time and the pauses of the event are where nearly all of them have them.</summary>
     protected abstract bool HasUsualSlots(int eventType);
 

@@ -122,8 +122,8 @@ internal sealed class CastTimes(CreatureComparison comparison)
             yield return new CastProblem(ScriptFaults.Chance, again);
         else if (TooOftenInFights(cast, timer) is { } often)
             yield return new CastProblem(ScriptFaults.Chance, often);
-        else if (seen.Repeat.Count == 0 && isAlwaysDue && TimerComparison.IsNeverRepeated(seen.LongestWithout, how.RepeatMax))
-            yield return new CastProblem(ScriptFaults.Repeat, $"No fight had a second cast, one went on for {seen.LongestWithout.Seconds()} without it");
+        else if (seen.Repeat.Count == 0 && isAlwaysDue && TimerComparison.IsNeverRepeated(seen.LongestWhileCasting, how.RepeatMax))
+            yield return new CastProblem(ScriptFaults.Repeat, $"No fight had a second cast, one went on for {seen.LongestWhileCasting.Seconds()} without it");
     }
 
     /// <summary>Counts how many times the timer can have elapsed after the first cast of each fight, also after its last one: so short fights are no luck.</summary>

@@ -84,7 +84,11 @@ public static class CombatTimes
             {
                 notes.Add($"{name}: no second cast in a fight was seen, the repeat time is the one of the other scripts");
                 // the longest pause is at least as long as what was seen without a second cast
-                return new TimeRange(likeMin, TimerComparison.IsOver(seen.LongestWithout, likeMax) ? Round(seen.LongestWithout, true) : likeMax);
+                if (!TimerComparison.IsOver(seen.LongestWithout, likeMax))
+                    return new TimeRange(likeMin, likeMax);
+                // (what it does all the time stops only while the enemy is out of its reach)
+                return cast == CombatCast.Range || likeMin <= CombatPlanner.MainSpellMs ? new TimeRange(likeMin, Round(seen.LongestWithout, true))
+                    : new TimeRange(Math.Max(likeMin, Round(seen.LongestWithout * 3 / 4, false)), Round(seen.LongestWithout * 5 / 4, true));
             }
         }
         if (seen.Repeat.Count > 0)
