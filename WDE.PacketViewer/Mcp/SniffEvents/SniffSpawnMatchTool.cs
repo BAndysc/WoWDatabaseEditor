@@ -91,13 +91,14 @@ public class SniffSpawnMatchTool : McpTool<SniffSpawnMatchInput, SniffSpawnMatch
         var gameObjectSpawns = await GameObjectSpawns.Load(databaseProvider, gameObjectEntries, token);
         foreach (var entry in gameObjectEntries)
             spawnCache[(true, entry)] = gameObjectSpawns.Of(entry).Select(g => (g.Guid, g.Map, g.X, g.Y, g.Z, g.PhaseId)).ToList();
+        var choices = (await databaseProvider.GetCreatureSpawnChoicesAsync()).ToLookup(c => c.Entry);
         foreach (var o in objects)
         {
             token.ThrowIfCancellationRequested();
             bool isGo = o.ObjectType == UniversalHighGuid.GameObject;
             if (!spawnCache.TryGetValue((isGo, o.Entry), out var spawns))
             {
-                spawns = (await databaseProvider.GetCreaturesByEntryAsync(o.Entry)).Select(c => (c.Guid, c.Map, c.X, c.Y, c.Z, c.PhaseId)).ToList();
+                spawns = SpawnChoiceExtensions.WithChoices(o.Entry, await databaseProvider.GetCreaturesByEntryAsync(o.Entry), [.. choices[o.Entry]]).Select(c => (c.Guid, c.Map, c.X, c.Y, c.Z, c.PhaseId)).ToList();
                 spawnCache[(isGo, o.Entry)] = spawns;
             }
             var p = o.FirstPosition!;

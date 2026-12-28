@@ -150,10 +150,11 @@ public sealed class SniffExtractionContext
         var gameObjects = objects.Values.Where(o => o.IsGameObject).ToList();
 
         var creatureSpawns = new Dictionary<uint, IReadOnlyList<ICreature>>();
+        var choices = (await database.GetCreatureSpawnChoicesAsync()).ToLookup(c => c.Entry);
         foreach (var entry in creatures.Select(c => c.Entry).Distinct())
         {
             token.ThrowIfCancellationRequested();
-            creatureSpawns[entry] = await database.GetCreaturesByEntryAsync(entry);
+            creatureSpawns[entry] = SpawnChoiceExtensions.WithChoices(entry, await database.GetCreaturesByEntryAsync(entry), [.. choices[entry]]);
         }
         var gameObjectSpawns = await Extraction.GameObjectSpawns.Load(database, gameObjects.Select(c => c.Entry).Distinct().ToList(), token);
 

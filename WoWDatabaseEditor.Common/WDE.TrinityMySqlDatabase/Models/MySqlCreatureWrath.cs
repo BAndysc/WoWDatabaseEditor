@@ -50,6 +50,14 @@ namespace WDE.TrinityMySqlDatabase.Models
         public float WanderDistance { get; set; }
         
         public uint SpawnKey => 0;
+
+        [Column(Name = "spawntimesecs")]
+        public int SpawnTimeSecs { get; set; }
+
+        public RespawnTime Respawn => new(SpawnTimeSecs);
+
+        [Column(Name = "spawnMask")]
+        public uint? SpawnMask { get; set; }
     }
     
     [Table(Name = "creature")]
@@ -97,6 +105,14 @@ namespace WDE.TrinityMySqlDatabase.Models
         public float WanderDistance { get; set; }
 
         public uint SpawnKey => 0;
+
+        [Column(Name = "spawntimesecs")]
+        public int SpawnTimeSecs { get; set; }
+
+        public RespawnTime Respawn => new(SpawnTimeSecs);
+
+        [Column(Name = "spawnMask")]
+        public uint? SpawnMask { get; set; }
     }
     
     [Table(Name = "creature")]
@@ -148,6 +164,14 @@ namespace WDE.TrinityMySqlDatabase.Models
         public float WanderDistance { get; set; }
 
         public uint SpawnKey => 0;
+
+        [Column(Name = "spawntimesecs")]
+        public int SpawnTimeSecs { get; set; }
+
+        public RespawnTime Respawn => new(SpawnTimeSecs);
+
+        [Column(Name = "spawnMask")]
+        public uint? SpawnMask { get; set; }
     }
     
     [Table(Name = "creature")]
@@ -199,5 +223,13 @@ namespace WDE.TrinityMySqlDatabase.Models
         public float WanderDistance { get; set; }
 
         public uint SpawnKey => 0;
+
+        [Column(Name = "spawntimesecs")]
+        public int SpawnTimeSecs { get; set; }
+
+        public RespawnTime Respawn => new(SpawnTimeSecs);
+
+        [Column(Name = "spawnDifficulties")]
+        public string? Difficulties { get; set; }
     }
 }

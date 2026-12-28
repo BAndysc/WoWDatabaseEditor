@@ -343,6 +343,8 @@ namespace WDE.CMMySqlDatabase.Database
         public abstract IEnumerable<IGameObject> GetGameObjectsByEntry(uint entry);
         public abstract Task<IReadOnlyList<ICreature>> GetCreaturesByEntryAsync(uint entry);
         public abstract Task<IReadOnlyList<IGameObject>> GetGameObjectsByEntryAsync(uint entry);
+        protected abstract Task<IReadOnlyList<ICreature>> GetCreaturesByGuidsAsync(IReadOnlyCollection<uint> guids);
+        protected abstract Task<IReadOnlyList<IGameObject>> GetGameObjectsByGuidsAsync(IReadOnlyCollection<uint> guids);
         public abstract Task<ICreature?> GetCreatureByGuidAsync(uint entry, uint guid);
         public abstract IEnumerable<ICreature> GetCreaturesByEntry(uint entry);
 
@@ -842,6 +844,39 @@ namespace WDE.CMMySqlDatabase.Database
         {
             await using var model = Database();
             return await model.SpawnGroupRandomEntries.ToListAsync<ISpawnGroupRandomEntry>();
+        }
+
+        public async Task<IReadOnlyList<SpawnChoice<ICreature>>> GetCreatureSpawnChoicesAsync()
+        {
+            await using var model = Database();
+            var own = (await model.CreatureSpawnEntries.ToListAsync()).Select(e => new SpawnEntryRow(e.Guid, e.Entry)).ToList();
+            foreach (var sides in await model.CreatureConditionalSpawns.ToListAsync())
+            {
+                own.Add(new SpawnEntryRow(sides.Guid, sides.EntryAlliance));
+                own.Add(new SpawnEntryRow(sides.Guid, sides.EntryHorde));
+            }
+            var choices = new SpawnEntryRows(own, await GetEntriesOfGroups(model, SpawnGroupTemplateType.Creature));
+            return choices.Of(await GetCreaturesByGuidsAsync(choices.Guids), spawn => spawn.Guid, spawn => spawn.Entry);
+        }
+
+        public async Task<IReadOnlyList<SpawnChoice<IGameObject>>> GetGameObjectSpawnChoicesAsync()
+        {
+            await using var model = Database();
+            var own = (await model.GameObjectSpawnEntries.ToListAsync()).Select(e => new SpawnEntryRow(e.Guid, e.Entry)).ToList();
+            var choices = new SpawnEntryRows(own, await GetEntriesOfGroups(model, SpawnGroupTemplateType.GameObject));
+            return choices.Of(await GetGameObjectsByGuidsAsync(choices.Guids), spawn => spawn.Guid, spawn => spawn.Entry);
+        }
+
+        /// <summary>What the members of spawn groups can be. The core uses it only for the ones which have no entry of their own.</summary>
+        private static async Task<List<SpawnEntryRow>> GetEntriesOfGroups(T model, SpawnGroupTemplateType type)
+        {
+            var ofType = from g in model.SpawnGroupTemplate where g.Type == type select g.Id;
+            var byChance = await (from s in model.SpawnGroupSpawns
+                join e in model.SpawnGroupRandomEntries on s.TemplateId equals e.GroupId
+                where ofType.Contains(s.TemplateId)
+                select new { s.Guid, e.Entry }).ToListAsync();
+            var ofSquads = await (from s in model.SpawnGroupSquads where ofType.Contains(s.GroupId) select new { s.Guid, s.Entry }).ToListAsync();
+            return [.. byChance.Concat(ofSquads).Select(e => new SpawnEntryRow(e.Guid, e.Entry)).Distinct()];
         }
 
         public async Task<IReadOnlyList<ISpawnGroupLinkedGroup>?> GetSpawnGroupLinkedGroupsAsync()

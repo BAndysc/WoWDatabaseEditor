@@ -48,5 +48,16 @@ namespace WDE.CMMySqlDatabase.Models.Wrath
         public float O { get; set; }
 
         public uint SpawnKey => 0;
+
+        [Column(Name = "spawntimesecsmin")]
+        public int RespawnMin { get; set; }
+
+        [Column(Name = "spawntimesecsmax")]
+        public int RespawnMax { get; set; }
+
+        public RespawnTime Respawn => new(RespawnMin, RespawnMax);
+
+        [Column(Name = "spawnMask")]
+        public uint? SpawnMask { get; set; }
     }
  }

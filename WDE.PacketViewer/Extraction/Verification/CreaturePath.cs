@@ -37,7 +37,7 @@ public static class PathTravel
 
     /// <returns>null = the creature has no spawn near the path, or many: nothing tells where it comes from</returns>
     public static async Task<ScenePosition?> SpawnOf(IDatabaseProvider database, uint entry, ScenePosition firstPoint) =>
-        await database.GetCreaturesByEntryAsync(entry) is { Count: 1 } spawns && new ScenePosition(spawns[0].X, spawns[0].Y, spawns[0].Z) is var spawn
+        await database.GetSpawnsOfCreatureAsync(entry) is { Count: 1 } spawns && new ScenePosition(spawns[0].X, spawns[0].Y, spawns[0].Z) is var spawn
             && spawn.DistanceTo(firstPoint) <= MaxSpawnYards ? spawn : null;
 }
 

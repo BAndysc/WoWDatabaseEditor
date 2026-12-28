@@ -7,7 +7,7 @@ using WDE.SqlQueryGenerator;
 namespace WDE.QueryGenerators.Generators.Creature;
 
 [AutoRegister]
-[RequiresCore("CMaNGOS-WoTLK", "TrinityWrath")]
+[RequiresCore("TrinityWrath", "Azeroth")]
 internal class PhaseMaskCreatureQueryProvider : BaseInsertQueryProvider<CreatureSpawnModelEssentials>
 {
     protected override object Convert(CreatureSpawnModelEssentials t)
@@ -23,6 +23,10 @@ internal class PhaseMaskCreatureQueryProvider : BaseInsertQueryProvider<Creature
             position_y = t.Y,
             position_z = t.Z,
             orientation = t.O,
+            spawntimesecs = (t.Respawn ?? CreatureSpawnModelEssentials.DefaultRespawn).Min,
+            wander_distance = t.WanderDistance,
+            MovementType = (int)t.MovementType,
+            equipment_id = t.EquipmentId,
             t.__comment
         };
     }
@@ -32,8 +36,8 @@ internal class PhaseMaskCreatureQueryProvider : BaseInsertQueryProvider<Creature
 
 
 [AutoRegister]
-[RequiresCore("Azeroth")]
-internal class AzerothCreatureQueryProvider : BaseInsertQueryProvider<CreatureSpawnModelEssentials>
+[RequiresCore("CMaNGOS-WoTLK")]
+internal class CmangosWrathCreatureQueryProvider : BaseInsertQueryProvider<CreatureSpawnModelEssentials>
 {
     protected override object Convert(CreatureSpawnModelEssentials t)
     {
@@ -48,6 +52,10 @@ internal class AzerothCreatureQueryProvider : BaseInsertQueryProvider<CreatureSp
             position_y = t.Y,
             position_z = t.Z,
             orientation = t.O,
+            spawntimesecsmin = (t.Respawn ?? CreatureSpawnModelEssentials.DefaultRespawn).Min,
+            spawntimesecsmax = (t.Respawn ?? CreatureSpawnModelEssentials.DefaultRespawn).Max,
+            spawndist = t.WanderDistance,
+            MovementType = (int)t.MovementType,
             t.__comment
         };
     }

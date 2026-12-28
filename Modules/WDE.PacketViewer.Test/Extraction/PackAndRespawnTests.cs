@@ -18,9 +18,9 @@ public class PackAndRespawnTests
     [Test]
     public void OnePlaceIsARespawnUnlessBothWereThereAtOnce()
     {
-        var left = new List<SniffedObject> { Unit("left", 0, 10, 100) };
-        var right = new List<SniffedObject> { Unit("right", 0, 10, 50) };
-        var places = new List<(Vector3, List<SniffedObject>)> { (Vector3.Zero, left), (new Vector3(3, 0, 0), right) };
+        var left = new SeenPlace(Vector3.Zero, [Unit("left", 0, 10, 100)]);
+        var right = new SeenPlace(new Vector3(3, 0, 0), [Unit("right", 0, 10, 50)]);
+        List<SeenPlace> places = [left, right];
 
         Assert.That(SpawnExtractor.SamePlace(places, Unit("third", 0, 20, 30), new Vector3(1, 0, 0)), Is.Null, "a third one of the pack");
         Assert.That(SpawnExtractor.SamePlace(places, Unit("respawn", 0, 60, 70), new Vector3(1, 0, 0)), Is.SameAs(right), "only the right one was gone");

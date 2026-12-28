@@ -40,6 +40,9 @@ namespace WDE.CMMySqlDatabase.Models
         public ITable<SpawnGroupEntry> SpawnGroupRandomEntries => this.GetTable<SpawnGroupEntry>();
         public ITable<SpawnGroupLinkedGroup> SpawnGroupLinkedGroups => this.GetTable<SpawnGroupLinkedGroup>();
         public ITable<SpawnGroupSquad> SpawnGroupSquads => this.GetTable<SpawnGroupSquad>();
+        public ITable<CreatureSpawnEntry> CreatureSpawnEntries => this.GetTable<CreatureSpawnEntry>();
+        public ITable<GameObjectSpawnEntry> GameObjectSpawnEntries => this.GetTable<GameObjectSpawnEntry>();
+        public ITable<CreatureConditionalSpawn> CreatureConditionalSpawns => this.GetTable<CreatureConditionalSpawn>();
         public ITable<PoolTemplate> PoolTemplate => this.GetTable<PoolTemplate>();
         public ITable<PoolCreature> PoolCreatures => this.GetTable<PoolCreature>();
         public ITable<PoolGameObject> PoolGameObjects => this.GetTable<PoolGameObject>();

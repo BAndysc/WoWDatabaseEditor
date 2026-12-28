@@ -1,0 +1,57 @@
+using NSubstitute;
+using NUnit.Framework;
+using WDE.Common.Database;
+using WDE.PacketViewer.Extraction;
+
+namespace WDE.PacketViewer.Test.Extraction;
+
+public class SiblingSpawnsTests
+{
+    private const int Northrend = 571, Dungeon = 600;
+
+    private static ICreature Spawn(int map, RespawnTime respawn, uint? mask, int equipment)
+    {
+        var spawn = Substitute.For<ICreature>();
+        spawn.Map.Returns(map);
+        spawn.Respawn.Returns(respawn);
+        spawn.SpawnMask.Returns(mask);
+        spawn.Difficulties.Returns((string?)null);
+        spawn.EquipmentId.Returns(equipment);
+        return spawn;
+    }
+
+    [Test]
+    public void MostOfThemDecide()
+    {
+        ICreature[] spawns =
+        [
+            Spawn(Northrend, new RespawnTime(300, 400), 1, 1), Spawn(Northrend, new RespawnTime(300, 400), 1, 1),
+            Spawn(Dungeon, new RespawnTime(7200), 3, 0)
+        ];
+
+        Assert.That(SiblingSpawns.Of(spawns, Dungeon), Is.EqualTo(new SiblingSpawns(new RespawnTime(300, 400), 3, null, 1, null)));
+        Assert.That(SiblingSpawns.Of(spawns, 0).SpawnMask, Is.Null, "the difficulties of another map say nothing");
+    }
+
+    [Test]
+    public void ItWandersWhenMostOfThemDo()
+    {
+        static ICreature Wandering(float distance)
+        {
+            var spawn = Spawn(Northrend, default, 1, 0);
+            spawn.MovementType.Returns(distance > 0 ? MovementType.Random : MovementType.Idle);
+            spawn.WanderDistance.Returns(distance);
+            return spawn;
+        }
+
+        Assert.That(SiblingSpawns.Of([Wandering(5), Wandering(5), Wandering(10), Wandering(0)], Northrend).WanderDistance, Is.EqualTo(5));
+        Assert.That(SiblingSpawns.Of([Wandering(5), Wandering(0)], Northrend).WanderDistance, Is.Null);
+    }
+
+    [Test]
+    public void ASpawnOfAScriptHasNoRespawnTime()
+    {
+        Assert.That(SiblingSpawns.Of([Spawn(Dungeon, new RespawnTime(-1), 1, 0)], Dungeon).Respawn, Is.Null);
+        Assert.That(SiblingSpawns.Of(System.Array.Empty<ICreature>(), Dungeon), Is.EqualTo(default(SiblingSpawns)));
+    }
+}

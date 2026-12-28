@@ -108,6 +108,18 @@ public class DatabaseProviderWoTLK : BaseDatabaseProvider<WoTLKDatabase>
         return await model.GameObject.Where(g => g.Entry == entry).ToListAsync<IGameObject>();
     }
 
+    protected override async Task<IReadOnlyList<ICreature>> GetCreaturesByGuidsAsync(IReadOnlyCollection<uint> guids)
+    {
+        await using var model = Database();
+        return await model.Creature.Where(c => guids.Contains(c.Guid)).ToListAsync<ICreature>();
+    }
+
+    protected override async Task<IReadOnlyList<IGameObject>> GetGameObjectsByGuidsAsync(IReadOnlyCollection<uint> guids)
+    {
+        await using var model = Database();
+        return await model.GameObject.Where(g => guids.Contains(g.Guid)).ToListAsync<IGameObject>();
+    }
+
     public override async Task<IReadOnlyList<ICreature>> GetCreaturesAsync()
     {
         await using var model = Database();

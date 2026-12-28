@@ -108,6 +108,8 @@ namespace WDE.MySqlDatabaseCommon.Database.World
         public Task<IReadOnlyList<ISpawnGroupRandomEntry>?> GetSpawnGroupRandomEntriesAsync() => impl.GetSpawnGroupRandomEntriesAsync();
         public Task<IReadOnlyList<ISpawnGroupLinkedGroup>?> GetSpawnGroupLinkedGroupsAsync() => impl.GetSpawnGroupLinkedGroupsAsync();
         public Task<IReadOnlyList<ISpawnGroupSquadMember>?> GetSpawnGroupSquadsAsync() => impl.GetSpawnGroupSquadsAsync();
+        public Task<IReadOnlyList<SpawnChoice<ICreature>>> GetCreatureSpawnChoicesAsync() => impl.GetCreatureSpawnChoicesAsync();
+        public Task<IReadOnlyList<SpawnChoice<IGameObject>>> GetGameObjectSpawnChoicesAsync() => impl.GetGameObjectSpawnChoicesAsync();
         // the pool getters are default interface methods (returning null); without these explicit
         // forwards the decorator would answer with the defaults instead of the real provider
         public Task<IReadOnlyList<IPoolTemplate>?> GetPoolTemplatesAsync() => impl.GetPoolTemplatesAsync();

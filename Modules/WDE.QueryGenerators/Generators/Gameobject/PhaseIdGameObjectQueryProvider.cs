@@ -23,6 +23,8 @@ internal class PhaseIdGameObjectQueryProvider : BaseInsertQueryProvider<GameObje
             position_x = t.X,
             position_y = t.Y,
             position_z = t.Z,
+            orientation = t.O,
+            spawntimesecs = (t.Respawn ?? GameObjectSpawnModelEssentials.DefaultRespawn).Min,
             state = t.State,
             rotation0 = t.Rotation0,
             rotation1 = t.Rotation1,

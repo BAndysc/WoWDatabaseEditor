@@ -22,6 +22,10 @@ internal class NoPhaseCreatureQueryProvider : BaseInsertQueryProvider<CreatureSp
             position_y = t.Y,
             position_z = t.Z,
             orientation = t.O,
+            spawntimesecsmin = (t.Respawn ?? CreatureSpawnModelEssentials.DefaultRespawn).Min,
+            spawntimesecsmax = (t.Respawn ?? CreatureSpawnModelEssentials.DefaultRespawn).Max,
+            spawndist = t.WanderDistance,
+            MovementType = (int)t.MovementType,
             t.__comment
         };
     }

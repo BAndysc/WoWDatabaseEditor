@@ -15,7 +15,7 @@ internal static class SpawnScripts
     public static async Task<IReadOnlyList<uint>> Find(IDatabaseProvider database, uint entry)
     {
         var ofSpawns = (await database.GetSmartScriptEntriesByType(SmartScriptType.Creature)).Where(id => id < 0).ToHashSet();
-        return ofSpawns.Count == 0 ? [] : [.. (await database.GetCreaturesByEntryAsync(entry)).Where(s => ofSpawns.Contains(-(int)s.Guid)).Select(s => s.Guid)];
+        return ofSpawns.Count == 0 ? [] : [.. (await database.GetSpawnsOfCreatureAsync(entry)).Where(s => ofSpawns.Contains(-(int)s.Guid)).Select(s => s.Guid)];
     }
 
     /// <summary>Tells what of the missing things the script of a spawn does.</summary>

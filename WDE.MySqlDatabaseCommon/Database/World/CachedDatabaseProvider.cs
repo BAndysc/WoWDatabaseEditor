@@ -436,6 +436,8 @@ namespace WDE.MySqlDatabaseCommon.Database.World
         public Task<IReadOnlyList<ISpawnGroupRandomEntry>?> GetSpawnGroupRandomEntriesAsync() => WaitForCache(nonCachedDatabase.GetSpawnGroupRandomEntriesAsync());
         public Task<IReadOnlyList<ISpawnGroupLinkedGroup>?> GetSpawnGroupLinkedGroupsAsync() => WaitForCache(nonCachedDatabase.GetSpawnGroupLinkedGroupsAsync());
         public Task<IReadOnlyList<ISpawnGroupSquadMember>?> GetSpawnGroupSquadsAsync() => WaitForCache(nonCachedDatabase.GetSpawnGroupSquadsAsync());
+        public Task<IReadOnlyList<SpawnChoice<ICreature>>> GetCreatureSpawnChoicesAsync() => WaitForCache(nonCachedDatabase.GetCreatureSpawnChoicesAsync());
+        public Task<IReadOnlyList<SpawnChoice<IGameObject>>> GetGameObjectSpawnChoicesAsync() => WaitForCache(nonCachedDatabase.GetGameObjectSpawnChoicesAsync());
         // the pool getters are default interface methods (returning null); without these explicit
         // forwards this wrapper would answer with the defaults instead of the real provider
         public Task<IReadOnlyList<IPoolTemplate>?> GetPoolTemplatesAsync() => WaitForCache(nonCachedDatabase.GetPoolTemplatesAsync());

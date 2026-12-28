@@ -154,6 +154,16 @@ public class AzerothhMySqlDatabaseProvider : BaseTrinityMySqlDatabaseProvider<Az
         await using var model = Database();
         return await model.GameObject.Where(g => g.Entry == entry).ToListAsync<IGameObject>();
     }
+
+    public override async Task<IReadOnlyList<SpawnChoice<ICreature>>> GetCreatureSpawnChoicesAsync()
+    {
+        await using var model = Database();
+        var others = (await model.CreatureMultispawn.ToListAsync()).ToLookup(s => s.SpawnId, s => s.Entry);
+        var guids = model.CreatureMultispawn.Select(s => s.SpawnId);
+        var spawns = await model.Creature.Where(c => guids.Contains(c.Guid)).ToListAsync();
+        // the table has only the additional ones
+        return [.. spawns.SelectMany(spawn => others[spawn.Guid].Prepend(spawn.Entry).Distinct().Select(entry => new SpawnChoice<ICreature>(spawn, entry)))];
+    }
     
     public override async Task<IReadOnlyList<ICreature>> GetCreaturesAsync()
     {

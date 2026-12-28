@@ -20,19 +20,21 @@ public sealed class GameObjectSpawns
     public static async Task<GameObjectSpawns> Load(IDatabaseProvider database, IReadOnlyCollection<uint> entries, CancellationToken token)
     {
         var result = new GameObjectSpawns();
+        var choices = (await database.GetGameObjectSpawnChoicesAsync()).ToLookup(c => c.Entry);
         if (entries.Count < ReadAllFrom)
         {
             foreach (var entry in entries)
             {
                 token.ThrowIfCancellationRequested();
-                result.spawns[entry] = await database.GetGameObjectsByEntryAsync(entry);
+                result.spawns[entry] = SpawnChoiceExtensions.WithChoices(entry, await database.GetGameObjectsByEntryAsync(entry), [.. choices[entry]]);
             }
             return result;
         }
 
         var wanted = entries.ToHashSet();
-        foreach (var group in (await database.GetGameObjectsAsync()).Where(g => wanted.Contains(g.Entry)).GroupBy(g => g.Entry))
-            result.spawns[group.Key] = group.ToList();
+        var all = (await database.GetGameObjectsAsync()).Where(g => wanted.Contains(g.Entry)).ToLookup(g => g.Entry);
+        foreach (var entry in wanted)
+            result.spawns[entry] = SpawnChoiceExtensions.WithChoices(entry, [.. all[entry]], [.. choices[entry]]);
         return result;
     }
 }

@@ -9,22 +9,20 @@ using WDE.SqlQueryGenerator;
 
 namespace WDE.QueryGenerators.Generators;
 
-/// <summary>Sets of a creature are numbered from 1, spawns and summons which don't say another have the first.</summary>
-[AutoRegister]
-[SingleInstance]
-[RequiresCore("TrinityMaster", "TrinityCata", "TrinityWrath", "Azeroth")]
-internal class TrinityCreatureEquipmentProvider : ICreatureEquipmentProvider
+/// <summary>Sets of a creature are numbered from 1, summons have the first.</summary>
+internal abstract class BaseTrinityCreatureEquipmentProvider : ICreatureEquipmentProvider
 {
     private static readonly DatabaseTable Table = DatabaseTable.WorldTable("creature_equip_template");
 
     private readonly IMySqlExecutor executor;
 
-    public TrinityCreatureEquipmentProvider(IMySqlExecutor executor)
+    protected BaseTrinityCreatureEquipmentProvider(IMySqlExecutor executor)
     {
         this.executor = executor;
     }
 
     public bool HasManySets => true;
+    public abstract bool SpawnsNameTheirSet { get; }
 
     public async Task<IReadOnlyList<(uint Id, EquipmentItems Items)>> GetSets(uint entry)
     {
@@ -33,7 +31,7 @@ internal class TrinityCreatureEquipmentProvider : ICreatureEquipmentProvider
             new EquipmentItems(Convert.ToUInt32(rows.Value(row, 1)), Convert.ToUInt32(rows.Value(row, 2)), Convert.ToUInt32(rows.Value(row, 3))))).ToList();
     }
 
-    public async Task<IQuery> Add(uint entry, IReadOnlyList<EquipmentItems> sets, string? comment)
+    public async Task<IQuery> Add(uint entry, IReadOnlyList<EquipmentItems> sets, bool forSpawns, string? comment)
     {
         var known = await GetSets(entry);
         uint next = known.Count == 0 ? 1 : known[^1].Id + 1;
@@ -45,8 +43,31 @@ internal class TrinityCreatureEquipmentProvider : ICreatureEquipmentProvider
         foreach (var where in transaction.Table(Table).WhereRows(rows, "CreatureID", "ID"))
             where.Delete();
         transaction.Table(Table).BulkInsert(rows);
+        if (forSpawns && SpawnsNameTheirSet)
+            transaction.Table(DatabaseTable.WorldTable("creature"))
+                .Where(row => row.Column<uint>("id") == entry)
+                .Set("equipment_id", next)
+                .Update(comment);
         return transaction.Close();
     }
+}
+
+/// <summary>`equipment_id` 0 of a spawn: it holds nothing.</summary>
+[AutoRegister]
+[SingleInstance]
+[RequiresCore("TrinityMaster", "TrinityWrath", "Azeroth")]
+internal class TrinityCreatureEquipmentProvider(IMySqlExecutor executor) : BaseTrinityCreatureEquipmentProvider(executor)
+{
+    public override bool SpawnsNameTheirSet => true;
+}
+
+/// <summary>`equipment_id` 0 of a spawn: it has the first set.</summary>
+[AutoRegister]
+[SingleInstance]
+[RequiresCore("TrinityCata")]
+internal class CataCreatureEquipmentProvider(IMySqlExecutor executor) : BaseTrinityCreatureEquipmentProvider(executor)
+{
+    public override bool SpawnsNameTheirSet => false;
 }
 
 /// <summary>Sets have ids of their own, templates of creatures point to them.</summary>
@@ -65,6 +86,7 @@ internal class MangosCreatureEquipmentProvider : ICreatureEquipmentProvider
     }
 
     public bool HasManySets => false;
+    public bool SpawnsNameTheirSet => false;
 
     public async Task<IReadOnlyList<(uint Id, EquipmentItems Items)>> GetSets(uint entry)
     {
@@ -74,7 +96,7 @@ internal class MangosCreatureEquipmentProvider : ICreatureEquipmentProvider
             new EquipmentItems(Convert.ToUInt32(rows.Value(row, 1)), Convert.ToUInt32(rows.Value(row, 2)), Convert.ToUInt32(rows.Value(row, 3))))).ToList();
     }
 
-    public async Task<IQuery> Add(uint entry, IReadOnlyList<EquipmentItems> sets, string? comment)
+    public async Task<IQuery> Add(uint entry, IReadOnlyList<EquipmentItems> sets, bool forSpawns, string? comment)
     {
         var set = sets[0];
         var transaction = Queries.BeginTransaction(DataDatabaseType.World);

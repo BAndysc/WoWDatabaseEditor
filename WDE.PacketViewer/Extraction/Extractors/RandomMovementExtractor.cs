@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -17,12 +16,8 @@ namespace WDE.PacketViewer.Extraction.Extractors;
 [SingleInstance]
 public class RandomMovementExtractor : ISniffCandidateExtractor
 {
-    private const int MinMoves = 4;
     /// <summary>Enough to be sure.</summary>
     private const int ManyMoves = 10;
-    /// <summary>The points further away than that part of them can be a chase.</summary>
-    private const float UsualPart = 0.95f;
-    private const float MaxWanderDistance = 30;
 
     private readonly IQueryGenerator<CreatureMovementUpdate> movement;
 
@@ -42,14 +37,11 @@ public class RandomMovementExtractor : ISniffCandidateExtractor
             var units = group.ToList();
             var spawn = units[0].DatabaseCreature!;
             var moves = units.Sum(u => u.Moves);
-            if (moves < MinMoves || spawn.MovementType != MovementType.Idle && !context.IncludeExisting)
+            if (moves < WanderArea.MinMoves || spawn.MovementType != MovementType.Idle && !context.IncludeExisting)
                 continue;
 
-            var home = new Vector3(spawn.X, spawn.Y, spawn.Z);
-            var distances = units.SelectMany(u => u.Tracks).SelectMany(t => t.Points).Select(p => Vector3.Distance(p.Position, home)).Order().ToList();
-            if (distances.Count == 0)
+            if (WanderArea.DistanceFrom(new Vector3(spawn.X, spawn.Y, spawn.Z), units) is not { } distance)
                 continue;
-            var distance = Math.Clamp(MathF.Ceiling(distances[(int)((distances.Count - 1) * UsualPart)]), 2, MaxWanderDistance);
             var notes = new List<string> { $"{moves} random moves" };
             if (spawn.MovementType != MovementType.Idle)
                 notes.Add($"The database has movement {spawn.MovementType}, distance {spawn.WanderDistance}");

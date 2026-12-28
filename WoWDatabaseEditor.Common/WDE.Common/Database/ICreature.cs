@@ -22,6 +22,14 @@ namespace WDE.Common.Database
         float O { get; }
         
         uint SpawnKey => 0;
+
+        RespawnTime Respawn => default;
+
+        /// <summary>The difficulties of the map as bits, null = the core has none or <see cref="Difficulties"/>.</summary>
+        uint? SpawnMask => null;
+
+        /// <summary>The difficulties of the map as a list, null = the core has <see cref="SpawnMask"/>.</summary>
+        string? Difficulties => null;
     }
 
     public enum MovementType

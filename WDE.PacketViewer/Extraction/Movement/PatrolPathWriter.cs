@@ -66,7 +66,8 @@ public class PatrolPathWriter
     /// (it would be used instead).</summary>
     public async Task<bool> IsOfEntry(ICreature spawn, IReadOnlyCollection<ICreature> spawnsOfEntry)
     {
-        if (attachment == null || spawnsOfEntry.Count != 1)
+        // (one which can be another creature as well would have no path then)
+        if (attachment == null || spawnsOfEntry.Count != 1 || spawn is ChosenCreature)
             return false;
         return attachment.PathTable == WaypointTables.MangosCreatureMovement
             ? await database.GetMangosCreatureMovement(spawn.Guid) is not { Count: > 0 }

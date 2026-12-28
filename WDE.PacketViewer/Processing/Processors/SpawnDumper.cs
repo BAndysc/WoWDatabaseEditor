@@ -90,6 +90,7 @@ public class SpawnDumper : PacketProcessor<bool>, IPacketTextDumper
                     Y = data.Position.Y,
                     Z = data.Position.Z,
                     O = data.Orientation,
+                    Respawn = new RespawnTime((int)data.SpawnTimeSecs),
                     __comment = cachedDatabaseProvider.GetCachedCreatureTemplate(data.Entry)?.Name
                 }).ToList();
             foreach (var spawn in spawns)
@@ -113,6 +114,8 @@ public class SpawnDumper : PacketProcessor<bool>, IPacketTextDumper
                     X = data.Position.X,
                     Y = data.Position.Y,
                     Z = data.Position.Z,
+                    O = data.Orientation,
+                    Respawn = new RespawnTime((int)data.SpawnTimeSecs),
                     Rotation0 = data.Rotation.X,
                     Rotation1 = data.Rotation.Y,
                     Rotation2 = data.Rotation.Z,

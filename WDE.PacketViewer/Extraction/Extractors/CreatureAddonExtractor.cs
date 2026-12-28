@@ -110,7 +110,8 @@ public class CreatureAddonExtractor : ISniffCandidateExtractor
     {
         // some spawns fly and some don't: they were only seen in the middle of a flight
         bool someFly = looks.Select(l => l.State.AnimTier).Distinct().Count() > 1;
-        foreach (var ofSpawn in looks.Where(l => l.Unit.DatabaseCreature != null).GroupBy(l => l.Unit.DatabaseCreature!.Guid))
+        // what is written for a spawn is used by each creature which appears there
+        foreach (var ofSpawn in looks.Where(l => l.Unit.DatabaseCreature is not (null or ChosenCreature)).GroupBy(l => l.Unit.DatabaseCreature!.Guid))
         {
             // a script gives random looks to some creatures: only what the spawn had each time belongs to it
             var difference = ofSpawn.Select(l => l.Difference).Aggregate(Common);

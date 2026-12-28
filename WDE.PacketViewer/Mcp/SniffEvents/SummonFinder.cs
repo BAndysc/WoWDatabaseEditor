@@ -17,7 +17,7 @@ internal static class SummonFinder
 
     /// <summary>The database spawns such a creature close to the place.</summary>
     public static async Task<bool> IsInDatabase(IDatabaseProvider database, uint entry, int? map, ScenePosition place) =>
-        (await database.GetCreaturesByEntryAsync(entry)).Any(c => c.Map == map && place.DistanceTo(new ScenePosition(c.X, c.Y, c.Z)) <= SpawnYards);
+        (await database.GetSpawnsOfCreatureAsync(entry)).Any(c => c.Map == map && place.DistanceTo(new ScenePosition(c.X, c.Y, c.Z)) <= SpawnYards);
 
     /// <summary>Who summons the main actor of the scene, when a script of what the player did before has to do it.</summary>
     /// <param name="scene">whose main actor is spawned</param>

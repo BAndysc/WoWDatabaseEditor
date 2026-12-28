@@ -50,6 +50,14 @@ namespace WDE.CMMySqlDatabase.Models.TBC
         [Column(Name = "spawntimesecsmin")]
         public int SpawnTimeSecs { get; set; }
 
+        [Column(Name = "spawntimesecsmax")]
+        public int SpawnTimeSecsMax { get; set; }
+
+        public RespawnTime Respawn => new(SpawnTimeSecs, SpawnTimeSecsMax);
+
+        [Column(Name = "spawnMask")]
+        public uint? SpawnMask { get; set; }
+
         // in addon
         //[Column(Name = "parent_rotation0")]
         public float ParentRotation0 { get; set; }

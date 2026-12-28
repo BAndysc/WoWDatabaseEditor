@@ -13,7 +13,7 @@ public class TrinityMasterDatabase : BaseTrinityDatabase
     public ITable<MySqlNpcTextMaster> NpcTextsMaster => this.GetTable<MySqlNpcTextMaster>();
     public ITable<TrinityString> Strings => this.GetTable<TrinityString>();
     public ITable<TrinityMasterMySqlServersideSpell> SpellDbc => this.GetTable<TrinityMasterMySqlServersideSpell>();
-    public ITable<MySqlGameObjectCata> GameObject => this.GetTable<MySqlGameObjectCata>();
+    public ITable<MySqlGameObjectMaster> GameObject => this.GetTable<MySqlGameObjectMaster>();
     public ITable<MySqlCreatureModelInfoShadowlands> CreatureModelInfo => this.GetTable<MySqlCreatureModelInfoShadowlands>();
     public ITable<MySqlCreatureAddonMaster> CreatureAddon => this.GetTable<MySqlCreatureAddonMaster>();
     public ITable<MySqlCreatureTemplateAddonMaster> CreatureTemplateAddon => this.GetTable<MySqlCreatureTemplateAddonMaster>();

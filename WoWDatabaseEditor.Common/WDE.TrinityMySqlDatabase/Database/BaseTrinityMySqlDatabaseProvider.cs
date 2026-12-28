@@ -390,6 +390,7 @@ namespace WDE.TrinityMySqlDatabase.Database
         public abstract IEnumerable<IGameObject> GetGameObjectsByEntry(uint entry);
         public abstract Task<IReadOnlyList<ICreature>> GetCreaturesByEntryAsync(uint entry);
         public abstract Task<IReadOnlyList<IGameObject>> GetGameObjectsByEntryAsync(uint entry);
+        public virtual Task<IReadOnlyList<SpawnChoice<ICreature>>> GetCreatureSpawnChoicesAsync() => Task.FromResult<IReadOnlyList<SpawnChoice<ICreature>>>([]);
 
         public abstract IEnumerable<ICreature> GetCreaturesByEntry(uint entry);
 

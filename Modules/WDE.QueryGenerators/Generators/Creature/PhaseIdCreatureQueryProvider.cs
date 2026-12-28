@@ -24,6 +24,10 @@ internal class PhaseIdCreatureQueryProvider : BaseInsertQueryProvider<CreatureSp
             position_y = t.Y,
             position_z = t.Z,
             orientation = t.O,
+            spawntimesecs = (t.Respawn ?? CreatureSpawnModelEssentials.DefaultRespawn).Min,
+            wander_distance = t.WanderDistance,
+            MovementType = (int)t.MovementType,
+            equipment_id = t.EquipmentId,
             t.__comment
         };
     }

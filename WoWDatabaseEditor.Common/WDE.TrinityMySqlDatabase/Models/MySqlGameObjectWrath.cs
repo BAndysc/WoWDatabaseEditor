@@ -51,6 +51,9 @@ namespace WDE.TrinityMySqlDatabase.Models
         [Column(Name = "spawntimesecs")]
         public int SpawnTimeSecs { get; set; }
 
+        [Column(Name = "spawnMask")]
+        public uint? SpawnMask { get; set; }
+
         // in addon
         //[Column(Name = "parent_rotation0")]
         public float ParentRotation0 { get; set; }
@@ -64,10 +67,8 @@ namespace WDE.TrinityMySqlDatabase.Models
         //[Column(Name = "parent_rotation3")]
         public float ParentRotation3 { get; set; }
     }
-    
-    
-    [Table(Name = "gameobject")]
-    public class MySqlGameObjectCata : IGameObject
+
+    public abstract class MySqlGameObjectWithPhases : IGameObject
     {
         [PrimaryKey]
         [Identity]
@@ -128,5 +129,19 @@ namespace WDE.TrinityMySqlDatabase.Models
 
         //[Column(Name = "parent_rotation3")]
         public float ParentRotation3 { get; set; }
+    }
+
+    [Table(Name = "gameobject")]
+    public class MySqlGameObjectCata : MySqlGameObjectWithPhases, IGameObject
+    {
+        [Column(Name = "spawnMask")]
+        public uint? SpawnMask { get; set; }
+    }
+
+    [Table(Name = "gameobject")]
+    public class MySqlGameObjectMaster : MySqlGameObjectWithPhases, IGameObject
+    {
+        [Column(Name = "spawnDifficulties")]
+        public string? Difficulties { get; set; }
     }
 }

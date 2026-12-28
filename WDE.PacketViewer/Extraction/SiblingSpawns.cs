@@ -1,0 +1,40 @@
+using System.Collections.Generic;
+using System.Linq;
+using WDE.Common.Database;
+
+namespace WDE.PacketViewer.Extraction;
+
+/// <summary>What a sniff does not tell about a spawn, taken from the other spawns of the entry: what most of them have.</summary>
+public readonly record struct SiblingSpawns(RespawnTime? Respawn, uint? SpawnMask, string? Difficulties, int? EquipmentId, float? WanderDistance)
+{
+    /// <summary>`spawnMask` with the first difficulty only, also the one outside of dungeons.</summary>
+    public const uint FirstDifficulty = 1;
+
+    public static SiblingSpawns Of(IReadOnlyList<ICreature> spawns, int map)
+    {
+        // the difficulties are those of the map
+        var there = spawns.Where(s => s.Map == map).ToList();
+        return new SiblingSpawns(UsualRespawn(spawns.Select(s => s.Respawn)), Usual(there.Select(s => s.SpawnMask)),
+            Usual(there.Select(s => s.Difficulties)), Usual(spawns.Select(s => (int?)s.EquipmentId)), UsualWanderDistance(spawns));
+    }
+
+    public static SiblingSpawns Of(IReadOnlyList<IGameObject> spawns, int map)
+    {
+        var there = spawns.Where(s => s.Map == map).ToList();
+        return new SiblingSpawns(UsualRespawn(spawns.Select(s => s.Respawn)), Usual(there.Select(s => s.SpawnMask)),
+            Usual(there.Select(s => s.Difficulties)), null, null);
+    }
+
+    /// <summary>null = most of them don't wander.</summary>
+    private static float? UsualWanderDistance(IReadOnlyList<ICreature> spawns)
+    {
+        var wandering = spawns.Where(s => s.MovementType == MovementType.Random && s.WanderDistance > 0).ToList();
+        return wandering.Count * 2 > spawns.Count ? Usual(wandering.Select(s => (float?)s.WanderDistance)) : null;
+    }
+
+    private static RespawnTime? UsualRespawn(IEnumerable<RespawnTime> times) =>
+        Usual(times.Where(t => t.IsKnown).Select(t => (RespawnTime?)t));
+
+    private static T? Usual<T>(IEnumerable<T?> values) =>
+        values.Where(v => v != null).GroupBy(v => v).OrderByDescending(g => g.Count()).Select(g => g.Key).FirstOrDefault();
+}

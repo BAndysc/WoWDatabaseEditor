@@ -362,9 +362,9 @@ public class QueryGeneratorTester
             }
         foreach (var held in equipment)
         {
-            yield return () => held.Add(0xFFFFFF - 1, new[] { new EquipmentItems(1, 2, 3), new EquipmentItems(0, 2, 0) }, "it's").GetAwaiter().GetResult();
+            yield return () => held.Add(0xFFFFFF - 1, new[] { new EquipmentItems(1, 2, 3), new EquipmentItems(0, 2, 0) }, true, "it's").GetAwaiter().GetResult();
             // the second set of a creature which has one, a set which another creature has
-            yield return () => held.Add(68, new[] { new EquipmentItems(1899, 143, 0) }, "it's").GetAwaiter().GetResult();
+            yield return () => held.Add(68, new[] { new EquipmentItems(1899, 143, 0) }, false, "it's").GetAwaiter().GetResult();
         }
         foreach (var spellClick in spellClicks)
             yield return () =>
