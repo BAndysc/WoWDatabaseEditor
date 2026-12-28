@@ -100,6 +100,10 @@ namespace WDE.PacketViewer.PacketParserIntegration
                 configuration.Add(customVersion.Value.ToString());
             }
 
+            // the parser ends together with the editor, even when the editor crashes
+            configuration.Add("--ParentProcessId");
+            configuration.Add(Environment.ProcessId.ToString());
+
             configuration.Add("--DumpFormat");
             configuration.Add(((int) dumpType).ToString());
             return configuration;
