@@ -40,7 +40,7 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
     {
         var events = new List<SmartEvent>();
         var newTexts = new List<CreatureTextRow>();
-        var spellLines = spells.SelectMany(s => s.Lines).ToList();
+        var spellLines = spells.SelectMany(s => s.Later is { } later ? [.. s.Lines, later.Line] : s.Lines).ToList();
         SmartCreatureTexts? texts = null;
         if (lines.Count > 0 || spellLines.Count > 0)
         {
@@ -61,20 +61,24 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
                 });
         }
         IEnumerable<SmartAction> LinesOf(IEnumerable<CombatSpell> cast) => cast.SelectMany(s => s.Lines).Select(line => Action(SmartActionType.Talk, null, [texts!.GroupOf(line, out _)]));
+        IReadOnlyList<SmartAction> ActionsOf(IReadOnlyList<CombatSpell> cast) => cast.FirstOrDefault(s => s.Later != null)?.Later is { } later
+            ? [Meta(SmartActionType.BeginInlineActionList, [(long)SmartActionListTimer.Always, 0]), .. cast.Select(Cast), .. LinesOf(cast),
+                Meta(SmartActionType.After, [later.After.Min, later.After.Max]), Action(SmartActionType.Talk, null, [texts!.GroupOf(later.Line, out _)])]
+            : [.. cast.Select(Cast), .. LinesOf(cast)];
         events.InsertRange(0, spells.Where(s => s.Cast == CombatCast.Aggro).GroupBy(s => (s.Chance, s.OnlyIn)).OrderByDescending(g => g.Key.Chance)
             .Select(onAggro => dialect.Only(new SmartEvent { Id = SmartEventType.Aggro, Chance = onAggro.Key.Chance == CombatSpell.Always ? null
-                : onAggro.Key.Chance, Actions = [.. onAggro.Select(Cast), .. LinesOf(onAggro)] }, onAggro.Key.OnlyIn)).ToList());
+                : onAggro.Key.Chance, Actions = ActionsOf([.. onAggro]) }, onAggro.Key.OnlyIn)).ToList());
         // the same event = cast together
         foreach (var together in spells.Where(s => s.Cast is not (CombatCast.Aggro or CombatCast.Death or CombatCast.Spawn))
                      .GroupBy(s => s with { Spell = s.Cast == CombatCast.FriendWithoutBuff ? s.Spell : 0, Target = default, CastFlags = 0, IsMainSpell = false,
-                         NeedsNoAura = false, OnlyPlayers = false, Lines = [] }))
+                         NeedsNoAura = false, OnlyPlayers = false, Lines = [], Later = null }))
         {
             var spell = together.Key;
             var (id, parameters) = EventOf(spell);
             // no time to the next one means again at once
             events.Add(dialect.Only(new SmartEvent { Id = id, Chance = spell.Chance == CombatSpell.Always ? null : spell.Chance,
                 Flags = spell.RepeatMax > 0 ? SmartEventFlags.None : SmartEventFlags.NotRepeatable, Params = parameters,
-                Actions = [.. together.Select(Cast), .. LinesOf(together)] }, spell.OnlyIn));
+                Actions = ActionsOf([.. together]) }, spell.OnlyIn));
         }
         if (spells.Where(s => s.Cast == CombatCast.Spawn).Select(Cast).ToList() is { Count: > 0 } atSpawn)
             events.Add(new SmartEvent { Id = SmartEventType.Respawn, Actions = atSpawn });

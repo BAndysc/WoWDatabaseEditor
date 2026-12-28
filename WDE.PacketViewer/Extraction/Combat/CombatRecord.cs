@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Extractors;
+using WDE.PacketViewer.Extraction.Verification;
 
 namespace WDE.PacketViewer.Extraction.Combat;
 
@@ -17,6 +18,8 @@ public sealed class CombatRecord
     public Dictionary<string, int> Said { get; } = new();
     /// <summary>How many lines it said in a language which the player does not understand.</summary>
     public int UnclearLines { get; internal set; }
+    /// <summary>The packet of the first of them.</summary>
+    public int FirstUnclearLine { get; internal set; }
     /// <summary>What a script can cast in a fight.</summary>
     public IReadOnlyDictionary<uint, CombatObservation> Spells { get; internal set; } = new Dictionary<uint, CombatObservation>();
     /// <summary>What it casts in the moment of its death.</summary>
@@ -59,7 +62,7 @@ public sealed class CombatRecord
     public List<Surrender> Surrenders { get; } = new();
     /// <summary>What nothing here compares nor drafts: the scene tools do. null = it never gives up.</summary>
     public string? SurrenderNote => Surrenders is [var first, ..]
-        ? $"Gives up in {Surrenders.Count} of {Fights.Count} fights instead of dying: it takes the faction {first.Faction} (packets " +
+        ? $"Gives up in {Surrenders.Count} of {Fights.Count} fights instead of dying: {(first.Faction is { } faction ? $"it takes the faction {faction}" : "players can't attack it any more")} (packets " +
             $"{string.Join(", ", Surrenders.Take(MaxShownSurrenders).Select(s => s.Packet))}). " +
           $"That is not in this draft, nor checked here: sniff_scene_draft of the packets {first.Packet} - {first.LastPacket} with the actor {first.Guid} drafts it"
         : null;
@@ -75,6 +78,15 @@ public sealed class CombatRecord
     internal SpellReactions Hits { get; } = new();
     /// <summary>What the player who controls the creature cast.</summary>
     public HashSet<uint> CastByPlayer { get; } = new();
+    /// <summary>What it cast on its own while a player controlled it: more likely the steps of a scene than timers of a fight.</summary>
+    public SpellPackets CastWhileControlled { get; } = new();
+    /// <summary>What it cast only after it gave up.</summary>
+    public IReadOnlyList<uint> SpellsAfterSurrender { get; internal set; } = [];
+    /// <summary>What it casts always so long after another spell with which it answers to somebody: the next step of the answer.</summary>
+    public IReadOnlyList<SpellStep> StepsOfReactions { get; internal set; } = [];
+    /// <summary>It changes its faction soon after its spawn, null = it does not.</summary>
+    public SpawnFaction? SpawnFaction { get; internal set; }
+    internal List<FactionAfterSpawn> FactionsAfterSpawn { get; } = new();
     /// <summary>Credits of quests and such: no part of the fight.</summary>
     public IReadOnlyList<uint> NoCombatSpells { get; internal set; } = [];
     /// <summary>The spells which the client doesn't have, the sniff is of a newer one.</summary>
@@ -108,12 +120,33 @@ public sealed class CombatRecord
     public IEnumerable<int> PacketsOf(uint spell) => Fights.SelectMany(f => f.Casts).Where(c => c.Spell == spell).Select(c => c.Packet);
 }
 
-/// <summary>A creature gave up in a fight: it changed its faction and did not die.</summary>
+/// <summary>A creature gave up in a fight: it changed its faction, or could not be attacked any more, and did not die.</summary>
 /// <param name="Packet">of the change</param>
 /// <param name="LastPacket">of its despawn, or the one of the change when it stayed</param>
-/// <param name="Faction">the new one</param>
+/// <param name="Faction">the new one, null = the same as before</param>
 /// <param name="Guid">the creature</param>
-public readonly record struct Surrender(int Packet, int LastPacket, uint Faction, string Guid);
+public readonly record struct Surrender(int Packet, int LastPacket, uint? Faction, string Guid);
+
+/// <param name="Spell">of the step</param>
+/// <param name="First">the spell of the answer</param>
+/// <param name="After">from that one to the step</param>
+/// <param name="Count">how many times</param>
+public readonly record struct SpellStep(uint Spell, uint First, TimeRange After, int Count);
+
+/// <summary>A creature changed its faction right after its spawn.</summary>
+/// <param name="Guid">the creature</param>
+/// <param name="Faction">the new one</param>
+/// <param name="AfterMs">from the spawn</param>
+/// <param name="Packet">of the change</param>
+internal readonly record struct FactionAfterSpawn(string Guid, uint Faction, int AfterMs, int Packet);
+
+/// <summary>Creatures of an entry change their faction right after their spawn.</summary>
+/// <param name="Faction">the new one</param>
+/// <param name="After">from the spawn</param>
+/// <param name="Count">how many of them</param>
+/// <param name="Packet">of the first change</param>
+/// <param name="Guid">of the first creature</param>
+public readonly record struct SpawnFaction(uint Faction, TimeRange After, int Count, int Packet, string Guid);
 
 /// <summary>What a creature casts only when it spawns.</summary>
 /// <param name="Spell">the spell</param>
@@ -138,6 +171,7 @@ internal sealed class CastMoments
     public int BeforeFight;
     public int AtSpawn;
     public int OnSelf;
+    public int AfterSurrender;
     /// <summary>Right before the creature despawned or died.</summary>
     public int AtEnd;
     /// <summary>On itself, in the moment in which it stopped to fight.</summary>

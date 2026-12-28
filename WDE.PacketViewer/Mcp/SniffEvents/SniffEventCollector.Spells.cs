@@ -85,7 +85,12 @@ public unsafe partial class SniffEventCollector
             e.TriggeredBy = data->TriggeredBySpell;
         if ((data->Flags & TriggeredCastFlags) != 0 || e.TriggeredBy != null)
             e.Triggered = true;
-        if (IsCastByPlayer(e, data, caster))
+        if (ControllerOf(caster) is { } controller)
+        {
+            var isRequested = IsCastByPlayer(e, data, controller);
+            (e.ByPlayer, e.WhileControlled) = (isRequested ? true : null, isRequested ? null : true);
+        }
+        else if ((updateObjectFollower.GetIntOrDefault(caster, UpdateFields.UnitFlags, 0) & (long)GameDefines.UnitFlags.PlayerControlled) != 0)
             e.ByPlayer = true;
         e.HealthPct = HealthOf(caster);
     }
@@ -108,14 +113,15 @@ public unsafe partial class SniffEventCollector
             selected.Event.ClosesWindow = true;
     }
 
+    /// <returns>the player who controls the creature, null = none</returns>
+    private UniversalGuid? ControllerOf(UniversalGuid creature) =>
+        updateObjectFollower.TryGetGuid(creature, UpdateFields.UnitCharmedBy, out var by) && by.Type == UniversalHighGuid.Player ? by : null;
+
     /// <summary>The server lets a creature cast also while a player controls it. The requests tell which casts are the ones of the player,
     /// the ones of other players are not in the sniff.</summary>
-    private bool IsCastByPlayer(SniffEvent e, PacketSpellData* data, UniversalGuid caster)
+    private bool IsCastByPlayer(SniffEvent e, PacketSpellData* data, UniversalGuid controller)
     {
-        UniversalGuid? charmer = updateObjectFollower.TryGetGuid(caster, UpdateFields.UnitCharmedBy, out var by) && by.Type == UniversalHighGuid.Player ? by : null;
-        if (charmer == null)
-            return (updateObjectFollower.GetIntOrDefault(caster, UpdateFields.UnitFlags, 0) & (long)GameDefines.UnitFlags.PlayerControlled) != 0;
-        if (!hasClientPackets || PlayerGuid is not { } player || !charmer.Value.Equals(player))
+        if (!hasClientPackets || PlayerGuid is not { } player || !controller.Equals(player))
             return true;
         UniversalGuid? cast = data->IdKindCase == PacketSpellData.IdKindOneofCase.CastGuid ? data->CastGuid : null;
         if (cast is { } started && requestedCasts.Contains(started))

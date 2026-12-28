@@ -82,6 +82,12 @@ public sealed class CombatObserver
         var reactions = record.Hits.Find().ToList();
         record.Reactions = reactions.Where(r => cast.Contains(r.Spell)).ToDictionary(r => r.Spell);
         cast.ExceptWith(record.Reactions.Keys);
+        record.StepsOfReactions = record.Hits.StepsAfter(record.Reactions.Keys, cast);
+        cast.ExceptWith(record.StepsOfReactions.Select(s => s.Spell));
+        record.SpellsAfterSurrender = cast.Where(s => record.Moments.GetValueOrDefault(s) is { } moments && moments.AfterSurrender == moments.All).ToList();
+        cast.ExceptWith(record.SpellsAfterSurrender);
+        record.NoCombatSpells = record.NoCombatSpells.Except(record.SpellsAfterSurrender).ToList();
+        record.SpawnFaction = FindSpawnFaction(record.FactionsAfterSpawn);
         record.SpellsOfAnyTime = cast.Where(s => record.Moments.GetValueOrDefault(s)?.InPeace is >= MinInPeace and var inPeace && inPeace >= record.PacketsOf(s).Count()).ToList();
         record.SpellsBeforeFights = cast.Where(spell => record.CastsOnBystanders.TryGet(spell, out var before) && record.PacketsOf(spell).All(before.Contains)
             && !record.SpellsOfAnyTime.Contains(spell)).ToList();
@@ -113,6 +119,12 @@ public sealed class CombatObserver
         record.LineNotes = notes;
     }
 
+    private const int MinSpawnFactions = 2;
+
+    private static SpawnFaction? FindSpawnFaction(List<FactionAfterSpawn> changes) =>
+        changes.Count >= MinSpawnFactions && changes.All(c => c.Faction == changes[0].Faction) && TimeRange.Of(changes.Select(c => c.AfterMs).ToList()) is { } after
+            ? new SpawnFaction(changes[0].Faction, after, changes.Count, changes[0].Packet, changes[0].Guid) : null;
+
     private static void FindLines(CombatRecord record, CombatTalk talk, List<string> notes)
     {
         record.Lines = talk.LinesOf(record.Entry, notes);
@@ -135,8 +147,8 @@ public sealed class CombatObserver
         foreach (var lines in record.SpellLines.OfSpells)
             notes.Add($"Says {string.Join(" and ", lines.Select(line => string.Join(" or ", line.Texts.Select(t => $"'{t}'"))))} when it casts {spells.Named(lines.Key)}");
         if (record.SpellLines is { Before: { } before, Others: var waiting })
-            notes.Add($"Says always {before.After} after it casts {spells.Named(before.Spell)} ({before.Count} times): {string.Join(", ", waiting.Take(ShownLines).Select(l => $"'{l.Text}'"))}. " +
-                "What makes it cast that starts a script which waits and then says one of them");
+            notes.Add($"Says always {before.After} after it begins to cast {spells.Named(before.Spell)} ({before.Count} times): {string.Join(", ", waiting.Take(ShownLines).Select(l => $"'{l.Text}'"))}. " +
+                "The event of the cast has to wait and then say one of them");
         else if (record.SpellLines.Others.Count > 0)
             notes.Add($"Says in the middle of fights, nothing tells for sure why: {string.Join(", ", record.SpellLines.Others.Take(ShownLines))}. " +
                 "See sniff_events: health, a timer, an answer to another creature?");
@@ -152,6 +164,18 @@ public sealed class CombatObserver
         foreach (var reaction in record.Reactions.Values)
             notes.Add($"{spells.Named(reaction.Spell)} always comes {reaction.Describe(spells.Named(reaction.To))} ({reaction.Count} times, " +
                 $"packet {record.AllCasts.Of(reaction.Spell)?[0]}): an event of that hit casts it, and not a timer of the fight");
+        if (record.UnclearLines > 0)
+            notes.Add($"Says {record.UnclearLines} lines in a language which the player does not speak (first in packet {record.FirstUnclearLine}): the client got random words, so the texts are not in the draft");
+        foreach (var step in record.StepsOfReactions)
+            notes.Add($"{spells.Named(step.Spell)} always comes {step.After} after it casts {spells.Named(step.First)} ({step.Count} times): the next step of that answer, and not a timer of the fight");
+        if (record.CastWhileControlled.Spells.ToList() is { Count: > 0 } controlled)
+            notes.Add($"Cast on its own while a player controls it: {string.Join(", ", controlled.Select(s => spells.Named(s)))} (packet {controlled.Min(s => record.CastWhileControlled.Of(s)![0])}). " +
+                "More likely the steps of a scene than timers of a fight, see sniff_events. In SmartAI only events with the flag 'while charmed' occur then");
+        if (record.SpellsAfterSurrender.Count > 0)
+            notes.Add($"{string.Join(", ", record.SpellsAfterSurrender.Select(s => spells.Named(s)))}: cast only after it gives up (packet {record.AllCasts.Of(record.SpellsAfterSurrender[0])![0]}), so a step of that scene");
+        if (record.SpawnFaction is { } becomes)
+            notes.Add($"Takes the faction {becomes.Faction} {becomes.After} after its spawn ({becomes.Count} times, packet {becomes.Packet}), which the draft does not do: without it the creature can be friendly and never fight. " +
+                $"An event of the spawn has to do it, sniff_scene_draft with the actor {becomes.Guid} drafts it");
         foreach (var spell in record.SpellsBeforeFights)
             notes.Add($"{spells.Named(spell)} is cast right before a fight begins on somebody it was not seen fighting with ({string.Join(", ", record.TargetEntries.GetValueOrDefault(spell) ?? [])}, packet {record.CastsOnBystanders.Of(spell)![0]}): " +
                 "a step of a scene or an answer to that creature, so it is not drafted");

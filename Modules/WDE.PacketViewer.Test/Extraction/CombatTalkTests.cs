@@ -144,6 +144,19 @@ public class CombatTalkTests
     }
 
     [Test]
+    public void ALineAfterTheSpawnIsOfItWhenOtherFightsHaveNone()
+    {
+        Event(0, "a", SniffEventType.Spawn);
+        Event(1300, "a", SniffEventType.Chat, "Me help!");
+        Event(6000, "a", SniffEventType.CombatEnter);
+        Event(100000, "b", SniffEventType.Spawn);
+        Event(100400, "b", SniffEventType.CombatEnter);
+        Event(101300, "b", SniffEventType.Chat, "Me help!");
+        talk.EndOfSniff();
+        Assert.That(Lines(), Is.EqualTo("Spawn 100% 0 Me help!"));
+    }
+
+    [Test]
     public void KilledByOneHit()
     {
         Event(0, "a", SniffEventType.Chat, "Die!");

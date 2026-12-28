@@ -12,7 +12,8 @@ namespace WDE.PacketViewer.Extraction.Combat;
 /// <param name="Spell">which it casts before</param>
 /// <param name="After">from the cast to the line</param>
 /// <param name="Count">of the lines</param>
-public readonly record struct SpellBeforeLines(uint Spell, TimeRange After, int Count);
+/// <param name="Line">all of them</param>
+public readonly record struct SpellBeforeLines(uint Spell, TimeRange After, int Count, SceneStep Line);
 
 /// <summary>The lines in the middle of fights: a warning or a shout often comes with a spell, and is a part of its event.</summary>
 /// <param name="OfSpells">what the creature says when it casts a spell: all of the lines, each with the other texts it says instead</param>
@@ -78,10 +79,10 @@ public sealed record SpellLines(ILookup<uint, SceneStep> OfSpells, IReadOnlyList
         }
         var others = fights.SelectMany(f => f.Lines.Where(l => !taken.Contains(l.Text!) && !explained.Contains(l.Text!)).Select(line => (Fight: f, Line: line))).ToList();
         return new SpellLines(ofSpells.ToLookup(l => l.Spell, l => l.Line), [.. moments.Where(m => !taken.Contains(m.Text)).GroupBy(m => m.Text, m => m.Moment)
-            .Select(m => new UnexplainedLine(m.Key, m.ToList())).OrderByDescending(l => l.Moments.Count)]) { Before = FindBefore(others) };
+            .Select(m => new UnexplainedLine(m.Key, m.ToList())).OrderByDescending(l => l.Moments.Count)]) { Before = FindBefore(entry, others) };
     }
 
-    private static SpellBeforeLines? FindBefore(IReadOnlyList<(Fight Fight, SniffEvent Line)> lines)
+    private static SpellBeforeLines? FindBefore(uint entry, IReadOnlyList<(Fight Fight, SniffEvent Line)> lines)
     {
         if (lines.Count < MinWaits)
             return null;
@@ -96,7 +97,7 @@ public sealed record SpellLines(ILookup<uint, SceneStep> OfSpells, IReadOnlyList
         SpellBeforeLines? best = null;
         foreach (var (spell, ms) in waits)
             if (ms.Count == lines.Count && TimeRange.Of(ms) is { } after && after.Max - after.Min <= WaitSpreadMs && (best == null || after.Max < best.Value.After.Max))
-                best = new SpellBeforeLines(spell, after, ms.Count);
+                best = new SpellBeforeLines(spell, after, ms.Count, SceneStep.Saying(entry, lines.Select(l => l.Line).DistinctBy(l => l.Text)));
         return best;
     }
 }

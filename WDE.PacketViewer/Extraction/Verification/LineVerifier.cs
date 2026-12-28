@@ -106,6 +106,11 @@ internal sealed class LineVerifier(CreatureComparison comparison, CastTimes time
                 part.Confirm(count < casts ? $"Said {count} times with {spells.Named(spell)}, which was cast {casts} times: if it is no accident, it needs an event of its own" : null);
                 return;
             }
+        if (fights.SpellLines.Before is { } before && spellsOfEvent.Contains(before.Spell) && before.Line.Texts.Any(t => IsOneOf(line.Texts, t)))
+        {
+            part.Confirm($"It has to come {before.After} after the beginning of the cast of {spells.Named(before.Spell)}");
+            return;
+        }
         if (spellsOfEvent.Count > 0 && fights.SpellLines.OfSpells.FirstOrDefault(l => l.SelectMany(said => said.Texts).Any(t => IsOneOf(line.Texts, t))) is { } ofOther)
         {
             part.Differ($"It says it when it casts {spells.Named(ofOther.Key)}, and not with {string.Join(", ", spellsOfEvent.Select(s => spells.Named(s)))}");

@@ -43,8 +43,9 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
     private const int AtSpawnMs = 1000;
 
     /// <summary>What has to be known about a creature to understand its next event.</summary>
-    private sealed class Unit
+    private sealed class Unit(uint entry)
     {
+        public uint Entry => entry;
         public Fight? Fight;
         /// <summary>It can go on.</summary>
         public Fight? LastFight;
@@ -58,7 +59,7 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
         public long? AnsweredAt;
         /// <summary>When it saw an enemy the last time.</summary>
         public long? ReactedAt;
-        /// <summary>It changed its faction in a fight.</summary>
+        /// <summary>It changed its faction in a fight, or could not be attacked any more.</summary>
         public Surrender? Surrender;
         /// <summary>The casts with a cast bar in the fight which are not done yet.</summary>
         public Dictionary<uint, long> Started { get; } = new();
@@ -107,7 +108,7 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
                 continue;
             talk.Add(e);
             if (!units.TryGetValue(e.Guid, out var unit))
-                unit = units[e.Guid] = new Unit();
+                unit = units[e.Guid] = new Unit(entry);
             FollowFight(unit, entry, e);
             FollowSurrender(unit, entry, e);
             if (e is { Type: SniffEventType.SpellCastStart, Spell: { } beginning })
@@ -118,9 +119,9 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
                 CountLastCasts(unit, entry, e);
             AddEvent(unit, entry, e);
         }
-        foreach (var (guid, unit) in units)
+        foreach (var unit in units.Values)
             if (unit.Surrender is { } gaveUp)
-                RecordOf(entryOf[guid]).Surrenders.Add(gaveUp);
+                RecordOf(unit.Entry).Surrenders.Add(gaveUp);
         foreach (var fight in fights)
         {
             AddAims(fight);
@@ -160,8 +161,18 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
     {
         switch (e)
         {
-            case { Type: SniffEventType.FactionChanged, Id: { } faction } when unit.Fight is { StartMs: { } start } && e.TimeMs - start > OpeningMs:
+            case { Type: SniffEventType.FactionChanged, Id: { } changed } when unit.SpawnedAt is { } spawned && e.TimeMs - spawned <= ReadyMs:
+                RecordOf(entry).FactionsAfterSpawn.Add(new FactionAfterSpawn(e.Guid!, changed, (int)(e.TimeMs - spawned), e.Packet));
+                break;
+            case { Type: SniffEventType.FactionChanged, Id: { } faction } when IsInMiddleOfFight(unit, e):
                 unit.Surrender ??= new Surrender(e.Packet, e.Packet, faction, e.Guid!);
+                break;
+            case { Type: SniffEventType.UnitFlagsChanged } when SceneTrigger.StopsAttacks(e) && IsInMiddleOfFight(unit, e) && unit.Fight!.Health is [.., { Pct: <= SceneTrigger.BeatenHealth }]:
+                unit.Surrender ??= new Surrender(e.Packet, e.Packet, null, e.Guid!);
+                break;
+            // (it was only for a moment, e.g. for the next phase of the fight)
+            case { Type: SniffEventType.UnitFlagsChanged } when unit.Surrender is { Faction: null } && !SceneTrigger.IsAttackImpossible(e):
+                unit.Surrender = null;
                 break;
             case { Type: SniffEventType.Death }:
                 unit.Surrender = null;
@@ -172,6 +183,11 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
                 break;
         }
     }
+
+    /// <summary>What a creature becomes when it spawns it is by then.</summary>
+    private const int ReadyMs = 3000;
+
+    private static bool IsInMiddleOfFight(Unit unit, SniffEvent e) => unit.Fight is { StartMs: { } start } && e.TimeMs - start > OpeningMs;
 
     /// <summary>In which moment the spell was cast.</summary>
     private void CountCast(Unit unit, uint entry, SniffEvent e, uint spell)
@@ -190,6 +206,11 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
             record.CastByPlayer.Add(spell);
             return;
         }
+        if (e.WhileControlled == true)
+        {
+            record.CastWhileControlled.Add(spell, e.Packet);
+            return;
+        }
         record.AllCasts.Add(spell, e.Packet);
         record.Hits.AddCast(e.Guid!, spell, e.TimeMs);
         if (!record.Moments.TryGetValue(spell, out var moments))
@@ -203,6 +224,8 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
             moments.AtSpawn++;
         if (IsOnSelf(e))
             moments.OnSelf++;
+        if (unit.Surrender != null)
+            moments.AfterSurrender++;
         unit.LastCasts.RemoveAll(c => e.TimeMs - c.TimeMs > FarewellMs);
         unit.LastCasts.Add(new TimedCast(spell, e.TimeMs));
     }
@@ -234,7 +257,9 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
         switch (e.Type)
         {
             case SniffEventType.Chat when e.UnclearText != null:
-                RecordOf(entry).UnclearLines++;
+                var record = RecordOf(entry);
+                if (record.UnclearLines++ == 0)
+                    record.FirstUnclearLine = e.Packet;
                 break;
             case SniffEventType.Chat when !string.IsNullOrEmpty(e.Text):
                 var said = RecordOf(entry).Said;
@@ -335,7 +360,7 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
     /// <summary>An aura or another spell casts them too, a script must not.</summary>
     private void AddToFight(Unit unit, Fight fight, uint entry, SniffEvent e)
     {
-        if (e is not { Spell: { } spell and not CombatObserver.SpellDazed } || e.ByPlayer == true)
+        if (e is not { Spell: { } spell and not CombatObserver.SpellDazed } || e.ByPlayer == true || e.WhileControlled == true)
             return;
         if (deathSpells.Contains(entry, spell))
         {

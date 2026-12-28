@@ -74,6 +74,7 @@ public class CombatExtractor : ISniffCandidateExtractor
             var combat = casts.OrderBy(c => c.Value.First.DefaultIfEmpty(int.MaxValue).Min())
                 .SelectMany(c => CombatPlanner.PlanAll(c.Value, precedents?[c.Key].Where(p => p.Entry != entry).ToList() ?? new(), notes, spells.Named(c.Key))
                     .Select(plan => plan with { Lines = record.SpellLines.OfSpells[c.Key].ToList(),
+                        Later = record.SpellLines.Before is { } before && before.Spell == c.Key ? new LaterLine(before.After, before.Line) : null,
                         OnlyIn = isEverywhere.Contains(c.Key) ? DungeonModes.None : OnlyIn(record.ModesOf(c.Key)) }))
                 .Concat(deathSpells.Select(d => new CombatSpell
                 {

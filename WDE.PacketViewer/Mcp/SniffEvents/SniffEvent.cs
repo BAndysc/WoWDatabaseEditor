@@ -48,7 +48,7 @@ public sealed class SniffEvent
     [Newtonsoft.Json.JsonIgnore]
     public bool IsOfCreature => ObjectType is UniversalHighGuid.Creature or UniversalHighGuid.Vehicle;
     public string? Text { get; set; }
-    /// <summary>Said in the language of the other faction: the client got random words, not the text.</summary>
+    /// <summary>Said in a language which the player does not speak: the client got random words, not the text.</summary>
     public string? UnclearText { get; set; }
     public int? ChatType { get; set; }
     public int? Language { get; set; }
@@ -62,8 +62,10 @@ public sealed class SniffEvent
     public uint? TriggeredBy { get; set; }
     /// <summary>true = the creature was in combat when it did it.</summary>
     public bool? InCombat { get; set; }
-    /// <summary>true = the player controls the creature, e.g. drives the vehicle.</summary>
+    /// <summary>true = the player who controls the creature cast it, e.g. who drives the vehicle.</summary>
     public bool? ByPlayer { get; set; }
+    /// <summary>true = the player controls the creature, but did not ask for the cast: a script makes it.</summary>
+    public bool? WhileControlled { get; set; }
     /// <summary>The health of the creature when it cast or spoke.</summary>
     public float? HealthPct { get; set; }
     public string? Target { get; set; }

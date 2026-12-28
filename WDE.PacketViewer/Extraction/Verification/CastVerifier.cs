@@ -275,6 +275,12 @@ internal sealed class CastVerifier(CreatureComparison comparison)
         }
         else if (fights.CastByPlayer.Contains(cast.Spell))
             part.CantTell("Cast by the player who controls the creature");
+        else if (fights.CastWhileControlled.Contains(cast.Spell))
+            part.CantTell("Cast while a player controlled the creature: when is not compared, see sniff_events");
+        else if (fights.SpellsAfterSurrender.Contains(cast.Spell))
+            part.CantTell("Cast only after it gave up: a step of that scene");
+        else if (fights.StepsOfReactions.FirstOrDefault(s => s.Spell == cast.Spell) is { Spell: > 0 } step)
+            part.CantTell($"It always comes {step.After} after {spells.Named(step.First)}: the next step of that answer");
         else if (cast.How != null && fights.FollowingSpells.TryGetValue(cast.Spell, out var first))
             part.CantTell($"It always comes at once after {spells.Named(first)}: that spell casts it, or both belong to one event");
         else if (cast.How is { Target: CombatTarget.RandomEnemyButVictim })

@@ -58,6 +58,16 @@ public class SmartScriptDraftWriterTests
         Assert.That(string.Join("; ", Json(drafts.Single()).SelectToken("script.events")!.Select(e => $"{e["id"]} {e["chance"]} {e.SelectToken("actions[0].params[0]")}")), Is.EqualTo("11  12; 6 85 10; 6 15 11"));
     }
 
+    [Test]
+    public async Task ALineWhichComesLaterThanTheCast()
+    {
+        var line = new SceneStep { Kind = SceneStepKind.Talk, Entry = 7, Time = 0, Text = "Hatch!" };
+        var spell = new CombatSpell { Spell = 10, FirstMin = 1000, FirstMax = 2000, RepeatMin = 9000, RepeatMax = 9000, Later = new LaterLine(new TimeRange(2100, 2200), line) };
+        var drafts = await Writer.Combat(7, [spell], [], new List<string>());
+        Assert.That(string.Join("; ", Json(drafts[^1]).SelectToken("script.events[0].actions")!.Select(a => $"{a["id"]} {string.Join(" ", a["params"] ?? new JArray())}".Trim())),
+            Is.EqualTo("9997 2 0; 11 10 0; 9996 2100 2200; 1"));
+    }
+
     [TestCase(0, 200, "8 [55]: 11 10")]
     [TestCase(1000, 4000, "8 [55]: 9997 2 0; 9996 1000 4000; 11 10")]
     public async Task AnAnswerIsAnEventOfTheHit(int from, int to, string expected)

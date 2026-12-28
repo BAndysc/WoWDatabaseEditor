@@ -169,6 +169,71 @@ public class CombatObserverTests
         Assert.That(Observe().Surrenders, Is.EqualTo(Enumerable.Repeat(new Surrender(1, 2, friendly, "a"), surrenders)));
     }
 
+    [TestCase(15f, 0u, 1, Description = "nobody can attack it any more")]
+    [TestCase(60f, 0u, 0, Description = "it has too much health")]
+    [TestCase(15f, 256u, 0, Description = "it was so before")]
+    public void WhoCanNotBeAttackedAnyMoreGivesUp(float health, uint before, int surrenders)
+    {
+        Add(SniffEventType.CombatEnter, 0);
+        Add(SniffEventType.SpellCast, 5000, Cleave);
+        sniff.Events[^1].HealthPct = health;
+        Add(SniffEventType.UnitFlagsChanged, 20000);
+        (sniff.Events[^1].Id, sniff.Events[^1].OldValue) = ((uint)GameDefines.UnitFlags.ImmuneToPc, before);
+        Add(SniffEventType.CombatExit, 27000);
+        Assert.That(Observe().Surrenders, Has.Count.EqualTo(surrenders));
+    }
+
+    [Test]
+    public void WhatComesAfterItGivesUpIsNoTimer()
+    {
+        Add(SniffEventType.CombatEnter, 0);
+        Add(SniffEventType.SpellCast, 5000, Cleave);
+        Add(SniffEventType.FactionChanged, 20000);
+        sniff.Events[^1].Id = 35;
+        Add(SniffEventType.SpellCast, 30000, Rush);
+        var record = Observe();
+        Assert.That(record.Spells.Keys, Is.EqualTo(new[] { Cleave }));
+        Assert.That(record.SpellsAfterSurrender, Is.EqualTo(new[] { Rush }));
+    }
+
+    [Test]
+    public void TheAiOfAControlledCreatureCastsNothing()
+    {
+        Add(SniffEventType.CombatEnter, 0);
+        Add(SniffEventType.SpellCast, 5000, Cleave);
+        Add(SniffEventType.SpellCast, 9000, Rush);
+        sniff.Events[^1].WhileControlled = true;
+        var record = Observe();
+        Assert.That(record.Spells.Keys, Is.EqualTo(new[] { Cleave }));
+        Assert.That(record.CastWhileControlled.Spells, Is.EqualTo(new[] { Rush }));
+    }
+
+    [Test]
+    public void LinesWhichThePlayerDoesNotUnderstandAreOnlyCounted()
+    {
+        Add(SniffEventType.CombatEnter, 0);
+        for (int i = 0; i < 2; ++i)
+        {
+            Add(SniffEventType.Chat, 100 + i);
+            sniff.Events[^1].UnclearText = "Anu ri dieb";
+        }
+        var record = Observe();
+        Assert.That((record.UnclearLines, record.FirstUnclearLine, record.Said.Count), Is.EqualTo((2, 1, 0)));
+    }
+
+    [Test]
+    public void TheFactionAfterTheSpawn()
+    {
+        for (int i = 0; i < 2; ++i)
+        {
+            Add(SniffEventType.Spawn, i * 100000, guid: "c" + i);
+            Add(SniffEventType.FactionChanged, i * 100000 + 500 + i * 400, guid: "c" + i);
+            sniff.Events[^1].Id = 14;
+            Add(SniffEventType.CombatEnter, i * 100000 + 1000, guid: "c" + i);
+        }
+        Assert.That(Observe().SpawnFaction, Is.EqualTo(new SpawnFaction(14, new TimeRange(500, 900), 2, 1, "c0")));
+    }
+
     [TestCase(false, false, Description = "the fight only happens to begin then")]
     [TestCase(true, true)]
     public void ACastBeforeAFightIsForAnEnemyOrForABystander(bool attacksItLater, bool isOfFight)
@@ -536,6 +601,8 @@ public class CombatObserverTests
             Add(SniffEventType.Chat, i * 60000 + 9000 * i + 3500 + i * 200 + i % 2 * drift, guid: guid);
             sniff.Events[^1].Text = $"line {i % 2}";
         }
-        Assert.That(Observe().SpellLines.Before, Is.EqualTo(isTold ? new SpellBeforeLines(Rush, new TimeRange(3500, 4100), 4) : (SpellBeforeLines?)null));
+        var before = Observe().SpellLines.Before;
+        Assert.That(before?.After, Is.EqualTo(isTold ? new TimeRange(3500, 4100) : (TimeRange?)null));
+        Assert.That(before?.Line.Texts, isTold ? Is.EquivalentTo(new[] { "line 0", "line 1" }) : Is.Null);
     }
 }

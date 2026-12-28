@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using WDE.PacketViewer.Extraction.Combat;
+using WDE.PacketViewer.Extraction.Verification;
 
 namespace WDE.PacketViewer.Extraction.Drafts;
 
@@ -41,6 +42,10 @@ public static class CombatTargets
     }
 }
 
+/// <param name="After">from the beginning of the cast</param>
+/// <param name="Line">with the other ones it says instead</param>
+public sealed record LaterLine(TimeRange After, SceneStep Line);
+
 /// <summary>A spell a creature casts in combat, ready to be written. Times in milliseconds.</summary>
 public sealed record CombatSpell
 {
@@ -77,6 +82,8 @@ public sealed record CombatSpell
     public int CastFlags { get; init; }
     /// <summary>What the creature says with it.</summary>
     public IReadOnlyList<SceneStep> Lines { get; init; } = [];
+    /// <summary>What it says some time after it began to cast, null = nothing.</summary>
+    public LaterLine? Later { get; init; }
     /// <summary>The difficulties of the dungeon in which it is cast, None = in all of them.</summary>
     public DungeonModes OnlyIn { get; init; }
 }

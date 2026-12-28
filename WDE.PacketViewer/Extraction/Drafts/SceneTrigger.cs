@@ -193,10 +193,18 @@ public sealed record SceneTrigger
     }
 
     /// <summary>With more health it does not give up, it changes its faction for another reason.</summary>
-    private const int BeatenHealth = 20;
+    internal const int BeatenHealth = 20;
     private const int HealthStep = 5;
 
-    /// <summary>The main actor changes its faction in a fight, with hardly any health left.</summary>
+    private const GameDefines.UnitFlags NotAttackable = GameDefines.UnitFlags.NonAttackable | GameDefines.UnitFlags.ImmuneToPc;
+
+    /// <param name="flags">a change of unit flags</param>
+    internal static bool IsAttackImpossible(SniffEvent flags) => ((GameDefines.UnitFlags)(flags.Id ?? 0) & NotAttackable) != 0;
+
+    /// <summary>From now on players can't attack it, before they could.</summary>
+    internal static bool StopsAttacks(SniffEvent flags) => IsAttackImpossible(flags) && ((GameDefines.UnitFlags)(long)(flags.OldValue ?? 0) & NotAttackable) == 0;
+
+    /// <summary>The main actor changes its faction in a fight or can't be attacked any more, with hardly any health left.</summary>
     private static SceneTrigger? FindSurrender(IReadOnlyList<SniffEvent> events, string mainActor, long start)
     {
         SniffEvent? change = null;
@@ -220,7 +228,7 @@ public sealed record SceneTrigger
                 case SniffEventType.CombatExit or SniffEventType.Death or SniffEventType.Spawn:
                     fights = false;
                     break;
-                case SniffEventType.FactionChanged when fights && e.TimeMs >= start - MaxAnswerMs:
+                case SniffEventType.FactionChanged or SniffEventType.UnitFlagsChanged when fights && e.TimeMs >= start - MaxAnswerMs && (e.Type == SniffEventType.FactionChanged || StopsAttacks(e)):
                     change ??= e;
                     break;
             }

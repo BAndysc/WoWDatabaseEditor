@@ -50,6 +50,35 @@ public class SpellReactionsTests
         Assert.That(found.All(r => r.After == default && r.SinceLaunch == new TimeRange(1000, 900 + answers * 100)));
     }
 
+    [TestCase(2000, 1)]
+    [TestCase(0, 0, Description = "without a missile an answer comes always after the same time")]
+    public void TheFlightOfAnItemCanTakeAnyTime(int longestMs, int reactions)
+    {
+        var record = new SpellReactions();
+        for (int i = 0; i < 4; ++i)
+        {
+            record.AddItem("a", Hit, i * 60000, longestMs > 0 ? null : 0, longestMs);
+            record.AddCast("a", Answer, i * 60000 + i * 600);
+        }
+        Assert.That(record.Find().Count(), Is.EqualTo(reactions));
+    }
+
+    [TestCase(false, 1)]
+    [TestCase(true, 0, Description = "once without the answer")]
+    public void AStepOfAnAnswer(bool isAlsoAlone, int steps)
+    {
+        const uint step = 3;
+        var record = new SpellReactions();
+        for (int i = 0; i < 3; ++i)
+        {
+            record.AddCast("a", Answer, i * 60000);
+            record.AddCast("a", step, i * 60000 + 1000 + i * 100);
+        }
+        if (isAlsoAlone)
+            record.AddCast("b", step, 500000);
+        Assert.That(record.StepsAfter([Answer], [step]), Is.EqualTo(Enumerable.Repeat(new SpellStep(step, Answer, new TimeRange(1000, 1200), 3), steps)));
+    }
+
     [TestCase(Hit, false)]
     [TestCase(Answer, true)]
     public void ASpellWhichAnswersItselfIsNotDrafted(uint answer, bool isDrafted)

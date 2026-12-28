@@ -248,7 +248,7 @@ internal sealed class SpellReactions
                     best = new SpellReaction(pair.Spell, pair.To, anyTime, known.FirstMs.Count, SourceOf(pair), hits[pair.To], known.Casts);
                 else if (known.Casts == casts[pair.Spell] && known.FirstMs.Count >= MinCountOf(SourceOf(pair))
                     && known.FirstMs.Count * 3 >= hits[pair.To] * 2 && TimeRange.Of(known.FirstMs) is { } after &&
-                    after.Max <= LongestAnswerTo(pair) && after.Max - after.Min <= MaxSpreadMs && (best == null || after.Max < best.Value.After.Max))
+                    after.Max <= LongestAnswerTo(pair) && after.Max - after.Min <= MaxSpreadMs + unknownFlights.GetValueOrDefault(pair.To) && (best == null || after.Max < best.Value.After.Max))
                     best = new SpellReaction(pair.Spell, pair.To, unknownFlights.ContainsKey(pair.To) ? default : after, known.FirstMs.Count, SourceOf(pair), hits[pair.To], known.Casts)
                         { SinceLaunch = unknownFlights.ContainsKey(pair.To) ? after : null };
                 else if (StepOf(pair, known) is { } step && (best == null || step.Max < best.Value.After.Max))
@@ -256,6 +256,46 @@ internal sealed class SpellReactions
             if (best is { } reaction)
                 yield return reaction;
         }
+    }
+
+    /// <summary>What each creature casts exactly once after each of its answers, and never else.</summary>
+    /// <param name="spellsOfAnswers">the answers</param>
+    /// <param name="others">the spells which can be their steps</param>
+    public IReadOnlyList<SpellStep> StepsAfter(IEnumerable<uint> spellsOfAnswers, IReadOnlyCollection<uint> others)
+    {
+        var result = new List<SpellStep>();
+        var answers = spellsOfAnswers.ToList();
+        foreach (var spell in others)
+        {
+            SpellStep? best = null;
+            foreach (var answer in answers)
+                if (WaitsBetween(answer, spell) is { Count: >= MinCount } waits && TimeRange.Of(waits) is { } after && (best is not { } other || after.Max < other.After.Max))
+                    best = new SpellStep(spell, answer, after, waits.Count);
+            if (best is { } step)
+                result.Add(step);
+        }
+        return result;
+    }
+
+    /// <returns>null = there is a cast without the first one before it</returns>
+    private List<int>? WaitsBetween(uint first, uint then)
+    {
+        var waits = new List<int>();
+        foreach (var creature in creatures.Values)
+        {
+            if (!creature.CastTimes.TryGetValue(then, out var steps))
+                continue;
+            if (!creature.CastTimes.TryGetValue(first, out var answered) || answered.Count < steps.Count)
+                return null;
+            for (int i = 0; i < steps.Count; ++i)
+            {
+                var wait = steps[i] - answered[i];
+                if (wait is < 0 or > AnswerMs)
+                    return null;
+                waits.Add((int)wait);
+            }
+        }
+        return waits;
     }
 
     private HitSource SourceOf(Pair pair) => sources.GetValueOrDefault(pair.To, HitSource.Creature);

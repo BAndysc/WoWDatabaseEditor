@@ -73,6 +73,8 @@ public sealed class CombatTalk
         public List<LateLine> Late { get; } = new();
         /// <summary>How long after the spawns such lines came, null = there are none.</summary>
         public TimeRange? LateAfter;
+        /// <summary>Lines at the beginning of a fight which began right after the spawn. The other spawns and fights can tell of which one they are.</summary>
+        public List<SniffEvent> AfterBoth { get; } = new();
         /// <summary>The lines at other times.</summary>
         public Dictionary<string, int> Elsewhere { get; } = new();
         /// <summary>What it says when a player chooses a gossip option, clicks it or uses an item on it.</summary>
@@ -234,9 +236,15 @@ public sealed class CombatTalk
     private void AddLine(OfEntry data, string guid, SniffEvent e)
     {
         // (a fight can begin with the spawn)
-        if (spawned.TryGetValue(guid, out var since) && e.TimeMs - since <= AfterSpawnMs)
+        var isAfterSpawn = spawned.TryGetValue(guid, out var since) && e.TimeMs - since <= AfterSpawnMs;
+        if (isAfterSpawn)
             data.SaidAfterSpawn.Add(e.Text!);
-        if (fights.TryGetValue(guid, out var current) && (e.TimeMs - current.Start <= AfterAggroMs || e.TimeMs - current.Death <= AfterDeathMs))
+        if (isAfterSpawn && fights.TryGetValue(guid, out var begun) && begun is { Spoke: false, Death: null, IsWithItem: false } && begun.Start > since && e.TimeMs - begun.Start <= AfterAggroMs)
+        {
+            begun.Spoke = true;
+            data.AfterBoth.Add(e);
+        }
+        else if (fights.TryGetValue(guid, out var current) && (e.TimeMs - current.Start <= AfterAggroMs || e.TimeMs - current.Death <= AfterDeathMs))
             AddLine(data, current, e);
         else if (spawned.Remove(guid, out var spawnTime) && e.TimeMs - spawnTime <= AfterSpawnMs)
         {
@@ -306,6 +314,16 @@ public sealed class CombatTalk
         data.Late.Clear();
     }
 
+    /// <summary>They are of the spawn when it speaks after other spawns, but not at the beginning of other fights.</summary>
+    private static void ResolveBoth(OfEntry data)
+    {
+        var (onSpawn, onAggro) = (data.Lines[CombatCast.Spawn], data.Lines[CombatCast.Aggro]);
+        var lines = onSpawn.Count > 0 && onAggro.Count == 0 ? onSpawn : onAggro;
+        foreach (var line in data.AfterBoth)
+            Count(lines, line);
+        data.AfterBoth.Clear();
+    }
+
     /// <summary>The item makes it speak when it does so without a fight, too, or when it says nothing at the beginning of the other fights.</summary>
     private static void ResolveItems(OfEntry data)
     {
@@ -325,6 +343,7 @@ public sealed class CombatTalk
     /// <summary>The fights which were longer tell when the creatures speak. What nothing tells is a line of the death when it comes after it, otherwise the one of the aggro: more creatures have it.</summary>
     private static void Resolve(OfEntry data)
     {
+        ResolveBoth(data);
         ResolveLate(data);
         ResolveItems(data);
         var (onAggro, onDeath) = (data.Lines[CombatCast.Aggro], data.Lines[CombatCast.Death]);
