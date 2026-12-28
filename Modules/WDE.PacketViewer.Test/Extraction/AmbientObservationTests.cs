@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using WDE.PacketViewer.Extraction.Combat;
@@ -75,6 +76,15 @@ public class AmbientObservationTests
         record.Pauses[(2, 3)] = [500, 500, 500, 500];
         record.Pauses[(1, 4)] = [500, 3000, 9000, 700];
         Assert.That(record.Follows.OrderBy(f => f.Key).Select(f => (f.Key, f.Value.First, f.Value.DelayMs)), Is.EqualTo(new[] { (2u, 1u, 4550), (3u, 1u, 5050) }));
+    }
+
+    [Test]
+    public void ASpellWhichComesOnlyWithAnotherIsAPartOfIt()
+    {
+        var record = new AmbientRecord { Entry = 7 };
+        for (int i = 0; i < 6; ++i)
+            record.Runs.Add([new TimedCast(1, 0), new TimedCast(2, 20), new TimedCast(1, 9000), new TimedCast(3, 15000)]);
+        Assert.That(record.Parts, Is.EqualTo(new Dictionary<uint, AmbientFollow> { [2] = new(1, 0, 6) }));
     }
 
     [TestCase(new[] { 5000, 9000, 12000 }, false)]

@@ -142,6 +142,24 @@ public class CombatObserverTests
         Assert.That(Observe().Spells.Keys, Is.EqualTo(new[] { Cleave }));
     }
 
+    [TestCase(false, new[] { Charge })]
+    [TestCase(true, new uint[0], Description = "a spell of the creature makes it")]
+    public void ATriggeredCastWithoutAReasonIsTold(bool isExplained, uint[] unexplained)
+    {
+        var spells = Substitute.For<IDbcSpellService>();
+        spells.Exists(Arg.Any<uint>()).Returns(true);
+        spells.GetSpellEffectsCount(Rush).Returns(1);
+        spells.GetSpellEffectTriggerSpell(Rush, 0).Returns(isExplained ? Charge : 0);
+        Add(SniffEventType.CombatEnter, 0);
+        Add(SniffEventType.SpellCast, 2000, Rush);
+        for (int i = 0; i < 3; ++i)
+        {
+            Add(SniffEventType.SpellCast, 4000 + i * 5000, Charge);
+            sniff.Events[^1].Triggered = true;
+        }
+        Assert.That(Observe(spells).UnexplainedCasts, Is.EqualTo(unexplained));
+    }
+
     [TestCase(5000, new[] { Rush }, Description = "two timers don't end together again and again")]
     [TestCase(0, new uint[0], Description = "an event of the aggro casts both")]
     public void TwoSpellsAlwaysInTheSameUpdateAreOne(int after, uint[] following)

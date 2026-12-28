@@ -115,6 +115,10 @@ internal static class SpellServiceExtensions
     public static int? BuffDurationOf(this IDbcSpellService spells, uint spell) => spells.SpellCount > 0 && spells.Exists(spell) && spells.HasEffect(spell, e => e == SpellEffectType.ApplyAura) &&
         spells.GetSpellDuration(spell) is { TotalMinutes: >= 1 and <= 120 } duration ? (int)duration.TotalMilliseconds : null;
 
+    /// <summary>A buff for the friends around the caster, and for the caster itself.</summary>
+    public static bool IsBuffAround(this IDbcSpellService spells, uint spell) => spells.BuffDurationOf(spell) != null &&
+        spells.HasTarget(spell, t => t is SpellTarget.UnitSrcAreaAlly or SpellTarget.UnitSrcAreaParty or SpellTarget.UnitCasterAreaParty or SpellTarget.UnitCasterAreaRaid);
+
     /// <summary>Its aura goes away on its own.</summary>
     public static bool HasEnd(this IDbcSpellService spells, uint spell) => spells.GetSpellDuration(spell) is { } duration && duration > TimeSpan.Zero && duration < TimeSpan.MaxValue;
 

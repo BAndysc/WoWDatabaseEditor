@@ -49,6 +49,8 @@ public sealed class CombatTalk
 {
     /// <summary>The line can come before the packet with the combat flag.</summary>
     private const int BeforeAggroMs = 1000, AfterAggroMs = 1500;
+    /// <summary>Nearly all lines of the aggro come in this time.</summary>
+    private const int AtAggroMs = 700;
     /// <summary>A line which comes so soon after the choice of a gossip option answers to it.</summary>
     private const int AnswerMs = 2000;
     private const int BeforeDeathMs = 300, AfterDeathMs = 500;
@@ -98,6 +100,8 @@ public sealed class CombatTalk
     /// <param name="IsFighting">from the first moment</param>
     private readonly record struct Appearance(long Time, string? Line, bool IsFighting);
 
+    private readonly record struct FinishedFight(Fight Fight, long EndMs);
+
     private readonly record struct LateLine(SniffEvent Line, int AfterMs);
 
     private readonly Dictionary<uint, OfEntry> entries = new();
@@ -113,6 +117,8 @@ public sealed class CombatTalk
 
     /// <summary>The last one of each creature.</summary>
     private readonly Dictionary<string, Fight> fights = new();
+    /// <summary>The fights which ended without a death, until then: the client can be told about the end of the fight before the death of the same moment.</summary>
+    private readonly Dictionary<string, FinishedFight> finished = new();
     /// <summary>When the creatures spawned which did not speak yet.</summary>
     private readonly Dictionary<string, long> spawned = new();
     /// <summary>The last spawn of each creature.</summary>
@@ -123,6 +129,8 @@ public sealed class CombatTalk
     private readonly Dictionary<string, long> pendingSince = new();
     /// <summary>When the creatures saw their enemy, of the fights without a combat flag.</summary>
     private readonly Dictionary<string, long> reactions = new();
+    /// <summary>When these fights were over.</summary>
+    private readonly Dictionary<string, long> reactionEnds = new();
     /// <summary>When a player chose an option of their gossip, or clicked them.</summary>
     private readonly Dictionary<string, long> asked = new();
 
@@ -165,10 +173,13 @@ public sealed class CombatTalk
                 break;
             case SniffEventType.AiReaction:
                 reactions[guid] = e.TimeMs;
+                reactionEnds.Remove(guid);
                 break;
             // (it appears in the fight already: what it says then is of the spawn)
             case SniffEventType.CombatEnter when appearances.TryGetValue(guid, out var appeared) && appeared.Time == e.TimeMs:
                 appearances[guid] = appeared with { IsFighting = true };
+                reactions[guid] = e.TimeMs;
+                reactionEnds.Remove(guid);
                 if (appeared.Line != null)
                     data.SaidInFightFromSpawn.Add(appeared.Line);
                 break;
@@ -176,9 +187,12 @@ public sealed class CombatTalk
                 AddFight(data, guid, e.TimeMs);
                 break;
             case SniffEventType.CombatExit:
-                reactions.Remove(guid);
+                reactionEnds[guid] = e.TimeMs;
                 if (fights.TryGetValue(guid, out var over) && over.Death == null)
+                {
                     fights.Remove(guid);
+                    finished[guid] = new FinishedFight(over, e.TimeMs);
+                }
                 break;
             case SniffEventType.Death:
                 AddDeath(data, guid, e.TimeMs);
@@ -227,15 +241,18 @@ public sealed class CombatTalk
     private void AddDeath(OfEntry data, string guid, long timeMs)
     {
         data.Deaths++;
+        if (finished.Remove(guid, out var last) && timeMs - last.EndMs <= TogetherMs)
+            fights.TryAdd(guid, last.Fight);
         // killed by one hit: the combat flag never came
         if (!fights.TryGetValue(guid, out var fight) || fight.Death != null)
         {
             data.Fights++;
-            fight = fights[guid] = new Fight { Start = reactions.GetValueOrDefault(guid, timeMs) };
+            var isOver = reactionEnds.TryGetValue(guid, out var end) && timeMs - end > TogetherMs;
+            fight = fights[guid] = new Fight { Start = isOver ? timeMs : reactions.GetValueOrDefault(guid, timeMs) };
         }
         fight.Death = timeMs;
-        if (Take(guid, timeMs - BeforeDeathMs) is { } last)
-            AddLine(data, fight, last);
+        if (Take(guid, timeMs - BeforeDeathMs) is { } line)
+            AddLine(data, fight, line);
     }
 
     private void AddLine(OfEntry data, string guid, SniffEvent e)
@@ -273,16 +290,19 @@ public sealed class CombatTalk
         foreach (var guid in pending.Keys.ToList())
             Forget(guid);
         fights.Clear();
+        finished.Clear();
         spawned.Clear();
         appearances.Clear();
         reactions.Clear();
+        reactionEnds.Clear();
         asked.Clear();
         itemHits.Clear();
     }
 
     private static void AddLine(OfEntry data, Fight fight, SniffEvent e)
     {
-        var isSoon = e.TimeMs - fight.Start <= AfterAggroMs;
+        // (who sees its enemy speaks at once: later than that, and after its death, it is a line of the death)
+        var isSoon = e.TimeMs - fight.Start <= (e.TimeMs >= fight.Death ? AtAggroMs : AfterAggroMs);
         var atStart = !fight.Spoke && isSoon;
         // a second line at the beginning
         if (!atStart && fight.Death == null)

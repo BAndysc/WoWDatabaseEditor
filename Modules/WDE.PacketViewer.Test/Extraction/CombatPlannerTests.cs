@@ -34,6 +34,24 @@ public class CombatPlannerTests
         Assert.That(After(9000, 11000), Is.EqualTo(CombatCast.Timed));
     }
 
+    [TestCase(false, 10000)]
+    [TestCase(true, 120000, Description = "the others cast it while it is still there")]
+    public void ABuffForAllAroundComesAgainWhenItIsOver(bool isBuffAround, int expected)
+    {
+        var seen = new CombatObservation { Spell = 1, OnOthers = 1, DurationMs = 120000, IsBuffAround = isBuffAround, IsAroundCaster = true };
+        seen.First.Add(3000);
+        Assert.That(Plan(seen, Other(5, CombatCast.Timed)).RepeatMin, Is.EqualTo(expected));
+    }
+
+    [TestCase(20000, 10000)]
+    [TestCase(50000, 9000, Description = "with the pause of the others it had come long before")]
+    public void WhatComesOnceAndLateIsNotCastAllTheTime(int first, int expected)
+    {
+        var seen = new CombatObservation { Spell = 1, OnOthers = 1 };
+        seen.First.Add(first);
+        Assert.That(Plan(seen, Other(5, CombatCast.Timed)).RepeatMin, Is.EqualTo(expected));
+    }
+
     [TestCase(8, CombatCast.Range, 8, 25)]
     [TestCase(0, CombatCast.Timed, 0, 0)]
     public void AChargeWaitsUntilTheEnemyIsFartherAway(float nearest, CombatCast expected, int min, int max)

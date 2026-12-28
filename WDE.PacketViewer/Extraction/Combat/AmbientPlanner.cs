@@ -66,7 +66,8 @@ internal sealed class AmbientPlanner
         IDbcSpellService spells, ICachedDatabaseProvider database, IReadOnlySet<uint> addonAuras)
     {
         (this.record, this.repeated, this.namer, this.spells, this.database, this.addonAuras) = (record, repeated, namer, spells, database, addonAuras);
-        isDrafted = repeated.Where(r => record.IsOfEntry(r.Key, r.Value) && record.BuffDurationOf(r.Key, r.Value, spells) == null).ToDictionary(r => r.Key, r => r.Value);
+        isDrafted = repeated.Where(r => record.IsOfEntry(r.Key, r.Value) && record.BuffDurationOf(r.Key, r.Value, spells) == null
+            && !(r.Key.Kind == AmbientKind.Spell && record.Parts.ContainsKey(r.Key.Spell))).ToDictionary(r => r.Key, r => r.Value);
         next = record.Follows.Where(f => IsDrafted(f.Key) && IsDrafted(f.Value.First)).ToLookup(f => f.Value.First, f => (f.Key, f.Value.DelayMs, f.Value.Times));
         follows = next.SelectMany(n => n).Select(n => AmbientKey.Of(n.Spell)).ToHashSet();
         choices = record.Choices.Where(c => c.Spells.All(s => IsDrafted(s) && !follows.Contains(AmbientKey.Of(s)) && !next.Contains(s))).ToDictionary(c => c.Spells[0]);
@@ -170,6 +171,9 @@ internal sealed class AmbientPlanner
             return $"It always came {after} after a creature died ({seen.SinceDeath.Count} of {seen.Count} times): something which happens at the death starts it, and no timer";
         if (key.Kind == AmbientKind.Emotes && seen.IsIrregular)
             return $"{seen.Count} times with pauses of {TimeRange.Of(seen.Intervals)}: rather gestures of a talk (sniff_scene_draft) or a reaction to something, no timer";
+        if (key.Kind == AmbientKind.Spell && record.Parts.TryGetValue(key.Spell, out var part))
+            return $"It comes only in the same moment as {spells.Named(part.First)} ({part.Times} of {seen.Count} times), which is cast alone, too: " +
+                   "the event of that one casts both now and then, a timer of its own would tear them apart";
         if (ChoiceOf(key) == null && !others.Contains(key) && seen.Stops)
             return $"{seen.Count} times by {seen.Units.Count} creature(s) with pauses of {TimeRange.Of(seen.Intervals)}, " +
                    $"but then nothing for up to {seen.LongestSilence.Seconds()}: something starts it, and no timer. See sniff_events for what comes before";

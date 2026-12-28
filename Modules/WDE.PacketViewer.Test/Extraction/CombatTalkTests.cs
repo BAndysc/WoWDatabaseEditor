@@ -39,6 +39,31 @@ public class CombatTalkTests
         Assert.That(Lines(), Is.EqualTo("Aggro 75% 0 Die!|For Loken!; Death 25% 0 Argh"));
     }
 
+    [TestCase(18000, 110, Description = "the end of the fight comes before the death of the same moment")]
+    [TestCase(1200, 120, Description = "who sees its enemy speaks at once, and not after more than a second")]
+    public void ALineAfterTheDeathIsOfTheDeath(int diesAt, int later)
+    {
+        Event(0, "a", SniffEventType.CombatEnter);
+        Event(diesAt, "a", SniffEventType.CombatExit);
+        Event(diesAt, "a", SniffEventType.Death);
+        Event(diesAt + later, "a", SniffEventType.Chat, "Argh");
+        talk.EndOfSniff();
+        Assert.That(Lines(), Is.EqualTo("Death 100% 0 Argh"));
+    }
+
+    [Test]
+    public void ALineAfterALongFightWhichBeganWithTheSpawnIsOfTheDeath()
+    {
+        Event(0, "a", SniffEventType.AiReaction);
+        Event(0, "a", SniffEventType.Spawn);
+        Event(0, "a", SniffEventType.CombatEnter);
+        Event(18000, "a", SniffEventType.CombatExit);
+        Event(18000, "a", SniffEventType.Death);
+        Event(18110, "a", SniffEventType.Chat, "Argh");
+        talk.EndOfSniff();
+        Assert.That(Lines(), Is.EqualTo("Death 100% 0 Argh"));
+    }
+
     [TestCase(200)]
     [TestCase(-100, Description = "the packet of the line can come first")]
     public void ALineOfOneWhichAppearsFightingIsOfTheSpawn(int lineAt)

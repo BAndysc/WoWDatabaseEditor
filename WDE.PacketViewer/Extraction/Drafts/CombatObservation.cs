@@ -133,6 +133,8 @@ public sealed class CombatObservation
     public List<int> WholeWithoutMs { get; init; } = new();
     /// <summary>0 = it has none, or it never ends.</summary>
     public int DurationMs { get; init; }
+    /// <summary>Its aura is for the friends around the creature, and for itself.</summary>
+    public bool IsBuffAround { get; init; }
     /// <summary>The creature has it once, and until the end of the fight.</summary>
     public bool IsEndlessAura { get; init; }
 

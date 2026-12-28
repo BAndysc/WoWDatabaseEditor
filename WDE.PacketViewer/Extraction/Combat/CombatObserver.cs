@@ -31,6 +31,8 @@ public sealed class CombatObserver
     /// <summary>Different new spells of a creature which lives on without health, for so long, are a scene.</summary>
     private const int MinStepsWithoutHealth = 2, LongWithoutHealthMs = 5000;
     private const int MinFarewells = 2;
+    /// <summary>Fewer casts can be the one of an aura which was not seen.</summary>
+    private const int MinUnexplained = 3;
     private const int MinAtSpawn = 2;
     /// <summary>In percent of the spawns.</summary>
     private const int MostSpawns = 80;
@@ -122,6 +124,9 @@ public sealed class CombatObserver
         record.Spells = cast.ToDictionary(spell => spell, spell => Observe(record.Fights, spell));
         record.DeathSpells = deathSpells.Where(d => d.Entry == record.Entry && !(d.IsBeforeDeath && reactions.Any(r => r.Spell == d.Spell)) &&
             (d.Reason == DeathSpellReason.OfMany || !triggered.Contains(d.Spell) && (spells.SpellCount == 0 || spells.Exists(d.Spell))));
+        var explained = record.AllCasts.Spells.Concat(record.Auras).SelectMany(spells.TriggeredSpells).ToHashSet();
+        record.UnexplainedCasts = [.. record.TriggeredCasts.Spells.Where(s => record.TriggeredCasts.Of(s)!.Count >= MinUnexplained && spells.Exists(s) &&
+            s != SpellDazed && !explained.Contains(s) && !record.AllCasts.Contains(s) && !record.Causes.ContainsKey(s) && !record.AllCasts.Spells.Any(own => spells.IsPartOf(s, own)))];
         var notes = new List<string>();
         FindLines(record, talk, notes);
         AddNotes(record, notes);
@@ -167,6 +172,9 @@ public sealed class CombatObserver
         if (record.StepSpells.Count > 0)
             notes.Add($"{string.Join(" and ", record.StepSpells.Select(s => spells.Named(s)))}: cast once, in the same moment as each other (packet {record.PacketsOf(record.StepSpells[0]).First()}). " +
                 "Rather a step of a scene in the fight than timers, so they are not drafted: see with sniff_events what comes before them");
+        if (record.UnexplainedCasts.Count > 0)
+            notes.Add($"Not in the draft, marked as cast by something else, and nothing which was seen does it: {string.Join(", ", record.UnexplainedCasts.Select(s =>
+                $"{spells.Named(s)} {record.TriggeredCasts.Of(s)!.Count} times, first in packet {record.TriggeredCasts.Of(s)![0]}"))}. An effect which only the server knows, or a script casts it as triggered");
         foreach (var spell in record.ChangeSpells)
             notes.Add($"{spells.Named(spell)}: cast only in the moment in which a script gives it another faction, or its passenger leaves (packet {record.PacketsOf(spell).First()}): a step of a scene and no timer, so it is not drafted");
         if (record.FeignedDeathSpells.Count > 0)
@@ -377,7 +385,7 @@ public sealed class CombatObserver
         {
             Spell = spell, IsHeal = spells.IsHeal(spell), IsForFriends = spells.IsForFriends(spell), IsAroundCaster = spells.IsAroundCaster(spell),
             IsShot = spells.IsShot(spell), IsRangedAttack = spells.IsRangedAttack(spell), Range = spells.GetSpellRange(spell),
-            IsEndlessAura = spells.IsEndlessAura(spell),
+            IsEndlessAura = spells.IsEndlessAura(spell), IsBuffAround = spells.IsBuffAround(spell),
             DurationMs = spells.GetSpellDuration(spell) is { TotalMilliseconds: > 0 and < int.MaxValue } duration ? (int)duration.TotalMilliseconds : 0
         };
         var lastOn = new Dictionary<string, long>();

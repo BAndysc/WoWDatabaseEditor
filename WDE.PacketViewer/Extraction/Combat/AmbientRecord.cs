@@ -109,7 +109,7 @@ public sealed class AmbientRecord
     /// <summary>The casts of each creature without a break.</summary>
     internal List<List<TimedCast>> Runs { get; } = new();
     /// <summary>The spells which share one timer.</summary>
-    public IReadOnlyList<SpellChoice> Choices => choices ??= SpellChoices.Find(Runs);
+    public IReadOnlyList<SpellChoice> Choices => choices ??= SpellChoices.Find([.. Runs.Select(run => run.Where(cast => !Parts.ContainsKey(cast.Spell)).ToList())]);
     private IReadOnlyList<SpellChoice>? choices;
 
     /// <summary>The pauses from the last cast of a spell to the next one of another.</summary>
@@ -118,6 +118,32 @@ public sealed class AmbientRecord
     /// <summary>The spells which follow another one, by the spell.</summary>
     public IReadOnlyDictionary<uint, AmbientFollow> Follows => follows ??= FindFollows();
     private Dictionary<uint, AmbientFollow>? follows;
+
+    /// <summary>The spells which are only cast in the moment of another one, by the spell. The other one is cast alone, too: its event casts both now and then.</summary>
+    public IReadOnlyDictionary<uint, AmbientFollow> Parts => parts ??= FindParts();
+    private Dictionary<uint, AmbientFollow>? parts;
+
+    private const int MinParts = 5;
+    /// <summary>In milliseconds.</summary>
+    private const int SameMoment = 50;
+
+    private Dictionary<uint, AmbientFollow> FindParts()
+    {
+        var together = new Dictionary<(uint First, uint Then), int>();
+        foreach (var run in Runs)
+            for (int i = 1; i < run.Count; ++i)
+                if (run[i].TimeMs - run[i - 1].TimeMs <= SameMoment && run[i].Spell != run[i - 1].Spell)
+                {
+                    together[(run[i - 1].Spell, run[i].Spell)] = together.GetValueOrDefault((run[i - 1].Spell, run[i].Spell)) + 1;
+                    together[(run[i].Spell, run[i - 1].Spell)] = together.GetValueOrDefault((run[i].Spell, run[i - 1].Spell)) + 1;
+                }
+        var count = Runs.SelectMany(run => run).CountBy(cast => cast.Spell).ToDictionary();
+        var result = new Dictionary<uint, AmbientFollow>();
+        foreach (var ((first, then), times) in together)
+            if (times >= MinParts && Amounts.IsAtLeast(times, count[then], MostlyFollows) && !Amounts.IsAtLeast(times, count[first], MostlyFollows))
+                result.TryAdd(then, new AmbientFollow(first, 0, times));
+        return result;
+    }
 
     private const int MinFollows = 3;
     /// <summary>In milliseconds: a timer of the server is that exact.</summary>

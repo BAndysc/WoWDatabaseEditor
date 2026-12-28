@@ -210,8 +210,11 @@ public class CombatExtractor : ISniffCandidateExtractor
         foreach (var (spell, first, after, count) in SpellPairs.Find(record.Fights, combat.Select(c => c.Spell).ToHashSet()))
             notes.Add($"{spells.Named(spell)} came {after} after {spells.Named(first)} each time ({count} times): rather one event which casts both, with a pause, than the two of the draft");
         foreach (var (spell, first) in record.FollowingSpells)
-            notes.Add(spells.IsPartOf(spell, first)
-                ? $"Left out, {spells.Named(first)} casts it: {spells.Named(spell)}. It always comes at the same time"
+            notes.Add(spells.TriggeredSpells(first).Contains(spell)
+                ? $"Left out, {spells.Named(first)} casts it: {spells.Named(spell)}. It always begins at the same time"
+                : spells.IsPartOf(spell, first)
+                ? $"Left out: {spells.Named(spell)}. It always begins with {spells.Named(first)} (packet {record.PacketsOf(spell).First()}) and is a part of it, but the data of the spell does not cast it: " +
+                  "check that the core has a script for that. If not, the event has to cast both, or the creature never does it"
                 : $"Left out: {spells.Named(spell)}. It always comes at once after {spells.Named(first)} (packet {record.PacketsOf(spell).First()}). When that spell does not cast it, the event has to cast both");
         foreach (var death in record.DeathSpells.Because(DeathSpellReason.KillsCreature))
             notes.Add($"Left out: {spells.Named(death.Spell)} comes with {death.Deaths} of {record.Deaths} deaths, " +

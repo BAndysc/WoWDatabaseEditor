@@ -22,6 +22,8 @@ public static class CombatTimes
     private const int SurelyOnce = 60000;
     /// <summary>A longer aura is rather there all the time.</summary>
     private const int LongestAura = 120000;
+    /// <summary>The first cast comes so many of the usual pauses after the start of the fight.</summary>
+    private const int MuchLater = 3;
     private const int ShortestRepeat = 1000;
 
     /// <summary>From the start of a fight to the first cast.</summary>
@@ -61,7 +63,7 @@ public static class CombatTimes
         if (seen.IsOncePerFight)
             return default;
         // on itself it is not cast again while the aura is still there
-        var aura = seen.OnSelf > seen.OnOthers ? Math.Min(seen.DurationMs, LongestAura) : 0;
+        var aura = seen.OnSelf > seen.OnOthers || seen.IsBuffAround ? Math.Min(seen.DurationMs, LongestAura) : 0;
         if (likeThis != null)
         {
             var (likeMin, likeMax) = (Median(likeThis.Select(p => p.RepeatMin)), Median(likeThis.Select(p => p.RepeatMax)));
@@ -69,8 +71,9 @@ public static class CombatTimes
                 return Wider(min, max);
             if (seen.Repeat.Count > 0)
                 return new TimeRange(Math.Min(min, likeMin), Math.Max(max, likeMax));
-            // the others cast it more often than this creature
-            if (likeMax >= aura && !TimerComparison.IsNeverRepeated(seen.LongestWithout, likeMax))
+            // the others cast it more often than this creature, which had time for it before its first one
+            var isRarer = cast is CombatCast.Timed or CombatCast.Range && seen.First.Count > 0 && seen.First.Min() > MuchLater * likeMax;
+            if ((likeMin >= aura || likeThis.TrueForAll(p => p.NeedsNoAura)) && !isRarer && !TimerComparison.IsNeverRepeated(seen.LongestWithout, likeMax))
             {
                 notes.Add($"{name}: no second cast in a fight was seen, the repeat time is the one of the other scripts");
                 // the longest pause is at least as long as what was seen without a second cast
