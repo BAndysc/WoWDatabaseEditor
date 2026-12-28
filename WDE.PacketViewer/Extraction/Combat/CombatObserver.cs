@@ -208,7 +208,7 @@ public sealed class CombatObserver
         var result = new Dictionary<uint, SpawnSpell>();
         foreach (var (spell, moments) in record.Moments)
             if (moments.AtSpawn == moments.All && moments.AtSpawn is > 0 and var times && (times >= MinAtSpawn || moments.OnSelf == times)
-                && !ofOthers.Contains(spell) && (spells.SpellCount == 0 || spells.Exists(spell)))
+                && !ofOthers.Contains(spell) && !record.EndlessChannels.Contains(spell) && !(record.TriggeredCasts.Of(spell)?.Count > moments.All) && (spells.SpellCount == 0 || spells.Exists(spell)))
                 result[spell] = new SpawnSpell(spell, times, KindOf(spell, moments));
         return result;
 

@@ -565,6 +565,7 @@ public class CombatObserverTests
         Assert.That(new UnexplainedLine("a", [new(9000, 49.5f), new(31000, 46)]).ToString(), Does.Contain("rather its health, below 50%"));
         Assert.That(new UnexplainedLine("a", [new(9000, 99), new(10000, 30)]).ToString(), Does.Contain("rather a timer"));
         Assert.That(new UnexplainedLine("a", [new(9000, 99), new(31000, 97)]).ToString(), Does.Not.Contain("rather"));
+        Assert.That(new UnexplainedLine("a", [new(9000, 85) { IsUnhurt = true }, new(31000, 85) { IsUnhurt = true }]).ToString(), Does.Not.Contain("rather"));
     }
 
     [TestCase(17000, 17000, true)]

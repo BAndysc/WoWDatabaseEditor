@@ -8,6 +8,9 @@ namespace WDE.PacketViewer.Extraction.Combat;
 /// <param name="HealthPct">of the one who speaks, null = the sniff does not tell</param>
 public readonly record struct LineMoment(int? AfterMs, float? HealthPct)
 {
+    /// <summary>It lost no health in the fight: some creatures never have all of it.</summary>
+    public bool IsUnhurt { get; init; }
+
     public override string ToString() => (AfterMs, HealthPct) switch
     {
         ({ } after, { } health) => $"after {after.Seconds()} at {health:0}% health",
@@ -34,7 +37,7 @@ public sealed record UnexplainedLine(string Text, IReadOnlyList<LineMoment> Mome
     {
         if (Moments.Count < EnoughMoments)
             return "";
-        if (Moments.All(m => m.HealthPct is <= HealthyPct) && Moments.Max(m => m.HealthPct) - Moments.Min(m => m.HealthPct) <= SameHealthPct)
+        if (Moments.All(m => m is { HealthPct: <= HealthyPct, IsUnhurt: false }) && Moments.Max(m => m.HealthPct) - Moments.Min(m => m.HealthPct) <= SameHealthPct)
             return $": rather its health, below {MathF.Ceiling(Moments.Max(m => m.HealthPct)!.Value)}%";
         return Moments.All(m => m.AfterMs != null) && Moments.Max(m => m.AfterMs) - Moments.Min(m => m.AfterMs) <= SameTimeMs ? ": rather a timer" : "";
     }

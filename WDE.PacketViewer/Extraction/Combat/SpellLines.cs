@@ -26,7 +26,7 @@ public sealed record SpellLines(ILookup<uint, SceneStep> OfSpells, IReadOnlyList
     public static readonly SpellLines None = new(Array.Empty<(uint Spell, SceneStep Line)>().ToLookup(l => l.Spell, l => l.Line), []);
 
     /// <summary>The line and the spell are done by one event.</summary>
-    private const int TogetherMs = 500;
+    private const int TogetherMs = 600;
     /// <summary>In percent: how many of the times of the line are with the spell.</summary>
     private const int MostlyTogether = 80;
     /// <summary>In percent: a spell which is cast mostly without the line has it by accident, or by a chance.</summary>
@@ -55,7 +55,7 @@ public sealed record SpellLines(ILookup<uint, SceneStep> OfSpells, IReadOnlyList
                 if (explained.Contains(text))
                     continue;
                 times[text] = times.TryGetValue(text, out var said) ? (said.First, said.Count + 1) : (line, 1);
-                moments.Add((text, new LineMoment(fight.StartMs is { } start ? (int)(line.TimeMs - start) : null, line.HealthPct)));
+                moments.Add((text, new LineMoment(fight.StartMs is { } start ? (int)(line.TimeMs - start) : null, line.HealthPct) { IsUnhurt = !fight.Health.Exists(h => h.TimeMs <= line.TimeMs) }));
                 foreach (var spell in fight.Casts.Where(c => Math.Abs(c.TimeMs - line.TimeMs) <= TogetherMs && spells.Contains(c.Spell)).Select(c => c.Spell).Distinct())
                     together[(text, spell)] = together.GetValueOrDefault((text, spell)) + 1;
             }
@@ -72,7 +72,9 @@ public sealed record SpellLines(ILookup<uint, SceneStep> OfSpells, IReadOnlyList
         {
             var texts = lines.OrderByDescending(text => times[text].Count).ToList();
             var spell = lines.Key.Spell;
-            if (!Amounts.IsAtLeast(texts.Sum(text => together[(text, spell)]), casts[spell], MostlySaid))
+            var said = texts.Sum(text => together[(text, spell)]);
+            // (once can be an accident, when the spell comes without the line, too)
+            if (!Amounts.IsAtLeast(said, casts[spell], MostlySaid) || said == 1 && casts[spell] > 1)
                 continue;
             taken.UnionWith(texts);
             ofSpells.Add((spell, SceneStep.Saying(entry, texts.Select(text => times[text].First))));
