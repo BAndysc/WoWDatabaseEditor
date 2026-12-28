@@ -69,7 +69,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
             .Select(o => (o.IsGameObject, o.DatabaseGuid!.Value)).ToHashSet();
         var shifts = context.Sniffs.Select(s => s.Events.Where(e => e.Type == SniffEventType.PhaseShift).ToList()).ToList();
         SpawnPools? creaturePools = null, gameObjectPools = null;
-        var events = await SpawnEvents.Load(database);
+        var events = await context.SpawnEventsOf(database);
         foreach (var place in FindPlaces(context, token))
         {
             token.ThrowIfCancellationRequested();

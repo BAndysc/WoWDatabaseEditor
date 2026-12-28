@@ -39,15 +39,13 @@ public sealed class SpawnEvents
         return counts.Where(c => c.Value * 2 > all).Select(c => c.Key).Order().ToList();
     }
 
-    public string Describe(IReadOnlyList<short> events)
-    {
-        return $"Like most other spawns of the entry it is {string.Join(" and ", events.GroupBy(e => e > 0).Select(same =>
-            $"{(same.Key ? "only there" : "away")} during {string.Join(", ", same.Select(Name))}"))}";
+    public string Describe(IReadOnlyList<short> events) =>
+        $"Like most other spawns of the entry it is {string.Join(" and ", events.GroupBy(e => e > 0).Select(same =>
+            $"{(same.Key ? "only there" : "away")} during {string.Join(", ", same.Select(id => Name(id)))}"))}";
 
-        string Name(short id)
-        {
-            var entry = (ushort)Math.Abs((int)id);
-            return names.GetValueOrDefault(entry) is { Length: > 0 } name ? $"{name} ({entry})" : $"the event {entry}";
-        }
+    public string Name(int id)
+    {
+        var entry = (ushort)Math.Abs(id);
+        return names.GetValueOrDefault(entry) is { Length: > 0 } name ? $"{name} ({entry})" : $"the event {entry}";
     }
 }

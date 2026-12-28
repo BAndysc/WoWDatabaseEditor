@@ -4,6 +4,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using WDE.Common.Database;
 using WDE.Module.Attributes;
+using WDE.PacketViewer.Extraction.GameEvents;
 using WDE.PacketViewer.Extraction.Movement;
 using WDE.PacketViewer.Mcp.SniffEvents;
 using WDE.QueryGenerators.Base;
@@ -55,6 +56,8 @@ public class QuestGiverExtractor : ISniffCandidateExtractor
     {
         if (relations == null)
             return;
+        var spawnEvents = await context.SpawnEventsOf(database);
+        var eventQuests = new EventQuests(await relations.GetEventQuests(), quest => database.GetCachedQuestTemplate(quest)?.QuestSortId);
         foreach (var (relation, packets) in Find(context.Sniffs.Select(s => s.Events)))
         {
             token.ThrowIfCancellationRequested();
@@ -62,8 +65,11 @@ public class QuestGiverExtractor : ISniffCandidateExtractor
             if (context.OnlyEntry is { } only && relation.Entry != only || name == null || await database.GetQuestTemplate(relation.Quest) is not { } quest)
                 continue;
             var type = relation.IsGameObject ? QuestRelationObjectType.GameObject : QuestRelationObjectType.Creature;
-            var known = relation.Starts ? await database.GetQuestStarters(relation.Quest) : await database.GetQuestEnders(relation.Quest);
-            var exists = known.Any(k => k.Type == type && k.Entry == relation.Entry);
+            var known = (relation.Starts ? await database.GetQuestStarters(relation.Quest) : await database.GetQuestEnders(relation.Quest))
+                .Select(k => (k.Type, k.Entry)).ToList();
+            if (relation.Starts)
+                known = known.Union(eventQuests.StartersOf(relation.Quest)).ToList();
+            var exists = known.Contains((type, relation.Entry));
             if (exists && !context.IncludeExisting)
                 continue;
             var verb = relation.Starts ? "starts" : "ends";
@@ -75,14 +81,23 @@ public class QuestGiverExtractor : ISniffCandidateExtractor
             else
                 notes.Add($"In the database it is {string.Join(", ", known.Select(k => $"{k.Type} {k.Entry}"))}: " +
                     "both, or one of them instead of the other? It can be the same person in another phase");
+            var gameEvent = relation.Starts && !exists ? eventQuests.Find(relation.Quest, quest.QuestSortId, EventsOf(relation)) : null;
+            if (gameEvent is { } holiday)
+                notes.Add($"It is offered only during {spawnEvents.Name(holiday)}");
             result.Add(new SniffCandidate
             {
                 Id = $"questgiver:{verb}:{type}:{relation.Entry}:{relation.Quest}", Kind = Kind, Entry = relation.Entry, Packets = packets.Take(SniffCandidate.MaxPackets).ToList(), Notes = notes,
                 Confidence = known.Count == 0 || exists ? ExtractionConfidence.High : ExtractionConfidence.Medium,
                 Title = $"{name} ({relation.Entry}) {verb} \"{quest.Name}\" ({relation.Quest})",
                 Details = new { quest = relation.Quest, relation.Starts, inDatabase = known.Select(k => new { type = k.Type.ToString(), entry = k.Entry }).ToList() },
-                CreateQuery = exists ? null : _ => Task.FromResult<IQuery?>(relations.Insert(relation.Starts, type, relation.Entry, relation.Quest))
+                CreateQuery = exists ? null : _ => Task.FromResult<IQuery?>(gameEvent is { } id
+                    ? relations.InsertStarter(id, type, relation.Entry, relation.Quest)
+                    : relations.Insert(relation.Starts, type, relation.Entry, relation.Quest))
             });
         }
+
+        IReadOnlyList<short> EventsOf(Relation relation) => spawnEvents.UsualOf(relation.IsGameObject, relation.IsGameObject
+            ? context.GameObjectSpawns.Of(relation.Entry).Select(s => s.Guid)
+            : context.CreatureSpawns.GetValueOrDefault(relation.Entry, []).Select(s => s.Guid));
     }
 }

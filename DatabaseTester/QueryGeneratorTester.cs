@@ -372,6 +372,13 @@ public class QueryGeneratorTester
             foreach (var starts in new[] { true, false })
                 foreach (var type in new[] { QuestRelationObjectType.Creature, QuestRelationObjectType.GameObject })
                     yield return () => questRelation.Insert(starts, type, 0xFFFFFF - 1, 1);
+        foreach (var questRelation in questRelations)
+            foreach (var type in new[] { QuestRelationObjectType.Creature, QuestRelationObjectType.GameObject })
+                yield return () =>
+                {
+                    questRelation.GetEventQuests().GetAwaiter().GetResult();
+                    return questRelation.InsertStarter(1, type, 0xFFFFFF - 1, 1);
+                };
         foreach (var vendor in vendorItems)
         {
             yield return () =>
