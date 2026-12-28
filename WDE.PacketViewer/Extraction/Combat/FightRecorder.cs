@@ -314,13 +314,7 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
                 fight?.Emotes.Add(new FightEmote((uint)emote, e.TimeMs, e.Packet));
                 break;
             case SniffEventType.AuraApplied when e.Spell is { } aura:
-                RecordOf(entry).Auras.Add(aura);
-                if (e.TimeMs - unit.SpawnedAt <= AtSpawnMs && (e.Target == null || e.Target == e.Guid))
-                    RecordOf(entry).SpawnAuras.Add(aura, e.Packet);
-                if (fight == null && e.DurationMs == null && e.TimeMs - unit.SeenSince <= SameUpdateMs && (e.Target == null || e.Target == e.Guid))
-                    RecordOf(entry).AurasInPeace.Add(aura, e.Packet);
-                if (fight != null && e.DurationMs == null && !spells.HasEnd(aura) && (e.Target == null || e.Target == e.Guid))
-                    unit.AurasOfFight[aura] = e.TimeMs;
+                AddAura(unit, RecordOf(entry), aura, e);
                 break;
             case SniffEventType.AuraRemoved when e.Spell is { } removed && unit.AurasOfFight.Remove(removed, out var since) && fight != null && e.TimeMs - since >= MinBreakMs:
                 fight.Breaks.Add(new FightBreak(removed, since, e.TimeMs));
@@ -360,6 +354,21 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
                 unit.ChangedAt = e.TimeMs;
                 break;
         }
+    }
+
+    private void AddAura(Unit unit, CombatRecord record, uint aura, SniffEvent e)
+    {
+        record.Auras.Add(aura);
+        if (e.Target != null && e.Target != e.Guid)
+            return;
+        if (e.TimeMs - unit.SpawnedAt <= AtSpawnMs)
+            record.SpawnAuras.Add(aura, e.Packet);
+        if (e.DurationMs != null)
+            return;
+        if (unit.Fight == null && e.TimeMs - unit.SeenSince <= SameUpdateMs)
+            record.AurasInPeace.Add(aura, e.Packet);
+        if (unit.Fight != null && !spells.HasEnd(aura))
+            unit.AurasOfFight[aura] = e.TimeMs;
     }
 
     private void SeeEnemy(Unit unit, uint entry, SniffEvent e)
