@@ -48,6 +48,8 @@ internal sealed class SpokenLines
     public HashSet<string> SaidWhenKilledAtOnce { get; } = new();
     /// <summary>Lines of creatures which appeared in a fight: the spawn and the aggro are the same moment.</summary>
     public HashSet<string> SaidInFightFromSpawn { get; } = new();
+    /// <summary>How many creatures appeared in a fight.</summary>
+    public int SpawnsInFight;
 
     // ---- of which moment ---------------------------------------------------------------------------
 
@@ -55,6 +57,7 @@ internal sealed class SpokenLines
     public void Resolve()
     {
         ResolveBoth();
+        ResolveSpawnsInFight();
         ResolveLate();
         ResolveItems();
     }
@@ -80,6 +83,21 @@ internal sealed class SpokenLines
             LateAfter = TimeRange.Of(Late.Select(l => l.AfterMs).ToList());
         }
         Late.Clear();
+    }
+
+    private const int EnoughSilentSpawns = 2;
+
+    /// <summary>The spawns outside of fights are silent: the enemy makes it speak.</summary>
+    private void ResolveSpawnsInFight()
+    {
+        var onSpawn = Lines[CombatCast.Spawn];
+        if (onSpawn.Count == 0 || onSpawn.Times > SpawnsInFight || Spawns - SpawnsInFight < EnoughSilentSpawns || !onSpawn.Keys.All(SaidInFightFromSpawn.Contains))
+            return;
+        foreach (var said in onSpawn.Values)
+            for (int i = 0; i < said.Count; ++i)
+                Lines[CombatCast.Aggro].Add(said.First);
+        onSpawn.Clear();
+        Fights += SpawnsInFight;
     }
 
     /// <summary>They are of the spawn when it speaks after other spawns, but not at the beginning of other fights.</summary>

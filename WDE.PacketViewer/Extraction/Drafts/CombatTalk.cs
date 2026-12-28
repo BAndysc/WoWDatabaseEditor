@@ -22,6 +22,8 @@ public sealed class CombatTalk
     private const int BeforeSpawnMs = 300, AfterSpawnMs = 1500;
     /// <summary>When nearly each spawn is followed by a line, it can come so late.</summary>
     private const int LongAfterSpawnMs = 3500;
+    /// <summary>From its line to its despawn.</summary>
+    private const int LeavesMs = 3000;
     public const string FleeText = "%s attempts to run away in fear!";
 
     /// <param name="Time">of the spawn</param>
@@ -38,6 +40,8 @@ public sealed class CombatTalk
         public long? Death;
         public bool Spoke;
         public bool IsWithItem;
+        /// <summary>The one of the aggro.</summary>
+        public SniffEvent? First;
         /// <summary>It was killed at once, and nothing tells if this line is of the aggro or of the death.</summary>
         public SniffEvent? Unclear;
     }
@@ -94,7 +98,7 @@ public sealed class CombatTalk
     {
         if (e.Guid is not { } guid || e.Entry is not { } entry
             || e.Type is not (SniffEventType.Spawn or SniffEventType.Chat or SniffEventType.CombatEnter or SniffEventType.CombatExit or SniffEventType.Death
-            or SniffEventType.AiReaction or SniffEventType.GossipSelect or SniffEventType.PlayerSpellClick))
+            or SniffEventType.Despawn or SniffEventType.AiReaction or SniffEventType.GossipSelect or SniffEventType.PlayerSpellClick))
             return;
         if (!entries.TryGetValue(entry, out var data))
             data = entries[entry] = new SpokenLines();
@@ -115,6 +119,7 @@ public sealed class CombatTalk
                 appearances[guid] = appeared with { IsFighting = true };
                 reactions[guid] = e.TimeMs;
                 reactionEnds.Remove(guid);
+                data.SpawnsInFight++;
                 if (appeared.Line != null)
                     data.SaidInFightFromSpawn.Add(appeared.Line);
                 break;
@@ -128,6 +133,12 @@ public sealed class CombatTalk
                     fights.Remove(guid);
                     finished[guid] = new FinishedFight(over, e.TimeMs);
                 }
+                break;
+            // (something makes it leave, and speak before that)
+            case SniffEventType.Despawn when fights.TryGetValue(guid, out var left) && left is { Death: null, First: { } first } && e.TimeMs - first.TimeMs <= LeavesMs:
+                data.Lines[CombatCast.Aggro].Remove(first);
+                data.CountElsewhere(first.Text!);
+                left.First = null;
                 break;
             case SniffEventType.Death:
                 deaths[guid] = e.TimeMs;
@@ -263,7 +274,11 @@ public sealed class CombatTalk
         else if (atStart && fight.IsWithItem)
             data.AfterItem.Add(e);
         else
+        {
             data.Lines[atStart ? CombatCast.Aggro : CombatCast.Death].Add(e);
+            if (atStart)
+                fight.First = e;
+        }
     }
 
     private bool isResolved;

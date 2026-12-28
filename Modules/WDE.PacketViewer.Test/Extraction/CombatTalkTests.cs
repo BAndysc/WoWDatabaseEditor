@@ -50,6 +50,29 @@ public class CombatTalkTests
         Assert.That(Lines(), Is.EqualTo(lines));
     }
 
+    [Test]
+    public void ALineOfASpawnInAFightIsOfTheAggroWhenTheOthersAreSilent()
+    {
+        for (int i = 0; i < 3; ++i)
+            Event(i * 100000, "c" + i, SniffEventType.Spawn);
+        Event(300000, "d", SniffEventType.Spawn);
+        Event(300000, "d", SniffEventType.CombatEnter);
+        Event(300170, "d", SniffEventType.Chat, "Traitor!");
+        talk.EndOfSniff();
+        Assert.That(Lines(), Is.EqualTo("Aggro 100% 0 Traitor!"));
+    }
+
+    [TestCase(1400, "")]
+    [TestCase(20000, "Aggro 100% 0 Whip!")]
+    public void WhoLeavesAfterItsLineDoesNotSayItToItsEnemy(int leavesAfter, string lines)
+    {
+        Event(0, "a", SniffEventType.CombatEnter);
+        Event(600, "a", SniffEventType.Chat, "Whip!");
+        Event(600 + leavesAfter, "a", SniffEventType.Despawn);
+        talk.EndOfSniff();
+        Assert.That(Lines(), Is.EqualTo(lines));
+    }
+
     /// <summary>One of three fights begins some time after the spawn, and it says the same line again.</summary>
     [Test]
     public void ALineOfTheSpawnIsNotOneOfTheAggroToo()
