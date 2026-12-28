@@ -374,12 +374,35 @@ public class SceneExtractor : ISniffCandidateExtractor
     {
         var first = 0;
         for (int i = 1; i < lines.Count; ++i)
-            if (IsAnswer(lines[i], events, OfQuest, lines[i - 1].Packet))
+            if (IsAnswer(lines[i], events, OfQuest, lines[i - 1].Packet) && !IsBusyWithScene(lines[i - 1], lines[i], events))
             {
                 yield return lines[first..i];
                 first = i;
             }
         yield return lines[first..];
+    }
+
+    /// <summary>The player takes the next quest while the creature still casts what it began before: the line goes on with that scene.</summary>
+    private static bool IsBusyWithScene(SniffEvent last, SniffEvent line, IReadOnlyList<SniffEvent> events)
+    {
+        uint? begun = null;
+        var hasQuest = false;
+        for (int i = events.FirstAt(last.TimeMs); i < events.Count && events[i].Packet < line.Packet; ++i)
+            switch (events[i])
+            {
+                case { Type: SniffEventType.QuestAccept or SniffEventType.QuestReward } quest when quest.Packet > last.Packet:
+                    hasQuest = true;
+                    break;
+                case { Type: SniffEventType.SpellCastStart, Spell: { } spell } start when !hasQuest && start.Guid == line.Guid && start.Packet > last.Packet:
+                    begun = spell;
+                    break;
+                case { Type: SniffEventType.SpellCast } end when end.Guid == line.Guid && end.Spell == begun:
+                    if (hasQuest)
+                        return true;
+                    begun = null;
+                    break;
+            }
+        return false;
     }
 
     /// <summary>The creature says it every time right after the player took or finished its quest, or selected an option, and at no other time.</summary>

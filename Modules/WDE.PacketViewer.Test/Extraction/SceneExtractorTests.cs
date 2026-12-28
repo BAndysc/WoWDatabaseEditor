@@ -79,6 +79,22 @@ public class SceneExtractorTests
         Assert.That(scene.Lines.Select(l => l.Packet), Is.EqualTo(lines));
     }
 
+    [TestCase(8000, 1, Description = "it still casts what it began before the quest")]
+    [TestCase(6500, 2, Description = "the cast is over before the quest")]
+    public void TheNextQuestDoesNotEndASceneInTheMiddleOfACast(long castEnds, int scenes)
+    {
+        const uint trance = 5017;
+        List<SniffEvent> events =
+        [
+            Event(1, 1000, SniffEventType.QuestReward, "a", quest: 76), Event(2, 1100, SniffEventType.Chat, "a", "%s enters a trance"), Event(3, 1200, SniffEventType.SpellCastStart, "a"),
+            Event(5, 7000, SniffEventType.QuestAccept, "a", quest: 77), Event(castEnds < 7000 ? 4 : 6, castEnds, SniffEventType.SpellCast, "a"), Event(7, 8100, SniffEventType.Chat, "a", "Argh!"),
+            Event(8, 9500, SniffEventType.Chat, "a", "It is beyond my skill")
+        ];
+        events.ForEach(e => e.Spell = e.Type is SniffEventType.SpellCastStart or SniffEventType.SpellCast ? trance : null);
+        events.Sort((one, other) => one.Packet.CompareTo(other.Packet));
+        Assert.That(SceneExtractor.Find(events, [At("a", 0)], 0), Has.Count.EqualTo(scenes));
+    }
+
     [TestCase(true, false, 1)]
     [TestCase(false, false, 0, Description = "nothing tells why it says it")]
     [TestCase(true, true, 0, Description = "it says it all the time")]

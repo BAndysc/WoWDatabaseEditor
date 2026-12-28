@@ -53,6 +53,8 @@ public sealed class CombatTalk
     private const int AtAggroMs = 700;
     /// <summary>A line which comes so soon after the choice of a gossip option answers to it.</summary>
     private const int AnswerMs = 2000;
+    /// <summary>A click rarely starts a fight, and some need longer to get up before they speak.</summary>
+    private const int ClickAnswerMs = 5000;
     private const int BeforeDeathMs = 300, AfterDeathMs = 500;
     /// <summary>Two lines of one moment.</summary>
     private const int TogetherMs = 50;
@@ -131,8 +133,8 @@ public sealed class CombatTalk
     private readonly Dictionary<string, long> reactions = new();
     /// <summary>When these fights were over.</summary>
     private readonly Dictionary<string, long> reactionEnds = new();
-    /// <summary>When a player chose an option of their gossip, or clicked them.</summary>
-    private readonly Dictionary<string, long> asked = new();
+    /// <summary>Until then a line answers to the player who chose an option of the gossip, or clicked the creature.</summary>
+    private readonly Dictionary<string, long> answersUntil = new();
 
     /// <summary>The spells of the items which a player used.</summary>
     private readonly HashSet<uint> itemSpells = new();
@@ -153,7 +155,7 @@ public sealed class CombatTalk
     private bool IsHitByItem(string guid, long time) => itemHits.TryGetValue(guid, out var hit) && time - hit <= AnswerMs;
 
     /// <summary>The player made it speak.</summary>
-    public bool IsAnswer(SniffEvent line) => asked.TryGetValue(line.Guid!, out var question) && line.TimeMs - question <= AnswerMs;
+    public bool IsAnswer(SniffEvent line) => answersUntil.TryGetValue(line.Guid!, out var end) && line.TimeMs <= end;
 
     public void Add(SniffEvent e)
     {
@@ -169,7 +171,7 @@ public sealed class CombatTalk
                 AddSpawn(data, guid, e.TimeMs);
                 break;
             case SniffEventType.GossipSelect or SniffEventType.PlayerSpellClick:
-                asked[guid] = e.TimeMs;
+                answersUntil[guid] = e.TimeMs + (e.Type == SniffEventType.PlayerSpellClick ? ClickAnswerMs : AnswerMs);
                 break;
             case SniffEventType.AiReaction:
                 reactions[guid] = e.TimeMs;
@@ -295,7 +297,7 @@ public sealed class CombatTalk
         appearances.Clear();
         reactions.Clear();
         reactionEnds.Clear();
-        asked.Clear();
+        answersUntil.Clear();
         itemHits.Clear();
     }
 

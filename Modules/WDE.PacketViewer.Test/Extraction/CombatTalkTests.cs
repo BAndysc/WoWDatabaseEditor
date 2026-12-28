@@ -109,11 +109,13 @@ public class CombatTalkTests
         Assert.That(Lines(), Is.EqualTo(lines));
     }
 
-    [TestCase(1000, "")]
-    [TestCase(10000, "Aggro 100% 0 Good luck")]
-    public void AnAnswerIsNoLineOfTheFight(long after, string lines)
+    [TestCase(SniffEventType.GossipSelect, 1000, "")]
+    [TestCase(SniffEventType.GossipSelect, 3600, "Aggro 100% 0 Good luck")]
+    [TestCase(SniffEventType.PlayerSpellClick, 3600, "")]
+    [TestCase(SniffEventType.PlayerSpellClick, 10000, "Aggro 100% 0 Good luck")]
+    public void AnAnswerIsNoLineOfTheFight(SniffEventType question, long after, string lines)
     {
-        Event(0, "a", SniffEventType.GossipSelect);
+        Event(0, "a", question);
         Event(after, "a", SniffEventType.Chat, "Good luck");
         Event(after + 200, "a", SniffEventType.CombatEnter);
         talk.EndOfSniff();
