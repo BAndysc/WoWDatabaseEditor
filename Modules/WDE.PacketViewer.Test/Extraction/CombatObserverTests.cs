@@ -157,6 +157,27 @@ public class CombatObserverTests
         Assert.That(Observe().FollowingSpells.Keys, Is.EqualTo(following));
     }
 
+    [TestCase(-400, true)]
+    [TestCase(0, true, Description = "the packet of the fight has it, too")]
+    [TestCase(-20000, false)]
+    [TestCase(20000, false)]
+    public void WhatMakesItFightIsTold(int change, bool isTold)
+    {
+        const uint immune = 256;
+        for (int i = 1; i <= 3; ++i)
+        {
+            void AddFight() => Add(SniffEventType.CombatEnter, i * 100000);
+            if (change >= 0)
+                AddFight();
+            Add(SniffEventType.UnitFlagsChanged, i * 100000 + change);
+            (sniff.Events[^1].OldValue, sniff.Events[^1].Id) = (immune, 0);
+            if (change < 0)
+                AddFight();
+            Add(SniffEventType.CombatExit, i * 100000 + 30000);
+        }
+        Assert.That(Observe().Enablers.Describe(null)?.Contains("ImmuneToPc") == true, Is.EqualTo(isTold));
+    }
+
     [TestCase(SniffEventType.Despawn, 1)]
     [TestCase(SniffEventType.Death, 0)]
     public void WhoChangesItsFactionAndLivesGivesUp(SniffEventType end, int surrenders)

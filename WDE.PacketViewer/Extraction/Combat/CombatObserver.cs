@@ -180,6 +180,8 @@ public sealed class CombatObserver
         if (record.SpawnFaction is { } becomes)
             notes.Add($"Takes the faction {becomes.Faction} {becomes.After} after its spawn ({becomes.Count} times, packet {becomes.Packet}), which the draft does not do: without it the creature can be friendly and never fight. " +
                 $"An event of the spawn has to do it, sniff_scene_draft with the actor {becomes.Guid} drafts it");
+        if (record.Enablers.Describe(record.SpawnFaction?.Faction) is { } enabled)
+            notes.Add(enabled);
         foreach (var spell in record.SpellsBeforeFights)
             notes.Add($"{spells.Named(spell)} is cast right before a fight begins on somebody it was not seen fighting with ({string.Join(", ", record.TargetEntries.GetValueOrDefault(spell) ?? [])}, packet {record.CastsOnBystanders.Of(spell)![0]}): " +
                 "a step of a scene or an answer to that creature, so it is not drafted");

@@ -61,6 +61,7 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
         public long? ReactedAt;
         /// <summary>The one before the first change, null = it did not change yet.</summary>
         public uint? FirstFaction;
+        public FightEnablers.Pending Changes { get; } = new();
         /// <summary>It changed its faction in a fight, or could not be attacked any more.</summary>
         public Surrender? Surrender;
         /// <summary>The casts with a cast bar in the fight which are not done yet.</summary>
@@ -116,6 +117,8 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
                 unit = units[e.Guid] = new Unit(entry);
             FollowFight(unit, entry, e);
             FollowSurrender(unit, entry, e);
+            if (e.Type is SniffEventType.CombatEnter or SniffEventType.UnitFlagsChanged or SniffEventType.FactionChanged)
+                RecordOf(entry).Enablers.Add(unit.Changes, e);
             if (e is { Type: SniffEventType.SpellCastStart, Spell: { } beginning })
                 unit.Begun[beginning] = e.TimeMs;
             else if (e is { Type: SniffEventType.SpellCast, Spell: { } done })

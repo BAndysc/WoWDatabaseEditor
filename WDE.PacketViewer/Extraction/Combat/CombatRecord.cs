@@ -86,6 +86,7 @@ public sealed class CombatRecord
     public IReadOnlyList<SpellStep> StepsOfReactions { get; internal set; } = [];
     /// <summary>It changes its faction soon after its spawn, null = it does not.</summary>
     public SpawnFaction? SpawnFaction { get; internal set; }
+    public FightEnablers Enablers { get; } = new();
     internal List<FactionAfterSpawn> FactionsAfterSpawn { get; } = new();
     /// <summary>The factions which it takes at the beginning of a fight: with one of them it does not give up.</summary>
     internal HashSet<uint> FactionsOfFights { get; } = new();
