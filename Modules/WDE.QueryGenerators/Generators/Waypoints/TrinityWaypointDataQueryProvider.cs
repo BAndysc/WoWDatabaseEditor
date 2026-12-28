@@ -5,14 +5,14 @@ using WDE.SqlQueryGenerator;
 
 namespace WDE.QueryGenerators.Generators.Waypoints;
 
-// IWaypointData is stored in `waypoint_data` on Wrath/Azeroth/Cata (Cata adds velocity +
+// IWaypointData is stored in `waypoint_data` on Wrath/Azeroth/Cata (Azeroth and Cata add velocity +
 // smoothTransition) and in `waypoint_path_node` on TrinityMaster. The Delete provider deletes
 // the WHOLE path (all points sharing the path id) - the waypoint editor saves a path by
 // deleting it and bulk-inserting the current points.
 
 [AutoRegister]
 [SingleInstance]
-[RequiresCore("TrinityWrath", "Azeroth")]
+[RequiresCore("TrinityWrath")]
 public class TrinityWaypointDataQueryProvider : BaseInsertQueryProvider<IWaypointData>, IDeleteQueryProvider<IWaypointData>
 {
     protected override object Convert(IWaypointData wp) => new
@@ -37,7 +37,7 @@ public class TrinityWaypointDataQueryProvider : BaseInsertQueryProvider<IWaypoin
 
 [AutoRegister]
 [SingleInstance]
-[RequiresCore("TrinityCata")]
+[RequiresCore("TrinityCata", "Azeroth")]
 public class TrinityCataWaypointDataQueryProvider : BaseInsertQueryProvider<IWaypointData>, IDeleteQueryProvider<IWaypointData>
 {
     protected override object Convert(IWaypointData wp) => new
@@ -52,7 +52,7 @@ public class TrinityCataWaypointDataQueryProvider : BaseInsertQueryProvider<IWay
         move_type = wp.MoveType,
         action = wp.Action,
         action_chance = wp.ActionChance,
-        // NOT NULL columns with a 0 default on TCPP - coalesce, never write NULL
+        // NOT NULL columns with a 0 default - coalesce, never write NULL
         velocity = wp.Velocity ?? 0,
         smoothTransition = wp.SmoothTransition ?? false,
     };

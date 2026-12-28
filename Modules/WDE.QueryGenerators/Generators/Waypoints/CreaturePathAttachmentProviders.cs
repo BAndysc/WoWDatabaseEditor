@@ -166,14 +166,30 @@ internal abstract class BaseNonMasterTrinityWaypointSchemaInfoProvider : IWaypoi
 
 [AutoRegister]
 [SingleInstance]
-[RequiresCore("TrinityWrath", "Azeroth")]
+[RequiresCore("TrinityWrath")]
 internal class TrinityWaypointSchemaInfoProvider : BaseNonMasterTrinityWaypointSchemaInfoProvider
 {
-    // 3.3.5-family schemas: no velocity/smoothTransition anywhere (those are Cata+ columns)
     public override WaypointColumns Columns(WaypointTables table) => table switch
     {
         WaypointTables.WaypointData => WaypointColumns.Orientation | WaypointColumns.MoveType |
                                        WaypointColumns.Action | WaypointColumns.ActionChance,
+        WaypointTables.SmartScriptWaypoint => WaypointColumns.Orientation | WaypointColumns.Comment,
+        WaypointTables.ScriptWaypoint => WaypointColumns.Comment,
+        _ => WaypointColumns.None,
+    };
+}
+
+[AutoRegister]
+[SingleInstance]
+[RequiresCore("Azeroth")]
+internal class AzerothWaypointSchemaInfoProvider : BaseNonMasterTrinityWaypointSchemaInfoProvider
+{
+    // only waypoint_data has the speed and the curves
+    public override WaypointColumns Columns(WaypointTables table) => table switch
+    {
+        WaypointTables.WaypointData => WaypointColumns.Orientation | WaypointColumns.MoveType |
+                                       WaypointColumns.Action | WaypointColumns.ActionChance |
+                                       WaypointColumns.Velocity | WaypointColumns.SmoothTransition,
         WaypointTables.SmartScriptWaypoint => WaypointColumns.Orientation | WaypointColumns.Comment,
         WaypointTables.ScriptWaypoint => WaypointColumns.Comment,
         _ => WaypointColumns.None,

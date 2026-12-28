@@ -23,5 +23,5 @@ public class AzerothDatabase : BaseTrinityDatabase
     public ITable<MySqlWaypointScriptNoCommentLine> WaypointScripts => this.GetTable<MySqlWaypointScriptNoCommentLine>();
     public ITable<MySqlSpellScriptNoCommentLine> SpellScripts => this.GetTable<MySqlSpellScriptNoCommentLine>();
     public ITable<AzerothMySqlSmartScriptLine> SmartScript => this.GetTable<AzerothMySqlSmartScriptLine>();
-    public ITable<NonMasterWaypointData> WaypointData => this.GetTable<NonMasterWaypointData>();
+    public ITable<WaypointDataCata> WaypointData => this.GetTable<WaypointDataCata>();
 }
