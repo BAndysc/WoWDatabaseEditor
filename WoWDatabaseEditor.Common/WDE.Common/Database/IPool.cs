@@ -12,8 +12,8 @@ public interface IPoolTemplate
 
 /// <summary>Shared shape of a guid-based pool member row. CMaNGOS/AzerothCore keep creatures and
 /// gameobjects in separate tables (<c>pool_creature</c>/<c>pool_gameobject</c>) — hence the two
-/// derived marker interfaces so a query generator registers per table; Trinity's unified
-/// <c>pool_members</c> can later register one provider class implementing both closed generics.</summary>
+/// derived marker interfaces so a query generator registers per table; Trinity has all of them in
+/// one <c>pool_members</c>, told apart by <see cref="PoolMemberType"/>.</summary>
 public interface IPoolSpawnMember
 {
     uint Guid { get; }
@@ -21,6 +21,14 @@ public interface IPoolSpawnMember
     /// <summary>Explicit roll chance in percent; 0 = equal-chance member.</summary>
     float Chance { get; }
     string? Description { get; }
+}
+
+/// <summary>`type` of Trinity's <c>pool_members</c>.</summary>
+public enum PoolMemberType
+{
+    Creature = 0,
+    GameObject = 1,
+    Pool = 2
 }
 
 /// <summary>One <c>pool_creature</c> row.</summary>

@@ -15,7 +15,7 @@ public interface IPoolEditorService
     /// <summary>pool_creature_template/pool_gameobject_template exist (entry-wide pooling).</summary>
     bool SupportsEntryPooling { get; }
     /// <summary>True when the core only honors explicit member chances at max_limit == 1
-    /// (CMaNGOS PoolMgr) - the inspector shows a warning otherwise.</summary>
+    /// (all known cores) - the inspector shows a warning otherwise.</summary>
     bool ExplicitChanceRequiresMaxLimitOne { get; }
 
     int LoadedMap { get; }

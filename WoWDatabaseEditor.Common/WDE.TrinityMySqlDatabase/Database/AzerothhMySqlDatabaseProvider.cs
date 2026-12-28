@@ -286,6 +286,24 @@ public class AzerothhMySqlDatabaseProvider : BaseTrinityMySqlDatabaseProvider<Az
         return await model.ItemTemplate.ToListAsync<IItem>();
     }
     
+    public override async Task<IReadOnlyList<IPoolCreatureMember>?> GetPoolCreaturesAsync()
+    {
+        await using var model = Database();
+        return await model.PoolCreatures.ToListAsync<IPoolCreatureMember>();
+    }
+
+    public override async Task<IReadOnlyList<IPoolGameObjectMember>?> GetPoolGameObjectsAsync()
+    {
+        await using var model = Database();
+        return await model.PoolGameObjects.ToListAsync<IPoolGameObjectMember>();
+    }
+
+    public override async Task<IReadOnlyList<IPoolNesting>?> GetPoolNestingsAsync()
+    {
+        await using var model = Database();
+        return await model.PoolNestings.ToListAsync<IPoolNesting>();
+    }
+
     public override async Task<IReadOnlyList<ICreatureModelInfo>> GetCreatureModelInfoAsync()
     {
         await using var model = Database();

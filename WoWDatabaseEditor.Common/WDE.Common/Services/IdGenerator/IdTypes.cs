@@ -28,3 +28,7 @@ public sealed class MangosSpawnGroupIdType : IIdType
     /// <summary>Where the spawns of the group are.</summary>
     public int Map { get; init; }
 }
+
+/// <summary>A pool of spawns (`pool_template`).</summary>
+[IdTypeName("Spawn pool")]
+public sealed class PoolIdType : IIdType;

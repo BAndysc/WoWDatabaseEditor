@@ -314,11 +314,13 @@ public class Program
         var sessionErrors = new SortedSet<string>();
 
         // what the editor generates has to be understood by the session, before it is executed
-        // paths, spawn groups and formations without a table editor are read by the parsers of the 3D view, which is not referenced here
+        // paths, spawn groups, pools and formations without a table editor are read by the parsers of the 3D view, which is not referenced here
         var waypointSchema = ioc.Resolve<IEnumerable<IWaypointSchemaInfoProvider>>().FirstOrDefault();
         var tablesOf3D = Enum.GetValues<WaypointTables>().Select(t => waypointSchema?.TableName(t)).Where(t => t != null)
             .Append(ioc.Resolve<IQueryGenerator<ISpawnGroupTemplate>>().TableName?.Table).Append(ioc.Resolve<IQueryGenerator<ISpawnGroupSpawn>>().TableName?.Table)
-            .Append(ioc.Resolve<IQueryGenerator<ISpawnGroupFormation>>().TableName?.Table).Append(ioc.Resolve<IQueryGenerator<ICreatureFormation>>().TableName?.Table).ToHashSet();
+            .Append(ioc.Resolve<IQueryGenerator<ISpawnGroupFormation>>().TableName?.Table).Append(ioc.Resolve<IQueryGenerator<ICreatureFormation>>().TableName?.Table)
+            .Append(ioc.Resolve<IQueryGenerator<IPoolTemplate>>().TableName?.Table).Append(ioc.Resolve<IQueryGenerator<IPoolCreatureMember>>().TableName?.Table)
+            .Append(ioc.Resolve<IQueryGenerator<IPoolGameObjectMember>>().TableName?.Table).Append(ioc.Resolve<IQueryGenerator<IPoolNesting>>().TableName?.Table).ToHashSet();
         async Task<IList<ISolutionItem>> CheckSession(IQuery query)
         {
             var parsers = ioc.ResolveAll<IQueryParserProvider>().ToList();

@@ -9,6 +9,7 @@ using WDE.Common;
 using WDE.Common.CoreVersion;
 using WDE.Common.Database;
 using WDE.Common.DBC;
+using WDE.MySqlDatabaseCommon.CommonModels;
 using WDE.MySqlDatabaseCommon.Database.World;
 using WDE.MySqlDatabaseCommon.Providers;
 using WDE.MySqlDatabaseCommon.Services;
@@ -543,6 +544,33 @@ namespace WDE.TrinityMySqlDatabase.Database
         {
             await using var model = Database();
             return await model.EquipmentTemplate.ToListAsync<ICreatureEquipmentTemplate>();
+        }
+
+        public async Task<IReadOnlyList<IPoolTemplate>?> GetPoolTemplatesAsync()
+        {
+            await using var model = Database();
+            return await model.PoolTemplate.ToListAsync<IPoolTemplate>();
+        }
+
+        public async Task<IPoolTemplate?> GetPoolTemplateByIdAsync(uint entry)
+        {
+            await using var model = Database();
+            return await model.PoolTemplate.FirstOrDefaultAsync<IPoolTemplate>(x => x.Entry == entry);
+        }
+
+        public virtual async Task<IReadOnlyList<IPoolCreatureMember>?> GetPoolCreaturesAsync() =>
+            await GetPoolMembers(PoolMemberType.Creature);
+
+        public virtual async Task<IReadOnlyList<IPoolGameObjectMember>?> GetPoolGameObjectsAsync() =>
+            await GetPoolMembers(PoolMemberType.GameObject);
+
+        public virtual async Task<IReadOnlyList<IPoolNesting>?> GetPoolNestingsAsync() =>
+            await GetPoolMembers(PoolMemberType.Pool);
+
+        private async Task<List<PoolMemberTrinity>> GetPoolMembers(PoolMemberType type)
+        {
+            await using var model = Database();
+            return await model.PoolMembers.Where(m => m.Type == type).ToListAsync();
         }
 
         public async Task<IReadOnlyList<IGameEventCreature>> GetGameEventCreaturesAsync()

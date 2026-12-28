@@ -5,16 +5,15 @@ using WDE.SqlQueryGenerator;
 
 namespace WDE.QueryGenerators.Generators.Pools;
 
-// The CMaNGOS pool tables. Every provider follows the editor's idempotent "rewrite the pool"
-// save shape: DeleteAll (all of the pool's rows) + BulkInsert the current state. On cores without
-// these tables no provider registers, IQueryGenerator<T>.TableName is null and the editor hides
-// the feature (the same capability pattern the spawn-group editor uses). Trinity's unified
-// pool_members table can later register one provider class implementing the creature/gameobject/
-// nesting generics with the right `type` discriminator.
+// Every provider follows the editor's idempotent "rewrite the pool" save shape: DeleteAll (all of the
+// pool's rows) + BulkInsert the current state. On cores without these tables no provider registers,
+// IQueryGenerator<T>.TableName is null and the editor hides the feature (the same capability pattern
+// the spawn-group editor uses). AzerothCore has the tables of CMaNGOS except those of whole entries,
+// Trinity one for all members (TrinityPoolQueryProviders).
 
 [AutoRegister]
-[RequiresCore("CMaNGOS-WoTLK", "CMaNGOS-TBC", "CMaNGOS-Classic")]
-internal class MangosPoolTemplateQueryProvider : BaseInsertQueryProvider<IPoolTemplate>,
+[RequiresCore("CMaNGOS-WoTLK", "CMaNGOS-TBC", "CMaNGOS-Classic", "Azeroth", "TrinityWrath", "TrinityCata", "TrinityMaster")]
+internal class PoolTemplateQueryProvider : BaseInsertQueryProvider<IPoolTemplate>,
     IDeleteQueryProvider<IPoolTemplate>
 {
     protected override object Convert(IPoolTemplate template)
@@ -38,7 +37,7 @@ internal class MangosPoolTemplateQueryProvider : BaseInsertQueryProvider<IPoolTe
 }
 
 [AutoRegister]
-[RequiresCore("CMaNGOS-WoTLK", "CMaNGOS-TBC", "CMaNGOS-Classic")]
+[RequiresCore("CMaNGOS-WoTLK", "CMaNGOS-TBC", "CMaNGOS-Classic", "Azeroth")]
 internal class MangosPoolCreatureQueryProvider : BaseInsertQueryProvider<IPoolCreatureMember>,
     IDeleteQueryProvider<IPoolCreatureMember>, IDeleteAllQueryProvider<IPoolCreatureMember>
 {
@@ -71,7 +70,7 @@ internal class MangosPoolCreatureQueryProvider : BaseInsertQueryProvider<IPoolCr
 }
 
 [AutoRegister]
-[RequiresCore("CMaNGOS-WoTLK", "CMaNGOS-TBC", "CMaNGOS-Classic")]
+[RequiresCore("CMaNGOS-WoTLK", "CMaNGOS-TBC", "CMaNGOS-Classic", "Azeroth")]
 internal class MangosPoolGameObjectQueryProvider : BaseInsertQueryProvider<IPoolGameObjectMember>,
     IDeleteQueryProvider<IPoolGameObjectMember>, IDeleteAllQueryProvider<IPoolGameObjectMember>
 {
@@ -170,7 +169,7 @@ internal class MangosPoolGameObjectTemplateQueryProvider : BaseInsertQueryProvid
 }
 
 [AutoRegister]
-[RequiresCore("CMaNGOS-WoTLK", "CMaNGOS-TBC", "CMaNGOS-Classic")]
+[RequiresCore("CMaNGOS-WoTLK", "CMaNGOS-TBC", "CMaNGOS-Classic", "Azeroth")]
 internal class MangosPoolNestingQueryProvider : BaseInsertQueryProvider<IPoolNesting>,
     IDeleteQueryProvider<IPoolNesting>, IDeleteAllQueryProvider<IPoolNesting>
 {

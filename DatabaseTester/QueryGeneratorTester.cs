@@ -30,6 +30,10 @@ public class QueryGeneratorTester
     private readonly IQueryGenerator<IMangosWaypoint> mangosWaypoint;
     private readonly IQueryGenerator<ICreatureFormation> creatureFormation;
     private readonly IQueryGenerator<ISpawnGroupFormation> spawnGroupFormation;
+    private readonly IQueryGenerator<IPoolTemplate> poolTemplate;
+    private readonly IQueryGenerator<IPoolCreatureMember> poolCreature;
+    private readonly IQueryGenerator<IPoolGameObjectMember> poolGameObject;
+    private readonly IQueryGenerator<IPoolNesting> poolNesting;
     private readonly IQueryGenerator<IMangosCreatureMovement> mangosCreatureMovement;
     private readonly IQueryGenerator<IMangosCreatureMovementTemplate> mangosCreatureMovementTemplate;
     private readonly IQueryGenerator<IWaypointPathHeader> waypointPathHeader;
@@ -88,8 +92,16 @@ public class QueryGeneratorTester
         IEnumerable<IVehicleAccessoryProvider> vehicleRiders,
         IQueryGenerator<CreatureTemplateUpdate> creatureTemplates,
         IQueryGenerator<ICreatureFormation> creatureFormation,
-        IQueryGenerator<ISpawnGroupFormation> spawnGroupFormation)
+        IQueryGenerator<ISpawnGroupFormation> spawnGroupFormation,
+        IQueryGenerator<IPoolTemplate> poolTemplate,
+        IQueryGenerator<IPoolCreatureMember> poolCreature,
+        IQueryGenerator<IPoolGameObjectMember> poolGameObject,
+        IQueryGenerator<IPoolNesting> poolNesting)
     {
+        this.poolTemplate = poolTemplate;
+        this.poolCreature = poolCreature;
+        this.poolGameObject = poolGameObject;
+        this.poolNesting = poolNesting;
         this.equipment = equipment;
         this.spellClicks = spellClicks;
         this.spellTargets = spellTargets;
@@ -141,6 +153,10 @@ public class QueryGeneratorTester
         yield return creatureText.TableName;
         yield return gossipMenuOption.TableName;
         yield return gossipMenu.TableName;
+        yield return poolTemplate.TableName;
+        yield return poolCreature.TableName;
+        yield return poolGameObject.TableName;
+        yield return poolNesting.TableName;
         yield return creatureTemplateDiff.TableName;
         yield return pointOfInterest.TableName;
         yield return npcTextInsert.TableName;
@@ -224,6 +240,22 @@ public class QueryGeneratorTester
             TemplateId = int.MaxValue - 1,
             Guid = int.MaxValue - 1
         });
+        const uint pool = 8300100, mother = 8300101;
+        var ofPool = new AbstractPoolTemplate { Entry = pool, MaxLimit = 1, Description = "Test" };
+        yield return () => poolTemplate.Delete(ofPool);
+        yield return () => poolTemplate.Insert(ofPool);
+        var poolSpawn = new AbstractPoolCreatureMember { Guid = pool, PoolEntry = pool, Chance = 25, Description = "Test" };
+        yield return () => poolCreature.Delete(poolSpawn);
+        yield return () => poolCreature.Insert(poolSpawn);
+        yield return () => poolCreature.TryDeleteAll(poolSpawn)!;
+        var poolObject = new AbstractPoolGameObjectMember { Guid = pool, PoolEntry = pool };
+        yield return () => poolGameObject.Delete(poolObject);
+        yield return () => poolGameObject.Insert(poolObject);
+        yield return () => poolGameObject.TryDeleteAll(poolObject)!;
+        var nesting = new AbstractPoolNesting { PoolId = pool, MotherPool = mother };
+        yield return () => poolNesting.Delete(nesting);
+        yield return () => poolNesting.Insert(nesting);
+        yield return () => poolNesting.TryDeleteAll(nesting)!;
         yield return () => questChain.Update(new QuestChainDiff()
         {
             Id = int.MaxValue - 1,

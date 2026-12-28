@@ -116,8 +116,8 @@ namespace WDE.Common.Database
         Task<IReadOnlyList<SpawnChoice<ICreature>>> GetCreatureSpawnChoicesAsync() => Task.FromResult<IReadOnlyList<SpawnChoice<ICreature>>>([]);
         Task<IReadOnlyList<SpawnChoice<IGameObject>>> GetGameObjectSpawnChoicesAsync() => Task.FromResult<IReadOnlyList<SpawnChoice<IGameObject>>>([]);
 
-        // CMaNGOS-style spawn pools; null on cores without the tables (Trinity's unified
-        // pool_members can implement these later; HttpDatabase pass-through can be added when needed)
+        // spawn pools; null on cores without the tables (only CMaNGOS has pools of whole entries,
+        // HttpDatabase pass-through can be added when needed)
         Task<IReadOnlyList<IPoolTemplate>?> GetPoolTemplatesAsync() => Task.FromResult<IReadOnlyList<IPoolTemplate>?>(null);
         Task<IPoolTemplate?> GetPoolTemplateByIdAsync(uint entry) => Task.FromResult<IPoolTemplate?>(null);
         Task<IReadOnlyList<IPoolCreatureMember>?> GetPoolCreaturesAsync() => Task.FromResult<IReadOnlyList<IPoolCreatureMember>?>(null);

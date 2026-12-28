@@ -16,7 +16,7 @@ namespace WDE.MapSpawns.Rendering.Pools;
 ///  - a pool selected (click one of its members in the world, or pick it in the combo): the full
 ///    pool editor - description/max_limit, guid members with chance, entry-wide members, the mother
 ///    pool and child pools. Every sub-section is capability-gated (<see cref="IPoolEditorService"/>).
-/// The CMaNGOS chance rules (explicit chance only honored at max_limit 1, chance 0 = equal roll)
+/// The chance rules of the cores (explicit chance only honored at max_limit 1, chance 0 = equal roll)
 /// surface as warnings - nothing here ever hard-blocks a save.
 /// </summary>
 public sealed class PoolInspector : IInspectorSection

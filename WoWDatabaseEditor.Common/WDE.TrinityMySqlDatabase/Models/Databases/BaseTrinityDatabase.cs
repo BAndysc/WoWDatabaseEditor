@@ -41,6 +41,8 @@ namespace WDE.TrinityMySqlDatabase.Models
         public ITable<ScriptWaypoint> ScriptWaypoint => this.GetTable<ScriptWaypoint>();
         public ITable<SmartScriptWaypoint> SmartScriptWaypoint => this.GetTable<SmartScriptWaypoint>();
         public ITable<MySqlSpawnGroupSpawn> SpawnGroupSpawns => this.GetTable<MySqlSpawnGroupSpawn>();
+        public ITable<PoolTemplate> PoolTemplate => this.GetTable<PoolTemplate>();
+        public ITable<PoolMemberTrinity> PoolMembers => this.GetTable<PoolMemberTrinity>();
         public ITable<MySqlSpawnGroupTemplate> SpawnGroupTemplate => this.GetTable<MySqlSpawnGroupTemplate>();
         public ITable<MySqlSmartScriptLine> BaseSmartScript => this.GetTable<MySqlSmartScriptLine>();
         public ITable<ItemLootTemplate> ItemLootTemplate => this.GetTable<ItemLootTemplate>();
