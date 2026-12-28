@@ -108,6 +108,8 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
         if (startLines != null)
             actors.RemoveAll(startLines.Actors.Contains);
         var steps = SceneBuilder.Build(sniff, actors.ToHashSet(), objects, fromPacket, toPacket, spells, actors[0]);
+        // before anything is left out: that can be the first step
+        var start = steps.Count > 0 ? SceneBuilder.StartOf(sniff.Events, steps) : 0;
         if (startLines is { Lines.Count: > 0 } && steps.Find(s => s.Kind == SceneStepKind.Talk && s.Actor == actors[0]) is { } line)
         {
             var known = line.Texts.ToHashSet();
@@ -122,7 +124,6 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
             if (steps.RemoveAll(s => s.Kind == SceneStepKind.Cast && s.Packet == reward.Packet) > 0)
                 notes.Add($"Left out: {spells.Named(reward.Spell)} on the player (packet {reward.Packet}) comes with the reward of the quest {reward.Quest}. " +
                     "The server casts it when it is the RewardSpell of the quest, a script must not");
-        var start = steps.Count > 0 ? SceneBuilder.StartOf(sniff.Events, steps) : 0;
         if (steps.Count > 0)
             KillCredits.Add(steps, start, actors, objects, sniff.Events, fromPacket, toPacket, spells, notes);
         foreach (var left in (IEnumerable<LeftOutMoves>)[.. SceneFights.RemoveMoves(steps, sniff.Events, start),
