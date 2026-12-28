@@ -24,22 +24,27 @@ public sealed partial class SceneVerifier
         static bool IsAbout(ScriptedStep step, SceneStep line, long offset) => line.Time >= step.Time.Min + offset - SameLineMs && line.Time <= step.Time.Max + offset + SameLineMs;
     }
 
+    /// <returns>what tells about a step which the scene does not have, null = nothing</returns>
+    private ActorMoment? MomentOf(ScriptedStep step, long offset)
+    {
+        var (from, until) = (step.Time.Min + offset - TimeTolerance, step.Time.Max + offset + TimeTolerance);
+        return step.Kind switch
+        {
+            // the packet of the vehicle can be all that tells about it
+            SceneStepKind.Cast => (step.Ids.Any(spells.IsBoarding) ? places?.MomentOf(step.Entry, ActorMomentKind.Ride, from, until) : null)
+                ?? places?.SpawnAuraOf(step.Entry, step.Ids, from, until),
+            SceneStepKind.Talk => places?.MomentOf(step.Entry, ActorMomentKind.UnclearLine, from, until),
+            SceneStepKind.Turn => places?.MomentOf(step.Entry, ActorMomentKind.Turn, from, until),
+            _ => null
+        };
+    }
+
     private SceneStepCheck Unmatched(SceneStepCheck check, ScriptedStep step, long offset)
     {
-        // the packet of the vehicle can be all that tells about it
-        if (step.Kind == SceneStepKind.Cast && step.Ids.Any(spells.IsBoarding) && places != null)
-            foreach (var ride in places.RidesOf(step.Entry))
-                if (ride.TimeMs >= step.Time.Min + offset - TimeTolerance && ride.TimeMs <= step.Time.Max + offset + TimeTolerance)
-                    return check with { SeenAt = ride.TimeMs, Packet = ride.Packet };
-        if (step.Kind == SceneStepKind.Cast && places != null)
-            foreach (var aura in places.SpawnAurasOf(step.Entry))
-                if (step.Ids.Contains(aura.Spell) && aura.TimeMs >= step.Time.Min + offset - TimeTolerance && aura.TimeMs <= step.Time.Max + offset + TimeTolerance)
-                    return check with { SeenAt = aura.TimeMs, Packet = aura.Packet };
-        if (step.Kind == SceneStepKind.Talk && places != null)
-            foreach (var unclear in places.UnclearLinesOf(step.Entry))
-                if (unclear.TimeMs >= step.Time.Min + offset - TimeTolerance && unclear.TimeMs <= step.Time.Max + offset + TimeTolerance)
-                    return check with { Result = VerificationResult.CantTell,
-                        Why = "It says something then, but in a language which the player does not understand", SeenAt = unclear.TimeMs, Packet = unclear.Packet };
+        if (MomentOf(step, offset) is { } moment)
+            return moment.Kind != ActorMomentKind.UnclearLine ? check with { SeenAt = moment.TimeMs, Packet = moment.Packet }
+                : check with { Result = VerificationResult.CantTell, SeenAt = moment.TimeMs, Packet = moment.Packet,
+                    Why = "It says something then, but in a language which the player does not understand" };
         // the line is early or late, and the emote with it
         if (IsEmote(step.Kind) && LineWith(step) is { } moved && partsTaken.Add((moved, false)))
             return check with { SeenAt = moved.Time, Packet = moved.Packet != 0 ? moved.Packet : null };

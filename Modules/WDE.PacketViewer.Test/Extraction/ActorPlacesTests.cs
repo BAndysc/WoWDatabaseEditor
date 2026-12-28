@@ -77,6 +77,24 @@ public class ActorPlacesTests
         Assert.That(result.Steps.Single().Result, Is.EqualTo(expected));
     }
 
+    /// <summary>It looked there already, so the turn is no step of the scene.</summary>
+    [TestCase(5000, VerificationResult.Confirmed)]
+    [TestCase(null, VerificationResult.NotSeen)]
+    public void ATurnToWhereItLooksIsOne(int? turnMs, VerificationResult expected)
+    {
+        var objects = new Dictionary<string, SniffObjectInfo> { ["main"] = new() { Guid = "main", Entry = Main } };
+        List<SniffEvent> events = [At("main", 0, SniffEventType.InRange, 0)];
+        if (turnMs is { } ms)
+            events.Add(new SniffEvent { Guid = "main", TimeMs = SceneStart + ms, Type = SniffEventType.Turn });
+        var script = new ScriptedScene { Name = "script", Origin = ScriptOrigin.Draft };
+        script.Steps.Add(new ScriptedStep { Place = new ScriptRow("script", 0), Kind = SceneStepKind.Turn, Entry = Main, Time = new TimeRange(5000, 5000) });
+        SceneStep Say(long time) => new() { Kind = SceneStepKind.Talk, Entry = Main, Time = time, Text = "x" };
+
+        var result = SceneVerifier.Verify(script, [], [Say(0), Say(9000)], [Main], Substitute.For<IDbcSpellService>(), new ActorPlaces(events, ["main"], objects, SceneStart));
+
+        Assert.That(result.Steps.Single().Result, Is.EqualTo(expected));
+    }
+
     [Test]
     public void ASearchWhichIsTooShortDiffersOnce()
     {

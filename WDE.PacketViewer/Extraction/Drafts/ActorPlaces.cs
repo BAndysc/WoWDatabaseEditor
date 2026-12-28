@@ -7,21 +7,25 @@ using WDE.PacketViewer.Utils;
 
 namespace WDE.PacketViewer.Extraction.Drafts;
 
-/// <summary>An actor got on a vehicle.</summary>
-/// <param name="Entry">of the rider</param>
-/// <param name="TimeMs">from the start of the scene</param>
-/// <param name="Packet">which tells it</param>
-public readonly record struct ActorRide(uint Entry, long TimeMs, int Packet);
+/// <summary>What happens to an actor and is no step of the scene, but can be all what is left of a step of a script.</summary>
+public enum ActorMomentKind : byte
+{
+    /// <summary>It got on a vehicle.</summary>
+    Ride,
+    /// <summary>A line in a language which the player does not understand.</summary>
+    UnclearLine,
+    /// <summary>An aura which it got in the moment of its spawn: nobody saw the creature yet, so the sniff has no cast.</summary>
+    SpawnAura,
+    /// <summary>Also to where it looks already.</summary>
+    Turn
+}
 
-/// <summary>A line in a language which the player does not understand.</summary>
-public readonly record struct UnclearLine(uint Entry, long TimeMs, int Packet);
-
-/// <summary>An aura which an actor got in the moment of its spawn: nobody saw the creature yet, so the sniff has no cast.</summary>
+/// <param name="Kind">what happens</param>
 /// <param name="Entry">of the actor</param>
-/// <param name="Spell">of the aura</param>
 /// <param name="TimeMs">from the start of the scene</param>
 /// <param name="Packet">which tells it</param>
-public readonly record struct SpawnAura(uint Entry, uint Spell, long TimeMs, int Packet);
+/// <param name="Spell">of the aura, 0 = it is none</param>
+public readonly record struct ActorMoment(ActorMomentKind Kind, uint Entry, long TimeMs, int Packet, uint Spell = 0);
 
 /// <summary>Where the actors of a scene are, at any moment of it.</summary>
 public sealed class ActorPlaces
@@ -35,10 +39,7 @@ public sealed class ActorPlaces
     private readonly Dictionary<string, (long TimeMs, bool Spawned)> appeared = new();
     /// <summary>The last thing each guid did.</summary>
     private readonly Dictionary<string, long> lastSeen = new();
-    /// <summary>When they got on a vehicle.</summary>
-    private readonly List<ActorRide> rides = new();
-    private readonly List<UnclearLine> unclearLines = new();
-    private readonly List<SpawnAura> spawnAuras = new();
+    private readonly List<ActorMoment> moments = new();
     private readonly ILookup<uint, string> guidsOf;
     private readonly long start;
 
@@ -75,13 +76,16 @@ public sealed class ActorPlaces
                     case SniffEventType.VehicleEnter:
                         vehicleOf[moved] = e.Target;
                         if (e.TimeMs >= start)
-                            rides.Add(new ActorRide(objects[moved].Entry, e.TimeMs - start, e.Packet));
+                            Add(ActorMomentKind.Ride, e);
                         break;
                     case SniffEventType.Chat when e.UnclearText != null && e.TimeMs >= start:
-                        unclearLines.Add(new UnclearLine(objects[moved].Entry, e.TimeMs - start, e.Packet));
+                        Add(ActorMomentKind.UnclearLine, e);
+                        break;
+                    case SniffEventType.Turn when e.TimeMs >= start:
+                        Add(ActorMomentKind.Turn, e);
                         break;
                     case SniffEventType.AuraApplied when e.Spell is { } aura && appeared.TryGetValue(moved, out var came) && came.Spawned && e.TimeMs - came.TimeMs <= SceneBuilder.SameMomentMs:
-                        spawnAuras.Add(new SpawnAura(objects[moved].Entry, aura, e.TimeMs - start, e.Packet));
+                        Add(ActorMomentKind.SpawnAura, e, aura);
                         break;
                     case SniffEventType.VehicleExit:
                         vehicleOf.Remove(moved);
@@ -98,18 +102,31 @@ public sealed class ActorPlaces
                 if (vehicle == moved)
                     ways[rider].Add(way);
         }
+
+        void Add(ActorMomentKind kind, SniffEvent e, uint spell = 0) => moments.Add(new ActorMoment(kind, objects[e.Guid!].Entry, e.TimeMs - start, e.Packet, spell));
     }
 
     /// <summary>When the only one of the entry did something the last time, also after the scene.</summary>
     /// <returns>null = there are several, or none</returns>
     public long? LastSeenOf(uint entry) => guidsOf[entry].Take(2).ToList() is [var only] && lastSeen.TryGetValue(only, out var last) ? last - start : null;
 
-    /// <summary>When the ones of the entry got on a vehicle.</summary>
-    public IEnumerable<ActorRide> RidesOf(uint entry) => rides.Where(r => r.Entry == entry);
+    /// <returns>the first one in this time, null = there is none</returns>
+    public ActorMoment? MomentOf(uint entry, ActorMomentKind kind, long from, long until)
+    {
+        foreach (var moment in moments)
+            if (moment.Kind == kind && moment.Entry == entry && moment.TimeMs >= from && moment.TimeMs <= until)
+                return moment;
+        return null;
+    }
 
-    public IEnumerable<SpawnAura> SpawnAurasOf(uint entry) => spawnAuras.Where(a => a.Entry == entry);
-
-    public IEnumerable<UnclearLine> UnclearLinesOf(uint entry) => unclearLines.Where(l => l.Entry == entry);
+    /// <returns>when it got one of the auras with its spawn, null = it did not</returns>
+    public ActorMoment? SpawnAuraOf(uint entry, IReadOnlyList<uint> spells, long from, long until)
+    {
+        foreach (var moment in moments)
+            if (moment.Kind == ActorMomentKind.SpawnAura && moment.Entry == entry && moment.TimeMs >= from && moment.TimeMs <= until && spells.Contains(moment.Spell))
+                return moment;
+        return null;
+    }
 
     /// <returns>when the first actor of the entry spawns in the scene, null = one was there before, or nobody knows</returns>
     public long? SpawnOf(uint entry)
