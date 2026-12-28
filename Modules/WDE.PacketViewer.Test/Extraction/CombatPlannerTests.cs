@@ -366,4 +366,19 @@ public class CombatPlannerTests
         var plan = Plan(new CombatObservation { Spell = 1, First = { 2000 }, OnOthers = 1, LongestWithout = longestWithout }, Other(5, CombatCast.Timed));
         Assert.That((plan.RepeatMin, plan.RepeatMax), Is.EqualTo((10000, expectedMax)));
     }
+
+    [TestCase(1, false, 1)]
+    [TestCase(1, true, 0, Description = "a heal at low health needs no other reason")]
+    [TestCase(3, false, 0)]
+    public void LowHealthWhichWasSeenOnceIsAGuess(int casts, bool isHeal, int expected)
+    {
+        var seen = new CombatObservation { Spell = 1, IsHeal = isHeal, OnSelf = casts };
+        for (var i = 0; i < casts; i++)
+        {
+            seen.Health.Add(4);
+            seen.First.Add(20000);
+        }
+        Assert.That(Plan(seen).Cast, Is.EqualTo(CombatCast.LowHealth));
+        Assert.That(notes.Count(n => n.Contains("a guess")), Is.EqualTo(expected));
+    }
 }
