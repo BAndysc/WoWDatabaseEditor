@@ -55,7 +55,7 @@ public class CombatTalkTests
         Assert.That(talk.SaidAt(7), Is.EquivalentTo(new SaidLine[] { new(CombatCast.Spawn, line), new(CombatCast.Spawn, line), new(CombatCast.Aggro, line) }), "an event of the aggro does the same");
     }
 
-    [TestCase(false, "Death 35% 0 Pig!")]
+    [TestCase(false, "Aggro 35% 0 Pig!", Description = "more creatures speak when they see an enemy")]
     [TestCase(true, "Aggro 65% 0 Die!|Pig!", Description = "who lives longer tells when they speak")]
     public void ALineOfOneKilledAtOnce(bool hasLongFight, string lines)
     {
@@ -156,24 +156,42 @@ public class CombatTalkTests
         Assert.That(Lines(), Is.EqualTo("Spawn 100% 0 Me help!"));
     }
 
-    [Test]
-    public void KilledByOneHit()
+    [TestCase(110, "Aggro 100% 0 Die!; Death 100% 0 Argh")]
+    [TestCase(20, "Aggro 100% 0 Die!|Argh", Description = "some say two lines at the beginning of a fight")]
+    public void KilledByOneHit(int second, string lines)
     {
         Event(0, "a", SniffEventType.Chat, "Die!");
         Event(10, "a", SniffEventType.Death);
-        Event(20, "a", SniffEventType.Chat, "Argh");
+        Event(second, "a", SniffEventType.Chat, "Argh");
         talk.EndOfSniff();
-        Assert.That(Lines(), Is.EqualTo("Aggro 100% 0 Die!; Death 100% 0 Argh"));
+        Assert.That(Lines(), Is.EqualTo(lines));
     }
 
     /// <summary>Without a combat flag the creature is known to fight since it saw its enemy.</summary>
     [TestCase(18000, "Death 100% 0 Argh")]
-    [TestCase(200, "Death 100% 0 Argh")]
+    [TestCase(200, "Aggro 100% 0 Argh", Description = "nothing tells it")]
     public void ALineAfterTheDeathIsNotTheOneOfTheAggro(long fightMs, string lines)
     {
         Event(0, "a", SniffEventType.AiReaction);
         Event(fightMs, "a", SniffEventType.Death);
         Event(fightMs + 110, "a", SniffEventType.Chat, "Argh");
+        talk.EndOfSniff();
+        Assert.That(Lines(), Is.EqualTo(lines));
+    }
+
+    [TestCase("Argh", "Death 100% 0 Argh")]
+    [TestCase("Die!", "Aggro 100% 0 Die!")]
+    [TestCase("Hm", "Aggro 100% 0 Hm")]
+    public void OtherCreaturesTellWhichLineItIs(string line, string lines)
+    {
+        void Other(long time, SniffEventType type, string? text = null) => talk.Add(new SniffEvent { TimeMs = time, Guid = "other", Entry = 8, Type = type, Text = text });
+        Event(0, "a", SniffEventType.AiReaction);
+        Event(0, "a", SniffEventType.Death);
+        Event(110, "a", SniffEventType.Chat, line);
+        Other(5000, SniffEventType.CombatEnter);
+        Other(5100, SniffEventType.Chat, "Die!");
+        Other(15000, SniffEventType.Death);
+        Other(15100, SniffEventType.Chat, "Argh");
         talk.EndOfSniff();
         Assert.That(Lines(), Is.EqualTo(lines));
     }

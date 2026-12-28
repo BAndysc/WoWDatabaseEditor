@@ -106,9 +106,12 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
         {
             hits.Add(e);
             talk.AddItem(e);
-            if (e.Guid == null || e.Entry is not { } entry || !e.IsOfCreature || onlyEntry.HasValue && entry != onlyEntry)
+            if (e.Guid == null || e.Entry is not { } entry || !e.IsOfCreature)
                 continue;
+            // (the lines of the others tell what a line is for)
             talk.Add(e);
+            if (onlyEntry.HasValue && entry != onlyEntry)
+                continue;
             if (!units.TryGetValue(e.Guid, out var unit))
                 unit = units[e.Guid] = new Unit(entry);
             FollowFight(unit, entry, e);

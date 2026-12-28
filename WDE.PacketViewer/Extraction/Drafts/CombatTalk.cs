@@ -51,6 +51,8 @@ public sealed class CombatTalk
     /// <summary>A line which comes so soon after the choice of a gossip option answers to it.</summary>
     private const int AnswerMs = 2000;
     private const int BeforeDeathMs = 300, AfterDeathMs = 500;
+    /// <summary>Two lines of one moment.</summary>
+    private const int TogetherMs = 50;
     private const int BeforeSpawnMs = 300, AfterSpawnMs = 1500;
     /// <summary>When nearly each spawn is followed by a line, it can come so late.</summary>
     private const int LongAfterSpawnMs = 3500;
@@ -84,7 +86,7 @@ public sealed class CombatTalk
         /// <summary>The fights which began with an item, and the lines after one without a fight.</summary>
         public int FightsWithItem, LinesOfItem;
         /// <summary>Killed at once: the line can be the one of the aggro or of the death. The other fights can tell which one it is.</summary>
-        public List<(SniffEvent Line, bool IsAfterDeath)> Unclear { get; } = new();
+        public List<SniffEvent> Unclear { get; } = new();
         public HashSet<string> SaidWhenKilledAtOnce { get; } = new();
         /// <summary>Lines of creatures which appeared in a fight: the spawn and the aggro are the same moment.</summary>
         public HashSet<string> SaidInFightFromSpawn { get; } = new();
@@ -104,6 +106,8 @@ public sealed class CombatTalk
         public long? Death;
         public bool Spoke;
         public bool IsWithItem;
+        /// <summary>It was killed at once, and nothing tells if this line is of the aggro or of the death.</summary>
+        public SniffEvent? Unclear;
     }
 
     /// <summary>The last one of each creature.</summary>
@@ -283,8 +287,14 @@ public sealed class CombatTalk
         if (!atStart && fight.Death == null)
             return;
         fight.Spoke = true;
-        if (isSoon && fight.Death - fight.Start <= AfterAggroMs)
-            data.Unclear.Add((e, e.TimeMs > fight.Death));
+        // some say two lines at once when they see their enemy, but a later one tells that the first one was of the aggro
+        var isWithFirst = fight.Unclear is { } together && e.TimeMs - together.TimeMs <= TogetherMs;
+        if (!isWithFirst && fight.Unclear is { } first && data.Unclear.Remove(first))
+            Count(data.Lines[CombatCast.Aggro], first);
+        if (isWithFirst)
+            data.Unclear.Add(e);
+        else if (atStart && fight.Death - fight.Start <= AfterAggroMs)
+            data.Unclear.Add(fight.Unclear = e);
         else if (atStart && fight.IsWithItem)
             data.AfterItem.Add(e);
         else
@@ -340,26 +350,50 @@ public sealed class CombatTalk
         data.AfterItem.Clear();
     }
 
-    /// <summary>The fights which were longer tell when the creatures speak. What nothing tells is a line of the death when it comes after it, otherwise the one of the aggro: more creatures have it.</summary>
-    private static void Resolve(OfEntry data)
+    private bool isResolved;
+
+    /// <summary>The longer fights tell when the lines of the creatures which were killed at once are said.</summary>
+    private void Resolve()
     {
-        ResolveBoth(data);
-        ResolveLate(data);
-        ResolveItems(data);
-        var (onAggro, onDeath) = (data.Lines[CombatCast.Aggro], data.Lines[CombatCast.Death]);
-        CombatCast? usual = (onAggro.Count > 0, onDeath.Count > 0) switch { (true, false) => CombatCast.Aggro, (false, true) => CombatCast.Death, _ => null };
-        var known = data.Unclear.Select(u => onAggro.ContainsKey(u.Line.Text!) ? CombatCast.Aggro : onDeath.ContainsKey(u.Line.Text!) ? CombatCast.Death : usual).ToList();
-        foreach (var ((line, isAfterDeath), when) in data.Unclear.Zip(known))
+        if (isResolved)
+            return;
+        isResolved = true;
+        foreach (var data in entries.Values)
         {
+            ResolveBoth(data);
+            ResolveLate(data);
+            ResolveItems(data);
+        }
+        // (before the unclear ones are counted)
+        var onAggro = entries.Values.SelectMany(e => e.Lines[CombatCast.Aggro].Keys).ToHashSet();
+        var onDeath = entries.Values.SelectMany(e => e.Lines[CombatCast.Death].Keys).ToHashSet();
+        foreach (var data in entries.Values)
+            ResolveUnclear(data, onAggro, onDeath);
+    }
+
+    /// <summary>What its own fights don't tell can be known from other creatures with the same line, or from its other lines.
+    /// What nothing tells is a line of the aggro: 4 to 7 times as many scripts of the databases have one as a line of the death, and both come as fast.</summary>
+    private static void ResolveUnclear(OfEntry data, HashSet<string> onAggro, HashSet<string> onDeath)
+    {
+        var usual = MomentOf(data.Lines[CombatCast.Aggro].Count > 0, data.Lines[CombatCast.Death].Count > 0);
+        var known = data.Unclear.ConvertAll(line => data.Lines[CombatCast.Aggro].ContainsKey(line.Text!) ? CombatCast.Aggro
+            : data.Lines[CombatCast.Death].ContainsKey(line.Text!) ? CombatCast.Death : MomentOf(onAggro.Contains(line.Text!), onDeath.Contains(line.Text!)));
+        usual ??= MomentOf(known.Contains(CombatCast.Aggro), known.Contains(CombatCast.Death));
+        foreach (var (line, moment) in data.Unclear.Zip(known))
+        {
+            var when = moment ?? usual;
             if (when == null)
             {
                 data.KilledAtOnce++;
                 data.SaidWhenKilledAtOnce.Add(line.Text!);
             }
-            Count(data.Lines[when ?? (isAfterDeath ? CombatCast.Death : CombatCast.Aggro)], line);
+            Count(data.Lines[when ?? CombatCast.Aggro], line);
         }
         data.Unclear.Clear();
     }
+
+    /// <returns>null = both or none, that tells nothing</returns>
+    private static CombatCast? MomentOf(bool isOfAggro, bool isOfDeath) => isOfAggro == isOfDeath ? null : isOfAggro ? CombatCast.Aggro : CombatCast.Death;
 
     private static void Count(Dictionary<string, (SniffEvent first, int count)> lines, SniffEvent e) => lines[e.Text!] = lines.TryGetValue(e.Text!, out var said)
         ? (said.first, said.count + 1) : (e, 1);
@@ -385,7 +419,7 @@ public sealed class CombatTalk
     {
         if (!entries.TryGetValue(entry, out var data))
             return [];
-        Resolve(data);
+        Resolve();
         return [.. data.Lines.SelectMany(l => l.Value.Keys.Select(text => new SaidLine(l.Key, text))), .. data.SaidAfterSpawn.Select(text => new SaidLine(CombatCast.Spawn, text)),
             .. data.SaidInFightFromSpawn.Select(text => new SaidLine(CombatCast.Aggro, text)),
             .. data.SaidWhenKilledAtOnce.SelectMany(text => new SaidLine[] { new(CombatCast.Aggro, text), new(CombatCast.Death, text) })];
@@ -398,7 +432,7 @@ public sealed class CombatTalk
         var result = new List<CombatLine>();
         if (!entries.TryGetValue(entry, out var data))
             return result;
-        Resolve(data);
+        Resolve();
         foreach (var (when, times, what) in new[] { (CombatCast.Aggro, data.Fights, "beginnings of fights"), (CombatCast.Death, data.Deaths, "deaths"), (CombatCast.Spawn, data.Spawns, "spawns") })
         {
             // what it says at any time is there by accident
@@ -426,7 +460,7 @@ public sealed class CombatTalk
             notes.Add("Left out, said right after the player chose an option of the gossip, clicked it or used an item on it: " +
                 $"{string.Join(", ", data.Answers.Select(text => $"'{text}'"))}. An event of the gossip option, of the click or of the spell says it");
         if (data.KilledAtOnce > 0)
-            notes.Add($"It was killed at once {data.KilledAtOnce} times, so these lines can be the ones of the beginning of the fight or of the death: " +
+            notes.Add($"It was killed at once {data.KilledAtOnce} times, so these lines can also be the ones of its death, more creatures speak at the beginning of the fight: " +
                 $"{string.Join(", ", data.SaidWhenKilledAtOnce.Select(text => $"'{text}'"))}");
         if (data.Fled > 0)
         {
