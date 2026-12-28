@@ -9,6 +9,7 @@ using WDE.MapRenderer.Managers.Entities;
 using WDE.MpqReader.Structures;
 using WDE.PacketViewer.Utils;
 using WowPacketParser.Proto;
+using WDE.Common.Utils;
 
 namespace WDE.SniffRenderer.Rendering;
 
@@ -104,8 +105,8 @@ public sealed class ReplaySpellSystem : IDisposable
         effects.ClearAll();
         castsInProgress.Clear();
         kitsInProgress.Clear();
-        nextKit = FindFirstAfter(scene.Replay.SpellKits, time);
-        nextVisual = FindFirstAfter(scene.Replay.SpellVisuals, time);
+        nextKit = scene.Replay.SpellKits.LastUntil(time, static kit => kit.Time) + 1;
+        nextVisual = scene.Replay.SpellVisuals.LastUntil(time, static visual => visual.Time) + 1;
         foreach (var index in scene.Units)
         {
             scene.Get<ReplayAuras>(index) = ReplayAuras.Create();
@@ -114,17 +115,8 @@ public sealed class ReplaySpellSystem : IDisposable
 
         // first cast that starts after the new time; the ones still casting at it get their precast visual back
         var casts = scene.Replay.SpellCasts;
-        int lo = 0, hi = casts.Count;
-        while (lo < hi)
-        {
-            int mid = (lo + hi) / 2;
-            if (casts[mid].StartTime <= time)
-                lo = mid + 1;
-            else
-                hi = mid;
-        }
-        nextCast = lo;
-        for (int i = lo - 1; i >= 0 && i >= lo - MaxCastsBack; --i)
+        nextCast = casts.LastUntil(time, static cast => cast.StartTime) + 1;
+        for (int i = nextCast - 1; i >= 0 && i >= nextCast - MaxCastsBack; --i)
         {
             if (casts[i].IsCastingAt(time))
                 BeginCast(casts[i]);
@@ -228,30 +220,6 @@ public sealed class ReplaySpellSystem : IDisposable
                 visuals.LaunchMissile(ofSpell, visual.Speed, source, target, to, visual.TravelMs);
             }
         }
-    }
-
-    /// <summary>Index of the first visual which starts after the time</summary>
-    private static int FindFirstAfter(List<SniffSpellVisual> shown, long time)
-    {
-        int found = 0;
-        while (found < shown.Count && shown[found].Time <= time)
-            ++found; // there are only a few
-        return found;
-    }
-
-    /// <summary>Index of the first kit which is shown after the time</summary>
-    private static int FindFirstAfter(List<SniffSpellKit> kits, long time)
-    {
-        int lo = 0, hi = kits.Count;
-        while (lo < hi)
-        {
-            int mid = (lo + hi) / 2;
-            if (kits[mid].Time <= time)
-                lo = mid + 1;
-            else
-                hi = mid;
-        }
-        return lo;
     }
 
     // the casts whose spell ties two units with a chain or a beam, null until the tables of visuals are there

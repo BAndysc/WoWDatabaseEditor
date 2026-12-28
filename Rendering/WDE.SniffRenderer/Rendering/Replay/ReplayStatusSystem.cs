@@ -7,6 +7,7 @@ using WDE.Common.Services;
 using WDE.MapRenderer.Managers;
 using WDE.MapRenderer.Managers.Entities;
 using WowPacketParser.Proto;
+using WDE.Common.Utils;
 
 namespace WDE.SniffRenderer.Rendering;
 
@@ -99,39 +100,12 @@ public sealed class ReplayStatusSystem
         casts.TryGetValue(index, out var ofCaster) ? FindCastAt(ofCaster, time) : null;
 
     /// <summary>Index of the last cast which went off not after the time, -1 when there is none.</summary>
-    public static int FindLastWent(List<SniffSpellCast> ofCaster, long time)
-    {
-        int low = 0, high = ofCaster.Count - 1, found = -1;
-        while (low <= high)
-        {
-            int middle = (low + high) / 2;
-            if (ofCaster[middle].GoTime <= time)
-            {
-                found = middle;
-                low = middle + 1;
-            }
-            else
-                high = middle - 1;
-        }
-        return found;
-    }
+    public static int FindLastWent(List<SniffSpellCast> ofCaster, long time) => ofCaster.LastUntil(time, static cast => cast.GoTime);
 
     /// <summary>The cast which goes on at a time, among the casts of one caster in the order of their start.</summary>
     public static SniffSpellCast? FindCastAt(List<SniffSpellCast> ofCaster, long time)
     {
-        // the last one which started not after the time
-        int low = 0, high = ofCaster.Count - 1, found = -1;
-        while (low <= high)
-        {
-            int middle = (low + high) / 2;
-            if (ofCaster[middle].StartTime <= time)
-            {
-                found = middle;
-                low = middle + 1;
-            }
-            else
-                high = middle - 1;
-        }
+        var found = ofCaster.LastUntil(time, static cast => cast.StartTime);
         return found >= 0 && ofCaster[found].IsCastingAt(time) ? ofCaster[found] : null;
     }
 
