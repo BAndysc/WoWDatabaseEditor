@@ -69,10 +69,11 @@ internal sealed class CastVerifier(CreatureComparison comparison)
         foreach (var death in fights.DeathSpells.Because(DeathSpellReason.Death).Where(d => !scripted.Contains(d.Spell)))
             AddMissing(death.Spell, $"casts {spells.Named(death.Spell)} when it dies", death.Packets);
         foreach (var atSpawn in fights.SpawnSpells.Values.Where(s => !scripted.Contains(s.Spell)))
-            if (atSpawn.IsOfScript)
+            if (atSpawn.Kind == SpawnSpellKind.Script)
                 AddMissing(atSpawn.Spell, $"casts {spells.Named(atSpawn.Spell)} when it spawns ({atSpawn.Times} of {fights.Spawns} times)", fights.AllCasts.Of(atSpawn.Spell));
-            else
-                comparison.AddNote(atSpawn.Describe(fights, spells.Named(atSpawn.Spell)) + SpawnSpell.Unclear);
+            // (an aura which the addon lacks is no fault of the script)
+            else if (!script.Auras.Contains(atSpawn.Spell))
+                comparison.AddNote(atSpawn.Describe(fights, spells.Named(atSpawn.Spell)) + (atSpawn.Kind == SpawnSpellKind.Aura ? SpawnSpell.Aura : SpawnSpell.Unclear));
     }
 
     private void AddMissing(uint spell, string what, IEnumerable<int>? packets, SeenTimes? seen = null) =>

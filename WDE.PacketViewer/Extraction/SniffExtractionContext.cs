@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using WDE.Common.Database;
 using WDE.Common.Utils;
+using WDE.PacketViewer.Extraction.Combat;
 using WDE.PacketViewer.Extraction.Formations;
 using WDE.PacketViewer.Extraction.GameEvents;
 using WDE.PacketViewer.Extraction.Movement;
@@ -69,6 +70,16 @@ public sealed class SniffExtractionContext
     /// <summary>Also report what the database has already, to compare.</summary>
     public bool IncludeExisting { get; init; }
     public uint? OnlyEntry { get; init; }
+
+    private readonly Lock combatLock = new();
+    private IReadOnlyList<CombatRecord>? combatRecords;
+
+    /// <summary>All creatures which fought, spoke or died: several extractors need them, the first one lets the observer read the sniffs.</summary>
+    public IReadOnlyList<CombatRecord> CombatRecordsOf(CombatObserver observer, CancellationToken token)
+    {
+        lock (combatLock)
+            return combatRecords ??= observer.Observe(Sniffs, OnlyEntry, token);
+    }
 
     /// <summary>The core has `phaseMask`, the phase ids of newer clients say nothing there.</summary>
     public bool HasPhaseMasks => hasPhaseMasks ??= CreatureSpawns.Values.Any(spawns => spawns.Any(s => s.PhaseMask != null));

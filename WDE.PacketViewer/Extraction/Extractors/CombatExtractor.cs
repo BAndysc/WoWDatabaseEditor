@@ -46,7 +46,7 @@ public class CombatExtractor : ISniffCandidateExtractor
 
     public async Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
     {
-        var records = observer.Observe(context.Sniffs, context.OnlyEntry, token);
+        var records = context.CombatRecordsOf(observer, token);
         var precedents = writers.Count > 0 ? await writers[0]
             .PrecedentsOf(records.SelectMany(r => r.Spells.Keys.Concat(r.DeathSpells.Because(DeathSpellReason.OfMany).Select(d => d.Spell))).ToHashSet()) : null;
 
@@ -58,7 +58,7 @@ public class CombatExtractor : ISniffCandidateExtractor
             var ofMany = record.UsualSpellsOfMany.ToLookup(d => precedents?[d.Spell].Any(p => p.Entry != entry && p.Cast.Cast == CombatCast.Death) == true);
             var deathSpells = record.DeathSpells.Because(DeathSpellReason.Death).Concat(ofMany[true]).ToList();
             var auras = (await database.GetCreatureTemplateAddon(entry)).AuraSpells();
-            var spawnSpells = record.SpawnSpells.Values.Where(s => s.IsOfScript && !auras.Contains(s.Spell)).Select(s => s.Spell).ToList();
+            var spawnSpells = record.SpawnSpells.Values.Where(s => s.Kind == SpawnSpellKind.Script && !auras.Contains(s.Spell)).Select(s => s.Spell).ToList();
             if (casts.Count == 0 && deathSpells.Count == 0 && spawnSpells.Count == 0 && record.Lines.Count == 0)
                 continue;
             if (database.GetCachedCreatureTemplate(entry) is not { } template)
@@ -85,7 +85,12 @@ public class CombatExtractor : ISniffCandidateExtractor
             AddNotes(record, combat, notes);
             foreach (var spell in record.SpawnSpells.Values)
                 notes.Add(spell.Describe(record, spells.Named(spell.Spell)) + (auras.Contains(spell.Spell) ? "creature_template_addon has the aura already"
-                    : spell.IsOfScript ? "the draft has an event of the spawn" : SpawnSpell.Unclear));
+                    : spell.Kind switch
+                    {
+                        SpawnSpellKind.Script => "the draft has an event of the spawn",
+                        SpawnSpellKind.Aura => SpawnSpell.Aura,
+                        _ => SpawnSpell.Unclear
+                    }));
             foreach (var death in ofMany[true])
                 notes.Add($"{spells.Named(death.Spell)}: cast in {death.Deaths} of {record.Deaths} deaths. Other creatures cast it, too, and scripts of the database do it when they die");
             foreach (var death in ofMany[false])

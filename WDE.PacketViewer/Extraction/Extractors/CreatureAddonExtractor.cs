@@ -7,6 +7,7 @@ using WDE.Common.Database;
 using WDE.Common.Parameters;
 using WDE.Common.Services;
 using WDE.Module.Attributes;
+using WDE.PacketViewer.Extraction.Combat;
 using WDE.PacketViewer.Extraction.Movement;
 using WDE.PacketViewer.Mcp.SniffEvents;
 using WDE.QueryGenerators.Base;
@@ -27,6 +28,7 @@ public class CreatureAddonExtractor : ISniffCandidateExtractor
     private readonly IParameterFactory parameters;
     private readonly IQueryGenerator<CreatureAddonUpdate> addons;
     private readonly CreatureAddonColumns columns;
+    private readonly CombatObserver observer;
 
     public CreatureAddonExtractor(ICachedDatabaseProvider database, IDbcSpellService spells, IParameterFactory parameters,
         IQueryGenerator<CreatureAddonUpdate> addons, IEnumerable<ICreatureAddonSchemaInfoProvider> schema)
@@ -35,6 +37,7 @@ public class CreatureAddonExtractor : ISniffCandidateExtractor
         this.spells = spells;
         this.parameters = parameters;
         this.addons = addons;
+        observer = new CombatObserver(database, spells);
         columns = schema.Aggregate(CreatureAddonColumns.None, (all, s) => all | s.Columns);
     }
 
@@ -43,6 +46,9 @@ public class CreatureAddonExtractor : ISniffCandidateExtractor
 
     public sealed record Difference(uint? Mount, byte? StandState, byte? AnimTier, byte? VisFlags, byte? Sheath, uint? Emote, string Auras)
     {
+        public Difference WithAuras(IReadOnlyList<SpawnSpell> added) => added.Count == 0 ? this
+            : this with { Auras = string.Join(' ', Auras.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(uint.Parse).Concat(added.Select(a => a.Spell)).Order()) };
+
         public bool Any => Mount.HasValue || StandState.HasValue || AnimTier.HasValue || VisFlags.HasValue || Sheath.HasValue || Emote.HasValue || Auras.Length > 0;
     }
 
@@ -62,34 +68,68 @@ public class CreatureAddonExtractor : ISniffCandidateExtractor
 
     public async Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
     {
-        foreach (var ofEntry in context.Creatures.Where(c => !c.IsSummon && !c.IsPassenger).GroupBy(c => c.Entry))
+        var castAtSpawn = context.CombatRecordsOf(observer, token).ToDictionary(r => r.Entry, r => r.SpawnSpells.Values.Where(s => s.Kind == SpawnSpellKind.Aura).ToList());
+        foreach (var ofEntry in context.Creatures.GroupBy(c => c.Entry))
         {
             token.ThrowIfCancellationRequested();
             var template = await database.GetCreatureTemplateAddon(ofEntry.Key);
-            if (await LooksOf(ofEntry, template) is not { Count: > 0 } looks)
-                continue;
-
+            var looks = await LooksOf(ofEntry.Where(c => !c.IsSummon && !c.IsPassenger), template);
             var spawnCount = context.CreatureSpawns[ofEntry.Key].Count;
-            if (CommonOfEntry(looks, spawnCount) is { } common)
-            {
-                if (common.Any)
-                    result.Add(ToCandidate(new AddonRow(ofEntry.Key, true, template != null, template), looks[0].State, common, [.. looks.Select(l => l.Unit)],
-                        looks.Count > 1 ? ExtractionConfidence.High : ExtractionConfidence.Medium,
-                        spawnCount <= 1 ? "The entry has a single spawn" : $"The same for all {looks.Count} seen spawns ({spawnCount} in the database)"));
-            }
+            var common = looks.Count > 0 ? CommonOfEntry(looks, spawnCount) : null;
+            // (a script can cast them already)
+            var castAlways = context.IncludeExisting || !HasScript(ofEntry.Key) ? MissingOf(castAtSpawn.GetValueOrDefault(ofEntry.Key), template, common) : [];
+
+            if (common is { Any: true })
+                result.Add(ToCandidate(new AddonRow(ofEntry.Key, true, template != null, template), looks[0].State, common.WithAuras(castAlways), [.. looks.Select(l => l.Unit)],
+                    looks.Count > 1 ? ExtractionConfidence.High : ExtractionConfidence.Medium,
+                    spawnCount <= 1 ? "The entry has a single spawn" : $"The same for all {looks.Count} seen spawns ({spawnCount} in the database)", NoteOf(castAlways)));
             else
-                AddSpawns(looks, template, spawnCount, result);
+            {
+                if (common == null && looks.Count > 0)
+                    AddSpawns(looks, template, spawnCount, result);
+                if (castAlways.Count > 0)
+                    result.Add(OfSpawns([.. ofEntry], template, castAlways));
+            }
         }
     }
 
-    private async Task<List<Look>> LooksOf(IGrouping<uint, SniffedObject> ofEntry, IBaseCreatureAddon? template)
+    /// <summary>What creatures always cast on themselves when they spawn, and neither the database nor their common look has.</summary>
+    private static IReadOnlyList<SpawnSpell> MissingOf(List<SpawnSpell>? castAtSpawn, IBaseCreatureAddon? template, Difference? common)
+    {
+        if (castAtSpawn is not { Count: > 0 })
+            return [];
+        var known = template.AuraSpells();
+        known.UnionWith(CreatureAddonExtensions.AuraSpells(common?.Auras));
+        return castAtSpawn.Where(a => !known.Contains(a.Spell)).ToList();
+    }
+
+    /// <returns>null = there are none</returns>
+    private string? NoteOf(IReadOnlyList<SpawnSpell> castAlways) => castAlways.Count == 0 ? null
+        : $"Cast on itself each time when it spawned ({castAlways.Max(a => a.Times)} times), and never ends: {string.Join(", ", castAlways.Select(a => spells.Named(a.Spell)))}";
+
+    /// <summary>What the core sets without an addon.</summary>
+    private const byte SheathMelee = 1;
+
+    /// <summary>Nothing but the auras is common to the creatures of the entry, or they were only seen when they spawned.</summary>
+    private SniffCandidate OfSpawns(List<SniffedObject> units, IBaseCreatureAddon? template, IReadOnlyList<SpawnSpell> auras)
+    {
+        var state = new SniffCreatureState { Packet = units[0].First.FirstPacket, Sheath = SheathMelee };
+        return ToCandidate(new AddonRow(units[0].Entry, true, template != null, template), state, NoDifference.WithAuras(auras), units,
+            units.Exists(u => u.First.SummonedByPlayer) ? ExtractionConfidence.Low : ExtractionConfidence.Medium, NoteOf(auras));
+    }
+
+    private bool HasScript(uint entry) => database.GetCachedCreatureTemplate(entry) is { } creature && (!string.IsNullOrEmpty(creature.AIName) || !string.IsNullOrEmpty(creature.ScriptName));
+
+    private static readonly Difference NoDifference = new(null, null, null, null, null, null, "");
+
+    private async Task<List<Look>> LooksOf(IEnumerable<SniffedObject> units, IBaseCreatureAddon? template)
     {
         var looks = new List<Look>();
-        foreach (var unit in ofEntry)
+        foreach (var unit in units)
         {
             if (unit.Sightings.Select(s => s.Info.State).FirstOrDefault(s => s != null) is not { StandState: not StandStateDead } state)
                 continue;
-            var own = unit.DatabaseCreature is { } spawn ? await database.GetCreatureAddon(ofEntry.Key, spawn.Guid) : null;
+            var own = unit.DatabaseCreature is { } spawn ? await database.GetCreatureAddon(unit.Entry, spawn.Guid) : null;
             looks.Add(new Look(unit, state, own, Compare(state, own ?? template)));
         }
         return looks;
@@ -125,10 +165,13 @@ public class CreatureAddonExtractor : ISniffCandidateExtractor
         }
     }
 
-    private SniffCandidate ToCandidate(AddonRow row, SniffCreatureState state, Difference difference, List<SniffedObject> units, ExtractionConfidence confidence, string note)
+    private SniffCandidate ToCandidate(AddonRow row, SniffCreatureState state, Difference difference, List<SniffedObject> units, ExtractionConfidence confidence, params ReadOnlySpan<string?> reasons)
     {
         var unit = units[0];
-        var notes = new List<string> { note };
+        var notes = new List<string>();
+        foreach (var reason in reasons)
+            if (reason != null)
+                notes.Add(reason);
         if (difference.Auras.Length > 0)
             notes.Add("Check that the auras are not given by a script, a spell of the creature or a quest: " + string.Join(", ",
                 difference.Auras.Split(' ').Select(a => spells.Named(uint.Parse(a)))));
@@ -173,7 +216,7 @@ public class CreatureAddonExtractor : ISniffCandidateExtractor
             (columns & CreatureAddonColumns.AnimTier) != 0 ? Changed(state.AnimTier, addon?.AnimTier) : null,
             (columns & CreatureAddonColumns.VisFlags) != 0 ? Changed(state.VisFlags, addon?.VisFlags) : null,
             // melee is what the core sets without an addon
-            state.Sheath == 1 ? null : Changed(state.Sheath, addon?.Sheath),
+            state.Sheath == SheathMelee ? null : Changed(state.Sheath, addon?.Sheath),
             Changed(state.Emote, addon?.Emote),
             string.Join(' ', missing));
     }

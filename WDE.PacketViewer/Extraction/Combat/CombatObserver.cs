@@ -87,6 +87,7 @@ public sealed class CombatObserver
         record.SpellsAfterSurrender = cast.Where(s => record.Moments.GetValueOrDefault(s) is { } moments && moments.AfterSurrender == moments.All).ToList();
         cast.ExceptWith(record.SpellsAfterSurrender);
         record.NoCombatSpells = record.NoCombatSpells.Except(record.SpellsAfterSurrender).ToList();
+        record.Surrenders.RemoveAll(s => s.Faction is { } faction && record.FactionsOfFights.Contains(faction));
         record.SpawnFaction = FindSpawnFaction(record.FactionsAfterSpawn);
         record.SpellsOfAnyTime = cast.Where(s => record.Moments.GetValueOrDefault(s)?.InPeace is >= MinInPeace and var inPeace && inPeace >= record.PacketsOf(s).Count()).ToList();
         record.SpellsBeforeFights = cast.Where(spell => record.CastsOnBystanders.TryGet(spell, out var before) && record.PacketsOf(spell).All(before.Contains)
@@ -201,8 +202,12 @@ public sealed class CombatObserver
         foreach (var (spell, moments) in record.Moments)
             if (moments.AtSpawn == moments.All && moments.AtSpawn is > 0 and var times && (times >= MinAtSpawn || moments.OnSelf == times)
                 && !ofOthers.Contains(spell) && (spells.SpellCount == 0 || spells.Exists(spell)))
-                result[spell] = new SpawnSpell(spell, times, times >= MinAtSpawn && moments.OnSelf == times && Amounts.IsAtLeast(times, record.Spawns, MostSpawns) && spells.BuffDurationOf(spell) == null);
+                result[spell] = new SpawnSpell(spell, times, KindOf(spell, moments));
         return result;
+
+        SpawnSpellKind KindOf(uint spell, CastMoments moments) =>
+            moments.AtSpawn < MinAtSpawn || moments.OnSelf != moments.AtSpawn || !Amounts.IsAtLeast(moments.AtSpawn, record.Spawns, MostSpawns) || spells.BuffDurationOf(spell) != null ? SpawnSpellKind.Unclear
+            : spells.IsEndlessAura(spell) ? SpawnSpellKind.Aura : SpawnSpellKind.Script;
     }
 
     private static bool IsAtExit(CombatRecord record, uint spell) => record.Moments.GetValueOrDefault(spell) is { AtExit: > 0 } moments && moments.AtExit == moments.All;

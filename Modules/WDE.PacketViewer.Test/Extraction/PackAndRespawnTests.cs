@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Numerics;
 using NUnit.Framework;
 using WDE.PacketViewer.Extraction;
+using WDE.PacketViewer.Extraction.Combat;
 using WDE.PacketViewer.Extraction.Extractors;
 using WDE.PacketViewer.Mcp.SniffEvents;
 
@@ -34,5 +35,14 @@ public class PackAndRespawnTests
         var common = CreatureAddonExtractor.Common(new(null, 1, null, null, null, 5, "10 11 12"), new(null, 1, null, null, 2, 6, "12 10"));
         Assert.That(common, Is.EqualTo(new CreatureAddonExtractor.Difference(null, 1, null, null, null, null, "10 12")));
         Assert.That(CreatureAddonExtractor.Common(new(null, null, null, null, null, null, "10"), new(null, null, null, null, null, null, "")).Any, Is.False);
+    }
+
+    [TestCase("", "10 20")]
+    [TestCase("15", "10 15 20")]
+    public void AurasOfEachSpawnJoinTheOnesWhichWereSeen(string seen, string expected)
+    {
+        var look = new CreatureAddonExtractor.Difference(null, null, null, null, null, null, seen);
+        Assert.That(look.WithAuras([new SpawnSpell(20, 3, SpawnSpellKind.Aura), new SpawnSpell(10, 3, SpawnSpellKind.Aura)]).Auras, Is.EqualTo(expected));
+        Assert.That(look.WithAuras([]), Is.EqualTo(look));
     }
 }

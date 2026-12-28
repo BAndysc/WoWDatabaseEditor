@@ -59,6 +59,8 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
         public long? AnsweredAt;
         /// <summary>When it saw an enemy the last time.</summary>
         public long? ReactedAt;
+        /// <summary>The one before the first change, null = it did not change yet.</summary>
+        public uint? FirstFaction;
         /// <summary>It changed its faction in a fight, or could not be attacked any more.</summary>
         public Surrender? Surrender;
         /// <summary>The casts with a cast bar in the fight which are not done yet.</summary>
@@ -159,16 +161,21 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
 
     private void FollowSurrender(Unit unit, uint entry, SniffEvent e)
     {
+        if (e.Type == SniffEventType.FactionChanged)
+            unit.FirstFaction ??= (uint?)e.OldValue;
         switch (e)
         {
             case { Type: SniffEventType.FactionChanged, Id: { } changed } when unit.SpawnedAt is { } spawned && e.TimeMs - spawned <= ReadyMs:
                 RecordOf(entry).FactionsAfterSpawn.Add(new FactionAfterSpawn(e.Guid!, changed, (int)(e.TimeMs - spawned), e.Packet));
                 break;
-            case { Type: SniffEventType.FactionChanged, Id: { } faction } when IsInMiddleOfFight(unit, e):
+            case { Type: SniffEventType.FactionChanged, Id: { } faction } when IsInMiddleOfFight(unit, e) && faction != unit.FirstFaction:
                 unit.Surrender ??= new Surrender(e.Packet, e.Packet, faction, e.Guid!);
                 break;
             case { Type: SniffEventType.UnitFlagsChanged } when SceneTrigger.StopsAttacks(e) && IsInMiddleOfFight(unit, e) && unit.Fight!.Health is [.., { Pct: <= SceneTrigger.BeatenHealth }]:
                 unit.Surrender ??= new Surrender(e.Packet, e.Packet, null, e.Guid!);
+                break;
+            case { Type: SniffEventType.FactionChanged, Id: { } fighting } when unit.Fight is { StartMs: { } start } && e.TimeMs - start <= OpeningMs:
+                RecordOf(entry).FactionsOfFights.Add(fighting);
                 break;
             // (it was only for a moment, e.g. for the next phase of the fight)
             case { Type: SniffEventType.UnitFlagsChanged } when unit.Surrender is { Faction: null } && !SceneTrigger.IsAttackImpossible(e):

@@ -169,6 +169,36 @@ public class CombatObserverTests
         Assert.That(Observe().Surrenders, Is.EqualTo(Enumerable.Repeat(new Surrender(1, 2, friendly, "a"), surrenders)));
     }
 
+    [TestCase(200, 0, Description = "other fights begin with the faction")]
+    [TestCase(null, 1)]
+    public void TheFactionOfAFightIsNoSurrender(int? inOtherFight, int surrenders)
+    {
+        Add(SniffEventType.CombatEnter, 0);
+        Add(SniffEventType.FactionChanged, 20000);
+        sniff.Events[^1].Id = 1692;
+        Add(SniffEventType.Despawn, 26000);
+        if (inOtherFight is { } after)
+        {
+            Add(SniffEventType.CombatEnter, 100000, guid: "b");
+            Add(SniffEventType.FactionChanged, 100000 + after, guid: "b");
+            sniff.Events[^1].Id = 1692;
+        }
+        Assert.That(Observe().Surrenders, Has.Count.EqualTo(surrenders));
+    }
+
+    [Test]
+    public void WhoGetsItsOwnFactionBackDoesNotGiveUp()
+    {
+        const uint own = 14, lent = 1692;
+        Add(SniffEventType.CombatEnter, 0);
+        Add(SniffEventType.FactionChanged, 0);
+        (sniff.Events[^1].Id, sniff.Events[^1].OldValue) = (lent, own);
+        Add(SniffEventType.FactionChanged, 30000);
+        (sniff.Events[^1].Id, sniff.Events[^1].OldValue) = (own, lent);
+        Add(SniffEventType.CombatExit, 31000);
+        Assert.That(Observe().Surrenders, Is.Empty);
+    }
+
     [TestCase(15f, 0u, 1, Description = "nobody can attack it any more")]
     [TestCase(60f, 0u, 0, Description = "it has too much health")]
     [TestCase(15f, 256u, 0, Description = "it was so before")]
@@ -266,10 +296,17 @@ public class CombatObserverTests
         Assert.That(Observe(spells).Spells.ContainsKey(Rush), Is.EqualTo(isOfFight));
     }
 
-    [TestCase(4, true)]
-    [TestCase(2, false, Description = "only some of them do it")]
-    public void ASpellOfEverySpawnIsAnEventOfIt(int casts, bool isOfScript)
+    [TestCase(4, false, SpawnSpellKind.Script)]
+    [TestCase(4, true, SpawnSpellKind.Aura, Description = "the addon of the creature has such auras")]
+    [TestCase(2, false, SpawnSpellKind.Unclear, Description = "only some of them do it")]
+    [TestCase(2, true, SpawnSpellKind.Unclear)]
+    public void WhatDoesASpellOfEverySpawn(int casts, bool isEndlessAura, SpawnSpellKind kind)
     {
+        var spells = Substitute.For<IDbcSpellService>();
+        spells.Exists(Rush).Returns(isEndlessAura);
+        spells.GetSpellDuration(Rush).Returns(TimeSpan.MaxValue);
+        spells.GetSpellEffectsCount(Rush).Returns(1);
+        spells.GetSpellEffectType(Rush, 0).Returns(SpellEffectType.ApplyAura);
         for (int i = 0; i < 4; ++i)
         {
             Add(SniffEventType.Spawn, i * 100000, guid: $"c{i}");
@@ -278,7 +315,7 @@ public class CombatObserverTests
             Add(SniffEventType.SpellCastStart, i * 100000 + 300, Rush, 1500, guid: $"c{i}");
             Add(SniffEventType.SpellCast, i * 100000 + 1800, Rush, guid: $"c{i}");
         }
-        Assert.That(Observe().SpawnSpells[Rush], Is.EqualTo(new SpawnSpell(Rush, casts, isOfScript)));
+        Assert.That(Observe(spells).SpawnSpells[Rush], Is.EqualTo(new SpawnSpell(Rush, casts, kind)));
     }
 
     [Test]

@@ -87,6 +87,8 @@ public sealed class CombatRecord
     /// <summary>It changes its faction soon after its spawn, null = it does not.</summary>
     public SpawnFaction? SpawnFaction { get; internal set; }
     internal List<FactionAfterSpawn> FactionsAfterSpawn { get; } = new();
+    /// <summary>The factions which it takes at the beginning of a fight: with one of them it does not give up.</summary>
+    internal HashSet<uint> FactionsOfFights { get; } = new();
     /// <summary>Credits of quests and such: no part of the fight.</summary>
     public IReadOnlyList<uint> NoCombatSpells { get; internal set; } = [];
     /// <summary>The spells which the client doesn't have, the sniff is of a newer one.</summary>
@@ -151,14 +153,27 @@ public readonly record struct SpawnFaction(uint Faction, TimeRange After, int Co
 /// <summary>What a creature casts only when it spawns.</summary>
 /// <param name="Spell">the spell</param>
 /// <param name="Times">how many times</param>
-/// <param name="IsOfScript">an event of the spawn can do it: on itself, nearly every time, and no buff which has to be renewed</param>
-public readonly record struct SpawnSpell(uint Spell, int Times, bool IsOfScript)
+/// <param name="Kind">what does it</param>
+public readonly record struct SpawnSpell(uint Spell, int Times, SpawnSpellKind Kind)
 {
+    /// <summary>What has to do it when it is an aura.</summary>
+    public const string Aura = "an aura which it always has, so creature_template_addon should hold it, and not a script (see the suggestions of the kind addon)";
+
     /// <summary>What can do it when it is not sure that an event of the spawn does.</summary>
     public const string Unclear = "an aura which it always has (creature_template_addon), or an event of the spawn, and not of the fight";
 
     /// <returns>the beginning of a note</returns>
     public string Describe(CombatRecord record, string name) => $"{name} is cast only when it spawns ({Times} of {record.Spawns} times, packet {record.AllCasts.Of(Spell)![0]}): ";
+}
+
+public enum SpawnSpellKind
+{
+    /// <summary>It is not known.</summary>
+    Unclear,
+    /// <summary>An event of the spawn can do it: on itself, nearly every time, and no buff which has to be renewed.</summary>
+    Script,
+    /// <summary>On itself, nearly every time, and it never ends: the addon of the creature has such auras.</summary>
+    Aura
 }
 
 /// <summary>How many times a spell was cast in the moments which are no part of a fight.</summary>
