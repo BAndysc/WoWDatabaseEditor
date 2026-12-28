@@ -53,6 +53,15 @@ public class CreatureScriptMergerTests
         Assert.That(plan.Notes, Has.Count.EqualTo(taken == "" ? 1 : 0));
     }
 
+    /// <summary>The script casts the effect of the spell which was seen.</summary>
+    [Test]
+    public void TheSpellForWhichAnotherStandsIsNotAdded()
+    {
+        var check = Check((Event(0), VerificationResult.CantTell));
+        check = check with { Checks = [check.Checks[0] with { RightSpell = Shield }] };
+        Assert.That(CreatureScriptMerger.Plan(Script((0, Bolt)), check, Script((0, Shield))).IsEmpty);
+    }
+
     [TestCase(1, 14, "")]
     [TestCase(1, 5, "1->new")]
     [TestCase(2, 14, "1->new")]

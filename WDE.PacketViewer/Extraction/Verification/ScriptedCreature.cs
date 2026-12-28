@@ -167,6 +167,8 @@ public sealed class ScriptedCreature
     public HashSet<int> SummonEvents { get; } = new();
     /// <summary>The events which run only in these difficulties of dungeons. The others run everywhere.</summary>
     public Dictionary<int, DungeonModes> EventModes { get; } = new();
+    /// <summary>What it casts only in other difficulties than the one of this part.</summary>
+    public HashSet<uint> CastsInOtherModes { get; } = new();
     /// <summary>The events which do something that is not compared. They must not be replaced as a whole.</summary>
     public HashSet<int> EventsWithMore { get; } = new();
     /// <summary>The events which can't do one more thing at the same moment.</summary>
@@ -200,6 +202,8 @@ public sealed class ScriptedCreature
             return this;
         var part = new ScriptedCreature { Origin = Origin, Events = Events };
         part.Casts.AddRange(Casts.Where(c => RunsIn(c.Place, modes)));
+        part.CastsInOtherModes.UnionWith(Casts.Where(c => !RunsIn(c.Place, modes)).Select(c => c.Spell));
+        part.CastsInOtherModes.ExceptWith(part.Casts.Select(c => c.Spell));
         part.Lines.AddRange(Lines.Where(l => RunsIn(l.Place, modes)));
         part.Flights.AddRange(Flights.Where(f => RunsIn(f.Place, modes)));
         part.Ambient.AddRange(Ambient.Where(a => RunsIn(a.Place, modes)));

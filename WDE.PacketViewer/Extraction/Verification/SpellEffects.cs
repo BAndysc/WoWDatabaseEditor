@@ -6,8 +6,11 @@ namespace WDE.PacketViewer.Extraction.Verification;
 /// <summary>Spells of the script which the creature cast only as the effect of others.</summary>
 internal static class SpellEffects
 {
+    /// <param name="part">gets the result</param>
+    /// <param name="spell">of the script</param>
+    /// <param name="isCauseSeen">another spell with the same name was cast: when the data does not tell the cause it is that one</param>
     /// <returns>false = the spell was no effect of another one, or was cast without it, too. Then nothing is told</returns>
-    public static bool IsOnlyEffect(this CheckedPart part, uint spell)
+    public static bool IsOnlyEffect(this CheckedPart part, uint spell, bool isCauseSeen = false)
     {
         var comparison = part.Comparison;
         var fights = comparison.Fights;
@@ -16,6 +19,8 @@ internal static class SpellEffects
         var cause = CauseOf(comparison, spell);
         var why = $"It was cast {effects.Count} times, but always as the effect of " +
                   $"{(cause is { } known ? comparison.Spells.Named(known) : "an aura or of another spell")}: that one belongs to the script";
+        if (cause == null && isCauseSeen)
+            return false;
         if (cause is { } right && fights.Spells.ContainsKey(right))
             part.Differ(why, effects, faults: ScriptFaults.Action | ScriptFaults.Target, rightSpell: right);
         else

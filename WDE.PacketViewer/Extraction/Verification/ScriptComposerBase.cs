@@ -222,14 +222,15 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
     private bool IsAggroWithRepeat(JsonObject old, JsonObject draft, ScriptFaults faults, SeenTimes? seen) => (int)old[Id]! == AggroEvent && (int)draft[Id]! != HealthEvent &&
         (faults & (ScriptFaults.Repeat | ScriptFaults.Moment | ScriptFaults.FirstTime | ScriptFaults.Chance)) == ScriptFaults.Repeat && seen is { FirstCount: 0 } && HasUsualSlots((int)draft[Id]!) && RangeAt(ParametersOf(draft), RepeatMin).Max > 0;
 
-    /// <summary>Without a second cast in the sniff the pauses of the draft are a guess, and the user knows better.</summary>
+    /// <summary>Without a second cast in the sniff the pauses of the draft are a guess, and the user knows better. So does one whose pauses can be the seen ones.</summary>
     /// <returns>null = the ones of the draft are right</returns>
     private ScriptParameters? WithOldRepeat(JsonObject old, JsonObject draft, ScriptFaults faults, SeenTimes? seen)
     {
-        if ((faults & ScriptFaults.Repeat) != 0 || seen is not { RepeatCount: 0 } || !HasUsualSlots((int)old[Id]!) || !HasUsualSlots((int)draft[Id]!))
+        if ((faults & ScriptFaults.Repeat) != 0 || seen is not { } times || !HasUsualSlots((int)old[Id]!) || !HasUsualSlots((int)draft[Id]!))
             return null;
         var values = ParametersOf(draft);
-        return RangeAt(ParametersOf(old), RepeatMin) is { Max: > 0 } repeat && RangeAt(values, RepeatMin).Max > 0 ? WithRange(values, RepeatMin, repeat) : null;
+        return RangeAt(ParametersOf(old), RepeatMin) is { Max: > 0 } repeat && RangeAt(values, RepeatMin).Max > 0 &&
+               (times.Repeat is not { } pauses || TimerComparison.IsPossible(pauses.Min, repeat)) ? WithRange(values, RepeatMin, repeat) : null;
     }
 
     private static TimeRange Around(SeenRange seen) => new(TimeRounding.Down(seen.Min), TimeRounding.Up(seen.Max));
@@ -256,7 +257,10 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
         // (from the one to the other it would be any time)
         if (times.Min > FarFrom * old.Max || FarFrom * times.Max < old.Min)
             return draft.Length < wider.Length ? draft : wider;
-        return count < FewTimes || wider.Max - wider.Min < draft.Max - draft.Min ? wider : draft;
+        // (the draft leaves out single long pauses. When most of them fit the times of the user, those are right)
+        if (count < FewTimes || wider.Length < draft.Length)
+            return wider;
+        return times.Median >= old.Min ? draft with { Max = Math.Max(draft.Max, Math.Min(old.Max, TimeRounding.Up(times.Max))) } : draft;
     }
 
     private JsonArray? CorrectedActions(JsonObject old, JsonObject draft, ScriptFaults faults)

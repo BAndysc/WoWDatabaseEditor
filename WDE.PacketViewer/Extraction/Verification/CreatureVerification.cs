@@ -76,7 +76,7 @@ public sealed record ScriptCheck
     public SeenTimes? Seen { get; init; }
     [Description("Some packets with it, for sniff_events or packet_list")]
     public IReadOnlyList<int>? Packets { get; init; }
-    /// <summary>Another spell with the same name was cast.</summary>
+    /// <summary>Another spell with the same name was cast. When nothing differs the one of the script stands for it.</summary>
     [JsonIgnore]
     public uint? RightSpell { get; init; }
     /// <summary>What the sniff has something against, None = nothing.</summary>

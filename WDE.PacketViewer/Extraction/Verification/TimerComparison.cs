@@ -140,6 +140,9 @@ public static class TimerComparison
     /// <summary>The timer can't have elapsed so soon.</summary>
     public static bool IsEarly(int milliseconds, int timerMin) => milliseconds + EarlyMs < timerMin;
 
+    /// <summary>The server can be late, but never early.</summary>
+    public static bool IsPossible(int milliseconds, TimeRange timer) => !IsEarly(milliseconds, timer.Min) && !IsOver(milliseconds, timer.Max);
+
     /// <summary>How many times a timer can have elapsed in this time.</summary>
     public static int MostTimes(long milliseconds, int timerMin) => (int)((milliseconds + EarlyMs) / timerMin);
 

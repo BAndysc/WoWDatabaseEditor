@@ -79,7 +79,9 @@ public sealed class CreatureScriptMerger
     private CreatureScriptMerger(ScriptedCreature script, CreatureVerification check, ScriptedCreature draft)
     {
         (this.script, this.check, this.draft) = (script, check, draft);
-        known = SubjectsOf(script).ToLookup(s => s.Subject, s => s.Event);
+        // (the script has a spell which stands for them)
+        var replaced = check.Checks.Where(c => c.Result == VerificationResult.CantTell).Select(c => c.RightSpell).OfType<uint>().Select(spell => new EventSubject(null, new ScriptSubject(ScriptSubjectKind.Spell, spell)));
+        known = SubjectsOf(script).Concat(replaced).ToLookup(s => s.Subject, s => s.Event);
         ownSubjects = ByEvent(script);
         drafted = ByEvent(draft);
     }

@@ -750,6 +750,40 @@ public class CreatureVerifierTests
         Assert.That((check.Result, check.RightSpell), Is.EqualTo(hasSpellData ? (VerificationResult.Differs, (uint?)Shield) : (VerificationResult.CantTell, null)));
     }
 
+    /// <summary>In heroic dungeons newer clients show the spell of the normal ones.</summary>
+    [Test]
+    public void TheSpellOfTheOtherDifficultyIsNoCorrection()
+    {
+        spells.Exists(Arg.Any<uint>()).Returns(true);
+        spells.SpellCount.Returns(2);
+        spells.GetName(Arg.Any<uint>()).Returns("Bolt");
+        Fought(Shield, [3000]);
+        var fight = new Fight { Guid = "c", FirstPacket = 1, StartMs = 0, SeenFromMs = 0, EndMs = FightLength, Mode = DungeonModes.Heroic };
+        fight.Casts.AddRange(fights.Fights[0].Casts);
+        fights.Fights[0] = fight;
+        CastsOf(0, Timed(3000, 4000, 10000, 11000));
+        script.Casts.Add(script.Casts[0] with { Place = new ScriptPlace(ScriptPart.Event, 1), Spell = Shield });
+        (script.EventModes[0], script.EventModes[1]) = (DungeonModes.Heroic, DungeonModes.Normal);
+        var check = Verify();
+        Assert.That(check.Checks.Where(c => c.Place.Index == 0).Select(c => c.Result), Is.EqualTo(new[] { VerificationResult.CantTell }));
+        Assert.That(check.Missing, Is.Empty);
+    }
+
+    /// <summary>An effect casts it, so it was cast.</summary>
+    [Test]
+    public void ATriggeredCastIsNotReplacedByOneWithItsName()
+    {
+        spells.Exists(Arg.Any<uint>()).Returns(true);
+        spells.SpellCount.Returns(2);
+        spells.GetName(Arg.Any<uint>()).Returns("Bolt");
+        Fought(Shield, [3000]);
+        fights.TriggeredCasts.Add(Bolt, 1);
+        CastsOf(0, Timed(3000, 4000, 10000, 11000));
+        var check = Verify();
+        Assert.That(check.Checks.Single().Result, Is.EqualTo(VerificationResult.CantTell));
+        Assert.That(check.Missing, Is.Empty);
+    }
+
     /// <summary>The corrected event needs the target, too.</summary>
     [TestCase(3, false)]
     [TestCase(0, true)]

@@ -84,9 +84,12 @@ public class SmartScriptComposerTests
     [TestCase(4100, 4100, 1, 1000, 4500, 1000, 90000)]
     [TestCase(7500, 8800, 5, 7000, 9000)]
     [TestCase(1200, 2300, 5, 1000, 2500)]
-    public async Task FewTimesOnlyMakeTheRangeWider(int seenMin, int seenMax, int count, int min, int max, int draftMin = 7000, int draftMax = 9000)
+    // (1.8 s is in the range of the user, too)
+    [TestCase(600, 1800, 5, 500, 2000, 500, 1300, 1100)]
+    [TestCase(600, 1800, 5, 500, 1300, 500, 1300, 700)]
+    public async Task FewTimesOnlyMakeTheRangeWider(int seenMin, int seenMax, int count, int min, int max, int draftMin = 7000, int draftMax = 9000, int? median = null)
     {
-        var e = await Corrected(ScriptFaults.Repeat, new SeenTimes { Count = count + 1, Repeat = new SeenRange(seenMin, seenMax, null), RepeatCount = count }, RangeEvent(draftMin, draftMax));
+        var e = await Corrected(ScriptFaults.Repeat, new SeenTimes { Count = count + 1, Repeat = new SeenRange(seenMin, seenMax, median), RepeatCount = count }, RangeEvent(draftMin, draftMax));
         Assert.That(e.Params, Is.EqualTo(new long[] { 0, 40, min, max }));
     }
 
@@ -114,6 +117,16 @@ public class SmartScriptComposerTests
     {
         var e = await Corrected(ScriptFaults.Moment, new SeenTimes { Count = 1, First = new SeenRange(3000, 3000, null), FirstCount = 1 });
         Assert.That(e.Params, Is.EqualTo(new long[] { 5, 30, 1000, 2000 }));
+    }
+
+    /// <summary>The user has 1 - 2 s.</summary>
+    [TestCase(1500, 1000, 2000)]
+    [TestCase(400, 7000, 9000)]
+    [TestCase(8000, 7000, 9000)]
+    public async Task PausesWhichFitStay(int seen, int min, int max)
+    {
+        var e = await Corrected(ScriptFaults.Moment, new SeenTimes { Count = 2, Repeat = new SeenRange(seen, seen, null), RepeatCount = 1 });
+        Assert.That(e.Params, Is.EqualTo(new long[] { 5, 30, min, max }));
     }
 
     /// <summary>It casts at the beginning of each fight, and nothing is known about its pauses.</summary>

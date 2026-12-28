@@ -40,7 +40,9 @@ internal sealed class CreatureComparison(ScriptedCreature script, CombatRecord f
     public void AddNeverRun(int eventIndex, DeadEventReason reason) => checks.Add(new ScriptCheck
     {
         Place = new ScriptPlace(ScriptPart.Event, eventIndex), What = "the event",
-        Result = VerificationResult.Differs, Faults = reason == DeadEventReason.NoPhases ? ScriptFaults.Moment | ScriptFaults.Phase : ScriptFaults.Moment, Why = reason.Describe()
+        Result = VerificationResult.Differs, Faults = reason == DeadEventReason.NoPhases ? ScriptFaults.Moment | ScriptFaults.Phase : ScriptFaults.Moment, Why = reason.Describe(),
+        Seen = Script.Casts.Where(c => c.Place == new ScriptPlace(ScriptPart.Event, eventIndex)).Select(c => Fights.Spells.GetValueOrDefault(c.Spell)).FirstOrDefault(s => s != null) is { } seen
+            ? CastVerifier.TimesOf(seen) : null
     });
 
     public void AddMissing(MissingInScript what, IEnumerable<int>? packets = null) => missing.Add(what with { Packets = Shown(packets) });
@@ -62,6 +64,9 @@ internal readonly record struct CheckedPart(CreatureComparison Comparison, Scrip
 
     public void CantTell(string why, IEnumerable<int>? packets = null, SeenTimes? seen = null) =>
         Add(VerificationResult.CantTell, why, packets, seen);
+
+    /// <summary>Another spell was seen, but the one of the script can stay.</summary>
+    public void StandsFor(uint seenSpell, string why, IEnumerable<int>? packets = null) => Add(VerificationResult.CantTell, why, packets, null, rightSpell: seenSpell);
 
     public void NotSeen(string why, IEnumerable<int>? packets = null) => Add(VerificationResult.NotSeen, why, packets, null);
 

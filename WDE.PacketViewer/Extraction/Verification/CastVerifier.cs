@@ -44,6 +44,7 @@ internal sealed class CastVerifier(CreatureComparison comparison)
         var scripted = script.Casts.Select(c => c.Spell).Concat(script.CastsElsewhere).Concat(script.Ambient.Where(a => a.AlsoInFights).Select(a => a.Action.Spell)).ToHashSet();
         // a spell which a scripted one casts
         scripted.UnionWith(scripted.SelectMany(spells.TriggeredSpells).ToList());
+        scripted.UnionWith(comparison.Checks.Where(c => c.Result == VerificationResult.CantTell).Select(c => c.RightSpell).OfType<uint>());
 
         foreach (var (spell, seen) in fights.Spells)
             if (!scripted.Contains(spell))
@@ -274,6 +275,17 @@ internal sealed class CastVerifier(CreatureComparison comparison)
     {
         if (!fights.AllCasts.Contains(cast.Spell) && SameNamed(cast.Spell) is { } other)
         {
+            if (script.CastsInOtherModes.Contains(other))
+            {
+                part.StandsFor(other, $"Never cast, but {other} with the same name was, which the script casts in the other difficulties. Newer clients show that one in all of them", fights.PacketsOf(other));
+                return true;
+            }
+            if (fights.TriggeredCasts.Contains(cast.Spell))
+            {
+                if (cast.How == null || !part.IsOnlyEffect(cast.Spell, isCauseSeen: true))
+                    part.StandsFor(other, $"The creature casts {other} with the same name, and that one casts it: the script does it directly", fights.PacketsOf(other));
+                return true;
+            }
             // (the right spell can be for somebody else, or at other times, too)
             var seen = fights.Spells[other];
             var problems = ProblemsOf(cast with { Spell = other }, seen, true);
