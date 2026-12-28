@@ -28,6 +28,8 @@ public sealed class SniffEventsInput
     public List<SniffEventType>? Types { get; init; }
     [Description("Leave out the points between the start and the end of moves, for a compact overview")]
     public bool NoPathPoints { get; init; }
+    [Description("One short text per event (in 'lines') instead of objects: about five times smaller, good to read. Moves only with the number of their points")]
+    public bool Compact { get; init; }
     public int Offset { get; init; }
     public const int MaxLimit = 2000;
     [Description("Max events to return (default 200, at most 2000: page with offset)")]
@@ -47,7 +49,12 @@ public sealed class SniffEventsOutput
 {
     public int Total { get; init; }
     public bool Truncated { get; init; }
-    public required List<SniffEventDto> Events { get; init; }
+    [Description("Omitted with compact")]
+    public List<SniffEventDto>? Events { get; init; }
+    [Description("With compact: what the parts of the lines are")]
+    public string? Legend { get; init; }
+    [Description("With compact, in the order of the sniff")]
+    public IReadOnlyList<string>? Lines { get; init; }
 }
 
 [AutoRegister]
@@ -75,7 +82,7 @@ public class SniffEventsTool : McpTool<SniffEventsInput, SniffEventsOutput>
         "points, waits, duration; not what a creature walks or turns while it fights: packet_get shows these packets), spawns/despawns (position, despawn timer), " +
         "deaths, combat and aggro, marks of quest givers, world states, weather, npcflags/faction/display changes, " +
         "phase shifts (with the phases which came and went). Use it to turn a sniff into scripts: e.g. a quest's packet range + the quest giver's guid. " +
-        "Time is ms from the start of the sniff.";
+        "Time is ms from the start of the sniff. To read many events ask for compact ones.";
 
     protected override async Task<SniffEventsOutput> Execute(SniffEventsInput input, CancellationToken token)
     {
@@ -117,7 +124,9 @@ public class SniffEventsTool : McpTool<SniffEventsInput, SniffEventsOutput>
         {
             Total = filtered.Count,
             Truncated = input.Offset + page.Count < filtered.Count,
-            Events = page
+            Events = input.Compact ? null : page,
+            Legend = input.Compact ? SniffEventLine.Legend : null,
+            Lines = input.Compact ? SniffEventLine.Of(page, entryByGuid.ToDictionary(o => o.Key, o => o.Value.Entry)) : null
         };
     }
 }

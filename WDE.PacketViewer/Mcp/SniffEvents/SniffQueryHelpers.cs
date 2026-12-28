@@ -15,14 +15,21 @@ internal static class SniffQueryHelpers
 {
     private static readonly TimeSpan MaxIndexing = TimeSpan.FromMinutes(5);
     private const int ShownMatches = 8;
+    /// <summary>In a short guid: the entry is before it, the last digits come after it.</summary>
+    public const char EntrySeparator = '#';
 
-    /// <summary>A full guid as sniff_objects lists it, or its last hex digits ("3D397F") when they identify one
+    /// <summary>A full guid as sniff_objects lists it, its last hex digits ("3D397F"), or the entry and them ("27741#3D397F"), when they identify one
     /// object of the sniff.</summary>
     public static string ResolveGuid(SniffEventCollector collector, string guid, uint? entry = null)
     {
         var wanted = guid.Trim();
         if (collector.Objects.Values.Any(o => string.Equals(o.Guid, wanted, StringComparison.OrdinalIgnoreCase)))
             return wanted;
+        if (wanted.Split(EntrySeparator) is [var entryBefore, var digits])
+        {
+            wanted = digits;
+            entry = uint.TryParse(entryBefore, out var known) ? known : entry;
+        }
         var suffix = wanted.StartsWith("0x", StringComparison.OrdinalIgnoreCase) ? wanted[2..] : wanted;
         if (suffix.Length == 0 || !suffix.All(Uri.IsHexDigit))
             return wanted;
