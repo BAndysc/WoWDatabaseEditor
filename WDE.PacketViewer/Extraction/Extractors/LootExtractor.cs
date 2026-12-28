@@ -60,8 +60,7 @@ public class LootExtractor : ISniffCandidateExtractor
         /// <summary>How many corpses or chests were opened.</summary>
         public int Openings { get; set; }
         public Dictionary<DroppedItem, SeenItem> Items { get; } = new();
-        public uint MinCoins { get; set; } = uint.MaxValue;
-        public uint MaxCoins { get; set; }
+        public SeenMoney Money { get; set; }
         public List<int> Packets { get; } = new();
     }
 
@@ -70,6 +69,7 @@ public class LootExtractor : ISniffCandidateExtractor
     public static SeenLoot Count(IEnumerable<IReadOnlyList<SniffedLoot>> sniffs, bool isGameObject)
     {
         var result = new SeenLoot();
+        var money = new SeenMoney();
         var openings = new List<List<SniffedLoot>>();
         foreach (var loots in sniffs)
             foreach (var ofOwner in loots.GroupBy(l => l.Owner))
@@ -98,12 +98,11 @@ public class LootExtractor : ISniffCandidateExtractor
                 seen.MinCount = Math.Min(seen.MinCount, count);
                 seen.MaxCount = Math.Max(seen.MaxCount, count);
             }
-            var coins = opening.Max(l => l.Coins);
-            result.MinCoins = Math.Min(result.MinCoins, coins);
-            result.MaxCoins = Math.Max(result.MaxCoins, coins);
+            money.Add(opening.Max(l => l.Coins));
             result.Packets.Add(opening[0].Packet);
         }
         result.Openings = openings.Count;
+        result.Money = money;
         return result;
     }
 
@@ -194,7 +193,7 @@ public class LootExtractor : ISniffCandidateExtractor
         {
             LootIds = ids, Known = known, Missing = missing, LeftOut = new LeftOutItems(unknown, taken, currencies, everywhere), Usual = usual,
             QuestItems = (await rows.GetQuestItems(missing.Where(i => !i.Key.IsCurrency).Select(i => i.Key.Id).ToList())).ToHashSet(),
-            SetMoney = type == LootSourceType.Creature && seen.MaxCoins > 0 && await rows.GetMaxMoney(entry) == 0
+            SetMoney = type == LootSourceType.Creature && seen.Money.Corpses > 0 && await rows.GetMaxMoney(entry) == 0
         };
     }
 
@@ -204,7 +203,7 @@ public class LootExtractor : ISniffCandidateExtractor
         var what = (loot.IsGameObject ? "opening" : loot.Type == LootSourceType.Creature ? "corpse" : "creature") + (seen.Openings == 1 ? "" : "s");
         var notes = new List<string>
         {
-            $"The chances are of {seen.Openings} {what}{(seen.Openings >= GoodSample ? ": check them"
+            loot.Missing.Count == 0 ? $"{seen.Openings} {what} seen" : $"The chances are of {seen.Openings} {what}{(seen.Openings >= GoodSample ? ": check them"
                 : loot.Missing.Any(i => UsualChance(loot, i.Key) != null) ? " and of how others drop the items: check them" : ": only a guess, set them yourself")}"
         };
         if (loot.Known.Count == 0)
@@ -224,8 +223,9 @@ public class LootExtractor : ISniffCandidateExtractor
                       ". When it has no world drops yet, give it the references the others of its level have");
         if (loot.LeftOut.Currencies > 0)
             notes.Add($"{loot.LeftOut.Currencies} currencies left out, this core has none in loot");
-        if (loot.Type == LootSourceType.Creature && seen.MaxCoins > 0)
-            notes.Add($"Money: {seen.MinCoins} - {seen.MaxCoins} copper{(loot.SetMoney ? ", none in the database. A group shares it" : "")}");
+        if (loot.Type == LootSourceType.Creature && seen.Money is { Corpses: > 0 } money)
+            notes.Add($"Money: {(money.Min == money.Max ? money.Min : $"{money.Min} - {money.Max}")} copper{(loot.SetMoney ? ", none in the database. A group shares it" : "")}" +
+                      (loot.SetMoney && money.IsRangeGuessed ? $". Seen only {(money.Corpses == 1 ? "once" : $"{money.Corpses} times")}: the usual range around it is set" : ""));
         if (loot.IsGameObject && loot.LootIds.Count == 0)
             notes.Add("The template has no loot id: nothing to add the rows to");
         // the entry is the usual id, unless another creature has it already
@@ -248,7 +248,7 @@ public class LootExtractor : ISniffCandidateExtractor
                         ? "has money, but none in the database" : "drops what the database has"),
             Details = new
             {
-                opened = seen.Openings, coins = seen.MaxCoins > 0 ? new[] { seen.MinCoins, seen.MaxCoins } : null, inDatabase = loot.Known.Count,
+                opened = seen.Openings, coins = seen.Money.Corpses > 0 ? new[] { seen.Money.Min, seen.Money.Max } : null, inDatabase = loot.Known.Count,
                 missing = missing.Select(i => new { item = i.Key.Id, currency = i.Key.IsCurrency, name = NameOf(i.Key),
                     times = i.Value.Times, min = i.Value.MinCount, max = i.Value.MaxCount }).ToList()
             },
@@ -262,7 +262,10 @@ public class LootExtractor : ISniffCandidateExtractor
         if (loot.SetLootId)
             transaction.Add(rows.SetCreatureLootId(loot.Type, loot.Entry, loot.LootId));
         if (loot.SetMoney)
-            transaction.Add(rows.SetMoney(loot.Entry, Math.Max(1, loot.Seen.MinCoins), loot.Seen.MaxCoins));
+        {
+            var (min, max) = loot.Seen.Money.Range();
+            transaction.Add(rows.SetMoney(loot.Entry, min, max));
+        }
         if (loot.Missing.Count > 0)
             transaction.Add(rows.Insert(loot.Type, loot.LootId, loot.Missing.Select(i => new LootRow(i.Key.Id, i.Key.IsCurrency,
                 Chance(i.Value.Times, loot.Seen.Openings, UsualChance(loot, i.Key)), rows.KnowsQuestItems && loot.QuestItems.Contains(i.Key.Id),
