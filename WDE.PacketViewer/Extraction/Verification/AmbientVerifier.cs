@@ -67,20 +67,30 @@ internal sealed class AmbientVerifier(CreatureComparison comparison)
 
     private void VerifySeen(CheckedPart part, ScriptedAmbient scripted, AmbientObservation seen)
     {
-        var kind = scripted.Action.Kind;
         // its other lines and emotes have pauses of their own
-        var isAll = kind switch
-        {
-            AmbientKind.Lines => seen.Lines.Keys.All(line => Says(scripted.Action, line)),
-            AmbientKind.Emotes => seen.Emotes.Keys.All(scripted.Action.Emotes.Contains),
-            _ => true
-        };
-        var problems = ProblemsOf(scripted, seen, isAll).ToList();
+        var others = OthersOf(scripted.Action, seen);
+        var problems = ProblemsOf(scripted, seen, others == null).ToList();
         var when = new SeenTimes { Count = seen.Count, Repeat = TimeRange.Of(seen.Intervals) };
         if (problems.Count > 0)
             part.Differ(string.Join("; ", problems.Select(p => p.Text)), seen.Packets, when, problems.Aggregate(ScriptFaults.None, (all, problem) => all | problem.Fault));
         else
-            part.Confirm(isAll ? null : $"It {(kind == AmbientKind.Lines ? "says other lines" : "plays other emotes")} as well, so the pauses are not compared", seen.Packets, when);
+            part.Confirm(others == null ? null : $"It also {others}, so the pauses are not compared", seen.Packets, when);
+    }
+
+    /// <summary>What it does as well and this event does not.</summary>
+    /// <returns>null = nothing</returns>
+    private string? OthersOf(AmbientAction action, AmbientObservation seen)
+    {
+        switch (action.Kind)
+        {
+            case AmbientKind.Lines when seen.Lines.Keys.Where(line => !Says(action, line)).ToList() is { Count: > 0 } lines:
+                return $"says {string.Join(", ", lines.Take(ShownTexts).Select(line => $"'{line}'"))}{(lines.Count > ShownTexts ? $" and {lines.Count - ShownTexts} more" : "")}";
+            case AmbientKind.Emotes when seen.Emotes.Keys.Where(emote => !action.Emotes.Contains(emote)).ToList() is { Count: > 0 } emotes:
+                var unknown = emotes.Where(emote => !script.EmotesElsewhere.Contains(emote) && !script.Ambient.Any(a => a.Action.Emotes.Contains(emote))).ToList();
+                return $"plays the emotes {string.Join(", ", emotes)}{(unknown.Count > 0 ? $" (nothing in the script plays {string.Join(", ", unknown)})" : "")}";
+            default:
+                return null;
+        }
     }
 
     private IEnumerable<CastProblem> ProblemsOf(ScriptedAmbient scripted, AmbientObservation seen, bool isAll)
@@ -108,7 +118,7 @@ internal sealed class AmbientVerifier(CreatureComparison comparison)
         if (isOnlyOne && TimerComparison.Compare(seen.Intervals, timer) is { } wrong)
             return new CastProblem(ScriptFaults.FirstTime | ScriptFaults.Repeat, $"The pauses: {wrong}");
         return seen.Stops ? new CastProblem(ScriptFaults.Moment,
-            $"After it creatures were in sight for up to {seen.LongestSilence / 1000f:0.#} s without it: something starts it, and no timer") : null;
+            $"After it creatures were in sight for up to {seen.LongestSilence.Seconds()} without it: something starts it, and no timer") : null;
     }
 
     /// <returns>null = it can go on in fights, or none was long enough</returns>
@@ -135,8 +145,8 @@ internal sealed class AmbientVerifier(CreatureComparison comparison)
         var before = script.Ambient.FirstOrDefault(a => a.Place == scripted.Place && a is { AtMs: not null, Action.Kind: AmbientKind.Spell } && a.Action.Spell == follow.First);
         if (before?.AtMs is not { } atBefore || Math.Abs(at - atBefore - follow.DelayMs) <= ListTolerance)
             return null;
-        return $"It always came {follow.DelayMs / 1000f:0.#} s after {spells.Named(follow.First)} ({follow.Times} times), " +
-               $"the list casts it {Math.Abs(at - atBefore) / 1000f:0.#} s {(at < atBefore ? "before" : "after")} that";
+        return $"It always came {follow.DelayMs.Seconds()} after {spells.Named(follow.First)} ({follow.Times} times), " +
+               $"the list casts it {Math.Abs(at - atBefore).Seconds()} {(at < atBefore ? "before" : "after")} that";
     }
 
     private string? WrongTarget(AmbientAction action, AmbientObservation seen)

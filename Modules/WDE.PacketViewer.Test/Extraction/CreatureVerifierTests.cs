@@ -370,6 +370,18 @@ public class CreatureVerifierTests
         Assert.That(verification.Missing, Has.Count.EqualTo(hit == null ? 1 : 0));
     }
 
+    [Test]
+    public void EmotesWhichTheScriptLacksAreNamed()
+    {
+        var seen = new AmbientObservation { Count = 9 };
+        (seen.Emotes[1], seen.Emotes[5], seen.Emotes[6]) = (3, 3, 3);
+        script.Ambient.Add(new ScriptedAmbient(new ScriptPlace(ScriptPart.Event, 0), new AmbientAction { Kind = AmbientKind.Emotes, Emotes = [1], RepeatMin = 5000, RepeatMax = 6000 }, true));
+        script.Ambient.Add(new ScriptedAmbient(new ScriptPlace(ScriptPart.Event, 1), new AmbientAction { Kind = AmbientKind.Emotes, Emotes = [5], RepeatMin = 5000, RepeatMax = 6000 }, true));
+        var first = CreatureVerifier.Verify(script, fights, new AmbientRecord { Entry = Entry, Actions = { [AmbientKey.Emotes] = seen } }, spells).Checks[0];
+        Assert.That(first.Result, Is.EqualTo(VerificationResult.Confirmed));
+        Assert.That(first.Why, Does.Contain("plays the emotes 5, 6 (nothing in the script plays 6)"));
+    }
+
     [TestCase(9u, false, VerificationResult.Confirmed)]
     [TestCase(10u, false, VerificationResult.Differs)]
     [TestCase(null, false, VerificationResult.Confirmed)]
