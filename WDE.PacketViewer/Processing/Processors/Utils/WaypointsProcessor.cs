@@ -368,6 +368,10 @@ namespace WDE.PacketViewer.Processing.Processors
             return true;
         }
 
+        /// <summary>Who turns less goes on in one direction, 0.5 is any direction.</summary>
+        private const float MinTurning = 0.35f;
+        private const float StaysAroundRatio = 0.8f;
+
         public float RandomMovementPacketRatio(UniversalGuid guid)
         {
             if (notRandom.Contains(guid))
@@ -431,7 +435,8 @@ namespace WDE.PacketViewer.Processing.Processors
 
                 if (anglesCount == 0)
                     return 0.5f;
-                return 1 - ((anglesSum / anglesCount) / 2 + 0.5f);
+                var turning = 1 - ((anglesSum / anglesCount) / 2 + 0.5f);
+                return turning >= MinTurning && WanderShape.StaysAround(state.Paths) ? Math.Max(turning, StaysAroundRatio) : turning;
             }
 
             if (!cachedRatios.TryGetValue(guid, out var ratio))
