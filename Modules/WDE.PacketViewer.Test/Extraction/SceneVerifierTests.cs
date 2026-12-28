@@ -253,6 +253,21 @@ public class SceneVerifierTests
         Assert.That(Verify().Steps[2].Result, Is.EqualTo(expected));
     }
 
+    [TestCase(false, VerificationResult.Differs)]
+    [TestCase(true, VerificationResult.Confirmed)]
+    public void WhoSummonsIsOnlyComparedWhenItIsKnown(bool isUnknown, VerificationResult expected)
+    {
+        const uint summoned = 99;
+        foreach (var (time, text) in new[] { (0, "a"), (4000, "b") })
+        {
+            script.Steps.Add(Step(script, time, SceneStepKind.Talk) with { Texts = [text], IsByAnother = false });
+            seen.Add(new SceneStep { Kind = SceneStepKind.Talk, Entry = Actor, Actor = "first", Time = time, Text = text });
+        }
+        script.Steps.Add(Step(script, 8000, SceneStepKind.Summon) with { Ids = [summoned], IsByAnother = false });
+        seen.Add(new SceneStep { Kind = SceneStepKind.Summon, Entry = Actor, Actor = "second", Time = 8000, Id = summoned, IsSummonerUnknown = isUnknown });
+        Assert.That(Verify().Steps[2].Result, Is.EqualTo(expected));
+    }
+
     [Test]
     public void ACreatureWhichDoesTheSameAsTheOtherIsNotTheWrongOne()
     {

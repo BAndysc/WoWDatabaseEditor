@@ -193,7 +193,7 @@ public sealed record TriggerCheck
                 hit = Closer(hit, e, startMs);
             else if (SceneTrigger.Of(e) is { } seen && (seen.Kind != SceneTriggerKind.Spawn || e.Guid == mainActor))
             {
-                if (IsSame(trigger, seen) && !IsClickOnAnother(trigger, e, mainActor))
+                if (IsSame(trigger, seen) && !(IsClickOnAnother(trigger, e, mainActor) && !IsSpawnedAfter(events, i, mainActor)))
                     same = Closer(same, e, startMs);
                 else if (trigger.Kind == seen.Kind)
                     sameKind = Closer(sameKind, e, startMs);
@@ -212,6 +212,15 @@ public sealed record TriggerCheck
 
     /// <summary>Players click one creature of the entry after another, each starts its own script.</summary>
     private static bool IsClickOnAnother(ScriptedTrigger trigger, SniffEvent e, string mainActor) => trigger.Kind == SceneTriggerKind.SpellClick && e.Guid != null && e.Guid != mainActor;
+
+    /// <summary>Then nobody could click it: the click on another one brought it.</summary>
+    private static bool IsSpawnedAfter(IReadOnlyList<SniffEvent> events, int click, string mainActor)
+    {
+        for (int i = click + 1; i < events.Count && events[i].TimeMs <= events[click].TimeMs + NearMs; ++i)
+            if (events[i].Type == SniffEventType.Spawn && events[i].Guid == mainActor)
+                return true;
+        return false;
+    }
 
     private static SniffEvent Closer(SniffEvent? one, SniffEvent other, long time) => one == null || Math.Abs(other.TimeMs - time) < Math.Abs(one.TimeMs - time) ? other : one;
 

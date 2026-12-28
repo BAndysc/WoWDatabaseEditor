@@ -64,6 +64,15 @@ public class TriggerCheckTests
         Assert.That(TriggerCheck.TimeOf(trigger, events, Actor, Start), Is.EqualTo(Start - 3000));
     }
 
+    [TestCase(Start - 100, VerificationResult.Confirmed, Description = "the click on the first one brought it")]
+    [TestCase(Start - 3000, VerificationResult.Differs, Description = "it was there already")]
+    public void AClickCanBringTheActor(long spawned, VerificationResult result)
+    {
+        List<SniffEvent> events = [Event(SniffEventType.Spawn, spawned), Event(SniffEventType.PlayerSpellClick, Start - 1000, guid: "another")];
+        events.Sort((a, b) => a.TimeMs.CompareTo(b.TimeMs));
+        Assert.That(Check(new ScriptedTrigger(SceneTriggerKind.SpellClick, Entry: Entry), events).Result, Is.EqualTo(result));
+    }
+
     [TestCase(false, true)]
     [TestCase(true, false)]
     public void OnlyAFightCanBeLeft(bool fights, bool isWrong)
