@@ -70,20 +70,8 @@ public class SceneExtractor : ISniffCandidateExtractor
         for (int i = 0; i < context.Sniffs.Count; ++i)
             scenes.AddRange(Find(context.Sniffs[i].Events, context.Sniffs[i].Objects.Values, i));
 
-        // the same lines of the same creatures are plays of one scene: a play can lack a line which was not heard
-        var groups = new List<List<Scene>>();
-        foreach (var scene in scenes.OrderByDescending(s => s.Lines.Count))
-        {
-            var said = scene.Lines.Select(l => (l.Entry, l.Text)).ToHashSet();
-            var same = groups.FirstOrDefault(g => !AreOfOtherQuests(g[0].Trigger, scene.Trigger) && g[0].Lines.Count(l => said.Contains((l.Entry, l.Text))) * 2 >= said.Count || IsOtherAnswer(g[0], scene));
-            if (same != null)
-                same.Add(scene);
-            else
-                groups.Add(new List<Scene> { scene });
-        }
-
         var usages = scriptUsage == null ? null : await scriptUsage.FindTexts(scenes.SelectMany(s => s.Lines).Select(l => l.Text!).Distinct().ToList());
-        foreach (var plays in groups)
+        foreach (var plays in ByScene(scenes))
         {
             token.ThrowIfCancellationRequested();
             var scene = plays[0];
@@ -91,46 +79,85 @@ public class SceneExtractor : ISniffCandidateExtractor
             if (context.OnlyEntry is { } only && !entries.Contains(only) || entries.Any(e => database.GetCachedCreatureTemplate(e) == null))
                 continue;
 
-            var texts = scene.Lines.Select(l => (entry: l.Entry!.Value, text: l.Text!)).Distinct().ToList();
+            var lines = scene.Lines.Select(l => new LineOfCreature(l.Entry!.Value, l.Text!)).Distinct().ToList();
             int scripted = 0;
-            foreach (var (entry, text) in texts)
-                if (usages != null
-                        ? usages.Of(text) is { Scripts.Count: > 0 }
-                        : context.ScriptsOf(database.GetCachedCreatureTemplate(entry)!) != null && (await database.GetCreatureTextsByEntryAsync(entry)).Any(t => SceneText.Same(t.Text, text)))
+            foreach (var line in lines)
+                if (await IsScripted(context, line, usages))
                     scripted++;
-            if (scripted == texts.Count && !context.IncludeExisting)
+            if (scripted == lines.Count && !context.IncludeExisting)
                 continue;
 
             var notes = new List<string>();
             if (scripted > 0)
-                notes.Add($"{scripted} of {texts.Count} lines are scripted already");
-            var triggers = plays.Where(p => p.Trigger != null).GroupBy(p => p.Trigger!.Description).OrderByDescending(g => g.Count()).ToList();
-            foreach (var trigger in triggers.Take(ShownTriggers))
-                notes.Add($"Right before it ({trigger.Count()} of {plays.Count} times): {trigger.Key}");
-            var inSniff = plays.Where(p => p.Sniff == scene.Sniff).ToList();
-            // two spawns can play it, each at its own times
-            var starts = inSniff.Where(p => p.Actors[0] == scene.Actors[0]).Select(p => p.StartMs).Order().ToList();
-            if (inSniff.Count > 1)
-                notes.Add($"Played {inSniff.Count} times in this sniff" + (starts.Count > 1 ? $", {PlayPauses.Of(scene.Actors[0], starts, context.Sniffs[scene.Sniff].Events).Describe()}" : ""));
-            if (context.Sniffs.Count > 1)
-                notes.Add($"It is in the sniffs: {string.Join(", ", plays.Select(p => p.Sniff).Distinct().Order())} (position in documentIndexes)");
-            var names = entries.First(ShownItems.InTitle, e => $"{database.GetCachedCreatureTemplate(e)?.Name} ({e})");
-            result.Add(new SniffCandidate
-            {
-                Id = $"scene:{entries[0]}:{StableHash(texts[0].text):x}", Kind = Kind, Entry = entries[0], Notes = notes, SniffGuids = scene.Actors.Take(MaxActors).ToList(),
-                Packets = new List<int> { scene.FromPacket, scene.ToPacket },
-                Scene = new SniffSceneRange(scene.Sniff, scene.FromPacket, scene.ToPacket, scene.Actors.Take(MaxActors).ToList()),
-                Confidence = plays.Count > 1 || scene.Trigger != null && await scene.Trigger.IsAbout(entries, database) ? ExtractionConfidence.High
-                    : entries.Count > 1 || scene.Trigger != null ? ExtractionConfidence.Medium : ExtractionConfidence.Low,
-                Title = $"{names}: {scene.Lines.Count} line{(scene.Lines.Count == 1 ? "" : "s")}, \"{Shorten(texts[0].text)}\"",
-                Details = new
-                {
-                    sniff = scene.Sniff, fromPacket = scene.FromPacket, toPacket = scene.ToPacket, actors = scene.Actors.Take(MaxActors).ToList(),
-                    lines = scene.Lines.Take(MaxShownLines).Select(l => $"{l.TimeMs - scene.StartMs} ms {l.Entry}: {l.Text}").ToList(),
-                    plays = plays.Skip(1).Take(ShownPlays).Select(p => new { sniff = p.Sniff, fromPacket = p.FromPacket, toPacket = p.ToPacket }).ToList()
-                }
-            });
+                notes.Add($"{scripted} of {lines.Count} lines are scripted already");
+            AddNotes(context, plays, notes);
+            result.Add(await Suggest(plays, entries, notes));
         }
+    }
+
+    private readonly record struct LineOfCreature(uint Entry, string Text);
+
+    /// <summary>The same lines of the same creatures are plays of one scene: a play can lack a line which was not heard.</summary>
+    /// <returns>the plays of each scene, the one with the most lines first</returns>
+    private static List<List<Scene>> ByScene(IEnumerable<Scene> scenes)
+    {
+        var groups = new List<List<Scene>>();
+        foreach (var scene in scenes.OrderByDescending(s => s.Lines.Count))
+        {
+            var said = scene.Lines.Select(l => (l.Entry, l.Text)).ToHashSet();
+            if (groups.Find(g => !AreOfOtherQuests(g[0].Trigger, scene.Trigger) && g[0].Lines.Count(l => said.Contains((l.Entry, l.Text))) * 2 >= said.Count || IsOtherAnswer(g[0], scene)) is { } same)
+                same.Add(scene);
+            else
+                groups.Add([scene]);
+        }
+        return groups;
+    }
+
+    /// <summary>Without usages (nothing knows which scripts say a text) the texts of the creature tell it.</summary>
+    private async Task<bool> IsScripted(SniffExtractionContext context, LineOfCreature line, TextUsages? usages) => usages != null
+        ? usages.Of(line.Text) is { Scripts.Count: > 0 }
+        : context.ScriptsOf(database.GetCachedCreatureTemplate(line.Entry)!) != null && (await database.GetCreatureTextsByEntryAsync(line.Entry)).Any(t => SceneText.Same(t.Text, line.Text));
+
+    /// <summary>What starts the scene, and how often.</summary>
+    private static void AddNotes(SniffExtractionContext context, IReadOnlyList<Scene> plays, List<string> notes)
+    {
+        var scene = plays[0];
+        var triggers = plays.Where(p => p.Trigger != null).GroupBy(p => p.Trigger!.Description).OrderByDescending(g => g.Count()).ToList();
+        foreach (var trigger in triggers.Take(ShownTriggers))
+            notes.Add($"Right before it ({trigger.Count()} of {plays.Count} times): {trigger.Key}");
+        var inSniff = plays.Where(p => p.Sniff == scene.Sniff).ToList();
+        // two spawns can play it, each at its own times
+        var starts = inSniff.Where(p => p.Actors[0] == scene.Actors[0]).Select(p => p.StartMs).Order().ToList();
+        if (inSniff.Count > 1)
+            notes.Add($"Played {inSniff.Count} times in this sniff" + (starts.Count > 1 ? $", {PlayPauses.Of(scene.Actors[0], starts, context.Sniffs[scene.Sniff].Events).Describe()}" : ""));
+        if (context.Sniffs.Count > 1)
+            notes.Add($"It is in the sniffs: {string.Join(", ", plays.Select(p => p.Sniff).Distinct().Order())} (position in documentIndexes)");
+    }
+
+    /// <param name="plays">of the scene</param>
+    /// <param name="entries">the ones who speak</param>
+    /// <param name="notes">for the reader</param>
+    private async Task<SniffCandidate> Suggest(IReadOnlyList<Scene> plays, IReadOnlyList<uint> entries, List<string> notes)
+    {
+        var scene = plays[0];
+        var firstLine = scene.Lines[0].Text!;
+        var actors = scene.Actors.Take(MaxActors).ToList();
+        var names = entries.First(ShownItems.InTitle, e => $"{database.GetCachedCreatureTemplate(e)?.Name} ({e})");
+        return new SniffCandidate
+        {
+            Id = $"scene:{entries[0]}:{StableHash(firstLine):x}", Kind = Kind, Entry = entries[0], Notes = notes, SniffGuids = actors,
+            Packets = [scene.FromPacket, scene.ToPacket],
+            Scene = new SniffSceneRange(scene.Sniff, scene.FromPacket, scene.ToPacket, actors),
+            Confidence = plays.Count > 1 || scene.Trigger != null && await scene.Trigger.IsAbout(entries, database) ? ExtractionConfidence.High
+                : entries.Count > 1 || scene.Trigger != null ? ExtractionConfidence.Medium : ExtractionConfidence.Low,
+            Title = $"{names}: {scene.Lines.Count} line{(scene.Lines.Count == 1 ? "" : "s")}, \"{Shorten(firstLine)}\"",
+            Details = new
+            {
+                sniff = scene.Sniff, fromPacket = scene.FromPacket, toPacket = scene.ToPacket, actors,
+                lines = scene.Lines.Take(MaxShownLines).Select(l => $"{l.TimeMs - scene.StartMs} ms {l.Entry}: {l.Text}").ToList(),
+                plays = plays.Skip(1).Take(ShownPlays).Select(p => new { sniff = p.Sniff, fromPacket = p.FromPacket, toPacket = p.ToPacket }).ToList()
+            }
+        };
     }
 
     /// <param name="events">of the sniff</param>

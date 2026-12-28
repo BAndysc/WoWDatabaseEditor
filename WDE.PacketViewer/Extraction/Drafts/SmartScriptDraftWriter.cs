@@ -18,7 +18,6 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
 {
     /// <summary>Of the flee action: it says that it runs away.</summary>
     private const int WithEmote = 1;
-    private const int MaxRandomEmotes = 6;
     private const int FriendDistance = 40;
     /// <summary>How many spells one query asks for.</summary>
     private const int SpellsAtOnce = 50;
@@ -145,83 +144,9 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
             ? new SmartCreatureTexts(entry, await database.GetCreatureTextsByEntryAsync(entry), (await inUse.Of(entry)).NextGroup,
                 await SceneBroadcastTexts.Find(database, actions.Select(a => a.Line).OfType<SceneStep>()), newTexts, GroupsOfCombat)
             : null;
-        SmartAction ToAction(AmbientAction action) => action.Kind switch
-        {
-            AmbientKind.Spell when action.Answers is { IsOnCaster: true } => Action(SmartActionType.Cast, Invoker, [action.Spell]),
-            AmbientKind.Spell => CastOn(action.Spell, action.TargetEntry),
-            AmbientKind.Lines => Action(SmartActionType.Talk, null, [texts!.GroupOf(action.Line!, out _)]),
-            _ => action.Emotes.Count == 1 ? Action(SmartActionType.Emote, null, [action.Emotes[0]])
-                : Action(SmartActionType.RandomEmote, null, [.. action.Emotes.Take(MaxRandomEmotes)])
-        };
-
-        static SmartAction CastOn(uint spell, uint? target) => Action(SmartActionType.Cast, target is { } entry ? Closest(entry) : Self, [spell]);
-
-        var lists = new List<SniffScriptDraft>();
-        var actionOf = new Dictionary<AmbientAction, SmartAction>();
-        foreach (var action in actions)
-            actionOf[action] = action.OrElse.Count == 0 ? ToAction(action) : await OneOf([new AmbientSpell(action.Spell, action.TargetEntry, action.NeedsTarget), .. action.OrElse]);
-
-        // a random action exists only for lists
-        async Task<SmartAction> OneOf(IReadOnlyList<AmbientSpell> choice)
-        {
-            var ids = new List<long>();
-            foreach (var one in choice.Take(MaxRandomLists))
-            {
-                var id = await FindFreeList(entry, lists.Count);
-                ids.Add(id);
-                lists.Add(Draft((uint)id, [new SmartEvent { Id = SmartEventType.UpdateInCombat, Params = [0, 0, 0, 0],
-                    Actions = [CastOn(one.Spell, one.TargetEntry)] }], SmartScriptType.TimedActionList));
-            }
-            return Action(SmartActionType.CallRandomTimedActionList, null, [.. ids]);
-        }
-
-        IReadOnlyList<SmartAction> WithNext(AmbientAction action)
-        {
-            var list = new List<SmartAction> { Meta(SmartActionType.BeginInlineActionList, [(long)SmartActionListTimer.Always, 0]), actionOf[action] };
-            var time = 0;
-            foreach (var next in action.Then)
-            {
-                if (next.DelayMs > time)
-                    list.Add(Meta(SmartActionType.After, [next.DelayMs - time, next.DelayMs - time]));
-                time = next.DelayMs;
-                list.Add(CastOn(next.Spell, next.TargetEntry));
-            }
-            return list;
-        }
-
-        SmartEvent AnswerOf(AmbientAction action, SpellAnswer answer) => new()
-        {
-            Id = SmartEventType.SpellHit, Params = [answer.Hit],
-            Actions = answer.IsAtOnce ? [actionOf[action]]
-                : [Meta(SmartActionType.BeginInlineActionList, [(long)SmartActionListTimer.Always, 0]), Meta(SmartActionType.After, [answer.After.Min, answer.After.Max]), actionOf[action]]
-        };
-
-        // the spell only tells the lists apart
-        var script = Draft(entry, actions.Where(a => a.Answers == null)
-            .GroupBy(a => (First: a.FirstMs, a.RepeatMin, a.RepeatMax, List: a.Then.Count > 0 ? a.Spell : 0)).Select(together => new SmartEvent
-        {
-            Id = SmartEventType.UpdateOutOfCombat, Params = [together.Key.First ?? together.Key.RepeatMin, together.Key.First ?? together.Key.RepeatMax,
-                together.Key.RepeatMin, together.Key.RepeatMax],
-            Actions = together.Key.List != 0 ? WithNext(together.Single()) : together.Select(action => actionOf[action]).ToList()
-        }).Concat(from action in actions let answer = action.Answers where answer.HasValue select AnswerOf(action, answer.Value)));
-        return newTexts.Count > 0 ? [SmartCreatureTexts.Insert(newTexts, notes), .. lists, script] : [.. lists, script];
+        var script = await new SmartAmbientWriter(entry, database, texts).Write(actions);
+        return newTexts.Count > 0 ? [SmartCreatureTexts.Insert(newTexts, notes), .. script] : script;
     }
-
-    /// <summary>So many lists have the action.</summary>
-    private const int MaxRandomLists = 6;
-    /// <summary>The numbers of the timed lists of a creature begin with its entry.</summary>
-    private const int ListsOfEntry = 100;
-
-    /// <param name="entry">of the creature</param>
-    /// <param name="skip">so many free ones are taken by other drafts</param>
-    private async Task<long> FindFreeList(uint entry, int skip)
-    {
-        var id = (long)entry * ListsOfEntry;
-        while ((await database.GetScriptForAsync(0, (int)id, SmartScriptType.TimedActionList)).Count > 0 || skip-- > 0)
-            id++;
-        return id;
-    }
-
 
     public async Task<IReadOnlyList<SniffScriptDraft>> AtStops(uint entry, IReadOnlyList<PathWithStops> paths, List<string> notes)
     {

@@ -19,16 +19,13 @@ namespace WDE.PacketViewer.Extraction.Drafts;
 [RequiresCore("CMaNGOS-WoTLK", "CMaNGOS-TBC", "CMaNGOS-Classic")]
 public class MangosScriptDraftWriter : ISniffScriptDraftWriter
 {
-    private const int MaxTextsOfEvent = 3;
     /// <summary>%s attempts to run away in fear!</summary>
     private const int TextFlee = 1150;
-    private const int MaxRandomEmotes = 3;
     /// <summary>A caster stands there and casts its main spell, it goes into melee without mana.</summary>
     private const int RangedModeCaster = 2, RangedModeDistance = 35;
     private const int FriendDistance = 40;
     /// <summary>How many spells one query asks for.</summary>
     private const int SpellsAtOnce = 50;
-    private const int AnySchool = -1;
 
     private readonly IDatabaseProvider database;
     private readonly IMySqlExecutor executor;
@@ -43,10 +40,8 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
         spellLists = new MangosSpellLists(executor);
     }
 
-    private static EventAiAction Cast(uint spell, EventAiTarget target, int flags = 0) => new(EventAiActionType.Cast, [spell, (long)target, flags]);
-
     private static EventAiAction Cast(CombatSpell spell) =>
-        Cast(spell.Spell, SpellListSpells.ToEventTarget(spell.Target), spell.CastFlags | (int)((spell.IsMainSpell ? EventAiCastFlags.MainSpell : 0) |
+        CastSpell(spell.Spell, SpellListSpells.ToEventTarget(spell.Target), spell.CastFlags | (int)((spell.IsMainSpell ? EventAiCastFlags.MainSpell : 0) |
             (spell.NeedsNoAura ? EventAiCastFlags.AuraNotPresent : 0) | (spell.OnlyPlayers ? EventAiCastFlags.PlayerOnly : 0)));
 
     private static EventAiEventFlags FlagsOf(DungeonModes modes) => (EventAiEventFlags)modes.ToEventFlags();
@@ -120,25 +115,10 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
             events.Add(new EventAiEvent
             {
                 Id = EventAiEventType.Death, Chance = onDeath.Chance == CombatSpell.Always ? null : onDeath.Chance,
-                Actions = [Cast(onDeath.Spell, onDeath.Target == CombatTarget.Self ? EventAiTarget.Self : EventAiTarget.Invoker, (int)EventAiCastFlags.Triggered)]
+                Actions = [CastSpell(onDeath.Spell, onDeath.Target == CombatTarget.Self ? EventAiTarget.Self : EventAiTarget.Invoker, (int)EventAiCastFlags.Triggered)]
             });
         Speak(CombatCast.Death, EventAiEventType.Death);
         return events.Count == 0 ? [] : [EventAi(entry, events)];
-    }
-
-    /// <returns>null = the database knows none of the texts</returns>
-    private static EventAiAction? Say(SceneStep line, SceneBroadcastTexts texts, List<string> notes)
-    {
-        var said = line.Texts.ToList();
-        foreach (var unknown in said.Where(t => texts.Of(t) == null))
-            notes.Add($"broadcast_text has no '{unknown}': add it and then the text to the script");
-        foreach (var known in said)
-            if (texts.Of(known) is { } text)
-                NoteOtherChatType(known, line.ChatType, text, notes);
-        long[] ids = [.. said.Select(texts.Of).OfType<IBroadcastText>().Select(t => (long)t.Id)];
-        if (ids.Length > MaxTextsOfEvent)
-            notes.Add($"The creature says {ids.Length} texts, the draft has the {MaxTextsOfEvent} most frequent ones: an action takes no more");
-        return ids.Length > 0 ? new EventAiAction(EventAiActionType.Text, [.. ids.Take(MaxTextsOfEvent)]) : null;
     }
 
     public async Task<ILookup<uint, CombatPrecedent>> PrecedentsOf(IReadOnlyCollection<uint> spells)
@@ -168,81 +148,8 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
     }, new EventAiAction(EventAiActionType.Cast, [line.GetActionParameter(action, 0), line.GetActionParameter(action, 1), line.GetActionParameter(action, 2)]))
         is { } cast ? cast with { OnlyIn = DungeonModesExtensions.FromEventFlags((int)line.EventFlags) } : null;
 
-    // EventAI finds no creature by its entry: the spell finds its target (spell_script_target), or a relay does
-    private const long NoRelay = -1;
-
-    public async Task<IReadOnlyList<SniffScriptDraft>> Ambient(uint entry, IReadOnlyList<AmbientAction> actions, List<string> notes)
-    {
-        var relays = new List<SniffScriptDraft>();
-        var relayOf = new Dictionary<AmbientAction, long>();
-        long lastRelay = NoRelay;
-        static DbScriptRow CastRow(uint spell, uint? target) => new()
-        {
-            Kind = DbScriptRowKind.Step, Command = DbScriptCommand.Cast, Source = DbScriptObject.OriginalSource, Target = target.HasValue ? DbScriptObject.Buddy : DbScriptObject.OriginalSource,
-            Buddy = target is { } buddy ? Nearest(buddy) : null, Params = [new DbScriptParameter(DbScriptParameters.Spell, spell)]
-        };
-        async Task<EventAiAction> CastOn(AmbientSpell spell)
-        {
-            if (spell is not { NeedsTarget: true, TargetEntry: not null })
-                return Cast(spell.Spell, EventAiTarget.Self);
-            var relay = await freeIds.FindRelay(entry, lastRelay + 1);
-            lastRelay = relay;
-            relays.Add(DbScript(DbScriptTable.Relay, relay, [CastRow(spell.Spell, spell.TargetEntry)]));
-            return StartRelayAction(relay);
-        }
-        foreach (var action in actions.Where(a => a.OrElse.Count == 0 && a is { Kind: AmbientKind.Spell, NeedsTarget: true, TargetEntry: not null }
-            or { Kind: AmbientKind.Spell, Then.Count: > 0 } or { Answers: { IsAtOnce: false } }))
-        {
-            var relay = relayOf[action] = lastRelay = await freeIds.FindRelay(entry, lastRelay + 1);
-            var rows = new List<DbScriptRow> { CastRow(action.Spell, action.NeedsTarget ? action.TargetEntry : null) };
-            // the pauses of these scripts are not random
-            if (action.Answers is { IsAtOnce: false, After: var after })
-                rows.Insert(0, DbScriptRow.Wait((after.Min + after.Max) / 2));
-            var time = 0;
-            foreach (var next in action.Then)
-            {
-                if (next.DelayMs > time)
-                    rows.Add(DbScriptRow.Wait(next.DelayMs - time));
-                time = next.DelayMs;
-                rows.Add(CastRow(next.Spell, next.NeedsTarget ? next.TargetEntry : null));
-            }
-            relays.Add(DbScript(DbScriptTable.Relay, relay, rows));
-        }
-
-        var texts = await SceneBroadcastTexts.Find(database, actions.Select(a => a.Line).OfType<SceneStep>());
-        EventAiAction? ToAction(AmbientAction action) => action.Kind switch
-        {
-            AmbientKind.Spell => relayOf.TryGetValue(action, out var relay) ? StartRelayAction(relay) : Cast(action.Spell, action.Answers is { IsOnCaster: true } ? EventAiTarget.Invoker : EventAiTarget.Self),
-            AmbientKind.Lines => Say(action.Line!, texts, notes),
-            _ => action.Emotes.Count == 1 ? new EventAiAction(EventAiActionType.Emote, [action.Emotes[0]])
-                : new EventAiAction(EventAiActionType.RandomEmote, [.. Enumerable.Range(0, MaxRandomEmotes).Select(i => (long)action.Emotes[i % action.Emotes.Count])])
-        };
-
-        var events = new List<EventAiEvent>();
-        foreach (var action in actions)
-        {
-            var does = new List<EventAiAction>();
-            if (action.OrElse.Count == 0)
-            {
-                if (ToAction(action) is { } only)
-                    does.Add(only);
-            }
-            else
-                foreach (var one in action.OrElse.Prepend(new AmbientSpell(action.Spell, action.TargetEntry, action.NeedsTarget)).Take(EventAiEvent.MaxActions))
-                    does.Add(await CastOn(one));
-            if (does.Count > 0 && action.Answers is { Hit: var hit })
-                events.Add(new EventAiEvent { Id = EventAiEventType.SpellHit, Flags = EventAiEventFlags.Repeatable, Params = [hit, AnySchool, 0, 0], Actions = does });
-            else if (does.Count > 0)
-                events.Add(new EventAiEvent
-                {
-                    Id = EventAiEventType.TimerOutOfCombat, Flags = EventAiEventFlags.Repeatable | (does.Count > 1 ? EventAiEventFlags.RandomAction : 0),
-                    Params = [action.FirstMs ?? action.RepeatMin, action.FirstMs ?? action.RepeatMax, action.RepeatMin, action.RepeatMax], Actions = does
-                });
-        }
-        if (events.Count > 0)
-            relays.Add(EventAi(entry, events));
-        return relays;
-    }
+    public async Task<IReadOnlyList<SniffScriptDraft>> Ambient(uint entry, IReadOnlyList<AmbientAction> actions, List<string> notes) =>
+        await new MangosAmbientWriter(entry, freeIds, await SceneBroadcastTexts.Find(database, actions.Select(a => a.Line).OfType<SceneStep>()), notes).Write(actions);
 
     public async Task<IReadOnlyList<SniffScriptDraft>> Scene(uint mainEntry, IReadOnlyList<SceneStep> steps, SceneRepeat? repeat, SceneTrigger? trigger, List<string> notes)
     {

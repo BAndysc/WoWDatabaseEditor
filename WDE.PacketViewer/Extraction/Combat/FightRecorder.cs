@@ -296,17 +296,7 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
                 unit.SeenSince = e.TimeMs;
                 break;
             case SniffEventType.AiReaction:
-                unit.ReactedAt = e.TimeMs;
-                if (fight != null && e.TimeMs - unit.WentOnAt <= OpeningMs)
-                    fight = Begin(unit, entry, e, e.TimeMs);
-                if (fight == null)
-                    unit.AddToOpening(e);
-                else if (fight is { HasReacted: false, StartMs: not null, Casts.Count: 0 })
-                    fight.StartMs = e.TimeMs; // the aggro comes only now
-                else
-                    fight.Reactions.Add(e.TimeMs);
-                if (fight != null)
-                    fight.HasReacted = true;
+                SeeEnemy(unit, entry, e);
                 break;
             case SniffEventType.CombatEnter:
                 EnterCombat(unit, entry, e);
@@ -325,6 +315,23 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
                 unit.AnsweredAt = e.TimeMs;
                 break;
         }
+    }
+
+    private void SeeEnemy(Unit unit, uint entry, SniffEvent e)
+    {
+        unit.ReactedAt = e.TimeMs;
+        if (unit.Fight != null && e.TimeMs - unit.WentOnAt <= OpeningMs)
+            Begin(unit, entry, e, e.TimeMs);
+        if (unit.Fight is not { } fight)
+        {
+            unit.AddToOpening(e);
+            return;
+        }
+        if (fight is { HasReacted: false, StartMs: not null, Casts.Count: 0 })
+            fight.StartMs = e.TimeMs; // the aggro comes only now
+        else
+            fight.Reactions.Add(e.TimeMs);
+        fight.HasReacted = true;
     }
 
     private void EnterCombat(Unit unit, uint entry, SniffEvent e)

@@ -44,6 +44,18 @@ public class CombatExtractor : ISniffCandidateExtractor
             seen.OnSelf, seen.OnOthers, seen.Health.Order().Take(Samples).ToList(), seen.LongestWithout);
     }
 
+    /// <summary>What of the spells of a creature goes to its script, besides the ones of its fights.</summary>
+    /// <param name="Deaths">the draft casts them when it dies</param>
+    /// <param name="ScriptedOfMany">the ones of them which others cast, too, but scripts do it</param>
+    /// <param name="LeftOutOfMany">what others cast, too, and no script does</param>
+    /// <param name="Spawns">the draft casts them when it spawns</param>
+    /// <param name="Auras">the database gives it them already</param>
+    private readonly record struct Moments(IReadOnlyList<DeathSpell> Deaths, IReadOnlyList<DeathSpell> ScriptedOfMany, IReadOnlyList<DeathSpell> LeftOutOfMany,
+        IReadOnlyList<uint> Spawns, IReadOnlySet<uint> Auras)
+    {
+        public bool IsEmpty => Deaths.Count == 0 && Spawns.Count == 0;
+    }
+
     public async Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
     {
         var records = context.CombatRecordsOf(observer, token);
@@ -53,64 +65,91 @@ public class CombatExtractor : ISniffCandidateExtractor
         foreach (var record in records)
         {
             token.ThrowIfCancellationRequested();
-            var (entry, casts) = (record.Entry, record.Spells);
-            // what many creatures cast when they die can come from the player, but not when a script does it, too
-            var ofMany = record.UsualSpellsOfMany.ToLookup(d => precedents?[d.Spell].Any(p => p.Entry != entry && p.Cast.Cast == CombatCast.Death) == true);
-            var deathSpells = record.DeathSpells.Because(DeathSpellReason.Death).Concat(ofMany[true]).ToList();
-            var auras = (await database.GetCreatureTemplateAddon(entry)).AuraSpells();
-            var spawnSpells = record.SpawnSpells.Values.Where(s => s.Kind == SpawnSpellKind.Script && !auras.Contains(s.Spell)).Select(s => s.Spell).ToList();
-            if (casts.Count == 0 && deathSpells.Count == 0 && spawnSpells.Count == 0 && record.Lines.Count == 0)
-                continue;
-            if (database.GetCachedCreatureTemplate(entry) is not { } template)
+            var moments = await MomentsOf(record, precedents);
+            if (record.Spells.Count == 0 && moments.IsEmpty && record.Lines.Count == 0 || database.GetCachedCreatureTemplate(record.Entry) is not { } template)
                 continue;
             bool hasScript = !string.IsNullOrEmpty(template.AIName) || !string.IsNullOrEmpty(template.ScriptName);
             if (hasScript && !context.IncludeExisting)
                 continue;
-
-            var isEverywhere = OnlyIn(record.Modes) == DungeonModes.None ? [] : spells.WithoutNamesake(casts.Keys.ToList());
-            isEverywhere.UnionWith(casts.Keys.Where(spell => precedents?[spell].Any(p => p.Cast.OnlyIn == DungeonModes.None || p.Cast.OnlyIn.HasFlag(DungeonModes.Normal)) == true));
-
-            var notes = new List<string> { $"{record.Fights.Count} fights of {record.Units.Count} creatures" };
-            var combat = casts.OrderBy(c => c.Value.First.DefaultIfEmpty(int.MaxValue).Min())
-                .SelectMany(c => CombatPlanner.PlanAll(c.Value, precedents?[c.Key].Where(p => p.Entry != entry).ToList() ?? new(), notes, spells.Named(c.Key))
-                    .Select(plan => plan with { Lines = record.SpellLines.OfSpells[c.Key].ToList(),
-                        Later = record.SpellLines.Before is { } before && before.Spell == c.Key ? new LaterLine(before.After, before.Line) : null,
-                        OnlyIn = isEverywhere.Contains(c.Key) ? DungeonModes.None : OnlyIn(record.ModesOf(c.Key)) }))
-                .Concat(deathSpells.Select(d => new CombatSpell
-                {
-                    Spell = d.Spell, Cast = CombatCast.Death, Target = d.OnSelf || spells.IsAroundCaster(d.Spell) ? CombatTarget.Self : CombatTarget.Victim,
-                    Chance = d.ChanceIn(record.Deaths), OnCreature = OnlyCreatureOf(record, d)
-                }))
-                .Concat(spawnSpells.Select(s => new CombatSpell { Spell = s, Cast = CombatCast.Spawn, Target = CombatTarget.Self })).ToList();
-            AddNotes(record, combat, notes);
-            foreach (var spell in record.SpawnSpells.Values)
-                notes.Add(spell.Describe(record, spells.Named(spell.Spell)) + (auras.Contains(spell.Spell) ? "creature_template_addon has the aura already"
-                    : spell.Kind switch
-                    {
-                        SpawnSpellKind.Script => "the draft has an event of the spawn",
-                        SpawnSpellKind.Aura => SpawnSpell.Aura,
-                        _ => SpawnSpell.Unclear
-                    }));
-            foreach (var death in ofMany[true])
-                notes.Add($"{spells.Named(death.Spell)}: cast in {death.Deaths} of {record.Deaths} deaths. Other creatures cast it, too, and scripts of the database do it when they die");
-            foreach (var death in ofMany[false])
-                notes.Add($"Left out: {spells.Named(death.Spell)} was cast in {death.Deaths} of {record.Deaths} deaths (packet {death.Packets[0]}), " +
-                    "but also in the deaths of other creatures: from the class of the player, or all of them have it in their scripts");
-            if (hasScript)
-                notes.Add($"The creature has a script already: {SniffCandidate.MergeHint}");
-            if (context.PlayerSummons.NoteOf(entry, out var ofClass) is { } summon)
-                notes.Insert(0, summon);
-
-            result.Add(new SniffCandidate
-            {
-                Id = $"combat:{entry}", Kind = Kind, Entry = entry, SniffGuids = record.Units.Take(SniffCandidate.MaxGuids).ToList(), Notes = notes,
-                Packets = casts.Keys.SelectMany(record.PacketsOf).Concat(deathSpells.SelectMany(d => d.Packets)).Order().Take(SniffCandidate.MaxPackets).ToList(),
-                Confidence = !ofClass && casts.Count > 0 && casts.Values.All(s => s.First.Count >= GoodSampleCount) ? ExtractionConfidence.Medium : ExtractionConfidence.Low,
-                Title = $"{template.Name} ({entry}): {string.Join("; ", WhatItDoes(record, spawnSpells))}",
-                Details = casts.Select(c => SeenSpell.Of(c.Value, spells.GetName(c.Key))).ToList(),
-                Drafts = writers.Count > 0 ? await writers[0].Combat(entry, combat, record.Lines, notes) : []
-            });
+            result.Add(await Suggest(context, record, template, moments, precedents, hasScript));
         }
+    }
+
+    private async Task<Moments> MomentsOf(CombatRecord record, ILookup<uint, CombatPrecedent>? precedents)
+    {
+        // what many creatures cast when they die can come from the player, but not when a script does it, too
+        var ofMany = record.UsualSpellsOfMany.ToLookup(d => precedents?[d.Spell].Any(p => p.Entry != record.Entry && p.Cast.Cast == CombatCast.Death) == true);
+        var auras = (await database.GetCreatureTemplateAddon(record.Entry)).AuraSpells().ToHashSet();
+        return new Moments([.. record.DeathSpells.Because(DeathSpellReason.Death), .. ofMany[true]], [.. ofMany[true]], [.. ofMany[false]],
+            [.. record.SpawnSpells.Values.Where(s => s.Kind == SpawnSpellKind.Script && !auras.Contains(s.Spell)).Select(s => s.Spell)], auras);
+    }
+
+    private async Task<SniffCandidate> Suggest(SniffExtractionContext context, CombatRecord record, ICreatureTemplate template, Moments moments,
+        ILookup<uint, CombatPrecedent>? precedents, bool hasScript)
+    {
+        var (entry, casts) = (record.Entry, record.Spells);
+        var notes = new List<string> { $"{record.Fights.Count} fights of {record.Units.Count} creatures" };
+        var combat = PlanFights(record, precedents, notes).Concat(moments.Deaths.Select(d => OfDeath(record, d)))
+            .Concat(moments.Spawns.Select(s => new CombatSpell { Spell = s, Cast = CombatCast.Spawn, Target = CombatTarget.Self })).ToList();
+        AddNotes(record, combat, notes);
+        AddNotes(record, moments, notes);
+        if (hasScript)
+            notes.Add($"The creature has a script already: {SniffCandidate.MergeHint}");
+        if (context.PlayerSummons.NoteOf(entry, out var ofClass) is { } summon)
+            notes.Insert(0, summon);
+
+        return new SniffCandidate
+        {
+            Id = $"combat:{entry}", Kind = Kind, Entry = entry, SniffGuids = record.Units.Take(SniffCandidate.MaxGuids).ToList(), Notes = notes,
+            Packets = casts.Keys.SelectMany(record.PacketsOf).Concat(moments.Deaths.SelectMany(d => d.Packets)).Order().Take(SniffCandidate.MaxPackets).ToList(),
+            Confidence = !ofClass && casts.Count > 0 && casts.Values.All(s => s.First.Count >= GoodSampleCount) ? ExtractionConfidence.Medium : ExtractionConfidence.Low,
+            Title = $"{template.Name} ({entry}): {string.Join("; ", WhatItDoes(record, moments.Spawns))}",
+            Details = casts.Select(c => SeenSpell.Of(c.Value, spells.GetName(c.Key))).ToList(),
+            Drafts = writers.Count > 0 ? await writers[0].Combat(entry, combat, record.Lines, notes) : []
+        };
+    }
+
+    /// <summary>The spells of the fights, the first ones first.</summary>
+    private IEnumerable<CombatSpell> PlanFights(CombatRecord record, ILookup<uint, CombatPrecedent>? precedents, List<string> notes)
+    {
+        var isEverywhere = OnlyIn(record.Modes) == DungeonModes.None ? [] : spells.WithoutNamesake(record.Spells.Keys.ToList());
+        isEverywhere.UnionWith(record.Spells.Keys.Where(spell => precedents?[spell].Any(p => p.Cast.OnlyIn == DungeonModes.None || p.Cast.OnlyIn.HasFlag(DungeonModes.Normal)) == true));
+
+        foreach (var (spell, seen) in record.Spells.OrderBy(c => c.Value.First.DefaultIfEmpty(int.MaxValue).Min()))
+        {
+            var ofOthers = precedents?[spell].Where(p => p.Entry != record.Entry).ToList() ?? [];
+            foreach (var plan in CombatPlanner.PlanAll(seen, ofOthers, notes, spells.Named(spell)))
+                yield return plan with
+                {
+                    Lines = record.SpellLines.OfSpells[spell].ToList(),
+                    Later = record.SpellLines.Before is { } before && before.Spell == spell ? new LaterLine(before.After, before.Line) : null,
+                    OnlyIn = isEverywhere.Contains(spell) ? DungeonModes.None : OnlyIn(record.ModesOf(spell))
+                };
+        }
+    }
+
+    private CombatSpell OfDeath(CombatRecord record, DeathSpell death) => new()
+    {
+        Spell = death.Spell, Cast = CombatCast.Death, Target = death.OnSelf || spells.IsAroundCaster(death.Spell) ? CombatTarget.Self : CombatTarget.Victim,
+        Chance = death.ChanceIn(record.Deaths), OnCreature = OnlyCreatureOf(record, death)
+    };
+
+    /// <summary>Of the casts at its spawn and its death.</summary>
+    private void AddNotes(CombatRecord record, Moments moments, List<string> notes)
+    {
+        foreach (var spell in record.SpawnSpells.Values)
+            notes.Add(spell.Describe(record, spells.Named(spell.Spell)) + (moments.Auras.Contains(spell.Spell) ? "creature_template_addon has the aura already"
+                : spell.Kind switch
+                {
+                    SpawnSpellKind.Script => "the draft has an event of the spawn",
+                    SpawnSpellKind.Aura => SpawnSpell.Aura,
+                    _ => SpawnSpell.Unclear
+                }));
+        foreach (var death in moments.ScriptedOfMany)
+            notes.Add($"{spells.Named(death.Spell)}: cast in {death.Deaths} of {record.Deaths} deaths. Other creatures cast it, too, and scripts of the database do it when they die");
+        foreach (var death in moments.LeftOutOfMany)
+            notes.Add($"Left out: {spells.Named(death.Spell)} was cast in {death.Deaths} of {record.Deaths} deaths (packet {death.Packets[0]}), " +
+                "but also in the deaths of other creatures: from the class of the player, or all of them have it in their scripts");
     }
 
     private const int SureTargets = 3;

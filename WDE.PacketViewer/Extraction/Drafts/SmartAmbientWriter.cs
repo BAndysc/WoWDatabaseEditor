@@ -1,0 +1,122 @@
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using WDE.Common.Database;
+using WDE.PacketViewer.Extraction.Combat;
+using WDE.PacketViewer.Extraction.Drafts.Models;
+using WDE.PacketViewer.Extraction.Verification;
+using static WDE.PacketViewer.Extraction.Drafts.SmartDrafts;
+
+namespace WDE.PacketViewer.Extraction.Drafts;
+
+/// <summary>Writes what a creature does outside of fights: one event for each timer, and one for each answer to a spell.</summary>
+/// <param name="entry">the creature</param>
+/// <param name="database">tells which timed lists are taken</param>
+/// <param name="texts">null = it says nothing</param>
+internal sealed class SmartAmbientWriter(uint entry, IDatabaseProvider database, SmartCreatureTexts? texts)
+{
+    private const int MaxRandomEmotes = 6;
+    /// <summary>So many lists have the action.</summary>
+    private const int MaxRandomLists = 6;
+    /// <summary>The numbers of the timed lists of a creature begin with its entry.</summary>
+    private const int ListsOfEntry = 100;
+
+    /// <summary>What a timer has in common with the ones which one event can do. The spell only tells apart the ones with a list.</summary>
+    private readonly record struct Timer(TimeRange First, TimeRange Repeat, uint ListOf)
+    {
+        public static Timer Of(AmbientAction action)
+        {
+            var repeat = new TimeRange(action.RepeatMin, action.RepeatMax);
+            return new Timer(action.FirstMs is { } first ? new TimeRange(first, first) : repeat, repeat, action.Then.Count > 0 ? action.Spell : 0);
+        }
+    }
+
+    private readonly List<SniffScriptDraft> lists = [];
+
+    /// <returns>the script is the last one, before it are the lists which it starts</returns>
+    public async Task<IReadOnlyList<SniffScriptDraft>> Write(IReadOnlyList<AmbientAction> actions)
+    {
+        var events = new List<SmartEvent>();
+        foreach (var together in actions.Where(a => a.Answers == null).GroupBy(Timer.Of))
+            events.Add(await TimerOf(together.Key, [.. together]));
+        foreach (var action in actions)
+            if (action.Answers is { } answer)
+                events.Add(await AnswerOf(action, answer));
+        return [.. lists, Draft(entry, events)];
+    }
+
+    // ---- events ------------------------------------------------------------------------------------
+
+    private async Task<SmartEvent> TimerOf(Timer timer, IReadOnlyList<AmbientAction> together)
+    {
+        var does = new List<SmartAction>();
+        foreach (var action in together)
+        {
+            var first = await ActionOf(action);
+            does.AddRange(action.Then.Count > 0 ? WithNext(first, action.Then) : [first]);
+        }
+        return new SmartEvent { Id = SmartEventType.UpdateOutOfCombat, Params = [timer.First.Min, timer.First.Max, timer.Repeat.Min, timer.Repeat.Max], Actions = does };
+    }
+
+    private async Task<SmartEvent> AnswerOf(AmbientAction action, SpellAnswer answer)
+    {
+        var does = await ActionOf(action);
+        return new SmartEvent { Id = SmartEventType.SpellHit, Params = [answer.Hit], Actions = answer.IsAtOnce ? [does] : [BeginList, After(answer.After), does] };
+    }
+
+    /// <summary>One list with the pauses between the spells.</summary>
+    private static List<SmartAction> WithNext(SmartAction first, IReadOnlyList<AmbientFollower> followers)
+    {
+        var list = new List<SmartAction> { BeginList, first };
+        var time = 0;
+        foreach (var next in followers)
+        {
+            if (next.DelayMs - time is > 0 and var pause)
+                list.Add(After(new TimeRange(pause, pause)));
+            time = next.DelayMs;
+            list.Add(CastOn(next.Spell, next.TargetEntry));
+        }
+        return list;
+    }
+
+    // ---- actions -----------------------------------------------------------------------------------
+
+    private static SmartAction BeginList => Meta(SmartActionType.BeginInlineActionList, [(long)SmartActionListTimer.Always, 0]);
+
+    private static SmartAction After(TimeRange pause) => Meta(SmartActionType.After, [pause.Min, pause.Max]);
+
+    private static SmartAction CastOn(uint spell, uint? target) => Action(SmartActionType.Cast, target is { } creature ? Closest(creature) : Self, [spell]);
+
+    private async Task<SmartAction> ActionOf(AmbientAction action) => action switch
+    {
+        { OrElse.Count: > 0 } => await OneOf([new AmbientSpell(action.Spell, action.TargetEntry, action.NeedsTarget), .. action.OrElse]),
+        { Kind: AmbientKind.Spell, Answers.IsOnCaster: true } => Action(SmartActionType.Cast, Invoker, [action.Spell]),
+        { Kind: AmbientKind.Spell } => CastOn(action.Spell, action.TargetEntry),
+        { Kind: AmbientKind.Lines } => Action(SmartActionType.Talk, null, [texts!.GroupOf(action.Line!, out _)]),
+        { Emotes: [var only] } => Action(SmartActionType.Emote, null, [only]),
+        _ => Action(SmartActionType.RandomEmote, null, [.. action.Emotes.Take(MaxRandomEmotes)])
+    };
+
+    /// <summary>A random action exists only for lists.</summary>
+    private async Task<SmartAction> OneOf(IReadOnlyList<AmbientSpell> choice)
+    {
+        var ids = new List<long>();
+        foreach (var one in choice.Take(MaxRandomLists))
+        {
+            var id = await FindFreeList(lists.Count);
+            ids.Add(id);
+            lists.Add(Draft((uint)id, [new SmartEvent { Id = SmartEventType.UpdateInCombat, Params = [0, 0, 0, 0], Actions = [CastOn(one.Spell, one.TargetEntry)] }],
+                SmartScriptType.TimedActionList));
+        }
+        return Action(SmartActionType.CallRandomTimedActionList, null, [.. ids]);
+    }
+
+    /// <param name="skip">so many free ones are taken by the lists of this draft</param>
+    private async Task<long> FindFreeList(int skip)
+    {
+        var id = (long)entry * ListsOfEntry;
+        while ((await database.GetScriptForAsync(0, (int)id, SmartScriptType.TimedActionList)).Count > 0 || skip-- > 0)
+            id++;
+        return id;
+    }
+}

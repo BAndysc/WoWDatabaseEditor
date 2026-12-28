@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using WDE.Common.Database;
 using WDE.PacketViewer.Extraction.Drafts.Models;
 
@@ -7,6 +8,8 @@ namespace WDE.PacketViewer.Extraction.Drafts;
 /// <summary>The parts of which the drafts of CMaNGOS scripts are made.</summary>
 internal static class MangosDrafts
 {
+    private const int MaxTextsOfEvent = 3;
+
     public static SniffScriptDraft EventAi(uint entry, IReadOnlyList<EventAiEvent> events) =>
         new() { Tool = ScriptTools.EventAiUpdate, Arguments = new EventAiDraft(entry, new EventAiScript(events)) };
 
@@ -16,6 +19,23 @@ internal static class MangosDrafts
     public static DbScriptBuddy Nearest(uint entry, int yards = SceneStep.UsualSearch) => new(DbScriptBuddyMode.NearestByEntry, entry, yards);
 
     public static EventAiAction StartRelayAction(long relay, EventAiTarget target = EventAiTarget.Self) => new(EventAiActionType.StartRelayScript, [relay, (long)target]);
+
+    public static EventAiAction CastSpell(uint spell, EventAiTarget target, int flags = 0) => new(EventAiActionType.Cast, [spell, (long)target, flags]);
+
+    /// <returns>null = the database knows none of the texts</returns>
+    public static EventAiAction? Say(SceneStep line, SceneBroadcastTexts texts, List<string> notes)
+    {
+        var said = line.Texts.ToList();
+        foreach (var unknown in said.Where(t => texts.Of(t) == null))
+            notes.Add($"broadcast_text has no '{unknown}': add it and then the text to the script");
+        foreach (var known in said)
+            if (texts.Of(known) is { } text)
+                NoteOtherChatType(known, line.ChatType, text, notes);
+        long[] ids = [.. said.Select(texts.Of).OfType<IBroadcastText>().Select(t => (long)t.Id)];
+        if (ids.Length > MaxTextsOfEvent)
+            notes.Add($"The creature says {ids.Length} texts, the draft has the {MaxTextsOfEvent} most frequent ones: an action takes no more");
+        return ids.Length > 0 ? new EventAiAction(EventAiActionType.Text, [.. ids.Take(MaxTextsOfEvent)]) : null;
+    }
 
     public static SniffScriptDraft EventStartsRelay(uint entry, long relay, EventAiEventType id, EventAiEventFlags flags, ScriptParameters parameters,
         EventAiTarget target = EventAiTarget.Self) =>

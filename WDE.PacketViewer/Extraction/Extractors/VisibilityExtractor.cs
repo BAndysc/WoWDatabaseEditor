@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using WDE.Common.Database;
 using WDE.Module.Attributes;
 using WDE.PacketViewer.Extraction.Movement;
+using WDE.PacketViewer.Mcp.SniffEvents;
 using WDE.PacketViewer.Processing.Processors.Utils;
 using WDE.QueryGenerators.Base;
 using WDE.QueryGenerators.Models;
@@ -20,8 +21,17 @@ namespace WDE.PacketViewer.Extraction.Extractors;
 [SingleInstance]
 public class VisibilityExtractor : ISniffCandidateExtractor
 {
-    // the ranges which the cores know, as the column of the database names them
-    private const uint Normal = 0, Tiny = 1, Small = 2, Large = 3, Gigantic = 4, Infinite = 5;
+    /// <summary>The ranges which the cores know, with the values of the column in the database.</summary>
+    private enum VisibilityDistance : uint
+    {
+        Normal,
+        Tiny,
+        Small,
+        Large,
+        Gigantic,
+        Infinite
+    }
+
     // what comes into range is seen a bit inside of its range, never outside of it
     private const float LargeRange = 205, GiganticRange = 410;
     // a few sightings can be a chance (the server moved the player and told of all around its new place)
@@ -48,78 +58,90 @@ public class VisibilityExtractor : ISniffCandidateExtractor
         if (!hasColumn)
             return;
 
-        // how far the player sees on each map, from all the sniffs together
-        var ofMaps = new Dictionary<int, SniffVisibility>();
-        foreach (var sniff in context.Sniffs)
-        {
-            foreach (var (map, seen) in sniff.VisibilityOfMaps)
-            {
-                if (!ofMaps.TryGetValue(map, out var all))
-                    ofMaps[map] = all = new SniffVisibility();
-                all.Add(seen);
-            }
-        }
-
-        foreach (var entryGroup in context.Creatures.Where(c => !c.IsPassenger).GroupBy(c => c.Entry))
+        var ofMaps = RangesOf(context.Sniffs);
+        foreach (var creatures in context.Creatures.Where(c => !c.IsPassenger).GroupBy(c => c.Entry))
         {
             token.ThrowIfCancellationRequested();
-            var units = entryGroup.ToList();
-            var sightings = units.SelectMany(u => u.Sightings).Where(s => s.Info.SeenFrom != null).SelectMany(s => s.Info.SeenFrom!)
-                .Where(s => ofMaps.TryGetValue(s.Map, out var ofMap) && ofMap.Range > 0).ToList();
-            var far = sightings.Where(s => ofMaps[s.Map].IsFar(s.Distance)).Select(s => s.Distance).Order().ToList();
-            // seen from far away most of the times it came into range
-            if (far.Count < FewestSightings || far.Count * 2 < sightings.Count)
+            if (SightingsOf([.. creatures], ofMaps) is not { } seen)
                 continue;
-
-            float usual = far[far.Count / 2];
-            uint sniffed = usual <= LargeRange ? Large : usual <= GiganticRange ? Gigantic : Infinite;
-            var entry = entryGroup.Key;
-            var template = await database.GetCreatureTemplateAddon(entry);
-            uint current = template?.VisibilityDistanceType ?? Normal;
-            // (seen from 180 yards says nothing against a range which is longer than that)
-            bool hasAlready = Reach(current) >= Reach(sniffed);
-            if (hasAlready && !context.IncludeExisting)
-                continue;
-
-            var unit = units[0];
-            var notes = new List<string>
-            {
-                $"Came into the range of the player from {usual:0} yards, {far.Count} of {sightings.Count} times from further away than the rest",
-                $"The database has {Name(current)}"
-            };
-            if (!hasAlready)
-                notes.Add("Spawns with a creature_addon row of their own keep what that row says");
-            if (sniffed == Infinite)
-                notes.Add("Further than any range of the cores: it may also be shown by a script, or be part of a scene");
-            var update = new CreatureAddonUpdate
-            {
-                Key = entry, IsTemplate = true, RowExists = template != null, Current = template,
-                VisibilityDistanceType = sniffed, Comment = $"{unit.Name} ({entry})"
-            };
-            result.Add(new SniffCandidate
-            {
-                Id = $"visibility:entry:{entry}", Kind = Kind, Entry = entry,
-                SniffGuids = units.Select(u => u.GuidString).Take(SniffCandidate.MaxGuids).ToList(),
-                Packets = units.Select(u => u.First.FirstPacket).Order().Take(SniffCandidate.MaxPackets).ToList(), Notes = notes,
-                Confidence = sniffed == Infinite ? ExtractionConfidence.Low
-                    : far.Count >= SightingsToBeSure ? ExtractionConfidence.High : ExtractionConfidence.Medium,
-                Title = $"{unit.Name} ({entry}): seen from {usual:0} yards, visibility distance {Name(sniffed)}",
-                Details = new { seenFrom = MathF.Round(usual), farSightings = far.Count, sightings = sightings.Count, visibilityDistanceType = sniffed, current },
-                // nothing to change where the database lets it be seen from as far already, or further
-                CreateQuery = hasAlready ? null : _ => Task.FromResult<IQuery?>(addons.TryUpdate(update))
-            });
+            var current = await database.GetCreatureTemplateAddon(creatures.Key);
+            if (!IsEnough(current, seen.Distance) || context.IncludeExisting)
+                result.Add(Suggest([.. creatures], seen, current));
         }
     }
 
-    // how far each of the ranges reaches, to tell which of two is the longer one
-    private static int Reach(uint type) => type switch
+    /// <summary>How far the player sees on each map, from all the sniffs together.</summary>
+    private static Dictionary<int, SniffVisibility> RangesOf(IReadOnlyList<SniffEventCollector> sniffs)
     {
-        Tiny => 25, Small => 50, Normal => 100, Large => 200, Gigantic => 400, _ => 533
+        var ofMaps = new Dictionary<int, SniffVisibility>();
+        foreach (var (map, seen) in sniffs.SelectMany(s => s.VisibilityOfMaps))
+        {
+            if (!ofMaps.TryGetValue(map, out var all))
+                ofMaps[map] = all = new SniffVisibility();
+            all.Add(seen);
+        }
+        return ofMaps;
+    }
+
+    /// <summary>The creatures of an entry came into sight from far away.</summary>
+    /// <param name="Usual">in yards</param>
+    /// <param name="Far">how many times from further away than the rest</param>
+    /// <param name="All">how many times they came into sight</param>
+    private readonly record struct FarSightings(float Usual, int Far, int All)
+    {
+        public VisibilityDistance Distance => Usual <= LargeRange ? VisibilityDistance.Large : Usual <= GiganticRange ? VisibilityDistance.Gigantic : VisibilityDistance.Infinite;
+    }
+
+    /// <returns>null = not seen from far away most of the times</returns>
+    private static FarSightings? SightingsOf(IReadOnlyList<SniffedObject> units, IReadOnlyDictionary<int, SniffVisibility> ofMaps)
+    {
+        var sightings = units.SelectMany(u => u.Sightings).SelectMany(s => s.Info.SeenFrom ?? []).Where(s => ofMaps.TryGetValue(s.Map, out var ofMap) && ofMap.Range > 0).ToList();
+        var far = sightings.Where(s => ofMaps[s.Map].IsFar(s.Distance)).Select(s => s.Distance).Order().ToList();
+        return far.Count < FewestSightings || far.Count * 2 < sightings.Count ? null : new FarSightings(far[far.Count / 2], far.Count, sightings.Count);
+    }
+
+    /// <summary>(seen from 180 yards says nothing against a range which is longer than that)</summary>
+    private static bool IsEnough(ICreatureTemplateAddon? current, VisibilityDistance seen) => Reach(DistanceOf(current)) >= Reach(seen);
+
+    private static VisibilityDistance DistanceOf(ICreatureTemplateAddon? addon) => (VisibilityDistance)(addon?.VisibilityDistanceType ?? 0);
+
+    private SniffCandidate Suggest(IReadOnlyList<SniffedObject> units, FarSightings seen, ICreatureTemplateAddon? template)
+    {
+        var (unit, sniffed, current) = (units[0], seen.Distance, DistanceOf(template));
+        bool isEnough = IsEnough(template, sniffed);
+        var notes = new List<string>
+        {
+            $"Came into the range of the player from {seen.Usual:0} yards, {seen.Far} of {seen.All} times from further away than the rest",
+            $"The database has {Name(current)}"
+        };
+        if (!isEnough)
+            notes.Add("Spawns with a creature_addon row of their own keep what that row says");
+        if (sniffed == VisibilityDistance.Infinite)
+            notes.Add("Further than any range of the cores: it may also be shown by a script, or be part of a scene");
+        var update = new CreatureAddonUpdate
+        {
+            Key = unit.Entry, IsTemplate = true, RowExists = template != null, Current = template,
+            VisibilityDistanceType = (uint)sniffed, Comment = $"{unit.Name} ({unit.Entry})"
+        };
+        return new SniffCandidate
+        {
+            Id = $"visibility:entry:{unit.Entry}", Kind = Kind, Entry = unit.Entry,
+            SniffGuids = units.Select(u => u.GuidString).Take(SniffCandidate.MaxGuids).ToList(),
+            Packets = units.Select(u => u.First.FirstPacket).Order().Take(SniffCandidate.MaxPackets).ToList(), Notes = notes,
+            Confidence = sniffed == VisibilityDistance.Infinite ? ExtractionConfidence.Low : seen.Far >= SightingsToBeSure ? ExtractionConfidence.High : ExtractionConfidence.Medium,
+            Title = $"{unit.Name} ({unit.Entry}): seen from {seen.Usual:0} yards, visibility distance {Name(sniffed)}",
+            Details = new { seenFrom = MathF.Round(seen.Usual), farSightings = seen.Far, sightings = seen.All, visibilityDistanceType = (uint)sniffed, current = (uint)current },
+            // nothing to change where the database lets it be seen from as far already, or further
+            CreateQuery = isEnough ? null : _ => Task.FromResult<IQuery?>(addons.TryUpdate(update))
+        };
+    }
+
+    /// <summary>How far each of the ranges reaches, to tell which of two is the longer one.</summary>
+    private static int Reach(VisibilityDistance distance) => distance switch
+    {
+        VisibilityDistance.Tiny => 25, VisibilityDistance.Small => 50, VisibilityDistance.Normal => 100,
+        VisibilityDistance.Large => 200, VisibilityDistance.Gigantic => 400, _ => 533
     };
 
-    private static string Name(uint type) => type switch
-    {
-        Tiny => "tiny (25 yd)", Small => "small (50 yd)", Normal => "normal (100 yd)", Large => "large (200 yd)",
-        Gigantic => "gigantic (400 yd)", _ => "infinite"
-    };
+    private static string Name(VisibilityDistance distance) => distance == VisibilityDistance.Infinite ? "infinite" : $"{distance.ToString().ToLowerInvariant()} ({Reach(distance)} yd)";
 }
