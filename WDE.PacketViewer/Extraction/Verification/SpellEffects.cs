@@ -8,9 +8,10 @@ internal static class SpellEffects
 {
     /// <param name="part">gets the result</param>
     /// <param name="spell">of the script</param>
+    /// <param name="repeatMin">of the script, in milliseconds</param>
     /// <param name="isCauseSeen">another spell with the same name was cast: when the data does not tell the cause it is that one</param>
     /// <returns>false = the spell was no effect of another one, or was cast without it, too. Then nothing is told</returns>
-    public static bool IsOnlyEffect(this CheckedPart part, uint spell, bool isCauseSeen = false)
+    public static bool IsOnlyEffect(this CheckedPart part, uint spell, int repeatMin, bool isCauseSeen = false)
     {
         var comparison = part.Comparison;
         var fights = comparison.Fights;
@@ -22,10 +23,13 @@ internal static class SpellEffects
         if (cause == null && isCauseSeen)
             return false;
         if (cause is { } right && fights.Spells.ContainsKey(right))
-            part.Differ(why, effects, faults: ScriptFaults.Action | ScriptFaults.Target, rightSpell: right);
+            part.Differ(why, effects, faults: ScriptFaults.Action | ScriptFaults.Target | (LastsLonger(right) ? ScriptFaults.Repeat : ScriptFaults.None), rightSpell: right);
         else
             part.NotSeen(why, effects);
         return true;
+
+        // (the pauses of the script are the ones of the effects)
+        bool LastsLonger(uint cause) => repeatMin > 0 && comparison.Spells.GetSpellDuration(cause)?.TotalMilliseconds > repeatMin;
     }
 
     /// <summary>The spell of the creature which makes it cast the other one, null = not known.</summary>

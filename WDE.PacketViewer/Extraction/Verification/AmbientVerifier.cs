@@ -58,7 +58,7 @@ internal sealed class AmbientVerifier(CreatureComparison comparison)
         // a spell which only triggers something is not observed as an action of its own
         else if (isSpell && fights.AllCasts.TryGet(action.Spell, out var casts))
             VerifyCastsOnly(part, action.Spell, casts);
-        else if (!isSpell || !part.IsOnlyEffect(action.Spell))
+        else if (!isSpell || !part.IsOnlyEffect(action.Spell, action.RepeatMin))
             part.Unseen(scripted.IsRegular ? CombatSpell.Always : 0, ambient?.SeenFor.Count(time => TimerComparison.IsOver(time, action.RepeatMax)) ?? 0, "times it was in sight for long enough");
     }
 

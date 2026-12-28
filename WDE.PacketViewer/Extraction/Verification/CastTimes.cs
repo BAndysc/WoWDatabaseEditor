@@ -26,6 +26,7 @@ internal sealed class CastTimes(CreatureComparison comparison)
     private const int FarLaterMs = 10000, FarLaterTimes = 3;
     /// <summary>A fight also goes on without a cast when the creature is stunned, or can't reach its enemy.</summary>
     private const int ClearlyMore = 2;
+    private const int FightsOfShooter = 3;
 
     private readonly ScriptedCreature script = comparison.Script;
     private readonly CombatRecord fights = comparison.Fights;
@@ -38,6 +39,16 @@ internal sealed class CastTimes(CreatureComparison comparison)
     {
         if (cast.How is not { } how)
             return [];
+        List<CastProblem> found = [.. ProblemsOf(cast, how, seen)];
+        // (alone it is no reason to change a script)
+        if (how.Cast == CombatCast.Timed && found.Count > 0 && !found.Exists(p => p.Fault.HasFlag(ScriptFaults.FirstTime)) &&
+            seen.First.Count > 0 && seen.First.Min() is var earliest && TimerComparison.IsEarly(earliest, how.FirstMin))
+            found.Add(new CastProblem(ScriptFaults.FirstTime, $"The first cast came a bit earlier, too, after {earliest.Seconds()}"));
+        return found;
+    }
+
+    private IEnumerable<CastProblem> ProblemsOf(ScriptedCast cast, CombatSpell how, CombatObservation seen)
+    {
         var problems = TooOften(cast, how) is { } often ? [new CastProblem(ScriptFaults.Chance, often)] : Enumerable.Empty<CastProblem>();
         problems = problems.Concat(how.Cast switch
         {
@@ -131,7 +142,8 @@ internal sealed class CastTimes(CreatureComparison comparison)
             yield return new CastProblem(ScriptFaults.Chance, again);
         else if (TooOftenInFights(cast, timer) is { } often)
             yield return new CastProblem(ScriptFaults.Chance, often);
-        else if (seen.Repeat.Count == 0 && isAlwaysDue && TimerComparison.IsNeverRepeated(seen.LongestWhileCasting, how.RepeatMax))
+        // (a shooter whose enemy came to it in the few fights)
+        else if (seen.Repeat.Count == 0 && isAlwaysDue && !(how.IsMainSpell && seen.FightsWith < FightsOfShooter) && TimerComparison.IsNeverRepeated(seen.LongestWhileCasting, how.RepeatMax))
             yield return new CastProblem(ScriptFaults.Repeat, $"No fight had a second cast, one went on for {seen.LongestWhileCasting.Seconds()} without it");
     }
 

@@ -282,7 +282,7 @@ internal sealed class CastVerifier(CreatureComparison comparison)
             }
             if (fights.TriggeredCasts.Contains(cast.Spell))
             {
-                if (cast.How == null || !part.IsOnlyEffect(cast.Spell, isCauseSeen: true))
+                if (cast.How == null || !part.IsOnlyEffect(cast.Spell, cast.How.RepeatMin, isCauseSeen: true))
                     part.StandsFor(other, $"The creature casts {other} with the same name, and that one casts it: the script does it directly", fights.PacketsOf(other));
                 return true;
             }
@@ -317,7 +317,7 @@ internal sealed class CastVerifier(CreatureComparison comparison)
         else if (cast.How is { Target: CombatTarget.RandomEnemyButVictim })
             part.CantTell("Not seen, but it needs a second enemy, and nothing tells if there was one");
         else
-            return cast.How != null && part.IsOnlyEffect(cast.Spell);
+            return cast.How != null && part.IsOnlyEffect(cast.Spell, cast.How.RepeatMin);
         return true;
     }
 

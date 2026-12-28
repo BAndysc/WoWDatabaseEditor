@@ -625,6 +625,43 @@ public class CreatureVerifierTests
         Assert.That((check.Result, check.Why == null), Is.EqualTo((VerificationResult.Confirmed, isSure)));
     }
 
+    /// <summary>The script has a timer for the hits of a longer spell.</summary>
+    [TestCase(5, true)]
+    [TestCase(1, false)]
+    public void ThePausesOfEffectsAreNotTheOnesOfTheirSpell(int seconds, bool isRepeatWrong)
+    {
+        Fought(Shield, [3000]);
+        fights.TriggeredCasts.Add(Bolt, 5);
+        fights.Causes[Bolt] = Shield;
+        spells.GetSpellDuration(Shield).Returns(TimeSpan.FromSeconds(seconds));
+        Casts(Timed(2000, 3000, 4000, 6000));
+        var check = Verify().Checks.Single();
+        Assert.That((check.RightSpell, check.Faults.HasFlag(ScriptFaults.Repeat)), Is.EqualTo(((uint?)Shield, isRepeatWrong)));
+    }
+
+    /// <summary>5 s instead of 7 s alone is petty.</summary>
+    [TestCase(12000, ScriptFaults.None)]
+    [TestCase(1500, ScriptFaults.Repeat | ScriptFaults.FirstTime)]
+    public void AFirstCastABitTooEarlyIsCorrectedWithTheRest(int pause, ScriptFaults faults)
+    {
+        Fought(Bolt, [5000, 5000 + pause, 5000 + 2 * pause]);
+        Casts(Timed(7000, 10000, 12000, 17000));
+        Assert.That(Verify().Checks.Single().Faults, Is.EqualTo(faults));
+    }
+
+    /// <summary>Its enemy came to it.</summary>
+    [TestCase(2, false)]
+    [TestCase(3, true)]
+    public void AFewFightsWithOneShotAreNoLongerPause(int count, bool isWrong)
+    {
+        for (int i = 0; i < count; ++i)
+            Fought(Bolt, [0]);
+        fights.Spells[Bolt].FightsWith = count;
+        fights.Spells[Bolt].LongestWithout = fights.Spells[Bolt].LongestWhileCasting = 21600;
+        Casts(new CombatSpell { Spell = Bolt, Cast = CombatCast.Range, RangeMax = 40, Target = CombatTarget.Victim, IsMainSpell = true, RepeatMin = 3400, RepeatMax = 4800 });
+        Assert.That(Verify().Checks.Single().Result == VerificationResult.Differs, Is.EqualTo(isWrong));
+    }
+
     [Test]
     public void AnEffectOfAnAuraOutsideOfFightsIsNotUnseen()
     {
