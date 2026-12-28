@@ -55,6 +55,10 @@ internal readonly record struct CheckedPart(CreatureComparison Comparison, Scrip
     public void Confirm(string? why = null, IEnumerable<int>? packets = null, SeenTimes? seen = null) =>
         Add(VerificationResult.Confirmed, why, packets, seen);
 
+    /// <summary>Nothing is against it, but too little was seen.</summary>
+    public void Plausible(string why, IEnumerable<int>? packets = null, SeenTimes? seen = null) =>
+        Add(VerificationResult.Plausible, why, packets, seen);
+
     public void CantTell(string why, IEnumerable<int>? packets = null, SeenTimes? seen = null) =>
         Add(VerificationResult.CantTell, why, packets, seen);
 

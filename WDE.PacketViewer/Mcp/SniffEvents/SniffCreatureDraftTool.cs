@@ -49,7 +49,7 @@ public sealed record CreatureDraftDto
     public required IReadOnlyList<string> Changes { get; init; }
     [Description("Whole scripts for the named tools, in this order. Empty = the script which is there has problems, but they have to be changed by hand: see the notes. Omitted with onlySummary")]
     public required IReadOnlyList<SniffScriptDraft>? Drafts { get; init; }
-    [Description("The check of the draft against the sniffs it was made from: what is still wrong or missing, and what they can't prove (CantTell, or Confirmed with a why). Look these parts up before you use the draft, the score does not count them")]
+    [Description("The check of the draft against the sniffs it was made from: what is still wrong or missing, and what they can't prove (CantTell, Plausible, or Confirmed with a why). Look these parts up before you use the draft, the score does not count them")]
     public required CreatureVerification Verification { get; init; }
     public required IReadOnlyList<string> Notes { get; init; }
 }

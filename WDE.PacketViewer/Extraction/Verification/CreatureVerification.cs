@@ -10,6 +10,8 @@ public enum VerificationResult
 {
     /// <summary>The sniff shows the same.</summary>
     Confirmed,
+    /// <summary>Nothing in the sniff is against it, but it shows too little to tell that it is right.</summary>
+    Plausible,
     /// <summary>The sniff shows it in another way.</summary>
     Differs,
     /// <summary>It had to happen in the sniff, but did not.</summary>
@@ -99,10 +101,12 @@ public sealed record CreatureVerification
     public required int Events { get; init; }
     public required int Fights { get; init; }
     public required int Deaths { get; init; }
-    [Description("How much of what could be compared is the same, in percent. Omitted = nothing could be compared")]
+    [Description("How much of what could be compared is Confirmed or Plausible, in percent. Omitted = nothing could be compared")]
     public required int? Score { get; init; }
     [Description("How many things the sniff confirms")]
     public required int Confirmed { get; init; }
+    [Description("How many things were seen only once or twice, or not when the script does them (see why in the checks): with many of them a high score tells little")]
+    public required int Plausible { get; init; }
     [Description("How many of the confirmed ones have a reservation, e.g. too few pauses to know the times (see why in the checks): with many of them a high score tells little")]
     public required int WithReservation { get; init; }
     [Description("How many things of the script were not compared, nobody knows if they are right (CantTell): a high score says nothing about them, look them up with sniff_events")]

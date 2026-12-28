@@ -190,7 +190,7 @@ internal sealed class CastVerifier(CreatureComparison comparison)
         else if (fights.DeathSpellOf(cast.Spell, DeathSpellReason.NeedsAura) is { Aura: { } aura } marked)
             part.Differ($"It comes only when the creature dies with the aura {spells.Named(aura)}: right if something else checks that", marked.Packets);
         else if (fights.DeathSpellOf(cast.Spell, DeathSpellReason.Unclear) is { } unclear)
-            part.Confirm("It was cast in the moment of a death, too few times to tell that the death is the reason", unclear.Packets);
+            part.Plausible("It was cast in the moment of a death, too few times to tell that the death is the reason", unclear.Packets);
         else if (fights.DeathSpellOf(cast.Spell, DeathSpellReason.KillsCreature) is { } sometimes)
             part.CantTell($"It came with {sometimes.Deaths} of {fights.Deaths} deaths: the script needs a chance, or something else than the death makes it", sometimes.Packets);
         else if (fights.FarewellSpells.Contains(cast.Spell))
@@ -354,13 +354,13 @@ internal sealed class CastVerifier(CreatureComparison comparison)
         else if (times.WhyUnclear(cast, seen, isOnlyOne) is { } unclear)
             part.CantTell(unclear, packets, when);
         else if (cast is { Chance: Always, How: { RepeatMax: > 0 } endless } && seen.Stops(endless.RepeatMax))
-            part.Confirm($"But it stopped: a fight went on for {seen.LongestWithout.Seconds()} after its last cast. Rather it belongs to a phase of the fight, or to a condition", packets, when);
+            part.Plausible($"It stopped: a fight went on for {seen.LongestWithout.Seconds()} after its last cast. Rather it belongs to a phase of the fight, or to a condition", packets, when);
         else if (cast.How == null)
             part.CantTell(cast.InPhase == null ? "It was cast in fights, but when the script casts it is not compared" : ComparedInPhase, packets, when);
         else if (cast.InPhase != null)
             part.Confirm(ComparedInPhase, packets, when);
         else if (cast.How is { RepeatMax: > 0 } && seen.Repeat.Count == 0)
-            part.Confirm(when.Count == 1 ? "Only one cast was seen: nothing tells if the times are right" : "The first cast. No fight had a second one, so nothing tells if the repeat time is right", packets, when);
+            part.Plausible(when.Count == 1 ? "Only one cast was seen: nothing tells if the times are right" : "The first cast. No fight had a second one, so nothing tells if the repeat time is right", packets, when);
         else
             part.Confirm(isOnlyOne ? CastTimes.TooWide(cast, seen) ?? (cast.How.RepeatMax > 0 ? FewPauses(seen.Repeat.Count) : null) : null, packets, when);
     }

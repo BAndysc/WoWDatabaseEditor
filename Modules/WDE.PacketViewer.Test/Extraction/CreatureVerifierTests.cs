@@ -97,7 +97,7 @@ public class CreatureVerifierTests
         fights.Spells[Bolt].Sides = new HealSides(own, new CombatObservation { Spell = Bolt, IsHeal = true, OnOthers = 3 });
         Casts(new CombatSpell { Spell = Bolt, Cast = CombatCast.LowHealth, Target = CombatTarget.Self, HealthPct = 50, RepeatMin = 15000, RepeatMax = 20000 });
         var check = Verify();
-        Assert.That(check.Checks.Single().Result, Is.EqualTo(VerificationResult.Confirmed));
+        Assert.That(check.Checks.Single().Result, Is.EqualTo(VerificationResult.Plausible));
         Assert.That(check.Missing.Single().Spell, Is.EqualTo(Bolt));
     }
 
@@ -129,7 +129,7 @@ public class CreatureVerifierTests
     }
 
     [TestCase(23000, 100, VerificationResult.Differs)]
-    [TestCase(23000, 30, VerificationResult.Confirmed, Description = "the timer can have had no luck")]
+    [TestCase(23000, 30, VerificationResult.Plausible, Description = "the timer can have had no luck")]
     [TestCase(6000, 100, VerificationResult.CantTell, Description = "it can have been busy")]
     public void OneCastFarTooLateIsNotOfTheTimer(int first, int chance, VerificationResult result)
     {
@@ -145,7 +145,7 @@ public class CreatureVerifierTests
         Casts(Timed(3000, 4000, 9000, 60000));
         script.Casts.Add(new ScriptedCast(new ScriptPlace(ScriptPart.Event, 1), 100, Shield, Timed(0, 60000, 0, 0) with { Spell = Shield }));
         var doubts = Verify().OnlyDoubts().Checks;
-        Assert.That(doubts.Select(c => c.Result), Is.EqualTo(new[] { VerificationResult.Confirmed, VerificationResult.CantTell }));
+        Assert.That(doubts.Select(c => c.Result), Is.EqualTo(new[] { VerificationResult.Plausible, VerificationResult.CantTell }));
         Assert.That(doubts.Select(c => c.Why), Is.All.Not.Null);
     }
 
@@ -546,7 +546,7 @@ public class CreatureVerifierTests
     }
 
     [TestCase(70000, VerificationResult.CantTell, Description = "one fight tells too little, but it is told")]
-    [TestCase(21000, VerificationResult.Confirmed)]
+    [TestCase(21000, VerificationResult.Plausible)]
     public void OneMuchLaterCastIsNotConfirmed(int first, VerificationResult expected)
     {
         Fought(Bolt, [first]);
@@ -947,7 +947,7 @@ public class CreatureVerifierTests
         Assert.That(Verify().Checks.Single().Why, Does.Contain("No fight had a second cast"));
         fights.Spells[Bolt].LongestWithout = 8000;
         var check = Verify().Checks.Single();
-        Assert.That(check.Result, Is.EqualTo(VerificationResult.Confirmed));
+        Assert.That(check.Result, Is.EqualTo(VerificationResult.Plausible));
         Assert.That(check.Why, Does.Contain("Only one cast was seen"));
     }
 
@@ -970,7 +970,7 @@ public class CreatureVerifierTests
         Assert.That(Verify().Checks.Single().Why, Does.Contain("6 of 6 fights"));
         script.Casts.Clear();
         Casts(Timed(3000, 4000, 40000, 40000), 80);
-        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(VerificationResult.Confirmed));
+        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(VerificationResult.Plausible));
     }
 
     [Test]

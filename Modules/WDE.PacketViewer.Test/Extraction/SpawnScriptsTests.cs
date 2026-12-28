@@ -15,7 +15,7 @@ public class SpawnScriptsTests
         script.Auras.Add(Beam);
         var verification = new CreatureVerification
         {
-            Origin = ScriptOrigin.Database, Events = 0, Fights = 0, Deaths = 0, Score = null, Confirmed = 0, WithReservation = 0, NotCompared = 0, Checks = [], Notes = [],
+            Origin = ScriptOrigin.Database, Events = 0, Fights = 0, Deaths = 0, Score = null, Confirmed = 0, Plausible = 0, WithReservation = 0, NotCompared = 0, Checks = [], Notes = [],
             Missing = [new MissingInScript { What = "beam", Spell = Beam }, new MissingInScript { What = "other", Spell = Other }]
         };
 

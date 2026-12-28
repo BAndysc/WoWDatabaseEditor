@@ -86,6 +86,7 @@ public static class CreatureVerifier
         if (fights.SurrenderNote is { } surrender)
             comparison.AddNote(surrender);
         var confirmed = checks.Count(c => c.Result == VerificationResult.Confirmed);
+        var plausible = checks.Count(c => c.Result == VerificationResult.Plausible);
         var notCompared = checks.Count(c => c.Result == VerificationResult.CantTell);
         var compared = checks.Count - notCompared + comparison.Missing.Count;
         if (compared > 0 && notCompared >= compared)
@@ -93,7 +94,7 @@ public static class CreatureVerifier
         return new CreatureVerification
         {
             Origin = script.Origin, Events = script.Events, Fights = fights.Fights.Count, Deaths = fights.Deaths,
-            Confirmed = confirmed, WithReservation = checks.Count(c => c.HasReservation), NotCompared = notCompared, Score = Amounts.Percent(confirmed, compared),
+            Confirmed = confirmed, Plausible = plausible, WithReservation = checks.Count(c => c.HasReservation), NotCompared = notCompared, Score = Amounts.Percent(confirmed + plausible, compared),
             Checks = checks.OrderBy(c => c.Place.Part).ThenBy(c => c.Place.Index).ToList(), Missing = comparison.Missing,
             Notes = script.Notes.Concat(fights.LineNotes).Distinct().ToList()
         };
