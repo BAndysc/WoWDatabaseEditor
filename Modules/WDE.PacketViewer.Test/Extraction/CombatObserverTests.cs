@@ -492,6 +492,22 @@ public class CombatObserverTests
         Assert.That(SpellPairs.Find(Observe().Fights, [Rush, Cleave]), Has.Count.EqualTo(pairs));
     }
 
+    [TestCase(1f, true)]
+    [TestCase(90f, false, Description = "it speaks and casts when the fight begins")]
+    public void ALineWithACastOfANearlyDeadOneIsNotOfTheAggro(float health, bool isOfSpell)
+    {
+        for (int i = 0; i < 3; ++i)
+        {
+            Add(SniffEventType.CombatEnter, i * 100000, guid: $"c{i}");
+            Add(SniffEventType.SpellCast, i * 100000 + 1000, Rush, guid: $"c{i}");
+            sniff.Events[^1].HealthPct = health;
+            sniff.Events.Add(new SniffEvent { Type = SniffEventType.Chat, TimeMs = i * 100000 + 1100, Packet = sniff.Events.Count, Guid = $"c{i}", Entry = Entry, ObjectType = UniversalHighGuid.Creature, Text = $"Never {i}!" });
+            Add(SniffEventType.CombatExit, i * 100000 + 2300, guid: $"c{i}");
+        }
+        var record = Observe();
+        Assert.That((record.Lines.Any(l => l.When == CombatCast.Aggro), record.SpellLines.OfSpells.Contains(Rush)), Is.EqualTo((!isOfSpell, isOfSpell)));
+    }
+
     [TestCase(9000, 2400, true)]
     [TestCase(9000, 3400, false, Description = "the wait is another one each time")]
     [TestCase(0, 2400, false, Description = "two regular timers stay together, too")]

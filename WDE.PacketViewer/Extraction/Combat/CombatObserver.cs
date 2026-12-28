@@ -159,7 +159,7 @@ public sealed class CombatObserver
 
     private static void FindLines(CombatRecord record, CombatTalk talk, List<string> notes)
     {
-        record.Lines = talk.LinesOf(record.Entry, notes);
+        record.Lines = talk.LinesOf(record.Entry, notes, SpellLines.FindNearDeath(record.Fights));
         record.SaidAt = talk.SaidAt(record.Entry);
         record.SpellLines = SpellLines.Find(record.Entry, record.Fights, record.Spells.Keys.ToList(), record.Lines.SelectMany(l => l.Line.Texts).ToHashSet());
         var chatter = FightChatter.Find(record.Entry, record.Fights, record.Lines.SelectMany(l => l.Line.Texts)

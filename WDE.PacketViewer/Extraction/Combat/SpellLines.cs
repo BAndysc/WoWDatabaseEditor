@@ -39,6 +39,25 @@ public sealed record SpellLines(ILookup<uint, SceneStep> OfSpells, IReadOnlyList
 
     public static bool IsForAll(SniffEvent line) => (CreatureTextType?)line.ChatType is null or CreatureTextType.Say or CreatureTextType.Yell or CreatureTextType.Emote or CreatureTextType.BossEmote;
 
+    /// <summary>The lines which come each time right after a cast of a creature which is nearly dead. In a fight which was over at once they look like the ones of the beginning.</summary>
+    /// <param name="fights">of one entry</param>
+    public static IReadOnlySet<string> FindNearDeath(IReadOnlyList<Fight> fights)
+    {
+        var (texts, others) = (new HashSet<string>(), new HashSet<string>());
+        var times = 0;
+        foreach (var fight in fights)
+            foreach (var line in fight.Lines)
+                if (!fight.Casts.Exists(c => c.HealthPct <= CombatPlanner.NearDeathPct && line.TimeMs - c.TimeMs is >= 0 and <= TogetherMs))
+                    others.Add(line.Text!);
+                else
+                {
+                    texts.Add(line.Text!);
+                    times++;
+                }
+        texts.ExceptWith(others);
+        return times >= MinWaits ? texts : new HashSet<string>();
+    }
+
     /// <param name="entry">who speaks</param>
     /// <param name="fights">with their lines and casts</param>
     /// <param name="spells">the ones which a script casts</param>

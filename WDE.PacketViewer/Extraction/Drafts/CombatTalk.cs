@@ -452,7 +452,7 @@ public sealed class CombatTalk
 
     public int SpawnsOf(uint entry) => entries.TryGetValue(entry, out var data) ? data.Spawns : 0;
 
-    public List<CombatLine> LinesOf(uint entry, List<string> notes)
+    public List<CombatLine> LinesOf(uint entry, List<string> notes, IReadOnlySet<string>? ofSpells = null)
     {
         var result = new List<CombatLine>();
         if (!entries.TryGetValue(entry, out var data))
@@ -461,7 +461,7 @@ public sealed class CombatTalk
         foreach (var (when, times, what) in new[] { (CombatCast.Aggro, data.Fights, "beginnings of fights"), (CombatCast.Death, data.Deaths, "deaths"), (CombatCast.Spawn, data.Spawns, "spawns") })
         {
             // what it says at any time is there by accident
-            var said = data.Lines[when].Where(l => l.Value.Count > data.Elsewhere.GetValueOrDefault(l.Key)).OrderByDescending(l => l.Value.Count).ToList();
+            var said = data.Lines[when].Where(l => l.Value.Count > data.Elsewhere.GetValueOrDefault(l.Key) && !(when == CombatCast.Aggro && ofSpells?.Contains(l.Key) == true)).OrderByDescending(l => l.Value.Count).ToList();
             if (said.Count == 0)
                 continue;
             // every time something else, and mostly nothing: events make single ones say something, not the spawn
