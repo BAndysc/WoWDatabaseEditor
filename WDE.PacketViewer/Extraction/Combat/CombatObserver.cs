@@ -40,7 +40,6 @@ public sealed class CombatObserver
     private const int SurelyThere = 75;
     /// <summary>A cast which is due comes in this time, also when the creature does something else at first.</summary>
     private const int SurelyFreeMs = 4000;
-    private const int ShownLines = 5;
     /// <summary>Every creature dazes a target it hits from behind.</summary>
     public const uint SpellDazed = 1604;
 
@@ -86,14 +85,12 @@ public sealed class CombatObserver
         record.NoCombatSpells = cast.Where(spells.IsNoCombatSpell).ToList();
         cast.ExceptWith(triggered);
         var reactions = record.Hits.Find().ToList();
-        record.EndlessChannels = cast.Where(s => spells.IsEndlessChannel(s) && (record.ChannelsInPeace.Contains(s) || record.Moments.GetValueOrDefault(s) is { InPeace: > 0 })).ToList();
-        cast.ExceptWith(record.EndlessChannels);
+        record.EndlessChannels = TakeOut(cast, s => spells.IsEndlessChannel(s) && (record.ChannelsInPeace.Contains(s) || record.Moments.GetValueOrDefault(s) is { InPeace: > 0 }));
         record.Reactions = reactions.Where(r => cast.Contains(r.Spell)).ToDictionary(r => r.Spell);
         cast.ExceptWith(record.Reactions.Keys);
         record.StepsOfReactions = record.Hits.StepsAfter(record.Reactions.Keys, cast);
         cast.ExceptWith(record.StepsOfReactions.Select(s => s.Spell));
-        record.SpellsAfterSurrender = cast.Where(s => record.Moments.GetValueOrDefault(s) is { } moments && moments.AfterSurrender == moments.All).ToList();
-        cast.ExceptWith(record.SpellsAfterSurrender);
+        record.SpellsAfterSurrender = TakeOut(cast, s => record.Moments.GetValueOrDefault(s) is { } moments && moments.AfterSurrender == moments.All);
         record.NoCombatSpells = record.NoCombatSpells.Except(record.SpellsAfterSurrender).ToList();
         record.Surrenders.RemoveAll(s => s.Faction is { } faction && record.FactionsOfFights.Contains(faction));
         record.SpawnFaction = FindSpawnFaction(record.FactionsAfterSpawn);
@@ -101,29 +98,23 @@ public sealed class CombatObserver
         record.StepsOfAnyTime = record.SpellsOfAnyTime.Count == 0 ? []
             : record.Hits.StepsAfterSome(record.SpellsOfAnyTime, cast.Except(record.SpellsOfAnyTime).Where(s => record.Moments.GetValueOrDefault(s) is { InPeace: > 0 }));
         cast.ExceptWith(record.StepsOfAnyTime.Select(s => s.Spell));
-        record.SpellsBeforeFights = cast.Where(spell => record.CastsOnBystanders.TryGet(spell, out var before) && record.PacketsOf(spell).All(before.Contains)
-            && !record.SpellsOfAnyTime.Contains(spell)).ToList();
-        cast.ExceptWith(record.SpellsBeforeFights);
-        record.PreparingSpells = cast.Where(s => record.Moments.GetValueOrDefault(s) is { BeforeFight: >= MinBeforeFights } moments && Amounts.IsAtLeast(moments.BeforeFight, moments.All, MostBeforeFights)).ToList();
-        cast.ExceptWith(record.PreparingSpells);
+        record.SpellsBeforeFights = TakeOut(cast, spell => record.CastsOnBystanders.TryGet(spell, out var before) && record.PacketsOf(spell).All(before.Contains)
+            && !record.SpellsOfAnyTime.Contains(spell));
+        record.PreparingSpells = TakeOut(cast, s => record.Moments.GetValueOrDefault(s) is { BeforeFight: >= MinBeforeFights } moments && Amounts.IsAtLeast(moments.BeforeFight, moments.All, MostBeforeFights));
         record.Spawns = talk.SpawnsOf(record.Entry);
         record.SpawnSpells = FindSpawnSpells(record);
         cast.ExceptWith(record.SpawnSpells.Keys);
         cast.ExceptWith(record.SpellsOfAnyTime);
         cast.ExceptWith(record.NoCombatSpells);
-        record.FarewellSpells = cast.Where(s => IsFarewell(record, s)).ToList();
-        cast.ExceptWith(record.FarewellSpells);
+        record.FarewellSpells = TakeOut(cast, s => IsFarewell(record, s));
         record.FeignedDeathSpells = FindFeignedDeath(record, cast);
         cast.ExceptWith(record.FeignedDeathSpells);
-        record.ChangeSpells = cast.Where(s => record.Moments.GetValueOrDefault(s) is { WithChange: > 0 } moments && moments.WithChange == moments.All).ToList();
-        cast.ExceptWith(record.ChangeSpells);
+        record.ChangeSpells = TakeOut(cast, s => record.Moments.GetValueOrDefault(s) is { WithChange: > 0 } moments && moments.WithChange == moments.All);
         record.StepSpells = FindSteps(record, cast);
         cast.ExceptWith(record.StepSpells);
-        var travels = cast.Where(s => record.Moments.GetValueOrDefault(s) is { All: 1 } && spells.IsTravel(s)).ToList();
+        var travels = TakeOut(cast, s => record.Moments.GetValueOrDefault(s) is { All: 1 } && spells.IsTravel(s));
         record.NoCombatSpells = [.. record.NoCombatSpells, .. travels];
-        cast.ExceptWith(travels);
-        record.UnknownSpells = spells.SpellCount > 0 ? cast.Where(s => !spells.Exists(s)).ToList() : [];
-        cast.ExceptWith(record.UnknownSpells);
+        record.UnknownSpells = spells.SpellCount > 0 ? TakeOut(cast, s => !spells.Exists(s)) : [];
         record.Spells = cast.ToDictionary(spell => spell, spell => Observe(record.Fights, spell));
         record.DeathSpells = deathSpells.Where(d => d.Entry == record.Entry && !(d.IsBeforeDeath && reactions.Any(r => r.Spell == d.Spell)) &&
             (d.Reason == DeathSpellReason.OfMany || !triggered.Contains(d.Spell) && (spells.SpellCount == 0 || spells.Exists(d.Spell))));
@@ -132,8 +123,16 @@ public sealed class CombatObserver
             s != SpellDazed && !explained.Contains(s) && !record.AllCasts.Contains(s) && !record.Causes.ContainsKey(s) && !record.AllCasts.Spells.Any(own => spells.IsPartOf(s, own)))];
         var notes = new List<string>();
         FindLines(record, talk, notes);
-        AddNotes(record, notes);
+        notes.AddRange(new CombatNotes(record, spells).Write());
         record.LineNotes = notes;
+    }
+
+    /// <summary>What a spell is, only the first reason counts: the others do not see it any more.</summary>
+    private static List<uint> TakeOut(HashSet<uint> cast, Func<uint, bool> isMeant)
+    {
+        var taken = cast.Where(isMeant).ToList();
+        cast.ExceptWith(taken);
+        return taken;
     }
 
     private const int MinSpawnFactions = 2;
@@ -158,75 +157,6 @@ public sealed class CombatObserver
         }
     }
 
-    /// <summary>What the casts and the lines in fights are, when they are no timers.</summary>
-    private void AddNotes(CombatRecord record, List<string> notes)
-    {
-        foreach (var lines in record.SpellLines.OfSpells)
-            notes.Add($"Says {string.Join(" and ", lines.Select(line => string.Join(" or ", line.Texts.Select(t => $"'{t}'"))))} when it casts {spells.Named(lines.Key)}");
-        if (record.SpellLines is { Before: { } before, Others: var waiting })
-            notes.Add($"Says always {before.After} after it begins to cast {spells.Named(before.Spell)} ({before.Count} times): {string.Join(", ", waiting.Take(ShownLines).Select(l => $"'{l.Text}'"))}. " +
-                "The event of the cast has to wait and then say one of them");
-        else if (record.SpellLines.Others.Count > 0)
-            notes.Add($"Says in the middle of fights, nothing tells for sure why: {string.Join(", ", record.SpellLines.Others.Take(ShownLines))}. " +
-                "See sniff_events: health, a timer, an answer to another creature?");
-        foreach (var spell in record.FarewellSpells)
-            notes.Add($"{spells.Named(spell)} is cast only {(IsAtExit(record, spell) ? "in the moment in which it stops to fight" : "right before it despawns or dies")} " +
-                $"(packet {record.PacketsOf(spell).First()}): it belongs to what makes the creature leave, and not to the fight");
-        if (record.StepSpells.Count > 0)
-            notes.Add($"{string.Join(" and ", record.StepSpells.Select(s => spells.Named(s)))}: cast once, in the same moment as each other (packet {record.PacketsOf(record.StepSpells[0]).First()}). " +
-                "Rather a step of a scene in the fight than timers, so they are not drafted: see with sniff_events what comes before them");
-        if (record.UnexplainedCasts.Count > 0)
-            notes.Add($"Not in the draft, marked as cast by something else, and nothing which was seen does it: {string.Join(", ", record.UnexplainedCasts.Select(s =>
-                $"{spells.Named(s)} {record.TriggeredCasts.Of(s)!.Count} times, first in packet {record.TriggeredCasts.Of(s)![0]}"))}. An effect which only the server knows, or a script casts it as triggered");
-        foreach (var ofSpell in record.Fights.SelectMany(f => f.Breaks).GroupBy(b => b.Spell))
-            notes.Add($"It does not attack while it has {spells.Named(ofSpell.Key)} ({ofSpell.Count()} times, for {TimeRange.Of([.. ofSpell.Select(b => (int)b.LengthMs)])}): " +
-                "a phase or a scene of the fight. The timers of the draft leave that time out, but nothing in the draft stops the attacks then");
-        foreach (var spell in record.ChangeSpells)
-            notes.Add($"{spells.Named(spell)}: cast only in the moment in which a script gives it another faction, or its passenger leaves (packet {record.PacketsOf(spell).First()}): a step of a scene and no timer, so it is not drafted");
-        if (record.FeignedDeathSpells.Count > 0)
-            notes.Add($"It seems to die, and casts without health {string.Join(", ", record.FeignedDeathSpells.Select(s => spells.Named(s)))} (packet {record.PacketsOf(record.FeignedDeathSpells[0]).First()}): " +
-                "the steps of a scene, which begins when its health would be 0. They are not drafted: sniff_scene_draft from that packet on drafts them. " +
-                "Something has to keep it alive until then, and its other spells have to stop");
-        foreach (var reaction in record.Reactions.Values)
-            notes.Add($"{spells.Named(reaction.Spell)} always comes {reaction.Describe(spells.Named(reaction.To))} ({reaction.Count} times, " +
-                $"packet {record.AllCasts.Of(reaction.Spell)?[0]}): an event of that hit casts it, and not a timer of the fight");
-        if (record.UnclearLines > 0)
-            notes.Add($"Says {record.UnclearLines} lines in a language which the player does not speak (first in packet {record.FirstUnclearLine}): the client got random words, so the texts are not in the draft");
-        foreach (var step in record.StepsOfReactions)
-            notes.Add($"{spells.Named(step.Spell)} always comes {step.After} after it casts {spells.Named(step.First)} ({step.Count} times): the next step of that answer, and not a timer of the fight");
-        foreach (var step in record.StepsOfAnyTime)
-            notes.Add($"Left out: {spells.Named(step.Spell)}. It always comes {step.After} after {spells.Named(step.First)} ({step.Count} times, also outside of fights): the next step of that, and not a timer of the fight");
-        if (record.CastWhileControlled.Spells.ToList() is { Count: > 0 } controlled)
-            notes.Add($"Cast on its own while a player controls it: {string.Join(", ", controlled.Select(s => spells.Named(s)))} (packet {controlled.Min(s => record.CastWhileControlled.Of(s)![0])}). " +
-                "More likely the steps of a scene than timers of a fight, see sniff_events. In SmartAI only events with the flag 'while charmed' occur then");
-        if (record.SpellsAfterSurrender.Count > 0)
-            notes.Add($"{string.Join(", ", record.SpellsAfterSurrender.Select(s => spells.Named(s)))}: cast only after it gives up (packet {record.AllCasts.Of(record.SpellsAfterSurrender[0])![0]}), so a step of that scene");
-        if (record.SpawnFaction is { } becomes)
-            notes.Add($"Takes the faction {becomes.Faction} {becomes.After} after its spawn ({becomes.Count} times, packet {becomes.Packet}), which the draft does not do: without it the creature can be friendly and never fight. " +
-                $"An event of the spawn has to do it, sniff_scene_draft with the actor {becomes.Guid} drafts it");
-        if (record.Enablers.Describe(record.SpawnFaction?.Faction) is { } enabled)
-            notes.Add(enabled);
-        foreach (var (spell, times, packet) in record.AurasUntilFight.Find())
-            notes.Add($"{spells.Named(spell)} is on it until its fight begins ({times} times, first in packet {packet}), which the draft does not do: " +
-                "an event of the aggro has to remove it, and one of the reset gives it back, unless the aura ends in fights on its own");
-        foreach (var spell in record.SpellsBeforeFights)
-            notes.Add($"{spells.Named(spell)} is cast right before a fight begins on somebody it was not seen fighting with ({string.Join(", ", record.TargetEntries.GetValueOrDefault(spell) ?? [])}, packet {record.CastsOnBystanders.Of(spell)![0]}): " +
-                "a step of a scene or an answer to that creature, so it is not drafted");
-        foreach (var spell in record.PreparingSpells)
-            notes.Add($"{spells.Named(spell)} is cast on itself some time before a fight begins ({record.Moments[spell].BeforeFight} of {record.Moments[spell].All} times, packet {record.PacketsOf(spell).First()}): " +
-                "what starts the fight makes it cast, e.g. an option of its gossip. It is not drafted: see sniff_events");
-        foreach (var death in record.DeathSpells.Because(DeathSpellReason.EndOfSpell))
-            notes.Add($"{spells.Named(death.Spell)} comes with the death only when the creature cast {spells.Named(death.EndOf!.Value)} before (packet {death.Packets[0]}): " +
-                "the end of that spell casts it, and no event of the death");
-        foreach (var death in record.DeathSpells.Because(DeathSpellReason.NeedsAura))
-            notes.Add($"{spells.Named(death.Spell)} comes with the death only when the creature has the aura {spells.Named(death.Aura!.Value)} ({death.Deaths} deaths, packet {death.Packets[0]}): " +
-                "an event of the death alone would cast it too often, so it is not drafted. A script which knows of the aura is needed");
-        notes.AddRange(FightEmotes.Describe(record.Fights, spells));
-        foreach (var death in record.DeathSpells.Because(DeathSpellReason.Unclear))
-            notes.Add($"{spells.Named(death.Spell)} was cast only in the moment of a death (packet {death.Packets[0]}), " +
-                "too few times to tell if the death makes it: it is not drafted");
-    }
-
     private Dictionary<uint, SpawnSpell> FindSpawnSpells(CombatRecord record)
     {
         var ofOthers = record.Moments.Keys.SelectMany(spells.TriggeredSpells).ToHashSet();
@@ -242,7 +172,7 @@ public sealed class CombatObserver
             : spells.IsEndlessAura(spell) ? SpawnSpellKind.Aura : SpawnSpellKind.Script;
     }
 
-    private static bool IsAtExit(CombatRecord record, uint spell) => record.Moments.GetValueOrDefault(spell) is { AtExit: > 0 } moments && moments.AtExit == moments.All;
+    internal static bool IsAtExit(CombatRecord record, uint spell) => record.Moments.GetValueOrDefault(spell) is { AtExit: > 0 } moments && moments.AtExit == moments.All;
 
     /// <summary>A boss which seems to die casts them together, or one after another until it gets up: no timers, nor events of its health of their own.</summary>
     private List<uint> FindFeignedDeath(CombatRecord record, IReadOnlySet<uint> cast)
@@ -399,55 +329,60 @@ public sealed class CombatObserver
             IsEndlessAura = spells.IsEndlessAura(spell), IsBuffAround = spells.IsBuffAround(spell),
             DurationMs = spells.GetSpellDuration(spell) is { TotalMilliseconds: > 0 and < int.MaxValue } duration ? (int)duration.TotalMilliseconds : 0
         };
-        var lastOn = new Dictionary<string, long>();
         foreach (var fight in fights)
-        {
-            long? last = null;
-            lastOn.Clear();
-            foreach (var cast in fight.Casts)
-            {
-                if (cast.Spell != spell || onSelf is { } wanted && cast.OnSelf != wanted)
-                    continue;
-                if (cast.Target != null)
-                {
-                    if (lastOn.TryGetValue(cast.Target, out var on) && !Amounts.IsAtLeast(cast.TimeMs - on, seen.DurationMs, SurelyThere))
-                        seen.OverOwnAura++;
-                    if (!cast.HitNobody)
-                        lastOn[cast.Target] = cast.TimeMs;
-                }
-                if (last is { } before)
-                {
-                    // (the timers can begin again after a break)
-                    if (fight.ActiveMs(before, cast.TimeMs) == cast.TimeMs - before)
-                        seen.Repeat.Add((int)(cast.TimeMs - before));
-                }
-                else
-                {
-                    if (fight.StartMs is { } start)
-                        seen.AddFirst((int)fight.ActiveMs(start, cast.TimeMs), (int)fight.ActiveMs(fight.Reactions.Where(reacted => reacted <= cast.TimeMs).Append(start).Max(), cast.TimeMs));
-                    // it goes down only, so the last one is the lowest
-                    if (fight.Health.FindLastIndex(h => cast.TimeMs - h.TimeMs >= SurelyFreeMs) is >= 0 and var known)
-                        seen.HealthBefore.Add(fight.Health[known].Pct);
-                }
-                last = cast.TimeMs;
-                seen.Add(cast);
-            }
-            if (last is { } end)
-            {
-                seen.LatestMs = Math.Max(seen.LatestMs, (int)(end - fight.SeenFromMs));
-                seen.LongestWithout = Math.Max(seen.LongestWithout, (int)fight.ActiveMs(end, fight.EndMs));
-                seen.FightsWith++;
-                if (fight.StartMs != null)
-                    seen.WholeFightsWith++;
-            }
-            else if (fight.EndMs - fight.SeenFromMs >= ShortFightMs)
-            {
-                seen.FightsWithout++;
-                seen.WithoutMs.Add((int)(fight.EndMs - fight.SeenFromMs));
-                if (fight.StartMs != null)
-                    seen.WholeWithoutMs.Add((int)(fight.EndMs - fight.SeenFromMs));
-            }
-        }
+            AddCasts(seen, fight, onSelf);
         return seen;
+    }
+
+    /// <param name="seen">gets the casts of its spell</param>
+    /// <param name="fight">with all casts</param>
+    /// <param name="onSelf">only the casts on itself or only the others, null = all</param>
+    private static void AddCasts(CombatObservation seen, Fight fight, bool? onSelf)
+    {
+        var lastOn = new Dictionary<string, long>();
+        long? last = null;
+        foreach (var cast in fight.Casts)
+        {
+            if (cast.Spell != seen.Spell || onSelf is { } wanted && cast.OnSelf != wanted)
+                continue;
+            if (cast.Target != null)
+            {
+                if (lastOn.TryGetValue(cast.Target, out var on) && !Amounts.IsAtLeast(cast.TimeMs - on, seen.DurationMs, SurelyThere))
+                    seen.OverOwnAura++;
+                if (!cast.HitNobody)
+                    lastOn[cast.Target] = cast.TimeMs;
+            }
+            if (last is not { } before)
+                AddFirstCast(seen, fight, cast);
+            // (the timers can begin again after a break)
+            else if (fight.ActiveMs(before, cast.TimeMs) == cast.TimeMs - before)
+                seen.Repeat.Add((int)(cast.TimeMs - before));
+            last = cast.TimeMs;
+            seen.Add(cast);
+        }
+        if (last is { } end)
+        {
+            seen.LatestMs = Math.Max(seen.LatestMs, (int)(end - fight.SeenFromMs));
+            seen.LongestWithout = Math.Max(seen.LongestWithout, (int)fight.ActiveMs(end, fight.EndMs));
+            seen.FightsWith++;
+            if (fight.StartMs != null)
+                seen.WholeFightsWith++;
+        }
+        else if (fight.EndMs - fight.SeenFromMs is >= ShortFightMs and var without)
+        {
+            seen.FightsWithout++;
+            seen.WithoutMs.Add((int)without);
+            if (fight.StartMs != null)
+                seen.WholeWithoutMs.Add((int)without);
+        }
+    }
+
+    private static void AddFirstCast(CombatObservation seen, Fight fight, FightCast cast)
+    {
+        if (fight.StartMs is { } start)
+            seen.AddFirst((int)fight.ActiveMs(start, cast.TimeMs), (int)fight.ActiveMs(fight.Reactions.Where(reacted => reacted <= cast.TimeMs).Append(start).Max(), cast.TimeMs));
+        // it goes down only, so the last one is the lowest
+        if (fight.Health.FindLastIndex(h => cast.TimeMs - h.TimeMs >= SurelyFreeMs) is >= 0 and var known)
+            seen.HealthBefore.Add(fight.Health[known].Pct);
     }
 }

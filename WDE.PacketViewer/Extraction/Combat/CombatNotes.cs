@@ -1,0 +1,121 @@
+using System.Collections.Generic;
+using System.Linq;
+using WDE.Common.Services;
+using WDE.PacketViewer.Extraction.Extractors;
+using WDE.PacketViewer.Extraction.Verification;
+
+namespace WDE.PacketViewer.Extraction.Combat;
+
+/// <summary>Tells what the casts and the lines in fights are, when they are no timers.</summary>
+/// <param name="record">of the creatures of one entry</param>
+/// <param name="spells">for the names</param>
+internal sealed class CombatNotes(CombatRecord record, IDbcSpellService spells)
+{
+    private const int ShownLines = 5;
+    private readonly List<string> notes = [];
+
+    public IReadOnlyList<string> Write()
+    {
+        AddLines();
+        AddAnswers();
+        AddSteps();
+        AddStates();
+        AddEffects();
+        notes.AddRange(FightEmotes.Describe(record.Fights, spells));
+        AddDeaths();
+        return notes;
+    }
+
+    /// <summary>What it says in fights.</summary>
+    private void AddLines()
+    {
+        foreach (var lines in record.SpellLines.OfSpells)
+            notes.Add($"Says {string.Join(" and ", lines.Select(line => string.Join(" or ", line.Texts.Select(t => $"'{t}'"))))} when it casts {spells.Named(lines.Key)}");
+        if (record.UnclearLines > 0)
+            notes.Add($"Says {record.UnclearLines} lines in a language which the player does not speak (first in packet {record.FirstUnclearLine}): the client got random words, so the texts are not in the draft");
+        if (record.SpellLines is { Before: { } before, Others: var waiting })
+            notes.Add($"Says always {before.After} after it begins to cast {spells.Named(before.Spell)} ({before.Count} times): {string.Join(", ", waiting.Take(ShownLines).Select(l => $"'{l.Text}'"))}. " +
+                "The event of the cast has to wait and then say one of them");
+        else if (record.SpellLines.Others.Count > 0)
+            notes.Add($"Says in the middle of fights, nothing tells for sure why: {string.Join(", ", record.SpellLines.Others.Take(ShownLines))}. " +
+                "See sniff_events: health, a timer, an answer to another creature?");
+    }
+
+    /// <summary>The casts which answer to something, and their next steps.</summary>
+    private void AddAnswers()
+    {
+        foreach (var reaction in record.Reactions.Values)
+            notes.Add($"{spells.Named(reaction.Spell)} always comes {reaction.Describe(spells.Named(reaction.To))} ({reaction.Count} times, " +
+                $"packet {record.AllCasts.Of(reaction.Spell)?[0]}): an event of that hit casts it, and not a timer of the fight");
+        foreach (var step in record.StepsOfReactions)
+            notes.Add($"{spells.Named(step.Spell)} always comes {step.After} after it casts {spells.Named(step.First)} ({step.Count} times): the next step of that answer, and not a timer of the fight");
+        foreach (var step in record.StepsOfAnyTime)
+            notes.Add($"Left out: {spells.Named(step.Spell)}. It always comes {step.After} after {spells.Named(step.First)} ({step.Count} times, also outside of fights): the next step of that, and not a timer of the fight");
+    }
+
+    /// <summary>The casts which are steps of scenes.</summary>
+    private void AddSteps()
+    {
+        foreach (var spell in record.FarewellSpells)
+            notes.Add($"{spells.Named(spell)} is cast only {(CombatObserver.IsAtExit(record, spell) ? "in the moment in which it stops to fight" : "right before it despawns or dies")} " +
+                $"(packet {record.PacketsOf(spell).First()}): it belongs to what makes the creature leave, and not to the fight");
+        if (record.StepSpells.Count > 0)
+            notes.Add($"{string.Join(" and ", record.StepSpells.Select(s => spells.Named(s)))}: cast once, in the same moment as each other (packet {record.PacketsOf(record.StepSpells[0]).First()}). " +
+                "Rather a step of a scene in the fight than timers, so they are not drafted: see with sniff_events what comes before them");
+        foreach (var spell in record.ChangeSpells)
+            notes.Add($"{spells.Named(spell)}: cast only in the moment in which a script gives it another faction, or its passenger leaves (packet {record.PacketsOf(spell).First()}): a step of a scene and no timer, so it is not drafted");
+        if (record.FeignedDeathSpells.Count > 0)
+            notes.Add($"It seems to die, and casts without health {string.Join(", ", record.FeignedDeathSpells.Select(s => spells.Named(s)))} (packet {record.PacketsOf(record.FeignedDeathSpells[0]).First()}): " +
+                "the steps of a scene, which begins when its health would be 0. They are not drafted: sniff_scene_draft from that packet on drafts them. " +
+                "Something has to keep it alive until then, and its other spells have to stop");
+        if (record.CastWhileControlled.Spells.ToList() is { Count: > 0 } controlled)
+            notes.Add($"Cast on its own while a player controls it: {string.Join(", ", controlled.Select(s => spells.Named(s)))} (packet {controlled.Min(s => record.CastWhileControlled.Of(s)![0])}). " +
+                "More likely the steps of a scene than timers of a fight, see sniff_events. In SmartAI only events with the flag 'while charmed' occur then");
+        if (record.SpellsAfterSurrender.Count > 0)
+            notes.Add($"{string.Join(", ", record.SpellsAfterSurrender.Select(s => spells.Named(s)))}: cast only after it gives up (packet {record.AllCasts.Of(record.SpellsAfterSurrender[0])![0]}), so a step of that scene");
+        foreach (var spell in record.SpellsBeforeFights)
+            notes.Add($"{spells.Named(spell)} is cast right before a fight begins on somebody it was not seen fighting with ({string.Join(", ", record.TargetEntries.GetValueOrDefault(spell) ?? [])}, packet {record.CastsOnBystanders.Of(spell)![0]}): " +
+                "a step of a scene or an answer to that creature, so it is not drafted");
+        foreach (var spell in record.PreparingSpells)
+            notes.Add($"{spells.Named(spell)} is cast on itself some time before a fight begins ({record.Moments[spell].BeforeFight} of {record.Moments[spell].All} times, packet {record.PacketsOf(spell).First()}): " +
+                "what starts the fight makes it cast, e.g. an option of its gossip. It is not drafted: see sniff_events");
+    }
+
+    /// <summary>What changes in the creature before, in and after its fights.</summary>
+    private void AddStates()
+    {
+        foreach (var ofSpell in record.Fights.SelectMany(f => f.Breaks).GroupBy(b => b.Spell))
+            notes.Add($"It does not attack while it has {spells.Named(ofSpell.Key)} ({ofSpell.Count()} times, for {TimeRange.Of([.. ofSpell.Select(b => (int)b.LengthMs)])}): " +
+                "a phase or a scene of the fight. The timers of the draft leave that time out, but nothing in the draft stops the attacks then");
+        if (record.SpawnFaction is { } becomes)
+            notes.Add($"Takes the faction {becomes.Faction} {becomes.After} after its spawn ({becomes.Count} times, packet {becomes.Packet}), which the draft does not do: without it the creature can be friendly and never fight. " +
+                $"An event of the spawn has to do it, sniff_scene_draft with the actor {becomes.Guid} drafts it");
+        if (record.Enablers.Describe(record.SpawnFaction?.Faction) is { } enabled)
+            notes.Add(enabled);
+        foreach (var (spell, times, packet) in record.AurasUntilFight.Find())
+            notes.Add($"{spells.Named(spell)} is on it until its fight begins ({times} times, first in packet {packet}), which the draft does not do: " +
+                "an event of the aggro has to remove it, and one of the reset gives it back, unless the aura ends in fights on its own");
+    }
+
+    /// <summary>What something else casts.</summary>
+    private void AddEffects()
+    {
+        if (record.UnexplainedCasts.Count > 0)
+            notes.Add($"Not in the draft, marked as cast by something else, and nothing which was seen does it: {string.Join(", ", record.UnexplainedCasts.Select(s =>
+                $"{spells.Named(s)} {record.TriggeredCasts.Of(s)!.Count} times, first in packet {record.TriggeredCasts.Of(s)![0]}"))}. An effect which only the server knows, or a script casts it as triggered");
+    }
+
+    /// <summary>The casts in the moment of a death.</summary>
+    private void AddDeaths()
+    {
+        foreach (var death in record.DeathSpells.Because(DeathSpellReason.EndOfSpell))
+            notes.Add($"{spells.Named(death.Spell)} comes with the death only when the creature cast {spells.Named(death.EndOf!.Value)} before (packet {death.Packets[0]}): " +
+                "the end of that spell casts it, and no event of the death");
+        foreach (var death in record.DeathSpells.Because(DeathSpellReason.NeedsAura))
+            notes.Add($"{spells.Named(death.Spell)} comes with the death only when the creature has the aura {spells.Named(death.Aura!.Value)} ({death.Deaths} deaths, packet {death.Packets[0]}): " +
+                "an event of the death alone would cast it too often, so it is not drafted. A script which knows of the aura is needed");
+        foreach (var death in record.DeathSpells.Because(DeathSpellReason.Unclear))
+            notes.Add($"{spells.Named(death.Spell)} was cast only in the moment of a death (packet {death.Packets[0]}), " +
+                "too few times to tell if the death makes it: it is not drafted");
+    }
+}
