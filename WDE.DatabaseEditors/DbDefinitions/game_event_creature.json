@@ -2,7 +2,7 @@
   "id": "game_event_creature",
   "compatibility": [
     "TrinityWrath", "TrinityCata",
-    "TrinityMaster"
+    "TrinityMaster", "Azeroth"
   ],
   "name": "Game Event Creature",
   "single_solution_name": "Game Event Creature",

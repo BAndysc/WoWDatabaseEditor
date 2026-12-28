@@ -8,6 +8,7 @@ using WDE.Common.Parameters;
 using WDE.Common.Services.IdGenerator;
 using WDE.Common.Utils;
 using WDE.Module.Attributes;
+using WDE.PacketViewer.Extraction.GameEvents;
 using WDE.PacketViewer.Extraction.Movement;
 using WDE.PacketViewer.Extraction.Pools;
 using WDE.PacketViewer.Mcp.SniffEvents;
@@ -44,12 +45,14 @@ public class SpawnExtractor : ISniffCandidateExtractor
     private readonly HeldItemNames itemNames;
     private readonly ICachedDatabaseProvider database;
     private readonly SpawnPoolWriter poolWriter;
+    private readonly SpawnEventWriter eventWriter;
 
-    public SpawnExtractor(ICachedDatabaseProvider database, SpawnPoolWriter poolWriter, IIdGeneratorService ids, IQueryGenerator<CreatureSpawnModelEssentials> creatures,
+    public SpawnExtractor(ICachedDatabaseProvider database, SpawnPoolWriter poolWriter, SpawnEventWriter eventWriter, IIdGeneratorService ids, IQueryGenerator<CreatureSpawnModelEssentials> creatures,
         IQueryGenerator<GameObjectSpawnModelEssentials> gameObjects, IEnumerable<ICreatureEquipmentProvider> equipment, IParameterFactory parameters)
     {
         this.database = database;
         this.poolWriter = poolWriter;
+        this.eventWriter = eventWriter;
         itemNames = new HeldItemNames(parameters);
         this.equipment = equipment.FirstOrDefault();
         this.ids = ids;
@@ -66,6 +69,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
             .Select(o => (o.IsGameObject, o.DatabaseGuid!.Value)).ToHashSet();
         var shifts = context.Sniffs.Select(s => s.Events.Where(e => e.Type == SniffEventType.PhaseShift).ToList()).ToList();
         SpawnPools? creaturePools = null, gameObjectPools = null;
+        var events = await SpawnEvents.Load(database);
         foreach (var place in FindPlaces(context, token))
         {
             token.ThrowIfCancellationRequested();
@@ -73,7 +77,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
                 ? gameObjectPools ??= await SpawnPools.Load(database, true)
                 : creaturePools ??= await SpawnPools.Load(database, false);
             // each has its own: the previews of several can be run together
-            result.Add(await Suggest(context, place, matched, Phases(shifts, place.Units[0]), pools, (uint)result.Count));
+            result.Add(await Suggest(context, place, matched, Phases(shifts, place.Units[0]), pools, events, (uint)result.Count));
         }
     }
 
@@ -102,7 +106,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
         return places;
     }
 
-    private async Task<SniffCandidate> Suggest(SniffExtractionContext context, SeenPlace place, HashSet<(bool, uint)> matched, List<uint> phases, SpawnPools pools, uint previewIndex)
+    private async Task<SniffCandidate> Suggest(SniffExtractionContext context, SeenPlace place, HashSet<(bool, uint)> matched, List<uint> phases, SpawnPools pools, SpawnEvents events, uint previewIndex)
     {
         var item = place.Units[0];
         var area = item.IsGameObject ? null : WanderArea.Of(place.Units);
@@ -152,13 +156,16 @@ public class SpawnExtractor : ISniffCandidateExtractor
         var pool = FindPool(context, item, place.Position, pools);
         if (pool is { } found)
             notes.Add(found.Note);
+        var ofEvents = events.UsualOf(item.IsGameObject, SpawnsOf(context, item).Select(s => s.Guid));
+        if (ofEvents.Count > 0)
+            notes.Add(events.Describe(ofEvents));
         return new SniffCandidate
         {
             Id = $"spawn:{item.GuidString}", Kind = Kind, Entry = item.Entry, SniffGuids = new List<string> { item.GuidString },
             Packets = new List<int> { item.First.FirstPacket }, Notes = notes, Confidence = confidence,
             Title = $"{(item.IsGameObject ? "Gameobject" : "Creature")} {item.Name} ({item.Entry}) is not in the database ({position.X:0} {position.Y:0} {position.Z:0}, map {item.Map})",
             Details = new { map = item.Map, x = position.X, y = position.Y, z = position.Z, o = item.First.FirstOrientation, phases, wanderDistance = item.IsGameObject ? null : (float?)row.WanderDistance },
-            CreateQuery = execute => CreateQuery(item, position, phases, row, pool, execute ? null : previewIndex),
+            CreateQuery = execute => CreateQuery(item, position, phases, row, pool, ofEvents, execute ? null : previewIndex),
             Preview = MakePreview(item, position, phases)
         };
     }
@@ -307,7 +314,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
         return new SniffPreview.Spawn(item.Map, item.Entry, !item.IsGameObject, position, Orientation(item), rotation, phases.Count == 1 ? phases[0] : null);
     }
 
-    private async Task<IQuery?> CreateQuery(SniffedObject item, Vector3 position, List<uint> phases, SpawnRow row, SpawnPoolPlan? pool, uint? previewIndex)
+    private async Task<IQuery?> CreateQuery(SniffedObject item, Vector3 position, List<uint> phases, SpawnRow row, SpawnPoolPlan? pool, IReadOnlyList<short> events, uint? previewIndex)
     {
         var guid = PreviewGuid + previewIndex ?? (uint)await ids.GetNext(item.IsGameObject ? new GameObjectGuidIdType { Entry = item.Entry } : new CreatureGuidIdType { Entry = item.Entry });
         var phaseId = phases.Count == 1 ? new SmallReadOnlyList<uint>(phases[0]) : default;
@@ -342,6 +349,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
         }
         if (pool is { } plan)
             await poolWriter.Write(query, plan, new NewPoolMember(guid, item.IsGameObject, item.Name ?? item.Entry.ToString()), PreviewPool + previewIndex);
+        eventWriter.Write(query, events, guid, item.IsGameObject);
         return query.Close();
     }
 }

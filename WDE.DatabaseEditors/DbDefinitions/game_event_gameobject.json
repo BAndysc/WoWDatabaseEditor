@@ -2,7 +2,7 @@
   "id": "game_event_gameobject",
   "compatibility": [
     "TrinityWrath", "TrinityCata",
-    "TrinityMaster"
+    "TrinityMaster", "Azeroth"
   ],
   "name": "Game Event Gameobject",
   "single_solution_name": "Game Event Gameobject",

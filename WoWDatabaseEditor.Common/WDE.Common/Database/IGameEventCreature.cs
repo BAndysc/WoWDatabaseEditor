@@ -1,3 +1,5 @@
+using System;
+
 namespace WDE.Common.Database;
 
 public interface IGameEventCreature
@@ -18,6 +20,24 @@ public interface IGameEventGameObject
     
     public ushort ActualEventEntry { get; }
     public GameEventSpawnMode Mode { get; }
+}
+
+public class AbstractGameEventCreature : IGameEventCreature
+{
+    public short Event { get; set; }
+    public uint CreatureEntry { get; set; }
+    public uint Guid { get; set; }
+    public ushort ActualEventEntry => (ushort)Math.Abs((int)Event);
+    public GameEventSpawnMode Mode => Event < 0 ? GameEventSpawnMode.RemoveOnEvent : GameEventSpawnMode.SpawnOnEvent;
+}
+
+public class AbstractGameEventGameObject : IGameEventGameObject
+{
+    public short Event { get; set; }
+    public uint GameObjectEntry { get; set; }
+    public uint Guid { get; set; }
+    public ushort ActualEventEntry => (ushort)Math.Abs((int)Event);
+    public GameEventSpawnMode Mode => Event < 0 ? GameEventSpawnMode.RemoveOnEvent : GameEventSpawnMode.SpawnOnEvent;
 }
 
 public static class GameEventExtensions

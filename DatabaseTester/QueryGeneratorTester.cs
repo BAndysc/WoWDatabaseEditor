@@ -34,6 +34,8 @@ public class QueryGeneratorTester
     private readonly IQueryGenerator<IPoolCreatureMember> poolCreature;
     private readonly IQueryGenerator<IPoolGameObjectMember> poolGameObject;
     private readonly IQueryGenerator<IPoolNesting> poolNesting;
+    private readonly IQueryGenerator<IGameEventCreature> eventCreature;
+    private readonly IQueryGenerator<IGameEventGameObject> eventGameObject;
     private readonly IQueryGenerator<IMangosCreatureMovement> mangosCreatureMovement;
     private readonly IQueryGenerator<IMangosCreatureMovementTemplate> mangosCreatureMovementTemplate;
     private readonly IQueryGenerator<IWaypointPathHeader> waypointPathHeader;
@@ -96,12 +98,16 @@ public class QueryGeneratorTester
         IQueryGenerator<IPoolTemplate> poolTemplate,
         IQueryGenerator<IPoolCreatureMember> poolCreature,
         IQueryGenerator<IPoolGameObjectMember> poolGameObject,
-        IQueryGenerator<IPoolNesting> poolNesting)
+        IQueryGenerator<IPoolNesting> poolNesting,
+        IQueryGenerator<IGameEventCreature> eventCreature,
+        IQueryGenerator<IGameEventGameObject> eventGameObject)
     {
         this.poolTemplate = poolTemplate;
         this.poolCreature = poolCreature;
         this.poolGameObject = poolGameObject;
         this.poolNesting = poolNesting;
+        this.eventCreature = eventCreature;
+        this.eventGameObject = eventGameObject;
         this.equipment = equipment;
         this.spellClicks = spellClicks;
         this.spellTargets = spellTargets;
@@ -157,6 +163,8 @@ public class QueryGeneratorTester
         yield return poolCreature.TableName;
         yield return poolGameObject.TableName;
         yield return poolNesting.TableName;
+        yield return eventCreature.TableName;
+        yield return eventGameObject.TableName;
         yield return creatureTemplateDiff.TableName;
         yield return pointOfInterest.TableName;
         yield return npcTextInsert.TableName;
@@ -256,6 +264,13 @@ public class QueryGeneratorTester
         yield return () => poolNesting.Delete(nesting);
         yield return () => poolNesting.Insert(nesting);
         yield return () => poolNesting.TryDeleteAll(nesting)!;
+        var ofEvent = new AbstractGameEventCreature { Guid = pool, Event = 1 };
+        yield return () => eventCreature.Delete(ofEvent);
+        yield return () => eventCreature.Insert(ofEvent);
+        yield return () => eventCreature.TryBulkReplace([ofEvent, new AbstractGameEventCreature { Guid = pool, Event = -2 }])!;
+        var objectOfEvent = new AbstractGameEventGameObject { Guid = pool, Event = -1 };
+        yield return () => eventGameObject.Delete(objectOfEvent);
+        yield return () => eventGameObject.Insert(objectOfEvent);
         yield return () => questChain.Update(new QuestChainDiff()
         {
             Id = int.MaxValue - 1,
