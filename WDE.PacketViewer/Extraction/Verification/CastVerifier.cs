@@ -48,6 +48,9 @@ internal sealed class CastVerifier(CreatureComparison comparison)
         foreach (var (spell, seen) in fights.Spells)
             if (!scripted.Contains(spell))
                 AddMissing(spell, $"casts {spells.Named(spell)} in fights", fights.PacketsOf(spell), TimesOf(seen));
+        foreach (var (spell, seen) in fights.Spells)
+            if (seen.Sides is { OnFriends: var onFriends } && script.HealsOnlyItself(spell))
+                AddMissing(spell, $"casts {spells.Named(spell)} on hurt friends, not only on itself", fights.PacketsOf(spell), TimesOf(onFriends));
         foreach (var (spell, first) in fights.FollowingSpells)
             if (!scripted.Contains(spell) && !spells.IsPartOf(spell, first))
                 comparison.AddNote($"Not in the script: {spells.Named(spell)}. It always came at once after {spells.Named(first)} (packet {fights.PacketsOf(spell).First()}): " +
@@ -286,10 +289,19 @@ internal sealed class CastVerifier(CreatureComparison comparison)
 
     private void VerifySeen(CheckedPart part, ScriptedCast cast, CombatObservation seen, bool isOnlyOne)
     {
+        // (an event of a hurt friend can find the creature itself, too)
+        if (cast.How is { Cast: CombatCast.LowHealth, Target: CombatTarget.Self } && seen.Sides is { OnItself: var onItself })
+            seen = onItself;
         var packets = fights.PacketsOf(cast.Spell);
         if (!isOnlyOne && cast.How is { Cast: CombatCast.LowHealth } low && seen.Health.Count > 0 && seen.Health.Min() > low.HealthPct + HealthTolerance)
         {
             part.CantTell($"It was never cast below {seen.Health.Min():0}% health: the casts belong to the other events with the spell", packets);
+            return;
+        }
+
+        if (!isOnlyOne && cast.How is { Cast: CombatCast.HurtFriend } friend && CastTimes.FriendHealthProblems(friend, seen).FirstOrDefault() is { Text: { } healthy })
+        {
+            part.CantTell($"{healthy}, or another event with the spell", packets);
             return;
         }
 

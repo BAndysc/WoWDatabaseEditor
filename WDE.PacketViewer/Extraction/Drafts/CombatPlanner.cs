@@ -88,6 +88,9 @@ public sealed record CombatSpell
 /// <summary>How a script of the database casts a spell.</summary>
 public sealed record CombatPrecedent(uint Entry, CombatSpell Cast);
 
+/// <summary>A heal which a creature casts when it is hurt, and also for its friends: two events of a script.</summary>
+public sealed record HealSides(CombatObservation OnItself, CombatObservation OnFriends);
+
 /// <summary>All casts of one spell by the creatures of one entry.</summary>
 public sealed class CombatObservation
 {
@@ -99,6 +102,10 @@ public sealed class CombatObservation
     public int LongestWithout { get; set; }
     /// <summary>The health of the creature when it cast, in percent.</summary>
     public List<float> Health { get; init; } = new();
+    /// <summary>The same, only of the casts on itself.</summary>
+    public List<float> HealthOnSelf { get; init; } = new();
+    /// <summary>Null = one event can make all casts.</summary>
+    public HealSides? Sides { get; set; }
     /// <summary>The least health it had in each fight long before the first cast: the health was no reason to cast yet.</summary>
     public List<float> HealthBefore { get; init; } = new();
 
@@ -124,6 +131,10 @@ public sealed class CombatObservation
     public int Twice { get; set; }
     /// <summary>Most casts come in pairs: two events do it.</summary>
     public bool IsTwice => Twice * 2 > OnSelf + OnOthers;
+
+    private const int EnoughOnSelf = 3, EnoughOnFriends = 2;
+    /// <summary>It heals itself only when it is hurt, and others when it is not: one timer or one health can't tell both.</summary>
+    public bool HasSides => IsHeal && !IsAroundCaster && HealthOnSelf.Count >= EnoughOnSelf && SurelyOnOthers >= EnoughOnFriends && HealthOnSelf.Max() <= CombatPlanner.LowHealthPct;
 
     private const int EnoughAims = 3;
     /// <summary>By chance a random one of two is so often the same one in one of 64 times.</summary>
@@ -210,7 +221,7 @@ public static class CombatPlanner
     private const int LongestAura = 120000;
     private const int AggroMs = 1000;
     private const int ShortestRepeat = 1000;
-    private const int LowHealthPct = 55;
+    public const int LowHealthPct = 55;
     /// <summary>A timer rarely ends right then: what comes only with so little health is made by it.</summary>
     public const int NearDeathPct = 5;
     /// <summary>In the update in which the fight begins.</summary>
@@ -223,6 +234,16 @@ public static class CombatPlanner
     private const int ReachesEnemyMs = 6000;
     private const int MeleeRange = 5;
     private const int BowRange = 30;
+
+    /// <returns>one event, or two for a heal of itself and of friends</returns>
+    public static IEnumerable<CombatSpell> PlanAll(CombatObservation seen, IReadOnlyList<CombatPrecedent> precedents, List<string> notes, string name)
+    {
+        if (seen.Sides is not { } sides)
+            return [Plan(seen, precedents, notes, name)];
+        notes.Add($"{name}: {sides.OnItself.OnSelf} casts on itself, never above {sides.OnItself.Health.Max():0}% health, and {sides.OnFriends.OnOthers} on others: the draft has an event for each");
+        var ofFriends = precedents.ToLookup(p => p.Cast.Cast == CombatCast.HurtFriend);
+        return [Plan(sides.OnItself, [.. ofFriends[false]], notes, name), Plan(sides.OnFriends, [.. ofFriends[true]], notes, name)];
+    }
 
     public static CombatSpell Plan(CombatObservation seen, IReadOnlyList<CombatPrecedent> precedents, List<string> notes, string name)
     {
@@ -359,6 +380,8 @@ public static class CombatPlanner
     {
         if (IsFromAfar(seen))
             return CombatCast.Range;
+        if (seen is { IsHeal: true, OnOthers: 0 } && IsOfLowHealth(seen))
+            return CombatCast.LowHealth;
         if (seen.IsForFriends && !seen.IsAroundCaster && (seen.IsHeal || seen.OnOthers > seen.OnSelf))
             return seen.IsHeal ? CombatCast.HurtFriend : CombatCast.FriendWithoutBuff;
         if (seen.IsShot && seen.Repeat.Count > 1 && Median(seen.Repeat) <= MainSpellMs)

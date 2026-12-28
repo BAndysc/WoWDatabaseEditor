@@ -259,4 +259,18 @@ public class CombatPlannerTests
         Assert.That(After(4000).RepeatMax, Is.EqualTo(3000));
         Assert.That(After(33000).RepeatMin, Is.GreaterThanOrEqualTo(33000));
     }
+
+    [Test]
+    public void AHealOfItselfAndOfFriendsIsTwoEvents()
+    {
+        var seen = new CombatObservation { Spell = 1, IsHeal = true, IsForFriends = true, OnSelf = 3, OnOthers = 2, HealthOnSelf = { 20, 30, 45 } };
+        Assert.That(seen.HasSides);
+        seen.Sides = new HealSides(new CombatObservation { Spell = 1, IsHeal = true, IsForFriends = true, OnSelf = 3, Health = { 20, 30, 45 } },
+            new CombatObservation { Spell = 1, IsHeal = true, IsForFriends = true, OnOthers = 2, Health = { 90, 95 } });
+        var plans = CombatPlanner.PlanAll(seen, [new CombatPrecedent(5, new CombatSpell { Spell = 1, Cast = CombatCast.HurtFriend, Target = CombatTarget.Friend, HealthPct = 60 })], notes, "Heal");
+        Assert.That(plans.Select(p => (p.Cast, p.Target, p.HealthPct)), Is.EqualTo(new[]
+        {
+            (CombatCast.LowHealth, CombatTarget.Self, 45), (CombatCast.HurtFriend, CombatTarget.Friend, 60)
+        }));
+    }
 }

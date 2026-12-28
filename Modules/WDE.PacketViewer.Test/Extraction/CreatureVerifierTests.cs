@@ -65,6 +65,40 @@ public class CreatureVerifierTests
         Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result));
     }
 
+    [TestCase(40, VerificationResult.Differs)]
+    [TestCase(90, VerificationResult.Confirmed)]
+    public void TheEventOfAFriendNeedsItsHealth(int healthPct, VerificationResult result)
+    {
+        Fought(Bolt, [3000], [4000]);
+        fights.Spells[Bolt].HealthOnSelf.AddRange([49, 94]);
+        Casts(new CombatSpell { Spell = Bolt, Cast = CombatCast.HurtFriend, Target = CombatTarget.Friend, HealthPct = healthPct });
+        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result));
+    }
+
+    [Test]
+    public void TheEventOfAFriendCanShareItsSpell()
+    {
+        Fought(Bolt, [3000], [4000]);
+        fights.Spells[Bolt].HealthOnSelf.AddRange([49, 94]);
+        Casts(new CombatSpell { Spell = Bolt, Cast = CombatCast.HurtFriend, Target = CombatTarget.Friend, HealthPct = 40 });
+        script.Casts.Add(new ScriptedCast(new ScriptPlace(ScriptPart.Event, 1), 100, Bolt, null));
+        Assert.That(Verify().Checks[0].Result, Is.EqualTo(VerificationResult.CantTell));
+    }
+
+    /// <summary>The casts on friends say nothing about the event of its own health, but the script lacks an event for them.</summary>
+    [Test]
+    public void AHealOfItselfAndOfFriendsIsTwoEvents()
+    {
+        Fought(Bolt, [3000, 5000], [4000]);
+        var own = new CombatObservation { Spell = Bolt, IsHeal = true, OnSelf = 3, Health = { 20, 30, 45 }, First = { 9000, 9000, 9000 } };
+        fights.Spells[Bolt].Health.AddRange([20, 30, 45, 90, 95, 96]);
+        fights.Spells[Bolt].Sides = new HealSides(own, new CombatObservation { Spell = Bolt, IsHeal = true, OnOthers = 3 });
+        Casts(new CombatSpell { Spell = Bolt, Cast = CombatCast.LowHealth, Target = CombatTarget.Self, HealthPct = 50, RepeatMin = 15000, RepeatMax = 20000 });
+        var check = Verify();
+        Assert.That(check.Checks.Single().Result, Is.EqualTo(VerificationResult.Confirmed));
+        Assert.That(check.Missing.Single().Spell, Is.EqualTo(Bolt));
+    }
+
     [TestCase(false, "Shield", 1)]
     [TestCase(true, "Shield", 0, Description = "the script needs only the first one")]
     [TestCase(false, "Bolt Off-Hand", 0, Description = "a part of the first one")]

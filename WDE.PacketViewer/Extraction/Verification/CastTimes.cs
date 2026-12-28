@@ -44,6 +44,7 @@ internal sealed class CastTimes(CreatureComparison comparison)
             CombatCast.Timed => FirstTimeProblems(cast, how, seen),
             CombatCast.Aggro => AggroProblems(seen),
             CombatCast.LowHealth => HealthProblems(cast, how, seen),
+            CombatCast.HurtFriend => FriendHealthProblems(how, seen),
             _ => []
         });
         problems = problems.Concat(how.RepeatMax > 0 ? RepeatProblems(cast, how, seen) : OnceProblems(cast, how, seen));
@@ -96,6 +97,14 @@ internal sealed class CastTimes(CreatureComparison comparison)
 
         if (how.HealthMinPct > 0 && seen.Health.Count(h => h < how.HealthMinPct - HealthTolerance) is > 0 and var weak && weak * 3 > seen.Health.Count)
             yield return new CastProblem(ScriptFaults.Moment, $"{weak} of {seen.Health.Count} casts were at less health, down to {seen.Health.Min():0}%");
+    }
+
+    /// <summary>The event finds the creature itself, too, and only its health is known.</summary>
+    public static IEnumerable<CastProblem> FriendHealthProblems(CombatSpell how, CombatObservation seen)
+    {
+        if (how.HealthPct > 0 && seen.HealthOnSelf.Count(h => h > how.HealthPct + HealthTolerance) is > 0 and var healthy && healthy * 3 > seen.HealthOnSelf.Count)
+            yield return new CastProblem(ScriptFaults.Moment, $"{healthy} of {seen.HealthOnSelf.Count} casts on itself were at more than {how.HealthPct}% health, up to {seen.HealthOnSelf.Max():0}%: " +
+                                                              "something else starts it, e.g. an aura which it removes");
     }
 
     private IEnumerable<CastProblem> RepeatProblems(ScriptedCast cast, CombatSpell how, CombatObservation seen)

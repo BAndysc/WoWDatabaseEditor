@@ -288,6 +288,17 @@ public sealed class CombatObserver
 
     private CombatObservation Observe(IReadOnlyList<Fight> fights, uint spell)
     {
+        var seen = Observe(fights, spell, null);
+        if (seen.HasSides)
+            seen.Sides = new HealSides(Observe(fights, spell, true), Observe(fights, spell, false));
+        return seen;
+    }
+
+    /// <param name="fights">of the creatures of one entry</param>
+    /// <param name="spell">which they cast</param>
+    /// <param name="onSelf">only the casts on itself or only the others, null = all</param>
+    private CombatObservation Observe(IReadOnlyList<Fight> fights, uint spell, bool? onSelf)
+    {
         var seen = new CombatObservation
         {
             Spell = spell, IsHeal = spells.IsHeal(spell), IsForFriends = spells.IsForFriends(spell), IsAroundCaster = spells.IsAroundCaster(spell),
@@ -302,7 +313,7 @@ public sealed class CombatObserver
             lastOn.Clear();
             foreach (var cast in fight.Casts)
             {
-                if (cast.Spell != spell)
+                if (cast.Spell != spell || onSelf is { } wanted && cast.OnSelf != wanted)
                     continue;
                 if (cast.IsTwice)
                     seen.Twice++;
@@ -325,7 +336,11 @@ public sealed class CombatObserver
                 }
                 last = cast.TimeMs;
                 if (cast.HealthPct is { } health)
+                {
                     seen.Health.Add(health);
+                    if (cast.OnSelf)
+                        seen.HealthOnSelf.Add(health);
+                }
                 if (cast.OnSelf)
                     seen.OnSelf++;
                 else

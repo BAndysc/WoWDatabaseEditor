@@ -140,7 +140,7 @@ public sealed class CreatureScriptMerger
     private void AddEvent(int index)
     {
         var subjects = drafted[index].ToList();
-        if (taken.Any(t => t.Draft == index) || subjects.Count > 0 && subjects.All(known.Contains))
+        if (taken.Any(t => t.Draft == index) || subjects.Count > 0 && subjects.All(known.Contains) && !HealsFriendsToo(index))
             return;
         // the script has a part of it at the same moment: the event of the draft does that, and the rest
         if (EventWithPartOf(index) is { } part)
@@ -148,6 +148,11 @@ public sealed class CreatureScriptMerger
         else if (!IsDoneElsewhere(new ScriptPlace(ScriptPart.Event, index), subjects))
             taken.Add(new TakenEvent(index, null, subjects));
     }
+
+    /// <summary>The script heals only the creature itself with the spell, and this event its friends.</summary>
+    private bool HealsFriendsToo(int draftEvent) =>
+        draft.Casts.Any(c => c.Place == new ScriptPlace(ScriptPart.Event, draftEvent) && c.How is { Cast: CombatCast.HurtFriend } &&
+                             draft.Casts.Any(own => own.Spell == c.Spell && own.How is { Cast: CombatCast.LowHealth }) && script.HealsOnlyItself(c.Spell));
 
     private int? EventWithPartOf(int draftEvent)
     {
