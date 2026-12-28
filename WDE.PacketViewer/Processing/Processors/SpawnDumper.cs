@@ -33,6 +33,10 @@ public class SpawnDumper : PacketProcessor<bool>, IPacketTextDumper
     public bool OnlyMissing { get; set; }
     private const float MatchDistance = 5;
 
+    /// <summary>The guids of a preview, the range of the user is not touched. Far above any real spawn:
+    /// if the SQL is ever executed, it must not delete existing spawns (guid 1, 2...)</summary>
+    private const uint PreviewGuid = 4_000_000_000;
+
     public SpawnDumper(IIdGeneratorService idGenerator,
         ICachedDatabaseProvider cachedDatabaseProvider,
         IQueryGenerator<CreatureSpawnModelEssentials> creatureQueryProvider,
@@ -50,21 +54,27 @@ public class SpawnDumper : PacketProcessor<bool>, IPacketTextDumper
         if (OnlyMissing)
             await KeepOnlyMissing();
 
-        uint creatureStartGuid = 0, gameObjectStartGuid = 0;
+        uint creatureGuid = PreviewGuid, gameObjectGuid = PreviewGuid;
         if (DumperDryRun.IsActive)
-        {
-            // a preview: placeholder guids, the user's guid range is not touched
-            // far above any real spawn: the preview SQL, if ever executed, must not delete existing spawns (guid 1, 2...)
-            creatureStartGuid = gameObjectStartGuid = 4000000000;
-            q.Comment("preview - the guids (4000000000+) are placeholders; the real run allocates them from the guid range");
-        }
+            q.Comment($"preview - the guids ({PreviewGuid}+) are placeholders; the real run allocates them from the guid range");
         else
+            (creatureGuid, gameObjectGuid) = await AllocateGuids();
+
+        AddSpawns(q, creatureQueryProvider, spawnedCreatures.Values.Select((data, index) => CreatureOf(data, (uint)(creatureGuid + index))).ToList());
+        AddSpawns(q, gameObjectQueryProvider, spawnedGameObjects.Values.Select((data, index) => GameObjectOf(data, (uint)(gameObjectGuid + index))).ToList());
+        return q.Close().QueryString;
+    }
+
+    private async Task<(uint Creature, uint GameObject)> AllocateGuids()
+    {
         try
         {
+            uint creature = 0, gameObject = 0;
             if (spawnedCreatures.Count > 0)
-                creatureStartGuid = (uint)await idGenerator.GetNextRange(new CreatureGuidIdType(), spawnedCreatures.Count);
+                creature = (uint)await idGenerator.GetNextRange(new CreatureGuidIdType(), spawnedCreatures.Count);
             if (spawnedGameObjects.Count > 0)
-                gameObjectStartGuid = (uint)await idGenerator.GetNextRange(new GameObjectGuidIdType(), spawnedGameObjects.Count);
+                gameObject = (uint)await idGenerator.GetNextRange(new GameObjectGuidIdType(), spawnedGameObjects.Count);
+            return (creature, gameObject);
         }
         catch (IdSourceNotConfiguredException)
         {
@@ -74,65 +84,52 @@ public class SpawnDumper : PacketProcessor<bool>, IPacketTextDumper
         {
             throw new UserException(e.Message + " Please extend the range in the settings.");
         }
-
-        if (spawnedCreatures.Count > 0)
-        {
-            var startGuid = creatureStartGuid;
-            var spawns = spawnedCreatures.Values.Select((data, index) =>
-                new CreatureSpawnModelEssentials()
-                {
-                    Entry = data.Entry,
-                    Guid = (uint)(startGuid + index),
-                    Map = (int)data.MapId,
-                    SpawnMask = 1,
-                    PhaseMask = 1,
-                    X = data.Position.X,
-                    Y = data.Position.Y,
-                    Z = data.Position.Z,
-                    O = data.Orientation,
-                    Respawn = new RespawnTime((int)data.SpawnTimeSecs),
-                    __comment = cachedDatabaseProvider.GetCachedCreatureTemplate(data.Entry)?.Name
-                }).ToList();
-            foreach (var spawn in spawns)
-            {
-                q.Add(creatureQueryProvider.Delete(spawn));
-            }
-            q.Add(creatureQueryProvider.BulkInsert(spawns));
-        }
-
-        if (spawnedGameObjects.Count > 0)
-        {
-            var startGuid = gameObjectStartGuid;
-            var spawns = spawnedGameObjects.Values.Select((data, index) =>
-                new GameObjectSpawnModelEssentials()
-                {
-                    Entry = data.Entry,
-                    Guid = (uint)(startGuid + index),
-                    Map = (int)data.MapId,
-                    SpawnMask = 1,
-                    PhaseMask = 1,
-                    X = data.Position.X,
-                    Y = data.Position.Y,
-                    Z = data.Position.Z,
-                    O = data.Orientation,
-                    Respawn = new RespawnTime((int)data.SpawnTimeSecs),
-                    Rotation0 = data.Rotation.X,
-                    Rotation1 = data.Rotation.Y,
-                    Rotation2 = data.Rotation.Z,
-                    Rotation3 = data.Rotation.W,
-                    State = data.GameObjectState,
-                    AnimProgress = (byte)data.GameObjectAnimProgress,
-                    __comment = cachedDatabaseProvider.GetCachedGameObjectTemplate(data.Entry)?.Name
-                }).ToList();
-            foreach (var spawn in spawns)
-            {
-                q.Add(gameObjectQueryProvider.Delete(spawn));
-            }
-            q.Add(gameObjectQueryProvider.BulkInsert(spawns));
-        }
-
-        return q.Close().QueryString;
     }
+
+    private static void AddSpawns<T>(IMultiQuery q, IQueryGenerator<T> generator, List<T> spawns)
+    {
+        if (spawns.Count == 0)
+            return;
+        foreach (var spawn in spawns)
+            q.Add(generator.Delete(spawn));
+        q.Add(generator.BulkInsert(spawns));
+    }
+
+    private CreatureSpawnModelEssentials CreatureOf(SpawnData data, uint guid) => new()
+    {
+        Entry = data.Entry,
+        Guid = guid,
+        Map = (int)data.MapId,
+        SpawnMask = 1,
+        PhaseMask = 1,
+        X = data.Position.X,
+        Y = data.Position.Y,
+        Z = data.Position.Z,
+        O = data.Orientation,
+        Respawn = new RespawnTime((int)data.SpawnTimeSecs),
+        __comment = cachedDatabaseProvider.GetCachedCreatureTemplate(data.Entry)?.Name
+    };
+
+    private GameObjectSpawnModelEssentials GameObjectOf(SpawnData data, uint guid) => new()
+    {
+        Entry = data.Entry,
+        Guid = guid,
+        Map = (int)data.MapId,
+        SpawnMask = 1,
+        PhaseMask = 1,
+        X = data.Position.X,
+        Y = data.Position.Y,
+        Z = data.Position.Z,
+        O = data.Orientation,
+        Respawn = new RespawnTime((int)data.SpawnTimeSecs),
+        Rotation0 = data.Rotation.X,
+        Rotation1 = data.Rotation.Y,
+        Rotation2 = data.Rotation.Z,
+        Rotation3 = data.Rotation.W,
+        State = data.GameObjectState,
+        AnimProgress = (byte)data.GameObjectAnimProgress,
+        __comment = cachedDatabaseProvider.GetCachedGameObjectTemplate(data.Entry)?.Name
+    };
 
     private async Task KeepOnlyMissing()
     {

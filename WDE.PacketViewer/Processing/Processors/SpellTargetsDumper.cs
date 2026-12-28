@@ -22,102 +22,100 @@ public class SpellTargetsDumper : PacketProcessor<bool>, IPacketTextDumper, IUnf
     private readonly ISpellService spellService;
     private long lastMapId = -1;
 
-    private Dictionary<uint, (long map, Vec3 position, float? orientation)> targets = new();
-    private Dictionary<uint, float> summonOrientations = new();
-    private Dictionary<uint, HashSet<(int type, uint entry)>> hitEntries = new();
+    private readonly Dictionary<uint, SpellDestination> targets = new();
+    private readonly Dictionary<uint, float> summonOrientations = new();
+    private readonly Dictionary<uint, HashSet<SpellHitTarget>> hitEntries = new();
+
+    private readonly record struct SpellDestination(long Map, Vec3 Position, float? Orientation);
+
+    /// <param name="Type">as in the condition: creature or player</param>
+    /// <param name="Entry">0 = any</param>
+    private readonly record struct SpellHitTarget(int Type, uint Entry);
 
     public SpellTargetsDumper(IDbcSpellService spellService)
     {
         this.spellService = spellService;
     }
 
-    public async Task<string> Generate()
+    public Task<string> Generate()
     {
-        List<int> validSpellEffects = new();
         var trans = Queries.BeginTransaction(DataDatabaseType.World);
-
         foreach (var (spell, dest) in targets)
-        {
-            validSpellEffects.Clear();
-
-            if (!spellService.Exists(spell))
-                continue;
-
-            var spellEffects = spellService.GetSpellEffectsCount(spell);
-            for (int i = 0; i < spellEffects; ++i)
-            {
-                var (targetA, targetB) = spellService.GetSpellEffectTargetType(spell, i);
-                if (targetA == SpellTarget.DestDb || targetB == SpellTarget.DestDb)
-                    validSpellEffects.Add(i);
-            }
-
-            if (validSpellEffects.Count > 0)
-            {
-                trans.Comment($"{spellService.GetName(spell)} ({spell})");
-
-                trans.Table(DatabaseTable.WorldTable("spell_target_position"))
-                    .Where(row => row.Column<uint>("ID") == spell)
-                    .Delete();
-
-                trans.Table(DatabaseTable.WorldTable("spell_target_position"))
-                    .BulkInsert(validSpellEffects.Select(x => new
-                    {
-                        ID = spell,
-                        EffectIndex = x,
-                        MapID = dest.map,
-                        PositionX = dest.position.X,
-                        PositionY = dest.position.Y,
-                        PositionZ = dest.position.Z,
-                        Orientation = summonOrientations.TryGetValue(spell, out var facing) ? facing : dest.orientation ?? 0,
-                        __comment = spellService.GetName(spell)
-                    }));
-
-                trans.BlankLine();
-            }
-        }
-
+            if (spellService.Exists(spell))
+                AddPosition(trans, spell, dest);
         trans.BlankLine();
-
-        foreach (var (spell, entries) in hitEntries)
-        {
-            if (!spellService.Exists(spell))
-                continue;
-
-            var effectsCount = spellService.GetSpellEffectsCount(spell);
-            int entryEffectsMask = Enumerable.Range(0, effectsCount)
-                .Select(idx => (idx, targets: spellService.GetSpellEffectTargetType(spell, idx)))
-                .Where(pair => IsEntryTarget(pair.targets.a) || IsEntryTarget(pair.targets.b))
-                .Select(pair => 1 << pair.idx)
-                .Aggregate(0, (a, b) => a | b);
-
-            if (entryEffectsMask == 0)
-                continue;
-
-            trans.Comment($"{spellService.GetName(spell)} ({spell})");
-
-            trans.Table(DatabaseTable.WorldTable("conditions"))
-                .Where(row => row.Column<uint>("SourceTypeOrReferenceId") == ConditionSourceImplicitTarget && row.Column<uint>("SourceEntry") == spell)
-                .Delete();
-
-            trans.Table(DatabaseTable.WorldTable("conditions"))
-                .BulkInsert(entries.Select((entry, index) =>
-                new {
-                    SourceTypeOrReferenceId = ConditionSourceImplicitTarget,
-                    SourceGroup = entryEffectsMask,
-                    SourceEntry = spell,
-                    ElseGroup = index,
-                    ConditionTypeOrReference = ConditionTypeEntryGuid,
-                    ConditionValue1 = entry.type,
-                    ConditionValue2 = entry.entry,
-                    Comment = entry.type == ConditionEntryGuidPlayerType ? "Target of spell is player" : $"Target of spell is creature {entry.entry}"
-                }));
-            trans.BlankLine();
-        }
-
-        return trans.Close().ToString() ?? "";
+        foreach (var (spell, hits) in hitEntries)
+            if (spellService.Exists(spell))
+                AddConditions(trans, spell, hits);
+        return Task.FromResult(trans.Close().ToString() ?? "");
     }
 
-    private bool IsEntryTarget(SpellTarget target)
+    private void AddPosition(IMultiQuery trans, uint spell, SpellDestination dest)
+    {
+        var effects = EffectsWithTarget(spell, target => target == SpellTarget.DestDb);
+        if (effects.Count == 0)
+            return;
+
+        var name = spellService.GetName(spell);
+        trans.Comment($"{name} ({spell})");
+        trans.Table(DatabaseTable.WorldTable("spell_target_position"))
+            .Where(row => row.Column<uint>("ID") == spell)
+            .Delete();
+        trans.Table(DatabaseTable.WorldTable("spell_target_position"))
+            .BulkInsert(effects.Select(effect => new
+            {
+                ID = spell,
+                EffectIndex = effect,
+                MapID = dest.Map,
+                PositionX = dest.Position.X,
+                PositionY = dest.Position.Y,
+                PositionZ = dest.Position.Z,
+                Orientation = summonOrientations.TryGetValue(spell, out var facing) ? facing : dest.Orientation ?? 0,
+                __comment = name
+            }));
+        trans.BlankLine();
+    }
+
+    private void AddConditions(IMultiQuery trans, uint spell, HashSet<SpellHitTarget> hits)
+    {
+        var effectsMask = EffectsWithTarget(spell, IsEntryTarget).Aggregate(0, (mask, effect) => mask | 1 << effect);
+        if (effectsMask == 0)
+            return;
+
+        trans.Comment($"{spellService.GetName(spell)} ({spell})");
+        trans.Table(DatabaseTable.WorldTable("conditions"))
+            .Where(row => row.Column<uint>("SourceTypeOrReferenceId") == ConditionSourceImplicitTarget && row.Column<uint>("SourceEntry") == spell)
+            .Delete();
+        trans.Table(DatabaseTable.WorldTable("conditions"))
+            .BulkInsert(hits.Select((hit, index) => new
+            {
+                SourceTypeOrReferenceId = ConditionSourceImplicitTarget,
+                SourceGroup = effectsMask,
+                SourceEntry = spell,
+                ElseGroup = index,
+                ConditionTypeOrReference = ConditionTypeEntryGuid,
+                ConditionValue1 = hit.Type,
+                ConditionValue2 = hit.Entry,
+                Comment = hit.Type == ConditionEntryGuidPlayerType ? "Target of spell is player" : $"Target of spell is creature {hit.Entry}"
+            }));
+        trans.BlankLine();
+    }
+
+    /// <returns>the indexes of the effects</returns>
+    private List<int> EffectsWithTarget(uint spell, Func<SpellTarget, bool> isWanted)
+    {
+        List<int> effects = [];
+        var count = spellService.GetSpellEffectsCount(spell);
+        for (int i = 0; i < count; ++i)
+        {
+            var (a, b) = spellService.GetSpellEffectTargetType(spell, i);
+            if (isWanted(a) || isWanted(b))
+                effects.Add(i);
+        }
+        return effects;
+    }
+
+    private static bool IsEntryTarget(SpellTarget target)
     {
         return target switch
         {
@@ -154,10 +152,10 @@ public class SpellTargetsDumper : PacketProcessor<bool>, IPacketTextDumper, IUnf
             var position = create.Movement->Position;
             foreach (var (spell, dest) in targets)
             {
-                if (dest.map == packet.MapId &&
-                    Math.Abs(dest.position.X - position.X) <= 0.01f &&
-                    Math.Abs(dest.position.Y - position.Y) <= 0.01f &&
-                    Math.Abs(dest.position.Z - position.Z) <= 1f)
+                if (dest.Map == packet.MapId &&
+                    Math.Abs(dest.Position.X - position.X) <= 0.01f &&
+                    Math.Abs(dest.Position.Y - position.Y) <= 0.01f &&
+                    Math.Abs(dest.Position.Z - position.Z) <= 1f)
                     summonOrientations[spell] = create.Movement->Orientation;
             }
         }
@@ -171,21 +169,21 @@ public class SpellTargetsDumper : PacketProcessor<bool>, IPacketTextDumper, IUnf
         var spell = packet.Data->Spell;
         if (packet.Data->DstLocation != null)
         {
-            targets[spell] = (lastMapId, *packet.Data->DstLocation, packet.Data->DstOrientation);
+            targets[spell] = new SpellDestination(lastMapId, *packet.Data->DstLocation, packet.Data->DstOrientation);
         }
 
         foreach (var target in packet.Data->HitTargets.AsSpan())
         {
             if (target.Type is UniversalHighGuid.Creature or UniversalHighGuid.Vehicle && target.Entry > 0)
-                AddHit(spell, (ConditionEntryGuidCreatureType, target.Entry));
+                AddHit(spell, new SpellHitTarget(ConditionEntryGuidCreatureType, target.Entry));
             else if (target.Type is UniversalHighGuid.Player)
-                AddHit(spell, (ConditionEntryGuidPlayerType, 0));
+                AddHit(spell, new SpellHitTarget(ConditionEntryGuidPlayerType, 0));
         }
 
         return base.Process(in basePacket, in packet);
     }
 
-    private void AddHit(uint spell, (int type, uint entry) hit)
+    private void AddHit(uint spell, SpellHitTarget hit)
     {
         if (!hitEntries.TryGetValue(spell, out var entries))
             entries = hitEntries[spell] = new();
