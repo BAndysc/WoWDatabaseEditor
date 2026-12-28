@@ -178,6 +178,7 @@ public class InflaterTests
         });
     }
 
+#if !DEBUG // only optimized code keeps everything on the stack
     [Test]
     public void NoAllocation_ForACall()
     {
@@ -193,4 +194,5 @@ public class InflaterTests
         long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
         Assert.AreEqual(0, allocated);
     }
+#endif
 }

@@ -308,6 +308,7 @@ public class StorageTests
         Assert.AreEqual(0, wrong);
     }
 
+#if !DEBUG // only optimized code keeps everything on the stack
     [Test]
     public void SteadyReads_AllocateNothing()
     {
@@ -344,6 +345,7 @@ public class StorageTests
         Assert.AreEqual(0, allocated);
         Assert.Greater(total, 0);
     }
+#endif
 
     [Test]
     public void ClientKeyTables_GiveTheirKeys()
