@@ -165,8 +165,9 @@ public sealed class AmbientObservation
     /// <summary>A silence of so many of its longest pauses is no pause of the timer.</summary>
     private const int LongSilence = 3;
     /// <summary>Creatures in sight for long do it a few times, and not before nor after: something starts it, and no timer.</summary>
-    public bool Stops => Intervals.Count > 0 && Intervals.Max() * LongSilence is var longest && SilentBefore.Count(ms => ms > longest) + SilentAfter
-        .Count(ms => ms > longest) is >= MinStops and var silences && silences >= Runs;
+    public bool Stops => Intervals.Count > 0 && Intervals.Max() * LongSilence is var longest &&
+        SilentBefore.Count(ms => ms > longest) is var before && SilentAfter.Count(ms => ms > longest) is var after &&
+        (before + after >= MinStops && before + after >= Runs || Runs > 0 && before == Runs && after == Runs);
     public int LongestSilence => SilentBefore.Concat(SilentAfter).DefaultIfEmpty().Max();
 
     /// <summary>With fewer creatures it can be a part of a scene.</summary>

@@ -227,16 +227,33 @@ internal sealed class AmbientPlanner
             : new AmbientFollower(n.Key.Spell, n.DelayMs, TargetOf(n.Key.Spell), spells.NeedsTarget(n.Key.Spell)))];
     }
 
+    /// <summary>The same casts in the same order again and again: one list does all of them.</summary>
+    private void AddRound(SpellChoice choice)
+    {
+        var pause = CombatTimes.Median(choice.Pauses);
+        var length = pause * choice.Round.Count;
+        var first = choice.Round[0];
+        plan.Actions.Add(new AmbientAction
+        {
+            Kind = AmbientKind.Spell, Spell = first, TargetEntry = TargetOf(first), NeedsTarget = spells.NeedsTarget(first), First = AfterBegin, RepeatMin = length, RepeatMax = length,
+            Then = [.. choice.Round.Skip(1).Select((spell, i) => new AmbientFollower(spell, pause * (i + 1), TargetOf(spell), spells.NeedsTarget(spell)))]
+        });
+        plan.Notes.Add($"{string.Join(", ", choice.Round.Select(s => spells.Named(s)))}: they come in this order again and again, one every {TimeRange.Of(choice.Pauses)}: one list casts all of them");
+    }
+
     private void AddTimer(AmbientKey key, AmbientObservation seen)
     {
         var choice = ChoiceOf(key);
+        if (choice is { Round.Count: > 0 })
+        {
+            AddRound(choice);
+            return;
+        }
         var regular = choice == null ? seen.RegularPauses : null;
         var (min, max) = regular is { } pauses ? new TimeRange(TimeRounding.Down(pauses.Min), TimeRounding.Up(pauses.Max)) : TimerOf(choice?.Pauses ?? seen.Intervals);
         if (choice != null)
             plan.Notes.Add($"{string.Join(" or ", choice.Spells.Select(s => spells.Named(s)))}: " +
-                           $"one of them comes every {new TimeRange(min, max)}, each alone has no regular pauses. " +
-                           (choice.Round.Count > 0 ? $"They come in the same order again and again ({string.Join(", ", choice.Round)}): " +
-                                                     "a list of these casts is closer to it than the draft, which casts a random one" : "So one timer casts a random one"));
+                           $"one of them comes every {new TimeRange(min, max)}, each alone has no regular pauses. So one timer casts a random one");
         var after = FollowersOf(key);
         var together = record.TogetherOf(key);
         if (together != null && plan.Actions.Find(a => a.Together == together) is { } partner)

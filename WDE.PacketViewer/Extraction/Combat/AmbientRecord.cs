@@ -72,11 +72,11 @@ public sealed class AmbientRecord
         _ => AmbientShare.Most
     };
 
-    /// <summary>A script of the entry can have it: a spell which only some do changes how they look, the others must not get it.</summary>
+    /// <summary>A script of the entry can have it: what only some do belongs to their spawns, the others must not get it. A random line can be rare.</summary>
     public bool IsOfEntry(AmbientKey key, AmbientObservation seen) => ShareOf(seen) switch
     {
         AmbientShare.Most => true,
-        AmbientShare.Some => key.Kind != AmbientKind.Spell,
+        AmbientShare.Some => key.Kind == AmbientKind.Lines,
         _ => false
     };
 

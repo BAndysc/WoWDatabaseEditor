@@ -145,6 +145,17 @@ public class AmbientObservationTests
         Assert.That(seen.IsOwnBuff(1_800_000), Is.False);
     }
 
+    [TestCase(30000, 30000, true)]
+    [TestCase(30000, 900, false, Description = "the player left")]
+    public void OneBurstWithSilenceAroundItIsNoTimer(int before, int after, bool stops)
+    {
+        var seen = new AmbientObservation { Count = 5, Runs = 1 };
+        seen.Intervals.AddRange([1000, 1000, 1100, 1000]);
+        seen.SilentBefore.Add(before);
+        seen.SilentAfter.Add(after);
+        Assert.That(seen.Stops, Is.EqualTo(stops));
+    }
+
     [Test]
     public void WhatFewCreaturesDoIsOfSomeSpawns()
     {
@@ -161,7 +172,8 @@ public class AmbientObservationTests
         kicks.Units.Add("b");
         Assert.That(record.ShareOf(kicks), Is.EqualTo(AmbientShare.Some));
         Assert.That(record.IsOfEntry(new AmbientKey(AmbientKind.Spell, 5), kicks), Is.False);
-        Assert.That(record.IsOfEntry(AmbientKey.Emotes, kicks));
+        Assert.That(record.IsOfEntry(AmbientKey.Emotes, kicks), Is.False);
+        Assert.That(record.IsOfEntry(AmbientKey.Lines, kicks));
         kicks.Units.Add("c");
         Assert.That(record.ShareOf(kicks), Is.EqualTo(AmbientShare.Most));
     }
