@@ -1,3 +1,4 @@
+using System.Numerics;
 using Hexa.NET.ImGui;
 using Prism.Events;
 using TheEngine;
@@ -14,6 +15,10 @@ namespace WDE.MapSpawns.Rendering.Phases;
 public class SpawnPhaseSection
 {
     private const int MaxAreas = 6;
+    private const string MaskPopup = "##setmask";
+    private const int MaskColumns = 4;
+    /// <summary>The bits of a mask are listed only when they fit in a line.</summary>
+    private const int MaxListedBits = 4;
 
     private readonly ISpawnPhaseService phases;
     private readonly IGamePhaseService gamePhases;
@@ -57,23 +62,45 @@ public class SpawnPhaseSection
 
     private void DrawMask(SpawnInstance spawn, SpawnPhase phase)
     {
-        ImGuiEx.TextDisabled($"Mask {phase.Mask}{(phases.IsDefault(phase) ? ", the normal phase" : "")}");
-        ImGui.BeginDisabled(!editService.IsAvailable);
-        float right = ImGui.GetCursorScreenPos().X + ImGui.GetContentRegionAvail().X;
-        foreach (var known in gamePhases.Phases)
+        if (phases.IsDefault(phase))
+            ImGuiEx.TextDisabled($"Mask {phase.Mask}, the normal phase");
+        else if (BitOperations.PopCount(phase.Mask) is > 1 and <= MaxListedBits)
+            ImGuiEx.TextDisabled($"Mask {phase.Mask} ({string.Join(" + ", phases.PhasesOf(phase))})");
+        else
+            ImGuiEx.TextDisabled($"Mask {phase.Mask}");
+        if (editService.IsAvailable)
         {
-            var bit = known.Entry;
-            bool on = (phase.Mask & bit) != 0;
-            var label = $"{bit}##bit{bit}";
-            if (ImGui.GetItemRectMax().X + ImGui.CalcTextSize(label).X < right && bit != gamePhases.Phases[0].Entry)
-                ImGui.SameLine();
-            // a spawn without any phase is never seen
-            if (ImGui.Checkbox(label, ref on) && (phase.Mask ^ bit) != 0)
-                Set(spawn, phase with { Mask = phase.Mask ^ bit }, "Change phase mask");
+            if (ImGui.SmallButton("Change..."u8))
+                ImGui.OpenPopup(MaskPopup);
+            ImGui.SameLine();
         }
-        ImGui.EndDisabled();
         if (ImGui.SmallButton("Show only this"u8))
             phases.ShowOnly(phases.PhasesOf(phase));
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("The 3D view shows only the spawns of this phase"u8);
+        DrawMaskPopup(spawn, phase);
+    }
+
+    /// <summary>All 32 bits: too many for the panel, and hardly any spawn needs more than one.</summary>
+    private void DrawMaskPopup(SpawnInstance spawn, SpawnPhase phase)
+    {
+        if (!ImGuiEx.BeginPopup(MaskPopup))
+            return;
+        ImGui.TextDisabled("Seen by everybody who has one of these phases"u8);
+        if (ImGui.BeginTable("##bits"u8, MaskColumns, ImGuiTableFlags.SizingFixedFit))
+        {
+            foreach (var known in gamePhases.Phases)
+            {
+                var bit = known.Entry;
+                bool on = (phase.Mask & bit) != 0;
+                ImGui.TableNextColumn();
+                // a spawn without any phase is never seen
+                if (ImGui.Checkbox($"{bit}##bit{bit}", ref on) && (phase.Mask ^ bit) != 0)
+                    Set(spawn, phase with { Mask = phase.Mask ^ bit }, "Change phase mask");
+            }
+            ImGui.EndTable();
+        }
+        ImGui.EndPopup();
     }
 
     private void DrawIds(SpawnInstance spawn, SpawnPhase phase)
