@@ -164,7 +164,7 @@ public readonly record struct AmbientFollow(uint First, int DelayMs, int Times);
 public readonly record struct AmbientAnswer(SpellReaction Reaction, AmbientObservation Seen)
 {
     /// <summary>An event of the hit in the script of the creature does it. When a player clicks, the scene of the click does it, and some spells cast the other one on their own.</summary>
-    public bool IsOfScript(IDbcSpellService spells) => Reaction is { ByClick: false, GoesOn: false } && (spells.SpellCount == 0 || spells.Exists(Reaction.Spell)) && !IsOfSpell(spells) &&
+    public bool IsOfScript(IDbcSpellService spells) => Reaction is { ByClick: false, GoesOn: false, IsChain: false } && (spells.SpellCount == 0 || spells.Exists(Reaction.Spell)) && !IsOfSpell(spells) &&
                                                        (Seen.MostFrequentTarget != null || !spells.NeedsTarget(Reaction.Spell));
     /// <summary>The spell of the hit casts it.</summary>
     public bool IsOfSpell(IDbcSpellService spells) => spells.TriggeredSpells(Reaction.To).Contains(Reaction.Spell);

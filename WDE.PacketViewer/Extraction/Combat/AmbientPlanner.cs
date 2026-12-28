@@ -87,7 +87,9 @@ internal sealed class AmbientPlanner
         var when = $"{spells.Named(spell)}. It comes {answer.Reaction.Describe(spells.Named(to))} ({count} of {hits} times)";
         if (!answer.IsOfScript(spells))
         {
-            plan.Notes.Add($"Not in the draft: {when}" + (answer.IsOfSpell(spells) ? ": that spell casts it on its own" : answer.Reaction.GoesOn
+            plan.Notes.Add($"Not in the draft: {when}" + (answer.Reaction.IsChain
+                ? ": one of them sets off the next one. An event of that hit does it, but it needs a cooldown or a condition (the creature does not have the aura yet), or it sets off itself for ever"
+                : answer.IsOfSpell(spells) ? ": that spell casts it on its own" : answer.Reaction.GoesOn
                 ? ", and then again and again: an event of that hit begins with it, and no timer" : ": an event of that hit casts it, and no timer"));
             return;
         }

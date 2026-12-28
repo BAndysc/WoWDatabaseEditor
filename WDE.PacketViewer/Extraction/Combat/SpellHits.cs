@@ -54,7 +54,7 @@ internal sealed class SpellHits(IReadOnlyDictionary<string, SniffObjectInfo> obj
                 else if (withPlayers && e is { ObjectType: UniversalHighGuid.Player, InCombat: not true })
                     foreach (var hitOne in e.Targets ?? (e.Target != null ? [e.Target] : []))
                         if (!dead.Contains(hitOne) && objects.TryGetValue(hitOne, out var hit))
-                            reactionsOf(hit.Entry)?.AddHitOfPlayer(hitOne, ofPlayer, e.TimeMs + FlightOf(e, hitOne, ofPlayer));
+                            reactionsOf(hit.Entry)?.AddHitOfPlayer(hitOne, ofPlayer, e.TimeMs, FlightOf(e, hitOne, ofPlayer));
                 break;
         }
     }
@@ -62,7 +62,7 @@ internal sealed class SpellHits(IReadOnlyDictionary<string, SniffObjectInfo> obj
     private void AddHit(SniffEvent cast, string target, uint spell)
     {
         if (target != cast.Guid && objects.TryGetValue(target, out var hit))
-            reactionsOf(hit.Entry)?.AddHit(target, spell, cast.TimeMs + FlightOf(cast, target, spell));
+            reactionsOf(hit.Entry)?.AddHit(target, spell, cast.TimeMs, FlightOf(cast, target, spell));
     }
 
     /// <summary>How long the missile flies, in milliseconds. 0 = it hits at once, or nobody knows where they are.</summary>

@@ -26,10 +26,16 @@ public readonly record struct SpellReaction(uint Spell, uint To, TimeRange After
 {
     /// <summary>When it comes: "2 s after 5 (Bolt) of another creature hits it".</summary>
     /// <param name="to">the name of the spell which hits</param>
-    public string Describe(string to) => After.Max <= AtOnceMs ? $"at once when {to} of {Caster} hits it" : $"{After} after {to} of {Caster} hits it";
+    public string Describe(string to) => SinceLaunch is { } launch ? $"{launch} after {Caster} casts {to} on it (where that one was is not known, so neither is how long the missile flew)"
+        : After.Max <= AtOnceMs ? $"at once when {to} of {Caster} hits it" : $"{After} after {to} of {Caster} hits it";
     /// <summary>In milliseconds.</summary>
     private const int AtOnceMs = 500;
 
+    /// <summary>Null = known since the hit. The caster was somewhere else than the client was told, e.g. on something which flies: then only the time since its cast is right, and After is empty.</summary>
+    public TimeRange? SinceLaunch { get; init; }
+
+    /// <summary>One of them sets off the next one: an event which answers the spell with itself never ends.</summary>
+    public bool IsChain => Spell == To;
     public bool ByClick => Source == HitSource.Click;
     public string Caster => Source switch
     {
@@ -80,9 +86,12 @@ internal sealed class SpellReactions
     /// <summary>What a creature cast after a hit, and when it did it last.</summary>
     private readonly record struct Chain(Pair Pair, long LastMs);
 
+    /// <summary>When the spell was cast, and when its missile arrives.</summary>
+    private readonly record struct Hit(long LaunchMs, long ArrivalMs);
+
     private sealed class Creature
     {
-        public readonly Dictionary<uint, long> Hits = new();
+        public readonly Dictionary<uint, Hit> Hits = new();
         public readonly List<Chain> Chains = new();
         /// <summary>When it cast each spell the last time.</summary>
         public readonly Dictionary<uint, long> Casts = new();
@@ -92,6 +101,8 @@ internal sealed class SpellReactions
     {
         /// <summary>From the hits to the first casts.</summary>
         public readonly List<int> FirstMs = new();
+        /// <summary>The same, from the casts of the spells which hit.</summary>
+        public readonly List<int> SinceLaunchMs = new();
         /// <summary>How many of them came before the missile could be there.</summary>
         public int Early;
         /// <summary>With the ones after the first.</summary>
@@ -113,20 +124,21 @@ internal sealed class SpellReactions
     }
 
     /// <summary>A spell of a player hit it, or will hit it when its missile arrives.</summary>
-    public void AddHitOfPlayer(string guid, uint spell, long timeMs)
+    public void AddHitOfPlayer(string guid, uint spell, long launchMs, long flightMs = 0)
     {
         sources.TryAdd(spell, HitSource.Player);
-        AddHit(guid, spell, timeMs);
+        AddHit(guid, spell, launchMs, flightMs);
     }
 
     /// <summary>A spell of another creature hit it, or will hit it when its missile arrives.</summary>
-    public void AddHit(string guid, uint spell, long timeMs)
+    public void AddHit(string guid, uint spell, long launchMs, long flightMs = 0)
     {
+        var hit = new Hit(launchMs, launchMs + flightMs);
         if (!creatures.TryGetValue(guid, out var creature))
             creature = creatures[guid] = new Creature();
-        if (creature.Hits.TryGetValue(spell, out var lastMs) && timeMs - lastMs <= SameHitMs)
+        if (creature.Hits.TryGetValue(spell, out var last) && hit.ArrivalMs - last.ArrivalMs <= SameHitMs)
             return;
-        creature.Hits[spell] = timeMs;
+        creature.Hits[spell] = hit;
         creature.Chains.RemoveAll(c => c.Pair.To == spell);
         hits[spell] = hits.GetValueOrDefault(spell) + 1;
     }
@@ -143,7 +155,7 @@ internal sealed class SpellReactions
         // what it does all the time comes after every hit, too
         var isGoingOn = creature.Casts.TryGetValue(spell, out var lastMs) && timeMs - lastMs <= AgainMs;
         creature.Casts[spell] = timeMs;
-        foreach (var (to, hitMs) in creature.Hits)
+        foreach (var (to, (launchMs, hitMs)) in creature.Hits)
         {
             var pair = new Pair(spell, to);
             var index = creature.Chains.FindIndex(c => c.Pair == pair);
@@ -159,6 +171,7 @@ internal sealed class SpellReactions
                 if (!isGoingOn)
                 {
                     known.FirstMs.Add((int)Math.Max(0, timeMs - hitMs));
+                    known.SinceLaunchMs.Add((int)(timeMs - launchMs));
                     if (timeMs < hitMs - EarlyMs)
                         known.Early++;
                 }
@@ -170,11 +183,16 @@ internal sealed class SpellReactions
     /// <summary>The spells which are never cast without such a hit before, and which most of these hits make it cast.</summary>
     public IEnumerable<SpellReaction> Find()
     {
-        foreach (var ofSpell in answers.Where(a => a.Value.Early * EarlyOf <= a.Value.FirstMs.Count && Amounts.IsAtLeast(a.Value.Casts, casts[a.Key.Spell], MostAnswers)).GroupBy(a => a.Key.Spell))
+        foreach (var ofSpell in answers.Where(a => Amounts.IsAtLeast(a.Value.Casts, casts[a.Key.Spell], MostAnswers)).GroupBy(a => a.Key.Spell))
         {
             SpellReaction? best = null;
             foreach (var (pair, known) in ofSpell)
-                if (IsAfterMost(pair, known) && TimeRange.Of(known.FirstMs) is { } anyTime && (best == null || anyTime.Max < best.Value.After.Max))
+                if (known.Early * EarlyOf > known.FirstMs.Count)
+                {
+                    if (best == null && IsAfterMost(pair, known))
+                        best = new SpellReaction(pair.Spell, pair.To, default, known.FirstMs.Count, SourceOf(pair), hits[pair.To], known.Casts) { SinceLaunch = TimeRange.Of(known.SinceLaunchMs) };
+                }
+                else if (IsAfterMost(pair, known) && TimeRange.Of(known.FirstMs) is { } anyTime && (best == null || anyTime.Max < best.Value.After.Max))
                     best = new SpellReaction(pair.Spell, pair.To, anyTime, known.FirstMs.Count, SourceOf(pair), hits[pair.To], known.Casts);
                 else if (known.Casts == casts[pair.Spell] && known.FirstMs.Count >= MinCountOf(SourceOf(pair))
                     && known.FirstMs.Count * 3 >= hits[pair.To] * 2 && TimeRange.Of(known.FirstMs) is { } after &&

@@ -34,6 +34,30 @@ public class SpellReactionsTests
 
     private const uint Hit = 1, Answer = 2;
 
+    /// <summary>The caster is somewhere else than the client was told: the answers come before the missile could be there.</summary>
+    [TestCase(12, 1)]
+    [TestCase(5, 0, Description = "too few to know it without the times")]
+    public void TheFlightCanBeUnknown(int answers, int reactions)
+    {
+        var record = new SpellReactions();
+        for (int i = 0; i < answers; ++i)
+        {
+            record.AddHit("a", Hit, i * 60000, 4000);
+            record.AddCast("a", Answer, i * 60000 + 1000 + i * 100);
+        }
+        var found = record.Find().ToList();
+        Assert.That(found.Count, Is.EqualTo(reactions));
+        Assert.That(found.All(r => r.After == default && r.SinceLaunch == new TimeRange(1000, 900 + answers * 100)));
+    }
+
+    [TestCase(Hit, false)]
+    [TestCase(Answer, true)]
+    public void ASpellWhichAnswersItselfIsNotDrafted(uint answer, bool isDrafted)
+    {
+        var spells = Substitute.For<IDbcSpellService>();
+        Assert.That(new AmbientAnswer(new SpellReaction(answer, Hit, new TimeRange(2000, 3500), 28, HitSource.Creature, 28, 28), new AmbientObservation()).IsOfScript(spells), Is.EqualTo(isDrafted));
+    }
+
     [TestCase(3, 3, 0, 1)]
     [TestCase(2, 2, 0, 0)]
     [TestCase(9, 3, 0, 0)]
