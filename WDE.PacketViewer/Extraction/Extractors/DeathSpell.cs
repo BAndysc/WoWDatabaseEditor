@@ -21,7 +21,7 @@ public enum DeathSpellReason
     EndOfSpell,
     /// <summary>Only those cast it which died with an aura of somebody else.</summary>
     NeedsAura,
-    /// <summary>Nothing tells it: they are too few, or the fight had just begun, too.</summary>
+    /// <summary>Nothing tells it: they are too few.</summary>
     Unclear
 }
 
@@ -55,6 +55,8 @@ public sealed class DeathSpell(uint entry, uint spell)
     private const int SureDeaths = 4;
     /// <summary>How many of the casts are on somebody else, closer to the beginning of the fight than to the death.</summary>
     internal int Openings { get; set; }
+    /// <summary>It was killed at once, right after it cast the spell on its enemy.</summary>
+    internal bool IsAlwaysOpening => Openings == packets.Count;
     internal bool IsAlwaysTriggered { get; private set; } = true;
 
     /// <summary>In milliseconds: the client is told about the death that long after the script of it at the latest.</summary>
@@ -226,6 +228,9 @@ public sealed class DeathSpells : IReadOnlyCollection<DeathSpell>
             seen.Add(events);
 
         var ofDeaths = seen.Spells.Where(s => s.IsOnlyOfDeaths).ToList();
+        // (over 40 times as many scripts of the databases cast on the enemy when the fight begins as when they die, but others can tell it is of the death)
+        foreach (var openings in ofDeaths.GroupBy(s => s.Spell).Where(ofSpell => ofSpell.All(s => s.IsAlwaysOpening)).ToList())
+            ofDeaths.RemoveAll(s => s.Spell == openings.Key);
         foreach (var bySpell in ofDeaths.GroupBy(s => s.Spell))
         {
             var isOfMany = bySpell.Count() >= FewCreatures;
@@ -350,12 +355,6 @@ public sealed class DeathSpells : IReadOnlyCollection<DeathSpell>
         }
     }
 
-    private static DeathSpellReason ReasonOf(DeathSpell death, int deathsOfEntry)
-    {
-        if (death.Openings == death.Packets.Count)
-            return DeathSpellReason.Unclear;
-        if (death.Deaths > 1 && death.Deaths * 2 >= deathsOfEntry)
-            return DeathSpellReason.Death;
-        return death.Deaths >= ManyDeaths ? DeathSpellReason.KillsCreature : DeathSpellReason.Unclear;
-    }
+    private static DeathSpellReason ReasonOf(DeathSpell death, int deathsOfEntry) => death.Deaths > 1 && death.Deaths * 2 >= deathsOfEntry ? DeathSpellReason.Death
+        : death.Deaths >= ManyDeaths ? DeathSpellReason.KillsCreature : DeathSpellReason.Unclear;
 }

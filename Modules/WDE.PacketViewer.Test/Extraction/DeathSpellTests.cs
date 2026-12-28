@@ -49,7 +49,7 @@ public class DeathSpellTests
     // killed in the moment of the aggro
     [TestCase(0, 0, false, true)]
     [TestCase(0, 0, true, false)]
-    public void ACastOnTheEnemyInAFightWhichJustBeganTellsNothing(int castMs, int deathMs, bool isForTheDead, bool isUnclear)
+    public void ACastOnTheEnemyInAFightWhichJustBeganOpensIt(int castMs, int deathMs, bool isForTheDead, bool isOpening)
     {
         var events = Enumerable.Range(0, 4).SelectMany(i =>
         {
@@ -59,7 +59,19 @@ public class DeathSpellTests
             return new[] { Event(SniffEventType.AiReaction, 0), cast, Event(SniffEventType.Death, deathMs) };
         }).ToList();
 
-        Assert.That(DeathSpells.Find([events], _ => false, _ => isForTheDead).Single().Reason == DeathSpellReason.Unclear, Is.EqualTo(isUnclear));
+        Assert.That(DeathSpells.Find([events], _ => false, _ => isForTheDead).Contains(1, 20), Is.EqualTo(!isOpening));
+    }
+
+    [Test]
+    public void OthersTellThatACastOnTheEnemyIsOfTheDeath()
+    {
+        SniffEvent Event(uint entry, SniffEventType type, long time, uint? spell = null) => new()
+            { Type = type, TimeMs = time, Guid = $"c{entry}", Entry = entry, Spell = spell, Target = spell == null ? null : "player", ObjectType = UniversalHighGuid.Creature };
+        SniffEvent[] killedAtOnce = [Event(1, SniffEventType.AiReaction, 0), Event(1, SniffEventType.SpellCast, 0, 20), Event(1, SniffEventType.Death, 0)];
+        SniffEvent[] killedLater = [Event(2, SniffEventType.AiReaction, 100), Event(2, SniffEventType.Death, 9000), Event(2, SniffEventType.SpellCast, 9000, 20)];
+
+        Assert.That(DeathSpells.Find([killedAtOnce], _ => false, _ => false), Is.Empty);
+        Assert.That(DeathSpells.Find([[.. killedAtOnce, .. killedLater]], _ => false, _ => false).Select(s => s.Entry), Is.EquivalentTo(new[] { 1, 2 }));
     }
 
     [TestCase(20, true)]

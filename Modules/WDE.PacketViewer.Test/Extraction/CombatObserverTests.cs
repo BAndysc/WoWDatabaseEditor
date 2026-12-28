@@ -379,6 +379,26 @@ public class CombatObserverTests
         Assert.That(Observe().StepSpells, isStep ? Is.EquivalentTo(new[] { Rush, Charge }) : Is.Empty);
     }
 
+    [TestCase(8000, 0f, new[] { Rush, Charge })]
+    [TestCase(1000, 0f, new uint[0], Description = "too soon after each other to tell")]
+    [TestCase(8000, 50f, new uint[0], Description = "one is also cast in the fight, the other one can be a timer")]
+    public void ItLivesOnWithoutHealth(int pause, float chargeBefore, uint[] steps)
+    {
+        Add(SniffEventType.CombatEnter, 0);
+        if (chargeBefore > 0)
+            AddCast(10000, Charge, chargeBefore);
+        AddCast(30000, Rush, 0);
+        AddCast(30000 + pause, Charge, 0);
+        Add(SniffEventType.CombatExit, 60000);
+        Assert.That(Observe().FeignedDeathSpells, Is.EquivalentTo(steps));
+
+        void AddCast(long time, uint spell, float pct)
+        {
+            Add(SniffEventType.SpellCast, time, spell);
+            sniff.Events[^1].HealthPct = pct;
+        }
+    }
+
     [TestCase(0f, 0f, new[] { Rush, Charge })]
     [TestCase(0.01f, 0f, new[] { Rush, Charge }, Description = "one point of health is left")]
     [TestCase(0f, 40f, new[] { Charge }, Description = "one is also cast in the fight")]

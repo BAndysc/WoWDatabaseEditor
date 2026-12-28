@@ -26,6 +26,8 @@ public sealed class CombatObserver
     private const int MinInPeace = 2;
     /// <summary>In percent: some scripts leave one point of health to who seems to die.</summary>
     private const float SeemsDeadPct = 0.1f;
+    /// <summary>Different new spells of a creature which lives on without health, for so long, are a scene.</summary>
+    private const int MinStepsWithoutHealth = 2, LongWithoutHealthMs = 5000;
     private const int MinFarewells = 2;
     private const int MinAtSpawn = 2;
     /// <summary>In percent of the spawns.</summary>
@@ -161,7 +163,8 @@ public sealed class CombatObserver
                 "Rather a step of a scene in the fight than timers, so they are not drafted: see with sniff_events what comes before them");
         if (record.FeignedDeathSpells.Count > 0)
             notes.Add($"It seems to die, and casts without health {string.Join(", ", record.FeignedDeathSpells.Select(s => spells.Named(s)))} (packet {record.PacketsOf(record.FeignedDeathSpells[0]).First()}): " +
-                "the steps of a scene, which begins when its health would be 0. They are not drafted: see sniff_events");
+                "the steps of a scene, which begins when its health would be 0. They are not drafted: sniff_scene_draft from that packet on drafts them. " +
+                "Something has to keep it alive until then, and its other spells have to stop");
         foreach (var reaction in record.Reactions.Values)
             notes.Add($"{spells.Named(reaction.Spell)} always comes {reaction.Describe(spells.Named(reaction.To))} ({reaction.Count} times, " +
                 $"packet {record.AllCasts.Of(reaction.Spell)?[0]}): an event of that hit casts it, and not a timer of the fight");
@@ -192,7 +195,7 @@ public sealed class CombatObserver
         notes.AddRange(FightEmotes.Describe(record.Fights, spells));
         foreach (var death in record.DeathSpells.Because(DeathSpellReason.Unclear))
             notes.Add($"{spells.Named(death.Spell)} was cast only in the moment of a death (packet {death.Packets[0]}), " +
-                "too few times or too early in the fight to tell if the death makes it: it is not drafted");
+                "too few times to tell if the death makes it: it is not drafted");
     }
 
     private Dictionary<uint, SpawnSpell> FindSpawnSpells(CombatRecord record)
@@ -216,12 +219,17 @@ public sealed class CombatObserver
     private List<uint> FindFeignedDeath(CombatRecord record, IReadOnlySet<uint> cast)
     {
         var result = new HashSet<uint>();
+        var withHealth = record.Fights.SelectMany(f => f.Casts).Where(c => !IsWithoutHealth(c)).Select(c => c.Spell).ToHashSet();
         foreach (var fight in record.Fights)
-            if (fight.Casts.Any(c => IsWithoutHealth(c) && c.OnSelf && spells.CanBeFeignDeath(c.Spell)))
-                result.UnionWith(fight.Casts.Where(c => IsWithoutHealth(c) && cast.Contains(c.Spell)).Select(c => c.Spell));
-        foreach (var fight in record.Fights)
-            result.ExceptWith(fight.Casts.Where(c => !IsWithoutHealth(c)).Select(c => c.Spell));
+        {
+            var steps = fight.Casts.Where(c => IsWithoutHealth(c) && cast.Contains(c.Spell) && !withHealth.Contains(c.Spell)).ToList();
+            if (fight.Casts.Exists(c => IsWithoutHealth(c) && c.OnSelf && spells.CanBeFeignDeath(c.Spell)) || IsScene(steps))
+                result.UnionWith(steps.Select(c => c.Spell));
+        }
         return [.. result];
+
+        // (who only can't die goes on with the spells which it cast before)
+        static bool IsScene(List<FightCast> steps) => steps.DistinctBy(c => c.Spell).Count() >= MinStepsWithoutHealth && steps[^1].TimeMs - steps[0].TimeMs >= LongWithoutHealthMs;
 
         static bool IsWithoutHealth(FightCast cast) => cast.HealthPct < SeemsDeadPct;
     }
