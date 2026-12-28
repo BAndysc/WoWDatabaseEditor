@@ -143,8 +143,8 @@ public class CreatureAddonExtractor : ISniffCandidateExtractor
     {
         T? Changed<T>(T sniffed, T? current) where T : struct, IEquatable<T> => sniffed.Equals(current ?? default) ? null : sniffed;
 
-        var known = (addon?.Auras ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries).ToHashSet();
-        var missing = state.Auras.Where(a => !known.Contains(a.ToString()) && spells.Exists(a) && !IsTemporary(a)).Order();
+        var known = addon.AuraSpells();
+        var missing = state.Auras.Where(a => !known.Contains(a) && spells.Exists(a) && !IsTemporary(a)).Order();
         return new Difference(
             Changed(state.Mount, addon?.Mount),
             Changed(state.StandState, addon?.StandState),

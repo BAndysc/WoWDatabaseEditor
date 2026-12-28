@@ -117,7 +117,13 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
             if (unit.Surrender is { } gaveUp)
                 RecordOf(entryOf[guid]).Surrenders.Add(gaveUp);
         foreach (var fight in fights)
+        {
             AddAims(fight);
+            // (whom it attacks in the fight, too, is an enemy)
+            foreach (var cast in fight.OnBystanders)
+                if (!fight.Casts.Exists(c => c.Target == cast.Target && c.Packet > cast.FightPacket))
+                    RecordOf(cast.Caster).CastsOnBystanders.Add(cast.Spell, cast.Packet);
+        }
     }
 
     private Fight Begin(Unit unit, uint entry, SniffEvent e, long? start)
@@ -270,15 +276,17 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
     private void EnterCombat(Unit unit, uint entry, SniffEvent e)
     {
         var opening = unit.TakeOpening(e.TimeMs);
-        // (who saw an enemy already casts because of it)
-        foreach (var other in opening.Where(cast => IsOnBystander(cast) && !(cast.TimeMs - unit.ReactedAt is >= 0 and <= OpensFightMs)))
-            RecordOf(entry).CastsOnBystanders.Add(other.Spell!.Value, other.Packet);
         var fight = unit.LastFight is { } last && e.TimeMs - unit.FoughtUntil <= SameFightMs ? unit.Fight = last
             : Begin(unit, entry, e, opening.Count > 0 ? opening[0].TimeMs : e.TimeMs);
         unit.LastFight = null;
         fight.HasReacted |= opening.Any(o => o.Type == SniffEventType.AiReaction);
         foreach (var cast in opening)
+        {
+            // (who saw an enemy already casts because of it)
+            if (BystanderOf(cast) is { } bystander && !(cast.TimeMs - unit.ReactedAt is >= 0 and <= OpensFightMs))
+                fight.OnBystanders.Add(new BystanderCast(entry, cast.Spell!.Value, cast.Packet, bystander, e.Packet));
             AddToFight(unit, fight, entry, cast);
+        }
     }
 
     private void LeaveCombat(Unit unit, uint entry, SniffEvent e)
@@ -354,8 +362,9 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
     private static bool IsCastOnOther(SniffEvent e) => e.Type is SniffEventType.SpellCastStart or SniffEventType.SpellCast && !IsOnSelf(e) && e.Targets?.Contains(e.Guid!) != true;
 
     /// <summary>It is cast on a creature which nobody saw fighting with the caster: the fight can just happen to begin then.</summary>
-    private bool IsOnBystander(SniffEvent e) => e.Type is SniffEventType.SpellCastStart or SniffEventType.SpellCast && e.Spell != null && IsCastOnOther(e) &&
-        (e.Target ?? (e.Targets is [var only] ? only : null)) is { } target && IsCreature(target) && !sniff.Melee.HasFoughtWith(e.Guid!, target);
+    /// <returns>its guid, null = it is for somebody else</returns>
+    private string? BystanderOf(SniffEvent e) => e.Type is SniffEventType.SpellCastStart or SniffEventType.SpellCast && e.Spell != null && IsCastOnOther(e) &&
+        (e.Target ?? (e.Targets is [var only] ? only : null)) is { } target && IsCreature(target) && !sniff.Melee.HasFoughtWith(e.Guid!, target) ? target : null;
 
     private static bool IsOnSelf(SniffEvent cast) => cast.Target == null ? cast.Targets is not { Count: > 0 } targets || targets is [var only] && only == cast.Guid : cast.Target == cast.Guid;
 

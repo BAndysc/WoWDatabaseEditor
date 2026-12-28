@@ -57,7 +57,8 @@ public class CombatExtractor : ISniffCandidateExtractor
             // what many creatures cast when they die can come from the player, but not when a script does it, too
             var ofMany = record.UsualSpellsOfMany.ToLookup(d => precedents?[d.Spell].Any(p => p.Entry != entry && p.Cast.Cast == CombatCast.Death) == true);
             var deathSpells = record.DeathSpells.Because(DeathSpellReason.Death).Concat(ofMany[true]).ToList();
-            var spawnSpells = record.SpawnSpells.Values.Where(s => s.IsOfScript).Select(s => s.Spell).ToList();
+            var auras = (await database.GetCreatureTemplateAddon(entry)).AuraSpells();
+            var spawnSpells = record.SpawnSpells.Values.Where(s => s.IsOfScript && !auras.Contains(s.Spell)).Select(s => s.Spell).ToList();
             if (casts.Count == 0 && deathSpells.Count == 0 && spawnSpells.Count == 0 && record.Lines.Count == 0)
                 continue;
             if (database.GetCachedCreatureTemplate(entry) is not { } template)
@@ -81,6 +82,8 @@ public class CombatExtractor : ISniffCandidateExtractor
                 }))
                 .Concat(spawnSpells.Select(s => new CombatSpell { Spell = s, Cast = CombatCast.Spawn, Target = CombatTarget.Self })).ToList();
             AddNotes(record, combat, notes);
+            if (record.SpawnSpells.Keys.Where(auras.Contains).ToList() is { Count: > 0 } always)
+                notes.Add($"Not drafted, creature_template_addon has the aura already: {string.Join(", ", always.Select(s => spells.Named(s)))}");
             foreach (var death in ofMany[true])
                 notes.Add($"{spells.Named(death.Spell)}: cast in {death.Deaths} of {record.Deaths} deaths. Other creatures cast it, too, and scripts of the database do it when they die");
             foreach (var death in ofMany[false])
@@ -96,7 +99,7 @@ public class CombatExtractor : ISniffCandidateExtractor
                 Id = $"combat:{entry}", Kind = Kind, Entry = entry, SniffGuids = record.Units.Take(20).ToList(), Notes = notes,
                 Packets = casts.Keys.SelectMany(record.PacketsOf).Concat(deathSpells.SelectMany(d => d.Packets)).Order().Take(5).ToList(),
                 Confidence = !ofClass && casts.Count > 0 && casts.Values.All(s => s.First.Count >= GoodSampleCount) ? ExtractionConfidence.Medium : ExtractionConfidence.Low,
-                Title = $"{template.Name} ({entry}): {string.Join("; ", WhatItDoes(record))}",
+                Title = $"{template.Name} ({entry}): {string.Join("; ", WhatItDoes(record, spawnSpells))}",
                 Details = casts.Select(c => SeenSpell.Of(c.Value, spells.GetName(c.Key))).ToList(),
                 Drafts = writers.Count > 0 ? await writers[0].Combat(entry, combat, record.Lines, notes) : []
             });
@@ -110,9 +113,9 @@ public class CombatExtractor : ISniffCandidateExtractor
         death.IsNeverOnSelf && death.Deaths >= SureTargets && !spells.IsAroundCaster(death.Spell) && !record.DeathSpellsOnEnemy.Contains(death.Spell) &&
         record.TargetEntries.TryGetValue(death.Spell, out var creatures) && creatures.Count == 1 ? creatures.First() : null;
 
-    private IEnumerable<string> WhatItDoes(CombatRecord record)
+    private IEnumerable<string> WhatItDoes(CombatRecord record, IEnumerable<uint> spawnSpells)
     {
-        var casts = record.Spells.Keys.Concat(record.SpawnSpells.Values.Where(s => s.IsOfScript).Select(s => s.Spell))
+        var casts = record.Spells.Keys.Concat(spawnSpells)
             .Concat(record.DeathSpells.Because(DeathSpellReason.Death).Select(d => d.Spell)).Select(s => spells.Named(s)).ToList();
         if (casts.Count > 0)
             yield return $"casts {string.Join(", ", casts)}";

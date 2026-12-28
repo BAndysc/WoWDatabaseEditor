@@ -74,6 +74,10 @@ internal static class SpellServiceExtensions
     /// <summary>The target flies away.</summary>
     public static bool ThrowsTarget(this IDbcSpellService spells, uint spell) => spells.Exists(spell) && spells.HasEffect(spell, e => e is SpellEffectType.KnockBack or SpellEffectType.KnockBackDest);
 
+    /// <summary>The caster goes to a place of the database: in a fight that is a phase of a boss, or the step of a scene.</summary>
+    public static bool IsTravel(this IDbcSpellService spells, uint spell) => spells.Exists(spell) &&
+        spells.HasEffect(spell, e => e == SpellEffectType.TeleportUnits) && spells.HasTarget(spell, t => t == SpellTarget.UnitCaster) && spells.HasTarget(spell, t => t == SpellTarget.DestDb);
+
     /// <summary>The caster jumps or runs to where the spell goes.</summary>
     public static bool MovesCaster(this IDbcSpellService spells, uint spell) => spells.Exists(spell) &&
         spells.HasEffect(spell, e => e is SpellEffectType.Leap or SpellEffectType.LeapBack or SpellEffectType.Jump or SpellEffectType.JumpDest or SpellEffectType.Charge or SpellEffectType.ChargeDest);

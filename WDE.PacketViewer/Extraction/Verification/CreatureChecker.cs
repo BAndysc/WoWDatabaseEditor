@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using WDE.Common.Database;
 using WDE.Common.Services;
 using WDE.PacketViewer.Extraction.Combat;
+using WDE.PacketViewer.Extraction.Extractors;
 using WDE.PacketViewer.Mcp.SniffEvents;
 
 namespace WDE.PacketViewer.Extraction.Verification;
@@ -48,10 +49,7 @@ public sealed class CreatureChecker
     {
         var script = await reader.ReadCreature(ScriptIdOf(entry, spawnGuid), entry, drafts);
         // the auras which it has always are cast when it appears
-        if (await database.GetCreatureTemplateAddon(entry) is { Auras: { } auras })
-            foreach (var aura in auras.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
-                if (uint.TryParse(aura, out var spell))
-                    script.Auras.Add(spell);
+        script.Auras.UnionWith((await database.GetCreatureTemplateAddon(entry)).AuraSpells());
         if (ServerScript.NoteOf(await database.GetCreatureTemplate(entry)) is { } note)
             script.Notes.Add(note);
         return script;

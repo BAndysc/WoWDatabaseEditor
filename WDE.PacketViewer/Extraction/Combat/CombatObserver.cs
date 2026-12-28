@@ -93,6 +93,9 @@ public sealed class CombatObserver
         cast.ExceptWith(record.FeignedDeathSpells);
         record.StepSpells = FindSteps(record, cast);
         cast.ExceptWith(record.StepSpells);
+        var travels = cast.Where(s => record.Moments.GetValueOrDefault(s) is { All: 1 } && spells.IsTravel(s)).ToList();
+        record.NoCombatSpells = [.. record.NoCombatSpells, .. travels];
+        cast.ExceptWith(travels);
         record.UnknownSpells = spells.SpellCount > 0 ? cast.Where(s => !spells.Exists(s)).ToList() : [];
         cast.ExceptWith(record.UnknownSpells);
         record.Spells = cast.ToDictionary(spell => spell, spell => Observe(record.Fights, spell));
@@ -130,7 +133,7 @@ public sealed class CombatObserver
                 $"packet {record.AllCasts.Of(reaction.Spell)?[0]}): an event of that hit casts it, and not a timer of the fight");
         foreach (var (spell, times, isOfScript) in record.SpawnSpells.Values)
             notes.Add($"{spells.Named(spell)} is cast only when it spawns ({times} of {record.Spawns} times, packet {record.AllCasts.Of(spell)![0]}): " +
-                      (isOfScript ? "the draft has an event of the spawn" : "an aura which it always has (creature_template_addon), or an event of the spawn, and not of the fight"));
+                      (isOfScript ? "it belongs to an event of the spawn" : "an aura which it always has (creature_template_addon), or an event of the spawn, and not of the fight"));
         foreach (var spell in record.SpellsBeforeFights)
             notes.Add($"{spells.Named(spell)} is cast right before a fight begins on somebody it was not seen fighting with ({string.Join(", ", record.TargetEntries.GetValueOrDefault(spell) ?? [])}, packet {record.CastsOnBystanders.Of(spell)![0]}): " +
                 "a step of a scene or an answer to that creature, so it is not drafted");

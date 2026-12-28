@@ -25,10 +25,15 @@ public class CombatObserverTests
         Type = type, TimeMs = time, Packet = sniff.Events.Count, Guid = guid, Entry = Entry, ObjectType = UniversalHighGuid.Creature, Spell = spell, CastTimeMs = castTime
     });
 
-    private CombatRecord Observe() => new CombatObserver(Substitute.For<ICachedDatabaseProvider>(), Substitute.For<IDbcSpellService>()).Observe([sniff], null, default).Single();
+    private CombatRecord Observe() => Observe(Substitute.For<IDbcSpellService>());
+    private CombatRecord Observe(IDbcSpellService spells, ICachedDatabaseProvider? database = null) => new CombatObserver(database ?? Substitute.For<ICachedDatabaseProvider>(), spells).Observe([sniff], null, default).Single(r => r.Entry == Entry);
 
     [SetUp]
-    public void Clear() => sniff.Events.Clear();
+    public void Clear()
+    {
+        sniff.Events.Clear();
+        sniff.Objects.Clear();
+    }
 
     [Test]
     public void ASwingWhichDoesNotComeIsNoSecondCast()
@@ -149,6 +154,38 @@ public class CombatObserverTests
         Assert.That(Observe().Surrenders, Is.EqualTo(Enumerable.Repeat(new Surrender(1, 2, friendly, "a"), surrenders)));
     }
 
+    [TestCase(false, false, Description = "the fight only happens to begin then")]
+    [TestCase(true, true)]
+    public void ACastBeforeAFightIsForAnEnemyOrForABystander(bool attacksItLater, bool isOfFight)
+    {
+        const uint Dummy = 8;
+        var database = Substitute.For<ICachedDatabaseProvider>();
+        sniff.Objects[new UniversalGuid { Entry = Dummy }] = new SniffObjectInfo { Guid = "dummy", Entry = Dummy, ObjectType = UniversalHighGuid.Creature };
+        Add(SniffEventType.SpellCast, 0, Rush);
+        sniff.Events[^1].Target = "dummy";
+        Add(SniffEventType.CombatEnter, 100);
+        Add(SniffEventType.SpellCast, 3000, Charge);
+        sniff.Events[^1].Target = attacksItLater ? "dummy" : "player";
+        Add(SniffEventType.CombatExit, 9000);
+        Assert.That(Observe(Substitute.For<IDbcSpellService>(), database).Spells.ContainsKey(Rush), Is.EqualTo(isOfFight));
+    }
+
+    [TestCase(1, false)]
+    [TestCase(2, true, Description = "a boss does it again and again")]
+    public void ATeleportOfOnceIsAStepOfAScene(int casts, bool isOfFight)
+    {
+        var spells = Substitute.For<IDbcSpellService>();
+        spells.Exists(Rush).Returns(true);
+        spells.GetSpellEffectsCount(Rush).Returns(1);
+        spells.GetSpellEffectType(Rush, 0).Returns(SpellEffectType.TeleportUnits);
+        spells.GetSpellEffectTargetType(Rush, 0).Returns((SpellTarget.UnitCaster, SpellTarget.DestDb));
+        Add(SniffEventType.CombatEnter, 0);
+        for (int i = 0; i < casts; ++i)
+            Add(SniffEventType.SpellCast, 5000 + i * 20000, Rush);
+        Add(SniffEventType.CombatExit, 60000);
+        Assert.That(Observe(spells).Spells.ContainsKey(Rush), Is.EqualTo(isOfFight));
+    }
+
     [TestCase(4, true)]
     [TestCase(2, false, Description = "only some of them do it")]
     public void ASpellOfEverySpawnIsAnEventOfIt(int casts, bool isOfScript)
@@ -241,7 +278,7 @@ public class CombatObserverTests
         AddCast(30000, Rush, health);
         AddCast(30000, Charge, health);
         Add(SniffEventType.CombatExit, 60000);
-        var record = new CombatObserver(Substitute.For<ICachedDatabaseProvider>(), spells).Observe([sniff], null, default).Single();
+        var record = Observe(spells);
         Assert.That(record.FeignedDeathSpells, Is.EquivalentTo(steps));
 
         void AddCast(long time, uint spell, float pct)

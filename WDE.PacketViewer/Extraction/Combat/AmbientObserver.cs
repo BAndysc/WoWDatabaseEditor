@@ -281,6 +281,7 @@ public sealed class AmbientObserver
     {
         public required string Guid { get; init; }
         public required AmbientRecord Record { get; init; }
+        public required long SeenSince { get; init; }
         /// <summary>null = it fights</summary>
         public long? PeaceSince;
         public long LastSeen;
@@ -334,7 +335,7 @@ public sealed class AmbientObserver
                 continue;
             var record = RecordOf(entry);
             if (!units.TryGetValue(e.Guid, out var unit))
-                unit = units[e.Guid] = new Unit { Guid = e.Guid, Record = record, PeaceSince = e.InCombat == true ? null : e.TimeMs };
+                unit = units[e.Guid] = new Unit { Guid = e.Guid, Record = record, SeenSince = e.TimeMs, PeaceSince = e.InCombat == true ? null : e.TimeMs };
             unit.LastSeen = e.TimeMs;
             var inPeace = unit.PeaceSince.HasValue && e.InCombat != true;
             // the answer can have more lines
@@ -379,7 +380,8 @@ public sealed class AmbientObserver
                 {
                     if (Add(record, unit, e, AmbientKey.Of(spell)) is not { } seen)
                         break;
-                    if (lastDeath != null && lastDeath.Guid != e.Guid && e.TimeMs - lastDeath.TimeMs <= MaxFollow)
+                    // (what appears after it can't know of it)
+                    if (lastDeath != null && lastDeath.Guid != e.Guid && lastDeath.TimeMs >= unit.SeenSince && e.TimeMs - lastDeath.TimeMs <= MaxFollow)
                         seen.SinceDeath.Add((int)(e.TimeMs - lastDeath.TimeMs));
                     if (unit.Run == null)
                         record.Runs.Add(unit.Run = []);

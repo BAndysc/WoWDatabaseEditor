@@ -30,6 +30,14 @@ public enum CastAim : byte
     SomebodyElse
 }
 
+/// <summary>A cast right before a fight on a creature with which nobody saw it fighting.</summary>
+/// <param name="Caster">its entry</param>
+/// <param name="Spell">the spell</param>
+/// <param name="Packet">its number</param>
+/// <param name="Target">the guid of that creature</param>
+/// <param name="FightPacket">the fight begins there</param>
+internal readonly record struct BystanderCast(uint Caster, uint Spell, int Packet, string Target, int FightPacket);
+
 /// <summary>How much health it had, in percent.</summary>
 public readonly record struct FightHealth(long TimeMs, float Pct);
 
@@ -42,6 +50,7 @@ public sealed class Fight
     public required long? StartMs { get; set; }
     /// <summary>It saw its enemy: it can be in a fight of its friends before.</summary>
     internal bool HasReacted { get; set; }
+    internal List<BystanderCast> OnBystanders { get; } = [];
     /// <summary>Since when the player saw it.</summary>
     public required long SeenFromMs { get; init; }
     public long EndMs { get; set; }

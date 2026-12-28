@@ -47,6 +47,19 @@ public class AmbientObserverTests
         Assert.That(Observe().Actions.GetValueOrDefault(AmbientKey.Lines)?.Count ?? 0, Is.EqualTo(lines));
     }
 
+    /// <summary>A guard appears where a creature dies, and casts something then.</summary>
+    [Test]
+    public void WhatAppearsAfterADeathKnowsNothingOfIt()
+    {
+        for (int i = 0; i < 4; ++i)
+        {
+            Add(SniffEventType.Death, i * 50000, $"boss{i}");
+            Add(SniffEventType.Spawn, i * 50000 + 100, $"guard{i}");
+            Add(SniffEventType.SpellCast, i * 50000 + 1700, $"guard{i}", spell: Butchering);
+        }
+        Assert.That(Observe().Actions[AmbientKey.Of(Butchering)].AfterDeath, Is.Null);
+    }
+
     [TestCase(200, 4000)]
     [TestCase(3000, null, Description = "a timer does not wait for deaths")]
     public void WhatFollowsEachDeathIsNoTimer(int spread, int? after)
