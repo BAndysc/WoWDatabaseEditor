@@ -66,6 +66,10 @@ public class FormationEditorService : IFormationEditorService
 
     public bool IsSupported => formationGen.TableName != null;
 
+    private readonly ICreatureFormationConventions? conventions;
+
+    public IReadOnlyList<FormationFlag> Flags => conventions?.Flags ?? [];
+
     public bool AnyDirty => dirtyLeaders.Count > 0 || LoadedFormations.Any(f => f.IsDirty);
 
     public FormationEditorService(ISpawnsContainer spawnsContainer,
@@ -74,8 +78,10 @@ public class FormationEditorService : IFormationEditorService
         IMySqlExecutor mySqlExecutor,
         IMainThread mainThread,
         IEventAggregator eventAggregator,
-        IQueryGenerator<ICreatureFormation> formationGen)
+        IQueryGenerator<ICreatureFormation> formationGen,
+        IEnumerable<ICreatureFormationConventions> conventions)
     {
+        this.conventions = conventions.FirstOrDefault();
         this.spawnsContainer = spawnsContainer;
         this.spawnSelectionService = spawnSelectionService;
         this.databaseProvider = databaseProvider;
@@ -241,7 +247,8 @@ public class FormationEditorService : IFormationEditorService
 
         float leaderFacing = LiveOri(leader);
         ComputeGeometry(LivePos(leader), leaderFacing, LivePos(member), out var dist, out var angleDeg);
-        var formation = new EditableFormation(leaderGuid, memberGuid, dist, angleDeg, 0, 0, 0, dirty: true);
+        var formation = new EditableFormation(leaderGuid, memberGuid, dist, angleDeg, conventions?.WalksAndFightsTogether ?? 0,
+            conventions?.NoPoint ?? 0, conventions?.NoPoint ?? 0, dirty: true);
 
         history.Push(new AddLinkAction(this, formation, existing,
             existing != null && dirtyLeaders.Contains(existing.LeaderGuid),
@@ -380,33 +387,20 @@ public class FormationEditorService : IFormationEditorService
         return d > MathF.PI ? 2f * MathF.PI - d : d;
     }
 
-    /// <summary>
-    /// Matches how TrinityCore stores + applies creature_formations:
-    ///  - dist  = 2D leader↔member distance (GetExactDist2d).
-    ///  - angle = the member's bearing AROUND THE LEADER, measured relative to the LEADER's facing,
-    ///            in DEGREES [0,360). FormationMovementGenerator places the member at
-    ///            leaderPos + dist·dir(followAngle + π + leaderHeading), and CreatureGroups inverts
-    ///            the relative angle by π - so followAngle = atan2(member-leader) + π - leaderFacing.
-    /// Only the LEADER's orientation is involved; the member's own facing does not affect placement.
-    /// </summary>
-    private static void ComputeGeometry(Vector3 leaderPos, float leaderFacing, Vector3 memberPos,
-        out float dist, out float angleDeg)
+    /// <summary>Where the member is around the leader, as the table of the core has it. Only the LEADER's
+    /// orientation is involved; the member's own facing does not affect placement.</summary>
+    private void ComputeGeometry(Vector3 leaderPos, float leaderFacing, Vector3 memberPos, out float dist, out float angleDeg)
     {
         float dx = memberPos.X - leaderPos.X;
         float dy = memberPos.Y - leaderPos.Y;
         dist = MathF.Sqrt(dx * dx + dy * dy);
-
-        float angleRad = MathF.Atan2(dy, dx) + MathF.PI - leaderFacing;
-        angleDeg = angleRad * (180f / MathF.PI) % 360f;
-        if (angleDeg < 0)
-            angleDeg += 360f;
+        angleDeg = conventions?.ToTable(MathF.Atan2(dy, dx) - leaderFacing) ?? 0;
     }
 
-    // Inverse of ComputeGeometry: where the member sits for a given dist/angle around the leader -
-    // exactly the spot FormationMovementGenerator drives it to (leader + dist·dir(angle+π+facing)).
-    private static Vector3 MemberSlot(Vector3 leaderPos, float leaderFacing, float dist, float angleDeg, float z)
+    // Inverse of ComputeGeometry: where the core puts the member
+    private Vector3 MemberSlot(Vector3 leaderPos, float leaderFacing, float dist, float angleDeg, float z)
     {
-        float ang = angleDeg * (MathF.PI / 180f) + MathF.PI + leaderFacing;
+        float ang = leaderFacing + (conventions?.FromTable(angleDeg) ?? 0);
         return new Vector3(leaderPos.X + dist * MathF.Cos(ang), leaderPos.Y + dist * MathF.Sin(ang), z);
     }
 
@@ -436,10 +430,13 @@ public class FormationEditorService : IFormationEditorService
             multi ??= Queries.BeginTransaction(delete.Database);
             multi.Add(delete);
 
-            var members = LoadedFormations.Where(f => f.LeaderGuid == leader)
-                .Cast<ICreatureFormation>().ToList();
-            if (members.Count > 0)
+            var members = LoadedFormations.Where(f => f.LeaderGuid == leader).ToList();
+            if (members.Exists(f => !f.IsLeaderSelfRow))
             {
+                // the cores drop a formation without the row of its leader
+                if (!members.Exists(f => f.IsLeaderSelfRow))
+                    members.Insert(0, new EditableFormation(leader, leader, 0, 0, members[0].GroupAi, conventions?.NoPoint ?? 0, conventions?.NoPoint ?? 0));
+
                 var insert = formationGen.TryBulkInsert(members);
                 if (insert != null)
                     multi.Add(insert);

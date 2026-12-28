@@ -162,6 +162,17 @@ public sealed class FormationInspector : IInspectorSection
             ImGui.SetTooltip($"Follow angle relative to the leader's facing ({angle * MathF.PI / 180f:0.###} rad).\nThe formation table stores this column in degrees - unlike\norientations, which are radians everywhere else.\nDrag to scrub while watching the arrow; Ctrl+click to type.");
         EditorWidgets.FitNextItem("groupAI"u8);
         changed |= ImGui.InputInt("groupAI"u8, ref groupAi);
+        foreach (var flag in service.Flags)
+        {
+            bool isSet = (groupAi & flag.Value) != 0;
+            if (ImGui.Checkbox(flag.Name, ref isSet))
+            {
+                groupAi = isSet ? groupAi | (int)flag.Value : groupAi & ~(int)flag.Value;
+                changed = true;
+            }
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(flag.Description);
+        }
         EditorWidgets.FitNextItem("point_1"u8);
         changed |= ImGui.InputInt("point_1"u8, ref point1);
         EditorWidgets.FitNextItem("point_2"u8);

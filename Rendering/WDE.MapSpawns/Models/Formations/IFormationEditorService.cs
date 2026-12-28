@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using TheMaths;
 using WDE.MapSpawns.ViewModels;
 using WDE.Module.Attributes;
+using WDE.QueryGenerators.Base;
 
 namespace WDE.MapSpawns.Models.Formations;
 
@@ -24,6 +25,9 @@ public interface IFormationEditorService
 
     /// <summary>True when the active core has a creature_formations SQL provider (gates the tool).</summary>
     bool IsSupported { get; }
+
+    /// <summary>What the bits of groupAI do on the active core.</summary>
+    IReadOnlyList<FormationFlag> Flags { get; }
 
     /// <summary>The map whose formations are currently loaded (-1 if none).</summary>
     int LoadedMap { get; }

@@ -34,7 +34,7 @@ public class FormationUndoTests
             Substitute.For<IMySqlExecutor>(),
             Substitute.For<IMainThread>(),
             Substitute.For<IEventAggregator>(),
-            Substitute.For<IQueryGenerator<ICreatureFormation>>());
+            Substitute.For<IQueryGenerator<ICreatureFormation>>(), []);
     }
 
     private EditableFormation AddRow(uint leader, uint member, float dist = 5f, float angle = 90f)
