@@ -7,6 +7,8 @@ using WDE.Common.Services;
 using WDE.PacketViewer.Extraction.Combat;
 using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Verification;
+using WowPacketParser.Proto;
+using WDE.PacketViewer.Extraction.Extractors;
 using WDE.PacketViewer.Mcp.SniffEvents;
 
 namespace WDE.PacketViewer.Test.Extraction;
@@ -485,15 +487,18 @@ public class CreatureVerifierTests
         Assert.That(verification.Missing, Has.Count.EqualTo(hit == null ? 1 : 0));
     }
 
-    [TestCase(4, VerificationResult.Differs)]
-    [TestCase(1, VerificationResult.CantTell)]
-    public void AHitWhichNeverCameMakesNothingCast(int casts, VerificationResult expected)
+    [TestCase(4, false, VerificationResult.Differs)]
+    [TestCase(4, true, VerificationResult.CantTell, Description = "the other event can have cast it")]
+    [TestCase(1, false, VerificationResult.CantTell)]
+    public void AHitWhichNeverCameMakesNothingCast(int casts, bool hasOtherEvent, VerificationResult expected)
     {
         for (int i = 1; i <= casts; ++i)
             fights.AllCasts.Add(Bolt, i);
         spells.Exists(Arg.Any<uint>()).Returns(true);
         script.Casts.Add(new ScriptedCast(new ScriptPlace(ScriptPart.Event, 0), 100, Bolt, null) { Answers = new SpellAnswer(Shield, new TimeRange(0, 0)) });
-        var check = CreatureVerifier.Verify(script, fights, new AmbientRecord { Entry = Entry }, spells).Checks.Single();
+        if (hasOtherEvent)
+            script.Casts.Add(new ScriptedCast(new ScriptPlace(ScriptPart.Event, 1), 100, Bolt, null));
+        var check = CreatureVerifier.Verify(script, fights, new AmbientRecord { Entry = Entry }, spells).Checks[0];
         Assert.That(check.Result, Is.EqualTo(expected));
         Assert.That(check.Why, Does.Contain("never hit it"));
     }
@@ -746,10 +751,29 @@ public class CreatureVerifierTests
         Assert.That(Verify().Checks.Single().Why, Does.Contain("for friends"));
     }
 
-    [Test]
-    public void StartedScriptsAreConfirmedByAPart()
+    [TestCase(false, 1)]
+    [TestCase(true, 0, Description = "an action of the script kills it, too")]
+    public void ASuicideWhichTheScriptLacksIsMissing(bool dies, int missing)
     {
-        fights.AllCasts.Add(Bolt, 1);
+        spells.Exists(Bolt).Returns(true);
+        spells.GetSpellEffectsCount(Bolt).Returns(1);
+        spells.GetSpellEffectType(Bolt, 0).Returns(SpellEffectType.InstaKill);
+        spells.GetSpellEffectTargetType(Bolt, 0).Returns((SpellTarget.UnitCaster, SpellTarget.NoTarget));
+        SniffEvent Event(SniffEventType type, uint? spell) => new() { Type = type, Guid = "a", Entry = Entry, ObjectType = UniversalHighGuid.Creature, Spell = spell };
+        fights.DeathSpells = DeathSpells.Find([[Event(SniffEventType.SpellCast, Bolt), Event(SniffEventType.Death, null)]], spell => spell == Bolt, _ => true);
+        script.Dies = dies;
+        var verification = Verify();
+        Assert.That(verification.Missing, Has.Count.EqualTo(missing));
+        Assert.That(verification.Notes, Has.Count.EqualTo(1 - missing));
+    }
+
+    [Test]
+    public void StartedScriptsAreConfirmedByAPart([Values] bool isOnlyAura)
+    {
+        if (isOnlyAura)
+            fights.Auras.Add(Bolt);
+        else
+            fights.AllCasts.Add(Bolt, 1);
         var started = script.StartedBy(new ScriptPlace(ScriptPart.Event, 0));
         started.Casts.UnionWith([Bolt, Shield]);
         var check = Verify().Checks.Single();

@@ -66,7 +66,8 @@ internal sealed class EventVerifier(CreatureComparison comparison)
                 continue;
             List<string> seen = [], unseen = [];
             foreach (var spell in started.Casts)
-                (fights.AllCasts.Contains(spell) ? seen : unseen).Add(spells.Named(spell));
+                // (somebody can come with the aura of a cast which nobody saw)
+                (fights.AllCasts.Contains(spell) || fights.Auras.Contains(spell) ? seen : unseen).Add(spells.Named(spell));
             foreach (var emote in started.Emotes)
                 (WasPlayed(emote) ? seen : unseen).Add($"emote {emote}");
             foreach (var text in started.Lines)

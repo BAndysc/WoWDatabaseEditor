@@ -56,7 +56,9 @@ internal sealed class CastVerifier(CreatureComparison comparison)
                 comparison.AddNote($"Not in the script: {spells.Named(spell)}. It always came at once after {spells.Named(first)} (packet {fights.PacketsOf(spell).First()}): " +
                                    "right if that spell casts it, or else the event of that spell has to cast both");
         foreach (var death in fights.DeathSpells.Because(DeathSpellReason.KillsCreature).Where(d => !scripted.Contains(d.Spell)))
-            if (spells.IsSuicide(death.Spell))
+            if (spells.IsSuicide(death.Spell) && script.Dies)
+                comparison.AddNote($"{spells.Named(death.Spell)} killed it {death.Deaths} times (packet {death.Packets[0]}). The script lets it die with another action, which does the same");
+            else if (spells.IsSuicide(death.Spell))
                 AddMissing(death.Spell, $"casts {spells.Named(death.Spell)}, which kills it", death.Packets);
             else
                 comparison.AddNote($"Not in the script: {spells.Named(death.Spell)} came with {death.Deaths} of {fights.Deaths} deaths (packet {death.Packets[0]}). " +
@@ -113,7 +115,7 @@ internal sealed class CastVerifier(CreatureComparison comparison)
         else if (cast.Answers is { } answer && ReactionOf(cast.Spell) is { } reaction)
             VerifyAnswer(part, cast.Spell, answer, reaction);
         else if (cast.Answers is { Hit: var awaited } && comparison.Ambient?.WasHitBy(awaited) == false && fights.AllCasts.TryGet(cast.Spell, out var casts))
-            VerifyWithoutHit(part, awaited, casts);
+            VerifyWithoutHit(part, awaited, casts, isOnlyOne);
         else if (fights.Spells.TryGetValue(cast.Spell, out var seen))
             VerifySeen(part, cast, seen, isOnlyOne);
         else if (!IsCastAtOtherMoment(part, cast) && !IsCastInAnotherWay(part, cast))
@@ -151,8 +153,13 @@ internal sealed class CastVerifier(CreatureComparison comparison)
     }
 
     /// <summary>It cast the spell, but the hit which the script waits for never came.</summary>
-    private void VerifyWithoutHit(CheckedPart part, uint awaited, IReadOnlyList<int> casts)
+    private void VerifyWithoutHit(CheckedPart part, uint awaited, IReadOnlyList<int> casts, bool isOnlyOne)
     {
+        if (!isOnlyOne)
+        {
+            part.CantTell($"{spells.Named(awaited)} never hit it in the sniff, and other events have the spell, too", casts);
+            return;
+        }
         var why = $"It was cast {casts.Count} times, but {spells.Named(awaited)} never hit it in the sniff: something else makes it cast";
         // (the hits of a spell which only the server knows are in no sniff)
         if (casts.Count >= EnoughOccasions && spells.Exists(awaited))

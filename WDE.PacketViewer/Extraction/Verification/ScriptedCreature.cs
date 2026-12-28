@@ -221,6 +221,8 @@ public sealed class ScriptedCreature
     public IEnumerable<uint> CastsElsewhere => Started.Values.SelectMany(s => s.Casts).Concat(Auras);
     public IEnumerable<uint> EmotesElsewhere => Started.Values.SelectMany(s => s.Emotes);
     public StartedScript StartedBy(ScriptPlace place) => Started.TryGetValue(place, out var started) ? started : Started[place] = new StartedScript();
+    /// <summary>An action kills it, at any time.</summary>
+    public bool Dies { get; set; }
     /// <summary>What the reader could not follow.</summary>
     public List<string> Notes { get; } = new();
 }

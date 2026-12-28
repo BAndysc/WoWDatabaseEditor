@@ -176,6 +176,7 @@ public class EventAiScriptReader : ISniffScriptReader
                     // a credit alone can be replaced by the spell which gives it
                     if (action.Id != EventAiActionType.KillCredit || e.Actions!.Count(a => a.Id != EventAiActionType.None) > 1)
                         creature.EventsWithMore.Add(place.Index);
+                    creature.Dies |= action.Id == EventAiActionType.Die;
                     int? comesAfter = chance != EventAiEvent.Always || isInPhase || isRandom ? null : e.Id switch
                     {
                         EventAiEventType.Aggro => 0,

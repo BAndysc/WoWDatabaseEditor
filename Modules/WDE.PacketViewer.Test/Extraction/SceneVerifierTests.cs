@@ -656,4 +656,17 @@ public class SceneVerifierTests
         var why = Verify().Steps[2].Why;
         Assert.That(why, expected == null ? Is.Null : Does.Contain(expected));
     }
+
+    /// <summary>The second script starts 5 s late because the one which starts it is late: only its own second is wrong.</summary>
+    [Test]
+    public void AScriptIsAsLateAsTheOneWhichStartsIt()
+    {
+        Says(0, "One");
+        Says(10000, "Two");
+        Says(12500, "Three");
+        ScriptSays(0, "One");
+        ScriptSays(5000, "Two");
+        script.Steps.Add(Step(script, 6000, SceneStepKind.Talk) with { Place = new ScriptRow("started", 0), Texts = ["Three"] });
+        Assert.That(Verify().Steps[2].Why, Does.Contain("1.5 s later"));
+    }
 }

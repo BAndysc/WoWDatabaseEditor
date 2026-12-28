@@ -184,6 +184,7 @@ internal sealed class SmartEventReader
         // a credit alone can be replaced by the spell which gives it
         if (action.Id != SmartActionType.CallKilledMonster || e.Actions!.Count > 1)
             creature.EventsWithMore.Add(place.Index);
+        creature.Dies |= action.Id == SmartActionType.Die;
         int? comesAfter = chance != Always || !IsPlain ? null : e.Id switch
         {
             SmartEventType.Aggro => 0,
@@ -219,6 +220,9 @@ internal sealed class SmartEventReader
                 break;
             case SmartActionType.Emote or SmartActionType.RandomEmote:
                 started.Emotes.UnionWith(EmotesOf(action));
+                break;
+            case SmartActionType.Die when action.Source.SpeakerOf(0) == 0:
+                creature.Dies = true;
                 break;
         }
     }

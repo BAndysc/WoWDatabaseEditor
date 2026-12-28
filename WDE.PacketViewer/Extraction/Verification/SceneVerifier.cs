@@ -201,7 +201,7 @@ public sealed partial class SceneVerifier
         {
             var step = scripted[i];
             if (!offsets.TryGetValue(step.Place.Script, out var offset))
-                offset = offsets[step.Place.Script] = matches[i] == -1 ? start : offsets.Values.Prepend(start).Cast<long?>().FirstOrDefault(o => IsInTime(step, seen[matches[i]], o!.Value)) ?? start;
+                offset = offsets[step.Place.Script] = matches[i] == -1 ? start : OffsetOfNew(i, [start, .. offsets.Values, .. before.Values.Select(OffsetOf)]);
             var check = new SceneStepCheck { Place = step.Place, What = Describe(step), At = step.Time, Result = VerificationResult.Confirmed };
             if (step.Route is { } route)
             {
@@ -220,6 +220,11 @@ public sealed partial class SceneVerifier
         }
         return checks;
     }
+
+    /// <summary>A script which another one starts is as late as that one.</summary>
+    /// <param name="index">the first step of the script</param>
+    /// <param name="known">the offsets of the other scripts, and of their last steps</param>
+    private long OffsetOfNew(int index, IEnumerable<long> known) => known.MinBy(offset => IsInTime(scripted[index], seen[matches[index]], offset) ? 0 : LateBy(index, offset));
 
     /// <param name="check">what is known about the step</param>
     /// <param name="step">of the script, which has one in the sniff</param>
@@ -245,7 +250,7 @@ public sealed partial class SceneVerifier
             problems.Insert(0, $"It comes {Math.Abs(late).Seconds()} {(late > 0 ? "later" : "earlier")} in the sniff");
             // the steps after it are late as well, only what is wrong with their own pauses counts for them
             var next = Enumerable.Range(index + 1, scripted.Count - index - 1).Where(n => matches[n] != -1 && scripted[n].Place.Script == step.Place.Script).Cast<int?>().FirstOrDefault();
-            var from = match.Time - MiddleOf(step.Time);
+            var from = OffsetOf(index);
             if (next is { } n && !IsInTime(scripted[n], seen[matches[n]], offset) && LateBy(n, from) < LateBy(n, offset))
                 moved = from;
         }
@@ -271,6 +276,9 @@ public sealed partial class SceneVerifier
     }
 
     /// <summary>How far the step is from its time, in any direction.</summary>
+    /// <summary>When the script had to start for the step to be in time.</summary>
+    private long OffsetOf(int index) => seen[matches[index]].Time - MiddleOf(scripted[index].Time);
+
     private long LateBy(int index, long offset) => Math.Abs(seen[matches[index]].Time - offset - MiddleOf(scripted[index].Time));
 
     /// <summary>Everything after a random wait of a list comes later by the same time, so the pause between two steps is known better than the steps.</summary>
