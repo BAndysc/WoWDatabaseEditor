@@ -47,6 +47,9 @@ public static class DungeonModesExtensions
     /// <returns>None = the event has no such flags, it runs everywhere</returns>
     public static DungeonModes FromEventFlags(int flags) => (DungeonModes)(flags >> FirstEventFlag) & DungeonModes.Dungeons;
 
+    /// <summary>All places but the heroic raids: only these have more difficulties.</summary>
+    public const DungeonModes Everywhere = DungeonModes.Outside | DungeonModes.Normal | DungeonModes.Heroic;
+
     public static bool Overlaps(this DungeonModes modes, DungeonModes others) => (modes & others) != 0;
 
     /// <summary>For the scripts which list the difficulties instead of flags: the ones of dungeons and of raids.</summary>

@@ -38,7 +38,7 @@ internal sealed class EventVerifier(CreatureComparison comparison)
                 else
                     part.CantTell($"It runs only in {modes.Describe()}, the fights were in {fights.Modes!.Value.Describe()}");
             }
-            else if (fights.Modes == null)
+            else if (fights.Modes == null && !modes.HasFlag(DungeonModesExtensions.Everywhere))
                 comparison.AddNote($"Event {index} runs only in {modes.Describe()}: the difficulty of the fights is not known, check on your own that it is right");
         }
     }
@@ -106,7 +106,7 @@ internal sealed class EventVerifier(CreatureComparison comparison)
     public void VerifyOthers()
     {
         foreach (var (index, why) in script.EventsWhichNeverRun)
-            comparison.AddNeverRun(index, why.Describe());
+            comparison.AddNeverRun(index, why);
         foreach (var others in script.Others.GroupBy(o => o.Place))
         {
             foreach (var other in others)

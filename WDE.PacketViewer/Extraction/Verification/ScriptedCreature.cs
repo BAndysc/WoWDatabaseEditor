@@ -102,6 +102,8 @@ public enum DeadEventReason
 {
     /// <summary>It waits for a phase which the script never comes to.</summary>
     Phase,
+    /// <summary>It waits for a phase, and nothing in the script sets one.</summary>
+    NoPhases,
     /// <summary>It waits for the ranged mode, which the script never turns on.</summary>
     RangedMode,
     /// <summary>It waits for a timed event, which the script never creates.</summary>
@@ -120,6 +122,7 @@ public static class DeadEventReasons
 {
     public static string Describe(this DeadEventReason reason) => reason switch
     {
+        DeadEventReason.NoPhases => "It never runs: it is only for a phase, and nothing in the script sets one",
         DeadEventReason.RangedMode => "It never runs: it is only for the ranged mode, which the script never turns on",
         DeadEventReason.DebugOnly => "It never runs on a usual server: its flags allow it only in debug builds",
         DeadEventReason.QuestOnly => "It never runs: the server allows this event only in the scripts of quests, a creature has the ones for its quest giver (19 accepted, 20 rewarded)",

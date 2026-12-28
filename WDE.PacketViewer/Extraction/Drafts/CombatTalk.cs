@@ -61,7 +61,7 @@ public sealed class CombatTalk
     private const int BeforeSpawnMs = 300, AfterSpawnMs = 1500;
     /// <summary>When nearly each spawn is followed by a line, it can come so late.</summary>
     private const int LongAfterSpawnMs = 3500;
-    private const int MinLate = 2;
+    private const int MinLate = 2, MinOfSpawn = 2;
     /// <summary>In percent of the spawns.</summary>
     private const int NearlyEach = 75;
     /// <summary>With less fights the chance can't be told.</summary>
@@ -450,6 +450,10 @@ public sealed class CombatTalk
             .. data.SaidWhenKilledAtOnce.SelectMany(text => new SaidLine[] { new(CombatCast.Aggro, text), new(CombatCast.Death, text) })];
     }
 
+    /// <summary>Its fights begin right after the spawn: with an event for both it says the line twice.</summary>
+    private static bool IsRatherOfSpawn(OfEntry data, string text) => data.Lines[CombatCast.Spawn] is var onSpawn && onSpawn.ContainsKey(text) &&
+        onSpawn.Times >= MinOfSpawn && onSpawn.Times > data.Lines[CombatCast.Aggro].Times;
+
     public int SpawnsOf(uint entry) => entries.TryGetValue(entry, out var data) ? data.Spawns : 0;
 
     public List<CombatLine> LinesOf(uint entry, List<string> notes, IReadOnlySet<string>? ofSpells = null)
@@ -461,7 +465,7 @@ public sealed class CombatTalk
         foreach (var (when, times, what) in new[] { (CombatCast.Aggro, data.Fights, "beginnings of fights"), (CombatCast.Death, data.Deaths, "deaths"), (CombatCast.Spawn, data.Spawns, "spawns") })
         {
             // what it says at any time is there by accident
-            var said = data.Lines[when].Where(l => l.Value.Count > data.Elsewhere.GetValueOrDefault(l.Key) && !(when == CombatCast.Aggro && ofSpells?.Contains(l.Key) == true)).OrderByDescending(l => l.Value.Count).ToList();
+            var said = data.Lines[when].Where(l => l.Value.Count > data.Elsewhere.GetValueOrDefault(l.Key) && !(when == CombatCast.Aggro && (ofSpells?.Contains(l.Key) == true || IsRatherOfSpawn(data, l.Key)))).OrderByDescending(l => l.Value.Count).ToList();
             if (said.Count == 0)
                 continue;
             // every time something else, and mostly nothing: events make single ones say something, not the spawn

@@ -86,8 +86,10 @@ internal sealed class CastTimes(CreatureComparison comparison)
 
     private static IEnumerable<CastProblem> HealthProblems(ScriptedCast cast, CombatSpell how, CombatObservation seen)
     {
-        if (seen.Health.Count(h => h > how.HealthPct + HealthTolerance) is > 0 and var healthy && Amounts.IsMoreThanThird(healthy, seen.Health.Count))
-            yield return new CastProblem(ScriptFaults.Moment, $"{healthy} of {seen.Health.Count} casts were at more health, up to {seen.Health.Max():0}%");
+        if (IsAtMoreHealth(how, seen.HealthOfFirst))
+            yield return new CastProblem(FaultOfHealth(seen), $"The first casts of {seen.HealthOfFirst.Count} fights were at more health, up to {seen.HealthOfFirst.Max():0}%");
+        else if (seen.Health.Count(h => h > how.HealthPct + HealthTolerance) is > 0 and var healthy && Amounts.IsMoreThanThird(healthy, seen.Health.Count))
+            yield return new CastProblem(FaultOfHealth(seen), $"{healthy} of {seen.Health.Count} casts were at more health, up to {seen.Health.Max():0}%");
         else if (seen.Health.Count >= ManyHealth && seen.Health.Max() is var highest && highest * 2 < how.HealthPct && how.HealthPct > CombatPlanner.NearDeathPct)
             yield return new CastProblem(ScriptFaults.Moment, $"All {seen.Health.Count} casts were at much less health, never above {highest:0}%");
         else if (cast.Chance == Always && seen.FightsWithLessHealthBefore(how.HealthPct) is > 0 and var tooEarly)
@@ -98,6 +100,13 @@ internal sealed class CastTimes(CreatureComparison comparison)
         if (how.HealthMinPct > 0 && seen.Health.Count(h => h < how.HealthMinPct - HealthTolerance) is > 0 and var weak && Amounts.IsMoreThanThird(weak, seen.Health.Count))
             yield return new CastProblem(ScriptFaults.Moment, $"{weak} of {seen.Health.Count} casts were at less health, down to {seen.Health.Min():0}%");
     }
+
+    /// <summary>All of them.</summary>
+    private static bool IsAtMoreHealth(CombatSpell how, List<float> seen) => seen.Count > 0 && seen.TrueForAll(h => h > how.HealthPct + HealthTolerance);
+
+    /// <summary>With all casts at low health only the limit is wrong, when nothing tells that the event would come too early with a higher one.</summary>
+    private static ScriptFaults FaultOfHealth(CombatObservation seen) =>
+        seen.Health.Max() is <= CombatPlanner.LowHealthPct and var highest && seen.FightsWithLessHealthBefore(CombatPlanner.HealthLimitFor(highest)) == 0 ? ScriptFaults.Health : ScriptFaults.Moment;
 
     /// <summary>The event finds the creature itself, too, and only its health is known.</summary>
     public static IEnumerable<CastProblem> FriendHealthProblems(CombatSpell how, CombatObservation seen)

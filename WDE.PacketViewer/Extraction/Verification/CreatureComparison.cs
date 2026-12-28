@@ -37,10 +37,10 @@ internal sealed class CreatureComparison(ScriptedCreature script, CombatRecord f
             checks.Add(check with { Packets = Shown(packets) });
     }
 
-    public void AddNeverRun(int eventIndex, string why) => checks.Add(new ScriptCheck
+    public void AddNeverRun(int eventIndex, DeadEventReason reason) => checks.Add(new ScriptCheck
     {
         Place = new ScriptPlace(ScriptPart.Event, eventIndex), What = "the event",
-        Result = VerificationResult.Differs, Faults = ScriptFaults.Moment, Why = why
+        Result = VerificationResult.Differs, Faults = reason == DeadEventReason.NoPhases ? ScriptFaults.Moment | ScriptFaults.Phase : ScriptFaults.Moment, Why = reason.Describe()
     });
 
     public void AddMissing(MissingInScript what, IEnumerable<int>? packets = null) => missing.Add(what with { Packets = Shown(packets) });

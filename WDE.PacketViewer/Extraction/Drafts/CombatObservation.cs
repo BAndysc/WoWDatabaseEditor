@@ -23,6 +23,8 @@ public sealed class CombatObservation
     public int LongestWhileCasting { get; set; }
     /// <summary>The health of the creature when it cast, in percent.</summary>
     public List<float> Health { get; init; } = new();
+    /// <summary>The same, only of the first cast of each fight: the later ones are at less health anyway.</summary>
+    public List<float> HealthOfFirst { get; init; } = new();
     /// <summary>The same, only of the casts on itself.</summary>
     public List<float> HealthOnSelf { get; init; } = new();
     /// <summary>The health of the others when it was cast on them, in percent: less than all of it, or the client did not know better.</summary>

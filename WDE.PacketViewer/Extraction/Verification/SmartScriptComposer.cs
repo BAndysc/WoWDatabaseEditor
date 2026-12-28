@@ -35,6 +35,9 @@ public class SmartScriptComposer(IMcpToolCaller tools, ISmartScriptDialect diale
             base.Limit(e, modes);
     }
 
+    protected override string PhasesOfEvent => ScriptJson.Phases;
+    protected override int HealthEvent => (int)SmartEventType.Health;
+    protected override int HighestHealthSlot => 1;
     protected override int AggroEvent => (int)SmartEventType.Aggro;
     protected override int CastAction => (int)SmartActionType.Cast;
     // (its slots are not the same on all cores)

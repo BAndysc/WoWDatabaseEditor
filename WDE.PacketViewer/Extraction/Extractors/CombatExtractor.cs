@@ -200,9 +200,9 @@ public class CombatExtractor : ISniffCandidateExtractor
             notes.Add($"Seen only a few times, so the times in the script are wider than that: {string.Join(", ", rare)}");
         if (combat.Count > 0)
             notes.Add(MomentsAreGuesses);
-        if (combat.Where(spell => spell.OnlyIn != DungeonModes.None).ToList() is { Count: > 0 } limited)
+        foreach (var limited in combat.Where(spell => spell.OnlyIn != DungeonModes.None).GroupBy(spell => spell.OnlyIn))
             notes.Add($"{string.Join(", ", limited.Select(spell => spells.Named(spell.Spell)))}: " +
-                $"seen only in {limited.Aggregate(DungeonModes.None, (all, spell) => all | spell.OnlyIn).Describe()}, and other spells have the same names, " +
+                $"seen only in {limited.Key.Describe()}, and other spells have the same names, " +
                 "so new events of the draft cast them only there. For the other difficulties the script needs the spells of the same names in events of their " +
                 "own, with the same times. Take the difficulty flags away when the spell is the same everywhere");
         foreach (var spell in combat)

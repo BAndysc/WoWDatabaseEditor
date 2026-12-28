@@ -1014,6 +1014,16 @@ public class CreatureVerifierTests
     }
 
     [Test]
+    public void TheFirstCastTellsTheLimitOfTheHealth()
+    {
+        Fought(Bolt, [3000]);
+        fights.Spells[Bolt].Health.AddRange([46, 44, 30, 28, 27, 25, 20]);
+        fights.Spells[Bolt].HealthOfFirst.Add(46);
+        Casts(new CombatSpell { Spell = Bolt, Cast = CombatCast.LowHealth, Target = CombatTarget.Victim, HealthPct = 30 });
+        Assert.That(Verify().Checks.Single().Faults, Is.EqualTo(ScriptFaults.Health));
+    }
+
+    [Test]
     public void ALowHealthEventIsNotConfirmedByTheCastsOfATimer()
     {
         Fought(Bolt, [1000, 11000]);

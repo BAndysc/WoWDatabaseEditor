@@ -5,6 +5,7 @@ using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using WDE.Common.Services.Mcp;
 using WDE.PacketViewer.Extraction.Combat;
+using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Drafts.Models;
 using static WDE.PacketViewer.Extraction.Drafts.Models.ScriptJson;
 
@@ -175,6 +176,7 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
     /// <summary>The event of the user, with what the sniff has something against from the draft.</summary>
     private JsonObject Corrected(JsonObject old, JsonObject draft, ScriptFaults faults, SeenTimes? seen)
     {
+        var isOfAggro = IsAggroWithRepeat(old, draft, faults, seen);
         var isTimerOfBeginning = IsTimerOfBeginning(old, draft, faults) && seen?.First != null;
         if ((int)old[Id]! != (int)draft[Id]! && !isTimerOfBeginning && !CanStay(old, draft, faults))
             faults |= ScriptFaults.Moment;
@@ -185,6 +187,8 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
             result[Id] = draft[Id]!.DeepClone();
             result.Remove(Name); // of the old one
             result[Params] = WithOldRepeat(old, draft, faults, seen)?.ToIndexedJson() ?? draft[Params]?.DeepClone();
+            if (isOfAggro)
+                result[Params] = WithRange(ParametersOf(result), FirstMin, default).ToIndexedJson();
         }
         else if ((faults & Times) != 0)
         {
@@ -195,6 +199,10 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
                 values = WithRange(values, RepeatMin, BetterOf(RangeAt(values, RepeatMin), RangeAt(better, RepeatMin), seen?.Repeat, seen?.RepeatCount ?? 0));
             result[Params] = values.ToIndexedJson();
         }
+        if (isSameMoment && (faults & ScriptFaults.Health) != 0 && (int)old[Id]! == HealthEvent && seen is { HighestHealth: > 0 and var highest })
+            result[Params] = ParametersOf(result).With(HighestHealthSlot, CombatPlanner.HealthLimitFor(highest)).ToIndexedJson();
+        if ((faults & ScriptFaults.Phase) != 0)
+            result.Remove(PhasesOfEvent);
         if (!isSameMoment || (faults & ScriptFaults.Repeat) != 0)
             result[Flags] = (FlagsOf(old) & ~RepeatFlag | FlagsOf(draft) & ~DifficultyFlags) is not 0 and var flags ? flags : null;
         if (!isSameMoment || (faults & ScriptFaults.Chance) != 0)
@@ -210,6 +218,10 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
     private bool IsTimerOfBeginning(JsonObject old, JsonObject draft, ScriptFaults faults) => (int)draft[Id]! == AggroEvent && (faults & (ScriptFaults.Moment | ScriptFaults.Repeat)) == 0 &&
         (faults & ScriptFaults.FirstTime) != 0 && HasUsualSlots((int)old[Id]!) && RangeAt(ParametersOf(old), RepeatMin).Max > 0;
 
+    /// <summary>The script casts it once, at the beginning of the fight, and the draft again and again. No fight was seen from its beginning, so that one stays.</summary>
+    private bool IsAggroWithRepeat(JsonObject old, JsonObject draft, ScriptFaults faults, SeenTimes? seen) => (int)old[Id]! == AggroEvent && (int)draft[Id]! != HealthEvent &&
+        (faults & (ScriptFaults.Repeat | ScriptFaults.Moment | ScriptFaults.FirstTime | ScriptFaults.Chance)) == ScriptFaults.Repeat && seen is { FirstCount: 0 } && HasUsualSlots((int)draft[Id]!) && RangeAt(ParametersOf(draft), RepeatMin).Max > 0;
+
     /// <summary>Without a second cast in the sniff the pauses of the draft are a guess, and the user knows better.</summary>
     /// <returns>null = the ones of the draft are right</returns>
     private ScriptParameters? WithOldRepeat(JsonObject old, JsonObject draft, ScriptFaults faults, SeenTimes? seen)
@@ -222,11 +234,12 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
 
     private static TimeRange Around(SeenRange seen) => new(TimeRounding.Down(seen.Min), TimeRounding.Up(seen.Max));
 
+    private const ScriptFaults OfActions = ScriptFaults.Chance | ScriptFaults.Target | ScriptFaults.CastFlags | ScriptFaults.Action;
     /// <summary>The slots which mean the same in all events with a timer.</summary>
-    private const ScriptFaults InAllTimers = ScriptFaults.Repeat | ScriptFaults.Chance | ScriptFaults.Target | ScriptFaults.CastFlags | ScriptFaults.Action;
+    private const ScriptFaults InAllTimers = ScriptFaults.Repeat | OfActions;
 
     /// <summary>The draft has a plain timer when the sniff doesn't tell more. That is no reason to lose the range or the health of the user.</summary>
-    private bool CanStay(JsonObject old, JsonObject draft, ScriptFaults faults) => (faults & ~InAllTimers) == 0 && HasUsualSlots((int)old[Id]!) && HasUsualSlots((int)draft[Id]!) &&
+    private bool CanStay(JsonObject old, JsonObject draft, ScriptFaults faults) => (faults & ScriptFaults.Health) != 0 && (faults & ~(ScriptFaults.Health | OfActions)) == 0 || (faults & ~InAllTimers) == 0 && HasUsualSlots((int)old[Id]!) && HasUsualSlots((int)draft[Id]!) &&
         RangeAt(ParametersOf(old), RepeatMin).Max > 0 && RangeAt(ParametersOf(draft), RepeatMin).Max > 0;
 
     /// <summary>The highest value is in the next slot.</summary>
@@ -268,6 +281,11 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
     /// <summary>The cast of the user, with what is wrong from the draft.</summary>
     protected abstract JsonObject CorrectedCast(JsonObject old, JsonObject draft, ScriptFaults faults);
     protected abstract int CastAction { get; }
+    /// <summary>The property of an event with its phases.</summary>
+    protected abstract string PhasesOfEvent { get; }
+    /// <summary>The event of the health of the creature, and its parameter with the limit.</summary>
+    protected abstract int HealthEvent { get; }
+    protected abstract int HighestHealthSlot { get; }
     /// <summary>The event of the beginning of a fight.</summary>
     protected abstract int AggroEvent { get; }
     /// <summary>The first time and the pauses of the event are where nearly all of them have them.</summary>

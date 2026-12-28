@@ -408,7 +408,7 @@ internal sealed class CastVerifier(CreatureComparison comparison)
         Aims = seen.OnVictim + seen.OnOtherEnemy > 0 ? new SeenAims(seen.OnVictim, seen.OnVictimOfSeveral, seen.OnOtherEnemy) : null,
         Count = seen.OnSelf + seen.OnOthers,
         First = SeenRange.Of(seen.First), FirstCount = seen.First.Count,
-        Repeat = SeenRange.Of(seen.Repeat), RepeatCount = seen.Repeat.Count,
+        Repeat = SeenRange.Of(seen.Repeat), RepeatCount = seen.Repeat.Count, HighestHealth = seen.Health.DefaultIfEmpty().Max(),
         HealthPct = seen.Health.Count > 0 ? seen.Health.Take(ShownHealth).Select(h => (int)MathF.Round(h)).ToList() : null
     };
 }

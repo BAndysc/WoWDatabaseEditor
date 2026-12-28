@@ -122,7 +122,7 @@ public class SmartScriptReader : ISniffScriptReader
             else if (events[i].Id is SmartEventType.QuestAccepted or SmartEventType.QuestObjectiveCompleted or SmartEventType.QuestCompleted or SmartEventType.QuestRewarded)
                 yield return new DeadEvent(i, DeadEventReason.QuestOnly);
             else if (phases is { } reached && events[i].Phases is not (null or 0) and var mask && (mask & reached) == 0)
-                yield return new DeadEvent(i, DeadEventReason.Phase);
+                yield return new DeadEvent(i, reached == 0 ? DeadEventReason.NoPhases : DeadEventReason.Phase);
             else if (events[i].Id == SmartEventType.TimedEventTriggered && !isAnyTimedEvent && !timedEvents.Contains(events[i].Params[0]))
                 yield return new DeadEvent(i, DeadEventReason.TimedEvent);
             else if (events[i].Id == SmartEventType.Health && events[i].Params[1] < events[i].Params[0])

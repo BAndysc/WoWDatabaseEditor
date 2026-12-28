@@ -41,6 +41,18 @@ public class CreatureScriptMergerTests
         Assert.That(plan.Notes, Is.Empty);
     }
 
+    [TestCase(DeadEventReason.NoPhases, "0->0")]
+    [TestCase(DeadEventReason.Phase, "")]
+    [TestCase(DeadEventReason.DebugOnly, "")]
+    public void AnEventIsOnlyCorrectedWhenItRunsThen(DeadEventReason reason, string taken)
+    {
+        var script = Script((0, Bolt));
+        script.EventsWhichNeverRun[0] = reason;
+        var plan = CreatureScriptMerger.Plan(script, Check((Event(0), VerificationResult.Differs)), Script((0, Bolt)));
+        Assert.That(Taken(plan), Is.EqualTo(taken));
+        Assert.That(plan.Notes, Has.Count.EqualTo(taken == "" ? 1 : 0));
+    }
+
     [Test]
     public void TheSpellComesInsteadOfItsCredit()
     {

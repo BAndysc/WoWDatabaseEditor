@@ -121,6 +121,47 @@ public class SmartScriptComposerTests
         Assert.That(e.Params, Is.EqualTo(new long[] { 0, 0, 1000, 2000 }));
     }
 
+    /// <summary>At 30 % in the script, and once seen at 46 %: the event stays, and nothing waits for a timer.</summary>
+    [Test]
+    public async Task ALimitOfTheHealthIsOnlyRaised()
+    {
+        tools.Call(default!, default!).ReturnsForAnyArgs("""{"script": {"events": [{"id": 2, "params": [{"index": 0, "value": 30}], "actions": [{"id": 11, "params": [{"index": 0, "value": 100}]}]}]}}""");
+        var e = await CorrectedByTimer(ScriptFaults.Health, new SeenTimes { Count = 3, HighestHealth = 45.6f });
+        Assert.That(e.Id, Is.EqualTo(EventAiEventType.Health));
+        Assert.That(e.Params, Is.EqualTo(new long[] { 50 }));
+    }
+
+    /// <summary>Nobody saw a fight from its beginning, but the casts came again.</summary>
+    [Test]
+    public async Task ACastAtTheBeginningWhichComesAgainStartsAtOnce()
+    {
+        tools.Call(default!, default!).ReturnsForAnyArgs("""{"script": {"events": [{"id": 4, "actions": [{"id": 11, "params": [{"index": 0, "value": 100}]}]}]}}""");
+        var e = await CorrectedByTimer(ScriptFaults.Repeat, new SeenTimes { Count = 3, Repeat = new SeenRange(29000, 31000, null), RepeatCount = 2 });
+        Assert.That(e.Id, Is.EqualTo(EventAiEventType.TimerInCombat));
+        Assert.That(e.Params, Is.EqualTo(new long[] { 0, 0, 29000, 31000 }));
+    }
+
+    [Test]
+    public async Task APhaseWhichNothingSetsIsTakenAway()
+    {
+        tools.Call(default!, default!).ReturnsForAnyArgs(OfUser);
+        Assert.That((await CorrectedByTimer(ScriptFaults.Moment | ScriptFaults.Phase, null)).PhaseMask, Is.Null);
+    }
+
+    private async Task<EventAiEvent> CorrectedByTimer(ScriptFaults faults, SeenTimes? seen)
+    {
+        var draft = new SniffScriptDraft
+        {
+            Tool = ScriptTools.EventAiUpdate, Arguments = new EventAiDraft(1, new EventAiScript([new EventAiEvent
+            {
+                Id = EventAiEventType.TimerInCombat, Flags = EventAiEventFlags.CombatAction | EventAiEventFlags.Repeatable, Params = [5000, 5000, 29000, 31000],
+                Actions = [new EventAiAction(EventAiActionType.Cast, [Bolt, 0, 0])]
+            }]))
+        };
+        var plan = new MergePlan([new TakenEvent(0, 0, [], "why", faults) { Seen = seen }], []);
+        return DraftJson.Read<EventAiEvent>(EventsOf((await EventAiComposerTests.Composer(tools).Merge(1, [draft], plan)).Single()).Single()!.ToJsonString());
+    }
+
     [Test]
     public async Task OnlyTheWrongTimesAreCorrected()
     {

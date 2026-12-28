@@ -33,7 +33,11 @@ public enum ScriptFaults
     Target = 0x10,
     CastFlags = 0x20,
     /// <summary>What it does.</summary>
-    Action = 0x40
+    Action = 0x40,
+    /// <summary>The creature does it at a bit more health than the event waits for.</summary>
+    Health = 0x80,
+    /// <summary>It waits for a phase, and nothing sets one.</summary>
+    Phase = 0x100
 }
 
 public sealed record SeenTimes
@@ -48,6 +52,9 @@ public sealed record SeenTimes
     public int FirstCount { get; init; }
     [JsonIgnore]
     public int RepeatCount { get; init; }
+    /// <summary>In percent, 0 = not known.</summary>
+    [JsonIgnore]
+    public float HighestHealth { get; init; }
     [Description("The health of the creature then, in percent")]
     public IReadOnlyList<int>? HealthPct { get; init; }
     [Description("On whom it was cast: the victim is the one which the creature hit with its weapon then. Omitted = not known")]

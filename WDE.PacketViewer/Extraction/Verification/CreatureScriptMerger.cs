@@ -125,6 +125,9 @@ public sealed class CreatureScriptMerger
             limited.Add(new LimitedEvent(index, DungeonModes.Dungeons & ~modes));
             notes.Add($"Event {index} is limited to the other difficulties, in {modes.Describe()} a new event does it: {why}");
         }
+        // (its new times would not let it run)
+        else if (script.EventsWhichNeverRun.TryGetValue(index, out var reason) && reason is not (DeadEventReason.NoPhases or DeadEventReason.EmptyRange))
+            notes.Add($"Event {index} is kept, change it by hand: {why}");
         else if (differing.All(IsSeldomAndLate))
             notes.Add($"Event {index} is kept, but {why}. That is too seldom and too late to change its timer: check if it needs a chance or a condition");
         else if (better is { } draftEvent && subjects.Count == 1 && known[subjects[0]].Count() == 1 && !script.EventsWithMore.Contains(index))

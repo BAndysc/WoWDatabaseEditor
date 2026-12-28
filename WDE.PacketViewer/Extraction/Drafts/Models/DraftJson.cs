@@ -54,4 +54,6 @@ public static class ScriptJson
 {
     public const string EntryOrGuid = "entryOrGuid", ScriptType = "scriptType", Script = "script", Events = "events", Rows = "rows";
     public const string Conditions = "conditions", Actions = "actions", Target = "target", Id = "id", Params = "params", Flags = "flags", Chance = "chance", Difficulties = "difficulties";
+    /// <summary>When an event runs: of EventAI the phases in which it does not, of SmartAI the ones in which it does.</summary>
+    public const string PhaseMask = "phaseMask", Phases = "phases";
 }

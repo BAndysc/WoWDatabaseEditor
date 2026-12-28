@@ -414,6 +414,8 @@ public sealed class CombatObserver
     {
         if (fight.StartMs is { } start)
             seen.AddFirst((int)fight.ActiveMs(start, cast.TimeMs), (int)fight.ActiveMs(fight.Reactions.Where(reacted => reacted <= cast.TimeMs).Append(start).Max(), cast.TimeMs));
+        if (cast.HealthPct is { } health)
+            seen.HealthOfFirst.Add(health);
         // it goes down only, so the last one is the lowest
         if (fight.Health.FindLastIndex(h => cast.TimeMs - h.TimeMs >= SurelyFreeMs) is >= 0 and var known)
             seen.HealthBefore.Add(fight.Health[known].Pct);

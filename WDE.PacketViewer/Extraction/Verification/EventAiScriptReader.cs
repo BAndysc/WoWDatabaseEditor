@@ -84,7 +84,7 @@ public class EventAiScriptReader : ISniffScriptReader
             else if (!hasRangedMode && events[i].Flags?.HasFlag(EventAiEventFlags.RangedModeOnly) == true)
                 yield return new DeadEvent(i, DeadEventReason.RangedMode);
             else if (unchecked((int)(events[i].PhaseMask ?? 0)) is var never && (never == allPhases || !hasPhases && (never & firstPhase) != 0))
-                yield return new DeadEvent(i, DeadEventReason.Phase);
+                yield return new DeadEvent(i, hasPhases ? DeadEventReason.Phase : DeadEventReason.NoPhases);
     }
 
     /// <summary>An event with its place, and what makes that its actions do not come each time.</summary>
