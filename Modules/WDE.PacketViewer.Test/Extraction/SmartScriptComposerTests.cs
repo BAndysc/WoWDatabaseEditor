@@ -149,6 +149,21 @@ public class SmartScriptComposerTests
         Assert.That(e.Params, Is.EqualTo(new long[] { 50 }));
     }
 
+    [TestCase(30, 50)]
+    [TestCase(20, 20, Description = "another moment")]
+    public async Task TheLineOfTheSpellComesWithIt(int limitOfLine, int corrected)
+    {
+        tools.Call(default!, default!).ReturnsForAnyArgs($$$"""
+            {"script": {"events": [
+                {"id": 2, "params": [{"index": 0, "value": 30}], "actions": [{"id": 11, "params": [{"index": 0, "value": 100}]}]},
+                {"id": 2, "params": [{"index": 0, "value": {{{limitOfLine}}}}], "actions": [{"id": 1, "params": [{"index": 0, "value": 5}]}]}]}}
+            """);
+        var plan = new MergePlan([new TakenEvent(0, 0, [], "why", ScriptFaults.Health) { Seen = new SeenTimes { Count = 1, HighestHealth = 46 } }], []);
+        var draft = new SniffScriptDraft { Tool = ScriptTools.EventAiUpdate, Arguments = new EventAiDraft(1, new EventAiScript([RangeEvent(1000, 2000)])) };
+        var line = EventsOf((await EventAiComposerTests.Composer(tools).Merge(1, [draft], plan)).Single())[1]!;
+        Assert.That(DraftJson.Read<EventAiEvent>(line.ToJsonString()).Params![0], Is.EqualTo(corrected));
+    }
+
     /// <summary>Nobody saw a fight from its beginning, but the casts came again.</summary>
     [Test]
     public async Task ACastAtTheBeginningWhichComesAgainStartsAtOnce()

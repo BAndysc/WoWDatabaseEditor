@@ -144,7 +144,11 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
         {
             var e = drafted[taken.Draft]!.DeepClone().AsObject();
             if (taken.InsteadOf is { } old)
-                events[old] = Corrected(events[old]!.AsObject(), e, taken.Faults, taken.Seen);
+            {
+                var before = events[old]!.AsObject();
+                events[old] = Corrected(before, e, taken.Faults, taken.Seen);
+                MoveLinesOf(events, before, events[old]!.AsObject());
+            }
             else if (taken.Position is { } position && await EventAt((uint)entryOrGuid, position) is { } listed)
                 events.Add(Corrected(listed, e, taken.Faults, taken.Seen));
             else
@@ -152,6 +156,17 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
         }
         arguments[Script]![Events] = events;
         return [.. joined.Select((draft, i) => i == index ? new SniffScriptDraft { Tool = UpdateTool, Arguments = arguments } : draft)];
+    }
+
+    /// <summary>Many scripts say the line of a spell in an event of its own, with the same health.</summary>
+    private void MoveLinesOf(JsonArray events, JsonObject before, JsonObject corrected)
+    {
+        if ((int)before[Id]! != HealthEvent || (int)corrected[Id]! != HealthEvent)
+            return;
+        var limit = ParametersOf(corrected)[HighestHealthSlot];
+        foreach (var other in events.OfType<JsonObject>())
+            if ((int)other[Id]! == HealthEvent && ParametersOf(other).Equals(ParametersOf(before)) && other[Actions] is JsonArray actions && actions.All(a => (int)a![Id]! == SpeakAction))
+                other[Params] = ParametersOf(other).With(HighestHealthSlot, limit).ToIndexedJson();
     }
 
     /// <summary>The event runs only in these difficulties of dungeons.</summary>
