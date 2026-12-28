@@ -1492,7 +1492,7 @@
                 }
             }
         ],
-        "description": "{source}: Summon gameobject {pram1} at {targetid:choose(8):{targetcoords}|my position, moved by offset {targetcoords}} and despawn in {pram2} ms",
+        "description": "{source}: Summon gameobject {pram1} at {targetid:choose(8):{targetcoords}|my position, moved by offset {targetcoords}} and despawn in {pram2} s",
         "target_types": "GameObject,Unit,Position",
         "implicit_source": "SMART_TARGET_SELF",
         "uses_target_position": true,
@@ -1529,7 +1529,7 @@
                 "type": "StoredTargetParameter"
             }
         ],
-        "description": "{source}: Summon gameobject {pram1} at {targetid:choose(8):{targetcoords}|my position, moved by offset {targetcoords}} and despawn in {pram2} ms",
+        "description": "{source}: Summon gameobject {pram1} at {targetid:choose(8):{targetcoords}|my position, moved by offset {targetcoords}} and despawn in {pram2} s",
         "target_types": "GameObject,Unit,Position",
         "implicit_source": "SMART_TARGET_SELF",
         "uses_target_position": true,
@@ -1569,7 +1569,7 @@
                 }
             }
         ],
-        "description": "{source}: Summon gameobject {pram1}{pram3value:choose(0):| at target position} and despawn in {pram2} ms",
+        "description": "{source}: Summon gameobject {pram1}{pram3value:choose(0):| at target position} and despawn in {pram2} s",
         "tags": [
             "Azeroth"
         ],
