@@ -9,7 +9,7 @@ namespace WDE.PacketViewer.Mcp.SniffEvents;
 /// <summary>What the scripts of the database do of a scene already.</summary>
 internal sealed class KnownSceneScripts(ISniffScriptUsageProvider? scriptUsage, ISniffSceneReader? sceneReader, ISniffScriptReader? creatureReader, IDbcSpellService spells)
 {
-    /// <summary>One step can be the same by chance.</summary>
+    /// <summary>One step can be the same by chance, but no line.</summary>
     private const int MinMatched = 2;
     private const int MaxMissing = 20;
 
@@ -41,13 +41,16 @@ internal sealed class KnownSceneScripts(ISniffScriptUsageProvider? scriptUsage, 
     public async Task<ExistingSceneScript?> FindExisting(DraftedScene drafted)
     {
         var scene = drafted.Content;
-        if (sceneReader == null || (await scene.Compare(sceneReader, creatureReader, new SceneScripts(null, null, ScriptDrafts.None), spells)).FirstOrDefault() is not { Matched: >= MinMatched } best)
+        if (sceneReader == null || (await scene.Compare(sceneReader, creatureReader, new SceneScripts(null, null, ScriptDrafts.None), spells)).FirstOrDefault() is not { } best)
             return null;
         var missing = best.Missing.Where(m => m.DoneBy == null).ToList();
         var done = scene.Steps.Count - missing.Count;
         // the lines tell which scene it is: the rest can be other steps to the same end
         var lines = scene.Steps.Count(s => s.Kind == SceneStepKind.Talk);
         var saidLines = lines - missing.Count(m => m.Kind == SceneStepKind.Talk);
+        var saysAll = lines > 0 && saidLines == lines;
+        if (best.Matched < MinMatched && !saysAll)
+            return null;
         if (done * 2 >= scene.Steps.Count || saidLines >= MinMatched && saidLines * 2 > lines)
         {
             drafted.AlreadyPlayedBy = best.Script;

@@ -68,17 +68,40 @@ internal sealed class SceneStepReader
         int fromPacket, int toPacket, IDbcSpellService spells, string? mainActor)
     {
         var reader = new SceneStepReader(actors, objects, spells, mainActor);
+        var interrupted = InterruptedCasts(events, actors, fromPacket, toPacket, spells);
         foreach (var e in events)
         {
             if (e.Guid == null || !reader.actors.TryGetValue(e.Guid, out var actor))
                 continue;
             if (e.Type == SniffEventType.Spawn)
                 actor.SpawnedAt = e.TimeMs;
-            if (e.Packet >= fromPacket && e.Packet <= toPacket && e.Entry != null)
+            if (e.Packet >= fromPacket && e.Packet <= toPacket && e.Entry != null && !(e.Type == SniffEventType.SpellCastStart && interrupted.Contains(e.Packet)))
                 reader.Add(e, actor);
         }
         reader.AddEarlySummons();
         return reader.steps;
+    }
+
+    /// <summary>The creature begins the same cast again before the first one can end, e.g. because a player clicks it again: only the last one is a step.</summary>
+    /// <returns>the packets of their starts</returns>
+    private static HashSet<int> InterruptedCasts(IReadOnlyList<SniffEvent> events, IReadOnlySet<string> actors, int fromPacket, int toPacket, IDbcSpellService spells)
+    {
+        var interrupted = new HashSet<int>();
+        var going = new Dictionary<(string Caster, uint Spell), SniffEvent>();
+        foreach (var e in events)
+        {
+            if (e.Packet < fromPacket || e.Packet > toPacket || e is not { Guid: { } caster, Spell: { } spell, Type: SniffEventType.SpellCastStart or SniffEventType.SpellCast } || !actors.Contains(caster))
+                continue;
+            if (e.Type == SniffEventType.SpellCast)
+            {
+                going.Remove((caster, spell));
+                continue;
+            }
+            if (going.TryGetValue((caster, spell), out var before) && before.Target == e.Target && spells.GetSpellCastingTime(spell) is { } castTime && e.TimeMs - before.TimeMs < castTime.TotalMilliseconds)
+                interrupted.Add(before.Packet);
+            going[(caster, spell)] = e;
+        }
+        return interrupted;
     }
 
     private void Add(SniffEvent e, ActorState actor)

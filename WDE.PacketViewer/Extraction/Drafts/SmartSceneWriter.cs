@@ -101,6 +101,8 @@ internal sealed class SmartSceneWriter(uint mainEntry, IReadOnlyList<SceneStep> 
                 events.Add(new SmartEvent { Id = SmartEventType.Respawn, Actions = [Action(SmartActionType.SetInvincibilityHealth, null, [LeastHealth])] });
                 notes.Add(SceneNotes.PreventsDeath);
             }
+            if (trigger.Kind == SceneTriggerKind.Death && actor.Any(s => s.Time > SceneBuilder.SameMomentMs))
+                notes.Add($"{entry} is dead when the scene starts, and the AI of a dead creature stops: its steps which come later never run. Let another actor or a summoned trigger do them");
             events.Add(triggerEvent! with { Flags = trigger.Kind == SceneTriggerKind.LowHealth ? SmartEventFlags.NotRepeatable : null, Actions = actions });
         }
         else if (isMain && trigger == null && repeat != null)
@@ -127,6 +129,7 @@ internal sealed class SmartSceneWriter(uint mainEntry, IReadOnlyList<SceneStep> 
         SceneTriggerKind.SpellClick => new SmartEvent { Id = SmartEventType.SpellClick },
         SceneTriggerKind.UseItem when trigger.HitsMainActor => new SmartEvent { Id = SmartEventType.SpellHit, Params = [trigger.Id] },
         SceneTriggerKind.AreaTrigger => new SmartEvent { Id = SmartEventType.AreaTrigger, Params = [0] },
+        SceneTriggerKind.Death => new SmartEvent { Id = SmartEventType.Death },
         SceneTriggerKind.LowHealth => new SmartEvent { Id = SmartEventType.Health, Params = [0, trigger.HealthPct] },
         _ => null
     };

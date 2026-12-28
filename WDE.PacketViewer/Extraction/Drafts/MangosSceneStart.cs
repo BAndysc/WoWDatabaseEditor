@@ -27,6 +27,8 @@ internal sealed class MangosSceneStart(uint mainEntry, SceneTrigger trigger, lon
         {
             case SceneTriggerKind.Spawn when trigger.Entry == mainEntry:
                 return [EventStartsRelay(mainEntry, relay, EventAiEventType.Spawned, EventAiEventFlags.None, [0, 0], trigger.SummonedByPlayer ? EventAiTarget.Spawner : EventAiTarget.Self)];
+            case SceneTriggerKind.Death when trigger.Entry == mainEntry:
+                return [EventStartsRelay(mainEntry, relay, EventAiEventType.Death, EventAiEventFlags.None, [0, 0], EventAiTarget.Invoker)];
             case SceneTriggerKind.LowHealth:
                 notes.Add(SceneNotes.PreventsDeath);
                 return [EventAi(mainEntry,

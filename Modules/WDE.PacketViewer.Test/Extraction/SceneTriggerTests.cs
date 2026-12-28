@@ -58,4 +58,61 @@ public class SceneTriggerTests
         events.Add(new SniffEvent { Packet = 5, TimeMs = 60300, Type = SniffEventType.Chat, Guid = "guard", Text = "Halt!" });
         Assert.That(SceneTrigger.Find(events, "guard", new HashSet<string>(), 1300)!.Kind, Is.EqualTo(kind));
     }
+
+    /// <summary>The client is told about the creature after its first line.</summary>
+    [TestCase(250, SceneTriggerKind.Spawn)]
+    [TestCase(900, SceneTriggerKind.AreaTrigger)]
+    public void TheSpawnCanComeAfterTheLine(int lateMs, SceneTriggerKind kind)
+    {
+        List<SniffEvent> events =
+        [
+            new SniffEvent { TimeMs = 1000, Type = SniffEventType.PlayerEnterAreatrigger, Id = 5030 },
+            new SniffEvent { TimeMs = 1300, Type = SniffEventType.Chat, Guid = "a", Text = "My treasure!" },
+            new SniffEvent { TimeMs = 1300 + lateMs, Type = SniffEventType.Spawn, Guid = "a", Entry = 7 }
+        ];
+        Assert.That(SceneTrigger.Find(events, "a", new HashSet<string> { "a" }, 1300)!.Kind, Is.EqualTo(kind));
+    }
+
+    [TestCase(1175, SceneTriggerKind.Death)]
+    [TestCase(500, SceneTriggerKind.QuestReward, Description = "the line comes long after the death")]
+    public void TheLastWordsComeFromTheDeath(int deathMs, SceneTriggerKind kind)
+    {
+        List<SniffEvent> events =
+        [
+            new SniffEvent { TimeMs = 400, Type = SniffEventType.QuestReward, Quest = 11 },
+            new SniffEvent { TimeMs = deathMs, Type = SniffEventType.Death, Guid = "a", Entry = 7 },
+            new SniffEvent { TimeMs = 1300, Type = SniffEventType.Chat, Guid = "a", Text = "I have fallen!" }
+        ];
+        Assert.That(SceneTrigger.Find(events, "a", new HashSet<string> { "a" }, 1300)!.Kind, Is.EqualTo(kind));
+    }
+
+    /// <summary>It casts a shield again and again, also right before the player blows the horn.</summary>
+    [TestCase(false, true)]
+    [TestCase(true, false, Description = "it speaks before the hit")]
+    public void TheHitCanComeAfterAnotherStep(bool speaksBefore, bool isHit)
+    {
+        const uint horn = 56189;
+        List<SniffEvent> events =
+        [
+            new SniffEvent { TimeMs = 1000, Type = SniffEventType.PlayerUseItem, Spell = horn },
+            new SniffEvent { TimeMs = 1300, Type = SniffEventType.SpellCast, Guid = "a", Spell = 56221, ObjectType = UniversalHighGuid.Creature },
+            new SniffEvent { TimeMs = 2200, Type = SniffEventType.SpellCast, Guid = "p", Spell = horn, ObjectType = UniversalHighGuid.Player, Targets = ["a"] }
+        ];
+        if (speaksBefore)
+            events.Insert(2, new SniffEvent { TimeMs = 1500, Type = SniffEventType.Chat, Guid = "a", Text = "Who goes there?" });
+        Assert.That(SceneTrigger.Find(events, "a", new HashSet<string> { "a" }, 1300)!.HitsMainActor, Is.EqualTo(isHit));
+    }
+
+    /// <summary>The one with the gossip begins the scene, and brings the speaker.</summary>
+    [Test]
+    public void TheGossipOfAnotherActorIsBeforeALateSpawn()
+    {
+        List<SniffEvent> events =
+        [
+            new SniffEvent { TimeMs = 1000, Type = SniffEventType.GossipSelect, Id = 12459, Guid = "driver", Entry = 8, ObjectType = UniversalHighGuid.Creature },
+            new SniffEvent { TimeMs = 1300, Type = SniffEventType.Chat, Guid = "a", Text = "Ready?" },
+            new SniffEvent { TimeMs = 1400, Type = SniffEventType.Spawn, Guid = "a", Entry = 7 }
+        ];
+        Assert.That(SceneTrigger.Find(events, "a", new HashSet<string> { "a", "driver" }, 1300)!.Entry, Is.EqualTo(8));
+    }
 }
