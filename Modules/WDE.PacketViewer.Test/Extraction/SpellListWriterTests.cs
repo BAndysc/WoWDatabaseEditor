@@ -64,6 +64,15 @@ public class SpellListWriterTests
         Assert.That(native.PlaceOf(0), Is.EqualTo(new ScriptPlace(ScriptPart.SpellList, 1)));
     }
 
+    [TestCase(EventAiTarget.Random, true, false)]
+    [TestCase(EventAiTarget.Random, false, true)]
+    [TestCase(EventAiTarget.Victim, true, true)]
+    public void AListHasNoRandomCreatures(EventAiTarget target, bool hitCreatures, bool isListed)
+    {
+        var native = Move([Timer(Bolt, target)], new NativeRequest(Creature, false) { SpellsOnCreatures = hitCreatures ? new HashSet<uint> { Bolt } : null });
+        Assert.That((Rows(native).Count > 0, HasScript(native)), Is.EqualTo((isListed, !isListed)));
+    }
+
     [Test]
     public void TheScriptKeepsWhatAListCannotDo()
     {

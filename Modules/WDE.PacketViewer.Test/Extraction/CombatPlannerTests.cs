@@ -256,6 +256,24 @@ public class CombatPlannerTests
         Assert.That((plan.Cast, plan.IsMainSpell, plan.RangeMax, plan.RepeatMin, plan.RepeatMax), Is.EqualTo((CombatCast.Range, true, 40, 2000, 3500)));
     }
 
+    [TestCase(2000, true)]
+    [TestCase(20000, false, Description = "it would only stand there in the pauses")]
+    public void WhoCastsRarelyFightsInMelee(int repeat, bool isMain)
+    {
+        var seen = new CombatObservation { Spell = 1, First = { 200 }, Repeat = { repeat, repeat, repeat }, OnOthers = 4, IsShot = true };
+        var other = Other(5, CombatCast.Range);
+        Assert.That(Plan(seen, other with { Cast = other.Cast with { IsMainSpell = true, RangeMax = 30 } }).IsMainSpell, Is.EqualTo(isMain));
+    }
+
+    [TestCase(24000, CombatCast.Timed)]
+    [TestCase(5000, CombatCast.Range)]
+    public void ARangeWithoutAMinimumIsNoReasonToComeLate(int latest, CombatCast expected)
+    {
+        var other = Other(5, CombatCast.Range);
+        var plan = Plan(new CombatObservation { Spell = 1, First = { 2400, 4000, latest }, OnOthers = 3 }, other with { Cast = other.Cast with { RangeMax = 30 } });
+        Assert.That((plan.Cast, plan.FirstMax > 0), Is.EqualTo((expected, expected == CombatCast.Timed)));
+    }
+
     [Test]
     public void SpellsAroundTheCasterNeedNoVictim()
     {

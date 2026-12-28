@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Threading;
 using System.Threading.Tasks;
 using WDE.Common.Database;
@@ -38,6 +39,8 @@ public sealed class SniffCandidate
     public Func<bool, Task<IQuery?>>? CreateQuery { get; init; }
     /// <summary>Scripts to review and to finish, for the script tools of the core.</summary>
     public IReadOnlyList<SniffScriptDraft> Drafts { get; set; } = Array.Empty<SniffScriptDraft>();
+    /// <summary>The spells of the drafts which hit creatures: what chooses only players would never cast them.</summary>
+    public IReadOnlySet<uint> SpellsOnCreatures { get; init; } = ImmutableHashSet<uint>.Empty;
     /// <summary>A scene: its drafts (a script per actor) are made when they are asked for.</summary>
     public SniffSceneRange? Scene { get; init; }
     /// <summary>What the 3D view can show and edit before it is saved.</summary>

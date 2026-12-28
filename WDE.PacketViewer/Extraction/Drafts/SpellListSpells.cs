@@ -138,6 +138,10 @@ internal static class SpellListSpells
         or SpellListTarget.RandomPlayerWithoutAura or SpellListTarget.RandomPlayerNotTop or SpellListTarget.RandomPlayerNotTopWithoutAura or SpellListTarget.FriendWithoutBuff or SpellListTarget.FriendWithoutBuffNotSelf
         || LostHealth(target) != null;
 
+    /// <summary>The server never chooses creatures for it.</summary>
+    public static bool IsRandomPlayer(this SpellListTarget target) => target is SpellListTarget.RandomPlayer or SpellListTarget.RandomPlayerWithoutAura
+        or SpellListTarget.RandomPlayerNotTop or SpellListTarget.RandomPlayerNotTopWithoutAura;
+
     private static int? LostHealth(SpellListTarget target) => target switch
     {
         SpellListTarget.FriendLost10 or SpellListTarget.FriendLost10NotSelf => 10,

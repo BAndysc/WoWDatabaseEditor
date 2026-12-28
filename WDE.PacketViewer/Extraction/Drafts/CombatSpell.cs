@@ -65,6 +65,8 @@ public sealed record CombatSpell
     public int RangeMax { get; init; }
     /// <summary>What a caster does instead of melee: it stays away from the victim.</summary>
     public bool IsMainSpell { get; init; }
+    /// <summary>How far the spell itself reaches in yards, 0 = unknown.</summary>
+    public int Reach { get; init; }
     /// <summary>In percent.</summary>
     public int Chance { get; init; } = Always;
     public const int Always = 100;

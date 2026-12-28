@@ -22,7 +22,9 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
     /// <summary>%s attempts to run away in fear!</summary>
     private const int TextFlee = 1150;
     /// <summary>A caster stands there and casts its main spell, it goes into melee without mana.</summary>
-    private const int RangedModeCaster = 2, RangedModeDistance = 35;
+    private const int RangedModeCaster = 2, MaxRangedDistance = 35;
+    /// <summary>The creature stands so much nearer than its spell reaches: the enemy moves.</summary>
+    private const int RangedDistanceSlack = 5;
     private const int FriendDistance = 40;
     /// <summary>How many spells one query asks for.</summary>
     private const int SpellsAtOnce = 50;
@@ -43,6 +45,8 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
     private static EventAiAction Cast(CombatSpell spell) =>
         CastSpell(spell.Spell, SpellListSpells.ToEventTarget(spell.Target), spell.CastFlags | (int)((spell.IsMainSpell ? EventAiCastFlags.MainSpell : 0) |
             (spell.NeedsNoAura ? EventAiCastFlags.AuraNotPresent : 0) | (spell.OnlyPlayers ? EventAiCastFlags.PlayerOnly : 0)));
+
+    private static int RangedDistanceOf(CombatSpell main) => main.Reach > RangedDistanceSlack ? Math.Min(main.Reach - RangedDistanceSlack, MaxRangedDistance) : MaxRangedDistance;
 
     private static EventAiEventFlags FlagsOf(DungeonModes modes) => (EventAiEventFlags)modes.ToEventFlags();
 
@@ -70,8 +74,8 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
     {
         var events = new List<EventAiEvent>();
         var onAggro = spells.Where(s => s is { Cast: CombatCast.Aggro, Chance: CombatSpell.Always }).Select(s => (Modes: s.OnlyIn, Action: Cast(s)));
-        if (spells.Any(s => s.IsMainSpell))
-            events.Add(new EventAiEvent { Id = EventAiEventType.Spawned, Actions = [new EventAiAction(EventAiActionType.SetRangedMode, [RangedModeCaster, RangedModeDistance])] });
+        if (spells.Where(s => s.IsMainSpell).ToList() is { Count: > 0 } mains)
+            events.Add(new EventAiEvent { Id = EventAiEventType.Spawned, Actions = [new EventAiAction(EventAiActionType.SetRangedMode, [RangedModeCaster, mains.Min(RangedDistanceOf)])] });
         foreach (var ofModes in onAggro.GroupBy(a => a.Modes, a => a.Action))
             foreach (var actions in ofModes.Chunk(EventAiEvent.MaxActions))
                 events.Add(new EventAiEvent { Id = EventAiEventType.Aggro, Flags = ofModes.Key == DungeonModes.None ? null : FlagsOf(ofModes.Key), Actions = actions });

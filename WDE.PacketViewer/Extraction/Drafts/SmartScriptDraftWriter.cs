@@ -69,7 +69,7 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
                 : onAggro.Key.Chance, Actions = ActionsOf([.. onAggro]) }, onAggro.Key.OnlyIn)).ToList());
         // the same event = cast together
         foreach (var together in spells.Where(s => s.Cast is not (CombatCast.Aggro or CombatCast.Death or CombatCast.Spawn))
-                     .GroupBy(s => s with { Spell = s.Cast == CombatCast.FriendWithoutBuff ? s.Spell : 0, Target = default, CastFlags = 0, IsMainSpell = false,
+                     .GroupBy(s => s with { Spell = s.Cast == CombatCast.FriendWithoutBuff ? s.Spell : 0, Target = default, CastFlags = 0, IsMainSpell = false, Reach = 0,
                          NeedsNoAura = false, OnlyPlayers = false, Lines = [], Later = null }))
         {
             var spell = together.Key;

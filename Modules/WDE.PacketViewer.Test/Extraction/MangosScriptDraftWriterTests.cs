@@ -141,6 +141,16 @@ public class MangosScriptDraftWriterTests
         Assert.That(notes, Has.Some.Contains("comes 4 s later"));
     }
 
+    [TestCase(0, 35)]
+    [TestCase(30, 25, Description = "the enemy can step back and is still in reach")]
+    [TestCase(100, 35)]
+    public async Task ACasterStandsInReach(int reach, int distance)
+    {
+        var draft = (await Writer(new OpenRelays()).Combat(7, [new CombatSpell { Spell = 1, Cast = CombatCast.Range, RangeMax = 30, RepeatMin = 2000, RepeatMax = 3000, IsMainSpell = true, Reach = reach }],
+            [], [])).Single();
+        Assert.That(Events(draft), Does.StartWith($"11 0 [] 57(2 {distance});"));
+    }
+
     [Test]
     public async Task CombatEvents()
     {

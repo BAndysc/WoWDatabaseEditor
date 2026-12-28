@@ -25,6 +25,12 @@ public static class CombatPlanner
     /// <summary>A caster which repeats a spell so soon does nothing else.</summary>
     private const int MainSpellMs = 4500;
     private const int MainSpellRange = 40;
+    /// <summary>A caster with no shorter pause than that would only stand there: it fights in melee.</summary>
+    private const int MaxMainSpellPauseMs = 6000;
+    /// <summary>The enemy is not that near from the start.</summary>
+    private const int NearRange = 10;
+    /// <summary>Later than an enemy who runs to the creature.</summary>
+    private const int NotAtOnceMs = 2000;
     /// <summary>An enemy is in melee range by then.</summary>
     private const int ReachesEnemyMs = 6000;
     private const int MeleeRange = 5;
@@ -48,10 +54,14 @@ public static class CombatPlanner
         var target = TargetOf(seen, cast, likeThis);
         var first = cast == CombatCast.Timed ? CombatTimes.First(seen, likeThis) : default;
         var repeat = CombatTimes.Repeats(seen, likeThis, cast, notes, name);
+        var range = cast == CombatCast.Range ? RangeOf(seen, likeThis) : default;
+        var isMain = (seen.Repeat.Count < (likeThis == null ? 1 : CombatTimes.EnoughSamples) || seen.Repeat.Min() <= MaxMainSpellPauseMs) &&
+                     (likeThis == null ? cast == CombatCast.Range && !IsFromAfar(seen) && (seen.IsShot || !NeedsDistance(seen)) : likeThis.Count(p => p.IsMainSpell) * 2 > likeThis.Count);
+        if (cast == CombatCast.Range && !isMain && ComesAfterEnemy(seen, range))
+            (cast, range, first) = (CombatCast.Timed, default, CombatTimes.First(seen, null));
         var comesUntil = cast == CombatCast.Aggro ? AggroMs : first.Max;
         var chance = cast is CombatCast.Timed or CombatCast.Aggro ? ChanceOf(seen, comesUntil, cast == CombatCast.Aggro) : CombatSpell.Always;
         var healthPct = HealthPctOf(seen, cast, likeThis);
-        var range = cast == CombatCast.Range ? RangeOf(seen, likeThis) : default;
 
         if (chance != CombatSpell.Always)
             notes.Add($"{name}: only {seen.FightsWith} of {seen.FightsWith + seen.WithoutMs.Count(ms => TimerComparison.IsOver(ms, comesUntil))} fights which " +
@@ -79,7 +89,7 @@ public static class CombatPlanner
             HealthPct = healthPct,
             RangeMin = range.Min,
             RangeMax = range.Max,
-            IsMainSpell = likeThis == null ? cast == CombatCast.Range && !IsFromAfar(seen) && (seen.IsShot || !NeedsDistance(seen)) : likeThis.Count(p => p.IsMainSpell) * 2 > likeThis.Count,
+            IsMainSpell = isMain, Reach = (int)(seen.Range?.Max ?? 0),
             Chance = chance,
             // (the scripts of the others can have more to say than what fits this creature)
             NeedsNoAura = seen.OverOwnAura == 0 && likeThis != null && MostFrequent(likeThis.Select(p => p.NeedsNoAura)),
@@ -149,6 +159,10 @@ public static class CombatPlanner
         CombatCast.Range => seen.First.Count < 2 || seen.First.Min() <= ReachesEnemyMs || CombatTimes.Median(precedents.Select(p => p.Cast.RangeMin)) > MeleeRange,
         _ => !IsFromAfar(seen) && !IsOfLowHealth(seen)
     };
+
+    /// <summary>The range is not what it waits for: it comes long after the enemy is there.</summary>
+    private static bool ComesAfterEnemy(CombatObservation seen, Reach range) => range.Min < MeleeRange && seen.First.Count >= CombatTimes.EnoughSamples && seen.First.Max() > 2 * ReachesEnemyMs
+        && (range.Max > NearRange || seen.First.Min() >= NotAtOnceMs);
 
     /// <summary>From farther away the cast would only fail.</summary>
     private static Reach InReach(SpellRange? range, Reach usual)

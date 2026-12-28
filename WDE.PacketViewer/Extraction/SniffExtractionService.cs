@@ -46,7 +46,7 @@ public class SniffExtractionService
             foreach (var candidate in result)
                 if (candidate is { Entry: { } creature, Drafts.Count: > 0 })
                 {
-                    var native = await composer.UseNative(new NativeRequest(creature, false), candidate.Drafts);
+                    var native = await composer.UseNative(new NativeRequest(creature, false) { SpellsOnCreatures = candidate.SpellsOnCreatures }, candidate.Drafts);
                     candidate.Drafts = native.Drafts;
                     candidate.Notes.AddRange(native.Notes);
                 }

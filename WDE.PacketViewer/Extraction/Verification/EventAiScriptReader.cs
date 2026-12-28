@@ -313,6 +313,7 @@ public class EventAiScriptReader : ISniffScriptReader
         if (await lists.Find(entry, drafts) is not { } list)
             return;
         foreach (var row in list.Rows.Where(row => row.SpellId != SpellAttack))
-            creature.Casts.Add(new ScriptedCast(new ScriptPlace(ScriptPart.SpellList, row.Position), row.Availability, row.SpellId, SpellListSpells.Read(row), SpellListSpells.IsKnown(row.TargetId)));
+            creature.Casts.Add(new ScriptedCast(new ScriptPlace(ScriptPart.SpellList, row.Position), row.Availability, row.SpellId, SpellListSpells.Read(row), SpellListSpells.IsKnown(row.TargetId))
+                { IsOnPlayers = row.TargetId.IsRandomPlayer() });
     }
 }

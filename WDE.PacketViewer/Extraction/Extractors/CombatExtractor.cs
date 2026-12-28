@@ -105,6 +105,7 @@ public class CombatExtractor : ISniffCandidateExtractor
             Confidence = !ofClass && casts.Count > 0 && casts.Values.All(s => s.First.Count >= GoodSampleCount) ? ExtractionConfidence.Medium : ExtractionConfidence.Low,
             Title = $"{template.Name} ({entry}): {string.Join("; ", WhatItDoes(record, moments.Spawns))}",
             Details = casts.Select(c => SeenSpell.Of(c.Value, spells.GetName(c.Key))).ToList(),
+            SpellsOnCreatures = casts.Values.Where(s => s.OnCreatures > 0).Select(s => s.Spell).ToHashSet(),
             Drafts = writers.Count > 0 ? await writers[0].Combat(entry, combat, record.Lines, notes) : []
         };
     }

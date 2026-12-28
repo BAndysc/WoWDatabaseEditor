@@ -160,6 +160,7 @@ public class SniffCreatureDraftTool : McpTool<SniffCreatureDraftInput, SniffCrea
     private async Task<CreatureDraftDto?> Draft(uint entry, IReadOnlyList<SniffCandidate> candidates, CreatureChecker checker, IReadOnlyList<SniffEventCollector> sniffs, bool ignoreExisting)
     {
         var drafts = composer!.Join([.. candidates.SelectMany(c => c.Drafts)]);
+        var onCreatures = candidates.SelectMany(c => c.SpellsOnCreatures).ToHashSet();
         var existing = await checker.Read(entry, null, ScriptDrafts.None);
         var before = checker.Verify(entry, existing);
         IReadOnlyList<string> changes, planNotes = [];
@@ -175,7 +176,7 @@ public class SniffCreatureDraftTool : McpTool<SniffCreatureDraftInput, SniffCrea
             var merged = plan.IsEmpty ? drafted : await checker.Read(entry, null, ScriptDrafts.Of(drafts));
             var added = existing.Events;
             List<ChangedEvent> changed = [.. plan.Taken.Select(t => new ChangedEvent(t.InsteadOf ?? added++, t))];
-            native = await composer.UseNative(new NativeRequest(entry, existing.Events > 0, false, changed.Select(c => c.Index).ToHashSet()), drafts);
+            native = await composer.UseNative(new NativeRequest(entry, existing.Events > 0, false, changed.Select(c => c.Index).ToHashSet()) { SpellsOnCreatures = onCreatures }, drafts);
             changes = [.. kept.NewTexts.Select(t => $"New text of a group which the script says already: '{t}'"),
                 .. plan.Lines.Select(l => $"Event {l.Event} now says {string.Join(" or ", l.Texts.Select(t => $"'{t}'"))}, too"),
                 .. changed.Select(c => $"{NameOf(native.PlaceOf(c.Index))} {(c.Taken.IsCorrection ? "corrected" : "added")}: {Describe(merged, c.Index, c.Taken.Subjects)}" +
@@ -185,7 +186,7 @@ public class SniffCreatureDraftTool : McpTool<SniffCreatureDraftInput, SniffCrea
         else
         {
             var script = await checker.Read(entry, null, ScriptDrafts.Of(drafts));
-            native = await composer.UseNative(new NativeRequest(entry, existing.Events > 0, true), drafts);
+            native = await composer.UseNative(new NativeRequest(entry, existing.Events > 0, true) { SpellsOnCreatures = onCreatures }, drafts);
             changes = [.. Enumerable.Range(0, script.Events).Select(i => (Place: NameOf(native.PlaceOf(i)), Does: Describe(script, i, []))).Where(e => e.Does.Length > 0).Select(e => $"{e.Place}: {e.Does}")];
         }
         drafts = native.Drafts;

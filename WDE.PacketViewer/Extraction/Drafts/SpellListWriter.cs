@@ -33,7 +33,7 @@ internal sealed class SpellListWriter(MangosSpellLists lists, IDbcSpellService s
             return NativeDrafts.Same(drafts);
 
         var list = request.IgnoresTables ? null : await lists.Find(request.Entry, ScriptDrafts.None);
-        var moved = Choose(read, list, request.Changed);
+        var moved = Choose(read, list, request);
         if (moved.Count == 0 || request.Changed is { } changed && !moved.Any(m => changed.Contains(m.Event)))
             return NativeDrafts.Same(drafts);
 
@@ -60,16 +60,16 @@ internal sealed class SpellListWriter(MangosSpellLists lists, IDbcSpellService s
     }
 
     /// <summary>The cooldown of a list is the one of the spell: two events with the same one can't both be in it.</summary>
-    private List<MovedEvent> Choose(IReadOnlyList<EventAiEvent> events, MangosSpellList? list, IReadOnlySet<int>? changed)
+    private List<MovedEvent> Choose(IReadOnlyList<EventAiEvent> events, MangosSpellList? list, NativeRequest request)
     {
         var found = new List<MovedEvent>();
         foreach (var (index, e) in events.Index())
-            if (SpellListSpells.Of(e, spells) is { } spell)
+            if (SpellListSpells.Of(e, spells) is { } spell && !(spell.Target.IsRandomPlayer() && request.SpellsOnCreatures?.Contains(spell.Spell) == true))
                 found.Add(new MovedEvent(index, spell));
         return
         [
             .. found.GroupBy(f => f.Spell.Spell).Where(g => g.Count() == 1).Select(g => g.First())
-                .Where(f => (list?.Rows.Count(r => r.SpellId == f.Spell.Spell) ?? 0) is var there && (there == 0 || there == 1 && changed?.Contains(f.Event) != false))
+                .Where(f => (list?.Rows.Count(r => r.SpellId == f.Spell.Spell) ?? 0) is var there && (there == 0 || there == 1 && request.Changed?.Contains(f.Event) != false))
                 // the first position comes first: what a caster does all the time comes last
                 .OrderBy(f => f.Spell.Flags.HasFlag(SpellListFlags.RangedAction))
         ];

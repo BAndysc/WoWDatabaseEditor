@@ -14,7 +14,11 @@ public readonly record struct ExtendedDrafts(IReadOnlyList<SniffScriptDraft> Dra
 /// <param name="HasScript">the creature has a script already, which the draft replaces</param>
 /// <param name="IgnoresTables">as if these tables had nothing of the creature</param>
 /// <param name="Changed">the events of the script which are new or corrected, null = all of them. Without one there is no reason to take anything out</param>
-public readonly record struct NativeRequest(uint Entry, bool HasScript, bool IgnoresTables = false, IReadOnlySet<int>? Changed = null);
+public readonly record struct NativeRequest(uint Entry, bool HasScript, bool IgnoresTables = false, IReadOnlySet<int>? Changed = null)
+{
+    /// <summary>The spells which hit creatures in the sniff, null = nobody knows of any.</summary>
+    public IReadOnlySet<uint>? SpellsOnCreatures { get; init; }
+}
 
 /// <param name="Drafts">all of them</param>
 /// <param name="Places">where the events of the script are now, by their index before. null = where they were</param>
