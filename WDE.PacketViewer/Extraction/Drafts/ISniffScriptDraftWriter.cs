@@ -183,6 +183,8 @@ public sealed class SceneStep
     public int? StaysMs { get; set; }
     /// <summary>How long a script lets a summoned creature stay when the sniff doesn't tell it.</summary>
     public const int UsualStayMs = 300000;
+    /// <summary>Of a cast: rather the script of its fights does it than the one of the scene.</summary>
+    public bool IsOfFight { get; set; }
     /// <summary>Of an object: the spawn of the database which waits for the script, null = there is none.</summary>
     public uint? ObjectSpawn { get; init; }
     /// <summary>The guid of the summoned creature or object in the sniff.</summary>

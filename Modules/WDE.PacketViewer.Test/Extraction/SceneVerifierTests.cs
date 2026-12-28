@@ -172,6 +172,15 @@ public class SceneVerifierTests
     }
 
     [Test]
+    public void ACastOfTheFightIsNotMissing([Values] bool isOfFight)
+    {
+        Says(0, "Die!");
+        seen.Add(new SceneStep { Kind = SceneStepKind.Cast, Entry = Actor, Time = 3000, Id = 100, IsOfFight = isOfFight });
+        ScriptSays(0, "Die!");
+        Assert.That(Verify().Missing, Has.Count.EqualTo(isOfFight ? 0 : 1));
+    }
+
+    [Test]
     public void TheRightEmoteIsMissingWhenAnotherOneIsScripted()
     {
         ScriptSays(0, "a");

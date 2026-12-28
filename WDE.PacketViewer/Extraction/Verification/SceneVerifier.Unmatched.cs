@@ -181,7 +181,7 @@ public sealed partial class SceneVerifier
     {
         var missing = new List<MissingSceneStep>();
         for (int i = 0; i < seen.Count; ++i)
-            if (!isTaken[i] && (!seen[i].IsSummonerUnknown || notSummoned.Contains(seen[i].Id)) && !IsEndOfSummon(seen[i], start))
+            if (!isTaken[i] && !seen[i].IsOfFight && (!seen[i].IsSummonerUnknown || notSummoned.Contains(seen[i].Id)) && !IsEndOfSummon(seen[i], start))
                 missing.Add(new MissingSceneStep
                 {
                     Kind = seen[i].Kind,

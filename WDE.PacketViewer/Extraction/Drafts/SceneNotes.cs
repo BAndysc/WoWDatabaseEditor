@@ -359,15 +359,35 @@ public static class SceneNotes
         var inScene = events.Where(e => e.Packet >= fromPacket && e.Packet <= toPacket && e.Guid != null && actors.Contains(e.Guid) && e.Entry != null).ToList();
         var lastStep = inScene.Where(SceneBuilder.IsStep).Select(e => e.Packet).DefaultIfEmpty().Max();
         foreach (var death in inScene.Where(e => e.Type == SniffEventType.Death && e.Packet < lastStep).Take(MaxShown))
-            yield return $"{death.Entry} dies at {death.TimeMs - startMs} ms (packet {death.Packet}): the draft goes on at a fixed time. Start what comes after it from the event of the death";
+            yield return DraftQuestion.Of($"{death.Entry} dies at {death.TimeMs - startMs} ms (packet {death.Packet}): the draft goes on at a fixed time. Start what comes after it from the event of the death");
         // (what comes after a fight of the start is told by the trigger)
         foreach (var start in inScene.Where(e => e.Type == SniffEventType.CombatEnter).DistinctBy(e => e.Guid)
             .Where(e => e.TimeMs - startMs > SceneBuilder.SameMomentMs && !steps.Any(s => s.Kind == SceneStepKind.Attack && s.Actor == e.Guid)).GroupBy(e => e.Entry!.Value).Take(MaxShown))
-            yield return $"{start.Key} begins to fight at {start.First().TimeMs - startMs} ms (packet {start.First().Packet}): " +
-                "the draft has no step which attacks. When nobody pulls it there, let it attack its enemy, or change its faction";
-        foreach (var casts in inScene.Where(e => e is { Type: SniffEventType.SpellCast or SniffEventType.SpellCastStart, InCombat: true, Spell: not null }).GroupBy(e => e.Entry!.Value).Take(MaxShown))
-            yield return $"{casts.Key} fights in these packets and casts {string.Join(", ", casts.Select(c => c.Spell!.Value).Distinct())} in the fight: " +
-                "rather the script of its fights casts them (sniff_creature_draft), leave them out of the scene";
+            yield return DraftQuestion.Of($"{start.Key} begins to fight at {start.First().TimeMs - startMs} ms (packet {start.First().Packet}): " +
+                "the draft has no step which attacks. When nobody pulls it there, let it attack its enemy, or change its faction");
+    }
+
+    /// <summary>The server sends the credits of a quest one by one. When it completes a quest without one, something else than a kill does it.</summary>
+    private const int WithCreditMs = 1000;
+
+    /// <summary>Quests which are complete in the scene, and no credit tells why.</summary>
+    /// <param name="events">of the sniff</param>
+    /// <param name="fromPacket">the first packet of the scene</param>
+    /// <param name="toPacket">the last packet of the scene</param>
+    /// <param name="startMs">when the scene starts in the sniff</param>
+    public static IEnumerable<string> OfCompletedQuests(IReadOnlyList<SniffEvent> events, int fromPacket, int toPacket, long startMs)
+    {
+        SniffEvent? credit = null;
+        foreach (var e in events)
+        {
+            if (e.Packet > toPacket)
+                yield break;
+            if (e.Type == SniffEventType.QuestKillCredit)
+                credit = e;
+            else if (e is { Type: SniffEventType.QuestObjectivesComplete, Quest: { } quest } && e.Packet >= fromPacket && !(credit?.Quest == quest && e.TimeMs - credit.TimeMs <= WithCreditMs))
+                yield return DraftQuestion.Of($"the quest {quest} is complete at {e.TimeMs - startMs} ms (packet {e.Packet}), and no credit of a kill came with it. The draft does not do it: " +
+                    "when neither an item nor an area of the quest explains it, a step of the scene has to complete the quest, and its template has to allow that");
+        }
     }
 
     /// <summary>The actors which change how they look, e.g. to an invisible trigger: that is no step of a draft.</summary>

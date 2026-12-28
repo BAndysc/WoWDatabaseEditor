@@ -89,7 +89,7 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
             Existing = existing,
             Timeline = [.. seen.Select(s => s.Describe(severalActors.Contains(s.Entry), spells.Value))],
             Drafts = drafts,
-            Notes = [.. scene.Notes.Distinct()],
+            Notes = [.. scene.Notes.Distinct().OrderByDescending(DraftQuestion.Is)],
             Verification = verification == null ? null : scene.Content.WithTrigger(verification).OnlyDoubts(),
             DraftProblems = problems.Count > 0 ? problems : null
         };
@@ -100,6 +100,7 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
     {
         var (input, events, actors, notes) = (scene.Input, scene.Sniff.Events, scene.Actors, scene.Notes);
         notes.AddRange(SceneNotes.OfFights(events, scene.Steps, actors, input.FromPacket, input.ToPacket, scene.StartMs));
+        notes.AddRange(SceneNotes.OfCompletedQuests(events, input.FromPacket, input.ToPacket, scene.StartMs));
         notes.AddRange(SceneNotes.OfUnclearLines(events, actors, input.FromPacket, input.ToPacket, scene.StartMs));
         notes.AddRange(SceneNotes.OfLinesOfPlayer(events, input.FromPacket, input.ToPacket, scene.StartMs));
         notes.AddRange(SceneNotes.OfOthersNearby(events, scene.Content.Objects, actors, input.FromPacket, input.ToPacket, scene.StartMs));

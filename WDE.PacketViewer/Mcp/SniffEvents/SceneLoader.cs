@@ -27,6 +27,8 @@ internal sealed class SceneLoader(IDocumentManager documentManager, SniffEventIn
             content.Steps.RemoveAll(s => skip.Contains(s.Kind));
         if (content.Steps.Count == 0)
             throw new McpToolException("The actors do nothing in this packet range");
+        if (!input.WithFightCasts)
+            RemoveFightCasts(content.Steps, notes);
         var ofMainActor = SceneBuilder.SceneOf(sniff.Events, content.Actors[0], input.FromPacket, input.ToPacket);
         var plays = SceneBuilder.FindPlays(ofMainActor, sniff.Events, content.Actors[0]);
         if (plays.Count > 1 && SceneFollowers.SaysOnce(ofMainActor, sniff.Events, content.Objects[content.Actors[0]]))
@@ -39,6 +41,17 @@ internal sealed class SceneLoader(IDocumentManager documentManager, SniffEventIn
         if (input.Skip?.Contains(SceneStepKind.Talk) != true)
             await AddUnheardLines(scene, ofMainActor, token);
         return scene;
+    }
+
+    private void RemoveFightCasts(List<SceneStep> steps, List<string> notes)
+    {
+        var casts = steps.Where(s => s.IsOfFight).ToList();
+        if (casts.Count == 0 || casts.Count == steps.Count)
+            return;
+        foreach (var ofActor in casts.GroupBy(s => s.Entry))
+            notes.Add($"Left out: {ofActor.Key} casts {spells.Named(ofActor.Select(s => s.Id).Distinct())} in its fight (from packet {ofActor.First().Packet}). " +
+                "The script of its fights does it (sniff_creature_draft). Draft again with withFightCasts when they are steps of the scene");
+        steps.RemoveAll(s => s.IsOfFight);
     }
 
     /// <summary>Lines which the player of this play did not hear, from the other plays in this and in other sniffs.</summary>

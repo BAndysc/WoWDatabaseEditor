@@ -20,13 +20,15 @@ public class SniffSceneDraftInput
     public List<int>? OtherDocumentIndexes { get; init; }
     [Description("Leave out steps of these kinds")]
     public List<SceneStepKind>? Skip { get; init; }
+    [Description("Keep what the actors cast in their fights. By default the draft leaves it out: the script of the fights does it, with timers")]
+    public bool WithFightCasts { get; init; }
     [Description("The drafts as if no scripts were there: without the events which the creatures have in the database, and the verification tells only about the drafts. Don't apply such drafts, they would remove these events")]
     public bool IgnoreExisting { get; init; }
 
     /// <summary>The same scene with other actors, or in another order.</summary>
     internal SniffSceneDraftInput With(List<string> actors) => new()
     {
-        DocumentIndex = DocumentIndex, FromPacket = FromPacket, ToPacket = ToPacket, Actors = actors, OtherDocumentIndexes = OtherDocumentIndexes, Skip = Skip, IgnoreExisting = IgnoreExisting
+        DocumentIndex = DocumentIndex, FromPacket = FromPacket, ToPacket = ToPacket, Actors = actors, OtherDocumentIndexes = OtherDocumentIndexes, Skip = Skip, IgnoreExisting = IgnoreExisting, WithFightCasts = WithFightCasts
     };
 }
 
@@ -57,5 +59,6 @@ public sealed class SniffSceneDraftOutput
     public SceneVerification? Verification { get; init; }
     [Description("What the script editor finds wrong in the drafts. Omitted = nothing")]
     public IReadOnlyList<DraftProblem>? DraftProblems { get; init; }
+    [Description("The ones which begin with 'Decide first' speak against the way in which the draft is built, whatever its score is")]
     public required List<string> Notes { get; init; }
 }

@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using WDE.Common.Services;
+using WDE.PacketViewer.Extraction.Extractors;
 using WDE.PacketViewer.Mcp.SniffEvents;
 
 namespace WDE.PacketViewer.Extraction.Drafts;
@@ -34,8 +36,34 @@ public static class SceneFights
     /// <param name="startMs">when the scene starts in the sniff</param>
     public static IReadOnlyList<LeftOutMoves> RemoveMoves(List<SceneStep> steps, IReadOnlyList<SniffEvent> events, long startMs)
     {
+        var fights = FightsOf(steps, SceneStepKind.Move, events);
+        return LeftOutMoves.Remove(steps, step => step.Kind == SceneStepKind.Move && IsInFight(step, fights, startMs), "it goes to its enemy in a fight");
+    }
+
+    /// <summary>The script of its fights casts them, on the enemy it has then. What comes with a line, or is no attack, is a step all the same.</summary>
+    /// <param name="steps">of the scene, the casts of fights get a mark</param>
+    /// <param name="events">of the sniff</param>
+    /// <param name="startMs">when the scene starts in the sniff</param>
+    /// <param name="spells">tells credits and signals</param>
+    public static void MarkCasts(IReadOnlyList<SceneStep> steps, IReadOnlyList<SniffEvent> events, long startMs, IDbcSpellService spells)
+    {
+        var fights = FightsOf(steps, SceneStepKind.Cast, events);
+        foreach (var step in steps)
+            step.IsOfFight = step.Kind == SceneStepKind.Cast && IsInFight(step, fights, startMs) && !spells.IsNoCombatSpell(step.Id) &&
+                             !steps.Any(line => line.Kind == SceneStepKind.Talk && line.Actor == step.Actor && step.Time - line.Time is >= 0 and <= WithLineMs);
+    }
+
+    /// <summary>A cast so soon after a line belongs to it.</summary>
+    private const int WithLineMs = 1500;
+
+    private static bool IsInFight(SceneStep step, IReadOnlyDictionary<string, List<Fight>> fights, long startMs) =>
+        step.Actor is { } actor && step.Time + startMs is var at && fights.TryGetValue(actor, out var ofActor) && ofActor.Exists(f => at >= f.FromMs && at < f.ToMs);
+
+    /// <summary>The fights of the actors with such steps, by the guid.</summary>
+    private static Dictionary<string, List<Fight>> FightsOf(IReadOnlyList<SceneStep> steps, SceneStepKind kind, IReadOnlyList<SniffEvent> events)
+    {
         var fights = new Dictionary<string, List<Fight>>();
-        foreach (var actor in steps.Where(s => s is { Kind: SceneStepKind.Move, Actor: not null }).Select(s => s.Actor!).Distinct())
+        foreach (var actor in steps.Where(s => s.Kind == kind && s.Actor != null).Select(s => s.Actor!).Distinct())
             fights[actor] = [];
         var since = new Dictionary<string, long>();
         foreach (var e in events)
@@ -47,8 +75,6 @@ public static class SceneFights
                 ofActor.Add(new Fight(from - OpeningMs, e.TimeMs));
         foreach (var (actor, from) in since)
             fights[actor].Add(new Fight(from - OpeningMs, long.MaxValue));
-
-        bool IsInFight(SceneStep step) => step is { Kind: SceneStepKind.Move, Actor: { } actor } && step.Time + startMs is var at && fights[actor].Exists(f => at >= f.FromMs && at < f.ToMs);
-        return LeftOutMoves.Remove(steps, IsInFight, "it goes to its enemy in a fight");
+        return fights;
     }
 }
