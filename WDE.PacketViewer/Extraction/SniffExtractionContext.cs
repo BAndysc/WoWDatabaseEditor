@@ -106,72 +106,12 @@ public sealed class SniffExtractionContext
     {
         // right after the start the templates are still loading: every creature would look like it has none
         await database.WaitForCache();
-        // while the templates are loaded again after a change, this updates the cached ones the extractors look at
-        foreach (var (isGameObject, entry) in sniffs.SelectMany(s => s.Objects.Keys).Where(g => g.Entry != 0)
-                     .Select(g => (g.Type == UniversalHighGuid.GameObject, g.Entry)).Distinct())
-        {
-            token.ThrowIfCancellationRequested();
-            // (one which is not in the cache would be a query each time)
-            if (isGameObject && database.GetCachedGameObjectTemplate(entry) != null)
-                await database.GetGameObjectTemplate(entry);
-            else if (!isGameObject && database.GetCachedCreatureTemplate(entry) != null)
-                await database.GetCreatureTemplate(entry);
-        }
-        var objects = new Dictionary<UniversalGuid, SniffedObject>();
-        var unknownEntries = new HashSet<(bool, uint)>();
-        for (int i = 0; i < sniffs.Count; ++i)
-        {
-            foreach (var (key, info) in sniffs[i].Objects)
-            {
-                var guid = key;
-                if (guid.Type is not (UniversalHighGuid.Creature or UniversalHighGuid.Vehicle or UniversalHighGuid.GameObject) ||
-                    guid.Entry == 0 || onlyEntry.HasValue && guid.Entry != onlyEntry || info.FirstPosition == null)
-                    continue;
-                bool isGameObject = guid.Type == UniversalHighGuid.GameObject;
-                if (isGameObject ? database.GetCachedGameObjectTemplate(guid.Entry) == null : database.GetCachedCreatureTemplate(guid.Entry) == null)
-                {
-                    unknownEntries.Add((isGameObject, guid.Entry));
-                    continue;
-                }
-                if (!objects.TryGetValue(guid, out var item))
-                {
-                    int map = info.Map ?? 0;
-                    if (guid.KindCase == UniversalGuid.KindOneofCase.Guid128)
-                        map = guid.GetMapId();
-                    item = objects[guid] = new SniffedObject
-                    {
-                        Guid = guid, GuidString = info.Guid, Map = map,
-                        Name = isGameObject
-                            ? database.GetCachedGameObjectTemplate(guid.Entry)?.Name
-                            : database.GetCachedCreatureTemplate(guid.Entry)?.Name
-                    };
-                }
-                item.Sightings.Add(new Sighting(i, info));
-                if (sniffs[i].Waypoints.State.TryGetValue(guid, out var movement) && movement.Paths.Count > 0)
-                {
-                    foreach (var track in PatrolPathFinder.Split(movement))
-                    {
-                        track.Sniff = i;
-                        item.Tracks.Add(track);
-                    }
-                    var moves = movement.Paths.Count;
-                    var ratio = Math.Clamp(sniffs[i].RandomMovement.RandomMovementPacketRatio(guid), 0, 1);
-                    item.RandomRatio = (item.RandomRatio * item.Moves + ratio * moves) / (item.Moves + moves);
-                    item.Moves += moves;
-                }
-            }
-        }
+        await RefreshTemplates(sniffs, database, token);
 
-        var creatures = objects.Values.Where(o => !o.IsGameObject).ToList();
-        var gameObjects = objects.Values.Where(o => o.IsGameObject).ToList();
-
-        var creatureSpawns = new Dictionary<uint, IReadOnlyList<ICreature>>();
-        var choices = (await database.GetCreatureSpawnChoicesAsync()).ToLookup(c => c.Entry);
-        foreach (var entry in creatures.Select(c => c.Entry).Distinct())
-        {
-            token.ThrowIfCancellationRequested();
-            creatureSpawns[entry] = SpawnChoiceExtensions.WithChoices(entry, await database.GetCreaturesByEntryAsync(entry), [.. choices[entry]]);
-        }
+        var (objects, unknownEntries) = FindObjects(sniffs, database, onlyEntry);
+        var creatures = objects.Where(o => !o.IsGameObject).ToList();
+        var gameObjects = objects.Where(o => o.IsGameObject).ToList();
+        var creatureSpawns = await LoadCreatureSpawns(database, creatures, token);
         var gameObjectSpawns = await Extraction.GameObjectSpawns.Load(database, gameObjects.Select(c => c.Entry).Distinct().ToList(), token);
 
         Match(creatures, entry => creatureSpawns[entry], s => s.Guid, s => s.Map, s => new Vector3(s.X, s.Y, s.Z),
@@ -185,6 +125,81 @@ public sealed class SniffExtractionContext
             CoreMajorVersion = coreMajorVersion, Sniffs = sniffs, UnknownEntries = unknownEntries, Creatures = creatures, GameObjects = gameObjects, CreatureSpawns = creatureSpawns,
             GameObjectSpawns = gameObjectSpawns, IncludeExisting = includeExisting, OnlyEntry = onlyEntry
         };
+    }
+
+    /// <summary>While the templates are loaded again after a change, this updates the cached ones the extractors look at.</summary>
+    private static async Task RefreshTemplates(IReadOnlyList<SniffEventCollector> sniffs, ICachedDatabaseProvider database, CancellationToken token)
+    {
+        foreach (var (isGameObject, entry) in sniffs.SelectMany(s => s.Objects.Keys).Where(g => g.Entry != 0)
+                     .Select(g => (g.Type == UniversalHighGuid.GameObject, g.Entry)).Distinct())
+        {
+            token.ThrowIfCancellationRequested();
+            // (one which is not in the cache would be a query each time)
+            if (isGameObject && database.GetCachedGameObjectTemplate(entry) != null)
+                await database.GetGameObjectTemplate(entry);
+            else if (!isGameObject && database.GetCachedCreatureTemplate(entry) != null)
+                await database.GetCreatureTemplate(entry);
+        }
+    }
+
+    /// <summary>The creatures and gameobjects of all sniffs, and the entries which the database does not have.</summary>
+    private static (IReadOnlyCollection<SniffedObject> Objects, HashSet<(bool, uint)> UnknownEntries) FindObjects(
+        IReadOnlyList<SniffEventCollector> sniffs, ICachedDatabaseProvider database, uint? onlyEntry)
+    {
+        var objects = new Dictionary<UniversalGuid, SniffedObject>();
+        var unknownEntries = new HashSet<(bool, uint)>();
+        for (int i = 0; i < sniffs.Count; ++i)
+        {
+            foreach (var (guid, info) in sniffs[i].Objects)
+            {
+                if (guid.Type is not (UniversalHighGuid.Creature or UniversalHighGuid.Vehicle or UniversalHighGuid.GameObject) ||
+                    guid.Entry == 0 || onlyEntry.HasValue && guid.Entry != onlyEntry || info.FirstPosition == null)
+                    continue;
+                bool isGameObject = guid.Type == UniversalHighGuid.GameObject;
+                var name = isGameObject ? database.GetCachedGameObjectTemplate(guid.Entry)?.Name : database.GetCachedCreatureTemplate(guid.Entry)?.Name;
+                if (name == null)
+                {
+                    unknownEntries.Add((isGameObject, guid.Entry));
+                    continue;
+                }
+                if (!objects.TryGetValue(guid, out var item))
+                    item = objects[guid] = new SniffedObject
+                    {
+                        Guid = guid, GuidString = info.Guid, Name = name,
+                        Map = guid.KindCase == UniversalGuid.KindOneofCase.Guid128 ? guid.GetMapId() : info.Map ?? 0
+                    };
+                item.Sightings.Add(new Sighting(i, info));
+                AddMovement(item, sniffs[i], i);
+            }
+        }
+        return (objects.Values, unknownEntries);
+    }
+
+    private static void AddMovement(SniffedObject item, SniffEventCollector sniff, int sniffIndex)
+    {
+        if (!sniff.Waypoints.State.TryGetValue(item.Guid, out var movement) || movement.Paths.Count == 0)
+            return;
+        foreach (var track in PatrolPathFinder.Split(movement))
+        {
+            track.Sniff = sniffIndex;
+            item.Tracks.Add(track);
+        }
+        var moves = movement.Paths.Count;
+        var ratio = Math.Clamp(sniff.RandomMovement.RandomMovementPacketRatio(item.Guid), 0, 1);
+        item.RandomRatio = (item.RandomRatio * item.Moves + ratio * moves) / (item.Moves + moves);
+        item.Moves += moves;
+    }
+
+    private static async Task<Dictionary<uint, IReadOnlyList<ICreature>>> LoadCreatureSpawns(ICachedDatabaseProvider database, List<SniffedObject> creatures, CancellationToken token)
+    {
+        var spawns = new Dictionary<uint, IReadOnlyList<ICreature>>();
+        var choices = (await database.GetCreatureSpawnChoicesAsync()).ToLookup(c => c.Entry);
+        foreach (var entry in creatures.Select(c => c.Entry).Distinct())
+        {
+            token.ThrowIfCancellationRequested();
+            spawns[entry] = SpawnChoiceExtensions.WithChoices(entry, await database.GetCreaturesByEntryAsync(entry), [.. choices[entry]]);
+        }
+        return spawns;
     }
 
     /// <summary>Several spawns can stand at the same place in different phases: a bit is added to the distance of the

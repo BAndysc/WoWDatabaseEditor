@@ -10,13 +10,24 @@ public static partial class PatrolPathFinder
     /// <summary>Of a cyclic path.</summary>
     private const int FewestCorners = 3;
 
+    /// <summary>The movement of a unit in parts between which it can have been anywhere.</summary>
     public static List<MovementTrack> Split(IWaypointProcessor.UnitMovementState state)
     {
-        var tracks = new List<MovementTrack>();
-        MovementTrack? track = null;
-        DateTime? lastEnd = null;
+        var splitter = new TrackSplitter();
+        foreach (var path in state.Paths)
+            if (path.Segments.Count > 0)
+                splitter.Add(path);
+        return splitter.Finish();
+    }
 
-        void Finish()
+    private sealed class TrackSplitter
+    {
+        private readonly List<MovementTrack> tracks = new();
+        private MovementTrack? track;
+        /// <summary>When the last movement was over.</summary>
+        private DateTime? lastEnd;
+
+        public List<MovementTrack> Finish()
         {
             if (track is { Points.Count: >= 2 })
             {
@@ -24,23 +35,16 @@ public static partial class PatrolPathFinder
                 tracks.Add(track);
             }
             track = null;
+            return tracks;
         }
 
-        foreach (var path in state.Paths)
+        public void Add(IWaypointProcessor.Path path)
         {
-            if (path.Segments.Count == 0)
-                continue;
-            if (path.Segments.Count == 1 && (path.Segments[0].Flags & UniversalSplineFlag.Cyclic) != 0 && path.Segments[0].Waypoints.Count >= FewestCorners)
+            if (path.Segments is [{ Waypoints.Count: >= FewestCorners } whole] && (whole.Flags & UniversalSplineFlag.Cyclic) != 0)
             {
                 Finish();
-                var cyclic = new MovementTrack { IsCyclic = true, FirstPacket = path.FirstPacketNumber, MoveSeconds = path.TotalMoveTime / (float)Amounts.MsPerSecond };
-                foreach (var waypoint in path.Segments[0].Waypoints)
-                    AddPoint(cyclic, ToVector(waypoint));
-                // it ends where it begins
-                if (cyclic.Points.Count > FewestCorners && Vector3.DistanceSquared(cyclic.Points[^1].Position, cyclic.Points[0].Position) < 0.01f)
-                    cyclic.Points.RemoveAt(cyclic.Points.Count - 1);
-                tracks.Add(cyclic);
-                continue;
+                tracks.Add(CyclicTrack(path, whole));
+                return;
             }
 
             var start = ToVector(path.Segments[0].InitialNpcPosition);
@@ -54,16 +58,8 @@ public static partial class PatrolPathFinder
                 // the unit stood here for a time nobody saw the beginning of
                 track.Points.Add(new TrackPoint(start, null));
             }
-            else if (lastEnd.HasValue)
-            {
-                var wait = (path.PathStartTime - lastEnd.Value).TotalMilliseconds;
-                if (wait >= MinWaitMs)
-                {
-                    track.Points[^1] = track.Points[^1] with { WaitMs = wait <= MaxWaitMs ? (uint)wait : null };
-                    if (wait <= MaxWaitMs)
-                        track.Stops.Add(new TrackStop(track.Points[^1].Position, lastEnd.Value, path.PathStartTime, path.FirstPacketNumber));
-                }
-            }
+            else if (lastEnd is { } standsSince)
+                AddWait(track, standsSince, path);
 
             foreach (var segment in path.Segments)
             {
@@ -73,22 +69,50 @@ public static partial class PatrolPathFinder
                     Finish();
                     break;
                 }
-                track ??= new MovementTrack { FirstPacket = path.FirstPacketNumber };
-                foreach (var waypoint in segment.Waypoints)
-                    AddPoint(track, ToVector(waypoint));
-                if (segment.FinalOrientation.HasValue && track.Points.Count > 0)
-                    track.Points[^1] = track.Points[^1] with { Orientation = segment.FinalOrientation };
-                track.MoveSeconds += segment.MoveTime / (float)Amounts.MsPerSecond;
+                AddSegment(track, segment);
             }
             lastEnd = path.PathStartTime + TimeSpan.FromMilliseconds(path.TotalMoveTime);
         }
-        Finish();
-        return tracks;
+
+        private static void AddWait(MovementTrack track, DateTime since, IWaypointProcessor.Path next)
+        {
+            var wait = (next.PathStartTime - since).TotalMilliseconds;
+            if (wait < MinWaitMs)
+                return;
+            var isPartOfPath = wait <= MaxWaitMs;
+            track.Points[^1] = track.Points[^1] with { WaitMs = isPartOfPath ? (uint)wait : null };
+            if (isPartOfPath)
+                track.Stops.Add(new TrackStop(track.Points[^1].Position, since, next.PathStartTime, next.FirstPacketNumber));
+        }
+
+        private static void AddSegment(MovementTrack track, IWaypointProcessor.Segment segment)
+        {
+            foreach (var waypoint in segment.Waypoints)
+                AddPoint(track, ToVector(waypoint));
+            if (segment.FinalOrientation.HasValue && track.Points.Count > 0)
+                track.Points[^1] = track.Points[^1] with { Orientation = segment.FinalOrientation };
+            track.MoveSeconds += segment.MoveTime / (float)Amounts.MsPerSecond;
+        }
+
+        private static MovementTrack CyclicTrack(IWaypointProcessor.Path path, IWaypointProcessor.Segment whole)
+        {
+            var cyclic = new MovementTrack { IsCyclic = true, FirstPacket = path.FirstPacketNumber, MoveSeconds = path.TotalMoveTime / (float)Amounts.MsPerSecond };
+            foreach (var waypoint in whole.Waypoints)
+                AddPoint(cyclic, ToVector(waypoint));
+            // it ends where it begins
+            if (cyclic.Points.Count > FewestCorners && IsSamePlace(cyclic.Points[^1].Position, cyclic.Points[0].Position))
+                cyclic.Points.RemoveAt(cyclic.Points.Count - 1);
+            return cyclic;
+        }
     }
+
+    private const float SamePlaceYards = 0.1f;
+
+    private static bool IsSamePlace(Vector3 a, Vector3 b) => Vector3.DistanceSquared(a, b) < SamePlaceYards * SamePlaceYards;
 
     private static void AddPoint(MovementTrack track, Vector3 position)
     {
-        if (track.Points.Count > 0 && Vector3.DistanceSquared(track.Points[^1].Position, position) < 0.01f)
+        if (track.Points.Count > 0 && IsSamePlace(track.Points[^1].Position, position))
             return;
         track.Points.Add(new TrackPoint(position));
     }

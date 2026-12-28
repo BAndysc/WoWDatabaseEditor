@@ -221,64 +221,26 @@ public sealed class DeathSpells : IReadOnlyCollection<DeathSpell>
     /// <param name="isForTheDead">the dead can cast the spell</param>
     public static DeathSpells Find(IEnumerable<IReadOnlyList<SniffEvent>> sniffs, Func<uint, bool> isSuicide, Func<uint, bool> isForTheDead)
     {
-        var cast = new Dictionary<(uint Entry, uint Spell), DeathSpell>();
-        var deathsOfEntry = new Dictionary<uint, int>();
-        var deadOfEntry = new Dictionary<uint, HashSet<string>>();
-        var castBy = new Dictionary<string, HashSet<uint>>();
-        var dyings = new List<ILookup<uint, Dying>>();
+        var seen = new SeenDeaths(isForTheDead);
         foreach (var events in sniffs)
-        {
-            var deaths = events.Where(e => e.Type == SniffEventType.Death && e.Guid != null).ToLookup(e => e.Guid!, e => e.TimeMs);
-            var reactions = new Dictionary<string, long>();
-            var watch = new DyingWatch();
-            foreach (var e in events)
-            {
-                if (e.Guid == null || e.Entry is not { } entry || !e.IsOfCreature)
-                    continue;
-                watch.Add(e, e.Guid, entry);
-                if (e.Type == SniffEventType.Death)
-                {
-                    deathsOfEntry[entry] = deathsOfEntry.GetValueOrDefault(entry) + 1;
-                    if (!deadOfEntry.TryGetValue(entry, out var dead))
-                        dead = deadOfEntry[entry] = [];
-                    dead.Add(e.Guid);
-                }
-                else if (e.Type is SniffEventType.AiReaction or SniffEventType.CombatEnter)
-                    reactions[e.Guid] = e.TimeMs;
-                else if (e is { Type: SniffEventType.SpellCastStart or SniffEventType.SpellCast, Spell: { } spell })
-                {
-                    if (!castBy.TryGetValue(e.Guid, out var own))
-                        own = castBy[e.Guid] = [];
-                    own.Add(spell);
-                    if (!cast.TryGetValue((entry, spell), out var found))
-                        found = cast[(entry, spell)] = new DeathSpell(entry, spell);
-                    // the dead have no cast bar
-                    if (e.CastTimeMs is not > 0 && deaths[e.Guid].Select(time => time - e.TimeMs).DefaultIfEmpty(long.MaxValue).MinBy(Math.Abs) is >= -DeathMs and <= DeathMs and var untilDeath)
-                    {
-                        if (e.Target != null && e.Target != e.Guid && reactions.TryGetValue(e.Guid, out var reaction) && e.TimeMs - reaction is <= OpeningMs and var sinceReaction &&
-                            (sinceReaction < Math.Abs(untilDeath) || !isForTheDead(spell)))
-                            found.Openings++;
-                        found.Add(e, e.Guid, untilDeath);
-                    }
-                    else
-                    {
-                        found.Others++;
-                        if (deaths[e.Guid].Any(time => time - e.TimeMs is > 0 and <= NearlyDeathMs))
-                            found.Nearly++;
-                    }
-                }
-            }
-            dyings.Add(watch.Deaths(DeathMs));
-        }
+            seen.Add(events);
 
-        var ofDeaths = cast.Values.Where(s => s.IsOnlyOfDeaths).ToList();
+        var ofDeaths = seen.Spells.Where(s => s.IsOnlyOfDeaths).ToList();
         foreach (var bySpell in ofDeaths.GroupBy(s => s.Spell))
         {
             var isOfMany = bySpell.Count() >= FewCreatures;
             foreach (var death in bySpell)
-                death.Reason = isOfMany ? DeathSpellReason.OfMany : ReasonOf(death, deathsOfEntry[death.Entry]);
+                death.Reason = isOfMany ? DeathSpellReason.OfMany : ReasonOf(death, seen.CountOf(death.Entry));
         }
-        // it kills itself: the spells which come only with that belong to the same event, and not to a death
+        FindSuicides(ofDeaths, isSuicide);
+        FindOneOfSeveral(ofDeaths, seen, isSuicide);
+        FindConditions(ofDeaths, seen);
+        return new DeathSpells(ofDeaths);
+    }
+
+    /// <summary>It kills itself: the spells which come only with that belong to the same event, and not to a death.</summary>
+    private static void FindSuicides(List<DeathSpell> ofDeaths, Func<uint, bool> isSuicide)
+    {
         foreach (var suicide in ofDeaths.Where(s => s.Reason != DeathSpellReason.OfMany && isSuicide(s.Spell)).ToList())
             foreach (var death in ofDeaths.Where(s => s.Entry == suicide.Entry && s.ComesOnlyWith(suicide)).ToList())
             {
@@ -287,20 +249,93 @@ public sealed class DeathSpells : IReadOnlyCollection<DeathSpell>
                 if (death.IsAlwaysTriggered && death != suicide)
                     ofDeaths.Remove(death);
             }
-        FindOneOfSeveral(ofDeaths, deathsOfEntry, isSuicide);
+    }
+
+    /// <summary>Not every death has it, but the ones which have something in common.</summary>
+    private static void FindConditions(List<DeathSpell> ofDeaths, SeenDeaths seen)
+    {
         foreach (var death in ofDeaths.Where(s => s is { Reason: DeathSpellReason.Death, IsOneOfSeveral: false }))
-            if (death.FindCause(deadOfEntry[death.Entry], castBy) is { } cause)
+            if (death.FindCause(seen.DeadOf(death.Entry), seen.CastBy) is { } cause)
                 (death.Reason, death.EndOf) = (DeathSpellReason.EndOfSpell, cause);
-            else if (death.Deaths >= ManyDeaths && death.FindAura(dyings.SelectMany(d => d[death.Entry]).ToList()) is { } aura)
+            else if (death.Deaths >= ManyDeaths && death.FindAura(seen.DyingsOf(death.Entry)) is { } aura)
                 (death.Reason, death.Aura) = (DeathSpellReason.NeedsAura, aura);
-        return new DeathSpells(ofDeaths);
+    }
+
+    /// <summary>The deaths of all sniffs, and every spell with how close to a death it was cast.</summary>
+    /// <param name="isForTheDead">the dead can cast the spell</param>
+    private sealed class SeenDeaths(Func<uint, bool> isForTheDead)
+    {
+        private readonly Dictionary<(uint Entry, uint Spell), DeathSpell> spells = new();
+        private readonly Dictionary<uint, int> counts = new();
+        private readonly Dictionary<uint, HashSet<string>> dead = new();
+        private readonly Dictionary<string, HashSet<uint>> castBy = new();
+        private readonly List<ILookup<uint, Dying>> dyings = new();
+
+        public IReadOnlyCollection<DeathSpell> Spells => spells.Values;
+        /// <summary>What each creature cast in its life.</summary>
+        public IReadOnlyDictionary<string, HashSet<uint>> CastBy => castBy;
+        public int CountOf(uint entry) => counts[entry];
+        public IReadOnlySet<string> DeadOf(uint entry) => dead[entry];
+        public IReadOnlyList<Dying> DyingsOf(uint entry) => dyings.SelectMany(d => d[entry]).ToList();
+
+        /// <param name="events">of one sniff</param>
+        public void Add(IReadOnlyList<SniffEvent> events)
+        {
+            var deaths = events.Where(e => e.Type == SniffEventType.Death && e.Guid != null).ToLookup(e => e.Guid!, e => e.TimeMs);
+            var reactions = new Dictionary<string, long>();
+            var watch = new DyingWatch();
+            foreach (var e in events)
+            {
+                if (e.Guid is not { } guid || e.Entry is not { } entry || !e.IsOfCreature)
+                    continue;
+                watch.Add(e, guid, entry);
+                switch (e)
+                {
+                    case { Type: SniffEventType.Death }:
+                        counts[entry] = counts.GetValueOrDefault(entry) + 1;
+                        SetOf(dead, entry).Add(guid);
+                        break;
+                    case { Type: SniffEventType.AiReaction or SniffEventType.CombatEnter }:
+                        reactions[guid] = e.TimeMs;
+                        break;
+                    case { Type: SniffEventType.SpellCastStart or SniffEventType.SpellCast, Spell: { } spell }:
+                        SetOf(castBy, guid).Add(spell);
+                        AddCast(e, guid, SpellOf(entry, spell), deaths[guid], reactions.TryGetValue(guid, out var reaction) ? reaction : null);
+                        break;
+                }
+            }
+            dyings.Add(watch.Deaths(DeathMs));
+        }
+
+        /// <summary>The creature died at <paramref name="deaths"/>, its last fight began at <paramref name="reaction"/>.</summary>
+        private void AddCast(SniffEvent cast, string guid, DeathSpell found, IEnumerable<long> deaths, long? reaction)
+        {
+            // the dead have no cast bar
+            if (cast.CastTimeMs is not > 0 && deaths.Select(time => time - cast.TimeMs).DefaultIfEmpty(long.MaxValue).MinBy(Math.Abs) is >= -DeathMs and <= DeathMs and var untilDeath)
+            {
+                if (cast.Target != null && cast.Target != guid && cast.TimeMs - reaction is <= OpeningMs and var sinceReaction &&
+                    (sinceReaction < Math.Abs(untilDeath) || !isForTheDead(found.Spell)))
+                    found.Openings++;
+                found.Add(cast, guid, untilDeath);
+                return;
+            }
+            found.Others++;
+            if (deaths.Any(time => time - cast.TimeMs is > 0 and <= NearlyDeathMs))
+                found.Nearly++;
+        }
+
+        private DeathSpell SpellOf(uint entry, uint spell) =>
+            spells.TryGetValue((entry, spell), out var found) ? found : spells[(entry, spell)] = new DeathSpell(entry, spell);
+
+        private static HashSet<T> SetOf<TKey, T>(Dictionary<TKey, HashSet<T>> sets, TKey key) where TKey : notnull =>
+            sets.TryGetValue(key, out var set) ? set : sets[key] = [];
     }
 
     /// <summary>In percent of the deaths: the casts can be out of sight.</summary>
     private const int NearlyAll = 85;
 
     /// <summary>Two spells never come together, but nearly every death has one of them: the death draws one.</summary>
-    private static void FindOneOfSeveral(List<DeathSpell> ofDeaths, Dictionary<uint, int> deathsOfEntry, Func<uint, bool> isSuicide)
+    private static void FindOneOfSeveral(List<DeathSpell> ofDeaths, SeenDeaths seen, Func<uint, bool> isSuicide)
     {
         foreach (var ofEntry in ofDeaths.Where(s => s is { Deaths: > 1, Reason: DeathSpellReason.Death or DeathSpellReason.KillsCreature } && !isSuicide(s.Spell)).GroupBy(s => s.Entry))
         {
@@ -308,7 +343,7 @@ public sealed class DeathSpells : IReadOnlyCollection<DeathSpell>
             foreach (var death in ofEntry.OrderByDescending(s => s.Deaths))
                 if (several.All(death.NeverComesWith))
                     several.Add(death);
-            if (several.Count < 2 || several.Sum(s => s.Deaths) * CombatSpell.Always < deathsOfEntry[ofEntry.Key] * NearlyAll)
+            if (several.Count < 2 || several.Sum(s => s.Deaths) * CombatSpell.Always < seen.CountOf(ofEntry.Key) * NearlyAll)
                 continue;
             foreach (var one in several)
                 (one.Reason, one.IsOneOfSeveral) = (DeathSpellReason.Death, true);
